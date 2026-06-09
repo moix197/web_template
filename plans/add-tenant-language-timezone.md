@@ -264,6 +264,97 @@ No automated tests — justified because: this phase performs only planning skil
 
 ---
 
+### Phase 6: Code-review fixes (senior review of Phases 1–3)
+
+**Risk:** medium
+**Mode:** afk
+**Type:** mixed
+**Success criteria:** All findings from the post-Phase-3 senior code review are resolved: tenant create/update with the default `"UTC"` timezone succeeds (B1); the create page has no SSR-unsafe render-time global reads (M1); supported language and timezone lists are each single-sourced (M2, M3); `detectBrowserLanguage` is case-insensitive and null-safe (M4); all new helpers are documented in the README (M5); the listed minor fixes are applied. `npx turbo run test --filter=helpers --filter=i18n` is green and `validate_config` passes on `tenants`.
+**Commit message:** `fix(tenants): resolve code-review findings — UTC timezone validator, SSR-safe detection, single-sourced locale/timezone lists`
+
+**Numbering/sequencing note:** Numbered Phase 6 (not inserted as 4/5) because completed Phase 3 references "Phase 5" by number and renumbering would corrupt the executed record. **Execution order: this phase runs BEFORE Phase 5 (Final Verification)** — B1 blocks Phase 5's manual golden-path test (tenant create with default timezone currently fails Mongoose validation).
+
+**Review findings being fixed (severity tags from the review):**
+
+- **BLOCKING B1** — `Intl.supportedValuesOf("timeZone")` does NOT contain `"UTC"` (verified Node 22; V8 returns canonical location zones only), so the Mongoose timezone validator in `apps/base-app/src/data/models/Tenants.model.ts:66-72` rejects the config's own `defaultValue: "UTC"` → tenant create/update with the default TZ fails. Also: per-call 418-element array rebuild, `TypeError` on runtimes lacking ES2023 `supportedValuesOf`, and model/helper logic duplication.
+- **MAJOR M1** — SSR-unsafe render-time `navigator.languages` read in `apps/base-app/src/app/dashboard/workspaces/new/page.tsx:38-52` (`?? []` does not guard an undeclared `navigator`; ReferenceError on Node <21.2).
+- **MAJOR M2** — supported lists duplicated: language ×5 (`page.tsx:12`, `tenants.ts` create + update options, model enum, `packages/i18n/src/supportedLocales.ts`); timezone ×3 (`page.tsx:13-28`, `tenants.ts:192-207`, `tenants.ts:400-415`).
+- **MAJOR M3 (USER DECISION, 2026-06-09)** — Spanish market is **Argentina only** for now: add exactly `America/Argentina/Buenos_Aires` to `TENANT_TIMEZONES` (no other LatAm zones).
+- **MAJOR M4** — `detectBrowserLanguage` is case-sensitive (`packages/helpers/src/detectBrowserLocale.ts:41-42`): `["ES"]` → `"en"`. Needed before the pre-auth Accept-Language plan consumes it.
+- **MAJOR M5** — `detectBrowserLanguage` was never documented in `packages/helpers/README.md` (plan line ~310 promised it; only `resolveTenantTimezone` was added). New helpers from this phase need documenting too.
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `packages/helpers/src/dateHelpers.ts` (or new sibling `timezones.ts`) | (B1) Add and export `isValidIanaTimezone(tz: string): boolean` — `try { new Intl.DateTimeFormat("en", { timeZone: tz }); return true } catch { return false }` with a module-level `Map` memo. Rewire `resolveTenantTimezone` to use it (replacing `supportedValuesOf`). (M3) Add `export const TENANT_TIMEZONES = [...] as const` — existing curated list + `America/Argentina/Buenos_Aires` only. Re-export both from root `index.ts` |
+| modify | `apps/base-app/src/data/models/Tenants.model.ts` | (B1) Replace the `supportedValuesOf` validator with `isValidIanaTimezone` from `@moix197/helpers`. (M2) Derive `language` enum from `SUPPORTED_LOCALES` |
+| modify | `packages/helpers/src/detectBrowserLocale.ts` | (M1) Add and export `detectBrowserTimezone(supported: readonly string[]): string` with `typeof navigator === "undefined"` / `typeof Intl` try-catch guards inside, returning `"UTC"` on any failure. (M4) `detectBrowserLanguage`: `const primary = lang.toLowerCase().split("-")[0]`. (minor) Null-safe iteration (`navigatorLanguages ?? []` inside the helper) so the JSDoc fallback claim is true |
+| modify | `packages/i18n/src/supportedLocales.ts` | (minor) `export const SUPPORTED_LOCALES = ["en","es"] as const`; derive `export type Locale = (typeof SUPPORTED_LOCALES)[number]` so the type can't drift from the array |
+| modify | `apps/base-app/src/app/dashboard/workspaces/new/page.tsx` | (M1, M2) Delete local language/timezone list literals; import `SUPPORTED_LOCALES` from `@moix197/i18n` (already imported package) and `TENANT_TIMEZONES`, `detectBrowserTimezone`, `detectBrowserLanguage` from `@moix197/helpers`. Page reduces to one `useMemo` calling pure helpers; drop caller-side `?? []` guard (now inside the helper) |
+| modify | `apps/base-app/src/data/config/tenants.ts` | (M2) Build language options ONCE at module level from `SUPPORTED_LOCALES` and timezone options ONCE via `TENANT_TIMEZONES.map(tz => ({ value: tz, name: { en: tz, es: tz } }))`; reuse in both `forms.create` and `forms.update`. (minor) Drop `defaultValue` from the UPDATE-form copies of `language`/`timezone` (keep on create) so legacy tenants aren't silently backfilled on unrelated settings saves — preserves "never set" for resolver fallback |
+| modify | `packages/i18n/server.ts` | (minor) Add `import "server-only";` |
+| modify | `packages/db/server/crud.ts` | (minor) Add `runValidators: true` to `findOneAndUpdateInDb` (~lines 279-283) — pre-existing gap, cheap close |
+| modify | `packages/helpers/README.md` | (M5) Document `detectBrowserLanguage`, `detectBrowserTimezone`, `isValidIanaTimezone`, `TENANT_TIMEZONES` in the API/Available Methods section |
+| create | `packages/helpers/src/__tests__/isValidIanaTimezone.test.ts` | Unit tests for the new validator helper |
+| create | `packages/helpers/src/__tests__/detectBrowserTimezone.test.ts` | Unit tests for the new detection helper |
+| modify | `packages/helpers/src/__tests__/resolveTenantTimezone.test.ts` | Regression + edge-case additions (B1) |
+| modify | `packages/helpers/src/__tests__/detectBrowserLanguage.test.ts` | Case-insensitivity + null-safety additions (M4) |
+| modify | `packages/i18n/src/__tests__/resolveTenantLanguage.test.ts` | Edge-case additions |
+
+**Steps:**
+
+- [x] (B1) Add `isValidIanaTimezone(tz: string): boolean` to `@moix197/helpers` (`packages/helpers/src/dateHelpers.ts` or new `timezones.ts`): `DateTimeFormat` probe with module-level `Map` memo. Export from root `index.ts`. — implemented in NEW `packages/helpers/src/timezones.ts`, re-exported from root `index.ts`.
+- [x] (B1) Rewire `resolveTenantTimezone` in `packages/helpers/src/dateHelpers.ts` to use `isValidIanaTimezone` instead of `Intl.supportedValuesOf('timeZone').includes(...)`. Guard non-string/empty input → `"UTC"`.
+- [x] (B1) Replace the Mongoose validator in `apps/base-app/src/data/models/Tenants.model.ts` with `(v: string) => !v || isValidIanaTimezone(v)` — single shared implementation, no `supportedValuesOf`.
+- [x] (M3) Add `export const TENANT_TIMEZONES = [...] as const` to `@moix197/helpers` — the existing curated list plus exactly `America/Argentina/Buenos_Aires` (USER DECISION: Argentina-only Spanish market for now; no other LatAm zones). — 15 zones total.
+- [x] (M4 + minor) In `packages/helpers/src/detectBrowserLocale.ts`: lowercase-normalize before region strip (`lang.toLowerCase().split("-")[0]`) and make iteration null-safe (`navigatorLanguages ?? []` inside the helper).
+- [x] (M1) Add `detectBrowserTimezone(supported: readonly string[]): string` to `packages/helpers/src/detectBrowserLocale.ts` — all `navigator`/`Intl` access guarded inside (`typeof` checks + try-catch), returns detected zone if in `supported`, else `"UTC"`.
+- [x] (minor) In `packages/i18n/src/supportedLocales.ts`: `as const` array + derived `Locale` type. — DEVIATION (justified): public `SUPPORTED_LOCALES` kept typed `readonly string[]` (a bare `as const` tuple breaks `.includes(string)` typechecks in out-of-scope i18n files); it derives from a private `as const` `LOCALE_VALUES` literal, and `Locale = (typeof LOCALE_VALUES)[number]` — type and runtime cannot drift. Remediation round additionally consolidated the duplicate hand-written `Locale` union in `context.ts` to import/re-export this canonical type; barrel exports `Locale` once from `supportedLocales`.
+- [x] (M1, M2) Refactor `apps/base-app/src/app/dashboard/workspaces/new/page.tsx`: delete local list literals (lines 12-28) and the render-time `navigator.languages` read; import `SUPPORTED_LOCALES` from `@moix197/i18n` and `TENANT_TIMEZONES` + both detect helpers from `@moix197/helpers`; reduce to one `useMemo` calling the pure helpers; drop the caller-side `?? []` guard. — uses SSR-safe `globalThis.navigator?.languages` (reviewer-assessed: meets intent).
+- [x] (M2) Call `mcp__timioo__get_config_api` on `tenants` BEFORE editing `tenants.ts` (project rule — authoritative top-level shape contract).
+- [x] (M2 + minor) In `tenants.ts`: build the language options array once at module level from `SUPPORTED_LOCALES` and the timezone options array once via `TENANT_TIMEZONES.map(tz => ({ value: tz, name: { en: tz, es: tz } }))`; reuse both in `forms.create` and `forms.update`. Drop `defaultValue` from the UPDATE-form copies only (keep on create).
+- [x] (M2) Derive the `language` enum in `Tenants.model.ts` from `SUPPORTED_LOCALES` instead of a literal `["en","es"]`.
+- [ ] (minor) Add `import "server-only";` to `packages/i18n/server.ts`. — SKIPPED (justified, reviewer-accepted): `server-only` package is not installed anywhere in the monorepo; adding it requires `packages/i18n/package.json` + lockfile edits (out of this phase's scope). FOLLOW-UP: `npm i server-only -w @moix197/i18n` + add the import. Mitigation today: `server/als.ts` imports `node:async_hooks`, which fails a client build loudly.
+- [x] (minor) Add `runValidators: true` to `findOneAndUpdateInDb` in `packages/db/server/crud.ts:279-283`. — note (reviewer watch item): this is global to all categories; update validators only run on `$set` paths, low risk, watch for legacy-doc update failures.
+- [x] Write/extend all test files listed in the Tests table below.
+- [x] Call `mcp__timioo__validate_config` on `tenants` after editing (project rule). — ok, 0 errors / 0 warnings.
+- [x] (M5) Update `packages/helpers/README.md` API section: `detectBrowserLanguage`, `detectBrowserTimezone`, `isValidIanaTimezone`, `TENANT_TIMEZONES`.
+
+**Tests:**
+
+| Action | File | What it covers |
+|---|---|---|
+| create | `packages/helpers/src/__tests__/isValidIanaTimezone.test.ts` | `"UTC"` → true; `"Etc/GMT+5"` → true; `"America/Argentina/Buenos_Aires"` → true; `"Fake/Zone"` → false; `""` → false; memoization does not change results (repeat calls identical) |
+| modify | `packages/helpers/src/__tests__/resolveTenantTimezone.test.ts` | Additions: null/undefined tenant → `"UTC"`; `""` → `"UTC"`; `"Etc/GMT+5"` returned as-is (B1 regression); non-string value → `"UTC"` |
+| modify | `packages/i18n/src/__tests__/resolveTenantLanguage.test.ts` | Additions: null/undefined tenant → `"en"`; `""` → `"en"`; `"ES"` → `"en"`; `"es-MX"` → `"en"`; non-string value → `"en"` |
+| modify | `packages/helpers/src/__tests__/detectBrowserLanguage.test.ts` | Additions: `["ES"]` → `"es"` (post-M4); null/undefined languages → `"en"`; `[""]`; malformed `["-", "es-"]`; supported `[]` → `"en"`; preference order `["en-GB","es"]` + `["es","en"]` → `"en"` |
+| create | `packages/helpers/src/__tests__/detectBrowserTimezone.test.ts` | Returns `"UTC"` when `navigator`/`Intl` unavailable (mocked); detected zone in `supported` → zone; detected zone not in `supported` → `"UTC"` |
+
+> Note on model-validator coverage: the Mongoose `timezone` validator's behavior is covered **indirectly** via the `isValidIanaTimezone` unit tests (the validator delegates to that helper) — model tests live outside `packages/` per repo convention, so no direct model test is added. Stated explicitly per review requirement.
+
+**Verification:**
+
+- [x] `npx turbo run test --filter=helpers --filter=i18n` passes (use npm/npx, NOT pnpm) — all new and modified cases green — ran as `--filter=@moix197/helpers --filter=@moix197/i18n`: helpers 456 pass / 26 files, i18n 1161 pass / 17 files
+- [x] `mcp__timioo__validate_config` called on `tenants` after editing — clean result (0 errors / 0 warnings)
+- [x] No top-level config key added/removed → `categoryConfigMetaSchema.ts` unchanged (options arrays and `defaultValue` removal touch existing keys only; if wrong, update it and run `npx turbo run test --filter=mcp-server`)
+- [ ] Manual golden-path: create a workspace in the browser with the **default** timezone (`"UTC"`) — create succeeds (B1 regression check) — DEFERRED to Phase 5 manual golden-path test (smoke-verified via tsx: model accepts `UTC`/`America/Argentina/Buenos_Aires`, rejects `Fake/Zone`/`fr`)
+- [x] Single-source confirmed by grep: no remaining literal language/timezone list duplicates in `page.tsx`, `tenants.ts`, or `Tenants.model.ts` (reviewer grep: zero remaining `supportedValuesOf` outside comments/test names)
+
+**Phase review:**
+
+- [x] All Steps and Verification checkboxes above ticked in the plan file (exceptions noted inline: `server-only` skipped/justified; browser golden-path deferred to Phase 5)
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn — N/A under `/execute-prd` (in-loop code-review subagent)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session — N/A under `/execute-prd`
+- [x] Code-reviewer agent has verified this phase — verdict: green (1 remediation round: `Locale` type consolidation; declined: `runValidators` watch item)
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file — `Locale` consolidation + `server-only` deviation noted in Steps above
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (`packages/helpers/README.md`)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `fix(tenants): resolve code-review findings — UTC timezone validator, SSR-safe detection, single-sourced locale/timezone lists` — commit `4bcf7bd` (amended)
+- [ ] Phase marked complete
+
+---
+
 ### Phase 5: Final Verification
 
 **Mode:** hil
@@ -308,8 +399,9 @@ No automated tests — justified because: this phase performs only planning skil
 | `resolveTenantLanguage` exported from `@moix197/i18n/server` | `packages/i18n/README.md` — API/Available Methods section |
 | `resolveTenantTimezone` exported from `@moix197/helpers` | `packages/helpers/README.md` — API/Available Methods section |
 | `detectBrowserLanguage` exported from `@moix197/helpers` | `packages/helpers/README.md` — API/Available Methods section |
+| `detectBrowserTimezone`, `isValidIanaTimezone`, `TENANT_TIMEZONES` exported from `@moix197/helpers` | `packages/helpers/README.md` — API/Available Methods section (Phase 6) |
 
-Documentation is added as a step within each relevant phase (Phase 1, Phase 2, and Phase 3 respectively).
+Documentation is added as a step within each relevant phase (Phase 1, Phase 2, Phase 3, and Phase 6 respectively).
 
 ---
 
@@ -321,6 +413,11 @@ Documentation is added as a step within each relevant phase (Phase 1, Phase 2, a
 | Phase 2 | `resolveTenantTimezone` — valid IANA, missing→UTC, invalid→UTC, explicit UTC | `packages/helpers/src/__tests__/resolveTenantTimezone.test.ts` |
 | Phase 3 | `detectBrowserLanguage` — region stripping, no-match fallback, empty input | `packages/helpers/src/__tests__/detectBrowserLanguage.test.ts` |
 | Phase 4 | No testable logic — planning skill invocation only | N/A |
+| Phase 6 | `isValidIanaTimezone` — UTC/Etc-GMT/Buenos_Aires true, fake/empty false, memoization | `packages/helpers/src/__tests__/isValidIanaTimezone.test.ts` |
+| Phase 6 | `detectBrowserTimezone` — no-globals fallback, supported match, unsupported→UTC | `packages/helpers/src/__tests__/detectBrowserTimezone.test.ts` |
+| Phase 6 | `resolveTenantTimezone` edge cases — null tenant, empty, `Etc/GMT+5` regression, non-string | `packages/helpers/src/__tests__/resolveTenantTimezone.test.ts` (additions) |
+| Phase 6 | `resolveTenantLanguage` edge cases — null tenant, empty, `"ES"`, `"es-MX"`, non-string | `packages/i18n/src/__tests__/resolveTenantLanguage.test.ts` (additions) |
+| Phase 6 | `detectBrowserLanguage` — case-insensitivity, null-safety, malformed tags, preference order | `packages/helpers/src/__tests__/detectBrowserLanguage.test.ts` (additions) |
 
 ---
 
