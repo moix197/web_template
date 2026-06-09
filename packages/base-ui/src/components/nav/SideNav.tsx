@@ -396,7 +396,7 @@ function SideNav({
                                       : undefined
                                   }
                                   className={cn(
-                                    "border-l-[2.5px] rounded-l-none",
+                                    "border-l-[2.5px] rounded-l-none uppercase text-xs",
                                     isChildActive
                                       ? "border-l-third text-primary dark:text-secondary"
                                       : "border-l-transparent text-primary dark:text-secondary/70 hover:text-primary dark:text-secondary hover:border-l-third/30",
@@ -414,7 +414,7 @@ function SideNav({
                               <SidebarMenuSubButton
                                 isActive={isChildActive}
                                 className={cn(
-                                  "border-l-[2.5px] rounded-l-none",
+                                  "border-l-[2.5px] rounded-l-none uppercase text-xs",
                                   isChildActive
                                     ? "bg-sidenav-active font-medium border-l-third text-primary dark:text-secondary"
                                     : "border-l-transparent text-primary dark:text-secondary/70 hover:text-primary dark:text-secondary hover:border-l-third/30",
