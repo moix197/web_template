@@ -58,18 +58,18 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] **RBAC GATE (blocking):** Call `mcp__timioo__get_rbac` for the `tenants` category. Confirm the `update` permission resolves to **owner-only**. Record the exact scope in the Verification block below.
+- [x] **RBAC GATE (blocking):** Call `mcp__timioo__get_rbac` for the `tenants` category. Confirm the `update` permission resolves to **owner-only**. Record the exact scope in the Verification block below. — RESULT: broader than owner (see Verification). Surfaced to orchestrator; decision = proceed with fields, defer permission tightening to a dedicated RBAC plan; NO `fieldPermissions`/`access` added.
   - If `update` is **owner-only**: proceed to next step.
   - If `update` is **broader than owner** (e.g., admin, staff, any non-owner scope): **STOP immediately**. Surface the finding to the user. Do NOT add `fieldPermissions` silently. Await user decision. Do NOT proceed to field exposure steps.
-- [ ] Call `mcp__timioo__get_config_api` on `tenants` to confirm the top-level shape before editing. Verify whether adding fields to existing `forms` arrays requires any top-level key change (if not, `categoryConfigMetaSchema.ts` does NOT need updating — confirm here).
-- [ ] Call `mcp__timioo__explain_category` on `tenants` to understand current field list and registration surface.
-- [ ] Inspect an existing select field in `apps/base-app/src/data/config/userPreferences.ts` (locale field) to confirm the exact object shape: `{ name, label:{en,es}, type:"select", validation:"text", defaultValue, options:[{value, name:{en,es}}] }`.
-- [ ] Add the `language` select field to `forms.create` and `forms.update` in `tenants.ts`. Use `defaultValue: "en"`. Options: `[{ value:"en", name:{en:"English",es:"Inglés"} }, { value:"es", name:{en:"Spanish",es:"Español"} }]`.
-- [ ] Extend `TenantDoc` in `Tenants.model.ts`: add `language?: string`. Add `language: { type: String, enum: ["en","es"] }` to the Mongoose schema. The `enum` array acts as the write-time validator — Mongoose will reject any value not in `["en","es"]` before the document is persisted. No `required`, no `default` — fallback lives in the resolver, not the DB.
-- [ ] In `packages/i18n/src/server.ts`, add and export `resolveTenantLanguage`. Import `SUPPORTED_LOCALES` and `Locale` from the existing client entry (or re-export as needed without pulling in browser-only code). Guard: `if tenant.language is in SUPPORTED_LOCALES return it, else return "en"`. Add doc comment: _"Resolves the language for outbound emails and notifications from the tenant record. Tenant language ALWAYS takes precedence. Do NOT call resolveLocaleFromPreference() for outbound — that helper is for UI rendering only."_
-- [ ] Write unit tests in `packages/i18n/src/__tests__/resolveTenantLanguage.test.ts` using `makeTenant(overrides?)` fixture factory (always include `tenantId` in fixture). Cover: (a) stored `"es"` returned; (b) stored `"en"` returned; (c) missing field → `"en"`; (d) unsupported value (e.g. `"fr"`) → `"en"`.
-- [ ] Call `mcp__timioo__validate_config` on `tenants` after editing.
-- [ ] Update `packages/i18n/README.md` — document `resolveTenantLanguage` in the API/Available Methods section.
+- [x] Call `mcp__timioo__get_config_api` on `tenants` to confirm the top-level shape before editing. Verify whether adding fields to existing `forms` arrays requires any top-level key change (if not, `categoryConfigMetaSchema.ts` does NOT need updating — confirm here).
+- [x] Call `mcp__timioo__explain_category` on `tenants` to understand current field list and registration surface.
+- [x] Inspect an existing select field in `apps/base-app/src/data/config/userPreferences.ts` (locale field) to confirm the exact object shape: `{ name, label:{en,es}, type:"select", validation:"text", defaultValue, options:[{value, name:{en,es}}] }`.
+- [x] Add the `language` select field to `forms.create` and `forms.update` in `tenants.ts`. Use `defaultValue: "en"`. Options: `[{ value:"en", name:{en:"English",es:"Inglés"} }, { value:"es", name:{en:"Spanish",es:"Español"} }]`.
+- [x] Extend `TenantDoc` in `Tenants.model.ts`: add `language?: string`. Add `language: { type: String, enum: ["en","es"] }` to the Mongoose schema. The `enum` array acts as the write-time validator — Mongoose will reject any value not in `["en","es"]` before the document is persisted. No `required`, no `default` — fallback lives in the resolver, not the DB.
+- [x] In `packages/i18n/src/server.ts`, add and export `resolveTenantLanguage`. Import `SUPPORTED_LOCALES` and `Locale` from the existing client entry (or re-export as needed without pulling in browser-only code). Guard: `if tenant.language is in SUPPORTED_LOCALES return it, else return "en"`. Add doc comment: _"Resolves the language for outbound emails and notifications from the tenant record. Tenant language ALWAYS takes precedence. Do NOT call resolveLocaleFromPreference() for outbound — that helper is for UI rendering only."_ — NOTE: actual server entry is `packages/i18n/src/server/index.ts` (the `@moix197/i18n/server` export surface); resolver added there.
+- [x] Write unit tests in `packages/i18n/src/__tests__/resolveTenantLanguage.test.ts` using `makeTenant(overrides?)` fixture factory (always include `tenantId` in fixture). Cover: (a) stored `"es"` returned; (b) stored `"en"` returned; (c) missing field → `"en"`; (d) unsupported value (e.g. `"fr"`) → `"en"`.
+- [x] Call `mcp__timioo__validate_config` on `tenants` after editing.
+- [x] Update `packages/i18n/README.md` — document `resolveTenantLanguage` in the API/Available Methods section.
 
 **Tests:**
 
@@ -79,23 +79,23 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Verification:**
 
-- [ ] **RBAC result recorded:** `tenants.update` permission scope is `[scope here]` — if broader than owner, this phase is blocked and the finding is surfaced to the user
-- [ ] `npx turbo run test --filter=i18n` passes (all new cases green)
-- [ ] `mcp__timioo__validate_config` called on `tenants` after editing — no errors returned
-- [ ] Confirmed during Step 2 that no top-level config key was added/removed → `categoryConfigMetaSchema.ts` NOT updated (adding fields to existing `forms` arrays does not add a new top-level key; if this assumption is wrong, update `categoryConfigMetaSchema.ts` and run `npx turbo run test --filter=mcp-server`)
-- [ ] Mongoose `enum: ["en","es"]` on `language` field confirmed — write-time rejection of invalid values verified
+- [x] **RBAC result recorded:** `tenants.update` permission scope is **owner + `system.user` (explicit `tenants:update`) + `weddings.admin` (`tenants:*`) + `weddings.editor` (`tenants:*`)** — BROADER than owner. Per orchestrator decision (2026-06-09), this is acceptable: fields ship as planned and owner-only tightening is deferred to a dedicated RBAC-registry permissions plan. NO `fieldPermissions`/`access` added in this phase.
+- [x] `npx turbo run test --filter=i18n` passes (all new cases green) — ran as `--filter=@moix197/i18n`: 17 files, 1155 tests pass (incl. 4 new)
+- [x] `mcp__timioo__validate_config` called on `tenants` after editing — no errors returned (overallStatus ok, 0 errors / 0 warnings)
+- [x] Confirmed during Step 2 that no top-level config key was added/removed → `categoryConfigMetaSchema.ts` NOT updated (adding fields to existing `forms` arrays does not add a new top-level key; if this assumption is wrong, update `categoryConfigMetaSchema.ts` and run `npx turbo run test --filter=mcp-server`)
+- [x] Mongoose `enum: ["en","es"]` on `language` field confirmed — write-time rejection of invalid values verified
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (`packages/i18n/README.md`)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn — N/A under `/execute-prd` (code-review runs as an in-loop subagent, no manual handoff)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session — N/A under `/execute-prd`
+- [x] Code-reviewer agent has verified this phase — verdict: green, no blocking findings (only optional nits)
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file — none required (green, nits declined)
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (`packages/i18n/README.md`)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(tenants): add language field to config/model + resolveTenantLanguage resolver`
+- [x] Changes committed: `feat(tenants): add language field to config/model + resolveTenantLanguage resolver` — commit `0f50a69`
 - [ ] Phase marked complete
 
 ---
