@@ -1,4 +1,4 @@
-import { Types } from "mongoose";
+import type { Types } from "mongoose";
 
 export interface DateEntry {
     _id?: Types.ObjectId;
@@ -265,4 +265,17 @@ export function checkDateNotification(
         daysRemaining,
         isExactMatch: false,
     };
+}
+
+/**
+ * Resolves the IANA timezone for a tenant. Isomorphic — safe to use in both
+ * server and client contexts. Returns 'UTC' for absent or invalid values.
+ * @param tenant - The tenant record (or partial) holding an optional `timezone`
+ * @returns The stored IANA timezone string, or "UTC" when absent/invalid
+ */
+export function resolveTenantTimezone(
+    tenant: { timezone?: string } | null | undefined
+): string {
+    const tz = tenant?.timezone ?? "";
+    return Intl.supportedValuesOf("timeZone").includes(tz) ? tz : "UTC";
 }

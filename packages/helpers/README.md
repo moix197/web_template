@@ -4,6 +4,36 @@ Shared, mostly-pure utility helpers for the config-driven platform. This package
 
 ## API / Available Methods & Components
 
+### `dateHelpers.ts` — `resolveTenantTimezone`
+
+Resolves the IANA timezone for a tenant. Isomorphic — safe to use in both server and client contexts. Returns `"UTC"` for absent or invalid values (validated against `Intl.supportedValuesOf('timeZone')`).
+
+#### Signature
+
+```ts
+export function resolveTenantTimezone(
+  tenant: { timezone?: string } | null | undefined
+): string;
+```
+
+#### Behavior
+
+| Condition | Returns |
+|---|---|
+| `tenant.timezone` is a valid IANA zone (e.g. `"America/New_York"`) | the stored value |
+| `tenant.timezone` absent / `tenant` null/undefined | `"UTC"` |
+| `tenant.timezone` not a valid IANA zone (e.g. `"Fake/Zone"`) | `"UTC"` |
+
+```ts
+import { resolveTenantTimezone } from "@moix197/helpers";
+
+resolveTenantTimezone({ timezone: "Europe/Madrid" }); // "Europe/Madrid"
+resolveTenantTimezone({});                            // "UTC"
+resolveTenantTimezone({ timezone: "Fake/Zone" });     // "UTC"
+```
+
+---
+
 ### `resolveFieldDisplayValue.ts` — `resolveFieldDisplayValue`
 
 Pure, **frontend-safe** resolver that turns a raw stored field value into its human-readable label using the field's config-defined `options`. Imports nothing from the backend (no mongoose, `@moix197/db`, `@moix197/mailer`, or `@moix197/server-helpers`), so it is safe to call from client components such as table renderers.
