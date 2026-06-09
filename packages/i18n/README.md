@@ -380,6 +380,30 @@ serverT("errors.itemIdRequired", {}, "es"); // → "Se requiere el ID del elemen
 serverT("errors.itemIdRequired", {}, "en"); // → "Item ID is required"
 ```
 
+### `resolveTenantLanguage(tenant)`
+
+```ts
+function resolveTenantLanguage(tenant: { language?: string | null } | null | undefined): Locale;
+```
+
+Resolves the language for **outbound emails and notifications** from the tenant record. Tenant language ALWAYS takes precedence. Do NOT call `resolveLocaleFromPreference()` for outbound — that helper is for UI rendering only.
+
+Returns the stored `tenant.language` when it is a supported locale (`"en"` / `"es"`), else falls back to `"en"`.
+
+| Input | Output |
+|---|---|
+| `{ language: "es" }` | `"es"` |
+| `{ language: "en" }` | `"en"` |
+| `{}` (no language field) | `"en"` |
+| `{ language: "fr" }` (unsupported) | `"en"` |
+| `null` / `undefined` | `"en"` |
+
+```ts
+import { resolveTenantLanguage, runWithLocale } from "@moix197/i18n/server";
+
+runWithLocale(resolveTenantLanguage(tenant), () => sendDigestEmail(tenant));
+```
+
 ### ALS compatibility note
 
 `@moix197/i18n/server` uses `node:async_hooks` and is incompatible with the Next.js Edge runtime. All API routes that use `apiHandler` (and therefore ALS locale threading) must run in the Node.js runtime. Confirm no `export const runtime = "edge"` exists before importing this subpath.

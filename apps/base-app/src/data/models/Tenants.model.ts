@@ -20,6 +20,7 @@ export interface TenantDoc {
         primaryColor?: string;
     };
     features?: string[]; // feature flags
+    language?: string; // outbound email/notification language ("en" | "es")
     createdByUser?: Types.ObjectId;
     createdAt: Date;
     updatedAt: Date;
@@ -60,6 +61,7 @@ const TenantSchema = new Schema<TenantDoc>(
             primaryColor: { type: String },
         },
         features: { type: [String], default: [] },
+        language: { type: String, enum: ["en", "es"] },
         createdByUser: { type: Schema.Types.ObjectId, ref: "User" },
     },
     { timestamps: true }
