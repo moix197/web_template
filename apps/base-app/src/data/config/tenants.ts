@@ -1,3 +1,25 @@
+import { SUPPORTED_LOCALES } from "@moix197/i18n";
+import { TENANT_TIMEZONES } from "@moix197/helpers";
+
+// Single-sourced select options (M2): language list comes from
+// SUPPORTED_LOCALES (@moix197/i18n), timezone list from TENANT_TIMEZONES
+// (@moix197/helpers). Built once at module level and reused by both the
+// create and update forms.
+const LOCALE_DISPLAY_NAMES: Record<string, { en: string; es: string }> = {
+    en: { en: "English", es: "Inglés" },
+    es: { en: "Spanish", es: "Español" },
+};
+
+const languageOptions = SUPPORTED_LOCALES.map((locale) => ({
+    value: locale,
+    name: LOCALE_DISPLAY_NAMES[locale] ?? { en: locale, es: locale },
+}));
+
+const timezoneOptions = TENANT_TIMEZONES.map((tz) => ({
+    value: tz,
+    name: { en: tz, es: tz },
+}));
+
 const tenants = {
     data: {
         name: "tenants",
@@ -178,10 +200,7 @@ const tenants = {
                     type: "select",
                     validation: "text",
                     defaultValue: "en",
-                    options: [
-                        { value: "en", name: { en: "English", es: "Inglés" } },
-                        { value: "es", name: { en: "Spanish", es: "Español" } },
-                    ],
+                    options: languageOptions,
                 },
                 {
                     name: "timezone",
@@ -189,22 +208,7 @@ const tenants = {
                     type: "select",
                     validation: "text",
                     defaultValue: "UTC",
-                    options: [
-                        { value: "UTC", name: { en: "UTC", es: "UTC" } },
-                        { value: "America/New_York", name: { en: "America/New_York", es: "America/New_York" } },
-                        { value: "America/Chicago", name: { en: "America/Chicago", es: "America/Chicago" } },
-                        { value: "America/Denver", name: { en: "America/Denver", es: "America/Denver" } },
-                        { value: "America/Los_Angeles", name: { en: "America/Los_Angeles", es: "America/Los_Angeles" } },
-                        { value: "America/Sao_Paulo", name: { en: "America/Sao_Paulo", es: "America/Sao_Paulo" } },
-                        { value: "Europe/London", name: { en: "Europe/London", es: "Europe/London" } },
-                        { value: "Europe/Madrid", name: { en: "Europe/Madrid", es: "Europe/Madrid" } },
-                        { value: "Europe/Paris", name: { en: "Europe/Paris", es: "Europe/Paris" } },
-                        { value: "Europe/Berlin", name: { en: "Europe/Berlin", es: "Europe/Berlin" } },
-                        { value: "Asia/Tokyo", name: { en: "Asia/Tokyo", es: "Asia/Tokyo" } },
-                        { value: "Asia/Shanghai", name: { en: "Asia/Shanghai", es: "Asia/Shanghai" } },
-                        { value: "Asia/Kolkata", name: { en: "Asia/Kolkata", es: "Asia/Kolkata" } },
-                        { value: "Australia/Sydney", name: { en: "Australia/Sydney", es: "Australia/Sydney" } },
-                    ],
+                    options: timezoneOptions,
                 },
             ],
         },
@@ -381,38 +385,23 @@ const tenants = {
                     validation: "boolean",
                 },
                 {
+                    // NOTE: no defaultValue on the update form — legacy tenants
+                    // that never chose a language must stay unset so the
+                    // resolver fallback applies (not silently backfilled on
+                    // unrelated settings saves).
                     name: "language",
                     label: { en: "Language", es: "Idioma" },
                     type: "select",
                     validation: "text",
-                    defaultValue: "en",
-                    options: [
-                        { value: "en", name: { en: "English", es: "Inglés" } },
-                        { value: "es", name: { en: "Spanish", es: "Español" } },
-                    ],
+                    options: languageOptions,
                 },
                 {
+                    // NOTE: no defaultValue on the update form — see above.
                     name: "timezone",
                     label: { en: "Timezone", es: "Zona horaria" },
                     type: "select",
                     validation: "text",
-                    defaultValue: "UTC",
-                    options: [
-                        { value: "UTC", name: { en: "UTC", es: "UTC" } },
-                        { value: "America/New_York", name: { en: "America/New_York", es: "America/New_York" } },
-                        { value: "America/Chicago", name: { en: "America/Chicago", es: "America/Chicago" } },
-                        { value: "America/Denver", name: { en: "America/Denver", es: "America/Denver" } },
-                        { value: "America/Los_Angeles", name: { en: "America/Los_Angeles", es: "America/Los_Angeles" } },
-                        { value: "America/Sao_Paulo", name: { en: "America/Sao_Paulo", es: "America/Sao_Paulo" } },
-                        { value: "Europe/London", name: { en: "Europe/London", es: "Europe/London" } },
-                        { value: "Europe/Madrid", name: { en: "Europe/Madrid", es: "Europe/Madrid" } },
-                        { value: "Europe/Paris", name: { en: "Europe/Paris", es: "Europe/Paris" } },
-                        { value: "Europe/Berlin", name: { en: "Europe/Berlin", es: "Europe/Berlin" } },
-                        { value: "Asia/Tokyo", name: { en: "Asia/Tokyo", es: "Asia/Tokyo" } },
-                        { value: "Asia/Shanghai", name: { en: "Asia/Shanghai", es: "Asia/Shanghai" } },
-                        { value: "Asia/Kolkata", name: { en: "Asia/Kolkata", es: "Asia/Kolkata" } },
-                        { value: "Australia/Sydney", name: { en: "Australia/Sydney", es: "Australia/Sydney" } },
-                    ],
+                    options: timezoneOptions,
                 },
                 /*{
 					name: "plan",

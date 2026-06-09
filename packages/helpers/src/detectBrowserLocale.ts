@@ -22,26 +22,56 @@ export function detectBrowserLocale(): string {
 /**
  * Pure helper: given the browser's `navigator.languages` array and a list of
  * supported locale codes, returns the first language from `navigatorLanguages`
- * that (after stripping the region subtag) appears in `supportedLocales`.
- * Falls back to "en" when no match is found or inputs are empty.
+ * that (after lowercase-normalizing and stripping the region subtag) appears
+ * in `supportedLocales`. Falls back to "en" when no match is found or
+ * `navigatorLanguages` is empty, `null`, or `undefined`.
+ *
+ * Matching is case-insensitive on the language side: `["ES"]` and `["es-MX"]`
+ * both resolve to `"es"`. Preference order is preserved — the first match wins.
  *
  * No side effects — never reads `navigator`, `window`, or `Intl` directly.
- * Callers are responsible for passing `navigator.languages` (client-side only).
+ * Callers are responsible for passing `navigator.languages` (client-side) or
+ * a parsed Accept-Language list (server-side).
  *
  * @example
  * detectBrowserLanguage(["es-MX", "en"], ["en", "es"]) // → "es"
- * detectBrowserLanguage(["fr", "de"], ["en", "es"])     // → "en"
- * detectBrowserLanguage([], ["en", "es"])               // → "en"
+ * detectBrowserLanguage(["ES"], ["en", "es"])          // → "es"
+ * detectBrowserLanguage(["fr", "de"], ["en", "es"])    // → "en"
+ * detectBrowserLanguage(undefined, ["en", "es"])       // → "en"
  */
 export function detectBrowserLanguage(
-    navigatorLanguages: readonly string[],
-    supportedLocales: string[],
+    navigatorLanguages: readonly string[] | null | undefined,
+    supportedLocales: readonly string[],
 ): string {
-    for (const lang of navigatorLanguages) {
-        const primary = lang.split("-")[0];
+    for (const lang of navigatorLanguages ?? []) {
+        const primary = lang.toLowerCase().split("-")[0];
         if (primary && supportedLocales.includes(primary)) {
             return primary;
         }
     }
     return "en";
+}
+
+/**
+ * Detects the browser's current IANA timezone and returns it when it appears
+ * in `supported`; returns `"UTC"` in every other case.
+ *
+ * SSR-safe by construction: all global access (`Intl`) happens inside the
+ * helper behind `typeof` checks and a try-catch, so it never throws — on the
+ * server, on legacy runtimes, or when `resolvedOptions().timeZone` is
+ * unavailable, it simply returns `"UTC"`.
+ *
+ * @param supported - Allowed timezone values (e.g. `TENANT_TIMEZONES`)
+ * @returns The detected zone when supported, otherwise "UTC"
+ */
+export function detectBrowserTimezone(supported: readonly string[]): string {
+    try {
+        if (typeof Intl === "undefined" || typeof Intl.DateTimeFormat !== "function") {
+            return "UTC";
+        }
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        return tz && supported.includes(tz) ? tz : "UTC";
+    } catch {
+        return "UTC";
+    }
 }

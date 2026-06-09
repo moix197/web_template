@@ -1,4 +1,5 @@
 import type { Types } from "mongoose";
+import { isValidIanaTimezone } from "./timezones";
 
 export interface DateEntry {
     _id?: Types.ObjectId;
@@ -276,6 +277,7 @@ export function checkDateNotification(
 export function resolveTenantTimezone(
     tenant: { timezone?: string } | null | undefined
 ): string {
-    const tz = tenant?.timezone ?? "";
-    return Intl.supportedValuesOf("timeZone").includes(tz) ? tz : "UTC";
+    const tz = tenant?.timezone;
+    if (typeof tz !== "string" || tz === "") return "UTC";
+    return isValidIanaTimezone(tz) ? tz : "UTC";
 }

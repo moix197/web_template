@@ -29,4 +29,30 @@ describe("resolveTenantLanguage", () => {
     it('falls back to "en" when the stored value is not a supported locale', () => {
         expect(resolveTenantLanguage(makeTenant({ language: "fr" }))).toBe("en");
     });
+
+    it('falls back to "en" for a null tenant', () => {
+        expect(resolveTenantLanguage(null)).toBe("en");
+    });
+
+    it('falls back to "en" for an undefined tenant', () => {
+        expect(resolveTenantLanguage(undefined)).toBe("en");
+    });
+
+    it('falls back to "en" when the stored value is an empty string', () => {
+        expect(resolveTenantLanguage(makeTenant({ language: "" }))).toBe("en");
+    });
+
+    it('falls back to "en" for uppercase "ES" (stored values are exact codes)', () => {
+        expect(resolveTenantLanguage(makeTenant({ language: "ES" }))).toBe("en");
+    });
+
+    it('falls back to "en" for a regioned tag "es-MX" (stored values are exact codes)', () => {
+        expect(resolveTenantLanguage(makeTenant({ language: "es-MX" }))).toBe("en");
+    });
+
+    it('falls back to "en" when the stored value is not a string', () => {
+        expect(
+            resolveTenantLanguage(makeTenant({ language: 42 as unknown as string })),
+        ).toBe("en");
+    });
 });

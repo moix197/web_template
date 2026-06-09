@@ -2,7 +2,11 @@
 
 import React, { useContext } from "react";
 
-export type Locale = "en" | "es";
+import type { Locale } from "./supportedLocales";
+
+// Re-export for existing importers; the canonical definition lives in
+// supportedLocales.ts, derived from the runtime LOCALE_VALUES array.
+export type { Locale };
 
 interface LocaleContextValue {
     locale: Locale;
