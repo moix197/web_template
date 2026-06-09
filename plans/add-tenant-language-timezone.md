@@ -1,0 +1,347 @@
+# Plan: Add Tenant Language and Timezone Settings (Foundation)
+
+**Created:** 2026-06-06
+**Branch:** feat/tenant-language-timezone
+**Status:** not started
+
+## Context
+
+Tenants need stored `language` and `timezone` preferences to drive outbound email translation and date formatting. This plan adds only the foundation layer: config-driven form fields, model extensions, and two pure resolver helpers (`resolveTenantLanguage`, `resolveTenantTimezone`). No consumption wiring is implemented here — that is explicitly deferred to follow-up plans seeded in the final phase.
+
+## Risk: medium
+
+Adding fields to the tenant model and config is low-risk individually, but the tenant config is central infrastructure touched by every industry. A misconfigured registration touchpoint could break tenant creation across all industries.
+
+## Dependencies & Risks
+
+- `tenants.ts` config is shared across all industries — a malformed change breaks tenant CRUD globally.
+- `@moix197/i18n/server` export is split from the client entry; adding an export there must not pollute the client bundle.
+- `Intl.supportedValuesOf('timeZone')` is available in Node 18+ and modern browsers — verify runtime compatibility.
+- RBAC: existing tenant `update` permission scope **must be confirmed owner-only before Phase 1 ships fields**. If it is broader, the plan halts and flags to the user before any field is exposed.
+- No migration script needed — fields are optional with data-layer fallbacks.
+
+---
+
+## Phases
+
+### Phase 0: Create worktree
+
+**This phase is always first. No exceptions.**
+
+Use the `git-wt` skill to create a worktree for this plan's branch.
+
+**Steps:**
+
+- [ ] Confirm branch name (`feat/tenant-language-timezone`) and base ref (`develop`) with the user
+- [ ] Run `git-wt create feat/tenant-language-timezone --from develop --local`
+- [ ] Verify worktree is active and on the correct branch
+
+---
+
+### Phase 1: RBAC gate + `language` field end-to-end + `resolveTenantLanguage` resolver
+
+**Risk:** medium
+**Mode:** afk
+**Type:** mixed
+**Success criteria:** RBAC for `tenants.update` is confirmed owner-only (or plan halts). A tenant's `language` field can be set on both create and update forms and persists to the database. `resolveTenantLanguage(tenant)` returns the stored value, and falls back to `"en"` when the field is absent or the value is not a supported locale. `validate_config` passes on the updated `tenants.ts`.
+**Commit message:** `feat(tenants): add language field to config/model + resolveTenantLanguage resolver`
+
+**Shared-file sequencing note:** Phase 1 and Phase 2 both touch `tenants.ts` and `Tenants.model.ts`. Phase 1 must be committed and merged first so Phase 2's diff applies cleanly. Do not interleave edits across phases in the same working tree session.
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `apps/base-app/src/data/config/tenants.ts` | Add `language` select field to `forms.create` and `forms.update` value arrays; options `en`/`es` mirroring userPreferences.locale pattern |
+| modify | `apps/base-app/src/data/models/Tenants.model.ts` | Extend `TenantDoc` interface and Mongoose schema: `language?: string` with `enum: ["en","es"]` and write-time Mongoose validator confirming value is in `["en","es"]` |
+| modify | `packages/i18n/src/server.ts` | Export `resolveTenantLanguage(tenant): Locale` — returns `tenant.language` if it is a supported locale, else `"en"`. Include doc comment encoding the rule: tenant always dictates outbound; do NOT consult `resolveLocaleFromPreference()` for outbound emails |
+| create | `packages/i18n/src/__tests__/resolveTenantLanguage.test.ts` | Unit tests for the resolver |
+
+**Steps:**
+
+- [ ] **RBAC GATE (blocking):** Call `mcp__timioo__get_rbac` for the `tenants` category. Confirm the `update` permission resolves to **owner-only**. Record the exact scope in the Verification block below.
+  - If `update` is **owner-only**: proceed to next step.
+  - If `update` is **broader than owner** (e.g., admin, staff, any non-owner scope): **STOP immediately**. Surface the finding to the user. Do NOT add `fieldPermissions` silently. Await user decision. Do NOT proceed to field exposure steps.
+- [ ] Call `mcp__timioo__get_config_api` on `tenants` to confirm the top-level shape before editing. Verify whether adding fields to existing `forms` arrays requires any top-level key change (if not, `categoryConfigMetaSchema.ts` does NOT need updating — confirm here).
+- [ ] Call `mcp__timioo__explain_category` on `tenants` to understand current field list and registration surface.
+- [ ] Inspect an existing select field in `apps/base-app/src/data/config/userPreferences.ts` (locale field) to confirm the exact object shape: `{ name, label:{en,es}, type:"select", validation:"text", defaultValue, options:[{value, name:{en,es}}] }`.
+- [ ] Add the `language` select field to `forms.create` and `forms.update` in `tenants.ts`. Use `defaultValue: "en"`. Options: `[{ value:"en", name:{en:"English",es:"Inglés"} }, { value:"es", name:{en:"Spanish",es:"Español"} }]`.
+- [ ] Extend `TenantDoc` in `Tenants.model.ts`: add `language?: string`. Add `language: { type: String, enum: ["en","es"] }` to the Mongoose schema. The `enum` array acts as the write-time validator — Mongoose will reject any value not in `["en","es"]` before the document is persisted. No `required`, no `default` — fallback lives in the resolver, not the DB.
+- [ ] In `packages/i18n/src/server.ts`, add and export `resolveTenantLanguage`. Import `SUPPORTED_LOCALES` and `Locale` from the existing client entry (or re-export as needed without pulling in browser-only code). Guard: `if tenant.language is in SUPPORTED_LOCALES return it, else return "en"`. Add doc comment: _"Resolves the language for outbound emails and notifications from the tenant record. Tenant language ALWAYS takes precedence. Do NOT call resolveLocaleFromPreference() for outbound — that helper is for UI rendering only."_
+- [ ] Write unit tests in `packages/i18n/src/__tests__/resolveTenantLanguage.test.ts` using `makeTenant(overrides?)` fixture factory (always include `tenantId` in fixture). Cover: (a) stored `"es"` returned; (b) stored `"en"` returned; (c) missing field → `"en"`; (d) unsupported value (e.g. `"fr"`) → `"en"`.
+- [ ] Call `mcp__timioo__validate_config` on `tenants` after editing.
+- [ ] Update `packages/i18n/README.md` — document `resolveTenantLanguage` in the API/Available Methods section.
+
+**Tests:**
+
+| Action | File | What it covers |
+|---|---|---|
+| create | `packages/i18n/src/__tests__/resolveTenantLanguage.test.ts` | `resolveTenantLanguage`: present value, missing field fallback, unsupported value fallback |
+
+**Verification:**
+
+- [ ] **RBAC result recorded:** `tenants.update` permission scope is `[scope here]` — if broader than owner, this phase is blocked and the finding is surfaced to the user
+- [ ] `npx turbo run test --filter=i18n` passes (all new cases green)
+- [ ] `mcp__timioo__validate_config` called on `tenants` after editing — no errors returned
+- [ ] Confirmed during Step 2 that no top-level config key was added/removed → `categoryConfigMetaSchema.ts` NOT updated (adding fields to existing `forms` arrays does not add a new top-level key; if this assumption is wrong, update `categoryConfigMetaSchema.ts` and run `npx turbo run test --filter=mcp-server`)
+- [ ] Mongoose `enum: ["en","es"]` on `language` field confirmed — write-time rejection of invalid values verified
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [ ] Tests for this phase written and passing
+- [ ] Documentation updated (`packages/i18n/README.md`)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `feat(tenants): add language field to config/model + resolveTenantLanguage resolver`
+- [ ] Phase marked complete
+
+---
+
+### Phase 2: `timezone` field end-to-end + `resolveTenantTimezone` resolver
+
+**Risk:** medium
+**Mode:** afk
+**Type:** mixed
+**Success criteria:** A tenant's `timezone` field can be set on both create and update forms and persists to the database. Only valid IANA timezone strings are accepted at write time (Mongoose custom validator). `resolveTenantTimezone(tenant)` returns the stored IANA string, falls back to `"UTC"` when the field is absent, and falls back to `"UTC"` when the stored value is not a valid IANA timezone (defense-in-depth). `validate_config` passes.
+**Commit message:** `feat(tenants): add timezone field to config/model + resolveTenantTimezone resolver`
+
+**Shared-file sequencing note:** This phase also edits `tenants.ts` and `Tenants.model.ts`. Phase 1 must be committed before this phase begins to avoid a conflicting diff on those shared files.
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `apps/base-app/src/data/config/tenants.ts` | Add `timezone` select field to `forms.create` and `forms.update` value arrays; options are a curated list of common IANA timezone strings |
+| modify | `apps/base-app/src/data/models/Tenants.model.ts` | Extend `TenantDoc` and Mongoose schema: `timezone?: string` with a custom Mongoose validator using `Intl.supportedValuesOf('timeZone').includes(value)` — rejects invalid IANA strings at write time |
+| modify | `packages/helpers/src/dateHelpers.ts` | Add and export `resolveTenantTimezone(tenant): string` — returns `tenant.timezone` if it is a valid IANA zone (checked via `Intl.supportedValuesOf('timeZone')`), else `"UTC"` |
+| create | `packages/helpers/src/__tests__/resolveTenantTimezone.test.ts` | Unit tests for the resolver |
+
+**Steps:**
+
+- [ ] Inspect `packages/helpers/src/dateHelpers.ts` to understand the existing `DateEntry` shape and `setDateByKind` signature — confirm `resolveTenantTimezone` fits naturally in the same file.
+- [ ] Determine the timezone select options list. Use a curated subset of IANA strings covering major regions (e.g., `UTC`, `America/New_York`, `America/Chicago`, `America/Denver`, `America/Los_Angeles`, `America/Sao_Paulo`, `Europe/London`, `Europe/Madrid`, `Europe/Paris`, `Europe/Berlin`, `Asia/Tokyo`, `Asia/Shanghai`, `Asia/Kolkata`, `Australia/Sydney`). Note: the UI select renders these as-is; a display-name mapping can be added in a follow-up. Store as `{ value: "America/New_York", name: { en: "America/New_York", es: "America/New_York" } }`.
+- [ ] Add the `timezone` select field to `forms.create` and `forms.update` in `tenants.ts`. `defaultValue: "UTC"`.
+- [ ] Extend `TenantDoc` in `Tenants.model.ts`: add `timezone?: string`. Add the following to the Mongoose schema — plain String with a custom validator for write-time IANA validation:
+  ```js
+  timezone: {
+    type: String,
+    validate: {
+      validator: (v: string) => !v || Intl.supportedValuesOf('timeZone').includes(v),
+      message: (props: { value: string }) => `"${props.value}" is not a valid IANA timezone`
+    }
+  }
+  ```
+  No `enum` (IANA list is too large and static); the custom validator performs the same gate at write time. The resolver's `"UTC"` fallback stays as defense-in-depth for documents that pre-date this validator.
+- [ ] In `packages/helpers/src/dateHelpers.ts`, add and export `resolveTenantTimezone`. Implementation: attempt `Intl.supportedValuesOf('timeZone').includes(tenant?.timezone ?? '')` — if true return `tenant.timezone`, else return `"UTC"`. Add doc comment: _"Resolves the IANA timezone for a tenant. Isomorphic — safe to use in both server and client contexts. Returns 'UTC' for absent or invalid values."_
+- [ ] Write unit tests in `packages/helpers/src/__tests__/resolveTenantTimezone.test.ts` using `makeTenant(overrides?)` fixture factory. Cover: (a) valid IANA string returned; (b) missing field → `"UTC"`; (c) invalid IANA string (e.g. `"Fake/Zone"`) → `"UTC"`; (d) `"UTC"` explicit value returned as-is. Always include `tenantId` in fixture.
+- [ ] Call `mcp__timioo__validate_config` on `tenants` after editing.
+- [ ] Update `packages/helpers/README.md` — document `resolveTenantTimezone` in the API section.
+
+**Tests:**
+
+| Action | File | What it covers |
+|---|---|---|
+| create | `packages/helpers/src/__tests__/resolveTenantTimezone.test.ts` | `resolveTenantTimezone`: valid IANA returned, missing→UTC, invalid→UTC, explicit UTC returned |
+
+**Verification:**
+
+- [ ] `npx turbo run test --filter=helpers` passes (all new cases green)
+- [ ] `mcp__timioo__validate_config` called on `tenants` — no errors
+- [ ] No top-level config key added/removed → `categoryConfigMetaSchema.ts` NOT updated (confirm this; update and run `npx turbo run test --filter=mcp-server` if wrong)
+- [ ] `resolveTenantTimezone` is importable from `@moix197/helpers` in a client context without pulling in server-only code
+- [ ] Mongoose custom validator on `timezone` confirmed — write-time rejection of invalid IANA strings verified (e.g., saving `"Fake/Zone"` returns a Mongoose ValidationError)
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [ ] Tests for this phase written and passing
+- [ ] Documentation updated (`packages/helpers/README.md`)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `feat(tenants): add timezone field to config/model + resolveTenantTimezone resolver`
+- [ ] Phase marked complete
+
+---
+
+### Phase 3: CREATE-form browser preselect for both fields
+
+**Risk:** low
+**Mode:** afk
+**Type:** frontend
+**Success criteria:** When a user opens the tenant create form, the `language` field is preselected to their browser language (narrowed to `en`/`es`, defaulting to `en`), and the `timezone` field is preselected to their local IANA timezone (from `Intl.DateTimeFormat().resolvedOptions().timeZone`). The update form is unaffected — it shows the persisted value as before. `detectBrowserLanguage` is a pure exported helper in `@moix197/helpers` with passing unit tests.
+**Commit message:** `feat(tenants): browser-preselect language and timezone on create form`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `packages/helpers/src/localeHelpers.ts` (or nearest existing file) | Add and export pure `detectBrowserLanguage(navigatorLanguages: readonly string[], supportedLocales: string[]): string` — takes language list as a param, returns first match narrowed to `supportedLocales`, else `"en"` |
+| create | `packages/helpers/src/__tests__/detectBrowserLanguage.test.ts` | Unit tests for the pure helper |
+| modify | `apps/base-app/src/data/config/tenants.ts` | Wire browser-preselect into the create form only using the existing config-driven mechanism (determined by inspecting current dynamic defaultValue patterns) |
+
+**Steps:**
+
+- [ ] Before writing any code, call `mcp__timioo__explain_category` on `tenants` and inspect how other configs supply dynamic `defaultValue` on create forms (search for any `window`/`navigator`/`Intl` usage in existing config files).
+- [ ] Determine the correct hook for injecting client-detected defaults. Options: (a) a `defaultValue` function in the config field definition (if the form renderer calls functions); (b) a config-level `onCreateInit` or similar hook; (c) a thin form-wrapper component that sets initial values. Use whichever already exists in the codebase — do NOT introduce a new pattern.
+- [ ] **Extract pure language-narrowing helper to `@moix197/helpers`.** Add `detectBrowserLanguage(navigatorLanguages: readonly string[], supportedLocales: string[]): string` — iterates `navigatorLanguages`, strips region tag (e.g. `"es-MX"` → `"es"`), returns first value present in `supportedLocales`, else `"en"`. This function takes its inputs as parameters and has no side effects — it is fully unit-testable. The actual `navigator.languages` read stays in the component/config layer.
+- [ ] Write unit tests in `packages/helpers/src/__tests__/detectBrowserLanguage.test.ts`. Cover: (a) `["es-MX","en"]` + `["en","es"]` → `"es"`; (b) `["fr","de"]` + `["en","es"]` → `"en"` (no match falls back); (c) `[]` + `["en","es"]` → `"en"` (empty list); (d) `["en-US"]` + `["en","es"]` → `"en"` (region stripped).
+- [ ] Implement timezone preselect using `Intl.DateTimeFormat().resolvedOptions().timeZone` in the component/config layer. This is a single browser read with no narrowing logic — it stays component-side. If the returned value is not in the select options list, default to `"UTC"`.
+- [ ] In the config or component layer, call `detectBrowserLanguage(navigator.languages, ["en","es"])` for language preselect. Pass `navigator.languages` (not `navigator.language`) for the full priority list.
+- [ ] Verify the update form is unaffected — it must show the persisted DB value, not browser-detected values.
+- [ ] Call `mcp__timioo__validate_config` on `tenants` if `tenants.ts` was modified.
+
+**Tests:**
+
+| Action | File | What it covers |
+|---|---|---|
+| create | `packages/helpers/src/__tests__/detectBrowserLanguage.test.ts` | `detectBrowserLanguage`: match with region tag, no-match fallback, empty input, region stripping |
+
+**Verification:**
+
+- [ ] `npx turbo run test --filter=helpers` passes (all new cases including `detectBrowserLanguage` green)
+- [ ] Open the tenant create form in a browser — both fields show browser-detected defaults
+- [ ] Open the tenant update form — fields show the persisted values (no browser override)
+- [ ] `mcp__timioo__validate_config` called on `tenants` if `tenants.ts` was modified — no errors
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [ ] Tests for this phase written and passing
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `feat(tenants): browser-preselect language and timezone on create form`
+- [ ] Phase marked complete
+
+---
+
+### Phase 4: Spawn follow-up integration plan
+
+**Risk:** low
+**Mode:** hil
+**Type:** planning
+**Success criteria:** A follow-up integration plan (or plans) is created via the `write-prd` skill, seeded with the consumption-point inventory below, covering wiring of the resolver helpers into outbound emails, date display, and scheduled jobs. This phase produces NO code changes.
+**Commit message:** N/A — no code commit in this phase
+
+**File changes:**
+None — this is a governance and planning phase only.
+
+**Steps:**
+
+- [ ] Invoke the `write-prd` skill to produce a follow-up integration plan. Seed it with the following consumption-point inventory:
+
+  **Consumption points to wire (for the follow-up plan — do NOT implement here):**
+
+  1. **Daily digest emails** — `packages/mailer/src/helpers/scheduledJobs.ts`: hardcoded English subjects/HTML; already populates `tenantId`. Wrap sends in `runWithLocale(resolveTenantLanguage(tenant))`.
+  2. **Lifecycle-hook emails** — `packages/server-helpers/addValuesFromConfig.ts` `handleEmailHook` (~line 397): fetch tenant language, wrap in `runWithLocale` before send.
+  3. **Auth/system emails** (login, verification, invite) — platform-generated only; email-integrations feature is OUT OF SCOPE.
+  4. **Project date display** — components using `toLocaleDateString()` with browser TZ: `TimelineList`, `TableHover`, `CommentCard`, `StackedList`, `ExpiryAlert`. Should use `resolveTenantTimezone(tenant)` for server-rendered or passed-down display.
+  5. **Hardcoded timezone in videography config** — `apps/base-app/src/data/config/videography_projects.ts` afterNew hook has `timezone: "America/New_York"`. Replace with `tenant.timezone`.
+  6. **Scheduled-job cron** — `packages/queue/src/config.ts` runs server-UTC. Per-tenant-local digest timing is a known hard problem (BullMQ has no native per-tenant cron). Treat as its own follow-up sub-problem and call it out explicitly in the integration plan.
+
+**Tests:**
+
+No automated tests — justified because: this phase performs only planning skill invocation. No behavior is implemented.
+
+**Verification:**
+
+- [ ] Follow-up integration plan file exists in `plans/` (path recorded here after creation)
+- [ ] Integration plan seeded with all six consumption points listed above
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Orchestrator (user) has reviewed and accepted the integration plan
+- [ ] Phase marked complete
+
+---
+
+### Phase 5: Final Verification
+
+**Mode:** hil
+
+**Overall success criteria:**
+
+- Both `language` and `timezone` fields appear on tenant create and update forms and persist correctly to the database.
+- Write-time validation is confirmed: `language` rejects values outside `["en","es"]`; `timezone` rejects non-IANA strings via Mongoose custom validator.
+- Browser preselect works on the create form; update form shows stored values.
+- `resolveTenantLanguage(tenant)` and `resolveTenantTimezone(tenant)` are exported from their respective packages, unit-tested, and return correct fallbacks.
+- `detectBrowserLanguage` is exported from `@moix197/helpers` and unit-tested.
+- `validate_config` passes on the final state of `tenants.ts`.
+- All resolver and helper unit tests are green.
+- RBAC was verified owner-only in Phase 1 and the result is documented.
+- No consumption wiring exists (confirmed by grep — no call sites to `resolveTenantLanguage` or `resolveTenantTimezone` outside their test files and their own package exports).
+- Follow-up integration plan exists and is seeded.
+
+**Steps:**
+
+- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in this plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent reviews the entire change end-to-end
+- [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
+- [ ] `npx turbo run test --filter=i18n` and `npx turbo run test --filter=helpers` both pass
+- [ ] `mcp__timioo__validate_config` called on `tenants` — clean result
+- [ ] No top-level config key was added/removed (confirmed in Phase 1/2) — `categoryConfigMetaSchema.ts` unchanged; or if changed, `npx turbo run test --filter=mcp-server` passes
+- [ ] No CLAUDE.md invariants violated (auth pattern, db helpers, validation, tenantId in all fixtures)
+- [ ] Manual golden-path test: create a tenant with non-default language/timezone → persists; update it → persists new values; update form loads stored values; create form preselects browser values
+- [ ] Manual edge-case test: create a tenant without setting language/timezone → resolvers return `"en"` and `"UTC"` respectively (confirmed via a quick console log or test)
+- [ ] Manual write-validation test: attempt to save a tenant with `language: "fr"` → rejected by Mongoose; attempt to save `timezone: "Fake/Zone"` → rejected by Mongoose custom validator
+- [ ] Grep confirms zero call sites to `resolveTenantLanguage`/`resolveTenantTimezone` outside their own package and test files
+- [ ] Overall success criteria met
+- [ ] All phase checkboxes above are ticked
+
+---
+
+## Documentation
+
+| Change | Documentation location |
+|---|---|
+| `resolveTenantLanguage` exported from `@moix197/i18n/server` | `packages/i18n/README.md` — API/Available Methods section |
+| `resolveTenantTimezone` exported from `@moix197/helpers` | `packages/helpers/README.md` — API/Available Methods section |
+| `detectBrowserLanguage` exported from `@moix197/helpers` | `packages/helpers/README.md` — API/Available Methods section |
+
+Documentation is added as a step within each relevant phase (Phase 1, Phase 2, and Phase 3 respectively).
+
+---
+
+## Tests
+
+| Phase | Logic under test | Test file |
+|---|---|---|
+| Phase 1 | `resolveTenantLanguage` — present value, missing fallback, unsupported-value fallback | `packages/i18n/src/__tests__/resolveTenantLanguage.test.ts` |
+| Phase 2 | `resolveTenantTimezone` — valid IANA, missing→UTC, invalid→UTC, explicit UTC | `packages/helpers/src/__tests__/resolveTenantTimezone.test.ts` |
+| Phase 3 | `detectBrowserLanguage` — region stripping, no-match fallback, empty input | `packages/helpers/src/__tests__/detectBrowserLanguage.test.ts` |
+| Phase 4 | No testable logic — planning skill invocation only | N/A |
+
+---
+
+## Human Summary
+
+**What:** Adds two optional fields — `language` and `timezone` — to the tenant settings, surfaced on both create and update forms. Backed by two pure resolver helpers that other packages will call to look up the tenant's preference.
+
+**Why:** Outbound emails and date displays are currently hardcoded to English and a fixed timezone. Storing these preferences on the tenant is the prerequisite that unlocks proper localization in follow-up plans.
+
+**How the phases connect:**
+- Phase 1 opens with an RBAC gate — confirms `tenants.update` is owner-only before any field is exposed. Then ships the `language` field end-to-end with its resolver — usable and testable on its own.
+- Phase 2 ships the `timezone` field end-to-end with its resolver and write-time IANA validation.
+- Phase 3 adds the UX polish of browser-detected defaults on the create form, including a pure `detectBrowserLanguage` helper with unit tests.
+- Phase 4 spawns the follow-up integration plan so consumption wiring can be planned cleanly.
+- Phase 5 is the final end-to-end verification gate.
+
+**End result:** Two tenant settings stored in the DB, write-time validated, exposed via config-driven forms, and readable via zero-dependency helper functions. No email or display code changes yet — those are intentionally deferred.
+
+**Key trade-offs:**
+- `language` uses Mongoose `enum: ["en","es"]` — enum is the write-time gate and is exhaustive enough to enumerate.
+- `timezone` uses a Mongoose custom validator (`Intl.supportedValuesOf('timeZone').includes(v)`) instead of enum — the IANA list is too large and changes across Node versions; the validator is the authoritative write-time gate.
+- Resolver fallbacks (`"en"` / `"UTC"`) remain as defense-in-depth for pre-validator documents, not as the primary guard.
+- `resolveTenantLanguage` goes in `@moix197/i18n/server` (not helpers) to co-locate with `SUPPORTED_LOCALES` and enforce the no-client-import rule.
+- `detectBrowserLanguage` is a pure helper in `@moix197/helpers` — the `navigator.languages` read stays in the component layer; only the narrowing logic is extracted and tested.
+- RBAC is verified before field exposure (Phase 1, Step 1), not after shipping — a correctness gate, not a retrospective audit.
+- Browser preselect is purely a UI nicety — it does NOT change the data-layer fallback, which remains `"en"` / `"UTC"` at the resolver level.
