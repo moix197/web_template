@@ -21,6 +21,7 @@ export interface TenantDoc {
     };
     features?: string[]; // feature flags
     language?: string; // outbound email/notification language ("en" | "es")
+    timezone?: string; // IANA timezone string (e.g. "America/New_York")
     createdByUser?: Types.ObjectId;
     createdAt: Date;
     updatedAt: Date;
@@ -62,6 +63,15 @@ const TenantSchema = new Schema<TenantDoc>(
         },
         features: { type: [String], default: [] },
         language: { type: String, enum: ["en", "es"] },
+        timezone: {
+            type: String,
+            validate: {
+                validator: (v: string) =>
+                    !v || Intl.supportedValuesOf("timeZone").includes(v),
+                message: (props: { value: string }) =>
+                    `"${props.value}" is not a valid IANA timezone`,
+            },
+        },
         createdByUser: { type: Schema.Types.ObjectId, ref: "User" },
     },
     { timestamps: true }
