@@ -279,7 +279,7 @@ async function findOneAndUpdateInDb({
     return models[actualModelKey].findOneAndUpdate(
         filter,
         { $set: update },
-        { new: false },
+        { new: false, runValidators: true },
     );
 }
 

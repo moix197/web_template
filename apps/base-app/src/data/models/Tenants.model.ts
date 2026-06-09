@@ -1,6 +1,11 @@
 // models/tenant.ts
 import { Schema, model, models, Types } from "mongoose";
-import { LifecycleStatus, LifecycleStatusValues } from "@moix197/helpers";
+import {
+    LifecycleStatus,
+    LifecycleStatusValues,
+    isValidIanaTimezone,
+} from "@moix197/helpers";
+import { SUPPORTED_LOCALES } from "@moix197/i18n";
 
 export type Industry = "wedding" | "gym" | "lovebook" | "custom" | "system";
 export type TenantStatus = LifecycleStatus;
@@ -62,12 +67,11 @@ const TenantSchema = new Schema<TenantDoc>(
             primaryColor: { type: String },
         },
         features: { type: [String], default: [] },
-        language: { type: String, enum: ["en", "es"] },
+        language: { type: String, enum: [...SUPPORTED_LOCALES] },
         timezone: {
             type: String,
             validate: {
-                validator: (v: string) =>
-                    !v || Intl.supportedValuesOf("timeZone").includes(v),
+                validator: (v: string) => !v || isValidIanaTimezone(v),
                 message: (props: { value: string }) =>
                     `"${props.value}" is not a valid IANA timezone`,
             },

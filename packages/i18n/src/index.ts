@@ -2,7 +2,7 @@ export { translateString } from "./t";
 export type { TranslatableString } from "./types";
 export { validationMessages } from "./validationMessages";
 export { LocaleContext, useLocale } from "./context";
-export type { Locale } from "./context";
+export type { Locale } from "./supportedLocales";
 export { LocaleProvider } from "./LocaleProvider";
 export { PreAuthLocaleProvider } from "./PreAuthLocaleProvider";
 export { SUPPORTED_LOCALES } from "./supportedLocales";

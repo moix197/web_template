@@ -6,7 +6,7 @@ Shared, mostly-pure utility helpers for the config-driven platform. This package
 
 ### `dateHelpers.ts` — `resolveTenantTimezone`
 
-Resolves the IANA timezone for a tenant. Isomorphic — safe to use in both server and client contexts. Returns `"UTC"` for absent or invalid values (validated against `Intl.supportedValuesOf('timeZone')`).
+Resolves the IANA timezone for a tenant. Isomorphic — safe to use in both server and client contexts. Returns `"UTC"` for absent or invalid values (validated via [`isValidIanaTimezone`](#timezonests--isvalidianatimezone--tenant_timezones) — an `Intl.DateTimeFormat` probe, **not** `Intl.supportedValuesOf('timeZone')`, which omits `"UTC"` and `Etc/*` aliases).
 
 #### Signature
 
@@ -20,8 +20,8 @@ export function resolveTenantTimezone(
 
 | Condition | Returns |
 |---|---|
-| `tenant.timezone` is a valid IANA zone (e.g. `"America/New_York"`) | the stored value |
-| `tenant.timezone` absent / `tenant` null/undefined | `"UTC"` |
+| `tenant.timezone` is a valid IANA zone (e.g. `"America/New_York"`, `"UTC"`, `"Etc/GMT+5"`) | the stored value |
+| `tenant.timezone` absent / empty / non-string / `tenant` null/undefined | `"UTC"` |
 | `tenant.timezone` not a valid IANA zone (e.g. `"Fake/Zone"`) | `"UTC"` |
 
 ```ts
@@ -30,6 +30,101 @@ import { resolveTenantTimezone } from "@moix197/helpers";
 resolveTenantTimezone({ timezone: "Europe/Madrid" }); // "Europe/Madrid"
 resolveTenantTimezone({});                            // "UTC"
 resolveTenantTimezone({ timezone: "Fake/Zone" });     // "UTC"
+```
+
+---
+
+### `timezones.ts` — `isValidIanaTimezone` / `TENANT_TIMEZONES`
+
+#### `isValidIanaTimezone(tz)`
+
+Checks whether a string is a valid IANA timezone identifier using an `Intl.DateTimeFormat` construction probe with a module-level memo. Isomorphic — safe in both server and client contexts. This is the single shared timezone validator: the Mongoose tenant model validator and `resolveTenantTimezone` both delegate to it.
+
+```ts
+export function isValidIanaTimezone(tz: string): boolean;
+```
+
+| Input | Returns |
+|---|---|
+| `"UTC"`, `"Etc/GMT+5"`, `"America/Argentina/Buenos_Aires"` | `true` |
+| `"Fake/Zone"` | `false` |
+| `""` / non-string | `false` |
+
+Why a probe and not `Intl.supportedValuesOf("timeZone")`: V8 returns canonical location zones only — the list does **not** contain `"UTC"` or `Etc/*` aliases — and `supportedValuesOf` is missing on pre-ES2023 runtimes.
+
+#### `TENANT_TIMEZONES`
+
+```ts
+export const TENANT_TIMEZONES: readonly string[]; // as const tuple
+```
+
+Curated list of IANA timezones offered on tenant create/update forms — the single source of truth for every tenant-facing timezone list (config select options in `tenants.ts`, browser preselect on the workspace create page). Includes `America/Argentina/Buenos_Aires` (Spanish market is Argentina-only for now). The model validates against the FULL IANA database via `isValidIanaTimezone`, not this list, so stored zones outside the curated list never break.
+
+```ts
+import { isValidIanaTimezone, TENANT_TIMEZONES } from "@moix197/helpers";
+
+isValidIanaTimezone("UTC");        // true
+isValidIanaTimezone("Fake/Zone");  // false
+
+const options = TENANT_TIMEZONES.map((tz) => ({ value: tz, name: { en: tz, es: tz } }));
+```
+
+---
+
+### `detectBrowserLocale.ts` — `detectBrowserLocale` / `detectBrowserLanguage` / `detectBrowserTimezone`
+
+#### `detectBrowserLocale()`
+
+Returns the browser's preferred primary language subtag (e.g. `"en"` from `"en-US"`). Falls back to `"en"` when `navigator` is undefined (SSR) or `navigator.language` is empty.
+
+```ts
+export function detectBrowserLocale(): string;
+```
+
+#### `detectBrowserLanguage(navigatorLanguages, supportedLocales)`
+
+Pure helper: returns the first language from `navigatorLanguages` that — after lowercase-normalizing and stripping the region subtag — appears in `supportedLocales`. Never reads `navigator` itself; callers pass `navigator.languages` (client) or a parsed Accept-Language list (server).
+
+```ts
+export function detectBrowserLanguage(
+  navigatorLanguages: readonly string[] | null | undefined,
+  supportedLocales: readonly string[],
+): string;
+```
+
+| Input | Returns |
+|---|---|
+| `(["es-MX", "en"], ["en", "es"])` | `"es"` (first match wins) |
+| `(["ES"], ["en", "es"])` | `"es"` (case-insensitive) |
+| `(["fr", "de"], ["en", "es"])` | `"en"` (fallback) |
+| `(null)` / `(undefined)` / `([])` | `"en"` (null-safe) |
+
+#### `detectBrowserTimezone(supported)`
+
+Detects the browser's current IANA timezone and returns it when it appears in `supported`; returns `"UTC"` otherwise. SSR-safe by construction — all `Intl` access is guarded inside (`typeof` checks + try-catch), so it never throws on the server or legacy runtimes.
+
+```ts
+export function detectBrowserTimezone(supported: readonly string[]): string;
+```
+
+| Context | Returns |
+|---|---|
+| Browser zone is in `supported` | the detected zone |
+| Browser zone not in `supported` | `"UTC"` |
+| `Intl` unavailable / `resolvedOptions` throws (SSR, legacy runtimes) | `"UTC"` |
+
+```ts
+import {
+  detectBrowserLanguage,
+  detectBrowserTimezone,
+  TENANT_TIMEZONES,
+} from "@moix197/helpers";
+import { SUPPORTED_LOCALES } from "@moix197/i18n";
+
+const defaults = {
+  language: detectBrowserLanguage(globalThis.navigator?.languages, SUPPORTED_LOCALES),
+  timezone: detectBrowserTimezone(TENANT_TIMEZONES),
+};
 ```
 
 ---
