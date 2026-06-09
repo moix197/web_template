@@ -398,12 +398,18 @@ async function getTenantsForUser(userId: string) {
                             },
                         },
                     },
+                    // --- Explicit field allowlist — do NOT replace with a config-driven select. ---
+                    // Fails closed: sensitive tenant fields (isSystem, internal slug/ids, billing)
+                    // are never exposed to the client. Adding a tenant field is intentionally
+                    // two-step: add it to the schema, then add it here.
                     {
                         $project: {
                             name: 1,
                             industry: 1,
                             status: 1,
                             slug: 1,
+                            language: 1,
+                            timezone: 1,
                             createdAt: 1,
                         },
                     },
@@ -421,6 +427,8 @@ async function getTenantsForUser(userId: string) {
                 slug: "$tenant.slug",
                 industry: "$tenant.industry",
                 status: "$tenant.status",
+                language: "$tenant.language",
+                timezone: "$tenant.timezone",
                 role: "$role",
             },
         },
