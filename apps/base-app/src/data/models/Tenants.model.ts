@@ -5,7 +5,7 @@ import {
     LifecycleStatusValues,
     isValidIanaTimezone,
 } from "@moix197/helpers";
-import { SUPPORTED_LOCALES } from "@moix197/i18n";
+import { SUPPORTED_LOCALES } from "@moix197/i18n/supportedLocales";
 
 export type Industry = "wedding" | "gym" | "lovebook" | "custom" | "system";
 export type TenantStatus = LifecycleStatus;
