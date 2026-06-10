@@ -236,8 +236,8 @@ None — this is a governance and planning phase only.
 
 **Steps:**
 
-- [x] Invoke the `write-prd` skill to produce a follow-up integration plan. Seed it with the following consumption-point inventory:
-  > **Status 2026-06-09:** LANGUAGE/EMAIL consumption planned — `plans/wire-tenant-language-emails/` (kanban, commits `8e85a54` + `9a5b43a`). Covers items 1 (daily digests = card C10), 2 (`handleEmailHook` runner = card C09), and all other email send-sites surfaced by an exhaustive audit (invite, interests, wedding task, gmail-disconnect, subscription trials, magic-link spike). Item 3 (auth/system) intentionally out of scope. **TIMEZONE consumption (items 4, 5, 6) NOT yet planned — needs its own separate follow-up plan** (different mechanism: date display + cron, not localization).
+- [ ] Invoke the `write-prd` skill to produce a follow-up integration plan. Seed it with the following consumption-point inventory:
+  > **Status 2026-06-09 (IN PROGRESS — phase NOT complete):** LANGUAGE/EMAIL consumption planned — `plans/wire-tenant-language-emails/` (kanban, commits `8e85a54` + `9a5b43a`). Covers items 1 (daily digests = card C10), 2 (`handleEmailHook` runner = card C09), and all other email send-sites surfaced by an exhaustive audit (invite, interests, wedding task, gmail-disconnect, subscription trials, magic-link spike). Item 3 (auth/system) intentionally out of scope. **TIMEZONE consumption (items 4, 5, 6) NOT yet planned — needs its own separate follow-up plan** (different mechanism: date display + cron, not localization).
 
   **Consumption points to wire (for the follow-up plan — do NOT implement here):**
 
@@ -254,8 +254,8 @@ No automated tests — justified because: this phase performs only planning skil
 
 **Verification:**
 
-- [x] Follow-up integration plan file exists in `plans/` — `plans/wire-tenant-language-emails/` (language/email)
-- [ ] Integration plan seeded with all six consumption points listed above — PARTIAL: email items (1, 2) covered; timezone items (4, 5, 6) deferred to a separate plan; item 3 out of scope
+- [ ] Follow-up integration plan file exists in `plans/` — PARTIAL: `plans/wire-tenant-language-emails/` (language/email) done; timezone plan still pending
+- [ ] Integration plan seeded with all six consumption points listed above — PARTIAL: email items (1, 2) covered; timezone items (4, 5, 6) NOT yet planned; item 3 out of scope
 
 **Phase review:**
 
