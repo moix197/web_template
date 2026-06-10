@@ -5,12 +5,13 @@
 
 ## Stats
 
-- Ready: 2 · In Progress: 0 · Blocked: 7 · Done: 0 · Failed: 0
+- Ready: 3 · In Progress: 0 · Blocked: 7 · Done: 0 · Failed: 0
 
 ## Ready
 
 - [C01](cards/C01.md) — Add resolveTenantLocaleById helper to @moix197/server-helpers
 - [C09](cards/C09.md) — Make sendEmail action runner locale-aware in addValuesFromConfig
+- [C10](cards/C10.md) — Localize daily digest emails
 
 ## In Progress
 
@@ -24,7 +25,7 @@ _(none)_
 - [C05](cards/C05.md) — Localize Gmail disconnect notification email (deps: C01)
 - [C06](cards/C06.md) — Localize trial warning and trial expired emails (deps: C01)
 - [C07](cards/C07.md) — Design spike — pre-auth magic-link locale (deps: C01)
-- [C08](cards/C08.md) — Final verification — all tenant-language email send-sites (deps: C01, C02, C03, C04, C05, C06, C07, C09)
+- [C08](cards/C08.md) — Final verification — all tenant-language email send-sites (deps: C01, C02, C03, C04, C05, C06, C07, C09, C10)
 
 ## Done
 
