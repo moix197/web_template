@@ -2,7 +2,7 @@
 
 import { useContext } from "react";
 import { useUserPreferences, DashboardDataContext } from "@moix197/dashboard";
-import { CategoryPageHeader } from "@moix197/base-ui";
+import { CategoryPageHeader, SectionBorder } from "@moix197/base-ui";
 import { BasicForm } from "@moix197/forms";
 import { buildPreferencePatchFromFormData } from "@moix197/helpers";
 import { FaUserCog } from "@react-icons/all-files/fa/FaUserCog";
@@ -35,7 +35,7 @@ export default function UserPreferencesPage() {
                 icon={FaUserCog}
                 title={uiStrings.preferences.userPreferences[locale]}
             />
-            <div className="max-w-2xl">
+            <SectionBorder className="max-w-2xl">
                 <BasicForm
                     formValues={formValues}
                     operationType="update"
@@ -61,7 +61,7 @@ export default function UserPreferencesPage() {
                         }
                     }}
                 />
-            </div>
+            </SectionBorder>
         </main>
     );
 }
