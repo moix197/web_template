@@ -471,15 +471,29 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
         return resolveConfigLocales(configState.data, locale);
     }, [configState, locale]);
 
-    // Empty config structure for loading/new user state
-    const emptyConfig = {
-        common: {
-            categories: [{ name: "tenants", config: tenantsConfig }],
-        },
-        weddings: { categories: [] },
-        gyms: { categories: [] },
-        system: { categories: [] },
-    };
+    // Empty config structure for loading/new user state.
+    // The embedded tenantsConfig contains raw { en, es } locale objects, so it
+    // must go through the SAME resolveConfigLocales pass as the API-fetched
+    // configs (see resolvedConfigData above) — otherwise fallback branches
+    // (new_user / global / error) would hand components raw locale objects,
+    // crashing React with "Objects are not valid as a React child".
+    const emptyConfig = useMemo(
+        () =>
+            resolveConfigLocales(
+                {
+                    common: {
+                        categories: [
+                            { name: "tenants", config: tenantsConfig },
+                        ],
+                    },
+                    weddings: { categories: [] },
+                    gyms: { categories: [] },
+                    system: { categories: [] },
+                },
+                locale
+            ),
+        [locale]
+    );
 
     const loadingConfig = {
         common: { categories: [] },
