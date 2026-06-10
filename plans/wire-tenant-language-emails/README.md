@@ -27,13 +27,19 @@ Scope: language/email only — timezone is explicitly excluded.
   emails (C06).
 - `send-magic-link/route.ts` — design spike: investigate pre-auth locale
   approach and coordinate with `plans/preauth-browser-locale.md` (C07, `mode: hil`).
+- `scheduledJobs.ts` (mailer package) — daily notification digest and daily
+  tasks digest emails (C10). These are standalone `sendCustomEmail` calls, not
+  config `sendEmail` actions; the C09 runner fix does NOT cover them.
 - Final end-to-end verification (C08, `mode: hil`).
 
 **Out of scope:**
 - Timezone wiring (separate follow-up).
 - In-app notifications (only email bodies/subjects).
 - New mailer API surface — content is resolved to a plain string BEFORE calling
-  the mailer; no `locale` param added to `sendEmails`/`sendWorkspaceInviteEmail`.
+  the mailer; no `locale` param added to `sendEmails`/`sendWorkspaceInviteEmail`/`sendCustomEmail`.
+- Per-notification `title`/`message` and per-task `priority`/`status` label
+  translations inside digest body HTML — these are user-generated data values,
+  not template strings (C10 out-of-scope, deferred).
 - `categoryConfigMetaSchema.ts` — no config top-level key is added or removed;
   `subject`/`body` inside existing `sendEmail` action objects are not top-level
   config keys. Confirmed: no meta-schema update needed.
