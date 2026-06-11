@@ -18,20 +18,20 @@ Cron/digest timing (foundation plan item 6) is explicitly deferred to its own fu
 
 Timezone offset math using native `Intl` is correct but DST edge cases require explicit test coverage. The threading of `tenantTimezone` through `validateValuesFromDataModelAndReturnOnlyValidOnes` touches validation shared across all categories — the date-only branch must remain untouched (guarded by the ISO `YYYY-MM-DD` regex that already exists).
 
-## Precondition: Foundation Plan Dependency (BLOCKING)
+## Precondition: Foundation Plan Dependency (SATISFIED)
 
-This plan is a **consumption plan**. It depends on `add-tenant-language-timezone` having shipped two things:
+This plan is a **consumption plan**, and its foundation dependency is **already met**. The foundation plan `add-tenant-language-timezone` has shipped its implementation (Phases 1–3 done, commits `0f50a69` / `0ac47c8` / `5a36f71`). Specifically:
 
-1. A `timezone` IANA field on the Tenants Mongoose model and config.
-2. The DashboardContext exposing the active tenant object — not just `activeTenantId` (a string) — so that components and the validation layer can read `activeUserTenant.tenantId.timezone`.
+1. The `timezone` IANA field exists on the Tenants model (`apps/base-app/src/data/models/Tenants.model.ts`).
+2. The populated active tenant object is already exposed in dashboard context as `activeUserTenant` (loaded by `useScopeManager` in `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx`) — no extra fetch is needed.
 
-**Read path relied upon by every phase:**
+Because both pieces are live, no phase is blocked on the foundation. The earlier "verify before P2" gate is removed.
+
+**Read path used by every phase:**
 - Server-side (API routes / lifecycle hooks): `userTenant.tenantId.timezone` — populated via `requireUserWithRole` with `populate: { path: "tenantId" }`.
-- Client-side (forms, display components): `activeUserTenant.tenantId.timezone` from DashboardContext.
+- Client-side (forms, display components): the tenant timezone is read from `activeUserTenant` in dashboard context.
 
-If the foundation plan has NOT yet exposed the full tenant object in DashboardContext, Phase 2 and Phase 3 display work is blocked. Do not redesign the foundation; declare the dependency and verify it is shipped before executing those phases.
-
-**Verification before executing P2/P3:** Run `console.log(activeUserTenant)` in a dashboard component to confirm the full tenant object (not just a string ID) is available. If `activeUserTenant.tenantId` is a string rather than a populated object, the foundation plan's DashboardContext change has not yet shipped.
+**Confirm at impl (one-line, not a blocking gate):** the exact accessor is `activeUserTenant.timezone` vs `activeUserTenant.tenantId.timezone` depending on whether the populated tenant doc sits directly on `activeUserTenant` or under its `.tenantId`. Wrap all reads in the existing `resolveTenantTimezone(...)` helper (falls back to `"UTC"`), so a wrong accessor degrades to UTC rather than crashing.
 
 ## Out of Scope — Deferred
 
@@ -41,7 +41,7 @@ If the foundation plan has NOT yet exposed the full tenant object in DashboardCo
 
 ## Dependencies & Risks
 
-- Foundation plan `add-tenant-language-timezone` must be merged and `activeUserTenant.tenantId.timezone` must be readable from DashboardContext before Phases 2–3 can be executed.
+- Foundation plan `add-tenant-language-timezone` is already shipped (commits `0f50a69` / `0ac47c8` / `5a36f71`); the tenant timezone is readable from `activeUserTenant` in dashboard context. Confirm the exact accessor (`.timezone` vs `.tenantId.timezone`) at impl and wrap reads in `resolveTenantTimezone(...)`.
 - `Intl.DateTimeFormat` offset math must correctly handle DST spring-forward and fall-back transitions — mandatory test cases in P1.
 - `convertStringDatesToDateObjects` is called on every validated write. The new `tenantTimezone` parameter is optional with a fallback to `"UTC"` so that non-datetime categories are unaffected.
 - `InputDate` with `includeTime=true` emits a full ISO string (confirmed: `dateValue.toISOString()`). The datetime branch in `convertStringDatesToDateObjects` currently calls `new Date(value)`, which parses the ISO as UTC — correct only by accident when no tz threading exists. After this plan, that branch is replaced with `zonedWallClockToUtc`.
@@ -178,7 +178,7 @@ Note: the fall-back "second occurrence" row documents that callers cannot distin
 
 **Commit message:** `feat(weddings): anchor eventDate to tenant timezone (input + display)`
 
-**Precondition check:** Before executing — verify `activeUserTenant.tenantId.timezone` is available in DashboardContext (foundation plan shipped). If not, this phase is blocked.
+**Confirm-at-impl (sanity, not blocking):** Foundation already shipped (commits `0f50a69` / `0ac47c8` / `5a36f71`). Quickly confirm the exact field accessor path — `activeUserTenant.timezone` vs `activeUserTenant.tenantId.timezone` — and read it through `resolveTenantTimezone(...)` (UTC fallback). No blocking precondition.
 
 **File changes:**
 
@@ -261,7 +261,7 @@ The cross-browser acid test (enter 3am, view from different browser tz) is manua
 
 **Commit message:** `feat(tz): anchor videography+shoot_sessions datetimes; sweep generic display components`
 
-**Precondition check:** P2 shipped and merged. Foundation plan confirmed shipped.
+**Confirm-at-impl (sanity, not blocking):** P2 shipped and merged. Foundation already shipped (commits `0f50a69` / `0ac47c8` / `5a36f71`); just confirm the exact accessor path (`activeUserTenant.timezone` vs `activeUserTenant.tenantId.timezone`) and read it via `resolveTenantTimezone(...)` (UTC fallback).
 
 **File changes:**
 
