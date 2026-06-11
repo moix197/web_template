@@ -8,6 +8,7 @@ const users = {
         icon: FaUsers,
         hideFromNav: true,
     },
+    requiresActiveTenant: false, // Bootstrap category — can be created with no active tenant
     access: {
         system: {
             create: ["owner"],

@@ -5,7 +5,7 @@ import { connectToDatabase } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import { getRequestContext } from "@moix197/next-server";
-import { assertTenantActive } from "@moix197/helpers";
+import { assertTenantActive, canCreateWithoutActiveTenant } from "@moix197/helpers";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import {
@@ -30,8 +30,6 @@ interface CreateResponse {
   };
 }
 
-const SKIPPED_CATEGORIES = ["tenants", "users", "userTenants"];
-
 const deps = {
   getConfigByCategory,
   basicModels,
@@ -45,7 +43,14 @@ async function create(): Promise<CreateResponse> {
   const body = ctx.body as CreateRequestBody;
   const { userToken, userTenant } = ctx;
   console.log("body", body);
-  assertTenantActive(userTenant, body.category, SKIPPED_CATEGORIES);
+  // Option B (assertTenantActive has 3 call sites; only this site skips for bootstrap categories).
+  // assertTenantActive's implementation and behavior for all tenant-scoped routes is unchanged.
+  const cfgForCreate = getConfigByCategory(
+    userTenant?.tenantId?.industry || null,
+  )[body.category];
+  if (!canCreateWithoutActiveTenant(cfgForCreate)) {
+    assertTenantActive(userTenant, body.category, []);
+  }
   const {
     activeTenantConfigs,
     cfgForCat,

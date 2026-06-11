@@ -332,6 +332,15 @@ const accessControlKeys: MetaSchemaKey[] = [
         usedByCount: 1,
         exampleConfigs: ["tenants"],
     },
+    {
+        name: "requiresActiveTenant",
+        type: "boolean",
+        tier: "access-control",
+        required: false,
+        description: "When false, the category can be created without a pre-existing active tenant (bootstrap categories only). Absent or true = tenant-scoped (default).",
+        usedByCount: 3,
+        exampleConfigs: ["tenants", "users", "userTenants"],
+    },
 ];
 
 const rareKeys: MetaSchemaKey[] = [

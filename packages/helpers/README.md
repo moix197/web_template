@@ -4,6 +4,44 @@ Shared, mostly-pure utility helpers for the config-driven platform. This package
 
 ## API / Available Methods & Components
 
+### `configHelpers/canCreateWithoutActiveTenant.ts` — `canCreateWithoutActiveTenant`
+
+Returns `true` when a config category explicitly opts out of requiring an active tenant (bootstrap categories: `tenants`, `users`, `userTenants`). Safe to import in both server and client code — no backend-only dependencies.
+
+#### Signature
+
+```ts
+export const canCreateWithoutActiveTenant = (
+  cfg?: { requiresActiveTenant?: boolean } | null,
+): boolean;
+```
+
+#### Behavior
+
+| Input | Returns | Meaning |
+|---|---|---|
+| `undefined` | `false` | Needs tenant (safe default) |
+| `null` | `false` | Needs tenant (safe default) |
+| cfg without `requiresActiveTenant` key | `false` | Needs tenant (absent = default) |
+| `{ requiresActiveTenant: true }` | `false` | Needs tenant |
+| `{ requiresActiveTenant: null }` | `false` | Needs tenant (`null !== false`) |
+| `{ requiresActiveTenant: false }` | `true` | Bootstrap category — can create without active tenant |
+
+Only the explicit `false` value returns `true`. This strictness is intentional: absent or misconfigured values are treated as the safe default (tenant-scoped).
+
+```ts
+import { canCreateWithoutActiveTenant } from "@moix197/helpers";
+
+canCreateWithoutActiveTenant(undefined);                          // false
+canCreateWithoutActiveTenant(null);                               // false
+canCreateWithoutActiveTenant({});                                 // false
+canCreateWithoutActiveTenant({ requiresActiveTenant: true });     // false
+canCreateWithoutActiveTenant({ requiresActiveTenant: null });     // false
+canCreateWithoutActiveTenant({ requiresActiveTenant: false });    // true
+```
+
+---
+
 ### `dateHelpers.ts` — `resolveTenantTimezone`
 
 Resolves the IANA timezone for a tenant. Isomorphic — safe to use in both server and client contexts. Returns `"UTC"` for absent or invalid values (validated via [`isValidIanaTimezone`](#timezonests--isvalidianatimezone--tenant_timezones) — an `Intl.DateTimeFormat` probe, **not** `Intl.supportedValuesOf('timeZone')`, which omits `"UTC"` and `Etc/*` aliases).

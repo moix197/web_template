@@ -28,6 +28,7 @@ const tenants = {
         hideFromNav: true,
     },
     skipRoleCheckForCreate: true, // Anyone authenticated can create workspace
+    requiresActiveTenant: false, // Bootstrap category — can be created with no active tenant
     /*access: { you can handle access from here if needed
         system: {
             create: [],

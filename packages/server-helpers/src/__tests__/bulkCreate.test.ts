@@ -36,6 +36,8 @@ vi.mock("@moix197/db/server", () => ({
 
 vi.mock("@moix197/helpers", () => ({
   broadcastRealtimeEvent: vi.fn().mockResolvedValue(undefined),
+  // Default: category is tenant-scoped (needs active tenant).
+  canCreateWithoutActiveTenant: vi.fn().mockReturnValue(false),
 }));
 
 vi.mock("@moix197/helpers/src/secureBroadcast", () => ({
