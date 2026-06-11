@@ -376,7 +376,7 @@ Outstanding watch items for Phase 5: `runValidators: true` is global to all cate
 - `detectBrowserLanguage` is exported from `@moix197/helpers` and unit-tested.
 - `validate_config` passes on the final state of `tenants.ts`.
 - All resolver and helper unit tests are green.
-- RBAC was verified owner-only in Phase 1 and the result is documented.
+- RBAC: tenant `update` is owner + `system.user` + `weddings.admin` + `weddings.editor` (broader than owner) — verified in Phase 1; per-field owner-tightening of `language`/`timezone` was DEFERRED as an explicit decision (2026-06-09) to a future RBAC plan. The new fields inherit the existing category-level `tenants:update` gate; no new exposure. APPROVED as-is.
 - No consumption wiring exists (confirmed by grep — no call sites to `resolveTenantLanguage` or `resolveTenantTimezone` outside their test files and their own package exports).
 - Follow-up integration plan exists and is seeded.
 
