@@ -16,7 +16,7 @@ import {
   updateItemFromDb,
   checkIfItemExistsOnDb,
 } from "@moix197/db/server";
-import { broadcastRealtimeEvent } from "@moix197/helpers";
+import { broadcastRealtimeEvent, canCreateWithoutActiveTenant } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import {
   runConfigActions,
@@ -148,10 +148,9 @@ export async function resolveContext(
   );
   const cfgForCat = activeTenantConfigs[body.category];
 
-  const tenantId =
-    body.category !== "tenants" && body.category !== "usertenants"
-      ? tenantIdObj
-      : {};
+  // Option B: canCreateWithoutActiveTenant replaces 3 drifting inline string checks.
+  // assertTenantActive call sites in other routes are untouched.
+  const tenantId = !canCreateWithoutActiveTenant(cfgForCat) ? tenantIdObj : {};
 
   const parentCategory = body.data?.scope as string | undefined;
   const allowed = allowedFieldsForAction(
@@ -191,11 +190,13 @@ export async function resolveContext(
     models: deps.basicModels,
   });
 
-  const webhookTenantId = resolveTenantId(
-    body.activeTenant,
-    userTenant,
-    tenantIdObj.tenantId,
-  );
+  // For bootstrap categories (requiresActiveTenant: false), no active tenant exists yet.
+  // "" is safe downstream: buildHookBroadcastCallback uses `|| ""` fallback; secureBroadcast
+  // resolves to a harmless empty-room string. Confirmed via grep of buildHookBroadcastCallback
+  // and broadcastItemEvent in packages/server-helpers/src/.
+  const webhookTenantId = canCreateWithoutActiveTenant(cfgForCat)
+    ? ""
+    : resolveTenantId(body.activeTenant, userTenant, tenantIdObj.tenantId);
 
   return {
     activeTenantConfigs,

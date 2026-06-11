@@ -22,6 +22,8 @@ vi.mock("@moix197/db/server", () => ({
 
 vi.mock("@moix197/helpers", () => ({
   broadcastRealtimeEvent: vi.fn().mockResolvedValue(undefined),
+  // Default: category is tenant-scoped (needs active tenant). Override per test as needed.
+  canCreateWithoutActiveTenant: vi.fn().mockReturnValue(false),
 }));
 
 vi.mock("@moix197/helpers/src/secureBroadcast", () => ({
@@ -49,6 +51,7 @@ vi.mock("@moix197/observability/server", () => ({
 
 import { addItemToDb } from "@moix197/db/server";
 import { runFieldListHooks, runConfigActions } from "@moix197/helpers/server";
+import { canCreateWithoutActiveTenant } from "@moix197/helpers";
 
 // ---------------------------------------------------------------------------
 // Fixture factories
@@ -197,6 +200,7 @@ describe("resolveContext", () => {
   });
 
   it("throws when tenantId cannot be resolved", async () => {
+    // canCreateWithoutActiveTenant mock defaults to false (tenant-scoped) — throw expected.
     const deps = makeDeps({
       getConfigByCategory: vi.fn().mockReturnValue({ contacts: makeCfgForCat() }),
     });
@@ -206,6 +210,52 @@ describe("resolveContext", () => {
     await expect(
       resolveContext(body, makeUserToken(), userTenant, deps),
     ).rejects.toThrow("Could not resolve tenantId from any source");
+  });
+
+  it("fresh-tenant self-creation: no throw when activeTenant=null and category is bootstrap", async () => {
+    // Simulate creating the very first tenant with no active tenant yet.
+    // canCreateWithoutActiveTenant is called twice in resolveContext (tenantId guard + webhookTenantId guard).
+    // Both calls must return true so resolveTenantId is skipped and no throw occurs.
+    (canCreateWithoutActiveTenant as ReturnType<typeof vi.fn>).mockReturnValue(true);
+
+    const deps = makeDeps({
+      getConfigByCategory: vi.fn().mockReturnValue({
+        tenants: makeCfgForCat({ requiresActiveTenant: false }),
+      }),
+    });
+    const body = {
+      category: "tenants",
+      data: { name: "Acme Corp", tenantId: "system-tenant-001" },
+      // activeTenant is absent — fresh install, no tenant yet
+    };
+    // userTenant is null — no existing membership
+    const result = await resolveContext(body, makeUserToken(), null as any, deps);
+
+    expect(result.webhookTenantId).toBe("");
+    expect(result.tenantId).toEqual({});
+
+    // Reset to tenant-scoped default for subsequent tests (vi.clearAllMocks resets call
+    // history but NOT mockReturnValue, so we restore explicitly here).
+    (canCreateWithoutActiveTenant as ReturnType<typeof vi.fn>).mockReturnValue(false);
+  });
+
+  it("regression: tenant-scoped category with active tenant still calls resolveTenantId path", async () => {
+    // canCreateWithoutActiveTenant defaults to false → resolveTenantId IS called.
+    // Confirm the non-bootstrap path is unchanged: webhookTenantId resolves from activeTenant.
+    const deps = makeDeps({
+      getConfigByCategory: vi.fn().mockReturnValue({ contacts: makeCfgForCat() }),
+    });
+    const body = {
+      category: "contacts",
+      data: { name: "Alice", tenantId: "tenant-001" },
+      activeTenant: { _id: "tenant-001" },
+    };
+
+    const result = await resolveContext(body, makeUserToken(), makeUserTenant(), deps);
+
+    // resolveTenantId resolved to the activeTenant._id
+    expect(result.webhookTenantId).toBe("tenant-001");
+    expect(result.tenantId).toEqual(expect.objectContaining({ tenantId: "tenant-001" }));
   });
 });
 

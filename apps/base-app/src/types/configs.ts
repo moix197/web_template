@@ -45,6 +45,8 @@ export type CategoryConfig = {
     dataSource?: DataSourceMap;
     allowCreateInBulk?: boolean;
     optimisticUpdate?: OptimisticUpdateConfig;
+    /** when false, category can be created without an active tenant — bootstrap categories only */
+    requiresActiveTenant?: boolean;
     [key: string]: any;
 };
 

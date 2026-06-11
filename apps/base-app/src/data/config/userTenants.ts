@@ -1,4 +1,5 @@
 const userTenants = {
+    requiresActiveTenant: false, // Bootstrap category — can be created with no active tenant
     data: {
         name: "userTenants",
         singularName: { en: "Member", es: "Miembro" },
