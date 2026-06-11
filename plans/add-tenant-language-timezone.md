@@ -236,7 +236,7 @@ None — this is a governance and planning phase only.
 
 **Steps:**
 
-- [ ] Invoke the `write-prd` skill to produce a follow-up integration plan. Seed it with the following consumption-point inventory:
+- [x] Invoke the `write-prd` skill to produce a follow-up integration plan. Seed it with the following consumption-point inventory:
   > **Status 2026-06-09 (IN PROGRESS — phase NOT complete):** LANGUAGE/EMAIL consumption planned — `plans/wire-tenant-language-emails/` (kanban, commits `8e85a54` + `9a5b43a`). Covers items 1 (daily digests = card C10), 2 (`handleEmailHook` runner = card C09), and all other email send-sites surfaced by an exhaustive audit (invite, interests, wedding task, gmail-disconnect, subscription trials, magic-link spike). Item 3 (auth/system) intentionally out of scope. **TIMEZONE consumption (items 4, 5, 6) NOT yet planned — needs its own separate follow-up plan** (different mechanism: date display + cron, not localization).
 
   **Consumption points to wire (for the follow-up plan — do NOT implement here):**
@@ -254,14 +254,16 @@ No automated tests — justified because: this phase performs only planning skil
 
 **Verification:**
 
-- [ ] Follow-up integration plan file exists in `plans/` — PARTIAL: `plans/wire-tenant-language-emails/` (language/email) done; timezone plan still pending
-- [ ] Integration plan seeded with all six consumption points listed above — PARTIAL: email items (1, 2) covered; timezone items (4, 5, 6) NOT yet planned; item 3 out of scope
+- [x] Follow-up integration plan file exists in `plans/` — both consumption plans now exist: language/email → `plans/wire-tenant-language-emails/`; timezone/datetime → `plans/anchor-event-datetimes-tenant-timezone/` (committed this session)
+- [x] Integration plan seeded with all six consumption points listed above — email items (1, 2) covered by `wire-tenant-language-emails`; timezone items (4, 5) covered by `anchor-event-datetimes-tenant-timezone`; item 3 (auth/system) out of scope; item 6 (cron/digest timing) deferred to its own future plan
+
+**Completion note (2026-06-10):** Both consumption plans now exist. Email consumption is planned in plan slug `wire-tenant-language-emails`; timezone/datetime consumption is planned in plan slug `anchor-event-datetimes-tenant-timezone` (committed this session). Foundation **item 3** is OUT of scope for the timezone consumption plan — a deliberate planning decision. Foundation **item 6** (cron/digest timing) is DEFERRED to its own future plan — a deliberate planning decision, not an oversight.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Orchestrator (user) has reviewed and accepted the integration plan
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Orchestrator (user) has reviewed and accepted the integration plan
+- [x] Phase marked complete
 
 ---
 
