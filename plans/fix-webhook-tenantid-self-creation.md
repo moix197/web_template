@@ -47,28 +47,28 @@ Root cause: the question "can this category be created without an active tenant?
 
 **Steps:**
 
-- [ ] Call MCP `get_config_api` for the `tenants` config to confirm the access-control tier shape and valid top-level key additions before touching any config file.
-- [ ] Call MCP `get_rbac` to confirm no permission side-effects of introducing `requiresActiveTenant`.
-- [ ] Grep **`assertTenantActive`** across the full codebase to enumerate all call sites:
+- [x] Call MCP `get_config_api` for the `tenants` config to confirm the access-control tier shape and valid top-level key additions before touching any config file.
+- [x] Call MCP `get_rbac` to confirm no permission side-effects of introducing `requiresActiveTenant`.
+- [x] Grep **`assertTenantActive`** across the full codebase to enumerate all call sites:
   - Command: `grep -r "assertTenantActive" apps/base-app/src`
   - **Option A — only 1 call site (route.ts):** resolve `getConfigByCategory(body.category)` inline before the guard and pass the resolved cfg to the predicate; remove or conditionalize the `assertTenantActive` call for self-creating categories. `assertTenantActive`'s own implementation is NOT changed.
   - **Option B — multiple call sites:** keep `assertTenantActive`'s existing signature and implementation unchanged. In route.ts only, load config inline before the existing guard call, evaluate `canCreateWithoutActiveTenant(cfg)`, and skip the guard for self-creating categories. Other call sites are untouched.
   - Either option must preserve `assertTenantActive`'s full throw behavior for all tenant-scoped routes — do not soften or remove any existing guard logic.
   - Record the chosen option and call-site count in a comment adjacent to the route.ts change.
-- [ ] **Verify `webhookTenantId = ""` is safe downstream:** grep `buildHookBroadcastCallback` and `broadcastItemEvent` in `packages/server-helpers/src/` for how tenantId is consumed. Confirm that an empty-string tenantId causes no crash (e.g., the broadcast is skipped or the socket room name resolves to a harmless empty-room string). Record finding inline. If empty string would crash downstream, use `null` or a sentinel value instead and update the plan accordingly.
-- [ ] Create `packages/helpers/src/configHelpers/canCreateWithoutActiveTenant.ts` with the predicate. The function signature must be fully typed: `(cfg?: { requiresActiveTenant?: boolean } | null): boolean`. The implementation `cfg?.requiresActiveTenant === false` is correct for ALL input shapes: `undefined cfg` → false (needs tenant), `null cfg` → false (needs tenant), `cfg` without the key → false (needs tenant, absent = default), `requiresActiveTenant: true` → false (needs tenant), `requiresActiveTenant: false` → **true** (can create without tenant), `requiresActiveTenant: null` → false (needs tenant, `null !== false`). Zero imports from `@moix197/db`, `@moix197/server-helpers`, `mongoose`, or any backend-only package.
-- [ ] Export `canCreateWithoutActiveTenant` from `packages/helpers/src/index.ts`.
-- [ ] Add `requiresActiveTenant: false` to configs: tenants, users, userTenants.
-- [ ] Call MCP `validate_config` on each of the three edited configs and resolve any errors before proceeding.
-- [ ] Update `apps/mcp-server/src/data/categoryConfigMetaSchema.ts`: add `requiresActiveTenant` entry in the access-control tier array with exact shape `{ key: "requiresActiveTenant", type: "boolean", required: false, tier: "access-control", usedByCount: 3, exampleConfigs: ["tenants","users","userTenants"], description: "When false, the category can be created without a pre-existing active tenant (bootstrap categories only). Absent or true = tenant-scoped (default)." }`.
-- [ ] Migrate `createLifecycle.ts:151` — import `canCreateWithoutActiveTenant` from `@moix197/helpers`; replace inline string comparison with `!canCreateWithoutActiveTenant(cfg)`.
-- [ ] Migrate `createLifecycle.ts:194` — wrap resolveTenantId: `webhookTenantId = canCreateWithoutActiveTenant(cfg) ? "" : resolveTenantId(req, userTenant, body)` (match exact parameter names in the current signature). Do NOT alter `resolveTenantId` itself.
-- [ ] Migrate `route.ts` — apply the chosen Option A or B from the grep step above.
-- [ ] Write unit tests (see Tests table below). Every fixture object must include a `tenantId` field. Use `expect.objectContaining()` for all mock-call assertions. Use fixture factory functions (`makeCfg`, `makeCtx`, etc.) for any object used in more than one test case — do not duplicate fixture literals across tests.
-- [ ] Run `npx turbo run test --filter=helpers` and confirm green.
-- [ ] Run `npx turbo run test --filter=server-helpers` and confirm green.
-- [ ] Run `npx turbo run test --filter=mcp-server` and confirm meta-schema test green.
-- [ ] Update `packages/helpers/README.md` — add `canCreateWithoutActiveTenant(cfg)` under API/Available Methods with a one-line description and the full list of input shapes and their return values.
+- [x] **Verify `webhookTenantId = ""` is safe downstream:** grep `buildHookBroadcastCallback` and `broadcastItemEvent` in `packages/server-helpers/src/` for how tenantId is consumed. Confirm that an empty-string tenantId causes no crash (e.g., the broadcast is skipped or the socket room name resolves to a harmless empty-room string). Record finding inline. If empty string would crash downstream, use `null` or a sentinel value instead and update the plan accordingly.
+- [x] Create `packages/helpers/src/configHelpers/canCreateWithoutActiveTenant.ts` with the predicate. The function signature must be fully typed: `(cfg?: { requiresActiveTenant?: boolean } | null): boolean`. The implementation `cfg?.requiresActiveTenant === false` is correct for ALL input shapes: `undefined cfg` → false (needs tenant), `null cfg` → false (needs tenant), `cfg` without the key → false (needs tenant, absent = default), `requiresActiveTenant: true` → false (needs tenant), `requiresActiveTenant: false` → **true** (can create without tenant), `requiresActiveTenant: null` → false (needs tenant, `null !== false`). Zero imports from `@moix197/db`, `@moix197/server-helpers`, `mongoose`, or any backend-only package.
+- [x] Export `canCreateWithoutActiveTenant` from `packages/helpers/src/index.ts`.
+- [x] Add `requiresActiveTenant: false` to configs: tenants, users, userTenants.
+- [x] Call MCP `validate_config` on each of the three edited configs and resolve any errors before proceeding.
+- [x] Update `apps/mcp-server/src/data/categoryConfigMetaSchema.ts`: add `requiresActiveTenant` entry in the access-control tier array with exact shape `{ key: "requiresActiveTenant", type: "boolean", required: false, tier: "access-control", usedByCount: 3, exampleConfigs: ["tenants","users","userTenants"], description: "When false, the category can be created without a pre-existing active tenant (bootstrap categories only). Absent or true = tenant-scoped (default)." }`.
+- [x] Migrate `createLifecycle.ts:151` — import `canCreateWithoutActiveTenant` from `@moix197/helpers`; replace inline string comparison with `!canCreateWithoutActiveTenant(cfg)`.
+- [x] Migrate `createLifecycle.ts:194` — wrap resolveTenantId: `webhookTenantId = canCreateWithoutActiveTenant(cfg) ? "" : resolveTenantId(req, userTenant, body)` (match exact parameter names in the current signature). Do NOT alter `resolveTenantId` itself.
+- [x] Migrate `route.ts` — apply the chosen Option A or B from the grep step above.
+- [x] Write unit tests (see Tests table below). Every fixture object must include a `tenantId` field. Use `expect.objectContaining()` for all mock-call assertions. Use fixture factory functions (`makeCfg`, `makeCtx`, etc.) for any object used in more than one test case — do not duplicate fixture literals across tests.
+- [x] Run `npx turbo run test --filter=helpers` and confirm green.
+- [x] Run `npx turbo run test --filter=server-helpers` and confirm green.
+- [x] Run `npx turbo run test --filter=mcp-server` and confirm meta-schema test green.
+- [x] Update `packages/helpers/README.md` — add `canCreateWithoutActiveTenant(cfg)` under API/Available Methods with a one-line description and the full list of input shapes and their return values.
 
 **Tests:**
 
@@ -79,27 +79,27 @@ Root cause: the question "can this category be created without an active tenant?
 
 **Verification:**
 
-- [ ] `npx turbo run test --filter=helpers` passes
-- [ ] `npx turbo run test --filter=server-helpers` passes
-- [ ] `npx turbo run test --filter=mcp-server` passes (meta-schema test)
-- [ ] MCP `validate_config` called on tenants, users, userTenants configs — no errors
-- [ ] `resolveTenantId` throw contract verified still intact by existing test case (case 2 above)
-- [ ] New regression case (case 3 above) confirms `resolveTenantId` is still called for tenant-scoped categories
-- [ ] `canCreateWithoutActiveTenant` has no imports from `@moix197/db`, `@moix197/server-helpers`, `mongoose`, or any backend-only package
-- [ ] `webhookTenantId = ""` downstream safety confirmed via grep of `buildHookBroadcastCallback` / `broadcastItemEvent` — finding recorded in plan (or source updated to use safe sentinel if empty string is unsafe)
-- [ ] `assertTenantActive` behavior for tenant-scoped routes confirmed unchanged — no softening of existing guard logic
+- [x] `npx turbo run test --filter=helpers` passes
+- [x] `npx turbo run test --filter=server-helpers` passes
+- [x] `npx turbo run test --filter=mcp-server` passes (meta-schema test)
+- [x] MCP `validate_config` called on tenants, users, userTenants configs — no errors
+- [x] `resolveTenantId` throw contract verified still intact by existing test case (case 2 above)
+- [x] New regression case (case 3 above) confirms `resolveTenantId` is still called for tenant-scoped categories
+- [x] `canCreateWithoutActiveTenant` has no imports from `@moix197/db`, `@moix197/server-helpers`, `mongoose`, or any backend-only package
+- [x] `webhookTenantId = ""` downstream safety confirmed via grep of `buildHookBroadcastCallback` / `broadcastItemEvent` — finding recorded in plan (or source updated to use safe sentinel if empty string is unsafe)
+- [x] `assertTenantActive` behavior for tenant-scoped routes confirmed unchanged — no softening of existing guard logic
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn — N/A: review run in-session via code-reviewer subagent (execute-prd remediation loop)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session — N/A: in-session subagent review
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file — added `requiresActiveTenant?: boolean` to `CategoryConfig` (`apps/base-app/src/types/configs.ts`) to resolve route.ts TS2559
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `fix(create): resolve tenantId throw on fresh-tenant self-creation`
+- [x] Changes committed: `fix(create): resolve tenantId throw on fresh-tenant self-creation`
 - [ ] Phase marked complete
 
 ---
