@@ -227,21 +227,11 @@ const incomingEmails = {
         {
           name: "aiEmailDrafts",
           showAtMain: true,
-          showAsArrayList: true,
-          useDrawerToUpdate: true,
           relatedValue: "incomingEmailId",
           passedValue: "_id",
           sectionTitle: { en: "AI Drafts", es: "Borradores de IA" },
           sectionTItleSingular: { en: "AI Draft", es: "Borrador de IA" },
           allowAddNew: false,
-          itemsTable: {
-            values: [
-              { key: "intent", value: "intent" },
-              { key: "status", value: "status" },
-              { key: "score", value: "confidenceScore" },
-              { key: "Actions", value: "actions", type: "quickMenu" },
-            ],
-          },
           customActions: [
             {
               label: { en: "Approve draft", es: "Aprobar borrador" },

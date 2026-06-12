@@ -169,6 +169,7 @@ const aiEmailDrafts = {
           label: { en: "Draft Reply", es: "Borrador de Respuesta" },
           type: "textarea",
           validation: "textAllowEmptyString",
+          disabled: true,
         },
         {
           name: "summary",
@@ -206,12 +207,14 @@ const aiEmailDrafts = {
           type: "select",
           validation: "text",
           options: statusOptions,
+          disabled: true,
         },
         // status is intentionally excluded — changed only via action buttons
       ],
       related: [
         {
           name: "incomingEmails",
+          hideWhenNestedRelated: true,
           sectionTitle: { en: "Original Email", es: "Email Original" },
           relatedValue: "_id",
           passedValue: "incomingEmailId",
