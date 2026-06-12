@@ -317,9 +317,9 @@ verification).
 - [x] Code-reviewer agent has verified this phase _(config diff green; recursion-guard yellow finding fixed at component level + re-verified green; predicate extracted to single source of truth)_
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
 - [x] Tests for this phase written and passing (or no-tests justification accepted) _(config = no-tests justification; the authorized recursion-guard fix added base-dashboard tests, 389 pass)_
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `config(incomingEmails,aiEmailDrafts): inline ai draft embed, disable read-only fields` _(+ `fix(base-dashboard): honour hideWhenNestedRelated …` `58af151`)_
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
