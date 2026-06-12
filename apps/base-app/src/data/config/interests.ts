@@ -217,8 +217,12 @@ const interests = {
                         fields: ["userTenantId"],
                     },
                     email: {
-                        subject: "Your application has been accepted!",
-                        body: `
+                        subject: {
+                            en: "Your application has been accepted!",
+                            es: "¡Tu solicitud ha sido aceptada!",
+                        },
+                        body: {
+                            en: `
                             <div style="font-family: sans-serif; padding: 20px; max-width: 600px;">
                                 <h2 style="color: #10b981;">Application Accepted!</h2>
                                 <p>Good news, {userDisplay.name}!</p>
@@ -237,6 +241,26 @@ const interests = {
                                 </p>
                             </div>
                         `,
+                            es: `
+                            <div style="font-family: sans-serif; padding: 20px; max-width: 600px;">
+                                <h2 style="color: #10b981;">¡Solicitud Aceptada!</h2>
+                                <p>¡Buenas noticias, {userDisplay.name}!</p>
+                                <p>Tu solicitud ha sido <strong>aceptada</strong>.</p>
+                                <div style="margin: 20px 0;">
+                                    <a href="${
+                                        process.env.NEXT_PUBLIC_API_URL ||
+                                        "http://localhost:3000"
+                                    }/dashboard/{tenantId.slug}/{scope}/{scopeId}"
+                                       style="display: inline-block; background: #3b82f6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600;">
+                                        Ver Detalles
+                                    </a>
+                                </div>
+                                <p style="color: #6b7280; font-size: 14px;">
+                                    Ahora puedes acceder a todas las funciones relacionadas con esta solicitud.
+                                </p>
+                            </div>
+                        `,
+                        },
                     },
                 },
                 // Email user when application is declined
@@ -252,8 +276,12 @@ const interests = {
                         fields: ["userTenantId"],
                     },
                     email: {
-                        subject: "Update on your application",
-                        body: `
+                        subject: {
+                            en: "Update on your application",
+                            es: "Actualización sobre tu solicitud",
+                        },
+                        body: {
+                            en: `
                             <div style="font-family: sans-serif; padding: 20px; max-width: 600px;">
                                 <h2 style="color: #374151;">Application Update</h2>
                                 <p>Hi {userDisplay.name},</p>
@@ -263,6 +291,17 @@ const interests = {
                                 </p>
                             </div>
                         `,
+                            es: `
+                            <div style="font-family: sans-serif; padding: 20px; max-width: 600px;">
+                                <h2 style="color: #374151;">Actualización de Solicitud</h2>
+                                <p>Hola {userDisplay.name},</p>
+                                <p>Gracias por tu interés. Lamentablemente, tu solicitud no fue aceptada en esta ocasión.</p>
+                                <p style="color: #6b7280; font-size: 14px; margin-top: 20px;">
+                                    Apreciamos tu interés y te animamos a volver a postularte en el futuro.
+                                </p>
+                            </div>
+                        `,
+                        },
                     },
                 },
             ],
