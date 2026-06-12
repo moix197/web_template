@@ -22,14 +22,15 @@ infrastructure. No new layout flags are invented.
 
 ## Dependencies & Risks
 
-- **Gyms `fieldPermissions` gap (critical):** `owner.fieldPermissions.aiEmailDrafts.update`
-  in gyms lists only `['editedReply']` — `status` is absent. The action buttons
-  all do `updateField: 'status'`; the API strips unlisted fields silently.
-  Phase 3 must add `"status"` to the gyms owner fieldPermissions whitelist or
-  the buttons will appear to succeed but do nothing in gyms tenants.
-- **Weddings is clean:** `owner.fieldPermissions.aiEmailDrafts.update:
-  ['editedReply', 'status']` — no registry change required there.
-- **Admin role (both industries):** `admin` has `aiEmailDrafts:update` with no
+- **Weddings `fieldPermissions` is correct (verify only):** weddings
+  `owner.fieldPermissions.aiEmailDrafts.update` is already
+  `['editedReply', 'status']` — correct, no change needed. The action buttons
+  all do `updateField: 'status'`, and `status` is whitelisted, so they mutate
+  successfully. Verify via `get_rbac` (weddings only) — no registry edit.
+- **OUT OF SCOPE — gyms:** Gyms has a pre-existing `fieldPermissions` gap
+  (missing `status`) that makes its action buttons no-op; this is NOT introduced
+  by this work and is intentionally left unfixed — gyms is out of scope.
+- **Admin role (weddings):** `admin` has `aiEmailDrafts:update` with no
   `fieldPermissions` override, so the wildcard grant applies and all fields can
   be updated — no change needed.
 - **Nested-related recursion:** `aiEmailDrafts.forms.update.related` contains
@@ -246,7 +247,7 @@ pass.
 
 ---
 
-### Phase 3: Flip incomingEmails config to inline + fix gyms fieldPermissions
+### Phase 3: Flip incomingEmails config to inline
 
 **Risk:** medium
 **Mode:** afk
@@ -255,17 +256,16 @@ pass.
 AI draft renders inline (not as a table), the Approve/Send/Reject/Regenerate
 buttons appear above the draft form and respect their `showWhen` conditions,
 `status` and `draftReply` fields are non-editable (disabled), `editedReply` is
-editable. In a gyms tenant, the same action buttons successfully mutate
-`aiEmailDrafts.status` (no silent strip). `validate_config` passes for both
-touched configs.
-**Commit message:** `config(incomingEmails,aiEmailDrafts): inline ai draft embed, disable read-only fields, fix gyms fieldPermissions`
+editable, and the action buttons successfully mutate `aiEmailDrafts.status`
+(no silent strip — weddings `fieldPermissions` already whitelists `status`).
+`validate_config` passes for both touched configs.
+**Commit message:** `config(incomingEmails,aiEmailDrafts): inline ai draft embed, disable read-only fields`
 
 **File changes:**
 | Action | File | What changes |
 |---|---|---|
 | modify | `apps/base-app/src/data/config/incomingEmails.ts` | On `forms.update.related[0]` (aiEmailDrafts entry): remove `showAsArrayList: true`, remove `useDrawerToUpdate: true`, remove `itemsTable` sub-object. Keep `showAtMain: true`, `relatedValue`, `passedValue`, `sectionTitle`, `allowAddNew: false`, `customActions` array unchanged. |
 | modify | `apps/base-app/src/data/config/aiEmailDrafts.ts` | (a) Add `disabled: true` to `status` field in `forms.update.values`. (b) Add `disabled: true` to `draftReply` field in `forms.update.values`. (c) Add `hideWhenNestedRelated: true` to `forms.update.related[0]` (the `incomingEmails` back-link) to prevent recursion when the draft is embedded inside the email page. |
-| modify | `apps/base-app/src/data/config/roles/gymsRoles.ts` (or wherever gyms RBAC registry lives) | Add `"status"` to `owner.fieldPermissions.aiEmailDrafts.update` array, making it `['editedReply', 'status']` to match weddings. |
 
 **Steps:**
 
@@ -282,11 +282,8 @@ touched configs.
 - [ ] In `aiEmailDrafts.ts` `forms.update.related[0]` (the `incomingEmails` back-link):
   - Add `hideWhenNestedRelated: true`.
 - [ ] **Recursion guard verification:** After adding `hideWhenNestedRelated: true` to the `incomingEmails` back-link in `aiEmailDrafts.ts`, add a verification note: confirm no infinite/duplicate render of `incomingEmails` inside `aiEmailDrafts` when embedded on the email page. If it is uncertain whether `MainWithTabs` honours this flag on the inline path (as opposed to the tab path), flag it as a risk and manually verify in Phase 4.
-- [ ] **WARNING — fieldPermissions blocker (critical):** Locate gyms RBAC registry file (likely `apps/base-app/src/data/roles/gymsRoles.ts` or similar — use `mcp__timioo__find_owner` with symbol `gymsRoles` if path is uncertain).
-  - In `owner.fieldPermissions.aiEmailDrafts.update`, add `"status"` to the array, making it `['editedReply', 'status']`.
-  - Confirm `"editedReply"` remains in the array (inline editing must not be stripped).
-  - After the edit, re-verify via `mcp__timioo__get_rbac` MCP call — confirm the updated whitelist is reflected before proceeding.
-  - **Why critical:** Action buttons all use `updateField: 'status'`. If `"status"` is absent from `fieldPermissions`, the API strips it silently and the buttons appear to succeed but do nothing in gyms tenants.
+- [ ] **fieldPermissions (weddings — verify only, no edit):** Run `mcp__timioo__get_rbac` for weddings and confirm `owner.fieldPermissions.aiEmailDrafts.update` is already `['editedReply', 'status']`. No registry edit is required — `status` is already whitelisted, so the action buttons (`updateField: 'status'`) mutate successfully.
+  - **OUT OF SCOPE:** Do NOT edit any gyms registry file. Gyms has a pre-existing `fieldPermissions` gap (missing `status`) that is intentionally left unfixed — gyms is out of scope for this plan.
 - [ ] **Reuse confirmation:** Confirm that `CustomActionButtons` (built in Phase 1) reuses `useCustomActionHandler`, `shouldShowAction`, `shouldDisableAction`, `SolidButton`, and `confirmModal` — it does NOT reimplement any of these. If any reimplementation is detected during this phase's review, flag it.
 - [ ] **Read-only fields:** Confirm `disabled: true` is the config-native mechanism used for `status` and `draftReply` fields — no custom markup, no `type: "badge"`, no wrapper components invented for this purpose.
 - [ ] **NOTE — `categoryConfigMetaSchema.ts`:** No update required. This phase removes sub-keys within `forms.update.related[0]` (`showAsArrayList`, `useDrawerToUpdate`, `itemsTable`) and adds field properties — no top-level config key is introduced or removed. The meta-schema update step is intentionally skipped.
@@ -308,7 +305,7 @@ verification).
 - [ ] `mcp__timioo__validate_config` passes for `incomingEmails`
 - [ ] `mcp__timioo__validate_config` passes for `aiEmailDrafts`
 - [ ] Confirm `categoryConfigMetaSchema.ts` update NOT needed (no top-level key change)
-- [ ] **WARNING — fieldPermissions:** Re-run `mcp__timioo__get_rbac` after gyms registry edit — confirm `owner.fieldPermissions.aiEmailDrafts.update` is `['editedReply', 'status']`
+- [ ] **fieldPermissions (weddings, verify-only):** `mcp__timioo__get_rbac` confirms weddings `owner.fieldPermissions.aiEmailDrafts.update` is already `['editedReply', 'status']` — no registry edit made
 - [ ] Confirm no infinite/duplicate render of `incomingEmails` inside the inline `aiEmailDrafts` embed (recursion guard)
 - [ ] **RISK NOTE:** If `MainWithTabs` does not honour `hideWhenNestedRelated` on the inline path, this will be caught in Phase 4 manual verification — flag it then.
 
@@ -321,7 +318,7 @@ verification).
 - [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
 - [ ] Tests for this phase written and passing (or no-tests justification accepted)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `config(incomingEmails,aiEmailDrafts): inline ai draft embed, disable read-only fields, fix gyms fieldPermissions`
+- [ ] Changes committed: `config(incomingEmails,aiEmailDrafts): inline ai draft embed, disable read-only fields`
 - [ ] Phase marked complete
 
 ---
@@ -341,8 +338,6 @@ verification).
   work. Confirm modals fire correctly.
 - When no draft exists or the pipeline is in-progress, the `DraftPendingIndicator`
   shows instead of a blank form area.
-- On a gyms tenant: same action buttons successfully mutate status (no silent
-  strip; confirm via network response or DB check).
 - No regression in ArrayList rendering for other related entries.
 - All automated tests pass across affected packages.
 - READMEs updated.
@@ -361,7 +356,6 @@ verification).
 - [ ] Manual golden-path test: open a weddings incomingEmails item with a `ready` draft → Approve → Send → confirm sent status
 - [ ] Manual edge-case test: open an item with no draft → see "No draft yet" indicator
 - [ ] Manual edge-case test: open an item with status `generating` → see "Draft generating…" indicator
-- [ ] Manual gyms test: same approve/send flow in a gyms tenant → status mutation succeeds
 - [ ] Confirm ArrayList on all other related entries (non-aiEmailDrafts) is unchanged
 - [ ] **In-flight guard checks:**
   - Confirm no action button visible/enabled when status is `sending` or `regenerating`
@@ -369,7 +363,7 @@ verification).
   - Confirm Regenerate button is visible when status is `failed`
   - Confirm Send with empty `editedReply` falls back to `draftReply` (sends the AI text); Send with BOTH empty marks draft `failed` ("No reply content to send"), sends no email. Do NOT block Send on empty `editedReply`.
 - [ ] Confirm `DraftPendingIndicator` renders **instead of** (not alongside) the form when status is in-pipeline or no draft exists
-- [ ] Confirm gyms `fieldPermissions` fix: `owner.fieldPermissions.aiEmailDrafts.update` is `['editedReply', 'status']` via `get_rbac`
+- [ ] Confirm weddings `fieldPermissions` (verify-only, no edit): `owner.fieldPermissions.aiEmailDrafts.update` is already `['editedReply', 'status']` via `get_rbac`
 - [ ] Confirm `hideWhenNestedRelated: true` prevents recursion on inline path — no `incomingEmails` rendered inside inline `aiEmailDrafts`
 - [ ] Overall success criteria met
 - [ ] All phase checkboxes above are ticked
@@ -410,13 +404,13 @@ sitting above it — exactly like any other rich related embed.
   extracts the pipeline-status list to helpers for testability.
 - Phase 3 flips the config: drops `showAsArrayList` from the aiEmailDrafts
   related entry so it takes the inline path, marks `status` and `draftReply`
-  read-only via `disabled: true`, suppresses the back-link recursion, and fixes
-  the gyms RBAC gap that would silently block status mutations.
-- Phase 4 is manual end-to-end verification across both industries.
+  read-only via `disabled: true`, and suppresses the back-link recursion.
+  (Weddings `fieldPermissions` already whitelists `status` — verify only, no edit.)
+- Phase 4 is manual end-to-end verification (weddings only).
 
 **End result:** The AI draft renders inline on the email page. Action buttons
 appear above the form, respect `showWhen` conditions, fire confirm modals, and
-successfully mutate status in both weddings and gyms tenants. The `editedReply`
+successfully mutate status in weddings tenants. The `editedReply`
 textarea is editable; `status` and `draftReply` are display-only. When no draft
 exists or is still generating (pipeline statuses: pending/classifying/building_context/generating/validating/regenerating), a lightweight indicator renders **instead of** the form entirely — the form only appears once the draft is ready for human interaction.
 The ArrayList path for all other related entries is untouched.
@@ -426,5 +420,5 @@ The ArrayList path for all other related entries is untouched.
   markup — consistent with `merchantAccount.ts` precedent.
 - `hideWhenNestedRelated: true` used on the `incomingEmails` back-link in
   `aiEmailDrafts.ts` to prevent recursion rather than adding depth-guard logic.
-- Gyms `fieldPermissions` fix is bundled into Phase 3 (config phase) because
-  the RBAC registry is a config-adjacent file and the change is one line.
+- Gyms is out of scope: no RBAC/registry changes. Its pre-existing
+  `fieldPermissions` gap (missing `status`) is intentionally left unfixed.
