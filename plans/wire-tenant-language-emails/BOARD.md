@@ -5,7 +5,7 @@
 
 ## Stats
 
-- Ready: 4 · In Progress: 0 · Blocked: 3 · Done: 4 · Failed: 0
+- Ready: 4 · In Progress: 1 · Blocked: 1 · Done: 5 · Failed: 0
 
 ## Ready
 
@@ -16,12 +16,10 @@
 
 ## In Progress
 
-_(none)_
+- [C03](cards/C03.md) — Localize interests accepted/declined emails (deps: C01 ✓, C09) — session execagent-C03
 
 ## Blocked
 
-- [C03](cards/C03.md) — Localize interests accepted/declined emails (deps: C01 ✓, C09)
-- [C04](cards/C04.md) — Localize wedding videography task email (deps: C01 ✓, C09)
 - [C08](cards/C08.md) — Final verification — all tenant-language email send-sites (deps: C01 ✓, C02, C03, C04, C05, C06, C07, C09, C10)
 
 ## Done
@@ -30,6 +28,7 @@ _(none)_
 - [x] [C01](cards/C01.md) — Add resolveTenantLocaleById helper to @moix197/server-helpers
 - [x] [C09](cards/C09.md) — Make sendEmail action runner locale-aware in addValuesFromConfig
 - [x] [C10](cards/C10.md) — Localize daily digest emails
+- [x] [C04](cards/C04.md) — Localize wedding videography task email
 
 ## Failed
 
