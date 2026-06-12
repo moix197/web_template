@@ -5,7 +5,7 @@
 
 ## Stats
 
-- Ready: 3 · In Progress: 1 · Blocked: 1 · Done: 6 · Failed: 0
+- Ready: 3 · In Progress: 0 · Blocked: 1 · Done: 7 · Failed: 0
 
 ## Ready
 
@@ -15,7 +15,7 @@
 
 ## In Progress
 
-- [C02](cards/C02.md) — Localize workspace invite email (deps: C01 ✓) — session execagent-C02
+_(none)_
 
 ## Blocked
 
@@ -28,6 +28,7 @@
 - [x] [C09](cards/C09.md) — Make sendEmail action runner locale-aware in addValuesFromConfig
 - [x] [C10](cards/C10.md) — Localize daily digest emails
 - [x] [C04](cards/C04.md) — Localize wedding videography task email
+- [x] [C02](cards/C02.md) — Localize workspace invite email
 - [x] [C03](cards/C03.md) — Localize interests accepted/declined emails
 
 ## Failed

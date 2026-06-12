@@ -9,6 +9,7 @@
 export * from "./src/mailer";
 export * from "./src/config";
 export * from "./src/emailTemplates";
+export * from "./src/helpers/inviteEmailContent";
 
 // NOTE: Server-only exports moved to server.ts:
 // - hooks (uses sendEmails)
