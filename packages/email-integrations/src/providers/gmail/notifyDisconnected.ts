@@ -1,8 +1,25 @@
+import { translateString } from "@moix197/i18n";
+import { resolveTenantLocaleById } from "@moix197/server-helpers";
+
 export interface NotifyDisconnectedDeps {
     getDataFromDb: Function;
     sendEmails: Function;
     models: any;
+    resolveTenantLocaleById?: typeof resolveTenantLocaleById;
 }
+
+const DISCONNECT_CONTENT = {
+    subject: {
+        en: "Gmail connection disconnected",
+        es: "Conexión de Gmail desconectada",
+    },
+    body: {
+        en: (email: string) =>
+            `<p>Your Gmail account <strong>${email}</strong> has been disconnected from the platform due to an authentication error. Please reconnect it from your dashboard.</p>`,
+        es: (email: string) =>
+            `<p>Tu cuenta de Gmail <strong>${email}</strong> ha sido desconectada de la plataforma debido a un error de autenticación. Por favor, vuelve a conectarla desde tu panel de control.</p>`,
+    },
+};
 
 export async function notifyDisconnected(
     tenantId: string,
@@ -10,7 +27,12 @@ export async function notifyDisconnected(
     deps: NotifyDisconnectedDeps
 ): Promise<void> {
     try {
-        const { getDataFromDb, sendEmails, models } = deps;
+        const {
+            getDataFromDb,
+            sendEmails,
+            models,
+            resolveTenantLocaleById: resolveLocale = resolveTenantLocaleById,
+        } = deps;
 
         const owners = await getDataFromDb({
             category: "userTenants",
@@ -25,10 +47,21 @@ export async function notifyDisconnected(
 
         const ownerUserTenantId = owners[0]._id.toString();
 
+        let locale: string = "en";
+        try {
+            locale = await resolveLocale(tenantId, { getDataFromDb, models });
+        } catch (localeErr) {
+            console.warn(`[notifyDisconnected] Could not resolve locale for tenant ${tenantId}, defaulting to "en":`, localeErr);
+        }
+
+        const subject = translateString(DISCONNECT_CONTENT.subject, locale);
+        const body = DISCONNECT_CONTENT.body[locale as keyof typeof DISCONNECT_CONTENT.body]?.(email)
+            ?? DISCONNECT_CONTENT.body.en(email);
+
         await sendEmails({
             recipients: [ownerUserTenantId],
-            subject: "Gmail connection disconnected",
-            body: `<p>Your Gmail account <strong>${email}</strong> has been disconnected from the platform due to an authentication error. Please reconnect it from your dashboard.</p>`,
+            subject,
+            body,
             strategy: "sequential",
             models,
         });
