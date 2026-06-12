@@ -1010,3 +1010,45 @@ const baseUrl = resolvePaymentBaseUrl({
 });
 // → "https://example.com" (trailing slash stripped)
 ```
+
+---
+
+### `aiEmailDraftHelpers.ts` — `AI_DRAFT_PIPELINE_STATUSES` + `resolveInlineDraftBranch`
+
+#### `AI_DRAFT_PIPELINE_STATUSES`
+
+An ordered list of AI email draft statuses that represent in-progress pipeline processing. While a draft holds any of these statuses it is NOT ready for human interaction — the UI renders a pending/generating indicator instead of the edit form. Typed as `readonly AiDraftStatus[]`.
+
+```ts
+export const AI_DRAFT_PIPELINE_STATUSES = [
+    "pending",
+    "classifying",
+    "building_context",
+    "generating",
+    "validating",
+    "regenerating",
+] as const satisfies readonly AiDraftStatus[];
+```
+
+**Terminal / actionable statuses** (`ready`, `approved`, `rejected`, `failed`, `sent`, `skipped`) are intentionally excluded — those are the states where the draft form and action buttons render.
+
+**Note:** `classified`, `sending`, and `sending_in_progress` are also excluded — they are intermediate pipeline steps but not in the indicator's scope (the form and action bar render for those states).
+
+#### `resolveInlineDraftBranch`
+
+Pure branch-decision helper used by `RelatedItemWithList` to determine what to render in the inline embed. Returns a discriminated union:
+
+```ts
+type InlineDraftBranchResult =
+    | { kind: "pending"; status: string | null }
+    | { kind: "form"; showActions: boolean };
+
+function resolveInlineDraftBranch(
+    existingValues: { status?: string } | null | undefined,
+    customActions: unknown[] | null | undefined,
+): InlineDraftBranchResult;
+```
+
+- `existingValues` is nullish → `{ kind: "pending", status: null }`
+- `existingValues.status` is in `AI_DRAFT_PIPELINE_STATUSES` → `{ kind: "pending", status: string }`
+- otherwise → `{ kind: "form", showActions: customActions.length > 0 }`
