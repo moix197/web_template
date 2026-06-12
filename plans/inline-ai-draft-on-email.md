@@ -102,7 +102,7 @@ Phase 1 is a base-ui primitive; it is not user-observable on its own beyond unit
 
 **Steps:**
 
-- [ ] Create `CustomActionButtons.tsx` as a `"use client"` component.
+- [x] Create `CustomActionButtons.tsx` as a `"use client"` component.
   Props interface:
   ```ts
   interface CustomActionButtonsProps {
@@ -115,10 +115,10 @@ Phase 1 is a base-ui primitive; it is not user-observable on its own beyond unit
     className?: string;
   }
   ```
-- [ ] Inside the component, call `useCustomActionHandler({ activeTenantId, category })` to get `{ handleAction, loadingItems }`.
-- [ ] For each entry in `actions`, call `shouldShowAction(item, action)` to filter. Do not render hidden actions.
-- [ ] For each visible action, call `shouldDisableAction(action, item, relatedDataByCategory ?? {}, userTenant ?? {})` to determine disabled state.
-- [ ] Render each visible action as a `SolidButton` with:
+- [x] Inside the component, call `useCustomActionHandler({ activeTenantId, category })` to get `{ handleAction, loadingItems }`.
+- [x] For each entry in `actions`, call `shouldShowAction(item, action)` to filter. Do not render hidden actions.
+- [x] For each visible action, call `shouldDisableAction(action, item, relatedDataByCategory ?? {}, userTenant ?? {})` to determine disabled state.
+- [x] Render each visible action as a `SolidButton` with:
   - `color={action.color}`
   - `isLoading={!!loadingItems[item._id]}`
   - `disabled={isDisabled}`
@@ -126,15 +126,15 @@ Phase 1 is a base-ui primitive; it is not user-observable on its own beyond unit
   - `confirmationData` mapped from `action.confirmModal` (`titleText`, `bodyText`, `confirmText`, `closeText`)
   - `onClick={() => handleAction(item, action)}`
   - label: `action.label?.en ?? action.label` (use locale-aware label; en fallback for now — Phase 2 can thread locale)
-- [ ] Wrap the button row in a `<div className={cn("flex flex-wrap gap-2", className)}>`.
-- [ ] Export `CustomActionButtons` from `packages/base-ui/src/index.ts`.
-- [ ] Import `shouldDisableAction` from `@moix197/helpers` (confirm export path before importing).
-- [ ] Import `shouldShowAction` from `../helpers/shouldShowAction`.
-- [ ] Import `useCustomActionHandler` from `../helpers/useCustomActionHandler`.
-- [ ] Write tests (see Tests section).
-- [ ] Update `packages/base-ui/README.md`: add `CustomActionButtons` to the API / Available Components section.
-- [ ] **i18n:** All user-visible label text in `CustomActionButtons` uses `{en, es}` object form (e.g. `action.label?.en` for English, with `action.label?.es` for Spanish). The component renders the locale-aware label string — do not hardcode English-only strings.
-- [ ] **SolidButton-only:** No raw `<button>` elements. Every action button uses `SolidButton` from `@moix197/base-ui`.
+- [x] Wrap the button row in a `<div className={cn("flex flex-wrap gap-2", className)}>`.
+- [x] Export `CustomActionButtons` from `packages/base-ui/index.ts` (real package barrel; plan's `src/index.ts` path was wrong).
+- [x] Import `shouldDisableAction` from `@moix197/helpers` (confirm export path before importing).
+- [x] Import `shouldShowAction` from `../helpers/shouldShowAction`.
+- [x] Import `useCustomActionHandler` from `../helpers/useCustomActionHandler`.
+- [x] Write tests (see Tests section).
+- [x] Update `packages/base-ui/README.md`: add `CustomActionButtons` to the API / Available Components section.
+- [x] **i18n:** All user-visible label text in `CustomActionButtons` uses `{en, es}` object form (e.g. `action.label?.en` for English, with `action.label?.es` for Spanish). The component renders the locale-aware label string — do not hardcode English-only strings.
+- [x] **SolidButton-only:** No raw `<button>` elements. Every action button uses `SolidButton` from `@moix197/base-ui`.
 
 **Tests:**
 
@@ -144,21 +144,21 @@ Phase 1 is a base-ui primitive; it is not user-observable on its own beyond unit
 
 **Verification:**
 
-- [ ] Automated tests pass: `npx turbo run test --filter=base-ui`
-- [ ] No new top-level config key introduced — `categoryConfigMetaSchema.ts` update NOT required
-- [ ] `npx turbo run test --filter=base-ui` covers Phase 1 regression going forward
+- [x] Automated tests pass: `npx turbo run test --filter=base-ui`
+- [x] No new top-level config key introduced — `categoryConfigMetaSchema.ts` update NOT required
+- [x] `npx turbo run test --filter=base-ui` covers Phase 1 regression going forward
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (`packages/base-ui/README.md`)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn _(n/a — review run inline via /execute-prd subagent)_
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session _(n/a — /execute-prd inline review)_
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (`packages/base-ui/README.md`)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(base-ui): add CustomActionButtons reusable component`
+- [x] Changes committed: `feat(base-ui): add CustomActionButtons reusable component`
 - [ ] Phase marked complete
 
 ---
