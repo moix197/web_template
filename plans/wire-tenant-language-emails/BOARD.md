@@ -5,7 +5,7 @@
 
 ## Stats
 
-- Ready: 1 · In Progress: 1 · Blocked: 1 · Done: 8 · Failed: 0
+- Ready: 1 · In Progress: 0 · Blocked: 1 · Done: 9 · Failed: 0
 
 ## Ready
 
@@ -13,7 +13,7 @@
 
 ## In Progress
 
-- [C06](cards/C06.md) — Localize trial warning and trial expired emails [execagent-C06]
+_(none)_
 
 ## Blocked
 
@@ -21,6 +21,7 @@
 
 ## Done
 
+- [x] [C06](cards/C06.md) — Localize trial warning and trial expired emails
 - [x] [C05](cards/C05.md) — Localize Gmail disconnect notification email
 - [x] [C00](cards/C00.md) — Create worktree (commit: existing — branch feat/tenant-language-timezone)
 - [x] [C01](cards/C01.md) — Add resolveTenantLocaleById helper to @moix197/server-helpers
