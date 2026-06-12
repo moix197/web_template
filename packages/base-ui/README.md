@@ -74,6 +74,49 @@ callback identity):
 
 ---
 
+## CustomActionButtons
+
+Reusable row of `SolidButton` instances driven by a config `actions` array. Handles show/hide filtering, disabled state, confirm-modal wiring, and loading state — all delegated to the shared helpers so callers never re-implement action logic.
+
+### Props (`CustomActionButtonsProps`)
+
+| Prop | Type | Required | Description |
+|------|------|----------|-------------|
+| `item` | `any` | Yes | The data record the buttons act on |
+| `actions` | `any[]` | Yes | Array of custom action config objects (same shape used by `QuickMenuWithIcons`) |
+| `activeTenantId` | `string` | Yes | Active tenant ID passed to `useCustomActionHandler` |
+| `category` | `string` | Yes | Config category passed to `useCustomActionHandler` |
+| `relatedDataByCategory` | `Record<string, any[]>` | No | Related data used by `shouldDisableAction` (default: `{}`) |
+| `userTenant` | `any` | No | Current user tenant used by `shouldDisableAction` (default: `{}`) |
+| `className` | `string` | No | Additional CSS classes on the wrapper `div` |
+
+### Behavior
+
+- Calls `useCustomActionHandler({ activeTenantId, category })` for all action dispatch and loading state.
+- Calls `shouldShowAction(item, action)` per action — hidden actions are not rendered.
+- Calls `shouldDisableAction(action, item, relatedDataByCategory, userTenant)` per visible action — passes `disabled` prop to `SolidButton`.
+- `isLoading` is derived from `loadingItems[item._id]` (shared with all actions on the same item).
+- Confirm-modal wiring: sets `checkConfirmation={true}` and `confirmationData` when `action.confirmModal?.active` is `true` and the action is not disabled.
+- Labels: renders `action.label?.en ?? action.label?.es ?? action.label` — locale-aware, no hardcoded English strings.
+- Wraps buttons in `<div className={cn("flex flex-wrap gap-2", className)}>`.
+
+### Usage
+
+```tsx
+import { CustomActionButtons } from "@moix197/base-ui";
+
+<CustomActionButtons
+  item={bookingRecord}
+  actions={config.bookings.customActions}
+  activeTenantId={activeTenant._id}
+  category="bookings"
+  relatedDataByCategory={relatedData}
+  userTenant={userTenant}
+/>
+```
+
+---
+
 ## SideNav
 
 The `SideNav` component renders the dashboard sidebar. It is config-driven: nav items are built from category configs in `apps/base-app/src/data/config/` and passed down through the dashboard layout.
