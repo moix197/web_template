@@ -157,9 +157,9 @@ Phase 1 is a base-ui primitive; it is not user-observable on its own beyond unit
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
 - [x] Tests for this phase written and passing
 - [x] Documentation updated (`packages/base-ui/README.md`)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `feat(base-ui): add CustomActionButtons reusable component`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
