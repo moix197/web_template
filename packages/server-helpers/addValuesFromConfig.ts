@@ -399,9 +399,44 @@ async function executeSideEffects(
                 const { handleEmailHook } =
                     await import("@moix197/mailer/server");
 
+                // Resolve tenant locale — fall back to "en" on any error so
+                // the email always sends even when locale resolution fails.
+                let locale: string = "en";
+                try {
+                    const tenantId =
+                        itemData.tenantId?.toString?.() ||
+                        user?.userTenant?.tenantId?._id?.toString() ||
+                        user?.userTenant?.tenantId?.toString();
+                    if (tenantId && models) {
+                        const { resolveTenantLocaleById } = await import(
+                            "./src/resolveTenantLocaleById"
+                        );
+                        const { getDataFromDb } = await import(
+                            "@moix197/db/server"
+                        );
+                        locale = await resolveTenantLocaleById(tenantId, {
+                            getDataFromDb,
+                            models,
+                        });
+                    }
+                } catch {
+                    // best-effort: locale resolution failure must not suppress the email
+                }
+
+                // Resolve subject/body from {en,es} objects or pass through
+                // plain strings unchanged (backward-compatible).
+                const { translateString } = await import("@moix197/i18n");
+                const localizedEmail = {
+                    ...sideEffect.email,
+                    subject: translateString(sideEffect.email.subject, locale),
+                    body: sideEffect.email.body
+                        ? translateString(sideEffect.email.body, locale)
+                        : sideEffect.email.body,
+                };
+
                 await handleEmailHook({
                     recipients: sideEffect.recipients,
-                    email: sideEffect.email,
+                    email: localizedEmail,
                     sendingStrategy: sideEffect.sendingStrategy,
                     condition: sideEffect.condition,
                     triggerFields: sideEffect.triggerFields,
