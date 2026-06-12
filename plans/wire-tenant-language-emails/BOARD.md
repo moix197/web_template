@@ -5,7 +5,7 @@
 
 ## Stats
 
-- Ready: 4 · In Progress: 1 · Blocked: 3 · Done: 3 · Failed: 0
+- Ready: 4 · In Progress: 0 · Blocked: 3 · Done: 4 · Failed: 0
 
 ## Ready
 
@@ -16,7 +16,7 @@
 
 ## In Progress
 
-- [C10](cards/C10.md) — Localize daily digest emails [execagent-C10]
+_(none)_
 
 ## Blocked
 
@@ -29,6 +29,7 @@
 - [x] [C00](cards/C00.md) — Create worktree (commit: existing — branch feat/tenant-language-timezone)
 - [x] [C01](cards/C01.md) — Add resolveTenantLocaleById helper to @moix197/server-helpers
 - [x] [C09](cards/C09.md) — Make sendEmail action runner locale-aware in addValuesFromConfig
+- [x] [C10](cards/C10.md) — Localize daily digest emails
 
 ## Failed
 

@@ -4,6 +4,8 @@
 import { sendCustomEmail } from "../mailer";
 import { processInBatchesWithProgress } from "@moix197/helpers";
 import { logger } from "@moix197/observability/server";
+import { resolveTenantLanguage } from "@moix197/i18n/server";
+import { translateString } from "@moix197/i18n";
 
 /**
  * Dependencies for scheduled jobs
@@ -12,6 +14,108 @@ export interface ScheduledJobDependencies {
     getDataFromDb: any;
     models: any;
     systemTenantId: string;
+}
+
+// ---------------------------------------------------------------------------
+// Pure content builders — exported for unit-testing without DB or mailer calls
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns the {en, es} translatable content strings for the notification digest
+ * email. Plural forms are resolved at build-time from `count`.
+ *
+ * NOTE: The tenantId populate at the query site uses `{ path: "tenantId" }` with
+ * no `select` projection, so `tenantId.language` is always available on the
+ * populated document. If a future change adds a `select` projection to that
+ * populate call, this assumption breaks and locale will silently fall back to "en".
+ */
+export function buildNotificationDigestContent(userName: string, count: number) {
+    const plural = count > 1;
+    return {
+        subject: {
+            en: `You have ${count} unread notification${plural ? "s" : ""}`,
+            es: `Tienes ${count} ${plural ? "notificaciones" : "notificación"} sin leer`,
+        },
+        greeting: {
+            en: `Hi ${userName}, you have ${count} unread notification${plural ? "s" : ""}`,
+            es: `Hola ${userName}, tienes ${count} ${plural ? "notificaciones" : "notificación"} sin leer`,
+        },
+        digestTitle: {
+            en: "📬 Your Daily Digest",
+            es: "📬 Tu Resumen Diario",
+        },
+        viewLabel: {
+            en: "View",
+            es: "Ver",
+        },
+        viewAllLabel: {
+            en: "View All Notifications",
+            es: "Ver Todas las Notificaciones",
+        },
+        moreLabel: (remaining: number): { en: string; es: string } => ({
+            en: `+ ${remaining} more notification${remaining > 1 ? "s" : ""}`,
+            es: `+ ${remaining} ${remaining > 1 ? "notificaciones" : "notificación"} más`,
+        }),
+        footerNote: {
+            en: "You're receiving this because you have unread notifications. To manage notification preferences, visit your account settings.",
+            es: "Recibes esto porque tienes notificaciones sin leer. Para gestionar tus preferencias, visita la configuración de tu cuenta.",
+        },
+    };
+}
+
+/**
+ * Returns the {en, es} translatable content strings for the tasks digest email.
+ * Plural forms are resolved at build-time from `count`.
+ *
+ * NOTE: The tenantId populate at the query site uses `{ path: "tenantId" }` with
+ * no `select` projection, so `tenantId.language` is always available on the
+ * populated document. If a future change adds a `select` projection to that
+ * populate call, this assumption breaks and locale will silently fall back to "en".
+ */
+export function buildTasksDigestContent(userName: string, count: number) {
+    const plural = count > 1;
+    return {
+        subject: {
+            en: `You have ${count} upcoming task${plural ? "s" : ""}`,
+            es: `Tienes ${count} tarea${plural ? "s" : ""} próxima${plural ? "s" : ""}`,
+        },
+        greeting: {
+            en: `Hi ${userName}, you have ${count} task${plural ? "s" : ""} that need${count === 1 ? "s" : ""} your attention`,
+            es: `Hola ${userName}, tienes ${count} tarea${plural ? "s" : ""} que ${count === 1 ? "requiere" : "requieren"} tu atención`,
+        },
+        digestTitle: {
+            en: "📋 Your Upcoming Tasks",
+            es: "📋 Tus Tareas Próximas",
+        },
+        dueLabel: {
+            en: "Due:",
+            es: "Vence:",
+        },
+        priorityLabel: {
+            en: "Priority:",
+            es: "Prioridad:",
+        },
+        statusLabel: {
+            en: "Status:",
+            es: "Estado:",
+        },
+        viewTaskLabel: {
+            en: "View Task",
+            es: "Ver Tarea",
+        },
+        viewAllLabel: {
+            en: "View All Tasks",
+            es: "Ver Todas las Tareas",
+        },
+        moreLabel: (remaining: number): { en: string; es: string } => ({
+            en: `+ ${remaining} more task${remaining > 1 ? "s" : ""}`,
+            es: `+ ${remaining} tarea${remaining > 1 ? "s" : ""} más`,
+        }),
+        footerNote: {
+            en: "You're receiving this because you have tasks due soon or assigned to you. To manage email preferences, visit your account settings.",
+            es: "Recibes esto porque tienes tareas próximas o asignadas a ti. Para gestionar tus preferencias, visita la configuración de tu cuenta.",
+        },
+    };
 }
 
 /**
@@ -40,6 +144,8 @@ export async function sendDailyNotificationDigest(
         logger.info("[ScheduledJobs] Starting daily notification digest job...");
 
         // Step 1: Get all unread notifications
+        // NOTE: { path: "tenantId" } has no `select` projection — full tenant doc is
+        // fetched, so tenantId.language is always present for locale resolution.
         const unreadNotifications = await getDataFromDb({
             category: "notifications",
             models,
@@ -116,16 +222,21 @@ export async function sendDailyNotificationDigest(
             async (userInfo) => {
                 const { user, notifications } = userInfo;
 
-                // Generate digest email HTML
-                const emailHtml = generateNotificationDigestEmail(
-                    user,
-                    notifications
-                );
+                // Resolve locale from the already-populated tenant doc — no extra DB fetch.
+                // resolveTenantLanguage falls back to "en" if tenant.language is missing.
+                const tenant = notifications[0].tenantId;
+                const locale = resolveTenantLanguage(tenant);
 
-                // Send email
+                const userName = user.display?.name || user.display?.email?.split("@")[0];
+                const content = buildNotificationDigestContent(userName, notifications.length);
+
+                // Generate digest email HTML
+                const emailHtml = generateNotificationDigestEmail(user, notifications, locale);
+
+                // Send email — subject resolved to plain string before the mailer call
                 const result = await sendCustomEmail({
                     to: user.display.email,
-                    subject: `You have ${notifications.length} unread notification${notifications.length > 1 ? "s" : ""}`,
+                    subject: translateString(content.subject, locale),
                     html: emailHtml,
                 });
 
@@ -198,6 +309,8 @@ export async function sendDailyTasksDigest(
         futureDate.setDate(now.getDate() + daysAhead);
 
         // Step 1: Get upcoming tasks
+        // NOTE: { path: "tenantId" } has no `select` projection — full tenant doc is
+        // fetched, so tenantId.language is always present for locale resolution.
         const upcomingTasks = await getDataFromDb({
             category: "tasks",
             models,
@@ -283,13 +396,21 @@ export async function sendDailyTasksDigest(
             async (userInfo) => {
                 const { user, tasks } = userInfo;
 
-                // Generate digest email HTML
-                const emailHtml = generateTasksDigestEmail(user, tasks);
+                // Resolve locale from the already-populated tenant doc — no extra DB fetch.
+                // resolveTenantLanguage falls back to "en" if tenant.language is missing.
+                const tenant = tasks[0].tenantId;
+                const locale = resolveTenantLanguage(tenant);
 
-                // Send email
+                const userName = user.display?.name || user.display?.email?.split("@")[0];
+                const content = buildTasksDigestContent(userName, tasks.length);
+
+                // Generate digest email HTML
+                const emailHtml = generateTasksDigestEmail(user, tasks, locale);
+
+                // Send email — subject resolved to plain string before the mailer call
                 const result = await sendCustomEmail({
                     to: user.display.email,
-                    subject: `You have ${tasks.length} upcoming task${tasks.length > 1 ? "s" : ""}`,
+                    subject: translateString(content.subject, locale),
                     html: emailHtml,
                 });
 
@@ -339,25 +460,17 @@ export async function sendDailyTasksDigest(
  *
  * @param user - User object with name and email
  * @param notifications - Array of unread notifications
+ * @param locale - Resolved locale for this recipient's tenant
  * @returns HTML string
  */
 function generateNotificationDigestEmail(
     user: any,
-    notifications: any[]
+    notifications: any[],
+    locale: string
 ): string {
     const userName = user.display?.name || user.display?.email?.split("@")[0];
     const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
-
-    // Group notifications by type for better organization
-    const byType = notifications.reduce(
-        (acc, notif) => {
-            const type = notif.type || "info";
-            if (!acc[type]) acc[type] = [];
-            acc[type].push(notif);
-            return acc;
-        },
-        {} as Record<string, any[]>
-    );
+    const content = buildNotificationDigestContent(userName, notifications.length);
 
     // Build notification list HTML
     const notificationListHtml = notifications
@@ -368,7 +481,7 @@ function generateNotificationDigestEmail(
                 ? `
                 <a href="${baseUrl}/dashboard/${tenantSlug}/${notif.relatedItem.category}/${notif.relatedItem.itemId}"
                    style="color: #3b82f6; text-decoration: none; font-weight: 500;">
-                    View &rarr;
+                    ${translateString(content.viewLabel, locale)} &rarr;
                 </a>
             `
                 : "";
@@ -400,7 +513,7 @@ function generateNotificationDigestEmail(
         remainingCount > 0
             ? `
         <div style="color: #6b7280; font-size: 14px; margin-top: 12px;">
-            + ${remainingCount} more notification${remainingCount > 1 ? "s" : ""}
+            ${translateString(content.moreLabel(remainingCount), locale)}
         </div>
     `
             : "";
@@ -416,10 +529,10 @@ function generateNotificationDigestEmail(
             <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
                 <div style="background: white; border-radius: 8px; padding: 32px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
                     <h1 style="color: #111827; font-size: 24px; margin: 0 0 8px 0;">
-                        📬 Your Daily Digest
+                        ${translateString(content.digestTitle, locale)}
                     </h1>
                     <p style="color: #6b7280; margin: 0 0 24px 0;">
-                        Hi ${userName}, you have ${notifications.length} unread notification${notifications.length > 1 ? "s" : ""}
+                        ${translateString(content.greeting, locale)}
                     </p>
 
                     ${notificationListHtml}
@@ -428,13 +541,12 @@ function generateNotificationDigestEmail(
                     <div style="margin-top: 32px; padding-top: 24px; border-top: 1px solid #e5e7eb;">
                         <a href="${baseUrl}/dashboard"
                            style="display: inline-block; background: #3b82f6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600;">
-                            View All Notifications
+                            ${translateString(content.viewAllLabel, locale)}
                         </a>
                     </div>
 
                     <p style="color: #9ca3af; font-size: 12px; margin-top: 24px;">
-                        You're receiving this because you have unread notifications.
-                        To manage notification preferences, visit your account settings.
+                        ${translateString(content.footerNote, locale)}
                     </p>
                 </div>
             </div>
@@ -448,11 +560,13 @@ function generateNotificationDigestEmail(
  *
  * @param user - User object with name and email
  * @param tasks - Array of upcoming tasks
+ * @param locale - Resolved locale for this recipient's tenant
  * @returns HTML string
  */
-function generateTasksDigestEmail(user: any, tasks: any[]): string {
+function generateTasksDigestEmail(user: any, tasks: any[], locale: string): string {
     const userName = user.display?.name || user.display?.email?.split("@")[0];
     const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+    const content = buildTasksDigestContent(userName, tasks.length);
 
     // Sort tasks by due date (soonest first)
     const sortedTasks = tasks.sort((a, b) => {
@@ -490,11 +604,11 @@ function generateTasksDigestEmail(user: any, tasks: any[]): string {
                         ${task.title || "Untitled Task"}
                     </div>
                     <div style="color: #6b7280; font-size: 14px; margin-bottom: 8px;">
-                        Due: ${dueDate} • Priority: ${task.priority || "normal"} • Status: ${task.status || "pending"}
+                        ${translateString(content.dueLabel, locale)} ${dueDate} &bull; ${translateString(content.priorityLabel, locale)} ${task.priority || "normal"} &bull; ${translateString(content.statusLabel, locale)} ${task.status || "pending"}
                     </div>
                     <a href="${baseUrl}/dashboard/${tenantSlug}/tasks/${task._id}"
                        style="color: #3b82f6; text-decoration: none; font-weight: 500;">
-                        View Task →
+                        ${translateString(content.viewTaskLabel, locale)} &rarr;
                     </a>
                 </div>
             `;
@@ -506,7 +620,7 @@ function generateTasksDigestEmail(user: any, tasks: any[]): string {
         remainingCount > 0
             ? `
         <div style="color: #6b7280; font-size: 14px; margin-top: 12px;">
-            + ${remainingCount} more task${remainingCount > 1 ? "s" : ""}
+            ${translateString(content.moreLabel(remainingCount), locale)}
         </div>
     `
             : "";
@@ -522,10 +636,10 @@ function generateTasksDigestEmail(user: any, tasks: any[]): string {
             <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
                 <div style="background: white; border-radius: 8px; padding: 32px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
                     <h1 style="color: #111827; font-size: 24px; margin: 0 0 8px 0;">
-                        📋 Your Upcoming Tasks
+                        ${translateString(content.digestTitle, locale)}
                     </h1>
                     <p style="color: #6b7280; margin: 0 0 24px 0;">
-                        Hi ${userName}, you have ${tasks.length} task${tasks.length > 1 ? "s" : ""} that need${tasks.length === 1 ? "s" : ""} your attention
+                        ${translateString(content.greeting, locale)}
                     </p>
 
                     ${taskListHtml}
@@ -534,13 +648,12 @@ function generateTasksDigestEmail(user: any, tasks: any[]): string {
                     <div style="margin-top: 32px; padding-top: 24px; border-top: 1px solid #e5e7eb;">
                         <a href="${baseUrl}/dashboard"
                            style="display: inline-block; background: #3b82f6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600;">
-                            View All Tasks
+                            ${translateString(content.viewAllLabel, locale)}
                         </a>
                     </div>
 
                     <p style="color: #9ca3af; font-size: 12px; margin-top: 24px;">
-                        You're receiving this because you have tasks due soon or assigned to you.
-                        To manage email preferences, visit your account settings.
+                        ${translateString(content.footerNote, locale)}
                     </p>
                 </div>
             </div>
