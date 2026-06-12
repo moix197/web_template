@@ -10,7 +10,7 @@ import {
   getStatusBadgeColor,
   getStatusBorderColor,
 } from "../../utils/statusColorMap";
-import { isActiveStatus, resolveFieldDisplayValue } from "@moix197/helpers";
+import { isActiveStatus, resolveFieldDisplayValue, formatInTenantTimezone } from "@moix197/helpers";
 import { uiStrings, useLocale } from "@moix197/i18n";
 
 type TableValue = {
@@ -60,6 +60,10 @@ interface TimelineProps {
   initialLimit?: number;
   indexOffset?: number;
   highlight?: string[];
+  /** Tenant IANA timezone used to render date-with-time fields. Defaults to "UTC". */
+  tenantTz?: string;
+  /** Locale for date formatting. Defaults to "en"; falls back to active UI locale. */
+  locale?: string;
 }
 
 function getNestedValue(obj: any, path: string) {
@@ -130,6 +134,8 @@ const TimelineList = ({
   initialLimit,
   indexOffset = 0,
   highlight,
+  tenantTz = "UTC",
+  locale: localeProp = "en",
 }: TimelineProps) => {
   const [activeItemIndex, setActiveItemIndex] = useState(null as number | null);
   const [showAll, setShowAll] = useState(false);
@@ -225,10 +231,8 @@ const TimelineList = ({
       const dateVal = getNestedValue(item, field.value);
       if (!dateVal) return <span className="text-xs opacity-70"></span>;
       const d = new Date(dateVal);
-      const hasTime = d.getHours() !== 0 || d.getMinutes() !== 0;
-      const formatted = hasTime
-        ? d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
-        : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+      // Render in tenant-tz so every viewer sees the same wall-clock time regardless of browser tz.
+      const formatted = formatInTenantTimezone(d, tenantTz, localeProp ?? locale);
       return (
         <span className="text-xs opacity-70">
           {formatted}
