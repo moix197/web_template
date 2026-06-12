@@ -70,6 +70,77 @@ resolveTenantTimezone({});                            // "UTC"
 resolveTenantTimezone({ timezone: "Fake/Zone" });     // "UTC"
 ```
 
+> **Deferred:** cron/digest tenant-timezone anchoring (scheduled digest send times respecting the tenant's IANA timezone) is **out of scope** for the datetime-anchoring work and tracked in plan `anchor-cron-digest-tenant-timezone`. It requires changes to `@moix197/queue` job parameters and is not covered by the helpers below.
+
+---
+
+### `dateHelpers.ts` — `zonedWallClockToUtc`
+
+Converts a "naively local" wall-clock `Date` into the absolute UTC instant at which that wall-clock time occurs in a given IANA timezone. Isomorphic, native `Intl` only (no tz library). Used on the **input path**: an `InputDate` with `includeTime` emits an ISO string whose UTC fields reflect the *browser's* local interpretation; this helper re-anchors those fields to the **tenant** timezone.
+
+The algorithm is two-pass + round-trip verification, so DST spring-forward and fall-back transitions are handled correctly.
+
+#### Signature
+
+```ts
+export function zonedWallClockToUtc(wallClock: Date, tz: string): Date;
+```
+
+#### Behavior
+
+| Condition | Result |
+|---|---|
+| Standard offset (e.g. 2024-06-15 03:00 wall-clock, `America/New_York` EDT/UTC-4) | `2024-06-15T07:00:00.000Z` |
+| Buenos Aires (UTC-3), 03:00 wall-clock | `2024-06-15T06:00:00.000Z` |
+| **Spring-forward** skipped hour (02:30 on 2024-03-10, `America/New_York`) | post-gap instant `2024-03-10T07:30:00.000Z` (03:30 EST) |
+| **Fall-back** ambiguous hour (01:30 on 2024-11-03, `America/New_York`) | **FIRST** occurrence `2024-11-03T05:30:00.000Z` (pre-transition EDT) — the second occurrence is unreachable |
+| `tz === "UTC"` or invalid IANA zone | returns `wallClock` unchanged |
+
+```ts
+import { zonedWallClockToUtc } from "@moix197/helpers";
+
+// User in a UTC-3 tenant types 3:00 AM:
+const wall = new Date(Date.UTC(2024, 5, 15, 3, 0)); // UTC fields = wall-clock
+zonedWallClockToUtc(wall, "America/Argentina/Buenos_Aires").toISOString();
+// "2024-06-15T06:00:00.000Z"
+```
+
+> Fall-back ambiguity always resolves to the FIRST (pre-transition) occurrence; callers cannot select the second. Documented in the function's JSDoc.
+
+---
+
+### `dateHelpers.ts` — `formatInTenantTimezone`
+
+Formats a UTC `Date` for display in a tenant's IANA timezone via `Intl.DateTimeFormat`. Isomorphic, native `Intl` only. Used on the **display path** so every viewer sees the event time in tenant-tz regardless of browser locale. When the time-of-day in `tz` is exactly midnight it renders date-only; otherwise it includes the time.
+
+#### Signature
+
+```ts
+export function formatInTenantTimezone(
+  utc: Date,
+  tz: string,
+  locale: string
+): string;
+```
+
+#### Behavior
+
+| Condition | Output format |
+|---|---|
+| Time-of-day in `tz` is `00:00` | date-only (`month: "short", day: "numeric", year: "numeric"`) — e.g. `"Jun 15, 2024"` |
+| Time-of-day in `tz` is non-zero | datetime (adds `hour: "2-digit", minute: "2-digit"`) — e.g. `"Jun 15, 2024, 03:00 AM"` |
+| `tz` invalid or `Intl` throws | falls back to `utc.toLocaleDateString()` |
+
+```ts
+import { formatInTenantTimezone } from "@moix197/helpers";
+
+formatInTenantTimezone(new Date("2024-06-15T07:00:00Z"), "America/New_York", "en");
+// "Jun 15, 2024, 03:00 AM"  (07:00Z = 03:00 EDT)
+
+formatInTenantTimezone(new Date("2024-06-15T04:00:00Z"), "America/New_York", "en");
+// "Jun 15, 2024"            (04:00Z = local midnight → date-only)
+```
+
 ---
 
 ### `timezones.ts` — `isValidIanaTimezone` / `TENANT_TIMEZONES`

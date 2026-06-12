@@ -111,9 +111,9 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Open `packages/helpers/src/dateHelpers.ts` and append `zonedWallClockToUtc` and `formatInTenantTimezone` after `resolveTenantTimezone`.
-- [ ] Export both from `packages/helpers/src/index.ts` (verify current exports pattern first).
-- [ ] Update `packages/helpers/README.md`: add both helpers to the `dateHelpers.ts` section with signature, behavior table, and example. Add a note: "Cron/digest tenant-tz anchoring is deferred to plan `anchor-cron-digest-tenant-timezone`."
+- [x] Open `packages/helpers/src/dateHelpers.ts` and append `zonedWallClockToUtc` and `formatInTenantTimezone` after `resolveTenantTimezone`.
+- [x] Export both from `packages/helpers/src/index.ts` (verify current exports pattern first).
+- [x] Update `packages/helpers/README.md`: add both helpers to the `dateHelpers.ts` section with signature, behavior table, and example. Add a note: "Cron/digest tenant-tz anchoring is deferred to plan `anchor-cron-digest-tenant-timezone`."
 
 **Tests:**
 
@@ -148,22 +148,22 @@ Note: the fall-back "second occurrence" row documents that callers cannot distin
 
 **Verification:**
 
-- [ ] `npx turbo run test --filter=helpers` passes with all new test cases green.
-- [ ] DST spring-forward case (2024-03-10 `America/New_York` 01:59 and 03:01) covered and green.
-- [ ] DST fall-back case (2024-11-03 `America/New_York` 01:30 ambiguous hour) covered and green.
-- [ ] No config top-level key added/removed → `categoryConfigMetaSchema.ts` unchanged.
+- [x] `npx turbo run test --filter=helpers` passes with all new test cases green. (correct filter: `--filter=@moix197/helpers` — 475 passed, 13 new)
+- [x] DST spring-forward case (2024-03-10 `America/New_York` 01:59 and 03:01) covered and green.
+- [x] DST fall-back case (2024-11-03 `America/New_York` 01:30 ambiguous hour) covered and green.
+- [x] No config top-level key added/removed → `categoryConfigMetaSchema.ts` unchanged.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked
+- [x] All Steps and Verification checkboxes above ticked
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
+- [x] Code-reviewer agent has verified this phase (verdict: green, no blocking findings)
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (green — only nits, none requiring changes)
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(helpers): add zonedWallClockToUtc + formatInTenantTimezone with DST tests`
+- [x] Changes committed: `feat(helpers): add zonedWallClockToUtc + formatInTenantTimezone with DST tests` (e496b56)
 - [ ] Phase marked complete
 
 ---
