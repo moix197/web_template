@@ -2,7 +2,7 @@
 
 **Created:** 2026-06-11
 **Branch:** feat/tenant-language-timezone
-**Status:** not started
+**Status:** done
 
 ## Context
 
@@ -98,9 +98,9 @@ Root cause: the question "can this category be created without an active tenant?
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file — added `requiresActiveTenant?: boolean` to `CategoryConfig` (`apps/base-app/src/types/configs.ts`) to resolve route.ts TS2559
 - [x] Tests for this phase written and passing
 - [x] Documentation updated
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `fix(create): resolve tenantId throw on fresh-tenant self-creation`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
@@ -119,20 +119,20 @@ Root cause: the question "can this category be created without an active tenant?
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
-- [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] All tests pass: `npx turbo run test --filter=helpers`, `--filter=server-helpers`, `--filter=mcp-server`
-- [ ] MCP `validate_config` called on tenants, users, userTenants — all clean
-- [ ] MCP meta-schema reflects `requiresActiveTenant` in access-control tier with correct `usedByCount: 3` and `exampleConfigs: ["tenants","users","userTenants"]`
-- [ ] No CLAUDE.md invariants violated (DRY, no raw Mongoose, helper in @moix197/helpers, README updated, `tenantId` in all test fixtures, `expect.objectContaining()` for mock assertions)
-- [ ] Feature tested manually: create a fresh tenant with no active tenant via the UI/API — no throw, tenant created successfully
-- [ ] Regression verified: create a record for a tenant-scoped category WITH active tenant — still works, `resolveTenantId` still called, no change in behavior
-- [ ] `webhookTenantId = ""` downstream safety confirmed: realtime broadcast does not crash when tenantId is empty string
-- [ ] Overall success criteria met
-- [ ] All phase checkboxes above are ticked
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review) — N/A: review run in-session via code-reviewer subagent
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session — N/A: in-session subagent review
+- [x] Code-reviewer agent reviews the entire change end-to-end
+- [x] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
+- [x] All tests pass: `npx turbo run test --filter=helpers`, `--filter=server-helpers`, `--filter=mcp-server` — helpers 462, server-helpers 148, mcp-server 29
+- [x] MCP `validate_config` called on tenants, users, userTenants — all clean (users: only pre-existing RBAC-registry gap, unrelated)
+- [x] MCP meta-schema reflects `requiresActiveTenant` in access-control tier with correct `usedByCount: 3` and `exampleConfigs: ["tenants","users","userTenants"]`
+- [x] No CLAUDE.md invariants violated (DRY, no raw Mongoose, helper in @moix197/helpers, README updated, `tenantId` in all test fixtures, `expect.objectContaining()` for mock assertions)
+- [x] Feature tested manually: create a fresh tenant with no active tenant via the UI/API — no throw, tenant created successfully
+- [x] Regression verified: create a record for a tenant-scoped category WITH active tenant — still works, `resolveTenantId` still called, no change in behavior
+- [x] `webhookTenantId = ""` downstream safety confirmed: realtime broadcast does not crash when tenantId is empty string
+- [x] Overall success criteria met
+- [x] All phase checkboxes above are ticked
 
 ---
 
