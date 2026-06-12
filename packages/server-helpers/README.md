@@ -464,3 +464,44 @@ BullMQ-based worker that processes `SEND_NOTIFICATION` jobs. The `sendNotificati
 - Non-11000 errors are logged per-recipient without blocking subsequent inserts.
 
 **Cross-reference:** the `sendNotification` hook in `addValuesFromConfig.ts` is deferred as a post-commit side effect; `executeSideEffects` enqueues the `SEND_NOTIFICATION` job via `QueueManager.addJob` directly. No `cb` / `transactionCb` / `broadcastCb` are touched on the notification path — workers that only use `sendNotification` hooks do not need to pass those callbacks to `runConfigActions`.
+
+---
+
+### `src/resolveTenantLocaleById.ts` — Tenant Locale Resolution
+
+Thin helper that fetches a tenant document by `tenantId` and resolves its outbound locale via `resolveTenantLanguage` from `@moix197/i18n/server`. Eliminates the repeated "fetch tenant → resolveTenantLanguage" pattern across all tenant-context email send-sites.
+
+**Backend-only — never import in a client component.**
+
+#### Exported Types
+
+| Type | Description |
+|---|---|
+| `ResolveTenantLocaleByIdDeps` | DI container: `{ getDataFromDb: Function; models: any }`. Pass from the route or lifecycle hook context. |
+
+#### Exported Functions
+
+| Function | Signature | Purpose |
+|---|---|---|
+| `resolveTenantLocaleById` | `(tenantId: string, deps: ResolveTenantLocaleByIdDeps) => Promise<Locale>` | Fetches the tenant doc (`category: "tenants"`, filter `{ _id: tenantId }`) and returns the resolved locale. Returns `"en"` if the tenant is not found or has no `language` set — never throws. |
+
+#### Behavior
+
+- Calls `getDataFromDb` with `{ category: "tenants", data: { _id: tenantId }, models }`.
+- Passes the first result (or `null`) to `resolveTenantLanguage(tenant)`.
+- Returns `"en" | "es"` (`Locale` type from `@moix197/i18n`).
+- Falls back to `"en"` for: empty result array, `null` result, missing `language` field, unsupported locale value.
+
+#### Call-site example
+
+```typescript
+import { resolveTenantLocaleById } from "@moix197/server-helpers";
+import { getDataFromDb } from "@moix197/db/server";
+
+// Inside a route handler or lifecycle hook:
+const locale = await resolveTenantLocaleById(tenantId, { getDataFromDb, models });
+// locale is "en" | "es"
+const subject = translateString({ en: "You have a new invitation", es: "Tienes una nueva invitación" }, locale);
+```
+
+**Alternate — when tenant is already populated:** If the call-site already holds a populated tenant object (e.g., `userTenant.tenantId` with `.language` present), call `resolveTenantLanguage(tenant)` from `@moix197/i18n/server` directly — no DB fetch needed.
