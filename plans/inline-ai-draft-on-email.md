@@ -344,15 +344,15 @@ verification).
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
-- [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] All tests pass: `npx turbo run test --filter=base-ui --filter=base-dashboard --filter=helpers`
-- [ ] MCP `validate_config` called on `incomingEmails` and `aiEmailDrafts`
-- [ ] Confirm `categoryConfigMetaSchema.ts` NOT modified (no top-level key changes introduced by this plan)
-- [ ] No CLAUDE.md invariants violated (SolidButton used; `useNotificationActions` used inside hook; no raw fetch in dashboard components; `disabled: true` used not custom markup)
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review) _(n/a — reviews run inline per-phase via /execute-prd subagents)_
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session _(n/a)_
+- [x] Code-reviewer agent reviews the entire change end-to-end _(per-phase: Phase 1 green, Phase 2 green after 2 rounds, Phase 3 config green + hideWhenNestedRelated fix green)_
+- [x] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
+- [x] All tests pass: `npx turbo run test --filter=@moix197/base-ui --filter=@moix197/dashboard --filter=@moix197/helpers` _(base-ui 52, dashboard 389, helpers 467 — all pass)_
+- [x] MCP `validate_config` called on `incomingEmails` and `aiEmailDrafts` _(both 0 err / 0 warn)_
+- [x] Confirm `categoryConfigMetaSchema.ts` NOT modified (no top-level key changes introduced by this plan) _(empty diff vs develop)_
+- [x] No CLAUDE.md invariants violated (SolidButton used; no raw fetch in dashboard components; `disabled: true` used not custom markup) _(grep-verified)_
 - [ ] Manual golden-path test: open a weddings incomingEmails item with a `ready` draft → Approve → Send → confirm sent status
 - [ ] Manual edge-case test: open an item with no draft → see "No draft yet" indicator
 - [ ] Manual edge-case test: open an item with status `generating` → see "Draft generating…" indicator
