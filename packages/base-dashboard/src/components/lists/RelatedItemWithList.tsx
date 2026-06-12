@@ -1,3 +1,6 @@
+import { DraftPendingIndicator } from "./DraftPendingIndicator";
+import { CustomActionButtons } from "@moix197/base-ui";
+import { resolveInlineDraftBranch } from "@moix197/helpers";
 import { MainWithTabs } from "../tabs/MainWithTabs";
 import { ArrayList } from "./ArrayList";
 import { RelatedListInput } from "@moix197/forms/src/components/RelatedListInput";
@@ -37,6 +40,7 @@ interface RelatedItemWithListProps {
     visitedCategories?: string[]; // Track visited categories for circular ref prevention
     hasOwnTab?: boolean;
     activeTab?: string; // Active tab for nested items
+    customActions?: any[];
 }
 
 function RelatedItemWithList({
@@ -62,6 +66,7 @@ function RelatedItemWithList({
     visitedCategories = [],
     hasOwnTab,
     activeTab = "general",
+    customActions = [],
 }: RelatedItemWithListProps) {
     const { showNotification } = useNotificationActions();
 
@@ -111,7 +116,7 @@ function RelatedItemWithList({
 
     // Transform flat array to structured object for MainWithTabs
     const getRelatedItemsAndOrderByPosition = useCallback((items: any[]) => {
-        const tempObj = { showAtMainTop: [], showAtMain: [], regular: [] };
+        const tempObj: { showAtMainTop: any[]; showAtMain: any[]; regular: any[] } = { showAtMainTop: [], showAtMain: [], regular: [] };
 
         items.forEach((item: any) => {
             tempObj[
@@ -174,6 +179,49 @@ function RelatedItemWithList({
     if (relatedItem?.partOfGroup) {
         return null;
     }
+
+    // Inline embed: compute what to show based on draft pipeline state
+    const branch = resolveInlineDraftBranch(existingValues, customActions);
+    const inlineEmbed = (() => {
+        if (branch.kind === "pending") {
+            return <DraftPendingIndicator status={branch.status} />;
+        }
+        // Terminal / actionable → action bar + form
+        return (
+            <>
+                {branch.showActions && (
+                    <CustomActionButtons
+                        item={existingValues}
+                        actions={customActions}
+                        activeTenantId={activeTenantId}
+                        category={category}
+                    />
+                )}
+                <MainWithTabs
+                    existingValues={existingValues || []}
+                    parentCategory={parentCategory}
+                    category={category}
+                    itemId={itemId}
+                    tenantSlug={tenantSlug}
+                    updateCb={updateCb}
+                    config={config}
+                    relatedItemsAry={structuredRelatedItems}
+                    arrayListItems={arrayListItems}
+                    activeTenantId={activeTenantId}
+                    variant={
+                        /*relatedItemsAry?.length > 0 ? "fullWidthSmall" :*/ "hiddenHeader"
+                    }
+                    mainRelatedData={nestedMainRelatedData}
+                    regularTabData={nestedRegularTabData}
+                    isLoadingMainRelated={isLoadingNestedMain}
+                    isLoadingRegularTab={isLoadingNestedTab}
+                    parentHasOwnTab={hasOwnTab}
+                    activeTab={activeTab}
+                    depth={depth + 1}
+                />
+            </>
+        );
+    })();
 
     return relatedItem?.customComponent === "FileListDisplay" ? (
         <FileListDisplay
@@ -266,28 +314,7 @@ function RelatedItemWithList({
             allowGroupToggle={relatedItem?.itemsTable?.allowGroupToggle}
         ></ArrayList>
     ) : (
-        <MainWithTabs
-            existingValues={existingValues || []}
-            parentCategory={parentCategory}
-            category={category}
-            itemId={itemId}
-            tenantSlug={tenantSlug}
-            updateCb={updateCb}
-            config={config}
-            relatedItemsAry={structuredRelatedItems}
-            arrayListItems={arrayListItems}
-            activeTenantId={activeTenantId}
-            variant={
-                /*relatedItemsAry?.length > 0 ? "fullWidthSmall" :*/ "hiddenHeader"
-            }
-            mainRelatedData={nestedMainRelatedData}
-            regularTabData={nestedRegularTabData}
-            isLoadingMainRelated={isLoadingNestedMain}
-            isLoadingRegularTab={isLoadingNestedTab}
-            parentHasOwnTab={hasOwnTab}
-            activeTab={activeTab}
-            depth={depth + 1}
-        ></MainWithTabs>
+        inlineEmbed
     ); /*: (
         <div className="w-full">
             <SolidButton

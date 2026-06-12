@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { resolveInlineDraftBranch } from "@moix197/helpers";
 
 // ---------------------------------------------------------------------------
 // RelatedItemWithList — create-endpoint URL resolution
@@ -73,5 +74,112 @@ describe("RelatedItemWithList — create endpoint URL resolution", () => {
             },
         };
         expect(resolveCreateUrl(config, "invites")).toBe("/api/new-endpoint");
+    });
+});
+
+// ---------------------------------------------------------------------------
+// RelatedItemWithList — inline embed branching logic (pure)
+// ---------------------------------------------------------------------------
+// Tests the shared resolveInlineDraftBranch function exported from @moix197/helpers.
+// The component calls this same function — there is no local duplicate.
+// ---------------------------------------------------------------------------
+
+describe("RelatedItemWithList — inline embed branch decision", () => {
+    it("returns pending/null when existingValues is null", () => {
+        expect(resolveInlineDraftBranch(null, [])).toEqual({
+            kind: "pending",
+            status: null,
+        });
+    });
+
+    it("returns pending/null when existingValues is undefined", () => {
+        expect(resolveInlineDraftBranch(undefined, [])).toEqual({
+            kind: "pending",
+            status: null,
+        });
+    });
+
+    it("returns pending/status when status is 'pending'", () => {
+        expect(resolveInlineDraftBranch({ status: "pending" }, [])).toEqual({
+            kind: "pending",
+            status: "pending",
+        });
+    });
+
+    it("returns pending/status when status is 'classifying'", () => {
+        expect(resolveInlineDraftBranch({ status: "classifying" }, [])).toEqual({
+            kind: "pending",
+            status: "classifying",
+        });
+    });
+
+    it("returns pending/status when status is 'building_context'", () => {
+        expect(resolveInlineDraftBranch({ status: "building_context" }, [])).toEqual({
+            kind: "pending",
+            status: "building_context",
+        });
+    });
+
+    it("returns pending/status when status is 'generating'", () => {
+        expect(resolveInlineDraftBranch({ status: "generating" }, [])).toEqual({
+            kind: "pending",
+            status: "generating",
+        });
+    });
+
+    it("returns pending/status when status is 'validating'", () => {
+        expect(resolveInlineDraftBranch({ status: "validating" }, [])).toEqual({
+            kind: "pending",
+            status: "validating",
+        });
+    });
+
+    it("returns pending/status when status is 'regenerating'", () => {
+        expect(resolveInlineDraftBranch({ status: "regenerating" }, [])).toEqual({
+            kind: "pending",
+            status: "regenerating",
+        });
+    });
+
+    it("returns form/showActions:false when status is 'ready' and no customActions", () => {
+        expect(resolveInlineDraftBranch({ status: "ready" }, [])).toEqual({
+            kind: "form",
+            showActions: false,
+        });
+    });
+
+    it("returns form/showActions:true when status is 'ready' and customActions is non-empty", () => {
+        expect(resolveInlineDraftBranch({ status: "ready" }, [{ id: "approve" }])).toEqual({
+            kind: "form",
+            showActions: true,
+        });
+    });
+
+    it("returns form when status is 'approved' (terminal/actionable)", () => {
+        expect(resolveInlineDraftBranch({ status: "approved" }, [])).toEqual({
+            kind: "form",
+            showActions: false,
+        });
+    });
+
+    it("returns form when status is 'rejected' (terminal)", () => {
+        expect(resolveInlineDraftBranch({ status: "rejected" }, [])).toEqual({
+            kind: "form",
+            showActions: false,
+        });
+    });
+
+    it("returns form when status is 'failed' (retriable)", () => {
+        expect(resolveInlineDraftBranch({ status: "failed" }, [])).toEqual({
+            kind: "form",
+            showActions: false,
+        });
+    });
+
+    it("returns form when status is 'sent' (terminal)", () => {
+        expect(resolveInlineDraftBranch({ status: "sent" }, [])).toEqual({
+            kind: "form",
+            showActions: false,
+        });
     });
 });
