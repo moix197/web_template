@@ -5,18 +5,17 @@
 
 ## Stats
 
-- Ready: 4 · In Progress: 1 · Blocked: 1 · Done: 5 · Failed: 0
+- Ready: 3 · In Progress: 1 · Blocked: 1 · Done: 6 · Failed: 0
 
 ## Ready
 
-- [C02](cards/C02.md) — Localize workspace invite email (deps: C01 ✓)
 - [C05](cards/C05.md) — Localize Gmail disconnect notification email (deps: C01 ✓)
 - [C06](cards/C06.md) — Localize trial warning and trial expired emails (deps: C01 ✓)
 - [C07](cards/C07.md) — Design spike — pre-auth magic-link locale (deps: C01 ✓)
 
 ## In Progress
 
-- [C03](cards/C03.md) — Localize interests accepted/declined emails (deps: C01 ✓, C09) — session execagent-C03
+- [C02](cards/C02.md) — Localize workspace invite email (deps: C01 ✓) — session execagent-C02
 
 ## Blocked
 
@@ -29,6 +28,7 @@
 - [x] [C09](cards/C09.md) — Make sendEmail action runner locale-aware in addValuesFromConfig
 - [x] [C10](cards/C10.md) — Localize daily digest emails
 - [x] [C04](cards/C04.md) — Localize wedding videography task email
+- [x] [C03](cards/C03.md) — Localize interests accepted/declined emails
 
 ## Failed
 
