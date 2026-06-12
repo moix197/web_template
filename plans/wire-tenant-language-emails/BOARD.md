@@ -5,11 +5,11 @@
 
 ## Stats
 
-- Ready: 1 · In Progress: 0 · Blocked: 1 · Done: 9 · Failed: 0
+- Ready: 0 · In Progress: 0 · Blocked: 1 · Done: 10 · Failed: 0
 
 ## Ready
 
-- [C07](cards/C07.md) — Design spike — pre-auth magic-link locale (deps: C01 ✓)
+_(none)_
 
 ## In Progress
 
@@ -30,6 +30,7 @@ _(none)_
 - [x] [C04](cards/C04.md) — Localize wedding videography task email
 - [x] [C02](cards/C02.md) — Localize workspace invite email
 - [x] [C03](cards/C03.md) — Localize interests accepted/declined emails
+- [x] [C07](cards/C07.md) — Design spike — pre-auth magic-link locale (defer — out of scope)
 
 ## Failed
 
