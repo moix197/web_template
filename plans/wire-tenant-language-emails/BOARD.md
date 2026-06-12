@@ -1,7 +1,7 @@
 # Board: wire-tenant-language-emails
 
 **Worktree:** C:/proyectos/web_template--feat--tenant-language-timezone
-**Branch:** feat/tenant-language-timezone
+**Branch:** feat/tenant-language-emails
 
 ## Stats
 

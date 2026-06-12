@@ -1,7 +1,7 @@
 # Plan: Wire Tenant Language into Outbound Emails
 
 **Created:** 2026-06-10
-**Branch:** feat/tenant-language-timezone
+**Branch:** feat/tenant-language-emails
 **Status:** not started
 
 ## Context
