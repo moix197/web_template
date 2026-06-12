@@ -13,7 +13,7 @@ import { getConfigByCategory } from "@/data/config/configs";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
-import { broadcastRealtimeEvent, assertTenantActive } from "@moix197/helpers";
+import { broadcastRealtimeEvent, assertTenantActive, resolveTenantTimezone } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions, executeSideEffects, runFieldListHooks } from "@moix197/helpers/server";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
@@ -124,6 +124,9 @@ async function resolveContext(
     values: body.data,
     validFields: filteredDefs,
     valueType: "update",
+    // Re-anchor date-with-time fields to the tenant's live IANA timezone at save.
+    // userTenant.tenantId is populated via requireUserWithRole's populate: { path: "tenantId" }.
+    tenantTimezone: resolveTenantTimezone(userTenant?.tenantId),
   });
 
   await runFieldListHooks({

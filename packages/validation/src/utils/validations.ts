@@ -1,5 +1,5 @@
 import { bulkValidate } from "./formSubmission";
-import { getNestedValue, setNestedValue } from "@moix197/helpers";
+import { getNestedValue, setNestedValue, zonedWallClockToUtc } from "@moix197/helpers";
 
 interface validateFormAndLaunchActionsProps {
     state: any;
@@ -122,6 +122,7 @@ function pickAllowed(obj: Record<string, any>, allowed: string[]) {
 function convertStringDatesToDateObjects(
     values: Record<string, any>,
     fieldDefs: FieldDef[],
+    tenantTimezone?: string,
 ): Record<string, any> {
     const converted = { ...values };
 
@@ -141,12 +142,17 @@ function convertStringDatesToDateObjects(
 
                     // If it's an ISO string (YYYY-MM-DD), parse it as UTC at noon to avoid timezone shifts
                     if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+                        // date-only: YYYY-MM-DD stored as UTC-noon, tenant-tz not applied
                         const [year, month, day] = value.split("-").map(Number);
                         date = new Date(
                             Date.UTC(year, month - 1, day, 12, 0, 0),
                         );
                     } else {
-                        date = new Date(value);
+                        // wall-clock re-interpretation: InputDate emits browser-local ISO; we re-anchor to tenant-tz
+                        date = zonedWallClockToUtc(
+                            new Date(value),
+                            tenantTimezone ?? "UTC",
+                        );
                     }
 
                     if (!isNaN(date.getTime())) {
@@ -167,12 +173,16 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
     values,
     validFields,
     valueType = "update", // "new" or "update"
+    tenantTimezone,
 }: {
     configs: Record<string, any>;
     category: string;
     values: Record<string, any>;
     validFields: FieldDef[] | undefined; // usually configs[category].forms[valueType].values
     valueType?: string;
+    // Tenant IANA timezone used to re-anchor date-with-time fields at save.
+    // Optional: callers without date-with-time fields can omit it (falls back to UTC).
+    tenantTimezone?: string;
 }) {
     if (!configs[category]) {
         throw new Error("Sorry, we cannot update this item at the time.");
@@ -279,6 +289,7 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
                 const convertedItem = convertStringDatesToDateObjects(
                     filteredItem,
                     section.values || [],
+                    tenantTimezone,
                 );
 
                 const errs =
@@ -339,6 +350,7 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
         const convertedTop = convertStringDatesToDateObjects(
             providedTop,
             validFields,
+            tenantTimezone,
         );
 
         // Apply the same pattern as array validation - use pickAllowed to get unflattened structure
@@ -394,4 +406,5 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
 export {
     validateFormAndLaunchActions,
     validateValuesFromDataModelAndReturnOnlyValidOnes,
+    convertStringDatesToDateObjects,
 };
