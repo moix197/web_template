@@ -5,7 +5,7 @@
 
 ## Stats
 
-- Ready: 0 · In Progress: 1 · Blocked: 0 · Done: 10 · Failed: 0
+- Ready: 0 · In Progress: 0 · Blocked: 0 · Done: 11 · Failed: 0
 
 ## Ready
 
@@ -13,7 +13,7 @@ _(none)_
 
 ## In Progress
 
-- [C08](cards/C08.md) — Final verification — all tenant-language email send-sites (automated verification done; live smoke tests pending HIL)
+_(none)_
 
 ## Blocked
 
@@ -21,6 +21,7 @@ _(none)_
 
 ## Done
 
+- [x] [C08](cards/C08.md) — Final verification — all tenant-language email send-sites (plan complete; live smoke tests waived)
 - [x] [C06](cards/C06.md) — Localize trial warning and trial expired emails
 - [x] [C05](cards/C05.md) — Localize Gmail disconnect notification email
 - [x] [C00](cards/C00.md) — Create worktree (commit: existing — branch feat/tenant-language-timezone)
@@ -35,3 +36,7 @@ _(none)_
 ## Failed
 
 _(none)_
+
+---
+
+_Known follow-up: `localize-inapp-notifications` plan (sendNotification gap) — to be created separately._
