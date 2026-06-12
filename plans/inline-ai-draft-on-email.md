@@ -187,9 +187,9 @@ pass.
 
 **Steps:**
 
-- [ ] In `MainWithTabs.tsx`: in both the `relatedItemsDataMainTop` (L301) and `relatedItemsDataMain` (L370) `<RelatedItemWithList>` render calls, add prop `customActions={item.customActions || []}`.
-- [ ] Add `customActions?: any[]` to `RelatedItemWithListProps` interface.
-- [ ] In `RelatedItemWithList.tsx`, in the default (inline `MainWithTabs`) else-branch (L268–L291): before rendering `<MainWithTabs>`, insert:
+- [x] In `MainWithTabs.tsx`: in both the `relatedItemsDataMainTop` (L301) and `relatedItemsDataMain` (L370) `<RelatedItemWithList>` render calls, add prop `customActions={item.customActions || []}`. _(applied at all 3 RelatedItemWithList sites)_
+- [x] Add `customActions?: any[]` to `RelatedItemWithListProps` interface.
+- [x] In `RelatedItemWithList.tsx`, in the default (inline `MainWithTabs`) else-branch (L268–L291): before rendering `<MainWithTabs>`, insert:
   ```tsx
   {customActions && customActions.length > 0 && existingValues && (
     <CustomActionButtons
@@ -200,18 +200,18 @@ pass.
     />
   )}
   ```
-- [ ] Determine pending status values: `['pending', 'classifying', 'building_context', 'generating', 'validating', 'regenerating']`. Extract this constant to `packages/helpers/src/aiEmailDraftHelpers.ts` as `AI_DRAFT_PIPELINE_STATUSES` so it can be tested and reused.
-- [ ] In the default branch, before rendering `<MainWithTabs>`, check the following conditions and render accordingly:
+- [x] Determine pending status values: `['pending', 'classifying', 'building_context', 'generating', 'validating', 'regenerating']`. Extract this constant to `packages/helpers/src/aiEmailDraftHelpers.ts` as `AI_DRAFT_PIPELINE_STATUSES` so it can be tested and reused. _(typed `as const satisfies readonly AiDraftStatus[]`; the 3-branch decision is extracted to a shared `resolveInlineDraftBranch(existingValues, customActions)` helper that BOTH the component and test consume — single source of truth, no duplicated logic)_
+- [x] In the default branch, before rendering `<MainWithTabs>`, check the following conditions and render accordingly:
   - If `!existingValues` (no draft record exists): render `<DraftPendingIndicator status={null} />` **instead of** the form. Do NOT render `<MainWithTabs>` or `<CustomActionButtons>` in this case.
   - If `existingValues` exists AND `AI_DRAFT_PIPELINE_STATUSES.includes(existingValues.status)` (status is pending/classifying/building_context/generating/validating/regenerating): render `<DraftPendingIndicator status={existingValues.status} />` **instead of** the form. Do NOT render `<MainWithTabs>` or `<CustomActionButtons>` in this case.
   - Otherwise (status is ready/approved/sent/rejected/failed or any terminal/non-pipeline value): render `<CustomActionButtons>` row + `<MainWithTabs>` form as normal.
   - **Rationale:** The indicator replaces the form entirely during pipeline states — it does not sit alongside it. The form only renders once a draft is ready for human interaction.
-- [ ] Create `DraftPendingIndicator.tsx`: accepts `status: string | null`; renders a small inline banner — "No draft yet" when null, "Draft generating… (`{status}`)" with a spinner icon when status is in-pipeline. Use Tailwind only, no custom CSS.
-- [ ] Import `CustomActionButtons` from `@moix197/base-ui`.
-- [ ] Import `AI_DRAFT_PIPELINE_STATUSES` from `@moix197/helpers`.
-- [ ] Write tests (see Tests section).
-- [ ] Update `packages/base-dashboard/README.md`: document that inline related entries with `customActions` now render a `CustomActionButtons` row, and describe the pending/empty state behaviour.
-- [ ] **i18n:** `DraftPendingIndicator` text strings ("No draft yet", "Draft generating…") must use `{en, es}` object form or accept a locale prop. Do not hardcode English-only strings for user-visible text.
+- [x] Create `DraftPendingIndicator.tsx`: accepts `status: string | null`; renders a small inline banner — "No draft yet" when null, "Draft generating… (`{status}`)" with a spinner icon when status is in-pipeline. Use Tailwind only, no custom CSS.
+- [x] Import `CustomActionButtons` from `@moix197/base-ui`.
+- [x] Import `AI_DRAFT_PIPELINE_STATUSES` from `@moix197/helpers`. _(component consumes the shared `resolveInlineDraftBranch` helper, which owns the `AI_DRAFT_PIPELINE_STATUSES` check)_
+- [x] Write tests (see Tests section).
+- [x] Update `packages/base-dashboard/README.md`: document that inline related entries with `customActions` now render a `CustomActionButtons` row, and describe the pending/empty state behaviour.
+- [x] **i18n:** `DraftPendingIndicator` text strings ("No draft yet", "Draft generating…") must use `{en, es}` object form or accept a locale prop. _(implemented as optional `locale?: "en"|"es"` prop, default "en" — no locale context exists in base-dashboard)_
 
 **Tests:**
 
@@ -224,9 +224,9 @@ pass.
 
 **Verification:**
 
-- [ ] Automated tests pass: `npx turbo run test --filter=base-dashboard && npx turbo run test --filter=helpers`
-- [ ] No new top-level config key introduced — `categoryConfigMetaSchema.ts` update NOT required
-- [ ] **In-flight guards:** Verify the following status-transition edge cases:
+- [x] Automated tests pass: `npx turbo run test --filter=base-dashboard && npx turbo run test --filter=helpers` _(377 base-dashboard + 467 helpers pass; real `tsc --noEmit` clean on all touched files)_
+- [x] No new top-level config key introduced — `categoryConfigMetaSchema.ts` update NOT required
+- [ ] **In-flight guards:** _(DEFERRED to Phase 4 manual QA — these are runtime button-visibility checks gated by config `showWhen`, not automated-testable in Phase 2)_ Verify the following status-transition edge cases:
   - Action fired while already in-flight (status=`sending` or `regenerating`): `showWhen` guards on the config actions already gate these via `status` `in`/`equals` — confirm no action button is visible/enabled in these states.
   - `rejected` → Approve re-enabled: confirm Approve button reappears when status is `rejected`.
   - `failed` → Regenerate re-enabled: confirm Regenerate button is visible when status is `failed`.
@@ -234,15 +234,15 @@ pass.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (`packages/base-dashboard/README.md`)
+- [x] All Steps and Verification checkboxes above ticked in the plan file _(in-flight guards deferred to Phase 4 manual QA)_
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn _(n/a — review run inline via /execute-prd subagent)_
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session _(n/a — /execute-prd inline review)_
+- [x] Code-reviewer agent has verified this phase _(2 fix rounds: typed constant + single-source-of-truth extraction; independently re-verified with real tsc)_
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (`packages/base-dashboard/README.md`)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(base-dashboard): wire customActions and pending state into inline related embed`
+- [x] Changes committed: `feat(base-dashboard): wire customActions and pending state into inline related embed`
 - [ ] Phase marked complete
 
 ---
