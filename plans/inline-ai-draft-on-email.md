@@ -269,28 +269,28 @@ editable, and the action buttons successfully mutate `aiEmailDrafts.status`
 
 **Steps:**
 
-- [ ] Before editing: run `mcp__timioo__get_config` for `incomingEmails` and `aiEmailDrafts` to confirm current shape.
-- [ ] In `incomingEmails.ts` `forms.update.related[0]`:
+- [x] Before editing: run `mcp__timioo__get_config` for `incomingEmails` and `aiEmailDrafts` to confirm current shape.
+- [x] In `incomingEmails.ts` `forms.update.related[0]`:
   - Remove `showAsArrayList: true`
   - Remove `useDrawerToUpdate: true`
   - Remove the `itemsTable` object entirely
   - Leave all other keys (`name`, `showAtMain`, `relatedValue`, `passedValue`, `sectionTitle`, `sectionTItleSingular`, `allowAddNew`, `customActions`) unchanged.
-- [ ] In `aiEmailDrafts.ts` `forms.update.values`:
+- [x] In `aiEmailDrafts.ts` `forms.update.values`:
   - Find the `status` field object and add `disabled: true`.
   - Find the `draftReply` field object and add `disabled: true`.
   - `editedReply` remains as-is (no `disabled`).
-- [ ] In `aiEmailDrafts.ts` `forms.update.related[0]` (the `incomingEmails` back-link):
+- [x] In `aiEmailDrafts.ts` `forms.update.related[0]` (the `incomingEmails` back-link):
   - Add `hideWhenNestedRelated: true`.
-- [ ] **Recursion guard verification:** After adding `hideWhenNestedRelated: true` to the `incomingEmails` back-link in `aiEmailDrafts.ts`, add a verification note: confirm no infinite/duplicate render of `incomingEmails` inside `aiEmailDrafts` when embedded on the email page. If it is uncertain whether `MainWithTabs` honours this flag on the inline path (as opposed to the tab path), flag it as a risk and manually verify in Phase 4.
-- [ ] **fieldPermissions (weddings — verify only, no edit):** Run `mcp__timioo__get_rbac` for weddings and confirm `owner.fieldPermissions.aiEmailDrafts.update` is already `['editedReply', 'status']`. No registry edit is required — `status` is already whitelisted, so the action buttons (`updateField: 'status'`) mutate successfully.
-  - **OUT OF SCOPE:** Do NOT edit any gyms registry file. Gyms has a pre-existing `fieldPermissions` gap (missing `status`) that is intentionally left unfixed — gyms is out of scope for this plan.
-- [ ] **Reuse confirmation:** Confirm that `CustomActionButtons` (built in Phase 1) reuses `useCustomActionHandler`, `shouldShowAction`, `shouldDisableAction`, `SolidButton`, and `confirmModal` — it does NOT reimplement any of these. If any reimplementation is detected during this phase's review, flag it.
-- [ ] **Read-only fields:** Confirm `disabled: true` is the config-native mechanism used for `status` and `draftReply` fields — no custom markup, no `type: "badge"`, no wrapper components invented for this purpose.
-- [ ] **NOTE — `categoryConfigMetaSchema.ts`:** No update required. This phase removes sub-keys within `forms.update.related[0]` (`showAsArrayList`, `useDrawerToUpdate`, `itemsTable`) and adds field properties — no top-level config key is introduced or removed. The meta-schema update step is intentionally skipped.
-- [ ] Run `mcp__timioo__validate_config` for `incomingEmails` — resolve any errors before proceeding.
-- [ ] Run `mcp__timioo__validate_config` for `aiEmailDrafts` — resolve any errors before proceeding.
-- [ ] Re-run both `validate_config` calls after any fix to confirm clean pass.
-- [ ] Confirm no top-level config key added or removed (only sub-key changes inside `forms.update.related[0]` and `forms.update.values`) — `categoryConfigMetaSchema.ts` update is NOT required.
+- [x] **Recursion guard verification:** Review found `hideWhenNestedRelated` was a NO-OP on the back-link's actual render path (it lives in the `regular`/tab bucket; the guard only existed in `showAtMainTop`). Infinite recursion was already structurally prevented by `visitedCategories.includes(category)`, but a stray empty "Original Email" tab could render. **RESOLVED** (commit `58af151`): extended the guard to the `showAtMain` and `regular` render loops in `MainWithTabs.tsx` via a shared `shouldSuppressWhenNested(item, parentHasOwnTab)` predicate (`relatedItemVisibility.ts`), consumed by all 3 loops + the test (single source of truth). The flag now genuinely suppresses the nested back-link. _(base-dashboard scope expansion authorized by orchestrator; landed as separate `fix(base-dashboard)` commit.)_
+- [x] **fieldPermissions (weddings — verify only, no edit):** `mcp__timioo__get_rbac` confirms weddings `owner.fieldPermissions.aiEmailDrafts.update` = `['editedReply', 'status']`. No registry edit made — `status` whitelisted, action buttons (`updateField: 'status'`) mutate successfully.
+  - **OUT OF SCOPE:** No gyms registry file edited. Gyms pre-existing gap left unfixed.
+- [x] **Reuse confirmation:** `CustomActionButtons` (Phase 1) reuses `useCustomActionHandler`, `shouldShowAction`, `shouldDisableAction`, `SolidButton`, `confirmModal` — no reimplementation (verified in Phase 1 review).
+- [x] **Read-only fields:** `disabled: true` is the config-native mechanism for `status` and `draftReply` — no custom markup, no `type: "badge"`, no wrapper components.
+- [x] **NOTE — `categoryConfigMetaSchema.ts`:** No update required — only sub-key changes, no top-level config key added/removed. Meta-schema step skipped.
+- [x] Run `mcp__timioo__validate_config` for `incomingEmails` — PASS (0 err/0 warn).
+- [x] Run `mcp__timioo__validate_config` for `aiEmailDrafts` — PASS (0 err/0 warn).
+- [x] Re-run both `validate_config` calls after any fix to confirm clean pass.
+- [x] Confirm no top-level config key added or removed (only sub-key changes inside `forms.update.related[0]` and `forms.update.values`) — `categoryConfigMetaSchema.ts` update is NOT required.
 
 **Tests:**
 
@@ -302,23 +302,23 @@ verification).
 
 **Verification:**
 
-- [ ] `mcp__timioo__validate_config` passes for `incomingEmails`
-- [ ] `mcp__timioo__validate_config` passes for `aiEmailDrafts`
-- [ ] Confirm `categoryConfigMetaSchema.ts` update NOT needed (no top-level key change)
-- [ ] **fieldPermissions (weddings, verify-only):** `mcp__timioo__get_rbac` confirms weddings `owner.fieldPermissions.aiEmailDrafts.update` is already `['editedReply', 'status']` — no registry edit made
-- [ ] Confirm no infinite/duplicate render of `incomingEmails` inside the inline `aiEmailDrafts` embed (recursion guard)
-- [ ] **RISK NOTE:** If `MainWithTabs` does not honour `hideWhenNestedRelated` on the inline path, this will be caught in Phase 4 manual verification — flag it then.
+- [x] `mcp__timioo__validate_config` passes for `incomingEmails`
+- [x] `mcp__timioo__validate_config` passes for `aiEmailDrafts`
+- [x] Confirm `categoryConfigMetaSchema.ts` update NOT needed (no top-level key change)
+- [x] **fieldPermissions (weddings, verify-only):** `mcp__timioo__get_rbac` confirms weddings `owner.fieldPermissions.aiEmailDrafts.update` is already `['editedReply', 'status']` — no registry edit made
+- [x] Confirm no infinite/duplicate render of `incomingEmails` inside the inline `aiEmailDrafts` embed (recursion guard) _(RESOLVED: `shouldSuppressWhenNested` now honoured on the regular/tab path — commit `58af151`; covered by base-dashboard tests)_
+- [x] **RISK NOTE — RESOLVED:** `MainWithTabs` now honours `hideWhenNestedRelated` on the regular/tab path (was a no-op; fixed in `58af151`). Phase 4 manual verification should still confirm visually, but the structural fix is in place and unit-tested.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn _(n/a — review run inline via /execute-prd subagent)_
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session _(n/a — /execute-prd inline review)_
+- [x] Code-reviewer agent has verified this phase _(config diff green; recursion-guard yellow finding fixed at component level + re-verified green; predicate extracted to single source of truth)_
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing (or no-tests justification accepted) _(config = no-tests justification; the authorized recursion-guard fix added base-dashboard tests, 389 pass)_
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `config(incomingEmails,aiEmailDrafts): inline ai draft embed, disable read-only fields`
+- [x] Changes committed: `config(incomingEmails,aiEmailDrafts): inline ai draft embed, disable read-only fields` _(+ `fix(base-dashboard): honour hideWhenNestedRelated …` `58af151`)_
 - [ ] Phase marked complete
 
 ---
