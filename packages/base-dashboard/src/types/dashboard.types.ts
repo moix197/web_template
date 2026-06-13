@@ -47,6 +47,7 @@ export type DashboardProps = {
     scopeKey?: string;
     preserveCategories?: readonly string[];
     activeTenantId?: string;
+    activeTenant?: any;
     userId?: string;
     onTenantsReady?: (tenants: any, scopeKey?: string) => void;
     preloadSystemCategories?: readonly string[];
@@ -88,6 +89,8 @@ export type DashboardContextValue = {
     // `userTenants` itself.
     activeTenantId: string | null;
     activeUserTenant: any | null;
+    // resolved active tenant record (carries timezone, language)
+    activeTenant: any | null;
     getAllItems: (
         category: string,
         data?: any,

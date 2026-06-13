@@ -227,6 +227,10 @@ Both `TableHover` and `StackedList` share the same `TableProps` interface:
 | `onSortChange` | `(field, order) => void` | Sort change callback |
 | `useDrawerToUpdate` | `boolean` | Open drawer form on row click |
 | `isLoading` | `boolean` | Shows loading state |
+| `tenantTz` | `string` | IANA timezone used to render `date`-type cells (default: `"UTC"`). Date cells are formatted via `formatInTenantTimezone(date, tenantTz, locale)` from `@moix197/helpers` instead of `toLocaleDateString()`. Pass the active tenant's timezone from `useTenantTimezone()` (`@moix197/dashboard`). |
+| `locale` | `string` | Locale passed to `formatInTenantTimezone` for date formatting (default: `"en"`). Falls back to the `useLocale()` context locale when omitted. |
+
+> `tenantTz` and `locale` are shared by `TableHover`, `StackedList`, and `TimelineList` — all three render `date`-type cells through `formatInTenantTimezone(date, tenantTz, locale)` so event datetimes display in the active tenant's timezone.
 
 ### Key features
 
@@ -245,7 +249,7 @@ The `StackedList` component (`src/components/tables/StackedList.tsx`) renders it
 
 ### Props
 
-Same `TableProps` interface as TableHover (see above).
+Same `TableProps` interface as TableHover (see above) — including the `tenantTz` (default `"UTC"`) and `locale` (default `"en"`) props that drive timezone-aware date rendering via `formatInTenantTimezone`.
 
 ### Field classification
 

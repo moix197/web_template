@@ -405,13 +405,19 @@ export function zonedWallClockToUtc(wallClock: Date, tz: string): Date {
 /**
  * Formats a UTC `Date` for display in `tz` using native `Intl.DateTimeFormat`.
  *
- * - When the time-of-day in `tz` is exactly midnight (hours and minutes both 0)
+ * - When the value is exactly midnight UTC it is treated as an UNANCHORED pure
+ *   calendar date (e.g. `shoot_sessions.date`, stored as `…T00:00:00.000Z`).
+ *   It renders date-only in UTC so the stored calendar date displays
+ *   identically for every viewer, with no timezone shift and no time.
+ * - Otherwise, when the time-of-day in `tz` is exactly midnight (hours and
+ *   minutes both 0 — an ANCHORED date-only entry stored at tenant-tz midnight)
  *   the output is date-only (`month: "short", day: "numeric", year: "numeric"`).
  * - Otherwise the output includes the time
  *   (`hour: "2-digit", minute: "2-digit"`).
  *
- * Falls back to `utc.toLocaleDateString()` when `tz` is invalid or `Intl`
- * throws. Native `Intl` only — no timezone library.
+ * Returns `""` for an Invalid Date. Falls back to `utc.toLocaleDateString()`
+ * when `tz` is invalid or `Intl` throws. Native `Intl` only — no timezone
+ * library.
  *
  * @param utc - The UTC Date to render
  * @param tz - IANA timezone to render in
@@ -423,7 +429,24 @@ export function formatInTenantTimezone(
     tz: string,
     locale: string
 ): string {
+    if (isNaN(utc.getTime())) return "";
     if (!isValidIanaTimezone(tz)) return utc.toLocaleDateString();
+
+    // Unanchored pure calendar date: stored as exactly midnight UTC. Render the
+    // stored calendar day in UTC so it never shifts across viewers' timezones.
+    const isUtcMidnight =
+        utc.getUTCHours() === 0 &&
+        utc.getUTCMinutes() === 0 &&
+        utc.getUTCSeconds() === 0 &&
+        utc.getUTCMilliseconds() === 0;
+    if (isUtcMidnight) {
+        return new Intl.DateTimeFormat(locale, {
+            timeZone: "UTC",
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+        }).format(utc);
+    }
 
     try {
         const { hour, minute } = getTzParts(utc, tz);

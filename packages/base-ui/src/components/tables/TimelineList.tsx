@@ -62,7 +62,7 @@ interface TimelineProps {
   highlight?: string[];
   /** Tenant IANA timezone used to render date-with-time fields. Defaults to "UTC". */
   tenantTz?: string;
-  /** Locale for date formatting. Defaults to "en"; falls back to active UI locale. */
+  /** Locale for date formatting. Defaults to the active UI locale from useLocale(). */
   locale?: string;
 }
 
@@ -135,7 +135,7 @@ const TimelineList = ({
   indexOffset = 0,
   highlight,
   tenantTz = "UTC",
-  locale: localeProp = "en",
+  locale: localeProp,
 }: TimelineProps) => {
   const [activeItemIndex, setActiveItemIndex] = useState(null as number | null);
   const [showAll, setShowAll] = useState(false);

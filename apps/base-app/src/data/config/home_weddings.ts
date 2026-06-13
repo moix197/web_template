@@ -33,7 +33,7 @@ export const homeWeddingsConfig: HomeConfig = {
           limit: 5,
           displayFields: [
             { key: "title", label: "Client" },
-            { key: "eventDate", label: "Date" },
+            { key: "eventDate", label: "Date", type: "date" },
             { key: "status", label: "Status" },
           ],
           linkPattern: "/dashboard/{tenantSlug}/projects/{_id}",
@@ -68,7 +68,7 @@ export const homeWeddingsConfig: HomeConfig = {
           limit: 5,
           displayFields: [
             { key: "title", label: "Client" },
-            { key: "eventDate", label: "Date" },
+            { key: "eventDate", label: "Date", type: "date" },
             { key: "venue", label: "Venue" },
           ],
           linkPattern: "/dashboard/{tenantSlug}/weddings/{_id}",

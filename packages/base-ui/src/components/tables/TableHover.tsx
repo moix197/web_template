@@ -14,7 +14,7 @@ import {
   getStatusBorderColor,
 } from "../../utils/statusColorMap";
 import { uiStrings, useLocale } from "@moix197/i18n";
-import { resolveFieldDisplayValue } from "@moix197/helpers";
+import { resolveFieldDisplayValue, formatInTenantTimezone } from "@moix197/helpers";
 
 type TableValue = {
   key: string;
@@ -62,6 +62,10 @@ interface TableProps {
   onSortChange?: (field: string, order: "asc" | "desc") => void;
   initialLimit?: number;
   indexOffset?: number;
+  /** Tenant IANA timezone used to render date-with-time fields. Defaults to "UTC". */
+  tenantTz?: string;
+  /** Locale for date formatting. Defaults to the active UI locale from useLocale(). */
+  locale?: string;
 }
 
 const TableHover = ({
@@ -92,6 +96,8 @@ const TableHover = ({
   onSortChange,
   initialLimit,
   indexOffset = 0,
+  tenantTz = "UTC",
+  locale: localeProp,
 }: TableProps) => {
   const router = useRouter();
   const { locale } = useLocale();
@@ -284,9 +290,9 @@ const TableHover = ({
                             : item[val]}
                           {val.type == "date" && (
                             <div>
-                              {new Date(
-                                getNestedValue(item, val.value),
-                              ).toLocaleDateString()}
+                              {getNestedValue(item, val.value)
+                                ? formatInTenantTimezone(new Date(getNestedValue(item, val.value)), tenantTz, localeProp ?? locale)
+                                : ""}
                             </div>
                           )}
                           {val?.type == "isActive" && (

@@ -29,5 +29,6 @@ export { buildUrlParamsFromStorage } from "./src/hooks/buildUrlParamsFromStorage
 export { useDeferredCommit } from "./src/hooks/useDeferredCommit";
 export { useUserPreferences } from "./src/hooks/useUserPreferences";
 export type { UseUserPreferencesReturn } from "./src/hooks/useUserPreferences";
+export { useTenantTimezone } from "./src/hooks/useTenantTimezone";
 export { PersistentSection } from "./src/components/PersistentSection";
 export type { PersistentSectionProps } from "./src/components/PersistentSection";

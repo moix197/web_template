@@ -25,6 +25,7 @@ import {
 import FormDrawer from "@moix197/forms/src/components/FormDrawer";
 import FormModal from "@moix197/forms/src/components/FormModal";
 import { DashboardDataContext } from "../../providers/DashboardDataContextProvider";
+import { useTenantTimezone } from "../../hooks/useTenantTimezone";
 import { useNotificationActions } from "@moix197/notifications";
 import type { UpdateCbOptions, UpdateCbFn } from "../../types/updateCb";
 
@@ -76,6 +77,7 @@ function ArrayList({
     allowGroupToggle = false,
 }: ArrayListProps) {
     const { showNotification } = useNotificationActions();
+    const tenantTz = useTenantTimezone();
     const [componentValues, setComponentValues] = useState(existingValues);
     const [drawerValues, setDrawerValues] = useState({} as Record<string, any>);
     const [isLoading, setIsLoading] = useState(false);
@@ -418,6 +420,7 @@ function ArrayList({
                                                     ?.initialLimit
                                             }
                                             indexOffset={group.startIndex}
+                                            tenantTz={tenantTz}
                                         />
                                     ) : activeDisplayMode === "timeline" ? (
                                         <TimelineList
@@ -468,6 +471,7 @@ function ArrayList({
                                                 arrayListItem?.itemsTable
                                                     ?.highlight
                                             }
+                                            tenantTz={tenantTz}
                                         />
                                     ) : (
                                         <TableHover
@@ -545,6 +549,7 @@ function ArrayList({
                         activeTenantId={activeTenantId}
                         useDrawerToUpdate={useDrawerToUpdate}
                         initialLimit={arrayListItem?.itemsTable?.initialLimit}
+                        tenantTz={tenantTz}
                     />
                 ) : activeDisplayMode === "timeline" ? (
                     <TimelineList
@@ -575,6 +580,7 @@ function ArrayList({
                         highlight={
                             arrayListItem?.itemsTable?.highlight
                         }
+                        tenantTz={tenantTz}
                     />
                 ) : (
                     <TableHover

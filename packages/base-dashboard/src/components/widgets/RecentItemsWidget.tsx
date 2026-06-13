@@ -1,6 +1,7 @@
 "use client";
 
 import { useWidgetData } from "../../hooks/useWidgetData";
+import { useTenantTimezone } from "../../hooks/useTenantTimezone";
 import { SectionBorder, TableHover } from "@moix197/base-ui";
 import { slugify } from "@moix197/helpers";
 import { WidgetSkeleton } from "./WidgetSkeleton";
@@ -30,6 +31,7 @@ export function RecentItemsWidget({
     onPersistState,
 }: RecentItemsWidgetProps) {
     const state = useWidgetData(category, filters);
+    const tenantTz = useTenantTimezone();
     const sectionId = slugify(title);
     const sectionBorderProps = {
         title,
@@ -95,6 +97,7 @@ export function RecentItemsWidget({
                 isRelated={false}
                 category={category}
                 config={config}
+                tenantTz={tenantTz}
             />
         </SectionBorder>
     );

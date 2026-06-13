@@ -273,6 +273,7 @@ Current public exports:
 - `useCategoryStatus(category, filters?, variant?)` — consumer hook that returns the current `CategoryStatus` (`idle | loading | success | error | invalidated`) for a category without requiring callers to construct cache keys or read `tenantId` manually
 - `prefetchItemBundle(bulkFetch, { category, item, config })` — fire-and-forget hover-prefetch helper that collapses a detail-page warm-up (main item + all `showAtMain` / `showAtMainTop` related entries, including `passedValue`-resolved ones) into a single `bulkFetch` POST. See the dedicated section below.
 - `ctx.getItem(category, identifier)` — synchronous item-identity read against the cache-manager's item index (keyed by `_id` or `seqId` within a `(tenantId, category)` namespace). Returns the cached item or `undefined`. Consumed by `useDashboardData`'s detail-page fast path so a hover-warmed item renders without any additional network request.
+- `useTenantTimezone()` — returns the active tenant's IANA timezone string, falling back to `"UTC"` when the tenant record is missing or carries no valid timezone. See the dedicated section below.
 
 ### Bulk fetch — `/api/getBulkData` + `useBulkFetch` (Phase 7)
 
@@ -755,6 +756,31 @@ load-time default-open flicker once the doc arrives.
 
 ---
 
+### `useTenantTimezone` — active-tenant IANA timezone (Phase 3)
+
+**Use when:** a client component needs to render event datetimes in the active tenant's timezone — pass the returned string as the `tenantTz` prop to the base-ui table components (`TableHover`, `StackedList`, `TimelineList`), which format date cells via `formatInTenantTimezone` from `@moix197/helpers`.
+
+**Signature:**
+
+```typescript
+function useTenantTimezone(): string;
+```
+
+**Returns:** the active tenant's IANA timezone string (e.g. `"America/New_York"`), resolved from the `activeTenant` context field via `resolveTenantTimezone` from `@moix197/helpers`. Falls back to `"UTC"` when the tenant record is missing or carries no valid timezone.
+
+**Example:**
+
+```tsx
+import { useTenantTimezone } from "@moix197/dashboard";
+
+function EventsTable({ data, valuesToUse }) {
+    const tenantTz = useTenantTimezone();
+    return <TableHover data={data} valuesToUse={valuesToUse} tenantTz={tenantTz} />;
+}
+```
+
+`useTenantTimezone` reads the `activeTenant` field from `DashboardDataContext` — see the `DashboardContextValue` table below.
+
 ### Utilities
 
 - `buildCacheKey(category, tenantId, filters, variant?)` (`src/utils/cacheKeys.ts`) — deterministic, sort-stable cache key. Filters with the same keys in any property order produce the same key, so semantically-equivalent requests share a dedup slot. The optional `variant` segment (e.g. `"assigned"`) partitions keys for endpoints that return a different shape for the same category/filters.
@@ -765,7 +791,7 @@ All types are exported from `@moix197/dashboard` (re-exported from `src/provider
 
 | Type | Purpose |
 |---|---|
-| `DashboardContextValue` | Snapshot of the value exposed by `DashboardDataContext.Provider`. The dynamic per-category index signature is `readonly [category: string]: unknown` — **not** `any`. Two reasons: (a) the overall type no longer structurally matches React's canary `ServerContextJSONValue` union, which previously caused IDE `useContext` overload resolution to surface ghost "Property X does not exist on type 'ServerContextJSONValue'" diagnostics; (b) dynamic reads (`ctx[someCategory]`) now return `unknown`, forcing explicit narrowing (`Array.isArray(...)`) at the call site rather than silently returning `any`. Consumers that need a specific category's cached data should prefer the typed `getCachedData(category)` method — it is the only read path that remains fully typed. |
+| `DashboardContextValue` | Snapshot of the value exposed by `DashboardDataContext.Provider`. Carries `activeTenant` (the resolved full active-tenant record — carries `timezone`, `language`, etc. — resolved from the tenants list + the active tenant id; `null` until the tenants category resolves), consumed by `useTenantTimezone()`. The dynamic per-category index signature is `readonly [category: string]: unknown` — **not** `any`. Two reasons: (a) the overall type no longer structurally matches React's canary `ServerContextJSONValue` union, which previously caused IDE `useContext` overload resolution to surface ghost "Property X does not exist on type 'ServerContextJSONValue'" diagnostics; (b) dynamic reads (`ctx[someCategory]`) now return `unknown`, forcing explicit narrowing (`Array.isArray(...)`) at the call site rather than silently returning `any`. Consumers that need a specific category's cached data should prefer the typed `getCachedData(category)` method — it is the only read path that remains fully typed. |
 | `FetchResult<T>` | Standard fetcher return shape: `{ data: T; metadata: { allowed: boolean } }`. |
 | `DashboardConfig` | Shape of the `config` prop passed to `DashboardDataContainer`: `{ categories }`. |
 | `DashboardCategoryEntry` | Element type of `DashboardConfig.categories`: `{ name: string; config: any }`. |

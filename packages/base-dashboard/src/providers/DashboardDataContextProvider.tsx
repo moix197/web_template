@@ -31,6 +31,7 @@ import { useOptimisticUpdate } from "../hooks/useOptimisticUpdate";
 //   cacheVersion: number;                     // bumped to force re-render on cache mutation
 //   activeTenantId: string | null;            // scope prop, normalized to null (Phase 2 amendment)
 //   activeUserTenant: any | null;             // resolved from userId + activeTenantId
+//   activeTenant: any | null;                 // resolved active tenant record (carries timezone, language)
 //   getAllItems: (
 //     category: string,
 //     data?: any,
@@ -76,6 +77,7 @@ function DashboardDataContainer({
     config,
     scopeKey,
     activeTenantId,
+    activeTenant = null,
     userId,
     preserveCategories = DEFAULT_PRESERVE,
     onTenantsReady,
@@ -166,6 +168,7 @@ function DashboardDataContainer({
             cacheVersion: cacheManager.cacheVersion,
             activeTenantId: activeTenantIdNormalized,
             activeUserTenant,
+            activeTenant,
             getAllItems,
             getSystemItems,
             getAssignedItems,
@@ -192,6 +195,7 @@ function DashboardDataContainer({
             isLoading,
             activeTenantIdNormalized,
             activeUserTenant,
+            activeTenant,
             getAllItems,
             getSystemItems,
             getAssignedItems,

@@ -160,7 +160,6 @@ const videography_projects = {
       staticValues: {
         scope: "projects",
         eventDate: new Date(),
-        timezone: "America/New_York",
       },
       insertedItemValues: {
         scopeId: "_id",
