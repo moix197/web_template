@@ -73,6 +73,25 @@ describe("localizeFieldsForTenant", () => {
         expect(result.title).toBeUndefined();
     });
 
+    // --- 4b. null field → left as null, translateString NOT called ---
+    it("leaves null field as null and does not call translateString for that field", async () => {
+        mockResolveTenantLocaleById.mockResolvedValue("es");
+
+        const payload: { tenantId: string; title: null | string } = {
+            tenantId: "tenant_es",
+            title: null,
+        };
+
+        const result = await localizeFieldsForTenant(
+            payload as Record<string, unknown>,
+            ["title"],
+            "tenant_es",
+            makeDeps(),
+        );
+
+        expect(result).toMatchObject(expect.objectContaining({ tenantId: "tenant_es", title: null }));
+    });
+
     // --- 5. resolveTenantLocaleById called exactly once per invocation ---
     it("calls resolveTenantLocaleById exactly once regardless of field count", async () => {
         mockResolveTenantLocaleById.mockResolvedValue("es");

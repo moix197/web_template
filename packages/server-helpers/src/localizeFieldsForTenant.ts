@@ -29,7 +29,7 @@ export async function localizeFieldsForTenant<T extends Record<string, unknown>>
 
     const translatedFields: Partial<T> = {};
     for (const field of fields) {
-        if (payload[field] === undefined) {
+        if (payload[field] == null) {
             continue;
         }
         translatedFields[field] = translateString(
