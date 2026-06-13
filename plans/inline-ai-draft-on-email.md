@@ -555,6 +555,31 @@ _(formerly Phase 4; renumbered to run after Phases 5-6.)_
 - [ ] Overall success criteria met
 - [ ] All phase checkboxes above are ticked
 
+### Phase 7 — QA findings
+
+- **`status` field rendered editable (FIXED, commit `06684f0`).** Manual QA found
+  the `status` select editable despite `disabled: true` in config. Root cause was
+  NOT the config (which is correct) and NOT this plan's changes — it was a
+  pre-existing defect in the shared `packages/forms/src/components/BasicForm.tsx`:
+  the `select` / `searchableSelect` / `multiSearchableSelect` branches passed
+  `disable={disabled}` (form-wide prop, defaults false) instead of
+  `disable={item.disabled}` (per-field flag), so `disabled: true` on ANY select was
+  silently ignored platform-wide. The plan's premise that `computeItemState.ts`
+  honors `disabled` was wrong (that file is a plan-picker state machine, never in
+  the form path); field disabling is read directly in `BasicForm`. **Fix** (orchestrator-authorized
+  scope expansion to `packages/forms`): all 3 select-family branches now use
+  `disable={disabled || item.disabled}`, matching the already-correct date/textarea
+  branches. Affects every config with a disabled select (a correctness widening).
+  Code-review green. **Test deferred:** `packages/forms` has no vitest/RTL harness
+  (and no tsconfig); a real test needs net-new scaffolding — tracked as a follow-up,
+  not bolted onto this one-line fix.
+- **Follow-ups (pre-existing, not introduced here):** `item.liabel` typo near
+  `BasicForm.tsx:372`; stand up a `packages/forms` test harness (would cover the
+  disabled-select fix above).
+- **Re-test after `06684f0`:** reload the email page — `status` should now be
+  read-only (display-only select); `editedReply` remains editable; `draftReply`
+  remains read-only.
+
 ## Documentation
 
 | Change | Documentation location |
