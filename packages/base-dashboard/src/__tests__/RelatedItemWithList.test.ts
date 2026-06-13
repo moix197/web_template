@@ -308,3 +308,61 @@ describe("RelatedItemWithList — inline embed branch decision", () => {
         });
     });
 });
+
+// ---------------------------------------------------------------------------
+// RelatedItemWithList — no floating action row (Phase 6)
+// ---------------------------------------------------------------------------
+// After Phase 6, the inline embed no longer renders a floating
+// CustomActionButtons row. The component now calls
+// resolveInlineDraftBranch(existingValues, []) — passing an empty actions
+// array unconditionally — so the form branch always reports showActions:false
+// regardless of how many actions a config declares. Header actions render
+// inside the form section header (GeneralTab headerActions slot) instead.
+//
+// We model the component's call here: actions are ALWAYS [] for the inline
+// embed. The pending pipeline branches must still resolve correctly.
+// ---------------------------------------------------------------------------
+
+describe("RelatedItemWithList — inline embed never renders floating actions (Phase 6)", () => {
+    // The exact argument the component now passes for the inline embed.
+    const inlineActions: unknown[] = [];
+
+    it("form branch always reports showActions:false for a 'ready' draft (no floating row)", () => {
+        expect(resolveInlineDraftBranch({ status: "ready" }, inlineActions)).toEqual({
+            kind: "form",
+            showActions: false,
+        });
+    });
+
+    it("form branch reports showActions:false for 'approved' (no floating row)", () => {
+        expect(resolveInlineDraftBranch({ status: "approved" }, inlineActions)).toEqual({
+            kind: "form",
+            showActions: false,
+        });
+    });
+
+    it("form branch reports showActions:false for 'rejected' and 'failed' (no floating row)", () => {
+        expect(resolveInlineDraftBranch({ status: "rejected" }, inlineActions)).toEqual({
+            kind: "form",
+            showActions: false,
+        });
+        expect(resolveInlineDraftBranch({ status: "failed" }, inlineActions)).toEqual({
+            kind: "form",
+            showActions: false,
+        });
+    });
+
+    it("pending pipeline branch still renders for a processing draft", () => {
+        expect(resolveInlineDraftBranch({ status: "generating" }, inlineActions)).toEqual({
+            kind: "pending",
+            status: "generating",
+        });
+    });
+
+    it("pending/empty branch still renders when no draft record exists", () => {
+        expect(resolveInlineDraftBranch(null, inlineActions)).toEqual({
+            kind: "pending",
+            status: null,
+        });
+    });
+});

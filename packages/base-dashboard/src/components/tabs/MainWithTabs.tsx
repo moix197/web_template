@@ -332,7 +332,6 @@ const MainWithTabs = memo(function MainWithTabs({
                                     maxDepth={maxDepth}
                                     visitedCategories={visitedCategories}
                                     activeTab="general"
-                                    customActions={item.customActions || []}
                                 ></RelatedItemWithList>
                             </div>
                         );
@@ -402,7 +401,6 @@ const MainWithTabs = memo(function MainWithTabs({
                                     maxDepth={maxDepth}
                                     visitedCategories={visitedCategories}
                                     activeTab="general"
-                                    customActions={item.customActions || []}
                                 ></RelatedItemWithList>
                             </div>
                         );
@@ -533,7 +531,6 @@ const MainWithTabs = memo(function MainWithTabs({
                                     maxDepth={maxDepth}
                                     visitedCategories={visitedCategories}
                                     activeTab="general"
-                                    customActions={item.customActions || []}
                                 ></RelatedItemWithList>
                             </div>
                         </TabItem>

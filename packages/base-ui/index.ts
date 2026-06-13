@@ -226,8 +226,6 @@ export type { PendingPaymentAlertProps } from "./src/components/alerts/PendingPa
 export type { PostCreationBehavior } from "./src/types/postCreation";
 export { shouldShowAction } from "./src/helpers/shouldShowAction";
 export { QuickMenuWithIcons } from "./src/components/others/QuickMenuWithIcons";
-export { CustomActionButtons } from "./src/components/others/CustomActionButtons";
-export type { CustomActionButtonsProps } from "./src/components/others/CustomActionButtons";
 export { groupItems } from "./src/helpers/groupItems";
 export type { GroupedData } from "./src/helpers/groupItems";
 export { useCustomActionHandler } from "./src/helpers/useCustomActionHandler";

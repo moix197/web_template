@@ -1,5 +1,4 @@
 import { DraftPendingIndicator } from "./DraftPendingIndicator";
-import { CustomActionButtons } from "@moix197/base-ui";
 import { resolveInlineDraftBranch } from "@moix197/helpers";
 import { MainWithTabs } from "../tabs/MainWithTabs";
 import { ArrayList } from "./ArrayList";
@@ -40,7 +39,6 @@ interface RelatedItemWithListProps {
     visitedCategories?: string[]; // Track visited categories for circular ref prevention
     hasOwnTab?: boolean;
     activeTab?: string; // Active tab for nested items
-    customActions?: any[];
 }
 
 function RelatedItemWithList({
@@ -66,7 +64,6 @@ function RelatedItemWithList({
     visitedCategories = [],
     hasOwnTab,
     activeTab = "general",
-    customActions = [],
 }: RelatedItemWithListProps) {
     const { showNotification } = useNotificationActions();
 
@@ -180,23 +177,18 @@ function RelatedItemWithList({
         return null;
     }
 
-    // Inline embed: compute what to show based on draft pipeline state
-    const branch = resolveInlineDraftBranch(existingValues, customActions);
+    // Inline embed: compute what to show based on draft pipeline state.
+    // Header actions (Approve/Send/Reject/Regenerate) now render inside the
+    // form section header via GeneralTab's config-driven headerActions slot —
+    // not as a floating row here. Only the pipeline-pending branch is handled inline.
+    const branch = resolveInlineDraftBranch(existingValues, []);
     const inlineEmbed = (() => {
         if (branch.kind === "pending") {
             return <DraftPendingIndicator status={branch.status} />;
         }
-        // Terminal / actionable → action bar + form
+        // Terminal / actionable → form (header actions live in the section header)
         return (
             <>
-                {branch.showActions && (
-                    <CustomActionButtons
-                        item={existingValues}
-                        actions={customActions}
-                        activeTenantId={activeTenantId}
-                        category={category}
-                    />
-                )}
                 <MainWithTabs
                     existingValues={existingValues || []}
                     parentCategory={parentCategory}
