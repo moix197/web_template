@@ -209,7 +209,7 @@ const aiEmailDrafts = {
           options: statusOptions,
           disabled: true,
         },
-        // status is intentionally excluded — changed only via action buttons
+        // status is read-only here — changed only via action buttons
       ],
       headerActions: [
         {
