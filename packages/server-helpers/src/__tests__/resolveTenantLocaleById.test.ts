@@ -87,4 +87,17 @@ describe("resolveTenantLocaleById", () => {
 
         expect(getDataFromDb).toHaveBeenCalledTimes(1);
     });
+
+    // --- never-throws contract ---
+
+    it('returns "en" (never throws) when getDataFromDb rejects with a DB error', async () => {
+        getDataFromDb.mockRejectedValue(new Error("db down"));
+
+        const result = await resolveTenantLocaleById("tenant_abc", makeDeps(getDataFromDb));
+
+        expect(result).toBe("en");
+        expect(getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ data: { _id: "tenant_abc" } }),
+        );
+    });
 });

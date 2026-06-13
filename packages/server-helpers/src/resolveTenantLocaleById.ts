@@ -11,6 +11,8 @@ export interface ResolveTenantLocaleByIdDeps {
  * Returns "en" | "es". Falls back to "en" if the tenant is not found or has
  * no language set.
  *
+ * Never throws — falls back to "en" on not-found or DB error.
+ *
  * Backend-only — never import in a client component.
  */
 export async function resolveTenantLocaleById(
@@ -18,11 +20,15 @@ export async function resolveTenantLocaleById(
     deps: ResolveTenantLocaleByIdDeps,
 ): Promise<Locale> {
     const { getDataFromDb, models } = deps;
-    const tenants = await getDataFromDb({
-        category: "tenants",
-        data: { _id: tenantId },
-        models,
-    });
-    const tenant = Array.isArray(tenants) ? tenants[0] : tenants ?? null;
-    return resolveTenantLanguage(tenant);
+    try {
+        const tenants = await getDataFromDb({
+            category: "tenants",
+            data: { _id: tenantId },
+            models,
+        });
+        const tenant = Array.isArray(tenants) ? tenants[0] : tenants ?? null;
+        return resolveTenantLanguage(tenant);
+    } catch {
+        return resolveTenantLanguage(null);
+    }
 }
