@@ -528,3 +528,144 @@ describe("processNotificationJob — i18n (Phase 2)", () => {
 		expect(insertedArg.data.message).toBe("Se agregó una nueva tarea 'Q4 Promo' al proyecto");
 	});
 });
+
+// =============================================================================
+// Phase 3: remaining configs — comments / incomingEmails / memberships (i18n)
+// =============================================================================
+//
+// Data-driven: one fixture per config shape. localizeFieldsForTenant is mocked
+// to return the es structure-resolved string (tokens still embedded) so each
+// case asserts that buildNotifications interpolates the tokens against itemData
+// AFTER translation — proving translate-then-interpolate order end-to-end for
+// every newly-localized config.
+
+describe("processNotificationJob — i18n Phase 3 (remaining configs)", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
+	interface Phase3Case {
+		name: string;
+		// es string returned by the (mocked) localize step — still contains tokens
+		esTitle: string;
+		esMessage: string;
+		itemData: Record<string, unknown>;
+		notification: Record<string, unknown>;
+		expectedTitle: string;
+		expectedMessage: string;
+	}
+
+	const cases: Phase3Case[] = [
+		{
+			name: "comments (es-tenant): {createdByDisplay.name} mention token interpolated into Spanish",
+			esTitle: "Te mencionaron",
+			esMessage: "{createdByDisplay.name} te mencionó en un comentario",
+			itemData: {
+				_id: new Types.ObjectId(),
+				tenantId: TENANT_ID,
+				scope: "weddings",
+				scopeId: new Types.ObjectId(),
+				createdByDisplay: { name: "Ana", email: "ana@x.com" },
+			},
+			notification: {
+				title: { en: "You were mentioned", es: "Te mencionaron" },
+				message: {
+					en: "{createdByDisplay.name} mentioned you in a comment",
+					es: "{createdByDisplay.name} te mencionó en un comentario",
+				},
+				type: "info",
+				priority: "normal",
+				linkTo: { category: "{scope}", itemId: "scopeId" },
+			},
+			expectedTitle: "Te mencionaron",
+			expectedMessage: "Ana te mencionó en un comentario",
+		},
+		{
+			name: "incomingEmails (es-tenant): {from.email} + {subject} tokens interpolated into Spanish",
+			esTitle: "Nuevo correo recibido",
+			esMessage: "Nuevo correo de {from.email}: {subject}",
+			itemData: {
+				_id: new Types.ObjectId(),
+				tenantId: TENANT_ID,
+				from: { email: "cliente@x.com" },
+				subject: "Cotización boda",
+			},
+			notification: {
+				title: { en: "New Email Received", es: "Nuevo correo recibido" },
+				message: {
+					en: "New email from {from.email}: {subject}",
+					es: "Nuevo correo de {from.email}: {subject}",
+				},
+				type: "info",
+				priority: "normal",
+				linkTo: { category: "incomingEmails", itemId: "_id" },
+			},
+			expectedTitle: "Nuevo correo recibido",
+			expectedMessage: "Nuevo correo de cliente@x.com: Cotización boda",
+		},
+		{
+			name: "memberships (es-tenant): {title} token interpolated into Spanish",
+			esTitle: "Acceso otorgado",
+			esMessage: "Se te ha otorgado acceso a: {title}",
+			itemData: {
+				_id: new Types.ObjectId(),
+				tenantId: TENANT_ID,
+				scope: "weddings",
+				scopeId: new Types.ObjectId(),
+				title: "Boda García",
+			},
+			notification: {
+				title: { en: "Access Granted", es: "Acceso otorgado" },
+				message: {
+					en: "You've been granted access to: {title}",
+					es: "Se te ha otorgado acceso a: {title}",
+				},
+				type: "info",
+				priority: "normal",
+				linkTo: { category: "{scope}", itemId: "scopeId" },
+			},
+			expectedTitle: "Acceso otorgado",
+			expectedMessage: "Se te ha otorgado acceso a: Boda García",
+		},
+	];
+
+	it.each(cases)("$name", async (c) => {
+		mockLocalizeFieldsForTenant.mockResolvedValue({
+			...c.notification,
+			title: c.esTitle,
+			message: c.esMessage,
+		} as any);
+
+		const config = makeConfig([
+			{ _id: new Types.ObjectId(), display: { name: "R", email: "r@x.com" } },
+		]);
+
+		const job = makeJobData({
+			itemData: c.itemData,
+			hookConfig: {
+				recipients: { type: "roles", roles: ["owner"] },
+				notification: c.notification as any,
+			},
+			userContext: {
+				senderId: new Types.ObjectId().toString(),
+				tenantId: TENANT_ID.toString(),
+			},
+		});
+
+		await processNotificationJob(job, config);
+
+		const insertedArg = getLastCallArg<{ data: { title: string; message: string } }>(
+			config.addItemToDb
+		);
+		expect(insertedArg).toEqual(
+			expect.objectContaining({
+				data: expect.objectContaining({
+					title: c.expectedTitle,
+					message: c.expectedMessage,
+				}),
+			})
+		);
+		// Token did not survive as a literal — it was interpolated away.
+		expect(insertedArg.data.message).not.toContain("{");
+	});
+});
