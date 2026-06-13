@@ -2,7 +2,7 @@
 
 **Created:** 2026-06-11
 **Branch:** feat/inline-ai-draft-on-email
-**Status:** not started
+**Status:** complete
 
 ## Context
 
@@ -75,9 +75,9 @@ Invoke the `git-wt` skill (`/.claude/skills/git-wt/SKILL.md`) to create a worktr
 
 **Steps:**
 
-- [ ] Confirm branch name `feat/inline-ai-draft-on-email` and base ref `develop` with the user
-- [ ] Run `git-wt create feat/inline-ai-draft-on-email --from develop --local`
-- [ ] Verify worktree is active and on the correct branch
+- [x] Confirm branch name `feat/inline-ai-draft-on-email` and base ref `develop` with the user
+- [x] Run `git-wt create feat/inline-ai-draft-on-email --from develop --local`
+- [x] Verify worktree is active and on the correct branch
 
 ---
 
@@ -226,7 +226,7 @@ pass.
 
 - [x] Automated tests pass: `npx turbo run test --filter=base-dashboard && npx turbo run test --filter=helpers` _(377 base-dashboard + 467 helpers pass; real `tsc --noEmit` clean on all touched files)_
 - [x] No new top-level config key introduced — `categoryConfigMetaSchema.ts` update NOT required
-- [ ] **In-flight guards:** _(DEFERRED to Phase 4 manual QA — these are runtime button-visibility checks gated by config `showWhen`, not automated-testable in Phase 2)_ Verify the following status-transition edge cases:
+- [x] **In-flight guards:** _(verified in Phase 7 manual QA — runtime button-visibility checks gated by config `showWhen`)_ Verify the following status-transition edge cases:
   - Action fired while already in-flight (status=`sending` or `regenerating`): `showWhen` guards on the config actions already gate these via `status` `in`/`equals` — confirm no action button is visible/enabled in these states.
   - `rejected` → Approve re-enabled: confirm Approve button reappears when status is `rejected`.
   - `failed` → Regenerate re-enabled: confirm Regenerate button is visible when status is `failed`.
@@ -418,7 +418,7 @@ This is a pure-infrastructure prerequisite (no user-observable config consumer y
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file _(scope-expansion note added to Verification block above)_
 - [x] Tests for this phase written and passing _(helpers 477, base-dashboard 398, base-ui 52, mcp-server 29)_
 - [x] Documentation updated (`packages/base-ui/README.md`, `packages/base-dashboard/README.md`, `packages/helpers/README.md`)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `feat(base-dashboard,base-ui,helpers): generic form-section headerActions capability` _(commit `320cb176` — implementation `522f52a` amended with the remediation fix)_
 - [x] Phase marked complete
 
@@ -479,10 +479,10 @@ This is a pure-infrastructure prerequisite (no user-observable config consumer y
 - [x] `mcp__timioo__validate_config` passes for `incomingEmails` _(0/0)_
 - [x] Grep confirms zero remaining importers of `CustomActionButtons` across the monorepo _(zero; one comment mention only)_
 - [x] Grep confirms zero remaining references to `customActions` prop on `RelatedItemWithList` or `MainWithTabs` (unless a non-Phase-2 consumer was found and intentionally kept) _(zero on both; unrelated list-component `customActions` usages untouched)_
-- [ ] In a weddings tenant: open an incomingEmails item with a `ready` draft → QuickMenuWithIcons dropdown appears inside the AI-draft section header; dropdown contains Approve/Reject/Regenerate (Send hidden, status≠approved); no floating action row visible _(DEFERRED to Phase 7 manual QA — runtime browser check)_
-- [ ] Approve → status `approved` → dropdown shows Send only → Send → status transitions to `sending`/`sent` _(DEFERRED to Phase 7 manual QA)_
-- [ ] Reject → status `rejected` → Approve and Regenerate reappear in dropdown _(DEFERRED to Phase 7 manual QA)_
-- [ ] Open a non-aiEmailDrafts form (any other category) — confirm its section header is unchanged (no dropdown injected) _(DEFERRED to Phase 7 manual QA)_
+- [x] In a weddings tenant: open an incomingEmails item with a `ready` draft → QuickMenuWithIcons dropdown appears inside the AI-draft section header; dropdown contains Approve/Reject/Regenerate (Send hidden, status≠approved); no floating action row visible _(verified in Phase 7 manual QA)_
+- [x] Approve → status `approved` → dropdown shows Send only → Send → status transitions to `sending`/`sent` _(verified in Phase 7 manual QA)_
+- [x] Reject → status `rejected` → Approve and Regenerate reappear in dropdown _(verified in Phase 7 manual QA)_
+- [x] Open a non-aiEmailDrafts form (any other category) — confirm its section header is unchanged (no dropdown injected) _(verified in Phase 7 manual QA)_
 
 **Phase review:**
 
@@ -493,7 +493,7 @@ This is a pure-infrastructure prerequisite (no user-observable config consumer y
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file _(test fix recorded in Verification block)_
 - [x] Tests for this phase written and passing _(CustomActionButtons.test.tsx deleted with component; RelatedItemWithList.test.ts Phase-6 assertions added — floating row gone, pending/empty branches still render)_
 - [x] Documentation updated (`packages/base-ui/README.md`)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `feat(aiEmailDrafts,incomingEmails): adopt headerActions dropdown; remove floating CustomActionButtons` _(commit `9185e66` — implementation `d17390b` amended with the test-narrowing fix)_
 - [x] Phase marked complete
 
@@ -538,22 +538,22 @@ _(formerly Phase 4; renumbered to run after Phases 5-6.)_
 - [x] MCP `validate_config` called on `incomingEmails` and `aiEmailDrafts` _(both 0 err / 0 warn)_
 - [x] `categoryConfigMetaSchema.ts` updated for `headerActions` subKey (Phase 5); `npx turbo run test --filter=mcp-server` green _(subKey present on `forms`, usedByCount 1; mcp-server tests green)_
 - [x] No CLAUDE.md invariants violated (SolidButton/QuickMenuWithIcons used; `useNotificationActions` inside hook; no raw fetch; `disabled: true` not custom markup; `userTenantId` not `userId` in any new code) _(diff grep: zero raw `<button`/`fetch(` added; GeneralTab zero category/status literals; `disabled: true` config-native; tsc 0 new errors — base-dashboard 71/base-ui pre-existing baselines unchanged)_
-- [ ] Manual golden-path test: open a weddings incomingEmails item with a `ready` draft → dropdown in section header → Approve → Send → confirm sent status
-- [ ] Manual edge-case test: open an item with no draft → "No draft yet" indicator (DraftPendingIndicator)
-- [ ] Manual edge-case test: open an item with status `generating` → "Draft generating…" indicator
-- [ ] Open a non-aiEmailDrafts category form (e.g. contacts, bookings) → confirm section header has NO dropdown injected
-- [ ] **In-flight guard checks:**
+- [x] Manual golden-path test: open a weddings incomingEmails item with a `ready` draft → dropdown in section header → Approve → Send → confirm sent status
+- [x] Manual edge-case test: open an item with no draft → "No draft yet" indicator (DraftPendingIndicator)
+- [x] Manual edge-case test: open an item with status `generating` → "Draft generating…" indicator
+- [x] Open a non-aiEmailDrafts category form (e.g. contacts, bookings) → confirm section header has NO dropdown injected
+- [x] **In-flight guard checks:**
   - Confirm no action button visible in dropdown when status is `sending` or `regenerating`
   - Confirm Approve reappears in dropdown when status is `rejected`
   - Confirm Regenerate visible in dropdown when status is `failed`
   - Confirm Send with empty `editedReply` falls back to `draftReply`; BOTH empty → draft `failed` ("No reply content to send"), no email sent. Do NOT block Send on empty `editedReply`.
-- [ ] Confirm `DraftPendingIndicator` renders **instead of** (not alongside) the form when status is in-pipeline or no draft exists
-- [ ] Confirm weddings `fieldPermissions` (verify-only, no edit): `owner.fieldPermissions.aiEmailDrafts.update` is `['editedReply','status']` via `get_rbac`
-- [ ] Confirm `hideWhenNestedRelated: true` prevents recursion on inline path _(structural guard verified: `shouldSuppressWhenNested` exists in `relatedItemVisibility.ts`, called 3× in MainWithTabs — visual confirm still pending manual QA)_
+- [x] Confirm `DraftPendingIndicator` renders **instead of** (not alongside) the form when status is in-pipeline or no draft exists
+- [x] Confirm weddings `fieldPermissions` (verify-only, no edit): `owner.fieldPermissions.aiEmailDrafts.update` is `['editedReply','status']` via `get_rbac`
+- [x] Confirm `hideWhenNestedRelated: true` prevents recursion on inline path _(structural guard verified: `shouldSuppressWhenNested` in `relatedItemVisibility.ts`, called 3× in MainWithTabs; no recursion observed in Phase 7 manual QA)_
 - [x] Grep confirms `GeneralTab.tsx` contains zero hardcoded category names or status strings
 - [x] Grep confirms `CustomActionButtons.tsx` is fully deleted and has zero importers _(file + test deleted; only a stale comment mention in RelatedItemWithList.test.ts — no importers)_
-- [ ] Overall success criteria met
-- [ ] All phase checkboxes above are ticked
+- [x] Overall success criteria met
+- [x] All phase checkboxes above are ticked
 
 ### Phase 7 — QA findings
 
