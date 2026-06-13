@@ -14,7 +14,7 @@ interface EnvEntry {
     publiclyExposed: boolean;  // true when name starts with NEXT_PUBLIC_
 }
 
-const ENV_DOCUMENTATION: EnvEntry[] = [
+export const ENV_DOCUMENTATION: EnvEntry[] = [
     // ---- Auth ---------------------------------------------------------------
     {
         name: "GOOGLE_CLIENT_ID",
@@ -385,6 +385,13 @@ const ENV_DOCUMENTATION: EnvEntry[] = [
         publiclyExposed: false,
     },
     {
+        name: "NEXT_PUBLIC_SYSTEM_TENANT_SLUG",
+        group: "System Bootstrap",
+        description: "Public mirror of SYSTEM_TENANT_SLUG, exposed to the browser so the dashboard layout can conditionally render system-admin nav entries.",
+        required: true,
+        publiclyExposed: true,
+    },
+    {
         name: "SYSTEM_TENANT_NAME",
         group: "System Bootstrap",
         description: "Display name for the root System Tenant.",
@@ -415,6 +422,27 @@ const ENV_DOCUMENTATION: EnvEntry[] = [
         publiclyExposed: false,
     },
 ];
+
+// ---------------------------------------------------------------------------
+// Intentional-omission allowlist
+// ---------------------------------------------------------------------------
+// Real runtime env vars that are deliberately NOT documented in
+// ENV_DOCUMENTATION above. The env doc guard test (envResources.test.ts) uses
+// this set so it can distinguish a known, intentional gap from genuine drift
+// (a new active var in .env.example that nobody documented).
+//
+// Currently this covers only the two vars that ship COMMENTED OUT in
+// apps/base-app/.env.example — they are real runtime knobs, but optional and
+// inactive by default, so they are intentionally left out of the curated docs.
+// There are no documented-but-not-in-example vars at this time.
+export const ENV_DOC_INTENTIONAL_OMISSIONS = new Set<string>([
+    // Optional local-dev override for MercadoPago back_url (commented out in
+    // .env.example — only needed behind an HTTPS tunnel during local dev).
+    "PAYMENTS_PUBLIC_BASE_URL",
+    // Production/staging Mongo connection string (commented out in .env.example
+    // — the active connection is DB_CONN_STRING + DB_NAME).
+    "MONGO_URI",
+]);
 
 // ---------------------------------------------------------------------------
 // Resource registration
