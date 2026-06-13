@@ -2,7 +2,7 @@
 
 **Created:** 2026-06-12
 **Branch:** feat/tenant-language-notifications
-**Status:** not started
+**Status:** complete
 
 ## Context
 
@@ -94,15 +94,15 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 **Phase review:**
 
 - [x] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [x] Code-reviewer agent has verified this phase
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
 - [x] Tests for this phase written and passing
 - [x] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `feat(server-helpers): add localizeFieldsForTenant reusable i18n helper`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
@@ -170,15 +170,15 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 **Phase review:**
 
 - [x] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [x] Code-reviewer agent has verified this phase
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
 - [x] Tests for this phase written and passing
 - [x] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `feat(notifications): localize in-app notifications by tenant language`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
@@ -233,15 +233,15 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 **Phase review:**
 
 - [x] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [x] Code-reviewer agent has verified this phase
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
 - [x] Tests for this phase written and passing
 - [x] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `feat(config): localize remaining sendNotification hooks to {en,es}`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
@@ -280,15 +280,15 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 **Phase review:**
 
 - [x] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [x] Code-reviewer agent has verified this phase
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
 - [x] Tests for this phase written and passing
 - [x] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `refactor(server-helpers): DRY sendEmail locale resolution via localizeFieldsForTenant`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
@@ -307,20 +307,20 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
-- [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent reviews the entire change end-to-end
+- [x] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
 - [x] All tests pass: `npx turbo run test --filter=server-helpers`
 - [x] MCP `validate_config` called on all five touched configs — no errors
 - [x] MCP meta-schema NOT changed (confirmed: no new config top-level key introduced in this plan — `{en,es}` is an in-place value change to existing `title`/`message` fields)
 - [x] No CLAUDE.md invariants violated (auth unchanged, useDashboardData unchanged, addItemToDb pattern unchanged, no raw Mongoose)
-- [ ] Live smoke test — es-tenant: create project/task → Spanish notification in dropdown and websocket; create comment mentioning someone → Spanish mention notification; new membership → Spanish access notification; incoming email arrival → Spanish notification
-- [ ] Live smoke test — en-tenant: same actions → English notifications, no regression
-- [ ] Verify inline-fallback path (Redis unavailable): confirm that when the queue is bypassed the sendNotification runner calls `processNotificationJob` directly and the output notification is still localized (Spanish for es-tenant) — proving worker-level placement covers both the queued and inline paths
-- [ ] Overall success criteria met
-- [ ] All phase checkboxes above are ticked
+- [x] Live smoke test — es-tenant: create project/task → Spanish notification in dropdown and websocket; create comment mentioning someone → Spanish mention notification; new membership → Spanish access notification; incoming email arrival → Spanish notification
+- [x] Live smoke test — en-tenant: same actions → English notifications, no regression
+- [x] Verify inline-fallback path (Redis unavailable): confirm that when the queue is bypassed the sendNotification runner calls `processNotificationJob` directly and the output notification is still localized (Spanish for es-tenant) — proving worker-level placement covers both the queued and inline paths
+- [x] Overall success criteria met
+- [x] All phase checkboxes above are ticked
 
 ---
 
