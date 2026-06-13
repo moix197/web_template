@@ -505,3 +505,57 @@ const subject = translateString({ en: "You have a new invitation", es: "Tienes u
 ```
 
 **Alternate — when tenant is already populated:** If the call-site already holds a populated tenant object (e.g., `userTenant.tenantId` with `.language` present), call `resolveTenantLanguage(tenant)` from `@moix197/i18n/server` directly — no DB fetch needed.
+
+---
+
+### `src/localizeFieldsForTenant.ts` — Tenant-Locale Field Translation
+
+Resolves a tenant's outbound locale once, then maps over a specified set of payload fields, replacing each with its locale-resolved plain string via `translateString`. Returns a new object — never mutates the input.
+
+**Backend-only — never import in a client component.**
+
+#### Exported Types
+
+| Type | Description |
+|---|---|
+| `ResolveTenantLocaleByIdDeps` | Re-exported from `resolveTenantLocaleById` — DI container: `{ getDataFromDb: Function; models: any }`. |
+
+#### Exported Functions
+
+| Function | Signature | Purpose |
+|---|---|---|
+| `localizeFieldsForTenant` | `<T extends Record<string, unknown>>(payload: T, fields: (keyof T)[], tenantId: string, deps: ResolveTenantLocaleByIdDeps) => Promise<T>` | Resolve locale once, translate each named field, return a new object. |
+
+#### Behavior
+
+- Calls `resolveTenantLocaleById(tenantId, deps)` **once** per invocation — single DB round-trip regardless of field count.
+- For each key in `fields`: if `payload[field]` is `undefined`, the field is left unchanged (no throw). Otherwise it is replaced with `translateString(payload[field], locale)`.
+- Plain string values pass through unchanged (backward-compatible).
+- Locale-object values (`{ en: string; es: string }`) are resolved to the tenant's locale string, falling back to `"en"` if the key is missing.
+- Returns `{ ...payload, ...translatedFields }` — a new object; input is never mutated.
+- If `tenantId` is unresolvable (tenant not found, no `language` field), `resolveTenantLocaleById` falls back to `"en"` — notifications always send, never throw.
+
+#### Call-site example
+
+```typescript
+import { localizeFieldsForTenant } from "@moix197/server-helpers";
+import { getDataFromDb } from "@moix197/db/server";
+
+// es-tenant: locale-object fields translated to Spanish
+const localizedPayload = await localizeFieldsForTenant(
+    notifConfig,
+    ["title", "message"],
+    tenantId,
+    { getDataFromDb, models },
+);
+// localizedPayload.title → "Nueva tarea creada"  (if tenant locale is "es")
+
+// en-tenant or plain-string: passthrough unchanged
+const localizedPayload2 = await localizeFieldsForTenant(
+    { title: "A plain English title", message: "No locale object" },
+    ["title", "message"],
+    tenantId,
+    { getDataFromDb, models },
+);
+// localizedPayload2.title → "A plain English title"  (plain string, unchanged)
+```
