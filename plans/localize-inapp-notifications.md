@@ -58,14 +58,14 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Call MCP `search_helpers` to confirm no existing helper covers this before writing
-- [ ] Create `packages/server-helpers/src/localizeFieldsForTenant.ts`:
+- [x] Call MCP `search_helpers` to confirm no existing helper covers this before writing
+- [x] Create `packages/server-helpers/src/localizeFieldsForTenant.ts`:
   - Signature: `localizeFieldsForTenant<T extends Record<string, unknown>>(payload: T, fields: (keyof T)[], tenantId: string, deps: { getDataFromDb: ..., models: ... }): Promise<T>`
   - Call `resolveTenantLocaleById(tenantId, deps)` once and capture the locale
   - For each field in `fields`: if `payload[field]` is `undefined`/missing, leave it unchanged; otherwise replace with `translateString(payload[field] as string | {en: string; es: string}, locale)`
   - Return a new object (`{ ...payload, ...translatedFields }`) — no mutation
-- [ ] Export `localizeFieldsForTenant` from `packages/server-helpers/src/index.ts`
-- [ ] Write unit tests in `packages/server-helpers/src/__tests__/localizeFieldsForTenant.test.ts`:
+- [x] Export `localizeFieldsForTenant` from `packages/server-helpers/src/index.ts`
+- [x] Write unit tests in `packages/server-helpers/src/__tests__/localizeFieldsForTenant.test.ts`:
   - es-tenant: `{ en: "Hello", es: "Hola" }` value → `"Hola"` returned
   - en-tenant: `{ en: "Hello", es: "Hola" }` value → `"Hello"` returned
   - plain string (either locale): value returned unchanged (backward-compat no-op)
@@ -82,26 +82,26 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 |---|---|---|
 | create | `packages/server-helpers/src/__tests__/localizeFieldsForTenant.test.ts` | es/en locale resolution, plain-string passthrough, undefined-field defensive, single DB call, immutability |
 
-- [ ] Update `packages/server-helpers/README.md` API/Methods section: add `localizeFieldsForTenant` with signature, params, return type, and a usage example showing both the es-tenant and plain-string cases
+- [x] Update `packages/server-helpers/README.md` API/Methods section: add `localizeFieldsForTenant` with signature, params, return type, and a usage example showing both the es-tenant and plain-string cases
 
 **Verification:**
 
-- [ ] Automated tests pass: `npx turbo run test --filter=server-helpers`
-- [ ] No new config top-level key added — `categoryConfigMetaSchema.ts` NOT touched (correct)
-- [ ] `localizeFieldsForTenant` visible in `packages/server-helpers/src/index.ts` exports
-- [ ] `packages/server-helpers/README.md` updated with `localizeFieldsForTenant` API entry
+- [x] Automated tests pass: `npx turbo run test --filter=server-helpers`
+- [x] No new config top-level key added — `categoryConfigMetaSchema.ts` NOT touched (correct)
+- [x] `localizeFieldsForTenant` visible in `packages/server-helpers/src/index.ts` exports
+- [x] `packages/server-helpers/README.md` updated with `localizeFieldsForTenant` API entry
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [x] All Steps and Verification checkboxes above ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(server-helpers): add localizeFieldsForTenant reusable i18n helper`
+- [x] Changes committed: `feat(server-helpers): add localizeFieldsForTenant reusable i18n helper`
 - [ ] Phase marked complete
 
 ---
@@ -123,9 +123,9 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Call MCP `explain_category` on `wedding_videography_tasks` and `interests` before touching either config
-- [ ] In `notificationWorker.ts`, import `localizeFieldsForTenant` from `@moix197/server-helpers`
-- [ ] Before the `buildNotifications` call (~L167), add:
+- [x] Call MCP `explain_category` on `wedding_videography_tasks` and `interests` before touching either config
+- [x] In `notificationWorker.ts`, import `localizeFieldsForTenant` from `@moix197/server-helpers`
+- [x] Before the `buildNotifications` call (~L167), add:
   ```ts
   const localizedPayload = await localizeFieldsForTenant(
     notifConfig,
@@ -135,19 +135,19 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
   );
   ```
   Pass `localizedPayload` (not `notifConfig`) into `buildNotifications`. **Order is critical: translate first (convert `{en,es}` object → locale string), then `interpolateWithEmptyFallback` runs inside `buildNotifications`. Never interpolate before translating — tokens like `{title}` would be embedded in the `{en,es}` selection string and lost.** `localizeFieldsForTenant` must receive the raw `{en,es}` object so `translateString` can pick the locale string; interpolation runs after, inside `buildNotifications`, on the already-resolved plain string.
-- [ ] **Inline-fallback coverage:** `processNotificationJob` is called both (a) from the BullMQ queue worker and (b) directly from the sendNotification runner when Redis is unavailable (inline path). Because localization is wired at the `processNotificationJob` level — not at the queue-enqueue step — both paths are covered by this single placement. No additional change is needed for the inline fallback. Confirm this by tracing the inline fallback call site and asserting it calls `processNotificationJob` directly.
-- [ ] Convert `wedding_videography_tasks.ts` afterNew hook (L233-248):
+- [x] **Inline-fallback coverage:** `processNotificationJob` is called both (a) from the BullMQ queue worker and (b) directly from the sendNotification runner when Redis is unavailable (inline path). Because localization is wired at the `processNotificationJob` level — not at the queue-enqueue step — both paths are covered by this single placement. No additional change is needed for the inline fallback. Confirm this by tracing the inline fallback call site and asserting it calls `processNotificationJob` directly.
+- [x] Convert `wedding_videography_tasks.ts` afterNew hook (L233-248):
   - `title`: `{ en: "New Task Created", es: "Nueva tarea creada" }`
   - `message`: `{ en: "A new task '{title}' was added to the project", es: "Se agregó una nueva tarea '{title}' al proyecto" }`
   - Convert active `notifyVideographers` hook (roles:videographer): `title: { en: "New Task Available", es: "Nueva tarea disponible" }`, `message: { en: "Check out this {kind} - {subkind} task: {title}", es: "Revisa esta tarea de {kind} - {subkind}: {title}" }`
   - Localize commented `membershipNotifications` block preemptively: `title: { en: "Task Access Granted", es: "Acceso a tarea otorgado" }`, `message: { en: "You've been added to task: {title}", es: "Se te agregó a la tarea: {title}" }`
-- [ ] Convert `interests.ts` three hooks:
+- [x] Convert `interests.ts` three hooks:
   - afterNew L88-103: `title: { en: "New Application Received", es: "Nueva solicitud recibida" }`, `message: { en: "{userDisplay.name} applied for your task", es: "{userDisplay.name} aplicó a tu tarea" }`
   - afterUpdate accepted L163-182: `title: { en: "Application Accepted!", es: "¡Solicitud aceptada!" }`, `message: { en: "Your application has been accepted", es: "Tu solicitud ha sido aceptada" }`
   - afterUpdate declined L186-205: `title: { en: "Application Update", es: "Actualización de solicitud" }`, `message: { en: "Your application was not accepted this time", es: "Tu solicitud no fue aceptada esta vez" }`
-- [ ] Verify interpolation tokens (`{userDisplay.name}`, `{title}`) are verbatim in both en and es strings
-- [ ] Run `validate_config` on both touched configs
-- [ ] Write/extend worker tests in `packages/server-helpers/src/__tests__/processNotificationJob.test.ts`:
+- [x] Verify interpolation tokens (`{userDisplay.name}`, `{title}`) are verbatim in both en and es strings
+- [x] Run `validate_config` on both touched configs
+- [x] Write/extend worker tests in `packages/server-helpers/src/__tests__/processNotificationJob.test.ts`:
   - es-tenant fixture: assert `addItemToDb` called with Spanish title/message (post-interpolation — verify token `{title}` was substituted into the Spanish string, not left as literal)
   - en-tenant fixture: assert `addItemToDb` called with English title/message (unchanged)
   - `tenantId` present in every fixture; use status values from `statusTypes.ts` for any status fields in fixtures
@@ -163,21 +163,21 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Verification:**
 
-- [ ] Automated tests pass: `npx turbo run test --filter=server-helpers`
-- [ ] MCP `validate_config` called on `wedding_videography_tasks` and `interests` — no errors
-- [ ] No `categoryConfigMetaSchema.ts` change (in-place value change, not a new top-level key — correct)
+- [x] Automated tests pass: `npx turbo run test --filter=server-helpers`
+- [x] MCP `validate_config` called on `wedding_videography_tasks` and `interests` — no errors
+- [x] No `categoryConfigMetaSchema.ts` change (in-place value change, not a new top-level key — correct)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [x] All Steps and Verification checkboxes above ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(notifications): localize in-app notifications by tenant language`
+- [x] Changes committed: `feat(notifications): localize in-app notifications by tenant language`
 - [ ] Phase marked complete
 
 ---
