@@ -237,8 +237,8 @@ const wedding_videography_tasks = {
         scope: "scope",
       },
       notification: {
-        title: "New Task Created",
-        message: "A new task '{title}' was added to the project",
+        title: { en: "New Task Created", es: "Nueva tarea creada" },
+        message: { en: "A new task '{title}' was added to the project", es: "Se agregó una nueva tarea '{title}' al proyecto" },
         type: "info",
         priority: "normal",
         linkTo: {
@@ -605,8 +605,8 @@ const wedding_videography_tasks = {
                         type: "members",
                     },
                     notification: {
-                        title: "Task Completed",
-                        message: "Task '{title}' has been marked as complete",
+                        title: { en: "Task Completed", es: "Tarea completada" },
+                        message: { en: "Task '{title}' has been marked as complete", es: "La tarea '{title}' ha sido marcada como completada" },
                         type: "success",
                         priority: "normal",
                         linkTo: {
@@ -1158,8 +1158,8 @@ const wedding_videography_tasks = {
         roles: ["videographer"],
       },
       notification: {
-        title: "New Task Available",
-        message: "Check out this {kind} - {subkind} task: {title}",
+        title: { en: "New Task Available", es: "Nueva tarea disponible" },
+        message: { en: "Check out this {kind} - {subkind} task: {title}", es: "Revisa esta tarea de {kind} - {subkind}: {title}" },
         type: "info",
         priority: "high",
         linkTo: {
@@ -1175,8 +1175,8 @@ const wedding_videography_tasks = {
         onCreate: {
             enabled: true,
             notification: {
-                title: "Task Access Granted",
-                message: "You've been added to task: {title}",
+                title: { en: "Task Access Granted", es: "Acceso a tarea otorgado" },
+                message: { en: "You've been added to task: {title}", es: "Se te agregó a la tarea: {title}" },
                 type: "info",
                 priority: "normal",
                 linkTo: {

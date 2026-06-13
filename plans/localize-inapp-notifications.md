@@ -118,7 +118,7 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 | Action | File | What changes |
 |---|---|---|
 | modify | `packages/server-helpers/src/workers/notificationWorker.ts` | Call `localizeFieldsForTenant(payload, ['title', 'message'], tenantId, deps)` before `buildNotifications` at L167; use the returned (new) payload for interpolation |
-| modify | `apps/base-app/src/data/config/wedding_videography_tasks.ts` | Convert afterNew L233-248 title/message to `{en,es}` objects; localize commented-out hook L597-617 preemptively |
+| modify | `apps/base-app/src/data/config/wedding_videography_tasks.ts` | Convert afterNew L233-248 title/message to `{en,es}` objects; localize active `notifyVideographers` hook (afterNew, roles:videographer) and commented `membershipNotifications` block preemptively |
 | modify | `apps/base-app/src/data/config/interests.ts` | Convert afterNew L88-103, afterUpdate accepted L163-182, afterUpdate declined L186-205 to `{en,es}` objects |
 
 **Steps:**
@@ -139,7 +139,8 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 - [ ] Convert `wedding_videography_tasks.ts` afterNew hook (L233-248):
   - `title`: `{ en: "New Task Created", es: "Nueva tarea creada" }`
   - `message`: `{ en: "A new task '{title}' was added to the project", es: "Se agregó una nueva tarea '{title}' al proyecto" }`
-  - Repeat for commented-out hook L597-617 (same strings, preemptive)
+  - Convert active `notifyVideographers` hook (roles:videographer): `title: { en: "New Task Available", es: "Nueva tarea disponible" }`, `message: { en: "Check out this {kind} - {subkind} task: {title}", es: "Revisa esta tarea de {kind} - {subkind}: {title}" }`
+  - Localize commented `membershipNotifications` block preemptively: `title: { en: "Task Access Granted", es: "Acceso a tarea otorgado" }`, `message: { en: "You've been added to task: {title}", es: "Se te agregó a la tarea: {title}" }`
 - [ ] Convert `interests.ts` three hooks:
   - afterNew L88-103: `title: { en: "New Application Received", es: "Nueva solicitud recibida" }`, `message: { en: "{userDisplay.name} applied for your task", es: "{userDisplay.name} aplicó a tu tarea" }`
   - afterUpdate accepted L163-182: `title: { en: "Application Accepted!", es: "¡Solicitud aceptada!" }`, `message: { en: "Your application has been accepted", es: "Tu solicitud ha sido aceptada" }`
