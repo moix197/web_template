@@ -401,51 +401,23 @@ async function executeSideEffects(
 
                 // Resolve subject/body from {en,es} objects or pass through
                 // plain strings unchanged (backward-compatible).
+                // resolveTenantLocaleById never throws — "en" fallback is
+                // guaranteed internally on not-found or DB error.
                 const tenantId =
                     itemData.tenantId?.toString?.() ||
                     user?.userTenant?.tenantId?._id?.toString() ||
-                    user?.userTenant?.tenantId?.toString();
-                let localizedEmail: typeof sideEffect.email;
-                if (tenantId && models) {
-                    try {
-                        const { localizeFieldsForTenant } = await import(
-                            "./src/localizeFieldsForTenant"
-                        );
-                        const { getDataFromDb } = await import(
-                            "@moix197/db/server"
-                        );
-                        localizedEmail = await localizeFieldsForTenant(
-                            sideEffect.email,
-                            ["subject", "body"],
-                            tenantId,
-                            { getDataFromDb, models },
-                        );
-                    } catch {
-                        // best-effort: locale resolution failure must not suppress the email
-                        const { translateString } = await import(
-                            "@moix197/i18n"
-                        );
-                        localizedEmail = {
-                            ...sideEffect.email,
-                            subject: translateString(
-                                sideEffect.email.subject,
-                                "en",
-                            ),
-                            body: sideEffect.email.body
-                                ? translateString(sideEffect.email.body, "en")
-                                : sideEffect.email.body,
-                        };
-                    }
-                } else {
-                    const { translateString } = await import("@moix197/i18n");
-                    localizedEmail = {
-                        ...sideEffect.email,
-                        subject: translateString(sideEffect.email.subject, "en"),
-                        body: sideEffect.email.body
-                            ? translateString(sideEffect.email.body, "en")
-                            : sideEffect.email.body,
-                    };
-                }
+                    user?.userTenant?.tenantId?.toString() ||
+                    "";
+                const { localizeFieldsForTenant } = await import(
+                    "./src/localizeFieldsForTenant"
+                );
+                const { getDataFromDb } = await import("@moix197/db/server");
+                const localizedEmail = await localizeFieldsForTenant(
+                    sideEffect.email,
+                    ["subject", "body"],
+                    tenantId,
+                    { getDataFromDb, models },
+                );
 
                 await handleEmailHook({
                     recipients: sideEffect.recipients,

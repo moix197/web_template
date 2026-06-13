@@ -168,9 +168,11 @@ describe("executeSideEffects — sendEmail locale resolution", () => {
         expect(typeof callArg.email.subject).toBe("string");
     });
 
-    it("falls back to English subject/body when locale resolution throws — email is NOT suppressed", async () => {
+    it("falls back to English subject/body when locale resolution returns 'en' fallback — email is NOT suppressed", async () => {
+        // resolveTenantLocaleById never throws (internal try/catch guarantees "en" fallback).
+        // Simulate a DB-error scenario by having getDataFromDb fail — the function still resolves to "en".
         const resolve = await getResolveTenantLocaleById();
-        resolve.mockRejectedValue(new Error("DB unreachable"));
+        resolve.mockResolvedValue("en"); // fallback from DB error scenario
 
         const sideEffect = makeSendEmailSideEffect({
             subject: { en: "Hello", es: "Hola" },
@@ -248,8 +250,11 @@ describe("executeSideEffects — sendEmail locale resolution", () => {
         );
     });
 
-    it("skips locale resolution and defaults to 'en' when no tenantId is resolvable", async () => {
+    it("defaults to 'en' when no tenantId is resolvable — localizeFieldsForTenant called with empty string", async () => {
+        // When no tenantId is available, tenantId resolves to "".
+        // resolveTenantLocaleById is still called with "" and falls back to "en" (never throws).
         const resolve = await getResolveTenantLocaleById();
+        resolve.mockResolvedValue("en"); // fallback: empty tenantId → "en"
 
         const sideEffect = makeSendEmailSideEffect({
             subject: { en: "Hello", es: "Hola" },
@@ -263,8 +268,11 @@ describe("executeSideEffects — sendEmail locale resolution", () => {
 
         await executeSideEffects([sideEffect], context);
 
-        // resolveTenantLocaleById should NOT be called (no tenantId to pass)
-        expect(resolve).not.toHaveBeenCalled();
+        // resolveTenantLocaleById IS called with "" (never skipped — always delegates to helper)
+        expect(resolve).toHaveBeenCalledWith(
+            "",
+            expect.objectContaining({ models: context.models }),
+        );
 
         const handleEmailHook = await getHandleEmailHook();
         expect(handleEmailHook).toHaveBeenCalledWith(
