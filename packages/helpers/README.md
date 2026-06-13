@@ -4,6 +4,34 @@ Shared, mostly-pure utility helpers for the config-driven platform. This package
 
 ## API / Available Methods & Components
 
+### `formHeaderActions.ts` — `shouldRenderFormHeaderActions`
+
+Pure predicate that returns `true` when a config category declares a non-empty `forms.update.headerActions` array AND the record has an `_id` (i.e., it exists in the DB). Used by `GeneralTab` to decide whether to build the `headerContent` slot for `PersistentSection`/`SectionBorder`.
+
+#### Signature
+
+```ts
+export function shouldRenderFormHeaderActions(
+    config: any,  // category-level config: config[category]
+    record: any,  // existingValues object
+): boolean;
+```
+
+#### Behavior
+
+| Condition | Returns |
+|---|---|
+| `config.forms.update.headerActions` is non-empty array AND `record._id` truthy | `true` |
+| `config` is null/undefined | `false` |
+| `config.forms.update.headerActions` is absent | `false` |
+| `config.forms.update.headerActions` is `[]` | `false` |
+| `record` is null/undefined | `false` |
+| `record._id` is falsy/absent | `false` |
+
+Note: `config` here is the **category-level** config object (`config[category]`), not the full config map.
+
+---
+
 ### `configHelpers/canCreateWithoutActiveTenant.ts` — `canCreateWithoutActiveTenant`
 
 Returns `true` when a config category explicitly opts out of requiring an active tenant (bootstrap categories: `tenants`, `users`, `userTenants`). Safe to import in both server and client code — no backend-only dependencies.

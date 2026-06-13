@@ -1,7 +1,8 @@
 import { RelatedListInput, SimpleToggleList } from "@moix197/forms";
 import { SimpleToggle } from "@moix197/forms";
 import { BasicForm } from "@moix197/forms";
-import { SectionBorder } from "@moix197/base-ui";
+import { SectionBorder, QuickMenuWithIcons, shouldShowAction } from "@moix197/base-ui";
+import { shouldRenderFormHeaderActions } from "@moix197/helpers";
 import { ArrayList } from "../lists/ArrayList";
 import { PersistentSection } from "../PersistentSection";
 import type { UpdateCbOptions, UpdateCbFn } from "../../types/updateCb";
@@ -23,6 +24,7 @@ interface GeneralTabProps {
     activeTenantId?: string;
     sourceConfig?: string;
     isCollapsible?: boolean;
+    relatedDataByCategory?: Record<string, any>;
 }
 
 function GeneralTab({
@@ -42,7 +44,39 @@ function GeneralTab({
     activeTenantId = "",
     sourceConfig,
     isCollapsible = true,
+    relatedDataByCategory,
 }: GeneralTabProps) {
+    // Generic form-section header-actions capability.
+    // Any config that declares forms.update.headerActions gets a QuickMenuWithIcons
+    // dropdown in the form section's SectionBorder header via the headerContent slot.
+    // No category-specific branching — purely driven by the config shape.
+    //
+    // Hard-gate findings (Phase 5):
+    //   - QuickMenuWithIcons: relatedDataByCategory={} default in its signature;
+    //     tolerates {} without crash. Uses useLocale() for locale-aware labels — no
+    //     en-only assumption. Will not render an empty trigger because customActions
+    //     is only passed when visibleActions.length > 0.
+    //   - SectionBorder: headerContent ReactNode slot confirmed optional.
+    //   - PersistentSection: PersistentSectionProps = Omit<SectionBorderProps,...> & {sectionId};
+    //     headerContent is NOT omitted, so it IS in PersistentSectionProps. {…rest} forwards
+    //     it to SectionBorder. Pass-through confirmed; headerContent passed explicitly for clarity.
+    const categoryConfig = config?.[category];
+    const headerActions = categoryConfig?.forms?.update?.headerActions ?? [];
+    const visibleActions = headerActions.filter((a: any) => shouldShowAction(existingValues, a));
+    const headerContent =
+        shouldRenderFormHeaderActions(categoryConfig, existingValues) && visibleActions.length > 0
+            ? (
+                <QuickMenuWithIcons
+                    item={existingValues}
+                    customActions={visibleActions}
+                    category={category}
+                    activeTenantId={activeTenantId}
+                    config={config}
+                    existingValues={existingValues}
+                    relatedDataByCategory={relatedDataByCategory ?? {}}
+                />
+            )
+            : undefined;
     return (
         <div className="flex flex-wrap">
             {activationToggle && (
@@ -85,6 +119,7 @@ function GeneralTab({
                                 ? config[category]?.data?.singularName
                                 : category
                         } data`}
+                        headerContent={headerContent}
                     >
                         {
                             <BasicForm

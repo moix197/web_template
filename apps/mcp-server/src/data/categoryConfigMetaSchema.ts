@@ -110,6 +110,7 @@ const presentationKeys: MetaSchemaKey[] = [
             { name: "update", type: "object", required: false, description: "Update form fields + validation", usedByCount: 35 },
             { name: "defaultValues", type: "object", required: false, description: "Default values for form fields", usedByCount: 4 },
             { name: "readFull", type: "object", required: false, description: "Extended read view (admin variant)", usedByCount: 1 },
+            { name: "headerActions", type: "array", required: false, description: "Action descriptors rendered as a dropdown in a form section header (forms.update.headerActions; same descriptor shape as related[].customActions).", usedByCount: 1 },
         ],
     },
     {
