@@ -1,7 +1,7 @@
 # Plan: Anchor Event Datetimes to Tenant Timezone
 
 **Created:** 2026-06-10
-**Branch:** feat/tenant-language-timezone
+**Branch:** feat/anchor-event-datetimes
 **Status:** not started
 
 ## Context
@@ -68,7 +68,7 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 **Steps:**
 
 - [ ] Confirm branch name and base ref with the user
-- [ ] Run `git-wt create feat/tenant-language-timezone --from develop --local` (already exists — skip creation, confirm active worktree)
+- [ ] Run `git-wt create feat/anchor-event-datetimes --from develop --local`
 - [ ] Verify worktree is active and on the correct branch
 
 ---

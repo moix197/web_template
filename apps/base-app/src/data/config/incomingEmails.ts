@@ -260,8 +260,8 @@ const incomingEmails = {
         roles: ["owner", "admin"],
       },
       notification: {
-        title: "New Email Received",
-        message: "New email from {from.email}: {subject}",
+        title: { en: "New Email Received", es: "Nuevo correo recibido" },
+        message: { en: "New email from {from.email}: {subject}", es: "Nuevo correo de {from.email}: {subject}" },
         type: "info",
         priority: "normal",
         linkTo: {

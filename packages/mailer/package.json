@@ -9,15 +9,18 @@
   },
   "scripts": {
     "build": "tsc",
-    "dev": "tsc --watch"
+    "dev": "tsc --watch",
+    "test": "vitest run"
   },
   "dependencies": {
     "@aws-sdk/client-ses": "^3.0.0",
+    "@moix197/i18n": "*",
     "nodemailer": "^6.9.0"
   },
   "devDependencies": {
     "@types/nodemailer": "^6.4.0",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "vitest": "*"
   },
   "peerDependencies": {
     "@moix197/helpers": "*"
