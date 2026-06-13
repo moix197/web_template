@@ -312,10 +312,10 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [ ] Code-reviewer agent reviews the entire change end-to-end
 - [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] All tests pass: `npx turbo run test --filter=server-helpers`
-- [ ] MCP `validate_config` called on all five touched configs — no errors
-- [ ] MCP meta-schema NOT changed (confirmed: no new config top-level key introduced in this plan — `{en,es}` is an in-place value change to existing `title`/`message` fields)
-- [ ] No CLAUDE.md invariants violated (auth unchanged, useDashboardData unchanged, addItemToDb pattern unchanged, no raw Mongoose)
+- [x] All tests pass: `npx turbo run test --filter=server-helpers`
+- [x] MCP `validate_config` called on all five touched configs — no errors
+- [x] MCP meta-schema NOT changed (confirmed: no new config top-level key introduced in this plan — `{en,es}` is an in-place value change to existing `title`/`message` fields)
+- [x] No CLAUDE.md invariants violated (auth unchanged, useDashboardData unchanged, addItemToDb pattern unchanged, no raw Mongoose)
 - [ ] Live smoke test — es-tenant: create project/task → Spanish notification in dropdown and websocket; create comment mentioning someone → Spanish mention notification; new membership → Spanish access notification; incoming email arrival → Spanish notification
 - [ ] Live smoke test — en-tenant: same actions → English notifications, no regression
 - [ ] Verify inline-fallback path (Redis unavailable): confirm that when the queue is bypassed the sendNotification runner calls `processNotificationJob` directly and the output notification is still localized (Spanish for es-tenant) — proving worker-level placement covers both the queued and inline paths
