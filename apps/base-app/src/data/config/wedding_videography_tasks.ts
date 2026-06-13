@@ -237,8 +237,8 @@ const wedding_videography_tasks = {
         scope: "scope",
       },
       notification: {
-        title: "New Task Created",
-        message: "A new task '{title}' was added to the project",
+        title: { en: "New Task Created", es: "Nueva tarea creada" },
+        message: { en: "A new task '{title}' was added to the project", es: "Se agregó una nueva tarea '{title}' al proyecto" },
         type: "info",
         priority: "normal",
         linkTo: {
@@ -254,8 +254,12 @@ const wedding_videography_tasks = {
         roles: ["videographer"],
       },
       email: {
-        subject: "New Task: {title}",
-        body: `
+        subject: {
+          en: "New Task: {title}",
+          es: "Nueva Tarea: {title}",
+        },
+        body: {
+          en: `
                     <h2 style="margin: 0 0 8px 0; color: #111827; font-size: 24px; font-weight: 700;">
                         New Task Available
                     </h2>
@@ -326,6 +330,78 @@ const wedding_videography_tasks = {
                         Click "Show Interest" on the task page to apply. The project owner will review applications and grant access.
                     </p>
                 `,
+          es: `
+                    <h2 style="margin: 0 0 8px 0; color: #111827; font-size: 24px; font-weight: 700;">
+                        Nueva Tarea Disponible
+                    </h2>
+                    <p style="margin: 0 0 24px 0; color: #6b7280; font-size: 16px;">
+                        Se ha añadido una nueva tarea de videografía a tu proyecto
+                    </p>
+
+                    <div style="background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%); border-left: 4px solid #3b82f6; padding: 20px; margin: 24px 0; border-radius: 8px;">
+                        <h3 style="margin: 0 0 12px 0; color: #1e40af; font-size: 18px; font-weight: 600;">
+                            {title}
+                        </h3>
+                        <p style="margin: 0; color: #1e3a8a; font-size: 14px; line-height: 1.6;">
+                            {description}
+                        </p>
+                    </div>
+
+                    <table role="presentation" style="width: 100%; margin: 24px 0; border-collapse: collapse;">
+                        <tr>
+                            <td style="padding: 12px 0; border-bottom: 1px solid #f3f4f6; color: #6b7280; font-size: 14px; width: 35%;">
+                                <strong>Proyecto</strong>
+                            </td>
+                            <td style="padding: 12px 0; border-bottom: 1px solid #f3f4f6; color: #111827; font-size: 14px; font-weight: 500;">
+                                {projectTitle}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 12px 0; border-bottom: 1px solid #f3f4f6; color: #6b7280; font-size: 14px;">
+                                <strong>Tipo de Tarea</strong>
+                            </td>
+                            <td style="padding: 12px 0; border-bottom: 1px solid #f3f4f6; color: #111827; font-size: 14px; font-weight: 500;">
+                                {kind}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 12px 0; border-bottom: 1px solid #f3f4f6; color: #6b7280; font-size: 14px;">
+                                <strong>Subtipo de Tarea</strong>
+                            </td>
+                            <td style="padding: 12px 0; border-bottom: 1px solid #f3f4f6; color: #111827; font-size: 14px; font-weight: 500;">
+                                {subkind}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 12px 0; border-bottom: 1px solid #f3f4f6; color: #6b7280; font-size: 14px;">
+                                <strong>Prioridad</strong>
+                            </td>
+                            <td style="padding: 12px 0; border-bottom: 1px solid #f3f4f6; color: #111827; font-size: 14px; font-weight: 500;">
+                                {priority}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 12px 0; color: #6b7280; font-size: 14px;">
+                                <strong>Fecha Límite</strong>
+                            </td>
+                            <td style="padding: 12px 0; color: #111827; font-size: 14px; font-weight: 500;">
+                                {dueAt}
+                            </td>
+                        </tr>
+                    </table>
+
+                    <div style="margin: 32px 0; text-align: center;">
+                        <a href="{BASE_URL}/dashboard/{tenantSlug}/wedding_videography_tasks/{_id}"
+                           style="display: inline-block; padding: 14px 32px; background-color: #3b82f6; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);">
+                            Ver Tarea y Mostrar Interés
+                        </a>
+                    </div>
+
+                    <p style="margin: 24px 0 0 0; color: #6b7280; font-size: 14px; line-height: 1.6;">
+                        Haz clic en "Mostrar Interés" en la página de la tarea para postularte. El propietario del proyecto revisará las postulaciones y concederá el acceso.
+                    </p>
+                `,
+        },
       },
     },
   ],
@@ -529,8 +605,8 @@ const wedding_videography_tasks = {
                         type: "members",
                     },
                     notification: {
-                        title: "Task Completed",
-                        message: "Task '{title}' has been marked as complete",
+                        title: { en: "Task Completed", es: "Tarea completada" },
+                        message: { en: "Task '{title}' has been marked as complete", es: "La tarea '{title}' ha sido marcada como completada" },
                         type: "success",
                         priority: "normal",
                         linkTo: {
@@ -1082,8 +1158,8 @@ const wedding_videography_tasks = {
         roles: ["videographer"],
       },
       notification: {
-        title: "New Task Available",
-        message: "Check out this {kind} - {subkind} task: {title}",
+        title: { en: "New Task Available", es: "Nueva tarea disponible" },
+        message: { en: "Check out this {kind} - {subkind} task: {title}", es: "Revisa esta tarea de {kind} - {subkind}: {title}" },
         type: "info",
         priority: "high",
         linkTo: {
@@ -1099,8 +1175,8 @@ const wedding_videography_tasks = {
         onCreate: {
             enabled: true,
             notification: {
-                title: "Task Access Granted",
-                message: "You've been added to task: {title}",
+                title: { en: "Task Access Granted", es: "Acceso a tarea otorgado" },
+                message: { en: "You've been added to task: {title}", es: "Se te agregó a la tarea: {title}" },
                 type: "info",
                 priority: "normal",
                 linkTo: {
