@@ -77,6 +77,12 @@ the verified contract.
   dir name if it was a typo for an existing unregistered package). The
   completeness test should additionally assert every EXCLUDE entry resolves to a
   real `packages/<dir>` — a stale allowlist entry is itself drift.
+- **Test runner wiring (infra fix):** `apps/mcp-server` had vitest test files but
+  NO `test` script in its `package.json`, so `turbo run test` matched zero tasks
+  and silently ran nothing. Added `"test": "vitest run"` (matching sibling
+  `packages/helpers`). The working verification command is
+  `npx turbo run test --filter=@moix197/mcp-server` (36 tests passing across 4
+  files). The Phase 1–4 verification steps depend on this fix.
 
 ## Phases
 
