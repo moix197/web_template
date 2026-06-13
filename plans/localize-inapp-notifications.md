@@ -260,11 +260,11 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Read `packages/server-helpers/src/addValuesFromConfig.ts` L395-450 to understand exact inline block structure before touching it
-- [ ] Replace the inline locale-resolution block with a single `localizeFieldsForTenant` call on `['subject', 'body']` (or whichever fields the inline block currently translates — confirm by reading)
-- [ ] Ensure `tenantId` source in the sendEmail branch is the same variable used in the original inline block
-- [ ] Remove now-unused local `resolveTenantLocaleById`/`translateString` imports if they are no longer referenced elsewhere in the file (check before removing)
-- [ ] Run the full server-helpers test suite to confirm `sendEmailActionRunner.i18n.test.ts` is green
+- [x] Read `packages/server-helpers/src/addValuesFromConfig.ts` L395-450 to understand exact inline block structure before touching it
+- [x] Replace the inline locale-resolution block with a single `localizeFieldsForTenant` call on `['subject', 'body']` (or whichever fields the inline block currently translates — confirm by reading)
+- [x] Ensure `tenantId` source in the sendEmail branch is the same variable used in the original inline block
+- [x] Remove now-unused local `resolveTenantLocaleById`/`translateString` imports if they are no longer referenced elsewhere in the file (check before removing)
+- [x] Run the full server-helpers test suite to confirm `sendEmailActionRunner.i18n.test.ts` is green
 
 **Tests:**
 
@@ -274,21 +274,21 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Verification:**
 
-- [ ] Automated tests pass (including pre-existing i18n test): `npx turbo run test --filter=server-helpers`
-- [ ] No behavior change: diff of `addValuesFromConfig.ts` shows only the inline block replaced, not logic added/removed
+- [x] Automated tests pass (including pre-existing i18n test): `npx turbo run test --filter=server-helpers`
+- [x] No behavior change: diff of `addValuesFromConfig.ts` shows only the inline block replaced, not logic added/removed
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `refactor(server-helpers): DRY sendEmail locale resolution via localizeFieldsForTenant`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `refactor(server-helpers): DRY sendEmail locale resolution via localizeFieldsForTenant`
+- [x] Phase marked complete
 
 ---
 
