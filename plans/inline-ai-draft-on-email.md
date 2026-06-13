@@ -323,7 +323,184 @@ verification).
 
 ---
 
-### Phase 4: Final Verification
+### Phase 5: Generic form-section header-actions capability in GeneralTab
+
+**Risk:** low
+**Mode:** afk
+**Type:** frontend
+**Success criteria:** A developer can add `forms.update.headerActions` to ANY config (not just `aiEmailDrafts`) and see a `QuickMenuWithIcons` dropdown rendered inside that form section's `SectionBorder` header — via the `headerContent` slot — without touching `GeneralTab`, `PersistentSection`, or `SectionBorder`. When no config declares `headerActions` (every existing category today), zero visual change occurs.
+This is a pure-infrastructure prerequisite (no user-observable config consumer yet — that lands in Phase 6); justified as such per plan-sequential spec.
+**Commit message:** `feat(base-dashboard,base-ui,helpers): generic form-section headerActions capability`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `packages/base-ui/src/index.ts` | Export `QuickMenuWithIcons` from the barrel (currently missing) |
+| modify | `packages/base-dashboard/src/components/tabs/GeneralTab.tsx` | Read `config.forms?.update?.headerActions`; when present + `existingValues?._id` exists + ≥1 action passes `shouldShowAction`, pass `headerContent={<QuickMenuWithIcons …/>}` to `<PersistentSection>` via `{...rest}` spread → `SectionBorder`. ZERO category-specific branching. `relatedDataByCategory` not in scope → pass `{}` (guard with `?? {}` if QuickMenuWithIcons requires it). |
+| create | `packages/helpers/src/formHeaderActions.ts` | Pure predicate `shouldRenderFormHeaderActions(config, record)` — returns true when `config.forms?.update?.headerActions?.length > 0` AND `record?._id` truthy. No category names, no status strings. |
+| modify | `packages/helpers/src/index.ts` | Export `shouldRenderFormHeaderActions` |
+| modify | `apps/mcp-server/src/data/categoryConfigMetaSchema.ts` | Add `headerActions` as a subKey on the existing `forms` entry: `{ name:"headerActions", type:"array", required:false, description:"Action descriptors rendered as a dropdown in a form section header (forms.update.headerActions; same descriptor shape as related[].customActions).", usedByCount:1 }` |
+
+**Steps:**
+
+- [ ] Read `packages/base-ui/src/components/others/QuickMenuWithIcons.tsx` and extract its full props interface. Specifically confirm: (a) it accepts `relatedDataByCategory` and tolerates `{}` without crashing — if it does NOT tolerate `{}`, add a `?? {}` guard inside GeneralTab before passing; (b) it accepts `customActions` as an array of action descriptors with `{en,es}` label objects and renders the locale-aware label string — confirm no `en`-only assumption inside QuickMenuWithIcons; (c) it will not render an empty trigger when passed an empty `customActions` array (the `visibleActions.length > 0` guard in GeneralTab makes this moot, but confirm). Document findings as a comment in the GeneralTab step below.
+- [ ] Confirm `SectionBorder` accepts a `headerContent` ReactNode slot. Verify the slot only appears when `collapsible` and `title` are both set on SectionBorder. The `aiEmailDrafts` section on the email page must set both — read `incomingEmails.ts` `forms.update.related[0]` and confirm `sectionTitle` (maps to `title`) is present; confirm SectionBorder receives `collapsible` from PersistentSection's defaults or explicit prop. If either is absent, add it before Phase 6 proceeds.
+- [ ] Read `PersistentSection` and confirm `{...rest}` spread reaches `SectionBorder` without swallowing `headerContent`. If PersistentSection destructures `headerContent` separately and does not re-pass it, add it to the explicit pass-through. This is a hard gate — do not assume the spread works.
+- [ ] Export `QuickMenuWithIcons` from `packages/base-ui/src/index.ts` (barrel currently omits it).
+- [ ] Create `packages/helpers/src/formHeaderActions.ts`:
+  ```ts
+  export function shouldRenderFormHeaderActions(
+    config: any,
+    record: any
+  ): boolean {
+    return (
+      Array.isArray(config?.forms?.update?.headerActions) &&
+      config.forms.update.headerActions.length > 0 &&
+      Boolean(record?._id)
+    );
+  }
+  ```
+- [ ] Export `shouldRenderFormHeaderActions` from `packages/helpers/src/index.ts`.
+- [ ] In `GeneralTab.tsx`, import `shouldRenderFormHeaderActions` from `@moix197/helpers` and `QuickMenuWithIcons` from `@moix197/base-ui`.
+- [ ] Resolve the visible-actions filter: iterate `config.forms.update.headerActions`, call `shouldShowAction(existingValues, action)` for each, collect passing actions. All values read from `config` and `existingValues` generically — zero category-specific branching.
+- [ ] Build `headerContent` node. The `relatedDataByCategory ?? {}` guard is mandatory (QuickMenuWithIcons may require the prop — always pass a defined value):
+  ```tsx
+  const headerActions = config.forms?.update?.headerActions ?? [];
+  const visibleActions = headerActions.filter((a: any) => shouldShowAction(existingValues, a));
+  const headerContent =
+    shouldRenderFormHeaderActions(config, existingValues) && visibleActions.length > 0
+      ? (
+          <QuickMenuWithIcons
+            item={existingValues}
+            customActions={visibleActions}
+            category={category}
+            activeTenantId={activeTenantId}
+            config={config}
+            existingValues={existingValues}
+            relatedDataByCategory={relatedDataByCategory ?? {}}
+          />
+        )
+      : undefined;
+  ```
+  **Reusability invariant:** Every value read here (`config.forms?.update?.headerActions`, `existingValues`, `category`, `activeTenantId`, `relatedDataByCategory`) comes from GeneralTab's existing props/context — zero hardcoded category names, status strings, or aiEmailDrafts-specific branches. Adding header actions to any future config is config-only: the developer adds `forms.update.headerActions` to their config file — zero GeneralTab, PersistentSection, SectionBorder, or helper changes required.
+- [ ] Pass `headerContent` to `<PersistentSection>` via explicit prop (NOT relying on `{...rest}` spread unless PersistentSection's prop types explicitly declare `headerContent` as a passthrough — confirmed in the step above).
+  **Layer distinction note:** The config key is named `headerActions` (mirrors existing `customActions` terminology); at render time it is surfaced via SectionBorder's `headerContent` ReactNode slot (NOT `headerActions` prop, which only accepts a flat array incompatible with a dropdown). Do not confuse the two.
+- [ ] Verify `GeneralTab.tsx` contains ZERO string literals referencing `aiEmailDrafts`, `incomingEmails`, or any status value. Reject any such reference.
+- [ ] Add `headerActions` subKey to the `forms` entry in `apps/mcp-server/src/data/categoryConfigMetaSchema.ts` (fields: `name`, `type`, `required`, `description`, `usedByCount` only — no `exampleConfigs` on subkeys).
+- [ ] Write tests (see Tests section).
+- [ ] Update `packages/base-ui/README.md`: note `QuickMenuWithIcons` is now barrel-exported.
+- [ ] Update `packages/base-dashboard/README.md`: document generic `GeneralTab` form-header-actions capability — what `config.forms.update.headerActions` is, how any config opts in (config-only, zero component changes), the `SectionBorder headerContent` render path, and the explicit statement: "Adding header actions to a future config requires only a config edit — zero changes to GeneralTab, PersistentSection, SectionBorder, or any shared component."
+
+**Tests:**
+
+| Action | File | What it covers |
+|---|---|---|
+| create | `packages/helpers/src/__tests__/formHeaderActions.test.ts` | `shouldRenderFormHeaderActions` returns true when config declares headerActions + record has `_id` (with tenantId fixture); returns false when config has no headerActions; returns false when record is null/undefined; returns false when record has no `_id`; returns false when headerActions is an empty array |
+| create | `packages/base-dashboard/src/__tests__/GeneralTab.headerActions.test.tsx` | Generic fixture config (named `"widgets"` or similar — NOT `"aiEmailDrafts"`) with `forms.update.headerActions`: QuickMenuWithIcons renders into headerContent when headerActions present + `existingValues._id` set + ≥1 action passes showWhen; headerContent prop is `undefined` / no QuickMenuWithIcons rendered when config lacks `headerActions` entirely (regression: assert this for a second fixture config that has no headerActions — proves zero regression for every existing category today); headerContent is `undefined` when all actions fail showWhen (visibleActions empty — no empty dropdown trigger rendered); `relatedDataByCategory={}` passed to QuickMenuWithIcons without crash |
+
+**Verification:**
+
+- [ ] Automated tests pass: `npx turbo run test --filter=helpers && npx turbo run test --filter=base-dashboard`
+- [ ] `npx turbo run test --filter=mcp-server` passes (meta-schema subKey added; no duplicate names; non-empty descriptions)
+- [ ] `GeneralTab.tsx` contains zero category-specific string literals (`aiEmailDrafts`, `incomingEmails`, or any status string) — grep to confirm
+- [ ] `PersistentSection` passes `headerContent` through to `SectionBorder` — confirmed by reading PersistentSection's prop types and pass-through in the Steps above; this check was resolved before writing any code
+- [ ] `SectionBorder.headerContent` slot renders only when `collapsible` AND `title` are set — confirmed that the aiEmailDrafts section in `incomingEmails.ts` supplies `sectionTitle` (verified in Steps above)
+- [ ] QuickMenuWithIcons tolerates `relatedDataByCategory={}` — confirmed in Steps above; `?? {}` guard applied unconditionally
+- [ ] QuickMenuWithIcons renders `{en,es}` label objects correctly — confirmed in Steps above; no en-only regression
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [ ] Tests for this phase written and passing
+- [ ] Documentation updated (`packages/base-ui/README.md`, `packages/base-dashboard/README.md`)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `feat(base-dashboard,base-ui,helpers): generic form-section headerActions capability`
+- [ ] Phase marked complete
+
+---
+
+### Phase 6: aiEmailDrafts adopts headerActions; CustomActionButtons removed
+
+**Risk:** medium
+**Mode:** afk
+**Type:** mixed
+**Success criteria:** A real user opening an incomingEmails item in a weddings tenant sees a `QuickMenuWithIcons` dropdown inside the AI-draft section header (not a floating row below the section). Approve/Send/Reject/Regenerate all work via the dropdown. The floating `CustomActionButtons` row is gone. `aiEmailDrafts` is the single source of truth for action descriptors — no duplicate definition in `incomingEmails`. Adding header-action buttons to any future config requires only a config edit, zero component changes. `validate_config` passes for both touched configs.
+**Commit message:** `feat(aiEmailDrafts,incomingEmails): adopt headerActions dropdown; remove floating CustomActionButtons`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `apps/base-app/src/data/config/aiEmailDrafts.ts` | Add `forms.update.headerActions` array with the 4 action descriptors (Approve/Send/Reject/Regenerate) — same descriptor shape as `related[].customActions`. |
+| modify | `apps/base-app/src/data/config/incomingEmails.ts` | Delete `customActions` array from `forms.update.related[0]` (aiEmailDrafts entry). Action descriptors now live solely in `aiEmailDrafts`. |
+| modify | `packages/base-dashboard/src/components/lists/RelatedItemWithList.tsx` | Delete the floating `<CustomActionButtons>` render from the inline draft-exists branch. Keep `DraftPendingIndicator` and `AI_DRAFT_PIPELINE_STATUSES` branches untouched. Remove `customActions?` prop from `RelatedItemWithListProps` IF grep confirms nothing else passes it. |
+| modify | `packages/base-dashboard/src/components/tabs/MainWithTabs.tsx` | Remove `customActions={item.customActions \|\| []}` threading added in Phase 2, IF grep confirms no other consumer. |
+| delete | `packages/base-ui/src/components/others/CustomActionButtons.tsx` | Superseded by config-driven QuickMenuWithIcons in SectionBorder header. Delete ONLY after grep confirms zero importers. |
+| modify | `packages/base-ui/src/index.ts` | Remove `CustomActionButtons` barrel export. |
+| delete | `packages/base-ui/src/__tests__/CustomActionButtons.test.tsx` | Test file for deleted component. Remove. |
+| modify | `packages/base-ui/README.md` | Remove `CustomActionButtons` from the API / Available Components section. |
+
+**Steps:**
+
+- [ ] Grep for all importers of `CustomActionButtons` across the monorepo. If any importer other than `RelatedItemWithList.tsx` and the test file exists, STOP and flag — do not delete the component until all consumers are migrated.
+- [ ] Grep for all callers of `customActions` prop on `RelatedItemWithList` and `MainWithTabs`. If anything outside Phase 2's additions passes `customActions`, flag before removing.
+- [ ] In `aiEmailDrafts.ts`, add `forms.update.headerActions` array with these 4 descriptors (generic shape — same as `related[].customActions` descriptor):
+  - Approve: `{ label:{en:"Approve",es:"Aprobar"}, title:{en:"Approve Draft",es:"Aprobar Borrador"}, popoverText:{en:"Mark this draft as approved",es:"Marcar este borrador como aprobado"}, icon: <icon>, color: "green", actionType:"updateField", field:"status", value:"approved", showWhen:{field:"status", in:["ready","rejected"]}, confirmModal:{…} }`
+  - Send: `{ …, value:"sending", showWhen:{field:"status", equals:"approved"}, … }`
+  - Reject: `{ …, value:"rejected", showWhen:{field:"status", in:["ready","approved"]}, … }`
+  - Regenerate: `{ …, value:"regenerating", showWhen:{field:"status", in:["ready","failed"]}, … }`
+  - (Preserve existing icon and confirmModal values from `incomingEmails.ts` `customActions` — copy them exactly, do not invent new ones.)
+- [ ] In `incomingEmails.ts` `forms.update.related[0]`: delete the `customActions` array entirely. All other keys remain.
+- [ ] In `RelatedItemWithList.tsx`: remove the `<CustomActionButtons>` render block. Confirm `DraftPendingIndicator` and `AI_DRAFT_PIPELINE_STATUSES` branches are untouched. If `customActions?` prop is no longer referenced, remove it from the interface.
+- [ ] In `MainWithTabs.tsx`: remove `customActions={item.customActions || []}` from both `<RelatedItemWithList>` render calls, if confirmed unused.
+- [ ] Delete `packages/base-ui/src/components/others/CustomActionButtons.tsx` and its test file.
+- [ ] Remove `CustomActionButtons` from `packages/base-ui/src/index.ts` barrel.
+- [ ] Remove `CustomActionButtons` from `packages/base-ui/README.md`.
+- [ ] Run `mcp__timioo__validate_config` for `aiEmailDrafts` — resolve any errors before proceeding.
+- [ ] Run `mcp__timioo__validate_config` for `incomingEmails` — resolve any errors before proceeding.
+- [ ] Update `packages/base-ui/README.md` to reflect `CustomActionButtons` removal.
+- [ ] **RBAC note (no edit required):** Weddings `owner.fieldPermissions.aiEmailDrafts.update` is already `['editedReply','status']` — all 4 transitions write `status`, whitelisted. Verify via `get_rbac` (no registry change).
+
+**Tests:**
+
+| Action | File | What it covers |
+|---|---|---|
+| delete | `packages/base-ui/src/__tests__/CustomActionButtons.test.tsx` | Deleted with the component |
+| modify | `packages/base-dashboard/src/__tests__/RelatedItemWithList.test.tsx` | Assert `RelatedItemWithList` inline branch no longer renders a floating `CustomActionButtons`; assert `DraftPendingIndicator` pending/empty branches still render correctly |
+
+**Verification:**
+
+- [ ] Automated tests pass: `npx turbo run test --filter=base-ui --filter=base-dashboard --filter=helpers`
+- [ ] `mcp__timioo__validate_config` passes for `aiEmailDrafts`
+- [ ] `mcp__timioo__validate_config` passes for `incomingEmails`
+- [ ] Grep confirms zero remaining importers of `CustomActionButtons` across the monorepo
+- [ ] Grep confirms zero remaining references to `customActions` prop on `RelatedItemWithList` or `MainWithTabs` (unless a non-Phase-2 consumer was found and intentionally kept)
+- [ ] In a weddings tenant: open an incomingEmails item with a `ready` draft → QuickMenuWithIcons dropdown appears inside the AI-draft section header; dropdown contains Approve/Reject/Regenerate (Send hidden, status≠approved); no floating action row visible
+- [ ] Approve → status `approved` → dropdown shows Send only → Send → status transitions to `sending`/`sent`
+- [ ] Reject → status `rejected` → Approve and Regenerate reappear in dropdown
+- [ ] Open a non-aiEmailDrafts form (any other category) — confirm its section header is unchanged (no dropdown injected)
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [ ] Tests for this phase written and passing
+- [ ] Documentation updated (`packages/base-ui/README.md`)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `feat(aiEmailDrafts,incomingEmails): adopt headerActions dropdown; remove floating CustomActionButtons`
+- [ ] Phase marked complete
+
+---
+
+### Phase 7: Final Verification
+
+_(formerly Phase 4; renumbered to run after Phases 5-6.)_
 
 **This phase runs after all other phases are complete.**
 **Mode:** hil
@@ -331,40 +508,49 @@ verification).
 **Overall success criteria:**
 
 - On a weddings tenant incomingEmails item page: the AI draft renders inline
-  below the email fields (no ArrayList table). The `CustomActionButtons` row
-  appears above the draft form with the correct buttons visible per `showWhen`
-  conditions. `status` and `draftReply` are non-editable. `editedReply` is
-  editable. Approve → Send → sent flow works end-to-end. Reject and Regenerate
-  work. Confirm modals fire correctly.
-- When no draft exists or the pipeline is in-progress, the `DraftPendingIndicator`
+  below the email fields (no ArrayList table). A `QuickMenuWithIcons` dropdown
+  appears inside the AI-draft `SectionBorder` header (not a floating row) with
+  the correct buttons visible per `showWhen` conditions. `status` and `draftReply`
+  are non-editable. `editedReply` is editable. Approve → Send → sent flow works
+  end-to-end via the dropdown. Reject and Regenerate work. Confirm modals fire.
+- When no draft exists or the pipeline is in-progress, `DraftPendingIndicator`
   shows instead of a blank form area.
-- No regression in ArrayList rendering for other related entries.
+- The floating `CustomActionButtons` row is gone — zero floating action rows on
+  any form page.
+- Opening ANY other category's form (non-aiEmailDrafts) shows no dropdown in its
+  section header — ZERO regression for every existing category.
 - All automated tests pass across affected packages.
-- READMEs updated.
+- READMEs updated. Meta-schema tests green.
+- Adding header-action buttons to a future config requires only a config edit,
+  zero component changes — verify by inspection of GeneralTab (no hardcoded names).
+- Weddings RBAC verified: `owner.fieldPermissions.aiEmailDrafts.update` is
+  `['editedReply','status']` — all 4 transitions succeed; no gap.
 
 **Steps:**
 
-- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review) _(n/a — reviews run inline per-phase via /execute-prd subagents)_
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session _(n/a)_
-- [x] Code-reviewer agent reviews the entire change end-to-end _(per-phase: Phase 1 green, Phase 2 green after 2 rounds, Phase 3 config green + hideWhenNestedRelated fix green)_
-- [x] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [x] All tests pass: `npx turbo run test --filter=@moix197/base-ui --filter=@moix197/dashboard --filter=@moix197/helpers` _(base-ui 52, dashboard 389, helpers 467 — all pass)_
-- [x] MCP `validate_config` called on `incomingEmails` and `aiEmailDrafts` _(both 0 err / 0 warn)_
-- [x] Confirm `categoryConfigMetaSchema.ts` NOT modified (no top-level key changes introduced by this plan) _(empty diff vs develop)_
-- [x] No CLAUDE.md invariants violated (SolidButton used; no raw fetch in dashboard components; `disabled: true` used not custom markup) _(grep-verified)_
-- [ ] Manual golden-path test: open a weddings incomingEmails item with a `ready` draft → Approve → Send → confirm sent status
-- [ ] Manual edge-case test: open an item with no draft → see "No draft yet" indicator
-- [ ] Manual edge-case test: open an item with status `generating` → see "Draft generating…" indicator
-- [ ] Confirm ArrayList on all other related entries (non-aiEmailDrafts) is unchanged
+- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent reviews the entire change end-to-end
+- [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
+- [ ] All tests pass: `npx turbo run test --filter=base-ui --filter=base-dashboard --filter=helpers --filter=mcp-server`
+- [ ] MCP `validate_config` called on `incomingEmails` and `aiEmailDrafts`
+- [ ] `categoryConfigMetaSchema.ts` updated for `headerActions` subKey (Phase 5); `npx turbo run test --filter=mcp-server` green
+- [ ] No CLAUDE.md invariants violated (SolidButton/QuickMenuWithIcons used; `useNotificationActions` inside hook; no raw fetch; `disabled: true` not custom markup; `userTenantId` not `userId` in any new code)
+- [ ] Manual golden-path test: open a weddings incomingEmails item with a `ready` draft → dropdown in section header → Approve → Send → confirm sent status
+- [ ] Manual edge-case test: open an item with no draft → "No draft yet" indicator (DraftPendingIndicator)
+- [ ] Manual edge-case test: open an item with status `generating` → "Draft generating…" indicator
+- [ ] Open a non-aiEmailDrafts category form (e.g. contacts, bookings) → confirm section header has NO dropdown injected
 - [ ] **In-flight guard checks:**
-  - Confirm no action button visible/enabled when status is `sending` or `regenerating`
-  - Confirm Approve button reappears when status is `rejected`
-  - Confirm Regenerate button is visible when status is `failed`
-  - Confirm Send with empty `editedReply` falls back to `draftReply` (sends the AI text); Send with BOTH empty marks draft `failed` ("No reply content to send"), sends no email. Do NOT block Send on empty `editedReply`.
+  - Confirm no action button visible in dropdown when status is `sending` or `regenerating`
+  - Confirm Approve reappears in dropdown when status is `rejected`
+  - Confirm Regenerate visible in dropdown when status is `failed`
+  - Confirm Send with empty `editedReply` falls back to `draftReply`; BOTH empty → draft `failed` ("No reply content to send"), no email sent. Do NOT block Send on empty `editedReply`.
 - [ ] Confirm `DraftPendingIndicator` renders **instead of** (not alongside) the form when status is in-pipeline or no draft exists
-- [ ] Confirm weddings `fieldPermissions` (verify-only, no edit): `owner.fieldPermissions.aiEmailDrafts.update` is already `['editedReply', 'status']` via `get_rbac`
-- [ ] Confirm `hideWhenNestedRelated: true` prevents recursion on inline path — no `incomingEmails` rendered inside inline `aiEmailDrafts`
+- [ ] Confirm weddings `fieldPermissions` (verify-only, no edit): `owner.fieldPermissions.aiEmailDrafts.update` is `['editedReply','status']` via `get_rbac`
+- [ ] Confirm `hideWhenNestedRelated: true` prevents recursion on inline path
+- [ ] Grep confirms `GeneralTab.tsx` contains zero hardcoded category names or status strings
+- [ ] Grep confirms `CustomActionButtons.tsx` is fully deleted and has zero importers
 - [ ] Overall success criteria met
 - [ ] All phase checkboxes above are ticked
 
@@ -375,6 +561,10 @@ verification).
 | `CustomActionButtons` component API | `packages/base-ui/README.md` — API / Available Components section |
 | Inline customActions support in related embed | `packages/base-dashboard/README.md` — Related Items section |
 | `AI_DRAFT_PIPELINE_STATUSES` helper | `packages/helpers/README.md` — Available Methods section |
+| `QuickMenuWithIcons` now barrel-exported | `packages/base-ui/README.md` — API / Available Components section |
+| Generic `GeneralTab` form-header-actions capability (`config.forms.update.headerActions`) | `packages/base-dashboard/README.md` — GeneralTab / Form Header Actions section |
+| `shouldRenderFormHeaderActions` pure predicate | `packages/helpers/README.md` — Available Methods section |
+| `CustomActionButtons` removed (Phase 6) | `packages/base-ui/README.md` — remove from API section |
 
 ## Tests
 
@@ -384,8 +574,11 @@ verification).
 | Phase 2 | Inline related path renders `CustomActionButtons` when `customActions` present; `DraftPendingIndicator` on null/pipeline status; ArrayList path unchanged | `packages/base-dashboard/src/__tests__/RelatedItemWithList.test.tsx` |
 | Phase 2 | `AI_DRAFT_PIPELINE_STATUSES` constant contains expected values; does not include terminal statuses (ready, approved, sent, rejected, failed, skipped) | `packages/helpers/src/__tests__/aiDraftStatuses.test.ts` |
 | Phase 3 | Pure config — covered by `validate_config` | n/a |
+| Phase 5 | `shouldRenderFormHeaderActions` true/false for all config+record combinations including empty-array case; tenantId-bearing fixtures | `packages/helpers/src/__tests__/formHeaderActions.test.ts` |
+| Phase 5 | Generic non-aiEmailDrafts fixture config with `headerActions`: QuickMenuWithIcons renders when headerActions present + `_id` set + ≥1 action passes showWhen; `undefined` (no dropdown) when config lacks `headerActions` (regression guard for existing categories); `undefined` when all actions fail showWhen; `relatedDataByCategory={}` tolerated without crash | `packages/base-dashboard/src/__tests__/GeneralTab.headerActions.test.tsx` |
+| Phase 6 | `RelatedItemWithList` inline branch no longer renders floating `CustomActionButtons`; `DraftPendingIndicator` branches still render | `packages/base-dashboard/src/__tests__/RelatedItemWithList.test.tsx` (modify) |
 
-> **Note:** `npx turbo run test --filter=base-ui` covers Phase 1 regression going forward.
+> **Note:** `npx turbo run test --filter=base-ui` covers Phase 1 regression going forward. Phase 6 deletes `CustomActionButtons.test.tsx` with the component.
 
 ## Human Summary
 
@@ -397,8 +590,7 @@ sitting above it — exactly like any other rich related embed.
 
 **How the phases connect:**
 
-- Phase 1 builds the reusable `CustomActionButtons` row (the one genuinely new
-  piece) and tests it in isolation.
+- Phase 1 builds the reusable `CustomActionButtons` row (the first cut at surfacing actions inline) and tests it in isolation.
 - Phase 2 wires `customActions` into the existing inline related-item render
   path in `base-dashboard`, adds the pending/empty state indicator, and
   extracts the pipeline-status list to helpers for testability.
@@ -406,19 +598,37 @@ sitting above it — exactly like any other rich related embed.
   related entry so it takes the inline path, marks `status` and `draftReply`
   read-only via `disabled: true`, and suppresses the back-link recursion.
   (Weddings `fieldPermissions` already whitelists `status` — verify only, no edit.)
-- Phase 4 is manual end-to-end verification (weddings only).
+- Phase 5 replaces the floating row approach with a fully generic platform
+  capability: `GeneralTab` reads `config.forms.update.headerActions` from ANY
+  config and renders a `QuickMenuWithIcons` dropdown inside the `SectionBorder`
+  header via the `headerContent` slot. Pure infrastructure; zero category
+  hardcoding. Barrel-exports `QuickMenuWithIcons`; adds `shouldRenderFormHeaderActions`
+  helper; registers `headerActions` subKey in meta-schema.
+- Phase 6 wires `aiEmailDrafts` as the first consumer: moves action descriptors
+  into `aiEmailDrafts.forms.update.headerActions`, deletes the duplicate from
+  `incomingEmails`, removes the now-superseded floating `CustomActionButtons`
+  render and the component itself.
+- Phase 7 is manual end-to-end verification (weddings only + cross-category regression).
 
-**End result:** The AI draft renders inline on the email page. Action buttons
-appear above the form, respect `showWhen` conditions, fire confirm modals, and
-successfully mutate status in weddings tenants. The `editedReply`
-textarea is editable; `status` and `draftReply` are display-only. When no draft
-exists or is still generating (pipeline statuses: pending/classifying/building_context/generating/validating/regenerating), a lightweight indicator renders **instead of** the form entirely — the form only appears once the draft is ready for human interaction.
-The ArrayList path for all other related entries is untouched.
+**End result:** The AI draft renders inline on the email page. A `QuickMenuWithIcons`
+dropdown in the section header replaces the old floating button row. Actions respect
+`showWhen` conditions, fire confirm modals, and successfully mutate status in weddings
+tenants. The `editedReply` textarea is editable; `status` and `draftReply` are
+display-only. When no draft exists or is still generating, a lightweight indicator
+renders instead of the form. Every other category's form section header is unchanged.
+Adding header-action buttons to a future config requires only a config edit — zero
+component changes.
 
 **Key trade-offs:**
+- Option B (config-native `forms.update.headerActions`) chosen over Option A
+  (floating `CustomActionButtons` row) for full reusability — any config can opt
+  in with zero component changes after Phase 5 lands.
 - `disabled: true` (config-native) used for read-only fields rather than custom
   markup — consistent with `merchantAccount.ts` precedent.
 - `hideWhenNestedRelated: true` used on the `incomingEmails` back-link in
   `aiEmailDrafts.ts` to prevent recursion rather than adding depth-guard logic.
 - Gyms is out of scope: no RBAC/registry changes. Its pre-existing
   `fieldPermissions` gap (missing `status`) is intentionally left unfixed.
+- Phases 1-3 build a working (Option A) slice first; Phase 5-6 replace it with
+  the config-native approach. The intermediate floating row never ships to
+  production — Phases 5-6 complete the migration before any release.
