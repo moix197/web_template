@@ -7,6 +7,7 @@ import { FaCalendarDay } from "@react-icons/all-files/fa/FaCalendarDay";
 import { FaUsers } from "@react-icons/all-files/fa/FaUsers";
 import { FaUser } from "@react-icons/all-files/fa/FaUser";
 import { useDashboardData } from "@moix197/dashboard";
+import { useTenantTimezone } from "@moix197/dashboard";
 import { useUrlState } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
 import type { BulkFetchRequest } from "@moix197/dashboard";
@@ -104,6 +105,7 @@ const CategoryPage = () => {
         useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
     const { locale } = useLocale();
+    const tenantTz = useTenantTimezone();
 
     const dateFilterLabel: Record<DateFilter, string> = {
         all: uiStrings.common.allItems[locale],
@@ -798,6 +800,7 @@ const CategoryPage = () => {
                         url.applyBulk({ _sort: field, _order: order })
                     }
                     initialLimit={config[category]?.itemsTable?.initialLimit}
+                    tenantTz={tenantTz}
                 ></TableHover>
 
                 {/* URL-driven Prev/Next pagination — opt-in per category

@@ -2,9 +2,11 @@
 
 import React, { useMemo } from "react";
 import { useWidgetData } from "../../hooks/useWidgetData";
+import { useTenantTimezone } from "../../hooks/useTenantTimezone";
 import { SectionBorder } from "@moix197/base-ui";
 import { Link } from "@moix197/next-ui";
-import { getByPath, slugify } from "@moix197/helpers";
+import { getByPath, slugify, formatInTenantTimezone } from "@moix197/helpers";
+import { useLocale } from "@moix197/i18n";
 import { WidgetSkeleton } from "./WidgetSkeleton";
 
 interface UpcomingItemsWidgetProps {
@@ -13,7 +15,7 @@ interface UpcomingItemsWidgetProps {
     dateField: string;
     limit?: number;
     filters?: Record<string, any>;
-    displayFields: Array<{ key: string; label: string }>;
+    displayFields: Array<{ key: string; label: string; type?: string }>;
     linkPattern?: string;
     /** Controlled persistence callbacks forwarded from useUserPreferences. */
     getPersistedState?: (sectionId: string) => boolean;
@@ -32,6 +34,8 @@ export function UpcomingItemsWidget({
     onPersistState,
 }: UpcomingItemsWidgetProps) {
     const state = useWidgetData(category, filters);
+    const tenantTz = useTenantTimezone();
+    const { locale } = useLocale();
     const sectionId = slugify(title);
     const sectionBorderProps = {
         title,
@@ -122,8 +126,23 @@ export function UpcomingItemsWidget({
                                                 key={field.key}
                                                 className="py-3 px-3 text-secondary"
                                             >
-                                                {getByPath(item, field.key) ||
-                                                    "-"}
+                                                {(() => {
+                                                    const raw = getByPath(
+                                                        item,
+                                                        field.key,
+                                                    );
+                                                    if (
+                                                        field.type === "date" &&
+                                                        raw
+                                                    ) {
+                                                        return formatInTenantTimezone(
+                                                            new Date(raw),
+                                                            tenantTz,
+                                                            locale,
+                                                        );
+                                                    }
+                                                    return raw || "-";
+                                                })()}
                                             </td>
                                         ))}
                                     </tr>

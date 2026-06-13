@@ -10,7 +10,7 @@ import {
   getStatusBorderColor,
 } from "../../utils/statusColorMap";
 import { uiStrings, useLocale } from "@moix197/i18n";
-import { resolveFieldDisplayValue } from "@moix197/helpers";
+import { resolveFieldDisplayValue, formatInTenantTimezone } from "@moix197/helpers";
 
 type TableValue = {
   key: string;
@@ -57,6 +57,10 @@ interface TableProps {
   onSortChange?: (field: string, order: "asc" | "desc") => void;
   initialLimit?: number;
   indexOffset?: number;
+  /** Tenant IANA timezone used to render date-with-time fields. Defaults to "UTC". */
+  tenantTz?: string;
+  /** Locale for date formatting. Defaults to the active UI locale from useLocale(). */
+  locale?: string;
 }
 
 function getNestedValue(obj: any, path: string) {
@@ -89,6 +93,8 @@ const StackedList = ({
   useDrawerToUpdate = false,
   initialLimit,
   indexOffset = 0,
+  tenantTz = "UTC",
+  locale: localeProp,
 }: TableProps) => {
   const [activeItemIndex, setActiveItemIndex] = useState(null as number | null);
   const [showAll, setShowAll] = useState(false);
@@ -178,7 +184,7 @@ const StackedList = ({
       const dateVal = getNestedValue(item, field.value);
       return (
         <span className="text-xs opacity-70">
-          {dateVal ? new Date(dateVal).toLocaleDateString() : ""}
+          {dateVal ? formatInTenantTimezone(new Date(dateVal), tenantTz, localeProp ?? locale) : ""}
         </span>
       );
     }

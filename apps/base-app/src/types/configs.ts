@@ -68,7 +68,7 @@ export interface DashboardWidget {
         icon?: string;
         limit?: number;
         dateField?: string;
-        displayFields?: Array<{ key: string; label: string }>;
+        displayFields?: Array<{ key: string; label: string; type?: string }>;
         linkPattern?: string;
         filters?: Record<string, any>;
     };

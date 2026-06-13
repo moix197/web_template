@@ -24,6 +24,7 @@ function TenantDataContainer({
         children: React.ReactNode;
         scopeKey?: string;
         activeTenantId?: string;
+        activeTenant?: any;
         userId?: string;
         onTenantsReady?: (tenants: any, scopeKey?: string) => void;
     }>;
@@ -137,6 +138,7 @@ function TenantDataContainer({
             {selectedConfig ? (
                 <DataHandlerContainer
                     activeTenantId={activeTenant?._id || ""}
+                    activeTenant={activeTenant ?? null}
                     scopeKey={activeTenantSlug} // if you prefer, you can later swap this to tenantId
                     config={selectedConfig}
                     userId={userId}
