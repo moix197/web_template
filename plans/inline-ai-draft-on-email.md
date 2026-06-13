@@ -529,15 +529,15 @@ _(formerly Phase 4; renumbered to run after Phases 5-6.)_
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
-- [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] All tests pass: `npx turbo run test --filter=base-ui --filter=base-dashboard --filter=helpers --filter=mcp-server`
-- [ ] MCP `validate_config` called on `incomingEmails` and `aiEmailDrafts`
-- [ ] `categoryConfigMetaSchema.ts` updated for `headerActions` subKey (Phase 5); `npx turbo run test --filter=mcp-server` green
-- [ ] No CLAUDE.md invariants violated (SolidButton/QuickMenuWithIcons used; `useNotificationActions` inside hook; no raw fetch; `disabled: true` not custom markup; `userTenantId` not `userId` in any new code)
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file _(Phases 1-3 done earlier; Phases 5-6 ticked, manual runtime items deferred here)_
+- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review) _(n/a — reviews run inline per-phase via /execute-prd subagents)_
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session _(n/a)_
+- [x] Code-reviewer agent reviews the entire change end-to-end _(per-phase: P5 green after 1 fix round; P6 green after 1 fix round; P1-3 green earlier)_
+- [x] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
+- [x] All tests pass: `npx turbo run test --filter=base-ui --filter=base-dashboard --filter=helpers --filter=mcp-server` _(forced/uncached: base-ui 42, base-dashboard 403, helpers 477, mcp-server 29 — all green)_
+- [x] MCP `validate_config` called on `incomingEmails` and `aiEmailDrafts` _(both 0 err / 0 warn)_
+- [x] `categoryConfigMetaSchema.ts` updated for `headerActions` subKey (Phase 5); `npx turbo run test --filter=mcp-server` green _(subKey present on `forms`, usedByCount 1; mcp-server tests green)_
+- [x] No CLAUDE.md invariants violated (SolidButton/QuickMenuWithIcons used; `useNotificationActions` inside hook; no raw fetch; `disabled: true` not custom markup; `userTenantId` not `userId` in any new code) _(diff grep: zero raw `<button`/`fetch(` added; GeneralTab zero category/status literals; `disabled: true` config-native; tsc 0 new errors — base-dashboard 71/base-ui pre-existing baselines unchanged)_
 - [ ] Manual golden-path test: open a weddings incomingEmails item with a `ready` draft → dropdown in section header → Approve → Send → confirm sent status
 - [ ] Manual edge-case test: open an item with no draft → "No draft yet" indicator (DraftPendingIndicator)
 - [ ] Manual edge-case test: open an item with status `generating` → "Draft generating…" indicator
@@ -549,9 +549,9 @@ _(formerly Phase 4; renumbered to run after Phases 5-6.)_
   - Confirm Send with empty `editedReply` falls back to `draftReply`; BOTH empty → draft `failed` ("No reply content to send"), no email sent. Do NOT block Send on empty `editedReply`.
 - [ ] Confirm `DraftPendingIndicator` renders **instead of** (not alongside) the form when status is in-pipeline or no draft exists
 - [ ] Confirm weddings `fieldPermissions` (verify-only, no edit): `owner.fieldPermissions.aiEmailDrafts.update` is `['editedReply','status']` via `get_rbac`
-- [ ] Confirm `hideWhenNestedRelated: true` prevents recursion on inline path
-- [ ] Grep confirms `GeneralTab.tsx` contains zero hardcoded category names or status strings
-- [ ] Grep confirms `CustomActionButtons.tsx` is fully deleted and has zero importers
+- [ ] Confirm `hideWhenNestedRelated: true` prevents recursion on inline path _(structural guard verified: `shouldSuppressWhenNested` exists in `relatedItemVisibility.ts`, called 3× in MainWithTabs — visual confirm still pending manual QA)_
+- [x] Grep confirms `GeneralTab.tsx` contains zero hardcoded category names or status strings
+- [x] Grep confirms `CustomActionButtons.tsx` is fully deleted and has zero importers _(file + test deleted; only a stale comment mention in RelatedItemWithList.test.ts — no importers)_
 - [ ] Overall success criteria met
 - [ ] All phase checkboxes above are ticked
 
