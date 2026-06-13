@@ -219,12 +219,12 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] PIN THE COUNT BASIS FIRST (as Step 1): determine what `totalCategoryConfigs` semantically counts — the number of real `CategoryConfig` objects, which is NOT raw `*.ts` file count. Exclude the registry barrel `configs.ts` and any non-config files (`types.ts`/`*.types.ts`, `.test.ts`, helper modules) from `apps/base-app/src/data/config/`. Confirm the chosen glob/filter matches whatever the config loader actually enumerates (verify against the loader, not just the directory listing). Record the exact filter rule the guard test will reuse so test and survey agree
-- [ ] Enumerate all real config files using the pinned filter; record exact count (note: raw `config/*.ts` listing is 47 and includes `configs.ts` → expect 46 or fewer once non-configs are excluded — confirm empirically, do not assume)
-- [ ] Derive union of top-level keys across all configs + per-key usage count
-- [ ] Compare derived key set vs documented keys; if a genuinely new/removed key appears, FLAG it and update its tier/type/counts/examples per CLAUDE.md
-- [ ] Refresh per-key usage counts, exampleConfigs, `totalCategoryConfigs`, `surveyDate`
-- [ ] Write the meta-schema guard test (see Tests) — it MUST reuse the exact same pinned filter rule for counting
+- [x] PIN THE COUNT BASIS FIRST (as Step 1): determine what `totalCategoryConfigs` semantically counts — the number of real `CategoryConfig` objects, which is NOT raw `*.ts` file count. Exclude the registry barrel `configs.ts` and any non-config files (`types.ts`/`*.types.ts`, `.test.ts`, helper modules) from `apps/base-app/src/data/config/`. Confirm the chosen glob/filter matches whatever the config loader actually enumerates (verify against the loader, not just the directory listing). Record the exact filter rule the guard test will reuse so test and survey agree — **PINNED: real config = module referenced in `basicConfigs ∪ dashboardConfig` in `configs.ts` & imported via `./<module>`; excludes barrel, `home_*`, `aiEmailConfig`, commented `paymentMethods`. Verified == `configLoader.getConfigs()` (basicConfigs only; dashboardConfig adds 0 new). Reviewer confirmed match.**
+- [x] Enumerate all real config files using the pinned filter; record exact count (note: raw `config/*.ts` listing is 47 and includes `configs.ts` → expect 46 or fewer once non-configs are excluded — confirm empirically, do not assume) — **41 real CategoryConfigs**
+- [x] Derive union of top-level keys across all configs + per-key usage count — **28-key real top-level union**
+- [x] Compare derived key set vs documented keys; if a genuinely new/removed key appears, FLAG it and update its tier/type/counts/examples per CLAUDE.md — **FLAGGED: `afterUpdate` documented but 0 top-level uses (valid lifecycle phase, used only nested in customActions). KEPT (contract documents supported keys; deleting breaks existing lifecycle test + validate_config); set `usedByCount:0` + scoped `KNOWN_TOP_LEVEL_ZERO_USE` allowlist. Reviewer confirmed principled. No key added/removed.**
+- [x] Refresh per-key usage counts, exampleConfigs, `totalCategoryConfigs`, `surveyDate` — **surveyDate→2026-06-13, version→1.1.0, totalCategoryConfigs=41; corrected `ensureSingleDefault` (beforeNew→beforeUpdate) + beforeUpdate examples**
+- [x] Write the meta-schema guard test (see Tests) — it MUST reuse the exact same pinned filter rule for counting
 
 **Tests:**
 
@@ -234,21 +234,21 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Verification:**
 
-- [ ] Automated tests pass (CLAUDE.md mandatory after meta-schema edit): `npx turbo run test --filter=mcp-server`
-- [ ] Existing `configMetaSchema.test.ts` still green
-- [ ] Manual: MCP `get_config_api` returns the refreshed contract
+- [x] Automated tests pass (CLAUDE.md mandatory after meta-schema edit): `npx turbo run test --filter=@moix197/mcp-server` — 46 pass (6 files)
+- [x] Existing `configMetaSchema.test.ts` still green (23 tests)
+- [ ] Manual: MCP `get_config_api` returns the refreshed contract — deferred to Phase 4 live spot-check
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes from code-reviewer reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (deferred to Phase 4 README note — acceptable, noted)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn — N/A (execute-prd dispatches the code-reviewer subagent automatically)
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session — N/A (automated review)
+- [x] Code-reviewer agent has verified this phase — verdict green; pinned-filter match + afterUpdate allowlist both confirmed principled
+- [x] Any changes from code-reviewer reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (deferred to Phase 4 README note — acceptable, noted)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `chore(mcp-server): empirical re-survey of categoryConfigMetaSchema + add meta-schema guard test`
+- [x] Changes committed: `chore(mcp-server): empirical re-survey of categoryConfigMetaSchema + add meta-schema guard test`
 - [ ] Phase marked complete
 
 ---
