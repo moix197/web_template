@@ -399,9 +399,29 @@ async function executeSideEffects(
                 const { handleEmailHook } =
                     await import("@moix197/mailer/server");
 
+                // Resolve subject/body from {en,es} objects or pass through
+                // plain strings unchanged (backward-compatible).
+                // resolveTenantLocaleById never throws — "en" fallback is
+                // guaranteed internally on not-found or DB error.
+                const tenantId =
+                    itemData.tenantId?.toString?.() ||
+                    user?.userTenant?.tenantId?._id?.toString() ||
+                    user?.userTenant?.tenantId?.toString() ||
+                    "";
+                const { localizeFieldsForTenant } = await import(
+                    "./src/localizeFieldsForTenant"
+                );
+                const { getDataFromDb } = await import("@moix197/db/server");
+                const localizedEmail = await localizeFieldsForTenant(
+                    sideEffect.email,
+                    ["subject", "body"],
+                    tenantId,
+                    { getDataFromDb, models },
+                );
+
                 await handleEmailHook({
                     recipients: sideEffect.recipients,
-                    email: sideEffect.email,
+                    email: localizedEmail,
                     sendingStrategy: sideEffect.sendingStrategy,
                     condition: sideEffect.condition,
                     triggerFields: sideEffect.triggerFields,

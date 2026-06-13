@@ -9,7 +9,8 @@
   "private": true,
   "scripts": {
     "build": "tsc",
-    "dev": "tsc --watch"
+    "dev": "tsc --watch",
+    "test": "vitest run"
   },
   "dependencies": {
     "@moix197/helpers": "*",
@@ -19,6 +20,7 @@
   },
   "devDependencies": {
     "@moix197/test-utils": "*",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "vitest": "*"
   }
 }

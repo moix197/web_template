@@ -4,6 +4,26 @@ Shared UI component library for the platform. Built on shadcn primitives with pr
 
 ---
 
+## QuickMenuWithIcons
+
+Action menu component used in list rows and form-section headers. Renders up to 2 inline icon-buttons and an overflow `DropdownButton` for the rest. Handles `updateField`, `delete`, `backendAction`, and `hookType` action types. Now barrel-exported from `@moix197/base-ui`.
+
+### Props (key)
+
+| Prop | Type | Required | Description |
+|------|------|----------|-------------|
+| `item` | `any` | Yes | The record being acted on |
+| `customActions` | `any[]` | No (default `[]`) | Action descriptors — same shape as `related[].customActions` |
+| `category` | `string` | No | Category name for the active record |
+| `activeTenantId` | `string` | No | Active tenant ID |
+| `config` | `any` | No | Full config map |
+| `existingValues` | `any` | No | Parent record values (for template rendering) |
+| `relatedDataByCategory` | `Record<string, any>` | No (default `{}`) | Related data keyed by category — tolerates `{}` without crash |
+| `deleteItemCb` | `function` | No | Delete callback — rendered only when provided |
+| `editItemCb` | `function` | No | Edit/view callback — rendered only when provided |
+
+---
+
 ## SectionBorder
 
 Collapsible section wrapper with controlled and uncontrolled persistence modes.

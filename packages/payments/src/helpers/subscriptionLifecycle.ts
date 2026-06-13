@@ -14,6 +14,8 @@ import {
 import { cancelProviderSubscription } from "./subscription";
 import { updateTenantStatusFromPlan } from "./tenantStatus";
 import { checkDateNotification } from "@moix197/helpers";
+import { resolveTenantLanguage } from "@moix197/i18n/server";
+import { translateString } from "@moix197/i18n";
 
 interface LifecycleDependencies {
     getDataFromDb: any;
@@ -352,7 +354,7 @@ export async function cancelPayPalSubscriptionsBeforeExpiry(
 }
 
 /**
- * Generate trial expired email body
+ * Generate trial expired email body (English)
  * Clearly explains read-only access state
  */
 function generateTrialExpiredEmailBody(
@@ -391,7 +393,45 @@ function generateTrialExpiredEmailBody(
 }
 
 /**
- * Generate trial warning email body
+ * Generate trial expired email body (Spanish)
+ */
+function generateTrialExpiredEmailBodyEs(
+    tenantName: string,
+    tenantSlug: string,
+    tenantId: string,
+    recipientName: string,
+): string {
+    return `
+        <div style="font-family: sans-serif; padding: 20px;">
+            <h2>Tu Período de Prueba Ha Expirado</h2>
+            <p>Hola ${recipientName},</p>
+            <p>Tu período de prueba gratuito para <strong>${tenantName}</strong> ha expirado.</p>
+
+            <div style="background: #fef3c7; border-left: 4px solid #f59e0b; padding: 16px; margin: 20px 0; border-radius: 4px;">
+                <p style="margin: 0; color: #92400e; font-weight: 600;">⚠️ Tu espacio de trabajo está ahora en modo de solo lectura</p>
+                <p style="margin: 8px 0 0 0; color: #92400e; font-size: 14px;">
+                    Puedes <strong>ver los datos existentes</strong> pero no puedes crear, editar ni eliminar nada hasta que actualices.
+                </p>
+            </div>
+
+            <p style="margin-top: 20px;">
+                Actualiza ahora para restaurar el acceso completo a tu espacio de trabajo y seguir gestionando tus datos.
+            </p>
+
+            <a href="${process.env.NEXT_PUBLIC_APP_URL}/dashboard/${tenantSlug}/tenants/${tenantId}"
+               style="background:#3b82f6;color:white;padding:12px 24px;text-decoration:none;border-radius:8px;display:inline-block;margin-top:16px;">
+                Actualizar para Restaurar el Acceso Completo
+            </a>
+
+            <p style="margin-top: 24px; color: #666; font-size: 14px;">
+                ¿Necesitas ayuda? Contacta a nuestro equipo de soporte.
+            </p>
+        </div>
+    `;
+}
+
+/**
+ * Generate trial warning email body (English)
  */
 function generateTrialWarningEmailBody(
     tenantName: string,
@@ -419,6 +459,106 @@ function generateTrialWarningEmailBody(
 }
 
 /**
+ * Generate trial warning email body (Spanish)
+ */
+function generateTrialWarningEmailBodyEs(
+    tenantName: string,
+    tenantSlug: string,
+    tenantId: string,
+    recipientName: string,
+    daysRemaining: number,
+    expiryDate: string,
+): string {
+    return `
+        <div style="font-family: sans-serif; padding: 20px;">
+            <h2>Tu Período de Prueba Expira Pronto</h2>
+            <p>Hola ${recipientName},</p>
+            <p>Tu período de prueba gratuito para ${tenantName} vencerá en <strong>${daysRemaining} días</strong> el ${expiryDate}.</p>
+            <p>Actualiza ahora para seguir disfrutando de todas las funciones sin interrupciones.</p>
+            <a href="${process.env.NEXT_PUBLIC_APP_URL}/dashboard/${tenantSlug}/tenants/${tenantId}"
+               style="background:#3b82f6;color:white;padding:12px 24px;text-decoration:none;border-radius:8px;display:inline-block;margin-top:16px;">
+                Ver Planes y Actualizar
+            </a>
+            <p style="margin-top: 24px; color: #666; font-size: 14px;">
+                ¿Preguntas? Contacta a nuestro equipo de soporte.
+            </p>
+        </div>
+    `;
+}
+
+/**
+ * Pure content builder for trial expired email — exported for unit testing.
+ * No DB calls, no side effects.
+ *
+ * NOTE: subscription.parent_id is populated via { path: "parent_id" } with no
+ * select projection (line 577), so the full tenant document is always fetched.
+ * If a future change adds a select projection to that populate call, the
+ * parent_id.language field may be absent and locale resolution will fall back to "en".
+ */
+export function buildTrialExpiredContent(
+    tenantName: string,
+    tenantSlug: string,
+    tenantId: string,
+    recipientName: string,
+    tenant: { language?: string | null } | null | undefined,
+) {
+    const locale = resolveTenantLanguage(tenant);
+    return {
+        subject: translateString(
+            {
+                en: "Your free trial has expired",
+                es: "Tu período de prueba gratuito ha expirado",
+            },
+            locale,
+        ),
+        body: translateString(
+            {
+                en: generateTrialExpiredEmailBody(tenantName, tenantSlug, tenantId, recipientName),
+                es: generateTrialExpiredEmailBodyEs(tenantName, tenantSlug, tenantId, recipientName),
+            },
+            locale,
+        ),
+    };
+}
+
+/**
+ * Pure content builder for trial warning email — exported for unit testing.
+ * No DB calls, no side effects.
+ *
+ * NOTE: subscription.parent_id is populated via { path: "parent_id" } with no
+ * select projection (line 577), so the full tenant document is always fetched.
+ * If a future change adds a select projection to that populate call, the
+ * parent_id.language field may be absent and locale resolution will fall back to "en".
+ */
+export function buildTrialWarningContent(
+    tenantName: string,
+    tenantSlug: string,
+    tenantId: string,
+    recipientName: string,
+    daysRemaining: number,
+    expiryDate: string,
+    tenant: { language?: string | null } | null | undefined,
+) {
+    const locale = resolveTenantLanguage(tenant);
+    return {
+        subject: translateString(
+            {
+                en: `Your free trial expires in ${daysRemaining} days`,
+                es: `Tu período de prueba gratuito expira en ${daysRemaining} días`,
+            },
+            locale,
+        ),
+        body: translateString(
+            {
+                en: generateTrialWarningEmailBody(tenantName, tenantSlug, tenantId, recipientName, daysRemaining, expiryDate),
+                es: generateTrialWarningEmailBodyEs(tenantName, tenantSlug, tenantId, recipientName, daysRemaining, expiryDate),
+            },
+            locale,
+        ),
+    };
+}
+
+/**
  * Create trial notification for tenant owners
  * @param subscription - The subscription with trial data
  * @param notificationType - "warning" or "expired"
@@ -433,7 +573,7 @@ async function createTrialNotification(
 ): Promise<void> {
     try {
         const { resolveRecipients, getUserDisplay } =
-            await import("@moix197/server-helpers/recipientHelpers");
+            await import("@moix197/server-helpers");
 
         const tenantId = subscription.parent_id._id;
         const tenantSlug = subscription.parent_id.slug;
@@ -653,17 +793,18 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
 
                 // Send trial expired email using injected dependency
                 try {
-                    const emailBody = generateTrialExpiredEmailBody(
+                    const expiredContent = buildTrialExpiredContent(
                         subscription.parent_id.name,
                         subscription.parent_id.slug,
                         subscription.parent_id._id.toString(),
                         subscription.billToDisplay.name,
+                        subscription.parent_id,
                     );
 
                     await sendEmails({
                         recipients: [subscription.billToDisplay.email],
-                        subject: "Your free trial has expired",
-                        body: emailBody,
+                        subject: expiredContent.subject,
+                        body: expiredContent.body,
                         template: "custom",
                         strategy: "sequential",
                         models,
@@ -698,19 +839,20 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                 );
 
                 try {
-                    const emailBody = generateTrialWarningEmailBody(
+                    const warningContent = buildTrialWarningContent(
                         subscription.parent_id.name,
                         subscription.parent_id.slug,
                         subscription.parent_id._id.toString(),
                         subscription.billToDisplay.name,
                         daysRemaining,
                         trialEndDate.toLocaleDateString(),
+                        subscription.parent_id,
                     );
 
                     await sendEmails({
                         recipients: [subscription.billToDisplay.email],
-                        subject: `Your free trial expires in ${daysRemaining} days`,
-                        body: emailBody,
+                        subject: warningContent.subject,
+                        body: warningContent.body,
                         template: "custom",
                         strategy: "sequential",
                         models,

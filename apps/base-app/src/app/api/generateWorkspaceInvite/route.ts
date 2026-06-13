@@ -8,7 +8,7 @@ import { getConfigByCategory } from "@/data/config/configs";
 import { generateInviteToken } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions, runFieldListHooks } from "@moix197/helpers/server";
-import { sendWorkspaceInviteEmail } from "@moix197/mailer";
+import { sendWorkspaceInviteEmail, buildInviteEmailContent } from "@moix197/mailer";
 
 interface CreateRequestBody {
     category: string;
@@ -98,10 +98,18 @@ async function create(): Promise<CreateResponse> {
     const { token, tokenHash } = generateInviteToken();
     finalValues.tokenHash = tokenHash;
 
+    const approveUrl = `${process.env.BASE_URL}/dashboard/acceptinvite?tenantId=${finalValues.tenantId}&token=${token}`;
+    const { subject: inviteSubject, body: inviteBody } = buildInviteEmailContent(
+        userTenant?.tenantId,
+        approveUrl,
+    );
+
     const email = await sendWorkspaceInviteEmail({
-        to: finalValues.account,
+        to: finalValues.account as string,
         workspaceName: userTenant?.tenantId?.name || "Workspace",
-        approveUrl: `${process.env.BASE_URL}/dashboard/acceptinvite?tenantId=${finalValues.tenantId}&token=${token}`,
+        approveUrl,
+        subject: inviteSubject,
+        body: inviteBody,
     });
 
     if (!email?.messageId)

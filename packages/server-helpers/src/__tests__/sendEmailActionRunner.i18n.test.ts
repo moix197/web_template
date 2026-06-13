@@ -1,0 +1,284 @@
+/**
+ * Tests for locale-aware sendEmail branch in executeSideEffects.
+ *
+ * Strategy: vi.mock both @moix197/mailer/server and @moix197/db/server so
+ * no real DB or mailer is called.  resolveTenantLocaleById is mocked at the
+ * module level via vi.mock("../resolveTenantLocaleById") so that the dynamic
+ * import inside executeSideEffects is intercepted.
+ *
+ * DI-mock pattern consistent with existing tests in this package.
+ */
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { executeSideEffects } from "../../addValuesFromConfig";
+
+// ---------------------------------------------------------------------------
+// Module mocks
+// ---------------------------------------------------------------------------
+
+// Intercept the dynamic import("@moix197/mailer/server")
+vi.mock("@moix197/mailer/server", () => ({
+    handleEmailHook: vi.fn().mockResolvedValue(undefined),
+}));
+
+// Intercept the dynamic import("@moix197/db/server")
+vi.mock("@moix197/db/server", () => ({
+    getDataFromDb: vi.fn(),
+    checkIfItemExistsOnDb: vi.fn(),
+    addItemToDb: vi.fn(),
+    updateItemFromDb: vi.fn(),
+}));
+
+// Intercept the dynamic import("../resolveTenantLocaleById")
+vi.mock("../resolveTenantLocaleById", () => ({
+    resolveTenantLocaleById: vi.fn().mockResolvedValue("en"),
+}));
+
+// ---------------------------------------------------------------------------
+// Helpers to reach the mocks after they've been set up
+// ---------------------------------------------------------------------------
+async function getHandleEmailHook() {
+    const mod = await import("@moix197/mailer/server");
+    return mod.handleEmailHook as ReturnType<typeof vi.fn>;
+}
+
+async function getResolveTenantLocaleById() {
+    const mod = await import("../resolveTenantLocaleById");
+    return mod.resolveTenantLocaleById as ReturnType<typeof vi.fn>;
+}
+
+// ---------------------------------------------------------------------------
+// Fixture factories
+// ---------------------------------------------------------------------------
+function makeSendEmailSideEffect(
+    emailOverrides: Record<string, unknown> = {},
+) {
+    return {
+        type: "sendEmail" as const,
+        recipients: [{ email: "user@example.com" }],
+        email: {
+            subject: "Hello",
+            body: "Welcome",
+            ...emailOverrides,
+        },
+        sendingStrategy: undefined,
+        condition: undefined,
+        triggerFields: undefined,
+    };
+}
+
+function makeContext(itemDataOverrides: Record<string, unknown> = {}) {
+    return {
+        itemData: {
+            tenantId: "tenant_abc",
+            ...itemDataOverrides,
+        },
+        changedFields: [],
+        user: undefined,
+        models: { tenants: {} },
+    };
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+describe("executeSideEffects — sendEmail locale resolution", () => {
+    beforeEach(async () => {
+        vi.clearAllMocks();
+        // Reset resolveTenantLocaleById default to "en"
+        const resolve = await getResolveTenantLocaleById();
+        resolve.mockResolvedValue("en");
+    });
+
+    it("calls handleEmailHook with a plain string subject when subject is already a string", async () => {
+        const sideEffect = makeSendEmailSideEffect({ subject: "Plain subject" });
+        const context = makeContext();
+
+        await executeSideEffects([sideEffect], context);
+
+        const handleEmailHook = await getHandleEmailHook();
+        expect(handleEmailHook).toHaveBeenCalledTimes(1);
+        expect(handleEmailHook).toHaveBeenCalledWith(
+            expect.objectContaining({
+                email: expect.objectContaining({
+                    subject: "Plain subject",
+                }),
+            }),
+        );
+    });
+
+    it("resolves {en,es} subject to Spanish string when tenant locale is 'es'", async () => {
+        const resolve = await getResolveTenantLocaleById();
+        resolve.mockResolvedValue("es");
+
+        const sideEffect = makeSendEmailSideEffect({
+            subject: { en: "Hello", es: "Hola" },
+            body: { en: "Welcome", es: "Bienvenido" },
+        });
+        const context = makeContext();
+
+        await executeSideEffects([sideEffect], context);
+
+        const handleEmailHook = await getHandleEmailHook();
+        expect(handleEmailHook).toHaveBeenCalledWith(
+            expect.objectContaining({
+                email: expect.objectContaining({
+                    subject: "Hola",
+                    body: "Bienvenido",
+                }),
+            }),
+        );
+    });
+
+    it("resolves {en,es} subject to English string when tenant locale is 'en'", async () => {
+        const resolve = await getResolveTenantLocaleById();
+        resolve.mockResolvedValue("en");
+
+        const sideEffect = makeSendEmailSideEffect({
+            subject: { en: "Hello", es: "Hola" },
+            body: { en: "Welcome", es: "Bienvenido" },
+        });
+        const context = makeContext();
+
+        await executeSideEffects([sideEffect], context);
+
+        const handleEmailHook = await getHandleEmailHook();
+        expect(handleEmailHook).toHaveBeenCalledWith(
+            expect.objectContaining({
+                email: expect.objectContaining({
+                    subject: "Hello",
+                    body: "Welcome",
+                }),
+            }),
+        );
+    });
+
+    it("handleEmailHook receives plain string subject — never an {en,es} object", async () => {
+        const resolve = await getResolveTenantLocaleById();
+        resolve.mockResolvedValue("es");
+
+        const sideEffect = makeSendEmailSideEffect({
+            subject: { en: "Hello", es: "Hola" },
+        });
+        const context = makeContext();
+
+        await executeSideEffects([sideEffect], context);
+
+        const handleEmailHook = await getHandleEmailHook();
+        const callArg = (handleEmailHook.mock.calls[0] as any[])[0];
+        expect(typeof callArg.email.subject).toBe("string");
+    });
+
+    it("falls back to English subject/body when locale resolution returns 'en' fallback — email is NOT suppressed", async () => {
+        // resolveTenantLocaleById never throws (internal try/catch guarantees "en" fallback).
+        // Simulate a DB-error scenario by having getDataFromDb fail — the function still resolves to "en".
+        const resolve = await getResolveTenantLocaleById();
+        resolve.mockResolvedValue("en"); // fallback from DB error scenario
+
+        const sideEffect = makeSendEmailSideEffect({
+            subject: { en: "Hello", es: "Hola" },
+            body: { en: "Welcome", es: "Bienvenido" },
+        });
+        const context = makeContext();
+
+        await executeSideEffects([sideEffect], context);
+
+        const handleEmailHook = await getHandleEmailHook();
+        // email was still sent (not suppressed)
+        expect(handleEmailHook).toHaveBeenCalledTimes(1);
+        // subject resolved to English fallback
+        expect(handleEmailHook).toHaveBeenCalledWith(
+            expect.objectContaining({
+                email: expect.objectContaining({
+                    subject: "Hello",
+                    body: "Welcome",
+                }),
+            }),
+        );
+    });
+
+    it("plain string subject passes through translateString unchanged (backward compat)", async () => {
+        const sideEffect = makeSendEmailSideEffect({
+            subject: "Your invite",
+            body: "You have been invited",
+        });
+        const context = makeContext();
+
+        await executeSideEffects([sideEffect], context);
+
+        const handleEmailHook = await getHandleEmailHook();
+        expect(handleEmailHook).toHaveBeenCalledWith(
+            expect.objectContaining({
+                email: expect.objectContaining({
+                    subject: "Your invite",
+                    body: "You have been invited",
+                }),
+            }),
+        );
+    });
+
+    it("resolves tenantId from user.userTenant.tenantId._id when itemData.tenantId is absent", async () => {
+        const resolve = await getResolveTenantLocaleById();
+        resolve.mockResolvedValue("es");
+
+        const sideEffect = makeSendEmailSideEffect({
+            subject: { en: "Hello", es: "Hola" },
+        });
+        const context = {
+            itemData: {}, // no tenantId on itemData
+            changedFields: [],
+            user: {
+                userTenant: {
+                    tenantId: {
+                        _id: { toString: () => "tenant_xyz" },
+                    },
+                },
+            },
+            models: { tenants: {} },
+        };
+
+        await executeSideEffects([sideEffect], context);
+
+        expect(resolve).toHaveBeenCalledWith(
+            "tenant_xyz",
+            expect.objectContaining({ models: context.models }),
+        );
+        const handleEmailHook = await getHandleEmailHook();
+        expect(handleEmailHook).toHaveBeenCalledWith(
+            expect.objectContaining({
+                email: expect.objectContaining({ subject: "Hola" }),
+            }),
+        );
+    });
+
+    it("defaults to 'en' when no tenantId is resolvable — localizeFieldsForTenant called with empty string", async () => {
+        // When no tenantId is available, tenantId resolves to "".
+        // resolveTenantLocaleById is still called with "" and falls back to "en" (never throws).
+        const resolve = await getResolveTenantLocaleById();
+        resolve.mockResolvedValue("en"); // fallback: empty tenantId → "en"
+
+        const sideEffect = makeSendEmailSideEffect({
+            subject: { en: "Hello", es: "Hola" },
+        });
+        const context = {
+            itemData: {}, // no tenantId
+            changedFields: [],
+            user: undefined,
+            models: { tenants: {} },
+        };
+
+        await executeSideEffects([sideEffect], context);
+
+        // resolveTenantLocaleById IS called with "" (never skipped — always delegates to helper)
+        expect(resolve).toHaveBeenCalledWith(
+            "",
+            expect.objectContaining({ models: context.models }),
+        );
+
+        const handleEmailHook = await getHandleEmailHook();
+        expect(handleEmailHook).toHaveBeenCalledWith(
+            expect.objectContaining({
+                email: expect.objectContaining({ subject: "Hello" }),
+            }),
+        );
+    });
+});

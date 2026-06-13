@@ -4,6 +4,34 @@ Shared, mostly-pure utility helpers for the config-driven platform. This package
 
 ## API / Available Methods & Components
 
+### `formHeaderActions.ts` — `shouldRenderFormHeaderActions`
+
+Pure predicate that returns `true` when a config category declares a non-empty `forms.update.headerActions` array AND the record has an `_id` (i.e., it exists in the DB). Used by `GeneralTab` to decide whether to build the `headerContent` slot for `PersistentSection`/`SectionBorder`.
+
+#### Signature
+
+```ts
+export function shouldRenderFormHeaderActions(
+    config: any,  // category-level config: config[category]
+    record: any,  // existingValues object
+): boolean;
+```
+
+#### Behavior
+
+| Condition | Returns |
+|---|---|
+| `config.forms.update.headerActions` is non-empty array AND `record._id` truthy | `true` |
+| `config` is null/undefined | `false` |
+| `config.forms.update.headerActions` is absent | `false` |
+| `config.forms.update.headerActions` is `[]` | `false` |
+| `record` is null/undefined | `false` |
+| `record._id` is falsy/absent | `false` |
+
+Note: `config` here is the **category-level** config object (`config[category]`), not the full config map.
+
+---
+
 ### `configHelpers/canCreateWithoutActiveTenant.ts` — `canCreateWithoutActiveTenant`
 
 Returns `true` when a config category explicitly opts out of requiring an active tenant (bootstrap categories: `tenants`, `users`, `userTenants`). Safe to import in both server and client code — no backend-only dependencies.
@@ -1081,3 +1109,45 @@ const baseUrl = resolvePaymentBaseUrl({
 });
 // → "https://example.com" (trailing slash stripped)
 ```
+
+---
+
+### `aiEmailDraftHelpers.ts` — `AI_DRAFT_PIPELINE_STATUSES` + `resolveInlineDraftBranch`
+
+#### `AI_DRAFT_PIPELINE_STATUSES`
+
+An ordered list of AI email draft statuses that represent in-progress pipeline processing. While a draft holds any of these statuses it is NOT ready for human interaction — the UI renders a pending/generating indicator instead of the edit form. Typed as `readonly AiDraftStatus[]`.
+
+```ts
+export const AI_DRAFT_PIPELINE_STATUSES = [
+    "pending",
+    "classifying",
+    "building_context",
+    "generating",
+    "validating",
+    "regenerating",
+] as const satisfies readonly AiDraftStatus[];
+```
+
+**Terminal / actionable statuses** (`ready`, `approved`, `rejected`, `failed`, `sent`, `skipped`) are intentionally excluded — those are the states where the draft form and action buttons render.
+
+**Note:** `classified`, `sending`, and `sending_in_progress` are also excluded — they are intermediate pipeline steps but not in the indicator's scope (the form and action bar render for those states).
+
+#### `resolveInlineDraftBranch`
+
+Pure branch-decision helper used by `RelatedItemWithList` to determine what to render in the inline embed. Returns a discriminated union:
+
+```ts
+type InlineDraftBranchResult =
+    | { kind: "pending"; status: string | null }
+    | { kind: "form"; showActions: boolean };
+
+function resolveInlineDraftBranch(
+    existingValues: { status?: string } | null | undefined,
+    customActions: unknown[] | null | undefined,
+): InlineDraftBranchResult;
+```
+
+- `existingValues` is nullish → `{ kind: "pending", status: null }`
+- `existingValues.status` is in `AI_DRAFT_PIPELINE_STATUSES` → `{ kind: "pending", status: string }`
+- otherwise → `{ kind: "form", showActions: customActions.length > 0 }`

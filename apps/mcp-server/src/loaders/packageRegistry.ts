@@ -76,6 +76,13 @@ export const PACKAGE_REGISTRY: PackageEntry[] = [
         category: "universal",
         description: "Universal utilities (getByPath, slugify, etc.) — safe in frontend AND backend.",
     },
+    {
+        name: "@moix197/i18n",
+        shortName: "i18n",
+        barrelPath: barrel("i18n"),
+        category: "universal",
+        description: "Internationalization helpers: translatable strings, locale storage, and validation message dictionaries. Safe in frontend AND backend.",
+    },
 
     // ---- Backend ----------------------------------------------------------
     {
@@ -133,6 +140,20 @@ export const PACKAGE_REGISTRY: PackageEntry[] = [
         barrelPath: barrel("email-integrations"),
         category: "backend",
         description: "Email provider integrations — IMAP/SMTP connections and sync.",
+    },
+    {
+        name: "@moix197/ai",
+        shortName: "ai",
+        barrelPath: barrel("ai"),
+        category: "backend",
+        description: "Provider-agnostic AI service — classification, generation, and validation. Backend-only (wraps OpenAI).",
+    },
+    {
+        name: "@moix197/next-server",
+        shortName: "next-server",
+        barrelPath: barrel("next-server"),
+        category: "backend",
+        description: "Backend handler primitives for Next.js routes.",
     },
 
     // ---- UI ---------------------------------------------------------------
@@ -199,7 +220,7 @@ export const PACKAGE_REGISTRY: PackageEntry[] = [
         description: "Workspace and multi-tenant UI components and context providers.",
     },
     {
-        name: "@moix197/filex-explorer",
+        name: "@moix197/file_explorer",
         shortName: "filex_explorer",
         barrelPath: barrel("filex_explorer"),
         category: "ui",
@@ -238,10 +259,17 @@ export const PACKAGE_REGISTRY: PackageEntry[] = [
         description: "Next.js infrastructure helpers — apiHandler catches thrown errors and returns { err, message }.",
     },
     {
-        name: "@moix197/pdf-handler",
+        name: "@moix197/pdf_handler",
         shortName: "pdf_handler",
         barrelPath: barrel("pdf_handler"),
         category: "infra",
         description: "PDF generation and handling utilities.",
+    },
+    {
+        name: "@moix197/observability",
+        shortName: "observability",
+        barrelPath: barrel("observability"),
+        category: "infra",
+        description: "Structured logging, PII sanitization, circuit breaker, and duration tracking for the monorepo.",
     },
 ];

@@ -26,12 +26,16 @@ type InviteEmailParams = {
     to: string;
     workspaceName: string;
     approveUrl: string; // link to your app's approve flow
+    subject?: string;  // optional override
+    body?: string;     // optional override (HTML)
 };
 
 async function sendWorkspaceInviteEmail({
     to,
     workspaceName,
     approveUrl,
+    subject: subjectOverride,
+    body: bodyOverride,
 }: InviteEmailParams) {
     const { emailFrom } = getMailConfig();
 
@@ -57,8 +61,8 @@ async function sendWorkspaceInviteEmail({
     const info = await transporter.sendMail({
         from,
         to,
-        subject: `You're invited to join ${workspaceName}`,
-        html,
+        subject: subjectOverride ?? `You're invited to join ${workspaceName}`,
+        html: bodyOverride ?? html,
     });
 
     // Nodemailer returns messageId & server response:

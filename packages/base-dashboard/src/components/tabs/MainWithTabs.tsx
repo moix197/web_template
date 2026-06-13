@@ -12,6 +12,7 @@ import {
     prefetchRelatedItems,
 } from "@moix197/helpers";
 import { DashboardDataContext } from "../../providers/DashboardDataContextProvider";
+import { shouldSuppressWhenNested } from "./relatedItemVisibility";
 
 interface MainWithTabsProps {
     children?: ReactNode;
@@ -291,7 +292,7 @@ const MainWithTabs = memo(function MainWithTabs({
                 {relatedItemsDataMainTop?.length > 0 &&
                     relatedItemsDataMainTop.map((item, index) => {
                         if (
-                            (item.hideWhenNestedRelated && !parentHasOwnTab) ||
+                            shouldSuppressWhenNested(item, parentHasOwnTab) ||
                             !config[item?.name]?.perm ||
                             (!config[item?.name]?.perm[category]?.read &&
                                 !config[item?.name]?.perm[item?.name]?.read)
@@ -360,6 +361,7 @@ const MainWithTabs = memo(function MainWithTabs({
                 {relatedItemsDataMain?.length > 0 &&
                     relatedItemsDataMain.map((item, index) => {
                         if (
+                            shouldSuppressWhenNested(item, parentHasOwnTab) ||
                             !config[item?.name]?.perm ||
                             (!config[item?.name]?.perm[category]?.read &&
                                 !config[item?.name]?.perm[item?.name]?.read)
@@ -429,7 +431,11 @@ const MainWithTabs = memo(function MainWithTabs({
 
             {relatedItemsAry?.regular?.length > 0 &&
                 relatedItemsAry.regular.map((tempItem, index) => {
-                    if (config[tempItem?.name]?.data?.hasNoPermissions) return;
+                    if (
+                        shouldSuppressWhenNested(tempItem, parentHasOwnTab) ||
+                        config[tempItem?.name]?.data?.hasNoPermissions
+                    )
+                        return;
 
                     // Get pre-loaded data for this tab from regularTabData
                     const item = {

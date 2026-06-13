@@ -8,6 +8,7 @@ import {
     buildNotifications,
     getUserDisplay,
 } from "../../notificationHelpers";
+import { localizeFieldsForTenant } from "../localizeFieldsForTenant";
 
 export const NOTIFICATION_QUEUE = "notifications";
 
@@ -16,8 +17,8 @@ export interface NotificationJobData {
     hookConfig: {
         recipients: any;
         notification: {
-            title: string;
-            message: string;
+            title: string | { en: string; es: string };
+            message: string | { en: string; es: string };
             type?: string;
             priority?: string;
             linkTo: {
@@ -164,11 +165,17 @@ export async function processNotificationJob(
         });
 
     const notifConfig = hookConfig.notification;
+    const localizedPayload = await localizeFieldsForTenant(
+        notifConfig as Record<string, unknown>,
+        ["title", "message"],
+        enrichedData.tenantId as string,
+        { getDataFromDb: getCb, models },
+    );
     const records = await buildNotifications({
         recipients: hookConfig.recipients,
         notification: {
-            title: notifConfig.title,
-            message: notifConfig.message,
+            title: localizedPayload.title as string,
+            message: localizedPayload.message as string,
             type: (notifConfig.type as any) || "info",
             priority: (notifConfig.priority as any) || "normal",
             linkTo: notifConfig.linkTo,

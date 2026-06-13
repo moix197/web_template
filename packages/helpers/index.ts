@@ -37,6 +37,8 @@ export * from "./src/providerCurrencyHelpers";
 export * from "./src/merchantAccountStateMachine";
 export * from "./src/paymentRedirectUrl";
 export * from "./src/configHelpers/canCreateWithoutActiveTenant";
+export * from "./src/aiEmailDraftHelpers";
+export * from "./src/formHeaderActions";
 // relationshipHelpers is NOT exported - has backend dependencies (getDataFromDb)
 // recipientHelpers is NOT exported - has backend dependencies (MongoDB via getScopeMemberships)
 // notificationHelpers is NOT exported - only used via dynamic import in addValuesFromConfig.ts

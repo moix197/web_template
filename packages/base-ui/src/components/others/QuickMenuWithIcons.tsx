@@ -40,6 +40,27 @@ import {
     type DropdownAction,
 } from "../dropdowns/DropdownButton";
 
+interface QuickMenuWithIconsProps {
+    item: any;
+    category?: string;
+    activeTenantId?: string;
+    config: any;
+    existingValues?: any;
+    relatedDataByCategory?: Record<string, any>;
+    customActions?: any[];
+    // Optional built-in action callbacks — callers may pass null or undefined
+    deleteItemCb?: ((item: any) => void | Promise<void>) | null;
+    editItemCb?: ((e?: any) => void) | null;
+    moveItemCb?: ((item: any, direction?: "up" | "down") => void | Promise<void>) | null;
+    itemsLength?: number;
+    itemIndex?: number;
+    sourceConfig?: any;
+    sourceField?: any;
+    useDrawerToUpdate?: boolean;
+    display?: { moveItem?: boolean; [key: string]: any } | null;
+    itemUrl?: string | null;
+}
+
 function QuickMenuWithIcons({
     item,
     deleteItemCb,
@@ -59,7 +80,7 @@ function QuickMenuWithIcons({
     useDrawerToUpdate = false,
     display,
     itemUrl,
-}) {
+}: QuickMenuWithIconsProps) {
     const [delLoading, setdelLoading] = useState(false);
     const [moveLoading, setMoveLoading] = useState(false);
     const [customLoading, setCustomLoading] = useState({});
@@ -150,7 +171,7 @@ function QuickMenuWithIcons({
 
     // Check if user has any editable fields (not disabled/readOnly)
     const canEdit =
-        config?.[category]?.forms?.update?.values?.some(
+        config?.[category!]?.forms?.update?.values?.some(
             (field: any) => !field.disabled && !field.readOnly
         ) ?? true; // Default to true if config not available
 
@@ -173,11 +194,11 @@ function QuickMenuWithIcons({
         allActions.push({
             priority: 1,
             icon: FaExternalLinkAlt,
-            label: interpolate(uiStrings.quickMenu.openFull[locale], { category }),
+            label: interpolate(uiStrings.quickMenu.openFull[locale], { category: category ?? "" }),
             onClick: async (e) => {
                 // This will be rendered as a link, not used
             },
-            popoverText: interpolate(uiStrings.quickMenu.openFull[locale], { category }),
+            popoverText: interpolate(uiStrings.quickMenu.openFull[locale], { category: category ?? "" }),
         });
     }
 
@@ -418,7 +439,7 @@ function QuickMenuWithIcons({
             {editItemCb && (
                 <SolidButton
                     href={
-                        !useDrawerToUpdate && itemUrl && `${itemUrl}${item.seqId ?? item._id}`
+                        (!useDrawerToUpdate && itemUrl) ? `${itemUrl}${item.seqId ?? item._id}` : undefined
                     }
                     onClick={editItemCb}
                     onMouseEnter={!isTouch ? handleItemPrefetch : undefined}
