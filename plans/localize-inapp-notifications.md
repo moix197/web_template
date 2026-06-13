@@ -199,20 +199,20 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Call MCP `explain_category` on `comments`, `incomingEmails`, and `memberships` before editing
-- [ ] Convert `comments.ts` active afterNew L40-55:
+- [x] Call MCP `explain_category` on `comments`, `incomingEmails`, and `memberships` before editing
+- [x] Convert `comments.ts` active afterNew L40-55:
   - `title: { en: "You were mentioned", es: "Te mencionaron" }`
   - `message: { en: "{createdByDisplay.name} mentioned you in a comment", es: "{createdByDisplay.name} te mencionó en un comentario" }`
   - Repeat for commented-out hook L21-38 (same strings, preemptive)
-- [ ] Convert `incomingEmails.ts` afterNew L353-368:
+- [x] Convert `incomingEmails.ts` afterNew L353-368:
   - `title: { en: "New Email Received", es: "Nuevo correo recibido" }`
   - `message: { en: "New email from {from.email}: {subject}", es: "Nuevo correo de {from.email}: {subject}" }`
-- [ ] Convert `memberships.ts` afterNew L79-112:
+- [x] Convert `memberships.ts` afterNew L79-112:
   - `title: { en: "Access Granted", es: "Acceso otorgado" }`
   - `message: { en: "You've been granted access to: {title}", es: "Se te ha otorgado acceso a: {title}" }`
-- [ ] Verify all interpolation tokens (`{createdByDisplay.name}`, `{from.email}`, `{subject}`, `{title}`) are verbatim in both locale strings
-- [ ] Run `validate_config` on all three configs
-- [ ] Add data-driven test cases in `processNotificationJob.test.ts` — one fixture per config shape:
+- [x] Verify all interpolation tokens (`{createdByDisplay.name}`, `{from.email}`, `{subject}`, `{title}`) are verbatim in both locale strings
+- [x] Run `validate_config` on all three configs
+- [x] Add data-driven test cases in `processNotificationJob.test.ts` — one fixture per config shape:
   - `comments` payload (es-tenant): assert Spanish output contains interpolated `createdByDisplay.name` value, not the literal token
   - `incomingEmails` payload (es-tenant): assert `{from.email}` and `{subject}` tokens are interpolated into the Spanish string
   - `memberships` payload (es-tenant): assert `{title}` token is interpolated into the Spanish string
@@ -226,21 +226,21 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Verification:**
 
-- [ ] Automated tests pass: `npx turbo run test --filter=server-helpers`
-- [ ] MCP `validate_config` called on `comments`, `incomingEmails`, `memberships` — no errors
-- [ ] No `categoryConfigMetaSchema.ts` change (in-place value change — correct)
+- [x] Automated tests pass: `npx turbo run test --filter=server-helpers`
+- [x] MCP `validate_config` called on `comments`, `incomingEmails`, `memberships` — no errors
+- [x] No `categoryConfigMetaSchema.ts` change (in-place value change — correct)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [x] All Steps and Verification checkboxes above ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(config): localize remaining sendNotification hooks to {en,es}`
+- [x] Changes committed: `feat(config): localize remaining sendNotification hooks to {en,es}`
 - [ ] Phase marked complete
 
 ---
