@@ -100,8 +100,8 @@ const memberships = {
                 },
             ],
             notification: {
-                title: "Access Granted",
-                message: "You've been granted access to: {title}",
+                title: { en: "Access Granted", es: "Acceso otorgado" },
+                message: { en: "You've been granted access to: {title}", es: "Se te ha otorgado acceso a: {title}" },
                 type: "info",
                 priority: "normal",
                 linkTo: {

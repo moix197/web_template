@@ -26,8 +26,8 @@ const comments = {
                 scope: "scope",
             },
             notification: {
-                title: "New comment",
-                message: "{createdByDisplay.name} commented",
+                title: { en: "New comment", es: "Nuevo comentario" },
+                message: { en: "{createdByDisplay.name} commented", es: "{createdByDisplay.name} comentó" },
                 type: "info",
                 priority: "low",
                 linkTo: {
@@ -43,8 +43,8 @@ const comments = {
                 fields: ["mentions.*.subjectId"],
             },
             notification: {
-                title: "You were mentioned",
-                message: "{createdByDisplay.name} mentioned you in a comment",
+                title: { en: "You were mentioned", es: "Te mencionaron" },
+                message: { en: "{createdByDisplay.name} mentioned you in a comment", es: "{createdByDisplay.name} te mencionó en un comentario" },
                 type: "info",
                 priority: "normal",
                 linkTo: {
