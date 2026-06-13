@@ -317,7 +317,7 @@ function BasicForm({
                   label={item.label}
                   placeholder={item.placeholder}
                   options={item.options}
-                  disable={disabled}
+                  disable={disabled || item.disabled}
                   cb={cb}
                   keyToUseAsValue={item?.keyToUseAsValue}
                   keyToDisplay={item?.keyToDisplay}
@@ -343,7 +343,7 @@ function BasicForm({
                   label={item.label}
                   placeholder={item.placeholder}
                   options={item.options}
-                  disable={disabled}
+                  disable={disabled || item.disabled}
                   cb={cb}
                   keyToUseAsValue={item?.keyToUseAsValue}
                   optionsFilter={item?.optionsFilter}
@@ -372,7 +372,7 @@ function BasicForm({
                   label={item.liabel}
                   placeholder={item.placeholder}
                   options={item.options}
-                  disable={disabled}
+                  disable={disabled || item.disabled}
                   cb={cb}
                   keyToUseAsValue={item?.keyToUseAsValue}
                   keyToDisplay={item?.keyToDisplay}

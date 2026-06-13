@@ -1,3 +1,5 @@
+import { DraftPendingIndicator } from "./DraftPendingIndicator";
+import { resolveInlineDraftBranch } from "@moix197/helpers";
 import { MainWithTabs } from "../tabs/MainWithTabs";
 import { ArrayList } from "./ArrayList";
 import { RelatedListInput } from "@moix197/forms/src/components/RelatedListInput";
@@ -111,7 +113,7 @@ function RelatedItemWithList({
 
     // Transform flat array to structured object for MainWithTabs
     const getRelatedItemsAndOrderByPosition = useCallback((items: any[]) => {
-        const tempObj = { showAtMainTop: [], showAtMain: [], regular: [] };
+        const tempObj: { showAtMainTop: any[]; showAtMain: any[]; regular: any[] } = { showAtMainTop: [], showAtMain: [], regular: [] };
 
         items.forEach((item: any) => {
             tempObj[
@@ -174,6 +176,44 @@ function RelatedItemWithList({
     if (relatedItem?.partOfGroup) {
         return null;
     }
+
+    // Inline embed: compute what to show based on draft pipeline state.
+    // Header actions (Approve/Send/Reject/Regenerate) now render inside the
+    // form section header via GeneralTab's config-driven headerActions slot —
+    // not as a floating row here. Only the pipeline-pending branch is handled inline.
+    const branch = resolveInlineDraftBranch(existingValues, []);
+    const inlineEmbed = (() => {
+        if (branch.kind === "pending") {
+            return <DraftPendingIndicator status={branch.status} />;
+        }
+        // Terminal / actionable → form (header actions live in the section header)
+        return (
+            <>
+                <MainWithTabs
+                    existingValues={existingValues || []}
+                    parentCategory={parentCategory}
+                    category={category}
+                    itemId={itemId}
+                    tenantSlug={tenantSlug}
+                    updateCb={updateCb}
+                    config={config}
+                    relatedItemsAry={structuredRelatedItems}
+                    arrayListItems={arrayListItems}
+                    activeTenantId={activeTenantId}
+                    variant={
+                        /*relatedItemsAry?.length > 0 ? "fullWidthSmall" :*/ "hiddenHeader"
+                    }
+                    mainRelatedData={nestedMainRelatedData}
+                    regularTabData={nestedRegularTabData}
+                    isLoadingMainRelated={isLoadingNestedMain}
+                    isLoadingRegularTab={isLoadingNestedTab}
+                    parentHasOwnTab={hasOwnTab}
+                    activeTab={activeTab}
+                    depth={depth + 1}
+                />
+            </>
+        );
+    })();
 
     return relatedItem?.customComponent === "FileListDisplay" ? (
         <FileListDisplay
@@ -266,28 +306,7 @@ function RelatedItemWithList({
             allowGroupToggle={relatedItem?.itemsTable?.allowGroupToggle}
         ></ArrayList>
     ) : (
-        <MainWithTabs
-            existingValues={existingValues || []}
-            parentCategory={parentCategory}
-            category={category}
-            itemId={itemId}
-            tenantSlug={tenantSlug}
-            updateCb={updateCb}
-            config={config}
-            relatedItemsAry={structuredRelatedItems}
-            arrayListItems={arrayListItems}
-            activeTenantId={activeTenantId}
-            variant={
-                /*relatedItemsAry?.length > 0 ? "fullWidthSmall" :*/ "hiddenHeader"
-            }
-            mainRelatedData={nestedMainRelatedData}
-            regularTabData={nestedRegularTabData}
-            isLoadingMainRelated={isLoadingNestedMain}
-            isLoadingRegularTab={isLoadingNestedTab}
-            parentHasOwnTab={hasOwnTab}
-            activeTab={activeTab}
-            depth={depth + 1}
-        ></MainWithTabs>
+        inlineEmbed
     ); /*: (
         <div className="w-full">
             <SolidButton

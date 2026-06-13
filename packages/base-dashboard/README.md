@@ -60,6 +60,86 @@ describe("useCacheManager", () => {
 
 ## API / Available Methods & Components
 
+### `GeneralTab` — generic form-section header-actions capability
+
+`GeneralTab` supports a config-driven dropdown of action buttons rendered inside a form section's `SectionBorder` header via the `headerContent` ReactNode slot.
+
+#### How it works
+
+When `config[category].forms.update.headerActions` is a non-empty array **and** `existingValues._id` is truthy, `GeneralTab` renders a `<QuickMenuWithIcons>` element and passes it as `headerContent` to `<PersistentSection>`, which forwards it to `SectionBorder`. The action descriptors use the same shape as `related[].customActions` — `showWhen`, `actionType`, `fieldToUpdate`, `confirmModal`, etc.
+
+#### Config opt-in (zero component changes)
+
+```ts
+// In any config file — e.g., apps/base-app/src/data/config/widgets.ts
+forms: {
+    update: {
+        headerActions: [
+            {
+                actionType: "updateField",
+                title: "Approve",
+                icon: "FaCheck",
+                fieldToUpdate: "status",
+                newValue: "approved",
+                showWhen: { field: "status", in: ["pending", "reviewing"] },
+            },
+        ],
+        values: [ ... ],
+    },
+},
+```
+
+Adding header actions to any future config requires **only a config edit** — zero changes to `GeneralTab`, `PersistentSection`, `SectionBorder`, or any shared component.
+
+#### When headerContent is undefined (zero regression for existing categories)
+
+`headerContent` is only set when ALL three conditions hold:
+1. `config[category].forms.update.headerActions` is a non-empty array
+2. `existingValues._id` is truthy (record exists)
+3. At least one action passes its `showWhen` predicate
+
+When any condition is false, `headerContent` is `undefined` and `PersistentSection` renders the section header without any dropdown — identical to today's behavior for every existing category.
+
+#### New prop on `GeneralTab`
+
+```ts
+relatedDataByCategory?: Record<string, any>;
+// Passed to QuickMenuWithIcons for disable-state evaluation. Defaults to {}.
+```
+
+#### Layer distinction
+
+The config key is `headerActions` (mirrors `customActions` terminology). At render time it surfaces via `SectionBorder`'s `headerContent: React.ReactNode` slot — NOT the `headerActions: HeaderAction[]` slot, which accepts a flat array incompatible with a dropdown.
+
+---
+
+### `RelatedItemWithList` — inline embed: `customActions` row + pending/empty state
+
+When a related entry is rendered in the inline (non-ArrayList) path (`showAsArrayList` absent or `false`), `RelatedItemWithList` now:
+
+1. **Pending/empty state** — if `existingValues` is `null`/`undefined` (no record yet), renders a `<DraftPendingIndicator status={null} />` ("No draft yet") instead of the form. If `existingValues.status` is one of the AI pipeline statuses (`pending`, `classifying`, `building_context`, `generating`, `validating`, `regenerating`), renders `<DraftPendingIndicator status={...} />` ("Draft generating…") instead of the form.
+
+2. **Action bar** — once `existingValues` exists and the status is terminal/actionable (outside the pipeline list), a `<CustomActionButtons>` row is rendered above the form when `customActions` is non-empty.
+
+**Prop:**
+
+```ts
+customActions?: any[];  // action definitions from the relatedItem config entry
+```
+
+`MainWithTabs` automatically passes `item.customActions || []` down to every `<RelatedItemWithList>` it renders (showAtMainTop, showAtMain, and regular-tab loops).
+
+**`DraftPendingIndicator` component** (`packages/base-dashboard/src/components/lists/DraftPendingIndicator.tsx`):
+
+```tsx
+interface DraftPendingIndicatorProps {
+    status: string | null;
+    locale?: "en" | "es"; // defaults to "en"
+}
+```
+
+Renders a small inline banner with a spinner when `status` is non-null, or a dashed-border placeholder when `status` is null. Tailwind only.
+
 ### `buildUrlParamsFromStorage` — pure spec→localStorage→URLSearchParams mapper
 
 **Use when:** you need to build a `URLSearchParams` from localStorage values described by a `UrlParamSpecMap` spec *outside* of a React component — for example, in a server-side layout that constructs sidebar navigation hrefs before any route mounts.
