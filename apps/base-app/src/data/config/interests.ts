@@ -91,8 +91,8 @@ const interests = {
                 fields: ["_scopeItemCreatedBy"], // Now this field exists!
             },
             notification: {
-                title: "New Application Received",
-                message: "{userDisplay.name} applied for your task",
+                title: { en: "New Application Received", es: "Nueva solicitud recibida" },
+                message: { en: "{userDisplay.name} applied for your task", es: "{userDisplay.name} aplicó a tu tarea" },
                 type: "info",
                 priority: "high",
                 linkTo: {
@@ -171,8 +171,8 @@ const interests = {
                         fields: ["userTenantId"],
                     },
                     notification: {
-                        title: "Application Accepted!",
-                        message: "Your application has been accepted",
+                        title: { en: "Application Accepted!", es: "¡Solicitud aceptada!" },
+                        message: { en: "Your application has been accepted", es: "Tu solicitud ha sido aceptada" },
                         type: "success",
                         priority: "high",
                         linkTo: {
@@ -194,8 +194,8 @@ const interests = {
                         fields: ["userTenantId"],
                     },
                     notification: {
-                        title: "Application Update",
-                        message: "Your application was not accepted this time",
+                        title: { en: "Application Update", es: "Actualización de solicitud" },
+                        message: { en: "Your application was not accepted this time", es: "Tu solicitud no fue aceptada esta vez" },
                         type: "info",
                         priority: "normal",
                         linkTo: {
