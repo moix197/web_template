@@ -399,40 +399,53 @@ async function executeSideEffects(
                 const { handleEmailHook } =
                     await import("@moix197/mailer/server");
 
-                // Resolve tenant locale — fall back to "en" on any error so
-                // the email always sends even when locale resolution fails.
-                let locale: string = "en";
-                try {
-                    const tenantId =
-                        itemData.tenantId?.toString?.() ||
-                        user?.userTenant?.tenantId?._id?.toString() ||
-                        user?.userTenant?.tenantId?.toString();
-                    if (tenantId && models) {
-                        const { resolveTenantLocaleById } = await import(
-                            "./src/resolveTenantLocaleById"
+                // Resolve subject/body from {en,es} objects or pass through
+                // plain strings unchanged (backward-compatible).
+                const tenantId =
+                    itemData.tenantId?.toString?.() ||
+                    user?.userTenant?.tenantId?._id?.toString() ||
+                    user?.userTenant?.tenantId?.toString();
+                let localizedEmail: typeof sideEffect.email;
+                if (tenantId && models) {
+                    try {
+                        const { localizeFieldsForTenant } = await import(
+                            "./src/localizeFieldsForTenant"
                         );
                         const { getDataFromDb } = await import(
                             "@moix197/db/server"
                         );
-                        locale = await resolveTenantLocaleById(tenantId, {
-                            getDataFromDb,
-                            models,
-                        });
+                        localizedEmail = await localizeFieldsForTenant(
+                            sideEffect.email,
+                            ["subject", "body"],
+                            tenantId,
+                            { getDataFromDb, models },
+                        );
+                    } catch {
+                        // best-effort: locale resolution failure must not suppress the email
+                        const { translateString } = await import(
+                            "@moix197/i18n"
+                        );
+                        localizedEmail = {
+                            ...sideEffect.email,
+                            subject: translateString(
+                                sideEffect.email.subject,
+                                "en",
+                            ),
+                            body: sideEffect.email.body
+                                ? translateString(sideEffect.email.body, "en")
+                                : sideEffect.email.body,
+                        };
                     }
-                } catch {
-                    // best-effort: locale resolution failure must not suppress the email
+                } else {
+                    const { translateString } = await import("@moix197/i18n");
+                    localizedEmail = {
+                        ...sideEffect.email,
+                        subject: translateString(sideEffect.email.subject, "en"),
+                        body: sideEffect.email.body
+                            ? translateString(sideEffect.email.body, "en")
+                            : sideEffect.email.body,
+                    };
                 }
-
-                // Resolve subject/body from {en,es} objects or pass through
-                // plain strings unchanged (backward-compatible).
-                const { translateString } = await import("@moix197/i18n");
-                const localizedEmail = {
-                    ...sideEffect.email,
-                    subject: translateString(sideEffect.email.subject, locale),
-                    body: sideEffect.email.body
-                        ? translateString(sideEffect.email.body, locale)
-                        : sideEffect.email.body,
-                };
 
                 await handleEmailHook({
                     recipients: sideEffect.recipients,
