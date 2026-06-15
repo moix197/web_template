@@ -324,7 +324,7 @@ Extracted from `apps/base-app/src/app/api/create/route.ts`. These five functions
 |---|---|---|
 | `getConfigByCategory` | `(industry) => configs` | `@/data/config/configs` |
 | `basicModels` | `Record<string, any>` | `@/data/models/models` |
-| `connectToDatabase` | `() => Promise<{ client }>` | `@moix197/db/server` |
+| `connectToDatabase` | `() => Promise<mongoose.Connection>` | `@moix197/db/server` |
 | `validateValues` | `(args) => validatedValues` | `validateValuesFromDataModelAndReturnOnlyValidOnes` from `@moix197/validation` |
 | `allowedFieldsForAction` | `(cfg, action, roles, ctx) => Set<string>` | `@moix197/web_auth/src/server/guard` |
 

@@ -174,7 +174,7 @@ export function BulkCreateForm() {
         setUnrecognizedHeaders([]);
         setCsvFileName(file.name);
 
-        const knownFieldKeys = new Set(formFields.map((f: { name: string }) => f.name));
+        const knownFieldKeys = new Set<string>(formFields.map((f: { name: string }) => f.name));
 
         Papa.parse<Record<string, string>>(file, {
             header: true,
