@@ -33,7 +33,7 @@ vi.mock("../app/api/getData/fetchers", () => ({
     fetchCategoryData: vi.fn(),
 }));
 
-vi.mock("../app/api/global/data/route", () => ({
+vi.mock("../app/api/global/data/systemCategories", () => ({
     fetchSystemCategory: vi.fn(async () => [{ _id: "sys-1" }]),
 }));
 
@@ -58,7 +58,7 @@ vi.mock("@/lib/customApiHandler", () => ({
 }));
 
 import { fetchCategoryData } from "../app/api/getData/fetchers";
-import { fetchSystemCategory } from "../app/api/global/data/route";
+import { fetchSystemCategory } from "../app/api/global/data/systemCategories";
 import { runBulkData } from "../app/api/getBulkData/route";
 
 const VALID_TENANT_ID = "tenant1";

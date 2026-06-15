@@ -3,7 +3,7 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { fetchCategoryData } from "../getData/fetchers";
-import { fetchSystemCategory } from "../global/data/route";
+import { fetchSystemCategory } from "../global/data/systemCategories";
 
 const MAX_CATEGORIES_PER_REQUEST = 20;
 
