@@ -25,11 +25,25 @@ vi.mock("@moix197/helpers", async () => {
 });
 
 // ─── Imports (after mocks are registered) ────────────────────────────────────
+import type { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import {
     createBridgeSession,
     getBridgeSession,
     completeBridgeSession,
 } from "../lib/pwaBridgeSession";
+
+/**
+ * Shape returned by `makeMockDb`: each member is a vitest Mock at runtime (so
+ * `.toHaveBeenCalledOnce()` / `.mock` access work) while ALSO being assignable
+ * to the production `DbFunctions` signature (`typeof addItemToDb`, etc.). The
+ * intersection lets the same object be passed as a `DbFunctions` argument
+ * without per-call-site casts.
+ */
+type MockDbFns = {
+    addItemToDb: ReturnType<typeof vi.fn> & typeof addItemToDb;
+    getDataFromDb: ReturnType<typeof vi.fn> & typeof getDataFromDb;
+    updateItemFromDb: ReturnType<typeof vi.fn> & typeof updateItemFromDb;
+};
 
 // ─── Status constants ────────────────────────────────────────────────────────
 const STATUS_PENDING: RequestStatus = RequestStatusValues[0];   // "pending"
@@ -54,12 +68,12 @@ function makeMockDb(overrides: Partial<{
     addItemToDb: ReturnType<typeof vi.fn>;
     getDataFromDb: ReturnType<typeof vi.fn>;
     updateItemFromDb: ReturnType<typeof vi.fn>;
-}> = {}) {
+}> = {}): MockDbFns {
     return {
         addItemToDb: overrides.addItemToDb ?? vi.fn(),
         getDataFromDb: overrides.getDataFromDb ?? vi.fn(),
         updateItemFromDb: overrides.updateItemFromDb ?? vi.fn(),
-    };
+    } as unknown as MockDbFns;
 }
 
 const MODELS = {}; // empty registry — functions don't touch model internals in tests

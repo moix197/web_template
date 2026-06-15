@@ -42,7 +42,19 @@ vi.mock("@moix197/next-server", () => {
 });
 
 // ─── Imports (after mocks) ────────────────────────────────────────────────────
+import type { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { completeBridgeSession } from "../lib/pwaBridgeSession";
+
+/**
+ * Each member is a vitest Mock at runtime AND assignable to the production
+ * `DbFunctions` signature, so the same object passes type-checking when handed
+ * to `completeBridgeSession` while still exposing `.mock` / matcher access.
+ */
+type MockDbFns = {
+    addItemToDb: ReturnType<typeof vi.fn> & typeof addItemToDb;
+    getDataFromDb: ReturnType<typeof vi.fn> & typeof getDataFromDb;
+    updateItemFromDb: ReturnType<typeof vi.fn> & typeof updateItemFromDb;
+};
 
 // ─── Status constants ─────────────────────────────────────────────────────────
 const STATUS_PENDING: RequestStatus = RequestStatusValues[0];  // "pending"
@@ -69,12 +81,12 @@ function makeMockDb(overrides: Partial<{
     addItemToDb: ReturnType<typeof vi.fn>;
     getDataFromDb: ReturnType<typeof vi.fn>;
     updateItemFromDb: ReturnType<typeof vi.fn>;
-}> = {}) {
+}> = {}): MockDbFns {
     return {
         addItemToDb: overrides.addItemToDb ?? vi.fn(),
         getDataFromDb: overrides.getDataFromDb ?? vi.fn(),
         updateItemFromDb: overrides.updateItemFromDb ?? vi.fn(),
-    };
+    } as unknown as MockDbFns;
 }
 
 const MODELS = {};
