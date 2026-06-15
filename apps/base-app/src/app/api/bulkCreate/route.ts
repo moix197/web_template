@@ -22,6 +22,16 @@ interface BulkCreateRequestBody {
   activeTenant?: { _id?: string };
 }
 
+/**
+ * Minimal view of the decoded auth token populated on `RequestContext` by
+ * `authMiddleware`. `RequestContext.userToken` is typed `unknown` at the
+ * framework boundary (no decoded-token type is exported); we narrow it to the
+ * single field this route reads — `role` is the system-level role.
+ */
+interface AuthTokenView {
+  role?: string;
+}
+
 interface BulkCreateResult {
   index: number;
   success: boolean;
@@ -48,7 +58,8 @@ const deps = {
 async function bulkCreate(): Promise<BulkCreateResponse> {
   const ctx = getRequestContext();
   const body = ctx.body as BulkCreateRequestBody;
-  const { userToken, userTenant } = ctx;
+  const { userTenant } = ctx;
+  const userToken = ctx.userToken as AuthTokenView | undefined;
 
   // Validate structural integrity of the items array before any DB work
   assertValidItemsArray(body.items);

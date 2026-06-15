@@ -24,6 +24,7 @@ import {
   runFieldListHooks,
 } from "@moix197/helpers/server";
 import { ObjectId } from "mongodb";
+import type { Connection as MongooseConnection } from "mongoose";
 import { resolveTenantId, buildUserContext } from "./routeHelpers";
 import { trackDuration } from "@moix197/observability/server";
 
@@ -78,8 +79,13 @@ export interface CreateLifecycleDeps {
   getConfigByCategory: (industry: string | null) => Record<string, any>;
   /** `basicModels` from `@/data/models/models` */
   basicModels: Record<string, any>;
-  /** `connectToDatabase` from `@moix197/db/server` — returns `{ client }` */
-  connectToDatabase: () => Promise<{ client: any }>;
+  /**
+   * `connectToDatabase` from `@moix197/db/server` — resolves to the live
+   * mongoose `Connection`. The native MongoClient is read off it (`.client`)
+   * to start a session; that property is runtime-only and not in mongoose's
+   * public type, so consumers narrow it where needed.
+   */
+  connectToDatabase: () => Promise<MongooseConnection>;
   /**
    * `validateValuesFromDataModelAndReturnOnlyValidOnes` from `@moix197/validation`.
    * Injected so this package avoids a direct import of that package, which lacks

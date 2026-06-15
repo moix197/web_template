@@ -25,7 +25,8 @@
 import { customApiHandler } from "@/lib/customApiHandler";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
-import { connectToDatabase, findOrCreateDocument } from "@moix197/db/server";
+import type { Model } from "mongoose";
+import { connectToDatabase, findOrCreateDocument, getDataFromDb } from "@moix197/db/server";
 import { verifyOtpCode, type VerifyOtpDeps, type VerifyOtpResult } from "@/lib/verifyOtp";
 import { encode as encodeJwt } from "next-auth/jwt";
 import { NextResponse } from "next/server";
@@ -62,18 +63,27 @@ async function handleVerifyOtp(req: Request) {
     // Wire up dependencies for the pure verification function
     const deps: VerifyOtpDeps = {
         findVerificationToken: async (emailAddr: string) => {
-            const docs = await basicModels["verificationTokens"]
-                .find({ identifier: emailAddr })
-                .sort({ createdAt: -1 })
-                .limit(1)
-                .lean();
+            const docs = await getDataFromDb({
+                category: "verificationTokens",
+                data: { identifier: emailAddr },
+                models: basicModels,
+                sort: { createdAt: -1 },
+                limit: 1,
+            });
             return docs[0] ?? null;
         },
         deleteToken: async (id: string) => {
-            await basicModels["verificationTokens"].deleteOne({ _id: id });
+            // basicModels values form a union of heterogeneous Model types,
+            // so indexing widens method overloads into an incompatible union.
+            // Narrow to a single Model type for these raw write helpers.
+            const verificationTokens =
+                basicModels["verificationTokens"] as Model<any>;
+            await verificationTokens.deleteOne({ _id: id });
         },
         incrementFailedAttempts: async (id: string, newCount: number) => {
-            await basicModels["verificationTokens"].updateOne(
+            const verificationTokens =
+                basicModels["verificationTokens"] as Model<any>;
+            await verificationTokens.updateOne(
                 { _id: id },
                 { $set: { failedOtpAttempts: newCount } },
             );

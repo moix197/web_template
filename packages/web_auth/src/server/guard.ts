@@ -175,14 +175,14 @@ function allowedFieldsForAction(
     tenantRoleKey?: string | null;
     parentCategory?: string; // ← NEW: scope/parent category for scope-based permissions
   },
-) {
+): Set<string> {
   const { categoryName, industry, tenantRoleKey, parentCategory } = opts;
 
   // Skip role validation for categories configured to allow it
   // Use case: tenant/workspace creation, user self-registration
   if (action === "create" && configForCategory?.skipRoleCheckForCreate) {
     const formValues = configForCategory?.forms?.[action]?.values ?? [];
-    return new Set(formValues.map((f: any) => f.name));
+    return new Set<string>(formValues.map((f: any) => f.name as string));
   }
 
   // Check category-level permission first
