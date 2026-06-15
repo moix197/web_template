@@ -150,7 +150,17 @@ function withCtxArity(handlers: Handlers): {
  */
 function withAuthDefaults(auth: AuthConfig): AuthConfig {
     const envSecret = process.env.NEXTAUTH_SECRET;
-    if (!envSecret && !auth.secret) {
+    // Defer the presence check to runtime: `withAuthDefaults` runs at module
+    // load (via `export const POST = customApiHandler(...)`), which `next build`
+    // triggers while collecting page data. The secret is never used
+    // cryptographically at build — it is only read at REQUEST time by
+    // `getAuthToken`. Throwing here would fail the production build on a
+    // perfectly valid deploy that injects NEXTAUTH_SECRET at runtime, so we
+    // skip the guard during the build phase (same guard `ensureConfigSetup`
+    // uses). The throw still fires on the first auth-protected request at
+    // runtime if the secret is genuinely missing.
+    const isBuildPhase = process.env.NEXT_PHASE === "phase-production-build";
+    if (!envSecret && !auth.secret && !isBuildPhase) {
         throw new Error(
             "NEXTAUTH_SECRET is not set and no `secret` was supplied to routeConfig.auth"
         );
