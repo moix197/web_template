@@ -28,14 +28,14 @@ function getConnectOptions(dbName: string): mongoose.ConnectOptions {
     };
 }
 
-function startConnection(): Promise<typeof mongoose> {
+// async so a sync throw (e.g. missing DB name) becomes a rejected promise
+async function startConnection(): Promise<typeof mongoose> {
     const dbName = getDatabaseConfig();
     const dbUri = process.env.DB_CONN_STRING as string;
 
-    return mongoose.connect(dbUri, getConnectOptions(dbName)).then((m) => {
-        console.log("Successfully connected to MongoDB");
-        return m;
-    });
+    const connected = await mongoose.connect(dbUri, getConnectOptions(dbName));
+    console.log("Successfully connected to MongoDB");
+    return connected;
 }
 
 async function connectToDatabase() {
@@ -43,13 +43,18 @@ async function connectToDatabase() {
         return mongoose.connection;
     }
 
+    globalForMongo.__mongoConnectPromise ??= startConnection();
+    const connectPromise = globalForMongo.__mongoConnectPromise;
+
     try {
-        globalForMongo.__mongoConnectPromise ??= startConnection();
-        await globalForMongo.__mongoConnectPromise;
+        await connectPromise;
         return mongoose.connection;
     } catch (error) {
-        // Drop the failed promise so the next call retries
-        globalForMongo.__mongoConnectPromise = null;
+        // Drop the failed promise so the next call retries, unless another
+        // caller already replaced it with a fresh attempt
+        if (globalForMongo.__mongoConnectPromise === connectPromise) {
+            globalForMongo.__mongoConnectPromise = null;
+        }
         console.error("Error connecting to MongoDB:", error);
         const err = error as Error;
         throw new Error(err.message || "Couldn't connect to the database");

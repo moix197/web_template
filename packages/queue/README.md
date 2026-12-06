@@ -94,7 +94,8 @@ The core class, accessed as a singleton via `import { QueueManager } from "@moix
 | `shutdown()` | Gracefully close all workers, queues, and Redis connection. |
 | `isInitialized()` | Check if the queue system has been initialized. Always `true` with the inline driver. |
 | `getDriver()` | Active driver from `QUEUE_DRIVER`: `"bullmq"` (default) or `"inline"`. |
-| `runDueRecurringJobs(now?, windowMinutes?)` | Inline only. Runs every stored recurring job whose cron fired in `(now - windowMinutes, now]` (`now` floored to the minute, default window 5). Returns `RecurringJobRunResult[]` (`completed` / `failed` / `skipped`). Throws in bullmq mode. |
+| `runDueRecurringJobs(now?, windowMinutes?)` | Inline only. For each stored recurring job, takes the latest cron occurrence in `(now - windowMinutes - 60s, now + 30s]` (default window 5). It claims that occurrence if a claim fn is set, then runs it. Returns `RecurringJobRunResult[]` (`completed` / `failed` / `skipped`, with `occurrence`). Throws in bullmq mode. Cron is evaluated in local server time (UTC on Vercel). |
+| `setRecurringRunClaim(fn \| null)` | Inline only. `fn(key, occurrence) => Promise<boolean>` atomically records the run (`key` = `queue:jobName`). A job runs only when the claim returns `true`; a claim that throws reports the job as `failed`. The app uses `claimRecurringJobRun` from `@moix197/db/server`. |
 | `setInlineDefer(fn \| null)` | Inline only. Hook that defers job execution, e.g. next/server `after()`. `fn(task)` returns `false` when it can't defer and the job then runs awaited. |
 | `getInlineRecurringJobs()` | Inline only. Stored recurring job definitions `{ queueName, jobName, data, cronPattern }`. |
 

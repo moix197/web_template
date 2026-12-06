@@ -38,7 +38,9 @@ export async function register() {
         // Inline driver registers processors without network I/O; wait for it
         // so the first request on a fresh instance can already enqueue jobs
         if (isInlineQueueDriver()) {
-            await ensureWorkersReady();
+            await ensureWorkersReady().catch((error) =>
+                console.error("[Setup] Inline workers not ready:", error)
+            );
         }
 
         // Register graceful shutdown handlers
