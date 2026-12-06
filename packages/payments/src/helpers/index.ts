@@ -10,4 +10,3 @@ export * from "./subscriptionQueries";
 export * from "./subscriptionLifecycle";
 export * from "./tenantStatus";
 export * from "./webhook";
-export * from "./publicMerchantAccount";
