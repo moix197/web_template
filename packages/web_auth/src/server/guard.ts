@@ -12,6 +12,10 @@ import {
   Roles,
 } from "./helpers";
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
+import type { MembershipStatus } from "@moix197/helpers/src/types/statusTypes";
+
+// invited/paused/banned memberships grant nothing until they are active.
+const ACTIVE_MEMBERSHIP: MembershipStatus = "active";
 
 type RequireParams = {
   req: Request;
@@ -178,7 +182,7 @@ async function findMembershipForTenant({
   return checkIfItemExistsOnDb({
     category: "userTenants",
     models,
-    data: { tenantId, userId },
+    data: { tenantId, userId, status: ACTIVE_MEMBERSHIP },
     populate,
   });
 }
