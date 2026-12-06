@@ -6,10 +6,16 @@ import { DashboardDataContext } from "@moix197/dashboard/src/providers/Dashboard
 import { LoadingCont } from "@moix197/base-ui";
 import { useNotificationActions } from "@moix197/notifications";
 
-function RelatedItem({ item, category, btnText = "" }) {
+interface RelatedItemProps {
+    item: Record<string, unknown>;
+    category: string;
+    btnText?: string;
+}
+
+function RelatedItem({ item, category, btnText = "" }: RelatedItemProps) {
     const { showNotification } = useNotificationActions();
-    const [isLoading, setIsLoading] = useState();
-    const [itemDbData, setItemDbData] = useState();
+    const [isLoading, setIsLoading] = useState(false);
+    const [itemDbData, setItemDbData] = useState<any>();
     const { config } = useContext(DashboardDataContext);
 
     useEffect(() => {

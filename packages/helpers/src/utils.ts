@@ -274,7 +274,10 @@ function setLocalStorage(key: string, value: any): boolean {
  * @param defaultValue - Optional default value if key doesn't exist or parsing fails
  * @returns The parsed value or defaultValue
  */
-function getLocalStorage<T = any>(key: string, defaultValue?: T): T | null {
+function getLocalStorage<T = any>(
+    key: string,
+    defaultValue?: T | null
+): T | null {
     if (typeof window === "undefined") return defaultValue ?? null;
 
     try {

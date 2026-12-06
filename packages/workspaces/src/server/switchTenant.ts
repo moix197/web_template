@@ -1,4 +1,4 @@
-async function switchTenant(getUserFromDb) {
+async function switchTenant(getUserFromDb: unknown) {
 	//const dbUser = await getUserFromDb();
 }
 

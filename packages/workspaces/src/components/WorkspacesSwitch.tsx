@@ -1,7 +1,23 @@
 import { ValuesSwitcher } from "@moix197/base-ui";
 
-function WorkspacesSwitch({ noItemshref, items, configItems, cb, activeItem }) {
-    return items?.length > 0 ? (
+type ValuesSwitcherProps = React.ComponentProps<typeof ValuesSwitcher>;
+
+interface WorkspacesSwitchProps {
+    noItemshref?: ValuesSwitcherProps["noItemshref"];
+    items?: ValuesSwitcherProps["items"];
+    configItems?: ValuesSwitcherProps["configItems"];
+    cb?: ValuesSwitcherProps["cb"];
+    activeItem?: ValuesSwitcherProps["activeItem"];
+}
+
+function WorkspacesSwitch({
+    noItemshref,
+    items,
+    configItems,
+    cb,
+    activeItem,
+}: WorkspacesSwitchProps) {
+    return items && items.length > 0 ? (
         <ValuesSwitcher
             activeItem={activeItem}
             items={items}

@@ -293,7 +293,7 @@ const MainWithTabs = memo(function MainWithTabs({
                 }
             >
                 {relatedItemsDataMainTop?.length > 0 &&
-                    relatedItemsDataMainTop.map((item, index) => {
+                    relatedItemsDataMainTop.map((item: any, index: number) => {
                         if (
                             (item.hideWhenNestedRelated && !parentHasOwnTab) ||
                             !config[item?.name]?.perm ||
@@ -362,7 +362,7 @@ const MainWithTabs = memo(function MainWithTabs({
 
                 {/* Render separate sections for showAtMain related items */}
                 {relatedItemsDataMain?.length > 0 &&
-                    relatedItemsDataMain.map((item, index) => {
+                    relatedItemsDataMain.map((item: any, index: number) => {
                         if (
                             !config[item?.name]?.perm ||
                             (!config[item?.name]?.perm[category]?.read &&
@@ -432,7 +432,7 @@ const MainWithTabs = memo(function MainWithTabs({
             })}
 
             {relatedItemsAry?.regular?.length > 0 &&
-                relatedItemsAry.regular.map((tempItem, index) => {
+                relatedItemsAry.regular.map((tempItem: any, index: number) => {
                     if (config[tempItem?.name]?.data?.hasNoPermissions) return;
 
                     // Get pre-loaded data for this tab from regularTabData

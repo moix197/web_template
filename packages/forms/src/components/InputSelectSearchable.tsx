@@ -85,7 +85,7 @@ function InputSelectSearchable({
         calculatedFieldDependencies,
         getCalculatedFieldValue,
         customDataBuilder: (newValue, calculatedFields) => {
-            const tempObj = {};
+            const tempObj: Record<string, any> = {};
             tempObj[name] = newValue;
 
             // Set extra values from labelValueRef
@@ -151,7 +151,7 @@ function InputSelectSearchable({
         setSelectedOption(selected);
     }, [value, optionsToUse, keyToUseAsValue]);
 
-    function setValueForExtraOptions(value) {
+    function setValueForExtraOptions(value: any) {
         if (!value) return;
         for (const item of setExtraValueFromOptions) {
             setters[item?.key](value);

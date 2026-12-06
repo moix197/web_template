@@ -11,15 +11,15 @@ function Image({
 }: {
 	src: string;
 	alt: string;
-	width?: number;
-	height?: number;
+	width?: number | null;
+	height?: number | null;
 	fill?: boolean;
 	className?: string;
 }) {
 	return (
 		<NextImage
-			width={width}
-			height={height}
+			width={width ?? undefined}
+			height={height ?? undefined}
 			src={src}
 			alt={alt}
 			fill={fill}

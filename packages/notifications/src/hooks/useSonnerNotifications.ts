@@ -31,15 +31,17 @@ export function useSonnerNotifications() {
                 description = description ? `${description}\n${countdownText}` : countdownText;
             }
 
+            const firstAction = notification.actions?.[0];
+
             // Show toast with Sonner
             toastFn(notification.message, {
                 description,
                 duration: notification.autoHideDuration,
-                action: notification.actions?.[0]
+                action: firstAction
                     ? {
-                          label: notification.actions[0].label,
+                          label: firstAction.label,
                           onClick: () => {
-                              notification.actions[0].onClick();
+                              firstAction.onClick();
                               dismissNotification(notification.id);
                           },
                       }

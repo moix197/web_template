@@ -131,7 +131,7 @@ function InputMultiSelectSearchable({
 
     // Database update function for multi-select arrays
     const updateDatabase = async (newValue: any[]) => {
-        const tempObj = {};
+        const tempObj: Record<string, any> = {};
         tempObj[name] = newValue;
 
         if (setExtraValueFromOptions) {

@@ -71,7 +71,7 @@ async function requireUserWithRole({
   let userTenant: any = null;
   let tenantRole: string | null = null;
 
-  if (tenAllowed.length > 0 || requiredPermissions?.length > 0) {
+  if (tenAllowed.length > 0 || (requiredPermissions?.length ?? 0) > 0) {
     userTenant = await checkIfItemExistsOnDb({
       category: "userTenants",
       models,
