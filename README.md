@@ -1376,6 +1376,8 @@ The queue system provides reliable background job processing using **BullMQ** an
 
 **Architecture:** Each consumer package defines its own queue name as an `as const` local constant (e.g., `SUBSCRIPTION_QUEUE = "subscriptions" as const` in `packages/payments/src/constants.ts`). Workers register themselves via `QueueManager.registerWorker()` with the local constant. The queue package has no knowledge of domain queues — queues are created lazily on first `addJob()` or `registerWorker()` call.
 
+**Drivers:** `QUEUE_DRIVER=bullmq` (default) uses Redis via `REDIS_URL` (`rediss://` enables TLS) or `REDIS_HOST`/`REDIS_PORT`. `QUEUE_DRIVER=inline` needs no Redis: jobs run in-process and recurring jobs run through `/api/cron/tick`. See [Serverless deployment (Vercel Hobby)](#️-serverless-deployment-vercel-hobby) and the `@moix197/queue` README.
+
 ### Quick Start
 
 **1. Install Redis** (Production/Staging only)
@@ -3844,6 +3846,64 @@ docker compose build                # Rebuild after code changes
 mongosh                             # Connect to MongoDB shell
 rs.status()                         # Check replica set status
 ```
+
+## ☁️ Serverless deployment (Vercel Hobby)
+
+Free-tier alternative to the Docker stack: **Vercel Hobby + MongoDB Atlas M0 + Supabase Storage**. Redis and the Socket.io server are not needed. Docker deployment is unchanged; everything below is opt-in through env vars.
+
+| Concern | Docker (default) | Vercel (serverless) |
+|---|---|---|
+| Next.js output | `output: "standalone"` | Vercel output (`VERCEL` is set automatically) |
+| Background jobs | BullMQ workers + Redis | `QUEUE_DRIVER=inline`: jobs run in-process after the response (`after()`) |
+| Recurring jobs | BullMQ repeat jobs | External scheduler calls `/api/cron/tick` every 5 min, plus a daily Vercel Cron backstop |
+| Realtime | Socket.io server | `NEXT_PUBLIC_REALTIME_DRIVER=none` (no live push) |
+| File storage | Supabase or local disk | Supabase only (the app fails fast on Vercel otherwise) |
+
+### 1. Create the services
+
+1. **MongoDB Atlas M0** (free): create a cluster and a database user. Under Network Access allow `0.0.0.0/0` (Vercel has no fixed egress IPs). Copy the `mongodb+srv://` URI.
+2. **Supabase** (free): create a project and a storage bucket named `files`. Copy the project URL, anon key and service role key. If you render Supabase images with `next/image`, add your project host to `images.domains` in `apps/base-app/next.config.mjs` (it currently lists the template's host).
+3. **Seed the system tenant** once from your machine against Atlas: put the Atlas `DB_CONN_STRING`/`DB_NAME` and `SYSTEM_*` values in your local env and run `npm run seed:system`. Copy the created system tenant id and default plan id into `SYSTEM_TENANT_ID` / `SYSTEM_DEFAULT_PLAN_ID`.
+4. **Google OAuth**: add `https://<your-domain>/api/auth/callback/google` as an authorized redirect URI.
+5. **Upstash Redis is not needed** on Vercel. `REDIS_URL` (including `rediss://` TLS) only applies to `QUEUE_DRIVER=bullmq` on a long-running host; BullMQ workers poll Redis constantly and would exhaust a free Upstash command quota.
+
+### 2. Create the Vercel project
+
+-   Import the Git repository. **Root Directory:** `apps/base-app` (framework: Next.js). Keep "Include files outside the root directory in the Build Step" enabled.
+-   **Build Command:** `cd ../.. && npx turbo run build --filter=web_template` (`web_template` is the base-app package name).
+-   **Install Command / Output Directory:** defaults (npm workspaces are installed from the repo root).
+-   **Environment variables:** copy every entry from [`apps/base-app/.env.vercel.example`](apps/base-app/.env.vercel.example). The serverless-specific ones:
+
+| Variable | Value | Purpose |
+|---|---|---|
+| `QUEUE_DRIVER` | `inline` | Run jobs in-process, no Redis |
+| `NEXT_PUBLIC_REALTIME_DRIVER` | `none` | Browser does not open a Socket.io connection |
+| `CRON_SECRET` | long random string | Bearer token for `/api/cron/tick` (Vercel Cron sends it automatically) |
+| `STORAGE_ENVIROMENT` | `supabase` | Required on Vercel |
+| `DB_MAX_POOL_SIZE` | `5` | Keeps each function instance's pool small (M0 allows 500 connections) |
+| `DB_SERVER_SELECTION_TIMEOUT_MS` | `8000` | Fail fast instead of waiting 30s when Atlas is unreachable |
+| `CRON_TICK_WINDOW_MINUTES` | optional, default `5` | Default lookback window of the tick |
+
+`apps/base-app/vercel.json` registers a **daily** Vercel Cron (`/api/cron/tick?window=1440`, 04:00 UTC). Hobby only allows daily crons, so this is a backstop that runs every recurring job that was due in the last 24h.
+
+### 3. Schedule the 5-minute tick
+
+Recurring jobs (subscription lifecycle every 15 min, AI stalled-draft recovery every 5 min, Gmail watch renewal hourly, AI email cleanup daily) only run when something calls the tick. Use a free external scheduler every 5 minutes:
+
+-   **cron-job.org**: URL `https://<your-domain>/api/cron/tick`, method GET, header `Authorization: Bearer <CRON_SECRET>`, schedule every 5 minutes.
+-   **Upstash QStash** schedule: destination the same URL, cron `*/5 * * * *`, forward header `Authorization: Bearer <CRON_SECRET>`.
+
+The tick returns `401` without the bearer, `409` if `QUEUE_DRIVER` is not `inline`, and otherwise `200` with `{ windowMinutes, registered, ran, failed, results[] }`. It runs each job whose cron fired in `(now - window, now]` (`now` floored to the minute). Override the window per call with `?window=<minutes>` (max 1440). `GET /api/health/queue` lists the registered processors and recurring jobs.
+
+### Limits and behavior gaps
+
+-   **Vercel Hobby is for non-commercial, personal use.** Move to Pro (or the Docker stack) before charging customers.
+-   **No live updates from other users**: with realtime disabled, changes made by others appear after a refresh or refetch.
+-   **Uploads are capped at about 4.5 MB** (Vercel request body limit).
+-   **Inline jobs have no retries, backoff, delays or cross-instance dedupe.** A failed job is only logged. Jobs run after the response within the function's max duration; very long AI pipelines can be cut off.
+-   **Recurring job precision equals the scheduler interval.** The daily backstop can run a job that already ran that day, so recurring jobs must stay idempotent.
+-   The `daily-notification-digest` job is registered on the `scheduled` queue, whose worker is disabled in `setupWorkers.ts`; the tick reports it as `skipped` (BullMQ never processes it either).
+-   Cold starts add latency to the first request on a new instance.
 
 ## 🐳 Docker Deployment
 
