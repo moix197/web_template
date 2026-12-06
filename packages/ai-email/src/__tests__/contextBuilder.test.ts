@@ -51,7 +51,7 @@ function makeContact() {
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
 describe("buildContext", () => {
-    let mockGetDataFromDb: ReturnType<typeof vi.fn>;
+    let mockGetDataFromDb: ReturnType<typeof vi.mocked<ContextBuilderDeps["getDataFromDb"]>>;
     let deps: ContextBuilderDeps;
 
     beforeEach(() => {

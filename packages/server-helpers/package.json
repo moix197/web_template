@@ -4,10 +4,12 @@
   "description": "Server-only helper functions for lifecycle hooks, relationships, and notifications",
   "main": "index.ts",
   "exports": {
-    ".": "./index.ts"
+    ".": "./index.ts",
+    "./recipientHelpers": "./recipientHelpers.ts"
   },
   "private": true,
   "scripts": {
+    "typecheck": "tsc --noEmit --incremental false -p .",
     "build": "tsc",
     "dev": "tsc --watch"
   },
