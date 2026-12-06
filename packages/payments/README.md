@@ -114,6 +114,12 @@ POST /api/webhooks/paypal
   ├─ 1. Verify webhook signature (SECURITY — reject if invalid)
   │     Provider: paypal.ts → verifyWebhookSignature()
   │
+  ├─ 1b. Replay protection (webhookEvents.ts)
+  │     isWebhookEventStale(create_time) → ignore events older than 3 days
+  │     claimWebhookEvent() → insert event id into processedwebhookevents
+  │     (SYSTEM tenant, unique, 7-day TTL); duplicate id → { status: "duplicate" }
+  │     Claim released via releaseWebhookEvent() if processing throws
+  │
   ├─ 2. Extract tenantId:invoiceId from custom_id
   │     Helper: webhook.ts → parsePaymentReference()
   │
@@ -444,6 +450,7 @@ If step 3 fails: the payment was captured by PayPal, the Transaction exists in D
 | Checkout session dedup | `deduplication.ts` → `findOrReturnExistingPaymentSession()` | Queries for pending sessions before creating new ones. Returns existing if valid. |
 | Recurring invoice dedup | `invoices` unique index on `(tenantId, kind, subscriptionId, periodStart)` | Prevents duplicate billing-cycle invoices from duplicate webhook deliveries. |
 | Webhook signature | `paypal.ts` → `verifyWebhookSignature()` | PayPal signs webhooks; verification rejects forged events. |
+| PayPal event-id dedupe | `webhookEvents.ts` → `claimWebhookEvent()` + `ProcessedWebhookEvent.model.ts` | Unique `(tenantId, provider, eventId)` insert before processing; 7-day TTL on `createdAt`; events older than 3 days (`PAYPAL_WEBHOOK_MAX_AGE_MS`) rejected by `isWebhookEventStale()`. |
 | MercadoPago webhook signature | `mercadopagoSignature.ts` → `verifyMercadoPagoSignature()` | HMAC `x-signature` with the account's webhook secret; `ts` older than 5 min rejected. |
 | Subscription dedup | `deduplication.ts` | Queries for `payment_session_pending` / `pending_activation` subscriptions before creating new ones. |
 
@@ -461,6 +468,8 @@ If step 3 fails: the payment was captured by PayPal, the Transaction exists in D
 | `packages/payments/src/helpers/webhook.ts` | Shared webhook processing (processPaymentWebhook, updateSubscriptionFromWebhook, createRecurringInvoiceAndTransaction, parsePaymentReference, determineInvoiceStatus) |
 | `packages/payments/src/helpers/subscription.ts` | Billing plan management (getOrCreateBillingPlan, cancelPayPalSubscription, mapIntervalToProvider) |
 | `packages/payments/src/helpers/subscriptionLifecycle.ts` | BullMQ jobs: cancel expired, activate scheduled, cleanup duplicates, expire trials |
+| `packages/payments/src/helpers/webhookEvents.ts` | Webhook replay protection (isWebhookEventStale, claimWebhookEvent, releaseWebhookEvent) |
+| `packages/payments/src/helpers/mercadopagoSignature.ts` | MercadoPago x-signature verification and account lookup |
 | `packages/payments/src/helpers/deduplication.ts` | Prevents duplicate orders and subscriptions |
 | `packages/payments/src/helpers/proration.ts` | Proration calculations (calculateProratedCharge, shouldProrate) |
 | `packages/payments/src/helpers/periods.ts` | Billing period math (calculatePeriodEnd, calculateDaysBetween, calculateDaysInInterval) |
@@ -470,6 +479,7 @@ If step 3 fails: the payment was captured by PayPal, the Transaction exists in D
 | `packages/payments/src/helpers/publicMerchantAccount.ts` | `toPublicMerchantAccount(account)`: strips secrets (keeps only `credentials.pp_client_id`) before a merchant account is sent to an unauthenticated client |
 | `apps/base-app/src/data/models/Transactions.model.ts` | Transaction schema + unique index on (tenantId, transactionId) |
 | `apps/base-app/src/data/models/Invoice.model.ts` | Invoice schema + indexes |
+| `apps/base-app/src/data/models/ProcessedWebhookEvent.model.ts` | Processed webhook event ids: unique `(tenantId, provider, eventId)`, TTL 7 days |
 | `apps/base-app/src/data/models/Subscription.model.ts` | Subscription schema + non-unique index |
 
 ---
