@@ -1,201 +1,116 @@
-# CLAUDE.md - Project Context for Claude Code
+# CLAUDE.md — Project Context for Claude Code
 
+## Communication
 
-## Important notes and rules 
-- **Routes and Pages should remain thin**. Business logic lives in configs, hooks, shared packages, or services.
-- **Shared packages are the primary abstraction layer of the platform** Prefer shared packages before implementing new logic inside apps/ and avoid duplicating logic already implemented in packages/..
-- **Every mongo model change has side effects** never add fields to Mongo models without updating the corresponding config and validation.
-- **Reuse Hooks** Prefer existing hooks over local state logic when a hook already exists.
-- Inspect an existing implementation of a similar category or route before introducing a new pattern
-- When unsure, prefer consistency with the existing codebase over introducing new patterns or abstractions.
-- **Small focused functions** — functions should do one thing. 
-  If a function exceeds ~30 lines, it's doing too much. Break it into 
-  smaller named functions that describe what they do.
-- **Separation of concerns** — don't mix data fetching, transformation, 
-  validation, and side effects in the same function. Each step should be 
-  independently readable and ideally reusable.
-- **Name functions after what they do, not how they do it** — 
-  `getActiveTenantConfig()` not `processData()`. If you can't name it 
-  clearly, the function is probably doing too much.
-- Use the timioo MCP server to gather context:
-   - `explain_category` for any category you will touch
-   - `get_rbac` before any auth or permissions work
-   - `search_configs` before searching files for where something is configured
-   - `find_owner` before searching files for where a symbol lives
-   - `get_schema` before reading any model file directly
-- **Never read config, model, RBAC, or route files directly until MCP tools 
-have been called first and returned insufficient information.**
-- Skipping MCP tools to read files directly is always wrong, even for 
-analysis or planning tasks.
+- When reporting information to me, be extremely concise and sacrifice grammar for sake of concision.
 
-## 1. Architecture Overview
+## Tooling
 
-Config-driven Next.js monorepo (Turborepo). Configs in `apps/base-app/src/data/config/` auto-generate DB models, API endpoints, UI forms, validation, and CRUD. Multi-tenant: all data scoped by `tenantId`; user membership within a tenant creates a `userTenant` record. Hierarchy: System Tenant → Industry Tenants (weddings, gyms, etc.) → Tenant Data. Industry determines configs, roles, and permissions. Multiple configs can share one DB collection (multi-config single-model). Automation runs through lifecycle hooks (`beforeNew`, `afterNew`, `beforeUpdate`, `afterUpdate`) — not in routes.
+- **Package manager is npm** (npm workspaces + Turborepo). Always use `npm` / `npx` (not pnpm or yarn).
+- Build: `npm run build` (turbo). Dev: `npm run dev`. Tests: `npm test` (vitest run), `npm run test:watch`.
+- Typecheck (no script exists): `npx tsc --noEmit -p apps/base-app` (or the package's own tsconfig). Lint: `npm run lint --workspace=apps/base-app`.
 
----
+## Subagents
 
-## 2. Monorepo Package Routing
+- **Always delegate subtasks to subagents.** Research, codebase exploration, file searches, multi-step investigation and self-contained implementation run in a subagent (Task/Agent tool), not inline.
+- **Main context coordinates, subagents do the legwork.** Synthesize results and decide in the main thread.
+- **One subagent per discrete subtask**, scoped narrowly, returning only the conclusion or artifact needed.
 
-| Concern | Package | Notes |
-|---|---|---|
-| Auth (JWT, OAuth, requireUserWithRole) | `@moix197/auth` | |
-| Dashboard UI, useDashboardData hook | `@moix197/dashboard` | |
-| Database CRUD (addItemToDb, etc.) | `@moix197/db` | |
-| Form validation | `@moix197/validation` | |
-| Universal utilities (getByPath, slugify, etc.) | `@moix197/helpers` | Safe in frontend AND backend |
-| Backend-only utilities | `@moix197/server-helpers` | **Never import in client components** — imports mongoose/db/mailer |
-| Payment integrations (PayPal) | `@moix197/payments` | |
-| Base UI components (SolidButton, etc.) | `@moix197/base-ui` | Use first; if missing, use shadcn |
-| Additional UI components | shadcn (`mcp__shadcn__*` tools) | Use when `@moix197/base-ui` doesn't have the component |
-| Notifications (useNotificationActions) | `@moix197/notifications` | |
-| Email sending | `@moix197/mailer` | |
-| WebSocket real-time | `@moix197/realtime-server` | Socket.io-based; runs as separate process |
-| Background jobs / scheduled tasks | `@moix197/queue` | BullMQ + Redis |
+## Project knowledge (timioo MCP)
 
----
+There is no `.ai/` knowledge base. The `timioo` MCP server (`.mcp.json`, `apps/mcp-server`) is the source of truth for architecture. **Call MCP tools first; read files directly only when they return insufficient detail** (even for analysis or planning).
 
-## 3. Naming Conventions
-
-`user` / `userId` = system-level user from `users` collection (auth identity).
-`userTenant` / `userTenantId` = tenant-scoped membership from `userTenants`. Use `userTenantId` for ALL tenant-scoped data, filtering, and permissions. Using `userId` when you mean `userTenantId` causes data scoping and security bugs.
-
----
-
-## 4. Invariants — Never Break These
-
-- **Auth**: Always use `requireUserWithRole` with all required params
-- **Data fetching**: Always `useDashboardData` — never raw `fetch()` for dashboard data
-- **Database**: Always `addItemToDb` / `updateItemFromDb` / `getDataFromDb` — never raw Mongoose
-- **Notifications**: Always `useNotificationActions()` — never `useNotifications()` or `alert()`
-- **Buttons**: Always use SolidButton for all buttons. Do not use raw <button> unless implementing the SolidButton component itself. 
-- **Validation**: Always call `validateValuesFromDataModelAndReturnOnlyValidOnes` before writing to DB
-- **DRY/reuse**: Check `@moix197/helpers` (universal) and `@moix197/server-helpers` (backend) before writing any utility
-- **`category` in `requireUserWithRole`**: Always `"userTenants"` — never the actual data category
-- **Generic UI components**: Accept callbacks only — no business logic, redirects, or DOM manipulation
-- **Config-driven**: Prefer config-driven, reusable components; never hardcode values that belong in config
-- **Backend errors**: In API routes, just `throw new Error("message")` — `apiHandler` from `@moix197/next-ui` catches all thrown errors and returns `{ err: true, message }`. No manual try/catch or error response needed.
-- **Idempotency**: Write routes must guard against duplicate execution — check for an existing record before insert
-- **Indexes**: Every new model needs a compound index on `tenantId` + primary query field. Never query without `tenantId` in the filter.
-- **Status values**: Only use status strings from `packages/helpers/src/types/statusTypes.ts`. Prefer multi-state status machines over single boolean flags.
-
----
-
-## 5. Change Strategy
-
-When implementing a feature:
-
-1. Prefer extending configs over adding custom logic
-2. Reuse existing helpers before creating new ones
-3. Reuse existing UI components before creating new ones
-4. Follow patterns already used in similar categories
-5. Make minimal changes rather than large refactors
-6. Preserve existing behavior unless explicitly asked to change it
-7. **Update the related README** — after executing a plan, update the relevant README (`packages/<pkg>/README.md` for package changes, or the root `README.md` for general changes) with documentation covering general functionality and an **API / Available Methods & Components** section listing the public interface (exported functions, hooks, components, etc.)
-
-## 6. MCP Server — Mandatory Usage — When to Use Each Tool
-
-MCP tools are the primary source of truth for architecture understanding. 
-File reading is a fallback for when MCP tools return insufficient detail.
-
-**Required before any task:**
-- Analysis or refactor task → `explain_category` on all affected categories first
-- Any utility function → `search_helpers` before writing anything  
-- Any auth/permissions work → `get_rbac` before writing anything
-- Any config question → `get_config` before opening any file
-
-The timioo MCP server (v1) is built and available. Use `mcp://guide` as the authoritative reference if unsure which tool to use.
-
-| When you need to... | Use this |
+| When you need to... | Use |
 |---|---|
-| Understand what a config category does (hooks, RBAC, schema, access mirroring) | `explain_category { category }` |
-| Find where a symbol, helper, or model is defined | `find_owner { symbol }` |
-| Check RBAC permissions before writing auth logic | `get_rbac { industry }` |
-| Look up field names or indexes on a Mongo model | `get_schema { model }` |
-| Find which configs use a specific field or option | `search_configs { query, scope }` |
-| Compare how two industries differ | `diff_industry_configs { industryA, industryB }` |
-| Check if a helper already exists before writing one | `search_helpers { query }` |
-| Get props for a UI component | `get_component_api { component }` |
-| List all available packages | `list_packages` |
+| Understand a config category (hooks, RBAC, schema, access mirroring) | `explain_category { category }`: required for every category you touch |
+| Find where a symbol, helper or model is defined | `find_owner { symbol }` |
+| RBAC / permissions (required before any auth work) | `get_rbac { industry }` |
+| Model field names / indexes | `get_schema { model }` |
+| Which configs use a field or option | `search_configs { query, scope }` |
+| Compare industries | `diff_industry_configs { industryA, industryB }` |
+| Check a helper exists before writing one | `search_helpers { query }` |
+| Component props | `get_component_api { component }` |
+| Read a config (sanitized summary) | `get_config` |
+| List packages | `list_packages` |
 
-**Mandatory call rules:**
-- Before writing any new feature touching RBAC or permissions, call `explain_category` for all affected categories
-- Before writing any utility function, call `search_helpers` to check if it already exists in `@moix197/helpers`
-- Before reading a config file directly, try `get_config` first — it returns the sanitized summary faster
-- Use `mcp://guide` as the authoritative reference if unsure which tool to use
+`mcp://guide` is the authoritative reference if unsure which tool to use. Use shadcn MCP (`mcp__shadcn__search_items_in_registries`) before building a new UI component from scratch.
 
-shadcn MCP is available now: use `mcp__shadcn__search_items_in_registries` before building any new UI component from scratch.
+## Architecture
 
----
+Config-driven Next.js 15 / React 19 monorepo (Turborepo, npm workspaces: `apps/base-app`, `apps/mcp-server`, `packages/*`). Configs in `apps/base-app/src/data/config/` generate DB models, API endpoints, UI forms, validation and CRUD. Multi-tenant: all data scoped by `tenantId`. Hierarchy: System Tenant → Industry Tenants → Tenant Data; industry determines configs, roles and permissions. Several configs may share one Mongo collection (do not assume one model per config). Automation runs through lifecycle hooks (`beforeNew`, `afterNew`, `beforeUpdate`, `afterUpdate`), not in routes.
 
-## 7. Common Patterns
+- **Routes and pages stay thin.** Logic lives in configs, hooks, shared packages or services.
+- **Shared packages are the primary abstraction layer.** Look in `packages/` before adding logic to `apps/`; don't duplicate it.
+- **Every Mongo model change has side effects.** Never add a model field without updating its config and validation.
+- No circular dependencies between packages; new code goes in the package that owns the concern.
 
-**Follow these canonical patterns when implementing new routes or hooks.**
+### Package routing
 
-**requireUserWithRole** — canonical create route example:
-```typescript
-const { userToken, userTenant } = await requireUserWithRole({
-    req,
-    allowedSystemRoles: ["owner", "user"],
-    requiredPermissions: [`${category}:create`],
-    models: basicModels,
-    action: "create",
-    category: "userTenants",        // <- always "userTenants"
-    data: { tenantId: activeTenantId },
-    secret: process.env.NEXTAUTH_SECRET!,
-    populate: { path: "tenantId" }, // <- required for userTenant.tenantId.industry
-});
-```
+| Concern | Package |
+|---|---|
+| Auth (JWT, OAuth, `requireUserWithRole`) | `@moix197/auth` (`packages/web_auth`) |
+| Dashboard UI, `useDashboardData` | `@moix197/dashboard` (`packages/base-dashboard`) |
+| DB CRUD (`addItemToDb`, ...) | `@moix197/db` |
+| Form validation | `@moix197/validation` |
+| Forms | `@moix197/forms` |
+| Universal utils (`getByPath`, `slugify`, ...), status types | `@moix197/helpers`: safe in frontend and backend |
+| Backend-only utils | `@moix197/server-helpers`: **never import in client components** (pulls mongoose/db/mailer) |
+| API handlers (`apiHandler`) | `@moix197/next-ui` |
+| Base UI components (`SolidButton`, ...) | `@moix197/base-ui`; fall back to shadcn |
+| Notifications | `@moix197/notifications` |
+| Email | `@moix197/mailer`, `@moix197/email-integrations`, `@moix197/ai-email` |
+| Payments (PayPal) | `@moix197/payments` |
+| WebSocket real-time (Socket.io, separate process) | `@moix197/realtime-server` |
+| Background jobs (BullMQ + Redis) | `@moix197/queue` |
 
-**system.X vs X:**
-- `system.plans` = global, not filtered by tenant (platform tiers, payment processors)
-- `plans` = tenant-scoped (the tenant's own plans/processors)
-- Use `useDashboardData("system.plans", setPlans, false)` for global; omit `system.` for tenant-scoped
+Others: `ai`, `book`, `cubone-explorer`, `data-importer`, `file_explorer`, `pdf_handler`, `scroll-animation`, `text-editor`, `workspaces`. DRY lookup order: `@moix197/helpers` → `@moix197/server-helpers` → `@moix197/base-ui` → shadcn → new code.
 
-**addValue hook** — canonical lifecycle hook:
-```typescript
-beforeNew: [{
-    type: "addValue",
-    staticValues: { status: "pending" },
-    userValues: { createdBy: "userTenant._id", tenantId: "userTenant.tenantId._id" },
-    fromDbValues: [{
-        name: "projects",
-        dynamicData: [{ key: "_id", value: "projectId" }],
-        valuesToUse: [{ key: "title", value: "projectTitle" }],
-    }],
-}]
-```
+### Naming
 
----
+`user`/`userId` = system-level identity (`users`). `userTenant`/`userTenantId` = tenant-scoped membership (`userTenants`). Use `userTenantId` for ALL tenant-scoped data, filtering and permissions; mixing them causes scoping and security bugs.
 
-## 8. Known Gotchas
+### Invariants — never break
 
-- **Config dynamic import fails** — configs import React icons (`FaBoxes`, etc.), so scripts loading configs must use `tsx`, not `ts-node` or bare `node`.
-- **`system.X` is global** — not filtered by tenant. `system.plans` returns all plans across all tenants.
-- **`category: "userTenants"` in requireUserWithRole** — always this string regardless of the route's actual category.
-- **`populate: { path: "tenantId" }` is required** — without it `userTenant.tenantId.industry` is undefined and config lookups silently fail.
-- **`@moix197/server-helpers` is backend-only** — it imports mongoose, `@moix197/db`, and `@moix197/mailer`. Never import in a client component or any file that runs in the browser.
-- **DRY lookup order** — before writing anything new: `@moix197/helpers` → `@moix197/server-helpers` (backend) → `@moix197/base-ui` → shadcn → write new code.
-- **Status type reference** — valid status enums live in `packages/helpers/src/types/statusTypes.ts`. Never invent status strings. Use the provided helper functions (`isTerminalStatus()`, `isActiveStatus()`, etc.) instead of hardcoded string comparisons.
-- Config categories may share the same Mongo collection; do not assume one model per config.
-- **`fieldPermissions` overrides wildcard grants** — in the roles registry, a role may have `category:*` (full access) but if `fieldPermissions` also specifies fields for that category+action (e.g., `aiEmailDrafts: { update: ['editReply'] }`), the field whitelist wins. Only the listed fields can be updated; all others are silently stripped by `allowedFieldsForAction`. When a `customAction` with `updateField` silently fails, check `fieldPermissions` in the registry — the target field may not be whitelisted for the user's role.
+- **Auth**: always `requireUserWithRole` with all required params; its `category` is always `"userTenants"` and `populate: { path: "tenantId" }` is required (else `userTenant.tenantId.industry` is undefined and config lookups silently fail).
+- **Data fetching**: `useDashboardData` for dashboard data, never raw `fetch()`. `system.X` = global (not tenant-filtered), `X` = tenant-scoped.
+- **Database**: `addItemToDb` / `updateItemFromDb` / `getDataFromDb`, never raw Mongoose. Call `validateValuesFromDataModelAndReturnOnlyValidOnes` before writing.
+- **Tenant safety**: never query without `tenantId`; every new model needs a compound index on `tenantId` + primary query field.
+- **Idempotency**: write routes check for an existing record before insert.
+- **Backend errors**: in API routes just `throw new Error("message")`; `apiHandler` returns `{ err: true, message }`. No manual try/catch.
+- **UI**: `SolidButton` for all buttons (no raw `<button>`); notifications via `useNotificationActions()`, never `alert()`; generic components accept callbacks only.
+- **Status values**: only strings from `packages/helpers/src/types/statusTypes.ts`; use its helpers (`isTerminalStatus()`, ...) and prefer multi-state machines over booleans.
+- **`fieldPermissions` beats wildcard grants** in the roles registry: if a `customAction` update silently fails, check the field whitelist.
+- Scripts that load configs must run with `tsx` (configs import React icons).
 
----
+## Coding principles
+
+- **Reuse hooks, helpers and components before writing new ones.** Inspect a similar existing implementation first; prefer consistency over new patterns or abstractions.
+- Prefer extending configs over custom logic. Smallest change that solves the problem; preserve existing behavior unless asked.
+- Small focused functions (~30 lines max), one thing each. Separate fetching, transformation, validation and side effects.
+- Name functions after what they do (`getActiveTenantConfig()`, not `processData()`).
+- DRY once there are 2+ real uses; no speculative abstractions; no dead or commented-out code; comment only the non-obvious why.
+- Dependency rules: `.claude/rules/dependencies.md`.
+- **Update the related README** after a change: `packages/<pkg>/README.md` (general functionality + **API / Available Methods & Components**) or the root `README.md`.
+
+## Git and worktrees
+
+- Do feature work on a branch in a separate git worktree (sibling folder, e.g. `web_template-wt/<slug>`), never directly on the main checkout. Don't touch other worktrees. Don't push unless asked.
+- Plans live in `plans/` (see `write-prd` / `plan` skills); execute them with `execute-prd` in its own worktree.
 
 ## Testing
 
-- **Runner**: Vitest. Test files live in `packages/<pkg>/src/__tests__/[feature].test.ts`. Tests currently exist only in `packages/`, not in `apps/`.
-- **Unit tests with DI mocks** — DB functions (`getDataFromDb`, `addItemToDb`, `updateItemFromDb`) are injected as dependencies and replaced with `vi.fn()` in tests. Do not call real DB or mongoose in unit tests.
-- **Always include `tenantId` in fixtures** — test data without `tenantId` represents a query that cannot exist in production and will give false confidence.
-- **Use status values from `statusTypes.ts`** — never invent status strings in fixtures. Use only values defined there (`"paid"`, `"pending"`, `"void"`, `"failed"`, etc.).
-- **Use fixture factories for complex objects** — define a `makeX(overrides?)` factory that returns a valid default object merged with overrides. Avoid duplicating fixture literals across test cases.
-- **Test error paths and side-effect suppression** — for every happy path, test at least one failure path. Assert that side-effect mocks (e.g., `addItemToDb`) were NOT called when the function throws.
-- **Test idempotency explicitly** — any write operation with an idempotency guard must have a test case reflecting it (e.g., "does not create duplicate when X already exists").
-- **Use `expect.objectContaining()`** for mock call assertions — avoid brittle full-object matching that breaks on unrelated field additions.
-- **Use `vi.useFakeTimers()` / `vi.useRealTimers()`** in `beforeEach`/`afterEach` for any logic that depends on `Date.now()` or time-based calculations.
+**Commands:**
 
-- **MCP server**: `apps/mcp-server/src/__tests__/`. Focus on `sanitize.ts` (pure), `configLoader` smoke (stub integrity), and `explain_category` output shape (`dataQuality` field). Do not test resource URI handlers or tool registration.
+- `npm test`: vitest, all workspaces in `vitest.workspace.ts` (currently `helpers`, `validation`, `payments`). Single file: `npx vitest run <path>`.
+- Typecheck: `npx tsc --noEmit -p <app-or-package>`. Build: `npm run build`.
+- No e2e suite and no single `check` gate exist yet; skills that mention `check`/e2e map to: typecheck + `npm test` + `npm run build`.
 
-**Future direction (not yet implemented):**
+**Strategy** (current state; e2e is deferred):
 
-- **Integration tests** — as the codebase grows, prefer integration tests over DI mocks for config/hook execution paths. These should hit a real test DB (`MONGODB_URI_TEST` env var) rather than mocking the DB layer. Target location when implemented: `tests/integration/` at repo root with its own Vitest config. Until then, continue the DI mock pattern.
-- **E2E tests (Playwright): deferred** — the config-driven architecture means integration tests against a real MongoDB cover the meaningful contract surface (CRUD generation, lifecycle hooks, tenant isolation, webhook processing) without browser overhead. E2E would not add proportionate value at current scale and introduces significant flakiness risk in multi-tenant seed/teardown cycles. Revisit if the system adds complex browser-side auth flows (OAuth2 PKCE, SSO) that cannot be exercised at the HTTP layer. If added, scope to `tests/e2e/` using Playwright, targeting only auth flows and critical payment confirmation paths — never generated CRUD screens.
+- Runner: Vitest. Files at `packages/<pkg>/src/__tests__/<feature>.test.ts`; MCP server at `apps/mcp-server/src/__tests__/` (test `sanitize.ts`, `configLoader` smoke, `explain_category` output shape; not URI handlers or tool registration).
+- Unit tests use DI mocks: inject DB functions (`getDataFromDb`, `addItemToDb`, `updateItemFromDb`) as `vi.fn()`; never hit a real DB.
+- Fixtures always include `tenantId`, use statuses from `statusTypes.ts`, and come from `makeX(overrides?)` factories.
+- Test a failure path for each happy path (assert side-effect mocks NOT called on throw) and idempotency guards explicitly.
+- Prefer `expect.objectContaining()`; use `vi.useFakeTimers()` / `vi.useRealTimers()` for time-dependent logic.
+- Every bug fix gets a regression test that fails before and passes after.
+- Future: integration tests against a real test DB (`MONGODB_URI_TEST`) in `tests/integration/`; Playwright e2e only for auth flows and payment confirmation if ever added.
