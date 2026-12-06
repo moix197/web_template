@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { buildTenantItemFilter, getMembershipTenantId } from "../routeHelpers";
+import { vi } from "vitest";
+import { buildTenantItemFilter, getMembershipTenantId, findTenantItem } from "../routeHelpers";
 
 const TENANT = "64b7f0c2a1b2c3d4e5f60718";
 const ITEM = "64b7f0c2a1b2c3d4e5f60719";
@@ -51,5 +52,30 @@ describe("getMembershipTenantId", () => {
     it("throws without a membership tenant", () => {
         expect(() => getMembershipTenantId(null)).toThrow();
         expect(() => getMembershipTenantId(makeUserTenant({ tenantId: undefined }))).toThrow();
+    });
+});
+
+describe("findTenantItem", () => {
+    it("queries by { _id, tenantId } and unwraps the array", async () => {
+        const item = { _id: ITEM, tenantId: TENANT, status: "active" };
+        const getDataFromDb = vi.fn().mockResolvedValue([item]);
+        const out = await findTenantItem({ category: "tasks", id: ITEM, tenantId: TENANT, models: {}, getDataFromDb });
+        expect(out).toBe(item);
+        expect(getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "tasks", data: { _id: ITEM, tenantId: TENANT } }),
+        );
+    });
+
+    it("returns null when nothing matches", async () => {
+        const getDataFromDb = vi.fn().mockResolvedValue([]);
+        expect(await findTenantItem({ category: "tasks", id: ITEM, tenantId: TENANT, models: {}, getDataFromDb })).toBeNull();
+    });
+
+    it("rejects invalid ids before querying", async () => {
+        const getDataFromDb = vi.fn();
+        await expect(
+            findTenantItem({ category: "tasks", id: { $ne: null }, tenantId: TENANT, models: {}, getDataFromDb }),
+        ).rejects.toThrow();
+        expect(getDataFromDb).not.toHaveBeenCalled();
     });
 });

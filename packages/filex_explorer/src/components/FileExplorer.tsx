@@ -127,6 +127,7 @@ function FileExplorer({
         const result = await postCall("/api/fileSystem/renameItem", {
             newName,
             id: item?._id,
+            tenantId: activeTenantId,
         });
         showNotification(result);
     }

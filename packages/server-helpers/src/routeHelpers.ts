@@ -68,6 +68,32 @@ export function resolveTenantId(
 }
 
 /**
+ * Loads one item pinned to the caller's tenant (see buildTenantItemFilter).
+ * Returns the document (not an array) or null. getDataFromDb is injected.
+ */
+export async function findTenantItem({
+    category,
+    id,
+    tenantId,
+    userId,
+    models,
+    modelKey,
+    getDataFromDb,
+}: {
+    category: string;
+    id: unknown;
+    tenantId: string;
+    userId?: unknown;
+    models: any;
+    modelKey?: string;
+    getDataFromDb: (args: any) => Promise<any>;
+}): Promise<any | null> {
+    const filter = buildTenantItemFilter({ category, id, tenantId, userId });
+    const rows = await getDataFromDb({ category, data: { ...filter }, models, modelKey });
+    return (Array.isArray(rows) ? rows[0] : rows) ?? null;
+}
+
+/**
  * Merges userToken + userTenant into the shape expected by lifecycle hooks.
  * Does not mutate either input.
  * Replaces: { ...userToken, userTenant: { ...((userTenant && userTenant) || {}) } }
