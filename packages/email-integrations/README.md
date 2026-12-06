@@ -177,7 +177,7 @@ GET /api/email/connect/gmail
 ```
 
 1. Authenticates the user via `requireUserWithRole`.
-2. Signs a state JWT (`{ tenantId, userTenantId, nonce }`) with `EMAIL_INTEGRATION_STATE_SECRET`. The nonce is generated with `generateInviteToken()`.
+2. Signs a state JWT (`{ tenantId, userTenantId, nonce }`, 10 min) with `EMAIL_INTEGRATION_STATE_SECRET`. The nonce is generated with `generateInviteToken()` and also set in the `gmail_oauth_nonce` cookie (httpOnly, Secure outside development, SameSite=Lax, path `/api/email/callback/gmail`, 10 min).
 3. Returns the Google OAuth URL (offline access, `prompt: "consent"` to always get a refresh token).
 
 Multiple Gmail accounts can be connected per tenant. The unique index `{ tenantId, provider, email }` prevents duplicate integrations for the same email address while allowing different addresses.
@@ -186,7 +186,11 @@ Multiple Gmail accounts can be connected per tenant. The unique index `{ tenantI
 GET /api/email/callback/gmail?code=...&state=...
 ```
 
-1. Verifies the state JWT; rejects if tampered or expired.
+1. Verifies the state with `verifyGmailOAuthState()` (`apps/base-app/src/lib/gmailOAuthState.ts`); any failure redirects to `/dashboard?emailConnect=error`:
+   - JWT signature and expiry;
+   - state nonce equals the `gmail_oauth_nonce` cookie (constant-time), so a state can't be replayed from another browser (login CSRF / account-linking attack);
+   - the logged-in session user owns the state's `userTenantId` in its `tenantId` (`requireUserWithRole` membership lookup with `emailIntegrations:create`).
+   The nonce cookie is cleared on every outcome.
 2. Calls `exchangeCodeForTokens(code)` → `OAuthTokens`.
 3. Calls `getConnectedEmail(accessToken)` to fetch the Gmail address.
 4. **Upsert logic**: looks for an existing `{ tenantId, provider: "gmail", email }` document.
@@ -409,7 +413,7 @@ All routes are thin. Business logic lives in the package or in helpers.
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | `GET` | `/api/email/connect/gmail` | `requireUserWithRole` | Returns Google OAuth URL |
-| `GET` | `/api/email/callback/gmail` | Unauthenticated (state JWT) | Handles OAuth callback, creates/upserts integration |
+| `GET` | `/api/email/callback/gmail` | Session + state JWT + nonce cookie | Handles OAuth callback, creates/upserts integration |
 | `POST` | `/api/update` (generic) | `requireUserWithRole` | Handles disconnect via config `customAction` + `beforeUpdate` hook |
 | `POST` | `/api/webhooks/gmail/push` | OIDC Bearer (Google) | Receives Pub/Sub push, enqueues ingest job |
 
