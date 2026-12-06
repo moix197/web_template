@@ -8,7 +8,8 @@
 
 - **Package manager is npm** (npm workspaces + Turborepo). Always use `npm` / `npx` (not pnpm or yarn).
 - Build: `npm run build` (turbo). Dev: `npm run dev`. Tests: `npm test` (vitest run), `npm run test:watch`.
-- Typecheck: `npm run typecheck` (turbo; runs each workspace's `tsc --noEmit`). Lint: `npm run lint --workspace=apps/base-app`.
+- Typecheck: `npm run typecheck` (turbo; each workspace's `tsc --noEmit`, all strict incl. `apps/base-app`). Lint: `npm run lint` (runs base-app `next lint`). Node 22 (`.nvmrc`).
+- **Deployment modes**: Docker (default; Redis + BullMQ + Socket.io) or Vercel serverless (README "Serverless deployment"). Flags: `QUEUE_DRIVER=bullmq|inline`, `NEXT_PUBLIC_REALTIME_DRIVER=socketio|none`, `VERCEL`, `STORAGE_ENVIROMENT=supabase` (required on Vercel).
 
 ## Subagents
 
@@ -61,7 +62,8 @@ Config-driven Next.js 15 / React 19 monorepo (Turborepo, npm workspaces: `apps/b
 | Email | `@moix197/mailer`, `@moix197/email-integrations`, `@moix197/ai-email` |
 | Payments (PayPal) | `@moix197/payments` |
 | WebSocket real-time (Socket.io, separate process) | `@moix197/realtime-server` |
-| Background jobs (BullMQ + Redis) | `@moix197/queue` |
+| Background jobs (BullMQ + Redis, or `inline` driver) | `@moix197/queue` |
+| Rate limiting (`consumeRateLimit`), recurring-run claims (`claimRecurringJobRun`) | `@moix197/db/server` |
 
 Others: `ai`, `book`, `cubone-explorer`, `data-importer`, `file_explorer`, `pdf_handler`, `scroll-animation`, `text-editor`, `workspaces`. DRY lookup order: `@moix197/helpers` → `@moix197/server-helpers` → `@moix197/base-ui` → shadcn → new code.
 
@@ -75,6 +77,13 @@ Others: `ai`, `book`, `cubone-explorer`, `data-importer`, `file_explorer`, `pdf_
 - **Data fetching**: `useDashboardData` for dashboard data, never raw `fetch()`. `system.X` = global (not tenant-filtered), `X` = tenant-scoped.
 - **Database**: `addItemToDb` / `updateItemFromDb` / `getDataFromDb`, never raw Mongoose. Call `validateValuesFromDataModelAndReturnOnlyValidOnes` before writing.
 - **Tenant safety**: never query without `tenantId`; every new model needs a compound index on `tenantId` + primary query field.
+- **Tenant-safe queries**: server `tenantId` always wins. Use `scopeFilterToTenant` (`@moix197/helpers`) and `buildTenantItemFilter` / `findTenantItem` / `buildCascadeDeleteFilter` (`@moix197/server-helpers`). Validate ids as ObjectId strings; never spread client filters or `data` into queries. Membership lookups require `tenantId` + active status.
+- **User HTML**: render only via `sanitizeRichTextHtml` / `sanitizeBookHtml` (`@moix197/helpers`); never raw `dangerouslySetInnerHTML` on user content.
+- **Background work**: goes through `@moix197/queue` and must work in both drivers (`bullmq` and `inline`/Vercel): no process-lifetime assumptions, idempotent jobs. Register recurring jobs via `QueueManager.addRecurringJob` (see `apps/base-app/src/config/setupWorkers.ts`) so `/api/cron/tick` runs them; each occurrence is claimed once via `claimRecurringJobRun`.
+- **Webhooks**: verify the provider signature, then dedupe with `claimWebhookEvent` / `ProcessedWebhookEvent` (`@moix197/payments`); reject stale events. MercadoPago (`x-signature`, per-account `mp_webhook_secret`), PayPal, Gmail Pub/Sub specifics: README "Webhook & integration deploy notes".
+- **Rate limiting**: unauthenticated endpoints that send email or write use `consumeRateLimit` (`@moix197/db/server`; app wrapper `apps/base-app/src/lib/rateLimit.ts`).
+- **Secrets**: `CRON_SECRET` / `HEALTH_SECRET` bearer endpoints compare with `timingSafeEqual` (`@moix197/helpers`; see `apps/base-app/src/lib/healthAuth.ts`).
+- **Infra models** (`RecurringJobRun`, `ProcessedWebhookEvent`, `RateLimitBucket`): `tenantId = SYSTEM_TENANT_ID`, unique compound index starting with `tenantId`, TTL index where records expire.
 - **Idempotency**: write routes check for an existing record before insert.
 - **Backend errors**: in API routes just `throw new Error("message")`; `apiHandler` returns `{ err: true, message }`. No manual try/catch.
 - **UI**: `SolidButton` for all buttons (no raw `<button>`); notifications via `useNotificationActions()`, never `alert()`; generic components accept callbacks only.
@@ -101,7 +110,7 @@ Others: `ai`, `book`, `cubone-explorer`, `data-importer`, `file_explorer`, `pdf_
 
 **Commands:**
 
-- `npm test`: vitest, root `vitest.config.ts` with `test.projects: ["packages/*", "apps/*"]` (each dir uses its own `vitest.config.ts` if present, else defaults; ~47 files / 755 tests across helpers, validation, payments, queue, ai, ai-email, db, next-ui, email-integrations, server-helpers, base-ui, mcp-server). A new package with tests is picked up automatically. Single file: `npx vitest run <path>`.
+- `npm test`: vitest, root `vitest.config.ts` with `test.projects: ["packages/*", "apps/*"]` (each dir uses its own `vitest.config.ts` if present, else defaults. A package config that restricts `include` must list every test dir (e.g. `packages/db` needs `src/__tests__` and `utils/__tests__`); ~47 files / 755 tests across helpers, validation, payments, queue, ai, ai-email, db, next-ui, email-integrations, server-helpers, base-ui, mcp-server). A new package with tests is picked up automatically. Single file: `npx vitest run <path>`.
 - Typecheck: `npm run typecheck`. Build: `npm run build`.
 - No e2e suite and no single `check` gate exist yet; skills that mention `check`/e2e map to: typecheck + `npm test` + `npm run build`.
 
