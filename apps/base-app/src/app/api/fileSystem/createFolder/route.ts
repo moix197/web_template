@@ -2,6 +2,7 @@ import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { createFolder } from "@moix197/file_explorer";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { basicModels } from "@/data/models/models";
+import { getMembershipTenantId } from "@moix197/server-helpers";
 
 async function createFolderRoute(req: Request): Promise<any> {
 	const body = await req.json();
@@ -11,9 +12,11 @@ async function createFolderRoute(req: Request): Promise<any> {
 	const { userTenant } = await requireUserWithRole({
 		req,
 		allowedSystemRoles: ["owner", "user"],
+		requiredPermissions: ["fileSystem:create"],
+		action: "create",
 		category: "fileSystem",
 		models: basicModels,
-		data: tenantId ? { tenantId } : undefined,
+		data: { tenantId },
 		populate: { path: "tenantId" },
 	});
 
@@ -29,9 +32,7 @@ async function createFolderRoute(req: Request): Promise<any> {
 		parentId,
 		parentCategory,
 		parentFolderId,
-		tenantId: userTenant.tenantId._id
-			? userTenant.tenantId._id.toString()
-			: userTenant.tenantId.toString(),
+		tenantId: getMembershipTenantId(userTenant),
 	});
 
 	return {

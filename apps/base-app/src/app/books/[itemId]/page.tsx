@@ -1,6 +1,6 @@
 "use client";
 
-import { FlipSection } from "@moix197/book";
+import { FlipSection, findBookInUserTenants } from "@moix197/book";
 import { getCall, SectionLayout } from "@moix197/base-ui";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
@@ -15,13 +15,23 @@ export default function Home() {
 	}, []);
 
 	async function getPagesData() {
-		const response = await getCall("/api/getData", {
-			category: "books",
-			data: JSON.stringify({ _id: itemId }),
+		const tenantsResponse = await getCall("/api/getData", {
+			category: "tenants",
+		});
+		const book = await findBookInUserTenants({
+			tenants: tenantsResponse?.result?.value || [],
+			fetchBook: async (activeTenantId) => {
+				const response = await getCall("/api/getData", {
+					category: "books",
+					activeTenantId,
+					data: JSON.stringify({ _id: itemId }),
+				});
+				return response?.result?.value?.[0];
+			},
 		});
 
-		if (response?.result?.value) {
-			setPagesContent(response.result.value[0].pages);
+		if (book?.pages) {
+			setPagesContent(book.pages);
 		}
 	}
 
