@@ -446,6 +446,7 @@ If step 3 fails: the payment was captured by PayPal, the Transaction exists in D
 | `packages/payments/src/helpers/contact.ts` | Find or create payment contacts |
 | `packages/payments/src/helpers/invoice.ts` | Find or create invoices |
 | `packages/payments/src/helpers/provider.ts` | Payment provider initialization (initializePaymentProvider) |
+| `packages/payments/src/helpers/publicMerchantAccount.ts` | `toPublicMerchantAccount(account)`: strips secrets (keeps only `credentials.pp_client_id`) before a merchant account is sent to an unauthenticated client |
 | `apps/base-app/src/data/models/Transactions.model.ts` | Transaction schema + unique index on (tenantId, transactionId) |
 | `apps/base-app/src/data/models/Invoice.model.ts` | Invoice schema + indexes |
 | `apps/base-app/src/data/models/Subscription.model.ts` | Subscription schema + non-unique index |
@@ -457,6 +458,6 @@ If step 3 fails: the payment was captured by PayPal, the Transaction exists in D
 1. **Frontend sends ONLY IDs** — planId, merchantAccountId. Never amounts or prices.
 2. **Backend fetches authoritative pricing** from database. Frontend values are ignored.
 3. **Webhook signature verification** before processing any PayPal event.
-4. **MerchantAccount credentials auto-encrypted** at rest (AES-256-GCM with tenant-scoped keys).
+4. **MerchantAccount credentials auto-encrypted** at rest (AES-256-GCM with tenant-scoped keys). Reads decrypt them, so any public response (e.g. `/api/global/data`) must pass accounts through `toPublicMerchantAccount()`.
 5. **requireUserWithRole()** on every route with full parameter set (see CLAUDE.md for pattern).
 6. **Tenant isolation** — all queries include `tenantId`. Subscriptions use SYSTEM tenant for platform billing.
