@@ -49,3 +49,5 @@ next-env.d.ts
 
 # POC files (temporary, never commit)
 poc/
+# Build output (rebuilt by Dockerfile.realtime)
+packages/realtime-server/dist/
