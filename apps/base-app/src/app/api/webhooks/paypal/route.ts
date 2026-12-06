@@ -12,7 +12,11 @@ import {
     updateSubscriptionFromWebhook,
     createRecurringInvoiceAndTransaction,
     updateTenantStatusFromPlan,
+    isWebhookEventStale,
+    claimWebhookEvent,
+    releaseWebhookEvent,
 } from "@moix197/payments/server";
+import ProcessedWebhookEvent from "@/data/models/ProcessedWebhookEvent.model";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 
 interface WebhookResponse {
@@ -24,6 +28,7 @@ interface WebhookResponse {
 
 interface PayPalWebhookEvent {
     id: string;
+    create_time?: string;
     event_type: string;
     resource: {
         id?: string;
@@ -51,6 +56,8 @@ interface PayPalWebhookEvent {
 }
 
 async function handlePayPalWebhook(req: Request): Promise<WebhookResponse> {
+    // Set once this delivery owns the event id; released if processing throws so PayPal can retry
+    let eventClaim: Parameters<typeof releaseWebhookEvent>[0] | null = null;
     try {
         const body = await req.text();
         const webhookEvent: PayPalWebhookEvent = JSON.parse(body);
@@ -154,6 +161,24 @@ async function handlePayPalWebhook(req: Request): Promise<WebhookResponse> {
             "✓ Webhook signature verified for tenant:",
             verificationTenantId,
         );
+
+        // Replay protection: drop old events and process each event id once
+        if (isWebhookEventStale(webhookEvent.create_time)) {
+            console.warn("SECURITY: Rejecting stale PayPal webhook event:", webhookEvent.id);
+            return { status: "ignored", message: "Stale webhook event" };
+        }
+
+        const claimKey = {
+            eventModel: ProcessedWebhookEvent,
+            tenantId: systemTenantId,
+            provider: "paypal",
+            eventId: webhookEvent.id,
+        };
+        if (!(await claimWebhookEvent(claimKey))) {
+            console.log("Duplicate PayPal webhook event ignored:", webhookEvent.id);
+            return { status: "duplicate", message: "Event already processed" };
+        }
+        eventClaim = claimKey;
 
         // Handle subscription events
         if (eventType === "BILLING.SUBSCRIPTION.ACTIVATED") {
@@ -538,6 +563,11 @@ async function handlePayPalWebhook(req: Request): Promise<WebhookResponse> {
         };
     } catch (error) {
         console.error("Error processing PayPal webhook:", error);
+        if (eventClaim) {
+            await releaseWebhookEvent(eventClaim).catch((releaseError) =>
+                console.error("Failed to release PayPal webhook event claim:", releaseError),
+            );
+        }
         return {
             status: "error",
             message: error instanceof Error ? error.message : "Unknown error",

@@ -121,3 +121,11 @@ export {
     MERCADOPAGO_NOTIFICATION_TENANT_PARAM,
 } from "./helpers/mercadopagoSignature";
 export type { MercadoPagoSignatureParams } from "./helpers/mercadopagoSignature";
+
+// Webhook replay protection (event age + event-id dedupe)
+export {
+    isWebhookEventStale,
+    claimWebhookEvent,
+    releaseWebhookEvent,
+    PAYPAL_WEBHOOK_MAX_AGE_MS,
+} from "./helpers/webhookEvents";
