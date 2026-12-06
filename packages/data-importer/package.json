@@ -2,6 +2,9 @@
     "name": "@moix197/data-importer",
     "type": "module",
     "version": "0.0.1",
+    "scripts": {
+        "typecheck": "tsc --noEmit --incremental false -p ."
+    },
     "description": "Config-driven data import orchestrator for bulk onboarding",
     "main": "index.ts",
     "author": "",

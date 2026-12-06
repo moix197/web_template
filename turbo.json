@@ -19,6 +19,9 @@
                 "build"
             ]
         },
+        "typecheck": {
+            "outputs": []
+        },
         "dev": {
             "cache": false,
             "persistent": true

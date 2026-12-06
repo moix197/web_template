@@ -8,7 +8,7 @@
 
 - **Package manager is npm** (npm workspaces + Turborepo). Always use `npm` / `npx` (not pnpm or yarn).
 - Build: `npm run build` (turbo). Dev: `npm run dev`. Tests: `npm test` (vitest run), `npm run test:watch`.
-- Typecheck (no script exists): `npx tsc --noEmit -p apps/base-app` (or the package's own tsconfig). Lint: `npm run lint --workspace=apps/base-app`.
+- Typecheck: `npm run typecheck` (turbo; runs each workspace's `tsc --noEmit`). Lint: `npm run lint --workspace=apps/base-app`.
 
 ## Subagents
 
@@ -102,7 +102,7 @@ Others: `ai`, `book`, `cubone-explorer`, `data-importer`, `file_explorer`, `pdf_
 **Commands:**
 
 - `npm test`: vitest, all workspaces in `vitest.workspace.ts` (currently `helpers`, `validation`, `payments`). Single file: `npx vitest run <path>`.
-- Typecheck: `npx tsc --noEmit -p <app-or-package>`. Build: `npm run build`.
+- Typecheck: `npm run typecheck`. Build: `npm run build`.
 - No e2e suite and no single `check` gate exist yet; skills that mention `check`/e2e map to: typecheck + `npm test` + `npm run build`.
 
 **Strategy** (current state; e2e is deferred):
