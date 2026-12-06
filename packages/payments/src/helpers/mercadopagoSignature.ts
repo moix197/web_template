@@ -5,7 +5,11 @@ import crypto from "crypto";
 // `id:<data.id from query, lowercased>;request-id:<x-request-id>;ts:<ts>;`
 // keyed with the application's webhook secret (Your integrations > Webhooks).
 
-export const MERCADOPAGO_SIGNATURE_MAX_AGE_MS = 5 * 60 * 1000;
+// Wide on purpose: MercadoPago retries may reuse the original `ts`, and a short
+// window would drop real payment updates. Replaying a signed notification is
+// harmless because the handler re-fetches the payment from MercadoPago with the
+// tenant's token and only applies its current state.
+export const MERCADOPAGO_SIGNATURE_MAX_AGE_MS = 72 * 60 * 60 * 1000;
 
 // Query param appended to the notification URL so the webhook can find the account without scanning all
 export const MERCADOPAGO_NOTIFICATION_TENANT_PARAM = "tenantId";
@@ -91,5 +95,7 @@ export function buildMercadoPagoNotificationUrl(baseUrl: string | undefined, ten
     if (!baseUrl) return undefined;
     const url = new URL(baseUrl);
     url.searchParams.set(MERCADOPAGO_NOTIFICATION_TENANT_PARAM, tenantId);
+    // Webhook format only (signed, carries data.id); no legacy unsigned IPN deliveries
+    url.searchParams.set("source_news", "webhooks");
     return url.toString();
 }

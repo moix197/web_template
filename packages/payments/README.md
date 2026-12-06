@@ -118,7 +118,7 @@ POST /api/webhooks/paypal
   │     isWebhookEventStale(create_time) → ignore events older than 3 days
   │     claimWebhookEvent() → insert event id into processedwebhookevents
   │     (SYSTEM tenant, unique, 7-day TTL); duplicate id → { status: "duplicate" }
-  │     Claim released via releaseWebhookEvent() if processing throws
+  │     If processing throws: claim released + 500 returned so PayPal retries
   │
   ├─ 2. Extract tenantId:invoiceId from custom_id
   │     Helper: webhook.ts → parsePaymentReference()
@@ -140,7 +140,7 @@ POST /api/webhooks/paypal
 Every notification must carry a valid `x-signature` (`ts=…,v1=…`) or it is rejected with `401` before any DB write or MercadoPago API call:
 
 - Manifest `id:<query data.id, lowercased>;request-id:<x-request-id>;ts:<ts>;`, HMAC-SHA256 (hex) with the merchant account's webhook secret, constant-time compare. All three parts are required.
-- `ts` older/newer than 5 minutes (`MERCADOPAGO_SIGNATURE_MAX_AGE_MS`) is rejected (replay window).
+- `ts` more than 72 hours off (`MERCADOPAGO_SIGNATURE_MAX_AGE_MS`) is rejected. Wide on purpose: MercadoPago retries may reuse the original `ts`, and replays are harmless because the payment is re-fetched from MercadoPago. Notification URLs also carry `source_news=webhooks`; requests without `data.id` or with `type` other than `payment` (IPN, merchant_order) get `200 ignored` before verification.
 - Secret: `credentials.mp_webhook_secret` on the `merchantAccounts` doc (encrypted at rest, editable in the provider form), falling back to the legacy top-level `webhookSecret` field. Accounts without a secret reject all notifications.
 - Account lookup: `createCheckoutSession()` sets `notification_url` to `MERCADOPAGO_WEBHOOK_URL?tenantId=<tenantId>` (`buildMercadoPagoNotificationUrl()`), so the webhook loads only that tenant's account. Without the param (legacy URLs) each connected account's secret is tried with `findMercadoPagoAccountBySignature()` (HMAC only, stops at first match; no per-account API calls).
 - The processed payment id is the signed query `data.id`; a body `data.id` that differs is rejected.
@@ -452,7 +452,7 @@ If step 3 fails: the payment was captured by PayPal, the Transaction exists in D
 | Recurring invoice dedup | `invoices` unique index on `(tenantId, kind, subscriptionId, periodStart)` | Prevents duplicate billing-cycle invoices from duplicate webhook deliveries. |
 | Webhook signature | `paypal.ts` → `verifyWebhookSignature()` | PayPal signs webhooks; verification rejects forged events. |
 | PayPal event-id dedupe | `webhookEvents.ts` → `claimWebhookEvent()` + `ProcessedWebhookEvent.model.ts` | Unique `(tenantId, provider, eventId)` insert before processing; 7-day TTL on `createdAt`; events older than 3 days (`PAYPAL_WEBHOOK_MAX_AGE_MS`) rejected by `isWebhookEventStale()`. |
-| MercadoPago webhook signature | `mercadopagoSignature.ts` → `verifyMercadoPagoSignature()` | HMAC `x-signature` with the account's webhook secret; `ts` older than 5 min rejected. |
+| MercadoPago webhook signature | `mercadopagoSignature.ts` → `verifyMercadoPagoSignature()` | HMAC `x-signature` with the account's webhook secret; `ts` more than 72 h off rejected. |
 | Subscription dedup | `deduplication.ts` | Queries for `payment_session_pending` / `pending_activation` subscriptions before creating new ones. |
 
 ---

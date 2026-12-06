@@ -7,7 +7,7 @@ export const PROCESSED_WEBHOOK_EVENT_TTL_SECONDS = 7 * 24 * 60 * 60;
 
 const ProcessedWebhookEventSchema = new Schema(
     {
-        tenantId: { type: Types.ObjectId, required: true, index: true },
+        tenantId: { type: Types.ObjectId, required: true },
         provider: { type: String, required: true }, // "paypal"
         eventId: { type: String, required: true },
     },

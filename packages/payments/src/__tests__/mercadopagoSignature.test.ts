@@ -6,6 +6,7 @@ import {
     parseMercadoPagoSignatureHeader,
     buildMercadoPagoSignatureManifest,
     buildMercadoPagoNotificationUrl,
+    MERCADOPAGO_SIGNATURE_MAX_AGE_MS,
 } from "../helpers/mercadopagoSignature";
 
 const SECRET = "mp-webhook-secret";
@@ -90,12 +91,20 @@ describe("verifyMercadoPagoSignature", () => {
         expect(verifyMercadoPagoSignature({ ...makeParams(), secret: "" }, { now: NOW })).toBe(false);
     });
 
-    it("rejects a stale ts (> 5 minutes old)", () => {
-        expect(verifyMercadoPagoSignature({ ...makeParams(), secret: SECRET }, { now: NOW + 5 * 60 * 1000 + 1000 })).toBe(false);
+    it("accepts a retry that reuses a ts from hours ago (within 72h)", () => {
+        expect(verifyMercadoPagoSignature({ ...makeParams(), secret: SECRET }, { now: NOW + 48 * 60 * 60 * 1000 })).toBe(true);
+    });
+
+    it("rejects a stale ts (> 72 hours old)", () => {
+        expect(verifyMercadoPagoSignature({ ...makeParams(), secret: SECRET }, { now: NOW + MERCADOPAGO_SIGNATURE_MAX_AGE_MS + 1000 })).toBe(false);
+    });
+
+    it("honors a custom maxAgeMs", () => {
+        expect(verifyMercadoPagoSignature({ ...makeParams(), secret: SECRET }, { now: NOW + 6 * 60 * 1000, maxAgeMs: 5 * 60 * 1000 })).toBe(false);
     });
 
     it("rejects a ts too far in the future", () => {
-        expect(verifyMercadoPagoSignature({ ...makeParams(), secret: SECRET }, { now: NOW - 6 * 60 * 1000 })).toBe(false);
+        expect(verifyMercadoPagoSignature({ ...makeParams(), secret: SECRET }, { now: NOW - MERCADOPAGO_SIGNATURE_MAX_AGE_MS - 1000 })).toBe(false);
     });
 });
 
@@ -122,9 +131,9 @@ describe("findMercadoPagoAccountBySignature", () => {
 });
 
 describe("buildMercadoPagoNotificationUrl", () => {
-    it("appends the tenantId query param", () => {
+    it("appends the tenantId and webhook-only source_news params", () => {
         expect(buildMercadoPagoNotificationUrl("https://app.example.com/api/webhooks/mercadopago", "t1")).toBe(
-            "https://app.example.com/api/webhooks/mercadopago?tenantId=t1"
+            "https://app.example.com/api/webhooks/mercadopago?tenantId=t1&source_news=webhooks"
         );
     });
 

@@ -5,6 +5,7 @@ import {
     MercadoPagoProvider,
     parseExternalReference,
     findMercadoPagoAccountBySignature,
+    getMercadoPagoWebhookSecret,
     MERCADOPAGO_NOTIFICATION_TENANT_PARAM,
 } from "@moix197/payments/server";
 import { UserFacingError } from "@moix197/next-ui";
@@ -18,6 +19,21 @@ interface WebhookResponse {
     status: string;
     transactionId?: string;
     invoiceStatus?: string;
+}
+
+// Accounts already warned about in this instance (avoid log spam per notification)
+const warnedAccountsWithoutSecret = new Set<string>();
+
+function warnAccountsWithoutWebhookSecret(accounts: any[] | null | undefined): void {
+    for (const account of accounts ?? []) {
+        const accountId = account?._id?.toString();
+        if (!accountId || getMercadoPagoWebhookSecret(account) || warnedAccountsWithoutSecret.has(accountId)) continue;
+        warnedAccountsWithoutSecret.add(accountId);
+        console.warn(
+            `[MercadoPagoWebhook] Merchant account ${accountId} (tenant ${account.tenantId}) has no webhook secret; ` +
+                "its notifications are rejected with 401. Set it in the payment provider form (Mercadopago webhook secret)."
+        );
+    }
 }
 
 // Finds the merchant account whose webhook secret validates x-signature.
@@ -40,6 +56,8 @@ async function resolveSignedMerchantAccount(req: Request, dataId: string | null)
         models: basicModels,
     });
 
+    warnAccountsWithoutWebhookSecret(merchantAccounts);
+
     const account = findMercadoPagoAccountBySignature(merchantAccounts, {
         xSignature: req.headers.get("x-signature"),
         xRequestId: req.headers.get("x-request-id"),
@@ -56,15 +74,22 @@ async function handleMercadoPagoWebhook(
     req: Request
 ): Promise<WebhookResponse> {
     const body = await req.text();
-    let webhookData: PaymentWebhookData;
+    let webhookData: Partial<PaymentWebhookData> = {};
     try {
         webhookData = JSON.parse(body);
     } catch {
-        throw new UserFacingError("Invalid payload", 400);
+        // IPN-style deliveries may have no JSON body; handled as non-webhook below
     }
 
     // The signature covers the query `data.id`, so that is the only id we trust
     const dataId = new URL(req.url).searchParams.get("data.id");
+
+    // Unsigned IPN deliveries (?topic=&id=, merchant_order) and non-payment
+    // events: acknowledge with 200 (no DB/API work) so MercadoPago stops retrying
+    if (!dataId || webhookData.type !== "payment") {
+        return { status: "ignored" };
+    }
+
     const merchantAccount = await resolveSignedMerchantAccount(req, dataId);
 
     console.log("MercadoPago webhook received:", {

@@ -16,6 +16,7 @@ import {
     claimWebhookEvent,
     releaseWebhookEvent,
 } from "@moix197/payments/server";
+import { UserFacingError } from "@moix197/next-ui";
 import ProcessedWebhookEvent from "@/data/models/ProcessedWebhookEvent.model";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 
@@ -56,7 +57,7 @@ interface PayPalWebhookEvent {
 }
 
 async function handlePayPalWebhook(req: Request): Promise<WebhookResponse> {
-    // Set once this delivery owns the event id; released if processing throws so PayPal can retry
+    // Set once this delivery owns the event id; on a processing error it is released and a 5xx returned so PayPal retries
     let eventClaim: Parameters<typeof releaseWebhookEvent>[0] | null = null;
     try {
         const body = await req.text();
@@ -567,6 +568,8 @@ async function handlePayPalWebhook(req: Request): Promise<WebhookResponse> {
             await releaseWebhookEvent(eventClaim).catch((releaseError) =>
                 console.error("Failed to release PayPal webhook event claim:", releaseError),
             );
+            // Non-2xx makes PayPal redeliver; the released claim lets the retry process it
+            throw new UserFacingError("Webhook processing failed", 500);
         }
         return {
             status: "error",
