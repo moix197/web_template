@@ -28,12 +28,18 @@ export async function register() {
         const { setupAiEmail } = await import("./config/setupAiEmail");
         setupAiEmail();
 
-        const { setupWorkers, setupGracefulShutdown } = await import(
-            "./config/setupWorkers"
-        );
+        const { setupWorkers, setupGracefulShutdown, ensureWorkersReady } =
+            await import("./config/setupWorkers");
+        const { isInlineQueueDriver } = await import("@moix197/queue/server");
 
         // Initialize BullMQ workers (subscriptions, emails, scheduled jobs)
         setupWorkers();
+
+        // Inline driver registers processors without network I/O; wait for it
+        // so the first request on a fresh instance can already enqueue jobs
+        if (isInlineQueueDriver()) {
+            await ensureWorkersReady();
+        }
 
         // Register graceful shutdown handlers
         setupGracefulShutdown();
