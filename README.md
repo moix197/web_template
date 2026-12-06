@@ -3825,7 +3825,7 @@ NEXT_PUBLIC_APP_URL=https://your-app-url.com        # For payment redirects
 npm install              # Install dependencies
 npm run dev              # Start development server (port 3000)
 npm run build            # Build all packages and apps
-npm run lint             # Run ESLint checks
+npm run lint             # ESLint (apps/base-app)
 ```
 
 ### Docker (Production/Staging)
@@ -4350,6 +4350,11 @@ docker compose logs -f
 -   Runs on all pushes/PRs to `main` and `develop`
 -   Validates: lint, build, test, security audit
 -   Does NOT deploy - validation only
+-   Runs typecheck, lint (`npm run lint --workspace=apps/base-app`), tests, build, Vercel-mode build and `npm audit` (informational)
+-   Reusable (`workflow_call`): `deploy-staging.yml` and `deploy-production.yml` run it first (`needs: ci`) and only deploy if it passes
+-   Node 22 (`.nvmrc`, `engines`, Dockerfiles, CI)
+
+**GitHub repository/environment variables for deploys:** set `STAGING_URL` (staging environment) and `PRODUCTION_URL` (production environment), e.g. `https://app.example.com`. They populate the environment URL shown on deployments.
 
 **Future Enhancement:** Update deployment workflows to build and push Docker images to GitHub Container Registry (ghcr.io)
 
@@ -4381,7 +4386,7 @@ Containers automatically restart if health checks fail.
 ### Build Failures
 
 -   **Issue**: `npm run build` fails
--   **Fix**: Run `npm run lint` to identify errors
+-   **Fix**: Run `npm run lint` (runs `npm run lint --workspace=apps/base-app`) to identify errors
 -   **Common causes**: TypeScript errors, missing imports, unused variables
 
 ### Missing Permissions

@@ -1,6 +1,9 @@
 {
     "name": "base-template",
     "packageManager": "npm@10.2.4",
+    "engines": {
+        "node": ">=22"
+    },
     "workspaces": [
         "apps/*",
         "packages/*"
@@ -18,21 +21,8 @@
         "docker:pull:staging": "docker pull ghcr.io/moix197/web_template:staging && docker pull ghcr.io/moix197/web_template-realtime:staging",
         "docker:pull:production": "docker pull ghcr.io/moix197/web_template:production && docker pull ghcr.io/moix197/web_template-realtime:production",
         "test": "vitest run",
-        "test:watch": "vitest"
-    },
-    "pipeline": {
-        "build": {
-            "dependsOn": [
-                "^build"
-            ],
-            "outputs": [
-                ".next/**",
-                "dist/**"
-            ]
-        },
-        "dev": {
-            "cache": false
-        }
+        "test:watch": "vitest",
+        "lint": "npm run lint --workspace=apps/base-app"
     },
     "devDependencies": {
         "@types/react": "^18",
