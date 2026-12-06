@@ -78,7 +78,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
     );
 
     const handleInput = useCallback(
-      (e: React.FormEvent<HTMLTextAreaElement>) => {
+      (e: React.InputEvent<HTMLTextAreaElement>) => {
         if (collapsible) adjustHeight();
         onInput?.(e);
       },
