@@ -5,7 +5,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const nextConfig = {
-    output: "standalone", // Enable standalone output for Docker
+    // Standalone output is for the Docker image; Vercel uses its own output format
+    output: process.env.VERCEL ? undefined : "standalone",
     transpilePackages: [
         "@moix197/dashboard",
         "@moix197/base-ui",
