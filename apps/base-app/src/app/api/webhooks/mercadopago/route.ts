@@ -1,7 +1,14 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
 import { getDataFromDb, addItemToDb, updateItemFromDb } from "@moix197/db/server";
-import { MercadoPagoProvider, parseExternalReference } from "@moix197/payments/server";
+import {
+    MercadoPagoProvider,
+    parseExternalReference,
+    findMercadoPagoAccountBySignature,
+    MERCADOPAGO_NOTIFICATION_TENANT_PARAM,
+} from "@moix197/payments/server";
+import { UserFacingError } from "@moix197/next-ui";
+import { Types } from "mongoose";
 import type { PaymentWebhookData } from "@moix197/payments";
 
 const REALTIME_URL = process.env.REALTIME_URL;
@@ -13,16 +20,57 @@ interface WebhookResponse {
     invoiceStatus?: string;
 }
 
+// Finds the merchant account whose webhook secret validates x-signature.
+// The notification URL carries ?tenantId= (set at checkout); without it
+// (legacy URLs) every connected account's secret is tried, HMAC only.
+async function resolveSignedMerchantAccount(req: Request, dataId: string | null): Promise<any> {
+    const url = new URL(req.url);
+    const tenantHint = url.searchParams.get(MERCADOPAGO_NOTIFICATION_TENANT_PARAM);
+    if (tenantHint && !Types.ObjectId.isValid(tenantHint)) {
+        throw new UserFacingError("Invalid webhook signature", 401);
+    }
+
+    const merchantAccounts = await getDataFromDb({
+        category: "merchantAccounts",
+        data: {
+            ...(tenantHint ? { tenantId: tenantHint } : {}),
+            provider: "mercadopago",
+            status: "connected",
+        },
+        models: basicModels,
+    });
+
+    const account = findMercadoPagoAccountBySignature(merchantAccounts, {
+        xSignature: req.headers.get("x-signature"),
+        xRequestId: req.headers.get("x-request-id"),
+        dataId,
+    });
+    if (!account) {
+        console.warn("[MercadoPagoWebhook] Rejected: invalid, stale or missing x-signature");
+        throw new UserFacingError("Invalid webhook signature", 401);
+    }
+    return account;
+}
+
 async function handleMercadoPagoWebhook(
     req: Request
 ): Promise<WebhookResponse> {
     const body = await req.text();
-    const webhookData: PaymentWebhookData = JSON.parse(body);
+    let webhookData: PaymentWebhookData;
+    try {
+        webhookData = JSON.parse(body);
+    } catch {
+        throw new UserFacingError("Invalid payload", 400);
+    }
+
+    // The signature covers the query `data.id`, so that is the only id we trust
+    const dataId = new URL(req.url).searchParams.get("data.id");
+    const merchantAccount = await resolveSignedMerchantAccount(req, dataId);
 
     console.log("MercadoPago webhook received:", {
         action: webhookData.action,
         type: webhookData.type,
-        paymentId: webhookData.data?.id,
+        paymentId: dataId,
     });
 
     // Only process payment events
@@ -33,87 +81,13 @@ async function handleMercadoPagoWebhook(
         return { status: "ignored" };
     }
 
-    const paymentId = webhookData.data?.id;
-    if (!paymentId) {
-        throw new Error("Missing payment ID");
+    const paymentId = dataId;
+    if (!paymentId || String(webhookData.data?.id ?? "") !== paymentId) {
+        throw new UserFacingError("Payment ID mismatch", 400);
     }
 
-    // Try to find existing transaction first
-    let tenantId: string;
-    let merchantAccount: any;
-    let provider: MercadoPagoProvider;
-
-    const existingTransactions = await getDataFromDb({
-        category: "transactions",
-        data: { transactionId: paymentId },
-        models: basicModels,
-        populate: { path: "tenantId" },
-    });
-
-    if (existingTransactions && existingTransactions.length > 0) {
-        tenantId = existingTransactions[0].tenantId.toString();
-    } else {
-        // Find which merchant account can access this payment
-        const merchantAccounts = await getDataFromDb({
-            category: "merchantAccounts",
-            data: {
-                provider: "mercadopago",
-                status: "connected",
-            },
-            models: basicModels,
-        });
-
-        let paymentDetails: any = null;
-
-        for (const account of merchantAccounts) {
-            try {
-                const tempProvider = new MercadoPagoProvider(
-                    account.credentials,
-                    account.tenantId.toString()
-                );
-                paymentDetails = await tempProvider.getPaymentDetails(
-                    paymentId
-                );
-                tenantId = account.tenantId.toString();
-                merchantAccount = account;
-                provider = tempProvider;
-                break;
-            } catch (error) {
-                continue;
-            }
-        }
-
-        if (!paymentDetails || !tenantId!) {
-            throw new Error("Payment not found in any merchant account");
-        }
-    }
-
-    // Get merchant account if not found yet
-    if (!merchantAccount) {
-        const merchantAccounts = await getDataFromDb({
-            category: "merchantAccounts",
-            data: {
-                tenantId: tenantId,
-                provider: "mercadopago",
-                status: "connected",
-            },
-            models: basicModels,
-        });
-
-        if (!merchantAccounts || merchantAccounts.length === 0) {
-            throw new Error("No merchant account found for tenant");
-        }
-
-        merchantAccount = merchantAccounts[0];
-    }
-
-    // Create provider if not created yet
-    if (!provider!) {
-        provider = new MercadoPagoProvider(
-            merchantAccount.credentials,
-            tenantId
-        );
-    }
+    const tenantId: string = merchantAccount.tenantId.toString();
+    const provider = new MercadoPagoProvider(merchantAccount.credentials, tenantId);
 
     // Get fresh payment details
     const paymentDetails = await provider.getPaymentDetails(paymentId);

@@ -108,3 +108,16 @@ export type {
 
 // Export deduplication helper (provider-agnostic)
 export { findOrReturnExistingPaymentSession } from "./helpers/deduplication";
+// MercadoPago webhook x-signature verification
+export {
+    verifyMercadoPagoSignature,
+    findMercadoPagoAccountBySignature,
+    getMercadoPagoWebhookSecret,
+    parseMercadoPagoSignatureHeader,
+    buildMercadoPagoSignatureManifest,
+    buildMercadoPagoNotificationUrl,
+    isMercadoPagoTimestampFresh,
+    MERCADOPAGO_SIGNATURE_MAX_AGE_MS,
+    MERCADOPAGO_NOTIFICATION_TENANT_PARAM,
+} from "./helpers/mercadopagoSignature";
+export type { MercadoPagoSignatureParams } from "./helpers/mercadopagoSignature";

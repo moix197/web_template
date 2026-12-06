@@ -127,6 +127,26 @@ POST /api/webhooks/paypal
 
 **Events handled:** `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.DENIED`
 
+### MercadoPago Webhook Verification
+
+**Route:** `apps/base-app/src/app/api/webhooks/mercadopago/route.ts` · **Helper:** `src/helpers/mercadopagoSignature.ts`
+
+Every notification must carry a valid `x-signature` (`ts=…,v1=…`) or it is rejected with `401` before any DB write or MercadoPago API call:
+
+- Manifest `id:<query data.id, lowercased>;request-id:<x-request-id>;ts:<ts>;`, HMAC-SHA256 (hex) with the merchant account's webhook secret, constant-time compare. All three parts are required.
+- `ts` older/newer than 5 minutes (`MERCADOPAGO_SIGNATURE_MAX_AGE_MS`) is rejected (replay window).
+- Secret: `credentials.mp_webhook_secret` on the `merchantAccounts` doc (encrypted at rest, editable in the provider form), falling back to the legacy top-level `webhookSecret` field. Accounts without a secret reject all notifications.
+- Account lookup: `createCheckoutSession()` sets `notification_url` to `MERCADOPAGO_WEBHOOK_URL?tenantId=<tenantId>` (`buildMercadoPagoNotificationUrl()`), so the webhook loads only that tenant's account. Without the param (legacy URLs) each connected account's secret is tried with `findMercadoPagoAccountBySignature()` (HMAC only, stops at first match; no per-account API calls).
+- The processed payment id is the signed query `data.id`; a body `data.id` that differs is rejected.
+
+| Function | Purpose |
+|---|---|
+| `verifyMercadoPagoSignature({ xSignature, xRequestId, dataId, secret }, { now?, maxAgeMs? })` | `true` only for a fresh, valid signature |
+| `findMercadoPagoAccountBySignature(accounts, params, options?)` | First account whose secret validates, else `null` |
+| `getMercadoPagoWebhookSecret(account)` | `credentials.mp_webhook_secret` → `webhookSecret` → `null` |
+| `buildMercadoPagoNotificationUrl(baseUrl, tenantId)` | Notification URL with `?tenantId=` |
+| `parseMercadoPagoSignatureHeader(header)` / `buildMercadoPagoSignatureManifest(dataId, requestId, ts)` / `isMercadoPagoTimestampFresh(ts, options?)` | Building blocks |
+
 ---
 
 ## Subscription Flow
@@ -424,6 +444,7 @@ If step 3 fails: the payment was captured by PayPal, the Transaction exists in D
 | Checkout session dedup | `deduplication.ts` → `findOrReturnExistingPaymentSession()` | Queries for pending sessions before creating new ones. Returns existing if valid. |
 | Recurring invoice dedup | `invoices` unique index on `(tenantId, kind, subscriptionId, periodStart)` | Prevents duplicate billing-cycle invoices from duplicate webhook deliveries. |
 | Webhook signature | `paypal.ts` → `verifyWebhookSignature()` | PayPal signs webhooks; verification rejects forged events. |
+| MercadoPago webhook signature | `mercadopagoSignature.ts` → `verifyMercadoPagoSignature()` | HMAC `x-signature` with the account's webhook secret; `ts` older than 5 min rejected. |
 | Subscription dedup | `deduplication.ts` | Queries for `payment_session_pending` / `pending_activation` subscriptions before creating new ones. |
 
 ---
@@ -457,7 +478,7 @@ If step 3 fails: the payment was captured by PayPal, the Transaction exists in D
 
 1. **Frontend sends ONLY IDs** — planId, merchantAccountId. Never amounts or prices.
 2. **Backend fetches authoritative pricing** from database. Frontend values are ignored.
-3. **Webhook signature verification** before processing any PayPal event.
+3. **Webhook signature verification** before processing any PayPal or MercadoPago event.
 4. **MerchantAccount credentials auto-encrypted** at rest (AES-256-GCM with tenant-scoped keys). Reads decrypt them, so any public response (e.g. `/api/global/data`) must pass accounts through `toPublicMerchantAccount()`.
 5. **requireUserWithRole()** on every route with full parameter set (see CLAUDE.md for pattern).
 6. **Tenant isolation** — all queries include `tenantId`. Subscriptions use SYSTEM tenant for platform billing.
