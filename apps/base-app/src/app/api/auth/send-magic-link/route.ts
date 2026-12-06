@@ -3,7 +3,10 @@ import { UserFacingError } from "@moix197/next-ui";
 import { sendVerificationEmail } from "@moix197/mailer";
 import { basicModels } from "@/data/models/models";
 import { connectToDatabase, addItemToDb } from "@moix197/db/server";
-import crypto from "crypto";
+import {
+    generateMagicLinkToken,
+    hashMagicLinkToken,
+} from "@moix197/auth/src/server/magicLinkToken";
 
 async function sendMagicLink(req: Request) {
     const body = await req.json();
@@ -19,18 +22,21 @@ async function sendMagicLink(req: Request) {
         throw new UserFacingError("Invalid email format");
     }
 
-    // Generate a random token
-    const token = crypto.randomBytes(32).toString("hex");
+    // Only the hash is stored; the raw token travels in the email link.
+    const token = generateMagicLinkToken();
+    const tokenHash = await hashMagicLinkToken(token);
 
     // Ensure database connection before creating token
     await connectToDatabase();
 
-    // Store token in database
+    // A new link invalidates any previously issued ones for this email.
+    await basicModels["verificationTokens"].deleteMany({ identifier: email });
+
     await addItemToDb({
         category: "verificationTokens",
         data: {
             identifier: email,
-            token: token,
+            token: tokenHash,
             createdAt: new Date(),
         },
         models: basicModels,
