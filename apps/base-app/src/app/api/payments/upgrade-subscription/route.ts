@@ -48,7 +48,7 @@ async function upgradeSubscription(
         models: basicModels,
         action: "update",
         category: "subscriptions",
-        data: {},
+        data: { tenantId: body?.activeTenant?._id },
         secret: process.env.NEXTAUTH_SECRET!,
         populate: {
             path: "tenantId",
