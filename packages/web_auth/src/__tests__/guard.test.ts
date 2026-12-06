@@ -44,11 +44,11 @@ describe("requireUserWithRole membership lookup", () => {
         expect(params.checkIfItemExistsOnDb).not.toHaveBeenCalled();
     });
 
-    it("looks up the membership only by tenantId + userId", async () => {
+    it("looks up only an active membership by tenantId + userId", async () => {
         const params = makeParams({ data: { tenantId: TENANT, role: "owner" } as any });
         await requireUserWithRole(params).catch(() => undefined);
         expect(params.checkIfItemExistsOnDb).toHaveBeenCalledWith(
-            expect.objectContaining({ category: "userTenants", data: { tenantId: TENANT, userId: USER } }),
+            expect.objectContaining({ category: "userTenants", data: { tenantId: TENANT, userId: USER, status: "active" } }),
         );
     });
 
