@@ -1,6 +1,7 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
 import { requireUserWithRole } from "@moix197/web_auth";
+import { isObjectIdString } from "@moix197/helpers";
 import {
     addItemToDb,
     getDataFromDb,
@@ -39,6 +40,15 @@ async function upgradeSubscription(
     req: Request,
 ): Promise<UpgradeSubscriptionResponse> {
     const body = (await req.json()) as UpgradeSubscriptionRequest;
+    if (
+        !isObjectIdString(body?.newPlanId) ||
+        !isObjectIdString(body?.merchantAccountId)
+    ) {
+        return {
+            err: true,
+            message: "Valid newPlanId and merchantAccountId are required",
+        };
+    }
 
     // 1. SECURITY: Authenticate user - ONLY owners can upgrade subscriptions
     const { userToken, userTenant } = await requireUserWithRole({

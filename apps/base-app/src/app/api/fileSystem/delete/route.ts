@@ -13,7 +13,12 @@ import {
     getDataFromDb,
     deleteItemFromDb,
 } from "@moix197/db/server";
-import { setNestedValue, roleHasGlobalVisibilityForCategory } from "@moix197/helpers";
+import {
+    setNestedValue,
+    roleHasGlobalVisibilityForCategory,
+    isObjectIdString,
+} from "@moix197/helpers";
+import { getMembershipTenantId } from "@moix197/server-helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 
 interface DeleteFileRequest {
@@ -40,17 +45,17 @@ async function deleteFile(req: Request): Promise<DeleteFileResponse> {
         populate: { path: "tenantId" },
     });
 
-    if (!fileId) {
+    if (!isObjectIdString(fileId)) {
         return {
             err: true,
-            message: "fileId is required",
+            message: "A valid fileId is required",
         };
     }
 
-    // Find the file
+    // Find the file (tenant-scoped; the ownership check below stays as a backstop)
     const file = await checkIfItemExistsOnDb({
         category: "fileSystems",
-        data: { _id: fileId },
+        data: { _id: fileId, tenantId: getMembershipTenantId(userTenant) },
         models: basicModels,
         skipNotFound: true, // Don't throw error if not found, handle it below
     });
