@@ -9,8 +9,8 @@ import { ensureWorkersReady } from "@/config/setupWorkers";
  * Runs every registered recurring job whose cron schedule fired in the last
  * `window` minutes. Call it every 5 minutes from an external scheduler
  * (QStash, cron-job.org) and once a day from the Vercel cron backstop
- * (vercel.json, window=1440). Jobs must be idempotent: overlapping windows
- * can run a job twice.
+ * (vercel.json, window=1440). Overlapping windows are safe: each cron
+ * occurrence is claimed once in Mongo (recurringjobruns) before it runs.
  *
  * Auth: `Authorization: Bearer ${CRON_SECRET}` (Vercel Cron sends it
  * automatically when CRON_SECRET is set).
@@ -58,7 +58,22 @@ async function handleTick(req: Request) {
         );
     }
 
-    await ensureWorkersReady();
+    try {
+        await ensureWorkersReady();
+    } catch (error) {
+        console.error("[CronTick] Worker setup failed:", error);
+        return NextResponse.json(
+            { err: true, message: `Worker setup failed: ${(error as Error).message}` },
+            { status: 500 }
+        );
+    }
+
+    if (QueueManager.getWorkerStatus().length === 0) {
+        return NextResponse.json(
+            { err: true, message: "No job processors registered; check worker setup logs" },
+            { status: 500 }
+        );
+    }
 
     const windowMinutes = getWindowMinutes(req);
     const results = await QueueManager.runDueRecurringJobs(new Date(), windowMinutes);

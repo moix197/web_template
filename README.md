@@ -3884,7 +3884,7 @@ Free-tier alternative to the Docker stack: **Vercel Hobby + MongoDB Atlas M0 + S
 | `DB_SERVER_SELECTION_TIMEOUT_MS` | `8000` | Fail fast instead of waiting 30s when Atlas is unreachable |
 | `CRON_TICK_WINDOW_MINUTES` | optional, default `5` | Default lookback window of the tick |
 
-`apps/base-app/vercel.json` registers a **daily** Vercel Cron (`/api/cron/tick?window=1440`, 04:00 UTC). Hobby only allows daily crons, so this is a backstop that runs every recurring job that was due in the last 24h.
+`apps/base-app/vercel.json` registers a **daily** Vercel Cron (`/api/cron/tick?window=1440`, 04:00 UTC). Hobby only allows daily crons, so this is a backstop: it runs the latest missed occurrence of each recurring job from the last 24h.
 
 ### 3. Schedule the 5-minute tick
 
@@ -3893,7 +3893,9 @@ Recurring jobs (subscription lifecycle every 15 min, AI stalled-draft recovery e
 -   **cron-job.org**: URL `https://<your-domain>/api/cron/tick`, method GET, header `Authorization: Bearer <CRON_SECRET>`, schedule every 5 minutes.
 -   **Upstash QStash** schedule: destination the same URL, cron `*/5 * * * *`, forward header `Authorization: Bearer <CRON_SECRET>`.
 
-The tick returns `401` without the bearer, `409` if `QUEUE_DRIVER` is not `inline`, and otherwise `200` with `{ windowMinutes, registered, ran, failed, results[] }`. It runs each job whose cron fired in `(now - window, now]` (`now` floored to the minute). Override the window per call with `?window=<minutes>` (max 1440). `GET /api/health/queue` lists the registered processors and recurring jobs.
+The tick returns `401` without the bearer, `409` if `QUEUE_DRIVER` is not `inline`, and otherwise `200` with `{ windowMinutes, registered, ran, failed, results[] }`. For each job it takes the latest cron occurrence in `(now - window - 60s, now + 30s]`, so ticks that arrive a little early or late still match. Before running, it atomically claims that occurrence in Mongo (collection `recurringjobruns`, one `lastRunAt` per `queue:jobName`). Each occurrence therefore runs at most once, even when the 5-minute tick and the daily backstop overlap or run on different instances. Override the window per call with `?window=<minutes>` (max 1440). The tick returns `500` if worker setup failed (e.g. `SYSTEM_TENANT_ID` missing) or no processors are registered.
+
+**Time zone:** cron expressions (`scheduledJobs.ts`, `QUEUE_SUBSCRIPTION_CRON`, etc.) are evaluated in the server's local time zone, which is **UTC on Vercel**. For example, `0 3 * * *` runs at 03:00 UTC. `GET /api/health/queue` lists the registered processors and recurring jobs.
 
 ### Limits and behavior gaps
 
@@ -3901,7 +3903,7 @@ The tick returns `401` without the bearer, `409` if `QUEUE_DRIVER` is not `inlin
 -   **No live updates from other users**: with realtime disabled, changes made by others appear after a refresh or refetch.
 -   **Uploads are capped at about 4.5 MB** (Vercel request body limit).
 -   **Inline jobs have no retries, backoff, delays or cross-instance dedupe.** A failed job is only logged. Jobs run after the response within the function's max duration; very long AI pipelines can be cut off.
--   **Recurring job precision equals the scheduler interval.** The daily backstop can run a job that already ran that day, so recurring jobs must stay idempotent.
+-   **Recurring job precision equals the scheduler interval.** When ticks are missed, only the latest occurrence runs; missed earlier occurrences are not replayed.
 -   The `daily-notification-digest` job is registered on the `scheduled` queue, whose worker is disabled in `setupWorkers.ts`; the tick reports it as `skipped` (BullMQ never processes it either).
 -   Cold starts add latency to the first request on a new instance.
 

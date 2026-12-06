@@ -26,6 +26,7 @@ export type {
     InlineDeferFn,
     RecurringJobRunResult,
     RecurringJobDefinition,
+    RecurringRunClaimFn,
 } from "./src/inlineDriver";
 
 // Connection management

@@ -73,7 +73,9 @@ describe("QueueManager — inline driver", () => {
 
         const results = await QueueManager.runDueRecurringJobs(new Date("2026-03-25T12:15:00"), 5);
 
-        expect(results).toEqual([{ queueName: "subscriptions", jobName: "cancel-expired", status: "completed" }]);
+        expect(results).toEqual([
+            expect.objectContaining({ queueName: "subscriptions", jobName: "cancel-expired", status: "completed" }),
+        ]);
         expect(processor).toHaveBeenCalledTimes(1);
     });
 

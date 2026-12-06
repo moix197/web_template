@@ -5,6 +5,9 @@ import { basicModels } from "@/data/models/models";
 import { getDataFromDb } from "@moix197/db/server";
 import { handleGmailPush } from "./handler";
 
+// Inline queue jobs (QUEUE_DRIVER=inline) run in after() within this budget
+export const maxDuration = 60;
+
 export async function POST(req: Request): Promise<NextResponse> {
     setupEmailIntegrations();
     const cfg = getEmailIntegrationsConfig();

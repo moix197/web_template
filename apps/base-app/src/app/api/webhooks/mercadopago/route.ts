@@ -283,4 +283,5 @@ async function broadcastPaymentUpdate(update: {
     }
 }
 
+export const maxDuration = 60;
 export const POST = apiHandler({ POST: handleMercadoPagoWebhook });

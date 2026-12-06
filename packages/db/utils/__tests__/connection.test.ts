@@ -66,6 +66,19 @@ describe("connectToDatabase", () => {
         );
     });
 
+    it("does not clear a newer connect promise set by another caller after a failure", async () => {
+        let rejectFirst!: (e: Error) => void;
+        mockConnect.mockReturnValueOnce(new Promise((_, reject) => (rejectFirst = reject)));
+
+        const first = connectToDatabase();
+        const newerAttempt = Promise.resolve({});
+        globalForMongo.__mongoConnectPromise = newerAttempt;
+        rejectFirst(new Error("stale failure"));
+
+        await expect(first).rejects.toThrow("stale failure");
+        expect(globalForMongo.__mongoConnectPromise).toBe(newerAttempt);
+    });
+
     it("clears the cached promise after a failure so the next call retries", async () => {
         mockConnect.mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce({});
         await expect(connectToDatabase()).rejects.toThrow("boom");

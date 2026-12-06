@@ -8,7 +8,8 @@ import { initializeSubscriptionWorkers } from "@moix197/payments/server";
 import { initializeEmailIngestWorker } from "@moix197/email-integrations/server";
 import { initializeAiPipelineWorker } from "@moix197/ai-email/server";
 import { basicModels } from "@/data/models/models";
-import { getDataFromDb, addItemToDb, updateItemFromDb, findOneAndUpdateInDb, deleteItemFromDb } from "@moix197/db/server";
+import { getDataFromDb, addItemToDb, updateItemFromDb, findOneAndUpdateInDb, deleteItemFromDb, claimRecurringJobRun } from "@moix197/db/server";
+import RecurringJobRun from "@/data/models/RecurringJobRun.model";
 import { sendEmails } from "@moix197/mailer/server";
 import { scheduledJobs, getJobSchedule, isJobEnabled } from "./scheduledJobs";
 import incomingEmailsConfig from "@/data/config/incomingEmails";
@@ -219,10 +220,19 @@ function setupWorkers() {
 
         if (isInlineQueueDriver()) {
             QueueManager.setInlineDefer(deferUntilAfterResponse);
+            // Each recurring occurrence runs once across ticks and instances
+            QueueManager.setRecurringRunClaim((key, occurrence) =>
+                claimRecurringJobRun({
+                    tenantId: systemTenantId,
+                    key,
+                    occurrence,
+                    runModel: RecurringJobRun,
+                })
+            );
         }
 
         // Initialize queue system (async but don't await to avoid blocking app startup)
-        globalForWorkers.__workersSetupPromise = initializeQueues()
+        const setupPromise: Promise<void> = initializeQueues()
             .then(async () => {
                 console.log("[Setup] Queue system initialized");
                 await initializeAllWorkers(systemTenantId);
@@ -230,9 +240,16 @@ function setupWorkers() {
             })
             .catch((error) => {
                 console.error("[Setup] Failed to initialize workers:", error);
-                // Don't throw - allow app to continue running
-                // Workers can be initialized manually later if needed
+                // Forget the failed attempt so ensureWorkersReady() retries,
+                // and surface the error to anyone awaiting it
+                if (globalForWorkers.__workersSetupPromise === setupPromise) {
+                    globalForWorkers.__workersSetupPromise = undefined;
+                }
+                throw error;
             });
+        // Fire-and-forget callers (instrumentation) must not crash the app
+        setupPromise.catch(() => {});
+        globalForWorkers.__workersSetupPromise = setupPromise;
     } catch (error) {
         console.error("[Setup] Error during worker setup:", error);
         // Don't throw - allow app to continue running
@@ -240,13 +257,19 @@ function setupWorkers() {
 }
 
 /**
- * Run setupWorkers() if it hasn't run in this process and wait until every
- * processor and scheduled job is registered. Used by /api/cron/tick, which
- * can be the first request a fresh serverless instance receives.
+ * Run setupWorkers() if it hasn't run (or failed) in this process and wait
+ * until every processor and scheduled job is registered. Rejects when setup
+ * failed or could not start (e.g. SYSTEM_TENANT_ID missing). Used by
+ * /api/cron/tick, which can be the first request a fresh instance receives.
  */
 function ensureWorkersReady(): Promise<void> {
     if (!globalForWorkers.__workersSetupPromise) setupWorkers();
-    return globalForWorkers.__workersSetupPromise ?? Promise.resolve();
+    return (
+        globalForWorkers.__workersSetupPromise ??
+        Promise.reject(
+            new Error("Queue workers not initialized (is SYSTEM_TENANT_ID set?)")
+        )
+    );
 }
 
 export { setupWorkers, ensureWorkersReady };

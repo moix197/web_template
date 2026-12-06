@@ -6,6 +6,7 @@ import {
     InlineQueueDriver,
     type InlineDeferFn,
     type RecurringJobRunResult,
+    type RecurringRunClaimFn,
 } from "./inlineDriver";
 import type {
     QueueConfig,
@@ -276,6 +277,14 @@ class QueueManagerClass {
      */
     setInlineDefer(deferFn: InlineDeferFn | null): void {
         this.inline.setDefer(deferFn);
+    }
+
+    /**
+     * Inline driver only: atomic per-occurrence claim (e.g. a Mongo last-run
+     * record) so overlapping ticks and instances run each occurrence once.
+     */
+    setRecurringRunClaim(claimFn: RecurringRunClaimFn | null): void {
+        this.inline.setRecurringRunClaim(claimFn);
     }
 
     /** Inline driver only: recurring job definitions currently stored. */

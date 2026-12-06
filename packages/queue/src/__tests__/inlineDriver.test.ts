@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { InlineQueueDriver, isCronDueInWindow } from "../inlineDriver";
+import { InlineQueueDriver, getLatestOccurrenceInWindow } from "../inlineDriver";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -131,26 +131,40 @@ describe("InlineQueueDriver.addJob", () => {
 
 // ─── Recurring jobs ──────────────────────────────────────────────────────────
 
-describe("isCronDueInWindow", () => {
-    const end = new Date("2026-03-25T12:10:00");
-    const start = new Date(end.getTime() - 5 * 60_000);
+const at = (time: string) => new Date(`2026-03-25T${time}`);
 
-    it("is due when an occurrence falls in (start, end]", () => {
-        expect(isCronDueInWindow("*/5 * * * *", start, end)).toBe(true);
+describe("getLatestOccurrenceInWindow", () => {
+    const start = at("12:05:00");
+    const end = at("12:20:00");
+
+    it("returns the latest occurrence in (start, end]", () => {
+        expect(getLatestOccurrenceInWindow("*/5 * * * *", start, end)).toEqual(at("12:20:00"));
     });
 
     it("excludes an occurrence exactly at the window start", () => {
-        expect(isCronDueInWindow("5 * * * *", start, end)).toBe(false);
+        expect(getLatestOccurrenceInWindow("5 * * * *", start, end)).toBeNull();
     });
 
-    it("is not due when the next occurrence is after the window", () => {
-        expect(isCronDueInWindow("0 * * * *", start, end)).toBe(false);
+    it("returns null when nothing fires in the window", () => {
+        expect(getLatestOccurrenceInWindow("0 * * * *", start, end)).toBeNull();
     });
 
     it("throws on an invalid pattern", () => {
-        expect(() => isCronDueInWindow("not a cron", start, end)).toThrow();
+        expect(() => getLatestOccurrenceInWindow("not a cron", start, end)).toThrow();
     });
 });
+
+/** In-memory claim store mimicking the Mongo atomic last-run claim. */
+function makeClaimStore() {
+    const lastRun = new Map<string, number>();
+    const claim = vi.fn(async (key: string, occurrence: Date) => {
+        const previous = lastRun.get(key);
+        if (previous !== undefined && previous >= occurrence.getTime()) return false;
+        lastRun.set(key, occurrence.getTime());
+        return true;
+    });
+    return { claim, lastRun };
+}
 
 describe("InlineQueueDriver.runDueRecurringJobs", () => {
     function setup() {
@@ -167,35 +181,86 @@ describe("InlineQueueDriver.runDueRecurringJobs", () => {
         driver.addRecurringJob({ queueName: "subscriptions", jobName: "cancel-expired", data: { jobType: "cancel-expired", tenantId: "sys" }, cronPattern: "*/15 * * * *" });
         driver.addRecurringJob({ queueName: "ai_pipeline", jobName: "ai-email-cleanup", data: { jobType: "ai-email-cleanup" }, cronPattern: "0 3 * * *" });
 
-        const results = await driver.runDueRecurringJobs(new Date("2026-03-25T12:15:20"), 5);
+        const results = await driver.runDueRecurringJobs(at("12:15:20"), 5);
 
         expect(subscriptions).toHaveBeenCalledTimes(1);
         expect(subscriptions.mock.calls[0][0]).toEqual(
             expect.objectContaining({ name: "cancel-expired", data: expect.objectContaining({ jobType: "cancel-expired" }) })
         );
         expect(aiPipeline).not.toHaveBeenCalled();
-        expect(results).toEqual([{ queueName: "subscriptions", jobName: "cancel-expired", status: "completed" }]);
+        expect(results).toEqual([
+            { queueName: "subscriptions", jobName: "cancel-expired", status: "completed", occurrence: at("12:15:00").toISOString() },
+        ]);
     });
 
-    it("floors now to the minute so a few seconds of scheduler jitter still matches", async () => {
+    it("an early tick (12:04:59.9) still picks up the 12:05 occurrence", async () => {
         const { driver, subscriptions } = setup();
-        driver.addRecurringJob({ queueName: "subscriptions", jobName: "job", data: {}, cronPattern: "*/5 * * * *" });
+        driver.addRecurringJob({ queueName: "subscriptions", jobName: "job", data: {}, cronPattern: "5 * * * *" });
 
-        await driver.runDueRecurringJobs(new Date("2026-03-25T12:05:45"), 5);
+        const results = await driver.runDueRecurringJobs(at("12:04:59.900"), 5);
+
+        expect(subscriptions).toHaveBeenCalledTimes(1);
+        expect(results[0].occurrence).toBe(at("12:05:00").toISOString());
+    });
+
+    it("a late tick still picks up an occurrence just before the nominal window", async () => {
+        const { driver, subscriptions } = setup();
+        driver.addRecurringJob({ queueName: "subscriptions", jobName: "job", data: {}, cronPattern: "5 * * * *" });
+
+        await driver.runDueRecurringJobs(at("12:10:40"), 5);
 
         expect(subscriptions).toHaveBeenCalledTimes(1);
     });
 
-    it("a daily window catches every job scheduled in the last 24h once", async () => {
-        const { driver, subscriptions, aiPipeline } = setup();
+    it("runs only the latest occurrence once even when the window spans many", async () => {
+        const { driver, subscriptions } = setup();
         driver.addRecurringJob({ queueName: "subscriptions", jobName: "every-15", data: {}, cronPattern: "*/15 * * * *" });
-        driver.addRecurringJob({ queueName: "ai_pipeline", jobName: "daily", data: {}, cronPattern: "0 3 * * *" });
 
-        const results = await driver.runDueRecurringJobs(new Date("2026-03-25T04:00:00"), 1440);
+        const results = await driver.runDueRecurringJobs(at("04:00:00"), 1440);
 
         expect(subscriptions).toHaveBeenCalledTimes(1);
+        expect(results[0].occurrence).toBe(at("04:00:00").toISOString());
+    });
+
+    it("with a claim fn, overlapping ticks run each occurrence at most once", async () => {
+        const { driver, subscriptions } = setup();
+        const { claim } = makeClaimStore();
+        driver.setRecurringRunClaim(claim);
+        driver.addRecurringJob({ queueName: "subscriptions", jobName: "cancel-paypal", data: {}, cronPattern: "*/15 * * * *" });
+
+        // 5-minute tick and the daily backstop fire at the same time, then another 5-minute tick
+        await Promise.all([
+            driver.runDueRecurringJobs(at("04:00:02"), 5),
+            driver.runDueRecurringJobs(at("04:00:05"), 1440),
+        ]);
+        const later = await driver.runDueRecurringJobs(at("04:05:00"), 5);
+
+        expect(subscriptions).toHaveBeenCalledTimes(1);
+        expect(claim).toHaveBeenCalledWith("subscriptions:cancel-paypal", at("04:00:00"));
+        expect(later).toEqual([]);
+    });
+
+    it("the daily backstop skips a daily job that a 5-minute tick already ran", async () => {
+        const { driver, aiPipeline } = setup();
+        const { claim } = makeClaimStore();
+        driver.setRecurringRunClaim(claim);
+        driver.addRecurringJob({ queueName: "ai_pipeline", jobName: "ai-email-cleanup", data: {}, cronPattern: "0 3 * * *" });
+
+        await driver.runDueRecurringJobs(at("03:00:10"), 5);
+        await driver.runDueRecurringJobs(at("04:00:00"), 1440);
+
         expect(aiPipeline).toHaveBeenCalledTimes(1);
-        expect(results).toHaveLength(2);
+    });
+
+    it("reports a failed claim without running the job", async () => {
+        const { driver, subscriptions } = setup();
+        driver.setRecurringRunClaim(vi.fn().mockRejectedValue(new Error("mongo down")));
+        driver.addRecurringJob({ queueName: "subscriptions", jobName: "a", data: {}, cronPattern: "*/5 * * * *" });
+
+        const results = await driver.runDueRecurringJobs(at("12:05:00"), 5);
+
+        expect(subscriptions).not.toHaveBeenCalled();
+        expect(results[0]).toEqual(expect.objectContaining({ status: "failed", error: "Claim failed: mongo down" }));
     });
 
     it("reports a failed job without stopping the others", async () => {
@@ -204,33 +269,34 @@ describe("InlineQueueDriver.runDueRecurringJobs", () => {
         driver.addRecurringJob({ queueName: "subscriptions", jobName: "a", data: {}, cronPattern: "*/5 * * * *" });
         driver.addRecurringJob({ queueName: "ai_pipeline", jobName: "b", data: {}, cronPattern: "*/5 * * * *" });
 
-        const results = await driver.runDueRecurringJobs(new Date("2026-03-25T12:05:00"), 5);
+        const results = await driver.runDueRecurringJobs(at("12:05:00"), 5);
 
         expect(aiPipeline).toHaveBeenCalledTimes(1);
         expect(results).toEqual(
             expect.arrayContaining([
-                { queueName: "subscriptions", jobName: "a", status: "failed", error: "db down" },
-                { queueName: "ai_pipeline", jobName: "b", status: "completed" },
+                expect.objectContaining({ jobName: "a", status: "failed", error: "db down" }),
+                expect.objectContaining({ jobName: "b", status: "completed" }),
             ])
         );
     });
 
-    it("skips due jobs whose queue has no processor", async () => {
+    it("skips due jobs whose queue has no processor (without claiming)", async () => {
         const { driver } = setup();
+        const { claim } = makeClaimStore();
+        driver.setRecurringRunClaim(claim);
         driver.addRecurringJob({ queueName: "scheduled", jobName: "digest", data: {}, cronPattern: "*/5 * * * *" });
 
-        const results = await driver.runDueRecurringJobs(new Date("2026-03-25T12:05:00"), 5);
+        const results = await driver.runDueRecurringJobs(at("12:05:00"), 5);
 
-        expect(results).toEqual([
-            { queueName: "scheduled", jobName: "digest", status: "skipped", error: "No processor registered" },
-        ]);
+        expect(results).toEqual([expect.objectContaining({ jobName: "digest", status: "skipped", error: "No processor registered" })]);
+        expect(claim).not.toHaveBeenCalled();
     });
 
     it("reports invalid cron patterns as failed", async () => {
         const { driver, subscriptions } = setup();
         driver.addRecurringJob({ queueName: "subscriptions", jobName: "bad", data: {}, cronPattern: "nope" });
 
-        const results = await driver.runDueRecurringJobs(new Date("2026-03-25T12:05:00"), 5);
+        const results = await driver.runDueRecurringJobs(at("12:05:00"), 5);
 
         expect(subscriptions).not.toHaveBeenCalled();
         expect(results[0]).toEqual(expect.objectContaining({ jobName: "bad", status: "failed" }));
