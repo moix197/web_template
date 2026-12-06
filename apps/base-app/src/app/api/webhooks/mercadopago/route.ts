@@ -4,8 +4,8 @@ import { getDataFromDb, addItemToDb, updateItemFromDb } from "@moix197/db/server
 import { MercadoPagoProvider, parseExternalReference } from "@moix197/payments/server";
 import type { PaymentWebhookData } from "@moix197/payments";
 
-const REALTIME_URL = process.env.REALTIME_URL!;
-const WS_SECRET = process.env.WS_SECRET!;
+const REALTIME_URL = process.env.REALTIME_URL;
+const WS_SECRET = process.env.WS_SECRET;
 
 interface WebhookResponse {
     status: string;
@@ -239,29 +239,15 @@ async function handleMercadoPagoWebhook(
         models: basicModels,
     });
 
-    // Broadcast payment update via realtime server
-    const resp = await fetch(`${REALTIME_URL}/broadcast`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "x-ws-secret": WS_SECRET,
-        },
-        body: JSON.stringify({
+    // Broadcast payment update via realtime server (skipped when not configured)
+    if (REALTIME_URL && WS_SECRET) {
+        await broadcastPaymentUpdate({
             tenantId,
-            event: "payment:statusUpdated",
-            payload: {
-                tenantId,
-                transactionId: transaction._id,
-                invoiceId: invoice._id,
-                paymentStatus: transactionStatus,
-                invoiceStatus: newInvoiceStatus,
-                updatedAt: new Date().toISOString(),
-            },
-        }),
-    });
-
-    if (!resp.ok) {
-        console.error("[RT] payment broadcast failed:", resp.status);
+            transactionId: transaction._id,
+            invoiceId: invoice._id,
+            paymentStatus: transactionStatus,
+            invoiceStatus: newInvoiceStatus,
+        });
     }
 
     return {
@@ -269,6 +255,32 @@ async function handleMercadoPagoWebhook(
         transactionId: transaction._id.toString(),
         invoiceStatus: newInvoiceStatus,
     };
+}
+
+async function broadcastPaymentUpdate(update: {
+    tenantId: string;
+    transactionId: unknown;
+    invoiceId: unknown;
+    paymentStatus: unknown;
+    invoiceStatus: unknown;
+}): Promise<void> {
+    const { tenantId } = update;
+    const resp = await fetch(`${REALTIME_URL}/broadcast`, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "x-ws-secret": WS_SECRET!,
+        },
+        body: JSON.stringify({
+            tenantId,
+            event: "payment:statusUpdated",
+            payload: { ...update, updatedAt: new Date().toISOString() },
+        }),
+    });
+
+    if (!resp.ok) {
+        console.error("[RT] payment broadcast failed:", resp.status);
+    }
 }
 
 export const POST = apiHandler({ POST: handleMercadoPagoWebhook });

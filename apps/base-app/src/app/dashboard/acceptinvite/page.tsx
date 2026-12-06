@@ -24,8 +24,7 @@ function AcceptInviteContent() {
         showNotification(result);
         if (!result?.err && result?.value?.tenantSlug) {
             // 1. Join the new tenant room for real-time updates
-            const socket = getClientSocket();
-            socket.emit("join-tenant", { tenantId: result.value.tenantId });
+            getClientSocket()?.emit("join-tenant", { tenantId: result.value.tenantId });
 
             // 2. Force page reload to get fresh data
             window.location.href = `/dashboard/${result?.value?.tenantSlug}`;
