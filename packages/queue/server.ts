@@ -17,7 +17,16 @@
 export { QueueManager } from "./src/QueueManager";
 
 // Configuration
-export { CRON_PATTERNS, getQueueConfig } from "./src/config";
+export { CRON_PATTERNS, getQueueConfig, getRedisOptionsFromEnv } from "./src/config";
+
+// Driver selection (QUEUE_DRIVER=bullmq|inline)
+export { getQueueDriver, isInlineQueueDriver } from "./src/driver";
+export type { QueueDriver } from "./src/driver";
+export type {
+    InlineDeferFn,
+    RecurringJobRunResult,
+    RecurringJobDefinition,
+} from "./src/inlineDriver";
 
 // Connection management
 export {
@@ -35,6 +44,7 @@ export {
     acquireTenantSlot,
     releaseTenantSlot,
     getTenantSlotKey,
+    getTenantFairnessRedis,
 } from "./src/tenantFairness";
 export { TENANT_FAIRNESS_DEFAULTS } from "./src/config";
 
