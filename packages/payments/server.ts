@@ -5,6 +5,7 @@
  */
 
 export * from "./src/helpers/tenantStatus";
+export * from "./src/helpers/publicMerchantAccount";
 
 // Payment providers (PayPal SDK, MercadoPago SDK)
 export * from "./src/providers/mercadopago";
