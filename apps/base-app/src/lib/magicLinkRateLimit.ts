@@ -17,9 +17,10 @@ export function normalizeEmailForRateLimit(email: string): string {
 }
 
 /**
- * Consumes the IP limit, then the email limit. Returns which one blocked the
- * request, or null when it may proceed. An IP-limited request doesn't count
- * against the email so a single abusive IP can't burn other inboxes' budget.
+ * Consumes the IP limit (skipped when the client IP is unknown), then the
+ * email limit. Returns which one blocked the request, or null when it may
+ * proceed. An IP-limited request doesn't count against the email so a single
+ * abusive IP can't burn other inboxes' budget.
  */
 export async function checkMagicLinkRateLimit(
     req: Request,
@@ -27,12 +28,15 @@ export async function checkMagicLinkRateLimit(
 ): Promise<"ip" | "email" | null> {
     const windowMs = readPositiveIntEnv("MAGIC_LINK_RATE_LIMIT_WINDOW_MS", DEFAULT_WINDOW_MS);
 
-    const ipResult = await consumeSystemRateLimit({
-        key: `magic-link:ip:${getClientIp(req)}`,
-        limit: readPositiveIntEnv("MAGIC_LINK_RATE_LIMIT_PER_IP", DEFAULT_IP_LIMIT),
-        windowMs,
-    });
-    if (!ipResult.allowed) return "ip";
+    const ip = getClientIp(req);
+    if (ip) {
+        const ipResult = await consumeSystemRateLimit({
+            key: `magic-link:ip:${ip}`,
+            limit: readPositiveIntEnv("MAGIC_LINK_RATE_LIMIT_PER_IP", DEFAULT_IP_LIMIT),
+            windowMs,
+        });
+        if (!ipResult.allowed) return "ip";
+    }
 
     const emailKey = hashRateLimitIdentifier(normalizeEmailForRateLimit(email));
     const emailResult = await consumeSystemRateLimit({
