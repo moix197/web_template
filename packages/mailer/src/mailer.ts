@@ -1,12 +1,12 @@
 import * as nodemailer from "nodemailer";
-import { SESClient, SendRawEmailCommand } from "@aws-sdk/client-ses";
+import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
 import { getMailConfig } from "./config";
 
 function getMailer() {
     const { awsAccessKeyId, awsSecretAccessKey, awsRegion } = getMailConfig();
 
     // Create SES client
-    const ses = new SESClient({
+    const ses = new SESv2Client({
         region: awsRegion,
         credentials: {
             accessKeyId: awsAccessKeyId,
@@ -16,8 +16,8 @@ function getMailer() {
 
     // Create nodemailer transporter using AWS SES
     const transporter = nodemailer.createTransport({
-        SES: { ses, aws: { SendRawEmailCommand } },
-    } as any); // Type cast for AWS SDK v3 compatibility
+        SES: { sesClient: ses, SendEmailCommand },
+    } as any); // @types/nodemailer predates the SESv2 transport options
 
     return transporter;
 }
