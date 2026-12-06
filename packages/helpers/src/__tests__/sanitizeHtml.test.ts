@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sanitizeRichTextHtml } from "../sanitizeHtml";
+import { sanitizeRichTextHtml, sanitizeBookHtml } from "../sanitizeHtml";
 
 describe("sanitizeRichTextHtml", () => {
     it("strips event handlers such as <img onerror>", () => {
@@ -42,5 +42,45 @@ describe("sanitizeRichTextHtml", () => {
     it("returns empty string for non-strings", () => {
         expect(sanitizeRichTextHtml({ $gt: "" })).toBe("");
         expect(sanitizeRichTextHtml(undefined)).toBe("");
+    });
+});
+
+describe("comments stay strict", () => {
+    it("drops style and iframes in the rich-text profile", () => {
+        const out = sanitizeRichTextHtml(
+            '<p style="color:red">x</p><iframe src="https://www.youtube.com/embed/abc"></iframe>',
+        );
+        expect(out).toBe("<p>x</p>");
+    });
+});
+
+describe("sanitizeBookHtml", () => {
+    it("keeps allow-listed inline styles", () => {
+        const out = sanitizeBookHtml('<p style="color:#ff0000;text-align:center;font-weight:bold">x</p>');
+        expect(out).toContain("color:#ff0000");
+        expect(out).toContain("text-align:center");
+        expect(out).toContain("font-weight:bold");
+    });
+
+    it("drops dangerous or unlisted styles", () => {
+        const out = sanitizeBookHtml(
+            '<p style="background-image:url(javascript:alert(1));position:fixed;color:expression(alert(1))">x</p>',
+        );
+        expect(out).not.toMatch(/javascript|position|expression/i);
+    });
+
+    it("keeps https YouTube/Vimeo embeds only", () => {
+        expect(sanitizeBookHtml('<iframe src="https://www.youtube-nocookie.com/embed/abc"></iframe>')).toContain(
+            "youtube-nocookie.com/embed/abc",
+        );
+        expect(sanitizeBookHtml('<iframe src="https://player.vimeo.com/video/1"></iframe>')).toContain("player.vimeo.com");
+        expect(sanitizeBookHtml('<iframe src="https://evil.example/x"></iframe>')).not.toContain("evil.example");
+        expect(sanitizeBookHtml('<iframe src="http://www.youtube.com/embed/abc"></iframe>')).not.toContain("http://");
+        expect(sanitizeBookHtml('<iframe src="javascript:alert(1)"></iframe>')).not.toMatch(/javascript/i);
+    });
+
+    it("still strips handlers and scripts", () => {
+        const out = sanitizeBookHtml('<img src="x" onerror="alert(1)"><script>alert(1)</script>');
+        expect(out).not.toMatch(/onerror|script/i);
     });
 });
