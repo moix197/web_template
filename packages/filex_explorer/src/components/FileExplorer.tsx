@@ -49,6 +49,7 @@ function FileExplorer({
 
         const data = await getCall("/api/getData", {
             category: "fileSystem",
+            activeTenantId,
             data: JSON.stringify(newValObj),
         });
 
