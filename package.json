@@ -7,6 +7,7 @@
     ],
     "scripts": {
         "build": "turbo run build",
+        "typecheck": "turbo run typecheck",
         "start": "npm run start --workspace=apps/base-app",
         "dev": "docker-compose -f docker-compose.dev.yml up redis -d && turbo run dev --parallel",
         "dev:app": "turbo run dev --parallel",

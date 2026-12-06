@@ -9,6 +9,7 @@
         "./server": "./server.ts"
     },
     "scripts": {
+        "typecheck": "tsc --noEmit --incremental false -p .",
         "test": "vitest run",
         "test:watch": "vitest"
     },
