@@ -1,10 +1,17 @@
 import { roleHasAnyGlobalVisibility } from "@moix197/helpers";
 import { hasUserMembership } from "@moix197/helpers/src/membershipOperations";
+import { idToString } from "@moix197/helpers/src/objectId";
+
+/** Tenant that owns `item`; a `tenants` doc is owned by itself. */
+function getItemTenantId(item: any, category: string): string | undefined {
+    return idToString(category === "tenants" ? item?._id : item?.tenantId);
+}
 
 /**
  * Check if user has permission to update item
  *
  * This function implements a multi-layer permission check:
+ * 0. Tenant match - the item must belong to `tenantId` (no bypass skips this)
  * 1. Tenant owner bypass - owners always have full access
  * 2. Item creator bypass - creators always have access to their items
  * 3. Membership check - user must have membership to the item
@@ -42,6 +49,12 @@ export async function checkUpdatePermission({
     userRole: string | null | undefined;
     industry: string;
 }): Promise<boolean> {
+    // An owner of tenant A must not pass the owner bypass for tenant B's item.
+    const itemTenantId = getItemTenantId(item, category);
+    if (!itemTenantId || itemTenantId !== idToString(tenantId)) {
+        return false;
+    }
+
     // Bypass 1: Tenant owner always has full access (registry-based check)
     if (roleHasAnyGlobalVisibility(userRole, industry)) {
         return true;
