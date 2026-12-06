@@ -17,7 +17,7 @@
     "@moix197/helpers": "*",
     "@moix197/db": "*",
     "@moix197/mailer": "*",
-    "mongoose": "^8.8.4"
+    "mongoose": "^8.24.12"
   },
   "devDependencies": {
     "typescript": "^5.0.0"

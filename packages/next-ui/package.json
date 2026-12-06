@@ -19,6 +19,6 @@
   "dependencies": {
     "react": "*",
     "react-dom": "*",
-    "next": "15.5.7"
+    "next": "15.5.29"
   }
 }
