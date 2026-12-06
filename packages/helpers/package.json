@@ -17,6 +17,10 @@
         "url": "https://github.com/moix197/web_template.git"
     },
     "dependencies": {
-        "nodemailer": "7.0.5"
+        "nodemailer": "7.0.5",
+        "sanitize-html": "^2.18.2"
+    },
+    "devDependencies": {
+        "@types/sanitize-html": "^2.16.2"
     }
 }
