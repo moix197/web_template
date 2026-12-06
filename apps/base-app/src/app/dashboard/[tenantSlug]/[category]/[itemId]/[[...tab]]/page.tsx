@@ -83,6 +83,8 @@ function CategoryTabs() {
             const tabSuffix = activeTab !== "general" ? `/${activeTab}` : "";
             router.replace(`/dashboard/${tenantSlug}/${category}/${seqId}${tabSuffix}`);
         }
+    // Keyed only on the loaded item's ids: adding itemId/activeTab could redirect back to a stale item while navigating between items
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [existingValues?._id, existingValues?.seqId]);
 
     const update = useCallback(
@@ -140,7 +142,7 @@ function CategoryTabs() {
             showNotification(result);
             return result;
         },
-        [activeTenant, category, itemId, showNotification],
+        [activeTenant, itemId, showNotification],
     );
 
     const Icon = useMemo(

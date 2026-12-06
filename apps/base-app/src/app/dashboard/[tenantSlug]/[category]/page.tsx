@@ -196,7 +196,9 @@ const CategoryPage = () => {
                 router.replace(`?${queryString}`, { scroll: false });
             }
         }
-    }, []); // Empty deps - only run once on mount
+    // Mount-only by design: applies the default preset once; re-running would override user filter changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     // Sync state from URL - URL is the single source of truth
     // This is the ONLY place where filters/sorting state is updated from URL
@@ -495,6 +497,8 @@ const CategoryPage = () => {
         };
 
         fetchAssigned();
+        // ctx is a fresh object each render (would refetch in a loop); ctx.getAssignedItems/cacheVersion are tracked, fieldTypesMap derives from categoryConfig
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
         currentView,
         category,
