@@ -203,7 +203,9 @@ function setupWorkers() {
         return;
     }
 
-    console.log("[Setup] Initializing BullMQ workers...");
+    console.log(
+        `[Setup] Initializing queue workers (driver: ${QueueManager.getDriver()})...`
+    );
 
     try {
         const systemTenantId = process.env.SYSTEM_TENANT_ID;
@@ -243,7 +245,7 @@ function setupWorkers() {
  * can be the first request a fresh serverless instance receives.
  */
 function ensureWorkersReady(): Promise<void> {
-    setupWorkers();
+    if (!globalForWorkers.__workersSetupPromise) setupWorkers();
     return globalForWorkers.__workersSetupPromise ?? Promise.resolve();
 }
 
