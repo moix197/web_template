@@ -27,7 +27,7 @@ async function cancelScheduledSubscription(
         models: basicModels,
         action: "delete",
         category: "subscriptions",
-        data: {},
+        data: { tenantId: body?.activeTenant?._id },
         secret: process.env.NEXTAUTH_SECRET!,
         populate: {
             path: "tenantId",

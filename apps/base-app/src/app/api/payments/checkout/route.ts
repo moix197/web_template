@@ -16,6 +16,7 @@ interface CheckoutRequestBody {
     subscriptionId?: string;
     kind?: string;
     provider?: string;
+    activeTenant?: { _id?: string };
 }
 
 interface CheckoutResponse {
@@ -38,6 +39,7 @@ async function createCheckoutSession(req: Request): Promise<CheckoutResponse> {
         models: basicModels,
         action: "create",
         category: "checkoutSessions",
+        data: { tenantId: body?.activeTenant?._id },
         secret: process.env.NEXTAUTH_SECRET!,
         populate: {
             path: "tenantId",
