@@ -302,7 +302,7 @@ async function runUpdateLifecycle({
   activeTenantConfigs: any;
   validatedValues: any;
   changedFields: string[];
-  modelKey: string;
+  modelKey: string | undefined;
   itemFilter: ItemFilter;
   broadcastCallback: any;
 }): Promise<any> {

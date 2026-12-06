@@ -66,15 +66,13 @@ function buildCategoryHref(
   const filtersStorageKey = `tenant_${tenantId}_category_filters_${category}`;
   const sortingStorageKey = `tenant_${tenantId}_category_sorting_${category}`;
 
-  const savedView = getLocalStorage<string>(viewStorageKey, "all");
-  const savedFilters = getLocalStorage<Record<string, any>>(
-    filtersStorageKey,
-    {},
-  );
+  const savedView = getLocalStorage<string>(viewStorageKey, "all") ?? "all";
+  const savedFilters =
+    getLocalStorage<Record<string, any>>(filtersStorageKey, {}) ?? {};
   const savedSorting = getLocalStorage<{ field: string; order: string }>(
     sortingStorageKey,
     { field: "", order: "asc" },
-  );
+  ) ?? { field: "", order: "asc" };
 
   // Add view if not default
   if (savedView !== "all") {

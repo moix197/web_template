@@ -76,7 +76,10 @@ function resolveContext(body: BulkUpdateRequestBody, userToken: any, userTenant:
     });
 
     const modelKey = cfgForCat?.data?.model || body.category;
-    const model = basicModels[modelKey];
+    const modelsByKey: Partial<
+        Record<string, (typeof basicModels)[keyof typeof basicModels]>
+    > = basicModels;
+    const model = modelsByKey[modelKey];
 
     if (!model) {
         throw new Error(`Model not found for category: ${body.category}`);

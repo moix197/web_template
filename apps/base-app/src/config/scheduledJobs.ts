@@ -172,8 +172,11 @@ export const scheduledJobs: ScheduledJob[] = [
  * Get effective schedule for a job (respects environment variable override)
  */
 export function getJobSchedule(job: ScheduledJob): string {
-    if (job.scheduleEnvVar && process.env[job.scheduleEnvVar]) {
-        return process.env[job.scheduleEnvVar];
+    const override = job.scheduleEnvVar
+        ? process.env[job.scheduleEnvVar]
+        : undefined;
+    if (override) {
+        return override;
     }
     return job.schedule;
 }
