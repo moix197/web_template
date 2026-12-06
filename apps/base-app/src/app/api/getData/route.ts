@@ -14,9 +14,18 @@ import {
     VisibilityContext,
     prepareVisibilityContext,
 } from "@moix197/helpers/src/visibilitySystem";
-import { buildDataScopeFilter, parseFiltersAndSort } from "@moix197/helpers";
+import {
+    buildDataScopeFilter,
+    parseFiltersAndSort,
+    sanitizeEqualityFilter,
+    scopeFilterToTenant,
+} from "@moix197/helpers";
 import { getRoleOptionsForIndustry } from "@/data/roles/utils";
 import { filterNestedArrays } from "@moix197/helpers/src/arrayFiltering";
+
+// Keys clients legitimately send in the raw `data` param (books page: _id,
+// FileExplorer: rootName). Everything else is dropped.
+const DATA_PARAM_KEYS = ["_id", "rootName"] as const;
 
 const SKIPPED_CATEGORIES = [
     "tenants",
@@ -145,14 +154,14 @@ async function fetchTenants(params: FetchDataParams) {
 async function fetchSubscriptions(params: FetchDataParams) {
     const { category, filters, activeTenantId, cfgForCat, select,
         filterQuery, visibilityContext, visibilityConfig, sortObject } = params;
-    const finalData = JSON.parse(filters);
-    const userOrOwner =
-        finalData?.parent_id == activeTenantId
-            ? { ...finalData }
+    // Platform subscriptions live in the system tenant; a tenant reads its own via parent_id.
+    const ownerScope =
+        sanitizeEqualityFilter(filters).parent_id === activeTenantId
+            ? { parent_id: activeTenantId }
             : { tenantId: activeTenantId };
     return getDataFromDb({
         category,
-        data: { ...userOrOwner, ...filterQuery },
+        data: { ...filterQuery, ...ownerScope },
         models: basicModels,
         select,
         modelKey: cfgForCat?.data?.model,
@@ -165,14 +174,13 @@ async function fetchSubscriptions(params: FetchDataParams) {
 async function fetchCheckoutSessions(params: FetchDataParams) {
     const { category, filters, activeTenantId, cfgForCat, select,
         filterQuery, visibilityContext, visibilityConfig, sortObject } = params;
-    const finalData = JSON.parse(filters);
-    const userOrOwner =
-        finalData?.billToId == activeTenantId
-            ? { ...finalData }
+    const ownerScope =
+        sanitizeEqualityFilter(filters).billToId === activeTenantId
+            ? { billToId: activeTenantId }
             : { tenantId: activeTenantId };
     return getDataFromDb({
         category,
-        data: { ...userOrOwner, ...filterQuery },
+        data: { ...filterQuery, ...ownerScope },
         models: basicModels,
         select,
         modelKey: cfgForCat?.data?.model,
@@ -184,13 +192,13 @@ async function fetchCheckoutSessions(params: FetchDataParams) {
 
 async function fetchFileSystem(params: FetchDataParams) {
     const { filters, activeTenantId, data, select, userTenant } = params;
-    const finalData = filters ? JSON.parse(filters) : {};
-    const { parentCategory, parentItemId, ...otherFilters } = finalData;
+    const { parentCategory, parentItemId, ...otherFilters } =
+        sanitizeEqualityFilter(filters);
 
     if (parentCategory && parentItemId) {
         return fetchFileSystemWithParent({
-            parentCategory,
-            parentItemId,
+            parentCategory: String(parentCategory),
+            parentItemId: String(parentItemId),
             otherFilters,
             activeTenantId,
             select,
@@ -200,11 +208,13 @@ async function fetchFileSystem(params: FetchDataParams) {
 
     return getDataFromDb({
         category: "fileSystem",
-        data: {
-            tenantId: activeTenantId,
-            ...(typeof data === "string" ? JSON.parse(data) : data),
-            ...params.filterQuery,
-        },
+        data: scopeFilterToTenant(
+            {
+                ...sanitizeEqualityFilter(data, DATA_PARAM_KEYS),
+                ...params.filterQuery,
+            },
+            activeTenantId,
+        ),
         models: basicModels,
         select,
     });
@@ -220,7 +230,7 @@ async function fetchFileSystemWithParent({
 }: {
     parentCategory: string;
     parentItemId: string;
-    otherFilters: Record<string, any>;
+    otherFilters: Record<string, string | number | boolean>;
     activeTenantId: string;
     select: string;
     userTenant: any;
@@ -229,7 +239,7 @@ async function fetchFileSystemWithParent({
         // Step 1: Check if parent item exists
         const parentItem = await checkIfItemExistsOnDb({
             category: parentCategory,
-            data: { _id: parentItemId },
+            data: { _id: parentItemId, tenantId: activeTenantId },
             models: basicModels,
             skipNotFound: false,
         });
@@ -254,15 +264,17 @@ async function fetchFileSystemWithParent({
 
         return getDataFromDb({
             category: "fileSystems",
-            data: {
-                tenantId: activeTenantId,
-                isDirectory: false,
-                $or: [
-                    { name: parentItemId },
-                    { rootName: parentItemId },
-                ],
-                ...otherFilters,
-            },
+            data: scopeFilterToTenant(
+                {
+                    ...otherFilters,
+                    isDirectory: false,
+                    $or: [
+                        { name: parentItemId },
+                        { rootName: parentItemId },
+                    ],
+                },
+                activeTenantId,
+            ),
             models: basicModels,
             select,
         });
@@ -276,11 +288,11 @@ async function fetchDefault(params: FetchDataParams) {
     const { category, data, activeTenantId, cfgForCat, select,
         filterQuery, visibilityContext, visibilityConfig, sortObject } = params;
 
-    const baseFilter = {
-        tenantId: activeTenantId,
-        ...(typeof data === "string" ? JSON.parse(data) : data),
-        ...filterQuery,
-    };
+    // Server-owned tenantId goes last so client filters can't override it.
+    const baseFilter = scopeFilterToTenant(
+        { ...sanitizeEqualityFilter(data, DATA_PARAM_KEYS), ...filterQuery },
+        activeTenantId,
+    );
 
     // Enforce config-level defaultFilters using $and so clients cannot override them
     const defaultFilters = cfgForCat?.defaultFilters ?? {};
@@ -324,6 +336,7 @@ async function applyArrayFiltering(
     parentItemId: string | undefined,
     parentCategory: string | undefined,
     activeTenantConfigs: any,
+    activeTenantId: string,
 ): Promise<any> {
     if (!parentItemId || !parentCategory || !dataFromDb) return dataFromDb;
 
@@ -340,7 +353,7 @@ async function applyArrayFiltering(
 
         const parentItem = await getDataFromDb({
             category: parentCategory,
-            data: { _id: parentItemId },
+            data: { _id: parentItemId, tenantId: activeTenantId },
             models: basicModels,
         });
 
@@ -387,7 +400,7 @@ async function getDataRoute(req: Request): Promise<any> {
         visibilityConfig: ctx.visibilityConfig,
     });
 
-    dataFromDb = await applyArrayFiltering(dataFromDb, category, parentItemId, parentCategory, ctx.activeTenantConfigs);
+    dataFromDb = await applyArrayFiltering(dataFromDb, category, parentItemId, parentCategory, ctx.activeTenantConfigs, activeTenantId);
 
     return { result: { message: `${category} data retrieved successfully`, value: dataFromDb, allowed: true } };
 }
