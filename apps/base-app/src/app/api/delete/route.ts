@@ -4,7 +4,7 @@ import { basicModels } from "@/data/models/models";
 import { checkIfItemExistsOnDb, addItemsWithTransaction } from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
-import { broadcastRealtimeEvent, getByPath } from "@moix197/helpers";
+import { broadcastRealtimeEvent } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions } from "@moix197/helpers/server";
 import { requireDeletePermission } from "@moix197/web_auth/src/server/guard";
@@ -12,6 +12,7 @@ import {
     resolveTenantId,
     broadcastItemEvent,
     buildTenantItemFilter,
+    buildCascadeDeleteFilter,
     getMembershipTenantId,
 } from "@moix197/server-helpers";
 import { isObjectIdString } from "@moix197/helpers";
@@ -162,19 +163,12 @@ async function runDeleteLifecycle({
     if (cfgForCat?.afterDelete) {
         for (const hook of cfgForCat.afterDelete) {
             if (hook.type === "deleteItem") {
-                const filter = hook.filter
-                    ? Object.fromEntries(
-                          Object.entries(hook.filter).map(([key, value]) => {
-                              if (
-                                  typeof value === "string" &&
-                                  deletedItemData[value] !== undefined
-                              ) {
-                                  return [key, getByPath(deletedItemData, value)];
-                              }
-                              return [key, value];
-                          })
-                      )
-                    : {};
+                const filter = buildCascadeDeleteFilter(
+                    hook.filter,
+                    deletedItemData,
+                    getMembershipTenantId(userTenant),
+                );
+                if (!filter) continue;
 
                 dbOperations.push({
                     type: "delete" as const,

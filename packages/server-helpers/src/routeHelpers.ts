@@ -1,4 +1,4 @@
-import { broadcastRealtimeEvent } from "@moix197/helpers";
+import { broadcastRealtimeEvent, getByPath } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
 
@@ -65,6 +65,42 @@ export function resolveTenantId(
     }
 
     return resolved;
+}
+
+// Keys whose config value must be a field reference on the deleted item
+// (e.g. "from.id": "_id"); other keys (e.g. "from.kind") may hold literals.
+const ID_KEY_PATTERN = /(^|\.)(_id|id)$|Id$/;
+
+/**
+ * Builds the filter for an afterDelete `deleteItem` cascade. String values that
+ * name a field of the deleted item are replaced by that field's value; other
+ * strings are literals. Returns null (skip the cascade) when an id key can't be
+ * resolved or nothing references the item, so a missing field never turns
+ * into a broad "delete every relationship of this kind" filter.
+ * tenantId is always added last.
+ */
+export function buildCascadeDeleteFilter(
+    hookFilter: Record<string, unknown> | undefined,
+    item: any,
+    tenantId: string,
+): Record<string, unknown> | null {
+    if (!hookFilter || !isObjectIdString(tenantId)) return null;
+    const filter: Record<string, unknown> = {};
+    let references = 0;
+    for (const [key, value] of Object.entries(hookFilter)) {
+        const resolved =
+            typeof value === "string" ? getByPath(item, value) : undefined;
+        if (resolved !== undefined && resolved !== null) {
+            filter[key] = resolved;
+            references++;
+        } else if (ID_KEY_PATTERN.test(key)) {
+            return null;
+        } else {
+            filter[key] = value;
+        }
+    }
+    if (references === 0) return null;
+    return { ...filter, tenantId };
 }
 
 /**
