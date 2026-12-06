@@ -71,7 +71,7 @@ function InputSelect({
         calculatedFieldDependencies,
         getCalculatedFieldValue,
         customDataBuilder: (newValue, calculatedFields) => {
-            const tempObj = {};
+            const tempObj: Record<string, any> = {};
             tempObj[name] = newValue;
 
             // Extract extra values from the selected option
@@ -104,7 +104,7 @@ function InputSelect({
         }
     }, [options]);
 
-    function setValueForExtraOptions(selectedOption) {
+    function setValueForExtraOptions(selectedOption: any) {
         for (const item of setExtraValueFromOptions) {
             // Extract value from selected option using nested path if specified
             const valueToSet = item?.value
@@ -115,7 +115,7 @@ function InputSelect({
             if (item?.key.includes(".")) {
                 // For nested paths, we need to handle setter differently
                 // This assumes setters can handle nested updates or we create a temporary object
-                const tempObj = {};
+                const tempObj: Record<string, any> = {};
                 setNestedValue(tempObj, item.key, valueToSet);
                 // If the form framework expects nested updates, this might need adjustment
                 if (setters[item?.key]) {

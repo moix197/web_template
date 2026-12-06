@@ -12,7 +12,7 @@ function LogInButton({
     return (
         <SolidButton
             onClick={async () => {
-                await signIn("google", { callbackUrl });
+                await signIn("google", { callbackUrl: callbackUrl ?? undefined });
                 await delay(1000);
             }}
             className="!bg-white !text-gray-700 border border-gray-300 hover:!bg-gray-50 !normal-case font-medium"

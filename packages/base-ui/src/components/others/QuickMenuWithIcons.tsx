@@ -39,6 +39,64 @@ import {
     type DropdownAction,
 } from "../dropdowns/DropdownButton";
 
+type ItemRecord = Record<string, any>;
+type ConfigRecord = Record<string, any>;
+
+interface FieldMapping {
+    keyForNewItem: string;
+    staticValue?: unknown;
+    dynamicVariablesValue?: string;
+    keyToGetValueFrom?: string;
+    useDataFromParent?: boolean;
+}
+
+interface HookConfig {
+    valuesToUseForNewItem?: FieldMapping[];
+}
+
+interface CustomAction {
+    icon?: unknown;
+    title?: string;
+    label?: string;
+    actionType?: string;
+    hookType?: string;
+    sourceConfig?: string;
+    targetCategory?: string;
+    disabledState?: Partial<CustomAction>;
+    confirmModal?: {
+        titleText?: string;
+        confirmText?: string;
+        closeText?: string;
+    };
+    popoverText?: string;
+    onClick?: (item: ItemRecord, itemIndex: number) => Promise<void> | void;
+}
+
+interface QuickMenuWithIconsProps {
+    item: ItemRecord;
+    deleteItemCb?: ((item: ItemRecord) => Promise<unknown> | unknown) | null;
+    editItemCb?: React.MouseEventHandler | null;
+    moveItemCb?:
+        | ((
+              item: ItemRecord,
+              direction: "up" | "down"
+          ) => Promise<unknown> | unknown)
+        | null;
+    itemsLength?: number;
+    itemIndex?: number;
+    customActions?: CustomAction[];
+    sourceConfig?: string;
+    sourceField?: string;
+    category?: string;
+    config?: ConfigRecord;
+    existingValues?: ItemRecord;
+    activeTenantId?: string;
+    relatedDataByCategory?: Record<string, any[]>;
+    useDrawerToUpdate?: boolean;
+    display?: ({ moveItem?: boolean } & Record<string, unknown>) | null;
+    itemUrl?: string;
+}
+
 function QuickMenuWithIcons({
     item,
     deleteItemCb,
@@ -58,10 +116,10 @@ function QuickMenuWithIcons({
     useDrawerToUpdate = false,
     display,
     itemUrl,
-}) {
+}: QuickMenuWithIconsProps) {
     const [delLoading, setdelLoading] = useState(false);
     const [moveLoading, setMoveLoading] = useState(false);
-    const [customLoading, setCustomLoading] = useState({});
+    const [customLoading, setCustomLoading] = useState<Record<number, boolean>>({});
     const { showNotification } = useNotificationActions();
     const { handleAction: handleCustomAction, loadingItems: customActionLoadingItems } = useCustomActionHandler({
         activeTenantId: activeTenantId || "",
@@ -73,12 +131,15 @@ function QuickMenuWithIcons({
     const isTouch = isTouchDevice();
 
     // Helper function to transform segment data to task data based on config
-    function transformSegmentToTaskData(segmentData, hookConfig) {
-        const transformedData = {};
+    function transformSegmentToTaskData(
+        segmentData: ItemRecord,
+        hookConfig: HookConfig
+    ) {
+        const transformedData: ItemRecord = {};
 
         // Use configurable field mapping if available
         if (hookConfig.valuesToUseForNewItem) {
-            hookConfig.valuesToUseForNewItem.forEach((mapping) => {
+            hookConfig.valuesToUseForNewItem.forEach((mapping: FieldMapping) => {
                 if (mapping.dynamicVariablesValue) {
                     mapping.staticValue = renderTemplate(
                         mapping.dynamicVariablesValue,
@@ -117,7 +178,7 @@ function QuickMenuWithIcons({
 
     function renderTemplate(
         template: string,
-        sources: Record<string, any>[]
+        sources: (ItemRecord | undefined)[]
     ): string {
         return template.replace(/\{([^}]+)\}/g, (_, path) => {
             for (const src of sources) {
@@ -129,17 +190,18 @@ function QuickMenuWithIcons({
     }
 
     // Helper to get nested values (e.g., location.name)
-    function getNestedValue(obj, path) {
+    function getNestedValue(obj: ItemRecord | undefined, path?: string) {
         if (!path || !obj) return undefined;
-        return path.split(".").reduce((current, key) => current?.[key], obj);
+        return path.split(".").reduce<any>((current, key) => current?.[key], obj);
     }
 
     // Helper to set nested values
-    function setNestedValue(obj, path, value) {
+    function setNestedValue(obj: ItemRecord, path: string, value: unknown) {
         if (!path) return;
         const keys = path.split(".");
         const lastKey = keys.pop();
-        const target = keys.reduce((current, key) => {
+        if (!lastKey) return;
+        const target = keys.reduce<ItemRecord>((current, key) => {
             if (!(key in current)) current[key] = {};
             return current[key];
         }, obj);
@@ -148,7 +210,7 @@ function QuickMenuWithIcons({
 
     // Check if user has any editable fields (not disabled/readOnly)
     const canEdit =
-        config?.[category]?.forms?.update?.values?.some(
+        config?.[category ?? ""]?.forms?.update?.values?.some(
             (field: any) => !field.disabled && !field.readOnly
         ) ?? true; // Default to true if config not available
 
@@ -291,7 +353,7 @@ function QuickMenuWithIcons({
                             }));
 
                             const configName =
-                                action.sourceConfig || sourceConfig || category;
+                                action.sourceConfig || sourceConfig || category || "";
                             const hookConfig =
                                 config?.[configName]?.customActionHooks?.[
                                     action.hookType
@@ -334,7 +396,7 @@ function QuickMenuWithIcons({
                         console.error(`Error executing custom action:`, error);
                         showNotification({
                             err: true,
-                            message: `Error: ${error.message}`,
+                            message: `Error: ${error instanceof Error ? error.message : String(error)}`,
                         });
                         setCustomLoading((prev) => ({
                             ...prev,
@@ -421,7 +483,9 @@ function QuickMenuWithIcons({
             {editItemCb && (
                 <SolidButton
                     href={
-                        !useDrawerToUpdate && itemUrl && `${itemUrl}${item.seqId ?? item._id}`
+                        !useDrawerToUpdate && itemUrl
+                            ? `${itemUrl}${item.seqId ?? item._id}`
+                            : undefined
                     }
                     onClick={editItemCb}
                     onMouseEnter={!isTouch ? handleItemPrefetch : undefined}

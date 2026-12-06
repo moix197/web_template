@@ -111,7 +111,11 @@ function RelatedItemWithList({
 
     // Transform flat array to structured object for MainWithTabs
     const getRelatedItemsAndOrderByPosition = useCallback((items: any[]) => {
-        const tempObj = { showAtMainTop: [], showAtMain: [], regular: [] };
+        const tempObj: Record<"showAtMainTop" | "showAtMain" | "regular", any[]> = {
+            showAtMainTop: [],
+            showAtMain: [],
+            regular: [],
+        };
 
         items.forEach((item: any) => {
             tempObj[

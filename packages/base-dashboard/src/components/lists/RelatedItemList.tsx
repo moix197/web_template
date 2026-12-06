@@ -3,14 +3,27 @@ import { RelatedItem } from "../RelatedItem";
 import { SectionBorder } from "@moix197/base-ui";
 import { TitleXl } from "@moix197/base-ui";
 
+interface RelatedItemDef {
+	name: string;
+	relatedValue: string;
+	[key: string]: unknown;
+}
+
+interface RelatedItemListProps {
+	parentId?: string;
+	relatedItemsAry?: RelatedItemDef[];
+	btnText?: string;
+	className?: string;
+}
+
 function RelatedItemList({
 	parentId,
 	relatedItemsAry = [],
 	btnText = "",
 	className,
-}) {
-	const getRelatedItemValues = (relatedItem) => {
-		let newTempObj = {};
+}: RelatedItemListProps) {
+	const getRelatedItemValues = (relatedItem: RelatedItemDef) => {
+		const newTempObj: Record<string, string | undefined> = {};
 		newTempObj[relatedItem.relatedValue] = parentId;
 		return newTempObj;
 	};

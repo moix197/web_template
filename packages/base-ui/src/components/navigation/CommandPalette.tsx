@@ -190,7 +190,7 @@ export function CommandPalette({
                                 className="cursor-pointer w-full mt-2 px-3 py-2 text-sm text-blue-600 dark:text-blue-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors text-center font-medium"
                             >
                                 View All{" "}
-                                {dashboardContext?.config?.[currentCategory]
+                                {dashboardContext?.config?.[currentCategory || ""]
                                     ?.data?.pluralName || currentCategory}
                             </button>
                         </div>

@@ -91,13 +91,26 @@ function canDoCategory(
     );
 }
 
-function resolveRoleTemplate(industry: string, roleKey: string) {
+interface RoleTemplate {
+    inherits?: string[];
+    permissions: string[];
+    fieldPermissions?: Record<string, unknown>;
+}
+
+function resolveRoleTemplate(
+    industry: string,
+    roleKey: string
+): RoleTemplate | null {
     const config = getAuthConfig();
-    const roles = config.industryRoleRegistry[industry] || {};
+    const roles: Record<string, RoleTemplate> =
+        config.industryRoleRegistry[industry] || {};
     return roles[roleKey] || null;
 }
 
-function expandPermissions(industry: string, roleKey: string): Set<string> {
+function expandPermissions(
+    industry: string,
+    roleKey: string | null | undefined
+): Set<string> {
     const seen = new Set<string>();
     const perms = new Set<string>();
 
@@ -110,7 +123,8 @@ function expandPermissions(industry: string, roleKey: string): Set<string> {
         tpl.permissions.forEach((p) => perms.add(p));
     }
 
-    addRole(roleKey);
+    // A missing role resolves to no template, hence no permissions
+    if (roleKey) addRole(roleKey);
     return perms;
 }
 

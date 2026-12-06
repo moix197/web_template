@@ -27,7 +27,7 @@ interface TableProps {
   itemName?: string;
   cb?: (item: any, index: number) => void;
   deleteItemCb?: (item: any) => void;
-  moveItemCb?: (item: any, direction?: "up" | "down") => void | Promise<void>;
+  moveItemCb?: (item: any, direction: "up" | "down") => void | Promise<void>;
   arrayListActiveItem?: any;
   customActions?: Array<{
     label: string;
