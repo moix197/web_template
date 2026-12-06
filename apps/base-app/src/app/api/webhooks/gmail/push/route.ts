@@ -18,6 +18,7 @@ export async function POST(req: Request): Promise<NextResponse> {
         getDataFromDb,
         models: basicModels,
         pubsubAudience: cfg.gmail.pubsubAudience,
+        pubsubServiceAccount: cfg.gmail.pubsubServiceAccount,
     });
 
     return NextResponse.json({ ok: true }, { status: 200 });

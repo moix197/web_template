@@ -11,6 +11,7 @@ export interface EmailIntegrationsConfig {
         redirectUri: string;
         pubsubTopic: string;
         pubsubAudience: string;
+        pubsubServiceAccount: string;
     };
     stateSecret: string;
     encryptionKey: string;

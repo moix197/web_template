@@ -26,6 +26,14 @@ import { handleGmailPush } from "../../../../apps/base-app/src/app/api/webhooks/
 
 // --- Helpers ---
 
+const PUSH_SERVICE_ACCOUNT = "gmail-push@my-project.iam.gserviceaccount.com";
+
+function makeTicket(claims: Record<string, unknown> = {}) {
+    return {
+        getPayload: () => ({ email: PUSH_SERVICE_ACCOUNT, email_verified: true, ...claims }),
+    };
+}
+
 function makePubSubBody(email: string, historyId: string): string {
     const data = Buffer.from(JSON.stringify({ emailAddress: email, historyId })).toString("base64");
     return JSON.stringify({ message: { data } });
@@ -38,13 +46,16 @@ function makeIntegration(id = "int1") {
 function makeDeps(overrides: {
     integrations?: any[];
     getDataFromDbError?: Error;
+    pubsubAudience?: string;
+    pubsubServiceAccount?: string;
 } = {}) {
     return {
         getDataFromDb: overrides.getDataFromDbError
             ? vi.fn().mockRejectedValue(overrides.getDataFromDbError)
             : vi.fn().mockResolvedValue(overrides.integrations ?? [makeIntegration()]),
         models: {},
-        pubsubAudience: "https://example.com/api/webhooks/gmail/push",
+        pubsubAudience: overrides.pubsubAudience ?? "https://example.com/api/webhooks/gmail/push",
+        pubsubServiceAccount: overrides.pubsubServiceAccount ?? PUSH_SERVICE_ACCOUNT,
     };
 }
 
@@ -55,7 +66,7 @@ describe("handleGmailPush", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         // Default: OIDC passes, decode returns valid message
-        mockVerifyIdToken.mockResolvedValue(undefined);
+        mockVerifyIdToken.mockResolvedValue(makeTicket());
         mockDecodePubSubPayload.mockReturnValue({
             emailAddress: "connected@gmail.com",
             historyId: "999",
@@ -77,6 +88,59 @@ describe("handleGmailPush", () => {
 
         const deps = makeDeps();
         const result = await handleGmailPush(validBody, validAuthHeader, deps);
+
+        expect(result.status).toBe(200);
+        expect(mockEnqueueEmailIngest).not.toHaveBeenCalled();
+    });
+
+    it("rejects (no enqueue, no OIDC call) when the audience is not configured", async () => {
+        const deps = makeDeps({ pubsubAudience: "" });
+        const result = await handleGmailPush(validBody, validAuthHeader, deps);
+
+        expect(result.status).toBe(200);
+        expect(mockVerifyIdToken).not.toHaveBeenCalled();
+        expect(mockEnqueueEmailIngest).not.toHaveBeenCalled();
+    });
+
+    it("rejects (no enqueue) when the push service account is not configured", async () => {
+        const deps = makeDeps({ pubsubServiceAccount: "" });
+        const result = await handleGmailPush(validBody, validAuthHeader, deps);
+
+        expect(result.status).toBe(200);
+        expect(mockVerifyIdToken).not.toHaveBeenCalled();
+        expect(mockEnqueueEmailIngest).not.toHaveBeenCalled();
+    });
+
+    it("verifies the token against the configured audience", async () => {
+        await handleGmailPush(validBody, validAuthHeader, makeDeps());
+
+        expect(mockVerifyIdToken).toHaveBeenCalledWith(
+            expect.objectContaining({ audience: "https://example.com/api/webhooks/gmail/push" })
+        );
+    });
+
+    it("rejects a valid Google token issued to a different service account", async () => {
+        mockVerifyIdToken.mockResolvedValue(makeTicket({ email: "attacker@evil.iam.gserviceaccount.com" }));
+
+        const result = await handleGmailPush(validBody, validAuthHeader, makeDeps());
+
+        expect(result.status).toBe(200);
+        expect(mockEnqueueEmailIngest).not.toHaveBeenCalled();
+    });
+
+    it("rejects a token whose email is not verified", async () => {
+        mockVerifyIdToken.mockResolvedValue(makeTicket({ email_verified: false }));
+
+        const result = await handleGmailPush(validBody, validAuthHeader, makeDeps());
+
+        expect(result.status).toBe(200);
+        expect(mockEnqueueEmailIngest).not.toHaveBeenCalled();
+    });
+
+    it("rejects a token without an email claim", async () => {
+        mockVerifyIdToken.mockResolvedValue({ getPayload: () => ({ email_verified: true }) });
+
+        const result = await handleGmailPush(validBody, validAuthHeader, makeDeps());
 
         expect(result.status).toBe(200);
         expect(mockEnqueueEmailIngest).not.toHaveBeenCalled();
