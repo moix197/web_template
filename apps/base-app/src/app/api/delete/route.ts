@@ -8,7 +8,13 @@ import { broadcastRealtimeEvent, getByPath } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions } from "@moix197/helpers/server";
 import { requireDeletePermission } from "@moix197/web_auth/src/server/guard";
-import { resolveTenantId, broadcastItemEvent } from "@moix197/server-helpers";
+import {
+    resolveTenantId,
+    broadcastItemEvent,
+    buildTenantItemFilter,
+    getMembershipTenantId,
+} from "@moix197/server-helpers";
+import { isObjectIdString } from "@moix197/helpers";
 
 type DeleteBody = {
     id?: string;
@@ -24,11 +30,17 @@ async function deleteDataRoute(req: Request): Promise<any> {
     // Normalize ID field - accept id, _id, or itemId
     const itemId = body.id || body._id || body.itemId;
 
-    if (!itemId) {
-        throw new UserFacingError("Item ID is required (provide id, _id, or itemId)");
+    if (!isObjectIdString(itemId)) {
+        throw new UserFacingError("A valid item ID is required (provide id, _id, or itemId)");
     }
 
     const { userTenant, userToken } = await resolveAuth(req, body);
+    const itemFilter = buildTenantItemFilter({
+        category: body.category,
+        id: itemId,
+        tenantId: getMembershipTenantId(userTenant),
+        userId: userToken?.id,
+    });
 
     const activeTenantConfigs = getConfigByCategory(userTenant?.tenantId?.industry);
     const cfgForCat = activeTenantConfigs[body.category];
@@ -39,9 +51,10 @@ async function deleteDataRoute(req: Request): Promise<any> {
 
     const itemToDelete = await checkIfItemExistsOnDb({
         category: body.category,
-        data: { _id: itemId },
+        data: { ...itemFilter },
         models: basicModels,
         modelKey,
+        skipNotFound: true,
     });
 
     if (!itemToDelete) {
@@ -57,7 +70,7 @@ async function deleteDataRoute(req: Request): Promise<any> {
 
     await runDeleteLifecycle({
         body, userToken, userTenant, cfgForCat,
-        activeTenantConfigs, itemId, broadcastCallback,
+        activeTenantConfigs, itemId, itemFilter, broadcastCallback,
         itemToDelete, webhookTenantId,
     });
 
@@ -115,6 +128,7 @@ async function runDeleteLifecycle({
     cfgForCat,
     activeTenantConfigs,
     itemId,
+    itemFilter,
     broadcastCallback,
     itemToDelete,
     webhookTenantId,
@@ -125,6 +139,7 @@ async function runDeleteLifecycle({
     cfgForCat: any;
     activeTenantConfigs: any;
     itemId: string;
+    itemFilter: { _id: string; tenantId?: string };
     broadcastCallback: any;
     itemToDelete: any;
     webhookTenantId: string;
@@ -138,8 +153,9 @@ async function runDeleteLifecycle({
         {
             type: "delete" as const,
             category: body.category,
-            filter: { _id: itemId },
+            filter: { ...itemFilter },
             modelKey: cfgForCat?.data?.model,
+            single: true,
         },
     ];
 

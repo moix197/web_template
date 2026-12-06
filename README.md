@@ -1081,6 +1081,7 @@ These fields continue to work but new code should use the `dates` array for indu
 -   **Authentication**: Google OAuth integration + email magic links. Magic-link tokens are stored only as SHA-256 hashes (`@moix197/auth/src/server/magicLinkToken`), are single use, expire after 24h, and a new link invalidates older ones for the same email
 -   **Authorization**: Role-based permissions per tenant
 -   **Data Isolation**: All data filtered by `tenantId`. Read routes apply it last via `scopeFilterToTenant()` (`@moix197/helpers`) so client filters can't override it. Client filters go through `parseFiltersAndSort()` (drops `$`-operator keys and object values, escapes and caps regex input at 100 chars) or `sanitizeEqualityFilter()` (primitive equality only, optional key allow-list)
+-   **Single-item writes**: `/api/delete` and `/api/update` require a 24-hex ObjectId string and match `{ _id, tenantId }` built by `buildTenantItemFilter()` (`@moix197/server-helpers`) from the verified membership (`getMembershipTenantId()`); `tenants` items must be the active tenant and `users` items the caller. The primary delete runs as `deleteOne` (`single: true` transaction op)
 -   **Input Validation**: Config-driven validation rules
 -   **Payment Security**: Auto-encrypted merchant credentials
 

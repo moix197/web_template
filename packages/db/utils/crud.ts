@@ -224,8 +224,9 @@ async function insertMultipleDocumentsWithTransaction(
                     modifiedCount: result.modifiedCount,
                 });
             } else if (operation.type === "delete") {
-                // Delete matching documents
-                result = await operation.collection.deleteMany(
+                // Delete matching documents (single → at most one)
+                const deleteFn = operation.single ? "deleteOne" : "deleteMany";
+                result = await operation.collection[deleteFn](
                     operation.filter
                 ).session(session);
 
