@@ -126,7 +126,9 @@ const CategoryPage = () => {
         }
 
         // Priority 2: Fallback to localStorage
-        return getLocalStorage<Record<string, any>>(filtersStorageKey, {});
+        return (
+            getLocalStorage<Record<string, any>>(filtersStorageKey, {}) ?? {}
+        );
     }, [searchParams, filtersStorageKey]);
 
     // State management
@@ -235,7 +237,15 @@ const CategoryPage = () => {
     }, [searchParams, filtersStorageKey, sortingStorageKey]);
 
     // Generate filter fields from table configuration (before any conditional returns)
-    const filterFields = useMemo(() => {
+    const filterFields = useMemo<
+        Array<{
+            name: string;
+            label: string;
+            type: "text" | "date" | "select";
+            validation: string;
+            placeholder: string;
+        }>
+    >(() => {
         if (!categoryConfig?.itemsTable?.values) return [];
 
         return categoryConfig.itemsTable.values

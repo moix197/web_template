@@ -150,8 +150,13 @@ function CategoryTabs() {
         [config, category],
     );
 
-    const getRelatedItemsAndOrderByPosition = useCallback((relatedItems) => {
-        const tempObj = { showAtMainTop: [], showAtMain: [], regular: [] };
+    const getRelatedItemsAndOrderByPosition = useCallback((
+        relatedItems: Array<{ showAtMainTop?: boolean; showAtMain?: boolean }>,
+    ) => {
+        const tempObj: Record<
+            "showAtMainTop" | "showAtMain" | "regular",
+            typeof relatedItems
+        > = { showAtMainTop: [], showAtMain: [], regular: [] };
 
         relatedItems.forEach((item) => {
             tempObj[

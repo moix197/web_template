@@ -549,7 +549,9 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
     // 4. Tenant resolved - render with configs
     // TypeScript knows tenantState.status === "resolved" here due to exhaustive checks above
     const configByTenant =
-        configState.status === "success" ? configState.data : loadingConfig;
+        configState.status === "success" && configState.data
+            ? configState.data
+            : loadingConfig;
 
     return (
         <DashboardRootContext.Provider value={{ availableTenants }}>

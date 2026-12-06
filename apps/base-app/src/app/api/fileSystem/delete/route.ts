@@ -181,13 +181,16 @@ async function deleteFile(req: Request): Promise<DeleteFileResponse> {
         ) {
             const supabase = getStorageClient();
             const config = getFileExplorerConfig();
-            const { data, error: deleteError } = await supabase.storage
+            const removeResult = await supabase.storage
                 .from(config.bucketName)
                 .remove([file.path]);
+            const deleteError = removeResult.error;
+            // Widened so the error/data union is not narrowed to data: null
+            const deleted: unknown[] | null = removeResult.data;
 
             // Supabase returns data array with deleted file info on success
             // Only treat as error if deletion actually failed (no data returned)
-            if (deleteError && (!data || data.length === 0)) {
+            if (deleteError && (!deleted || deleted.length === 0)) {
                 console.error("Supabase delete error:", deleteError);
                 throw new UserFacingError("Failed to delete file from storage", 502);
             }

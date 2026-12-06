@@ -32,14 +32,14 @@ interface PayPalWebhookEvent {
     create_time?: string;
     event_type: string;
     resource: {
-        id?: string;
+        id: string;
         status?: string;
         amount?: {
             currency_code: string;
             value: string;
         };
         custom_id?: string;
-        billing_agreement_id?: string; // For subscription-related webhooks
+        billing_agreement_id: string; // Present on PAYMENT.SALE.* webhooks
         purchase_units?: Array<{
             payments?: {
                 captures?: Array<{

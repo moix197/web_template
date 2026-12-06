@@ -11,7 +11,7 @@ export function createAuth({
     env: {
         GOOGLE_CLIENT_ID: string;
         GOOGLE_CLIENT_SECRET: string;
-        SYSTEM_TENANT_NAME: string;
+        SYSTEM_TENANT_NAME?: string;
     };
 }) {
     const authOptions = buildAuthOptions({
