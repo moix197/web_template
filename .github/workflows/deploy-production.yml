@@ -13,12 +13,18 @@ on:
         type: string
 
 jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
   deploy:
+    needs: ci
     name: Build and Deploy to Production
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: https://your-production-url.com
+      url: ${{ vars.PRODUCTION_URL }}
 
     steps:
       - name: Validate deployment confirmation
