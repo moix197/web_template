@@ -1078,7 +1078,7 @@ These fields continue to work but new code should use the `dates` array for indu
 
 ### Built-in Security
 
--   **Authentication**: Google OAuth integration
+-   **Authentication**: Google OAuth integration + email magic links. Magic-link tokens are stored only as SHA-256 hashes (`@moix197/auth/src/server/magicLinkToken`), are single use, expire after 24h, and a new link invalidates older ones for the same email
 -   **Authorization**: Role-based permissions per tenant
 -   **Data Isolation**: All data filtered by `tenantId`
 -   **Input Validation**: Config-driven validation rules

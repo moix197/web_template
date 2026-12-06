@@ -1,6 +1,7 @@
 import { NextAuthOptions } from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
 import CredentialsProvider from "next-auth/providers/credentials";
+import { authorizeMagicLink } from "./magicLinkToken";
 
 export function buildAuthOptions({
     basicModels,
@@ -25,41 +26,10 @@ export function buildAuthOptions({
                     token: { label: "Token", type: "text" },
                 },
                 async authorize(credentials) {
-                    if (!credentials?.email || !credentials?.token) {
-                        return null;
-                    }
-
-                    // Verify the token is valid
-                    const tokenRecord = await basicModels[
-                        "verificationTokens"
-                    ].findOne({
-                        identifier: credentials.email,
-                        token: credentials.token,
-                    });
-
-                    if (!tokenRecord) return null;
-
-                    // Check if token is expired (24 hours)
-                    const now = new Date();
-                    const tokenAge =
-                        now.getTime() - tokenRecord.createdAt.getTime();
-                    if (tokenAge > 24 * 60 * 60 * 1000) {
-                        // Delete expired token
-                        await basicModels["verificationTokens"].deleteOne({
-                            _id: tokenRecord._id,
-                        });
-                        return null;
-                    }
-
-                    // Token is valid, delete it and return user
-                    await basicModels["verificationTokens"].deleteOne({
-                        _id: tokenRecord._id,
-                    });
-
-                    return {
-                        id: credentials.email,
-                        email: credentials.email,
-                    };
+                    return authorizeMagicLink(
+                        credentials,
+                        basicModels["verificationTokens"],
+                    );
                 },
             }),
             GoogleProvider({
