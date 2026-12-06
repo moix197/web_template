@@ -42,11 +42,13 @@ async function upgradeSubscription(
     const body = (await req.json()) as UpgradeSubscriptionRequest;
     if (
         !isObjectIdString(body?.newPlanId) ||
-        !isObjectIdString(body?.merchantAccountId)
+        // merchantAccountId may be omitted on downgrade paths; when sent it must be an id
+        (body?.merchantAccountId != null &&
+            !isObjectIdString(body.merchantAccountId))
     ) {
         return {
             err: true,
-            message: "Valid newPlanId and merchantAccountId are required",
+            message: "A valid newPlanId (and merchantAccountId, if sent) is required",
         };
     }
 
