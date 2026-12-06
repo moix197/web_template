@@ -1,5 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { z } from "zod";
+import { z } from "zod/v3";
 import { getConfigs } from "../loaders/configLoader.js";
 import { listModelNames } from "../loaders/modelParser.js";
 import { getRbacRegistry } from "../resources/rbacResources.js";
