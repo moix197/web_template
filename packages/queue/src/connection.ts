@@ -1,5 +1,6 @@
 import Redis from "ioredis";
 import type { RedisOptions } from "ioredis";
+import { getQueueConfig } from "./config";
 
 // ============================================================================
 // Redis Connection Singleton
@@ -9,9 +10,12 @@ let redisConnection: Redis | null = null;
 let isShuttingDown = false;
 
 /**
- * Get or create Redis connection (singleton pattern)
+ * Get or create Redis connection (singleton pattern).
+ * Without options, uses the env-derived queue config (REDIS_URL or REDIS_HOST/PORT).
  */
-export const getRedisConnection = (options?: RedisOptions): Redis => {
+export const getRedisConnection = (
+    options: RedisOptions = getQueueConfig().redis
+): Redis => {
     if (redisConnection && redisConnection.status === "ready") {
         return redisConnection;
     }

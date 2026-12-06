@@ -1,6 +1,12 @@
 import { Queue, Worker } from "bullmq";
 import { getRedisConnection, closeRedisConnection } from "./connection";
 import { getQueueConfig, DEFAULT_JOB_OPTIONS } from "./config";
+import { getQueueDriver, type QueueDriver } from "./driver";
+import {
+    InlineQueueDriver,
+    type InlineDeferFn,
+    type RecurringJobRunResult,
+} from "./inlineDriver";
 import type {
     QueueConfig,
     QueueRegistry,
@@ -20,6 +26,16 @@ class QueueManagerClass {
     private workers: WorkerRegistry = {};
     private config: QueueConfig | null = null;
     private initialized = false;
+    private inline = new InlineQueueDriver();
+
+    /** Active driver, read from QUEUE_DRIVER (bullmq | inline). */
+    getDriver(): QueueDriver {
+        return getQueueDriver();
+    }
+
+    private isInline(): boolean {
+        return this.getDriver() === "inline";
+    }
 
     /**
      * Initialize all queues and workers
@@ -27,6 +43,12 @@ class QueueManagerClass {
     async initialize(customConfig?: Partial<QueueConfig>): Promise<void> {
         if (this.initialized) {
             console.log("[Queue] Already initialized");
+            return;
+        }
+
+        if (this.isInline()) {
+            this.initialized = true;
+            console.log("[Queue] Inline driver active (no Redis, jobs run in-process)");
             return;
         }
 
@@ -56,7 +78,7 @@ class QueueManagerClass {
      * Use this for packages that only enqueue jobs but don't process them.
      */
     registerQueue(queueName: string): void {
-        if (this.queues[queueName]) return;
+        if (this.isInline() || this.queues[queueName]) return;
 
         if (!this.config) {
             throw new Error("Queue system not initialized");
@@ -81,6 +103,11 @@ class QueueManagerClass {
         processor: (job: any, token?: string) => Promise<any>,
         concurrency?: number
     ): void {
+        if (this.isInline()) {
+            this.inline.registerProcessor(queueName, processor);
+            return;
+        }
+
         if (!this.config) {
             throw new Error("Queue system not initialized");
         }
@@ -121,6 +148,11 @@ class QueueManagerClass {
         data: object,
         options?: AddJobOptions
     ): Promise<void> {
+        if (this.isInline()) {
+            await this.inline.addJob(queueName, jobName, data, options);
+            return;
+        }
+
         if (!this.initialized) {
             throw new Error("Queue system not initialized");
         }
@@ -151,6 +183,12 @@ class QueueManagerClass {
         data: object,
         cronPattern: string
     ): Promise<void> {
+        if (this.isInline()) {
+            this.inline.addRecurringJob({ queueName, jobName, data, cronPattern });
+            console.log(`[Queue:inline] Stored recurring job ${jobName} in ${queueName} (${cronPattern})`);
+            return;
+        }
+
         if (!this.initialized) {
             throw new Error("Queue system not initialized");
         }
@@ -187,6 +225,10 @@ class QueueManagerClass {
      * @returns Number of jobs removed
      */
     async removeAllRepeatingJobs(queueName: string): Promise<number> {
+        if (this.isInline()) {
+            return this.inline.removeRecurringJobs(queueName);
+        }
+
         if (!this.initialized) {
             throw new Error("Queue system not initialized");
         }
@@ -212,6 +254,33 @@ class QueueManagerClass {
             );
             throw error;
         }
+    }
+
+    /**
+     * Inline driver only: run recurring jobs whose cron fired in
+     * (now - windowMinutes, now]. Call from a scheduled HTTP route.
+     */
+    async runDueRecurringJobs(
+        now: Date = new Date(),
+        windowMinutes: number = 5
+    ): Promise<RecurringJobRunResult[]> {
+        if (!this.isInline()) {
+            throw new Error("runDueRecurringJobs is only available with QUEUE_DRIVER=inline");
+        }
+        return this.inline.runDueRecurringJobs(now, windowMinutes);
+    }
+
+    /**
+     * Inline driver only: defer job execution (e.g. next/server `after()`)
+     * so the caller's response isn't blocked. Pass null to run jobs awaited.
+     */
+    setInlineDefer(deferFn: InlineDeferFn | null): void {
+        this.inline.setDefer(deferFn);
+    }
+
+    /** Inline driver only: recurring job definitions currently stored. */
+    getInlineRecurringJobs() {
+        return this.inline.getRecurringJobs();
     }
 
     /**
@@ -266,6 +335,15 @@ class QueueManagerClass {
      * Get worker status
      */
     getWorkerStatus(): WorkerStatus[] {
+        if (this.isInline()) {
+            return this.inline.getProcessorNames().map((name) => ({
+                name,
+                running: true,
+                processing: 0,
+                concurrency: 1,
+            }));
+        }
+
         return Object.entries(this.workers).map(([name, worker]) => ({
             name,
             running: worker.isRunning(),
@@ -278,6 +356,12 @@ class QueueManagerClass {
      * Gracefully shutdown all queues and workers
      */
     async shutdown(): Promise<void> {
+        if (this.isInline()) {
+            this.inline.reset();
+            this.initialized = false;
+            return;
+        }
+
         if (!this.initialized) {
             console.log("[Queue] Not initialized, nothing to shutdown");
             return;
@@ -320,7 +404,8 @@ class QueueManagerClass {
      * Check if queue system is initialized
      */
     isInitialized(): boolean {
-        return this.initialized;
+        // Inline driver has no connections to set up, so it is always usable
+        return this.initialized || this.isInline();
     }
 }
 

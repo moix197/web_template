@@ -1,4 +1,6 @@
 import type Redis from "ioredis";
+import { isInlineQueueDriver } from "./driver";
+import { getRedisConnection } from "./connection";
 
 // ============================================================================
 // Tenant Fairness — Per-Tenant Slot Acquisition
@@ -38,6 +40,15 @@ end
 return redis.call('DECR', key)
 `;
 
+/**
+ * Redis client for tenant fairness, or null when QUEUE_DRIVER=inline.
+ * Inline jobs run in-process per request, so there is no shared slot to
+ * coordinate: acquire/release treat a null client as "always allowed".
+ */
+export function getTenantFairnessRedis(): Redis | null {
+    return isInlineQueueDriver() ? null : getRedisConnection();
+}
+
 export function getTenantSlotKey(queueName: string, tenantId: string): string {
     return `${queueName}:active:${tenantId}`;
 }
@@ -48,12 +59,13 @@ export function getTenantSlotKey(queueName: string, tenantId: string): string {
  * false if the tenant is already at max concurrency (delay the job).
  */
 export async function acquireTenantSlot(
-    redis: Redis,
+    redis: Redis | null,
     queueName: string,
     tenantId: string,
     maxConcurrent: number,
     ttlSeconds: number,
 ): Promise<boolean> {
+    if (!redis) return true;
     const key = getTenantSlotKey(queueName, tenantId);
     const result = await (redis as any).eval(
         ACQUIRE_SLOT_LUA,
@@ -70,10 +82,11 @@ export async function acquireTenantSlot(
  * Must be called in a finally block after job processing completes or fails.
  */
 export async function releaseTenantSlot(
-    redis: Redis,
+    redis: Redis | null,
     queueName: string,
     tenantId: string,
 ): Promise<void> {
+    if (!redis) return;
     const key = getTenantSlotKey(queueName, tenantId);
     await (redis as any).eval(RELEASE_SLOT_LUA, 1, key);
 }
