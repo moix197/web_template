@@ -29,6 +29,23 @@ import { NextResponse } from "next/server";
 
 export async function GET() {
     try {
+        // Inline driver: no Redis queues/workers, report registered processors and recurring jobs
+        if (QueueManager.getDriver() === "inline") {
+            return NextResponse.json(
+                {
+                    healthy: true,
+                    driver: "inline",
+                    redis: "skipped",
+                    processors: QueueManager.getWorkerStatus().map((w) => w.name),
+                    recurringJobs: QueueManager.getInlineRecurringJobs().map(
+                        ({ queueName, jobName, cronPattern }) => ({ queueName, jobName, cronPattern })
+                    ),
+                    timestamp: new Date().toISOString(),
+                },
+                { status: 200 }
+            );
+        }
+
         // Check if queue system is initialized
         if (!QueueManager.isInitialized()) {
             return NextResponse.json(
