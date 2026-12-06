@@ -3,6 +3,7 @@ import { basicModels } from "@/data/models/models";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { getDataFromDb, deleteItemFromDb, updateItemFromDb } from "@moix197/db/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
+import { isObjectIdString } from "@moix197/helpers";
 
 interface CancelScheduledRequest {
     subscriptionId: string;
@@ -18,6 +19,9 @@ async function cancelScheduledSubscription(
     req: Request
 ): Promise<CancelScheduledResponse> {
     const body = (await req.json()) as CancelScheduledRequest;
+    if (!isObjectIdString(body?.subscriptionId)) {
+        return { err: true, message: "A valid subscriptionId is required" };
+    }
 
     // 1. SECURITY: Authenticate user - ONLY owners can cancel subscriptions
     const { userToken, userTenant } = await requireUserWithRole({
