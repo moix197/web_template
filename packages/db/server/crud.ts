@@ -195,6 +195,8 @@ interface AddItemsWithTransactionProps {
         filter?: any;
         update?: any;
         modelKey?: string;
+        /** delete only: remove at most one document (deleteOne) */
+        single?: boolean;
     }>;
     models: any;
 }
@@ -228,6 +230,7 @@ async function addItemsWithTransaction({
                 category: operation.category,
                 collection: models[actualModelKey],
                 filter: operation.filter,
+                single: operation.single === true,
             };
         }
 

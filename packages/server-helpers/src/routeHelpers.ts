@@ -1,5 +1,48 @@
 import { broadcastRealtimeEvent } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
+import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
+
+/**
+ * Tenant id from the membership returned by requireUserWithRole (populated or not).
+ * Prefer this over client-sent activeTenant for DB filters.
+ */
+export function getMembershipTenantId(userTenant: any): string {
+    const tenantId = idToString(userTenant?.tenantId);
+    if (!isObjectIdString(tenantId)) {
+        throw new Error("We could not find the workspace related to this user.");
+    }
+    return tenantId;
+}
+
+/**
+ * Filter that pins a single-item read/write to the caller's tenant.
+ * `tenants` docs are the tenant itself and `users` are global identities
+ * (only the caller's own), so neither carries a tenantId field.
+ */
+export function buildTenantItemFilter({
+    category,
+    id,
+    tenantId,
+    userId,
+}: {
+    category: string;
+    id: unknown;
+    tenantId: string;
+    userId?: unknown;
+}): { _id: string; tenantId?: string } {
+    if (!isObjectIdString(id)) {
+        throw new Error("A valid item id is required");
+    }
+    if (!isObjectIdString(tenantId)) {
+        throw new Error("A tenant is required for this operation");
+    }
+    if (category === "tenants" || category === "users") {
+        const ownId = category === "tenants" ? tenantId : idToString(userId);
+        if (id !== ownId) throw new Error(`${category} item not found`);
+        return { _id: id };
+    }
+    return { _id: id, tenantId };
+}
 
 /**
  * Resolves the active tenantId from request body and userTenant fallbacks.
