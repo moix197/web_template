@@ -1,15 +1,14 @@
 // Package-specific helpers for payment processing
 import type { MercadoPagoCredentials, PayPalCredentials } from "./types";
+import { getMercadoPagoAccessToken } from "./helpers/mercadopagoCredentials";
+
+export { getMercadoPagoAccessToken };
 
 /**
  * Validate MercadoPago credentials format
  */
 export function validateMercadoPagoCredentials(credentials: any): credentials is MercadoPagoCredentials {
-    return (
-        credentials &&
-        typeof credentials.access_token === "string" &&
-        credentials.access_token.trim().length > 0
-    );
+    return getMercadoPagoAccessToken(credentials) !== null;
 }
 
 /**
