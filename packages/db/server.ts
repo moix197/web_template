@@ -33,6 +33,9 @@ export { connectToDatabase } from "./utils/connection";
 // Recurring job run claims (inline queue driver)
 export { claimRecurringJobRun } from "./utils/recurringJobRuns";
 
+// Fixed-window rate limiting shared across instances (Mongo-backed)
+export { consumeRateLimit, type RateLimitResult } from "./utils/rateLimit";
+
 // Re-export configuration functions
 export { setDatabaseConfig, getDatabaseConfig } from "./config";
 
