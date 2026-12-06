@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { vi } from "vitest";
-import { buildTenantItemFilter, getMembershipTenantId, findTenantItem } from "../routeHelpers";
+import {
+    buildTenantItemFilter,
+    getMembershipTenantId,
+    findTenantItem,
+    buildCascadeDeleteFilter,
+} from "../routeHelpers";
 
 const TENANT = "64b7f0c2a1b2c3d4e5f60718";
 const ITEM = "64b7f0c2a1b2c3d4e5f60719";
@@ -77,5 +82,34 @@ describe("findTenantItem", () => {
             findTenantItem({ category: "tasks", id: { $ne: null }, tenantId: TENANT, models: {}, getDataFromDb }),
         ).rejects.toThrow();
         expect(getDataFromDb).not.toHaveBeenCalled();
+    });
+});
+
+describe("buildCascadeDeleteFilter", () => {
+    const hook = { "from.id": "_id", "from.kind": "applied_addons" };
+
+    it("resolves field references, keeps literals and adds tenantId", () => {
+        expect(buildCascadeDeleteFilter(hook, { _id: ITEM, tenantId: TENANT }, TENANT)).toEqual({
+            "from.id": ITEM,
+            "from.kind": "applied_addons",
+            tenantId: TENANT,
+        });
+    });
+
+    it("skips the cascade when the referenced id field is missing", () => {
+        expect(buildCascadeDeleteFilter(hook, { tenantId: TENANT }, TENANT)).toBeNull();
+    });
+
+    it("skips a literal-only filter (would match every row of that kind)", () => {
+        expect(buildCascadeDeleteFilter({ "from.kind": "applied_addons" }, { _id: ITEM }, TENANT)).toBeNull();
+    });
+
+    it("item data can't override the tenant", () => {
+        const out = buildCascadeDeleteFilter({ "from.id": "_id", tenantId: "otherTenant" }, { _id: ITEM, otherTenant: "x" }, TENANT);
+        expect(out?.tenantId).toBe(TENANT);
+    });
+
+    it("skips without a valid tenant", () => {
+        expect(buildCascadeDeleteFilter(hook, { _id: ITEM }, "")).toBeNull();
     });
 });
