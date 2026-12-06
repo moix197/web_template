@@ -29,10 +29,10 @@ import { getClientIp } from "../lib/rateLimit";
 
 const GENERIC_RESPONSE = { err: false, message: "Magic link sent to your email" };
 
-function makeRequest({ email = "victim@example.com", ip = "203.0.113.7" }: { email?: unknown; ip?: string } = {}) {
+function makeRequest({ email = "victim@example.com", ip = "203.0.113.7" }: { email?: unknown; ip?: string | null } = {}) {
     return new Request("http://localhost/api/auth/send-magic-link", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-forwarded-for": `${ip}, 10.0.0.1` },
+        headers: { "content-type": "application/json", ...(ip ? { "x-forwarded-for": `${ip}, 10.0.0.1` } : {}) },
         body: JSON.stringify({ email }),
     });
 }
@@ -93,6 +93,19 @@ describe("POST /api/auth/send-magic-link rate limiting", () => {
         expect(consumeRateLimit).toHaveBeenCalledWith(expect.objectContaining({ key: "magic-link:ip:203.0.113.7" }));
     });
 
+    it("skips the IP limit (not a shared bucket) when the client IP is unknown, keeping the email limit", async () => {
+        for (let i = 0; i < 15; i++) await send({ email: `user${i}@example.com`, ip: null });
+
+        expect(sendVerificationEmail).toHaveBeenCalledTimes(15);
+        const keys = consumeRateLimit.mock.calls.map(([params]) => params.key);
+        expect(keys.every((key) => key.startsWith("magic-link:email:"))).toBe(true);
+
+        for (let i = 0; i < 3; i++) await send({ ip: null });
+        expect(sendVerificationEmail).toHaveBeenCalledTimes(18);
+        await send({ ip: null });
+        expect(sendVerificationEmail).toHaveBeenCalledTimes(18);
+    });
+
     it("reads limits and window from env", async () => {
         vi.stubEnv("MAGIC_LINK_RATE_LIMIT_PER_EMAIL", "1");
         vi.stubEnv("MAGIC_LINK_RATE_LIMIT_WINDOW_MS", "60000");
@@ -130,8 +143,20 @@ describe("getClientIp", () => {
         expect(getClientIp(withHeaders({ "x-real-ip": "2001:db8::1" }))).toBe("2001:db8::1");
     });
 
-    it("ignores non-IP values and shares an 'unknown' bucket when nothing is valid", () => {
+    it("ignores non-IP values", () => {
         expect(getClientIp(withHeaders({ "x-forwarded-for": "evil<script>", "x-real-ip": "203.0.113.9" }))).toBe("203.0.113.9");
-        expect(getClientIp(withHeaders({}))).toBe("unknown");
+    });
+
+    it("returns null when nothing is valid and warns once per instance", async () => {
+        vi.resetModules();
+        const { getClientIp: freshGetClientIp } = await import("../lib/rateLimit");
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+        expect(freshGetClientIp(withHeaders({}))).toBeNull();
+        expect(freshGetClientIp(withHeaders({ "x-forwarded-for": "not-an-ip" }))).toBeNull();
+
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining("X-Forwarded-For"));
+        warn.mockRestore();
     });
 });

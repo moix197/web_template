@@ -5,18 +5,27 @@ import { createHash } from "node:crypto";
 import { consumeRateLimit, type RateLimitResult } from "@moix197/db/server";
 import RateLimitBucket from "@/data/models/RateLimitBucket.model";
 
-const UNKNOWN_IP = "unknown";
+let warnedMissingClientIp = false;
 
 /**
  * Client IP from proxy headers: first `x-forwarded-for` entry, then
  * `x-real-ip`. Vercel overwrites both; behind a self-hosted proxy it must
- * overwrite them too, or clients can pick their own bucket. Requests without a
- * valid IP share one "unknown" bucket (fails closed rather than unlimited).
+ * overwrite them too, or clients can pick their own bucket. Returns null when
+ * no valid IP is present: callers skip per-IP limits rather than share one
+ * bucket, which would block every real user on setups without a proxy.
  */
-export function getClientIp(req: Request): string {
+export function getClientIp(req: Request): string | null {
     const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
     const candidates = [forwarded, req.headers.get("x-real-ip")?.trim()];
-    return candidates.find((ip) => ip && isIP(ip)) ?? UNKNOWN_IP;
+    const ip = candidates.find((value) => value && isIP(value)) ?? null;
+    if (!ip && !warnedMissingClientIp) {
+        warnedMissingClientIp = true;
+        console.warn(
+            "[rateLimit] Could not determine client IP; per-IP limits are skipped. " +
+                "Configure your reverse proxy to set X-Forwarded-For (e.g. nginx: proxy_set_header X-Forwarded-For $remote_addr)."
+        );
+    }
+    return ip;
 }
 
 /** Positive integer from env, else `fallback` (unset, empty or invalid values). */
