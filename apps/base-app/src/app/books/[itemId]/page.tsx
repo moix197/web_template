@@ -2,7 +2,7 @@
 
 import { FlipSection, findBookInUserTenants } from "@moix197/book";
 import { getCall, SectionLayout } from "@moix197/base-ui";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 
 export default function Home() {
@@ -10,11 +10,7 @@ export default function Home() {
 	const { itemId } = useParams() as {
 		itemId: string;
 	};
-	useEffect(() => {
-		getPagesData();
-	}, []);
-
-	async function getPagesData() {
+	const getPagesData = useCallback(async () => {
 		const tenantsResponse = await getCall("/api/getData", {
 			category: "tenants",
 		});
@@ -33,7 +29,11 @@ export default function Home() {
 		if (book?.pages) {
 			setPagesContent(book.pages);
 		}
-	}
+	}, [itemId]);
+
+	useEffect(() => {
+		getPagesData();
+	}, [getPagesData]);
 
 	return (
 		<>
