@@ -1,3 +1,4 @@
+/// <reference path="../types/hostApp.d.ts" />
 import RealtimeDashboardBridge from "@/RealtimeDashboardBrige";
 import { createContext, useCallback, useEffect, useMemo, useState } from "react";
 import { setUserLastTenantSlug, ConfigState } from "@moix197/helpers";
