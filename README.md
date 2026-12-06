@@ -3855,6 +3855,15 @@ mongosh                             # Connect to MongoDB shell
 rs.status()                         # Check replica set status
 ```
 
+## 🔐 Webhook & integration deploy notes
+
+Applies to Docker and Vercel deployments:
+
+-   **Gmail push:** `GMAIL_PUBSUB_AUDIENCE` and `GMAIL_PUBSUB_SERVICE_ACCOUNT` must both be set (the latter = the push subscription's auth service account). If either is unset every push is **silently dropped**: the webhook still answers `200` (to avoid Pub/Sub retry storms) and only logs `[GmailWebhook] ... not configured`.
+-   **Gmail OAuth connect:** the callback requires the `gmail_oauth_nonce` cookie (Secure outside `NODE_ENV=development`), so production must be served over **https**. `GMAIL_REDIRECT_URI` must use the **same host** the user started the connect flow on (e.g. not `www.` vs apex), otherwise the cookie isn't sent and the connect fails with `emailConnect=error`.
+-   **MercadoPago:** each connected account needs its **webhook secret** (MercadoPago > Your integrations > Webhooks) saved in the payment provider form (`credentials.mp_webhook_secret`). Without it every notification for that account gets `401` (a warning is logged once per account per instance).
+-   **Health:** set `HEALTH_SECRET` to use `/api/health/detailed` and `/api/health/queue` (`Authorization: Bearer ...`); `/api/health` stays public.
+
 ## ☁️ Serverless deployment (Vercel Hobby)
 
 Free-tier alternative to the Docker stack: **Vercel Hobby + MongoDB Atlas M0 + Supabase Storage**. Redis and the Socket.io server are not needed. Docker deployment is unchanged; everything below is opt-in through env vars.

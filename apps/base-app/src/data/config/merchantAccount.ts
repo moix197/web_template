@@ -121,6 +121,8 @@ const merchantAccount = {
                                     name: "mp_webhook_secret",
                                     label: "Mercadopago webhook secret",
                                     validation: "apiCredential",
+                                    // Without it every webhook for this account is rejected (401)
+                                    required: true,
                                 },
                             ],
                         },
