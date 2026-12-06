@@ -115,6 +115,13 @@ const merchantAccount = {
                                     label: "Mercadopago access token",
                                     validation: "apiCredential",
                                 },
+                                {
+                                    // Verifies webhook x-signature (MercadoPago > Your integrations > Webhooks)
+                                    parentName: "credentials",
+                                    name: "mp_webhook_secret",
+                                    label: "Mercadopago webhook secret",
+                                    validation: "apiCredential",
+                                },
                             ],
                         },
                         {

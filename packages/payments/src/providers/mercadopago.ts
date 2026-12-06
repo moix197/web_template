@@ -7,6 +7,7 @@ import type {
     CheckoutSessionResponse,
     MercadoPagoPaymentData,
 } from "../types";
+import { buildMercadoPagoNotificationUrl } from "../helpers/mercadopagoSignature";
 
 export class MercadoPagoProvider {
     private client: MercadoPago;
@@ -49,7 +50,8 @@ export class MercadoPagoProvider {
                 },
                 auto_return: "approved" as const,
                 external_reference: `${params.tenantId}:${params.invoiceId || params.subscriptionId}`,
-                notification_url: process.env.MERCADOPAGO_WEBHOOK_URL,
+                // tenantId lets the webhook pick this account's secret for x-signature verification
+                notification_url: buildMercadoPagoNotificationUrl(process.env.MERCADOPAGO_WEBHOOK_URL, params.tenantId),
                 metadata: {
                     tenant_id: params.tenantId,
                     invoice_id: params.invoiceId,
@@ -122,15 +124,5 @@ export class MercadoPagoProvider {
             default:
                 return "pending";
         }
-    }
-
-    /**
-     * Validate webhook signature (TODO: implement x-signature validation)
-     */
-    validateWebhookSignature(payload: string, signature: string): boolean {
-        // TODO: Implement MercadoPago x-signature validation
-        // For now, we'll return true but this should be implemented for security
-        console.warn("MercadoPago webhook signature validation not implemented yet");
-        return true;
     }
 }
