@@ -1,0 +1,62 @@
+import jwt from "jsonwebtoken";
+import { timingSafeEqual } from "@moix197/helpers";
+
+// Binds the OAuth `state` to the browser that started the connect flow
+export const GMAIL_OAUTH_NONCE_COOKIE = "gmail_oauth_nonce";
+export const GMAIL_OAUTH_NONCE_COOKIE_PATH = "/api/email/callback/gmail";
+export const GMAIL_OAUTH_STATE_TTL_SECONDS = 600;
+
+export interface GmailOAuthState {
+    tenantId: string;
+    userTenantId: string;
+    nonce: string;
+}
+
+export interface VerifyGmailOAuthStateDeps {
+    stateSecret: string | undefined;
+    // Returns the logged-in user's userTenant id for `tenantId`, or null when not a member
+    getSessionUserTenantId: (tenantId: string) => Promise<string | null>;
+}
+
+export function getGmailOAuthNonceCookieOptions() {
+    return {
+        httpOnly: true,
+        secure: process.env.NODE_ENV !== "development",
+        sameSite: "lax" as const,
+        path: GMAIL_OAUTH_NONCE_COOKIE_PATH,
+        maxAge: GMAIL_OAUTH_STATE_TTL_SECONDS,
+    };
+}
+
+function decodeState(state: string, stateSecret: string): GmailOAuthState {
+    const payload = jwt.verify(state, stateSecret) as Partial<GmailOAuthState>;
+    const { tenantId, userTenantId, nonce } = payload;
+    if (!tenantId || !userTenantId || !nonce) throw new Error("Malformed OAuth state");
+    return { tenantId, userTenantId, nonce };
+}
+
+/**
+ * Verifies the Gmail OAuth callback `state`: valid JWT, nonce equal to the
+ * httpOnly cookie set when the flow started, and the current session user
+ * owns the userTenant the state was issued for. Throws on any mismatch.
+ */
+export async function verifyGmailOAuthState(
+    state: string,
+    cookieNonce: string | undefined,
+    deps: VerifyGmailOAuthStateDeps
+): Promise<GmailOAuthState> {
+    if (!deps.stateSecret) throw new Error("State secret not configured");
+
+    const payload = decodeState(state, deps.stateSecret);
+
+    if (!cookieNonce || !timingSafeEqual(cookieNonce, payload.nonce)) {
+        throw new Error("OAuth state nonce mismatch");
+    }
+
+    const sessionUserTenantId = await deps.getSessionUserTenantId(payload.tenantId);
+    if (!sessionUserTenantId || sessionUserTenantId !== payload.userTenantId) {
+        throw new Error("OAuth state does not belong to the current user");
+    }
+
+    return payload;
+}

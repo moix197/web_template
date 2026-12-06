@@ -5,6 +5,12 @@ import { generateAuthUrl } from "@moix197/email-integrations/server";
 import { generateInviteToken } from "@moix197/helpers";
 import { setupEmailIntegrations } from "@/config/setupEmailIntegrations";
 import jwt from "jsonwebtoken";
+import { cookies } from "next/headers";
+import {
+  GMAIL_OAUTH_NONCE_COOKIE,
+  GMAIL_OAUTH_STATE_TTL_SECONDS,
+  getGmailOAuthNonceCookieOptions,
+} from "@/lib/gmailOAuthState";
 
 async function connectGmail(req: Request) {
   setupEmailIntegrations();
@@ -33,8 +39,10 @@ async function connectGmail(req: Request) {
   if (!stateSecret) throw new Error("EMAIL_INTEGRATION_STATE_SECRET not set");
 
   const state = jwt.sign({ tenantId, userTenantId, nonce }, stateSecret, {
-    expiresIn: "10m",
+    expiresIn: GMAIL_OAUTH_STATE_TTL_SECONDS,
   });
+  // The callback only accepts a state whose nonce matches this browser's cookie
+  (await cookies()).set(GMAIL_OAUTH_NONCE_COOKIE, nonce, getGmailOAuthNonceCookieOptions());
   const authUrl = generateAuthUrl(state);
 
   return { message: "OAuth URL generated", data: { authUrl } };
