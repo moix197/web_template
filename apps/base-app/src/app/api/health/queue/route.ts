@@ -1,5 +1,6 @@
 // Queue Health Check Endpoint
 // GET /api/health/queue
+// Auth: `Authorization: Bearer ${HEALTH_SECRET}` (401 otherwise)
 //
 // Returns queue and worker health status for monitoring/alerting
 //
@@ -26,8 +27,14 @@
 
 import { QueueManager } from "@moix197/queue/server";
 import { NextResponse } from "next/server";
+import { rejectUnauthorizedHealthRequest } from "@/lib/healthAuth";
 
-export async function GET() {
+export const dynamic = "force-dynamic";
+
+export async function GET(req: Request) {
+    const unauthorized = rejectUnauthorizedHealthRequest(req);
+    if (unauthorized) return unauthorized;
+
     try {
         // Inline driver: no Redis queues/workers, report registered processors and recurring jobs
         if (QueueManager.getDriver() === "inline") {
@@ -108,7 +115,6 @@ export async function GET() {
             {
                 healthy: false,
                 error: "Failed to check queue health",
-                details: error instanceof Error ? error.message : String(error),
             },
             { status: 503 }
         );

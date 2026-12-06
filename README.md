@@ -2472,7 +2472,10 @@ Monitor queue and worker health for production alerting.
 
 ```bash
 GET /api/health/queue
+Authorization: Bearer ${HEALTH_SECRET}
 ```
+
+`/api/health/queue` and `/api/health/detailed` require `HEALTH_SECRET` (constant-time compare; `401` when missing, wrong, or `HEALTH_SECRET` is unset). Error responses don't include raw error text. `/api/health` stays public (liveness only, no dependency details).
 
 #### Response (Healthy)
 
@@ -2543,6 +2546,7 @@ HTTP Status: **503 Service Unavailable**
 
 ```
 Monitor: https://your-app.com/api/health/queue
+Header: Authorization: Bearer <HEALTH_SECRET>
 Check: HTTP 200 response
 Alert: If 503 or timeout
 ```
@@ -2551,7 +2555,7 @@ Alert: If 503 or timeout
 
 ```dockerfile
 HEALTHCHECK --interval=30s --timeout=3s \
-  CMD curl -f http://localhost:3000/api/health/queue || exit 1
+  CMD curl -f -H "Authorization: Bearer $HEALTH_SECRET" http://localhost:3000/api/health/queue || exit 1
 ```
 
 **Kubernetes liveness probe:**
@@ -2561,6 +2565,9 @@ livenessProbe:
     httpGet:
         path: /api/health/queue
         port: 3000
+        httpHeaders:
+            - name: Authorization
+              value: Bearer <HEALTH_SECRET>
     initialDelaySeconds: 30
     periodSeconds: 30
 ```
@@ -4062,8 +4069,8 @@ curl http://localhost:4001/health
 **Detailed Health Checks (Dependency Verification):**
 
 ```bash
-# App health with MongoDB/Redis checks
-curl http://localhost:3000/api/health/detailed
+# App health with MongoDB/Redis checks (requires HEALTH_SECRET)
+curl -H "Authorization: Bearer $HEALTH_SECRET" http://localhost:3000/api/health/detailed
 
 # Returns:
 # {
@@ -4201,8 +4208,8 @@ docker inspect web-template-app --format='MaxFile: {{index .HostConfig.LogConfig
 curl http://localhost:3000/api/health
 # Expected: {"status":"healthy","timestamp":"...","service":"base-app"}
 
-# Detailed health with dependency checks
-curl http://localhost:3000/api/health/detailed
+# Detailed health with dependency checks (requires HEALTH_SECRET)
+curl -H "Authorization: Bearer $HEALTH_SECRET" http://localhost:3000/api/health/detailed
 # Expected: MongoDB and Redis health status
 
 # Realtime server with metrics

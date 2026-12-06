@@ -2,13 +2,20 @@ import { NextResponse } from "next/server";
 import Redis from "ioredis";
 import { connectToDatabase } from "@moix197/db/server";
 import { getRedisOptionsFromEnv, isInlineQueueDriver } from "@moix197/queue/server";
+import { rejectUnauthorizedHealthRequest } from "@/lib/healthAuth";
 
 /**
  * Detailed health check endpoint
  * Verifies MongoDB and Redis connectivity (Redis is skipped with QUEUE_DRIVER=inline)
  * Returns 200 OK if all dependencies are healthy, 503 if any are unhealthy
+ * Auth: `Authorization: Bearer ${HEALTH_SECRET}` (401 otherwise; public liveness is /api/health)
  */
-export async function GET() {
+export const dynamic = "force-dynamic";
+
+export async function GET(req: Request) {
+    const unauthorized = rejectUnauthorizedHealthRequest(req);
+    if (unauthorized) return unauthorized;
+
     const checks: Record<string, any> = {
         timestamp: new Date().toISOString(),
         service: "base-app",
@@ -41,10 +48,8 @@ export async function GET() {
             overallHealthy = false;
         }
     } catch (error: any) {
-        checks.mongodb = {
-            status: "unhealthy",
-            error: error.message,
-        };
+        console.error("[HealthCheck] MongoDB check failed:", error);
+        checks.mongodb = { status: "unhealthy" };
         overallHealthy = false;
     }
 
@@ -75,10 +80,8 @@ export async function GET() {
 
             await redisClient.quit();
         } catch (error: any) {
-            checks.redis = {
-                status: "unhealthy",
-                error: error.message,
-            };
+            console.error("[HealthCheck] Redis check failed:", error);
+            checks.redis = { status: "unhealthy" };
             overallHealthy = false;
         }
     }
