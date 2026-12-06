@@ -1079,6 +1079,7 @@ These fields continue to work but new code should use the `dates` array for indu
 ### Built-in Security
 
 -   **Authentication**: Google OAuth integration + email magic links. Magic-link tokens are stored only as SHA-256 hashes (`@moix197/auth/src/server/magicLinkToken`), are single use, expire after 24h, and a new link invalidates older ones for the same email
+-   **Rate limiting**: `/api/auth/send-magic-link` allows 10 requests per client IP and 3 per normalized email per 15 minutes (`MAGIC_LINK_RATE_LIMIT_PER_IP`, `MAGIC_LINK_RATE_LIMIT_PER_EMAIL`, `MAGIC_LINK_RATE_LIMIT_WINDOW_MS`). Limited requests get the normal success response but send no email and keep that inbox's pending links. Counters use `consumeRateLimit()` (`@moix197/db/server`): a fixed-window counter in Mongo (`ratelimitbuckets`, system tenant, TTL), so it holds across serverless instances without Redis. The client IP is the first `x-forwarded-for` entry, then `x-real-ip`. Vercel overwrites these headers; a self-hosted reverse proxy must overwrite them too (e.g. nginx `proxy_set_header X-Forwarded-For $remote_addr`), or clients can choose their own IP bucket
 -   **Authorization**: Role-based permissions per tenant. `requireUserWithRole` only looks up a `userTenants` membership with an explicit ObjectId `data.tenantId` (any call with `requiredPermissions` or tenant roles must pass the active tenant)
 -   **Data Isolation**: All data filtered by `tenantId`. Read routes apply it last via `scopeFilterToTenant()` (`@moix197/helpers`) so client filters can't override it. Client filters go through `parseFiltersAndSort()` (drops `$`-operator keys and object values, escapes and caps regex input at 100 chars) or `sanitizeEqualityFilter()` (primitive equality only, optional key allow-list)
 -   **Single-item writes**: `/api/delete` and `/api/update` require a 24-hex ObjectId string and match `{ _id, tenantId }` built by `buildTenantItemFilter()` (`@moix197/server-helpers`) from the verified membership (`getMembershipTenantId()`); `tenants` items must be the active tenant and `users` items the caller. The primary delete runs as `deleteOne` (`single: true` transaction op)
@@ -3820,6 +3821,9 @@ PAYMENT_ENCRYPTION_SALT=your-encryption-salt
 # System
 SYSTEM_TENANT_ID=your-system-tenant-id              # Admin tenant ID (required for workers)
 UPLOADS_ROOT_PATH=path_to_uploads_directory         # File upload directory
+MAGIC_LINK_RATE_LIMIT_PER_IP=10                     # Optional: magic-link requests per IP per window
+MAGIC_LINK_RATE_LIMIT_PER_EMAIL=3                   # Optional: magic-link requests per email per window
+MAGIC_LINK_RATE_LIMIT_WINDOW_MS=900000              # Optional: rate limit window (15 min)
 
 # Optional
 NEXT_PUBLIC_APP_URL=https://your-app-url.com        # For payment redirects
