@@ -15,6 +15,7 @@ import {
     VisibilityContext,
     VisibilityConfig,
 } from "@moix197/helpers/src/visibilitySystem";
+import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
 
 export interface GetDataFromDbProps {
     category: string;
@@ -150,9 +151,14 @@ async function updateItemFromDb({
     customUpdateField,
 }: UpdateItemFromDbProps) {
     const actualModelKey = modelKey || category;
+    const idString = idToString(id);
+    if (!isObjectIdString(idString)) {
+        throw new Error("A valid item id is required");
+    }
+    // filterValues may add constraints (e.g. tenantId) but never replace _id
     const updatedItem = await updateDocument(
         models[actualModelKey],
-        { _id: new ObjectId(id), ...filterValues },
+        { ...filterValues, _id: new ObjectId(idString) },
         data,
         customUpdateField, // Pass through custom update field
     );

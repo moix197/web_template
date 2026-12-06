@@ -7,7 +7,7 @@ import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/vali
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { bulkUpdateDocuments } from "@moix197/db/utils/crud";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
-import { resolveTenantId } from "@moix197/server-helpers";
+import { resolveTenantId, getMembershipTenantId } from "@moix197/server-helpers";
 
 interface BulkUpdateRequestBody {
     category: string;
@@ -96,7 +96,12 @@ async function runBulkUpdateLifecycle({
     validatedValues: any;
     model: any;
 }) {
-    const result = await bulkUpdateDocuments(model, body.ids, validatedValues);
+    const result = await bulkUpdateDocuments(
+        model,
+        body.ids,
+        validatedValues,
+        getMembershipTenantId(userTenant),
+    );
 
     const tenantId = resolveTenantId(body.activeTenant, userTenant);
     for (const id of body.ids) {

@@ -2,6 +2,9 @@
 
 import { connectToDatabase } from "./connection";
 import { flattenUpdateObject } from "@moix197/helpers";
+import { isObjectIdString } from "@moix197/helpers/src/objectId";
+
+const MAX_BULK_UPDATE_IDS = 1000;
 
 async function insertDocument(
     model: any,
@@ -262,15 +265,28 @@ async function insertMultipleDocumentsWithTransaction(
 /**
  * Update multiple documents at once
  * @param model - Mongoose model
- * @param ids - Array of document IDs to update
+ * @param ids - Array of document IDs to update (24-hex strings, max 1000)
  * @param update - Fields to be updated (will be flattened and applied to all documents)
+ * @param tenantId - Only documents of this tenant are updated
  * @returns Result with number of modified documents
  */
 async function bulkUpdateDocuments(
     model: any,
     ids: string[],
-    update: any
+    update: any,
+    tenantId: string
 ) {
+    if (
+        !Array.isArray(ids) ||
+        ids.length === 0 ||
+        ids.length > MAX_BULK_UPDATE_IDS ||
+        !ids.every(isObjectIdString)
+    ) {
+        throw new Error("'ids' must be 1-1000 valid item ids");
+    }
+    if (!isObjectIdString(tenantId)) {
+        throw new Error("A tenant is required for this operation");
+    }
     try {
         await connectToDatabase();
 
@@ -280,7 +296,7 @@ async function bulkUpdateDocuments(
 
         // Use updateMany with $in operator to update all matching IDs
         const result = await model.updateMany(
-            { _id: { $in: ids } },
+            { _id: { $in: ids }, tenantId },
             updateField,
             { runValidators: true }
         );
