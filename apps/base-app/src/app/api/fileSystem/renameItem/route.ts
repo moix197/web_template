@@ -2,6 +2,7 @@ import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { rename } from "@moix197/file_explorer";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { basicModels } from "@/data/models/models";
+import { getMembershipTenantId } from "@moix197/server-helpers";
 
 async function renameItem(req: Request): Promise<any> {
 	const body = await req.json();
@@ -11,9 +12,11 @@ async function renameItem(req: Request): Promise<any> {
 	const { userTenant } = await requireUserWithRole({
 		req,
 		allowedSystemRoles: ["owner", "user"],
+		requiredPermissions: ["fileSystem:update"],
+		action: "update",
 		category: "fileSystem",
 		models: basicModels,
-		data: tenantId ? { tenantId } : undefined,
+		data: { tenantId },
 		populate: { path: "tenantId" },
 	});
 
@@ -24,7 +27,7 @@ async function renameItem(req: Request): Promise<any> {
 		};
 	}
 
-	await rename({ newName, id });
+	await rename({ newName, id, tenantId: getMembershipTenantId(userTenant) });
 
 	return {
 		err: false,
