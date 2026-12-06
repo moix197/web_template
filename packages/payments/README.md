@@ -149,6 +149,7 @@ Every notification must carry a valid `x-signature` (`ts=…,v1=…`) or it is r
 |---|---|
 | `verifyMercadoPagoSignature({ xSignature, xRequestId, dataId, secret }, { now?, maxAgeMs? })` | `true` only for a fresh, valid signature |
 | `findMercadoPagoAccountBySignature(accounts, params, options?)` | First account whose secret validates, else `null` |
+| `getMercadoPagoAccessToken(credentials)` | Access token: form key `mp_access_token`, falling back to legacy `access_token` (used by `MercadoPagoProvider` and `validateMercadoPagoCredentials`) |
 | `getMercadoPagoWebhookSecret(account)` | `credentials.mp_webhook_secret` → `webhookSecret` → `null` |
 | `buildMercadoPagoNotificationUrl(baseUrl, tenantId)` | Notification URL with `?tenantId=` |
 | `parseMercadoPagoSignatureHeader(header)` / `buildMercadoPagoSignatureManifest(dataId, requestId, ts)` / `isMercadoPagoTimestampFresh(ts, options?)` | Building blocks |

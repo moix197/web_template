@@ -20,7 +20,12 @@ export interface SubscriptionJobData extends BaseJobData {
 // Payment types for MercadoPago integration
 
 export interface MercadoPagoCredentials {
-    access_token: string;
+    // Saved by the merchantAccounts provider form (canonical)
+    mp_access_token?: string;
+    mp_user_id?: string;
+    mp_webhook_secret?: string;
+    // Legacy key, still read as a fallback
+    access_token?: string;
     public_key?: string;
 }
 

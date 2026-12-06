@@ -8,6 +8,7 @@ import type {
     MercadoPagoPaymentData,
 } from "../types";
 import { buildMercadoPagoNotificationUrl } from "../helpers/mercadopagoSignature";
+import { getMercadoPagoAccessToken } from "../helpers/mercadopagoCredentials";
 
 export class MercadoPagoProvider {
     private client: MercadoPago;
@@ -16,7 +17,7 @@ export class MercadoPagoProvider {
     constructor(credentials: MercadoPagoCredentials, tenantId: string) {
         this.tenantId = tenantId;
         this.client = new MercadoPago({
-            accessToken: credentials.access_token,
+            accessToken: getMercadoPagoAccessToken(credentials) ?? "",
         });
     }
 
