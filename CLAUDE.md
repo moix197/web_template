@@ -110,7 +110,7 @@ Others: `ai`, `book`, `cubone-explorer`, `data-importer`, `file_explorer`, `pdf_
 
 **Commands:**
 
-- `npm test`: vitest, root `vitest.config.ts` with `test.projects: ["packages/*", "apps/*"]` (each dir uses its own `vitest.config.ts` if present, else defaults. A package config that restricts `include` must list every test dir (e.g. `packages/db` needs `src/__tests__` and `utils/__tests__`); ~47 files / 755 tests across helpers, validation, payments, queue, ai, ai-email, db, next-ui, email-integrations, server-helpers, base-ui, mcp-server). A new package with tests is picked up automatically. Single file: `npx vitest run <path>`.
+- `npm test`: vitest, root `vitest.config.ts` with `test.projects: ["packages/*", "apps/*"]` (each dir uses its own `vitest.config.ts` if present, else defaults. A package config that restricts `include` must list every test dir (e.g. `packages/db` needs `src/__tests__` and `utils/__tests__`)). A new package with tests is picked up automatically. Single file: `npx vitest run <path>`.
 - Typecheck: `npm run typecheck`. Build: `npm run build`.
 - No e2e suite and no single `check` gate exist yet; skills that mention `check`/e2e map to: typecheck + `npm test` + `npm run build`.
 
