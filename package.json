@@ -36,8 +36,8 @@
     "dependencies": {
         "@react-icons/all-files": "^4.1.0",
         "@tailwindcss/postcss": "^4.0.17",
-        "eslint-config-next": "^15.2.4",
-        "next": "15.5.7",
+        "eslint-config-next": "15.5.29",
+        "next": "15.5.29",
         "postcss": "^8.5.3",
         "react": "19.2.1",
         "react-dom": "19.2.1",
@@ -47,6 +47,7 @@
     "overrides": {
         "react": "19.2.1",
         "react-dom": "19.2.1",
-        "mongoose": "^8.10.1"
+        "mongoose": "^8.24.12",
+        "nodemailer": "^10.6.4"
     }
 }
