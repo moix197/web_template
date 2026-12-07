@@ -1,5 +1,40 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { ClientSession } from "@moix197/db/server";
+import { getByPathStrict, type DataRecord, type HookAction, type HookActionOfType, type LifecycleHookAction } from "@moix197/helpers";
 import { runConfigActions } from "../../addValuesFromConfig";
+import type { HookConfigLookup, HookWriteArgs, HookTransactionWrite, HookUserContext, HookWrite } from "../hookEngineTypes";
+import type { HookRead } from "../tenantPinnedRead";
+import { makeFakeSession } from "./testFakes";
+
+type NewItemsFromArrayHook = HookActionOfType<"newItemsFromArray">;
+type TransactionInputOperation = Parameters<HookTransactionWrite>[0][number];
+type InsertOperation = Extract<TransactionInputOperation, { type: "insert" }>;
+
+/** `$push.versions` of an update hook's data. */
+function pushedVersions(args: HookWriteArgs): unknown {
+    return getByPathStrict(args.data, "$push.versions");
+}
+
+function isInsertOp(op: TransactionInputOperation): op is InsertOperation {
+    return op.type === "insert";
+}
+
+/** The data an insert operation writes ({} for other operations). */
+function dataOf(op: TransactionInputOperation | undefined): DataRecord {
+    const data: unknown = op?.type === "insert" ? op.data : undefined;
+    return typeof data === "object" && data !== null ? { ...data } : {};
+}
+
+/** transactionCb stand-in: reports every operation as written, inserts echoing their data. */
+function toStepResults(
+    ops: readonly TransactionInputOperation[],
+    idFor: (op: TransactionInputOperation, i: number) => string,
+) {
+    return ops.map((op, i) => {
+        const id = idFor(op, i);
+        return { category: op.category, id, data: { _id: id, ...dataOf(op), tenantId: "tenant_abc" } };
+    });
+}
 
 // Mock @moix197/queue/server dynamic import
 vi.mock("@moix197/queue/server", () => ({
@@ -36,7 +71,7 @@ const fakeModels = {
     tasks: {},
 };
 
-const fakeUser = {
+const fakeUser: HookUserContext = {
     userTenant: {
         _id: "ut_001",
         tenantId: { _id: "tenant_abc", industry: "weddings" },
@@ -62,7 +97,7 @@ function makePlan(overrides?: Record<string, unknown>) {
 }
 
 // Standard newItemsFromArray hook config
-function makeHookConfig(overrides?: Record<string, unknown>) {
+function makeHookConfig(overrides?: Partial<NewItemsFromArrayHook>): NewItemsFromArrayHook {
     return {
         type: "newItemsFromArray",
         category: "shoot_sessions",
@@ -102,17 +137,13 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
             ],
         });
 
-        const getCb = vi.fn().mockImplementation(({ category }) => {
+        const getCb = vi.fn<HookRead>().mockImplementation(async ({ category }) => {
             if (category === "plans") return plan;
             return null;
         });
 
-        const transactionCb = vi.fn().mockImplementation((ops) =>
-            ops.map((op: any, i: number) => ({
-                category: op.category,
-                id: `inserted_${i}`,
-                data: { _id: `inserted_${i}`, ...op.data, tenantId: "tenant_abc" },
-            })),
+        const transactionCb = vi.fn<HookTransactionWrite>().mockImplementation(async (ops) =>
+            toStepResults(ops, (op, i) => `inserted_${i}`),
         );
 
         const result = await runConfigActions({
@@ -120,7 +151,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
             values: { _id: "ap_001", planId: "plan_001", scopeId: "proj_001", tenantId: "tenant_abc" },
             user: fakeUser,
             getCb,
-            cb: vi.fn(),
+            cb: vi.fn<HookWrite>(),
             transactionCb,
             models: fakeModels,
         });
@@ -167,17 +198,13 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
             ],
         });
 
-        const getCb = vi.fn().mockImplementation(({ category }) => {
+        const getCb = vi.fn<HookRead>().mockImplementation(async ({ category }) => {
             if (category === "plans") return plan;
             return null;
         });
 
-        const transactionCb = vi.fn().mockImplementation((ops) =>
-            ops.map((op: any, i: number) => ({
-                category: op.category,
-                id: `inserted_${i}`,
-                data: { _id: `inserted_${i}`, ...op.data, tenantId: "tenant_abc" },
-            })),
+        const transactionCb = vi.fn<HookTransactionWrite>().mockImplementation(async (ops) =>
+            toStepResults(ops, (op, i) => `inserted_${i}`),
         );
 
         await runConfigActions({
@@ -185,7 +212,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
             values: { _id: "ap_001", planId: "plan_001", scopeId: "proj_001", tenantId: "tenant_abc" },
             user: fakeUser,
             getCb,
-            cb: vi.fn(),
+            cb: vi.fn<HookWrite>(),
             transactionCb,
             models: fakeModels,
         });
@@ -194,7 +221,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
         expect(insertOps).toHaveLength(3);
         // All 3 should have the same values
         for (const op of insertOps) {
-            expect(op.data).toEqual(
+            expect(dataOf(op)).toEqual(
                 expect.objectContaining({
                     kind: "full",
                     label: "Wedding Day",
@@ -214,17 +241,13 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
             ],
         });
 
-        const getCb = vi.fn().mockImplementation(({ category }) => {
+        const getCb = vi.fn<HookRead>().mockImplementation(async ({ category }) => {
             if (category === "plans") return plan;
             return null;
         });
 
-        const transactionCb = vi.fn().mockImplementation((ops) =>
-            ops.map((op: any, i: number) => ({
-                category: op.category,
-                id: `inserted_${i}`,
-                data: { _id: `inserted_${i}`, ...op.data, tenantId: "tenant_abc" },
-            })),
+        const transactionCb = vi.fn<HookTransactionWrite>().mockImplementation(async (ops) =>
+            toStepResults(ops, (op, i) => `inserted_${i}`),
         );
 
         await runConfigActions({
@@ -236,15 +259,15 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
             values: { _id: "ap_001", planId: "plan_001", scopeId: "proj_001", tenantId: "tenant_abc" },
             user: fakeUser,
             getCb,
-            cb: vi.fn(),
+            cb: vi.fn<HookWrite>(),
             transactionCb,
             models: fakeModels,
         });
 
         const insertOps = transactionCb.mock.calls[0][0];
         expect(insertOps).toHaveLength(2);
-        expect(insertOps[0].data.appliedAt).toBeInstanceOf(Date);
-        expect(insertOps[1].data.appliedAt).toBeInstanceOf(Date);
+        expect(dataOf(insertOps[0]).appliedAt).toBeInstanceOf(Date);
+        expect(dataOf(insertOps[1]).appliedAt).toBeInstanceOf(Date);
     });
 
     // Test 4: triggerAfterHooks — after each item created, runConfigActions called recursively
@@ -256,28 +279,24 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
             ],
         });
 
-        const getCb = vi.fn().mockImplementation(({ category }) => {
+        const getCb = vi.fn<HookRead>().mockImplementation(async ({ category }) => {
             if (category === "plans") return plan;
             return null;
         });
 
         // Track recursive calls
         let recursiveCbCallCount = 0;
-        const cb = vi.fn().mockImplementation(() => {
+        const cb = vi.fn<HookWrite>().mockImplementation(async () => {
             recursiveCbCallCount++;
             return { _id: `recursive_${recursiveCbCallCount}`, tenantId: "tenant_abc" };
         });
 
-        const transactionCb = vi.fn().mockImplementation((ops) =>
-            ops.map((op: any, i: number) => ({
-                category: op.category,
-                id: `inserted_${i}`,
-                data: { _id: `inserted_${i}`, ...op.data, tenantId: "tenant_abc" },
-            })),
+        const transactionCb = vi.fn<HookTransactionWrite>().mockImplementation(async (ops) =>
+            toStepResults(ops, (op, i) => `inserted_${i}`),
         );
 
         // Mock getConfigByCategoryCb to return afterNew config for shoot_sessions
-        const getConfigByCategoryCb = vi.fn().mockReturnValue({
+        const getConfigByCategoryCb = vi.fn<HookConfigLookup>().mockReturnValue({
             afterNew: [
                 {
                     type: "newItem",
@@ -310,13 +329,13 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
     it("handles empty source array gracefully", async () => {
         const plan = makePlan({ includedSessions: [] });
 
-        const getCb = vi.fn().mockImplementation(({ category }) => {
+        const getCb = vi.fn<HookRead>().mockImplementation(async ({ category }) => {
             if (category === "plans") return plan;
             return null;
         });
 
-        const transactionCb = vi.fn();
-        const cb = vi.fn();
+        const transactionCb = vi.fn<HookTransactionWrite>();
+        const cb = vi.fn<HookWrite>();
 
         await runConfigActions({
             config: [makeHookConfig()],
@@ -342,17 +361,13 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
             ],
         });
 
-        const getCb = vi.fn().mockImplementation(({ category, data }) => {
-            if (category === "plans" && data._id === "plan_xyz") return plan;
+        const getCb = vi.fn<HookRead>().mockImplementation(async ({ category, data }) => {
+            if (category === "plans" && getByPathStrict(data, "_id") === "plan_xyz") return plan;
             return null;
         });
 
-        const transactionCb = vi.fn().mockImplementation((ops) =>
-            ops.map((op: any, i: number) => ({
-                category: op.category,
-                id: `inserted_${i}`,
-                data: { _id: `inserted_${i}`, ...op.data, tenantId: "tenant_abc" },
-            })),
+        const transactionCb = vi.fn<HookTransactionWrite>().mockImplementation(async (ops) =>
+            toStepResults(ops, (op, i) => `inserted_${i}`),
         );
 
         await runConfigActions({
@@ -360,7 +375,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
             values: { _id: "ap_001", planId: "plan_xyz", scopeId: "proj_001", tenantId: "tenant_abc" },
             user: fakeUser,
             getCb,
-            cb: vi.fn(),
+            cb: vi.fn<HookWrite>(),
             transactionCb,
             models: fakeModels,
         });
@@ -376,13 +391,13 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
         // Should have created 2 items from the array
         const insertOps = transactionCb.mock.calls[0][0];
         expect(insertOps).toHaveLength(2);
-        expect(insertOps[0].data).toEqual(
+        expect(dataOf(insertOps[0])).toEqual(
             expect.objectContaining({
                 kind: "full",
                 label: "Wedding Day",
             }),
         );
-        expect(insertOps[1].data).toEqual(
+        expect(dataOf(insertOps[1])).toEqual(
             expect.objectContaining({
                 kind: "highlight",
                 label: "Highlights",
@@ -399,25 +414,19 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
             ],
         });
 
-        const getCb = vi.fn().mockImplementation(({ category }) => {
+        const getCb = vi.fn<HookRead>().mockImplementation(async ({ category }) => {
             if (category === "plans") return plan;
             return null;
         });
 
         // Track recursive runConfigActions calls via transactionCb calls
-        const transactionCalls: any[] = [];
-        const transactionCb = vi.fn().mockImplementation((ops, session) => {
+        const transactionCalls: { ops: TransactionInputOperation[]; session: ClientSession | undefined }[] = [];
+        const transactionCb = vi.fn<HookTransactionWrite>().mockImplementation(async (ops, session) => {
             transactionCalls.push({ ops, session });
-            return ops.map((op: any, i: number) => ({
-                category: op.category,
-                id: `inserted_${transactionCalls.length}_${i}`,
-                data: { _id: `inserted_${transactionCalls.length}_${i}`, ...op.data, tenantId: "tenant_abc" },
-            }));
+            return toStepResults(ops, (op, i) => `inserted_${transactionCalls.length}_${i}`);
         });
 
-        // The recursive call should get the same user object
-        let recursiveUser: any = null;
-        const getConfigByCategoryCb = vi.fn().mockReturnValue({
+        const getConfigByCategoryCb = vi.fn<HookConfigLookup>().mockReturnValue({
             afterNew: [
                 {
                     type: "addValue",
@@ -431,11 +440,11 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
             values: { _id: "ap_001", planId: "plan_001", scopeId: "proj_001", tenantId: "tenant_abc" },
             user: fakeUser,
             getCb,
-            cb: vi.fn(),
+            cb: vi.fn<HookWrite>(),
             transactionCb,
             models: fakeModels,
             getConfigByCategoryCb,
-            session: { id: "session_ctx" },
+            session: makeFakeSession("session_ctx"),
         });
 
         // getConfigByCategoryCb was called — proving the recursive path executed
@@ -454,13 +463,13 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
             ],
         });
 
-        const getCb = vi.fn().mockImplementation(({ category }) => {
+        const getCb = vi.fn<HookRead>().mockImplementation(async ({ category }) => {
             if (category === "plans") return plan;
             return null;
         });
 
         // transactionCb throws on execution (simulating a DB error)
-        const transactionCb = vi.fn().mockRejectedValue(
+        const transactionCb = vi.fn<HookTransactionWrite>().mockRejectedValue(
             new Error("Insert failed: duplicate key"),
         );
 
@@ -470,7 +479,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
                 values: { _id: "ap_001", planId: "plan_001", scopeId: "proj_001", tenantId: "tenant_abc" },
                 user: fakeUser,
                 getCb,
-                cb: vi.fn(),
+                cb: vi.fn<HookWrite>(),
                 transactionCb,
                 models: fakeModels,
             }),
@@ -489,17 +498,13 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
             ],
         });
 
-        const getCb = vi.fn().mockImplementation(({ category }) => {
+        const getCb = vi.fn<HookRead>().mockImplementation(async ({ category }) => {
             if (category === "plans") return plan;
             return null;
         });
 
-        const transactionCb = vi.fn().mockImplementation((ops) =>
-            ops.map((op: any, i: number) => ({
-                category: op.category,
-                id: `inserted_${i}`,
-                data: { _id: `inserted_${i}`, ...op.data, tenantId: "tenant_abc" },
-            })),
+        const transactionCb = vi.fn<HookTransactionWrite>().mockImplementation(async (ops) =>
+            toStepResults(ops, (op, i) => `inserted_${i}`),
         );
 
         await runConfigActions({
@@ -507,7 +512,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
             values: { _id: "ap_001", planId: "plan_001", scopeId: "proj_001", tenantId: "tenant_abc" },
             user: fakeUser,
             getCb,
-            cb: vi.fn(),
+            cb: vi.fn<HookWrite>(),
             transactionCb,
             models: fakeModels,
         });
@@ -520,14 +525,14 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
 
     // Test 10: condition check — absent: same hook, input has no planId → hook skipped
     it("skips hook when condition path does not exist and exists: true", async () => {
-        const transactionCb = vi.fn();
+        const transactionCb = vi.fn<HookTransactionWrite>();
 
         await runConfigActions({
             config: [makeHookConfig({ condition: { path: "planId", exists: true } })],
             values: { _id: "ap_001", scopeId: "proj_001", tenantId: "tenant_abc" },
             user: fakeUser,
-            getCb: vi.fn().mockReturnValue(null),
-            cb: vi.fn(),
+            getCb: vi.fn<HookRead>().mockResolvedValue(null),
+            cb: vi.fn<HookWrite>(),
             transactionCb,
             models: fakeModels,
         });
@@ -542,14 +547,14 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
             includedSessions: [{ kind: "full", label: "Wedding Day" }],
         });
 
-        const getCb = vi.fn().mockImplementation(({ category, data }) => {
+        const getCb = vi.fn<HookRead>().mockImplementation(async ({ category }) => {
             // Guard lookup: returns an existing applied_plan for this scopeId
             if (category === "applied_plans") return { _id: "existing_plan_001" };
             if (category === "plans") return plan;
             return null;
         });
 
-        const transactionCb = vi.fn();
+        const transactionCb = vi.fn<HookTransactionWrite>();
 
         await runConfigActions({
             config: [
@@ -573,7 +578,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
             values: { _id: "ap_001", planId: "plan_001", scopeId: "proj_001", tenantId: "tenant_abc" },
             user: fakeUser,
             getCb,
-            cb: vi.fn(),
+            cb: vi.fn<HookWrite>(),
             transactionCb,
             models: fakeModels,
         });
@@ -591,19 +596,15 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
             ],
         });
 
-        const getCb = vi.fn().mockImplementation(({ category }) => {
+        const getCb = vi.fn<HookRead>().mockImplementation(async ({ category }) => {
             // Guard lookup: no existing applied_plan found
             if (category === "applied_plans") return null;
             if (category === "plans") return plan;
             return null;
         });
 
-        const transactionCb = vi.fn().mockImplementation((ops) =>
-            ops.map((op: any, i: number) => ({
-                category: op.category,
-                id: `inserted_${i}`,
-                data: { _id: `inserted_${i}`, ...op.data, tenantId: "tenant_abc" },
-            })),
+        const transactionCb = vi.fn<HookTransactionWrite>().mockImplementation(async (ops) =>
+            toStepResults(ops, (op, i) => `inserted_${i}`),
         );
 
         await runConfigActions({
@@ -628,7 +629,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
             values: { _id: "ap_001", planId: "plan_001", scopeId: "proj_001", tenantId: "tenant_abc" },
             user: fakeUser,
             getCb,
-            cb: vi.fn(),
+            cb: vi.fn<HookWrite>(),
             transactionCb,
             models: fakeModels,
         });
@@ -637,7 +638,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
         expect(transactionCb).toHaveBeenCalledTimes(1);
         const insertOps = transactionCb.mock.calls[0][0];
         expect(insertOps).toHaveLength(2);
-        expect(insertOps[0].data).toEqual(
+        expect(dataOf(insertOps[0])).toEqual(
             expect.objectContaining({
                 kind: "full",
                 label: "Wedding Day",
@@ -645,7 +646,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
                 status: "pending",
             }),
         );
-        expect(insertOps[1].data).toEqual(
+        expect(dataOf(insertOps[1])).toEqual(
             expect.objectContaining({
                 kind: "highlight",
                 label: "Highlights",
@@ -659,7 +660,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
 // ─────────────────────────────────────────────────
 
 // Configs that mirror real shoot_sessions.afterNew and applied_deliverables.afterNew
-const shootSessionsAfterNew = [
+const shootSessionsAfterNew: LifecycleHookAction[] = [
     {
         type: "newItem",
         category: "wedding_videography_tasks",
@@ -700,7 +701,7 @@ const shootSessionsAfterNew = [
     },
 ];
 
-const appliedDeliverablesAfterNew = [
+const appliedDeliverablesAfterNew: LifecycleHookAction[] = [
     {
         type: "updateItem",
         category: "applied_deliverables",
@@ -749,7 +750,7 @@ const appliedDeliverablesAfterNew = [
 ];
 
 // Full applied_plans.afterNew config (guard + relationship + 2 newItemsFromArray)
-function makeFullAfterNewConfig() {
+function makeFullAfterNewConfig(): HookAction[] {
     return [
         // Index 0: guard
         {
@@ -886,33 +887,25 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
     it("creates shoot_sessions, filming tasks, applied_deliverables, and edit tasks from a full plan", async () => {
         const plan = makeFullPlan();
 
-        const getCb = vi.fn().mockImplementation(({ category }) => {
+        const getCb = vi.fn<HookRead>().mockImplementation(async ({ category }) => {
             if (category === "applied_plans") return null; // no existing plan (first-plan guard)
             if (category === "plans") return plan;
             return null;
         });
 
         // Track all transactionCb calls across the recursion tree
-        const allTransactionCalls: any[] = [];
-        const transactionCb = vi.fn().mockImplementation((ops) => {
+        const allTransactionCalls: TransactionInputOperation[][] = [];
+        const transactionCb = vi.fn<HookTransactionWrite>().mockImplementation(async (ops) => {
             allTransactionCalls.push(ops);
-            return ops.map((op: any, i: number) => ({
-                category: op.category,
-                id: `${op.category}_ins_${allTransactionCalls.length}_${i}`,
-                data: {
-                    _id: `${op.category}_ins_${allTransactionCalls.length}_${i}`,
-                    ...op.data,
-                    tenantId: "tenant_abc",
-                },
-            }));
+            return toStepResults(ops, (op, i) => `${op.category}_ins_${allTransactionCalls.length}_${i}`);
         });
 
-        const cb = vi.fn().mockImplementation(({ category, data }) => ({
+        const cb = vi.fn<HookWrite>().mockImplementation(async ({ category, data }) => ({
             _id: `${category}_update_1`,
             ...data,
         }));
 
-        const getConfigByCategoryCb = vi.fn().mockImplementation((cat) => {
+        const getConfigByCategoryCb = vi.fn<HookConfigLookup>().mockImplementation((cat) => {
             if (cat === "shoot_sessions") return { afterNew: shootSessionsAfterNew };
             if (cat === "applied_deliverables") return { afterNew: appliedDeliverablesAfterNew };
             return {};
@@ -931,13 +924,13 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
 
         // Flatten all insert operations across all transactionCb calls
         const allInserts = allTransactionCalls.flatMap((ops) =>
-            ops.filter((op: any) => op.type === "insert"),
+            ops.filter(isInsertOp),
         );
 
         // 2 shoot_sessions
-        const sessionInserts = allInserts.filter((op: any) => op.category === "shoot_sessions");
+        const sessionInserts = allInserts.filter((op) => op.category === "shoot_sessions");
         expect(sessionInserts).toHaveLength(2);
-        expect(sessionInserts[0].data).toEqual(
+        expect(dataOf(sessionInserts[0])).toEqual(
             expect.objectContaining({
                 status: "pending",
                 scopeId: "proj_001",
@@ -948,21 +941,21 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
         );
         // tenantId comes from insertedItemValues resolving resultValues.tenantId
         // (after the relationship newItem merges userValues, tenantId becomes the full object)
-        expect(sessionInserts[0].data.tenantId).toBeDefined();
+        expect(dataOf(sessionInserts[0]).tenantId).toBeDefined();
 
         // 2 filming tasks (from shoot_sessions afterNew)
         const taskInserts = allInserts.filter(
-            (op: any) => op.category === "wedding_videography_tasks",
+            (op) => op.category === "wedding_videography_tasks",
         );
-        const filmingTasks = taskInserts.filter((op: any) => op.data.kind === "filming");
+        const filmingTasks = taskInserts.filter((op) => dataOf(op).kind === "filming");
         expect(filmingTasks).toHaveLength(2);
 
         // 2 applied_deliverables
         const deliverableInserts = allInserts.filter(
-            (op: any) => op.category === "applied_deliverables",
+            (op) => op.category === "applied_deliverables",
         );
         expect(deliverableInserts).toHaveLength(2);
-        expect(deliverableInserts[0].data).toEqual(
+        expect(dataOf(deliverableInserts[0])).toEqual(
             expect.objectContaining({
                 status: "draft",
                 currentVersion: 1,
@@ -971,10 +964,10 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
                 projectTitle: "Smith Wedding",
             }),
         );
-        expect(deliverableInserts[0].data.tenantId).toBeDefined();
+        expect(dataOf(deliverableInserts[0]).tenantId).toBeDefined();
 
         // 2 edit tasks (from applied_deliverables afterNew)
-        const editTasks = taskInserts.filter((op: any) => op.data.kind === "edit");
+        const editTasks = taskInserts.filter((op) => dataOf(op).kind === "edit");
         expect(editTasks).toHaveLength(2);
     });
 
@@ -987,33 +980,25 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
             ],
         });
 
-        const getCb = vi.fn().mockImplementation(({ category }) => {
+        const getCb = vi.fn<HookRead>().mockImplementation(async ({ category }) => {
             if (category === "applied_plans") return null;
             if (category === "plans") return plan;
             return null;
         });
 
-        const allTransactionCalls: any[] = [];
-        const transactionCb = vi.fn().mockImplementation((ops) => {
+        const allTransactionCalls: TransactionInputOperation[][] = [];
+        const transactionCb = vi.fn<HookTransactionWrite>().mockImplementation(async (ops) => {
             allTransactionCalls.push(ops);
-            return ops.map((op: any, i: number) => ({
-                category: op.category,
-                id: `${op.category}_${allTransactionCalls.length}_${i}`,
-                data: {
-                    _id: `${op.category}_${allTransactionCalls.length}_${i}`,
-                    ...op.data,
-                    tenantId: "tenant_abc",
-                },
-            }));
+            return toStepResults(ops, (op, i) => `${op.category}_${allTransactionCalls.length}_${i}`);
         });
 
-        const updateCalls: any[] = [];
-        const cb = vi.fn().mockImplementation(({ category, data }) => {
+        const updateCalls: { category: string; data: DataRecord }[] = [];
+        const cb = vi.fn<HookWrite>().mockImplementation(async ({ category, data }) => {
             updateCalls.push({ category, data });
             return { _id: data._id || "updated_1", ...data };
         });
 
-        const getConfigByCategoryCb = vi.fn().mockImplementation((cat) => {
+        const getConfigByCategoryCb = vi.fn<HookConfigLookup>().mockImplementation((cat) => {
             if (cat === "applied_deliverables") return { afterNew: appliedDeliverablesAfterNew };
             return {};
         });
@@ -1034,13 +1019,14 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
         // Find the update call for applied_deliverables (the $push versions call)
         expect(cb).toHaveBeenCalled();
         const versionPush = cb.mock.calls.find(
-            (call) => call[0].category === "applied_deliverables" && call[0].data?.$push,
+            ([args]) => args.category === "applied_deliverables" && getByPathStrict(args.data, "$push"),
         );
-        expect(versionPush).toBeDefined();
+        const pushArgs = versionPush?.[0];
+        expect(pushArgs).toBeDefined();
 
         // The filter _id should be the deliverable's _id (starts with "applied_deliverables_"),
         // NOT "ap_001" (the parent applied_plan)
-        const filterIdUsed = versionPush![0].data._id || versionPush![0].filter?._id;
+        const filterIdUsed = pushArgs?.data._id || (pushArgs?.isUpdate ? pushArgs.filter._id : undefined);
         expect(filterIdUsed).not.toBe("ap_001");
         expect(String(filterIdUsed)).toContain("applied_deliverables");
     });
@@ -1054,27 +1040,19 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
             includedDeliverables: [],
         });
 
-        const getCb = vi.fn().mockImplementation(({ category }) => {
+        const getCb = vi.fn<HookRead>().mockImplementation(async ({ category }) => {
             if (category === "applied_plans") return null;
             if (category === "plans") return plan;
             return null;
         });
 
-        const allTransactionCalls: any[] = [];
-        const transactionCb = vi.fn().mockImplementation((ops) => {
+        const allTransactionCalls: TransactionInputOperation[][] = [];
+        const transactionCb = vi.fn<HookTransactionWrite>().mockImplementation(async (ops) => {
             allTransactionCalls.push(ops);
-            return ops.map((op: any, i: number) => ({
-                category: op.category,
-                id: `${op.category}_${allTransactionCalls.length}_${i}`,
-                data: {
-                    _id: `${op.category}_${allTransactionCalls.length}_${i}`,
-                    ...op.data,
-                    tenantId: "tenant_abc",
-                },
-            }));
+            return toStepResults(ops, (op, i) => `${op.category}_${allTransactionCalls.length}_${i}`);
         });
 
-        const getConfigByCategoryCb = vi.fn().mockImplementation((cat) => {
+        const getConfigByCategoryCb = vi.fn<HookConfigLookup>().mockImplementation((cat) => {
             if (cat === "shoot_sessions") return { afterNew: shootSessionsAfterNew };
             return {};
         });
@@ -1084,7 +1062,7 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
             values: makeAppliedPlanValues({ projectTitle: "Smith Wedding" }),
             user: fakeUser,
             getCb,
-            cb: vi.fn(),
+            cb: vi.fn<HookWrite>(),
             transactionCb,
             models: fakeModels,
             getConfigByCategoryCb,
@@ -1092,14 +1070,14 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
 
         // Find the filming task insert
         const allInserts = allTransactionCalls.flatMap((ops) =>
-            ops.filter((op: any) => op.type === "insert"),
+            ops.filter(isInsertOp),
         );
         const filmingTask = allInserts.find(
-            (op: any) => op.category === "wedding_videography_tasks" && op.data.kind === "filming",
+            (op) => op.category === "wedding_videography_tasks" && dataOf(op).kind === "filming",
         );
 
         expect(filmingTask).toBeDefined();
-        expect(filmingTask.data.title).toBe("Smith Wedding - Wedding Day - shoot session");
+        expect(dataOf(filmingTask).title).toBe("Smith Wedding - Wedding Day - shoot session");
     });
 
     // Test 16: appliedAt set on auto-created deliverables
@@ -1111,27 +1089,19 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
             ],
         });
 
-        const getCb = vi.fn().mockImplementation(({ category }) => {
+        const getCb = vi.fn<HookRead>().mockImplementation(async ({ category }) => {
             if (category === "applied_plans") return null;
             if (category === "plans") return plan;
             return null;
         });
 
-        const allTransactionCalls: any[] = [];
-        const transactionCb = vi.fn().mockImplementation((ops) => {
+        const allTransactionCalls: TransactionInputOperation[][] = [];
+        const transactionCb = vi.fn<HookTransactionWrite>().mockImplementation(async (ops) => {
             allTransactionCalls.push(ops);
-            return ops.map((op: any, i: number) => ({
-                category: op.category,
-                id: `${op.category}_${allTransactionCalls.length}_${i}`,
-                data: {
-                    _id: `${op.category}_${allTransactionCalls.length}_${i}`,
-                    ...op.data,
-                    tenantId: "tenant_abc",
-                },
-            }));
+            return toStepResults(ops, (op, i) => `${op.category}_${allTransactionCalls.length}_${i}`);
         });
 
-        const getConfigByCategoryCb = vi.fn().mockImplementation((cat) => {
+        const getConfigByCategoryCb = vi.fn<HookConfigLookup>().mockImplementation((cat) => {
             if (cat === "applied_deliverables") return { afterNew: appliedDeliverablesAfterNew };
             return {};
         });
@@ -1141,21 +1111,21 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
             values: makeAppliedPlanValues(),
             user: fakeUser,
             getCb,
-            cb: vi.fn(),
+            cb: vi.fn<HookWrite>(),
             transactionCb,
             models: fakeModels,
             getConfigByCategoryCb,
         });
 
         const allInserts = allTransactionCalls.flatMap((ops) =>
-            ops.filter((op: any) => op.type === "insert"),
+            ops.filter(isInsertOp),
         );
         const deliverableInsert = allInserts.find(
-            (op: any) => op.category === "applied_deliverables",
+            (op) => op.category === "applied_deliverables",
         );
 
         expect(deliverableInsert).toBeDefined();
-        expect(deliverableInsert.data.appliedAt).toBeInstanceOf(Date);
+        expect(dataOf(deliverableInsert).appliedAt).toBeInstanceOf(Date);
     });
 
     // Test 17: Versions push on auto-created deliverables
@@ -1167,32 +1137,24 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
             ],
         });
 
-        const getCb = vi.fn().mockImplementation(({ category }) => {
+        const getCb = vi.fn<HookRead>().mockImplementation(async ({ category }) => {
             if (category === "applied_plans") return null;
             if (category === "plans") return plan;
             return null;
         });
 
-        const allTransactionCalls: any[] = [];
-        const transactionCb = vi.fn().mockImplementation((ops) => {
+        const allTransactionCalls: TransactionInputOperation[][] = [];
+        const transactionCb = vi.fn<HookTransactionWrite>().mockImplementation(async (ops) => {
             allTransactionCalls.push(ops);
-            return ops.map((op: any, i: number) => ({
-                category: op.category,
-                id: `${op.category}_${allTransactionCalls.length}_${i}`,
-                data: {
-                    _id: `${op.category}_${allTransactionCalls.length}_${i}`,
-                    ...op.data,
-                    tenantId: "tenant_abc",
-                },
-            }));
+            return toStepResults(ops, (op, i) => `${op.category}_${allTransactionCalls.length}_${i}`);
         });
 
-        const cb = vi.fn().mockImplementation(({ category, data }) => ({
+        const cb = vi.fn<HookWrite>().mockImplementation(async ({ category, data }) => ({
             _id: `${category}_updated`,
             ...data,
         }));
 
-        const getConfigByCategoryCb = vi.fn().mockImplementation((cat) => {
+        const getConfigByCategoryCb = vi.fn<HookConfigLookup>().mockImplementation((cat) => {
             if (cat === "applied_deliverables") return { afterNew: appliedDeliverablesAfterNew };
             return {};
         });
@@ -1209,14 +1171,13 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
         });
 
         // cb is called for the updateItem (versions $push)
-        const versionPush = cb.mock.calls.find(
-            (call) => call[0].data?.$push?.versions,
-        );
-        expect(versionPush).toBeDefined();
-        expect(versionPush![0].data.$push.versions).toEqual(
+        const versionPush = cb.mock.calls.find(([args]) => pushedVersions(args));
+        const pushArgs = versionPush?.[0];
+        expect(pushArgs).toBeDefined();
+        expect(pushArgs ? pushedVersions(pushArgs) : undefined).toEqual(
             expect.objectContaining({ version: 1, status: "draft" }),
         );
-        expect(versionPush![0].category).toBe("applied_deliverables");
+        expect(pushArgs?.category).toBe("applied_deliverables");
     });
 
     // Test 18: All-or-nothing on failure — mid-chain throw aborts everything
@@ -1228,32 +1189,24 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
             ],
         });
 
-        const getCb = vi.fn().mockImplementation(({ category }) => {
+        const getCb = vi.fn<HookRead>().mockImplementation(async ({ category }) => {
             if (category === "applied_plans") return null;
             if (category === "plans") return plan;
             return null;
         });
 
         let transactionCallCount = 0;
-        const transactionCb = vi.fn().mockImplementation((ops) => {
+        const transactionCb = vi.fn<HookTransactionWrite>().mockImplementation(async (ops) => {
             transactionCallCount++;
             // First call succeeds (creates the applied_plan relationship + deliverable batch)
             // Second call (recursive afterNew for the deliverable) throws
             if (transactionCallCount > 1) {
                 throw new Error("Simulated DB failure in deliverable afterNew");
             }
-            return ops.map((op: any, i: number) => ({
-                category: op.category,
-                id: `${op.category}_${transactionCallCount}_${i}`,
-                data: {
-                    _id: `${op.category}_${transactionCallCount}_${i}`,
-                    ...op.data,
-                    tenantId: "tenant_abc",
-                },
-            }));
+            return toStepResults(ops, (op, i) => `${op.category}_${transactionCallCount}_${i}`);
         });
 
-        const getConfigByCategoryCb = vi.fn().mockImplementation((cat) => {
+        const getConfigByCategoryCb = vi.fn<HookConfigLookup>().mockImplementation((cat) => {
             if (cat === "applied_deliverables") return { afterNew: appliedDeliverablesAfterNew };
             return {};
         });
@@ -1264,7 +1217,7 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
                 values: makeAppliedPlanValues(),
                 user: fakeUser,
                 getCb,
-                cb: vi.fn(),
+                cb: vi.fn<HookWrite>(),
                 transactionCb,
                 models: fakeModels,
                 getConfigByCategoryCb,
@@ -1281,27 +1234,19 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
             ],
         });
 
-        const getCb = vi.fn().mockImplementation(({ category }) => {
+        const getCb = vi.fn<HookRead>().mockImplementation(async ({ category }) => {
             if (category === "applied_plans") return null;
             if (category === "plans") return plan;
             return null;
         });
 
-        const allTransactionCalls: any[] = [];
-        const transactionCb = vi.fn().mockImplementation((ops) => {
+        const allTransactionCalls: TransactionInputOperation[][] = [];
+        const transactionCb = vi.fn<HookTransactionWrite>().mockImplementation(async (ops) => {
             allTransactionCalls.push(ops);
-            return ops.map((op: any, i: number) => ({
-                category: op.category,
-                id: `${op.category}_${allTransactionCalls.length}_${i}`,
-                data: {
-                    _id: `${op.category}_${allTransactionCalls.length}_${i}`,
-                    ...op.data,
-                    tenantId: "tenant_abc",
-                },
-            }));
+            return toStepResults(ops, (op, i) => `${op.category}_${allTransactionCalls.length}_${i}`);
         });
 
-        const getConfigByCategoryCb = vi.fn().mockImplementation((cat) => {
+        const getConfigByCategoryCb = vi.fn<HookConfigLookup>().mockImplementation((cat) => {
             if (cat === "applied_deliverables") return { afterNew: appliedDeliverablesAfterNew };
             return {};
         });
@@ -1311,23 +1256,23 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
             values: makeAppliedPlanValues(),
             user: fakeUser,
             getCb,
-            cb: vi.fn(),
+            cb: vi.fn<HookWrite>(),
             transactionCb,
             models: fakeModels,
             getConfigByCategoryCb,
         });
 
         const allInserts = allTransactionCalls.flatMap((ops) =>
-            ops.filter((op: any) => op.type === "insert"),
+            ops.filter(isInsertOp),
         );
         const deliverableInsert = allInserts.find(
-            (op: any) => op.category === "applied_deliverables",
+            (op) => op.category === "applied_deliverables",
         );
 
         expect(deliverableInsert).toBeDefined();
-        expect(deliverableInsert.data.deliverableName).toBe("Highlight Film");
+        expect(dataOf(deliverableInsert).deliverableName).toBe("Highlight Film");
         // deliverableId should be undefined (not present in array entry, so arrayEntryValues won't set it)
-        expect(deliverableInsert.data.deliverableId).toBeUndefined();
+        expect(dataOf(deliverableInsert).deliverableId).toBeUndefined();
     });
 });
 
