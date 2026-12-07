@@ -163,7 +163,7 @@ When `triggerAfterHooks: true`, the created items' own `afterNew` hooks fire rec
 
 **`deleteItem`** — Delete items matching a filter (used in `afterDelete` hooks).
 
-**`disconnectRealtimeUser`** — Post-commit side effect that drops live Socket.io connections through `disconnectRealtimeUser` (`@moix197/helpers`, realtime server `POST /disconnect`). `by: "userId"` drops every socket of the user, `by: "userTenantId"` the sockets of one membership; the id is read from the committed item at `field` (default `_id`). Combine with `triggerFields`. Used by `users` (`forms.update.afterUpdate` on `role`, `afterDelete`) and `userTenants` (`afterUpdate` on `role`/`status`, `afterDelete`). No-op when realtime is disabled.
+**`disconnectRealtimeUser`** — Post-commit side effect that drops live Socket.io connections through `disconnectRealtimeUser` (`@moix197/helpers`, realtime server `POST /disconnect`). `by: "userId"` drops every socket of the user, `by: "userTenantId"` the sockets of one membership, `by: "tenantId"` every socket of a tenant; the id is read from the committed item at `field` (default `_id`). Combine with `triggerFields`. Used by `users` (`forms.update.afterUpdate` on `role`, `afterDelete`), `userTenants` (`afterUpdate` on `role`/`status`, `afterDelete`) and `tenants` (`afterDelete`, `by: "tenantId"`). No-op when realtime is disabled.
 ```typescript
 { type: "disconnectRealtimeUser", by: "userTenantId", field: "_id", triggerFields: ["role", "status"] }
 ```
