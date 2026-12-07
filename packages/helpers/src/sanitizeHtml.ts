@@ -89,36 +89,97 @@ export function sanitizeBookHtml(html: unknown): string {
     return sanitizeHtml(html, BOOK_OPTIONS);
 }
 
-const PLAIN_TEXT_OPTIONS: sanitizeHtml.IOptions = {
-    allowedTags: [],
-    allowedAttributes: {},
-    disallowedTagsMode: "discard",
-    nonTextTags: ["style", "script", "textarea", "option", "noscript", "head", "title", "template"],
-};
+/**
+ * extractTextFromHtml reads at most this many characters of its input: email
+ * bodies are attacker-sized, and the text is only needed for size-capped sinks.
+ */
+export const MAX_EXTRACT_HTML_CHARS = 300_000;
+/**
+ * ...and at most this many tags: the HTML parser's cost grows with the square
+ * of the nesting depth (10k nested tags ~30ms; 80k ~0.9s).
+ */
+export const MAX_EXTRACT_HTML_TAGS = 10_000;
+
+/** Element is hidden when its inline style sets one of these (value compared after trim/lowercase). */
+function isHiddenByInlineStyle(style: string): boolean {
+    for (const declaration of style.split(";")) {
+        const colon = declaration.indexOf(":");
+        if (colon === -1) continue;
+        const property = declaration.slice(0, colon).trim().toLowerCase();
+        const value = declaration.slice(colon + 1).replace("!important", "").trim().toLowerCase();
+        if (property === "display" && value === "none") return true;
+        if (property === "visibility" && (value === "hidden" || value === "collapse")) return true;
+        if ((property === "font-size" || property === "opacity") && value !== "" && Number.parseFloat(value) === 0) return true;
+    }
+    return false;
+}
+
+function isHiddenElement(attribs: Record<string, string>): boolean {
+    return "hidden" in attribs || (typeof attribs.style === "string" && isHiddenByInlineStyle(attribs.style));
+}
+
+/**
+ * Renamed-to tag for hidden elements: listed in nonTextTags, so its whole
+ * subtree is dropped. sanitize-html does not clear the rename of a discarded
+ * tag, so the next allowed closing tag at the same depth is emitted under this
+ * name: it must match EMITTED_TAG (it then counts as a line break).
+ */
+const HIDDEN_TAG = "xhidden0";
 
 /** Tags after which a line break is kept, so paragraphs and list items stay apart. */
-const LINE_BREAK_TAGS = /<(?:br|\/(?:p|div|li|tr|h[1-6]|blockquote|table|ul|ol))\b[^>]*>/gi;
+const LINE_BREAK_TAGS = ["br", "p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "table", "ul", "ol"];
+
+/**
+ * Only the line-break tags survive, without attributes, so sanitize-html emits
+ * them in a fixed form (`<p>`, `</p>`, `<br />`); every other `<` is escaped.
+ */
+const PLAIN_TEXT_OPTIONS: sanitizeHtml.IOptions = {
+    allowedTags: LINE_BREAK_TAGS,
+    allowedAttributes: {},
+    disallowedTagsMode: "discard",
+    nonTextTags: ["style", "script", "textarea", "option", "noscript", "head", "title", "template", HIDDEN_TAG],
+    transformTags: {
+        "*": (tagName, attribs) => ({ tagName: isHiddenElement(attribs) ? HIDDEN_TAG : tagName, attribs }),
+    },
+};
+
+/** The normalized tags sanitize-html emits for PLAIN_TEXT_OPTIONS (bounded, no open-ended scan). */
+const EMITTED_TAG = /<(\/?)[a-z0-9]{1,10}( \/)?>/g;
 
 // sanitize-html re-escapes these in text; the result is plain text, never HTML.
-const ESCAPED_ENTITIES: Array<[RegExp, string]> = [
-    [/&lt;/g, "<"],
-    [/&gt;/g, ">"],
-    [/&quot;/g, '"'],
-    [/&#39;|&#x27;/g, "'"],
-    [/&amp;/g, "&"],
-];
+const ESCAPED_ENTITY = /&(?:lt|gt|quot|amp|#39|#x27);/g;
+const UNESCAPED: Record<string, string> = {
+    "&lt;": "<", "&gt;": ">", "&quot;": '"', "&amp;": "&", "&#39;": "'", "&#x27;": "'",
+};
+
+/** Cuts attacker-sized HTML to MAX_EXTRACT_HTML_CHARS and MAX_EXTRACT_HTML_TAGS, before any parsing. */
+function capHtmlForExtraction(html: string): string {
+    const capped = html.length > MAX_EXTRACT_HTML_CHARS ? html.slice(0, MAX_EXTRACT_HTML_CHARS) : html;
+    let at = -1;
+    for (let tags = 0; tags <= MAX_EXTRACT_HTML_TAGS; tags++) {
+        at = capped.indexOf("<", at + 1);
+        if (at === -1) return capped;
+    }
+    return capped.slice(0, at);
+}
 
 /**
  * Plain text of an HTML document (e.g. an HTML-only email body): tags and
  * script/style contents dropped, block ends kept as line breaks, whitespace
- * collapsed. The output is NOT safe to render as HTML; it is for text sinks
- * such as LLM prompts or search.
+ * collapsed. Elements hidden by the `hidden` attribute or an inline style
+ * (`display:none`, `visibility:hidden`, `font-size:0`, `opacity:0`) are
+ * dropped with their content; hiding via classes or stylesheets is not
+ * detected. Input past MAX_EXTRACT_HTML_CHARS / MAX_EXTRACT_HTML_TAGS is
+ * ignored, so the cost is linear and the output length is bounded.
+ * The output is NOT safe to render as HTML; it is for text sinks such as LLM
+ * prompts or search.
  */
 export function extractTextFromHtml(html: unknown): string {
     if (typeof html !== "string" || html === "") return "";
-    const escaped = sanitizeHtml(html.replace(LINE_BREAK_TAGS, "$&\n"), PLAIN_TEXT_OPTIONS);
-    const text = ESCAPED_ENTITIES.reduce((acc, [pattern, char]) => acc.replace(pattern, char), escaped);
-    return text
+    const escaped = sanitizeHtml(capHtmlForExtraction(html), PLAIN_TEXT_OPTIONS);
+    return escaped
+        .replace(EMITTED_TAG, (_tag, closing: string, selfClosing: string | undefined) => (closing || selfClosing ? "\n" : ""))
+        .replace(ESCAPED_ENTITY, (entity) => UNESCAPED[entity] ?? entity)
         .replace(/[^\S\n]+/g, " ")
         .split("\n")
         .map((line) => line.trim())
