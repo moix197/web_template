@@ -43,16 +43,27 @@ function makeAuditEntry(status: AiDraftStatus, message?: string): object {
     return { status, timestamp: new Date(), message };
 }
 
+/** Pipeline writes are pinned to the job's tenant (set server-side from the stored doc). */
+type TenantWriteDeps = Pick<OrchestratorDeps, "updateItemFromDb" | "models"> & { tenantId: string | undefined };
+
+function requireTenantId(tenantId: unknown): string {
+    if (typeof tenantId !== "string" || !tenantId) {
+        throw new Error("[ai-email] pipeline write without a tenantId");
+    }
+    return tenantId;
+}
+
 async function updateDraftStatusAndLog(
     draftId: string,
     status: AiDraftStatus,
     fields: Record<string, any>,
     auditMessage: string,
-    deps: Pick<OrchestratorDeps, "updateItemFromDb" | "models">,
+    deps: TenantWriteDeps,
 ): Promise<void> {
     await deps.updateItemFromDb({
         id: draftId,
         category: "aiEmailDrafts",
+        filterValues: { tenantId: requireTenantId(deps.tenantId) },
         data: {},
         customUpdateField: {
             $set: { status, ...fields },
@@ -65,11 +76,12 @@ async function updateDraftStatusAndLog(
 async function syncEmailAiStatus(
     incomingEmailId: string,
     status: AiDraftStatus,
-    deps: Pick<OrchestratorDeps, "updateItemFromDb" | "models">,
+    deps: TenantWriteDeps,
 ): Promise<void> {
     await deps.updateItemFromDb({
         id: incomingEmailId,
         category: "incomingEmails",
+        filterValues: { tenantId: requireTenantId(deps.tenantId) },
         data: { aiDraftStatus: status },
         models: deps.models,
     });
@@ -195,15 +207,15 @@ export async function runClassification(
         models,
     });
     if (!integrations?.length) {
-        await updateDraftStatusAndLog(draftId, "skipped", { errorMessage: "Integration disconnected" }, "Integration disconnected", { updateItemFromDb, models });
-        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models });
+        await updateDraftStatusAndLog(draftId, "skipped", { errorMessage: "Integration disconnected" }, "Integration disconnected", { updateItemFromDb, models, tenantId });
+        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models, tenantId });
         return;
     }
 
     const email = await loadEmail(incomingEmailId, tenantId, { getDataFromDb, models });
     if (!email) {
-        await updateDraftStatusAndLog(draftId, "skipped", { errorMessage: "Incoming email not found" }, "Incoming email not found", { updateItemFromDb, models });
-        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models });
+        await updateDraftStatusAndLog(draftId, "skipped", { errorMessage: "Incoming email not found" }, "Incoming email not found", { updateItemFromDb, models, tenantId });
+        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models, tenantId });
         return;
     }
 
@@ -227,22 +239,22 @@ export async function runClassification(
                 preClassifyRule: preClassifyResult.rule,
             },
             `Pre-classified as ${preClassifyResult.intent} by rule ${preClassifyResult.rule}`,
-            { updateItemFromDb, models },
+            { updateItemFromDb, models, tenantId },
         );
-        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models });
-        await updateItemFromDb({ id: incomingEmailId, category: "incomingEmails", data: { mailboxFolder: "discarded" }, models });
+        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models, tenantId });
+        await updateItemFromDb({ id: incomingEmailId, category: "incomingEmails", data: { mailboxFolder: "discarded" }, models, filterValues: { tenantId: requireTenantId(tenantId) } });
         console.log(`[PipelineOrchestrator] Draft ${draftId} pre-classified as ${preClassifyResult.intent} by rule ${preClassifyResult.rule} — LLM skipped`);
         return;
     }
 
     if (!(await consumeTenantLlmBudget(tenantId))) {
-        await updateDraftStatusAndLog(draftId, "skipped", { errorMessage: LLM_BUDGET_EXHAUSTED_MESSAGE }, "Skipped classification: tenant daily AI budget exhausted", { updateItemFromDb, models });
-        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models });
+        await updateDraftStatusAndLog(draftId, "skipped", { errorMessage: LLM_BUDGET_EXHAUSTED_MESSAGE }, "Skipped classification: tenant daily AI budget exhausted", { updateItemFromDb, models, tenantId });
+        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models, tenantId });
         return;
     }
 
-    await updateDraftStatusAndLog(draftId, "classifying", {}, "Starting classification", { updateItemFromDb, models });
-    await syncEmailAiStatus(incomingEmailId, "classifying", { updateItemFromDb, models });
+    await updateDraftStatusAndLog(draftId, "classifying", {}, "Starting classification", { updateItemFromDb, models, tenantId });
+    await syncEmailAiStatus(incomingEmailId, "classifying", { updateItemFromDb, models, tenantId });
 
     const hints: string[] = [];
     if ((email.rawMetadata?.contentTypes ?? []).includes("text/calendar")) hints.push("has_calendar_attachment");
@@ -272,9 +284,9 @@ export async function runClassification(
             llmClassificationTokens: result.tokensUsed ?? 0,
         },
         `Classified as ${result.intent} (confidence: ${result.intentConfidence})`,
-        { updateItemFromDb, models },
+        { updateItemFromDb, models, tenantId },
     );
-    await syncEmailAiStatus(incomingEmailId, "classified", { updateItemFromDb, models });
+    await syncEmailAiStatus(incomingEmailId, "classified", { updateItemFromDb, models, tenantId });
 
     console.log(`[PipelineOrchestrator] Draft ${draftId} classified: intent=${result.intent}, lang=${result.detectedLanguage}`);
 
@@ -318,25 +330,25 @@ export async function runContextBuild(
             "skipped",
             { errorMessage: `Intent ${draft.intent} requires no draft` },
             `Skipped: intent ${draft.intent} is in skipIntents`,
-            { updateItemFromDb, models },
+            { updateItemFromDb, models, tenantId },
         );
-        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models });
-        await updateItemFromDb({ id: incomingEmailId, category: "incomingEmails", data: { mailboxFolder: "discarded" }, models });
+        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models, tenantId });
+        await updateItemFromDb({ id: incomingEmailId, category: "incomingEmails", data: { mailboxFolder: "discarded" }, models, filterValues: { tenantId: requireTenantId(tenantId) } });
         return;
     }
 
     const email = await loadEmail(incomingEmailId, tenantId, { getDataFromDb, models });
     if (!email) {
-        await updateDraftStatusAndLog(draftId, "skipped", { errorMessage: "Incoming email not found" }, "Incoming email not found during context build", { updateItemFromDb, models });
-        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models });
+        await updateDraftStatusAndLog(draftId, "skipped", { errorMessage: "Incoming email not found" }, "Incoming email not found during context build", { updateItemFromDb, models, tenantId });
+        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models, tenantId });
         return;
     }
 
     const tenant = await loadTenant(tenantId, { getDataFromDb, models });
     const industry: string = tenant?.industry ?? "";
 
-    await updateDraftStatusAndLog(draftId, "building_context", {}, "Starting context build", { updateItemFromDb, models });
-    await syncEmailAiStatus(incomingEmailId, "building_context", { updateItemFromDb, models });
+    await updateDraftStatusAndLog(draftId, "building_context", {}, "Starting context build", { updateItemFromDb, models, tenantId });
+    await syncEmailAiStatus(incomingEmailId, "building_context", { updateItemFromDb, models, tenantId });
 
     const contextResult = await buildContext(
         {
@@ -358,8 +370,8 @@ export async function runContextBuild(
     );
 
     if ("skipped" in contextResult) {
-        await updateDraftStatusAndLog(draftId, "skipped", { errorMessage: contextResult.reason }, `Context build skipped: ${contextResult.reason}`, { updateItemFromDb, models });
-        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models });
+        await updateDraftStatusAndLog(draftId, "skipped", { errorMessage: contextResult.reason }, `Context build skipped: ${contextResult.reason}`, { updateItemFromDb, models, tenantId });
+        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models, tenantId });
         return;
     }
 
@@ -389,9 +401,9 @@ export async function runContextBuild(
             "classified",
             snapshotFields,
             `Context built; intent ${draft.intent} is not auto-draft — pipeline paused`,
-            { updateItemFromDb, models },
+            { updateItemFromDb, models, tenantId },
         );
-        await syncEmailAiStatus(incomingEmailId, "classified", { updateItemFromDb, models });
+        await syncEmailAiStatus(incomingEmailId, "classified", { updateItemFromDb, models, tenantId });
         console.log(`[PipelineOrchestrator] Draft ${draftId} context built, pipeline paused (non-auto intent: ${draft.intent})`);
         return;
     }
@@ -402,7 +414,7 @@ export async function runContextBuild(
         "building_context",
         snapshotFields,
         "Context built, enqueueing draft generation",
-        { updateItemFromDb, models },
+        { updateItemFromDb, models, tenantId },
     );
     await enqueueAiGenerateDraft({ incomingEmailId, tenantId, integrationId, draftId });
 
@@ -439,15 +451,15 @@ export async function runDraftGeneration(
     }
 
     if (!draft.contextSnapshot) {
-        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: "Context snapshot missing — cannot generate draft" }, "Context snapshot missing", { updateItemFromDb, models });
-        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models });
+        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: "Context snapshot missing — cannot generate draft" }, "Context snapshot missing", { updateItemFromDb, models, tenantId });
+        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models, tenantId });
         return;
     }
 
     const email = await loadEmail(incomingEmailId, tenantId, { getDataFromDb, models });
     if (!email) {
-        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: "Incoming email not found" }, "Incoming email not found during draft generation", { updateItemFromDb, models });
-        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models });
+        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: "Incoming email not found" }, "Incoming email not found during draft generation", { updateItemFromDb, models, tenantId });
+        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models, tenantId });
         return;
     }
 
@@ -458,15 +470,15 @@ export async function runDraftGeneration(
 
     // "failed" (not "skipped") so the user can regenerate once the budget resets.
     if (!(await consumeTenantLlmBudget(tenantId))) {
-        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: LLM_BUDGET_EXHAUSTED_MESSAGE }, "Draft generation not started: tenant daily AI budget exhausted", { updateItemFromDb, models });
-        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models });
+        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: LLM_BUDGET_EXHAUSTED_MESSAGE }, "Draft generation not started: tenant daily AI budget exhausted", { updateItemFromDb, models, tenantId });
+        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models, tenantId });
         return;
     }
 
     try {
         const claimed = await deps.findOneAndUpdateInDb({
             category: "aiEmailDrafts",
-            filter: { _id: draftId, status: { $in: ["regenerating", "building_context"] } },
+            filter: { _id: draftId, tenantId, status: { $in: ["regenerating", "building_context"] } },
             update: { status: "generating" },
             models: deps.models,
         });
@@ -474,8 +486,8 @@ export async function runDraftGeneration(
             console.log(`[PipelineOrchestrator] Draft ${draftId} already claimed by another job, skipping`);
             return;
         }
-        await updateDraftStatusAndLog(draftId, "generating", {}, "Starting draft generation", { updateItemFromDb, models });
-        await syncEmailAiStatus(incomingEmailId, "generating", { updateItemFromDb, models });
+        await updateDraftStatusAndLog(draftId, "generating", {}, "Starting draft generation", { updateItemFromDb, models, tenantId });
+        await syncEmailAiStatus(incomingEmailId, "generating", { updateItemFromDb, models, tenantId });
 
         const llmClient = createLlmClient({ apiKey: config.apiKey, baseUrl: config.baseUrl });
 
@@ -503,8 +515,8 @@ export async function runDraftGeneration(
         );
 
         if (!draftResult.draftReply) {
-            await updateDraftStatusAndLog(draftId, "failed", { errorMessage: "LLM returned empty draft" }, "Draft generation returned empty content", { updateItemFromDb, models });
-            await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models });
+            await updateDraftStatusAndLog(draftId, "failed", { errorMessage: "LLM returned empty draft" }, "Draft generation returned empty content", { updateItemFromDb, models, tenantId });
+            await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models, tenantId });
             return;
         }
 
@@ -525,6 +537,7 @@ export async function runDraftGeneration(
                 $push: { auditLog: { $each: [makeAuditEntry("generating", `Draft generated (confidence: ${draftResult.confidenceScore})`)], $slice: -50 } },
             },
             models,
+            filterValues: { tenantId },
         });
         await enqueueAiValidate({ incomingEmailId, tenantId, integrationId, draftId });
 
@@ -532,8 +545,8 @@ export async function runDraftGeneration(
     } catch (err: any) {
         const message = err?.message ?? "Unknown error during draft generation";
         console.error(`[PipelineOrchestrator] Draft ${draftId} generation failed: ${message}`);
-        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: message }, `Draft generation failed: ${message}`, { updateItemFromDb, models });
-        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models });
+        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: message }, `Draft generation failed: ${message}`, { updateItemFromDb, models, tenantId });
+        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models, tenantId });
     }
 }
 
@@ -566,8 +579,8 @@ export async function runValidation(
         return;
     }
 
-    await updateDraftStatusAndLog(draftId, "validating", {}, "Starting validation", { updateItemFromDb, models });
-    await syncEmailAiStatus(incomingEmailId, "validating", { updateItemFromDb, models });
+    await updateDraftStatusAndLog(draftId, "validating", {}, "Starting validation", { updateItemFromDb, models, tenantId });
+    await syncEmailAiStatus(incomingEmailId, "validating", { updateItemFromDb, models, tenantId });
 
     const email = await loadEmail(incomingEmailId, tenantId, { getDataFromDb, models });
 
@@ -594,9 +607,9 @@ export async function runValidation(
         // policyViolations is [String] in the model; objects fail the cast
         { policyViolations: violations.map(formatPolicyViolation) },
         auditMsg,
-        { updateItemFromDb, models },
+        { updateItemFromDb, models, tenantId },
     );
-    await syncEmailAiStatus(incomingEmailId, "ready", { updateItemFromDb, models });
+    await syncEmailAiStatus(incomingEmailId, "ready", { updateItemFromDb, models, tenantId });
 
     console.log(`[PipelineOrchestrator] Draft ${draftId} ready (violations: ${violations.length})`);
 
@@ -686,15 +699,15 @@ export async function runSendReply(
 
     const email = await loadEmail(incomingEmailId, tenantId, { getDataFromDb, models });
     if (!email) {
-        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: "Incoming email not found" }, "Incoming email not found during send", { updateItemFromDb, models });
-        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models });
+        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: "Incoming email not found" }, "Incoming email not found during send", { updateItemFromDb, models, tenantId });
+        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models, tenantId });
         return;
     }
 
     const integration = await loadIntegration(integrationId, tenantId, { getDataFromDb, models });
     if (!integration?.credentials) {
-        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: "Integration or OAuth credentials not found" }, "Integration or OAuth credentials not found", { updateItemFromDb, models });
-        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models });
+        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: "Integration or OAuth credentials not found" }, "Integration or OAuth credentials not found", { updateItemFromDb, models, tenantId });
+        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models, tenantId });
         return;
     }
 
@@ -706,8 +719,8 @@ export async function runSendReply(
             const errMsg = refreshResult.permanent
                 ? "OAuth token permanently revoked"
                 : `Token refresh failed: ${refreshResult.error}`;
-            await updateDraftStatusAndLog(draftId, "failed", { errorMessage: errMsg }, errMsg, { updateItemFromDb, models });
-            await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models });
+            await updateDraftStatusAndLog(draftId, "failed", { errorMessage: errMsg }, errMsg, { updateItemFromDb, models, tenantId });
+            await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models, tenantId });
             return;
         }
         credentials = refreshResult.tokens;
@@ -716,13 +729,14 @@ export async function runSendReply(
             category: "emailIntegrations",
             data: { credentials },
             models,
+            filterValues: { tenantId },
         });
     }
 
     const replyBody = draft.editedReply || draft.draftReply;
     if (!replyBody) {
-        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: "No reply content to send" }, "No reply content found", { updateItemFromDb, models });
-        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models });
+        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: "No reply content to send" }, "No reply content found", { updateItemFromDb, models, tenantId });
+        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models, tenantId });
         return;
     }
 
@@ -745,16 +759,16 @@ export async function runSendReply(
             "sent",
             { sentAt: new Date(), sentMessageId: result.messageId },
             `Reply sent (gmailMessageId: ${result.messageId})`,
-            { updateItemFromDb, models },
+            { updateItemFromDb, models, tenantId },
         );
-        await syncEmailAiStatus(incomingEmailId, "sent", { updateItemFromDb, models });
+        await syncEmailAiStatus(incomingEmailId, "sent", { updateItemFromDb, models, tenantId });
 
         console.log(`[PipelineOrchestrator] Draft ${draftId} sent, gmailMessageId: ${result.messageId}`);
     } catch (err: any) {
         const errMsg = err?.message ?? String(err);
         console.error(`[PipelineOrchestrator] Draft ${draftId} send failed:`, errMsg);
-        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: errMsg }, `Send failed: ${errMsg}`, { updateItemFromDb, models });
-        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models });
+        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: errMsg }, `Send failed: ${errMsg}`, { updateItemFromDb, models, tenantId });
+        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models, tenantId });
     }
 }
 
@@ -803,6 +817,7 @@ export async function recoverStalledDrafts(deps: OrchestratorDeps): Promise<void
                     $push: { auditLog: { $each: [makeAuditEntry("failed", "Stalled recovery: exceeded max retries")], $slice: -50 } },
                 },
                 models,
+                filterValues: { tenantId },
             });
             continue;
         }
@@ -816,6 +831,7 @@ export async function recoverStalledDrafts(deps: OrchestratorDeps): Promise<void
                 $push: { auditLog: { $each: [makeAuditEntry(status, `Stalled recovery: re-enqueueing ${status}`)], $slice: -50 } },
             },
             models,
+            filterValues: { tenantId },
         });
 
         // Release the fairness slot before re-enqueueing so the recovered job

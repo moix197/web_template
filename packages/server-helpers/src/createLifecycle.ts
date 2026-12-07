@@ -14,6 +14,7 @@ import {
   addItemToDb,
   addItemsWithTransaction,
   checkIfItemExistsOnDb,
+  getDataFromDb,
 } from "@moix197/db/server";
 import { broadcastRealtimeEvent, canCreateWithoutActiveTenant } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
@@ -26,6 +27,7 @@ import { ObjectId } from "mongodb";
 import type { Connection as MongooseConnection } from "mongoose";
 import { resolveTenantId, buildUserContext } from "./routeHelpers";
 import { updateItemFromHook } from "./hookWrites";
+import { assertParentReferencesReadable, type ParentReadArgs } from "./parentReferenceAccess";
 import { idToString } from "@moix197/helpers/src/objectId";
 import { trackDuration } from "@moix197/observability/server";
 
@@ -186,6 +188,19 @@ export async function resolveContext(
     values: body.data,
     validFields: filteredFormFields,
   });
+
+  // Client-set parent refs (scopeId, hook target ids) must be readable by the caller.
+  if (!canCreateWithoutActiveTenant(cfgForCat)) {
+    await assertParentReferencesReadable({
+      cfgForCat,
+      values: validatedValues,
+      configs: activeTenantConfigs,
+      userTenant,
+      userToken,
+      models: deps.basicModels,
+      getDataFromDb: (args: ParentReadArgs) => getDataFromDb(args),
+    });
+  }
 
   await runFieldListHooks({
     values: validatedValues,

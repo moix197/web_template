@@ -96,14 +96,22 @@ async function getOrCreateParentFolder(
 	return rootParent;
 }
 
+// Children are matched within the renamed item's own tenant (the item was
+// loaded tenant-scoped), so a rename never rewrites another tenant's paths.
 const updateChildrenPathRecursive = async (item: any) => {
-	const children = await config.fileSystemModel?.find({ parentId: item._id });
+	if (item?.tenantId == null) {
+		throw new Error("A tenant is required to update child paths");
+	}
+	const children = await config.fileSystemModel?.find({
+		parentId: item._id,
+		tenantId: item.tenantId,
+	});
 
-	for (const child of children) {
+	for (const child of children ?? []) {
 		child.path = `${item.path}/${child.name}`;
 		await child.save({ timestamps: false });
 
-		if (child.isDirectory) updateChildrenPathRecursive(child);
+		if (child.isDirectory) await updateChildrenPathRecursive(child);
 	}
 };
 

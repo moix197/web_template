@@ -13,9 +13,11 @@ function makeIntegration(overrides: Partial<{
     _id: any;
     status: string;
     credentials: any;
+    tenantId: string;
 }> = {}) {
     return {
         _id: { toString: () => overrides._id ?? "int1" },
+        tenantId: overrides.tenantId ?? "tenant-1",
         status: overrides.status ?? "connected",
         credentials: overrides.credentials ?? {
             accessToken: "access",
@@ -69,6 +71,8 @@ describe("renewExpiringWatches", () => {
                     historyId: "new_history",
                     watchExpiry: watchResult.watchExpiry,
                 },
+                // cross-tenant sweep: pinned to the integration's own tenant
+                filterValues: { tenantId: "tenant-1" },
             })
         );
     });

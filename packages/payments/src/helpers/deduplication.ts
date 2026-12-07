@@ -167,6 +167,7 @@ export async function findOrReturnExistingPaymentSession(
                         id: subscription._id.toString(),
                         data: { status: "expired" },
                         models,
+                        filterValues: { tenantId: filters.tenantId },
                     });
                     console.log(
                         `Marked subscription ${subscription._id} as expired due to expired checkoutSession`

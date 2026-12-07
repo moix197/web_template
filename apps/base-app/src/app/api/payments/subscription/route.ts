@@ -196,6 +196,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
                 cancelAt: currentSubscription.currentPeriodEnd,
             },
             models: basicModels,
+            filterValues: { tenantId: systemTenantId },
         });
 
         // Create scheduled subscription for the new plan
@@ -328,6 +329,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
             id: existingSession.existingSession.id,
             data: { status: "expired" },
             models: basicModels,
+            filterValues: { tenantId: systemTenantId },
         });
     }
 
@@ -442,6 +444,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
                     },
                 },
                 models: basicModels,
+                filterValues: { tenantId: systemTenantId },
             });
         } else {
             // SCENARIO 1: New subscription — standard flow (no proration)
@@ -499,6 +502,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
                 category: "subscriptions",
                 id: subscription._id.toString(),
                 models: basicModels,
+                filterValues: { tenantId: systemTenantId },
             });
         } catch (deleteError) {
             console.error("Failed to rollback subscription:", deleteError);

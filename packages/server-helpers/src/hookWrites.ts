@@ -25,10 +25,17 @@ function assertResolvedFilter(filter: unknown, category: string): asserts filter
 }
 
 /**
+ * Categories without a `tenantId` path that hooks may still write to (unscoped).
+ * Empty on purpose: no current config needs one; adding an entry is a reviewed
+ * decision that the hook filter alone is a safe write boundary.
+ */
+const NON_TENANT_HOOK_TARGETS: ReadonlySet<string> = new Set<string>();
+
+/**
  * The filter a hook write runs with: the hook's resolved filter plus the
- * caller's tenant (server tenant wins) when the target model is tenant-scoped.
- * Throws on an empty/unresolved filter, a system category, or a tenant-scoped
- * target without a tenant.
+ * caller's tenant (server tenant wins). Throws on an empty/unresolved filter,
+ * a system category, a target model without a `tenantId` path (unless in
+ * NON_TENANT_HOOK_TARGETS), or a tenant-scoped target without a tenant.
  */
 export function buildHookWriteFilter({
     filter,
@@ -46,7 +53,10 @@ export function buildHookWriteFilter({
     if (category.startsWith("system.")) {
         throw new Error(`Lifecycle hooks cannot write to system category "${category}"`);
     }
-    if (!isTenantScopedModel(model)) return { ...filter };
+    if (!isTenantScopedModel(model)) {
+        if (NON_TENANT_HOOK_TARGETS.has(category)) return { ...filter };
+        throw new Error(`Lifecycle hooks cannot write to non-tenant category "${category}"`);
+    }
     return scopeFilterToTenant(filter, tenantId);
 }
 
@@ -71,17 +81,28 @@ export async function updateItemFromHook(
     const { _id, ...rest } = writeFilter;
     // An operator such as { $ne: x } stringifies to "[object Object]" and is kept in the filter.
     const id = idToString(_id);
-    if (isObjectIdString(id)) {
-        return updateItemFromDb({
-            id,
-            category,
-            data,
-            models,
-            modelKey: actualModelKey,
-            filterValues: rest,
-            session,
-        });
+    const result = isObjectIdString(id)
+        ? await updateItemFromDb({
+              id,
+              category,
+              data,
+              models,
+              modelKey: actualModelKey,
+              filterValues: rest,
+              session,
+          })
+        : // No plain _id (e.g. { scopeId }): same single-document update, by the full filter.
+          await updateDocument(model, writeFilter, data, null, session ?? null);
+    warnIfNothingMatched(result, category, tenantId);
+    return result;
+}
+
+/** A hook update that matches nothing is otherwise silent; log where (no document contents). */
+function warnIfNothingMatched(result: unknown, category: string, tenantId: string | undefined) {
+    const matched = (result as { matchedCount?: unknown } | null)?.matchedCount;
+    if (matched === 0) {
+        console.warn(
+            `[hookWrites] hook update on "${category}" matched no document (tenant ${tenantId ?? "none"})`,
+        );
     }
-    // No plain _id (e.g. { scopeId }): same single-document update, by the full filter.
-    return updateDocument(model, writeFilter, data, null, session ?? null);
 }
