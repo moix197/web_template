@@ -10,6 +10,7 @@ import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { getFieldWhitelist, isParentScopedGrant } from "@moix197/web_auth/src/server/helpers";
 import { industryRoleRegistry } from "@/data/roles/registry";
 import { getConfigByCategory } from "@/data/config/configs";
+import type { CategoryAccessConfig } from "@moix197/web_auth/src/types";
 
 setAuthConfig({
     checkIfItemExistsOnDb: null,
@@ -26,9 +27,9 @@ function fields(
     role: string,
     category: string,
     action: Action,
-    opts: { parentCategory?: string; cfg?: unknown } = {},
+    opts: { parentCategory?: string; cfg?: CategoryAccessConfig } = {},
 ): string[] {
-    const cfg = opts.cfg ?? (getConfigByCategory(industry) as Record<string, unknown>)[category];
+    const cfg = opts.cfg ?? getConfigByCategory(industry)[category];
     return [
         ...allowedFieldsForAction(
             cfg,

@@ -11,6 +11,22 @@ import {
     type VisibilityContext,
     type VisibilityConfig,
 } from "../visibilitySystem";
+import { readProperty } from "../propertyAccess";
+import type { MongoFilter } from "../types/dataTypes";
+import type { ModelRegistry } from "../types/modelTypes";
+import { makeCategoryModel, makeMembershipModel } from "./modelMocks";
+
+/** Top-level clauses of a visibility query (`$or` list, or the query itself). */
+function clausesOf(query: MongoFilter): unknown[] {
+    const or = query.$or;
+    return Array.isArray(or) ? or : [query];
+}
+
+/** `clause.$and[index]` of a visibility clause. */
+function andPart(clause: unknown, index: number): unknown {
+    const and = readProperty(clause, "$and");
+    return Array.isArray(and) ? and[index] : undefined;
+}
 
 // Reusable test fixtures
 const userId = new Types.ObjectId();
@@ -49,9 +65,9 @@ describe("buildVisibilityRulesQuery", () => {
         const query = buildVisibilityRulesQuery(DEFAULT_VISIBILITY_CONFIG, ctx);
 
         // The public rule has allowedRoles: ["*"], so any role should match
-        const conditions = query.$or || [query];
+        const conditions = clausesOf(query);
         const publicMatch = conditions.find(
-            (c: any) => c.visibility === "public"
+            (c) => readProperty(c, "visibility") === "public"
         );
         expect(publicMatch).toBeDefined();
     });
@@ -60,16 +76,18 @@ describe("buildVisibilityRulesQuery", () => {
         const ctx = makeContext({ userRole: "viewer" });
         const query = buildVisibilityRulesQuery(DEFAULT_VISIBILITY_CONFIG, ctx);
 
-        const conditions = query.$or || [query];
+        const conditions = clausesOf(query);
         const privateMatch = conditions.find(
-            (c: any) => c.$and?.[0]?.visibility === "private"
+            (c) => readProperty(andPart(c, 0), "visibility") === "private"
         );
         expect(privateMatch).toBeDefined();
 
         // The $or inside $and should contain createdBy and owner
-        const innerOr = privateMatch.$and[1].$or;
-        const hasCreatedBy = innerOr.some((c: any) => c.createdBy);
-        const hasOwner = innerOr.some((c: any) => c.owner);
+        const innerOr = readProperty(andPart(privateMatch, 1), "$or");
+        expect(Array.isArray(innerOr)).toBe(true);
+        const innerClauses: unknown[] = Array.isArray(innerOr) ? innerOr : [];
+        const hasCreatedBy = innerClauses.some((c) => readProperty(c, "createdBy"));
+        const hasOwner = innerClauses.some((c) => readProperty(c, "owner"));
         expect(hasCreatedBy).toBe(true);
         expect(hasOwner).toBe(true);
     });
@@ -270,14 +288,14 @@ describe("mergeVisibilityConfig", () => {
 });
 
 // A memberships model whose queries reject, as on a DB outage.
-function makeFailingModels() {
+function makeFailingModels(): ModelRegistry {
     const fail = () => Promise.reject(new Error("db down"));
     return {
-        memberships: {
-            find: () => ({ distinct: fail }),
+        memberships: makeMembershipModel({
+            find: () => ({ then: (_ok, onRejected) => fail().then(undefined, onRejected), distinct: fail }),
             findOne: fail,
-        },
-        comments: { distinct: fail },
+        }),
+        comments: makeCategoryModel({ distinct: fail }),
     };
 }
 

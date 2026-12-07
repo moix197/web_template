@@ -1,4 +1,4 @@
-import type { LifecycleStatus } from "./types/statusTypes";
+import type { UserTenantContext } from "./types/authContext";
 
 /**
  * Asserts that the tenant is not frozen/suspended.
@@ -9,12 +9,12 @@ import type { LifecycleStatus } from "./types/statusTypes";
  * @param skipCategories - Optional: categories that bypass the frozen check
  */
 export function assertTenantActive(
-    userTenant: any,
+    userTenant: UserTenantContext | null | undefined,
     category?: string,
     skipCategories?: string[]
 ): void {
     if (category && skipCategories?.includes(category)) return;
-    const status = userTenant?.tenantId?.status as LifecycleStatus | undefined;
+    const status = userTenant?.tenantId?.status;
     if (status === "paused") {
         throw new Error(
             "This account is currently frozen. Please contact your system administrator."

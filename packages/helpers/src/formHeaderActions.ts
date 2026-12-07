@@ -1,10 +1,17 @@
+import { readProperty } from "./propertyAccess";
+
+/** `config` is an opaque category config; `record` the item being edited. */
 export function shouldRenderFormHeaderActions(
-    config: any,
-    record: any
+    config: unknown,
+    record: unknown
 ): boolean {
+    const headerActions = readProperty(
+        readProperty(readProperty(config, "forms"), "update"),
+        "headerActions"
+    );
     return (
-        Array.isArray(config?.forms?.update?.headerActions) &&
-        config.forms.update.headerActions.length > 0 &&
-        Boolean(record?._id)
+        Array.isArray(headerActions) &&
+        headerActions.length > 0 &&
+        Boolean(readProperty(record, "_id"))
     );
 }

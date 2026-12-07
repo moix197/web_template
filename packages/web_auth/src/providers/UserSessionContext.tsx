@@ -2,8 +2,24 @@
 import React from "react";
 import { useSession } from "next-auth/react";
 import { createContext, ReactNode } from "react";
+import type {} from "../nextAuthAugmentation";
 
-const UserSessionDataContext = createContext<any>(null);
+/** What `UserSessionDataContainer` provides (null outside the container). */
+export interface UserSessionContextValue {
+    session: ReturnType<typeof useSession>["data"];
+    isLoading: boolean;
+    update: ReturnType<typeof useSession>["update"];
+}
+
+/**
+ * LOOSE on purpose (app wave): app consumers destructure it without a null
+ * check and pass `session.user` fields to props typed as non-null strings
+ * (SideNav, TopBar). Migrate them to `UserSessionContextValue | null`, then
+ * drop this alias.
+ */
+export type LooseUserSessionContextValue = any;
+
+const UserSessionDataContext = createContext<LooseUserSessionContextValue>(null);
 
 export default function UserSessionDataContainer({
     children,

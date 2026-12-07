@@ -7,7 +7,7 @@ export interface DateEntry {
     label?: string;
     utc: Date;
     tz?: string;
-    meta?: Record<string, any>;
+    meta?: Record<string, unknown>;
 }
 
 /**
@@ -40,7 +40,7 @@ export function setDateByKind(
     utc: Date,
     label?: string,
     tz?: string,
-    meta?: Record<string, any>
+    meta?: Record<string, unknown>
 ): DateEntry[] {
     const dateArray = dates || [];
     const existingIndex = dateArray.findIndex((d) => d.kind === kind);

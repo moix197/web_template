@@ -1,4 +1,5 @@
-import { Types } from "mongoose";
+import type { IdLike } from "./types/dataTypes";
+import type { ModelRegistry } from "./types/modelTypes";
 import {
     upsertMembership,
     removeMembership,
@@ -8,7 +9,8 @@ import {
     createDirectMemberships,
     syncDirectMemberships,
     removeDirectMemberships,
-    MembershipData
+    MembershipData,
+    MembershipSourceDocument,
 } from "./membershipOperations";
 
 export interface MirrorTarget {
@@ -26,27 +28,17 @@ export interface AccessMirroringConfig {
     targets: MirrorTarget[];
 }
 
-export interface MirrorableDocument {
-    _id: Types.ObjectId;
-    tenantId: Types.ObjectId;
-    assignees?: Array<{
-        subjectId: Types.ObjectId;
-        subjectModel: string;
-        display?: any;
-    }>;
-    owner?: Types.ObjectId;
-    createdBy?: Types.ObjectId;
-    [key: string]: any; // For relation fields like projectId
-}
+/** Source document for mirroring; other keys hold relation fields like projectId. */
+export type MirrorableDocument = MembershipSourceDocument;
 
 export interface MembershipOperation {
     targetCategory: string;
-    targetId: Types.ObjectId;
+    targetId: IdLike;
     sourceCategory: string;
-    sourceId: Types.ObjectId;
+    sourceId: IdLike;
     operation: "add" | "remove" | "update";
     membershipType: "assignees" | "owner" | "createdBy";
-    users: Types.ObjectId[]; // The user IDs to create memberships for
+    users: IdLike[]; // The user IDs to create memberships for
 }
 
 /**
@@ -55,11 +47,12 @@ export interface MembershipOperation {
 export function extractUserIds(
     doc: MirrorableDocument,
     field: string
-): Types.ObjectId[] {
+): IdLike[] {
     if (field === "assignees" && Array.isArray(doc.assignees)) {
         return doc.assignees.map(assignee => assignee.subjectId);
-    } else if ((field === "owner" || field === "createdBy") && doc[field]) {
-        return [doc[field] as Types.ObjectId];
+    } else if (field === "owner" || field === "createdBy") {
+        const userId = doc[field];
+        if (userId) return [userId];
     }
     return [];
 }
@@ -118,7 +111,7 @@ export async function buildIndirectMembershipOperations(
     sourceDoc: MirrorableDocument,
     sourceCategory: string,
     config: AccessMirroringConfig,
-    models: any,
+    models: ModelRegistry,
     operation: "add" | "remove" | "update" = "update"
 ): Promise<MembershipOperation[]> {
     if (!config.enabled) {
@@ -194,7 +187,7 @@ export async function buildRemovalOperationsForUpdate(
     newDoc: MirrorableDocument,
     sourceCategory: string,
     config: AccessMirroringConfig,
-    models: any
+    models: ModelRegistry
 ): Promise<MembershipOperation[]> {
     if (!config.enabled || !oldDoc) {
         return [];
@@ -280,7 +273,7 @@ export async function createSourceDocumentMemberships(
     sourceDoc: MirrorableDocument,
     sourceCategory: string,
     config: AccessMirroringConfig,
-    models: any,
+    models: ModelRegistry,
     operation: "add" | "remove" | "update" = "update",
     oldDoc?: MirrorableDocument,
     changedFields?: string[]
@@ -334,7 +327,7 @@ export async function buildAllMembershipOperations(
     sourceDoc: MirrorableDocument,
     sourceCategory: string,
     config: AccessMirroringConfig,
-    models: any,
+    models: ModelRegistry,
     operation: "add" | "remove" | "update" = "update",
     oldDoc?: MirrorableDocument,
     changedFields?: string[]
@@ -363,8 +356,8 @@ export async function buildAllMembershipOperations(
  */
 export async function applyMembershipOperations(
     operations: MembershipOperation[],
-    models: any,
-    tenantId: Types.ObjectId,
+    models: ModelRegistry,
+    tenantId: IdLike,
     oldDoc?: MirrorableDocument
 ): Promise<void> {
     for (const operation of operations) {
@@ -381,8 +374,8 @@ export async function applyMembershipOperations(
  */
 async function applyMembershipOperation(
     operation: MembershipOperation,
-    models: any,
-    tenantId: Types.ObjectId,
+    models: ModelRegistry,
+    tenantId: IdLike,
     oldDoc?: MirrorableDocument
 ): Promise<void> {
     const { targetCategory, targetId, operation: op, users } = operation;
@@ -412,7 +405,7 @@ export async function cleanupMembershipAccess(
     sourceDoc: MirrorableDocument,
     sourceCategory: string,
     config: AccessMirroringConfig,
-    models: any
+    models: ModelRegistry
 ): Promise<void> {
     if (!config.enabled) return;
 

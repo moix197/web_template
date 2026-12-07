@@ -15,6 +15,16 @@
  */
 
 import { roleHasAnyGlobalVisibility } from "./roleHelpers";
+import { readProperty } from "./propertyAccess";
+import { readSessionRole } from "./sessionRole";
+import type { MongoFilter } from "./types/dataTypes";
+import type { IdLike } from "./types/dataTypes";
+import type { UserTenantContext } from "./types/authContext";
+
+/** The membership, defensively allowing a missing `_id` (fails closed below). */
+export type DataScopeUserTenant = Omit<UserTenantContext, "_id"> & {
+    _id?: IdLike | null;
+};
 
 /**
  * Builds user-scoped filter for categories that store user-specific data
@@ -57,19 +67,20 @@ import { roleHasAnyGlobalVisibility } from "./roleHelpers";
  * // Returns: {} (owner sees all)
  */
 export function buildDataScopeFilter(
-    categoryConfig: any,
-    userTenant: any,
-    userToken: any,
-    existingFilters: Record<string, any> = {}
-): Record<string, any> {
-    const dataScope = categoryConfig?.data?.scope;
+    categoryConfig: unknown, // opaque category config; reads `data.scope` / `data.scopeField`
+    userTenant: DataScopeUserTenant | null | undefined,
+    userToken: unknown, // verified session token (SessionRoleContext)
+    existingFilters: MongoFilter = {}
+): MongoFilter {
+    const dataConfig = readProperty(categoryConfig, "data");
+    const dataScope = readProperty(dataConfig, "scope");
 
     // Check if user is owner/admin (can see all data regardless of scope)
     // Uses registry-based global visibility check
     const isOwnerOrAdmin = roleHasAnyGlobalVisibility(
         userTenant?.role,
         userTenant?.tenantId?.industry || "system",
-        userToken?.role
+        readSessionRole(userToken)
     );
 
     // If scope is explicitly "all" or user is owner/admin, return filters as-is
@@ -92,7 +103,7 @@ export function buildDataScopeFilter(
     }
 
     // Use custom scope field if specified, otherwise default to userTenantId
-    const scopeFieldName = categoryConfig?.data?.scopeField || "userTenantId";
+    const scopeFieldName = String(readProperty(dataConfig, "scopeField") || "userTenantId");
 
     const userScopedFilter = {
         ...existingFilters,

@@ -13,7 +13,7 @@
  * hasActiveFilters(null) // false
  */
 export function hasActiveFilters(
-    filters: Record<string, any> | null | undefined
+    filters: Record<string, unknown> | null | undefined
 ): boolean {
     if (!filters) return false;
 
