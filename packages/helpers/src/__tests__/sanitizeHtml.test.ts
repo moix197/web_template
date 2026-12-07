@@ -298,6 +298,18 @@ describe("extractTextFromHtml hidden elements", () => {
         ["x:'a;display:/**/none", ""],
         ["x:'a;display:none;display:block", ""],
         ["*display:none", "T"],
+        ["_display:none", "T"],
+        ["display:none;*display:block", ""],
+        ["display:none;_display:block", ""],
+        ["display:block;*display:none", "T"],
+        // A `/*` inside a string or url() defeats naive comment stripping: any hint word hides.
+        ['x:"/*";display:none/**/;}', ""],
+        ['x:"/*";display/**/:none;}', ""],
+        ['x:"/*";display:/**/none;}', ""],
+        ["x:url(/*);display:none/**/;}", ""],
+        ['x:"/*";display:/*;*/none;}', ""],
+        ["x:'/*';opacity:0/**/;}", ""],
+        ["url(a/*);visibility:hidden", ""],
         ["x:'a;color:red\\", ""],
         // postcss leniencies a browser does not share take the fallback too.
         ["display:none;:display:block", ""],
@@ -340,6 +352,25 @@ describe("extractTextFromHtml hidden elements", () => {
         expect(extractTextFromHtml(styled(style, "VIS", "div"))).toBe("VIS");
     });
 
+    it.each([
+        'x:"/*";display:none/**/;}',
+        "x:url(/*);display:none/**/;}",
+        'x:"/*";display:/*;*/none;}',
+    ])("hides the comment-in-string leak %j past the postcss cap too", (leak) => {
+        const style = `${leak}${";color:red".repeat(Math.ceil(MAX_PARSED_STYLE_CHARS / 10))}`;
+        expect(style.length).toBeGreaterThan(MAX_PARSED_STYLE_CHARS);
+        expect(extractTextFromHtml(styled(style))).toBe("");
+    });
+
+    it("known gap: a rejected style with a comment and a hint word is hidden even when legit", () => {
+        expect(extractTextFromHtml(styled("color:#000 font-size:14px/* c */", "VIS"))).toBe("");
+    });
+
+    it("skips IE-hack declarations so MJML/hybrid columns under a font-size:0 cell stay visible", () => {
+        expect(extractTextFromHtml('<td style="font-size:0"><div style="display:inline-block;*display:inline;zoom:1;font-size:14px">Col</div></td>')).toBe("Col");
+        expect(extractTextFromHtml('<td style="font-size:0"><div style="_height:1px;font-size:14px">Col</div></td>')).toBe("Col");
+    });
+
     it("known limitation: a rejected style re-enables nothing, so under a font-size:0 parent its text stays hidden", () => {
         // Browsers end the bad string at the newline and apply font-size:14px; postcss throws "Unclosed string".
         const style = "font-family:O'Brien;\n color:#000;\n font-size:14px";
@@ -347,9 +378,11 @@ describe("extractTextFromHtml hidden elements", () => {
     });
 
     it("parse-error fallback stays linear on attacker-sized styles", () => {
-        const pieces = "display:x;font:a b c;/*".repeat(13_000);
+        const pieces = "display:x;font:a b c;".repeat(15_000);
         const started = performance.now();
         expect(unparseableStyle(pieces)).toEqual({});
+        expect(unparseableStyle(`${pieces}/*`)).toEqual({ forceHidden: true });
+        expect(unparseableStyle("color:red;/*".repeat(25_000))).toEqual({});
         expect(unparseableStyle(`${"x:'a;".repeat(60_000)}display:none`)).toEqual({ forceHidden: true });
         expect(performance.now() - started).toBeLessThan(500);
     });
@@ -385,6 +418,14 @@ describe("extractTextFromHtml hidden elements", () => {
         "font:bold small-caps 14px / 20px Georgia, serif",
         "font:14px/ 20px Arial",
         "font:status-bar",
+        "font:12px/1.5 Arial,sans-serif",
+        "font:bold 12px Arial",
+        "font:italic small-caps bold condensed 16px/2 cursive",
+        'font:normal normal 400 14px/normal "Open Sans",sans-serif',
+        'font:14px/20px -apple-system,BlinkMacSystemFont,"Segoe UI"',
+        "font:medium serif",
+        "font:caption",
+        "font:14px _custom",
     ])("re-enables text under a font-size:0 cell via the valid shorthand %j", (style) => {
         expect(extractTextFromHtml(underZeroFontCell(styled(style, "VIS")))).toBe("VIS");
     });
@@ -399,6 +440,20 @@ describe("extractTextFromHtml hidden elements", () => {
         "font:inherit Arial",
         "font:14px/ ",
         "font:a b c d e 14px Arial",
+        "font:bold bold 14px a",
+        "font:italic oblique 14px a",
+        "font:400 bold 14px a",
+        "font:condensed expanded 14px a",
+        "font:small-caps small-caps 14px a",
+        "font:normal normal normal normal normal 14px a",
+        "font:14px/foo serif",
+        "font:14px/1.5/2 a",
+        "font:14px/-1 a",
+        "font:14px/ /2 a",
+        "font:14px 1px",
+        "font:14px 0",
+        "font:14px ,",
+        "font:14px -1x",
     ])("ignores the invalid font shorthand %j (text under a font-size:0 cell stays hidden)", (style) => {
         expect(extractTextFromHtml(underZeroFontCell(styled(style, "x")))).toBe("");
         expect(extractTextFromHtml(styled(`font-size:0;${style}`, "x"))).toBe("");

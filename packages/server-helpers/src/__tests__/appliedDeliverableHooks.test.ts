@@ -1,3 +1,4 @@
+import type { LifecycleHookAction } from "@moix197/helpers";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { runConfigActions } from "../../addValuesFromConfig";
 
@@ -32,7 +33,7 @@ const fakeModels = {
     contacts: {},
 };
 
-const afterNewConfig = [
+const afterNewConfig: LifecycleHookAction[] = [
     // Auto-create linked edit task
     {
         type: "newItem",
@@ -92,7 +93,7 @@ const beforeUpdateConfig = [
             },
         ],
     },
-];
+] satisfies LifecycleHookAction[];
 
 describe("applied_deliverables afterNew — create edit task", () => {
     beforeEach(() => {

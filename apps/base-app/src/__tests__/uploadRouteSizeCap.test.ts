@@ -59,7 +59,8 @@ vi.mock("@moix197/file_explorer/config", () => ({
 
 import { POST } from "../app/api/upload/route";
 
-const run = POST as unknown as (req: Request) => Promise<any>;
+// The customApiHandler mock above makes POST the raw route handler (it resolves to its plain result).
+const run: (req: Request) => Promise<unknown> = POST;
 
 function makeUploadRequest(fileBytes: number, headers: Record<string, string> = {}) {
     const form = new FormData();

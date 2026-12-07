@@ -21,7 +21,6 @@ import type {
     Models,
     PopulateSpec,
     UntypedModels,
-    UntypedRow,
     UpdateResult,
     UpdateSpec,
 } from "../utils/types";
@@ -63,7 +62,7 @@ function parseReadFilter(data: string): Filter {
     return JSON.parse(data);
 }
 
-async function getDataFromDb<T = UntypedRow>({
+async function getDataFromDb<T = DbDocument>({
     category,
     data,
     models,
@@ -219,7 +218,7 @@ interface AddItemToDbProps {
     session?: ClientSession | null;
 }
 
-async function addItemToDb<T extends object = UntypedRow>({
+async function addItemToDb<T extends object = DbDocument>({
     category,
     data,
     models,
@@ -331,7 +330,7 @@ interface FindOneAndUpdateInDbProps {
 }
 
 /** `$set` on the first match; resolves to the document as it was BEFORE the update (or null). */
-async function findOneAndUpdateInDb<T = UntypedRow>({
+async function findOneAndUpdateInDb<T = DbDocument>({
     category,
     filter,
     update,
@@ -444,7 +443,7 @@ async function updateManyInDb({
     );
 }
 
-async function checkIfItemExistsOnDb<T = UntypedRow>({
+async function checkIfItemExistsOnDb<T = DbDocument>({
     category,
     data,
     models,

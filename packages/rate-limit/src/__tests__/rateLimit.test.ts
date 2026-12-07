@@ -6,6 +6,8 @@ import type { Clock, RateLimitDeps, RateLimitPolicy, RateLimitStore } from "../t
 import { DEFAULT_RATE_LIMIT_POLICY, RateLimitPolicyError } from "../types";
 import { __resetProxyMisconfigCheck } from "../clientIpDiagnostics";
 import type { RequestContext } from "@moix197/next-server";
+import type { IdLike } from "@moix197/helpers/src/types/dataTypes";
+import type { AuthenticatedUserTenant } from "@moix197/helpers/src/types/authTypes";
 
 function makeRequest(url = "http://localhost/api/test"): Request {
   return new Request(url);
@@ -274,8 +276,14 @@ import { tryGetRequestContext } from "@moix197/next-server";
 const mockTryGetRequestContext = vi.mocked(tryGetRequestContext);
 
 /** An authenticated request context carrying only the fields resolveKey reads. */
-function makeRequestContext(userTenant: { _id: string; tenantId: string | { _id: string } }): RequestContext {
+function makeRequestContext(membership: { _id: string; tenantId: { _id: IdLike } }): RequestContext {
   const req = makeRequest();
+  const userTenant: AuthenticatedUserTenant = {
+    _id: membership._id,
+    userId: "user_1",
+    role: "member",
+    tenantId: { _id: membership.tenantId._id, industry: "test" },
+  };
   return {
     requestId: "req-1",
     method: "GET",
@@ -359,8 +367,13 @@ describe("resolveKey — tenantId dimension", () => {
     expect(result.allowed).toBe(true);
   });
 
-  it("resolves tenantId from string tenantId", async () => {
-    mockTryGetRequestContext.mockReturnValue(makeRequestContext({ _id: "ut_abc123", tenantId: "t_string_id" }));
+  // RequestContext types the membership as populated (authMiddleware's default
+  // populate), so a raw string tenantId can't be built here; this covers a
+  // non-string (ObjectId-like) tenant _id instead.
+  it("resolves tenantId from an ObjectId-like tenant _id", async () => {
+    mockTryGetRequestContext.mockReturnValue(
+      makeRequestContext({ _id: "ut_abc123", tenantId: { _id: { toString: () => "t_object_id" } } }),
+    );
 
     const store = createMemoryStore();
     const deps: RateLimitDeps = { store, clock: makeClock(5_000) };

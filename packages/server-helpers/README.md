@@ -14,7 +14,7 @@ The core engine that powers all lifecycle hooks (`beforeNew`, `afterNew`, `befor
 
 | Function | Purpose |
 |---|---|
-| `runConfigActions(options)` | Main entry point. Executes an array of hook configs against a set of values. Supports atomic transactions via optional `session` parameter. Returns `{ resultValues, sideEffects }` (`RunConfigActionsResult`). Typed overload: `RunConfigActionsOptions<TModels>` (`config: readonly HookAction[]`, `getCb: HookRead`, `cb?: HookWrite<TModels>`, `user?: HookUserContext`). A deprecated overload (`UntypedRunConfigActionsOptions`: `config: readonly unknown[]`, `getCb: UntypedConfigRead`) keeps untyped callers (email-integrations' `afterNewHooks`) compiling. Dispatch is a `switch (action.type)`; unknown types are skipped (compile-time `never` check only). |
+| `runConfigActions(options)` | Main entry point. Executes an array of hook configs against a set of values. Supports atomic transactions via optional `session` parameter. Returns `{ resultValues, sideEffects }` (`RunConfigActionsResult`). Options: `RunConfigActionsOptions<TModels>` (`config: readonly HookAction[]`, `getCb: HookReadInput` (a `HookRead`, or a db read typed for its own query shape, checked bivariantly), `cb?: HookWrite<TModels>`, `user?: HookUserContext`). Untyped config lists are narrowed first with the exported `isHookActionEntry(entry): entry is HookAction` (the same test the engine uses to skip non-actions). Dispatch is a `switch (action.type)`; unknown types are skipped (compile-time `never` check only). |
 | `buildValuesFromConfig(ruleConfig, workingValues, user?, getCb?, models?, session?)` | Resolves a single `addValue` hook config: merges `staticValues`, `userValues`, `insertedItemValues`, `fromDbValues`, and `modifiedValues` into the working document. |
 | `runFieldListHooks(options)` | Runs hooks defined inside `fieldList` / `arrayList` sections (e.g., `beforeUpdate` on individual array entries like deliverable versions). |
 | `executeSideEffects(sideEffects: readonly HookSideEffect[], { itemData, changedFields?, user?, models?, broadcastCb? })` | Fires deferred side-effects (emails, broadcasts, notifications, scheduled jobs) after the transaction commits. |
@@ -413,7 +413,7 @@ export function assertValidItemsArray(
   broadcastCallback: HookBroadcast; // from buildHookBroadcastCallback
   deps: CreateLifecycleDeps<TConfig>;
 }
-// runCreateLifecycle returns Promise<UntypedRow> (db's transitional row type) until the create routes read the item typed.
+// runCreateLifecycle returns Promise<DataRecord> (the afterNew run's resultValues: the inserted document).
 ```
 
 #### Usage example (single-item create route)

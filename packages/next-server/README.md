@@ -197,14 +197,16 @@ interface RequestContext {
   body: unknown;              // parsed JSON body, or null for non-JSON / multipart / empty
   searchParams: URLSearchParams;
   startedAt: number;          // Date.now() at request start
-  userToken?: unknown;        // populated by authMiddleware
-  userTenant?: any;           // populated by authMiddleware
+  userToken?: VerifiedSessionUser;                 // populated by authMiddleware
+  userTenant?: AuthenticatedUserTenant | null;     // populated by authMiddleware (tenantId populated); null on system-only routes
   tenantId?: string;          // populated by authMiddleware
   userTenantId?: string;      // populated by authMiddleware
   roles?: unknown;            // populated by authMiddleware
   state: Map<string, unknown>; // free-form, namespace keys with module name
 }
 ```
+
+`VerifiedSessionUser` / `AuthenticatedUserTenant` are type-only imports from `@moix197/helpers/src/types/authTypes` (re-exported by `@moix197/auth`, which depends on this package, so they live in helpers to avoid a cycle).
 
 ### `MiddlewareModule<TConfig>`
 

@@ -5,11 +5,17 @@ import { basicModels } from "@/data/models/models";
 import { getDataFromDb, deleteItemFromDb, updateItemFromDb } from "@moix197/db/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { isObjectIdString } from "@moix197/helpers";
+import type { CheckoutSessionDoc, SubscriptionDoc } from "@moix197/payments/server";
 
 interface CancelScheduledRequest {
     subscriptionId: string;
     activeTenant: { _id: string };
 }
+
+/** `subscriptions` row as read (lean, so the activation date is a `Date`). */
+type ScheduledSubscriptionRow = Omit<SubscriptionDoc, "scheduledActivationDate"> & {
+    scheduledActivationDate?: Date | null;
+};
 
 interface CancelScheduledResponse {
     err?: boolean;
@@ -29,7 +35,7 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
     const userTenantId = ctx.tenantId as string;
 
     // 2. SECURITY: Verify subscription exists and belongs to this tenant
-    const subscriptions = await getDataFromDb({
+    const subscriptions = await getDataFromDb<ScheduledSubscriptionRow>({
         category: "subscriptions",
         data: {
             _id: body.subscriptionId,
@@ -63,7 +69,7 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
     }
 
     // 5. RESTORE: Find active subscription and clear cancelAt
-    const activeSubscriptions = await getDataFromDb({
+    const activeSubscriptions = await getDataFromDb<SubscriptionDoc>({
         category: "subscriptions",
         data: {
             tenantId: systemTenantId,
@@ -99,7 +105,7 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
     }
 
     // 6. CLEANUP: Delete related checkout sessions (if any)
-    const relatedCheckoutSessions = await getDataFromDb({
+    const relatedCheckoutSessions = await getDataFromDb<CheckoutSessionDoc>({
         category: "checkoutSessions",
         data: {
             tenantId: systemTenantId,

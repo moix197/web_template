@@ -171,6 +171,8 @@ uiStrings.auth.logOut[locale]            // "Log out" / "Cerrar sesión"
 
 ## Types (`src/types.ts`)
 
+Session and membership shapes are defined in `@moix197/helpers/src/types/authTypes` (so `@moix197/next-server` can type `RequestContext` without a cycle) and re-exported here.
+
 - Session: `SessionTokenClaims`, `VerifiedSessionUser<T>` (verified `id`, current `role`), `SessionUser`.
 - Membership: `AuthenticatedUserTenant` (what `requireUserWithRole` returns; `tenantId` is the populated `PopulatedTenant`), `UserTenantRecord`.
 - RBAC: `RoleTemplate`, `IndustryRoles`, `IndustryRoleRegistry`, `FieldPermissions`, `CategoryAccessConfig`.

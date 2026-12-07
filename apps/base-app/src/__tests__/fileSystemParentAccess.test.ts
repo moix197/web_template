@@ -3,13 +3,15 @@ import {
     assertParentItemUpdateAccess,
     getParentCategoryConfig,
 } from "../lib/fileSystemParentAccess";
+import type { AuthenticatedUserTenant } from "@moix197/auth/src/types";
 
 const TENANT = "64b7f0c2a1b2c3d4e5f60718";
 const ITEM = "64b7f0c2a1b2c3d4e5f60719";
 const MEMBER = "64b7f0c2a1b2c3d4e5f6071a";
+const USER = "64b7f0c2a1b2c3d4e5f6071b";
 
-function makeUserTenant(overrides: Record<string, unknown> = {}) {
-    return { _id: MEMBER, role: "member", tenantId: { _id: TENANT, industry: "default" }, ...overrides };
+function makeUserTenant(overrides: Partial<AuthenticatedUserTenant> = {}): AuthenticatedUserTenant {
+    return { _id: MEMBER, userId: USER, role: "member", tenantId: { _id: TENANT, industry: "default" }, ...overrides };
 }
 
 function makeDeps(overrides: Record<string, unknown> = {}) {

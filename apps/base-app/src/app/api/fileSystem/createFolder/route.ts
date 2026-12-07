@@ -11,6 +11,9 @@ import {
 	assertParentItemUpdateAccess,
 	getParentCategoryConfig,
 } from "@/lib/fileSystemParentAccess";
+import { requireRouteUserTenant } from "@/lib/routeContext";
+import type { AuthenticatedUserTenant, VerifiedSessionUser } from "@moix197/auth/src/types";
+import type { DataRecord } from "@moix197/helpers";
 
 interface CreateFolderRequestBody {
 	name: string;
@@ -20,11 +23,12 @@ interface CreateFolderRequestBody {
 	tenantId?: string;
 }
 
-async function createFolderRoute(): Promise<any> {
+async function createFolderRoute(): Promise<{ message: string }> {
 	const ctx = getRequestContext();
 	const body = ctx.body as CreateFolderRequestBody;
 	const { name, parentId, parentCategory, parentFolderId } = body;
-	const { userTenant } = ctx;
+	// requiredPermissions below: the guard resolved the membership or threw.
+	const userTenant = requireRouteUserTenant(ctx);
 
 	await authorizeFolderTarget(parentCategory, parentFolderId, userTenant, ctx.userToken);
 
@@ -47,13 +51,13 @@ async function createFolderRoute(): Promise<any> {
 async function authorizeFolderTarget(
 	parentCategory: unknown,
 	parentFolderId: unknown,
-	userTenant: any,
-	userToken: any,
+	userTenant: AuthenticatedUserTenant,
+	userToken: VerifiedSessionUser | undefined,
 ): Promise<void> {
 	if (parentFolderId) {
 		await assertParentItemUpdateAccess(
 			{ category: parentCategory, itemId: parentFolderId, userTenant, userId: userToken?.id },
-			{ getConfigs: getConfigByCategory, getDataFromDb, checkUpdatePermission, models: basicModels },
+			{ getConfigs: getConfigByCategory, getDataFromDb: getDataFromDb<DataRecord>, checkUpdatePermission, models: basicModels },
 		);
 	} else if (parentCategory) {
 		getParentCategoryConfig(parentCategory, getConfigByCategory(userTenant?.tenantId?.industry));

@@ -44,7 +44,7 @@ export async function afterUpdateMirroringHook(
     config: AccessMirroringConfig,
     models: ModelRegistry,
     changedFields?: string[],
-    oldDoc?: MirrorableDocument
+    oldDoc?: MirrorableDocument | null
 ): Promise<void> {
     if (!config.enabled) return;
 
@@ -117,7 +117,7 @@ export async function runDirectMembershipHook(
     category: string,
     models: ModelRegistry,
     changedFields?: string[],
-    oldDoc?: MirrorableDocument,
+    oldDoc?: MirrorableDocument | null,
     triggerFields: string[] = ["assignees", "owner", "createdBy"]
 ): Promise<void> {
     try {
@@ -169,7 +169,7 @@ export async function runAccessMirroringHook(
     categoryConfig: AccessMirroringCategoryConfig | null | undefined,
     models: ModelRegistry,
     changedFields?: string[],
-    oldDoc?: MirrorableDocument,
+    oldDoc?: MirrorableDocument | null,
     allConfigs?: Record<string, MirroringScopeConfig | undefined> | null
 ): Promise<void> {
     // Special handling for memberships - they trigger mirroring based on their scope

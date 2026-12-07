@@ -16,6 +16,7 @@ vi.mock("@moix197/rate-limit/server", () => ({ rateLimit }));
 
 import { runConfigActions } from "@moix197/helpers/server";
 import aiEmailDrafts from "@/data/config/aiEmailDrafts";
+import type { HookSideEffect } from "@moix197/server-helpers/src/hookEngineTypes";
 
 const TENANT_ID = "64b000000000000000000001";
 const DRAFT_ID = "64b0000000000000000000d1";
@@ -56,7 +57,7 @@ beforeEach(() => {
     rateLimit.mockResolvedValue({ allowed: true });
 });
 
-const sendJobs = (sideEffects: any[]) =>
+const sendJobs = (sideEffects: readonly HookSideEffect[]) =>
     sideEffects.filter((e) => e.type === "scheduleJob" && e.jobName === "AI_SEND_REPLY");
 
 describe("aiEmailDrafts status transition guard", () => {

@@ -14,6 +14,7 @@ import { runConfigActions, executeSideEffects } from "@moix197/server-helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import type { QueueJob } from "@moix197/queue";
 import { isDuplicateKeyError } from "../helpers/errorFields";
+import type { HookAction } from "@moix197/helpers";
 import type {
     AddItemToDbFn,
     EmailIngestJobData,
@@ -32,8 +33,8 @@ export interface EmailIngestWorkerConfig {
     addItemToDb: AddItemToDbFn;
     sendEmails: SendEmailsFn;
     models: ModelRegistry;
-    /** incomingEmails `afterNew` hook config; opaque here, interpreted by runConfigActions. */
-    afterNewHooks?: unknown[];
+    /** incomingEmails `afterNew` hook config, run by runConfigActions. */
+    afterNewHooks?: readonly HookAction[];
     ingestionFilters?: {
         hardExcludeLabels: string[];
         softExcludeLabels: string[];
