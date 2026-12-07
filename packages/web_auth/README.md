@@ -30,6 +30,9 @@ Everything else in the monorepo must import from `@moix197/auth` (never from `ne
 - `NEXTAUTH_SECRET` — required. JWT signing secret. Auth.js v5 reads this as fallback for its native `AUTH_SECRET`, so no rename needed.
 - `NEXTAUTH_URL` — required in production. Auth.js v5 reads this as fallback for `AUTH_URL`.
 - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — required for Google OAuth.
+- `AUTH_SESSION_MAX_AGE_SECONDS` — optional, default `604800` (7 days). Session/JWT lifetime; also used by the edge middleware config and `/api/auth/verify-otp`.
+- `AUTH_ROLE_REFRESH_SECONDS` — optional, default `300`. The `jwt` callback re-reads `users.role` once the cached role is older than this (`token.roleCheckedAt`), so bans/demotions reach the cookie on the next session refresh without a DB hit per request. API routes decode the cookie directly (`getAuthToken`), so a client that never refreshes its session keeps the old role until `AUTH_SESSION_MAX_AGE_SECONDS`.
+- `MAGIC_LINK_TTL_MINUTES` — optional, default `30`. Magic-link (and OTP) lifetime.
 
 ## Cookie names
 
@@ -54,6 +57,16 @@ Returns:
   authOptions,               // the NextAuthConfig object
 }
 ```
+
+#### Session policy (`src/server/sessionPolicy.ts`)
+- `resolveSessionMaxAgeSeconds(raw?)` / `resolveRoleRefreshSeconds(raw?)` — parse the env values above (positive integers, else defaults).
+- `refreshTokenRole(token, usersModel, refreshSeconds, now?)` — returns the token unchanged while fresh; otherwise re-reads `role` by `account` (deleted user → `role: null`). On a DB error it keeps the token and retries next time.
+
+#### `resolveAuthRedirect(url, baseUrl)` (`src/server/redirect.ts`)
+Shared NextAuth `redirect` callback (route handler + edge config): safe relative paths (`isSafeRelativePath`) and same-origin absolute URLs pass, everything else goes to `/dashboard`.
+
+#### `resolveMagicLinkTtlMs(raw?)` (`src/server/magicLinkToken.ts`)
+Magic-link lifetime from `MAGIC_LINK_TTL_MINUTES` (default 30 min). `authorizeMagicLink(credentials, model, now?, ttlMs?)` uses it by default.
 
 #### `requireUserWithRole(params)`
 Canonical auth guard used by API routes. Validates the JWT, resolves system + tenant roles, checks `requiredPermissions`, and returns `{ userToken, userTenant, roles, enforced }`. Throws on any failure.

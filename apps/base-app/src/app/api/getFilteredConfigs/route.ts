@@ -55,13 +55,11 @@ export const GET = apiHandler(
             action: "read",
             systemRoles: ["owner", "user"],
             requiredPermissions: ["userTenants:read"],
-            // Async resolver: the route's pre-migration shape did a
-            // tenantSlug → tenant._id DB lookup before calling the
-            // guard. Moving it into the resolver preserves the same
-            // pre-auth ordering — the throw on missing slug / unknown
-            // tenant fires before `requireUserWithRole` runs, just as
-            // before. Errors flow through `composeMiddleware`'s outer
-            // catch as the standard `{ err: true, message }` envelope.
+            // Resolves tenantSlug → tenant._id before the guard runs. An
+            // unknown slug resolves to `undefined` instead of throwing
+            // "Tenant not found", so the guard rejects it exactly like a
+            // tenant the caller isn't a member of (unauthenticated callers
+            // fail the system-role gate first): slugs can't be enumerated.
             tenantIdFrom: async (ctx) => {
                 const tenantSlug = ctx.searchParams.get("tenantSlug");
                 if (!tenantSlug) {
@@ -71,11 +69,9 @@ export const GET = apiHandler(
                     category: "tenants",
                     data: { slug: tenantSlug },
                     models: basicModels,
+                    skipNotFound: true,
                 });
-                if (!tenant) {
-                    throw new UserFacingError({ key: "errors.tenantNotFound", statusCode: 404 });
-                }
-                return tenant._id.toString();
+                return tenant?._id?.toString();
             },
         },
     },
