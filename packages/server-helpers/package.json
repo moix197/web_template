@@ -18,7 +18,11 @@
     "@moix197/db": "*",
     "@moix197/mailer": "*",
     "@moix197/rate-limit": "*",
-    "mongoose": "^8.24.12"
+    "mongoose": "^8.24.12",
+    "@moix197/queue": "*",
+    "@moix197/observability": "*",
+    "@moix197/i18n": "*",
+    "@moix197/auth": "*"
   },
   "devDependencies": {
     "@moix197/test-utils": "*",

@@ -26,7 +26,9 @@
         "@moix197/server-helpers": "*",
         "googleapis": "^144.0.0",
         "google-auth-library": "^9.0.0",
-        "jsonwebtoken": "^9.0.2"
+        "jsonwebtoken": "^9.0.2",
+        "@moix197/i18n": "*",
+        "@moix197/queue": "*"
     },
     "devDependencies": {
         "postcss": "*",
