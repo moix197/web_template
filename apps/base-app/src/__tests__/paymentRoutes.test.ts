@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 
 // Payment-integrity contract of the checkout / capture / subscription routes:
 // charge amounts come from the server-side invoice, settled invoices are never
@@ -17,6 +18,7 @@ const db = vi.hoisted(() => ({
     addItemToDb: vi.fn(),
     updateItemFromDb: vi.fn(),
     deleteItemFromDb: vi.fn(),
+    isDuplicateKeyError: (error: unknown) => (error as { code?: number } | null)?.code === 11000,
 }));
 const provider = vi.hoisted(() => ({
     capturePayment: vi.fn(),
@@ -59,8 +61,10 @@ vi.mock("@moix197/db/server", () => db);
 vi.mock("@moix197/payments/server", async () => {
     const status = await import("@moix197/payments/src/helpers/invoiceStatus");
     const checkoutParent = await import("@moix197/payments/src/helpers/checkoutParent");
+    const writeMatched = await import("@moix197/payments/src/helpers/assertWriteMatched");
     return {
         ...payments,
+        assertWriteMatched: writeMatched.assertWriteMatched,
         assertInvoiceChargeable: status.assertInvoiceChargeable,
         resolveCheckoutParent: checkoutParent.resolveCheckoutParent,
         providerRegistry: { resolve: () => () => provider },
@@ -362,5 +366,229 @@ describe("POST /api/payments/subscription (M10)", () => {
         );
         expect(db.addItemToDb).not.toHaveBeenCalled();
         expect(provider.createSubscription).not.toHaveBeenCalled();
+    });
+});
+
+describe("POST /api/payments/subscription payer email", () => {
+    it("rejects a session without email before any write or provider call", async () => {
+        routeDb({
+            tenants: [{ _id: TENANT }],
+            plans: [{ _id: PLAN_ID, name: "Pro", price: 10, currency: "USD", interval: "month" }],
+            merchantAccounts: [merchantAccount],
+        });
+        const body = { newPlanId: PLAN_ID, merchantAccountId: MA_ID, activeTenant: { _id: TENANT } };
+        ctx.current = {
+            body,
+            userTenant: { tenantId: { _id: TENANT, industry: null } },
+            userToken: { name: "U", email: null },
+            tenantId: TENANT,
+        };
+
+        payments.findOrReturnExistingPaymentSession.mockResolvedValue({
+            shouldCreateNew: true,
+            existingSession: { id: "64b0000000000000000000e1", status: "expired" },
+        });
+
+        const res = await subscriptionPOST(
+            new Request("http://localhost/api/payments/x", { method: "POST", body: JSON.stringify(body) }),
+        );
+
+        expect(await res.json()).toEqual(
+            expect.objectContaining({ err: true, message: expect.stringContaining("no email address") }),
+        );
+        // Rejected before the expired checkout session is touched.
+        expect(db.updateItemFromDb).not.toHaveBeenCalled();
+        expect(db.addItemToDb).not.toHaveBeenCalled();
+        expect(provider.createSubscription).not.toHaveBeenCalled();
+    });
+});
+
+describe("POST /api/payments/subscription upgrade", () => {
+    it("records meta.proratedAmount before the provider subscription exists", async () => {
+        const NEW_SUB = "64b0000000000000000000f3";
+        db.getDataFromDb.mockImplementation(
+            async ({ category, data }: { category: string; data: { status?: unknown; planId?: unknown } }) => {
+                if (category === "tenants") return [{ _id: TENANT }];
+                if (category === "plans") return [{ _id: PLAN_ID, name: "Pro", price: 30, currency: "USD", interval: "month" }];
+                if (category === "merchantAccounts") return [merchantAccount];
+                if (category === "subscriptions" && data.status === "active" && !data.planId) {
+                    return [{
+                        _id: "64b0000000000000000000f1",
+                        tenantId: SYSTEM_TENANT,
+                        status: "active",
+                        price: 10,
+                        currentPeriodStart: new Date("2030-05-01T00:00:00Z"),
+                        currentPeriodEnd: new Date("2030-06-01T00:00:00Z"),
+                    }];
+                }
+                return [];
+            },
+        );
+        vi.stubEnv("PAYMENTS_PUBLIC_BASE_URL", "https://app.example.com");
+        payments.findOrReturnExistingPaymentSession.mockResolvedValue(null);
+        payments.calculateProratedCharge.mockReturnValue({ proratedAmount: 12, daysRemaining: 15, totalDays: 30 });
+        db.addItemToDb.mockResolvedValue({ _id: NEW_SUB, price: 30, currency: "USD" });
+        provider.createSubscriptionPlan.mockResolvedValue({ billingPlanId: "P-1" });
+        provider.createSubscription.mockResolvedValue({ subscriptionId: "I-1", approvalUrl: "https://p.test" });
+
+        const json = await (await post(subscriptionPOST, {
+            newPlanId: PLAN_ID,
+            merchantAccountId: MA_ID,
+            activeTenant: { _id: TENANT },
+        })).json();
+
+        expect(json.err).toBeFalsy();
+        const metaCall = db.updateItemFromDb.mock.calls.findIndex(
+            ([arg]: unknown[]) =>
+                readProperty(arg, "id") === NEW_SUB && readProperty(readProperty(arg, "data"), "meta") !== undefined,
+        );
+        expect(metaCall).toBeGreaterThanOrEqual(0);
+        expect(db.updateItemFromDb.mock.invocationCallOrder[metaCall]).toBeLessThan(
+            provider.createSubscription.mock.invocationCallOrder[0],
+        );
+        // The insert result has no meta: the response uses the computed proration.
+        expect(json.message).toBe("Upgrade initiated. Prorated amount: USD 12.00 for 15 days remaining.");
+        expect(json.data.proration).toEqual({ proratedAmount: 12, daysRemaining: 15, totalDays: 30 });
+    });
+});
+
+describe("POST /api/payments/subscription downgrade", () => {
+    const CURRENT_ID = "64b0000000000000000000f1";
+    const SCHEDULED_ID = "64b0000000000000000000f2";
+    const periodEnd = new Date("2030-06-01T00:00:00Z");
+    const cheapPlan = { _id: PLAN_ID, name: "Basic", price: 5, currency: "USD", interval: "month" };
+    const makeActiveSubscription = (overrides: Record<string, unknown> = {}) => ({
+        _id: CURRENT_ID,
+        tenantId: SYSTEM_TENANT,
+        parent_id: TENANT,
+        status: "active",
+        price: 20,
+        currentPeriodStart: new Date("2030-05-01T00:00:00Z"),
+        currentPeriodEnd: periodEnd,
+        ...overrides,
+    });
+    const body = { newPlanId: PLAN_ID, activeTenant: { _id: TENANT } };
+
+    beforeEach(() => {
+        db.addItemToDb.mockReset();
+        db.updateItemFromDb.mockReset();
+    });
+
+    /** Subscriptions queries are told apart by the status filter. */
+    const routeSubscriptions = (active: unknown[], scheduled: unknown[]) =>
+        db.getDataFromDb.mockImplementation(
+            async ({ category, data }: { category: string; data: { status?: unknown } }) => {
+                if (category === "tenants") return [{ _id: TENANT }];
+                if (category === "plans") return [cheapPlan];
+                if (category !== "subscriptions") return [];
+                if (data.status === "active") return active;
+                if (data.status === "scheduled") return scheduled;
+                return [];
+            },
+        );
+
+    it("rejects before any write when the active subscription has no currentPeriodEnd", async () => {
+        routeSubscriptions([makeActiveSubscription({ currentPeriodEnd: undefined })], []);
+
+        const json = await (await post(subscriptionPOST, body)).json();
+
+        expect(json).toEqual(
+            expect.objectContaining({ err: true, message: expect.stringContaining("no billing period end date") }),
+        );
+        expect(db.updateItemFromDb).not.toHaveBeenCalled();
+        expect(db.addItemToDb).not.toHaveBeenCalled();
+    });
+
+    it("inserts one scheduled subscription activating at the period end", async () => {
+        routeSubscriptions([makeActiveSubscription()], []);
+        db.addItemToDb.mockResolvedValue({ _id: SCHEDULED_ID });
+
+        const json = await (await post(subscriptionPOST, body)).json();
+
+        expect(json.err).toBeFalsy();
+        expect(json.data.subscriptionId).toBe(SCHEDULED_ID);
+        expect(db.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ id: CURRENT_ID, data: { cancelAt: periodEnd } }),
+        );
+        expect(db.addItemToDb).toHaveBeenCalledTimes(1);
+        expect(db.addItemToDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                data: expect.objectContaining({ status: "scheduled", scheduledActivationDate: periodEnd }),
+            }),
+        );
+    });
+
+    it("a concurrent insert losing the unique index reuses the winner's scheduled row", async () => {
+        let scheduledReads = 0;
+        db.getDataFromDb.mockImplementation(
+            async ({ category, data }: { category: string; data: { status?: unknown } }) => {
+                if (category === "tenants") return [{ _id: TENANT }];
+                if (category === "plans") return [cheapPlan];
+                if (category !== "subscriptions") return [];
+                if (data.status === "active") return [makeActiveSubscription()];
+                if (data.status !== "scheduled") return [];
+                // First read: none yet; after the duplicate-key insert: the winner.
+                scheduledReads += 1;
+                return scheduledReads === 1 ? [] : [{ _id: SCHEDULED_ID, tenantId: SYSTEM_TENANT, status: "scheduled" }];
+            },
+        );
+        db.addItemToDb.mockRejectedValue(Object.assign(new Error("E11000 duplicate key"), { code: 11000 }));
+        db.updateItemFromDb.mockResolvedValue({ matchedCount: 1 });
+
+        const json = await (await post(subscriptionPOST, body)).json();
+
+        expect(json.err).toBeFalsy();
+        expect(json.data.subscriptionId).toBe(SCHEDULED_ID);
+        expect(db.addItemToDb).toHaveBeenCalledTimes(1);
+        expect(db.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ id: SCHEDULED_ID, filterValues: { tenantId: SYSTEM_TENANT, status: "scheduled" } }),
+        );
+    });
+
+    it("rethrows a non-duplicate insert error", async () => {
+        routeSubscriptions([makeActiveSubscription()], []);
+        db.addItemToDb.mockRejectedValue(new Error("connection lost"));
+
+        const json = await (await post(subscriptionPOST, body)).json();
+
+        expect(json.err).toBe(true);
+        expect(db.updateItemFromDb).not.toHaveBeenCalledWith(expect.objectContaining({ id: SCHEDULED_ID }));
+    });
+
+    it("refuses when the scheduled row was activated in between (update matched nothing)", async () => {
+        routeSubscriptions(
+            [makeActiveSubscription()],
+            [{ _id: SCHEDULED_ID, tenantId: SYSTEM_TENANT, status: "scheduled", planName: "Basic" }],
+        );
+        db.updateItemFromDb.mockImplementation(async ({ id }: { id: string }) =>
+            id === SCHEDULED_ID ? { matchedCount: 0 } : { matchedCount: 1 },
+        );
+
+        const json = await (await post(subscriptionPOST, body)).json();
+
+        expect(json).toEqual(
+            expect.objectContaining({ err: true, message: expect.stringContaining("modified or activated in the meantime") }),
+        );
+        expect(db.addItemToDb).not.toHaveBeenCalled();
+    });
+
+    it("a retry reuses the existing scheduled downgrade instead of inserting another", async () => {
+        routeSubscriptions(
+            [makeActiveSubscription()],
+            [{ _id: SCHEDULED_ID, tenantId: SYSTEM_TENANT, status: "scheduled", planName: "Basic" }],
+        );
+
+        const json = await (await post(subscriptionPOST, body)).json();
+
+        expect(json.err).toBeFalsy();
+        expect(json.data.subscriptionId).toBe(SCHEDULED_ID);
+        expect(db.addItemToDb).not.toHaveBeenCalled();
+        expect(db.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                id: SCHEDULED_ID,
+                data: expect.objectContaining({ planId: PLAN_ID, scheduledActivationDate: periodEnd }),
+                filterValues: { tenantId: SYSTEM_TENANT, status: "scheduled" },
+            }),
+        );
     });
 });

@@ -274,6 +274,43 @@ describe("/api/update reload after commit", () => {
     });
 });
 
+describe("/api/update hook triggerFields gate", () => {
+    const beforeUpdate = [{ type: "notify", triggerFields: ["status"] }];
+
+    it("passes only the keys that survived validation and field permissions as changedFields", async () => {
+        m.configs = {
+            notifications: makeCategoryConfig({
+                forms: { update: { values: [{ name: "title" }, { name: "status" }], beforeUpdate } },
+            }),
+        };
+        // status is a form field but the caller's role may not write it; junk is no field at all.
+        m.allowedFieldsForAction.mockReturnValueOnce(new Set(["title"]));
+        setRequest({ category: "notifications", id: ITEM_A, data: { title: "x", status: "accepted", junk: 1 } });
+
+        await updateAsCaller();
+
+        expect(m.runConfigActions).toHaveBeenCalledWith(
+            expect.objectContaining({ config: beforeUpdate, changedFields: ["title"] }),
+        );
+    });
+
+    it("keeps a permitted, validated trigger key", async () => {
+        m.configs = {
+            notifications: makeCategoryConfig({
+                forms: { update: { values: [{ name: "status" }], beforeUpdate } },
+            }),
+        };
+        m.allowedFieldsForAction.mockReturnValueOnce(new Set(["status"]));
+        setRequest({ category: "notifications", id: ITEM_A, data: { status: "accepted" } });
+
+        await updateAsCaller();
+
+        expect(m.runConfigActions).toHaveBeenCalledWith(
+            expect.objectContaining({ config: beforeUpdate, changedFields: ["status"] }),
+        );
+    });
+});
+
 describe("/api/update moving an item out of the caller's scope", () => {
     const OTHER = "64b0000000000000000000bb";
 

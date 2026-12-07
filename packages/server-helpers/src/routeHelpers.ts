@@ -89,6 +89,19 @@ export function buildScopedItemFilter({
 }
 
 /**
+ * Update keys that may fire hook `triggerFields`: the client-sent keys that
+ * survived validation and field-permission filtering (a stripped key never
+ * reaches the write, so it must not trigger a hook either).
+ */
+export function listValidatedChangedFields(
+    sent: Record<string, unknown>,
+    validated: Record<string, unknown>,
+): string[] {
+    const validatedKeys = new Set(Object.keys(validated));
+    return Object.keys(sent).filter((key) => validatedKeys.has(key));
+}
+
+/**
  * Returns false only when the config explicitly sets broadcastOnUpdate: false.
  * Absent, undefined, or true all preserve the default broadcast behaviour.
  */

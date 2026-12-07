@@ -2,26 +2,25 @@ import type { EmptyItemsTableColumn } from "@moix197/helpers";
 import type { TableColumn, TableValue } from "./tableTypes";
 
 /**
- * The column's definition; a bare-path column has none, so its fields read as
- * `undefined` (as `"name".type` / `"name".value` did), like an empty column's.
+ * The column's definition. A bare-path column (`"a.b"`) is normalised to
+ * `{ key: "a.b", value: "a.b" }`, so it reads, filters and sorts like the object form. An empty (`{}`) column
+ * has no fields.
  */
-export function columnDef(column: TableColumn): TableValue | EmptyItemsTableColumn | undefined {
-    return typeof column === "string" ? undefined : column;
+export function columnDef(column: TableColumn): TableValue | EmptyItemsTableColumn {
+    return typeof column === "string" ? { key: column, value: column } : column;
 }
 
 /**
- * The value path a definition's cells read. A missing one gives `"undefined"`:
- * `item[undefined]` / `getNestedValue(item, undefined)` read that key too.
+ * The value path a definition's cells read. A missing one (e.g. a
+ * `quickMenu` column) gives `"undefined"`, as `item[undefined]` did.
  */
 export function columnPath(def: TableValue | EmptyItemsTableColumn | undefined): string {
     return String(def?.value);
 }
 
-/** The columns where they were iterated directly: `undefined` throws `message`, as that read did. */
-export function requireColumns(
+/** The columns to iterate; no columns render no cells. */
+export function columnsOrEmpty(
     columns: readonly TableColumn[] | undefined,
-    message: string,
 ): readonly TableColumn[] {
-    if (columns === undefined) throw new TypeError(message);
-    return columns;
+    return columns ?? [];
 }

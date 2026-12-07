@@ -3,13 +3,13 @@
  * when, inside the update write (forms.update.beforeUpdate, as /api/update
  * runs it). afterUpdate addValue output is never saved.
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("@moix197/queue/server", () => ({
-    QueueManager: { addJob: vi.fn().mockResolvedValue(undefined) },
-}));
+const queue = vi.hoisted(() => ({ addJob: vi.fn() }));
+vi.mock("@moix197/queue/server", () => ({ QueueManager: queue }));
 
 import { runConfigActions } from "@moix197/helpers/server";
+import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import interests from "@/data/config/interests";
 
 const TENANT_ID = "64b000000000000000000001";
@@ -24,8 +24,14 @@ const user = {
     },
 };
 
-async function updateInterest(data: Record<string, unknown>) {
-    const getCb = vi.fn();
+beforeEach(() => {
+    vi.clearAllMocks();
+    queue.addJob.mockResolvedValue(undefined);
+});
+
+/** Runs beforeUpdate against a stored interest with `storedStatus`. */
+async function updateInterest(data: Record<string, unknown>, storedStatus = "pending") {
+    const getCb = vi.fn().mockResolvedValue({ _id: INTEREST_ID, tenantId: TENANT_ID, status: storedStatus });
     const { resultValues } = await runConfigActions({
         config: interests.forms.update.beforeUpdate,
         values: { ...data, _id: INTEREST_ID, tenantId: TENANT_ID },
@@ -52,8 +58,8 @@ describe("interests update hooks", () => {
         expect((values.respondedAt as Date).getTime()).toBeGreaterThanOrEqual(before);
     });
 
-    it.each([{ status: "pending" }, { note: "unrelated" }])("an update without an answer (%o) leaves them untouched", async (data) => {
-        const values = await updateInterest(data);
+    it("an update without an answer leaves them untouched", async () => {
+        const values = await updateInterest({ note: "unrelated" });
         expect(values).not.toHaveProperty("respondedAt");
         expect(values).not.toHaveProperty("respondedBy");
         expect(values).not.toHaveProperty("respondedByDisplay");
@@ -61,5 +67,43 @@ describe("interests update hooks", () => {
 
     it("afterUpdate no longer declares an addValue (its output was discarded)", () => {
         expect(interests.forms.update.afterUpdate.map((hook) => hook.type)).not.toContain("addValue");
+    });
+
+    it.each(["bogus", "", "pending", "withdrawn"])("the update form rejects status %j", (status) => {
+        expect(() =>
+            validateValuesFromDataModelAndReturnOnlyValidOnes({
+                configs: { interests },
+                category: "interests",
+                values: { status },
+                validFields: interests.forms.update.values,
+                valueType: "update",
+            }),
+        ).toThrow();
+    });
+
+    it.each([
+        ["accepted", "accepted"],
+        ["declined", "accepted"],
+        ["pending", "pending"],
+    ])("a %s interest cannot be set to %s; rejected before any hook runs", async (stored, status) => {
+        await expect(updateInterest({ status }, stored)).rejects.toThrow(
+            "This application status change is not allowed.",
+        );
+        expect(queue.addJob).not.toHaveBeenCalled();
+    });
+
+    it("validates the transition against the stored interest in the caller's tenant", async () => {
+        const getCb = vi.fn().mockResolvedValue({ status: "pending" });
+        await runConfigActions({
+            config: interests.forms.update.beforeUpdate,
+            values: { status: "declined", _id: INTEREST_ID, tenantId: TENANT_ID },
+            changedFields: ["status"],
+            user,
+            getCb,
+            models: {},
+        });
+        expect(getCb).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "interests", data: { _id: INTEREST_ID, tenantId: TENANT_ID } }),
+        );
     });
 });

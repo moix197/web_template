@@ -5,7 +5,8 @@
   "description": "Backend handler primitives for Next.js routes",
   "main": "index.ts",
   "exports": {
-    ".": "./index.ts"
+    ".": "./index.ts",
+    "./user-facing-error": "./src/api/handlers/UserFacingError.ts"
   },
   "private": true,
   "scripts": {

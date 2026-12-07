@@ -18,6 +18,7 @@ import {
   buildHookBroadcastCallback,
   runCreateLifecycle,
   assertValidItemsArray,
+  readCreateFormValues,
   type CreateLifecycleDeps,
 } from "../createLifecycle";
 import { makeFakeAppModel } from "./testFakes";
@@ -432,5 +433,22 @@ describe("partial failure (continueOnError)", () => {
     expect(results[1].error).toContain("Validation failed");
     // item 2 succeeded — error on item 1 did NOT halt the loop
     expect(results[2].success).toBe(true);
+  });
+});
+
+describe("readCreateFormValues (shared by /api/create and /api/bulkCreate)", () => {
+  it("rejects the forms.create: [] quirk with a clear error instead of a TypeError", () => {
+    expect(() => readCreateFormValues({ forms: { create: [] } }, "invoices")).toThrow(
+      'Category "invoices" has no create form',
+    );
+  });
+
+  it("returns the create form fields", () => {
+    const values = [{ name: "title", validation: "text" }];
+    expect(readCreateFormValues({ forms: { create: { values } } }, "contacts")).toBe(values);
+  });
+
+  it("returns no fields when the category has no create form", () => {
+    expect(readCreateFormValues({}, "contacts")).toEqual([]);
   });
 });

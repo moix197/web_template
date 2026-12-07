@@ -8,7 +8,12 @@ import {
     callToString,
     isRecord,
 } from "@moix197/helpers";
-import { readUpdateSet, toCallbackError, toCredentialsObject } from "../../lib/mongooseCredentialHooks";
+import {
+    prepareCredentialUpdate,
+    readCredentialUpdateSet,
+    toCallbackError,
+    toCredentialsObject,
+} from "../../lib/mongooseCredentialHooks";
 
 const MerchantAccountSchema = new Schema(
     {
@@ -87,8 +92,13 @@ MerchantAccountSchema.pre("save", function (next) {
 MerchantAccountSchema.pre(
     ["updateOne", "findOneAndUpdate", "updateMany"],
     async function (next) {
-        // No update.$set: nothing below applies.
-        const $set = readUpdateSet(this.getUpdate());
+        try {
+            prepareCredentialUpdate(this.getUpdate(), this.getFilter());
+        } catch (error) {
+            return next(toCallbackError(error));
+        }
+        // No update.$set (after lifting top-level credential keys): nothing below applies.
+        const $set = readCredentialUpdateSet(this.getUpdate());
         if (!$set) return next();
 
         // Check for EITHER full credentials object OR flattened credential fields

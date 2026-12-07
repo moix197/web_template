@@ -62,7 +62,7 @@ function ConfirmationModal({
                                 <SolidButton
                                     href={href}
                                     isLoading={isLoading}
-                                    className={`${confirmClass} ${actionColor}`}
+                                    className={`${confirmClass} ${actionColor ?? ""}`}
                                     onClick={
                                         onConfirm
                                             ? async (e) => {
