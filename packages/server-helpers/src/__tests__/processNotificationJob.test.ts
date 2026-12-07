@@ -751,6 +751,22 @@ describe("processNotificationJob fromDbValues tenant pinning", () => {
 		);
 	});
 
+	it.each(["", "not-an-id"])("falls back to the user's tenant when itemData.tenantId is %j", async (itemTenantId) => {
+		const base = makeConfig([{ _id: new Types.ObjectId(), display: { name: "A", email: "a@x.com" } }]);
+		const checkIfItemExistsOnDb = vi.fn<NotificationWorkerConfig["checkIfItemExistsOnDb"]>().mockResolvedValue({ title: "Q4" });
+		const config: NotificationWorkerConfig = {
+			...base,
+			models: { ...base.models, projects: tenantScopedModel },
+			checkIfItemExistsOnDb,
+		};
+
+		await processNotificationJob(makePinningJob(itemTenantId, TENANT_ID.toString()), config);
+
+		expect(checkIfItemExistsOnDb).toHaveBeenCalledWith(
+			expect.objectContaining({ data: { _id: PROJECT_ID, tenantId: TENANT_ID.toString() } }),
+		);
+	});
+
 	it("throws before any lookup or insert when the job carries no tenantId", async () => {
 		const config = makeConfig([{ _id: new Types.ObjectId(), display: { name: "A", email: "a@x.com" } }]);
 
