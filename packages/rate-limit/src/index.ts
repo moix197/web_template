@@ -4,6 +4,7 @@
 export type {
   RateLimitPolicy,
   RateLimitPolicyBase,
+  NoIpFallback,
   RateLimitResult,
   RateLimitStore,
   Clock,

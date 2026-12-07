@@ -4,6 +4,8 @@
  * Uses Web Crypto (global in Node 18+) so this module is safe to bundle anywhere.
  */
 
+import { normalizeEmail } from "@moix197/helpers/src/normalizeEmail";
+
 export const DEFAULT_MAGIC_LINK_TTL_MINUTES = 30;
 
 /** Link/OTP lifetime from `MAGIC_LINK_TTL_MINUTES` (positive integer), default 30 min. */
@@ -54,7 +56,8 @@ function readStringCredentials(credentials: unknown) {
     if (typeof email !== "string" || typeof token !== "string") return null;
     if (!email || email.length > MAX_EMAIL_LENGTH) return null;
     if (!TOKEN_PATTERN.test(token)) return null;
-    return { email, token };
+    // Same canonical form send-magic-link stores (and the account is keyed by)
+    return { email: normalizeEmail(email), token };
 }
 
 /**
