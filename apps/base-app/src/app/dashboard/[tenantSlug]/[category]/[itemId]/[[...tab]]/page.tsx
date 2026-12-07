@@ -5,8 +5,6 @@ import {
     AlertBanner,
     CategoryPageHeader,
     postCall,
-    SectionNavigator,
-    TitleLg,
 } from "@moix197/base-ui";
 import { useParams } from "next/navigation";
 import React, {
