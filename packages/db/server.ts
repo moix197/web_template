@@ -27,7 +27,34 @@ export {
     incrementItemFieldInDb,
     updateManyInDb,
     type GetDataFromDbProps,
+    type ReadFilterInput,
+    type ReadModel,
+    type TenantForUser,
+    type TransactionInputOperation,
 } from "./server/crud";
+
+// Structural model / query types shared by the helpers below
+export type {
+    ClientSession,
+    DbDocument,
+    DbModel,
+    DbFindQuery,
+    DbFindOneQuery,
+    DbHydratedDocument,
+    DbSessionQuery,
+    DeleteResult,
+    Filter,
+    InsertModel,
+    Models,
+    PopulateSpec,
+    SortSpec,
+    UntypedModels,
+    UntypedRow,
+    UpdateResult,
+    UpdateSpec,
+} from "./utils/types";
+export type { TransactionOperation, TransactionStepResult, TransactionResult } from "./utils/crud";
+export type { RecurringJobRunModel } from "./utils/recurringJobRuns";
 
 // Re-export database connection utilities
 export { connectToDatabase, disconnectDatabase } from "./utils/connection";
