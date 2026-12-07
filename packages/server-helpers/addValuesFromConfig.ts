@@ -1203,6 +1203,28 @@ interface CountableModel {
     countDocuments(filter: Filter): CountQuery;
 }
 
+/**
+ * Count filter of `validateItemsLimit`: each scope field from the values (else
+ * the user context), pinned to the caller's server tenant. Fails closed: a
+ * missing scope value or tenant throws instead of widening the count.
+ */
+function buildItemsLimitFilter(
+    action: HookActionOfType<"validateItemsLimit">,
+    resultValues: DataRecord,
+    user: HookUserContext | undefined,
+): Filter {
+    const filter: Filter = {};
+    for (const field of action.scopeFields ?? []) {
+        if (field === "tenantId") continue; // always the server tenant, below
+        const value = isValueEmpty(resultValues[field]) ? getByPathStrict(user, field) : resultValues[field];
+        if (isValueEmpty(value)) {
+            throw new Error(`[runConfigActions] 'validateItemsLimit': scope field "${field}" is missing`);
+        }
+        filter[field] = value;
+    }
+    return scopeFilterToTenant(filter, idToString(user?.userTenant?.tenantId));
+}
+
 async function handleValidateItemsLimit<TModels extends HookModelRegistry>(
     action: HookActionOfType<"validateItemsLimit">,
     run: ActionRun<TModels>,
@@ -1216,27 +1238,14 @@ async function handleValidateItemsLimit<TModels extends HookModelRegistry>(
     }
 
     const maxItems = action.maxItems || 5;
-    const scopeFields = action.scopeFields || [];
-
-    // Build filter for counting existing items
-    const countFilter: Filter = {};
-    for (const field of scopeFields) {
-        const value = resultValues[field] || getByPathStrict(user, field);
-        if (value) {
-            countFilter[field] = value;
-        }
-    }
+    const countFilter = buildItemsLimitFilter(action, resultValues, user);
 
     try {
-        // Count existing documents in the category
-        const category = resultValues.category || action.category;
-        const model = models[String(category)];
-
+        // The counted model is the action's own: never an item value (`category`
+        // may be a client field, e.g. a filter preset's target category).
+        const model = models[action.category];
         if (!model) {
-            console.warn(
-                `[runConfigActions] 'validateItemsLimit' skipped: model not found for category ${category}`,
-            );
-            return;
+            throw new Error(`[runConfigActions] 'validateItemsLimit': no model for "${action.category}"`);
         }
 
         assertModelMethod<CountableModel>(model, "countDocuments", "model");

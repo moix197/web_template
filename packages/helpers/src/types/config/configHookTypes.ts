@@ -267,15 +267,17 @@ export interface ScheduleJobAction extends HookGates {
 }
 
 /**
- * Throw when `maxItems` (default 5) items already match `scopeFields`
- * (values from the working values, else the user context). The model is
- * `models[values.category || category]`.
+ * Throw when `maxItems` (default 5) items of `category` already match
+ * `scopeFields` (values from the working values, else the user context).
+ * The count is always pinned to the caller's server tenant; a missing scope
+ * value throws.
  */
 export interface ValidateItemsLimitAction extends HookGates {
     readonly type: "validateItemsLimit";
     readonly maxItems?: number;
     readonly scopeFields?: readonly string[];
-    readonly category?: string;
+    /** Model key of the counted items (the config's own model). Never read from item values. */
+    readonly category: string;
 }
 
 /**
