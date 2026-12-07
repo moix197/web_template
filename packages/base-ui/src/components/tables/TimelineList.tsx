@@ -11,6 +11,7 @@ import {
   getStatusBorderColor,
 } from "../../utils/statusColorMap";
 import { isActiveStatus, resolveFieldDisplayValue, formatInTenantTimezone, getNestedValue } from "@moix197/helpers";
+import { toRenderableNode, toDateValue } from "../../utils/pathValue";
 import type { ItemListProps, TableRow, TableValue } from "./tableTypes";
 import { uiStrings, useLocale } from "@moix197/i18n";
 
@@ -159,7 +160,7 @@ const TimelineList = <TRow extends TableRow = TableRow,>({
     if (!field?.type || field.type === "text") {
       return (
         <span className="tracking-wide truncate">
-          {prefix}{resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? "")}
+          {prefix}{toRenderableNode(resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? ""))}
         </span>
       );
     }
@@ -177,7 +178,7 @@ const TimelineList = <TRow extends TableRow = TableRow,>({
     if (field.type === "date") {
       const dateVal = getNestedValue(item, field.value);
       if (!dateVal) return <span className="text-xs opacity-70"></span>;
-      const d = new Date(dateVal);
+      const d = toDateValue(dateVal);
       // Render in tenant-tz so every viewer sees the same wall-clock time regardless of browser tz.
       const formatted = formatInTenantTimezone(d, tenantTz, localeProp ?? locale);
       return (
@@ -194,7 +195,7 @@ const TimelineList = <TRow extends TableRow = TableRow,>({
     }
     return (
       <span className="tracking-wide truncate">
-        {prefix}{resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? "")}
+        {prefix}{toRenderableNode(resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? ""))}
       </span>
     );
   }
@@ -328,7 +329,7 @@ const TimelineList = <TRow extends TableRow = TableRow,>({
                           >
                             <span className={highlighted ? "text-secondary/50" : "text-secondary/40"}>{field.label || field.key}:</span>{" "}
                             <span className={highlighted ? "text-secondary" : "text-secondary"}>
-                              {field.type === "date" ? renderCellValue(field, item) : resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? "")}
+                              {field.type === "date" ? renderCellValue(field, item) : toRenderableNode(resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? ""))}
                             </span>
                           </span>
                         ))}
@@ -376,7 +377,7 @@ const TimelineList = <TRow extends TableRow = TableRow,>({
                         >
                           <span className={highlighted ? "text-secondary/50" : "text-secondary/40"}>{field.label || field.key}:</span>{" "}
                           <span className={highlighted ? "text-secondary" : "text-secondary"}>
-                            {field.type === "date" ? renderCellValue(field, item) : resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? "")}
+                            {field.type === "date" ? renderCellValue(field, item) : toRenderableNode(resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? ""))}
                           </span>
                         </span>
                       ))}
