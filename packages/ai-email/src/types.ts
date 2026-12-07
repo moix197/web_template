@@ -191,6 +191,8 @@ export type AiEmailDraft = {
     retryCount: number;
     /** Pipeline status that `retryCount` counts stalled-recovery retries for. */
     retryStage: AiDraftStatus | null;
+    /** Stalled-recovery retries across all stages (absent on drafts created before it existed). */
+    totalRetryCount?: number;
     createdAt?: Date;
     updatedAt?: Date;
 };

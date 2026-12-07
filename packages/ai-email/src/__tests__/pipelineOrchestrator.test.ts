@@ -1801,6 +1801,71 @@ describe("recoverStalledDrafts", () => {
         );
     });
 
+    it("re-enqueue write is a compare-and-set on the status, stage and count the sweep read", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValue([
+            makeDraft({ status: "validating", retryCount: 3, retryStage: "generating", totalRetryCount: 5 }),
+        ]);
+
+        await recoverStalledDrafts(deps);
+
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                filterValues: { tenantId: TENANT_ID, status: "validating", retryStage: "generating", retryCount: 3 },
+                customUpdateField: expect.objectContaining({
+                    $set: { retryCount: 1, retryStage: "validating" },
+                    $inc: { totalRetryCount: 1 },
+                }),
+            }),
+        );
+        expect(enqueueAiValidate).toHaveBeenCalled();
+    });
+
+    it("does NOT re-enqueue a draft that moved on between the sweep read and the write", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValue([makeDraft({ status: "generating", retryCount: 1, retryStage: "generating" })]);
+        vi.mocked(deps.updateItemFromDb).mockResolvedValue({ matchedCount: 0, modifiedCount: 0 });
+
+        await recoverStalledDrafts(deps);
+
+        expect(enqueueAiGenerateDraft).not.toHaveBeenCalled();
+        expect(releaseAiPipelineTenantSlot).not.toHaveBeenCalled();
+    });
+
+    it("marks failed once the total retries across stages reach the cap, even on a fresh stage", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValue([
+            // Per-stage counter is 0 (new stage), but the draft has bounced 20 times in total.
+            makeDraft({ status: "building_context", retryCount: 8, retryStage: "classifying", totalRetryCount: 20 }),
+        ]);
+
+        await recoverStalledDrafts(deps);
+
+        expect(deps.updateItemFromDb).toHaveBeenCalledTimes(1);
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                filterValues: { tenantId: TENANT_ID, status: "building_context" },
+                customUpdateField: expect.objectContaining({
+                    $set: { status: "failed", errorMessage: "Exceeded max total stalled retries across pipeline stages (20)" },
+                }),
+            }),
+        );
+        expect(enqueueAiBuildContext).not.toHaveBeenCalled();
+    });
+
+    it("still re-enqueues below the total cap (drafts without the counter count as 0)", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValue([
+            makeDraft({ status: "building_context", retryCount: 0, retryStage: null, totalRetryCount: 19 }),
+            { ...makeDraft({ status: "classifying" }), _id: { toString: () => "draft_legacy" }, totalRetryCount: undefined },
+        ]);
+
+        await recoverStalledDrafts(deps);
+
+        expect(enqueueAiBuildContext).toHaveBeenCalled();
+        expect(enqueueAiClassify).toHaveBeenCalled();
+    });
+
     it("re-enqueues AI_BUILD_CONTEXT for draft stuck in building_context", async () => {
         const deps = makeDeps();
         vi.mocked(deps.getDataFromDb).mockResolvedValue([
