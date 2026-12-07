@@ -9,7 +9,8 @@ import {
     type TransactionInputOperation,
 } from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
-import { broadcastRealtimeEvent, isObjectIdString } from "@moix197/helpers";
+import { broadcastRealtimeEvent, isObjectIdString, readProperty, type DataRecord } from "@moix197/helpers";
+import type { AuthenticatedUserTenant, CategoryAccessConfig, VerifiedSessionUser } from "@moix197/auth/src/types";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { requireDeletePermission } from "@moix197/web_auth/src/server/guard";
 import {
@@ -22,7 +23,11 @@ import {
     runBeforeDeleteHooks,
     runAfterDeleteHooks,
     buildTenantPinnedRead,
+    type AfterDeleteHooksConfig,
+    type BeforeDeleteHooksConfig,
 } from "@moix197/server-helpers";
+import type { HookBroadcast } from "@moix197/server-helpers/src/hookEngineTypes";
+import { callOptionalToString } from "@moix197/server-helpers/src/untypedAccess";
 import { trackDuration } from "@moix197/observability/server";
 
 type DeleteBody = {
@@ -33,7 +38,21 @@ type DeleteBody = {
     activeTenant?: { _id?: string };
 };
 
-async function deleteDataRoute(): Promise<any> {
+/** The category config slice the delete path reads (this and hook categories). */
+type DeleteCategoryConfig = CategoryAccessConfig &
+    BeforeDeleteHooksConfig &
+    AfterDeleteHooksConfig & {
+        readonly broadcastOnUpdate?: boolean;
+        readonly data?: { readonly model?: string; readonly scope?: string; readonly scopeField?: string };
+    };
+
+/** The industry's category configs, as `getConfigByCategory` returns them. */
+type DeleteCategoryConfigs = Readonly<Record<string, DeleteCategoryConfig | undefined>>;
+
+/** The stored item being deleted (`scope`: parent category of scope-based items). */
+type DeletableItem = DataRecord & { scope?: string; toObject?: () => DataRecord };
+
+async function deleteDataRoute(): Promise<{ message: string }> {
     const ctx = getRequestContext();
     const body = ctx.body as DeleteBody;
     const { userToken, userTenant } = ctx;
@@ -46,7 +65,7 @@ async function deleteDataRoute(): Promise<any> {
         throw new UserFacingError({ key: "errors.itemIdRequired", statusCode: 400 });
     }
 
-    const activeTenantConfigs = getConfigByCategory(userTenant?.tenantId?.industry);
+    const activeTenantConfigs: DeleteCategoryConfigs = getConfigByCategory(userTenant?.tenantId?.industry);
     const cfgForCat = activeTenantConfigs[body.category];
     const modelKey = cfgForCat?.data?.model;
 
@@ -62,7 +81,7 @@ async function deleteDataRoute(): Promise<any> {
     const webhookTenantId = resolveTenantId(body.activeTenant, userTenant);
     const broadcastCallback = buildHookBroadcastCallback(activeTenantConfigs, webhookTenantId);
 
-    const itemToDelete = await checkIfItemExistsOnDb({
+    const itemToDelete = await checkIfItemExistsOnDb<DeletableItem>({
         category: body.category,
         data: { ...itemFilter },
         models: basicModels,
@@ -93,24 +112,24 @@ async function deleteDataRoute(): Promise<any> {
 
 // --- File-local helpers ---
 
-function buildHookBroadcastCallback(activeTenantConfigs: any, webhookTenantId: string) {
-    return async (args: {
-        category: string;
-        itemId: string;
-        item: any;
-        tenantId: string;
-    }) => {
+function buildHookBroadcastCallback(
+    activeTenantConfigs: DeleteCategoryConfigs,
+    webhookTenantId: string,
+): HookBroadcast {
+    return async (args) => {
         const hookCategoryConfig = activeTenantConfigs[args.category];
         const scopeField = hookCategoryConfig?.data?.scopeField;
+        const scopeOwner = scopeField ? readProperty(args.item, scopeField) : undefined;
 
-        if (scopeField && args.item?.[scopeField]) {
+        if (scopeField && scopeOwner) {
             await broadcastRealtimeEvent({
                 event: "category:itemCreated",
                 category: args.category,
                 itemId: args.itemId,
                 item: args.item,
                 tenantId: args.tenantId || webhookTenantId || "",
-                targetUserTenantId: args.item[scopeField],
+                // Sent as JSON: an ObjectId owner serializes to the same id string.
+                targetUserTenantId: callOptionalToString(scopeOwner),
             });
         } else {
             await secureBroadcast({
@@ -135,14 +154,14 @@ async function runDeleteLifecycle({
     webhookTenantId,
 }: {
     body: DeleteBody;
-    userToken: any;
-    userTenant: any;
-    cfgForCat: any;
-    activeTenantConfigs: any;
+    userToken: VerifiedSessionUser | undefined;
+    userTenant: AuthenticatedUserTenant | null | undefined;
+    cfgForCat: DeleteCategoryConfig | undefined;
+    activeTenantConfigs: DeleteCategoryConfigs;
     itemId: string;
     itemFilter: ScopedItemFilter;
-    broadcastCallback: any;
-    itemToDelete: any;
+    broadcastCallback: HookBroadcast;
+    itemToDelete: DeletableItem;
     webhookTenantId: string;
 }) {
     const deletedItemData = {
@@ -181,7 +200,7 @@ async function runDeleteLifecycle({
     }
 
     // Create a session for atomic delete operations
-    const { client } = await connectToDatabase() as any;
+    const { client } = await connectToDatabase();
     const session = client.startSession();
 
     try {
