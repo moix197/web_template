@@ -390,6 +390,51 @@ describe("POST /api/payments/subscription payer email", () => {
     });
 });
 
+describe("POST /api/payments/subscription upgrade", () => {
+    it("records meta.proratedAmount before the provider subscription exists", async () => {
+        const NEW_SUB = "64b0000000000000000000f3";
+        db.getDataFromDb.mockImplementation(
+            async ({ category, data }: { category: string; data: { status?: unknown; planId?: unknown } }) => {
+                if (category === "tenants") return [{ _id: TENANT }];
+                if (category === "plans") return [{ _id: PLAN_ID, name: "Pro", price: 30, currency: "USD", interval: "month" }];
+                if (category === "merchantAccounts") return [merchantAccount];
+                if (category === "subscriptions" && data.status === "active" && !data.planId) {
+                    return [{
+                        _id: "64b0000000000000000000f1",
+                        tenantId: SYSTEM_TENANT,
+                        status: "active",
+                        price: 10,
+                        currentPeriodStart: new Date("2030-05-01T00:00:00Z"),
+                        currentPeriodEnd: new Date("2030-06-01T00:00:00Z"),
+                    }];
+                }
+                return [];
+            },
+        );
+        vi.stubEnv("PAYMENTS_PUBLIC_BASE_URL", "https://app.example.com");
+        payments.findOrReturnExistingPaymentSession.mockResolvedValue(null);
+        payments.calculateProratedCharge.mockReturnValue({ proratedAmount: 12, daysRemaining: 15, totalDays: 30 });
+        db.addItemToDb.mockResolvedValue({ _id: NEW_SUB, price: 30, currency: "USD" });
+        provider.createSubscriptionPlan.mockResolvedValue({ billingPlanId: "P-1" });
+        provider.createSubscription.mockResolvedValue({ subscriptionId: "I-1", approvalUrl: "https://p.test" });
+
+        const json = await (await post(subscriptionPOST, {
+            newPlanId: PLAN_ID,
+            merchantAccountId: MA_ID,
+            activeTenant: { _id: TENANT },
+        })).json();
+
+        expect(json.err).toBeFalsy();
+        const metaCall = db.updateItemFromDb.mock.calls.findIndex(
+            ([arg]: [{ id: string; data: { meta?: unknown } }]) => arg.id === NEW_SUB && arg.data.meta,
+        );
+        expect(metaCall).toBeGreaterThanOrEqual(0);
+        expect(db.updateItemFromDb.mock.invocationCallOrder[metaCall]).toBeLessThan(
+            provider.createSubscription.mock.invocationCallOrder[0],
+        );
+    });
+});
+
 describe("POST /api/payments/subscription downgrade", () => {
     const CURRENT_ID = "64b0000000000000000000f1";
     const SCHEDULED_ID = "64b0000000000000000000f2";
