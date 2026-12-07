@@ -1,16 +1,33 @@
 "use client";
 
 import { useMemo } from "react";
+import type { ComponentType } from "react";
 import { useWidgetData } from "../../hooks/useWidgetData";
 import { SectionBorder } from "@moix197/base-ui";
 import { getByPath, slugify } from "@moix197/helpers";
+import type { DashboardFilters, DashboardItem } from "../../types/dashboard.types";
 import { WidgetSkeleton } from "./WidgetSkeleton";
 import * as FaIcons from "@react-icons/all-files/";
+
+/**
+ * `FaIcons[name]`. The package root re-exports only `IconBase`,
+ * `IconContext` and `iconsManifest`, so `Fa*` names resolve to `undefined`
+ * (see report). Non-components (the manifest) read as absent.
+ */
+function readIconExport(name: string): ComponentType | undefined {
+    const iconExports: Readonly<Record<string, unknown>> = FaIcons;
+    const candidate = iconExports[name];
+    return isComponent(candidate) ? candidate : undefined;
+}
+
+function isComponent(value: unknown): value is ComponentType {
+    return typeof value === "function";
+}
 
 interface StatsWidgetProps {
     title: string;
     category: string;
-    filters?: Record<string, any>;
+    filters?: DashboardFilters;
     statType: "count" | "sum" | "average";
     field?: string; // Required for sum/average
     icon?: string; // Icon name like "FaBriefcase"
@@ -44,14 +61,14 @@ export function StatsWidget({
 
             case "sum":
                 if (!field) return 0;
-                return items.reduce((sum: number, item: any) => {
+                return items.reduce((sum: number, item: DashboardItem) => {
                     const value = getByPath(item, field);
                     return sum + (Number(value) || 0);
                 }, 0);
 
             case "average":
                 if (!field || items.length === 0) return 0;
-                const total = items.reduce((acc: number, item: any) => {
+                const total = items.reduce((acc: number, item: DashboardItem) => {
                     const value = getByPath(item, field);
                     return acc + (Number(value) || 0);
                 }, 0);
@@ -63,7 +80,7 @@ export function StatsWidget({
     }, [state, statType, field]);
 
     // Get icon component
-    const IconComponent = icon ? (FaIcons as any)[icon] : null;
+    const IconComponent = icon ? readIconExport(icon) : null;
 
     const sectionBorderProps = {
         title,
