@@ -42,27 +42,16 @@ import type {
     QuickMenuConfig,
 } from "../../types/customActions";
 import { DashboardDataContext, prefetchItemBundle } from "@moix197/dashboard";
+import {
+    transformSegmentToTaskData,
+    type ParentValues,
+} from "./segmentTaskData";
 import { shouldShowAction } from "../../helpers/shouldShowAction";
 import { useCustomActionHandler } from "../../helpers/useCustomActionHandler";
 import {
     DropdownButton,
     type DropdownAction,
 } from "../dropdowns/DropdownButton";
-
-type ItemRecord = DataRecord;
-
-/** The parent values (a record, a nested list section's rows, or `null`); read only through `getNestedValue`. */
-type ParentValues = DataRecord | readonly DataRecord[] | null;
-
-// Config mappings are readonly in the config types, but `transformSegmentToTaskData`
-// writes the rendered template into `staticValue` of the live mapping object.
-type FieldMapping = {
-    -readonly [K in keyof CustomActionValueMappingDef]: CustomActionValueMappingDef[K];
-};
-
-interface HookConfig {
-    readonly valuesToUseForNewItem?: readonly FieldMapping[];
-}
 
 interface QuickMenuWithIconsProps<TItem extends ActionItem = ActionItem> {
     item: TItem;
@@ -118,91 +107,6 @@ function QuickMenuWithIcons<TItem extends ActionItem = ActionItem>({
 
     // Detect if device supports touch (mobile/tablet) for prefetch event
     const isTouch = isTouchDevice();
-
-    // Helper function to transform segment data to task data based on config
-    function transformSegmentToTaskData(
-        segmentData: ItemRecord,
-        hookConfig: HookConfig
-    ) {
-        const transformedData: ItemRecord = {};
-
-        // Use configurable field mapping if available
-        if (hookConfig.valuesToUseForNewItem) {
-            hookConfig.valuesToUseForNewItem.forEach((mapping: FieldMapping) => {
-                if (mapping.dynamicVariablesValue) {
-                    mapping.staticValue = renderTemplate(
-                        mapping.dynamicVariablesValue,
-                        [segmentData, existingValues]
-                    );
-                }
-
-                if (mapping.staticValue !== undefined) {
-                    // Handle static values like { keyForNewItem: 'status', staticValue: 'todo' }
-                    setNestedValue(
-                        transformedData,
-                        mapping.keyForNewItem,
-                        mapping.staticValue
-                    );
-                } else if (mapping.keyToGetValueFrom) {
-                    // Handle field mapping like { keyForNewItem: 'event.startAt', keyToGetValueFrom: 'startAt' }
-                    const value = getNestedValue(
-                        mapping.useDataFromParent
-                            ? existingValues
-                            : segmentData,
-                        mapping.keyToGetValueFrom
-                    );
-                    if (value !== undefined) {
-                        setNestedValue(
-                            transformedData,
-                            mapping.keyForNewItem,
-                            value
-                        );
-                    }
-                }
-            });
-        }
-
-        return transformedData;
-    }
-
-    function renderTemplate(
-        template: string,
-        sources: (ItemRecord | ParentValues | undefined)[]
-    ): string {
-        return template.replace(/\{([^}]+)\}/g, (_, path) => {
-            for (const src of sources) {
-                const value = getNestedValue(src, path);
-                if (value !== undefined) return String(value);
-            }
-            return ""; // if not found in any object
-        });
-    }
-
-    // Helper to get nested values (e.g., location.name)
-    function getNestedValue(obj: ItemRecord | ParentValues | undefined, path?: string): unknown {
-        if (!path || !obj) return undefined;
-        return path
-            .split(".")
-            .reduce<unknown>((current, key) => readProperty(current, key), obj);
-    }
-
-    // Helper to set nested values
-    function setNestedValue(obj: ItemRecord, path: string, value: unknown) {
-        if (!path) return;
-        const keys = path.split(".");
-        const lastKey = keys.pop();
-        if (!lastKey) return;
-        const target = keys.reduce<ItemRecord>((current, key) => {
-            if (!(key in current)) current[key] = {};
-            const next = current[key];
-            // A non-object intermediate made the old write throw a TypeError as well.
-            if (!isRecord(next)) {
-                throw new TypeError(`Cannot set "${path}": "${key}" is not an object`);
-            }
-            return next;
-        }, obj);
-        target[lastKey] = value;
-    }
 
     // Check if user has any editable fields (not disabled/readOnly)
     const canEdit =
@@ -357,7 +261,7 @@ function QuickMenuWithIcons<TItem extends ActionItem = ActionItem>({
                             }
 
                             const transformedTaskData =
-                                transformSegmentToTaskData(item, hookConfig);
+                                transformSegmentToTaskData(item, hookConfig, existingValues);
 
                             const response = await fetch("/api/create", {
                                 method: "POST",
