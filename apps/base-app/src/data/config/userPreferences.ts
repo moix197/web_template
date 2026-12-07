@@ -1,6 +1,7 @@
+import { defineCategoryConfig } from "@moix197/helpers";
 import { FaUserCog } from "@react-icons/all-files/fa/FaUserCog";
 
-const userPreferences = {
+const userPreferences = defineCategoryConfig({
     data: {
         name: "userPreferences",
         model: "userPreferences",
@@ -117,6 +118,6 @@ const userPreferences = {
             { key: "Updated", label: { en: "Updated", es: "Actualizado" }, value: "updatedAt", type: "date" },
         ],
     },
-};
+});
 
 export default userPreferences;

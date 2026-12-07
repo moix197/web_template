@@ -1,6 +1,7 @@
+import { defineCategoryConfig } from "@moix197/helpers";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 
-const applied_addons = {
+const applied_addons = defineCategoryConfig({
     data: {
         name: "applied_addons",
         singularName: { en: "Applied Addon", es: "Complemento Aplicado" },
@@ -317,6 +318,6 @@ const applied_addons = {
             ],
         },
     },
-};
+});
 
 export default applied_addons;

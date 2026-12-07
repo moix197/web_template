@@ -1,10 +1,11 @@
+import { defineCategoryConfig } from "@moix197/helpers";
 import { FaUserFriends } from "@react-icons/all-files/fa/FaUserFriends";
 import { ImBooks } from "@react-icons/all-files/im/ImBooks";
 //TODO IMPORTANT
 //PROPAGATE ANY EMAIL CHANGE TO DOCUMENTS
 //THAT MAY BE REFERENCING THIS EMAIL.
 
-const contacts = {
+const contacts = defineCategoryConfig({
   data: {
     name: "contacts",
     singularName: { en: "contact", es: "contacto" },
@@ -209,6 +210,6 @@ const contacts = {
       ],
     },
   },
-};
+});
 
 export default contacts;
