@@ -95,7 +95,10 @@ const subscriptionSchema = new Schema(
         },
         startAt: { type: Date, default: Date.now },
         cancelAt: { type: Date, default: null },
-        paypalCancelledAt: { type: Date, default: null }, // Track when PayPal API was called (prevent duplicate cancellations)
+        paypalCancelledAt: { type: Date, default: null }, // When the provider cancel API was called (any provider; prevents duplicate cancellations)
+        // Start of the last PAID period (renewal webhook / manual mark-paid). Unlike
+        // currentPeriodStart it is not moved by comps or operator activations.
+        lastBilledAt: { type: Date, default: null },
         currentPeriodStart: { type: Date, default: Date.now },
         currentPeriodEnd: { type: Date },
         scheduledActivationDate: {

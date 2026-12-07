@@ -385,14 +385,15 @@ export async function cancelProviderSubscription(
             code = "already_ended";
         }
 
-        // 7. Optionally update cancelAt in database
+        // 7. Optionally update cancelAt in database. `paypalCancelledAt` (legacy name,
+        // any provider) marks the provider subscription as cancelled.
         if (updateCancelAt && subscription.currentPeriodEnd) {
             await updateItemFromDb({
                 category: "subscriptions",
                 id: subscription._id.toString(),
                 data: {
                     cancelAt: subscription.currentPeriodEnd,
-                    providerCancelledAt: new Date(),
+                    paypalCancelledAt: new Date(),
                 },
                 models,
                 filterValues: { tenantId: systemTenantId },
@@ -401,7 +402,7 @@ export async function cancelProviderSubscription(
             await updateItemFromDb({
                 category: "subscriptions",
                 id: subscription._id.toString(),
-                data: { providerCancelledAt: new Date() },
+                data: { paypalCancelledAt: new Date() },
                 models,
                 filterValues: { tenantId: systemTenantId },
             });

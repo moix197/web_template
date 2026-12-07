@@ -180,6 +180,11 @@ A mismatch is logged at error (`merchantAccountId`, `accountOwnerTenantId`, `cla
 
 SYSTEM transactions are only written by the webhook path verified against the SYSTEM merchant account or by the audited operator action, so a manually edited invoice `status` is never enough. The activation write is a compare-and-set on `{ tenantId: SYSTEM, status: "pending_activation" }`.
 
+### Subscription bookkeeping fields
+
+- `paypalCancelledAt` (legacy name, any provider): set when the provider subscription is cancelled: by `cancelProviderSubscription({ updateCancelAt: true })`, by the 48h pre-expiry job `cancelPayPalSubscriptionsBeforeExpiry` after each successful cancel (its query `getSubscriptionsPendingPayPalCancellationQuery` skips rows where it is set, so a cancelled subscription is not cancelled again every run), and by the operator `cancel-subscription` action.
+- `lastBilledAt`: start of the last paid period (renewal webhook and manual mark-paid, `paidRenewalFields`). Unlike `currentPeriodStart` it is not moved by comps or operator activations.
+
 ### Operator billing actions (audited, SYSTEM owner only)
 
 `src/helpers/billingAdminActions.ts` (+ `billingAdminCore.ts`, `billingAuditActions.ts`) lets the top system role correct platform billing by hand. Pure functions with injected deps (`BillingActionDeps`: `getDataFromDb`, `addItemsWithTransaction`, `generateId`, `initializePaymentProvider`, `models`, `systemTenantId`, optional `now`).
