@@ -1270,6 +1270,37 @@ async function handleValidateItemsLimit<TModels extends HookModelRegistry>(
     }
 }
 
+/**
+ * Filter of `preventDuplicateCreate`. String values are paths: `user.` /
+ * `userTenant.` on the user context, others on the working values; other
+ * values are literals. Every match field is required: an absent (or empty)
+ * value throws, because dropping it or matching its path string would let a
+ * duplicate through (interests / aiContexts need scope + scopeId).
+ */
+function buildDuplicateCheckFilter(
+    category: string,
+    matchFields: Readonly<Record<string, unknown>>,
+    resultValues: DataRecord,
+    user: HookUserContext | undefined,
+): Filter {
+    const checkFilter: Filter = {};
+    for (const [dbField, valuePath] of Object.entries(matchFields)) {
+        if (typeof valuePath !== "string") {
+            checkFilter[dbField] = valuePath;
+            continue;
+        }
+        const fromUser = valuePath.startsWith("userTenant.") || valuePath.startsWith("user.");
+        const value = getByPathStrict(fromUser ? user : resultValues, valuePath);
+        if (isValueEmpty(value)) {
+            throw new Error(
+                `[runConfigActions] 'preventDuplicateCreate' on "${category}": match field "${dbField}" (${valuePath}) is missing`,
+            );
+        }
+        checkFilter[dbField] = value;
+    }
+    return checkFilter;
+}
+
 async function handlePreventDuplicateCreate<TModels extends HookModelRegistry>(
     action: HookActionOfType<"preventDuplicateCreate">,
     run: ActionRun<TModels>,
@@ -1287,29 +1318,7 @@ async function handlePreventDuplicateCreate<TModels extends HookModelRegistry>(
     const errorMessage =
         action.errorMessage || `A duplicate record already exists`;
 
-    // Build filter for checking existence
-    const checkFilter: Filter = {};
-    for (const [dbField, valuePath] of Object.entries(matchFields)) {
-        // Support getting values from resultValues, user context, or static values
-        let value: unknown;
-        if (typeof valuePath === "string") {
-            if (
-                valuePath.startsWith("userTenant.") ||
-                valuePath.startsWith("user.")
-            ) {
-                value = getByPathStrict(user, valuePath);
-            } else {
-                // Try resultValues first, then fall back to static value
-                value = getByPathStrict(resultValues, valuePath) ?? valuePath;
-            }
-        } else {
-            value = valuePath;
-        }
-
-        if (value !== undefined) {
-            checkFilter[dbField] = value;
-        }
-    }
+    const checkFilter = buildDuplicateCheckFilter(category, matchFields, resultValues, user);
 
     try {
         const existing = await constraintReadCb({
@@ -1334,6 +1343,35 @@ async function handlePreventDuplicateCreate<TModels extends HookModelRegistry>(
     }
 }
 
+/**
+ * Lookup filter of `validateStatusTransition` (default `{ _id }`). String
+ * values are working-values paths, else literals (invoices: `kind:
+ * "one_time"`); `literalStrings` lists the keys that fell back to a literal.
+ */
+function buildStatusLookupFilter(
+    action: HookActionOfType<"validateStatusTransition">,
+    resultValues: DataRecord,
+): { lookupFilter: Filter; literalStrings: string[] } {
+    if (!action.lookupFilter) {
+        if (isValueEmpty(resultValues._id)) {
+            throw new Error(`Status transition validation on "${action.category}" needs the item _id.`);
+        }
+        return { lookupFilter: { _id: resultValues._id }, literalStrings: [] };
+    }
+    const lookupFilter: Filter = {};
+    const literalStrings: string[] = [];
+    for (const [key, valuePath] of Object.entries(action.lookupFilter)) {
+        if (typeof valuePath !== "string") {
+            lookupFilter[key] = valuePath;
+            continue;
+        }
+        const resolved = getByPathStrict(resultValues, valuePath);
+        if (resolved === undefined || resolved === null) literalStrings.push(key);
+        lookupFilter[key] = resolved ?? valuePath;
+    }
+    return { lookupFilter, literalStrings };
+}
+
 async function handleValidateStatusTransition<TModels extends HookModelRegistry>(
     action: HookActionOfType<"validateStatusTransition">,
     run: ActionRun<TModels>,
@@ -1349,22 +1387,7 @@ async function handleValidateStatusTransition<TModels extends HookModelRegistry>
     const newStatus = resultValues[action.field || "status"];
     if (!newStatus) return;
 
-    // Build filter to fetch current document
-    const lookupFilter: Filter = {};
-    if (action.lookupFilter) {
-        for (const [key, valuePath] of Object.entries(
-            action.lookupFilter,
-        )) {
-            if (typeof valuePath === "string") {
-                lookupFilter[key] =
-                    getByPathStrict(resultValues, valuePath) ?? valuePath;
-            } else {
-                lookupFilter[key] = valuePath;
-            }
-        }
-    } else {
-        lookupFilter._id = resultValues._id;
-    }
+    const { lookupFilter, literalStrings } = buildStatusLookupFilter(action, resultValues);
 
     const currentDoc = await constraintReadCb({
         category: action.category,
@@ -1373,8 +1396,13 @@ async function handleValidateStatusTransition<TModels extends HookModelRegistry>
         skipNotFound: true,
     });
 
+    // Fail closed. Name the string values that were not paths in the values:
+    // a missing field (e.g. no _id) is the usual cause, not a real literal.
     if (!currentDoc) {
-        throw new Error("Document not found for status transition validation.");
+        const hint = literalStrings.length
+            ? ` (lookupFilter values not found in the item, used as literals: ${literalStrings.join(", ")})`
+            : "";
+        throw new Error(`Document not found for status transition validation on "${action.category}"${hint}.`);
     }
 
     const currentStatus = readProperty(currentDoc, action.field || "status");

@@ -131,3 +131,97 @@ describe("validateItemsLimit", () => {
         ).rejects.toThrow('no model for "filterPresets"');
     });
 });
+
+describe("preventDuplicateCreate", () => {
+    const DUP_HOOK: HookAction = {
+        type: "preventDuplicateCreate",
+        category: "interests",
+        matchFields: { userTenantId: "userTenantId", scopeId: "scopeId", scope: "scope" },
+        errorMessage: "You already have an interest for this item",
+    };
+    const SCOPE_ID = "64b7f0c2a1b2c3d4e5f60740";
+
+    function runDup(values: Record<string, unknown>, getCb = vi.fn<HookRead>().mockResolvedValue(null)) {
+        return {
+            getCb,
+            result: runConfigActions({ config: [DUP_HOOK], values, user: makeUser(), getCb, models: {} }),
+        };
+    }
+
+    it("matches on the resolved values", async () => {
+        const { getCb, result } = runDup(
+            { userTenantId: MEMBER, scopeId: SCOPE_ID, scope: "projects", tenantId: TENANT },
+            vi.fn<HookRead>().mockResolvedValue({ _id: "existing" }),
+        );
+        await expect(result).rejects.toThrow("You already have an interest for this item");
+        expect(getCb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "interests",
+                data: { userTenantId: MEMBER, scopeId: SCOPE_ID, scope: "projects" },
+            }),
+        );
+    });
+
+    it("rejects when a match field is absent instead of comparing against the path string", async () => {
+        const { getCb, result } = runDup({ userTenantId: MEMBER, scope: "projects", tenantId: TENANT });
+        await expect(result).rejects.toThrow('match field "scopeId" (scopeId) is missing');
+        expect(getCb).not.toHaveBeenCalled();
+    });
+
+    it("rejects an empty-string match field", async () => {
+        const { getCb, result } = runDup({ userTenantId: MEMBER, scopeId: "", scope: "projects", tenantId: TENANT });
+        await expect(result).rejects.toThrow('match field "scopeId"');
+        expect(getCb).not.toHaveBeenCalled();
+    });
+});
+
+describe("validateStatusTransition", () => {
+    const TRANSITION_HOOK: HookAction = {
+        type: "validateStatusTransition",
+        category: "invoices",
+        lookupFilter: { _id: "_id", tenantId: "tenantId", kind: "one_time" },
+        allowedTransitions: { draft: ["sent"] },
+    };
+    const INVOICE = "64b7f0c2a1b2c3d4e5f60750";
+
+    it("keeps literal strings (kind) and resolves paths", async () => {
+        const getCb = vi.fn<HookRead>().mockResolvedValue({ _id: INVOICE, status: "draft" });
+        await runConfigActions({
+            config: [TRANSITION_HOOK],
+            values: { _id: INVOICE, tenantId: TENANT, status: "sent" },
+            user: makeUser(),
+            getCb,
+            models: {},
+        });
+        expect(getCb).toHaveBeenCalledWith(
+            expect.objectContaining({ data: { _id: INVOICE, tenantId: TENANT, kind: "one_time" } }),
+        );
+    });
+
+    it("fails closed with an error naming the unresolved lookup keys", async () => {
+        const getCb = vi.fn<HookRead>().mockResolvedValue(null);
+        await expect(
+            runConfigActions({
+                config: [TRANSITION_HOOK],
+                values: { tenantId: TENANT, status: "sent" },
+                user: makeUser(),
+                getCb,
+                models: {},
+            }),
+        ).rejects.toThrow(/not found for status transition validation on "invoices" \(.*used as literals: _id, kind\)/);
+    });
+
+    it("rejects before any read when the default {_id} lookup has no _id", async () => {
+        const getCb = vi.fn<HookRead>();
+        await expect(
+            runConfigActions({
+                config: [{ type: "validateStatusTransition", category: "tenants", allowedTransitions: {} }],
+                values: { status: "active" },
+                user: makeUser(),
+                getCb,
+                models: {},
+            }),
+        ).rejects.toThrow('Status transition validation on "tenants" needs the item _id.');
+        expect(getCb).not.toHaveBeenCalled();
+    });
+});
