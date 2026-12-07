@@ -15,7 +15,7 @@ client code but only exposes utilities (sequence IDs) and types.
 
 | Subpath              | Environment   | What it contains                                      |
 | -------------------- | ------------- | ----------------------------------------------------- |
-| `@moix197/db`        | Client + Server | `getNextSeqId`, `resetSeqIdCounter`, type exports    |
+| `@moix197/db`        | Client + Server | `getNextSeqId`, `resetSeqIdCounter`, `isUnconstrainedFilter`, type exports |
 | `@moix197/db/server` | Server only     | CRUD ops, connection, config, transactions, low-level utils |
 
 ---
@@ -56,7 +56,7 @@ client code but only exposes utilities (sequence IDs) and types.
 
 **Read cap.** `DB_MAX_QUERY_LIMIT` (env, positive integer, default `5000`) is a safety net against runaway reads, not a page size: most dashboard categories still load without pagination, so the default is set well above normal per-tenant list sizes. When the cap applies, one extra probe row is fetched; if it comes back, the result is truncated to the cap and a `console.warn` is logged once per category per process. `findDocuments` itself is not capped.
 
-**Empty-filter guard.** Update / delete writes refuse a missing, empty or non-plain-object filter (it would hit the whole collection or an arbitrary first document) and throw `... requires a non-empty filter`: every `update` / `delete` step of `addItemsWithTransaction` (all steps are checked before the transaction starts, so nothing partial runs; `filter` is required in `TransactionInputOperation` for both), `updateDocument` (so `updateItemFromDb` and hook writes too), `updateManyInDb` and `findOneAndUpdateInDb`. `deleteItemFromDb` and `bulkUpdateDocuments` always filter by `_id`. `findOrCreateDocument` rethrows a failed save.
+**Empty-filter guard.** Update / delete writes refuse a missing, empty, non-plain-object or otherwise match-all filter (it would hit the whole collection or an arbitrary first document) and throw `... requires a non-empty filter`. Match-all (`isUnconstrainedFilter`): every key `undefined`, or only `$or` / `$and` / `$nor` that add no constraint, recursively: an empty array (Mongoose 8 casts `{ $or: [] }` / `{ $and: [] }` to `{}`), an `$or` with any match-all branch, an `$and` / `$nor` of only match-all branches. `{ tenantId }` alone is a constraint and passes. Applies to every `update` / `delete` step of `addItemsWithTransaction` (all steps are checked before the transaction starts, so nothing partial runs; `filter` is required in `TransactionInputOperation` for both), `updateDocument` (so `updateItemFromDb` and hook writes too), `updateManyInDb` and `findOneAndUpdateInDb`. `deleteItemFromDb` and `bulkUpdateDocuments` always filter by `_id`. `incrementItemFieldInDb` and hook writes (`@moix197/server-helpers` `hookWrites`) use the same predicate. `findOrCreateDocument` rethrows a failed save, except a duplicate-key error (E11000: a concurrent first call won the unique index), where it re-reads with the same filter and returns the winner.
 
 **Tenant write guard.** `updateItemFromDb`, `deleteItemFromDb`, `findOneAndUpdateInDb` and `addItemsWithTransaction` update/delete operations check whether the target model's schema has a `tenantId` path. If so and the filter has no top-level `tenantId`, they `console.warn` once per operation+category outside production. Set `DB_STRICT_TENANT_WRITES=true` to throw instead (opt-in; several system and worker call sites still write by `_id` after a tenant-scoped read). `isTenantScopedModel(model)` (exported from `@moix197/db/server`) is the same schema check, for callers that need to decide whether to pin a filter to a tenant.
 
@@ -136,3 +136,4 @@ The `limit` and `skip` parameters are appended to the Mongoose chain in the cano
 | -------------------- | -------- | ------------------------------------------ |
 | `getNextSeqId`       | function | Generate sequential IDs.                   |
 | `resetSeqIdCounter`  | function | Reset the sequence counter (testing only). |
+| `isUnconstrainedFilter` | function | True when a filter would match the whole collection (see "Empty-filter guard"). Pure. |
