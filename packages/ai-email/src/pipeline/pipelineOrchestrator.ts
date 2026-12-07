@@ -24,6 +24,8 @@ import {
     isAiDraftPastContextBuild,
     isAiDraftPastGeneration,
     isAiDraftPastValidation,
+    idToString,
+    isObjectIdString,
 } from "@moix197/helpers";
 import type { AiDraftStatus } from "@moix197/helpers";
 import type { ContextData, AiEmailPipelineConfig } from "../types";
@@ -46,11 +48,13 @@ function makeAuditEntry(status: AiDraftStatus, message?: string): object {
 /** Pipeline writes are pinned to the job's tenant (set server-side from the stored doc). */
 type TenantWriteDeps = Pick<OrchestratorDeps, "updateItemFromDb" | "models"> & { tenantId: string | undefined };
 
+/** Accepts the ObjectId or hex string a job payload / stored doc carries; throws on anything else. */
 function requireTenantId(tenantId: unknown): string {
-    if (typeof tenantId !== "string" || !tenantId) {
-        throw new Error("[ai-email] pipeline write without a tenantId");
+    const id = idToString(tenantId);
+    if (!isObjectIdString(id)) {
+        throw new Error("[ai-email] pipeline write without a valid tenantId");
     }
-    return tenantId;
+    return id;
 }
 
 async function updateDraftStatusAndLog(
@@ -743,6 +747,7 @@ export async function runSendReply(
     const toAddress = email.from?.email ?? (typeof email.from === "string" ? email.from : "");
     const messageId = email.messageId ?? "";
 
+    let sentMessageId: string;
     try {
         const result = await sendGmailReply({
             tokens: credentials,
@@ -753,22 +758,58 @@ export async function runSendReply(
             references: messageId,
             threadId: email.threadId ?? "",
         });
-
-        await updateDraftStatusAndLog(
-            draftId,
-            "sent",
-            { sentAt: new Date(), sentMessageId: result.messageId },
-            `Reply sent (gmailMessageId: ${result.messageId})`,
-            { updateItemFromDb, models, tenantId },
-        );
-        await syncEmailAiStatus(incomingEmailId, "sent", { updateItemFromDb, models, tenantId });
-
-        console.log(`[PipelineOrchestrator] Draft ${draftId} sent, gmailMessageId: ${result.messageId}`);
+        sentMessageId = result.messageId;
     } catch (err: any) {
         const errMsg = err?.message ?? String(err);
         console.error(`[PipelineOrchestrator] Draft ${draftId} send failed:`, errMsg);
         await updateDraftStatusAndLog(draftId, "failed", { errorMessage: errMsg }, `Send failed: ${errMsg}`, { updateItemFromDb, models, tenantId });
         await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models, tenantId });
+        return;
+    }
+
+    // The customer has the email now: never fall back to "failed" (resendable via regenerate).
+    await recordSentReply(draftId, sentMessageId, { ...deps, tenantId });
+    await syncEmailAiStatus(incomingEmailId, "sent", { updateItemFromDb, models, tenantId });
+
+    console.log(`[PipelineOrchestrator] Draft ${draftId} sent, gmailMessageId: ${sentMessageId}`);
+}
+
+/**
+ * Persists the sent marker after a successful provider send. A non-null
+ * sentMessageId makes the send claim un-reclaimable (also after regenerate),
+ * so a job retry or a user resend cannot email the customer twice. If the
+ * full write fails, a minimal write without the audit push is attempted; if
+ * that fails too, the error is logged and rethrown (the draft keeps its
+ * claim, so a retried job skips instead of re-sending).
+ */
+async function recordSentReply(
+    draftId: string,
+    sentMessageId: string,
+    deps: Pick<OrchestratorDeps, "updateItemFromDb" | "findOneAndUpdateInDb" | "models"> & { tenantId: string | undefined },
+): Promise<void> {
+    const sentFields = { sentAt: new Date(), sentMessageId };
+    try {
+        await updateDraftStatusAndLog(draftId, "sent", sentFields, `Reply sent (gmailMessageId: ${sentMessageId})`, deps);
+        return;
+    } catch (err: unknown) {
+        console.error(
+            `[PipelineOrchestrator] Draft ${draftId} (tenant ${deps.tenantId}) was SENT (gmailMessageId: ${sentMessageId}) but recording it failed, retrying minimal write:`,
+            err instanceof Error ? err.message : err,
+        );
+    }
+    try {
+        await deps.findOneAndUpdateInDb({
+            category: "aiEmailDrafts",
+            filter: { _id: draftId, tenantId: requireTenantId(deps.tenantId) },
+            update: { status: "sent", ...sentFields },
+            models: deps.models,
+        });
+    } catch (err: unknown) {
+        console.error(
+            `[PipelineOrchestrator] Draft ${draftId} (tenant ${deps.tenantId}) was SENT (gmailMessageId: ${sentMessageId}) but is still unrecorded; do NOT resend:`,
+            err instanceof Error ? err.message : err,
+        );
+        throw err;
     }
 }
 
@@ -813,7 +854,12 @@ export async function recoverStalledDrafts(deps: OrchestratorDeps): Promise<void
                 category: "aiEmailDrafts",
                 data: {},
                 customUpdateField: {
-                    $set: { status: "failed", errorMessage: `Exceeded max stalled retries (${retryCount})` },
+                    $set: {
+                        status: "failed",
+                        errorMessage: status === "sending_in_progress"
+                            ? "Send outcome unknown: check the Gmail Sent folder before regenerating this draft"
+                            : `Exceeded max stalled retries (${retryCount})`,
+                    },
                     $push: { auditLog: { $each: [makeAuditEntry("failed", "Stalled recovery: exceeded max retries")], $slice: -50 } },
                 },
                 models,

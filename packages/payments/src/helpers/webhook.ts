@@ -8,6 +8,7 @@ import {
     invoiceStatusesAllowedToReach,
     resolveInvoiceStatus,
 } from "./invoiceStatus";
+import { assertWriteMatched } from "./assertWriteMatched";
 
 interface ProcessPaymentWebhookParams {
     tenantId: string;
@@ -97,14 +98,14 @@ export async function processPaymentWebhook(
     const invoiceStatus = resolveInvoiceStatus(invoice.status, proposed);
 
     // 4. Link the transaction atomically, then compare-and-set the status
-    await updateItemFromDb({
+    assertWriteMatched(await updateItemFromDb({
         category: "invoices",
         id: invoice._id.toString(),
         data: {},
         filterValues: { tenantId },
         customUpdateField: { $addToSet: { transactions: transaction._id } },
         models: models,
-    });
+    }), "invoice transaction link");
 
     if (invoiceStatus !== (invoice.status || "pending")) {
         await updateItemFromDb({
@@ -205,13 +206,13 @@ async function upsertPaymentTransaction(
         }
     }
 
-    await updateItemFromDb({
+    assertWriteMatched(await updateItemFromDb({
         category: "transactions",
         id: transaction._id.toString(),
         data: { status, amount, currency, meta: params.meta },
         filterValues: { tenantId },
         models,
-    });
+    }), "transaction");
     return { transaction, isNewTransaction: false };
 }
 
@@ -439,13 +440,13 @@ export async function updateSubscriptionFromWebhook(
     }
 
     // 2. Update subscription with provided data
-    await updateItemFromDb({
+    assertWriteMatched(await updateItemFromDb({
         category: "subscriptions",
         id: subscription._id.toString(),
         data: subscriptionData,
         models: models,
         filterValues: { tenantId },
-    });
+    }), "subscription");
 
     // 3. Optionally update CheckoutSession status
     if (updateCheckoutSession && checkoutSession) {
@@ -581,7 +582,7 @@ export async function createRecurringInvoiceAndTransaction(
     });
 
     // 4. Update Invoice with transaction
-    await updateItemFromDb({
+    assertWriteMatched(await updateItemFromDb({
         category: "invoices",
         id: invoice._id.toString(),
         data: {
@@ -589,19 +590,19 @@ export async function createRecurringInvoiceAndTransaction(
         },
         models: models,
         filterValues: { tenantId },
-    });
+    }), "recurring invoice transaction link");
 
     // 5. Advance the billing period only for a charge that covers it.
     if (!expectation.sufficient) {
         return { invoice, transaction };
     }
-    await updateItemFromDb({
+    assertWriteMatched(await updateItemFromDb({
         category: "subscriptions",
         id: subscription._id.toString(),
         data: renewal,
         models: models,
         filterValues: { tenantId },
-    });
+    }), "subscription renewal");
 
     return { invoice, transaction };
 }
