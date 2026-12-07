@@ -9,6 +9,15 @@ const CONFIGS_PATH = resolve(__dirname, "../../../base-app/src/data/config/confi
 
 let stubsRegistered = false;
 
+/** `Module._load` is internal Node API, absent from @types/node. */
+type ModuleWithLoad = typeof Module & {
+    _load: (request: string, parent: unknown, isMain: boolean) => unknown;
+};
+
+function hasLoad(m: typeof Module): m is ModuleWithLoad {
+    return "_load" in m && typeof m._load === "function";
+}
+
 /**
  * Patch Module._load to intercept @react-icons imports before any config files are loaded.
  * React icon components are stored as `icon` values in configs; we replace them with () => null
@@ -18,8 +27,8 @@ function ensureReactIconStubs(): void {
     if (stubsRegistered) return;
     stubsRegistered = true;
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const _Module = Module as any;
+    if (!hasLoad(Module)) return;
+    const _Module = Module;
     const originalLoad: (request: string, parent: unknown, isMain: boolean) => unknown =
         _Module._load.bind(_Module);
 

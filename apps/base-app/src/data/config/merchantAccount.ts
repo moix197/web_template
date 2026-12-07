@@ -17,7 +17,6 @@ const merchantAccount = defineCategoryConfig({
         icon: FaMoneyCheckAlt,
     },
     beforeNew: [{ type: "validateProviderCurrencyConstraint" }],
-    beforeUpdate: [{ type: "validateProviderCurrencyConstraint" }],
     itemsTable: {
         values: [
             {
@@ -263,6 +262,22 @@ const merchantAccount = defineCategoryConfig({
                         },
                     ],
                 },
+            ],
+            beforeUpdate: [
+                // provider is disabled in the update form: when the payload
+                // omits it, check the currencies against the stored provider.
+                {
+                    type: "addValue",
+                    condition: { path: "provider", exists: false },
+                    fromDbValues: [
+                        {
+                            name: "merchantAccounts",
+                            dynamicData: [{ key: "_id", value: "_id" }],
+                            valuesToUse: [{ key: "provider", value: "provider" }],
+                        },
+                    ],
+                },
+                { type: "validateProviderCurrencyConstraint" },
             ],
         },
     },

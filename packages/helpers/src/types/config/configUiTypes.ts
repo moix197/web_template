@@ -26,9 +26,7 @@ export interface ItemsTableColumnDef {
     /** Path of the displayed value on the item (`quickMenu` columns have none). */
     readonly value?: string;
     readonly label?: ConfigText;
-    readonly type?:
-        | ItemsTableColumnType
-        | LegacyConfigQuirk<"boolean", "no 'boolean' renderer: ItemsTable shows the raw value as plain text (filterPresets isDefault)">;
+    readonly type?: ItemsTableColumnType;
     readonly className?: string;
     /** Text shown before the value (e.g. `"V"` for versions). */
     readonly prefix?: string;

@@ -53,6 +53,7 @@ Each hook in a config array has a `type` field that determines its behavior:
     modifiedValues: [{ name: "sentAt", rule: "now" }],
 }
 ```
+`modifiedValues` rules (`slug`, `dateToYearMonthString`, `appendText`, `futureDate` with `params: { days }` (default 7, calendar days), `now`, `tokenHash`, `userId`) run per hook run; `name` may be a dot path (`meta.trial.startDate`; objects on the path are copied, so `staticValues` literals are never mutated). Use `now` / `futureDate` for timestamps: a `new Date()` in `staticValues` is evaluated once at module load. Unknown rules and keys are ignored by the engine; `apps/base-app/src/__tests__/configHookRules.test.ts` rejects them in every registered config.
 
 **`validateMembershipChange`** — Membership (`userTenants`) guard; throws to abort. Use `operation: "update"` in `forms.update.beforeUpdate` and `operation: "delete"` in the top-level `beforeDelete` array. Enforces: caller may only manage members ranked at or below their own role and only assign roles at or below it (ranks = `rank` on each role in the industry role registry, read via `getAuthConfig()`; unknown/unranked callers and requested roles fail closed; a member whose role is unranked can only be managed by an `owner` that is the top-ranked role); no changing your own role or status; the last active `owner` of a tenant cannot be demoted, deactivated or deleted. When the hook gets the route's transaction `session` (`/api/update` beforeUpdate, `/api/delete` via `runBeforeDeleteHooks({ ..., session })`), the last-owner check runs `lockOtherActiveOwners()`: it touches every other active owner in that session, so two concurrent demotions write a common document and MongoDB aborts one (WriteConflict) instead of leaving no owner. Pure logic lives in `src/membershipGuard.ts` (`assertMembershipChangeAllowed`, `getRoleRank`, `runMembershipChangeGuard`).
 ```typescript
@@ -103,8 +104,9 @@ When `triggerAfterHooks: true`, the created items' own `afterNew` hooks fire rec
     staticValues: { dataModel: "Wedding" },
 }
 ```
+`insertedItemValues` values ending in `Id` (`weddingsId`) are `<category>Id` references to an item inserted earlier in the same hook run, resolved on both the transactional and the sequential path; an unresolvable one throws (a placeholder is never written). The sequential path (one operation, or no `transactionCb`) keeps each insert's `modelKey`.
 
-**`preventDuplicateCreate`** — Idempotency guard that checks for existing records before insert. Place in `beforeNew`.
+**`preventDuplicateCreate`** — Idempotency guard that checks for existing records before insert. Place in `beforeNew`. String `matchFields` values are paths (`user.` / `userTenant.` on the user context, others on the item); non-strings are literals. Every match field is required: an absent or empty value rejects the create (it never falls back to the path string).
 ```typescript
 {
     type: "preventDuplicateCreate",
@@ -117,7 +119,7 @@ When `triggerAfterHooks: true`, the created items' own `afterNew` hooks fire rec
 }
 ```
 
-**`validateStatusTransition`** — Enforce valid status transitions. Place in `beforeUpdate`.
+**`validateStatusTransition`** — Enforce valid status transitions. Place in `beforeUpdate`. `lookupFilter` string values are item paths, else literals (`kind: "one_time"`); default lookup `{ _id }` (a missing `_id` throws). Fails closed: no stored document throws, naming the lookup keys that were not in the item.
 ```typescript
 {
     type: "validateStatusTransition",
@@ -183,9 +185,12 @@ When `triggerAfterHooks: true`, the created items' own `afterNew` hooks fire rec
 { type: "disconnectRealtimeUser", by: "userTenantId", field: "_id", triggerFields: ["role", "status"] }
 ```
 
-**`validateItemsLimit`** — Enforce a maximum count of items in a category.
+**`validateItemsLimit`** — Throw when `maxItems` (default 5) items of `category` (required: the counted model, never read from item values) already match `scopeFields` (item values, else the user context). The count is always pinned to the caller's server tenant; a missing tenant, scope value or model throws. `filterPresets`: 5 per member per target category.
+```typescript
+{ type: "validateItemsLimit", category: "filterPresets", maxItems: 5, scopeFields: ["userTenantId", "tenantId", "category"] }
+```
 
-**`ensureSingleDefault`** — When `isDefault: true` is saved, unset `isDefault` on the other items of the same scope (`src/ensureSingleDefault.ts`). Requires `category` (or `modelKey`) naming the model; `scopeFields` resolve from the item values, then the user context. Always pinned to the caller's server tenant (`userTenant.tenantId`); throws on a missing model, tenant or scope value and on write errors. Note: `/api/update` runs only `forms.update.beforeUpdate`.
+**`ensureSingleDefault`** — When `isDefault: true` is saved, unset `isDefault` on the other items of the same scope (`src/ensureSingleDefault.ts`). Requires `category` (or `modelKey`) naming the model; `scopeFields` resolve from the item values, then the user context. Always pinned to the caller's server tenant (`userTenant.tenantId`); throws on a missing model, tenant or scope value and on write errors. Note: `/api/update` runs only `forms.update.beforeUpdate` (the config type has no top-level `beforeUpdate`), and its payload carries only the changed fields: `filterPresets` first reads the stored preset's scope with an `addValue` `fromDbValues` lookup.
 
 **`customActionNewItem`** — Create items from custom UI actions (e.g., "Show Interest" button).
 
@@ -204,6 +209,7 @@ Any hook can include a `condition` to conditionally skip execution:
     // ...
 }
 ```
+Evaluated by `isHookConditionMet` (`@moix197/helpers`): the path is read from the item, then (when absent there) from the user context; `exists` treats undefined / null / "" / [] as empty. `handleEmailHook` (`@moix197/mailer`) re-checks `sendEmail` conditions with the same function.
 
 #### Atomic Transaction Threading
 
@@ -372,7 +378,7 @@ Extracted from `apps/base-app/src/app/api/create/route.ts`. These five functions
 
 | Function | Purpose |
 |---|---|
-| `resolveContext(body, userToken, userTenant, deps)` | Applies RBAC field filtering, strips disallowed fields via `allowedFieldsForAction`, runs `validateValues`, executes `beforeNew` field-list hooks, and resolves `webhookTenantId`. Returns `{ activeTenantConfigs, cfgForCat, validatedValues, tenantId, webhookTenantId }`. |
+| `resolveContext(body, userToken, userTenant, deps)` | Applies RBAC field filtering, strips disallowed fields via `allowedFieldsForAction`, runs `validateValues`, executes `beforeNew` field-list hooks, and resolves `webhookTenantId`. A category with `forms.create: []` (invoices: no manual creation) is rejected with a plain `Error` (`Category "x" has no create form ...`). Returns `{ activeTenantConfigs, cfgForCat, validatedValues, tenantId, webhookTenantId }`. |
 | `buildHookBroadcastCallback(activeTenantConfigs, webhookTenantId)` | Returns a callback passed to `runConfigActions` for broadcasting realtime events triggered by lifecycle hook side-effects (e.g. `newItem` hooks). Uses `broadcastRealtimeEvent` when `scopeField` is set, `secureBroadcast` otherwise. |
 | `buildOperationCallback(routeSession?, tenantId?)` | Returns the `cb` passed to `runConfigActions`. Dispatches to `addItemToDb` (insert) or `updateItemFromHook` (update, pinned to `tenantId`) based on `args.isUpdate`. Accepts an optional MongoDB session for transaction threading. |
 | `runCreateLifecycle(params)` | Runs the full create lifecycle: `beforeNew` hooks → pre-generate `ObjectId` → `afterNew` hooks (with main insert via `addItemsWithTransaction`) → `commitTransaction` → `executeSideEffects`. Returns the inserted document. Aborts transaction and rethrows on any error. |

@@ -5,7 +5,12 @@ import {
     extractTextFromHtml,
     MAX_EXTRACT_HTML_CHARS,
     MAX_EXTRACT_HTML_TAGS,
+    MAX_PARSED_STYLE_CHARS,
+    parseVisibilityStyle,
+    resolveVisibilityDeclarations,
+    unparseableStyle,
 } from "../sanitizeHtml";
+import type { StyleDeclaration, VisibilityStyle } from "../sanitizeHtml";
 
 describe("sanitizeRichTextHtml", () => {
     it("strips event handlers such as <img onerror>", () => {
@@ -172,6 +177,12 @@ describe("extractTextFromHtml hidden elements", () => {
         expect(extractTextFromHtml('<span style="opacity:-1">x</span><span style="opacity:0%">y</span>z')).toBe("z");
     });
 
+    const NBSP = " ";
+    /** The style attribute holds `style` exactly (HTML-escaped into a double-quoted attribute). */
+    const styled = (style: string, text = "T", tag = "span") =>
+        `<${tag} style="${style.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}">${text}</${tag}>`;
+    const underZeroFontCell = (inner: string) => `<table><tr><td style="font-size:0">gap${inner}</td></tr></table>`;
+
     it.each([
         ["display:none;display:block", "T"],
         ["display:block;display:none", ""],
@@ -202,11 +213,12 @@ describe("extractTextFromHtml hidden elements", () => {
         ["display:none;display:block block", ""],
         ["display:none;display:list-item grid", ""],
         ["display:none;display:var(--d)", ""],
-        ["display:none;display:bl\\6f ck", ""],
         ["visibility:hidden;visibility:x", ""],
         ["visibility:hidden;visibility:hidden important", ""],
+        ["visibility:hidden;visibility:calc(1)", ""],
         ["font-size:0;font-size:x", ""],
         ["font-size:0;font-size:12", ""],
+        ["font-size:0;font-size:foo(1px)", ""],
         ["opacity:0;opacity:x", ""],
         ["opacity:0;opacity:1px", ""],
         // ...nor hide anything themselves.
@@ -216,13 +228,13 @@ describe("extractTextFromHtml hidden elements", () => {
         ["opacity:x", "T"],
         // Valid display values (incl. multi-keyword) still override.
         ["display:none;display:inline flex", "T"],
+        ["display:none;display:inline\n\tflex", "T"],
         ["display:none;display:list-item block flow-root", "T"],
         ["display:none;display:table-row-group", "T"],
         ["display:none;display:ruby-text", "T"],
-        // Values we cannot evaluate: visible for font-size / opacity / visibility.
+        // Functions: substitution inherits (here the visible root), math counts as non-zero, opacity visible.
         ["font-size:0;font-size:calc(10px + 2px)", "T"],
         ["font-size:0;font-size:var(--s)", "T"],
-        ["font-size:0;font-size:1\\34 px", "T"],
         ["opacity:0;opacity:calc(1)", "T"],
         ["visibility:hidden;visibility:var(--v)", "T"],
         // Scientific notation is parsed.
@@ -230,8 +242,124 @@ describe("extractTextFromHtml hidden elements", () => {
         ["font-size:0;font-size:1.4e1px", "T"],
         ["opacity:1e-9", "T"],
         ["opacity:0e1", ""],
+        // Unsupported display values are ignored; table columns render no content.
+        ["display:none;display:run-in", ""],
+        ["display:none;display:ruby-base-container", ""],
+        ["display:none;display:ruby-text-container", ""],
+        ["display:table-column", ""],
+        ["display:table-column-group", ""],
+        // `;` inside strings, url(), brackets and after a backslash does not end a declaration.
+        ["display:none;font-family:'a;display:block;b'", ""],
+        ["display:none;x:a\\;display:block", ""],
+        ["display:none;background:url(a;display:block;b)", ""],
+        ["opacity:0;x:'a;opacity:1;b'", ""],
+        ['display:none;x:"a;display:block', ""],
+        ["display:none;x:f(a;display:block", ""],
+        ["x:'a/*';display:none;y:'*/'", ""],
+        ["display:none;x:'a';display:block", "T"],
+        ["display:none;x:[a;display:block;]", ""],
+        ["display:none;x:{a;display:block}", ""],
+        // Quotes do not run past a newline / into an unquoted url().
+        ["x:'a\n;display:none", ""],
+        ["background:url(a'b);display:none", ""],
+        ["url(a/*);display:none", ""],
+        // NBSP is not CSS whitespace: `block<NBSP>` is an invalid keyword.
+        [`display:none;display:block${NBSP}`, ""],
+        [`display:none;display:${NBSP}block`, ""],
+        // Backslashes in tracked properties are never decoded: the element is hidden.
+        ["display:n\\one", ""],
+        ["display:\\6e one", ""],
+        ["visibility:\\hidde\\n", ""],
+        ["visibility:hidd\\en", ""],
+        ["font-size:\\30 px", ""],
+        ["display:none;display:bl\\6f ck", ""],
+        [`display:none;display:bl\\6f${NBSP}ck`, ""],
+        ["display:none;display:bl\\\nock", ""],
+        ["display:none;display:inline\\ flex", ""],
+        ["display:none!important;display:block\\!important", ""],
+        ["font-size:0;font-size:\\31 4px", ""],
+        ["opacity:0;opacity:\\31", ""],
+        ["d\\isplay:none", ""],
+        ["display:none;display:\\0", ""],
+        // ...but a backslash in an untracked property or a quoted font family is fine.
+        ["background:url(a\\)b);color:red", "T"],
+        ['font:14px "A\\"B"', "T"],
+        // Parse-error fallback: a hiding piece => hidden; non-hiding pieces are ignored.
+        ["background:url(x;color:red", "T"],
+        ["color:'red", "T"],
+        ["color:'red;opacity:1", "T"],
+        ["display:none;background:url(a/*);display:block", "T"],
+        ["x:'a;opacity:1", "T"],
+        ["display:none;}", ""],
+        ["x:'a;display:none", ""],
+        ["x:'a;visibility:hidden", ""],
+        ["x:'a;font-size:0 !important", ""],
+        ["x:'a;opacity:0", ""],
+        ["x:'a;display:/**/none", ""],
+        ["x:'a;display:none;display:block", ""],
+        ["*display:none", "T"],
+        ["x:'a;color:red\\", ""],
+        // postcss leniencies a browser does not share take the fallback too.
+        ["display:none;:display:block", ""],
+        ["display:none;::display:block", ""],
+        ["display:none;display !:block", ""],
+        [":color:red", "T"],
+        ["display:none;;display:block", "T"],
+        ["display/**/:/**/none", ""],
     ])("resolves style %j like a browser", (style, expected) => {
-        expect(extractTextFromHtml(`<span style="${style}">T</span>`)).toBe(expected);
+        expect(extractTextFromHtml(styled(style))).toBe(expected);
+    });
+
+    it("lets var() inherit the parent's font-size / visibility; math functions count as non-zero", () => {
+        expect(extractTextFromHtml(underZeroFontCell(styled("font-size:var(--s)", "x")))).toBe("");
+        expect(extractTextFromHtml(underZeroFontCell(styled("font:var(--f) Arial", "x")))).toBe("");
+        expect(extractTextFromHtml(`<td style="visibility:hidden">${styled("visibility:var(--v)", "x")}</td>`)).toBe("");
+        expect(extractTextFromHtml(underZeroFontCell(styled("font-size:clamp(14px,2vw,16px)", "VIS")))).toBe("VIS");
+        expect(extractTextFromHtml(underZeroFontCell(styled("font-size:max(12px, 1em)", "VIS")))).toBe("VIS");
+        expect(extractTextFromHtml(underZeroFontCell(styled("font:bold calc(1em + 4px) Arial", "VIS")))).toBe("VIS");
+        expect(extractTextFromHtml(styled("opacity:0;opacity:var(--o)"))).toBe("T");
+    });
+
+    it.each([
+        "color:#000 font-size:14px",
+        "font-size:14px;color:red;}",
+        "font-family:'Arial,sans-serif",
+        "background:url('a.png)",
+        "url('a.png)",
+        "width:calc(100% - 20px",
+        "calc(100% - 20px",
+        "color:red;/* unclosed comment",
+        "color:{{color}}",
+        "font-size:14px;color",
+        ";:red",
+        "x:a:b",
+        "display:inline-block;*display:inline;zoom:1;font-size:14px",
+        "_height:1px;font-size:14px",
+        "font-family:O'Brien;\n color:#000;\n font-size:14px",
+    ])("keeps text under the sloppy but legit style %j", (style) => {
+        expect(extractTextFromHtml(styled(style, "VIS", "div"))).toBe("VIS");
+    });
+
+    it("known limitation: a rejected style re-enables nothing, so under a font-size:0 parent its text stays hidden", () => {
+        // Browsers end the bad string at the newline and apply font-size:14px; postcss throws "Unclosed string".
+        const style = "font-family:O'Brien;\n color:#000;\n font-size:14px";
+        expect(extractTextFromHtml(underZeroFontCell(styled(style, "VIS", "div")))).toBe("");
+    });
+
+    it("parse-error fallback stays linear on attacker-sized styles", () => {
+        const pieces = "display:x;font:a b c;/*".repeat(13_000);
+        const started = performance.now();
+        expect(unparseableStyle(pieces)).toEqual({});
+        expect(unparseableStyle(`${"x:'a;".repeat(60_000)}display:none`)).toEqual({ forceHidden: true });
+        expect(performance.now() - started).toBeLessThan(500);
+    });
+
+    it("never decodes a sourceMappingURL annotation in a style (postcss map:false)", () => {
+        const map = btoa(JSON.stringify({ version: 3, sources: ["x"], mappings: "AAAA" }));
+        const annotation = `/*# sourceMappingURL=data:application/json;base64,${map} */`;
+        expect(extractTextFromHtml(styled(`${annotation}display:none`))).toBe("");
+        expect(extractTextFromHtml(styled(`display:block;${annotation}`))).toBe("T");
+        expect(extractTextFromHtml(styled("/*# sourceMappingURL=data:application/json;base64,!!notjson */color:red"))).toBe("T");
     });
 
     it("does not let a junk display value override the hidden attribute", () => {
@@ -244,11 +372,36 @@ describe("extractTextFromHtml hidden elements", () => {
         ['<div style="font:14px Arial">VIS</div>', "font shorthand"],
         ['<div style="font:italic bold 14px/1.5 Arial, sans-serif">VIS</div>', "font shorthand with style, weight and line-height"],
         ['<div style="font:caption">VIS</div>', "system font"],
-        ['<div style="font:calc(1em + 4px) Arial">VIS</div>', "font shorthand we cannot evaluate"],
         ['<font size="2">VIS</font>', "<font size>"],
         ['<font size="+1">VIS</font>', "<font size=+n>"],
     ])("re-enables text under a font-size:0 cell via %s (%s)", (inner) => {
         expect(extractTextFromHtml(`<table><tr><td style="font-size:0">gap${inner}</td></tr></table>`)).toBe("VIS");
+    });
+
+    it.each([
+        "font:italic 700 13px/1.4 'Helvetica Neue'",
+        "font:14px Arial",
+        "font:normal 14px/20px Arial",
+        "font:bold small-caps 14px / 20px Georgia, serif",
+        "font:14px/ 20px Arial",
+        "font:status-bar",
+    ])("re-enables text under a font-size:0 cell via the valid shorthand %j", (style) => {
+        expect(extractTextFromHtml(underZeroFontCell(styled(style, "VIS")))).toBe("VIS");
+    });
+
+    it.each([
+        "font:'x 14px y'",
+        "font:14px",
+        "font:14px/",
+        "font:Arial 14px",
+        "font:14px Arial bold",
+        "font:700 Arial",
+        "font:inherit Arial",
+        "font:14px/ ",
+        "font:a b c d e 14px Arial",
+    ])("ignores the invalid font shorthand %j (text under a font-size:0 cell stays hidden)", (style) => {
+        expect(extractTextFromHtml(underZeroFontCell(styled(style, "x")))).toBe("");
+        expect(extractTextFromHtml(styled(`font-size:0;${style}`, "x"))).toBe("");
     });
 
     it("drops text whose font shorthand size is 0 and lets inline font-size beat <font size>", () => {
@@ -256,6 +409,69 @@ describe("extractTextFromHtml hidden elements", () => {
         expect(extractTextFromHtml('<font size="3" style="font-size:0">x</font>z')).toBe("z");
         expect(extractTextFromHtml('<td style="font-size:0"><span style="font:14px a;font-size:0">x</span></td>')).toBe("");
         expect(extractTextFromHtml('<td style="font-size:0"><font size="abc">x</font></td>')).toBe("");
+    });
+});
+
+describe("parseVisibilityStyle differential fuzz", () => {
+    /** Deterministic PRNG (mulberry32). */
+    function makeRandom(seed: number): () => number {
+        let state = seed;
+        return () => {
+            state = (state + 0x6d2b79f5) | 0;
+            let t = Math.imul(state ^ (state >>> 15), 1 | state);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+    }
+
+    const TOKENS = [
+        ";", ":", "'", '"', "(", ")", "\\", "/", "*", "[", "]", "{", "}", "!", "\n", " ", " ",
+        "display", "none", "block", "inline flex", "visibility", "hidden", "visible", "font-size", "font", "0", "14px",
+        "opacity", "1", "important", "color", "red", "var(--x)", "calc(1px)",
+    ];
+    /** Characters that make CSS tokenization differ from a plain split on `;`. */
+    const SPECIAL = /[\\'"()[\]{}/*]/;
+
+    const trimCss = (text: string) => text.replace(/^[ \t\n\r\f]+|[ \t\n\r\f]+$/g, "");
+
+    /**
+     * Reference for plain styles: split on `;`, `prop:value`, trailing
+     * `!important`. A declaration that is not `name:value` with a non-empty
+     * single-word name and no second `:` is a parse error (the
+     * unparseableStyle fallback; browsers would ignore just that declaration).
+     */
+    function referenceStyle(style: string): VisibilityStyle {
+        const declarations: StyleDeclaration[] = [];
+        for (const piece of style.split(";")) {
+            if (trimCss(piece) === "") continue;
+            const colon = piece.indexOf(":");
+            if (colon === -1) return unparseableStyle(style);
+            const prop = trimCss(piece.slice(0, colon));
+            const raw = piece.slice(colon + 1);
+            if (prop === "" || /[ \t\n\r\f]/.test(prop) || raw.includes(":")) return unparseableStyle(style);
+            const important = /!\s*important\s*$/i.exec(raw);
+            declarations.push({ prop, value: trimCss(important ? raw.slice(0, important.index) : raw), important: important !== null });
+        }
+        return resolveVisibilityDeclarations(declarations);
+    }
+
+    it("never throws, stays fast, and matches the plain split on styles without special characters", () => {
+        const random = makeRandom(1234);
+        const mismatches: string[] = [];
+        let compared = 0;
+        const started = performance.now();
+        for (let i = 0; i < 6000; i++) {
+            const length = 1 + Math.floor(random() * 14);
+            let style = "";
+            for (let t = 0; t < length; t++) style += TOKENS[Math.floor(random() * TOKENS.length)];
+            const actual = parseVisibilityStyle(style);
+            if (SPECIAL.test(style)) continue;
+            compared++;
+            if (JSON.stringify(actual) !== JSON.stringify(referenceStyle(style))) mismatches.push(style);
+        }
+        expect(performance.now() - started).toBeLessThan(2000);
+        expect(mismatches).toEqual([]);
+        expect(compared).toBeGreaterThan(500);
     });
 });
 
@@ -278,6 +494,14 @@ describe("extractTextFromHtml adversarial input (ReDoS / parser blow-up)", () =>
             "10k nested elements alternating font-size 0 / 14px",
             '<span style="font-size:0">a<span style="font-size:14px">b'.repeat(MAX_EXTRACT_HTML_TAGS / 2) + "x",
         ],
+        ["style with many quotes, parens and escapes", `<p style="${"x:'a;(b\\;c';y:url(d;e);z:\\31 0px;".repeat(8000)}">x</p>y`],
+        ["unterminated paren in style", `<p style="display:none;x:${"(".repeat(250_000)}">x</p>y`],
+        ["300KB style of quotes, parens, backslashes, comment openers and braces", `<p style="${"a:'(\\/*}[{".repeat(29_000)}">x</p>y`],
+        ...["{", "(", "'", "/*", "a:b;", "a:[", "x:'a';"].map((unit): [string, string] => [
+            `styles just under the postcss cap made of ${JSON.stringify(unit)}`,
+            `<p style="${unit.repeat(Math.floor((MAX_PARSED_STYLE_CHARS - 1) / unit.length))}">x</p>`.repeat(9),
+        ]),
+        ["10k tags each with a style", `<b style="font-size:0;display:inline flex;opacity:.5;font:14px a">x</b>`.repeat(MAX_EXTRACT_HTML_TAGS / 2)],
         ["many styled siblings", fill('<span style="font-size:0;visibility:hidden;/*c*/display:block!important">t</span>')],
         ["huge comment-laden style (within the char cap)", `<p style="${"/*a*/display:/**/none;font-size:0;".repeat(7000)}">x</p>y`],
         ["bare < run", fill("<")],
