@@ -8,6 +8,7 @@
         "start": "next start",
         "lint": "eslint .",
         "seed:system": "tsx scripts/seed-system.ts",
+        "users:normalize-accounts": "tsx scripts/normalize-user-accounts.ts",
         "test": "vitest run"
     },
     "dependencies": {
