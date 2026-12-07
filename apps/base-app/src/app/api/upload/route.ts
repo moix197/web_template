@@ -181,7 +181,7 @@ async function uploadFileRoute(req: Request): Promise<any> {
                     const supabase = getStorageClient();
                     const storageConfig = getFileExplorerConfig();
                     await supabase.storage
-                        .from(storageConfig.bucketName)
+                        .from(String(storageConfig.bucketName))
                         .remove([uploadedFile.path]);
                 }
             } catch (rollbackError) {

@@ -183,6 +183,10 @@ export interface FileFieldDef extends FieldBase<"file"> {
 
 export interface MultiValueFieldDef extends FieldBase<"multiValue"> {
     readonly options?: FieldOptions;
+    /** Category fetched for the value list (`InputMultiValue`; no live config sets it). */
+    readonly getOptions?: string;
+    /** Rule applied to each typed value (`InputMultiValue`; no live config sets it). */
+    readonly multiValueValidation?: string;
 }
 
 /** A credential sub-field of a radio child group (no `type`: rendered as text). */

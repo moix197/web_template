@@ -9,16 +9,24 @@ import {
     GenericTabItem,
     Badge,
 } from "@moix197/base-ui";
+import type { UpdateCbFn } from "@moix197/dashboard";
 import { RelatedListInput } from "./RelatedListInput";
+import { toDisplayText } from "../utils";
+import type {
+    FormsConfigMap,
+    RelatedItemRow,
+    RelatedListGroup,
+    RelatedListSection,
+} from "../types";
 
 interface RelatedListInputGroupProps {
-    groupConfig: any; // The parent config with groupedRelatedLists: true
-    existingValues: Record<string, any[]>; // mainRelatedData object
+    groupConfig: RelatedListGroup; // The parent config with groupedRelatedLists: true
+    existingValues: Record<string, RelatedItemRow[]>; // mainRelatedData object
     activeTenantId: string;
-    config: any;
+    config: FormsConfigMap;
     category?: string;
     parentCategory?: string;
-    updateCb: any;
+    updateCb: UpdateCbFn;
     createNew?: (formItem: object, category: string) => Promise<void>;
 }
 
@@ -53,31 +61,30 @@ function RelatedListInputGroup({
 
     // Calculate total count across all lists
     const totalCount =
-        groupConfig.lists?.reduce((sum: number, list: any) => {
+        groupConfig.lists?.reduce((sum: number, list) => {
             const values = existingValues[list.name] || [];
             return sum + values.length;
         }, 0) || 0;
 
     // Calculate pending count and get badge indicator config
     let pendingCount = 0;
-    let badgeIndicatorConfig: any = null;
+    let badgeIndicatorConfig: RelatedListSection["badgeIndicator"] | null = null;
 
-    groupConfig.lists?.forEach((list: any) => {
-        if (list.badgeIndicator) {
+    for (const list of groupConfig.lists ?? []) {
+        const indicator = list.badgeIndicator;
+        if (indicator) {
             const values = existingValues[list.name] || [];
             const matchingItems = values.filter(
-                (item: any) =>
-                    item[list.badgeIndicator.field] ===
-                    list.badgeIndicator.value,
+                (item) => item[indicator.field] === indicator.value,
             );
             pendingCount += matchingItems.length;
 
             // Store the first badge indicator config found
             if (!badgeIndicatorConfig && matchingItems.length > 0) {
-                badgeIndicatorConfig = list.badgeIndicator;
+                badgeIndicatorConfig = indicator;
             }
         }
-    });
+    }
 
     return (
         <div className="w-full">
@@ -135,7 +142,7 @@ function RelatedListInputGroup({
                     variant="underline"
                     ariaLabel={groupConfig.label}
                 >
-                    {groupConfig.lists?.map((listConfig: any) => {
+                    {groupConfig.lists?.map((listConfig) => {
                         const listValues =
                             existingValues[listConfig.name] || [];
                         const listCount = listValues.length;
@@ -146,8 +153,10 @@ function RelatedListInputGroup({
                                 title={
                                     <span className="flex items-center gap-2">
                                         <span>
-                                            {listConfig.tabLabel ||
-                                                listConfig.label}
+                                            {toDisplayText(
+                                                listConfig.tabLabel ||
+                                                    listConfig.label,
+                                            )}
                                         </span>
                                         <Badge className="text-xs">
                                             {listCount}

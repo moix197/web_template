@@ -656,7 +656,7 @@ const CategoryPage = () => {
                                 allowMemberFilter && currentView === "all" ? (
                                     <div>
                                         <InputSelectSearchable
-                                            value={filters.memberId || ""}
+                                            value={typeof filters.memberId === "string" ? filters.memberId : ""}
                                             setValue={(value) =>
                                                 handleFilterChange(
                                                     "memberId",

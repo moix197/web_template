@@ -105,7 +105,7 @@ async function deleteFile(): Promise<DeleteFileResponse> {
         const supabase = getStorageClient();
         const config = getFileExplorerConfig();
         const { data, error: deleteError } = await supabase.storage
-            .from(config.bucketName)
+            .from(String(config.bucketName))
             .remove([file.path]);
 
         // Supabase returns data array with deleted file info on success

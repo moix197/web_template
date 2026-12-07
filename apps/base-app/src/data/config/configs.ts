@@ -161,7 +161,7 @@ const homePageConfigs = {
  * @param industry - The industry identifier (e.g., "weddings", "gyms")
  * @returns HomeConfig object with dashboard widgets, or null if not configured
  */
-export function getHomeConfig(industry: string): HomeConfig | null {
+export function getHomeConfig(industry: string | undefined): HomeConfig | null {
     return homePageConfigs[industry as keyof typeof homePageConfigs] || null;
 }
 
