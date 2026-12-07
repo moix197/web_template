@@ -26,6 +26,7 @@ import {
 } from "@moix197/helpers";
 import type {
     DataRecord,
+    EmptyItemsTableColumn,
     ItemsTableColumn,
     ItemsTableColumnDef,
     ResolvedConfigTexts,
@@ -114,10 +115,10 @@ function requireSectionTitle(title: string | undefined): string {
     return title;
 }
 
-/** The column's definition; a bare-string column has none (its fields read as `undefined`). */
+/** The column's definition; a bare-string column has none (its fields read as `undefined`, as an empty column's do). */
 function columnDef(
     column: ResolvedConfigTexts<ItemsTableColumn>,
-): ResolvedConfigTexts<ItemsTableColumnDef> | undefined {
+): ResolvedConfigTexts<ItemsTableColumnDef> | EmptyItemsTableColumn | undefined {
     return typeof column === "string" ? undefined : column;
 }
 
