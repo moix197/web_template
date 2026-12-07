@@ -16,6 +16,13 @@ const mockRenewExpiringWatches = vi.hoisted(() => vi.fn());
 const mockIsAutomatedEmail = vi.hoisted(() => vi.fn());
 const mockMessagesGet = vi.hoisted(() => vi.fn());
 const mockSetCredentials = vi.hoisted(() => vi.fn());
+const mockRunConfigActions = vi.hoisted(() => vi.fn());
+
+vi.mock("@moix197/server-helpers", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@moix197/server-helpers")>()),
+    runConfigActions: mockRunConfigActions,
+    executeSideEffects: vi.fn().mockResolvedValue(undefined),
+}));
 
 vi.mock("@moix197/helpers/src/secureBroadcast", () => ({
     secureBroadcast: mockSecureBroadcast,
@@ -498,5 +505,34 @@ describe("emailIngestWorker — gmail-watch-renewal job type", () => {
         await handler(makeJob("j3", { jobType: "gmail-watch-renewal" }));
 
         expect(mockRenewExpiringWatches).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("emailIngestWorker — afterNew hook lookups", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockNeedsRefresh.mockReturnValue(false);
+        mockIsAutomatedEmail.mockReturnValue({ automated: false });
+        mockFetchHistorySince.mockResolvedValue({ messageIds: ["gmail_msg1"] });
+        mockNormalizeMessage.mockReturnValue(makeNormalizedMessage());
+        mockMessagesGet.mockResolvedValue({ data: { id: "gmail_msg1" } });
+        mockRunConfigActions.mockResolvedValue({ resultValues: {}, sideEffects: [] });
+    });
+
+    it("pins hook reads of tenant-scoped models to the integration's tenant", async () => {
+        const config = { ...makeConfig(), afterNewHooks: [{ type: "scheduleJob" as const, queue: "q", jobName: "J" }] };
+        config.addItemToDb.mockResolvedValue({ _id: { toString: () => "email1" }, tenantId: TENANT_ID });
+        const handler = registerAndGetCallback(config);
+
+        await handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }));
+
+        const getCb = mockRunConfigActions.mock.calls[0][0].getCb;
+        config.getDataFromDb.mockClear();
+        const projects = { schema: { path: (p: string) => (p === "tenantId" ? {} : undefined) } };
+        await getCb({ category: "projects", data: { _id: "p1", tenantId: "other" }, models: { projects } });
+
+        expect(config.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ data: { _id: "p1", tenantId: TENANT_ID } }),
+        );
     });
 });
