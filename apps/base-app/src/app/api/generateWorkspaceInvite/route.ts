@@ -9,9 +9,12 @@ import { generateInviteToken } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions, runFieldListHooks } from "@moix197/helpers/server";
 import { sendWorkspaceInviteEmail, buildInviteEmailContent } from "@moix197/mailer";
+import { consumeWorkspaceInviteBudget } from "@/lib/inviteRateLimit";
+
+// Always insert into the invites category; never trust a client-sent category.
+const INVITES_CATEGORY = "invites";
 
 interface CreateRequestBody {
-    category: string;
     data: Record<string, unknown>;
     activeTenant?: { _id?: string };
 }
@@ -30,24 +33,18 @@ async function create(): Promise<CreateResponse> {
     const body = ctx.body as CreateRequestBody;
     const userToken = ctx.userToken as any;
     const { userTenant } = ctx;
-    const tenantIdObj = {
-        tenantId: (body?.activeTenant?._id || body?.data?.tenantId) as string,
-    };
+    // Server-resolved tenant (membership checked by the auth middleware).
+    const tenantId = { tenantId: ctx.tenantId as string };
 
     const activeTenantConfigs = getConfigByCategory(
         userTenant?.tenantId?.industry,
     );
 
-    const tenantId =
-        body.category !== "tenants" && body.category !== "usertenants"
-            ? tenantIdObj
-            : {};
-
-    const categoryConfig = activeTenantConfigs["invites"];
+    const categoryConfig = activeTenantConfigs[INVITES_CATEGORY];
 
     const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
         configs: activeTenantConfigs,
-        category: body.category,
+        category: INVITES_CATEGORY,
         values: body.data,
         validFields: categoryConfig?.forms?.create.values,
     });
@@ -95,6 +92,11 @@ async function create(): Promise<CreateResponse> {
         models: basicModels,
     });
 
+    await consumeWorkspaceInviteBudget(ctx.req, {
+        tenantId: tenantId.tenantId,
+        userId: String(userToken?.id),
+    });
+
     const { token, tokenHash } = generateInviteToken();
     finalValues.tokenHash = tokenHash;
 
@@ -116,21 +118,21 @@ async function create(): Promise<CreateResponse> {
         throw new UserFacingError({ key: "errors.invitationSendFailed", statusCode: 502 });
 
     const insertedItem = await addItemToDb({
-        category: body.category,
+        category: INVITES_CATEGORY,
         data: finalValues,
         models: basicModels,
     });
 
     await secureBroadcast({
         event: "category:itemCreated",
-        category: body.category,
+        category: INVITES_CATEGORY,
         itemId: insertedItem._id?.toString() || "",
         tenantId: (finalValues.tenantId as string) || "",
     });
 
     //TODO RETURN TOKEN AND JOIN CLAIM URL
     return {
-        message: serverT("success.itemCreated", { category: body.category }),
+        message: serverT("success.itemCreated", { category: INVITES_CATEGORY }),
         value: insertedItem,
     };
 }
@@ -141,10 +143,7 @@ export const POST = apiHandler(
         auth: {
             action: "create",
             systemRoles: ["owner", "user"],
-            tenantRolesFrom: (ctx) => {
-                const b = ctx.body as CreateRequestBody | null;
-                return b?.category === "tenant" ? [] : ["owner"];
-            },
+            tenantRoles: ["owner"],
             tenantIdFrom: (ctx) => {
                 const b = ctx.body as CreateRequestBody | null;
                 return (
