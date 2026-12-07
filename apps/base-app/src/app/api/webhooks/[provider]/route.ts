@@ -158,6 +158,7 @@ export const POST = apiHandler(
     {
         rateLimit: {
             strategy: "fixed-window",
+            prefix: "webhooks-provider",
             limit: 300,
             windowMs: 60_000,
             keyBy: ["ip"],

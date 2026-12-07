@@ -60,7 +60,7 @@ export async function slidingWindowStrategy(
     if (!(await isRedisHealthy())) throw new Error("Redis unhealthy");
     const redis = getRedisConnection();
     const member = `${now}-${crypto.randomUUID()}`;
-    const raw = await (redis as any).eval(
+    const raw = await redis.eval(
       SLIDING_WINDOW_LUA, 1, key, String(now), String(windowMs), member
     );
     const parsed = parseEvalResult(raw);

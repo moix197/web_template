@@ -32,8 +32,9 @@ describe("durableIpRateLimit", () => {
     });
 
     it("builds a durable fixed-window per-IP policy", () => {
-        expect(durableIpRateLimit(5)).toEqual({
+        expect(durableIpRateLimit("test-route", 5)).toEqual({
             strategy: "fixed-window",
+            prefix: "test-route",
             limit: 5,
             windowMs: 60_000,
             keyBy: ["ip"],
@@ -44,7 +45,7 @@ describe("durableIpRateLimit", () => {
     // Vercel case: no Redis. The per-IP counter must live in the durable store.
     it("counts per IP in the durable store when Redis is down", async () => {
         const { increment, deps } = makeDurableDeps();
-        const policy = durableIpRateLimit(2);
+        const policy = durableIpRateLimit("test-route", 2);
 
         await rateLimit(req("203.0.113.1"), policy, deps);
         await rateLimit(req("203.0.113.1"), policy, deps);
@@ -57,7 +58,7 @@ describe("durableIpRateLimit", () => {
     // so 5 requests/min blocked login (send-magic-link, verify-otp) site-wide.
     it("without noIpLimit, skips the per-IP limit instead of sharing one bucket when the client IP is unknown", async () => {
         const { increment, deps } = makeDurableDeps();
-        const policy = durableIpRateLimit(2);
+        const policy = durableIpRateLimit("test-route", 2);
 
         for (let i = 0; i < 10; i++) {
             await expect(rateLimit(req(i % 2 ? "garbage" : undefined), policy, deps)).resolves.toEqual(
@@ -71,7 +72,7 @@ describe("durableIpRateLimit", () => {
     // write endpoints had no limit at all.
     it("with noIpLimit, counts no-IP requests in one durable site-wide bucket", async () => {
         const { increment, deps } = makeDurableDeps();
-        const policy = durableIpRateLimit(2, { noIpLimit: 4 });
+        const policy = durableIpRateLimit("test-route", 2, { noIpLimit: 4 });
         expect(policy.noIpFallback).toEqual({ siteWideLimit: 4 });
 
         for (let i = 0; i < 4; i++) {

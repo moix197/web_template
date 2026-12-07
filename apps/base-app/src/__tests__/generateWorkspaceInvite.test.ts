@@ -43,6 +43,7 @@ vi.mock("@/data/config/configs", () => ({
 }));
 vi.mock("@moix197/helpers", () => ({
     generateInviteToken: () => ({ token: "raw", tokenHash: "hash" }),
+    normalizeEmail: (email: string) => email.trim().toLowerCase(),
 }));
 vi.mock("@moix197/helpers/src/secureBroadcast", () => ({ secureBroadcast: vi.fn() }));
 vi.mock("@moix197/helpers/server", () => ({
@@ -121,5 +122,31 @@ describe("POST /api/generateWorkspaceInvite", () => {
         const auth = mocks.routeConfig.auth;
         expect(auth.tenantRolesFrom).toBeUndefined();
         expect(auth.tenantRoles).toEqual(["owner"]);
+    });
+
+    // Regression: a mixed-case invite email was matched exactly against
+    // memberships whose display.email may hold another case.
+    it("normalises the invited email and matches existing members case-insensitively", async () => {
+        mocks.ctx = makeCtx({ data: { account: "  New@Example.COM ", role: "member" } });
+
+        await invoke();
+
+        const guardFilter = mocks.getDataFromDb.mock.calls[0][0].data["display.email"];
+        expect(guardFilter).toEqual({ $regex: expect.any(String), $options: "i" });
+        expect(new RegExp(guardFilter.$regex, guardFilter.$options).test("NEW@example.com")).toBe(true);
+        expect(mocks.findOneAndUpdateInDb).toHaveBeenCalledWith(
+            expect.objectContaining({ filter: expect.objectContaining({ account: "new@example.com" }) }),
+        );
+        expect(mocks.sendWorkspaceInviteEmail).toHaveBeenCalledWith(expect.objectContaining({ to: "new@example.com" }));
+        expect(mocks.addItemToDb).toHaveBeenCalledWith(
+            expect.objectContaining({ data: expect.objectContaining({ account: "new@example.com" }) }),
+        );
+    });
+
+    it("refuses to invite an existing member whatever the case", async () => {
+        mocks.getDataFromDb.mockResolvedValueOnce([{ _id: "ut-9", display: { email: "New@Example.com" } }]);
+
+        await expect(invoke()).rejects.toThrow("errors.alreadyWorkspaceMember");
+        expect(mocks.sendWorkspaceInviteEmail).not.toHaveBeenCalled();
     });
 });
