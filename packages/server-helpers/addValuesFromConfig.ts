@@ -1897,9 +1897,6 @@ async function runSequentialOperations<TModels extends HookModelRegistry>(
             }
         } else if (operation.type === "update") {
             const updateData = { ...operation.update };
-            if ("staticValues" in operation && operation.staticValues) {
-                Object.assign(updateData, operation.staticValues);
-            }
 
             // Touch-point 4: pass session to single-op cb
             await cb({
