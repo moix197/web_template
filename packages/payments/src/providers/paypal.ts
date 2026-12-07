@@ -698,6 +698,8 @@ export class PayPalProvider implements PaymentProvider {
                     ...base,
                     type: "payment.refunded",
                     captureId: this.resolveCaptureId(event),
+                    // Signed body: custom_id set at order creation ("<tenantId>:<invoiceId>").
+                    paymentReference: event.resource?.custom_id,
                 };
 
             case "PAYMENT.CAPTURE.REVERSED":
@@ -705,6 +707,7 @@ export class PayPalProvider implements PaymentProvider {
                     ...base,
                     type: "payment.reversed",
                     captureId: this.resolveCaptureId(event),
+                    paymentReference: event.resource?.custom_id,
                 };
 
             default:
