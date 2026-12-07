@@ -42,6 +42,7 @@ client code but only exposes utilities (sequence IDs) and types.
 | `checkIfItemExistsOnDb`   | function | Check existence without fetching the full document.  |
 | `getTenantsForUser`       | function | Get all tenants a user belongs to.                   |
 | `findOneAndUpdateInDb`    | function | Atomic find-and-update.                              |
+| `updateManyInDb`          | function | `$set` on all docs matching a non-empty filter; tenant write guard applies. |
 | `addItemsWithTransaction` | function | Insert multiple documents in a transaction.          |
 
 **`getDataFromDb` pagination arguments**

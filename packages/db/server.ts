@@ -24,6 +24,7 @@ export {
     checkIfItemExistsOnDb,
     getTenantsForUser,
     findOneAndUpdateInDb,
+    updateManyInDb,
     type GetDataFromDbProps,
 } from "./server/crud";
 

@@ -295,6 +295,38 @@ async function findOneAndUpdateInDb({
     );
 }
 
+interface UpdateManyInDbProps {
+    category: string;
+    filter: Record<string, unknown>;
+    update: Record<string, unknown>;
+    models: any;
+    modelKey?: string;
+    session?: any;
+}
+
+/** `$set` on every document matching `filter`; same tenant write guard as the single-document helpers. */
+async function updateManyInDb({
+    category,
+    filter,
+    update,
+    models,
+    modelKey,
+    session,
+}: UpdateManyInDbProps) {
+    const actualModelKey = modelKey || category;
+    const model = models?.[actualModelKey];
+    if (!model) throw new Error(`No model found for "${category}"`);
+    if (!filter || Object.keys(filter).length === 0) {
+        throw new Error(`updateManyInDb("${category}") requires a non-empty filter`);
+    }
+    checkTenantScopedWrite(model, filter, "updateManyInDb", category);
+    return model.updateMany(
+        filter,
+        { $set: update },
+        session ? { session, runValidators: true } : { runValidators: true },
+    );
+}
+
 async function checkIfItemExistsOnDb({
     category,
     data,
@@ -465,4 +497,5 @@ export {
     checkIfItemExistsOnDb,
     getTenantsForUser,
     findOneAndUpdateInDb,
+    updateManyInDb,
 };
