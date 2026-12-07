@@ -535,7 +535,7 @@ describe("rateLimit — IPv6 /64 keys and no-IP fallbacks", () => {
     vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "");
     const increment = vi.fn(async () => ({ count: 1, expiresAt: 0 }));
     const deps: RateLimitDeps = { store: { get: vi.fn(), increment }, clock: makeClock(5_000), logger: { warn: vi.fn() } };
-    mockTryGetRequestContext.mockReturnValue({ userTenantId: "64b000000000000000000001" } as any);
+    mockTryGetRequestContext.mockReturnValue({ userTenantId: "64b000000000000000000001" } as ReturnType<typeof tryGetRequestContext>);
     await rateLimit(reqWith(), DEFAULT_RATE_LIMIT_POLICY, deps);
     expect(increment).toHaveBeenCalledWith(expect.stringContaining("user/64b000000000000000000001"), 60_000);
   });
