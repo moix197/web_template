@@ -34,6 +34,7 @@ describe("consumeTenantLlmBudget", () => {
                 windowMs: 86_400_000,
                 prefix: "ai-llm-daily",
                 key: "tenant_1",
+                durable: true,
             }),
         );
     });

@@ -21,7 +21,7 @@ describe("runRateLimitHook", () => {
         await runRateLimitHook(makeHook(), user);
         expect(rateLimit).toHaveBeenCalledWith(
             expect.any(Request),
-            { strategy: "fixed-window", limit: 3, windowMs: 1000, prefix: "p", key: "ut_1" },
+            { strategy: "fixed-window", limit: 3, windowMs: 1000, prefix: "p", key: "ut_1", durable: true },
         );
     });
 
