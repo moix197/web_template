@@ -16,7 +16,7 @@ import aiEmailDrafts from "../../../../apps/base-app/src/data/config/aiEmailDraf
 interface HookShape {
     type?: string;
     condition?: { path?: string; equals?: unknown };
-    triggerFields?: string[];
+    triggerFields?: readonly string[];
     category?: string;
     field?: string;
     lookupFilter?: unknown;
@@ -26,18 +26,18 @@ interface HookShape {
     [key: string]: unknown;
 }
 
-const beforeUpdateHooks: HookShape[] = aiEmailDrafts.forms.update.beforeUpdate;
-const afterUpdateHooks: HookShape[] = aiEmailDrafts.forms.update.afterUpdate;
+const beforeUpdateHooks: readonly HookShape[] = aiEmailDrafts.forms.update.beforeUpdate;
+const afterUpdateHooks: readonly HookShape[] = aiEmailDrafts.forms.update.afterUpdate;
 
 // ─── Helper ───────────────────────────────────────────────────────────────────
 
-function findHook(hooks: HookShape[], condition: { path: string; equals: string }) {
+function findHook(hooks: readonly HookShape[], condition: { path: string; equals: string }) {
     return hooks.filter(
         (h) => h.condition?.path === condition.path && h.condition?.equals === condition.equals,
     );
 }
 
-function findHooksByType(hooks: HookShape[], type: string) {
+function findHooksByType(hooks: readonly HookShape[], type: string) {
     return hooks.filter((h) => h.type === type);
 }
 
