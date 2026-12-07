@@ -633,12 +633,14 @@ export async function runSendReply(
 
     const draftId = draft._id.toString();
 
-    // Atomic claim: transition to sending_in_progress to prevent duplicate sends.
-    // sentMessageId: null ensures a completed send can never be re-claimed.
+    // Atomic one-shot claim: transition to sending_in_progress to prevent duplicate sends.
+    // sentMessageId: null ensures a completed send can never be re-claimed; sendClaimedAt: null
+    // ensures a draft whose status was set back to "sending" by a stale concurrent update
+    // cannot be claimed (and sent) a second time. Only regenerating clears sendClaimedAt.
     const claimed = await deps.findOneAndUpdateInDb({
         category: "aiEmailDrafts",
-        filter: { _id: draftId, status: "sending", sentMessageId: null },
-        update: { status: "sending_in_progress" },
+        filter: { _id: draftId, tenantId, status: "sending", sentMessageId: null, sendClaimedAt: null },
+        update: { status: "sending_in_progress", sendClaimedAt: new Date() },
         models: deps.models,
     });
     if (!claimed) {

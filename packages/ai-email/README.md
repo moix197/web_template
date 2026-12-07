@@ -35,6 +35,23 @@ LLM client is created via `createLlmClient()` from `@moix197/ai/server`.
 
 ---
 
+## Approval Gate and Sending
+
+Users move a draft through its review states only via the generic update route (`aiEmailDrafts` header actions). The server enforces the allowed transitions in the `aiEmailDrafts` `beforeUpdate` `validateStatusTransition` hook, using `AI_DRAFT_USER_TRANSITIONS` from `@moix197/helpers`:
+
+| From | To |
+|---|---|
+| `ready` | `approved`, `rejected`, `regenerating` |
+| `approved` | `sending`, `rejected` |
+| `rejected` | `approved` |
+| `failed` | `regenerating` |
+
+Resting statuses also allow a self-transition (the form re-submits the current status). Everything else is rejected with an error before any hook runs, so `sending` (which enqueues `AI_SEND_REPLY`) is reachable only from `approved`, and `sending -> sending` / `regenerating -> regenerating` can't enqueue a job twice. Who may change `status` at all is controlled by the roles registry (`aiEmailDrafts` update permission / `fieldPermissions`).
+
+`runSendReply` sends at most once per approval: it atomically claims the draft with `{ _id, tenantId, status: "sending", sentMessageId: null, sendClaimedAt: null }` → `{ status: "sending_in_progress", sendClaimedAt: now }`. A draft put back to `sending` by a stale concurrent update can't be claimed again; only `regenerating` clears `sendClaimedAt`.
+
+---
+
 ## Notifications
 
 ### "AI Draft Ready" notification

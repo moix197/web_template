@@ -30,8 +30,34 @@ function findHooksByType(hooks: any[], type: string) {
 // ─── beforeUpdate hooks ───────────────────────────────────────────────────────
 
 describe("aiEmailDrafts beforeUpdate hooks", () => {
-    it("has exactly 2 beforeUpdate hooks", () => {
-        expect(beforeUpdateHooks).toHaveLength(2);
+    it("has exactly 3 beforeUpdate hooks", () => {
+        expect(beforeUpdateHooks).toHaveLength(3);
+    });
+
+    describe("status transition guard", () => {
+        const guard = beforeUpdateHooks[0] as any;
+
+        it("is the first beforeUpdate hook and validates status transitions", () => {
+            expect(guard.type).toBe("validateStatusTransition");
+            expect(guard.triggerFields).toEqual(["status"]);
+            expect(guard.field).toBe("status");
+        });
+
+        it("looks up the draft by _id and tenantId", () => {
+            expect(guard.lookupFilter).toEqual({ _id: "_id", tenantId: "tenantId" });
+        });
+
+        it("only allows sending from approved", () => {
+            const fromStates = Object.entries(guard.allowedTransitions)
+                .filter(([, to]) => (to as string[]).includes("sending"))
+                .map(([from]) => from);
+            expect(fromStates).toEqual(["approved"]);
+        });
+
+        it("never allows sending or regenerating as a self-transition", () => {
+            expect(guard.allowedTransitions.sending).toBeUndefined();
+            expect(guard.allowedTransitions.regenerating).toBeUndefined();
+        });
     });
 
     describe("approve hook (status === approved)", () => {
@@ -84,6 +110,7 @@ describe("aiEmailDrafts beforeUpdate hooks", () => {
                 "approvedBy",
                 "approvedAt",
                 "errorMessage",
+                "sendClaimedAt",
             ];
             for (const field of nullFields) {
                 expect(regenHooks[0].staticValues[field]).toBeNull();
@@ -98,8 +125,8 @@ describe("aiEmailDrafts beforeUpdate hooks", () => {
             }
         });
 
-        it("no hook fires without a condition on status path", () => {
-            for (const hook of beforeUpdateHooks) {
+        it("no value hook fires without a condition on status path", () => {
+            for (const hook of beforeUpdateHooks.filter((h: any) => h.type !== "validateStatusTransition")) {
                 expect(hook.condition).toBeDefined();
                 expect(hook.condition.path).toBe("status");
             }

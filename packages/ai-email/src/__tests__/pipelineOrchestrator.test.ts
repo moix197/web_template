@@ -1919,7 +1919,7 @@ describe("runSendReply", () => {
 
     // ─── Bug 0A: claim guard uses sentMessageId: null, not invalid status ─
 
-    it("claim guard filters by sentMessageId: null and valid sending status", async () => {
+    it("claim guard is one-shot: filters by tenant, sending status, sentMessageId and sendClaimedAt null", async () => {
         const deps = makeDeps();
         const draft = makeDraft({ status: "sending", draftReply: "Reply" });
 
@@ -1935,10 +1935,24 @@ describe("runSendReply", () => {
 
         expect(deps.findOneAndUpdateInDb).toHaveBeenCalledWith(
             expect.objectContaining({
-                filter: { _id: DRAFT_ID, status: "sending", sentMessageId: null },
-                update: { status: "sending_in_progress" },
+                filter: { _id: DRAFT_ID, tenantId: TENANT_ID, status: "sending", sentMessageId: null, sendClaimedAt: null },
+                update: { status: "sending_in_progress", sendClaimedAt: expect.any(Date) },
             }),
         );
+    });
+
+    it("does not send again when a stale update put an already-claimed draft back to sending", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([
+            makeDraft({ status: "sending", draftReply: "Reply", sendClaimedAt: new Date() }),
+        ]);
+        // DB rejects the claim because sendClaimedAt is already set
+        vi.mocked(deps.findOneAndUpdateInDb).mockResolvedValueOnce(null);
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        expect(sendGmailReply).not.toHaveBeenCalled();
+        expect(deps.updateItemFromDb).not.toHaveBeenCalled();
     });
 });
 
