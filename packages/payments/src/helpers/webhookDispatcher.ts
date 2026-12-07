@@ -26,7 +26,7 @@ import {
     createRecurringInvoiceAndTransaction,
 } from "./webhook";
 import { updateTenantStatusFromPlan } from "./tenantStatus";
-import { isTerminalStatus } from "@moix197/helpers";
+import { isTerminalStatus, isObjectIdString } from "@moix197/helpers";
 
 // ==================== TYPES ====================
 
@@ -65,7 +65,17 @@ export interface WebhookDispatchResult {
     transactionId?: string;
     invoiceStatus?: string;
     message?: string;
+    /**
+     * With `status: "error"`: the record may appear later (e.g. a refund that
+     * arrives before its capture was recorded), so the dispatcher throws and
+     * the provider retries. Other errors are acknowledged; neither is marked
+     * `success`, so a redelivery is reprocessed.
+     */
+    retryable?: boolean;
 }
+
+/** Thrown for a retryable `error` result: the route answers 5xx so the provider retries. */
+export class RetryableWebhookError extends Error {}
 
 // ==================== DISPATCHER ====================
 
@@ -148,14 +158,35 @@ export async function dispatchWebhookEvent(
         await markWebhookEvent("failed");
     };
 
+    let result: WebhookDispatchResult;
     try {
-        const result = await dispatchEventInner(event, deps, providerName);
-        await markWebhookEvent("success");
-        return result;
+        result = await dispatchEventInner(event, deps, providerName);
     } catch (err) {
         await releaseWebhookEvent();
         throw err;
     }
+    // Only real outcomes consume the dedup claim. Retries stop once the provider
+    // gives up or the signature check rejects the event as stale.
+    if (result.status === "error" && result.retryable) {
+        await releaseWebhookEvent();
+        throw new RetryableWebhookError(result.message ?? "Webhook event not processable yet; retry later");
+    }
+    await markWebhookEvent(result.status === "error" ? "failed" : "success");
+    return result;
+}
+
+/**
+ * Tenant owning the refunded/reversed payment: the tenant prefix of the payment
+ * reference (signed body or provider API, see CanonicalPaymentEvent), else the
+ * event's own (system) tenant for platform billing. null = malformed reference.
+ */
+function resolvePaymentOwnerTenantId(event: CanonicalPaymentEvent, providerName: string): string | null {
+    if (!event.paymentReference) return event.tenantId;
+    const ref = parsePaymentReference({
+        referenceString: event.paymentReference,
+        provider: providerName === "mercadopago" ? "mercadopago" : "paypal",
+    });
+    return ref && isObjectIdString(ref.tenantId) ? ref.tenantId : null;
 }
 
 /**
@@ -256,18 +287,19 @@ async function dispatchEventInner(
         }
 
         case "payment.refunded":
-            return handleRefund(event, event.tenantId, deps.models, {
+        case "payment.reversed": {
+            // One-time payments are stored under the customer tenant, not the event's system tenant.
+            const ownerTenantId = resolvePaymentOwnerTenantId(event, providerName);
+            if (!ownerTenantId) {
+                return { status: "error", message: "Invalid payment reference on refund/reversal" };
+            }
+            const handler = event.type === "payment.refunded" ? handleRefund : handleReversal;
+            return handler(event, ownerTenantId, deps.models, {
                 getDataFromDb: deps.getDataFromDb,
                 updateItemFromDb: deps.updateItemFromDb,
                 secureBroadcast: deps.secureBroadcast,
             });
-
-        case "payment.reversed":
-            return handleReversal(event, event.tenantId, deps.models, {
-                getDataFromDb: deps.getDataFromDb,
-                updateItemFromDb: deps.updateItemFromDb,
-                secureBroadcast: deps.secureBroadcast,
-            });
+        }
 
         case "ignored":
             return {
@@ -730,7 +762,7 @@ async function dispatchPaymentCompleted(
     });
 
     if (!invoices || invoices.length === 0) {
-        return { status: "error", message: "Invoice not found" };
+        return { status: "error", message: "Invoice not found", retryable: true };
     }
 
     const invoice = invoices[0];
@@ -807,7 +839,7 @@ async function dispatchPaymentFailed(
     });
 
     if (!invoices || invoices.length === 0) {
-        return { status: "error", message: "Invoice not found" };
+        return { status: "error", message: "Invoice not found", retryable: true };
     }
 
     const invoice = invoices[0];
@@ -872,6 +904,7 @@ async function handleRefund(
         return {
             status: "error",
             message: "Transaction not found for refund",
+            retryable: true,
         };
     }
 
@@ -960,6 +993,7 @@ async function handleReversal(
         return {
             status: "error",
             message: "Transaction not found for reversal",
+            retryable: true,
         };
     }
 

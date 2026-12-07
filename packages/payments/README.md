@@ -133,6 +133,10 @@ What the dispatcher does with each `CanonicalPaymentEvent.type`:
 | `payment.reversed` | Mark the transaction `failed` (chargeback); the invoice is intentionally left untouched. |
 | `ignored` | No-op — returns `{ status: "ignored" }`. (Unknown types also fall through to `ignored`.) |
 
+Refunds/reversals are looked up in the tenant that owns the payment: the tenant prefix of `event.paymentReference` (PayPal `resource.custom_id` from the verified body, MercadoPago `external_reference` from the fetched Payment), which must be an ObjectId; without a reference the event's (system) tenant is used. A malformed reference is an `error` result.
+
+**Result handling.** `processed` / `already_processed` / `ignored` mark the `WebhookEvent` claim `success`. An `error` result is never marked `success`: with `retryable: true` (invoice or transaction not found yet, e.g. a refund delivered before its capture was recorded) the claim is released and `RetryableWebhookError` is thrown, so the route answers 5xx and the provider retries; other errors are marked `failed` and acknowledged (200), so a later redelivery is reprocessed. Retries end when the provider gives up or the signature check rejects the delivery as stale (PayPal transmission time, MercadoPago `ts` max age).
+
 ---
 
 ## Invoice payment integrity
