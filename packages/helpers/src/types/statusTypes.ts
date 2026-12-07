@@ -292,7 +292,7 @@ export type JobStatus = (typeof JobStatusValues)[number];
 // =============================================
 
 export function isTransitionAllowed(
-    allowedTransitions: Record<string, string[]>,
+    allowedTransitions: Readonly<Partial<Record<string, readonly string[]>>>,
     currentStatus: string,
     newStatus: string,
 ): boolean {
