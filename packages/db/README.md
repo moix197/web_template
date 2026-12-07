@@ -42,7 +42,7 @@ client code but only exposes utilities (sequence IDs) and types.
 | `checkIfItemExistsOnDb`   | function | Check existence without fetching the full document.  |
 | `getTenantsForUser`       | function | Get all tenants a user belongs to.                   |
 | `findOneAndUpdateInDb`    | function | Atomic find-and-update.                              |
-| `incrementItemFieldInDb`  | function | One atomic `$inc` of `field` (default `+1`) on the first doc matching `filter`; returns the updated doc or `null`. A cap in the filter (`{ _id, attempts: { $lt: max } }`) makes a race-free capped counter. |
+| `incrementItemFieldInDb`  | function | One atomic `$inc` of `field` (default `+1`) on the first doc matching `filter`; returns the updated doc or `null`. A cap in the filter (`{ _id, attempts: { $lt: max } }`) makes a race-free capped counter. Throws unless `field` is a plain dotted path (no `$`, not `_id` / `tenantId`), `amount` a safe integer and `filter` non-empty; the caller's filter is not mutated. |
 | `updateManyInDb`          | function | `$set` on all docs matching a non-empty filter; tenant write guard applies. |
 | `addItemsWithTransaction` | function | Insert multiple documents in a transaction.          |
 

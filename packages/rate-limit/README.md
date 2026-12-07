@@ -102,8 +102,11 @@ export const DEFAULT_RATE_LIMIT_POLICY: RateLimitPolicy = {
   limit: 400,
   windowMs: 60_000,
   keyBy: ["ip"],
+  noIpFallback: { byUser: true },
 } as const;
 ```
+
+With no client IP (see [IP extraction](#ip-extraction-and-the-trust-boundary)) the default keys by the authenticated user when `authMiddleware` ran (it runs before the rate-limit middleware); unauthenticated requests without an IP skip it.
 
 This applies to:
 
@@ -195,7 +198,7 @@ Pure function that determines the effective rate-limit policy for a route. Used 
 import { DEFAULT_RATE_LIMIT_POLICY } from "@moix197/rate-limit/server";
 ```
 
-The canonical default policy object (`{ strategy: "fixed-window", limit: 400, windowMs: 60_000, keyBy: ["ip"] }`). Importable from both `@moix197/rate-limit/server` (runtime) and `@moix197/rate-limit` (type-safe, client-safe barrel).
+The canonical default policy object (`{ strategy: "fixed-window", limit: 400, windowMs: 60_000, keyBy: ["ip"], noIpFallback: { byUser: true } }`). Importable from both `@moix197/rate-limit/server` (runtime) and `@moix197/rate-limit` (type-safe, client-safe barrel).
 
 ### `RateLimitPolicyOrOptOut`
 
@@ -295,6 +298,7 @@ With `{ burst: 5, rate: 1 }`: the first 5 requests succeed immediately (consumin
 |---|---|---|
 | `RATE_LIMIT_ENABLED` | `true` | Set to `"false"` to disable all rate-limit enforcement globally before any store access. Routes still receive `{ allowed: true }` but no counter increments occur. Useful for emergency rollback or local development. |
 | `RATE_LIMIT_TRUSTED_PROXY` | — (0) | Number of trusted reverse proxies in front of the app that append to `X-Forwarded-For` (`"true"` = 1). Unset / `0` / `false`: forwarded headers are ignored. Not needed on Vercel (`VERCEL` set). See [IP extraction](#ip-extraction-and-the-trust-boundary). |
+| `RATE_LIMIT_REQUIRE_CLIENT_IP` | — (false) | `"true"`: `checkClientIpConfiguration()` throws (startup fails) instead of logging an error when no client IP can be determined (no `VERCEL`, no valid hop count). Also checks outside production. |
 
 ### Per-route policy shape
 
@@ -309,6 +313,10 @@ interface RateLimitPolicyBase {
   observe?: boolean;       // log-only mode — never returns 429
   durable?: boolean;       // shared across instances, fails closed (fixed-window only; see Durable policies)
   pinDurableStore?: boolean; // with durable: count only in the durable store even when Redis is up (no flap double counting)
+  noIpFallback?: {         // keyBy: ["ip"] without a client IP (default: skip the limit)
+    byUser?: boolean;      //   key by the authenticated user (request context) instead
+    siteWideLimit?: number; //  else count all no-IP requests in ONE shared bucket with this limit (not token-bucket)
+  };
 }
 ```
 
@@ -400,9 +408,9 @@ export async function POST(req: NextRequest) {
 | Source | Key derivation strategy | Default policy |
 |---|---|---|
 | `paypal` | `paypal-transmission-id` header; falls back to first 16 chars of `paypal-auth-signature`; falls back to `"paypal:no-id"` | `fixed-window`, 300 req/min |
-| `mercadopago` | `extractIp(req)` | `fixed-window`, 200 req/min |
+| `mercadopago` | `clientIpKey(req)` (IPv6 by /64) | `fixed-window`, 200 req/min |
 | `gmail` | Constant `"gmail-push"` (single global bucket) | `fixed-window`, 60 req/min |
-| `generic` | `extractIp(req)` | `fixed-window`, 100 req/min |
+| `generic` | `clientIpKey(req)` (IPv6 by /64) | `fixed-window`, 100 req/min |
 
 `WEBHOOK_CONFIGS` is a data-driven `Record<WebhookSource, WebhookRateLimitConfig>` — adding a new source is a one-line entry in the map.
 
@@ -421,13 +429,17 @@ await rateLimitWebhook(req, {
 
 `extractIp(req): string | null` is the single client-IP derivation: `keyBy: ["ip"]` policies (including the global default) and the `mercadopago` / `generic` webhook sources all use it. By default, `x-forwarded-for` and `x-real-ip` headers are **ignored** — a client cannot spoof a lower-rate IP by injecting these headers.
 
-1. `VERCEL` set: Vercel's `x-real-ip` (Vercel overwrites it and `x-forwarded-for`), else the `x-forwarded-for` value.
-2. `RATE_LIMIT_TRUSTED_PROXY=N` (`"true"` = 1): the **N-th `x-forwarded-for` entry from the right**. Each trusted proxy appends the address it received the connection from, so entries further left are client-supplied and never used (fewer entries than N: the leftmost). If the proxy sent no `x-forwarded-for`, `x-real-ip`.
-3. Otherwise only a runtime-provided `req.ip`.
+1. `VERCEL` set: Vercel's `x-real-ip` (Vercel overwrites it and `x-forwarded-for`), else the `x-forwarded-for` value. **Never set `VERCEL` on a self-hosted deployment**: the header is then trusted blindly and any client picks its own IP.
+2. `RATE_LIMIT_TRUSTED_PROXY=N` (`"true"` = 1): the **N-th `x-forwarded-for` entry from the right**. Each trusted proxy appends the address it received the connection from, so entries further left are client-supplied and never used. Fewer entries than N means a proxy did not append: no IP (`null`), never the client-supplied leftmost entry. The `x-real-ip` fallback only applies when there is no `x-forwarded-for` at all, which self-hosted Next.js never produces (it fills `x-forwarded-for` from the socket), so **the proxy must append to `X-Forwarded-For`**: nginx `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`. A proxy that only sets `X-Real-IP` makes every client resolve to the proxy's own address (one shared bucket): `rateLimit` logs a warning once when the first 20 requests all resolve to the same private / loopback address while a hop count is set.
+3. Otherwise only a runtime-provided `req.ip` (absent on Next.js 15+, so in practice none).
 
-The result must be a syntactically valid IPv4/IPv6 address (port and IPv6 zone stripped, IPv6 canonicalised, IPv4-mapped IPv6 converted to IPv4), else `null`. Typical values: one nginx/Caddy/ALB in front → `1` (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` or `$remote_addr`); Cloudflare → nginx → app → `2`.
+The result must be a syntactically valid IPv4/IPv6 address (port and IPv6 zone stripped, IPv6 canonicalised, IPv4-mapped IPv6 converted to IPv4), else `null`. Typical values: one nginx/Caddy/ALB in front → `1`; Cloudflare → nginx → app → `2`. With a hop count set, the app port must not be reachable directly (bind it to `127.0.0.1` or firewall it), or a direct client writes the rightmost entry itself.
 
-**No valid IP:** `keyBy: ["ip"]` policies **skip the limit** for that request (logged once per process) instead of putting every such request in one shared `"unknown"` bucket, which would let one client block the endpoint for everyone. Other limits on the same route (per email, per token) still apply. Webhook sources fall back to one `"unknown"` key per source.
+**Limiter keys:** `ipRateLimitKey(ip)` keeps IPv4 as is and reduces IPv6 to its **/64** prefix (`2001:db8:1:2::/64`), since one subscriber usually controls a whole /64; `clientIpKey(req)` = `extractIp` + `ipRateLimitKey`. `keyBy: ["ip"]` and the webhook sources use the /64 key; `extractIp` keeps the full address for logs.
+
+**No valid IP:** by default `keyBy: ["ip"]` policies **skip the limit** for that request (logged once per process) instead of putting every request in one shared bucket with the per-client limit, which would let one client block the endpoint for everyone. `noIpFallback.byUser` keys by the authenticated user instead (the global default does this); `noIpFallback.siteWideLimit` counts all no-IP requests in one shared bucket with its own, higher limit (base-app's unauthenticated email/write routes: `durableIpRateLimit(limit, { noIpLimit })`). Webhook sources fall back to one `"unknown"` key per source.
+
+**Startup check:** `checkClientIpConfiguration(env?, logError?)` logs a multi-line ERROR when `NODE_ENV=production` and neither `VERCEL` nor a valid `RATE_LIMIT_TRUSTED_PROXY` is set (base-app calls it from `instrumentation.ts` on every boot); with `RATE_LIMIT_REQUIRE_CLIENT_IP=true` it throws instead. `describeClientIpConfigProblem(env?)` returns the message or `null`.
 
 **Bounded keys:** every key part (explicit `key`, `keyBy` values, route path) that is longer than 128 chars or contains characters outside `[A-Za-z0-9._:/@-]` is replaced by `#<sha256>`, so a client-controlled value can never produce an attacker-sized bucket key.
 
@@ -498,9 +510,9 @@ The following routes have tailored rate-limit policies applied. All other routes
 
 | Route | Strategy | Limit | Window | keyBy |
 |---|---|---|---|---|
-| `api/auth/send-magic-link` | fixed-window, durable | 5 | 60s | `["ip"]` |
-| `api/auth/verify-otp` | fixed-window, durable | 5 | 60s | `["ip"]` |
-| `api/auth/pwa-bridge/create` | fixed-window, durable | 10 | 60s | `["ip"]` |
+| `api/auth/send-magic-link` | fixed-window, durable | 5 (no IP: 30 site-wide) | 60s | `["ip"]` |
+| `api/auth/verify-otp` | fixed-window, durable | 5 (no IP: 30 site-wide) | 60s | `["ip"]` |
+| `api/auth/pwa-bridge/create` | fixed-window, durable | 10 (no IP: 60 site-wide) | 60s | `["ip"]` |
 | `api/acceptinvite` | sliding-window | 10 | 60s | `["ip"]` |
 | `api/generateWorkspaceInvite` | fixed-window | 20 | 3600s | `["userTenantId"]` |
 
