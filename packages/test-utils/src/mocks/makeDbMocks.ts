@@ -5,7 +5,11 @@ import { vi, type Mock } from "vitest";
  * has no dependency on `@moix197/db`. Signature drift is caught at
  * the consumer's call site where the real function is passed, not here.
  */
-type CrudFn = (...args: any[]) => Promise<any>;
+type CrudFn = {
+    // Method syntax keeps parameter bivariance so the mock is assignable to
+    // any concrete CRUD signature; `Promise<never>` is assignable to any result.
+    bivarianceHack(...args: unknown[]): Promise<never>;
+}["bivarianceHack"];
 
 /** A mocked CRUD function. */
 export type DbMock = Mock<CrudFn>;
