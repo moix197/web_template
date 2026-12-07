@@ -8,10 +8,12 @@ import {
     insertMultipleDocumentsWithTransaction,
 } from "../utils/crud";
 import { transformObjectIds } from "../utils/helpers";
+import { resolveQueryLimit, warnQueryTruncated } from "../utils/queryGuards";
+import { checkTenantScopedWrite } from "../utils/tenantWriteGuard";
 import { ObjectId } from "mongodb";
 import {
-    buildVisibilityQuery,
     buildMembershipBasedVisibilityQuery,
+    buildRelatedItemVisibilityQuery,
     VisibilityContext,
     VisibilityConfig,
 } from "@moix197/helpers/src/visibilitySystem";
@@ -29,8 +31,9 @@ export interface GetDataFromDbProps {
     visibilityConfig?: VisibilityConfig;
     categoryConfig?: any;
     sort?: Record<string, 1 | -1>; // MongoDB sort object: { field: 1 } for asc, { field: -1 } for desc
-    limit?: number; // Maximum docs to return; only applied when > 0 (omit or 0 = no limit). Note: Mongo's native .limit(0) means "no limit", so 0 is treated as a no-op here for safety.
+    limit?: number; // Maximum docs to return. Omitted, 0, or above DB_MAX_QUERY_LIMIT (default 5000) → capped at DB_MAX_QUERY_LIMIT unless `unbounded`.
     skip?: number; // Documents to skip; only applied when > 0 (0 is a valid first-page no-op).
+    unbounded?: boolean; // Opt-out of the DB_MAX_QUERY_LIMIT cap for internal callers that need every row (sweeps, cascades).
 }
 
 async function getDataFromDb({
@@ -46,6 +49,7 @@ async function getDataFromDb({
     sort = {},
     limit,
     skip,
+    unbounded = false,
 }: GetDataFromDbProps) {
     let filter = {};
     if (data) {
@@ -53,73 +57,22 @@ async function getDataFromDb({
         transformObjectIds(filter);
     }
 
-    const dataScope = categoryConfig?.data?.scope;
-
-    // Handle scope: "related" - inherit access from parent items
-    if (dataScope === "related" && visibilityContext) {
-        try {
-            const { buildRelatedItemVisibilityQuery } =
-                await import("@moix197/helpers/src/visibilitySystem");
-
-            const relatedVisibilityQuery =
-                await buildRelatedItemVisibilityQuery(
-                    visibilityContext,
-                    category,
-                    categoryConfig,
-                    models,
-                );
-
-            if (Object.keys(relatedVisibilityQuery).length > 0) {
-                filter =
-                    Object.keys(filter).length > 0
-                        ? { $and: [filter, relatedVisibilityQuery] }
-                        : relatedVisibilityQuery;
-            }
-        } catch (error) {
-            console.error("Failed to apply related item visibility:", error);
-        }
-    }
-    // Apply standard visibility filtering if context and config are provided
-    else if (visibilityContext && visibilityConfig) {
-        try {
-            // Use membership-based visibility query for better performance
-            const visibilityQuery = await buildMembershipBasedVisibilityQuery(
-                visibilityContext,
-                category,
-                models,
-                visibilityConfig,
-            );
-
-            // Merge visibility query with existing filter
-            if (Object.keys(visibilityQuery).length > 0) {
-                if (Object.keys(filter).length > 0) {
-                    filter = { $and: [filter, visibilityQuery] };
-                } else {
-                    filter = visibilityQuery;
-                }
-            }
-        } catch (error) {
-            console.error(
-                "Failed to apply membership-based visibility:",
-                error,
-            );
-            // Fallback to basic visibility query
-            const visibilityQuery = buildVisibilityQuery(
-                visibilityConfig,
-                visibilityContext,
-                category,
-            );
-            if (Object.keys(visibilityQuery).length > 0) {
-                if (Object.keys(filter).length > 0) {
-                    filter = { $and: [filter, visibilityQuery] };
-                } else {
-                    filter = visibilityQuery;
-                }
-            }
-        }
+    const visibilityQuery = await buildReadVisibilityFilter({
+        category,
+        models,
+        visibilityContext,
+        visibilityConfig,
+        categoryConfig,
+    });
+    if (visibilityQuery && Object.keys(visibilityQuery).length > 0) {
+        filter =
+            Object.keys(filter).length > 0
+                ? { $and: [filter, visibilityQuery] }
+                : visibilityQuery;
     }
 
     const actualModelKey = modelKey || category;
+    const resolved = resolveQueryLimit(limit, unbounded);
 
     const dataFromDb = await findDocuments(
         models[actualModelKey],
@@ -127,7 +80,8 @@ async function getDataFromDb({
         sort,
         select,
         populate,
-        limit,
+        // fetch one extra row when capped so truncation can be detected
+        resolved.capped ? resolved.limit! + 1 : resolved.limit,
         skip,
     );
 
@@ -135,7 +89,51 @@ async function getDataFromDb({
         throw new Error("We couldn't get the data, please try again later");
     }
 
+    if (resolved.capped && dataFromDb.length > resolved.limit!) {
+        warnQueryTruncated(category, resolved.limit!);
+        return dataFromDb.slice(0, resolved.limit);
+    }
+
     return dataFromDb;
+}
+
+/**
+ * Visibility filter for a read (scope "related" or membership-based).
+ * Fails closed: if the builder throws, the read is aborted rather than run
+ * without the filter (which would widen the result set).
+ */
+async function buildReadVisibilityFilter({
+    category,
+    models,
+    visibilityContext,
+    visibilityConfig,
+    categoryConfig,
+}: Pick<
+    GetDataFromDbProps,
+    "category" | "models" | "visibilityContext" | "visibilityConfig" | "categoryConfig"
+>): Promise<Record<string, any> | null> {
+    if (!visibilityContext) return null;
+    const isRelatedScope = categoryConfig?.data?.scope === "related";
+    if (!isRelatedScope && !visibilityConfig) return null;
+
+    try {
+        return isRelatedScope
+            ? await buildRelatedItemVisibilityQuery(
+                  visibilityContext,
+                  category,
+                  categoryConfig,
+                  models,
+              )
+            : await buildMembershipBasedVisibilityQuery(
+                  visibilityContext,
+                  category,
+                  models,
+                  visibilityConfig,
+              );
+    } catch (error) {
+        console.error(`[db] Failed to build visibility filter for "${category}":`, error);
+        throw new Error("We couldn't get the data, please try again later");
+    }
 }
 
 interface UpdateItemFromDbProps {
@@ -164,9 +162,11 @@ async function updateItemFromDb({
         throw new Error("A valid item id is required");
     }
     // filterValues may add constraints (e.g. tenantId) but never replace _id
+    const filter = { ...filterValues, _id: new ObjectId(idString) };
+    checkTenantScopedWrite(models[actualModelKey], filter, "updateItemFromDb", category);
     const updatedItem = await updateDocument(
         models[actualModelKey],
-        { ...filterValues, _id: new ObjectId(idString) },
+        filter,
         data,
         customUpdateField, // Pass through custom update field
         session,
@@ -236,6 +236,7 @@ async function addItemsWithTransaction({
                 data: operation.data,
             };
         } else if (operation.type === "update") {
+            checkTenantScopedWrite(models[actualModelKey], operation.filter, "addItemsWithTransaction.update", operation.category);
             return {
                 type: "update",
                 category: operation.category,
@@ -244,6 +245,7 @@ async function addItemsWithTransaction({
                 update: operation.update,
             };
         } else if (operation.type === "delete") {
+            checkTenantScopedWrite(models[actualModelKey], operation.filter, "addItemsWithTransaction.delete", operation.category);
             return {
                 type: "delete",
                 category: operation.category,
@@ -285,6 +287,7 @@ async function findOneAndUpdateInDb({
 }: FindOneAndUpdateInDbProps) {
     const actualModelKey = modelKey || category;
     transformObjectIds(filter);
+    checkTenantScopedWrite(models[actualModelKey], filter, "findOneAndUpdateInDb", category);
     return models[actualModelKey].findOneAndUpdate(
         filter,
         { $set: update },
@@ -330,6 +333,8 @@ interface DeleteItemFromDbProps {
     category: string;
     models: any;
     modelKey?: string;
+    /** Optional extra constraints (e.g. tenantId); never replaces _id. */
+    filterValues?: Record<string, any>;
 }
 
 async function deleteItemFromDb({
@@ -337,11 +342,12 @@ async function deleteItemFromDb({
     category,
     models,
     modelKey,
+    filterValues = {},
 }: DeleteItemFromDbProps) {
     const actualModelKey = modelKey || category;
-    const result = await models[actualModelKey].deleteOne({
-        _id: new ObjectId(id),
-    });
+    const filter = { ...filterValues, _id: new ObjectId(id) };
+    checkTenantScopedWrite(models[actualModelKey], filter, "deleteItemFromDb", category);
+    const result = await models[actualModelKey].deleteOne(filter);
 
     if (!result || result.deletedCount === 0) {
         throw new Error(`We couldn't delete the ${category} item`);
