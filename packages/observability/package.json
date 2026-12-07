@@ -23,6 +23,9 @@
   "peerDependencies": {
     "@moix197/next-server": "*"
   },
+  "dependencies": {
+    "@moix197/helpers": "*"
+  },
   "devDependencies": {
     "typescript": "^5.0.0",
     "vitest": "^4.0.18"
