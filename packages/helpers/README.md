@@ -12,7 +12,7 @@ Runtime-free types for category configs (`apps/base-app/src/data/config`). All a
 | `configFieldTypes.ts` | `FieldDef` (union on `type`, one `XxxFieldDef` per member), `FieldType`, `FieldDefOfType<T>`, `isFieldOfType`, `ValidationRuleName` / `VALIDATION_RULE_NAMES`, `FieldAccess`, `FieldOption(s)`, `FieldListSection`, `ReadFieldDef`, `ValidatedFieldDef` / `ValidatedFieldOption` (what `@moix197/validation` accepts) |
 | `configHookTypes.ts` | `HookAction` (union on `type`, one `XxxAction` per engine action), `HookActionType`, `HookActionOfType<T>`, `LifecycleHookAction` (all but `deleteItem`), `assertNeverHookAction`, `HookCondition`, `HookValueBuilders`, `ModifiedValue`, `FromDbValue`, `HookRecipients`, `HookEmail`, `HookNotification` |
 | `configUiTypes.ts` | `ItemsTableConfig` / `ItemsTableColumn`, `CustomActionDef` (union on `type`), `CustomActionHookDef`, `RelatedSectionDef`, `VisibilityConfigDef`, `AccessMirroringConfigDef`, `PdfExtractionDef`, `CommandPaletteConfigDef`, ... |
-| `configCommonTypes.ts` | `ConfigText`, `LocalizedText`, `ConfigIcon`, `ConfigLiteral(Map)`, `ConfigPathMap`, `RoleAllowLists`, `StatusTransitionMap`, `ConfigColor`, `LegacyConfigQuirk` |
+| `configCommonTypes.ts` | `ResolvedConfigTexts<T>` (a config after `resolveConfigLocales`: every `{ en, es }` is a string), `ConfigText`, `LocalizedText`, `ConfigIcon`, `ConfigLiteral(Map)`, `ConfigPathMap`, `RoleAllowLists`, `StatusTransitionMap`, `ConfigColor`, `LegacyConfigQuirk` |
 
 Runtime helpers: `configHelpers/defineCategoryConfig.ts` (`defineCategoryConfig`) and `configHelpers/readFormFields.ts` (`isRecord`, `readCreateFormFields` for registries received as `unknown`).
 
@@ -842,10 +842,10 @@ Pure, frontend-safe helpers for grouping a flat list of plan documents into per-
 #### `groupPlansByCurrency(plans, priceField)`
 
 ```ts
-export function groupPlansByCurrency(
-    plans: PlanRecord[],
+export function groupPlansByCurrency<T extends PlanRecord = PlanRecord>(
+    plans: T[],
     priceField: string,
-): Record<string, PlanRecord[]>;
+): Record<string, T[]>;
 ```
 
 Groups plans by their normalized (uppercase) currency code. Free plans (`plan[priceField] === 0`) appear in every currency group so they remain visible on all tabs. Plans with `null`/`undefined` currency are excluded from the key list; if they are also free they still appear in every group.
