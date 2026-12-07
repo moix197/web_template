@@ -10,7 +10,9 @@
  *   - the last active owner of a tenant cannot be demoted, deactivated or deleted.
  *
  * Ranks come from the `rank` field of each role in the industry role registry.
- * Unknown roles (or roles without a rank) fail closed.
+ * Unknown roles (or roles without a rank) fail closed: an unranked caller or
+ * requested role is always rejected, and an unranked target (legacy or removed
+ * role) can only be managed by an owner whose role is the top-ranked role.
  */
 import { getAuthConfig } from "@moix197/auth/config";
 
@@ -45,6 +47,13 @@ function isActiveOwner(member: MembershipLike): boolean {
     return member.role === OWNER_ROLE && member.status === ACTIVE_STATUS;
 }
 
+/** True when `roleKey` is the owner role and no role in the registry outranks it. */
+function isTopRankedOwner(roles: IndustryRolesLike, roleKey: string | null | undefined): boolean {
+    const rank = getRoleRank(roles, roleKey);
+    if (roleKey !== OWNER_ROLE || rank === null) return false;
+    return Object.keys(roles).every((key) => (getRoleRank(roles, key) ?? -Infinity) <= rank);
+}
+
 function requireRank(roles: IndustryRolesLike, roleKey: string | null | undefined, what: string): number {
     const rank = getRoleRank(roles, roleKey);
     if (rank === null) throw new Error(`Invalid ${what} role.`);
@@ -65,6 +74,9 @@ export function assertRoleHierarchy({
 }): void {
     const callerRank = requireRank(roles, caller.role, "caller");
     const targetRank = getRoleRank(roles, target.role);
+    if (targetRank === null && !isTopRankedOwner(roles, caller.role)) {
+        throw new Error("Only the workspace owner can manage a member with an unknown role.");
+    }
     if (targetRank !== null && targetRank > callerRank) {
         throw new Error("You cannot manage a member with a higher role than yours.");
     }
