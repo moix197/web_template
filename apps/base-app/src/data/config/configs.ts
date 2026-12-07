@@ -1,6 +1,5 @@
 import books from "./books";
 import plans from "./plans";
-//import paymentMethods from "./paymentMethods";
 import payments from "./payments";
 import subscriptions from "./subscriptions";
 import transactions from "./transactions";
@@ -47,7 +46,6 @@ import userPreferences from "./userPreferences";
 const basicConfigs = {
     books,
     plans,
-    //paymentMethods,
     merchantAccounts,
     payments,
     transactions,
@@ -97,7 +95,6 @@ const dashboardConfig = {
         invites,
         payments,
         contacts,
-        //paymentMethods,
         merchantAccounts,
         subscriptions,
         transactions,
@@ -136,7 +133,6 @@ const dashboardConfig = {
         shoot_sessions,
     },
     system: { books },
-    gyms: { transactions },
 };
 
 import type { DashboardConfigs, HomeConfig } from "@/types/configs";
