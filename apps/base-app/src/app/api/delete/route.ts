@@ -10,9 +10,10 @@ import { requireDeletePermission } from "@moix197/web_auth/src/server/guard";
 import {
     resolveTenantId,
     broadcastItemEvent,
-    buildTenantItemFilter,
+    buildScopedItemFilter,
     buildCascadeDeleteFilter,
     getMembershipTenantId,
+    type ScopedItemFilter,
 } from "@moix197/server-helpers";
 import { trackDuration } from "@moix197/observability/server";
 
@@ -37,17 +38,18 @@ async function deleteDataRoute(): Promise<any> {
         throw new UserFacingError({ key: "errors.itemIdRequired", statusCode: 400 });
     }
 
-    // Pin the lookup and the delete to the caller's verified membership tenant.
-    const itemFilter = buildTenantItemFilter({
-        category: body.category,
-        id: itemId,
-        tenantId: getMembershipTenantId(userTenant),
-        userId: userToken?.id,
-    });
-
     const activeTenantConfigs = getConfigByCategory(userTenant?.tenantId?.industry);
     const cfgForCat = activeTenantConfigs[body.category];
     const modelKey = cfgForCat?.data?.model;
+
+    // Pin the lookup and the delete to the caller's membership tenant and data scope.
+    const itemFilter = buildScopedItemFilter({
+        category: body.category,
+        id: itemId,
+        cfgForCat,
+        userTenant,
+        userToken,
+    });
 
     const webhookTenantId = resolveTenantId(body.activeTenant, userTenant);
     const broadcastCallback = buildHookBroadcastCallback(activeTenantConfigs, webhookTenantId);
@@ -130,7 +132,7 @@ async function runDeleteLifecycle({
     cfgForCat: any;
     activeTenantConfigs: any;
     itemId: string;
-    itemFilter: { _id: string; tenantId?: string };
+    itemFilter: ScopedItemFilter;
     broadcastCallback: any;
     itemToDelete: any;
     webhookTenantId: string;

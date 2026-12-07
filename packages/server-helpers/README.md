@@ -422,6 +422,8 @@ The bulk-create API route in `apps/base-app/src/app/api/bulkCreate/route.ts` reu
 | `resolveTenantId(userTenant)` | Extract `tenantId` from a userTenant (handles both populated and unpopulated). |
 | `buildUserContext(userTenant)` | Build a standard user context object for hook execution. |
 | `broadcastItemEvent(opts)` | Emit a WebSocket event for real-time UI updates. |
+| `buildTenantItemFilter({ category, id, tenantId, userId })` | `{ _id, tenantId }` for a single-item read/write; `tenants`/`users` must be the caller's own. |
+| `buildScopedItemFilter({ category, id, cfgForCat, userTenant, userToken })` | `buildTenantItemFilter` (membership tenant) AND `buildDataScopeFilter` (category data scope). Used by `/api/update`, `/api/bulkUpdate` and `/api/delete` so user-scoped items can only be written by their owner. Throws when a scoped category has no `userTenant._id`. |
 | `shouldBroadcast(cfg)` | Pure predicate — returns `false` only when `cfg.broadcastOnUpdate === false`; all other inputs (absent, `true`, `undefined`) return `true`. |
 
 #### `broadcastOnUpdate` config flag
