@@ -3,6 +3,7 @@ import {
     parsePaymentReference,
     determineInvoiceStatus,
     processPaymentWebhook,
+    createRecurringInvoiceAndTransaction,
 } from "../helpers/webhook";
 
 // ==================== parsePaymentReference (pure) ====================
@@ -453,5 +454,94 @@ describe("processPaymentWebhook", () => {
             (call: any[]) => call[0]?.data?.targetModel === "Invoice"
         );
         expect(checkoutSessionCalls).toHaveLength(0);
+    });
+});
+
+// ==================== createRecurringInvoiceAndTransaction: retry convergence ====================
+
+describe("createRecurringInvoiceAndTransaction — a redelivery finishes a partial attempt", () => {
+    const TENANT = "64b000000000000000000001";
+    const PERIOD_START = new Date("2026-06-01T00:00:00Z");
+    const PERIOD_END = new Date("2026-07-01T00:00:00Z");
+
+    function makeSubscription(overrides: Record<string, unknown> = {}) {
+        return {
+            _id: "64b0000000000000000000b1",
+            tenantId: TENANT,
+            price: 100,
+            currency: "ARS",
+            interval: "month",
+            currentPeriodEnd: new Date("2026-06-01T00:00:00Z"),
+            ...overrides,
+        };
+    }
+    const existingTxn = { _id: "64b0000000000000000000d1", tenantId: TENANT, transactionId: "SALE-1", invoiceId: "64b0000000000000000000c1" };
+    function makeInvoice(overrides: Record<string, unknown> = {}) {
+        return {
+            _id: "64b0000000000000000000c1",
+            tenantId: TENANT,
+            status: "paid",
+            transactions: [] as unknown[],
+            periodStart: PERIOD_START,
+            periodEnd: PERIOD_END,
+            ...overrides,
+        };
+    }
+
+    async function redeliver(subscription: Record<string, unknown>, invoice: Record<string, unknown>) {
+        const getDataFromDb = vi.fn().mockResolvedValueOnce([existingTxn]).mockResolvedValueOnce([invoice]);
+        const addItemToDb = vi.fn();
+        const updateItemFromDb = vi.fn().mockResolvedValue({ matchedCount: 1 });
+        await createRecurringInvoiceAndTransaction(
+            { subscription, saleId: "SALE-1", amount: 100, currency: "ARS", tenantId: TENANT, provider: "mercadopago", meta: {}, models: {} },
+            { getDataFromDb, addItemToDb, updateItemFromDb },
+        );
+        return { addItemToDb, updateItemFromDb };
+    }
+
+    it("links the transaction and advances the period when the first attempt died after creating the transaction", async () => {
+        const { addItemToDb, updateItemFromDb } = await redeliver(makeSubscription(), makeInvoice());
+
+        expect(addItemToDb).not.toHaveBeenCalled();
+        expect(updateItemFromDb).toHaveBeenCalledWith(expect.objectContaining({
+            category: "invoices",
+            customUpdateField: { $addToSet: { transactions: existingTxn._id } },
+            filterValues: { tenantId: TENANT },
+        }));
+        expect(updateItemFromDb).toHaveBeenCalledWith(expect.objectContaining({
+            category: "subscriptions",
+            data: expect.objectContaining({ currentPeriodStart: PERIOD_START, currentPeriodEnd: PERIOD_END }),
+            filterValues: { tenantId: TENANT },
+        }));
+    });
+
+    it("advances only the period when the link landed but the renewal did not", async () => {
+        const { updateItemFromDb } = await redeliver(makeSubscription(), makeInvoice({ transactions: [existingTxn._id] }));
+
+        expect(updateItemFromDb.mock.calls.map(([a]) => a.category)).toEqual(["subscriptions"]);
+    });
+
+    it("writes nothing when every step already landed (true replay)", async () => {
+        const { updateItemFromDb } = await redeliver(
+            makeSubscription({ currentPeriodEnd: PERIOD_END }),
+            makeInvoice({ transactions: [existingTxn._id] }),
+        );
+
+        expect(updateItemFromDb).not.toHaveBeenCalled();
+    });
+
+    it("never advances the period for an uncovered (pending) charge", async () => {
+        const { updateItemFromDb } = await redeliver(makeSubscription(), makeInvoice({ status: "pending", transactions: [existingTxn._id] }));
+
+        expect(updateItemFromDb).not.toHaveBeenCalled();
+    });
+
+    it("never moves the period backwards when a later renewal already advanced it", async () => {
+        const { updateItemFromDb } = await redeliver(
+            makeSubscription({ currentPeriodEnd: new Date("2026-08-01T00:00:00Z") }),
+            makeInvoice({ transactions: [existingTxn._id] }),
+        );
+
+        expect(updateItemFromDb).not.toHaveBeenCalled();
     });
 });
