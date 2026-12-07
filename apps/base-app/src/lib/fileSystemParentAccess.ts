@@ -17,7 +17,7 @@ export interface ParentCategoryConfig {
 }
 
 /** Registry key -> config, as `getConfigByCategory(industry)` returns it. */
-export type ParentCategoryConfigMap<TConfig = ParentCategoryConfig> = Readonly<Record<string, TConfig>>;
+export type ParentCategoryConfigMap<TConfig = ParentCategoryConfig> = Readonly<Partial<Record<string, TConfig>>>;
 
 export interface ParentAccessDeps {
     getConfigs: (industry: string) => ParentCategoryConfigMap;
@@ -37,7 +37,7 @@ function assertOwnConfigKey(category: unknown, configs: object): asserts categor
 export function getParentCategoryConfig<TConfig>(
     category: unknown,
     configs: ParentCategoryConfigMap<TConfig>,
-): TConfig {
+): TConfig | undefined {
     assertOwnConfigKey(category, configs);
     return configs[category];
 }

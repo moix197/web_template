@@ -21,30 +21,30 @@ interface FilterOptions {
 /** A table column: a field name, or `{ key, value, name, type, ... }`. */
 type TableColumn =
     | string
-    | { type?: unknown; value?: unknown; name?: unknown; key?: unknown; [key: string]: unknown };
+    | { readonly type?: unknown; readonly value?: unknown; readonly name?: unknown; readonly key?: unknown };
 
 /** A form field definition. */
-type FormFieldConfig = { name: string; type?: string; [key: string]: unknown };
+type FormFieldConfig = { readonly name: string; readonly type?: string };
 
-type ItemsTableConfig = { values: TableColumn[]; [key: string]: unknown };
+type ItemsTableConfig = { readonly values: readonly TableColumn[] };
 
-type FieldListConfig = { values?: FormFieldConfig[]; [key: string]: unknown };
+type FieldListConfig = { readonly values?: readonly FormFieldConfig[] };
 
 type RelatedItemConfig = {
     name: string;
-    itemsTable?: { values?: TableColumn[]; [key: string]: unknown };
-    [key: string]: unknown;
+    readonly itemsTable?: { readonly values?: readonly TableColumn[] };
 };
 
 /** The parts of a category config the role filter reads and rewrites. */
 export interface FilterableCategoryConfig {
     itemsTable?: ItemsTableConfig;
     forms?: {
-        create?: { values?: Array<string | FormFieldConfig>; [key: string]: unknown };
+        /** `[]` (invoices): its `.values` is `Array.prototype.values`, not a field list. */
+        create?: { values?: ReadonlyArray<string | FormFieldConfig>; [key: string]: unknown } | readonly [];
         update?: {
-            values?: FormFieldConfig[];
-            fieldList?: FieldListConfig[];
-            related?: RelatedItemConfig[];
+            values?: readonly FormFieldConfig[];
+            fieldList?: readonly FieldListConfig[];
+            related?: readonly RelatedItemConfig[];
             [key: string]: unknown;
         };
         [key: string]: unknown;
@@ -73,9 +73,9 @@ function tableColumnName(field: TableColumn): unknown {
  * `values.filter(...)` / `values.map(...)` call did.
  */
 function requireFields(
-    fields: FormFieldConfig[] | undefined,
+    fields: readonly FormFieldConfig[] | undefined,
     method: "filter" | "map"
-): FormFieldConfig[] {
+): readonly FormFieldConfig[] {
     if (fields == null) {
         throw new TypeError(`Cannot read properties of ${fields} (reading '${method}')`);
     }
@@ -298,13 +298,15 @@ function filterCategoryConfig(
 
     // Filter form fields
 
+    const createValues = categoryConfig.forms?.create?.values;
+    const createFields = Array.isArray(createValues) ? createValues : undefined;
     const filteredForms = categoryConfig.forms
         ? {
               ...categoryConfig.forms,
               // Create form uses CREATE permissions from registry
               new:
                   registryCreateFields && !registryCreateFields.has("*")
-                      ? categoryConfig.forms.create?.values?.filter(
+                      ? createFields?.filter(
                             (field) => {
                                 const fieldName =
                                     typeof field === "string"
@@ -313,7 +315,7 @@ function filterCategoryConfig(
                                 return registryCreateFields.has(fieldName);
                             }
                         )
-                      : categoryConfig.forms.create?.values,
+                      : createValues,
               // Update form uses registry READ permissions, marks non-UPDATE fields as read-only
               update: categoryConfig.forms.update
                   ? {
@@ -494,7 +496,7 @@ function filterCategoryConfig(
  * @returns Filtered configs with only allowed fields
  */
 export function filterConfigsForUser(
-    configs: Record<string, FilterableCategoryConfig>,
+    configs: Readonly<Partial<Record<string, FilterableCategoryConfig>>>,
     userRole: string,
     industry: string,
     registry: IndustryRoleRegistry | null | undefined
@@ -502,6 +504,8 @@ export function filterConfigsForUser(
     const filtered: Record<string, FilterableCategoryConfig | HiddenCategoryConfig> = {};
 
     for (const [categoryName, categoryConfig] of Object.entries(configs)) {
+        // A registry holds no undefined entries; the map type allows misses on lookup.
+        if (categoryConfig === undefined) continue;
         filtered[categoryName] = filterCategoryConfig(
             categoryName,
             categoryConfig,

@@ -7,7 +7,7 @@ import { connectToDatabase } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import { getRequestContext } from "@moix197/next-server";
-import { assertTenantActive, type ValidatedFieldDef } from "@moix197/helpers";
+import { assertTenantActive, createFormValues, type ValidatedFieldDef } from "@moix197/helpers";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import {
@@ -86,8 +86,8 @@ async function bulkCreate(): Promise<BulkCreateResponse> {
     },
   );
 
-  // On the `forms.create: []` quirk `.values` is Array.prototype.values and `.filter` throws (bulk-enabled categories have a form).
-  const allFormFields: readonly ValidatedFieldDef[] = cfgForCat?.forms?.["create"]?.values ?? [];
+  // Bulk-enabled categories have a create form (not the `forms.create: []` quirk).
+  const allFormFields: readonly ValidatedFieldDef[] = createFormValues(cfgForCat?.forms?.create) ?? [];
   const filteredFormFields = allFormFields.filter((f) =>
     allowed.has(f.name),
   );

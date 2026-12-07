@@ -5,7 +5,7 @@ import { basicModels } from "@/data/models/models";
 import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
-import { isObjectIdString } from "@moix197/helpers";
+import { createFormValues, isObjectIdString } from "@moix197/helpers";
 import {
     providerRegistry,
     findOrCreatePaymentContact,
@@ -85,7 +85,7 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
         category: "checkoutSessions",
         values: body,
         valueType: "create",
-        validFields: activeTenantConfigs["checkoutSessions"]?.forms?.create?.values,
+        validFields: createFormValues(activeTenantConfigs["checkoutSessions"]?.forms?.create),
     });
 
     // Ids reach DB filters: reject anything that isn't a plain ObjectId string.
