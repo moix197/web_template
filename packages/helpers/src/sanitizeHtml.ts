@@ -176,7 +176,8 @@ type FunctionKind = "none" | "substitution" | "math" | "other";
 function functionKind(value: string): FunctionKind {
     if (!value.includes("(")) return "none";
     let kind: FunctionKind = "math";
-    for (const match of value.matchAll(FUNCTION_NAME)) {
+    const names = new RegExp(FUNCTION_NAME.source, "g");
+    for (let match = names.exec(value); match !== null; match = names.exec(value)) {
         if (SUBSTITUTION_FUNCTIONS.has(match[1])) return "substitution";
         if (match[1] !== "" && !MATH_FUNCTIONS.has(match[1])) kind = "other";
     }
