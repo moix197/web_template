@@ -82,7 +82,7 @@ import { consumeTenantLlmBudget } from "../llmBudget";
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
-const TENANT_ID = "tenant_abc";
+const TENANT_ID = "64b0000000000000000000ab";
 const INTEGRATION_ID = "integ_123";
 const INCOMING_EMAIL_ID = "email_456";
 const DRAFT_ID = "draft_789";
@@ -1559,6 +1559,25 @@ describe("recoverStalledDrafts", () => {
         expect(enqueueAiClassify).not.toHaveBeenCalled();
     });
 
+    it("flags a never-recorded send as outcome-unknown when giving up on sending_in_progress", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValue([
+            makeDraft({ status: "sending_in_progress", retryCount: 9 }),
+        ]);
+
+        await recoverStalledDrafts(deps);
+
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                filterValues: { tenantId: TENANT_ID },
+                customUpdateField: expect.objectContaining({
+                    $set: { status: "failed", errorMessage: expect.stringContaining("Send outcome unknown") },
+                }),
+            }),
+        );
+        expect(enqueueAiSendReply).not.toHaveBeenCalled();
+    });
+
     it("reads every stalled draft, bypassing the DB_MAX_QUERY_LIMIT read cap", async () => {
         const deps = makeDeps();
         vi.mocked(deps.getDataFromDb).mockResolvedValue([]);
@@ -2121,6 +2140,119 @@ describe("runSendReply", () => {
         await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
 
         expect(sendGmailReply).not.toHaveBeenCalled();
+        expect(deps.updateItemFromDb).not.toHaveBeenCalled();
+    });
+});
+
+// ─── Send persistence after a successful provider send ───────────────────────
+
+describe("runSendReply — recording a completed send", () => {
+    function mockSendableDraft(deps: OrchestratorDeps): void {
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([makeDraft({ status: "sending", draftReply: "Reply" })])
+            .mockResolvedValueOnce([makeEmail()])
+            .mockResolvedValueOnce([makeIntegration()]);
+        vi.mocked(needsRefresh).mockReturnValue(false);
+        vi.mocked(sendGmailReply).mockResolvedValue({ messageId: "gmail_sent_1" });
+    }
+
+    function draftStatusWrites(deps: OrchestratorDeps): unknown[] {
+        return vi.mocked(deps.updateItemFromDb).mock.calls
+            .map(([args]) => args)
+            .filter((args) => args.category === "aiEmailDrafts")
+            .map((args) => args.customUpdateField?.$set?.status);
+    }
+
+    beforeEach(() => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+    });
+
+    it("records sentMessageId with a minimal write when the audited sent write fails, never marking failed", async () => {
+        const deps = makeDeps();
+        mockSendableDraft(deps);
+        vi.mocked(deps.updateItemFromDb).mockImplementation(async (args) => {
+            if (args.category === "aiEmailDrafts") throw new Error("write conflict");
+            return {};
+        });
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        expect(sendGmailReply).toHaveBeenCalledTimes(1);
+        expect(deps.findOneAndUpdateInDb).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                filter: { _id: DRAFT_ID, tenantId: TENANT_ID },
+                update: expect.objectContaining({ status: "sent", sentMessageId: "gmail_sent_1" }),
+            }),
+        );
+        expect(draftStatusWrites(deps)).not.toContain("failed");
+        expect(console.error).toHaveBeenCalledWith(
+            expect.stringContaining(`Draft ${DRAFT_ID} (tenant ${TENANT_ID}) was SENT`),
+            "write conflict",
+        );
+    });
+
+    it("throws without marking failed when no sent marker can be written (retry then skips on the held claim)", async () => {
+        const deps = makeDeps();
+        mockSendableDraft(deps);
+        vi.mocked(deps.updateItemFromDb).mockRejectedValue(new Error("db down"));
+        vi.mocked(deps.findOneAndUpdateInDb)
+            .mockResolvedValueOnce({ _id: DRAFT_ID }) // send claim
+            .mockRejectedValueOnce(new Error("db down")); // minimal sent write
+
+        await expect(
+            runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps),
+        ).rejects.toThrow("db down");
+
+        expect(sendGmailReply).toHaveBeenCalledTimes(1);
+        expect(draftStatusWrites(deps)).not.toContain("failed");
+    });
+});
+
+// ─── Tenant guard: job payload tenantId forms ────────────────────────────────
+
+describe("pipeline tenant guard", () => {
+    /** Shape of a bson ObjectId for idToString: `_id` is itself, toString is hex. */
+    function makeObjectIdLike(hex: string): object {
+        const oid = { toString: () => hex, get _id(): object { return oid; } };
+        return oid;
+    }
+
+    it.each([
+        ["a hex string", TENANT_ID],
+        ["an ObjectId", makeObjectIdLike(TENANT_ID)],
+    ])("records the sent reply when the job tenantId is %s", async (_label, tenantId) => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([makeDraft({ status: "sending", draftReply: "Reply" })])
+            .mockResolvedValueOnce([makeEmail()])
+            .mockResolvedValueOnce([makeIntegration()]);
+        vi.mocked(needsRefresh).mockReturnValue(false);
+        vi.mocked(sendGmailReply).mockResolvedValue({ messageId: "gmail_sent_2" });
+
+        await runSendReply(
+            makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID, tenantId: tenantId as string }),
+            deps,
+        );
+
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "aiEmailDrafts",
+                filterValues: { tenantId: TENANT_ID },
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({ status: "sent", sentMessageId: "gmail_sent_2" }),
+                }),
+            }),
+        );
+    });
+
+    it("rejects a tenantId that is not an ObjectId before writing", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.addItemToDb).mockResolvedValue(makeDraft());
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([]); // integration disconnected
+
+        await expect(
+            runClassification(makeJobData({ tenantId: "not-a-tenant" }), deps),
+        ).rejects.toThrow("without a valid tenantId");
         expect(deps.updateItemFromDb).not.toHaveBeenCalled();
     });
 });
