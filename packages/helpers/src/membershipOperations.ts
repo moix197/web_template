@@ -1,30 +1,68 @@
-import { Types } from "mongoose";
+import type { IdLike, MongoFilter } from "./types/dataTypes";
+import type {
+    MembershipDocument,
+    MembershipUserDisplay,
+    ModelRegistry,
+} from "./types/modelTypes";
 
 export interface MembershipData {
     scope: string;
-    scopeId: Types.ObjectId | string;
-    userTenantId: Types.ObjectId | string;
-    tenantId: Types.ObjectId | string;
+    scopeId: IdLike;
+    userTenantId: IdLike;
+    tenantId: IdLike;
     direct?: boolean;
     taskCount?: number;
-    userDisplay?: { name?: string; email?: string };
+    userDisplay?: MembershipUserDisplay;
     role?: string;
 }
 
 export interface MembershipQuery {
-    userTenantId?: Types.ObjectId | string;
+    userTenantId?: IdLike;
     scope?: string;
-    scopeId?: Types.ObjectId | string;
-    tenantId: Types.ObjectId | string;
+    scopeId?: IdLike;
+    tenantId: IdLike;
+}
+
+/** A document whose assignees/owner/createdBy grant direct memberships. */
+export type MembershipSourceDocument = {
+    _id: IdLike;
+    tenantId: IdLike;
+    assignees?: Array<{
+        subjectId: IdLike;
+        subjectModel?: string;
+        display?: unknown;
+    }>;
+    owner?: IdLike;
+    createdBy?: IdLike;
+    [field: string]: unknown;
+};
+
+/** The stored-membership fields mirroring reads. */
+export type MirrorSourceMembership = Pick<
+    MembershipDocument,
+    "scope" | "scopeId" | "userTenantId" | "tenantId"
+>;
+
+/** Category config slice declaring access mirroring targets. */
+export interface MirroringScopeConfig {
+    accessMirroring?: {
+        enabled?: boolean;
+        targets?: Array<{
+            category: string;
+            strategy?: "direct" | "indirect";
+            relationField?: string;
+            matchField?: string;
+        }>;
+    };
 }
 
 /**
  * Fetch user display data using existing CRUD helper
  */
 async function fetchUserDisplay(
-    userTenantId: Types.ObjectId | string,
-    models: any
-): Promise<{ name?: string; email?: string } | undefined> {
+    userTenantId: IdLike,
+    models: ModelRegistry
+): Promise<MembershipUserDisplay | undefined> {
     const { checkIfItemExistsOnDb } = await import("@moix197/db/server");
 
     const userTenant = await checkIfItemExistsOnDb({
@@ -49,9 +87,9 @@ async function fetchUserDisplay(
  */
 export async function upsertMembership(
     membershipData: MembershipData,
-    models: any,
+    models: ModelRegistry,
     increment: number = 1
-): Promise<any> {
+): Promise<MembershipDocument> {
     const MembershipModel = models.memberships;
     if (!MembershipModel) {
         throw new Error("Membership model not found");
@@ -140,7 +178,7 @@ export async function upsertMembership(
  */
 export async function removeMembership(
     membershipData: MembershipData,
-    models: any,
+    models: ModelRegistry,
     decrement: number = 1
 ): Promise<boolean> {
     const MembershipModel = models.memberships;
@@ -188,14 +226,14 @@ export async function removeMembership(
  */
 export async function getUserMemberships(
     query: MembershipQuery,
-    models: any
-): Promise<any[]> {
+    models: ModelRegistry
+): Promise<MembershipDocument[]> {
     const MembershipModel = models.memberships;
     if (!MembershipModel) {
         throw new Error("Membership model not found");
     }
 
-    const searchQuery: any = {
+    const searchQuery: MongoFilter = {
         tenantId: query.tenantId,
     };
 
@@ -217,10 +255,10 @@ export async function getUserMemberships(
  */
 export async function getScopeMemberships(
     scope: string,
-    scopeId: Types.ObjectId | string,
-    tenantId: Types.ObjectId | string,
-    models: any
-): Promise<any[]> {
+    scopeId: IdLike,
+    tenantId: IdLike,
+    models: ModelRegistry
+): Promise<MembershipDocument[]> {
     const MembershipModel = models.memberships;
     if (!MembershipModel) {
         throw new Error("Membership model not found");
@@ -237,11 +275,11 @@ export async function getScopeMemberships(
  * Check if a user has membership (access) to a specific scope
  */
 export async function hasUserMembership(
-    userTenantId: Types.ObjectId | string,
+    userTenantId: IdLike,
     scope: string,
-    scopeId: Types.ObjectId | string,
-    tenantId: Types.ObjectId | string,
-    models: any
+    scopeId: IdLike,
+    tenantId: IdLike,
+    models: ModelRegistry
 ): Promise<boolean> {
     const MembershipModel = models.memberships;
     if (!MembershipModel) {
@@ -262,10 +300,10 @@ export async function hasUserMembership(
  * Get unique user IDs with access to multiple scopes
  */
 export async function getUsersWithScopeAccess(
-    scopeFilters: Array<{ scope: string; scopeId?: Types.ObjectId | string }>,
-    tenantId: Types.ObjectId | string,
-    models: any
-): Promise<Types.ObjectId[]> {
+    scopeFilters: Array<{ scope: string; scopeId?: IdLike }>,
+    tenantId: IdLike,
+    models: ModelRegistry
+): Promise<unknown[]> {
     const MembershipModel = models.memberships;
     if (!MembershipModel) {
         throw new Error("Membership model not found");
@@ -289,7 +327,7 @@ export async function getUsersWithScopeAccess(
  */
 export async function bulkUpsertMemberships(
     memberships: MembershipData[],
-    models: any,
+    models: ModelRegistry,
     increment: number = 1
 ): Promise<void> {
     for (const membership of memberships) {
@@ -302,7 +340,7 @@ export async function bulkUpsertMemberships(
  */
 export async function bulkRemoveMemberships(
     memberships: MembershipData[],
-    models: any,
+    models: ModelRegistry,
     decrement: number = 1
 ): Promise<void> {
     for (const membership of memberships) {
@@ -316,11 +354,11 @@ export async function bulkRemoveMemberships(
  */
 export async function syncMembershipsForUpdate(
     scope: string,
-    scopeId: Types.ObjectId | string,
-    tenantId: Types.ObjectId | string,
-    oldUserIds: (Types.ObjectId | string)[],
-    newUserIds: (Types.ObjectId | string)[],
-    models: any,
+    scopeId: IdLike,
+    tenantId: IdLike,
+    oldUserIds: IdLike[],
+    newUserIds: IdLike[],
+    models: ModelRegistry,
     isDirect: boolean = false
 ): Promise<void> {
     // Convert to strings for comparison
@@ -346,10 +384,10 @@ export async function syncMembershipsForUpdate(
  * Create direct memberships for a document's assignees, owner, and createdBy
  */
 export async function createDirectMemberships(
-    doc: any,
+    doc: MembershipSourceDocument,
     scope: string,
-    tenantId: Types.ObjectId | string,
-    models: any,
+    tenantId: IdLike,
+    models: ModelRegistry,
     triggerFields: string[] = ["assignees", "owner", "createdBy"]
 ): Promise<void> {
     if (!doc._id) {
@@ -377,11 +415,11 @@ export async function createDirectMemberships(
  * Sync direct memberships when document fields change
  */
 export async function syncDirectMemberships(
-    oldDoc: any,
-    newDoc: any,
+    oldDoc: MembershipSourceDocument | null | undefined,
+    newDoc: MembershipSourceDocument,
     scope: string,
-    tenantId: Types.ObjectId | string,
-    models: any,
+    tenantId: IdLike,
+    models: ModelRegistry,
     changedFields: string[],
     triggerFields: string[] = ["assignees", "owner", "createdBy"]
 ): Promise<void> {
@@ -438,10 +476,10 @@ export async function syncDirectMemberships(
  * Remove all direct memberships for a document
  */
 export async function removeDirectMemberships(
-    doc: any,
+    doc: MembershipSourceDocument,
     scope: string,
-    tenantId: Types.ObjectId | string,
-    models: any,
+    tenantId: IdLike,
+    models: ModelRegistry,
     triggerFields: string[] = ["assignees", "owner", "createdBy"]
 ): Promise<void> {
     if (!doc._id) {
@@ -465,11 +503,15 @@ export async function removeDirectMemberships(
 /**
  * Extract user IDs from a document field (handles assignees array, owner, createdBy)
  */
-function extractUserIdsFromField(doc: any, field: string): Types.ObjectId[] {
+function extractUserIdsFromField(
+    doc: MembershipSourceDocument,
+    field: string
+): IdLike[] {
     if (field === "assignees" && Array.isArray(doc.assignees)) {
-        return doc.assignees.map((assignee: any) => assignee.subjectId);
-    } else if ((field === "owner" || field === "createdBy") && doc[field]) {
-        return [doc[field] as Types.ObjectId];
+        return doc.assignees.map((assignee) => assignee.subjectId);
+    } else if (field === "owner" || field === "createdBy") {
+        const userId = doc[field];
+        if (userId) return [userId];
     }
     return [];
 }
@@ -479,9 +521,9 @@ function extractUserIdsFromField(doc: any, field: string): Types.ObjectId[] {
  * This is the new approach that works without assignees arrays
  */
 export async function createMirroredMembershipsForScope(
-    membership: any,
-    scopeConfig: any,
-    models: any
+    membership: MirrorSourceMembership,
+    scopeConfig: MirroringScopeConfig | null | undefined,
+    models: ModelRegistry
 ): Promise<void> {
     const mirroringConfig = scopeConfig?.accessMirroring;
     if (!mirroringConfig?.enabled || !mirroringConfig?.targets) {
@@ -506,7 +548,7 @@ export async function createMirroredMembershipsForScope(
         try {
             if (target.strategy === "direct") {
                 // Direct: use relationField value as scopeId
-                const targetScopeId = sourceDoc[target.relationField];
+                const targetScopeId = sourceDoc[String(target.relationField)];
                 if (!targetScopeId) {
                     console.warn(`Relation field ${target.relationField} not found on ${membership.scope}`);
                     continue;
@@ -522,7 +564,7 @@ export async function createMirroredMembershipsForScope(
 
             } else if (target.strategy === "indirect") {
                 // Indirect: find documents where matchField equals relationField value
-                const matchValue = target.relationField ? sourceDoc[target.relationField] : sourceDoc._id;
+                const matchValue = target.relationField ? sourceDoc[String(target.relationField)] : sourceDoc._id;
                 if (!matchValue) {
                     console.warn(`Match value not found for indirect mirroring`);
                     continue;
@@ -535,7 +577,7 @@ export async function createMirroredMembershipsForScope(
                 }
 
                 const matchingDocs = await targetModel.find({
-                    [target.matchField]: matchValue,
+                    [String(target.matchField)]: matchValue,
                     tenantId: membership.tenantId
                 });
 
@@ -559,9 +601,9 @@ export async function createMirroredMembershipsForScope(
  * Remove mirrored memberships when a membership is deleted
  */
 export async function removeMirroredMembershipsForScope(
-    membership: any,
-    scopeConfig: any,
-    models: any
+    membership: MirrorSourceMembership,
+    scopeConfig: MirroringScopeConfig | null | undefined,
+    models: ModelRegistry
 ): Promise<void> {
     const mirroringConfig = scopeConfig?.accessMirroring;
     if (!mirroringConfig?.enabled || !mirroringConfig?.targets) {
@@ -585,7 +627,7 @@ export async function removeMirroredMembershipsForScope(
     for (const target of mirroringConfig.targets) {
         try {
             if (target.strategy === "direct") {
-                const targetScopeId = sourceDoc[target.relationField];
+                const targetScopeId = sourceDoc[String(target.relationField)];
                 if (!targetScopeId) continue;
 
                 await removeMembership({
@@ -597,14 +639,14 @@ export async function removeMirroredMembershipsForScope(
                 }, models, 1);
 
             } else if (target.strategy === "indirect") {
-                const matchValue = target.relationField ? sourceDoc[target.relationField] : sourceDoc._id;
+                const matchValue = target.relationField ? sourceDoc[String(target.relationField)] : sourceDoc._id;
                 if (!matchValue) continue;
 
                 const targetModel = models[target.category];
                 if (!targetModel) continue;
 
                 const matchingDocs = await targetModel.find({
-                    [target.matchField]: matchValue,
+                    [String(target.matchField)]: matchValue,
                     tenantId: membership.tenantId
                 });
 

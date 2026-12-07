@@ -10,6 +10,7 @@
  * (e.g. @moix197/validation, @moix197/web_auth — both lack proper exports fields).
  */
 
+import type { UserTenantContext } from "@moix197/helpers/src/types/authContext";
 import {
   addItemToDb,
   addItemsWithTransaction,
@@ -95,7 +96,7 @@ async function assertFinalParentReferences(
   values: Record<string, unknown>,
   configs: Record<string, unknown>,
   userToken: unknown,
-  userTenant: unknown,
+  userTenant: UserTenantContext | null | undefined,
   models: unknown,
 ): Promise<void> {
   if (canCreateWithoutActiveTenant(cfgForCat)) return;

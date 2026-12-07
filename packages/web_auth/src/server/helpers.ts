@@ -1,4 +1,12 @@
-import { getAuthConfig } from "../../config";
+import { getIndustryRoleRegistry } from "../../config";
+import type {
+    CategoryAccessConfig,
+    FieldList,
+    RoleTemplate,
+} from "../types";
+
+/** Inherited fieldPermissions: category -> action -> field list. */
+type MergedFieldPermissions = Record<string, Record<string, FieldList | undefined>>;
 
 // access.ts
 type Action = "create" | "read" | "update" | "delete";
@@ -25,7 +33,7 @@ function roleAllowed(allowed: Allowed, role?: string | null) {
  *   config[category].access.tenant[action]?: string[]
  */
 function resolveAllowedRolesFromConfig(
-    configForCategory: any,
+    configForCategory: CategoryAccessConfig | null | undefined,
     action: Action
 ): { allowedSystemRoles: string[]; allowedTenantRoles: string[] } {
     const sys = configForCategory?.access?.system?.[action] ?? [];
@@ -51,7 +59,7 @@ function pickAllowedRoles({
 }: {
     explicitSystem?: string[]; // from route params
     explicitTenant?: string[]; // from route params
-    configForCategory?: any; // config[category]
+    configForCategory?: CategoryAccessConfig | null; // config[category]
     action: Action;
 }) {
     if (
@@ -70,34 +78,23 @@ function pickAllowedRoles({
 }
 
 function canDoCategory(
-    configForCategory: any,
+    configForCategory: CategoryAccessConfig | null | undefined,
     action: "read" | "update",
     roles: Roles
 ) {
-    const sys = configForCategory?.access?.system?.[action] as
-        | string[]
-        | undefined;
-    const ten = configForCategory?.access?.tenant?.[action] as
-        | string[]
-        | undefined;
+    const sys = configForCategory?.access?.system?.[action];
+    const ten = configForCategory?.access?.tenant?.[action];
     return (
         roleAllowed(ten, roles.tenantRole) || roleAllowed(sys, roles.systemRole)
     );
-}
-
-interface RoleTemplate {
-    inherits?: string[];
-    permissions: string[];
-    fieldPermissions?: Record<string, unknown>;
 }
 
 function resolveRoleTemplate(
     industry: string,
     roleKey: string
 ): RoleTemplate | null {
-    const config = getAuthConfig();
     const roles: Record<string, RoleTemplate> =
-        config.industryRoleRegistry[industry] || {};
+        getIndustryRoleRegistry()[industry] || {};
     return roles[roleKey] || null;
 }
 
@@ -192,7 +189,10 @@ function getCategoryPermissions(
  * @param childFields - Field list from child role
  * @returns The child field list if defined, otherwise parent field list
  */
-function mergeFieldLists(parentFields: any, childFields: any): any {
+function mergeFieldLists(
+    parentFields: FieldList | undefined,
+    childFields: FieldList | undefined
+): FieldList | undefined {
     // If child is defined, it completely overrides parent
     if (childFields !== undefined) {
         return childFields;
@@ -211,9 +211,9 @@ function mergeFieldLists(parentFields: any, childFields: any): any {
 function collectInheritedFieldPermissions(
     industry: string,
     roleKey: string
-): any | null {
+): MergedFieldPermissions | null {
     const seen = new Set<string>();
-    const mergedPerms: any = {};
+    const mergedPerms: MergedFieldPermissions = {};
 
     function addRolePerms(key: string) {
         if (seen.has(key)) return;
@@ -233,7 +233,7 @@ function collectInheritedFieldPermissions(
                 }
 
                 // Merge each action's field list
-                for (const [action, fields] of Object.entries(actions as any)) {
+                for (const [action, fields] of Object.entries(actions)) {
                     mergedPerms[category][action] = mergeFieldLists(
                         mergedPerms[category][action],
                         fields

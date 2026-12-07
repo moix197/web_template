@@ -5,7 +5,11 @@
  * lowercase. (OTP: verifyOtpRoute.test.ts.)
  */
 import { describe, it, expect, vi } from "vitest";
-import { buildAuthOptions, type UserAccountResolver } from "@moix197/auth/src/server/buildAuthOptions";
+import {
+    buildAuthOptions,
+    type AuthModels,
+    type UserAccountResolver,
+} from "@moix197/auth/src/server/buildAuthOptions";
 import {
     authorizeMagicLink,
     generateMagicLinkToken,
@@ -16,13 +20,22 @@ import { makeFakeUsersCollection } from "./fakeUsersCollection";
 
 const env = { GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" };
 
+/** The sign-in paths under test read no model (users come from the resolver). */
+function makeUnusedModels(): AuthModels {
+    const unused = () => Promise.reject(new Error("unexpected model call"));
+    return {
+        users: { findOne: unused },
+        verificationTokens: { find: unused, deleteOne: unused, deleteMany: unused },
+    };
+}
+
 function makeAuth(initialUsers: Array<{ account: string }>) {
     const collection = makeFakeUsersCollection(initialUsers);
     const userAccounts: UserAccountResolver = {
         findByEmail: (email) => findUserByEmail(email, collection.deps),
         findOrCreateByEmail: (email, defaults) => findOrCreateUserByEmail(email, defaults, collection.deps),
     };
-    const options = buildAuthOptions({ basicModels: {}, userAccounts, env });
+    const options = buildAuthOptions({ basicModels: makeUnusedModels(), userAccounts, env });
     type Callback = (params: Record<string, unknown>) => Promise<unknown>;
     return {
         ...collection,

@@ -4,6 +4,7 @@ import type {
     MiddlewareModule,
     RequestContext,
 } from "@moix197/next-server";
+import type { PopulateOption } from "../../types";
 
 /**
  * Auth module — opt-in authentication for API routes registered via
@@ -64,7 +65,9 @@ export const authMiddleware: MiddlewareModule<AuthConfig> = {
             secret: cfg.secret,
             // Required so `userTenant.tenantId.industry` resolves —
             // every route's permission check depends on industry.
-            populate: cfg.populate ?? DEFAULT_POPULATE,
+            // AuthConfig.populate is `unknown` (next-server TODO(phase-4));
+            // it is the Mongoose populate spec, forwarded unchanged.
+            populate: (cfg.populate ?? DEFAULT_POPULATE) as PopulateOption,
             models: cfg.models,
             action: cfg.action,
             allowedSystemRoles,

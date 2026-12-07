@@ -1,4 +1,18 @@
-import { getByPath, interpolateString } from "./utils";
+import { getByPathStrict } from "./utils";
+import type { UserTenantContext } from "./types/authContext";
+
+/** One `disableCondition` entry of a custom action config. */
+export interface CustomActionDisableCondition {
+    type: string;
+    category: string;
+    /** related-item field -> value path ("_id", "userTenant._id", or a static value) */
+    matchFields: Record<string, string>;
+}
+
+/** The custom action config fields `shouldDisableAction` reads. */
+export interface CustomActionDisableConfig {
+    disableCondition?: CustomActionDisableCondition | CustomActionDisableCondition[];
+}
 
 /**
  * Determines if a custom action button should be disabled based on config-driven conditions
@@ -10,10 +24,10 @@ import { getByPath, interpolateString } from "./utils";
  * @returns true if the action should be disabled, false otherwise
  */
 export function shouldDisableAction(
-    action: any,
-    currentItem: any,
-    relatedDataByCategory: Record<string, any[]>,
-    userTenant: any,
+    action: CustomActionDisableConfig,
+    currentItem: unknown,
+    relatedDataByCategory: Record<string, unknown[]>,
+    userTenant: UserTenantContext | null | undefined,
 ): boolean {
     if (!action.disableCondition) return false;
 
@@ -23,7 +37,7 @@ export function shouldDisableAction(
         : [action.disableCondition];
 
     // Disable if ANY condition matches (OR logic)
-    return conditions.some((condition: any) => {
+    return conditions.some((condition) => {
         const { type, category, matchFields } = condition;
 
         if (type === "existsInCategory") {
@@ -35,12 +49,12 @@ export function shouldDisableAction(
                 return Object.entries(matchFields).every(
                     ([fieldName, valuePath]) => {
                         const expectedValue = resolveValuePath(
-                            valuePath as string,
+                            valuePath,
                             currentItem,
                             userTenant,
                         );
 
-                        const actualValue = getByPath(relatedItem, fieldName);
+                        const actualValue = getByPathStrict(relatedItem, fieldName);
                         return actualValue === expectedValue;
                     },
                 );
@@ -63,15 +77,19 @@ export function shouldDisableAction(
  * @param userTenant - The user tenant object
  * @returns The resolved value
  */
-function resolveValuePath(path: string, item: any, userTenant: any): any {
+function resolveValuePath(
+    path: string,
+    item: unknown,
+    userTenant: UserTenantContext | null | undefined
+): unknown {
     // If it refers to userTenant, get from userTenant object
     if (path.startsWith("userTenant.")) {
-        return getByPath(userTenant, path.replace("userTenant.", ""));
+        return getByPathStrict(userTenant, path.replace("userTenant.", ""));
     }
 
     // If it's a path to item field (contains . or _id), get from current item
     if (path.includes(".") || path === "_id") {
-        return getByPath(item, path);
+        return getByPathStrict(item, path);
     }
 
     // Otherwise it's a static value, return as-is
@@ -83,7 +101,7 @@ function resolveValuePath(path: string, item: any, userTenant: any): any {
  */
 export interface CustomActionValueMapping {
     keyForNewItem: string; // Target field in new item
-    staticValue?: any; // Static value to assign
+    staticValue?: unknown; // Static value to assign
     keyToGetValueFrom?: string; // Source field path to copy from
     dynamicVariablesValue?: string; // Template string with {field} placeholders
     useDataFromParent?: boolean; // Get value from parent data instead of item data
@@ -115,14 +133,14 @@ export interface CustomActionValueMapping {
  */
 export function convertCustomActionConfig(
     valuesToUseForNewItem: CustomActionValueMapping[],
-    parentData: any,
-    itemData: any,
+    parentData: unknown,
+    itemData: unknown,
 ): {
-    insertedItemValues: Record<string, any>;
-    staticValues: Record<string, any>;
+    insertedItemValues: Record<string, string>;
+    staticValues: Record<string, unknown>;
 } {
-    const insertedItemValues: Record<string, any> = {};
-    const staticValues: Record<string, any> = {};
+    const insertedItemValues: Record<string, string> = {};
+    const staticValues: Record<string, unknown> = {};
 
     for (const mapping of valuesToUseForNewItem) {
         if (mapping.staticValue !== undefined) {
