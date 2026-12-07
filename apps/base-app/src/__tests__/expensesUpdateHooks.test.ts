@@ -10,6 +10,7 @@ vi.mock("@moix197/queue/server", () => ({
 
 import { runConfigActions } from "@moix197/helpers/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
+import { listValidatedChangedFields } from "@moix197/server-helpers/src/routeHelpers";
 import expenses from "@/data/config/expenses";
 
 const TENANT_ID = "64b000000000000000000001";
@@ -56,6 +57,32 @@ describe("expenses update hooks", () => {
             models: {},
         });
         expect(getCb).not.toHaveBeenCalled();
+        expect(resultValues).not.toHaveProperty("vendorDisplay");
+    });
+
+    it("a vendor key stripped by field permissions does not trigger the vendor hooks", async () => {
+        const sent = { title: "Renamed", vendor: VENDOR_ID };
+        // As /api/update runs it: the caller's role may write title but not vendor.
+        const validated = validateValuesFromDataModelAndReturnOnlyValidOnes({
+            configs: { expenses },
+            category: "expenses",
+            values: sent,
+            validFields: expenses.forms.update.values.filter((f) => f.name !== "vendor"),
+            valueType: "update",
+        });
+        const getCb = vi.fn().mockResolvedValue({ displayName: "Other" });
+
+        const { resultValues } = await runConfigActions({
+            config: expenses.forms.update.beforeUpdate,
+            values: { ...validated, _id: EXPENSE_ID, tenantId: TENANT_ID },
+            changedFields: listValidatedChangedFields(sent, validated),
+            user,
+            getCb,
+            models: {},
+        });
+
+        expect(getCb).not.toHaveBeenCalled();
+        expect(resultValues).not.toHaveProperty("vendor");
         expect(resultValues).not.toHaveProperty("vendorDisplay");
     });
 
