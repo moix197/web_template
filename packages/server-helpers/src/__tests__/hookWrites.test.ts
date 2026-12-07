@@ -27,7 +27,11 @@ const ITEM = "64b7f0c2a1b2c3d4e5f60719";
 const PROJECT = "64b7f0c2a1b2c3d4e5f6071a";
 
 function makeModel(tenantScoped = true) {
-    return { schema: { path: (p: string) => (tenantScoped && p === "tenantId" ? {} : undefined) } };
+    return {
+        // never reached: updateItemFromDb / updateDocument are mocked
+        updateOne: vi.fn(async () => updateResult(1)),
+        schema: { path: (p: string) => (tenantScoped && p === "tenantId" ? {} : undefined) },
+    };
 }
 
 function makeModels() {

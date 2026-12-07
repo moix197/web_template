@@ -16,6 +16,8 @@ const SYSTEM = "64b000000000000000000009";
 const TENANT = "64b0000000000000000000aa";
 const SUB_ID = "64b0000000000000000000b1";
 const INV_ID = "64b0000000000000000000c1";
+const SUB_2 = "64b0000000000000000000b2";
+const INV_2 = "64b0000000000000000000c2";
 const CREATED = new Date("2026-11-01T00:00:00Z");
 
 type Row = Record<string, unknown>;
@@ -104,11 +106,23 @@ beforeEach(() => {
             { targetId: SUB_ID, provider: "paypal", providerSessionId: "I-123", rawResponse: { token: "t" }, createdAt: CREATED },
         ],
         invoices: [makeInvoice()],
-        transactions: [{ invoiceId: INV_ID, createdAt: new Date("2026-11-02T00:00:00Z") }],
+        transactions: [{ invoiceId: INV_ID, status: "paid", createdAt: new Date("2026-11-02T00:00:00Z") }],
         auditLogs: [{ targetId: INV_ID, createdAt: new Date("2026-11-03T00:00:00Z") }],
     };
-    getDataFromDb = vi.fn(async ({ category }: Call) => store[category] ?? []);
+    getDataFromDb = vi.fn(async ({ category, data, limit }: Call) =>
+        (store[category] ?? []).filter((row) => matchesKeys(row, data)).slice(0, limit),
+    );
 });
+
+/** Fake filter on the per-key fields (`targetId` / `invoiceId` / `status`): exact value or `$in`. */
+function matchesKeys(row: Row, data: Row): boolean {
+    return ["targetId", "invoiceId", "status"].every((key) => {
+        const condition = data[key];
+        if (condition === undefined || !(key in row)) return true;
+        const allowed = (condition as { $in?: unknown[] }).$in;
+        return Array.isArray(allowed) ? allowed.includes(row[key]) : row[key] === condition;
+    });
+}
 
 describe("searchTenantsForOperator", () => {
     const search = (q: string, operator = makeOperator()) =>
@@ -185,13 +199,20 @@ describe("getTenantBillingOverview", () => {
                 skip: 0,
             }),
         );
-        expect(calls("checkoutSessions")[0].data).toEqual({
-            tenantId: SYSTEM,
-            targetModel: "Subscription",
-            targetId: { $in: [SUB_ID] },
-            status: "approved",
-        });
-        expect(calls("transactions")[0].data).toEqual({ tenantId: SYSTEM, invoiceId: { $in: [INV_ID] }, status: "paid" });
+        expect(calls("checkoutSessions")[0]).toEqual(
+            expect.objectContaining({
+                data: { tenantId: SYSTEM, targetModel: "Subscription", targetId: SUB_ID, status: "approved" },
+                sort: { createdAt: -1 },
+                limit: 1,
+            }),
+        );
+        expect(calls("transactions")[0]).toEqual(
+            expect.objectContaining({
+                data: { tenantId: SYSTEM, invoiceId: INV_ID, status: { $in: ["paid", "refunded"] } },
+                sort: { createdAt: 1 },
+                limit: 10,
+            }),
+        );
         expect(calls("auditLogs")[0].data).toEqual({
             tenantId: SYSTEM,
             action: "billing.invoice.refund",
@@ -243,6 +264,71 @@ describe("getTenantBillingOverview", () => {
             offset: 0,
         });
         expect(JSON.stringify(result)).not.toMatch(/4111|owner@x\.com|token|secret/);
+    });
+
+    // Regression: one shared `limit: ids * 5` (newest first) let a subscription
+    // with many sessions push the others' sessions out of the result.
+    it("looks up each subscription's provider session on its own", async () => {
+        store.subscriptions = [makeSubscription(), makeSubscription({ _id: SUB_2 })];
+        store.checkoutSessions = [
+            ...Array.from({ length: 12 }, (_, i) => ({
+                targetId: SUB_ID,
+                provider: "paypal",
+                providerSessionId: `I-${i}`,
+                createdAt: CREATED,
+            })),
+            { targetId: SUB_2, provider: "mercadopago", providerSessionId: "MP-2", createdAt: CREATED },
+        ];
+        const result = await overview({ tenantId: TENANT });
+        expect(result.subscriptions.map((s) => s.providerSubscriptionId)).toEqual(["I-0", "MP-2"]);
+        expect(calls("checkoutSessions")).toHaveLength(2);
+    });
+
+    it("looks up each invoice's transactions on its own", async () => {
+        store.invoices = [makeInvoice({ status: "paid" }), makeInvoice({ _id: INV_2, status: "paid" })];
+        store.transactions = [
+            ...Array.from({ length: 12 }, () => ({ invoiceId: INV_ID, status: "paid", createdAt: CREATED })),
+            { invoiceId: INV_2, status: "paid", createdAt: new Date("2026-11-05T00:00:00Z") },
+        ];
+        const result = await overview({ tenantId: TENANT });
+        expect(result.invoices.value.map((i) => i.paidAt)).toEqual([
+            CREATED.toISOString(),
+            "2026-11-05T00:00:00.000Z",
+        ]);
+    });
+
+    // Regression: a provider refund webhook writes no audit record, so the
+    // refund date showed as null.
+    it("dates a webhook refund from the refunded transaction", async () => {
+        store.auditLogs = [];
+        store.transactions = [
+            {
+                invoiceId: INV_ID,
+                status: "refunded",
+                createdAt: new Date("2026-11-02T00:00:00Z"),
+                updatedAt: new Date("2026-11-04T00:00:00Z"),
+            },
+        ];
+        const [invoice] = (await overview({ tenantId: TENANT })).invoices.value;
+        expect(invoice.paidAt).toBe("2026-11-02T00:00:00.000Z");
+        expect(invoice.refundedAt).toBe("2026-11-04T00:00:00.000Z");
+    });
+
+    it("falls back to the refunded invoice's updatedAt", async () => {
+        store.auditLogs = [];
+        store.transactions = [];
+        store.invoices = [makeInvoice({ updatedAt: new Date("2026-11-06T00:00:00Z") })];
+        const [invoice] = (await overview({ tenantId: TENANT })).invoices.value;
+        expect(invoice.refundedAt).toBe("2026-11-06T00:00:00.000Z");
+    });
+
+    it("prefers the operator refund's audit record", async () => {
+        store.transactions = [
+            { invoiceId: INV_ID, status: "refunded", createdAt: CREATED, updatedAt: new Date("2026-11-09T00:00:00Z") },
+        ];
+        store.invoices = [makeInvoice({ updatedAt: new Date("2026-11-10T00:00:00Z") })];
+        const [invoice] = (await overview({ tenantId: TENANT })).invoices.value;
+        expect(invoice.refundedAt).toBe("2026-11-03T00:00:00.000Z");
     });
 
     it("pages invoices with hasMore from one extra row", async () => {

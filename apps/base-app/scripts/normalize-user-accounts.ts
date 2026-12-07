@@ -7,6 +7,9 @@
  * refuses those addresses until then).
  *
  * Dry run by default; idempotent (a second --apply finds nothing to do).
+ * Prints user ids and normalised addresses only (never the stored value).
+ * Once it reports 0 collisions and 0 rewrites, sign-in's per-request
+ * duplicate check can be switched off with AUTH_LEGACY_ACCOUNT_CHECK=off.
  *
  *   npx tsx scripts/normalize-user-accounts.ts            # report only
  *   npx tsx scripts/normalize-user-accounts.ts --apply    # report + rewrite
@@ -22,15 +25,16 @@ dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
 
 import { connectToDatabase, getDataFromDb, setDatabaseConfig, updateItemFromDb } from "@moix197/db/server";
 import { basicModels } from "../src/data/models/models";
-import { planAccountNormalisation, type AccountNormalisationPlan } from "../src/lib/accountNormalisationPlan";
+import {
+    formatAccountNormalisationPlan,
+    planAccountNormalisation,
+    type AccountNormalisationPlan,
+} from "../src/lib/accountNormalisationPlan";
 
 const APPLY = process.argv.includes("--apply");
 
 function printPlan(plan: AccountNormalisationPlan): void {
-    console.log(`Collisions (left untouched, resolve by hand): ${plan.collisions.length}`);
-    for (const c of plan.collisions) console.log(`  ${c.normalized}: users ${c.userIds.join(", ")}`);
-    console.log(`Non-normalised accounts without a collision: ${plan.rewrites.length}`);
-    for (const r of plan.rewrites) console.log(`  ${r.userId}: "${r.from}" -> "${r.to}"`);
+    for (const line of formatAccountNormalisationPlan(plan)) console.log(line);
 }
 
 async function applyRewrites(plan: AccountNormalisationPlan): Promise<void> {

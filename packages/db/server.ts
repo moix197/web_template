@@ -98,7 +98,6 @@ export {
     joinDocuments,
     updateDocument,
     bulkUpdateDocuments,
-    deleteDocument,
     updateDocumentWithTransaction,
     insertMultipleDocumentsWithTransaction,
 } from "./utils/crud";

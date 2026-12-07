@@ -28,7 +28,7 @@ import { getOrCreateParentFolder, getParentObjFromDb, getRelatedPaths } from "..
 const TENANT = "64b7f0c2a1b2c3d4e5f60718";
 const ITEM = "64b7f0c2a1b2c3d4e5f60719";
 const FOLDER = "64b7f0c2a1b2c3d4e5f6071a";
-const ROOT = { _id: "root", name: ITEM, path: `${TENANT}/books/${ITEM}` };
+const ROOT = { _id: "root", name: ITEM, path: `${TENANT}/books/${ITEM}`, isDirectory: true as const };
 
 function makeFile(overrides: Record<string, unknown> = {}) {
     return {
