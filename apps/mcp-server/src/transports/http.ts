@@ -2,8 +2,21 @@ import http from "http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { server } from "../server.js";
 
+export interface HttpListenConfig {
+    readonly host: string;
+    readonly port: number;
+}
+
+/** Defaults to loopback: the HTTP transport has no authentication. */
+export function resolveHttpListenConfig(env: NodeJS.ProcessEnv): HttpListenConfig {
+    return {
+        host: env.MCP_HOST || "127.0.0.1",
+        port: Number(env.MCP_PORT || 5050),
+    };
+}
+
 export async function startHttp(): Promise<void> {
-    const port = Number(process.env.MCP_PORT || 5050);
+    const { host, port } = resolveHttpListenConfig(process.env);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
 
     const httpServer = http.createServer((req, res) => {
@@ -17,7 +30,7 @@ export async function startHttp(): Promise<void> {
 
     await server.connect(transport);
 
-    httpServer.listen(port, () => {
-        console.error(`[MCP] http transport started on :${port}`);
+    httpServer.listen(port, host, () => {
+        console.error(`[MCP] http transport started on ${host}:${port}`);
     });
 }
