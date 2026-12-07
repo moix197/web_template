@@ -7,6 +7,7 @@ import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { getDataFromDb } from "@moix197/db/server";
 import { toPublicMerchantAccount } from "@moix197/payments/server";
+import type { DbDocument } from "@moix197/db/server";
 
 // Categories served from the platform-wide system tenant. Reads are intentionally
 // unauthenticated at the category level (global plans/processors are catalogs)
@@ -17,7 +18,7 @@ import { toPublicMerchantAccount } from "@moix197/payments/server";
 // that drops secrets (merchant accounts carry decrypted provider credentials).
 // Don't add a category without one.
 const PUBLIC_SYSTEM_PROJECTIONS = {
-    plans: (item: any) => item,
+    plans: (item: DbDocument) => item,
     merchantAccounts: toPublicMerchantAccount,
 } as const;
 
@@ -36,11 +37,13 @@ export function isValidSystemCategory(
 // Shared with /api/getBulkData so both endpoints read system data with the
 // exact same tenant scope and allow-list — a bulk entry for `system.plans`
 // MUST return the same rows `/api/global/data?category=plans` returns.
-export async function fetchSystemCategory(category: string): Promise<any[]> {
+export async function fetchSystemCategory(
+    category: string,
+): Promise<DbDocument[]> {
     if (!isValidSystemCategory(category)) {
         throw new UserFacingError({ key: "errors.invalidCategory", statusCode: 400 });
     }
-    const dataFromDb = await getDataFromDb({
+    const dataFromDb = await getDataFromDb<DbDocument>({
         category,
         data: { tenantId: process.env.SYSTEM_TENANT_ID },
         models: basicModels,

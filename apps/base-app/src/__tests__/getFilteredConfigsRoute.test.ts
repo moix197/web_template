@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { AuthConfig, RequestContext, RouteConfig } from "@moix197/next-server";
 
 const mocks = vi.hoisted(() => ({
-    routeConfig: {} as Record<string, any>,
+    routeConfig: {} as RouteConfig,
     handler: null as unknown,
     checkIfItemExistsOnDb: vi.fn(),
 }));
 
 vi.mock("@/lib/customApiHandler", () => ({
-    customApiHandler: (handlers: { GET: () => unknown }, config: Record<string, any>) => {
+    customApiHandler: (handlers: { GET: () => unknown }, config: RouteConfig) => {
         mocks.routeConfig = config;
         mocks.handler = handlers.GET;
         return handlers.GET;
@@ -38,10 +39,35 @@ import { requireUserWithRole } from "@moix197/web_auth/src/server/guard";
 import type { AuthenticatedUserTenant } from "@moix197/web_auth/src/types";
 import { makeItemLookup } from "@moix197/web_auth/src/__tests__/lookupMocks";
 
-const resolveTenantId = (slug: string | null) =>
-    mocks.routeConfig.auth.tenantIdFrom({
-        searchParams: new URLSearchParams(slug ? { tenantSlug: slug } : {}),
-    });
+function routeAuth(): AuthConfig {
+    const { auth } = mocks.routeConfig;
+    if (!auth) throw new Error("route registered without auth");
+    return auth;
+}
+
+function makeCtx(searchParams = new URLSearchParams()): RequestContext {
+    return {
+        requestId: "req-1",
+        method: "GET",
+        req: new Request("http://localhost/api/getFilteredConfigs"),
+        body: null,
+        searchParams,
+        startedAt: 0,
+        state: new Map(),
+    };
+}
+
+function tenantRoles(): string[] {
+    const { tenantRolesFrom } = routeAuth();
+    if (!tenantRolesFrom) throw new Error("route has no tenantRolesFrom");
+    return tenantRolesFrom(makeCtx());
+}
+
+const resolveTenantId = (slug: string | null) => {
+    const { tenantIdFrom } = routeAuth();
+    if (typeof tenantIdFrom !== "function") throw new Error("route has no tenantIdFrom resolver");
+    return tenantIdFrom(makeCtx(new URLSearchParams(slug ? { tenantSlug: slug } : {})));
+};
 
 describe("GET /api/getFilteredConfigs tenantIdFrom", () => {
     beforeEach(() => {
@@ -73,11 +99,11 @@ describe("GET /api/getFilteredConfigs auth gate", () => {
     const TENANT = "64b000000000000000000001";
 
     function runGate(membership: AuthenticatedUserTenant | null) {
-        const auth = mocks.routeConfig.auth;
+        const auth = routeAuth();
         return requireUserWithRole({
             req: new Request("http://localhost/api/getFilteredConfigs"),
             allowedSystemRoles: auth.systemRoles,
-            allowedTenantRoles: auth.tenantRolesFrom({}),
+            allowedTenantRoles: tenantRoles(),
             requiredPermissions: auth.requiredPermissions,
             configsForCategory: {},
             category: "userTenants",
@@ -87,8 +113,8 @@ describe("GET /api/getFilteredConfigs auth gate", () => {
     }
 
     it("does not require a tenant-wide userTenants:read", () => {
-        expect(mocks.routeConfig.auth.requiredPermissions).toEqual([]);
-        expect(mocks.routeConfig.auth.permissionsFrom).toBeUndefined();
+        expect(routeAuth().requiredPermissions).toEqual([]);
+        expect(routeAuth().permissionsFrom).toBeUndefined();
     });
 
     it.each([
@@ -105,11 +131,11 @@ describe("GET /api/getFilteredConfigs auth gate", () => {
 
     it("looks up only an active membership of the requested tenant", async () => {
         const lookup = vi.fn(async () => null);
-        const auth = mocks.routeConfig.auth;
+        const auth = routeAuth();
         await requireUserWithRole({
             req: new Request("http://localhost/api/getFilteredConfigs"),
             allowedSystemRoles: auth.systemRoles,
-            allowedTenantRoles: auth.tenantRolesFrom({}),
+            allowedTenantRoles: tenantRoles(),
             requiredPermissions: auth.requiredPermissions,
             configsForCategory: {},
             category: "userTenants",

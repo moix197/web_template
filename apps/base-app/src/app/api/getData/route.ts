@@ -1,8 +1,12 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { getRequestContext } from "@moix197/next-server";
-import { fetchCategoryData, SKIPPED_CATEGORIES } from "./fetchers";
+import {
+    fetchCategoryData,
+    SKIPPED_CATEGORIES,
+    type FetchCategoryDataResult,
+} from "./fetchers";
 
-async function getDataRoute(): Promise<any> {
+async function getDataRoute(): Promise<{ result: FetchCategoryDataResult }> {
     const ctx = getRequestContext();
     const { userToken, userTenant } = ctx;
     const paramsObject = Object.fromEntries(ctx.searchParams.entries());
