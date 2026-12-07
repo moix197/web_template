@@ -145,6 +145,7 @@ export {
 // Export period calculation helpers (provider-agnostic)
 export {
     calculatePeriodEnd,
+    paidRenewalFields,
     calculateDaysBetween,
     calculateDaysInInterval,
 } from "./helpers/periods";

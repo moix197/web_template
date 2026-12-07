@@ -2,7 +2,7 @@
 // Used by PayPal, MercadoPago, and future providers
 
 import type { PaymentStatus } from "@moix197/helpers";
-import { calculatePeriodEnd } from "./periods";
+import { paidRenewalFields } from "./periods";
 import {
     evaluatePaymentSufficiency,
     invoiceStatusesAllowedToReach,
@@ -534,12 +534,9 @@ export async function createRecurringInvoiceAndTransaction(
     const invoiceStatus: PaymentStatus = expectation.sufficient ? "paid" : "pending";
 
     // 2. Create Invoice for this billing cycle
-    const periodStart = new Date();
-    const periodEnd = calculatePeriodEnd(
-        subscription.interval || "month",
-        subscription.intervalCount || 1,
-        periodStart
-    );
+    const renewal = paidRenewalFields(subscription, new Date());
+    const periodStart = renewal.currentPeriodStart;
+    const periodEnd = renewal.currentPeriodEnd;
 
     const invoice = await addItemToDb({
         category: "invoices",
@@ -598,11 +595,7 @@ export async function createRecurringInvoiceAndTransaction(
     await updateItemFromDb({
         category: "subscriptions",
         id: subscription._id.toString(),
-        data: {
-            lastBilledAt: new Date(),
-            currentPeriodStart: periodStart,
-            currentPeriodEnd: periodEnd,
-        },
+        data: renewal,
         models: models,
     });
 
