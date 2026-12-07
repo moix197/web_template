@@ -45,6 +45,12 @@ import type {
     DashboardConfigMap,
 } from "../../types/sections.types";
 import { filterList, spreadIterable } from "../../utils/listOps";
+import {
+    EMPTY_VALUES,
+    isRowList,
+    readCreatePermission,
+    readTableRows,
+} from "./arrayListHelpers";
 
 /**
  * What the list renders from: the parent record holding the section's
@@ -60,59 +66,6 @@ export type ArrayListFormValues = CreateFormValues;
 
 /** Per-section drawer state: the row being edited and its index. */
 type DrawerSlot = { activeItemValues?: DashboardItem; activeItemIndex?: number };
-
-/**
- * `config[category]?.perm[category].create`, read exactly as before: it
- * throws when the category config has no `perm` (the hidden-category
- * placeholder) or no entry for `category`.
- */
-function readCreatePermission(
-    config: DashboardConfigMap,
-    category: string,
-): boolean | undefined {
-    const categoryConfig = config[category];
-    if (categoryConfig === undefined || categoryConfig === null) return undefined;
-    const perm = categoryConfig.perm;
-    if (perm === undefined || perm === null) {
-        throw new TypeError(`Cannot read properties of ${perm} (reading '${category}')`);
-    }
-    const flags = perm[category];
-    if (flags === undefined || flags === null) {
-        throw new TypeError(`Cannot read properties of ${flags} (reading 'create')`);
-    }
-    return flags.create;
-}
-
-/** `value` holds rows: a related list, or the parent record's embedded array. */
-function isRowList(value: unknown): value is readonly DashboardItem[] {
-    return Array.isArray(value);
-}
-
-const NO_ROWS: readonly DashboardItem[] = [];
-
-/**
- * The ungrouped table's `data`: `record[section.name]` when truthy, else the
- * list values. A non-array value (the parent record, or the `{}` default,
- * when the section's array field is missing) has no `length`, so the tables
- * showed it as empty, but with `initialLimit` set their `data.slice` threw.
- * Both are kept: `[]`, or that TypeError.
- */
-function readTableRows(
-    value: unknown,
-    initialLimit: number | undefined,
-): readonly DashboardItem[] {
-    if (isRowList(value)) return value;
-    if (initialLimit) throw new TypeError("data.slice is not a function");
-    return NO_ROWS;
-}
-
-/** The section title; a missing one throws as `sectionTitle.replace(...)` did. */
-function requireSectionTitle(title: string | undefined): string {
-    if (title === undefined) {
-        throw new TypeError("Cannot read properties of undefined (reading 'replace')");
-    }
-    return title;
-}
 
 /** The column's definition; a bare-string column has none (its fields read as `undefined`). */
 function columnDef(
@@ -151,7 +104,7 @@ interface ArrayListProps {
 function ArrayList({
     items = [],
     arrayListItem = {},
-    existingValues = {},
+    existingValues: existingValuesProp,
     formValues = [],
     category = "",
     parentCategory = "",
@@ -171,6 +124,7 @@ function ArrayList({
     groupOrder,
     allowGroupToggle = false,
 }: ArrayListProps) {
+    const existingValues: ArrayListValues = existingValuesProp ?? EMPTY_VALUES;
     const { showNotification } = useNotificationActions();
     const tenantTz = useTenantTimezone();
     const [componentValues, setComponentValues] = useState(existingValues);
@@ -191,7 +145,7 @@ function ArrayList({
     const createFormValues = formValues;
     const drawerSection = arrayListItem;
 
-    const sectionTitle = requireSectionTitle(sectionTitleProp);
+    const sectionTitle = sectionTitleProp ?? "";
 
     // Display mode state with localStorage persistence
     const displayModeKey = `displayMode_${parentCategory}_${category}_${sectionTitle.replace(" ", "_")}`;
@@ -468,6 +422,9 @@ function ArrayList({
         </div>
     );
 
+    // A section without a title or a table definition has nothing to render.
+    if (!sectionTitleProp || !arrayListItem?.itemsTable) return null;
+
     return (
         <div className="w-full">
             <PersistentSection
@@ -636,10 +593,7 @@ function ArrayList({
                     </div>
                 ) : activeDisplayMode === "list" ? (
                     <StackedList
-                        data={readTableRows(
-                            dataSource,
-                            arrayListItem?.itemsTable?.initialLimit,
-                        )}
+                        data={readTableRows(dataSource)}
                         deleteItemCb={deleteItem}
                         isRelated={isRelated}
                         moveItemCb={moveItem}
@@ -667,10 +621,7 @@ function ArrayList({
                     />
                 ) : activeDisplayMode === "timeline" ? (
                     <TimelineList
-                        data={readTableRows(
-                            dataSource,
-                            arrayListItem?.itemsTable?.initialLimit,
-                        )}
+                        data={readTableRows(dataSource)}
                         deleteItemCb={deleteItem}
                         isRelated={isRelated}
                         moveItemCb={moveItem}
@@ -701,10 +652,7 @@ function ArrayList({
                     />
                 ) : (
                     <TableHover
-                        data={readTableRows(
-                            dataSource,
-                            arrayListItem?.itemsTable?.initialLimit,
-                        )}
+                        data={readTableRows(dataSource)}
                         deleteItemCb={deleteItem}
                         isRelated={isRelated}
                         moveItemCb={moveItem}
