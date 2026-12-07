@@ -3,9 +3,11 @@ import { composeMiddleware } from "../middleware/compose";
 import { tryGetRequestContext } from "../middleware/context";
 import type { MiddlewareModule, RouteConfig } from "../middleware/types";
 import { UserFacingError } from "../api/handlers/UserFacingError";
+import { PUBLIC_HTTP_ERROR_BRAND } from "../api/handlers/publicHttpError";
 
 function makeSessionInvalidError() {
     return Object.assign(new Error("You need to be logged in"), {
+        [PUBLIC_HTTP_ERROR_BRAND]: true as const,
         expose: true as const,
         statusCode: 401,
         code: "session_invalid",

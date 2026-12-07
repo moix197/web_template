@@ -14,7 +14,7 @@ import { resolveHookFilter } from "./src/routeHelpers";
 import { runRateLimitHook } from "./src/rateLimitHook";
 import { runEnsureSingleDefault } from "./src/ensureSingleDefault";
 import { scopeFilterToTenant } from "@moix197/helpers/src/filterParser";
-import { idToString } from "@moix197/helpers/src/objectId";
+import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
 
 // ---------- types ----------
 type Condition = {
@@ -376,7 +376,8 @@ async function buildValuesFromConfig(
 
 /**
  * `disconnectRealtimeUser` hook: `by: "userId"` drops every socket of the user
- * (ban / deletion), `by: "userTenantId"` the sockets of one membership. The id
+ * (ban / deletion), `by: "userTenantId"` the sockets of one membership,
+ * `by: "tenantId"` every socket of a (deleted) tenant. The id
  * is read from the committed item at `field` (default `_id`).
  */
 async function runDisconnectRealtimeUserSideEffect(
@@ -389,6 +390,8 @@ async function runDisconnectRealtimeUserSideEffect(
         await disconnectRealtimeUser({ userId: id });
     } else if (sideEffect.by === "userTenantId") {
         await disconnectRealtimeUser({ userTenantId: id });
+    } else if (sideEffect.by === "tenantId") {
+        await disconnectRealtimeUser({ tenantId: id });
     } else {
         console.warn("[executeSideEffects] 'disconnectRealtimeUser' skipped: unknown 'by'");
     }
@@ -463,9 +466,10 @@ async function executeSideEffects(
                 const { broadcastRealtimeEvent } =
                     await import("@moix197/helpers");
 
-                // Extract scope and userId from itemData for user-specific broadcasts
+                // Membership items (scope + userTenantId): refetch only for
+                // that member's sockets (room `user:<userTenantId>`).
                 const scope = getByPath(itemData, "scope");
-                const userId = getByPath(itemData, "userId");
+                const userTenantId = getByPath(itemData, "userTenantId")?.toString?.();
 
                 // Determine tenant ID
                 const tenantId =
@@ -475,17 +479,17 @@ async function executeSideEffects(
                     user?.userTenant?.tenantId ||
                     "";
 
-                if (scope && userId) {
-                    // User-specific broadcast (membership deletions)
+                if (typeof scope === "string" && scope && isObjectIdString(userTenantId)) {
+                    // Member-specific broadcast (membership created / deleted)
                     await broadcastRealtimeEvent({
                         event: "scope:refetch",
                         category: scope,
                         tenantId,
-                        targetUserTenantId: userId.toString(),
+                        targetUserTenantId: userTenantId,
                     });
 
                     console.log(
-                        `[executeSideEffects] Broadcast refetch for scope: ${scope} to user: ${userId}`,
+                        `[executeSideEffects] Broadcast refetch for scope: ${scope} to member: ${userTenantId}`,
                     );
                 } else if (sideEffect.category) {
                     // Tenant-wide broadcast (visibility changes)
@@ -500,7 +504,7 @@ async function executeSideEffects(
                     );
                 } else {
                     console.warn(
-                        "[executeSideEffects] 'broadcastRefetch' skipped: neither (scope + userId) nor category found",
+                        "[executeSideEffects] 'broadcastRefetch' skipped: neither (scope + userTenantId) nor category found",
                     );
                 }
             } else if (sideEffect.type === "broadcast") {

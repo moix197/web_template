@@ -33,14 +33,15 @@ afterEach(() => {
 });
 
 describe("SessionInvalidationListener", () => {
-    it("signs out to /login once when the session is reported invalid", () => {
+    it("signs out to /login once, returning to the current page after sign-in", () => {
+        window.history.pushState({}, "", "/dashboard/tasks?view=board");
         mount();
 
         notifySessionInvalid();
         notifySessionInvalid();
 
         expect(signOut).toHaveBeenCalledTimes(1);
-        expect(signOut).toHaveBeenCalledWith({ redirectTo: "/login" });
+        expect(signOut).toHaveBeenCalledWith({ redirectTo: "/login?callbackUrl=%2Fdashboard%2Ftasks%3Fview%3Dboard" });
     });
 
     it("stops reacting after unmount", () => {

@@ -1,6 +1,7 @@
 import { broadcastRealtimeEvent, buildDataScopeFilter, getByPath } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
+import { runPostCommit } from "./postCommit";
 
 /**
  * Tenant id from the membership returned by requireUserWithRole (populated or not).
@@ -246,22 +247,25 @@ export async function broadcastItemEvent(opts: {
 
     const scopeField = cfgForCat?.data?.scopeField;
 
-    if (scopeField && item?.[scopeField]) {
-        await broadcastRealtimeEvent({
-            event,
-            category,
-            itemId,
-            item,
-            tenantId,
-            patch,
-            targetUserTenantId: item[scopeField],
-        });
-    } else {
-        await secureBroadcast({
-            event,
-            category,
-            itemId,
-            tenantId,
-        });
-    }
+    // Runs after the write committed: a down realtime server must not fail the request.
+    await runPostCommit(`broadcast ${event}`, async () => {
+        if (scopeField && item?.[scopeField]) {
+            await broadcastRealtimeEvent({
+                event,
+                category,
+                itemId,
+                item,
+                tenantId,
+                patch,
+                targetUserTenantId: item[scopeField],
+            });
+        } else {
+            await secureBroadcast({
+                event,
+                category,
+                itemId,
+                tenantId,
+            });
+        }
+    });
 }

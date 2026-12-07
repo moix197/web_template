@@ -159,11 +159,11 @@ When `triggerAfterHooks: true`, the created items' own `afterNew` hooks fire rec
 
 **`sendNotification`** — Create in-app notifications for specified recipients. The hook is collected during `runConfigActions` and deferred as a post-commit side effect; `executeSideEffects` enqueues a `SEND_NOTIFICATION` job onto the `notifications` BullMQ queue, where `processNotificationJob` resolves recipients, builds records via `buildNotifications`, and inserts them. See the `notificationWorker` section below for the idempotency contract via `deduplicationKey`.
 
-**`broadcastRefetch`** — Emit a WebSocket event to trigger client-side data refresh.
+**`broadcastRefetch`** — Post-commit `scope:refetch` WebSocket event that makes clients clear and refetch a category. Items with a `scope` and an ObjectId `userTenantId` (memberships) target only that member's sockets (`category = scope`, room `user:<userTenantId>`); otherwise the hook's `category` is refetched tenant-wide. The payload carries no item data. With neither, it is skipped with a warning.
 
 **`deleteItem`** — Delete items matching a filter (used in `afterDelete` hooks).
 
-**`disconnectRealtimeUser`** — Post-commit side effect that drops live Socket.io connections through `disconnectRealtimeUser` (`@moix197/helpers`, realtime server `POST /disconnect`). `by: "userId"` drops every socket of the user, `by: "userTenantId"` the sockets of one membership; the id is read from the committed item at `field` (default `_id`). Combine with `triggerFields`. Used by `users` (`forms.update.afterUpdate` on `role`, `afterDelete`) and `userTenants` (`afterUpdate` on `role`/`status`, `afterDelete`). No-op when realtime is disabled.
+**`disconnectRealtimeUser`** — Post-commit side effect that drops live Socket.io connections through `disconnectRealtimeUser` (`@moix197/helpers`, realtime server `POST /disconnect`). `by: "userId"` drops every socket of the user, `by: "userTenantId"` the sockets of one membership, `by: "tenantId"` every socket of a tenant; the id is read from the committed item at `field` (default `_id`). Combine with `triggerFields`. Used by `users` (`forms.update.afterUpdate` on `role`, `afterDelete`), `userTenants` (`afterUpdate` on `role`/`status`, `afterDelete`) and `tenants` (`afterDelete`, `by: "tenantId"`). No-op when realtime is disabled.
 ```typescript
 { type: "disconnectRealtimeUser", by: "userTenantId", field: "_id", triggerFields: ["role", "status"] }
 ```
@@ -444,7 +444,7 @@ The bulk-create API route in `apps/base-app/src/app/api/bulkCreate/route.ts` reu
 |---|---|
 | `resolveTenantId(userTenant)` | Extract `tenantId` from a userTenant (handles both populated and unpopulated). |
 | `buildUserContext(userTenant)` | Build a standard user context object for hook execution. |
-| `broadcastItemEvent(opts)` | Emit a WebSocket event for real-time UI updates. |
+| `broadcastItemEvent(opts)` | Emit a WebSocket event for real-time UI updates. Runs after commit, so it never throws (failures logged via `runPostCommit`). |
 | `buildTenantItemFilter({ category, id, tenantId, userId })` | `{ _id, tenantId }` for a single-item read/write; `tenants`/`users` must be the caller's own. |
 | `buildScopedItemFilter({ category, id, cfgForCat, userTenant, userToken })` | `buildTenantItemFilter` (membership tenant) AND `buildDataScopeFilter` (category data scope). Used by `/api/update`, `/api/bulkUpdate` and `/api/delete` so user-scoped items can only be written by their owner. Throws when a scoped category has no `userTenant._id`. |
 | `resolveHookFilter(hookFilter, item)` | Resolves a config hook filter against an item: strings naming a field become its value, other strings stay literals. Returns `null` (fail closed) when an id key (`_id`, `id`, `*Id`) is unresolved, any resolved or literal value is not a scalar/ObjectId (arrays would act as `$in`; objects as operators or sub-doc matches), or nothing references the item. Adds no tenant. |
@@ -478,7 +478,13 @@ Set `broadcastOnUpdate: false` on any category config to suppress all `category:
 | Function | Purpose |
 |---|---|
 | `getPostCommitAfterDeleteHooks(cfgForCat)` | The category's `afterDelete` hooks except `deleteItem` (cascades run inside the delete transaction). |
-| `runAfterDeleteHooks({ cfgForCat, item, userToken, userTenant, models, broadcastCb? })` | Called by `/api/delete` after commit: runs those hooks against the deleted item and executes their side effects (`broadcastRefetch`, `disconnectRealtimeUser`, ...). No-op when there are none. |
+| `runAfterDeleteHooks({ cfgForCat, item, userToken, userTenant, models, broadcastCb? })` | Called by `/api/delete` after commit: runs those hooks against the deleted item and executes their side effects (`broadcastRefetch`, `disconnectRealtimeUser`, ...). No-op when there are none. Never throws (`runPostCommit`). |
+
+### `src/postCommit.ts` — Post-commit Side Effects
+
+| Function | Purpose |
+|---|---|
+| `runPostCommit(label, fn)` | Runs a side effect after the write committed; logs and swallows any failure (returns `undefined`) so the response reflects the committed write and the transaction is never aborted after commit. Used by `runAfterDeleteHooks`, `broadcastItemEvent`, `runCreateLifecycle` and `/api/update`. |
 
 ---
 
