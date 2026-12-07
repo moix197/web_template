@@ -10,6 +10,7 @@ import { resolveMagicLinkTtlMs } from "@moix197/auth/src/server/magicLinkToken";
 import { isBannedSystemRole } from "@moix197/auth/src/server/sessionUser";
 import { normalizeEmail } from "@moix197/helpers/src/normalizeEmail";
 import { timingSafeEqual } from "@moix197/helpers/src/utils";
+import { AmbiguousAccountError } from "@/lib/userAccountResolver";
 
 /**
  * Maximum OTP attempts per token (`failedOtpAttempts` counts every attempt,
@@ -22,14 +23,18 @@ export const MAX_FAILED_ATTEMPTS = 5;
 
 
 export type VerifyOtpDeps = {
+    /** Newest (`createdAt` desc) verificationToken for the email, or null. */
     findVerificationToken: (email: string) => Promise<any | null>;
     deleteToken: (id: string) => Promise<void>;
+    /** Deletes every remaining token (link + OTP) issued for the email. */
+    deleteTokensForIdentifier: (email: string) => Promise<void>;
     /**
      * Atomically counts one attempt on the token if fewer than `max` were
      * made (conditional `$inc` on `failedOtpAttempts`). Returns the new
      * count, or null when the token is at the cap or gone.
      */
     consumeOtpAttempt: (id: string, max: number) => Promise<number | null>;
+    /** Shared resolver (`findOrCreateUserByEmail`); throws `AmbiguousAccountError` on a collision. */
     findOrCreateUser: (email: string) => Promise<any | null>;
     encodeSession: (userPayload: Record<string, any>) => Promise<string>;
 };
@@ -39,6 +44,29 @@ export type VerifyOtpResult =
     | { ok: false; key: string; args?: Record<string, unknown>; statusCode: number };
 
 const TOO_MANY_ATTEMPTS: VerifyOtpResult = { ok: false, key: "errors.otpTooManyAttempts", statusCode: 400 };
+const SIGN_IN_NOT_ALLOWED: VerifyOtpResult = { ok: false, key: "errors.signInNotAllowed", statusCode: 403 };
+
+/** The user for the email, or SIGN_IN_NOT_ALLOWED when several legacy accounts match. */
+async function resolveUser(email: string, deps: VerifyOtpDeps): Promise<{ user: any | null } | VerifyOtpResult> {
+    try {
+        return { user: await deps.findOrCreateUser(email) };
+    } catch (error) {
+        if (error instanceof AmbiguousAccountError) return SIGN_IN_NOT_ALLOWED;
+        throw error;
+    }
+}
+
+/**
+ * After a successful sign-in, other links / codes still pending for the
+ * email are revoked. Best effort: a failure is logged, never fails sign-in.
+ */
+async function revokeOtherTokens(email: string, deps: VerifyOtpDeps): Promise<void> {
+    try {
+        await deps.deleteTokensForIdentifier(email);
+    } catch (error) {
+        console.error("[verify-otp] could not revoke the other pending tokens:", (error as Error)?.name);
+    }
+}
 
 /**
  * Counts the attempt BEFORE comparing, with one atomic conditional update,
@@ -115,7 +143,9 @@ export async function verifyOtpCode(
 
     // OTP is valid — create server-side session
 
-    const userDbData = await deps.findOrCreateUser(email);
+    const resolved = await resolveUser(email, deps);
+    if (!("user" in resolved)) return resolved;
+    const userDbData = resolved.user;
 
     if (!userDbData || !userDbData._id) {
         return {
@@ -129,7 +159,7 @@ export async function verifyOtpCode(
     // user. The code is consumed so it cannot be retried.
     if (isBannedSystemRole(userDbData.role)) {
         await deps.deleteToken(tokenDoc._id);
-        return { ok: false, key: "errors.signInNotAllowed", statusCode: 403 };
+        return SIGN_IN_NOT_ALLOWED;
     }
 
     // Build the JWT payload — same shape as the jwt callback in buildAuthOptions.ts
@@ -146,6 +176,7 @@ export async function verifyOtpCode(
 
     // Delete the verificationToken doc (single-use — consumed on success)
     await deps.deleteToken(tokenDoc._id);
+    await revokeOtherTokens(email, deps);
 
     return { ok: true, sessionToken };
 }
