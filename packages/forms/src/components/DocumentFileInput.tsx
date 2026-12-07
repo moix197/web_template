@@ -38,9 +38,9 @@ interface DocumentFileInputProps {
     label?: string;
     required?: boolean;
     rootName: string; // e.g., "projects"
-    parentId: string; // e.g., project._id
+    parentId: string | undefined; // e.g., project._id
     documentFolder: string; // e.g., "contract"
-    tenantId: string;
+    tenantId: string | undefined;
     allowedTypes?: readonly string[];
     // PDF Extraction props
     category?: string;

@@ -11,17 +11,32 @@ import type {
 } from "../../types/customActions";
 
 /**
- * A column as the list components receive it: `ItemsTableColumnDef` after the
- * table normalised bare paths and resolved the label for the active locale.
+ * A column definition as the list components receive it: `ItemsTableColumnDef`
+ * with its label resolved for the active locale. `value` is absent on
+ * `quickMenu` columns (reads then use the key `"undefined"`, as before).
  */
-export type TableValue = Omit<ItemsTableColumnDef, "value" | "label" | "type"> & {
-    value: string;
+export type TableValue = Omit<ItemsTableColumnDef, "label" | "type"> & {
     label?: string;
     type?: string;
 };
 
+/**
+ * A column: a definition, or a bare value path (e.g. `"name"`), which
+ * `columnDef` normalises to `{ key: "name", value: "name" }`.
+ */
+export type TableColumn = string | TableValue;
+
 /** A table / list row. `_isPending` marks an optimistic row that is not saved yet. */
 export type TableRow = DataRecord & ActionItem & { _id?: IdLike; _isPending?: boolean };
+
+/** The row a quick-menu action hands to `deleteItemCb` / `moveItemCb`: the row plus its index and the list's `itemName`. */
+export type TableRowAction<TRow extends TableRow = TableRow> = TRow & {
+    index: number;
+    itemName: string | undefined;
+};
+
+/** The parent values forwarded to the quick menu: a record, a nested list section's rows, or `null` (none yet). */
+export type TableParentValues = DataRecord | readonly DataRecord[] | null;
 
 /** Category configs (locale-resolved) the lists read: quick menu flags and select option labels. */
 export type TableConfig = Readonly<
@@ -30,15 +45,16 @@ export type TableConfig = Readonly<
 
 /** Props shared by TableHover, StackedList and TimelineList. */
 export interface ItemListProps<TRow extends TableRow = TableRow> {
-    data: TRow[] | null | undefined;
-    valuesToUse: TableValue[];
+    data: readonly TRow[] | null | undefined;
+    /** The columns; `undefined` renders no column (TableHover throws when `indexValueName` is set, as before). */
+    valuesToUse: readonly TableColumn[] | undefined;
     indexValueName?: string;
     itemUrl?: string;
-    quickMenuData?: string[];
+    quickMenuData?: readonly string[];
     itemName?: string;
     cb?: (item: TRow, index: number) => void;
-    deleteItemCb?: (item: TRow) => void;
-    moveItemCb?: (item: TRow, direction: "up" | "down") => void | Promise<void>;
+    deleteItemCb?: (item: TableRowAction<TRow>) => void;
+    moveItemCb?: (item: TableRowAction<TRow>, direction: "up" | "down") => void | Promise<void>;
     arrayListActiveItem?: unknown;
     customActions?: readonly QuickMenuAction[];
     sourceConfig?: string;
@@ -46,10 +62,10 @@ export interface ItemListProps<TRow extends TableRow = TableRow> {
     category?: string;
     isRelated: boolean;
     config?: TableConfig;
-    existingValues?: DataRecord;
+    existingValues?: TableParentValues;
     activeTenantId?: string;
-    relatedDataByCategory?: Record<string, unknown[]>;
-    sortableFields?: string[];
+    relatedDataByCategory?: Readonly<Partial<Record<string, readonly unknown[]>>>;
+    sortableFields?: readonly (string | undefined)[];
     currentSortField?: string;
     isLoading?: boolean;
     useDrawerToUpdate?: boolean;

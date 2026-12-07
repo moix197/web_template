@@ -1,6 +1,7 @@
 export * from "./src/utils/helpers";
 export { setSessionInvalidHandler, notifySessionInvalid, reportApiResponse } from "./src/utils/sessionInvalidation";
 export { getStatusBadgeColor, getStatusBorderColor } from "./src/utils/statusColorMap";
+export { isReactNodeValue, toRenderableNode, toDateValue } from "./src/utils/pathValue";
 export { DrawerBasic } from "./src/components/drawers/DrawerBasic";
 export { Button } from "./src/components/buttons/Button";
 export * from "./src/components/buttons/GeneralButtons";
@@ -157,6 +158,7 @@ export type { CategoryPageHeaderProps } from "./src/components/headers/CategoryP
 export { SideNavSkeleton } from "./src/components/skeletons/SideNavSkeleton";
 export { ContentAreaSkeleton } from "./src/components/skeletons/ContentAreaSkeleton";
 export { SideNav } from "./src/components/nav/SideNav";
+export type { NavItem, NavAction } from "./src/components/nav/SideNav";
 export { TopBar } from "./src/components/nav/TopBar";
 export { UserMenu } from "./src/components/nav/UserMenu";
 export { SectionNavigator } from "./src/components/nav/SectionNavigator";
@@ -237,3 +239,5 @@ export type {
     ExtractedValue,
     TransformType,
 } from "./src/types/pdfExtraction";
+
+export { columnDef } from "./src/components/tables/columnDef";

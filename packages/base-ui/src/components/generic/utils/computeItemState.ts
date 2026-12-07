@@ -1,4 +1,6 @@
+import type { ReactNode } from "react";
 import { getByPath } from "@moix197/helpers";
+import { toRenderableNode } from "../../../utils/pathValue";
 import type { IdLike } from "@moix197/helpers";
 import type {
     SelectionGridItemStateType,
@@ -32,7 +34,15 @@ function isDowngrade(
     if (!resolvedCurrentItem || !priceField) return false;
     const currentPrice = getByPath(resolvedCurrentItem, priceField);
     const selectedPrice = getByPath(item, priceField);
-    return selectedPrice < currentPrice;
+    return isLessThan(selectedPrice, currentPrice);
+}
+
+/**
+ * `a < b` compared numerically (prices may arrive as strings, where `"9" < "10"`
+ * would be false alphabetically). A non-numeric value never compares as lower.
+ */
+function isLessThan(a: unknown, b: unknown): boolean {
+    return Number(a) < Number(b);
 }
 
 /**
@@ -135,38 +145,38 @@ function extractDisplayValues(
     item: GridItem,
     displayConfig: DisplayConfigForState
 ): {
-    title: string;
-    subtitle: string | null;
-    price: number | null;
-    currency: string;
-    badge: string | null;
-    features: string[];
+    title: ReactNode;
+    subtitle: ReactNode;
+    price: unknown;
+    currency: unknown;
+    badge: ReactNode;
+    features: ReactNode[];
     interval: string | null;
 } {
-    const title = getByPath(item, displayConfig.titleField) || "";
+    const title = toRenderableNode(getByPath(item, displayConfig.titleField)) || "";
     const subtitle = displayConfig.subtitleField
-        ? getByPath(item, displayConfig.subtitleField)
+        ? toRenderableNode(getByPath(item, displayConfig.subtitleField))
         : null;
     const price = displayConfig.priceField
-        ? getByPath(item, displayConfig.priceField)
+        ? (getByPath(item, displayConfig.priceField) ?? null)
         : null;
     const currency = displayConfig.currencyField
-        ? getByPath(item, displayConfig.currencyField)
+        ? (getByPath(item, displayConfig.currencyField) ?? "")
         : "$";
     const badge = displayConfig.badgeField
-        ? getByPath(item, displayConfig.badgeField)
+        ? toRenderableNode(getByPath(item, displayConfig.badgeField))
         : null;
     const interval = item.interval || null;
 
     // Features can be array or single field
-    let features: string[] = [];
+    let features: ReactNode[] = [];
     if (displayConfig.featuresField) {
         if (typeof displayConfig.featuresField === "string") {
             const value = getByPath(item, displayConfig.featuresField);
-            features = Array.isArray(value) ? value : [];
+            features = Array.isArray(value) ? value.map(toRenderableNode) : [];
         } else {
             features = displayConfig.featuresField
-                .map((field) => getByPath(item, field))
+                .map((field) => toRenderableNode(getByPath(item, field)))
                 .filter(Boolean);
         }
     }
@@ -179,7 +189,7 @@ function extractDisplayValues(
  */
 function getCardStyles(
     state: SelectionGridItemStateType,
-    badge: string | null
+    badge: ReactNode
 ): CardStyles {
     const baseStyles: CardStyles = {
         border: "border-gray-200 dark:border-gray-700",
@@ -213,7 +223,7 @@ function getCardStyles(
  */
 function getBadgeType(
     state: SelectionGridItemStateType,
-    badge: string | null
+    badge: ReactNode
 ): BadgeType {
     if (state.type === "current") return "current";
     if (state.type === "scheduled") return "scheduled";
@@ -226,7 +236,7 @@ function getBadgeType(
  */
 function getButtonState(
     state: SelectionGridItemStateType,
-    title: string,
+    title: ReactNode,
     actionConfig: ActionConfigForState,
     context: {
         scheduledSubscription?: SubscriptionRecord | null;
@@ -380,4 +390,4 @@ export function computeItemState(
 }
 
 // Re-export for convenience
-export { getPendingSubscriptionByPlanId };
+export { getPendingSubscriptionByPlanId, isDowngrade, extractDisplayValues };

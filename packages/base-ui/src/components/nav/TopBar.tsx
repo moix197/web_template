@@ -16,10 +16,11 @@ interface TopBarProps {
     className?: string;
     notifications?: React.ComponentProps<typeof NotificationCenter>["notifications"];
     onCommandPaletteOpen?: () => void;
+    /** Session user fields (each may be `null` / unset). */
     user?: {
-        name: string;
-        email: string;
-        image?: string;
+        name?: string | null;
+        email?: string | null;
+        image?: string | null;
     };
     onUserSettingsClick?: () => void;
     onLogout?: () => void;

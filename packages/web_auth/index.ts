@@ -6,7 +6,9 @@ export { SessionInvalidationListener } from "./src/components/SessionInvalidatio
 export {
     UserSessionDataContainer,
     UserSessionDataContext,
+    useUserSessionData,
 } from "./src/providers/UserSessionContext";
+export type { ClientSession, UserSessionContextValue } from "./src/providers/UserSessionContext";
 export { createAuth } from "./src/server/createAuth";
 export { requireUserWithRole } from "./src/server/guard";
 export { filterConfigsForUser } from "./src/server/configFilter";

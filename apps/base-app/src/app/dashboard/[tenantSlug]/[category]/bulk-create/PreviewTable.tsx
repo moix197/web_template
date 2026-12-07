@@ -6,7 +6,7 @@ import { uiStrings, useLocale } from "@moix197/i18n";
 
 interface PreviewTableProps {
     rows: Record<string, unknown>[];
-    columns: DataModelField[];
+    columns: readonly DataModelField[];
     validationResults: (BulkRowValidationResult | null)[];
     /** CSV headers that did not match any config field (shown as ignored columns). */
     unrecognizedHeaders?: string[];

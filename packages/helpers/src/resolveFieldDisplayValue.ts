@@ -3,8 +3,8 @@
  * `name` is polymorphic: a plain string label, or an i18n map (e.g. `{ en, es }`).
  */
 export interface ResolverOption {
-    value: unknown;
-    name?: string | Record<string, string>;
+    readonly value: unknown;
+    readonly name?: string | Readonly<Record<string, string>>;
 }
 
 /** An `options` entry: usually `{ value, name }`, occasionally a bare string. */
@@ -19,16 +19,33 @@ export type ResolverOptionEntry = ResolverOption | string;
  * config is the source of truth — we do not depend on a strict shared interface.
  */
 export interface ResolverField {
-    name: string;
-    options?: ResolverOptionEntry[] | string | null;
+    readonly name: string;
+    readonly options?: readonly ResolverOptionEntry[] | string | null;
 }
 
 /** The category config slice the resolver reads (create/update form fields). */
 export interface ResolverCategoryConfig {
-    forms?: {
-        create?: { values?: ResolverField[] };
-        update?: { values?: ResolverField[] };
+    readonly forms?: {
+        /** `create: []` (legacy "no create form") makes `create.values` the array method. */
+        readonly create?: { readonly values?: readonly ResolverField[] } | readonly never[];
+        readonly update?: { readonly values?: readonly ResolverField[] };
     };
+}
+
+/**
+ * The fields to search: create's, else update's. A `create: []` config yields
+ * the array's `values` method, whose missing `.find` throws as the direct
+ * call did.
+ */
+function readResolverFields(
+    catConfig: ResolverCategoryConfig | undefined,
+): readonly ResolverField[] | undefined {
+    const formFields =
+        catConfig?.forms?.create?.values || catConfig?.forms?.update?.values;
+    if (typeof formFields === "function") {
+        throw new TypeError("formFields.find is not a function");
+    }
+    return formFields;
 }
 
 /**
@@ -71,15 +88,14 @@ export interface ResolverCategoryConfig {
  * resolveFieldDisplayValue("role", "admin", config, "invites"); // "admin"
  */
 function resolveFieldDisplayValue<TValue>(
-    fieldPath: string,
+    /** `undefined` for a column without a value path (matches no field). */
+    fieldPath: string | undefined,
     rawValue: TValue,
-    config: Record<string, ResolverCategoryConfig | undefined> | null | undefined,
+    config: Readonly<Record<string, ResolverCategoryConfig | undefined>> | null | undefined,
     category: string
 ): TValue | string {
     if (rawValue == null || !config || !category) return rawValue;
-    const catConfig = config[category];
-    const formFields =
-        catConfig?.forms?.create?.values || catConfig?.forms?.update?.values;
+    const formFields = readResolverFields(config[category]);
     if (!formFields) return rawValue;
     const field = formFields.find((f) => f.name === fieldPath);
     if (!field) return rawValue;

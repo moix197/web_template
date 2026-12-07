@@ -16,7 +16,7 @@ import { postCall, mergeObjects } from "@moix197/base-ui";
 import { TableHover } from "@moix197/base-ui";
 import { StackedList } from "@moix197/base-ui";
 import { TimelineList } from "@moix197/base-ui";
-import { groupItems } from "@moix197/base-ui";
+import { groupItems, columnDef } from "@moix197/base-ui";
 import {
     setLocalStorage,
     getLocalStorage,
@@ -26,11 +26,11 @@ import {
 } from "@moix197/helpers";
 import type {
     DataRecord,
-    FieldDef,
     ItemsTableColumn,
     ItemsTableColumnDef,
-    CategoryConfig,
+    ResolvedConfigTexts,
 } from "@moix197/helpers";
+import type { CreateFormValues, FormUpdateValues } from "@moix197/forms/src/types";
 import FormDrawer from "@moix197/forms/src/components/FormDrawer";
 import FormModal from "@moix197/forms/src/components/FormModal";
 import { DashboardDataContext } from "../../providers/DashboardDataContextProvider";
@@ -43,9 +43,14 @@ import type {
     ArrayListSection,
     ArrayListTable,
     DashboardConfigMap,
-    ForeignPropValue,
 } from "../../types/sections.types";
 import { filterList, spreadIterable } from "../../utils/listOps";
+import {
+    EMPTY_VALUES,
+    isRowList,
+    readCreatePermission,
+    readTableRows,
+} from "./arrayListHelpers";
 
 /**
  * What the list renders from: the parent record holding the section's
@@ -57,47 +62,10 @@ export type ArrayListValues = DashboardItem | readonly DashboardItem[];
  * Fields of the create form. A `forms.create: []` config (legacy quirk) makes
  * `forms.create.values` the array's `values` method; it is forwarded as is.
  */
-export type ArrayListFormValues =
-    | readonly FieldDef[]
-    | NonNullable<NonNullable<CategoryConfig["forms"]>["create"]>["values"];
+export type ArrayListFormValues = CreateFormValues;
 
 /** Per-section drawer state: the row being edited and its index. */
 type DrawerSlot = { activeItemValues?: DashboardItem; activeItemIndex?: number };
-
-/**
- * `config[category]?.perm[category].create`, read exactly as before: it
- * throws when the category config has no `perm` (the hidden-category
- * placeholder) or no entry for `category`.
- */
-function readCreatePermission(
-    config: DashboardConfigMap,
-    category: string,
-): boolean | undefined {
-    const categoryConfig = config[category];
-    if (categoryConfig === undefined || categoryConfig === null) return undefined;
-    const perm = categoryConfig.perm;
-    if (perm === undefined || perm === null) {
-        throw new TypeError(`Cannot read properties of ${perm} (reading '${category}')`);
-    }
-    const flags = perm[category];
-    if (flags === undefined || flags === null) {
-        throw new TypeError(`Cannot read properties of ${flags} (reading 'create')`);
-    }
-    return flags.create;
-}
-
-/** The section title; a missing one throws as `sectionTitle.replace(...)` did. */
-function requireSectionTitle(title: string | undefined): string {
-    if (title === undefined) {
-        throw new TypeError("Cannot read properties of undefined (reading 'replace')");
-    }
-    return title;
-}
-
-/** The column's definition; a bare-string column has none (its fields read as `undefined`). */
-function columnDef(column: ItemsTableColumn): ItemsTableColumnDef | undefined {
-    return typeof column === "string" ? undefined : column;
-}
 
 interface ArrayListProps {
     items?: readonly DashboardItem[];
@@ -111,10 +79,8 @@ interface ArrayListProps {
     sectionTitle: string | undefined;
     className?: string;
     isRelated?: boolean;
-    newItemCb?: (
-        item: object | undefined,
-        category: string,
-    ) => void | Promise<void>;
+    /** Gets the created item (forms hand it over as `unknown`) or the section's `newItem`. */
+    newItemCb?: (item: unknown, category: string) => void | Promise<void>;
     updateCb: UpdateCbFn;
     itemUrl?: string;
     activeTenantId: string;
@@ -131,7 +97,7 @@ interface ArrayListProps {
 function ArrayList({
     items = [],
     arrayListItem = {},
-    existingValues = {},
+    existingValues: existingValuesProp,
     formValues = [],
     category = "",
     parentCategory = "",
@@ -151,6 +117,7 @@ function ArrayList({
     groupOrder,
     allowGroupToggle = false,
 }: ArrayListProps) {
+    const existingValues: ArrayListValues = existingValuesProp ?? EMPTY_VALUES;
     const { showNotification } = useNotificationActions();
     const tenantTz = useTenantTimezone();
     const [componentValues, setComponentValues] = useState(existingValues);
@@ -164,15 +131,14 @@ function ArrayList({
 
     // Section key in the parent record / drawer state (`undefined` -> "undefined", as before).
     const sectionKey = String(arrayListItem.name);
-    // Forwarded to base-ui / forms props no honest type of these values
-    // satisfies (see `ForeignPropValue`).
-    const tableColumns: ForeignPropValue = arrayListItem?.itemsTable?.values;
-    const foreignConfig: ForeignPropValue = config;
-    const foreignRecord: ForeignPropValue = existingValues;
-    const createFormValues: ForeignPropValue = formValues;
-    const drawerSection: ForeignPropValue = arrayListItem;
+    // Forwarded to the base-ui tables / forms as they are.
+    const tableColumns = arrayListItem?.itemsTable?.values;
+    const foreignConfig = config;
+    const foreignRecord = existingValues;
+    const createFormValues = formValues;
+    const drawerSection = arrayListItem;
 
-    const sectionTitle = requireSectionTitle(sectionTitleProp);
+    const sectionTitle = sectionTitleProp ?? "";
 
     // Display mode state with localStorage persistence
     const displayModeKey = `displayMode_${parentCategory}_${category}_${sectionTitle.replace(" ", "_")}`;
@@ -225,11 +191,10 @@ function ArrayList({
     const dataSource = readPropertyStrict(componentValues, sectionKey)
         ? readPropertyStrict(componentValues, sectionKey)
         : componentValues;
-    const tableData: ForeignPropValue = dataSource;
 
     const groupedData = useMemo(() => {
         if (!activeGroupField) return null;
-        const items = Array.isArray(dataSource) ? dataSource : [];
+        const items = isRowList(dataSource) ? dataSource : [];
         // Only apply groupOrder when grouping by the config's default groupBy field
         const order = activeGroupField === groupBy ? groupOrder : undefined;
         const groups = groupItems(items, activeGroupField, order);
@@ -297,8 +262,8 @@ function ArrayList({
         } else {
             // Embedded array items — filter from parent and update
             const updatedItem: DataRecord = { ...componentValues };
-            updatedItem[item.itemName] = filterList(
-                updatedItem[item.itemName],
+            updatedItem[String(item.itemName)] = filterList(
+                updatedItem[String(item.itemName)],
                 (_: unknown, index: number) => index !== item.index,
             );
             await updateCb({
@@ -311,7 +276,7 @@ function ArrayList({
 
     async function moveItem(item: ArrayListRowAction, direction: "up" | "down") {
         const updatedItem: DataRecord = { ...componentValues };
-        const arr = spreadIterable(updatedItem[item.itemName]); // clone array to avoid mutation
+        const arr = spreadIterable(updatedItem[String(item.itemName)]); // clone array to avoid mutation
         const index = item.index;
 
         // Determine new index
@@ -326,7 +291,7 @@ function ArrayList({
         arr[newIndex] = temp;
 
         // Assign updated array
-        updatedItem[item.itemName] = arr;
+        updatedItem[String(item.itemName)] = arr;
 
         // Update DB
         await updateCb({
@@ -362,12 +327,12 @@ function ArrayList({
         return [noneOption, ...fieldOptions];
     }, [groupableFields, activeGroupField]);
 
-    const groupTriggerLabel: ForeignPropValue = activeGroupField
+    const groupTriggerLabel = activeGroupField
         ? groupableFields.find((f) => f.value === activeGroupField)?.label
         : undefined;
 
     // FormModal hands the created record over as `unknown` (forms' `cb` type).
-    const addCreatedItem: ForeignPropValue = async (newItem: DataRecord) => {
+    const addCreatedItem = async (newItem: unknown) => {
         newItemCb
             ? await newItemCb(newItem, category)
             : await addNewItem(sectionKey, newItem);
@@ -449,6 +414,9 @@ function ArrayList({
                 ))}
         </div>
     );
+
+    // A section without a title or a table definition has nothing to render.
+    if (!sectionTitleProp || !arrayListItem?.itemsTable) return null;
 
     return (
         <div className="w-full">
@@ -618,7 +586,7 @@ function ArrayList({
                     </div>
                 ) : activeDisplayMode === "list" ? (
                     <StackedList
-                        data={tableData}
+                        data={readTableRows(dataSource)}
                         deleteItemCb={deleteItem}
                         isRelated={isRelated}
                         moveItemCb={moveItem}
@@ -646,7 +614,7 @@ function ArrayList({
                     />
                 ) : activeDisplayMode === "timeline" ? (
                     <TimelineList
-                        data={tableData}
+                        data={readTableRows(dataSource)}
                         deleteItemCb={deleteItem}
                         isRelated={isRelated}
                         moveItemCb={moveItem}
@@ -677,7 +645,7 @@ function ArrayList({
                     />
                 ) : (
                     <TableHover
-                        data={tableData}
+                        data={readTableRows(dataSource)}
                         deleteItemCb={deleteItem}
                         isRelated={isRelated}
                         moveItemCb={moveItem}

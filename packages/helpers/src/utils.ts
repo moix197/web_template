@@ -30,17 +30,8 @@ function sanitizeFileName(fileName: string): string {
     return name + ext;
 }
 
-/**
- * Result type of the legacy path readers (`getByPath`, `getNestedValue`).
- * Kept loose because ~30 consumers in base-ui, forms, base-dashboard and
- * server-helpers assign the result straight to typed props; narrowing those
- * belongs to the app-level wave. New code: use `getByPathStrict` /
- * `getNestedValueStrict`, which return `unknown`.
- */
-export type LoosePathValue = any;
-
 /** Reads `path` ("a.b", "items.*.id") from `source`; `unknown` result. */
-function getByPathStrict(source: unknown, path: string): unknown {
+function getByPathStrict(source: unknown, path: string | undefined): unknown {
     if (!source || typeof path !== "string") return undefined;
 
     const keys = path.split(".");
@@ -89,8 +80,8 @@ function getByPathStrict(source: unknown, path: string): unknown {
     return current;
 }
 
-/** Loose-typed `getByPathStrict` (see `LoosePathValue`). */
-function getByPath(source: unknown, path: string): LoosePathValue {
+/** Alias of `getByPathStrict` (kept for existing callers); `unknown` result. */
+function getByPath(source: unknown, path: string | undefined): unknown {
     return getByPathStrict(source, path);
 }
 
@@ -162,8 +153,8 @@ function getNestedValueStrict(obj: unknown, path: string): unknown {
         .reduce<unknown>((acc, key) => readProperty(acc, key), obj);
 }
 
-/** Loose-typed `getNestedValueStrict` (see `LoosePathValue`). */
-function getNestedValue(obj: unknown, path: string): LoosePathValue {
+/** Alias of `getNestedValueStrict` (kept for existing callers); `unknown` result. */
+function getNestedValue(obj: unknown, path: string): unknown {
     return getNestedValueStrict(obj, path);
 }
 

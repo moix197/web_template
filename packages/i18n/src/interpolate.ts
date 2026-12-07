@@ -17,7 +17,7 @@
  */
 export function interpolate(
     template: string,
-    vars: Record<string, string | number>,
+    vars: Record<string, string | number | null | undefined>,
 ): string {
     if (Object.keys(vars).length === 0) return template;
     return template.replace(/\{\{(\w+)\}\}/g, (match, key: string) => {

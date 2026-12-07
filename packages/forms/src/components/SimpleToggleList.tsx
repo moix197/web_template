@@ -14,7 +14,7 @@ interface SimpleToggleListProps {
     title?: string;
     categoryName?: string;
     cb?: (newItem: DataRecord) => void;
-    existingValues?: unknown[];
+    existingValues?: readonly unknown[];
     valueToUpdate?: string;
     className?: string;
 }
@@ -28,7 +28,7 @@ function SimpleToggleList({
     className,
 }: SimpleToggleListProps) {
     const [availableValues, setAvailableValues] = useState<ToggleItem[]>([]);
-    const [updatedValue, setUpdatedValue] = useState<unknown[]>([]);
+    const [updatedValue, setUpdatedValue] = useState<readonly unknown[]>([]);
 
     useDashboardData(categoryName, setAvailableValues, null, null);
 

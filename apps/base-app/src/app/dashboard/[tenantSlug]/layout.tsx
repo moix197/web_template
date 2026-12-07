@@ -8,7 +8,7 @@ import {
     AlertBanner,
     SolidButton,
 } from "@moix197/base-ui";
-import { UserSessionDataContext, authSignOut } from "@moix197/auth";
+import { useUserSessionData, authSignOut } from "@moix197/auth";
 import { useTenantData } from "@moix197/workspaces";
 import {
     useDashboardData,
@@ -16,7 +16,8 @@ import {
     useCategoryStatus,
 } from "@moix197/dashboard";
 import { AutoSaveStatusProvider } from "@moix197/forms";
-import { NavigationProvider } from "@moix197/helpers";
+import { NavigationProvider, isRecord } from "@moix197/helpers";
+import type { DataRecord } from "@moix197/helpers";
 import { uiStrings, useLocale } from "@moix197/i18n";
 import { useRouter, useParams } from "next/navigation";
 import { PwaInstallBanner } from "@/components/PwaInstallBanner";
@@ -35,18 +36,21 @@ export default function TenantLayout({
  * can read from the context. Bridges `locale` and `setLocale` down to TopBar
  * as plain props — TopBar itself has no context import.
  */
+/** Notification rows as the top bar lists them (the fetched `notifications` category). */
+type TopBarNotifications = NonNullable<React.ComponentProps<typeof TopBar>["notifications"]>;
+
 function TenantLayoutInner({ children }: { children: React.ReactNode }) {
     const router = useRouter();
     const params = useParams();
-    const { session } = useContext(UserSessionDataContext);
+    const { session } = useUserSessionData();
     const { activeTenant } = useTenantData();
     const dashboardContext = useContext(DashboardDataContext);
     // Fetch sink for the userTenants record below; the value itself is no longer
     // read by this component (TopBar dropped its userTenantId prop), but the fetch
     // is still required to populate the cache that `useCategoryStatus` reads for
     // the error guard.
-    const [, setCurrentUserTenant] = useState<any>(null);
-    const [notifications, setNotifications] = useState<any>(null);
+    const [, setCurrentUserTenant] = useState<unknown>(null);
+    const [notifications, setNotifications] = useState<TopBarNotifications | null>(null);
     const [isPaletteOpen, setIsPaletteOpen] = useState(false);
     const { locale } = useLocale();
 
@@ -122,7 +126,9 @@ function TenantLayoutInner({ children }: { children: React.ReactNode }) {
     const currentItem =
         currentItemId && Array.isArray(cachedCategoryItems)
             ? cachedCategoryItems.find(
-                  (item: any) => item?._id === currentItemId,
+                  // Only a record can carry the (non-empty) id.
+              (item: unknown): item is DataRecord =>
+                  isRecord(item) && item._id === currentItemId,
               )
             : null;
 

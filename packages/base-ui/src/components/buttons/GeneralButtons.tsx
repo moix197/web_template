@@ -71,6 +71,20 @@ interface Props extends ForwardedButtonProps {
     onTouchEnd?: (e: React.TouchEvent<HTMLElement>) => void;
 }
 
+/**
+ * The dialog texts with `null` read as unset, so `ConfirmationModal`'s
+ * default texts apply (a default parameter ignores `undefined` only).
+ */
+function toConfirmationModalTexts(data: ConfirmationData | undefined) {
+    return {
+        titleText: data?.titleText ?? undefined,
+        bodyText: data?.bodyText ?? undefined,
+        confirmText: data?.confirmText ?? undefined,
+        closeText: data?.closeText ?? undefined,
+        actionColor: data?.actionColor ?? undefined,
+    };
+}
+
 const SolidButton = ({
     children,
     href,
@@ -83,13 +97,7 @@ const SolidButton = ({
     disabled = false,
     isLoading = false,
     checkConfirmation = false,
-    confirmationData = {
-        titleText: null,
-        bodyText: null,
-        confirmText: null,
-        closeText: null,
-        actionColor: null,
-    },
+    confirmationData,
     popoverText,
     popoverPosition = null,
     onMouseEnter = undefined,
@@ -193,11 +201,7 @@ const SolidButton = ({
                 <ConfirmationModal
                     isOpen={isConfirmationModalOpen}
                     isLoading={isLoading}
-                    titleText={confirmationData?.titleText}
-                    bodyText={confirmationData?.bodyText}
-                    confirmText={confirmationData?.confirmText}
-                    closeText={confirmationData?.closeText}
-                    actionColor={confirmationData?.actionColor}
+                    {...toConfirmationModalTexts(confirmationData)}
                     onClose={() => {
                         setIsConfirmationModalOpen(false);
                     }}
@@ -233,4 +237,4 @@ const SolidButton = ({
     );
 };
 
-export { SolidButton };
+export { toConfirmationModalTexts, SolidButton };

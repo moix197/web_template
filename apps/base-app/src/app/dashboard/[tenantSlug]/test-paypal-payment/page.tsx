@@ -6,14 +6,35 @@ import { useNotificationActions } from "@moix197/notifications";
 import { useDashboardData } from "@moix197/dashboard";
 import { useTenantData } from "@moix197/workspaces";
 import { PayPalScriptProvider } from "@paypal/react-paypal-js";
-import type { DataRecord } from "@moix197/helpers";
+import { readProperty } from "@moix197/helpers";
+import type { DashboardItem } from "@moix197/dashboard";
+
+/** A `system.plans` row as this page reads it (fetched rows, declared shape). */
+type PlanRow = DashboardItem & {
+    name?: string;
+    price?: number | string;
+    totalPrice?: number | string;
+    currency?: string;
+};
+
+/** A `system.merchantAccounts` row as this page reads it (fetched rows, declared shape). */
+type MerchantAccountRow = DashboardItem & {
+    mode?: string;
+    /** A PayPal merchant account always stores its client id. */
+    credentials: { pp_client_id: string };
+};
+
+/** Outcome shown (as JSON) under the test button. */
+type PaymentTestResult =
+    | { success: true; orderId: string }
+    | { success: false; error: unknown };
 
 export default function TestPayPalPage() {
     const { showNotification } = useNotificationActions();
     const { activeTenant } = useTenantData();
-    const [result, setResult] = useState<any>(null);
-    const [plans, setPlans] = useState<any>(null);
-    const [merchantAccounts, setMerchantAccounts] = useState<any>(null);
+    const [result, setResult] = useState<PaymentTestResult | null>(null);
+    const [plans, setPlans] = useState<PlanRow[] | null>(null);
+    const [merchantAccounts, setMerchantAccounts] = useState<MerchantAccountRow[] | null>(null);
 
     // Fetch test data using existing hooks
     useDashboardData("system.plans", setPlans, false, null);
@@ -35,11 +56,12 @@ export default function TestPayPalPage() {
         });
     };
 
-    const handleError = (error: any) => {
-        setResult({ success: false, error: error?.message || error });
+    const handleError = (error: unknown) => {
+        const message = readProperty(error, "message");
+        setResult({ success: false, error: message || error });
         showNotification({
             err: true,
-            message: `Payment failed: ${error?.message || "Unknown error"}`,
+            message: `Payment failed: ${message || "Unknown error"}`,
         });
     };
 
@@ -117,8 +139,7 @@ export default function TestPayPalPage() {
                         <PayPalButton
                             planId={testPlanId}
                             merchantAccountId={testMerchantAccountId}
-                            // PayPalButton types activeTenant without null (base-ui); the tenant is null until it loads.
-                            activeTenant={activeTenant as DataRecord | undefined}
+                            activeTenant={activeTenant}
                             onSuccess={handleSuccess}
                             onError={handleError}
                             onCancel={handleCancel}

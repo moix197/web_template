@@ -1,4 +1,4 @@
-import type { DataRecord } from "@moix197/helpers";
+import type { AutoSaveResult, DataRecord } from "@moix197/helpers";
 
 export type UpdateCbOptions = {
     /** Form values (or the whole updated record) to write. */
@@ -15,5 +15,8 @@ export type UpdateCbOptions = {
     activeIndex?: number;
 };
 
-/** Writes an update; resolves with the API response (or the caller's result). */
-export type UpdateCbFn = (options: UpdateCbOptions) => Promise<unknown>;
+/**
+ * Writes an update; resolves with the API response (server JSON, read as
+ * `AutoSaveResponse` by the forms' auto-save), or nothing.
+ */
+export type UpdateCbFn = (options: UpdateCbOptions) => Promise<AutoSaveResult>;

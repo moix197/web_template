@@ -1,7 +1,12 @@
 "use client";
 import { useState, useCallback, useRef, useEffect } from "react";
 import { setNestedValue } from "@moix197/helpers";
-import type { AutoSaveState, AutoSaveResponse, DataRecord } from "@moix197/helpers";
+import type {
+    AutoSaveState,
+    AutoSaveResponse,
+    AutoSaveResult,
+    DataRecord,
+} from "@moix197/helpers";
 
 /**
  * Options for the useAutoSave hook
@@ -19,7 +24,7 @@ export interface UseAutoSaveOptions<TValue = unknown> {
     hasReceivedData?: boolean;
 
     /** Callback function to save data */
-    cb?: (data: DataRecord) => Promise<AutoSaveResponse>;
+    cb?: (data: DataRecord) => Promise<AutoSaveResult>;
 
     /** Array of calculated field names that depend on this field */
     calculatedFieldDependencies?: string[];
@@ -48,7 +53,7 @@ export interface UseAutoSaveOptions<TValue = unknown> {
     ) => DataRecord;
 
     /** Optional callback on successful save */
-    onSuccess?: (response: AutoSaveResponse) => void;
+    onSuccess?: (response: AutoSaveResult) => void;
 
     /** Optional callback on save error */
     onError?: (response: AutoSaveResponse) => void;

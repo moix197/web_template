@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import InputText from "./InputText";
 import { IoCloseCircle } from "@react-icons/all-files/io5/IoCloseCircle";
 import InputSelect from "./InputSelect";
@@ -25,23 +25,10 @@ function InputMultiValue({
     label,
     placeholder,
     validation,
-    options = [],
-    getOptions = "",
     multiValueValidation,
 }: InputMultiValueProps) {
     const values: unknown[] = Array.isArray(value) ? value : [];
     const [inpuTextValue, setInputTextValue] = useState("");
-    const [optionsData, setOptionsData] = useState<unknown>(null);
-
-    useEffect(() => {
-        fetchOptionsData();
-    }, []);
-
-    const fetchOptionsData = async () => {
-        const res = await fetch(`/api/getData?category=${getOptions}`);
-        const apiData: unknown = await res.json();
-        setOptionsData(apiData);
-    };
 
     function removeFromValues(address: unknown) {
         const indexToRemove = values.findIndex((item) => item === address);

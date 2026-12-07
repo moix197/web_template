@@ -328,7 +328,7 @@ Pure, **frontend-safe** resolver that turns a raw stored field value into its hu
 
 ```ts
 export function resolveFieldDisplayValue(
-  fieldPath: string,
+  fieldPath: string | undefined,
   rawValue: any,
   config: any,
   category: string
@@ -1288,6 +1288,68 @@ Server-side builders for per-item read access (`getDataFromDb` applies them via 
 
 `buildVisibilityRulesQuery` returns `{ visibility: { $in: [] } }` when no rule grants access; tenant owners (global visibility) get `{}`.
 
+### `autoSaveState.ts` — `AutoSaveResult` type
+
+Standard type for auto-save operation results:
+
+```ts
+type AutoSaveResult = AutoSaveResponse | undefined | void;
+
+interface AutoSaveResponse {
+    err: boolean;
+    message?: string;
+    data?: unknown;
+}
+```
+
+Used by form auto-save callbacks (`@moix197/forms` `AutoSaveCallback` and `@moix197/dashboard` `UpdateCbFn`) to represent either a successful response (with optional message/data) or `undefined` when no response is returned.
+
+---
+
+### `getByPath` / `getByPathStrict` — path parameter change
+
+Both functions now accept `undefined` as the path parameter (in addition to `string`). When path is `undefined`, both return `undefined`.
+
+```ts
+export function getByPath(
+    obj: unknown,
+    path: string | undefined,  // Previously: string only
+): unknown;
+
+export function getByPathStrict(
+    obj: unknown,
+    path: string | undefined,  // Previously: string only
+): unknown;
+```
+
+No behavior change for defined paths — this change allows safer call sites that compute path dynamically.
+
+---
+
+### `resolveFieldDisplayValue.ts` — config flexibility
+
+`resolveFieldDisplayValue` now accepts:
+
+| Parameter | Change |
+|---|---|
+| `config` | Accepts `readonly` config objects (was loosely typed `any`) |
+| `options` with `create: []` quirk | Now handles and throws the same `TypeError` the quirk caused in legacy code (throws for `forms.create: []` where the array's `.values` method is read as options) |
+
+---
+
+### Bulk-create helpers — `readonly` field list support
+
+All bulk-create validation and example generators now accept `readonly` field lists:
+
+| Function | Change |
+|---|---|
+| `validateBulkRow(row, dataModel)` | `dataModel: DataModelField[]` now accepts `readonly` arrays |
+| `generateExampleRows(fields, count?)` | `fields: DataModelField[]` now accepts `readonly` arrays |
+| `generateJsonSkeleton(fields)` | `fields: DataModelField[]` now accepts `readonly` arrays |
+| `generateCsvTemplate(fields, count?)` | `fields: DataModelField[]` now accepts `readonly` arrays |
+
+---
+
 ### `realtimeDisconnect.ts` — `disconnectRealtimeUser`
 
 ```ts
@@ -1311,4 +1373,4 @@ Server-side. Asks the realtime server (`POST ${REALTIME_URL}/disconnect`, `x-ws-
 - `membershipOperations`: `MembershipSourceDocument`, `StoredMembershipSource` (same with optional `tenantId`), `isMembershipSourceDocument(doc)` (a stored row as a membership source: checks `_id` only, narrows to `StoredMembershipSource`), `hasMembershipTenant(doc)` (narrows to `MembershipSourceDocument`). `runAccessMirroringHook` returns without writing for a row with no `tenantId` (e.g. a `tenants` row). Access-mirroring hooks accept `oldDoc` as `MirrorableDocument | null | undefined`.
 - `propertyAccess`: `readProperty`, `readPropertyStrict`, `callToString`, `asIndexable` (direct-access semantics on untyped values).
 - `readSessionRole(userToken: unknown)`: system role from a verified session token.
-- `getByPathStrict` / `getNestedValueStrict` return `unknown`; `getByPath` / `getNestedValue` keep the loose `LoosePathValue` return until their consumers migrate.
+- `getByPath` / `getNestedValue` and their aliases `getByPathStrict` / `getNestedValueStrict` all return `unknown`: narrow the result at the call site.

@@ -18,7 +18,7 @@ import {
     useCategoryStatus,
 } from "@moix197/dashboard";
 import type { BulkFetchRequest } from "@moix197/dashboard";
-import type { RelatedComponentProps } from "@moix197/helpers";
+import type { RelatedComponentProps, ResolvedConfigTexts } from "@moix197/helpers";
 import {
     getByPath,
     groupPlansByCurrency,
@@ -32,28 +32,21 @@ import { PayPalScriptProvider } from "@paypal/react-paypal-js";
 
 /**
  * `componentProps` of a SelectionGrid related section as the wrapper reads them.
- * Texts are already locale-resolved strings (`resolveConfigLocales`), and the
- * grid needs `displayConfig`, `actionConfig`, `optionsCategory` and
- * `extraDataCategory` (a missing one is a misconfigured section).
+ * Texts are already locale-resolved strings (`resolveConfigLocales`). The grid
+ * needs `displayConfig`, `actionConfig`, `optionsCategory` and
+ * `extraDataCategory`; a section missing one is misconfigured (the grid then
+ * renders with the gaps, as before).
  */
 export interface SelectionGridComponentProps
-    extends Omit<
-        RelatedComponentProps,
-        "displayConfig" | "actionConfig" | "optionsCategory" | "extraDataCategory"
-    > {
-    readonly optionsCategory: string;
-    readonly extraDataCategory: string;
-    readonly displayConfig: SelectionGridProps["displayConfig"];
-    readonly actionConfig: Omit<
-        SelectionGridProps["actionConfig"],
-        "payload" | "onSuccess"
-    >;
+    extends Omit<ResolvedConfigTexts<RelatedComponentProps>, "displayConfig"> {
+    readonly displayConfig?: SelectionGridProps["displayConfig"];
     readonly buildPayload?: SelectionGridProps["actionConfig"]["payload"];
 }
 
 interface SelectionGridRelatedWrapperProps {
-    relatedItemData: SubscriptionRecord[];
-    relatedItem: { readonly componentProps: SelectionGridComponentProps };
+    /** The related rows (subscriptions); untyped rows are read as `SubscriptionRecord`s. */
+    relatedItemData: readonly SubscriptionRecord[];
+    relatedItem: { readonly componentProps?: SelectionGridComponentProps };
     activeTenantId: string;
     reloadData?: () => void;
 }
@@ -203,11 +196,12 @@ export function SelectionGridRelatedWrapper({
 
     // Use useDashboardData instead of fetch for options
     // Supports both "system.plans" and "plans" patterns
-    useDashboardData(componentProps.optionsCategory, setOptions, false, null);
+    // An unset category is a no-op either way (the hook skips a falsy one).
+    useDashboardData(componentProps.optionsCategory ?? "", setOptions, false, null);
 
     // Use useDashboardData for extra data with filters
     useDashboardData(
-        componentProps.extraDataCategory,
+        componentProps.extraDataCategory ?? "",
         setExtraData,
         false,
         null,
