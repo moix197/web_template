@@ -1,0 +1,83 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import {
+    assertParentItemUpdateAccess,
+    getParentCategoryConfig,
+} from "../lib/fileSystemParentAccess";
+
+const TENANT = "64b7f0c2a1b2c3d4e5f60718";
+const ITEM = "64b7f0c2a1b2c3d4e5f60719";
+const MEMBER = "64b7f0c2a1b2c3d4e5f6071a";
+
+function makeUserTenant(overrides: Record<string, unknown> = {}) {
+    return { _id: MEMBER, role: "member", tenantId: { _id: TENANT, industry: "default" }, ...overrides };
+}
+
+function makeDeps(overrides: Record<string, unknown> = {}) {
+    return {
+        getConfigs: vi.fn().mockReturnValue({ books: { data: { model: "books" } } }),
+        getDataFromDb: vi.fn().mockResolvedValue([{ _id: ITEM, tenantId: TENANT }]),
+        checkUpdatePermission: vi.fn().mockResolvedValue(true),
+        models: {},
+        ...overrides,
+    };
+}
+
+describe("getParentCategoryConfig", () => {
+    it("returns the config for an own config key", () => {
+        expect(getParentCategoryConfig("books", { books: { a: 1 } })).toEqual({ a: 1 });
+    });
+
+    it.each(["unknown", "__proto__", "toString", "../books", { $ne: 1 }])("rejects %s", (category) => {
+        expect(() => getParentCategoryConfig(category, { books: {} })).toThrow("Invalid parent category");
+    });
+});
+
+describe("assertParentItemUpdateAccess", () => {
+    let deps: ReturnType<typeof makeDeps>;
+    beforeEach(() => {
+        deps = makeDeps();
+    });
+
+    it("loads the item pinned to the membership tenant and checks update access", async () => {
+        const item = await assertParentItemUpdateAccess(
+            { category: "books", itemId: ITEM, userTenant: makeUserTenant() },
+            deps,
+        );
+        expect(item).toEqual(expect.objectContaining({ _id: ITEM }));
+        expect(deps.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "books", modelKey: "books", data: { _id: ITEM, tenantId: TENANT } }),
+        );
+        expect(deps.checkUpdatePermission).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "books", itemId: ITEM, tenantId: TENANT, userId: MEMBER }),
+        );
+    });
+
+    it("rejects an unknown category without touching the DB", async () => {
+        await expect(
+            assertParentItemUpdateAccess({ category: "nope", itemId: ITEM, userTenant: makeUserTenant() }, deps),
+        ).rejects.toThrow("Invalid parent category");
+        expect(deps.getDataFromDb).not.toHaveBeenCalled();
+    });
+
+    it("rejects a non-ObjectId item id without touching the DB", async () => {
+        await expect(
+            assertParentItemUpdateAccess({ category: "books", itemId: { $ne: null }, userTenant: makeUserTenant() }, deps),
+        ).rejects.toThrow("Invalid parent item");
+        expect(deps.getDataFromDb).not.toHaveBeenCalled();
+    });
+
+    it("rejects another tenant's item (not found in the caller's tenant)", async () => {
+        deps.getDataFromDb.mockResolvedValue([]);
+        await expect(
+            assertParentItemUpdateAccess({ category: "books", itemId: ITEM, userTenant: makeUserTenant() }, deps),
+        ).rejects.toThrow("Parent item not found");
+        expect(deps.checkUpdatePermission).not.toHaveBeenCalled();
+    });
+
+    it("rejects when the caller lacks update access to the item", async () => {
+        deps.checkUpdatePermission.mockResolvedValue(false);
+        await expect(
+            assertParentItemUpdateAccess({ category: "books", itemId: ITEM, userTenant: makeUserTenant() }, deps),
+        ).rejects.toThrow("access");
+    });
+});
