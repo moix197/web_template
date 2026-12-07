@@ -1,4 +1,7 @@
-import { getDataFromDb } from "@moix197/db/server";
+import { getDataFromDb, type Filter } from "@moix197/db/server";
+import type { DataRecord, IdLike } from "@moix197/helpers";
+import type { RelationshipDocument } from "@moix197/helpers/src/types/modelTypes";
+import type { HookModelRegistry } from "./src/hookEngineTypes";
 
 /**
  * Query relationships for an entity
@@ -20,9 +23,9 @@ export async function getRelationships({
     direction?: "from" | "to" | "both";
     relType?: string;
     targetKind?: string;
-    models: any;
+    models: HookModelRegistry;
 }) {
-    const query: any = { tenantId };
+    const query: Filter = { tenantId };
 
     // Build query based on direction
     if (direction === "both") {
@@ -50,7 +53,7 @@ export async function getRelationships({
         }
     }
 
-    return await getDataFromDb({
+    return await getDataFromDb<RelationshipDocument>({
         category: "relationships",
         data: query,
         models,
@@ -78,7 +81,7 @@ export async function getRelatedItems({
     direction?: "from" | "to";
     relType?: string;
     targetKind?: string;
-    models: any;
+    models: HookModelRegistry;
 }) {
     // Get relationships
     const relationships = await getRelationships({
@@ -96,7 +99,7 @@ export async function getRelatedItems({
     }
 
     // Group by target kind and collect IDs
-    const itemsByKind: Record<string, string[]> = {};
+    const itemsByKind: Record<string, IdLike[]> = {};
 
     for (const rel of relationships) {
         const target = direction === "from" ? rel.to : rel.from;
@@ -107,10 +110,10 @@ export async function getRelatedItems({
     }
 
     // Fetch all related items
-    const results = [];
+    const results: DataRecord[] = [];
     for (const [kind, ids] of Object.entries(itemsByKind)) {
         try {
-            const items = await getDataFromDb({
+            const items = await getDataFromDb<DataRecord>({
                 category: kind,
                 data: { _id: { $in: ids } },
                 models,
@@ -144,7 +147,7 @@ export async function getRelatedItemsGrouped({
     entityId: string;
     direction?: "from" | "to";
     relType?: string;
-    models: any;
+    models: HookModelRegistry;
 }) {
     // Get relationships
     const relationships = await getRelationships({
@@ -161,7 +164,7 @@ export async function getRelatedItemsGrouped({
     }
 
     // Group by target kind and collect IDs
-    const itemsByKind: Record<string, string[]> = {};
+    const itemsByKind: Record<string, IdLike[]> = {};
 
     for (const rel of relationships) {
         const target = direction === "from" ? rel.to : rel.from;
@@ -172,10 +175,10 @@ export async function getRelatedItemsGrouped({
     }
 
     // Fetch all related items grouped by kind
-    const results: Record<string, any[]> = {};
+    const results: Record<string, DataRecord[]> = {};
     for (const [kind, ids] of Object.entries(itemsByKind)) {
         try {
-            const items = await getDataFromDb({
+            const items = await getDataFromDb<DataRecord>({
                 category: kind,
                 data: { _id: { $in: ids } },
                 models,
@@ -210,9 +213,9 @@ export async function relationshipExists({
     toKind: string;
     toId: string;
     relType: string;
-    models: any;
+    models: HookModelRegistry;
 }) {
-    const relationships = await getDataFromDb({
+    const relationships = await getDataFromDb<RelationshipDocument>({
         category: "relationships",
         data: {
             tenantId,

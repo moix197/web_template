@@ -12,6 +12,9 @@ vi.mock("@moix197/queue/server", () => ({
 }));
 
 import { updateManyInDb } from "@moix197/db/server";
+import type { HookAction } from "@moix197/helpers";
+import type { HookUserContext, HookUserTenant } from "../hookEngineTypes";
+import type { HookRead } from "../tenantPinnedRead";
 import { runConfigActions } from "../../addValuesFromConfig";
 import { buildSingleDefaultFilter, type EnsureSingleDefaultHook } from "../ensureSingleDefault";
 
@@ -26,7 +29,7 @@ const HOOK: EnsureSingleDefaultHook = {
     scopeFields: ["userTenantId", "tenantId", "category"],
 };
 
-function makeUser(tenantId: unknown = { _id: TENANT, industry: "photography" }) {
+function makeUser(tenantId: HookUserTenant["tenantId"] = { _id: TENANT, industry: "photography" }): HookUserContext {
     return { userTenant: { _id: MEMBER, tenantId } };
 }
 
@@ -41,12 +44,12 @@ function makeValues(overrides: Record<string, unknown> = {}) {
     };
 }
 
-function run(values: Record<string, unknown>, user: unknown = makeUser(), config = [HOOK]) {
+function run(values: Record<string, unknown>, user: HookUserContext = makeUser(), config: HookAction[] = [HOOK]) {
     return runConfigActions({
         config,
         values,
         user,
-        getCb: vi.fn(),
+        getCb: vi.fn<HookRead>(),
         models: { filterPresets: {}, tasks: {} },
     });
 }

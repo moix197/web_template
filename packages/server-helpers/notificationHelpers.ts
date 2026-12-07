@@ -1,10 +1,13 @@
 import { Types } from "mongoose";
-import { getByPath, interpolateString } from "@moix197/helpers";
+import type { IdLike } from "@moix197/helpers";
+import { getByPathStrict } from "@moix197/helpers/src/utils";
 import {
 	RecipientsConfig,
 	resolveRecipients,
 	getUserDisplay,
 } from "./recipientHelpers";
+import type { HookModelRegistry } from "./src/hookEngineTypes";
+import type { HookRead } from "./src/tenantPinnedRead";
 
 /**
  * Notification-specific configuration
@@ -26,7 +29,7 @@ export interface NotificationConfig {
  * a transaction) or via direct `addItemToDb` calls.
  */
 export interface NotificationRecord {
-	recipientId: Types.ObjectId | string;
+	recipientId: IdLike;
 	recipientDisplay: { name?: string; email?: string };
 	senderId: Types.ObjectId | string | null;
 	senderDisplay: { name?: string; email?: string } | null;
@@ -36,11 +39,11 @@ export interface NotificationRecord {
 	priority: "low" | "normal" | "high";
 	relatedItem: {
 		category: string;
-		itemId: any;
+		itemId: unknown;
 		itemTitle?: string;
 	};
 	deduplicationKey?: string;
-	tenantId: Types.ObjectId | string;
+	tenantId: unknown;
 	read: boolean;
 	createdAt: Date;
 }
@@ -54,7 +57,7 @@ export interface BuildNotificationsArgs {
 	 * 2. Resolving `linkTo.itemId` via `getByPath`
 	 * 3. Tenant scoping (via `itemValues.tenantId`)
 	 */
-	itemValues: Record<string, any>;
+	itemValues: Record<string, unknown>;
 	/**
 	 * Optional sender context. When omitted, `senderId` and `senderDisplay` are
 	 * set explicitly to `null` to distinguish system-generated notifications
@@ -70,12 +73,12 @@ export interface BuildNotificationsArgs {
 	 * on the notifications collection.
 	 */
 	deduplicationKey?: string;
-	models: any;
+	models: HookModelRegistry | undefined;
 	/**
 	 * Optional read callback — required only for the `"members"` and
 	 * `"relatedMembers"` recipient types. Not needed for `"roles"`.
 	 */
-	getDataFromDb?: (args: any) => Promise<any>;
+	getDataFromDb?: HookRead;
 }
 
 /**
@@ -87,11 +90,11 @@ export interface BuildNotificationsArgs {
  */
 function interpolateWithEmptyFallback(
 	template: string,
-	data: Record<string, any>
+	data: Record<string, unknown>
 ): string {
 	if (!template) return "";
 	return template.replace(/\{([^}]+)\}/g, (_match, path) => {
-		const value = getByPath(data, String(path).trim());
+		const value = getByPathStrict(data, String(path).trim());
 		if (value === undefined || value === null || value === "") return "";
 		return String(value);
 	});
@@ -134,7 +137,7 @@ export async function buildNotifications(
 			}
 		: undefined;
 
-	let recipientIds: Array<Types.ObjectId | string> = [];
+	let recipientIds: IdLike[] = [];
 	try {
 		recipientIds = await resolveRecipients(
 			recipients,
@@ -154,7 +157,7 @@ export async function buildNotifications(
 	// recipient sets. `getUserDisplay` returns `{}` on failure, so a single
 	// failed lookup does not reject the Promise.all.
 	const displays = await Promise.all(
-		recipientIds.map((id) => getUserDisplay(id as any, models))
+		recipientIds.map((id) => getUserDisplay(id, models))
 	);
 
 	// Explicit null for senderId/senderDisplay distinguishes system
@@ -172,10 +175,10 @@ export async function buildNotifications(
 		notification.linkTo.category,
 		itemValues
 	);
-	const linkItemId = getByPath(itemValues, notification.linkTo.itemId);
+	const linkItemId = getByPathStrict(itemValues, notification.linkTo.itemId);
 	const itemTitle =
-		(getByPath(itemValues, "title") as string | undefined) ||
-		(getByPath(itemValues, "name") as string | undefined) ||
+		(getByPathStrict(itemValues, "title") as string | undefined) ||
+		(getByPathStrict(itemValues, "name") as string | undefined) ||
 		"";
 
 	const now = new Date();

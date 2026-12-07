@@ -6,7 +6,12 @@ import {
     getRoleRank,
     runMembershipChangeGuard,
 } from "../membershipGuard";
-import { runBeforeDeleteHooks, assertBulkUpdateAllowed } from "../lifecycleGuards";
+import { runBeforeDeleteHooks, assertBulkUpdateAllowed, type BeforeDeleteHooksConfig } from "../lifecycleGuards";
+import type { ClientSession } from "@moix197/db/server";
+import type { DataRecord } from "@moix197/helpers";
+import type { HookModelRegistry, HookWrite } from "../hookEngineTypes";
+import type { HookRead } from "../tenantPinnedRead";
+import { makeFakeSession } from "./testFakes";
 import { runConfigActions } from "../../addValuesFromConfig";
 
 const TENANT_ID = "64b000000000000000000001";
@@ -16,6 +21,9 @@ const ROLES = {
     editor: { key: "editor", rank: 30, permissions: [] },
     unranked: { key: "unranked", permissions: [] } as { key: string; rank?: number; permissions: string[] },
 };
+
+type Membership = ReturnType<typeof makeMembership>;
+type OwnerLockFilter = { tenantId: string; role: string; status: string; _id: { $ne: string } };
 
 let idCounter = 0;
 function makeMembership(
@@ -247,7 +255,7 @@ describe("runMembershipChangeGuard", () => {
 
     it("loads the target tenant-scoped and lets an allowed update through", async () => {
         const target = makeMembership({ role: "editor" });
-        const getCb = vi.fn().mockResolvedValueOnce(target);
+        const getCb = vi.fn<HookRead>().mockResolvedValueOnce(target);
         await runMembershipChangeGuard({
             operation: "update",
             values: { _id: target._id, tenantId: TENANT_ID, status: "paused" },
@@ -265,7 +273,7 @@ describe("runMembershipChangeGuard", () => {
     });
 
     it("rejects when the target is not in the caller's tenant", async () => {
-        const getCb = vi.fn().mockResolvedValue(null);
+        const getCb = vi.fn<HookRead>().mockResolvedValue(null);
         await expect(
             runMembershipChangeGuard({
                 operation: "update",
@@ -284,7 +292,7 @@ describe("runMembershipChangeGuard", () => {
                 operation: "delete",
                 values: makeMembership(),
                 user: {},
-                getCb: vi.fn(),
+                getCb: vi.fn<HookRead>(),
                 models: {},
                 getRoles,
             }),
@@ -293,7 +301,7 @@ describe("runMembershipChangeGuard", () => {
 
     it("looks for another active owner excluding the target on owner removal", async () => {
         const owner = makeMembership({ role: "owner" });
-        const getCb = vi.fn().mockResolvedValue(null);
+        const getCb = vi.fn<HookRead>().mockResolvedValue(null);
         await expect(
             runMembershipChangeGuard({
                 operation: "delete",
@@ -318,7 +326,7 @@ describe("last active owner check inside a transaction", () => {
     // In-memory userTenants model: updateMany records which docs each session wrote.
     function makeOwnersModel(members: ReturnType<typeof makeMembership>[]) {
         const writesBySession = new Map<unknown, Set<string>>();
-        const updateMany = vi.fn(async (filter: any, _update: any, opts: any) => {
+        const updateMany = vi.fn(async (filter: OwnerLockFilter, _update: unknown, opts: { session: ClientSession }) => {
             const matched = members.filter(
                 (m) =>
                     m.tenantId === filter.tenantId &&
@@ -334,12 +342,12 @@ describe("last active owner check inside a transaction", () => {
         return { models: { userTenants: { updateMany } }, updateMany, writesBySession };
     }
 
-    function demote(target: any, session: object, models: any) {
+    function demote(target: Membership, session: ClientSession, models: HookModelRegistry) {
         return runMembershipChangeGuard({
             operation: "update",
             values: { _id: target._id, tenantId: TENANT_ID, role: "admin" },
             user: { userTenant: makeCaller("owner") },
-            getCb: vi.fn().mockResolvedValue(target),
+            getCb: vi.fn<HookRead>().mockResolvedValue(target),
             models,
             session,
             getRoles,
@@ -350,7 +358,7 @@ describe("last active owner check inside a transaction", () => {
         const ownerA = makeMembership({ role: "owner" });
         const ownerB = makeMembership({ role: "owner" });
         const { models, updateMany } = makeOwnersModel([ownerA, ownerB]);
-        const session = {};
+        const session = makeFakeSession();
 
         await demote(ownerA, session, models);
 
@@ -365,15 +373,15 @@ describe("last active owner check inside a transaction", () => {
         const ownerA = makeMembership({ role: "owner" });
         const { models } = makeOwnersModel([ownerA, makeMembership({ role: "admin" })]);
 
-        await expect(demote(ownerA, {}, models)).rejects.toThrow("at least one active owner");
+        await expect(demote(ownerA, makeFakeSession(), models)).rejects.toThrow("at least one active owner");
     });
 
     it("makes two concurrent demotions of different owners write a common document", async () => {
         const ownerA = makeMembership({ role: "owner" });
         const ownerB = makeMembership({ role: "owner" });
         const { models, writesBySession } = makeOwnersModel([ownerA, ownerB]);
-        const sessionDemotingA = {};
-        const sessionDemotingB = {};
+        const sessionDemotingA = makeFakeSession("A");
+        const sessionDemotingB = makeFakeSession("B");
 
         // Both snapshots still see the other owner as active, so both guards pass...
         await Promise.all([demote(ownerA, sessionDemotingA, models), demote(ownerB, sessionDemotingB, models)]);
@@ -395,7 +403,7 @@ describe("last active owner check inside a transaction", () => {
         });
         const ownerA = makeMembership({ role: "owner" });
         const { models, updateMany } = makeOwnersModel([ownerA]);
-        const session = {};
+        const session = makeFakeSession();
 
         await expect(
             runBeforeDeleteHooks({
@@ -403,7 +411,7 @@ describe("last active owner check inside a transaction", () => {
                 item: ownerA,
                 userToken: { id: "u1" },
                 userTenant: makeCaller("owner"),
-                getCb: vi.fn(),
+                getCb: vi.fn<HookRead>(),
                 models,
                 session,
             }),
@@ -425,8 +433,8 @@ describe("validateMembershipChange hook via runConfigActions", () => {
 
     it("aborts beforeUpdate on self promotion before any write", async () => {
         const caller = makeCaller("admin");
-        const getCb = vi.fn().mockResolvedValue({ ...caller, tenantId: TENANT_ID });
-        const cb = vi.fn();
+        const getCb = vi.fn<HookRead>().mockResolvedValue({ ...caller, tenantId: TENANT_ID });
+        const cb = vi.fn<HookWrite>();
         await expect(
             runConfigActions({
                 config: [{ type: "validateMembershipChange", operation: "update" }],
@@ -442,7 +450,7 @@ describe("validateMembershipChange hook via runConfigActions", () => {
 
     it("passes an allowed update through unchanged", async () => {
         const target = makeMembership({ role: "editor" });
-        const getCb = vi.fn().mockResolvedValue(target);
+        const getCb = vi.fn<HookRead>().mockResolvedValue(target);
         const result = await runConfigActions({
             config: [{ type: "validateMembershipChange", operation: "update" }],
             values: { _id: target._id, tenantId: TENANT_ID, role: "admin" },
@@ -455,7 +463,7 @@ describe("validateMembershipChange hook via runConfigActions", () => {
 });
 
 describe("runBeforeDeleteHooks", () => {
-    const cfgForCat = { beforeDelete: [{ type: "validateMembershipChange", operation: "delete" }] };
+    const cfgForCat: BeforeDeleteHooksConfig = { beforeDelete: [{ type: "validateMembershipChange", operation: "delete" }] };
 
     beforeEach(() => {
         setAuthConfig({
@@ -467,7 +475,12 @@ describe("runBeforeDeleteHooks", () => {
         });
     });
 
-    async function deleteWithGuard(item: any, callerRole: string, deleteItem: () => void, getCb = vi.fn().mockResolvedValue(null)) {
+    async function deleteWithGuard(
+        item: DataRecord,
+        callerRole: string,
+        deleteItem: () => void,
+        getCb = vi.fn<HookRead>().mockResolvedValue(null),
+    ) {
         await runBeforeDeleteHooks({
             cfgForCat,
             item,
@@ -494,7 +507,7 @@ describe("runBeforeDeleteHooks", () => {
     });
 
     it("is a no-op for categories without beforeDelete hooks", async () => {
-        const getCb = vi.fn();
+        const getCb = vi.fn<HookRead>();
         await runBeforeDeleteHooks({ cfgForCat: {}, item: {}, userToken: {}, userTenant: null, getCb, models: {} });
         expect(getCb).not.toHaveBeenCalled();
     });

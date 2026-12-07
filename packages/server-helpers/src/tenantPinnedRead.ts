@@ -5,18 +5,30 @@
  * to the server tenant, so a client-chosen id can never pull another tenant's
  * document into the item. Server-only.
  */
-import { isTenantScopedModel } from "@moix197/db/server";
+import { isTenantScopedModel, type ClientSession, type ReadFilterInput } from "@moix197/db/server";
 import { scopeFilterToTenant } from "@moix197/helpers/src/filterParser";
 
+/** A hook lookup (`getDataFromDb` / `checkIfItemExistsOnDb` arguments the engine passes). */
 export interface HookReadArgs {
-    category: unknown;
-    data?: unknown;
-    models?: Record<string, unknown>;
+    category: string;
+    data?: ReadFilterInput;
+    models?: Readonly<Record<string, unknown>>;
     modelKey?: string;
-    [key: string]: unknown;
+    skipNotFound?: boolean;
+    session?: ClientSession;
 }
 
-export type HookRead =(args: HookReadArgs) => Promise<unknown>;
+export type HookRead = (args: HookReadArgs) => Promise<unknown>;
+
+/**
+ * `getCb` as callers hand it in. Method syntax: parameters are checked
+ * bivariantly, so a db read typed for its own registry / query shape
+ * (e.g. email-integrations' `GetDataFromDbFn`) is accepted, as with the
+ * queue's `JobProcessor`. Assignable to `HookRead` without a cast.
+ */
+export type HookReadInput = {
+    read(args: HookReadArgs): Promise<unknown>;
+}["read"];
 
 function toFilter(data: unknown): Record<string, unknown> {
     if (typeof data === "string") return JSON.parse(data) as Record<string, unknown>;

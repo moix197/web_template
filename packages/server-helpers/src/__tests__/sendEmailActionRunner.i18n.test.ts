@@ -9,7 +9,9 @@
  * DI-mock pattern consistent with existing tests in this package.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { readProperty, type HookEmail } from "@moix197/helpers";
 import { executeSideEffects } from "../../addValuesFromConfig";
+import type { SendEmailSideEffect } from "../hookEngineTypes";
 
 // ---------------------------------------------------------------------------
 // Module mocks
@@ -38,23 +40,23 @@ vi.mock("../resolveTenantLocaleById", () => ({
 // ---------------------------------------------------------------------------
 async function getHandleEmailHook() {
     const mod = await import("@moix197/mailer/server");
-    return mod.handleEmailHook as ReturnType<typeof vi.fn>;
+    return vi.mocked(mod.handleEmailHook);
 }
 
 async function getResolveTenantLocaleById() {
     const mod = await import("../resolveTenantLocaleById");
-    return mod.resolveTenantLocaleById as ReturnType<typeof vi.fn>;
+    return vi.mocked(mod.resolveTenantLocaleById);
 }
 
 // ---------------------------------------------------------------------------
 // Fixture factories
 // ---------------------------------------------------------------------------
 function makeSendEmailSideEffect(
-    emailOverrides: Record<string, unknown> = {},
-) {
+    emailOverrides: Partial<HookEmail> = {},
+): SendEmailSideEffect {
     return {
-        type: "sendEmail" as const,
-        recipients: [{ email: "user@example.com" }],
+        type: "sendEmail",
+        recipients: { type: "self" },
         email: {
             subject: "Hello",
             body: "Welcome",
@@ -164,8 +166,8 @@ describe("executeSideEffects — sendEmail locale resolution", () => {
         await executeSideEffects([sideEffect], context);
 
         const handleEmailHook = await getHandleEmailHook();
-        const callArg = (handleEmailHook.mock.calls[0] as any[])[0];
-        expect(typeof callArg.email.subject).toBe("string");
+        const [callArg] = handleEmailHook.mock.calls[0];
+        expect(typeof readProperty(readProperty(callArg, "email"), "subject")).toBe("string");
     });
 
     it("falls back to English subject/body when locale resolution returns 'en' fallback — email is NOT suppressed", async () => {

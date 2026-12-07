@@ -14,11 +14,26 @@ The core engine that powers all lifecycle hooks (`beforeNew`, `afterNew`, `befor
 
 | Function | Purpose |
 |---|---|
-| `runConfigActions(options)` | Main entry point. Executes an array of hook configs against a set of values. Supports atomic transactions via optional `session` parameter. Returns `{ resultValues, sideEffects }`. |
+| `runConfigActions(options)` | Main entry point. Executes an array of hook configs against a set of values. Supports atomic transactions via optional `session` parameter. Returns `{ resultValues, sideEffects }` (`RunConfigActionsResult`). Typed overload: `RunConfigActionsOptions<TModels>` (`config: readonly HookAction[]`, `getCb: HookRead`, `cb?: HookWrite<TModels>`, `user?: HookUserContext`). A deprecated overload (`UntypedRunConfigActionsOptions`: `config: readonly unknown[]`, `getCb: UntypedConfigRead`) keeps untyped callers (email-integrations' `afterNewHooks`) compiling. Dispatch is a `switch (action.type)`; unknown types are skipped (compile-time `never` check only). |
 | `buildValuesFromConfig(ruleConfig, workingValues, user?, getCb?, models?, session?)` | Resolves a single `addValue` hook config: merges `staticValues`, `userValues`, `insertedItemValues`, `fromDbValues`, and `modifiedValues` into the working document. |
 | `runFieldListHooks(options)` | Runs hooks defined inside `fieldList` / `arrayList` sections (e.g., `beforeUpdate` on individual array entries like deliverable versions). |
-| `executeSideEffects(sideEffects, broadcastCb)` | Fires deferred side-effects (emails, broadcasts, notifications, scheduled jobs) after the transaction commits. |
+| `executeSideEffects(sideEffects: readonly HookSideEffect[], { itemData, changedFields?, user?, models?, broadcastCb? })` | Fires deferred side-effects (emails, broadcasts, notifications, scheduled jobs) after the transaction commits. |
 | `interpolateString(template, values)` | Replaces `{fieldName}` placeholders in a string with values from an object. Used for dynamic titles, email bodies, etc. |
+
+#### Engine types (`src/hookEngineTypes.ts`)
+
+Hook configs are typed by `@moix197/helpers` (`HookAction`, `HookActionOfType<"x">`). The engine's own types:
+
+| Type | Description |
+|---|---|
+| `HookModelRegistry` | `Readonly<Record<string, unknown>>`: the model registry, passed through to callbacks; models the engine calls are narrowed at use. |
+| `HookUserTenant` / `HookUserContext` | The acting membership and the `buildUserContext` output (token claims + `userTenant`). |
+| `HookWrite<TModels>` / `HookWriteArgs` | `cb`: one insert (`HookInsertArgs`) or hook update (`HookUpdateWriteArgs`, `isUpdate: true`). |
+| `HookTransactionWrite` | `transactionCb` (`addItemsWithTransaction`). |
+| `HookBroadcast` | `broadcastCb` for items created/updated by hooks. |
+| `HookConfigLookup` | `getConfigByCategoryCb` for recursive `afterNew` hooks. |
+| `HookSideEffect` | Union of collected post-commit side effects (`sendEmail`, `sendNotification`, `disconnectRealtimeUser`, `broadcastRefetch`, `broadcast`, `broadcastUpdate`, `scheduleJob`). |
+| `HookRead` / `HookReadArgs` (`src/tenantPinnedRead.ts`) | The lookup callback (`category`, `data`, `models?`, `modelKey?`, `skipNotFound?`, `session?`). |
 
 #### Hook Types
 
@@ -217,7 +232,7 @@ Routes create the session, start a transaction, and commit/abort at the boundary
 
 | Function | Purpose |
 |---|---|
-| `resolveRecipients(config, itemValues, user?, models, getDataFromDb?)` | Resolve notification/email recipients from config. Supports types: `"roles"`, `"relatedMembers"`, `"members"`, `"specific"`, `"self"`. |
+| `resolveRecipients(config: RecipientsConfig, itemValues, user: unknown, models: HookModelRegistry \| null \| undefined, getDataFromDb?: HookRead)` | Resolve notification/email recipients from config (`RecipientsConfig` = `HookRecipients` from `@moix197/helpers`); returns the recipients' `IdLike` ids. Supports types: `"roles"`, `"relatedMembers"`, `"members"`, `"specific"`, `"self"`. |
 | `getUserDisplay(userTenantId, models)` | Get display name/email for a userTenant. Returns `{}` on miss — never throws. |
 | `getUserEmail(userTenantId, models)` | Get email address for a userTenant. |
 
@@ -341,12 +356,14 @@ No heuristic: returns `{ detached: false, reason: "no-reference" }` with no DB c
 
 Extracted from `apps/base-app/src/app/api/create/route.ts`. These five functions are the reusable building blocks of the single-item and bulk-item create flows. App-level dependencies (configs, models, DB connection, validation, RBAC guard) are injected via a `CreateLifecycleDeps` object so the package remains free of `@/` path aliases.
 
-#### `CreateLifecycleDeps` (injected dependency interface)
+#### `CreateLifecycleDeps<TConfig>` (injected dependency interface)
+
+`TConfig extends CreateLifecycleConfig` is the app's category config type; `resolveContext` hands `cfgForCat` / `activeTenantConfigs` back typed as `TConfig`. `CreateLifecycleConfig` is the slice the lifecycle reads (`CategoryAccessConfig` & `requiresActiveTenant`, `beforeNew` / `afterNew`, `data.model` / `data.scopeField`, `forms.create.values` / field-list sections).
 
 | Field | Type | Source in app |
 |---|---|---|
-| `getConfigByCategory` | `(industry) => configs` | `@/data/config/configs` |
-| `basicModels` | `Record<string, any>` | `@/data/models/models` |
+| `getConfigByCategory` | `(industry) => CreateLifecycleConfigs<TConfig>` | `@/data/config/configs` |
+| `basicModels` | `Models` (`@moix197/db/server`) | `@/data/models/models` |
 | `connectToDatabase` | `() => Promise<mongoose.Connection>` | `@moix197/db/server` |
 | `validateValues` | `(args) => validatedValues` | `validateValuesFromDataModelAndReturnOnlyValidOnes` from `@moix197/validation` |
 | `allowedFieldsForAction` | `(cfg, action, roles, ctx) => Set<string>` | `@moix197/web_auth/src/server/guard` |
@@ -382,14 +399,15 @@ export function assertValidItemsArray(
 ```typescript
 {
   body: CreateRequestBodyBase;   // { category, data, activeTenant? }
-  userToken: any;
-  userTenant: any;
-  cfgForCat: any;                // from activeTenantConfigs[body.category]
-  validatedValues: any;          // from resolveContext or caller
-  tenantId: any;                 // { tenantId: string } or {}
-  broadcastCallback: any;        // from buildHookBroadcastCallback
-  deps: CreateLifecycleDeps;
+  userToken: unknown;            // verified session token
+  userTenant: UserTenantContext | null | undefined;
+  cfgForCat: TConfig | undefined; // from activeTenantConfigs[body.category]
+  validatedValues: Record<string, unknown>; // from resolveContext or caller
+  tenantId: { tenantId?: string }; // { tenantId } or {}
+  broadcastCallback: HookBroadcast; // from buildHookBroadcastCallback
+  deps: CreateLifecycleDeps<TConfig>;
 }
+// runCreateLifecycle returns Promise<UntypedRow> (db's transitional row type) until the create routes read the item typed.
 ```
 
 #### Usage example (single-item create route)
@@ -528,7 +546,7 @@ Thin helper that fetches a tenant document by `tenantId` and resolves its outbou
 
 | Type | Description |
 |---|---|
-| `ResolveTenantLocaleByIdDeps` | DI container: `{ getDataFromDb: Function; models: any }`. Pass from the route or lifecycle hook context. |
+| `ResolveTenantLocaleByIdDeps<TModels>` | DI container: `{ getDataFromDb: (args: { category; data; models: TModels }) => Promise<unknown>; models: TModels }`. Pass from the route or lifecycle hook context. |
 
 #### Exported Functions
 
@@ -569,13 +587,13 @@ Resolves a tenant's outbound locale once, then maps over a specified set of payl
 
 | Type | Description |
 |---|---|
-| `ResolveTenantLocaleByIdDeps` | Re-exported from `resolveTenantLocaleById` — DI container: `{ getDataFromDb: Function; models: any }`. |
+| `ResolveTenantLocaleByIdDeps<TModels>` | Re-exported from `resolveTenantLocaleById` — DI container: `{ getDataFromDb; models }`. |
 
 #### Exported Functions
 
 | Function | Signature | Purpose |
 |---|---|---|
-| `localizeFieldsForTenant` | `<T extends Record<string, unknown>>(payload: T, fields: (keyof T)[], tenantId: string, deps: ResolveTenantLocaleByIdDeps) => Promise<T>` | Resolve locale once, translate each named field, return a new object. |
+| `localizeFieldsForTenant` | `<K extends string, T extends { [P in K]?: TranslatableString \| null }, TModels>(payload: T, fields: readonly K[], tenantId: string, deps: ResolveTenantLocaleByIdDeps<TModels>) => Promise<T & { [P in K]?: string }>` | Resolve locale once, translate each named field, return a new object. |
 
 #### Behavior
 

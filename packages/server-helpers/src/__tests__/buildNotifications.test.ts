@@ -7,6 +7,9 @@ import type {
 } from "../../notificationHelpers";
 import type { RecipientsConfig } from "../../recipientHelpers";
 
+type RolesRecipients = Extract<RecipientsConfig, { type: "roles" }>;
+type UserDisplayDoc = { display: { name: string; email: string } };
+
 // -----------------------------------------------------------------------------
 // Fixture factories
 // -----------------------------------------------------------------------------
@@ -18,12 +21,12 @@ const TENANT_ID = new Types.ObjectId();
  * Captures the query filter for assertions.
  */
 function makeUserTenantsModel(
-	findResults: Array<{ _id: Types.ObjectId; display?: any; role?: string }>
+	findResults: Array<{ _id: Types.ObjectId; display?: { name?: string; email?: string }; role?: string }>
 ) {
 	const findSpy = vi.fn().mockResolvedValue(findResults);
 
 	// findById is used by getUserDisplay — return a doc by matching _id string
-	const findByIdSpy = vi.fn((id: any) => {
+	const findByIdSpy = vi.fn((id: unknown) => {
 		const match = findResults.find(
 			(u) => String(u._id) === String(id)
 		);
@@ -40,8 +43,8 @@ function makeUserTenantsModel(
 }
 
 function makeRecipientsConfig(
-	overrides: Partial<RecipientsConfig> = {}
-): RecipientsConfig {
+	overrides: Partial<RolesRecipients> = {}
+): RolesRecipients {
 	return {
 		type: "roles",
 		roles: ["owner", "admin"],
@@ -248,11 +251,11 @@ describe("buildNotifications", () => {
 
 		let resolveAlice!: () => void;
 		let resolveBob!: () => void;
-		const alicePromise = new Promise<any>((r) => {
+		const alicePromise = new Promise<UserDisplayDoc>((r) => {
 			resolveAlice = () =>
 				r({ display: { name: "Alice", email: "a@x.com" } });
 		});
-		const bobPromise = new Promise<any>((r) => {
+		const bobPromise = new Promise<UserDisplayDoc>((r) => {
 			resolveBob = () =>
 				r({ display: { name: "Bob", email: "b@x.com" } });
 		});
@@ -263,7 +266,7 @@ describe("buildNotifications", () => {
 
 		const model = {
 			find: vi.fn().mockResolvedValue([{ _id: alice }, { _id: bob }]),
-			findById: vi.fn((id: any) => ({
+			findById: vi.fn((id: unknown) => ({
 				select: () => {
 					counter++;
 					if (String(id) === String(alice)) {
