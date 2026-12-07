@@ -123,7 +123,10 @@ Set/read the process-wide auth config (industry role registry, `basicConfigs`, `
 Wraps the app with next-auth's `SessionProvider` (configured with `refetchOnWindowFocus: false`, `refetchInterval: 0`).
 
 #### `<UserSessionDataContainer>` + `UserSessionDataContext`
-Exposes `{ session, isLoading, update }` to the component tree via React context.
+Exposes `{ session, isLoading, update }` (`UserSessionContextValue`) to the component tree via React context; the context value is `UserSessionContextValue | null` (`null` outside the container).
+
+#### `useUserSessionData()`
+Returns the `UserSessionContextValue`; throws when called outside `<UserSessionDataContainer>`.
 
 #### `<LogInButton callbackUrl?>` / `<LogOutButton>`
 Pre-styled Google sign-in and sign-out buttons built on `SolidButton`.
@@ -178,5 +181,5 @@ uiStrings.auth.logOut[locale]            // "Log out" / "Cerrar sesión"
 - `requireUserWithRole` returns `RequireUserResult`; `getIndustryRoleRegistry()` (from `config.ts`) reads the configured registry.
 - `src/nextAuthAugmentation.ts` augments the Auth.js `JWT` with our claims (`id`, `role`, `account`, `image`, `roleCheckedAt`).
 - `buildAuthOptions` / `createAuth` take `BuildAuthOptionsParams` (`basicModels: AuthModels`, `userAccounts: UserAccountResolver`, `env`).
-- `UserSessionDataContext` still has a loose value type (`LooseUserSessionContextValue`); the precise `UserSessionContextValue` is exported for the app migration.
+- `UserSessionDataContext` is typed `UserSessionContextValue | null`; `useUserSessionData()` returns the non-null value.
 - Test helper: `src/__tests__/lookupMocks.ts` (`makeItemLookup`, `makeMembership`, `makeUser`).

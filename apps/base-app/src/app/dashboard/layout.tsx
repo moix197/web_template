@@ -17,7 +17,7 @@ import {
   AuthProvider,
   SessionInvalidationListener,
   UserSessionDataContainer,
-  UserSessionDataContext,
+  useUserSessionData,
 } from "@moix197/auth";
 import { LocaleProvider, uiStrings, useLocale } from "@moix197/i18n";
 import { FaHome } from "@react-icons/all-files/fa/FaHome";
@@ -139,7 +139,7 @@ function buildCategoryHref(
 
 function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const { config } = useContext(DashboardDataContext);
-  const { session } = useContext(UserSessionDataContext);
+  const { session } = useUserSessionData();
   const { availableTenants } = useDashboardRoot(); // Get tenant list from DashboardContext (single source of truth)
   const [currentUserTenant, setCurrentUserTenant] = useState<any>(null);
   const router = useRouter();

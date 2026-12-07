@@ -69,11 +69,12 @@ type SideNavProps = {
     activeItem?: { _id?: string; name?: string; slug?: string } | null;
     cb: (item: WorkspaceItem) => Promise<unknown>;
   };
+  /** Session user fields (each may be `null` / unset). */
   user?: {
-    name: string;
-    email: string;
-    role: string;
-    image: string;
+    name?: string | null;
+    email?: string | null;
+    role?: string | null;
+    image?: string | null;
   };
   logo?: {
     src: string;
