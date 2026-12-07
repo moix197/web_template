@@ -706,3 +706,56 @@ describe("processNotificationJob — i18n Phase 3 (remaining configs)", () => {
 		expect(insertedArg.data.message).not.toContain("{");
 	});
 });
+
+describe("processNotificationJob fromDbValues tenant pinning", () => {
+	const PROJECT_ID = new Types.ObjectId().toString();
+	const tenantScopedModel = { schema: { path: (p: string) => (p === "tenantId" ? {} : undefined) } };
+	const fromDbValues = [
+		{
+			name: "projects",
+			dynamicData: [{ key: "_id", value: "projectId" }],
+			valuesToUse: [{ key: "projectTitle", value: "title" }],
+		},
+	];
+
+	function makePinningJob(itemTenantId: unknown, contextTenantId?: string): NotificationJobData {
+		return makeJobData({
+			itemData: { _id: new Types.ObjectId(), tenantId: itemTenantId, projectId: PROJECT_ID },
+			hookConfig: {
+				recipients: { type: "roles", roles: ["owner"] },
+				notification: { title: "New task in {projectTitle}", message: "m", linkTo: { category: "tasks", itemId: "_id" } },
+				fromDbValues,
+			},
+			userContext: { senderId: new Types.ObjectId().toString(), tenantId: contextTenantId },
+		});
+	}
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mockLocalizeFieldsForTenant.mockImplementation(async (payload) => localizedPayload(payload));
+	});
+
+	it("ANDs the job's tenant into lookups of tenant-scoped models", async () => {
+		const base = makeConfig([{ _id: new Types.ObjectId(), display: { name: "A", email: "a@x.com" } }]);
+		const checkIfItemExistsOnDb = vi.fn<NotificationWorkerConfig["checkIfItemExistsOnDb"]>().mockResolvedValue({ title: "Q4" });
+		const config: NotificationWorkerConfig = {
+			...base,
+			models: { ...base.models, projects: tenantScopedModel },
+			checkIfItemExistsOnDb,
+		};
+
+		await processNotificationJob(makePinningJob(TENANT_ID), config);
+
+		expect(checkIfItemExistsOnDb).toHaveBeenCalledWith(
+			expect.objectContaining({ category: "projects", data: { _id: PROJECT_ID, tenantId: TENANT_ID.toString() } }),
+		);
+	});
+
+	it("throws before any lookup or insert when the job carries no tenantId", async () => {
+		const config = makeConfig([{ _id: new Types.ObjectId(), display: { name: "A", email: "a@x.com" } }]);
+
+		await expect(processNotificationJob(makePinningJob(undefined, undefined), config)).rejects.toThrow("Job has no tenantId");
+		expect(config.checkIfItemExistsOnDb).not.toHaveBeenCalled();
+		expect(config.addItemToDb).not.toHaveBeenCalled();
+	});
+});
