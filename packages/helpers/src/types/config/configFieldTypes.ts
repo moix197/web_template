@@ -265,14 +265,15 @@ export type ValidatedFieldOption = string | { readonly value: string | boolean; 
 
 /**
  * The slice of a field `@moix197/validation` reads (its input contract).
- * Every `FieldDef` except a radio without `validation` satisfies it.
+ * Every `FieldDef` satisfies it.
  * `validation` is `string` here because validation is a runtime boundary: an
- * unknown rule is reported ("Missing validation rules"), not trusted; configs
- * are held to `ValidationRuleName` by `FieldDef`.
+ * unknown or missing rule (a radio, fixed in the update form) is reported
+ * ("Missing validation rules"), not trusted; configs are held to
+ * `ValidationRuleName` by `FieldDef`.
  */
 export interface ValidatedFieldDef {
     readonly name: string;
-    readonly validation: string;
+    readonly validation?: string;
     readonly required?: boolean;
     readonly type?: string;
     /** Only `value` is checked; the label is not read. */

@@ -14,18 +14,18 @@ import {
 } from "./membershipOperations";
 
 export interface MirrorTarget {
-    category: string;                    // Target category (e.g., "projects")
-    relationField?: string;              // Field that links to target (e.g., "projectId")
-    strategy?: "direct" | "indirect";    // Direct parent or indirect sibling relationship
-    matchField?: string;                 // For indirect: field to match on (e.g., "projectId")
-    mirrorFields?: string[];             // DEPRECATED: Which fields to mirror (use membership-based mirroring instead)
-    childModel?: string;                 // Override child model name if different from category
+    readonly category: string;           // Target category (e.g., "projects")
+    readonly relationField?: string;     // Field that links to target (e.g., "projectId")
+    readonly strategy?: "direct" | "indirect"; // Direct parent or indirect sibling relationship
+    readonly matchField?: string;        // For indirect: field to match on (e.g., "projectId")
+    readonly mirrorFields?: readonly string[]; // DEPRECATED: Which fields to mirror (use membership-based mirroring instead)
+    readonly childModel?: string;        // Override child model name if different from category
 }
 
 export interface AccessMirroringConfig {
-    enabled: boolean;
-    triggers?: string[];                 // DEPRECATED: ["assignees", "owner", "createdBy"] - use membership-based mirroring instead
-    targets: MirrorTarget[];
+    readonly enabled: boolean;
+    readonly triggers?: readonly string[]; // DEPRECATED: ["assignees", "owner", "createdBy"] - use membership-based mirroring instead
+    readonly targets: readonly MirrorTarget[];
 }
 
 /** Source document for mirroring; other keys hold relation fields like projectId. */

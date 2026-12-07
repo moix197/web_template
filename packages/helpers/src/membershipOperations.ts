@@ -57,13 +57,13 @@ export type MirrorSourceMembership = Pick<
 
 /** Category config slice declaring access mirroring targets. */
 export interface MirroringScopeConfig {
-    accessMirroring?: {
-        enabled?: boolean;
-        targets?: Array<{
-            category: string;
-            strategy?: "direct" | "indirect";
-            relationField?: string;
-            matchField?: string;
+    readonly accessMirroring?: {
+        readonly enabled?: boolean;
+        readonly targets?: ReadonlyArray<{
+            readonly category: string;
+            readonly strategy?: "direct" | "indirect";
+            readonly relationField?: string;
+            readonly matchField?: string;
         }>;
     };
 }
@@ -401,7 +401,7 @@ export async function createDirectMemberships(
     scope: string,
     tenantId: IdLike,
     models: ModelRegistry,
-    triggerFields: string[] = ["assignees", "owner", "createdBy"]
+    triggerFields: readonly string[] = ["assignees", "owner", "createdBy"]
 ): Promise<void> {
     if (!doc._id) {
         throw new Error("Document must have an _id to create memberships");
@@ -434,7 +434,7 @@ export async function syncDirectMemberships(
     tenantId: IdLike,
     models: ModelRegistry,
     changedFields: string[],
-    triggerFields: string[] = ["assignees", "owner", "createdBy"]
+    triggerFields: readonly string[] = ["assignees", "owner", "createdBy"]
 ): Promise<void> {
     if (!newDoc._id) {
         throw new Error("Document must have an _id to sync memberships");
@@ -493,7 +493,7 @@ export async function removeDirectMemberships(
     scope: string,
     tenantId: IdLike,
     models: ModelRegistry,
-    triggerFields: string[] = ["assignees", "owner", "createdBy"]
+    triggerFields: readonly string[] = ["assignees", "owner", "createdBy"]
 ): Promise<void> {
     if (!doc._id) {
         throw new Error("Document must have an _id to remove memberships");
