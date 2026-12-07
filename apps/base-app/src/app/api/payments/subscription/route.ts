@@ -518,21 +518,10 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
                 currentPeriodEnd: upgradePeriodEnd,
             });
 
-            // SCENARIO 2: Upgrade — prorated two-cycle subscription via provider interface.
-            // provider.createSubscription handles the two-cycle plan creation internally.
-            subscriptionData = await provider.createSubscription({
-                billingPlanId,
-                productId,
-                tenantId: systemTenantId,
-                subscriptionId: subscription._id.toString(),
-                successUrl: `${baseUrl}/payments/success`,
-                cancelUrl: `${baseUrl}/payments/cancel`,
-                payerEmail,
-                plan,
-                proration,
-            });
-
-            // Persist proration details to subscription.meta for reference
+            // Persist proration details BEFORE the provider call: the first-cycle
+            // webhook validates the charge against meta.proratedAmount, so it
+            // must never find the row without it. A provider failure rolls the
+            // whole row back below.
             await updateItemFromDb({
                 category: "subscriptions",
                 id: subscription._id.toString(),
@@ -545,6 +534,20 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
                 },
                 models: basicModels,
                 filterValues: { tenantId: systemTenantId },
+            });
+
+            // SCENARIO 2: Upgrade — prorated two-cycle subscription via provider interface.
+            // provider.createSubscription handles the two-cycle plan creation internally.
+            subscriptionData = await provider.createSubscription({
+                billingPlanId,
+                productId,
+                tenantId: systemTenantId,
+                subscriptionId: subscription._id.toString(),
+                successUrl: `${baseUrl}/payments/success`,
+                cancelUrl: `${baseUrl}/payments/cancel`,
+                payerEmail,
+                plan,
+                proration,
             });
         } else {
             // SCENARIO 1: New subscription — standard flow (no proration)
