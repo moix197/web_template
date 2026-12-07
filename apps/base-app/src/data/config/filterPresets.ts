@@ -28,6 +28,7 @@ const filterPresets = defineCategoryConfig({
         // Limit to 5 presets per user per category
         {
             type: "validateItemsLimit",
+            category: "filterPresets",
             maxItems: 5,
             scopeFields: ["userTenantId", "tenantId", "category"],
         },

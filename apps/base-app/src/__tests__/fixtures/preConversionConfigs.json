@@ -5548,6 +5548,7 @@
    },
    {
     "type": "validateItemsLimit",
+    "category": "filterPresets",
     "maxItems": 5,
     "scopeFields": [
      "userTenantId",
