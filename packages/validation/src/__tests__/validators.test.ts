@@ -9,15 +9,13 @@ import {
     validateRichText,
     validateMentionsArray,
 } from "../utils/formTyping";
-import { validationsPerField } from "../utils/formSubmission";
+import { validateSafeObject } from "../utils/formSubmission";
 
 /** Simulates a nullish value reaching a typed validator from untyped JS. */
 function untypedInput(value: unknown): string {
     return value as string;
 }
 
-// validateSafeObject is registered in validationsPerField, extract it
-const validateSafeObject = validationsPerField.object[0];
 
 // ─── validateSafeObject (Security Critical) ──────────────────────────
 

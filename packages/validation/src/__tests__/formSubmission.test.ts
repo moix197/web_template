@@ -121,7 +121,7 @@ describe("bulkValidate", () => {
         // Regression: the table used to pass the whole payload as `maxDepth`,
         // which disabled the depth check.
         const result = bulkValidate(
-            { meta: { a: { b: { c: { d: 1 } } } } },
+            { meta: { a: { b: { c: { d: { e: 1 } } } } } },
             { meta: "object" }
         );
         expect(result).toHaveLength(1);
