@@ -554,7 +554,17 @@ export async function createRecurringInvoiceAndTransaction(
     }
     const invoiceStatus: PaymentStatus = expectation.sufficient ? "paid" : "pending";
 
-    // 2. Create Invoice for this billing cycle
+    // 2. An earlier attempt for this sale may have died after inserting the
+    //    invoice but before the transaction: reuse that invoice (its period is
+    //    authoritative) instead of billing the period twice.
+    const orphanInvoice = await findRecurringInvoiceForSale({ subscription, saleId, tenantId, models }, getDataFromDb);
+    if (orphanInvoice) {
+        const transaction = await insertRecurringTransaction(params, orphanInvoice, addItemToDb);
+        await completeRecurringPaymentSteps({ subscription, invoice: orphanInvoice, transaction, tenantId, models }, { updateItemFromDb });
+        return { invoice: orphanInvoice, transaction };
+    }
+
+    // 3. Create Invoice for this billing cycle
     const renewal = paidRenewalFields(subscription, new Date());
     const periodStart = renewal.currentPeriodStart;
     const periodEnd = renewal.currentPeriodEnd;
@@ -577,27 +587,13 @@ export async function createRecurringInvoiceAndTransaction(
             periodStart: periodStart, // Billing period start
             periodEnd: periodEnd, // Billing period end
             transactions: [], // Will add transaction next
+            meta: { saleId }, // Retry key: see findRecurringInvoiceForSale
         },
         models: models,
     });
 
-    // 3. Create Transaction record
-    const transaction = await addItemToDb<TransactionDoc>({
-        category: "transactions",
-        data: {
-            tenantId: tenantId,
-            status: "paid",
-            transactionId: saleId,
-            amount: amount,
-            currency: currency,
-            invoiceId: invoice._id,
-            provider: provider,
-            payerCustomerId: subscription.billingAccountCustomerId,
-            payerEmail: subscription.billToDisplay?.email || "",
-            meta: meta,
-        },
-        models: models,
-    });
+    // 3b. Create Transaction record
+    const transaction = await insertRecurringTransaction(params, invoice, addItemToDb);
 
     // 4. Update Invoice with transaction
     assertWriteMatched(await updateItemFromDb({
@@ -623,6 +619,49 @@ export async function createRecurringInvoiceAndTransaction(
     }), "subscription renewal");
 
     return { invoice, transaction };
+}
+
+/** Recurring invoice an earlier attempt created for this provider sale, if any. */
+async function findRecurringInvoiceForSale(
+    params: { subscription: SubscriptionDoc; saleId: string; tenantId: string; models: ModelRegistry },
+    getDataFromDb: GetDataFromDb
+): Promise<InvoiceDoc | undefined> {
+    const invoices = await getDataFromDb<InvoiceDoc>({
+        category: "invoices",
+        data: {
+            tenantId: params.tenantId,
+            kind: "recurring",
+            subscriptionId: params.subscription._id,
+            "meta.saleId": params.saleId,
+        },
+        models: params.models,
+    });
+    return invoices?.[0];
+}
+
+/** The `paid` transaction of a recurring charge, linked to its invoice. */
+function insertRecurringTransaction(
+    params: CreateRecurringInvoiceAndTransactionParams,
+    invoice: InvoiceDoc,
+    addItemToDb: AddItemToDb
+): Promise<TransactionDoc> {
+    const { subscription } = params;
+    return addItemToDb<TransactionDoc>({
+        category: "transactions",
+        data: {
+            tenantId: params.tenantId,
+            status: "paid",
+            transactionId: params.saleId,
+            amount: params.amount,
+            currency: params.currency,
+            invoiceId: invoice._id,
+            provider: params.provider,
+            payerCustomerId: subscription.billingAccountCustomerId,
+            payerEmail: subscription.billToDisplay?.email || "",
+            meta: params.meta,
+        },
+        models: params.models,
+    });
 }
 
 /**

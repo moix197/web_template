@@ -555,3 +555,66 @@ describe("createRecurringInvoiceAndTransaction — a redelivery finishes a parti
         expect(updateItemFromDb).not.toHaveBeenCalled();
     });
 });
+
+// ==================== createRecurringInvoiceAndTransaction: no second invoice ====================
+
+describe("createRecurringInvoiceAndTransaction — attempt died between invoice and transaction", () => {
+    const TENANT = "64b000000000000000000001";
+    const subscription: SubscriptionDoc = {
+        _id: "64b0000000000000000000b1",
+        tenantId: TENANT,
+        parentModel: "Tenant",
+        parent_id: "64b0000000000000000000aa",
+        status: "active",
+        price: 100,
+        currency: "ARS",
+        interval: "month",
+        currentPeriodEnd: new Date("2026-06-01T00:00:00Z"),
+    };
+    const params = { subscription, saleId: "SALE-2", amount: 100, currency: "ARS", tenantId: TENANT, provider: "mercadopago" as const, meta: {}, models: {} };
+
+    it("stamps the sale id on a new invoice", async () => {
+        const getDataFromDb = mockGetDataFromDb().mockResolvedValue([]);
+        const addItemToDb = mockAddItemToDb()
+            .mockResolvedValueOnce({ _id: "64b0000000000000000000c2" })
+            .mockResolvedValueOnce({ _id: "64b0000000000000000000d2" });
+        const updateItemFromDb = vi.fn<UpdateItemFromDb>().mockResolvedValue({ matchedCount: 1 });
+
+        await createRecurringInvoiceAndTransaction(params, { getDataFromDb, addItemToDb, updateItemFromDb });
+
+        expect(addItemToDb).toHaveBeenCalledWith(expect.objectContaining({
+            category: "invoices",
+            data: expect.objectContaining({ meta: { saleId: "SALE-2" } }),
+        }));
+    });
+
+    it("reuses the orphan invoice of the same sale instead of inserting a second one", async () => {
+        const orphan = {
+            _id: "64b0000000000000000000c2",
+            tenantId: TENANT,
+            status: "paid",
+            transactions: [] as unknown[],
+            periodStart: new Date("2026-06-01T00:00:00Z"),
+            periodEnd: new Date("2026-07-01T00:00:00Z"),
+            meta: { saleId: "SALE-2" },
+        };
+        const getDataFromDb = mockGetDataFromDb()
+            .mockResolvedValueOnce([]) // no transaction for the sale yet
+            .mockResolvedValueOnce([orphan]); // invoice from the dead attempt
+        const addItemToDb = mockAddItemToDb().mockResolvedValueOnce({ _id: "64b0000000000000000000d2" });
+        const updateItemFromDb = vi.fn<UpdateItemFromDb>().mockResolvedValue({ matchedCount: 1 });
+
+        const result = await createRecurringInvoiceAndTransaction(params, { getDataFromDb, addItemToDb, updateItemFromDb });
+
+        expect(getDataFromDb).toHaveBeenLastCalledWith(expect.objectContaining({
+            category: "invoices",
+            data: expect.objectContaining({ tenantId: TENANT, "meta.saleId": "SALE-2" }),
+        }));
+        expect(addItemToDb.mock.calls.map(([a]) => a.category)).toEqual(["transactions"]);
+        expect(result.invoice).toBe(orphan);
+        expect(updateItemFromDb).toHaveBeenCalledWith(expect.objectContaining({
+            category: "subscriptions",
+            data: expect.objectContaining({ currentPeriodEnd: orphan.periodEnd }),
+        }));
+    });
+});
