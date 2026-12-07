@@ -125,7 +125,7 @@ export interface DbInsertArgs {
 }
 
 /** `addItemToDb`; resolves to the inserted document. */
-export type AddItemToDbFn = <TDoc>(args: DbInsertArgs) => Promise<TDoc>;
+export type AddItemToDbFn = <TDoc extends object>(args: DbInsertArgs) => Promise<TDoc>;
 
 export interface SendEmailsArgs {
     recipients: string[];

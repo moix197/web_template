@@ -214,11 +214,19 @@ export interface DbFindOneAndUpdateArgs {
     category: string;
     filter: Record<string, unknown>;
     /** Applied with $set; resolves to the pre-update document or null. */
-    update: Record<string, unknown>;
+    update: object;
     models: ModelRegistry;
 }
 
-export type FindOneAndUpdateInDbFn = (args: DbFindOneAndUpdateArgs) => Promise<unknown>;
+// The db implementations require a registry of models with specific methods,
+// which this package keeps opaque (`ModelRegistry`). Method syntax makes the
+// argument check bivariant (same pattern as @moix197/queue `JobProcessor`), so
+// the real functions stay assignable without this package depending on @moix197/db.
+
+/** `findOneAndUpdateInDb`. */
+export type FindOneAndUpdateInDbFn = {
+    bivarianceHack(args: DbFindOneAndUpdateArgs): Promise<unknown>;
+}["bivarianceHack"];
 
 export interface DbDeleteArgs {
     id: string;
@@ -227,4 +235,7 @@ export interface DbDeleteArgs {
     filterValues?: Record<string, unknown>;
 }
 
-export type DeleteItemFromDbFn = (args: DbDeleteArgs) => Promise<unknown>;
+/** `deleteItemFromDb`. */
+export type DeleteItemFromDbFn = {
+    bivarianceHack(args: DbDeleteArgs): Promise<unknown>;
+}["bivarianceHack"];
