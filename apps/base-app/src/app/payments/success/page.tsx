@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { SolidButton } from "@moix197/base-ui";
 import {
@@ -64,63 +64,79 @@ function isMpApprovalUrlSafe(raw: string): boolean {
     }
 }
 
-type SuccessState = "checking" | "redirecting" | "success" | "stale" | "invalid";
+type SuccessState = "redirecting" | "success" | "stale" | "invalid";
+
+type ApprovalDecision = {
+    state: SuccessState;
+    hasEntry: boolean;
+    url?: string;
+};
+
+// Pure decision from the pending-approval entry; side effects (clearing the
+// key, redirecting) happen in the effect below.
+function readApprovalDecision(): ApprovalDecision {
+    const raw = sessionStorage.getItem(MP_PENDING_APPROVAL_KEY);
+
+    if (!raw) {
+        // Leg 2 or non-prorated: no pending entry → show normal success.
+        return { state: "success", hasEntry: false };
+    }
+
+    let entry: MpPendingApprovalEntry;
+    try {
+        entry = JSON.parse(raw) as MpPendingApprovalEntry;
+    } catch {
+        // Unparseable value — treat as invalid (consistent with the
+        // host-allowlist failure branch below).
+        return { state: "invalid", hasEntry: true };
+    }
+
+    // Stale-entry guard: if the entry is older than the TTL, show normal success.
+    const ageMs = Date.now() - (entry.ts ?? 0);
+    if (ageMs > MP_PENDING_APPROVAL_TTL_MS) {
+        return { state: "stale", hasEntry: true };
+    }
+
+    // Open-redirect guard: validate the URL before navigating.
+    if (!isMpApprovalUrlSafe(entry.url)) {
+        // Tampered or unexpected URL — do not redirect; show error fallback.
+        return { state: "invalid", hasEntry: true };
+    }
+
+    // Leg 1 complete: prorated charge paid; continue to the PreApproval URL.
+    return { state: "redirecting", hasEntry: true, url: entry.url };
+}
+
+const subscribeNoop = () => () => {};
 
 function PaymentSuccessContent() {
+    // sessionStorage only exists on the client: render nothing on the server and
+    // during hydration (avoids a flash of wrong content), then the real page.
+    const isClient = useSyncExternalStore(
+        subscribeNoop,
+        () => true,
+        () => false,
+    );
+
+    return isClient ? <PaymentSuccessResolved /> : null;
+}
+
+function PaymentSuccessResolved() {
     const router = useRouter();
-    const [uiState, setUiState] = useState<SuccessState>("checking");
-    const hasChecked = useRef(false);
+    const [decision] = useState(readApprovalDecision);
+    const uiState = decision.state;
 
     useEffect(() => {
-        // Prevent double execution in React StrictMode
-        if (hasChecked.current) return;
-        hasChecked.current = true;
-
-        const raw = sessionStorage.getItem(MP_PENDING_APPROVAL_KEY);
-
-        if (!raw) {
-            // Leg 2 or non-prorated: no pending entry → show normal success.
-            setUiState("success");
-            return;
-        }
+        if (!decision.hasEntry) return;
 
         // Always remove the key so it cannot be re-used on any subsequent visit.
+        // Idempotent, so safe under React StrictMode's double effect.
         sessionStorage.removeItem(MP_PENDING_APPROVAL_KEY);
 
-        let entry: MpPendingApprovalEntry | null = null;
-        try {
-            entry = JSON.parse(raw) as MpPendingApprovalEntry;
-        } catch {
-            // Unparseable value — treat as invalid (consistent with the
-            // host-allowlist failure branch below).
-            setUiState("invalid");
-            return;
+        if (decision.url) {
+            window.location.href = decision.url;
         }
-
-        // Stale-entry guard: if the entry is older than the TTL, show normal success.
-        const ageMs = Date.now() - (entry.ts ?? 0);
-        if (ageMs > MP_PENDING_APPROVAL_TTL_MS) {
-            setUiState("stale");
-            return;
-        }
-
-        // Open-redirect guard: validate the URL before navigating.
-        if (!isMpApprovalUrlSafe(entry.url)) {
-            // Tampered or unexpected URL — do not redirect; show error fallback.
-            setUiState("invalid");
-            return;
-        }
-
-        // Leg 1 complete: prorated charge paid.
-        // Redirect to the PreApproval approval URL.
-        setUiState("redirecting");
-        window.location.href = entry.url;
-    }, []);
-
-    if (uiState === "checking") {
-        // Brief blank while useEffect runs (avoids flash of wrong content).
-        return null;
-    }
+    }, [decision]);
 
     if (uiState === "redirecting") {
         return (

@@ -160,32 +160,39 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
     // Note: This is different from "userTenants" collection which stores membership records
     const [availableTenants, setAvailableTenants] = useState<any[]>([]);
 
-    // Effect 1: Tenant Resolution
-    // Priority: Global routes > URL > localStorage > fetch workspaces > new user
+    // Tenant Resolution, step 1 (synchronous transitions, adjusted during render
+    // when the inputs change instead of in an effect).
+    // Priority: Global routes > skip when already resolved > resolving (fetch in Effect 1)
+    const userId = session?.user?.id;
+    const resolveKey = userId ? `${userId}|${tenantSlug}|${pathname}` : null;
+    const [lastResolveKey, setLastResolveKey] = useState<string | null>(null);
+    if (resolveKey !== lastResolveKey) {
+        setLastResolveKey(resolveKey);
+        if (resolveKey) {
+            if (isGlobalRoute(pathname)) {
+                // Global routes (workspaces/new, acceptinvite, etc.)
+                setTenantState({ status: "global" });
+            } else if (
+                !(
+                    tenantSlug &&
+                    tenantState.status === "resolved" &&
+                    tenantState.tenantSlug === tenantSlug
+                )
+            ) {
+                // Skipped when already resolved with the correct tenant slug:
+                // prevents skeleton flash when navigating within the same tenant
+                setTenantState({ status: "resolving" });
+            }
+        }
+    }
+
+    // Effect 1: Tenant Resolution (step 2: fetch and validate workspaces)
+    // Priority: URL > localStorage > first workspace > new user
     useEffect(() => {
-        // Wait for session to be ready
-        if (!session?.user?.id) {
+        // Only fetch when the render-time transition above marked us as resolving
+        if (!session?.user?.id || tenantState.status !== "resolving") {
             return;
         }
-
-        // 0. Handle global routes (workspaces/new, acceptinvite, etc.)
-        if (isGlobalRoute(pathname)) {
-            setTenantState({ status: "global" });
-            return;
-        }
-
-        // 1. Skip if already resolved with the correct tenant slug
-        // This prevents skeleton flash when navigating within the same tenant
-        if (
-            tenantSlug &&
-            tenantState.status === "resolved" &&
-            tenantState.tenantSlug === tenantSlug
-        ) {
-            return;
-        }
-
-        // For all other cases, we need to validate against actual tenants
-        setTenantState({ status: "resolving" });
 
         async function resolveAndValidateTenant() {
             try {
@@ -285,6 +292,27 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [tenantSlug, session?.user?.id, router, pathname]);
 
+    // Config state seed: when the resolved tenant or user changes, show cached
+    // configs instantly (no delay) or the loading state. Adjusted during render.
+    const [seededFor, setSeededFor] = useState<{
+        tenantState: TenantState;
+        userId: string | undefined;
+    } | null>(null);
+    if (
+        seededFor?.tenantState !== tenantState ||
+        seededFor?.userId !== userId
+    ) {
+        setSeededFor({ tenantState, userId });
+        if (tenantState.status === "resolved" && userId) {
+            const cached = getCachedConfigs(tenantState.tenantSlug, userId);
+            setConfigState(
+                cached
+                    ? { status: "success", data: cached }
+                    : { status: "loading" },
+            );
+        }
+    }
+
     // Effect 2: Config Fetch - only runs when tenant is resolved
     useEffect(() => {
         // Only fetch configs when we have a resolved tenant
@@ -302,17 +330,6 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
 
         // Increment request ID for race condition detection
         const currentRequestId = ++requestIdRef.current;
-
-        // Check cache synchronously (instant, no delay)
-        const cached = getCachedConfigs(resolvedSlug, session.user.id);
-
-        if (cached) {
-            // Cache hit - set success immediately with cached data
-            setConfigState({ status: "success", data: cached });
-        } else {
-            // No cache - set loading state
-            setConfigState({ status: "loading" });
-        }
 
         // Fetch fresh configs in background
         async function fetchFilteredConfigs() {

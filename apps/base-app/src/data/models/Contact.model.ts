@@ -7,15 +7,6 @@ import { LifecycleStatus, LifecycleStatusValues } from "@moix197/helpers";
 
 export type ContactStatus = LifecycleStatus;
 
-const EmailSchema = new Schema(
-    {
-        address: { type: String, trim: true },
-        primary: { type: Boolean, default: false },
-        verified: { type: Boolean, default: false },
-    },
-    { _id: false },
-);
-
 const PhoneSchema = new Schema(
     {
         number: { type: String, trim: true },

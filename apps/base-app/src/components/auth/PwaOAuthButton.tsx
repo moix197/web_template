@@ -127,7 +127,7 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
 
             poll();
         },
-        [callbackUrl, handleError, router],
+        [callbackUrl, handleError, router, locale],
     );
 
     /**
@@ -178,7 +178,7 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
             popup?.close();
             handleError(uiStrings.auth.failedToStartSignIn[locale]);
         }
-    }, [handleError, startPolling]);
+    }, [handleError, startPolling, locale]);
 
     /**
      * Normal browser mode: standard Google OAuth redirect.

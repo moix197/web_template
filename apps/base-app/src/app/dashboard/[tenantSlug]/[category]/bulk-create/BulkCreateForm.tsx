@@ -514,7 +514,6 @@ interface ResultsPanelProps {
 
 function ResultsPanel({
     response,
-    singularName,
     pluralName,
     categoryListUrl,
 }: ResultsPanelProps) {

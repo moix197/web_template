@@ -132,7 +132,7 @@ export function ConnectGmailButton({
 
             poll();
         },
-        [handleError, onSuccess, showNotification],
+        [handleError, onSuccess, showNotification, locale],
     );
 
     /**
@@ -181,7 +181,7 @@ export function ConnectGmailButton({
             popup?.close();
             handleError(uiStrings.auth.failedToStartGmailConnect[locale]);
         }
-    }, [tenantId, handleError, startPolling]);
+    }, [tenantId, handleError, startPolling, locale]);
 
     /**
      * Normal browser mode: fetch auth URL and redirect directly.
@@ -212,7 +212,7 @@ export function ConnectGmailButton({
         } catch {
             handleError(uiStrings.auth.failedToStartGmailConnect[locale]);
         }
-    }, [tenantId, handleError]);
+    }, [tenantId, handleError, locale]);
 
     const handleClick = useCallback(() => {
         if (isPwaStandaloneMode()) {
