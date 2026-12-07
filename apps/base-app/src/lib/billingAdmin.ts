@@ -7,6 +7,7 @@ import { addItemsWithTransaction, getDataFromDb } from "@moix197/db/server";
 import { idToString, isObjectIdString } from "@moix197/helpers";
 import {
     BILLING_OPERATOR_ROLES,
+    initializePaymentProvider,
     type BillingActionDeps,
     type BillingOperator,
 } from "@moix197/payments/server";
@@ -48,6 +49,7 @@ export function billingActionDeps(): BillingActionDeps {
         getDataFromDb,
         addItemsWithTransaction,
         generateId: () => new Types.ObjectId().toHexString(),
+        initializePaymentProvider,
         models: basicModels,
         systemTenantId: requireSystemTenantId(),
     };

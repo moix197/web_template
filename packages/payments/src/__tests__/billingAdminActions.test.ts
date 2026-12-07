@@ -17,6 +17,7 @@ import {
 import { hasVerifiedPlatformPayment } from "../helpers/platformPaymentVerification";
 import { activatePaidSubscriptions } from "../helpers/subscriptionLifecycle";
 import type { BillingOperator } from "../helpers/billingAdminCore";
+import { calculatePeriodEnd } from "../helpers/periods";
 
 vi.mock("@moix197/i18n/server", () => ({ resolveTenantLanguage: () => "en" }));
 vi.mock("@moix197/server-helpers", () => ({
@@ -119,6 +120,28 @@ function applySet(row: Row, set: Row): void {
 }
 
 let idCounter = 0;
+const provider = {
+    cancelSubscription: vi.fn(),
+    getSubscriptionDetails: vi.fn(),
+};
+const MA_ID = "64b0000000000000000000d9";
+
+/** The subscription was bought through PayPal: approved session + SYSTEM merchant account. */
+function withProviderSubscription(db: Db): Db {
+    db.checkoutSessions = [
+        {
+            tenantId: SYSTEM,
+            targetModel: "Subscription",
+            targetId: SUB_ID,
+            status: "approved",
+            provider: "paypal",
+            providerSessionId: "I-PAYPAL-SUB",
+            merchantAccountId: MA_ID,
+        },
+    ];
+    db.merchantAccounts = [{ _id: MA_ID, tenantId: SYSTEM, provider: "paypal" }];
+    return db;
+}
 function makeDeps(db: Db) {
     const getDataFromDb = vi.fn(async ({ category, data }: any) =>
         (db[category] ?? []).filter((row) => matches(row, data)),
@@ -140,6 +163,7 @@ function makeDeps(db: Db) {
         getDataFromDb,
         addItemsWithTransaction,
         generateId: () => (++idCounter).toString(16).padStart(24, "0"),
+        initializePaymentProvider: vi.fn(() => provider),
         models: {},
         systemTenantId: SYSTEM,
         now: () => NOW,
@@ -160,6 +184,9 @@ const REASON = "Customer paid by bank transfer, ticket #123";
 
 beforeEach(() => {
     vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    provider.cancelSubscription.mockReset().mockResolvedValue(undefined);
+    provider.getSubscriptionDetails.mockReset().mockResolvedValue({ status: "ACTIVE" });
 });
 
 // ---------- authorization / input (shared across actions) ----------
@@ -376,6 +403,52 @@ describe("markPlatformInvoicePaid", () => {
         );
     });
 
+    it("pending_activation: the period is not advanced here (activation job does it)", async () => {
+        const db = seed();
+        const deps = makeDeps(db);
+        await markPlatformInvoicePaid(input, makeOperator(), deps);
+        const { operations } = deps.addItemsWithTransaction.mock.calls[0][0];
+        expect(operations.some((o: any) => o.category === "subscriptions")).toBe(false);
+        expect(db.auditLogs[0].after.subscriptionPeriodAdvanced).toBe(false);
+    });
+
+    it("manual renewal of an active subscription advances the period once, like a provider renewal", async () => {
+        const db = seed();
+        const oldStart = new Date("2026-11-01T00:00:00Z");
+        const oldEnd = new Date("2026-12-01T00:00:00Z");
+        db.subscriptions[0] = makeSubscription({
+            status: "active",
+            currentPeriodStart: oldStart,
+            currentPeriodEnd: oldEnd,
+            meta: { compedBy: { until: new Date("2026-12-10T00:00:00Z") } },
+        });
+        const deps = makeDeps(db);
+        await markPlatformInvoicePaid(input, makeOperator(), deps);
+
+        const expectedEnd = calculatePeriodEnd("month", 1, NOW);
+        expect(deps.addItemsWithTransaction).toHaveBeenCalledTimes(1);
+        const { operations } = deps.addItemsWithTransaction.mock.calls[0][0];
+        expect(operations.find((o: any) => o.category === "subscriptions").filter).toEqual({
+            tenantId: SYSTEM,
+            _id: SUB_ID,
+            status: "active",
+        });
+        expect(db.subscriptions[0]).toEqual(
+            expect.objectContaining({ currentPeriodStart: NOW, currentPeriodEnd: expectedEnd, lastBilledAt: NOW }),
+        );
+        expect(db.subscriptions[0].meta.compedBy).toBeNull();
+        const subAudit = db.auditLogs.find((a) => a.targetModel === "Subscription")!;
+        expect(subAudit.before).toEqual(expect.objectContaining({ currentPeriodStart: oldStart, currentPeriodEnd: oldEnd }));
+        expect(subAudit.after).toEqual(expect.objectContaining({ currentPeriodStart: NOW, currentPeriodEnd: expectedEnd }));
+        expect(db.auditLogs.find((a) => a.targetModel === "Invoice")!.after.subscriptionPeriodAdvanced).toBe(true);
+
+        // Same invoice again: no second advance.
+        const again = await markPlatformInvoicePaid(input, makeOperator(), deps);
+        expect(again.applied).toBe(false);
+        expect(deps.addItemsWithTransaction).toHaveBeenCalledTimes(1);
+        expect(db.subscriptions[0].currentPeriodEnd).toEqual(expectedEnd);
+    });
+
     it("rejects an amount that doesn't cover the invoice, writing nothing", async () => {
         const db = seed();
         const deps = makeDeps(db);
@@ -486,12 +559,80 @@ describe("voidPlatformInvoice", () => {
 describe("cancelPlatformSubscription", () => {
     const input = { subscriptionId: SUB_ID, expectedStatus: "active", reason: REASON };
 
-    it("cancels with cancelAt now and an audit record", async () => {
+    function activeSeed(): Db {
         const db = seed();
         db.subscriptions[0].status = "active";
-        await cancelPlatformSubscription(input, makeOperator(), makeDeps(db));
+        return db;
+    }
+
+    it("without a provider subscription (comped/manual): skips the provider and cancels", async () => {
+        const db = activeSeed();
+        const deps = makeDeps(db);
+        await cancelPlatformSubscription(input, makeOperator(), deps);
+        expect(deps.initializePaymentProvider).not.toHaveBeenCalled();
         expect(db.subscriptions[0]).toEqual(expect.objectContaining({ status: "cancelled", cancelAt: NOW }));
-        expect(db.auditLogs).toEqual([expect.objectContaining({ action: "billing.subscription.cancel" })]);
+        expect(db.subscriptions[0].paypalCancelledAt).toBeUndefined();
+        expect(db.auditLogs).toEqual([
+            expect.objectContaining({
+                action: "billing.subscription.cancel",
+                after: expect.objectContaining({ providerCancel: "skipped_no_provider_subscription" }),
+            }),
+        ]);
+    });
+
+    it("cancels at the provider (SYSTEM merchant account) before writing our records", async () => {
+        const db = withProviderSubscription(activeSeed());
+        const deps = makeDeps(db);
+        await cancelPlatformSubscription(input, makeOperator(), deps);
+
+        expect(deps.initializePaymentProvider).toHaveBeenCalledWith(
+            expect.objectContaining({ provider: "paypal", tenantId: SYSTEM, merchantAccount: expect.objectContaining({ _id: MA_ID }) }),
+        );
+        expect(provider.cancelSubscription).toHaveBeenCalledWith("I-PAYPAL-SUB", expect.any(String));
+        expect(provider.cancelSubscription.mock.invocationCallOrder[0]).toBeLessThan(
+            deps.addItemsWithTransaction.mock.invocationCallOrder[0],
+        );
+        expect(db.subscriptions[0]).toEqual(
+            expect.objectContaining({ status: "cancelled", cancelAt: NOW, paypalCancelledAt: NOW }),
+        );
+        expect(db.auditLogs[0].after).toEqual(expect.objectContaining({ providerCancel: "cancelled" }));
+    });
+
+    it("provider failure: no DB write, no audit, clear error", async () => {
+        const db = withProviderSubscription(activeSeed());
+        const deps = makeDeps(db);
+        provider.cancelSubscription.mockRejectedValue(new Error("The operation was aborted due to timeout"));
+        await expect(cancelPlatformSubscription(input, makeOperator(), deps)).rejects.toThrow(
+            /Provider cancellation failed.*nothing was changed/,
+        );
+        expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
+        expect(db.subscriptions[0].status).toBe("active");
+        expect(db.auditLogs).toEqual([]);
+    });
+
+    it.each([
+        ["an 'already cancelled' error", () => provider.cancelSubscription.mockRejectedValue(new Error("422 SUBSCRIPTION_STATUS_INVALID"))],
+        ["a 'not found' error", () => provider.cancelSubscription.mockRejectedValue(new Error("404 RESOURCE_NOT_FOUND"))],
+        [
+            "an error while the provider reports it cancelled",
+            () => {
+                provider.cancelSubscription.mockRejectedValue(new Error("boom"));
+                provider.getSubscriptionDetails.mockResolvedValue({ status: "CANCELLED" });
+            },
+        ],
+    ])("treats %s as success", async (_label, arrange) => {
+        arrange();
+        const db = withProviderSubscription(activeSeed());
+        await cancelPlatformSubscription(input, makeOperator(), makeDeps(db));
+        expect(db.subscriptions[0].status).toBe("cancelled");
+        expect(db.auditLogs[0].after).toEqual(expect.objectContaining({ providerCancel: "already_ended" }));
+    });
+
+    it("a stale expected status never calls the provider", async () => {
+        const db = withProviderSubscription(seed());
+        const deps = makeDeps(db);
+        await cancelPlatformSubscription(input, makeOperator(), deps);
+        expect(provider.cancelSubscription).not.toHaveBeenCalled();
     });
 
     it("is a no-op on a wrong expected status", async () => {
@@ -570,6 +711,35 @@ describe("refundPlatformInvoice", () => {
                 models: {},
             }),
         ).toBe(false);
+    });
+
+    it("endSubscription cancels at the provider first; provider failure writes nothing", async () => {
+        const db = withProviderSubscription(paidSeed());
+        const deps = makeDeps(db);
+        provider.cancelSubscription.mockRejectedValue(new Error("network down"));
+        await expect(
+            refundPlatformInvoice({ ...input, endSubscription: true, expectedSubscriptionStatus: "active" }, makeOperator(), deps),
+        ).rejects.toThrow(/Provider cancellation failed/);
+        expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
+        expect(db.invoices[0].status).toBe("paid");
+        expect(db.auditLogs).toEqual([]);
+    });
+
+    it("endSubscription records the provider cancellation in the subscription audit", async () => {
+        const db = withProviderSubscription(paidSeed());
+        await refundPlatformInvoice(
+            { ...input, endSubscription: true, expectedSubscriptionStatus: "active" },
+            makeOperator(),
+            makeDeps(db),
+        );
+        expect(provider.cancelSubscription).toHaveBeenCalledTimes(1);
+        expect(db.auditLogs[1].after).toEqual(expect.objectContaining({ providerCancel: "cancelled" }));
+    });
+
+    it("refund alone never calls the provider", async () => {
+        const db = withProviderSubscription(paidSeed());
+        await refundPlatformInvoice(input, makeOperator(), makeDeps(db));
+        expect(provider.cancelSubscription).not.toHaveBeenCalled();
     });
 
     it("writes nothing when the subscription is not in its expected status", async () => {

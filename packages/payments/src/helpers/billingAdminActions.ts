@@ -27,6 +27,8 @@ import {
     manualTransactionRef,
 } from "./billingAuditActions";
 import { evaluatePaymentSufficiency, invoiceStatusesAllowedToReach } from "./invoiceStatus";
+import { paidRenewalFields } from "./periods";
+import { cancelProviderSubscription } from "./subscription";
 import {
     beginAction,
     billedTenantId,
@@ -73,6 +75,60 @@ function loadPlatformInvoice(id: string, deps: BillingActionDeps) {
         { _id: id, tenantId: deps.systemTenantId },
         "Platform invoice not found."
     );
+}
+
+function invoiceSubscriptionId(invoice: any): string | undefined {
+    if (invoice.subscriptionId) return idToString(invoice.subscriptionId);
+    return invoice.parentModel === "Subscription" ? idToString(invoice.parent_id) : undefined;
+}
+
+// ==================== PROVIDER CANCELLATION ====================
+
+/** What happened at the provider; recorded in the audit `after.providerCancel`. */
+export type ProviderCancelOutcome = "cancelled" | "already_ended" | "skipped_no_provider_subscription";
+
+async function refuseWrite(): Promise<never> {
+    throw new Error("Provider cancellation must not write to the database.");
+}
+
+/**
+ * Cancels the platform subscription at its provider (SYSTEM merchant account)
+ * BEFORE any DB write, so a failure leaves our records untouched. No provider
+ * subscription (comped / manually paid) = skipped; "already cancelled / not
+ * found" = success. Provider HTTP calls carry timeouts (PayPal 15 s via
+ * AbortSignal, MercadoPago SDK default 10 s).
+ */
+async function cancelAtProvider(sub: any, deps: BillingActionDeps): Promise<ProviderCancelOutcome> {
+    const result = await cancelProviderSubscription(
+        {
+            subscriptionId: idToString(sub._id)!,
+            systemTenantId: deps.systemTenantId,
+            reason: "Cancelled by the platform operator",
+            updateCancelAt: false,
+            models: deps.models,
+        },
+        {
+            getDataFromDb: deps.getDataFromDb,
+            updateItemFromDb: refuseWrite,
+            initializePaymentProvider: deps.initializePaymentProvider,
+        }
+    );
+    if (result.code === "no_provider_subscription") return "skipped_no_provider_subscription";
+    if (result.success) return result.code === "already_ended" ? "already_ended" : "cancelled";
+    throw new Error(
+        `Provider cancellation failed (${result.message ?? result.code}); nothing was changed. Try again later.`
+    );
+}
+
+/** Cancels at the provider first, then returns the audited cancellation change. */
+async function cancellationChange(sub: any, expectedStatus: string, deps: BillingActionDeps): Promise<AuditedChange> {
+    const providerCancel = await cancelAtProvider(sub, deps);
+    const now = nowFrom(deps);
+    const set: Record<string, unknown> = { status: "cancelled", cancelAt: now };
+    if (providerCancel !== "skipped_no_provider_subscription") set.paypalCancelledAt = now;
+    const change = subscriptionChange(sub, expectedStatus, set, deps);
+    change.auditAfter = { ...set, providerCancel };
+    return change;
 }
 
 // ==================== CHANGE BUILDERS ====================
@@ -227,10 +283,32 @@ function manualTransactionDoc(invoice: any, payment: ReturnType<typeof parseManu
 }
 
 /**
+ * Manual renewal: an `active` subscription's period advances by one interval
+ * exactly like a provider-paid renewal (`paidRenewalFields`, which also clears
+ * a comp marker). Once per invoice: the invoice compare-and-set only lets it
+ * reach `paid` once, and both writes share the transaction. A
+ * `pending_activation` subscription is left to the activation job; other
+ * statuses are not advanced.
+ */
+async function renewalChange(invoice: any, deps: BillingActionDeps): Promise<AuditedChange | null> {
+    const subId = invoiceSubscriptionId(invoice);
+    if (!subId) return null;
+    const rows = await deps.getDataFromDb({
+        category: "subscriptions",
+        data: { _id: subId, tenantId: deps.systemTenantId, parentModel: "Tenant" },
+        models: deps.models,
+        limit: 1,
+    });
+    const sub = rows?.[0];
+    if (!sub || sub.status !== "active") return null;
+    return subscriptionChange(sub, "active", paidRenewalFields(sub, nowFrom(deps)), deps);
+}
+
+/**
  * Records an offline (bank transfer, cash...) payment of a platform invoice:
  * a `provider: "manual"` transaction bound to the audit record, and the
- * invoice moved to `paid`. `hasVerifiedPlatformPayment` accepts it only
- * through that audit record.
+ * invoice moved to `paid` (plus a manual renewal, see `renewalChange`).
+ * `hasVerifiedPlatformPayment` accepts it only through that audit record.
  */
 export async function markPlatformInvoicePaid(
     body: any,
@@ -247,14 +325,16 @@ export async function markPlatformInvoicePaid(
     if (!invoice.payerCustomerId) throw new Error("This invoice has no payer.");
     assertCoversInvoice(invoice, payment.amount, payment.currency);
 
+    const renewal = await renewalChange(invoice, deps);
     const txId = deps.generateId();
     const transactions = [...(invoice.transactions ?? []).map((t: unknown) => idToString(t)), txId];
     const change = invoiceChange(invoice, expectedStatus, { status: "paid", transactions }, deps);
     change.auditBefore = { status: invoice.status };
-    change.auditAfter = { status: "paid", transactionId: txId, ...payment };
+    change.auditAfter = { status: "paid", transactionId: txId, ...payment, subscriptionPeriodAdvanced: !!renewal };
     const txDoc = manualTransactionDoc(invoice, payment, { tx: txId, audit: change.auditLogId }, ctx, deps);
 
-    const auditLogIds = await commitAuditedChanges(deps, ctx, [change], [
+    const changes = renewal ? [change, renewal] : [change];
+    const auditLogIds = await commitAuditedChanges(deps, ctx, changes, [
         { type: "insert", category: "transactions", data: txDoc },
     ]);
     return { applied: true, action: ctx.action, targetId: id, status: "paid", auditLogIds };
@@ -278,8 +358,8 @@ export async function voidPlatformInvoice(
 }
 
 /**
- * Cancels a platform subscription now (bookkeeping: the provider-side
- * subscription, if any, is not called).
+ * Cancels a platform subscription now: first at the provider (see
+ * `cancelAtProvider`), then in our records.
  */
 export async function cancelPlatformSubscription(
     body: any,
@@ -292,8 +372,7 @@ export async function cancelPlatformSubscription(
 
     const sub = await loadPlatformSubscription(id, deps);
     if (sub.status !== expectedStatus) return notApplied(ctx.action, sub);
-    const set = { status: "cancelled", cancelAt: nowFrom(deps) };
-    return commitSingle(deps, ctx, subscriptionChange(sub, expectedStatus, set, deps));
+    return commitSingle(deps, ctx, await cancellationChange(sub, expectedStatus, deps));
 }
 
 // ==================== 4. RE-ACTIVATE A TENANT ====================
@@ -323,11 +402,6 @@ export async function reactivateTenant(
 
 // ==================== 5. REFUND AN INVOICE (BOOKKEEPING) ====================
 
-function invoiceSubscriptionId(invoice: any): string | undefined {
-    if (invoice.subscriptionId) return idToString(invoice.subscriptionId);
-    return invoice.parentModel === "Subscription" ? idToString(invoice.parent_id) : undefined;
-}
-
 async function endSubscriptionChange(invoice: any, body: any, deps: BillingActionDeps) {
     const expected = requireOneOf(
         body?.expectedSubscriptionStatus,
@@ -340,12 +414,14 @@ async function endSubscriptionChange(invoice: any, body: any, deps: BillingActio
     if (sub.status !== expected) {
         throw new Error("The subscription status changed; reload and try again.");
     }
-    return subscriptionChange(sub, expected, { status: "cancelled", cancelAt: nowFrom(deps) }, deps);
+    return cancellationChange(sub, expected, deps);
 }
 
 /**
- * Marks a paid platform invoice refunded (no provider call) and, with
- * `endSubscription: true`, cancels its subscription in the same transaction.
+ * Marks a paid platform invoice refunded (bookkeeping: no money moves through
+ * the provider) and, with `endSubscription: true`, cancels its subscription
+ * through the same provider-first path as `cancel-subscription`, in the same
+ * transaction as the refund.
  */
 export async function refundPlatformInvoice(
     body: any,
