@@ -414,8 +414,26 @@ describe("processPaymentWebhook", () => {
                 category: "checkoutSessions",
                 id: "cs1",
                 data: { status: "approved" },
+                filterValues: { tenantId: "t1", status: "pending" },
             })
         );
+    });
+
+    it("does NOT approve the checkout session when the capture is short", async () => {
+        const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+        mockDeps.getDataFromDb
+            .mockResolvedValueOnce([fakeInvoice])
+            .mockResolvedValueOnce([])
+            .mockResolvedValueOnce([{ _id: "cs1", status: "pending" }]);
+        mockDeps.addItemToDb.mockResolvedValue(fakeTransaction);
+
+        await processPaymentWebhook({ ...baseParams, amount: 1 }, mockDeps);
+
+        const sessionWrites = mockDeps.updateItemFromDb.mock.calls.filter(
+            (c: any[]) => c[0].category === "checkoutSessions"
+        );
+        expect(sessionWrites).toHaveLength(0);
+        errSpy.mockRestore();
     });
 
     it("does not touch checkout sessions when status is not paid", async () => {
