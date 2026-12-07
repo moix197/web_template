@@ -6,6 +6,20 @@
 export const LifecycleStatusValues = ["active", "inactive", "paused"] as const;
 export type LifecycleStatus = (typeof LifecycleStatusValues)[number];
 
+/**
+ * Tenant status changes allowed through the generic update routes (tenants
+ * `beforeUpdate` `validateStatusTransition` hook). `paused` is the billing
+ * freeze written by the subscription lifecycle (`updateTenantStatusFromPlan`);
+ * entering or leaving it by hand would bypass billing, so only billing jobs
+ * and the audited operator action (`reactivateTenant`, @moix197/payments)
+ * change it. Self-transitions: the form re-submits the current status.
+ */
+export const TENANT_USER_TRANSITIONS: Readonly<Record<LifecycleStatus, readonly LifecycleStatus[]>> = {
+    active: ["active", "inactive"],
+    inactive: ["inactive", "active"],
+    paused: ["paused"],
+};
+
 // =============================================
 // PAYMENT STATUS (Consolidated)
 // For all payment-related documents

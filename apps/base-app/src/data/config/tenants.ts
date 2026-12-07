@@ -1,5 +1,5 @@
 import { SUPPORTED_LOCALES } from "@moix197/i18n";
-import { TENANT_TIMEZONES } from "@moix197/helpers";
+import { TENANT_TIMEZONES, TENANT_USER_TRANSITIONS } from "@moix197/helpers";
 
 // Single-sourced select options (M2): language list comes from
 // SUPPORTED_LOCALES (@moix197/i18n), timezone list from TENANT_TIMEZONES
@@ -215,6 +215,20 @@ const tenants = {
         },
         update: {
             //hasSepareteActivationToggle: true,
+            beforeUpdate: [
+                // `paused` is the billing freeze (subscription lifecycle). The
+                // tenants category is exempt from assertTenantActive, so without
+                // this guard a frozen tenant could unfreeze itself. Only billing
+                // jobs and the audited operator action change `paused`.
+                {
+                    type: "validateStatusTransition",
+                    triggerFields: ["status"],
+                    category: "tenants",
+                    field: "status",
+                    allowedTransitions: TENANT_USER_TRANSITIONS,
+                    errorMessage: "This workspace status change is not allowed.",
+                },
+            ],
             related: [
                 {
                     name: "userTenants",
@@ -380,10 +394,18 @@ const tenants = {
             ],
             values: [
                 {
+                    // A string enum (active|inactive|paused): a boolean toggle
+                    // can't be stored here, so this is a guarded select.
                     name: "status",
-                    statusLabels: ["active", "inactive"],
-                    type: "updateToggle",
-                    validation: "boolean",
+                    label: { en: "Status", es: "Estado" },
+                    type: "select",
+                    validation: "text",
+                    allowedTransitions: TENANT_USER_TRANSITIONS,
+                    options: [
+                        { value: "active", name: { en: "Active", es: "Activo" } },
+                        { value: "inactive", name: { en: "Inactive", es: "Inactivo" } },
+                        { value: "paused", name: { en: "Paused (billing)", es: "Pausado (facturación)" } },
+                    ],
                 },
                 {
                     // NOTE: no defaultValue on the update form — legacy tenants
