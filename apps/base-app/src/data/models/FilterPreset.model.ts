@@ -6,7 +6,7 @@ export interface FilterPresetDoc {
     _id: Types.ObjectId;
     name: string;
     category: string;
-    filters: Record<string, any>;
+    filters: Record<string, unknown>;
     sortField?: string;
     sortOrder?: "asc" | "desc";
     isDefault: boolean;
@@ -71,7 +71,7 @@ FilterPresetSchema.index({ tenantId: 1, seqId: 1 });
 FilterPresetSchema.pre("validate", async function (next) {
     if (this.isNew && !this.seqId) {
         this.seqId = await getNextSeqId({
-            tenantId: this.tenantId as any,
+            tenantId: this.tenantId,
             category: "filterPresets",
             counterModel: Counter,
         });
