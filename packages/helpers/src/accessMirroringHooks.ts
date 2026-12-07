@@ -13,6 +13,8 @@ import {
     removeMirroredMembershipsForScope,
     MirrorSourceMembership,
     MirroringScopeConfig,
+    StoredMembershipSource,
+    hasMembershipTenant,
 } from "./membershipOperations";
 import type { ModelRegistry } from "./types/modelTypes";
 
@@ -164,7 +166,7 @@ export async function runDirectMembershipHook(
  */
 export async function runAccessMirroringHook(
     operation: "create" | "update" | "delete",
-    doc: MirrorableDocument,
+    doc: StoredMembershipSource,
     category: string,
     categoryConfig: AccessMirroringCategoryConfig | null | undefined,
     models: ModelRegistry,
@@ -172,6 +174,10 @@ export async function runAccessMirroringHook(
     oldDoc?: MirrorableDocument | null,
     allConfigs?: Record<string, MirroringScopeConfig | undefined> | null
 ): Promise<void> {
+    // Memberships are tenant-scoped: a row with no tenantId (a `tenants` row)
+    // has none to grant, so skip it instead of writing tenant-less memberships.
+    if (!hasMembershipTenant(doc)) return;
+
     // Special handling for memberships - they trigger mirroring based on their scope
     if (category === "memberships") {
         const membership = doc;

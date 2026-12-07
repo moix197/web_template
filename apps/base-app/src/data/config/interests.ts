@@ -1,5 +1,5 @@
 import { FaHandPaper } from "@react-icons/all-files/fa/FaHandPaper";
-import { defineCategoryConfig } from "@moix197/helpers";
+import { INTEREST_USER_TRANSITIONS, defineCategoryConfig } from "@moix197/helpers";
 
 /**
  * Records who answered an application, and when. A forms.update.beforeUpdate
@@ -161,7 +161,21 @@ const interests = defineCategoryConfig({
                 parentIdField: "scopeId", // Field containing parent item ID
                 hookName: "onAcceptance", // Which hook to run from parent config
             },
-            beforeUpdate: [recordResponse("accepted"), recordResponse("declined")],
+            beforeUpdate: [
+                // An application is answered once (pending -> accepted | declined).
+                // Must stay first so no other hook runs for an illegal change.
+                {
+                    type: "validateStatusTransition",
+                    triggerFields: ["status"],
+                    category: "interests",
+                    field: "status",
+                    lookupFilter: { _id: "_id", tenantId: "tenantId" },
+                    allowedTransitions: INTEREST_USER_TRANSITIONS,
+                    errorMessage: "This application status change is not allowed.",
+                },
+                recordResponse("accepted"),
+                recordResponse("declined"),
+            ],
             afterUpdate: [
                 // Notify user when application is accepted
                 {
@@ -313,8 +327,13 @@ const interests = defineCategoryConfig({
             values: [
                 {
                     name: "status",
-                    type: "hidden",
-                    validation: "textAllowEmptyString",
+                    type: "select",
+                    validation: "text",
+                    allowedTransitions: INTEREST_USER_TRANSITIONS,
+                    options: [
+                        { value: "accepted", name: { en: "Accepted", es: "Aceptada" } },
+                        { value: "declined", name: { en: "Declined", es: "Rechazada" } },
+                    ],
                 },
             ],
         },

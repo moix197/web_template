@@ -23,15 +23,23 @@ const LOGICAL_OPERATORS: ReadonlySet<string> = new Set(["$or", "$and", "$nor"]);
 /** Top-level keys that never restrict which documents match (`$comment` only annotates). */
 const NON_CONSTRAINING_KEYS: ReadonlySet<string> = new Set(["$comment"]);
 
-/** `$expr` with a literal that is always true (`true`, a non-zero number): matches every document. */
+/**
+ * `$expr` with a literal that is always truthy, so it matches every document.
+ * Aggregation truthiness: only `false`, `0`, `null` and missing are falsy, so
+ * `true`, a non-zero number, an array and any string that is not a `$field`
+ * path (including `""` and `$$` variables such as `$$ROOT`) all match-all.
+ */
 function isAlwaysTrueExpr(key: string, value: unknown): boolean {
-    return key === "$expr" && (value === true || (typeof value === "number" && value !== 0));
+    if (key !== "$expr") return false;
+    if (value === true || Array.isArray(value)) return true;
+    if (typeof value === "number") return value !== 0;
+    return typeof value === "string" && !/^\$[^$]/.test(value);
 }
 
 /**
  * True when `filter` would (or may) match the whole collection: not a plain
  * object, no keys, every key `undefined` (dropped on serialization),
- * `$comment` or an always-true `$expr` literal, only logical operators that
+ * `$comment` or an always-truthy `$expr` literal, only logical operators that
  * are themselves unconstrained (recursive), or any `$where` (server-side JS,
  * can return true for every document). `{ tenantId }` alone is a constraint
  * and passes. Every write helper refuses a filter this returns true for.

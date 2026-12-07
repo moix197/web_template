@@ -83,12 +83,22 @@ describe("incrementItemFieldInDb input validation", () => {
         { $and: [] },
         { _id: undefined },
         { $expr: true },
-        { $where: "true" },
-        { _id: ITEM, $where: "true" },
-        { _id: ITEM, $or: [{ $where: "true" }] },
+        { $expr: "yes" },
+        { $expr: "$$ROOT" },
+        { $expr: [] },
     ])("requires a constrained filter: %o", async (filter) => {
         const models = makeModels();
         await expect(call({ filter }, models)).rejects.toThrow("non-empty filter");
+        expect(models.verificationTokens.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { $where: "true" },
+        { _id: ITEM, $where: "true" },
+        { _id: ITEM, $or: [{ $where: "true" }] },
+    ])("refuses $where like the other write helpers: %o", async (filter) => {
+        const models = makeModels();
+        await expect(call({ filter }, models)).rejects.toThrow("incrementItemFieldInDb does not accept $where filters");
         expect(models.verificationTokens.findOneAndUpdate).not.toHaveBeenCalled();
     });
 

@@ -7,7 +7,7 @@ import { connectToDatabase } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import { getRequestContext } from "@moix197/next-server";
-import { assertTenantActive, type ValidatedFieldDef } from "@moix197/helpers";
+import { assertTenantActive } from "@moix197/helpers";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import {
@@ -16,6 +16,7 @@ import {
   buildHookBroadcastCallback,
   runCreateLifecycle,
   assertValidItemsArray,
+  readCreateFormValues,
 } from "@moix197/server-helpers";
 
 interface BulkCreateRequestBody {
@@ -86,8 +87,8 @@ async function bulkCreate(): Promise<BulkCreateResponse> {
     },
   );
 
-  // On the `forms.create: []` quirk `.values` is Array.prototype.values and `.filter` throws (bulk-enabled categories have a form).
-  const allFormFields: readonly ValidatedFieldDef[] = cfgForCat?.forms?.["create"]?.values ?? [];
+  // Same create-form read as /api/create: `forms.create: []` is rejected cleanly.
+  const allFormFields = readCreateFormValues(cfgForCat, body.category);
   const filteredFormFields = allFormFields.filter((f) =>
     allowed.has(f.name),
   );
