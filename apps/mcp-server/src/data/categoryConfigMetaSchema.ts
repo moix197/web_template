@@ -155,6 +155,15 @@ const presentationKeys: MetaSchemaKey[] = [
 
 const lifecycleKeys: MetaSchemaKey[] = [
     {
+        name: "beforeDelete",
+        type: "array",
+        tier: "lifecycle",
+        required: false,
+        description: "Validation-only hooks run by /api/delete (runBeforeDeleteHooks) against the tenant-scoped item before it is deleted. Throw to abort. Used for validateMembershipChange.",
+        usedByCount: 1,
+        exampleConfigs: ["userTenants"],
+    },
+    {
         name: "beforeNew",
         type: "array",
         tier: "lifecycle",
@@ -332,6 +341,15 @@ const accessControlKeys: MetaSchemaKey[] = [
         exampleConfigs: ["videography_projects", "wedding_videography_tasks", "weddings"],
     },
     {
+        name: "disableBulkUpdate",
+        type: "boolean",
+        tier: "access-control",
+        required: false,
+        description: "Reject /api/bulkUpdate for this category (assertBulkUpdateAllowed); items can only be changed one at a time.",
+        usedByCount: 1,
+        exampleConfigs: ["userTenants"],
+    },
+    {
         name: "requireMembershipToUpdate",
         type: "boolean",
         tier: "access-control",
@@ -448,6 +466,14 @@ export const hookTypeEnums: HookTypeEnum[] = [
             { name: "validateProviderCurrencyConstraint", count: 1, exampleConfigs: ["merchantAccount"] },
             // Valid hook type; currently only nested inside customActions (count 0 at top level).
             { name: "validateStatusTransition", count: 0, exampleConfigs: ["applied_deliverables"] },
+            // Nested in forms.update.beforeUpdate (count 0 at top level).
+            { name: "validateMembershipChange", count: 0, exampleConfigs: ["userTenants"] },
+        ],
+    },
+    {
+        phase: "beforeDelete",
+        types: [
+            { name: "validateMembershipChange", count: 1, exampleConfigs: ["userTenants"] },
         ],
     },
     {
