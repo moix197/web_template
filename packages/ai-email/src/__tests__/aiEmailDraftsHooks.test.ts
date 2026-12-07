@@ -12,19 +12,33 @@ import { describe, it, expect } from "vitest";
 // We need the default export
 import aiEmailDrafts from "../../../../apps/base-app/src/data/config/aiEmailDrafts";
 
-const beforeUpdateHooks = aiEmailDrafts.forms.update.beforeUpdate;
-const afterUpdateHooks = aiEmailDrafts.forms.update.afterUpdate;
+/** The hook fields these tests read; every other key is checked via toEqual/objectContaining. */
+interface HookShape {
+    type?: string;
+    condition?: { path?: string; equals?: unknown };
+    triggerFields?: string[];
+    category?: string;
+    field?: string;
+    lookupFilter?: unknown;
+    allowedTransitions?: Readonly<Record<string, readonly string[] | undefined>>;
+    staticValues?: Record<string, unknown>;
+    data?: { insertedItemValues?: unknown };
+    [key: string]: unknown;
+}
+
+const beforeUpdateHooks: HookShape[] = aiEmailDrafts.forms.update.beforeUpdate;
+const afterUpdateHooks: HookShape[] = aiEmailDrafts.forms.update.afterUpdate;
 
 // ─── Helper ───────────────────────────────────────────────────────────────────
 
-function findHook(hooks: any[], condition: { path: string; equals: string }) {
+function findHook(hooks: HookShape[], condition: { path: string; equals: string }) {
     return hooks.filter(
-        (h: any) => h.condition?.path === condition.path && h.condition?.equals === condition.equals,
+        (h) => h.condition?.path === condition.path && h.condition?.equals === condition.equals,
     );
 }
 
-function findHooksByType(hooks: any[], type: string) {
-    return hooks.filter((h: any) => h.type === type);
+function findHooksByType(hooks: HookShape[], type: string) {
+    return hooks.filter((h) => h.type === type);
 }
 
 // ─── beforeUpdate hooks ───────────────────────────────────────────────────────
@@ -53,7 +67,7 @@ describe("aiEmailDrafts beforeUpdate hooks", () => {
     });
 
     describe("status transition guard", () => {
-        const guard = beforeUpdateHooks[0] as any;
+        const guard = beforeUpdateHooks[0];
 
         it("is the first beforeUpdate hook and validates status transitions", () => {
             expect(guard.type).toBe("validateStatusTransition");
@@ -66,15 +80,16 @@ describe("aiEmailDrafts beforeUpdate hooks", () => {
         });
 
         it("only allows sending from approved", () => {
-            const fromStates = Object.entries(guard.allowedTransitions)
-                .filter(([, to]) => (to as string[]).includes("sending"))
+            const fromStates = Object.entries(guard.allowedTransitions ?? {})
+                .filter(([, to]) => to?.includes("sending"))
                 .map(([from]) => from);
             expect(fromStates).toEqual(["approved"]);
         });
 
         it("never allows sending or regenerating as a self-transition", () => {
-            expect(guard.allowedTransitions.sending).toBeUndefined();
-            expect(guard.allowedTransitions.regenerating).toBeUndefined();
+            expect(guard.allowedTransitions).toBeDefined();
+            expect(guard.allowedTransitions?.sending).toBeUndefined();
+            expect(guard.allowedTransitions?.regenerating).toBeUndefined();
         });
     });
 
@@ -107,7 +122,7 @@ describe("aiEmailDrafts beforeUpdate hooks", () => {
 
     describe("regenerate hook (status === regenerating)", () => {
         const regenHooks = findHook(beforeUpdateHooks, { path: "status", equals: "regenerating" })
-            .filter((h: any) => h.type !== "rateLimit");
+            .filter((h) => h.type !== "rateLimit");
 
         it("exists and is an addValue hook", () => {
             expect(regenHooks).toHaveLength(1);
@@ -132,7 +147,7 @@ describe("aiEmailDrafts beforeUpdate hooks", () => {
                 "sendClaimedAt",
             ];
             for (const field of nullFields) {
-                expect(regenHooks[0].staticValues[field]).toBeNull();
+                expect(regenHooks[0].staticValues?.[field]).toBeNull();
             }
         });
     });
@@ -145,7 +160,7 @@ describe("aiEmailDrafts beforeUpdate hooks", () => {
         });
 
         it("no value hook fires without a condition on status path", () => {
-            for (const hook of beforeUpdateHooks.filter((h: any) => h.type !== "validateStatusTransition")) {
+            for (const hook of beforeUpdateHooks.filter((h) => h.type !== "validateStatusTransition")) {
                 expect(hook.condition).toBeDefined();
                 expect(hook.condition?.path).toBe("status");
             }
@@ -178,7 +193,7 @@ describe("aiEmailDrafts afterUpdate hooks", () => {
         });
 
         it("passes draftId, tenantId, incomingEmailId, integrationId via insertedItemValues", () => {
-            const ivs = sendHooks[0].data.insertedItemValues;
+            const ivs = sendHooks[0].data?.insertedItemValues;
             expect(ivs).toEqual(
                 expect.objectContaining({
                     draftId: "_id",
@@ -236,11 +251,11 @@ describe("aiEmailDrafts afterUpdate hooks", () => {
         });
 
         it("broadcasts refetch for aiEmailDrafts", () => {
-            expect(broadcastHooks.some((h: any) => h.category === "aiEmailDrafts")).toBe(true);
+            expect(broadcastHooks.some((h) => h.category === "aiEmailDrafts")).toBe(true);
         });
 
         it("broadcasts refetch for incomingEmails (Issue F fix)", () => {
-            expect(broadcastHooks.some((h: any) => h.category === "incomingEmails")).toBe(true);
+            expect(broadcastHooks.some((h) => h.category === "incomingEmails")).toBe(true);
         });
 
         it("all broadcastRefetch hooks trigger on status changes", () => {

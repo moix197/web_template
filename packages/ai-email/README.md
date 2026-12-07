@@ -15,6 +15,8 @@ Two entry points:
 
 Never import `@moix197/ai-email/server` in client components.
 
+Document and payload types (`AiEmailDraft`, `AiContext`, `AiPipelineJobData` / `AiPipelineWorkerJobData`) and the injected DB function types (`FindOneAndUpdateInDbFn`, `DeleteItemFromDbFn`) are exported from both entry points. `OrchestratorDeps` reuses `GetDataFromDbFn` / `AddItemToDbFn` / `UpdateItemFromDbFn`, and the pipeline reads `IncomingEmail` / `EmailIntegration`, all from `@moix197/email-integrations`.
+
 ---
 
 ## Pipeline Overview

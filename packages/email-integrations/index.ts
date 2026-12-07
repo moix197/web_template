@@ -1,5 +1,6 @@
 // Client-safe exports from @moix197/email-integrations
-// Types only - no server-side dependencies
+// Types and pure helpers only - no server-side dependencies
+export { getErrorField, isDuplicateKeyError } from "./src/helpers/errorFields";
 export type { EmailIntegrationsConfig, OAuthTokens, TokenRefreshResult } from "./src/config";
 export type {
     EmailIngestJobData,

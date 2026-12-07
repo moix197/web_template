@@ -41,7 +41,7 @@ describe("consumeTenantLlmBudget", () => {
     });
 
     it("returns false when the bucket is exhausted", async () => {
-        rateLimit.mockRejectedValue(new (RateLimitError as any)("exceeded"));
+        rateLimit.mockRejectedValue(new RateLimitError({ limit: 300, remaining: 0, resetAt: Date.now() + 1000, retryAfter: 1 }));
         await expect(consumeTenantLlmBudget("tenant_1")).resolves.toBe(false);
     });
 
