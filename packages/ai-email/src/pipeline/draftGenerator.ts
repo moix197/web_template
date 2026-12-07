@@ -1,11 +1,11 @@
 import { generateResponse } from "@moix197/ai/server";
-import type { LlmClient, ContextBlock } from "@moix197/ai/server";
+import type { LlmClient, ContextBlock, GenerateInput } from "@moix197/ai/server";
 import type { ContextData, DraftResult } from "../types";
 
 export interface DraftEmailInput {
     subject: string;
     from: string;
-    body: string; // already truncated to maxBodyChars by caller
+    body: string; // already capped by the caller (see fitDraftParamsToInputBudget)
     attachments?: Array<{ filename?: string }>;
 }
 
@@ -57,11 +57,8 @@ function buildAttachmentNote(attachments: Array<{ filename?: string }>): string 
     return `Note: this email has ${attachments.length} attachment(s) (${filenames}) that could not be analyzed. Do not reference attachment contents in your reply.`;
 }
 
-export async function generateDraft(
-    params: DraftGeneratorParams,
-    client: LlmClient,
-    model: string,
-): Promise<DraftResult> {
+/** The generic generation input for a draft: what the prompt is built from (and measured on). */
+export function buildDraftGenerateInput(params: DraftGeneratorParams): GenerateInput {
     const { email, contextData, tone, businessName, language, userContext } = params;
 
     // DB records and prior messages can hold customer-written text: always untrusted data.
@@ -86,23 +83,27 @@ export async function generateDraft(
     const hasAttachments = email.attachments && email.attachments.length > 0;
     const attachmentNote = hasAttachments ? buildAttachmentNote(email.attachments!) : undefined;
 
+    return {
+        content: email.body,
+        subject: email.subject,
+        from: email.from,
+        context: contextBlocks,
+        instructions: tone,
+        businessName,
+        language,
+        attachmentNote,
+        userContext: userContext ?? undefined,
+    };
+}
+
+export async function generateDraft(
+    params: DraftGeneratorParams,
+    client: LlmClient,
+    model: string,
+): Promise<DraftResult> {
     let result;
     try {
-        result = await generateResponse(
-            {
-                content: email.body,
-                subject: email.subject,
-                from: email.from,
-                context: contextBlocks,
-                instructions: tone,
-                businessName,
-                language,
-                attachmentNote,
-                userContext: userContext ?? undefined,
-            },
-            client,
-            model,
-        );
+        result = await generateResponse(buildDraftGenerateInput(params), client, model);
     } catch {
         return { draftReply: "", summary: "", suggestedActions: [], confidenceScore: 0, tokensUsed: 0 };
     }

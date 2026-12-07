@@ -53,7 +53,7 @@ LLM client is created via `createLlmClient()` from `@moix197/ai/server`.
 - A category with no rule is not queried (fail closed, logs a warning). Gyms' `applied_plans` have no wedding parent, so gyms currently get contact + catalog data only; add a rule in `contextScopes` if gym plans link to contacts differently.
 - Thread history is limited to the same mailbox (`integrationId`) and to messages from the sender.
 - In the prompt, Contact Info, Context Data and Thread History are `trusted: false` blocks: wrapped in `[BEGIN UNTRUSTED CONTENT — …]` markers, with marker look-alikes inside data neutralized, and system rules telling the model not to follow instructions inside them and not to reveal other people's details (see `@moix197/ai` `buildGenerationPrompt`).
-- `findUnverifiedContactDetails(draft, sources)` (`src/pipeline/contactDetailsCheck.ts`) flags email addresses and phone numbers (7–15 digits) in the draft that appear in neither the context snapshot nor the inbound email; the draft still becomes `ready` with an `unverified_contact_details` policy violation for the reviewer.
+- `findUnverifiedContactDetails(draft, sources)` (`src/pipeline/contactDetailsCheck.ts`) flags email addresses and phone numbers (7–15 digits) in the draft that appear in neither the context nor the email as the model saw them (validation recomputes the fitted draft prompt: capped body, trimmed context, headers); the draft still becomes `ready` with an `unverified_contact_details` policy violation for the reviewer. **Only emails and phone numbers are checked** (not URLs, IBANs or addresses). Emails match exactly (case-insensitive). A draft phone is known when the sources hold the same digits, or a phone-shaped token (leading `+` or separators, not a date) that differs only by a 1–3 digit country code or leading zeros; bare digit runs (order numbers, ids) and dates match only exactly. Extractors are linear on adversarial input.
 
 ---
 
@@ -211,7 +211,8 @@ Set at startup via `setupAiEmail()` in `apps/base-app/src/config/setupAiEmail.ts
 | `classificationModel` | Model for intent classification |
 | `draftModel` | Model for draft generation |
 | `confidenceThreshold` | Minimum confidence to auto-draft |
-| `maxBodyChars` | Max email body characters per prompt: `resolveMaxBodyChars()` reads `AI_EMAIL_MAX_BODY_CHARS` (integer 500..50000, default 8000; invalid → default + warning) |
+| `maxBodyChars` | Max email body characters in the draft prompt: `resolveMaxBodyChars()` reads `AI_EMAIL_MAX_BODY_CHARS` (integer 500..50000, default 8000; invalid → default + warning). When it is unset, the deprecated `AI_MAX_BODY_CHARS` is read instead (one-time deprecation warning, `readMaxBodyCharsEnv`) |
+| `classifyMaxBodyChars` | Same for the classification prompt: `resolveClassifyMaxBodyChars()` reads `AI_EMAIL_CLASSIFY_MAX_BODY_CHARS` (same range, default 2000) |
 | `maxItemsPerCategory` | Max context items per category |
 | `maxCharsPerItem` | Max chars per context item |
 | `maxDraftRetries` | Retry attempts on LLM failure |
@@ -219,13 +220,14 @@ Set at startup via `setupAiEmail()` in `apps/base-app/src/config/setupAiEmail.ts
 
 **Email body in prompts** (`src/pipeline/emailBody.ts`)
 
-Classification and draft generation both get `prepareEmailBodyForPrompt(email, maxBodyChars)`: the stored `bodyText`; for HTML-only emails, plain text derived from `bodyHtml` with `extractTextFromHtml` (`@moix197/helpers/src/sanitizeHtml`; raw HTML never reaches a prompt); else the 200-char `snippet`. Bodies longer than the cap are cut on a paragraph/line/word break and end with `[Message truncated: only the first N of M characters are shown.]`. The body stays inside the prompt builder's untrusted-content block (marker neutralizing unchanged). The contact-details leak check (`unverified_contact_details`) treats the full body text (`resolveEmailBodyText`) as an allowed source. Thread-history entries in the context snapshot still use each prior message's snippet (capped by `maxCharsPerItem`). Attachments are not reported to the model: only deduplicated MIME types are stored, which cannot tell attachments from inline images or signature parts.
+Each pipeline job extracts the body once (`resolveEmailBodyText`): the stored `bodyText`; for HTML-only emails, plain text derived from `bodyHtml` with `extractTextFromHtml` (`@moix197/helpers/src/sanitizeHtml`: linear, reads at most 300000 chars / 10000 tags, drops inline-hidden elements; raw HTML never reaches a prompt); else the 200-char `snippet`. Classification caps it at `classifyMaxBodyChars`, generation at `maxBodyChars` (`truncateBodyText`): longer bodies are cut on a paragraph/line/word break and end with `[Message truncated: only the first N of M characters are shown.]`. The body stays inside the prompt builder's untrusted-content block (marker neutralizing unchanged); `subject` (1000) and `from` (320) are capped too. The contact-details leak check uses the body as the model saw it. Thread-history entries in the context snapshot still use each prior message's snippet (capped by `maxCharsPerItem`). Attachments are not reported to the model: only deduplicated MIME types are stored, which cannot tell attachments from inline images or signature parts.
 
 **LLM spend limits**
 
 | Limit | Where | Behaviour when hit |
 |---|---|---|
 | Max output tokens / request timeout | `@moix197/ai` (`AI_LLM_MAX_OUTPUT_TOKENS`, `AI_LLM_TIMEOUT_MS`) | Completion truncated / request fails (draft → `failed`) |
+| Prompt size per call | `src/pipeline/promptBudget.ts` (`AI_LLM_MAX_INPUT_CHARS`, default 40000 chars, `@moix197/ai`): prompts are measured with the real builders and fitted before any spend, dropping thread history (oldest first), then context records (last first, the sender's contact last), then the body tail. `requestJsonCompletion` refuses anything larger | Trimmed to fit. If even the fixed prompt (system rules, tone, owner context) is too large: generation → `failed` without consuming the tenant budget; classification throws (job retried) |
 | Per-tenant daily LLM requests | `consumeTenantLlmBudget(tenantId)` in `src/llmBudget.ts` (`AI_LLM_TENANT_DAILY_REQUESTS`, default 300 per 24h fixed window via `@moix197/rate-limit`, key `ai-llm-daily:<tenantId>`) | Checked before every LLM call. Classification: draft → `skipped`; generation: draft → `failed` (so it can be regenerated after the window resets). `errorMessage` = `LLM_BUDGET_EXHAUSTED_MESSAGE` |
 | Manual regeneration per member | `aiEmailDrafts` `beforeUpdate` `rateLimit` hook (10 per hour per `userTenant._id`) | `/api/update` returns 429; the draft is not touched |
 

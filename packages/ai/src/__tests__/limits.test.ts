@@ -12,6 +12,11 @@ import {
     resolveLlmTimeoutMs,
     DEFAULT_MAX_OUTPUT_TOKENS,
     DEFAULT_LLM_TIMEOUT_MS,
+    resolveMaxInputChars,
+    promptChars,
+    DEFAULT_MAX_INPUT_CHARS,
+    MIN_MAX_INPUT_CHARS,
+    MAX_MAX_INPUT_CHARS,
 } from "../limits";
 
 const PROMPT = { system: "s", user: "u" };
@@ -73,5 +78,42 @@ describe("LLM limits", () => {
         process.env.AI_LLM_TIMEOUT_MS = "1234";
         createLlmClient({ apiKey: "k", baseUrl: "https://llm.example.com" });
         expect(OpenAIMock).toHaveBeenCalledWith(expect.objectContaining({ timeout: 1234 }));
+    });
+});
+
+describe("AI_LLM_MAX_INPUT_CHARS", () => {
+    afterEach(() => {
+        delete process.env.AI_LLM_MAX_INPUT_CHARS;
+    });
+
+    it("defaults, accepts in-range integers and rejects the rest", () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        expect(resolveMaxInputChars(undefined)).toBe(DEFAULT_MAX_INPUT_CHARS);
+        expect(resolveMaxInputChars(String(MIN_MAX_INPUT_CHARS))).toBe(MIN_MAX_INPUT_CHARS);
+        expect(resolveMaxInputChars(String(MAX_MAX_INPUT_CHARS))).toBe(MAX_MAX_INPUT_CHARS);
+        for (const bad of ["0", "-1", "abc", "1.5", String(MIN_MAX_INPUT_CHARS - 1), String(MAX_MAX_INPUT_CHARS + 1)]) {
+            expect(resolveMaxInputChars(bad)).toBe(DEFAULT_MAX_INPUT_CHARS);
+        }
+        expect(warn).toHaveBeenCalled();
+        warn.mockRestore();
+    });
+
+    it("requestJsonCompletion refuses an oversized prompt without calling the provider", async () => {
+        process.env.AI_LLM_MAX_INPUT_CHARS = String(MIN_MAX_INPUT_CHARS);
+        const { client, create } = makeClient();
+        const prompt = { system: "s".repeat(MIN_MAX_INPUT_CHARS), user: "u" };
+
+        await expect(requestJsonCompletion(client, prompt, { model: "m" })).rejects.toThrow(/AI_LLM_MAX_INPUT_CHARS/);
+        expect(create).not.toHaveBeenCalled();
+    });
+
+    it("sends a prompt exactly at the limit", async () => {
+        process.env.AI_LLM_MAX_INPUT_CHARS = String(MIN_MAX_INPUT_CHARS);
+        const { client, create } = makeClient();
+        const prompt = { system: "s".repeat(MIN_MAX_INPUT_CHARS - 1), user: "u" };
+
+        await requestJsonCompletion(client, prompt, { model: "m" });
+        expect(promptChars(prompt)).toBe(MIN_MAX_INPUT_CHARS);
+        expect(create).toHaveBeenCalledTimes(1);
     });
 });
