@@ -56,6 +56,7 @@ vi.mock("@moix197/db/server", () => ({
     addItemToDb: m.addItemToDb,
     addItemsWithTransaction: m.addItemsWithTransaction,
     connectToDatabase: async () => ({ client: { startSession: () => m.session } }),
+    isTenantScopedModel: () => true,
 }));
 vi.mock("@moix197/web_auth/src/server/membershipCheck", () => ({
     checkUpdatePermission: m.checkUpdatePermission,
@@ -99,6 +100,7 @@ vi.mock("@moix197/server-helpers", async () => ({
     ...(await import("@moix197/server-helpers/src/lifecycleGuards")),
     ...(await import("@moix197/server-helpers/src/postCommit")),
     ...(await import("@moix197/server-helpers/src/parentReferenceAccess")),
+    ...(await import("@moix197/server-helpers/src/tenantPinnedRead")),
     broadcastItemEvent: vi.fn(),
     runAfterDeleteHooks: m.runAfterDeleteHooks,
 }));

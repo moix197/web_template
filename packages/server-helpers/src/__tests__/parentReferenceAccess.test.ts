@@ -73,6 +73,40 @@ describe("collectParentReferences", () => {
         ).toEqual([{ field: "scopeId", category: "projects", id: PROJECT }]);
     });
 
+    it("strict (final values): rejects a scopeId whose scope is omitted or not a config key", () => {
+        expect(() =>
+            collectParentReferences({ cfgForCat: tasksCfg, values: { scopeId: PROJECT }, configs, strict: true }),
+        ).toThrow(/Invalid reference in "scopeId"/);
+        expect(() =>
+            collectParentReferences({
+                cfgForCat: tasksCfg,
+                values: { scope: "nope", scopeId: PROJECT },
+                configs,
+                strict: true,
+            }),
+        ).toThrow(/Invalid reference in "scopeId"/);
+    });
+
+    it("re-checks the stored scopeId when an update changes only scope", () => {
+        expect(
+            collectParentReferences({
+                cfgForCat: tasksCfg,
+                values: { scope: "projects" },
+                currentItem: { scope: "tasks", scopeId: PROJECT },
+                configs,
+            }),
+        ).toEqual([{ field: "scopeId", category: "projects", id: PROJECT }]);
+    });
+
+    it("resolves dotted hook target fields from nested and dot-notation values", () => {
+        const cfg = {
+            forms: { update: { afterUpdate: [{ type: "updateItem", category: "tasks", filter: { _id: "meta.taskId" } }] } },
+        };
+        const expected = [{ field: "meta.taskId", category: "tasks", id: TASK }];
+        expect(collectParentReferences({ cfgForCat: cfg, values: { meta: { taskId: TASK } }, configs })).toEqual(expected);
+        expect(collectParentReferences({ cfgForCat: cfg, values: { "meta.taskId": TASK }, configs })).toEqual(expected);
+    });
+
     it("covers other hook-driving refs (shoot_sessions.linkedTaskId → tasks)", () => {
         expect(collectParentReferences({ cfgForCat: shootCfg, values: { linkedTaskId: TASK }, configs })).toEqual([
             { field: "linkedTaskId", category: "tasks", id: TASK },

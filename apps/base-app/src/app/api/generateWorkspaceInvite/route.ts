@@ -11,6 +11,7 @@ import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions, runFieldListHooks } from "@moix197/helpers/server";
 import { sendWorkspaceInviteEmail, buildInviteEmailContent } from "@moix197/mailer";
 import { consumeWorkspaceInviteBudget } from "@/lib/inviteRateLimit";
+import { buildTenantPinnedRead, getMembershipTenantId } from "@moix197/server-helpers";
 
 // Always insert into the invites category; never trust a client-sent category.
 const INVITES_CATEGORY = "invites";
@@ -42,6 +43,7 @@ async function create(): Promise<CreateResponse> {
     );
 
     const categoryConfig = activeTenantConfigs[INVITES_CATEGORY];
+    const hookRead = buildTenantPinnedRead(checkIfItemExistsOnDb, getMembershipTenantId(userTenant));
 
     const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
         configs: activeTenantConfigs,
@@ -57,7 +59,7 @@ async function create(): Promise<CreateResponse> {
         formName: "create",
         hookName: "beforeNew",
         tenantId: userTenant?.tenantId?._id,
-        getCb: checkIfItemExistsOnDb as any,
+        getCb: hookRead,
         models: basicModels,
     });
 
@@ -68,7 +70,7 @@ async function create(): Promise<CreateResponse> {
             ...userToken,
             userTenant: { ...((userTenant && userTenant) || {}) },
         },
-        getCb: checkIfItemExistsOnDb as any,
+        getCb: hookRead,
         models: basicModels,
     });
 
