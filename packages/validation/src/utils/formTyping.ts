@@ -335,6 +335,44 @@ function validateApiCredential(value: string) {
     };
 }
 
+// Origins a stored file URL may use. Read as literal NEXT_PUBLIC_* accesses so
+// Next.js inlines them in client bundles as well.
+function getFileStorageUrlPrefixes(): string[] {
+    const prefixes: string[] = [];
+    const supabaseUrl = parseHttpUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+    if (supabaseUrl) prefixes.push(`${supabaseUrl.origin}/storage/v1/`);
+    const localBaseUrl = parseHttpUrl(process.env.NEXT_PUBLIC_IMAGE_BASE_URL);
+    if (localBaseUrl) prefixes.push(localBaseUrl.href.replace(/\/+$/, "") + "/");
+    return prefixes;
+}
+
+function parseHttpUrl(value: unknown): URL | null {
+    if (typeof value !== "string" || value.length === 0) return null;
+    try {
+        const parsed = new URL(value);
+        return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * True when `url` points at the configured file storage (Supabase storage path or
+ * the local NEXT_PUBLIC_IMAGE_BASE_URL). With no storage configured, only https URLs pass.
+ */
+function isAllowedFileUrl(url: unknown, prefixes: string[] = getFileStorageUrlPrefixes()): boolean {
+    if (typeof url !== "string") return false;
+    let parsed: URL;
+    try {
+        parsed = new URL(url);
+    } catch {
+        return false;
+    }
+    if (parsed.username || parsed.password) return false;
+    if (prefixes.length === 0) return parsed.protocol === "https:";
+    return prefixes.some((prefix) => parsed.href.startsWith(prefix));
+}
+
 function validateFileObject(value: any) {
     // Allow null or undefined for optional file fields
     if (value === null || value === undefined) {
@@ -389,6 +427,14 @@ function validateFileObject(value: any) {
         return {
             err: true,
             message: "File URL must be a non-empty string",
+        };
+    }
+
+    // Only URLs on our own storage: the server may later read this file.
+    if (!isAllowedFileUrl(value.url)) {
+        return {
+            err: true,
+            message: "File URL must point to the configured file storage",
         };
     }
 
@@ -583,6 +629,7 @@ export {
     validateRelativeURL,
     validateApiCredential,
     validateFileObject,
+    isAllowedFileUrl,
     validateObjectId,
     validateMentionsArray,
     validateBoolean,
