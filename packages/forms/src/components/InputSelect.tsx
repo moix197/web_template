@@ -1,3 +1,4 @@
+import { appendUniqueItem } from "../multiValue";
 import FormLabel from "./FormLabel";
 import { useEffect, useState, useRef } from "react";
 import { useDashboardData } from "@moix197/dashboard";
@@ -179,20 +180,8 @@ function InputSelect({
           value={value}
           onValueChange={(selectedValue) => {
             if (isMultiValue) {
-              if (!Array.isArray(multiValue)) {
-                throw new TypeError("multiValue must be an array");
-              }
-              const itemExists = multiValue.findIndex(
-                (item: unknown) => item === selectedValue,
-              );
-              if (itemExists !== -1) {
-                //handleError({ message: "That address is already an admin" });
-                return;
-              }
-
-              const valAry = multiValue;
-              valAry.push(selectedValue);
-              setMultiValue && setMultiValue(valAry);
+              const nextList = appendUniqueItem(multiValue, selectedValue);
+              if (nextList) setMultiValue?.(nextList);
               return;
             }
 
