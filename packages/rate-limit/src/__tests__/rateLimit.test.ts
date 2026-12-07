@@ -5,6 +5,7 @@ import { createMemoryStore } from "../stores/memoryStore";
 import type { Clock, RateLimitDeps, RateLimitPolicy, RateLimitStore } from "../types";
 import { DEFAULT_RATE_LIMIT_POLICY, RateLimitPolicyError } from "../types";
 import { __resetProxyMisconfigCheck } from "../clientIpDiagnostics";
+import type { RequestContext } from "@moix197/next-server";
 
 function makeRequest(url = "http://localhost/api/test"): Request {
   return new Request(url);
@@ -237,14 +238,14 @@ describe("rateLimit — cached health check (Phase 3)", () => {
   });
 
   it("returns memory store (no Redis EVAL) when isRedisHealthy returns false", async () => {
-    const evalMock = vi.fn();
+    const evalMock = vi.fn<(...args: unknown[]) => Promise<unknown>>();
     const isRedisHealthy = vi.fn().mockResolvedValue(false);
     const clock: Clock = { now: () => 1_000 };
 
     const depsNoStore: RateLimitDeps = {
       clock,
       isRedisHealthy,
-      getRedis: () => ({ eval: evalMock } as any),
+      getRedis: () => ({ eval: evalMock }),
     };
 
     const policy = makePolicy({ limit: 100, key: "unhealthy-redis-test" });
@@ -272,6 +273,21 @@ vi.mock("@moix197/next-server", async (importOriginal) => {
 import { tryGetRequestContext } from "@moix197/next-server";
 const mockTryGetRequestContext = vi.mocked(tryGetRequestContext);
 
+/** An authenticated request context carrying only the fields resolveKey reads. */
+function makeRequestContext(userTenant: { _id: string; tenantId: string | { _id: string } }): RequestContext {
+  const req = makeRequest();
+  return {
+    requestId: "req-1",
+    method: "GET",
+    req,
+    body: null,
+    searchParams: new URL(req.url).searchParams,
+    startedAt: 0,
+    userTenant,
+    state: new Map(),
+  };
+}
+
 describe("resolveKey — userTenantId dimension", () => {
   beforeEach(() => {
     __resetHealthCache();
@@ -285,9 +301,7 @@ describe("resolveKey — userTenantId dimension", () => {
   });
 
   it("resolves userTenantId from request context", async () => {
-    mockTryGetRequestContext.mockReturnValue({
-      userTenant: { _id: "ut_abc123", tenantId: { _id: "t_xyz" } },
-    } as any);
+    mockTryGetRequestContext.mockReturnValue(makeRequestContext({ _id: "ut_abc123", tenantId: { _id: "t_xyz" } }));
 
     const store = createMemoryStore();
     const deps: RateLimitDeps = { store, clock: makeClock(5_000) };
@@ -313,14 +327,10 @@ describe("resolveKey — userTenantId dimension", () => {
     const deps: RateLimitDeps = { store, clock: makeClock(5_000) };
     const policy = makePolicy({ limit: 1, keyBy: ["userTenantId"], key: undefined });
 
-    mockTryGetRequestContext.mockReturnValue({
-      userTenant: { _id: "user_A", tenantId: { _id: "t1" } },
-    } as any);
+    mockTryGetRequestContext.mockReturnValue(makeRequestContext({ _id: "user_A", tenantId: { _id: "t1" } }));
     await rateLimit(makeRequest(), policy, deps);
 
-    mockTryGetRequestContext.mockReturnValue({
-      userTenant: { _id: "user_B", tenantId: { _id: "t1" } },
-    } as any);
+    mockTryGetRequestContext.mockReturnValue(makeRequestContext({ _id: "user_B", tenantId: { _id: "t1" } }));
     const result = await rateLimit(makeRequest(), policy, deps);
     expect(result.allowed).toBe(true);
   });
@@ -339,9 +349,7 @@ describe("resolveKey — tenantId dimension", () => {
   });
 
   it("resolves tenantId from populated tenantId object", async () => {
-    mockTryGetRequestContext.mockReturnValue({
-      userTenant: { _id: "ut_abc123", tenantId: { _id: "t_xyz789" } },
-    } as any);
+    mockTryGetRequestContext.mockReturnValue(makeRequestContext({ _id: "ut_abc123", tenantId: { _id: "t_xyz789" } }));
 
     const store = createMemoryStore();
     const deps: RateLimitDeps = { store, clock: makeClock(5_000) };
@@ -352,9 +360,7 @@ describe("resolveKey — tenantId dimension", () => {
   });
 
   it("resolves tenantId from string tenantId", async () => {
-    mockTryGetRequestContext.mockReturnValue({
-      userTenant: { _id: "ut_abc123", tenantId: "t_string_id" },
-    } as any);
+    mockTryGetRequestContext.mockReturnValue(makeRequestContext({ _id: "ut_abc123", tenantId: "t_string_id" }));
 
     const store = createMemoryStore();
     const deps: RateLimitDeps = { store, clock: makeClock(5_000) };
@@ -380,14 +386,10 @@ describe("resolveKey — tenantId dimension", () => {
     const deps: RateLimitDeps = { store, clock: makeClock(5_000) };
     const policy = makePolicy({ limit: 1, keyBy: ["tenantId"], key: undefined });
 
-    mockTryGetRequestContext.mockReturnValue({
-      userTenant: { _id: "ut_1", tenantId: { _id: "tenant_A" } },
-    } as any);
+    mockTryGetRequestContext.mockReturnValue(makeRequestContext({ _id: "ut_1", tenantId: { _id: "tenant_A" } }));
     await rateLimit(makeRequest(), policy, deps);
 
-    mockTryGetRequestContext.mockReturnValue({
-      userTenant: { _id: "ut_2", tenantId: { _id: "tenant_B" } },
-    } as any);
+    mockTryGetRequestContext.mockReturnValue(makeRequestContext({ _id: "ut_2", tenantId: { _id: "tenant_B" } }));
     const result = await rateLimit(makeRequest(), policy, deps);
     expect(result.allowed).toBe(true);
   });
