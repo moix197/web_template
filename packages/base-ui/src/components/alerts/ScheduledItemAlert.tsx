@@ -3,18 +3,18 @@
 import { AlertBanner } from "./AlertBanner";
 import { SolidButton } from "../buttons/GeneralButtons";
 
-export interface ScheduledItemAlertProps {
+export interface ScheduledItemAlertProps<TSession = unknown> {
     item:
         | {
               scheduledActivationDate?: Date | string;
-              [key: string]: any;
+              [key: string]: unknown;
           }
         | null
         | undefined;
     itemNameField: string;
     priceField?: string;
-    checkoutSession?: any;
-    onCompletePayment?: (session: any) => void;
+    checkoutSession?: TSession;
+    onCompletePayment?: (session: TSession) => void;
     labels?: {
         title?: string;
         prefix?: string;
@@ -24,7 +24,7 @@ export interface ScheduledItemAlertProps {
     className?: string;
 }
 
-export function ScheduledItemAlert({
+export function ScheduledItemAlert<TSession = unknown>({
     item,
     itemNameField,
     priceField,
@@ -32,7 +32,7 @@ export function ScheduledItemAlert({
     onCompletePayment,
     labels = {},
     className = "",
-}: ScheduledItemAlertProps) {
+}: ScheduledItemAlertProps<TSession>) {
     // Don't render if no item or no scheduledActivationDate
     if (!item || !item.scheduledActivationDate) {
         return null;
@@ -64,14 +64,14 @@ export function ScheduledItemAlert({
     // Determine if we need to show payment button
     const needsPayment =
         priceField &&
-        item[priceField] > 0 &&
+        Number(item[priceField]) > 0 &&
         checkoutSession &&
         onCompletePayment;
 
     // Create action button if needed
     const actionButton = needsPayment ? (
         <SolidButton
-            onClick={() => onCompletePayment!(checkoutSession)}
+            onClick={() => onCompletePayment(checkoutSession)}
             size="sm"
         >
             {buttonLabel}

@@ -1,6 +1,8 @@
 import * as React from "react";
 import { Badge as ShadcnBadge } from "../ui/badge";
 
+type BadgeVariant = NonNullable<React.ComponentProps<typeof ShadcnBadge>["variant"]>;
+
 interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
     color?:
         | "default"
@@ -15,7 +17,7 @@ interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
         | "destructive"
         | "outline";
     size?: "xs" | "sm" | "md" | "lg"; // For future compatibility
-    variant?: string; // Allow direct variant override
+    variant?: BadgeVariant; // Allow direct variant override
     children: React.ReactNode;
 }
 
@@ -32,7 +34,7 @@ export function Badge({
 
     return (
         <ShadcnBadge
-            variant={badgeVariant as any}
+            variant={badgeVariant}
             className={className}
             {...props}
         >

@@ -23,10 +23,10 @@ export interface PlanRecord {
  * @returns Record keyed by uppercase currency code, each value being the
  *          filtered plan array for that tab. Returns `{}` for empty input.
  */
-export function groupPlansByCurrency(
-    plans: PlanRecord[],
+export function groupPlansByCurrency<T extends PlanRecord = PlanRecord>(
+    plans: T[],
     priceField: string,
-): Record<string, PlanRecord[]> {
+): Record<string, T[]> {
     if (!plans || plans.length === 0) {
         return {};
     }
@@ -53,13 +53,13 @@ function deriveUniqueCurrencies(plans: PlanRecord[]): string[] {
     return Array.from(seen);
 }
 
-function buildCurrencyGroups(
-    plans: PlanRecord[],
+function buildCurrencyGroups<T extends PlanRecord>(
+    plans: T[],
     currencies: string[],
-    freePlans: PlanRecord[],
+    freePlans: T[],
     priceField: string,
-): Record<string, PlanRecord[]> {
-    const groups: Record<string, PlanRecord[]> = {};
+): Record<string, T[]> {
+    const groups: Record<string, T[]> = {};
 
     for (const currency of currencies) {
         const paidForCurrency = plans.filter(

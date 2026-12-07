@@ -10,66 +10,13 @@ import {
   getStatusBorderColor,
 } from "../../utils/statusColorMap";
 import { uiStrings, useLocale } from "@moix197/i18n";
-import { resolveFieldDisplayValue, formatInTenantTimezone } from "@moix197/helpers";
+import { resolveFieldDisplayValue, formatInTenantTimezone, getNestedValue } from "@moix197/helpers";
+import type { ItemListProps, TableRow, TableValue } from "./tableTypes";
 
-type TableValue = {
-  key: string;
-  value: string;
-  label?: string;
-  className?: string;
-  type?: string;
-};
-
-interface TableProps {
-  data: any;
-  valuesToUse: TableValue[];
-  indexValueName?: string;
-  itemUrl?: string;
-  quickMenuData?: string[];
-  itemName?: string;
-  cb?: (item: any, index: number) => void;
-  deleteItemCb?: (item: any) => void;
-  moveItemCb?: (item: any, direction: "up" | "down") => void | Promise<void>;
-  arrayListActiveItem?: any;
-  customActions?: Array<{
-    label: string;
-    title?: string;
-    icon?: React.ReactNode;
-    onClick?: (item: any, index: number) => Promise<void>;
-    hookType?: string;
-    targetCategory?: string;
-    sourceConfig?: string;
-    sourceField?: string;
-  }>;
-  sourceConfig?: string;
-  sourceField?: string;
-  category?: string;
-  isRelated: boolean;
-  config?: any;
-  existingValues?: any;
-  activeTenantId?: string;
-  relatedDataByCategory?: Record<string, any[]>;
-  sortableFields?: string[];
-  currentSortField?: string;
-  isLoading?: boolean;
-  useDrawerToUpdate?: boolean;
-  currentSortOrder?: "asc" | "desc";
-  onSortChange?: (field: string, order: "asc" | "desc") => void;
-  initialLimit?: number;
-  indexOffset?: number;
-  /** Tenant IANA timezone used to render date-with-time fields. Defaults to "UTC". */
-  tenantTz?: string;
-  /** Locale for date formatting. Defaults to the active UI locale from useLocale(). */
-  locale?: string;
-}
-
-function getNestedValue(obj: any, path: string) {
-  if (!path || path.indexOf(".") === -1) return obj[path];
-  return path.split(".").reduce((acc, key) => acc?.[key], obj);
-}
+type StackedListProps<TRow extends TableRow = TableRow> = ItemListProps<TRow>;
 
 
-const StackedList = ({
+const StackedList = <TRow extends TableRow = TableRow,>({
   data,
   valuesToUse,
   indexValueName,
@@ -95,7 +42,7 @@ const StackedList = ({
   indexOffset = 0,
   tenantTz = "UTC",
   locale: localeProp,
-}: TableProps) => {
+}: StackedListProps<TRow>) => {
   const [activeItemIndex, setActiveItemIndex] = useState(null as number | null);
   const [showAll, setShowAll] = useState(false);
   const { locale } = useLocale();
@@ -143,11 +90,11 @@ const StackedList = ({
     return data;
   }, [data, initialLimit, showAll]);
 
-  const isTruncated = initialLimit && !showAll && data?.length > initialLimit;
+  const isTruncated = initialLimit && !showAll && (data?.length ?? 0) > initialLimit;
 
   useEffect(() => {
-    if (cb && activeItemIndex !== null && data[activeItemIndex]) {
-      cb(data[activeItemIndex], activeItemIndex);
+    if (cb && activeItemIndex !== null && data?.[activeItemIndex]) {
+      cb(data?.[activeItemIndex], activeItemIndex);
     }
   }, [data]);
 
@@ -157,12 +104,12 @@ const StackedList = ({
     }
   }, [arrayListActiveItem]);
 
-  function handleRowClick(item: any, index: number) {
+  function handleRowClick(item: TRow, index: number) {
     setActiveItemIndex(index);
     cb && cb(item, index);
   }
 
-  function renderCellValue(field: TableValue, item: any) {
+  function renderCellValue(field: TableValue, item: TRow) {
     if (!field?.type || field.type === "text") {
       return (
         <span className="tracking-wide truncate">
@@ -216,7 +163,7 @@ const StackedList = ({
   return (
     <>
       <div className="w-full grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
-        {displayedData.map((item: any, index: number) => {
+        {displayedData.map((item, index) => {
           const originalIndex = indexOffset + index;
           const rowStatusColor = statusField
             ? getStatusBorderColor(String(getNestedValue(item, statusField) || ""))
@@ -261,7 +208,7 @@ const StackedList = ({
                       deleteItemCb={deleteItemCb || null}
                       moveItemCb={moveItemCb || null}
                       itemIndex={originalIndex}
-                      itemsLength={data.length}
+                      itemsLength={data?.length}
                       customActions={customActions}
                       sourceConfig={sourceConfig}
                       sourceField={sourceField}
@@ -309,7 +256,7 @@ const StackedList = ({
       {isTruncated && (
         <div className="flex justify-center py-3">
           <SolidButton size="sm" onClick={() => setShowAll(true)}>
-            Show all {data.length} items
+            Show all {data?.length} items
           </SolidButton>
         </div>
       )}

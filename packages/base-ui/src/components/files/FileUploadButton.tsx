@@ -5,13 +5,14 @@ import { SolidButton } from "../buttons/GeneralButtons";
 import { FaUpload } from "@react-icons/all-files/fa/FaUpload";
 import { useNotificationActions } from "@moix197/notifications";
 import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
+import type { DataRecord } from "@moix197/helpers";
 
 interface FileUploadButtonProps {
     imageCategory: string; // e.g., "projects", "tasks" (parent category)
     parentFolderId: string; // Parent item ID
     tenantId: string; // Active tenant ID
     subFolder?: string; // Optional subfolder within parent (e.g., "contract", "timeline")
-    onUploadComplete?: (files?: any[]) => void; // Optional callback with uploaded file data
+    onUploadComplete?: (files?: DataRecord[]) => void; // Optional callback with uploaded file data
     className?: string; // Optional button styling
     disabled?: boolean; // Optional disable state
     maxFiles?: number; // Optional max number of files (default: unlimited)
@@ -79,7 +80,7 @@ export function FileUploadButton({
 
         let successCount = 0;
         let errorCount = 0;
-        const uploadedFiles: any[] = [];
+        const uploadedFiles: DataRecord[] = [];
 
         for (const file of files) {
             try {

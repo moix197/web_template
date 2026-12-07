@@ -11,14 +11,14 @@ type ConfirmationModalProps = {
     isOpen: boolean;
     onConfirm?: (
         e: MouseEvent<HTMLButtonElement | HTMLAnchorElement>
-    ) => void | Promise<void>;
+    ) => void | Promise<void> | null;
     onClose?: () => void;
-    closeText?: string;
-    confirmText?: string;
+    closeText?: string | null;
+    confirmText?: string | null;
     confirmClass?: string;
-    titleText?: string;
-    actionColor?: string;
-    bodyText?: string;
+    titleText?: string | null;
+    actionColor?: string | null;
+    bodyText?: string | null;
     href?: string; // if your SolidButton supports links
     isLoading?: boolean;
 };
