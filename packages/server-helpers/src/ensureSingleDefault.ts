@@ -9,16 +9,11 @@ import { updateManyInDb } from "@moix197/db/server";
 import { getByPath } from "@moix197/helpers";
 import { scopeFilterToTenant } from "@moix197/helpers/src/filterParser";
 import { idToString } from "@moix197/helpers/src/objectId";
+import type { HookActionOfType } from "@moix197/helpers";
 import type { ClientSession } from "mongoose";
 
-export interface EnsureSingleDefaultHook {
-    type: "ensureSingleDefault";
-    /** Model key of the items to update (e.g. "filterPresets"). */
-    category?: string;
-    modelKey?: string;
-    /** Fields that, with the tenant, identify "the same scope". */
-    scopeFields?: string[];
-}
+/** The `ensureSingleDefault` hook action (`category` / `modelKey`: target model; `scopeFields`: the scope). */
+export type EnsureSingleDefaultHook = HookActionOfType<"ensureSingleDefault">;
 
 interface UserContextLike {
     userTenant?: { tenantId?: unknown };

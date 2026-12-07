@@ -1,5 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { ClientSession } from "@moix197/db/server";
+import type { HookAction } from "@moix197/helpers";
 import { runConfigActions, executeSideEffects } from "../../addValuesFromConfig";
+import type {
+    HookBroadcast,
+    HookConfigLookup,
+    HookTransactionWrite,
+    HookUserContext,
+    HookWrite,
+} from "../hookEngineTypes";
+import type { HookRead, HookReadArgs } from "../tenantPinnedRead";
+import { makeFakeSession } from "./testFakes";
 
 // Mock @moix197/queue/server dynamic import
 vi.mock("@moix197/queue/server", () => ({
@@ -36,7 +47,7 @@ vi.mock("@moix197/db/server", () => ({
 const makeTenantId = () => "tenant_" + Math.random().toString(36).slice(2, 8);
 const fakeModels = { tasks: {}, memberships: {}, notifications: {} };
 
-const fakeUser = {
+const fakeUser: HookUserContext = {
     userTenant: {
         _id: "ut_001",
         tenantId: { _id: "tenant_abc", industry: "weddings" },
@@ -51,8 +62,8 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
 
     // Test 1: Session passed to insertMultipleDocumentsWithTransaction
     it("passes external session to transactionCb", async () => {
-        const fakeSession = { id: "session_external" };
-        const transactionCb = vi.fn().mockResolvedValue([
+        const fakeSession = makeFakeSession("session_external");
+        const transactionCb = vi.fn<HookTransactionWrite>().mockResolvedValue([
             {
                 category: "tasks",
                 id: "main_id_1",
@@ -60,7 +71,7 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
             },
         ]);
 
-        const afterNewConfig = [
+        const afterNewConfig: HookAction[] = [
             {
                 type: "addValue",
                 staticValues: { status: "active" },
@@ -71,8 +82,8 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
             config: afterNewConfig,
             values: { _id: "pre_gen_id", title: "Test" },
             user: fakeUser,
-            getCb: vi.fn().mockResolvedValue(null),
-            cb: vi.fn().mockResolvedValue({ _id: "new_1" }),
+            getCb: vi.fn<HookRead>().mockResolvedValue(null),
+            cb: vi.fn<HookWrite>().mockResolvedValue({ _id: "new_1" }),
             transactionCb,
             models: fakeModels,
             mainOperation: {
@@ -93,7 +104,7 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
 
     // Test 2: No session → backward compatible (transactionCb gets undefined session)
     it("works without session (backward compat)", async () => {
-        const transactionCb = vi.fn().mockResolvedValue([
+        const transactionCb = vi.fn<HookTransactionWrite>().mockResolvedValue([
             {
                 category: "tasks",
                 id: "main_id_2",
@@ -105,7 +116,7 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
             config: [{ type: "addValue", staticValues: { status: "active" } }],
             values: { _id: "id_2", title: "Test" },
             user: fakeUser,
-            getCb: vi.fn().mockResolvedValue(null),
+            getCb: vi.fn<HookRead>().mockResolvedValue(null),
             transactionCb,
             models: fakeModels,
             mainOperation: {
@@ -126,11 +137,11 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
 
     // Test 3: Session threaded through recursive runConfigActions
     it("threads session through recursive afterNew hooks", async () => {
-        const fakeSession = { id: "session_recursive" };
-        let recursiveTransactionCbSession: any = undefined;
+        const fakeSession = makeFakeSession("session_recursive");
+        let recursiveTransactionCbSession: ClientSession | undefined = undefined;
 
         // The main transactionCb creates an item that has triggerAfterHooks
-        const transactionCb = vi.fn().mockImplementation((ops, sess) => {
+        const transactionCb = vi.fn<HookTransactionWrite>().mockImplementation(async (ops, sess) => {
             recursiveTransactionCbSession = sess;
             return [
                 {
@@ -142,19 +153,18 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
                     category: "tasks",
                     id: "main_id_3",
                     data: { _id: "main_id_3", tenantId: "tenant_abc" },
-                    isMainOperation: true,
                 },
             ];
         });
 
         // Track what session the recursive cb receives
-        let recursiveCbSession: any = "not_called";
-        const cb = vi.fn().mockImplementation((args) => {
+        let recursiveCbSession: ClientSession | "not_called" | undefined = "not_called";
+        const cb = vi.fn<HookWrite>().mockImplementation(async (args) => {
             recursiveCbSession = args.session;
             return { _id: "recursive_item_1" };
         });
 
-        const mainConfig = [
+        const mainConfig: HookAction[] = [
             {
                 type: "newItem",
                 category: "memberships",
@@ -164,7 +174,7 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
         ];
 
         // Mock getConfigByCategoryCb to return a config with afterNew for memberships
-        const getConfigByCategoryCb = vi.fn().mockReturnValue({
+        const getConfigByCategoryCb = vi.fn<HookConfigLookup>().mockReturnValue({
             afterNew: [
                 {
                     type: "newItem",
@@ -179,7 +189,7 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
             values: { _id: "main_3", title: "Test" },
             user: fakeUser,
             cb,
-            getCb: vi.fn().mockResolvedValue(null),
+            getCb: vi.fn<HookRead>().mockResolvedValue(null),
             transactionCb,
             models: fakeModels,
             mainOperation: {
@@ -199,10 +209,10 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
 
     // Test 4: Updates use session
     it("passes session to cb for update operations", async () => {
-        const fakeSession = { id: "session_update" };
-        const cb = vi.fn().mockResolvedValue({ modifiedCount: 1 });
+        const fakeSession = makeFakeSession("session_update");
+        const cb = vi.fn<HookWrite>().mockResolvedValue({ modifiedCount: 1 });
 
-        const transactionCb = vi.fn().mockResolvedValue([
+        const transactionCb = vi.fn<HookTransactionWrite>().mockResolvedValue([
             {
                 category: "tasks",
                 id: "main_id_4",
@@ -210,7 +220,7 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
             },
         ]);
 
-        const config = [
+        const config: HookAction[] = [
             {
                 type: "updateItem",
                 category: "tasks",
@@ -224,7 +234,7 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
             values: { _id: "item_4", tenantId: "tenant_abc" },
             user: fakeUser,
             cb,
-            getCb: vi.fn().mockResolvedValue(null),
+            getCb: vi.fn<HookRead>().mockResolvedValue(null),
             transactionCb,
             models: fakeModels,
             mainOperation: {
@@ -237,7 +247,7 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
 
         // cb should have been called for the update with session in args
         const updateCall = cb.mock.calls.find(
-            (call: any[]) => call[0].isUpdate,
+            ([args]) => args.isUpdate === true,
         );
         expect(updateCall).toBeDefined();
         expect(updateCall![0].session).toBe(fakeSession);
@@ -245,13 +255,13 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
 
     // Test 5: Committed reads do NOT use session (fromDbValues lookups)
     it("does NOT pass session to getCb for fromDbValues lookups", async () => {
-        const fakeSession = { id: "session_read" };
-        const getCb = vi.fn().mockResolvedValue({
+        const fakeSession = makeFakeSession("session_read");
+        const getCb = vi.fn<HookRead>().mockResolvedValue({
             _id: "project_1",
             title: "My Project",
         });
 
-        const config = [
+        const config: HookAction[] = [
             {
                 type: "addValue",
                 fromDbValues: [
@@ -281,10 +291,10 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
 
     // Test 5b: Constraint guards DO use session (preventDuplicateCreate)
     it("passes session to getCb for preventDuplicateCreate checks", async () => {
-        const fakeSession = { id: "session_constraint" };
-        const getCb = vi.fn().mockResolvedValue(null); // No duplicate found
+        const fakeSession = makeFakeSession("session_constraint");
+        const getCb = vi.fn<HookRead>().mockResolvedValue(null); // No duplicate found
 
-        const config = [
+        const config: HookAction[] = [
             {
                 type: "preventDuplicateCreate",
                 category: "tasks",
@@ -310,9 +320,9 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
 
     // Test 6: All-or-nothing on failure (session abort)
     it("propagates errors from recursive hooks for transaction abort", async () => {
-        const fakeSession = { id: "session_fail" };
+        const fakeSession = makeFakeSession("session_fail");
 
-        const transactionCb = vi.fn().mockResolvedValue([
+        const transactionCb = vi.fn<HookTransactionWrite>().mockResolvedValue([
             {
                 category: "memberships",
                 id: "membership_fail",
@@ -322,14 +332,13 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
                 category: "tasks",
                 id: "main_fail",
                 data: { _id: "main_fail", tenantId: "tenant_abc" },
-                isMainOperation: true,
             },
         ]);
 
         // The recursive cb throws an error (simulating depth-2 failure)
-        const cb = vi.fn().mockRejectedValue(new Error("DB write failed at depth 2"));
+        const cb = vi.fn<HookWrite>().mockRejectedValue(new Error("DB write failed at depth 2"));
 
-        const getConfigByCategoryCb = vi.fn().mockReturnValue({
+        const getConfigByCategoryCb = vi.fn<HookConfigLookup>().mockReturnValue({
             afterNew: [
                 {
                     type: "newItem",
@@ -352,7 +361,7 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
                 values: { _id: "main_fail", title: "Test" },
                 user: fakeUser,
                 cb,
-                getCb: vi.fn().mockResolvedValue(null),
+                getCb: vi.fn<HookRead>().mockResolvedValue(null),
                 transactionCb,
                 models: fakeModels,
                 mainOperation: {
@@ -370,9 +379,9 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
 
     // Test 7: Side-effects bubble from recursive calls
     it("bubbles side-effects from recursive runConfigActions", async () => {
-        const fakeSession = { id: "session_bubble" };
+        const fakeSession = makeFakeSession("session_bubble");
 
-        const transactionCb = vi.fn().mockResolvedValue([
+        const transactionCb = vi.fn<HookTransactionWrite>().mockResolvedValue([
             {
                 category: "memberships",
                 id: "m_bubble",
@@ -382,17 +391,16 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
                 category: "tasks",
                 id: "main_bubble",
                 data: { _id: "main_bubble", tenantId: "tenant_abc" },
-                isMainOperation: true,
             },
         ]);
 
         // Recursive cb creates an item (single-op path) which generates a broadcast side-effect
-        const cb = vi.fn().mockResolvedValue({
+        const cb = vi.fn<HookWrite>().mockResolvedValue({
             _id: "notif_1",
             tenantId: "tenant_abc",
         });
 
-        const getConfigByCategoryCb = vi.fn().mockReturnValue({
+        const getConfigByCategoryCb = vi.fn<HookConfigLookup>().mockReturnValue({
             afterNew: [
                 {
                     type: "newItem",
@@ -414,7 +422,7 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
             values: { _id: "main_bubble", title: "Test" },
             user: fakeUser,
             cb,
-            getCb: vi.fn().mockResolvedValue(null),
+            getCb: vi.fn<HookRead>().mockResolvedValue(null),
             transactionCb,
             models: fakeModels,
             mainOperation: {
@@ -428,7 +436,7 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
 
         // Side-effects from depth 0 (membership broadcast) + depth 1 (notification broadcast) should bubble up
         const broadcastEffects = result.sideEffects.filter(
-            (se: any) => se.type === "broadcast",
+            (se) => se.type === "broadcast",
         );
         // At minimum, the membership insert at depth 0 generates a broadcast side-effect
         expect(broadcastEffects.length).toBeGreaterThanOrEqual(1);
@@ -438,12 +446,12 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
 
     // Test 8: Broadcasts deferred to after commit
     it("defers broadcasts to side-effects instead of calling broadcastCb during execution", async () => {
-        const fakeSession = { id: "session_defer" };
-        const broadcastCb = vi.fn().mockResolvedValue(undefined);
+        const fakeSession = makeFakeSession("session_defer");
+        const broadcastCb = vi.fn<HookBroadcast>().mockResolvedValue(undefined);
 
         // transactionCb returns results matching the insertOps order:
         // index 0 = mainOperation (tasks), index 1 = newItem (memberships)
-        const transactionCb = vi.fn().mockResolvedValue([
+        const transactionCb = vi.fn<HookTransactionWrite>().mockResolvedValue([
             {
                 category: "tasks",
                 id: "main_defer",
@@ -466,8 +474,8 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
             ],
             values: { _id: "main_defer", title: "Test" },
             user: fakeUser,
-            cb: vi.fn().mockResolvedValue({ _id: "fallback" }),
-            getCb: vi.fn().mockResolvedValue(null),
+            cb: vi.fn<HookWrite>().mockResolvedValue({ _id: "fallback" }),
+            getCb: vi.fn<HookRead>().mockResolvedValue(null),
             transactionCb,
             models: fakeModels,
             mainOperation: {
@@ -484,7 +492,7 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
 
         // Instead, broadcasts should be collected as side-effects
         const broadcastEffects = result.sideEffects.filter(
-            (se: any) => se.type === "broadcast",
+            (se) => se.type === "broadcast",
         );
         expect(broadcastEffects.length).toBeGreaterThanOrEqual(1);
         // The membership insert (non-main) should have a broadcast side-effect

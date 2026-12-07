@@ -14,28 +14,30 @@ import type { ResolveTenantLocaleByIdDeps } from "./resolveTenantLocaleById";
  * Backend-only — never import in a client component.
  *
  * @param payload  - The source object whose fields should be translated
- * @param fields   - Keys of `payload` to translate
+ * @param fields   - Keys of `payload` to translate (each a string or a per-locale map)
  * @param tenantId - Tenant ID used to resolve the locale (falls back to "en" if unresolvable)
  * @param deps     - DI container: `{ getDataFromDb, models }`
  * @returns A new object with the specified fields resolved to plain locale strings
  */
-export async function localizeFieldsForTenant<T extends Record<string, unknown>>(
+export async function localizeFieldsForTenant<
+    K extends string,
+    T extends { readonly [P in K]?: TranslatableString | null },
+    TModels,
+>(
     payload: T,
-    fields: (keyof T)[],
+    fields: readonly K[],
     tenantId: string,
-    deps: ResolveTenantLocaleByIdDeps,
-): Promise<T> {
+    deps: ResolveTenantLocaleByIdDeps<TModels>,
+): Promise<T & { [P in K]?: string }> {
     const locale = await resolveTenantLocaleById(tenantId, deps);
 
-    const translatedFields: Partial<T> = {};
+    const translatedFields: { [P in K]?: string } = {};
     for (const field of fields) {
-        if (payload[field] == null) {
+        const value = payload[field];
+        if (value == null) {
             continue;
         }
-        translatedFields[field] = translateString(
-            payload[field] as TranslatableString | null | undefined,
-            locale,
-        ) as T[typeof field];
+        translatedFields[field] = translateString(value, locale);
     }
 
     return { ...payload, ...translatedFields };
