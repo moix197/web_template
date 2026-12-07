@@ -33,6 +33,13 @@ import type {
     CheckoutSessionResponse,
 } from "./types";
 import type { ProratedChargeResult } from "./helpers/proration";
+import type {
+    GetDataFromDb,
+    MerchantAccountDoc,
+    ModelRegistry,
+    PlanDoc,
+    UpdateItemFromDb,
+} from "./documents";
 
 /**
  * Result of capturing an authorized one-time payment.
@@ -84,11 +91,27 @@ export interface SubscriptionDetails {
  * DB layer directly (keeps providers unit-testable).
  */
 export interface CreateSubscriptionPlanDeps {
-    getDataFromDb: (...args: any[]) => Promise<any>;
-    updateItemFromDb: (...args: any[]) => Promise<any>;
-    models: any;
-    backUrl: string;
+    getDataFromDb: GetDataFromDb;
+    updateItemFromDb: UpdateItemFromDb;
+    models: ModelRegistry;
+    /** Return URL for providers that bind one to the plan (none of the built-in providers read it). */
+    backUrl?: string;
 }
+
+/**
+ * The `Plan` fields providers read to create a billing plan / subscription.
+ * `description` is not a Plan schema field (the schema calls it `desc`), so
+ * for DB plans it is always absent and providers fall back to a default text.
+ */
+export type BillablePlan = SubscriptionPlanInput &
+    Pick<PlanDoc, "_id"> &
+    Partial<Pick<PlanDoc, "tenantId" | "meta">> & {
+        description?: string;
+    };
+
+/** The `Plan` fields providers read when creating a (prorated) subscription. */
+export type SubscriptionPlanInput = Pick<PlanDoc, "name" | "price"> &
+    Partial<Pick<PlanDoc, "currency" | "interval" | "intervalCount">>;
 
 /**
  * Dependencies injected into `parseWebhookEvent`. MercadoPago needs to GET full
@@ -97,8 +120,8 @@ export interface CreateSubscriptionPlanDeps {
  */
 export interface ParseWebhookEventDeps {
     systemTenantId: string;
-    models: any;
-    getDataFromDb: (...args: any[]) => Promise<any>;
+    models: ModelRegistry;
+    getDataFromDb: GetDataFromDb;
 }
 
 /**
@@ -113,7 +136,8 @@ export interface ParseWebhookEventDeps {
  * uniformly for all providers.
  */
 export interface CreateSubscriptionParams {
-    billingPlanId: string;
+    /** Undefined only when PayPal's create-plan response carried no id. */
+    billingPlanId: string | undefined;
     /** The provider-side product id — required by PayPal for dynamic billing plans. */
     productId?: string;
     tenantId: string;
@@ -123,7 +147,7 @@ export interface CreateSubscriptionParams {
     cancelUrl: string;
     payerEmail: string;
     /** Plan metadata needed by providers that create dynamic plans for proration. */
-    plan?: any;
+    plan?: SubscriptionPlanInput;
     /** Proration details — when present, provider creates a two-cycle prorated plan. */
     proration?: ProratedChargeResult;
 }
@@ -156,8 +180,12 @@ export interface CanonicalPaymentEvent {
         | "ignored";
     /** Tenant the event belongs to (system tenant for platform billing). */
     tenantId: string;
-    /** Stable per-event id used for the `WebhookEvent` dedup unique index. */
-    providerEventId: string;
+    /**
+     * Stable per-event id used for the `WebhookEvent` dedup unique index.
+     * Undefined only when a PayPal body carries no string `id` (the claim insert
+     * then fails schema validation, as it always has).
+     */
+    providerEventId: string | undefined;
     /** Provider subscription id (PayPal subscription id / MP PreApproval id). */
     providerSubscriptionId?: string;
     /** Invoice id resolved from the event, when applicable. */
@@ -222,9 +250,9 @@ export interface PaymentProvider {
      * `Plan`, caching its id in `Plan.meta`.
      */
     createSubscriptionPlan(
-        plan: any,
+        plan: BillablePlan,
         deps: CreateSubscriptionPlanDeps
-    ): Promise<{ billingPlanId: string; productId?: string }>;
+    ): Promise<{ billingPlanId: string | undefined; productId?: string }>;
 
     /**
      * Create a per-subscriber subscription and return its approval URL.
@@ -258,7 +286,7 @@ export interface PaymentProvider {
      * Verify the authenticity of an inbound webhook. MUST return `false` when
      * the signing secret is absent — never silently accept unsigned webhooks.
      */
-    verifyWebhookSignature(headers: any, body: any): Promise<boolean>;
+    verifyWebhookSignature(headers: WebhookHeaders, body: unknown): Promise<boolean>;
 
     /**
      * Translate a verified provider webhook into a {@link CanonicalPaymentEvent}.
@@ -268,8 +296,8 @@ export interface PaymentProvider {
      * non-2xx status and the provider retries delivery.
      */
     parseWebhookEvent(
-        headers: any,
-        body: any,
+        headers: WebhookHeaders,
+        body: unknown,
         deps: ParseWebhookEventDeps
     ): Promise<CanonicalPaymentEvent>;
 }
@@ -280,6 +308,12 @@ export interface PaymentProvider {
  * constructed {@link PaymentProvider}.
  */
 export type ProviderFactory = (deps: {
-    merchantAccount: any;
+    merchantAccount: MerchantAccountDoc;
     tenantId: string;
 }) => PaymentProvider;
+
+/**
+ * Inbound webhook request headers (lower-cased names by the route). Values are
+ * untrusted: providers read only the headers they verify.
+ */
+export type WebhookHeaders = Record<string, string | undefined>;

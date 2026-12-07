@@ -1,4 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { Mock } from "vitest";
+import type { AiDraftStatus } from "@moix197/helpers";
+import type { DbUpdateArgs, EmailIntegration, IncomingEmail } from "@moix197/email-integrations";
 import {
     runClassification,
     runContextBuild,
@@ -9,7 +12,7 @@ import {
     type OrchestratorDeps,
 } from "../pipeline/pipelineOrchestrator";
 import { setAiEmailConfig } from "../config";
-import type { AiEmailPipelineConfig } from "../types";
+import type { AiEmailDraft, AiEmailPipelineConfig, ContextData } from "../types";
 import type { AiPipelineJobData } from "../types";
 
 // ─── Module mocks ─────────────────────────────────────────────────────────────
@@ -126,36 +129,83 @@ function makeJobData(overrides: Partial<AiPipelineJobData> = {}): AiPipelineJobD
     };
 }
 
-function makeDraft(overrides: Partial<Record<string, any>> = {}): Record<string, any> {
+function makeDraft(overrides: Partial<AiEmailDraft> = {}): AiEmailDraft {
     return {
         _id: { toString: () => DRAFT_ID },
         tenantId: TENANT_ID,
         incomingEmailId: INCOMING_EMAIL_ID,
         integrationId: INTEGRATION_ID,
+        threadId: null,
         status: "pending",
         intent: "inquiry",
         intentConfidence: 0.9,
         detectedLanguage: "en",
+        contextSnapshot: null,
+        snapshotGeneratedAt: null,
+        draftReply: null,
+        summary: null,
+        confidenceScore: null,
+        suggestedActions: [],
+        policyViolations: [],
+        auditLog: [],
+        llmProvider: null,
+        llmModel: null,
+        llmTokensUsed: null,
+        llmClassificationTokens: 0,
+        llmDraftTokens: 0,
+        approvedBy: null,
+        approvedAt: null,
+        sentAt: null,
+        sentMessageId: null,
+        sendClaimedAt: null,
+        editedReply: null,
+        preClassified: false,
+        preClassifyRule: null,
+        errorMessage: null,
         retryCount: 0,
+        retryStage: null,
         ...overrides,
     };
 }
 
-function makeEmail(overrides: Partial<Record<string, any>> = {}): Record<string, any> {
+function makeRawMetadata(overrides: Partial<IncomingEmail["rawMetadata"]> = {}): IncomingEmail["rawMetadata"] {
+    return {
+        labelIds: ["INBOX"],
+        rawHeaders: { From: "", To: "", Subject: "", "Message-ID": "", Date: "" },
+        contentTypes: [],
+        ...overrides,
+    };
+}
+
+function makeEmail(overrides: Partial<IncomingEmail> = {}): IncomingEmail {
     return {
         _id: INCOMING_EMAIL_ID,
         tenantId: TENANT_ID,
+        integrationId: INTEGRATION_ID,
+        integrationEmail: "owner@example.com",
+        provider: "gmail",
+        messageId: "<msg_001@example.com>",
         subject: "Test email",
-        from: { email: "client@example.com" },
+        from: { email: "client@example.com", name: "Client" },
+        to: [{ email: "owner@example.com", name: "Owner" }],
         snippet: "Hello there",
-        body: "Hello there, I have a question.",
+        bodyText: "Hello there, I have a question.",
+        bodyHtml: null,
         threadId: "thread_001",
-        rawMetadata: { contentTypes: ["text/plain", "text/html"] },
+        receivedAt: new Date("2026-01-01"),
+        mailboxStatus: "unread",
+        ingestionStatus: "ingested",
+        aiDraftStatus: null,
+        mailboxFolder: "inbox",
+        historyId: null,
+        rawMetadata: makeRawMetadata({ contentTypes: ["text/plain", "text/html"] }),
         ...overrides,
     };
 }
 
-function makeTenant(overrides: Partial<Record<string, any>> = {}): Record<string, any> {
+type TenantFixture = { _id: string; name?: string; industry?: string; businessName?: string };
+
+function makeTenant(overrides: Partial<TenantFixture> = {}): TenantFixture {
     return {
         _id: TENANT_ID,
         name: "Smith Wedding Co",
@@ -164,10 +214,15 @@ function makeTenant(overrides: Partial<Record<string, any>> = {}): Record<string
     };
 }
 
-function makeIntegration(overrides: Partial<Record<string, any>> = {}): Record<string, any> {
+function makeIntegration(overrides: Partial<EmailIntegration> = {}): EmailIntegration {
     return {
         _id: INTEGRATION_ID,
         tenantId: TENANT_ID,
+        provider: "gmail",
+        email: "owner@example.com",
+        historyId: null,
+        watchExpiry: null,
+        syncStatus: "ok",
         status: "connected",
         credentials: {
             accessToken: "acc_token",
@@ -178,7 +233,7 @@ function makeIntegration(overrides: Partial<Record<string, any>> = {}): Record<s
     };
 }
 
-function makeContextData(): Record<string, any> {
+function makeContextData(): ContextData {
     return {
         tenantId: TENANT_ID,
         incomingEmailId: INCOMING_EMAIL_ID,
@@ -189,7 +244,15 @@ function makeContextData(): Record<string, any> {
     };
 }
 
-function makeDeps(overrides: Partial<OrchestratorDeps> = {}): OrchestratorDeps {
+/** updateItemFromDb args as the orchestrator builds them (status changes go through $set). */
+type DraftUpdateArgs = DbUpdateArgs & { customUpdateField?: { $set?: Record<string, unknown> } };
+
+type DbMockKey = "getDataFromDb" | "addItemToDb" | "updateItemFromDb" | "findOneAndUpdateInDb";
+
+/** OrchestratorDeps whose DB functions are untyped mocks: tests feed partial and single-doc results. */
+type TestDeps = Omit<OrchestratorDeps, DbMockKey> & Record<DbMockKey, Mock>;
+
+function makeDeps(overrides: Partial<TestDeps> = {}): TestDeps {
     return {
         getDataFromDb: vi.fn(),
         addItemToDb: vi.fn(),
@@ -412,7 +475,7 @@ describe("runClassification", () => {
         vi.mocked(deps.addItemToDb).mockResolvedValue(makeDraft());
         vi.mocked(deps.getDataFromDb)
             .mockResolvedValueOnce([{ _id: INTEGRATION_ID, status: "connected" }])
-            .mockResolvedValueOnce(makeEmail({ rawMetadata: { contentTypes: ["text/calendar"] } }));
+            .mockResolvedValueOnce(makeEmail({ rawMetadata: makeRawMetadata({ contentTypes: ["text/calendar"] }) }));
         vi.mocked(preClassify).mockReturnValueOnce({
             intent: "calendar_invite",
             confidence: 0.95,
@@ -443,7 +506,7 @@ describe("runClassification", () => {
         vi.mocked(deps.addItemToDb).mockResolvedValue(makeDraft());
         vi.mocked(deps.getDataFromDb)
             .mockResolvedValueOnce([{ _id: INTEGRATION_ID, status: "connected" }])
-            .mockResolvedValueOnce(makeEmail({ rawMetadata: { contentTypes: [], listUnsubscribe: "<mailto:unsub@news.com>" } }));
+            .mockResolvedValueOnce(makeEmail({ rawMetadata: makeRawMetadata({ contentTypes: [], listUnsubscribe: "<mailto:unsub@news.com>" }) }));
         vi.mocked(preClassify).mockReturnValueOnce({
             intent: "newsletter",
             confidence: 0.90,
@@ -469,7 +532,7 @@ describe("runClassification", () => {
         vi.mocked(deps.addItemToDb).mockResolvedValue(makeDraft());
         vi.mocked(deps.getDataFromDb)
             .mockResolvedValueOnce([{ _id: INTEGRATION_ID, status: "connected" }])
-            .mockResolvedValueOnce(makeEmail({ rawMetadata: { contentTypes: ["text/calendar"] } }));
+            .mockResolvedValueOnce(makeEmail({ rawMetadata: makeRawMetadata({ contentTypes: ["text/calendar"] }) }));
         vi.mocked(preClassify).mockReturnValueOnce({
             intent: "calendar_invite",
             confidence: 0.95,
@@ -491,7 +554,7 @@ describe("runClassification", () => {
     it("mailboxFolder update happens AFTER syncEmailAiStatus in pre-classifier skip", async () => {
         const deps = makeDeps();
         const callOrder: string[] = [];
-        vi.mocked(deps.updateItemFromDb).mockImplementation(async (args: any) => {
+        vi.mocked(deps.updateItemFromDb).mockImplementation(async (args: DraftUpdateArgs) => {
             if (args.data?.mailboxFolder) callOrder.push("mailboxFolder");
             if (args.customUpdateField?.$set?.aiDraftStatus === "skipped"
                 || (args.category === "incomingEmails" && args.data?.aiDraftStatus === "skipped")) {
@@ -505,7 +568,7 @@ describe("runClassification", () => {
         vi.mocked(deps.addItemToDb).mockResolvedValue(makeDraft());
         vi.mocked(deps.getDataFromDb)
             .mockResolvedValueOnce([{ _id: INTEGRATION_ID, status: "connected" }])
-            .mockResolvedValueOnce(makeEmail({ rawMetadata: { contentTypes: ["text/calendar"] } }));
+            .mockResolvedValueOnce(makeEmail({ rawMetadata: makeRawMetadata({ contentTypes: ["text/calendar"] }) }));
         vi.mocked(preClassify).mockReturnValueOnce({
             intent: "calendar_invite",
             confidence: 0.95,
@@ -517,10 +580,10 @@ describe("runClassification", () => {
 
         // mailboxFolder update should come after the aiDraftStatus sync
         const mailboxIdx = vi.mocked(deps.updateItemFromDb).mock.calls.findIndex(
-            (call: any[]) => call[0]?.data?.mailboxFolder === "discarded",
+            (call) => call[0]?.data?.mailboxFolder === "discarded",
         );
         const syncIdx = vi.mocked(deps.updateItemFromDb).mock.calls.findIndex(
-            (call: any[]) => call[0]?.category === "incomingEmails" && call[0]?.data?.aiDraftStatus === "skipped",
+            (call) => call[0]?.category === "incomingEmails" && call[0]?.data?.aiDraftStatus === "skipped",
         );
         expect(mailboxIdx).toBeGreaterThan(syncIdx);
     });
@@ -550,7 +613,7 @@ describe("runClassification", () => {
         vi.mocked(deps.addItemToDb).mockResolvedValue(makeDraft());
         vi.mocked(deps.getDataFromDb)
             .mockResolvedValueOnce([{ _id: INTEGRATION_ID, status: "connected" }])
-            .mockResolvedValueOnce(makeEmail({ rawMetadata: { contentTypes: ["text/calendar"] } }));
+            .mockResolvedValueOnce(makeEmail({ rawMetadata: makeRawMetadata({ contentTypes: ["text/calendar"] }) }));
         vi.mocked(preClassify).mockReturnValueOnce({
             intent: "calendar_invite",
             confidence: 0.95,
@@ -576,7 +639,7 @@ describe("runClassification", () => {
         vi.mocked(deps.addItemToDb).mockResolvedValue(makeDraft());
         vi.mocked(deps.getDataFromDb)
             .mockResolvedValueOnce([{ _id: INTEGRATION_ID, status: "connected" }])
-            .mockResolvedValueOnce(makeEmail({ rawMetadata: { contentTypes: ["text/calendar"] } }));
+            .mockResolvedValueOnce(makeEmail({ rawMetadata: makeRawMetadata({ contentTypes: ["text/calendar"] }) }));
         vi.mocked(preClassify).mockReturnValueOnce({
             intent: "calendar_invite",
             confidence: 0.95,
@@ -631,7 +694,7 @@ describe("runContextBuild", () => {
             .mockResolvedValueOnce([makeTenant()]) // tenant
             .mockResolvedValueOnce([]); // aiContexts — none found
 
-        vi.mocked(buildContext).mockResolvedValue(contextData as any);
+        vi.mocked(buildContext).mockResolvedValue(contextData);
 
         await runContextBuild(makeJobData({ type: "AI_BUILD_CONTEXT", draftId: DRAFT_ID }), deps);
 
@@ -697,12 +760,12 @@ describe("runContextBuild", () => {
             .mockResolvedValueOnce([makeTenant()])
             .mockResolvedValueOnce([]); // aiContexts
 
-        vi.mocked(buildContext).mockResolvedValue(contextData as any);
+        vi.mocked(buildContext).mockResolvedValue(contextData);
 
         await runContextBuild(makeJobData({ type: "AI_BUILD_CONTEXT", draftId: DRAFT_ID }), deps);
 
         const mailboxFolderCalls = vi.mocked(deps.updateItemFromDb).mock.calls.filter(
-            (call: any[]) => call[0]?.data?.mailboxFolder === "discarded",
+            (call) => call[0]?.data?.mailboxFolder === "discarded",
         );
         expect(mailboxFolderCalls).toHaveLength(0);
     });
@@ -718,7 +781,7 @@ describe("runContextBuild", () => {
             .mockResolvedValueOnce([makeTenant()])
             .mockResolvedValueOnce([]); // aiContexts — none found
 
-        vi.mocked(buildContext).mockResolvedValue(contextData as any);
+        vi.mocked(buildContext).mockResolvedValue(contextData);
 
         await runContextBuild(makeJobData({ type: "AI_BUILD_CONTEXT", draftId: DRAFT_ID }), deps);
 
@@ -780,7 +843,7 @@ describe("runContextBuild", () => {
             .mockResolvedValueOnce([makeTenant()])
             .mockResolvedValueOnce([{ content: "Always mention our wedding packages", status: "active" }]); // aiContexts
 
-        vi.mocked(buildContext).mockResolvedValue(contextData as any);
+        vi.mocked(buildContext).mockResolvedValue(contextData);
 
         await runContextBuild(makeJobData({ type: "AI_BUILD_CONTEXT", draftId: DRAFT_ID }), deps);
 
@@ -808,7 +871,7 @@ describe("runContextBuild", () => {
             .mockResolvedValueOnce([makeTenant()])
             .mockResolvedValueOnce([]); // aiContexts — empty
 
-        vi.mocked(buildContext).mockResolvedValue(contextData as any);
+        vi.mocked(buildContext).mockResolvedValue(contextData);
 
         await runContextBuild(makeJobData({ type: "AI_BUILD_CONTEXT", draftId: DRAFT_ID }), deps);
 
@@ -836,7 +899,7 @@ describe("runContextBuild", () => {
             .mockResolvedValueOnce([makeTenant()])
             .mockRejectedValueOnce(new Error("DB connection lost")); // aiContexts throws
 
-        vi.mocked(buildContext).mockResolvedValue(contextData as any);
+        vi.mocked(buildContext).mockResolvedValue(contextData);
 
         await runContextBuild(makeJobData({ type: "AI_BUILD_CONTEXT", draftId: DRAFT_ID }), deps);
 
@@ -866,7 +929,7 @@ describe("runContextBuild", () => {
             .mockResolvedValueOnce([makeTenant()])
             .mockResolvedValueOnce([]); // aiContexts
 
-        vi.mocked(buildContext).mockResolvedValue(contextData as any);
+        vi.mocked(buildContext).mockResolvedValue(contextData);
 
         await runContextBuild(makeJobData({ type: "AI_BUILD_CONTEXT", draftId: DRAFT_ID }), deps);
 
@@ -888,6 +951,52 @@ describe("runContextBuild", () => {
 // ─── runDraftGeneration ───────────────────────────────────────────────────────
 
 describe("runDraftGeneration", () => {
+    function setUpGeneration(email: IncomingEmail) {
+        const deps = makeDeps();
+        const draft = makeDraft({ status: "building_context", contextSnapshot: makeContextData(), detectedLanguage: "en" });
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([draft])
+            .mockResolvedValueOnce([email])
+            .mockResolvedValueOnce([makeTenant()]);
+        vi.mocked(generateDraft).mockResolvedValue({
+            draftReply: "Thank you for your inquiry.",
+            summary: "Client is asking about availability.",
+            suggestedActions: [],
+            confidenceScore: 0.88,
+        });
+        return deps;
+    }
+
+    // Known bug (reported, not fixed here): the orchestrator reads `email.body`, which
+    // incomingEmails never stores, so the LLM only sees the snippet. Switch to `it` once fixed.
+    it.fails("sends the stored bodyText to the draft generator", async () => {
+        const deps = setUpGeneration(makeEmail({ bodyText: "Full message body", snippet: "Full mess" }));
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        expect(generateDraft).toHaveBeenCalledWith(
+            expect.objectContaining({ email: expect.objectContaining({ body: "Full message body" }) }),
+            expect.anything(),
+            "test-draft",
+        );
+    });
+
+    // Known bug (reported, not fixed here): incomingEmails stores no MIME parts, so the
+    // attachment note is never built. Documents current behavior.
+    it("passes no attachments to the draft generator even for multipart emails (known gap)", async () => {
+        const deps = setUpGeneration(
+            makeEmail({ rawMetadata: makeRawMetadata({ contentTypes: ["multipart/mixed", "text/plain", "application/pdf"] }) }),
+        );
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        expect(generateDraft).toHaveBeenCalledWith(
+            expect.objectContaining({ email: expect.objectContaining({ attachments: [] }) }),
+            expect.anything(),
+            "test-draft",
+        );
+    });
+
     it("generates draft and enqueues AI_VALIDATE on happy path", async () => {
         const deps = makeDeps();
         const draft = makeDraft({ status: "building_context", contextSnapshot: makeContextData(), detectedLanguage: "en" });
@@ -1285,6 +1394,25 @@ describe("runValidation", () => {
         expect(stored[0]).toContain("15559876543");
     });
 
+    // Known bug (reported, not fixed here): the orchestrator reads `email.body`, which
+    // incomingEmails never stores, so bodyText is not an allowed source. Switch to `it` once fixed.
+    it.fails("does not flag contact details the sender wrote in the email body", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([
+                makeDraft({ status: "generating", draftReply: "Sure, we will call you at 555-867-5309.", confidenceScore: 0.9, contextSnapshot: makeContextData() }),
+            ])
+            .mockResolvedValueOnce([makeEmail({ bodyText: "Please call me at 555-867-5309." })]);
+        vi.mocked(validateResponse).mockReturnValue([]);
+
+        await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
+
+        const readyCall = vi.mocked(deps.updateItemFromDb).mock.calls.find(
+            ([args]) => args.customUpdateField?.$set?.status === "ready",
+        );
+        expect(readyCall?.[0].customUpdateField.$set.policyViolations).toEqual([]);
+    });
+
     it("does not flag contact details that come from the sender's own records or email", async () => {
         const deps = makeDeps();
         vi.mocked(deps.getDataFromDb)
@@ -1406,9 +1534,9 @@ describe("runValidation", () => {
 
             await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
 
-            const payload = vi.mocked(QueueManager.addJob).mock.calls[0][2] as any;
-            expect(payload.userContext.senderId).toBeUndefined();
-            expect(payload.userContext.tenantId).toBe(TENANT_ID);
+            const payload = vi.mocked(QueueManager.addJob).mock.calls[0][2];
+            expect(payload).not.toHaveProperty("userContext.senderId");
+            expect(payload).toHaveProperty("userContext.tenantId", TENANT_ID);
         });
 
         it("skips notification when the incoming email cannot be loaded, without throwing", async () => {
@@ -1475,9 +1603,9 @@ describe("Full pipeline status transitions", () => {
     it("transitions through all stages: pending → classifying → classified → building_context → generating → validating → ready", async () => {
         const statusTransitions: string[] = [];
 
-        const trackingUpdateItemFromDb = vi.fn((args: any) => {
+        const trackingUpdateItemFromDb = vi.fn((args: DraftUpdateArgs) => {
             const status = args.customUpdateField?.$set?.status;
-            if (status && args.category === "aiEmailDrafts") {
+            if (typeof status === "string" && status && args.category === "aiEmailDrafts") {
                 statusTransitions.push(status);
             }
             return Promise.resolve({});
@@ -1507,7 +1635,7 @@ describe("Full pipeline status transitions", () => {
             .mockResolvedValueOnce(makeEmail())
             .mockResolvedValueOnce([makeTenant()]);
 
-        vi.mocked(buildContext).mockResolvedValue(makeContextData() as any);
+        vi.mocked(buildContext).mockResolvedValue(makeContextData());
         await runContextBuild(makeJobData({ type: "AI_BUILD_CONTEXT", draftId: DRAFT_ID }), contextDeps);
 
         // Stage: draft generation
@@ -1895,7 +2023,7 @@ describe("runSendReply", () => {
         vi.mocked(deps.getDataFromDb)
             .mockResolvedValueOnce([makeDraft({ status: "sending", draftReply: "Reply" })])
             .mockResolvedValueOnce([makeEmail()])
-            .mockResolvedValueOnce([makeIntegration({ credentials: null })]);
+            .mockResolvedValueOnce([{ ...makeIntegration(), credentials: null }]);
 
         await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
 
@@ -2179,7 +2307,10 @@ describe("runSendReply — recording a completed send", () => {
         return vi.mocked(deps.updateItemFromDb).mock.calls
             .map(([args]) => args)
             .filter((args) => args.category === "aiEmailDrafts")
-            .map((args) => args.customUpdateField?.$set?.status);
+            .map((args) => {
+                const set = args.customUpdateField?.$set;
+                return typeof set === "object" && set !== null && "status" in set ? set.status : undefined;
+            });
     }
 
     beforeEach(() => {
@@ -2398,17 +2529,17 @@ describe("recoverStalledDrafts — tenant fairness slot release", () => {
     });
 
     it("releases slot before re-enqueueing for every intermediate status", async () => {
-        const statusToEnqueue: Array<[string, typeof enqueueAiClassify]> = [
-            ["building_context", enqueueAiBuildContext as any],
-            ["generating", enqueueAiGenerateDraft as any],
-            ["validating", enqueueAiValidate as any],
-            ["sending", enqueueAiSendReply as any],
+        const statusToEnqueue: Array<[AiDraftStatus, (...args: never[]) => Promise<void>]> = [
+            ["building_context", enqueueAiBuildContext],
+            ["generating", enqueueAiGenerateDraft],
+            ["validating", enqueueAiValidate],
+            ["sending", enqueueAiSendReply],
         ];
 
         for (const [status, enqueueFn] of statusToEnqueue) {
             vi.clearAllMocks();
             const deps = makeDeps();
-            vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([makeDraft({ status: status as any })]);
+            vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([makeDraft({ status })]);
 
             await recoverStalledDrafts(deps);
 

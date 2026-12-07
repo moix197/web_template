@@ -8,12 +8,26 @@
  */
 
 import { idToString, isObjectIdString } from "@moix197/helpers";
-import {
-    auditLogInsertOperation,
-    normalizeAuditReason,
-    type TransactionInputOperation,
-} from "@moix197/db/server";
+import { auditLogInsertOperation, normalizeAuditReason } from "@moix197/db/server";
 import type { BillingAuditAction } from "./billingAuditActions";
+import type { InitializePaymentProvider } from "./subscription";
+import {
+    isRecord,
+    type AddItemsWithTransaction,
+    type DbId,
+    type DbTransactionOperation,
+    type GetDataFromDb,
+    type ModelRegistry,
+} from "../documents";
+
+/** Request body of a billing action (parsed JSON; every field is validated before use). */
+export type BillingActionBody = Record<string, unknown> | null | undefined;
+
+/** A row a billing action changes: its id and the status the compare-and-set expects. */
+export interface BillingTargetDoc {
+    _id: DbId;
+    status: string;
+}
 
 /**
  * Who may run operator billing actions: the top-ranked SYSTEM role. Checked on
@@ -33,13 +47,13 @@ export interface BillingOperator {
 }
 
 export interface BillingActionDeps {
-    getDataFromDb: any;
-    addItemsWithTransaction: (args: { operations: TransactionInputOperation[]; models: BillingActionDeps["models"] }) => Promise<unknown>;
+    getDataFromDb: GetDataFromDb;
+    addItemsWithTransaction: AddItemsWithTransaction;
     /** New 24-hex ObjectId string (pre-generated so rows can link to each other). */
     generateId: () => string;
     /** Provider factory (registry), used to cancel subscriptions at the provider. */
-    initializePaymentProvider: any;
-    models: any;
+    initializePaymentProvider: InitializePaymentProvider;
+    models: ModelRegistry;
     systemTenantId: string;
     now?: () => Date;
 }
@@ -58,7 +72,7 @@ export interface BillingActionResult {
 export interface AuditedChange {
     category: "subscriptions" | "invoices" | "tenants";
     targetModel: "Subscription" | "Invoice" | "Tenant";
-    doc: any;
+    doc: BillingTargetDoc;
     expectedStatus: string;
     set: Record<string, unknown>;
     targetTenantId: string;
@@ -89,7 +103,7 @@ export function assertBillingOperator(operator: BillingOperator | undefined, sys
 /** Authorizes the operator, then validates the reason (before any read). */
 export function beginAction(
     operator: BillingOperator,
-    body: any,
+    body: BillingActionBody,
     action: BillingAuditAction,
     deps: BillingActionDeps
 ): ActionContext {
@@ -114,22 +128,22 @@ export function nowFrom(deps: BillingActionDeps): Date {
 }
 
 /** First row matching `filter` in `category`, or throws `notFound`. */
-export async function loadOne(
+export async function loadOne<TDoc>(
     deps: BillingActionDeps,
     category: string,
     filter: Record<string, unknown>,
     notFound: string
-): Promise<any> {
-    const rows = await deps.getDataFromDb({ category, data: filter, models: deps.models, limit: 1 });
+): Promise<TDoc> {
+    const rows = await deps.getDataFromDb<TDoc>({ category, data: filter, models: deps.models, limit: 1 });
     if (!rows?.[0]) throw new Error(notFound);
     return rows[0];
 }
 
 /** Values `doc` held for the (possibly nested) fields in `shape`. */
-export function pickLike(doc: any, shape: Record<string, unknown>): Record<string, unknown> {
+export function pickLike(doc: unknown, shape: Record<string, unknown>): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(shape)) {
-        const current = doc?.[key];
+        const current = isRecord(doc) ? doc[key] : undefined;
         const isPlainObject = value !== null && typeof value === "object" && value.constructor === Object;
         out[key] = isPlainObject ? pickLike(current, value as Record<string, unknown>) : current ?? null;
     }
@@ -137,7 +151,7 @@ export function pickLike(doc: any, shape: Record<string, unknown>): Record<strin
 }
 
 /** Result for a double submit / stale form: nothing written. */
-export function notApplied(action: BillingAuditAction, doc: any): BillingActionResult {
+export function notApplied(action: BillingAuditAction, doc: BillingTargetDoc): BillingActionResult {
     return { applied: false, action, targetId: idToString(doc._id)!, status: doc.status, auditLogIds: [] };
 }
 
@@ -179,9 +193,9 @@ export async function commitAuditedChanges(
     deps: BillingActionDeps,
     ctx: ActionContext,
     changes: AuditedChange[],
-    extraInserts: Array<{ type: "insert"; category: string; data: any }> = []
+    extraInserts: Array<Extract<DbTransactionOperation, { type: "insert" }>> = []
 ): Promise<string[]> {
-    const operations: TransactionInputOperation[] = [
+    const operations: DbTransactionOperation[] = [
         ...changes.map((change) => updateOperation(change, deps.systemTenantId)),
         ...extraInserts,
         ...changes.map((change) => auditOperation(change, ctx, deps.systemTenantId)),
@@ -191,6 +205,10 @@ export async function commitAuditedChanges(
 }
 
 /** The tenant a platform subscription / invoice bills. */
-export function billedTenantId(row: any): string {
+export function billedTenantId(row: {
+    payerCustomerId?: unknown;
+    billingAccountCustomerId?: unknown;
+    parent_id?: unknown;
+}): string {
     return idToString(row.payerCustomerId ?? row.billingAccountCustomerId ?? row.parent_id) ?? "";
 }

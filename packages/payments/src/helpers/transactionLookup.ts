@@ -14,6 +14,8 @@
  * @package @moix197/payments
  */
 
+import type { GetDataFromDb, ModelRegistry } from "../documents";
+
 /** The fields of a stored transaction the webhook refund paths use. */
 export interface StoredTransaction {
     _id: { toString(): string };
@@ -28,13 +30,8 @@ const MAX_PROVIDER_PAYMENT_ID_LENGTH = 128;
 export async function findTransactionsByProviderPaymentId(
     params: { provider: string; providerPaymentId: string },
     deps: {
-        getDataFromDb: (args: {
-            category: string;
-            data: Record<string, unknown>;
-            models: unknown;
-            limit?: number;
-        }) => Promise<unknown[] | null | undefined>;
-        models: unknown;
+        getDataFromDb: GetDataFromDb;
+        models: ModelRegistry;
     }
 ): Promise<StoredTransaction[]> {
     const { provider, providerPaymentId } = params;
@@ -46,11 +43,11 @@ export async function findTransactionsByProviderPaymentId(
         return [];
     }
     // limit 2: one row is the answer, two means ambiguous.
-    const rows = await deps.getDataFromDb({
+    const rows = await deps.getDataFromDb<StoredTransaction>({
         category: "transactions",
         data: { provider, transactionId: providerPaymentId },
         models: deps.models,
         limit: 2,
     });
-    return Array.isArray(rows) ? (rows as StoredTransaction[]) : [];
+    return Array.isArray(rows) ? rows : [];
 }

@@ -1,11 +1,12 @@
 import { translateString } from "@moix197/i18n";
 import { escapeHtml } from "@moix197/helpers/src/escapeHtml";
 import { resolveTenantLocaleById } from "@moix197/server-helpers";
+import type { DocumentId, GetDataFromDbFn, ModelRegistry, SendEmailsFn } from "../../types";
 
 export interface NotifyDisconnectedDeps {
-    getDataFromDb: Function;
-    sendEmails: Function;
-    models: any;
+    getDataFromDb: GetDataFromDbFn;
+    sendEmails: SendEmailsFn;
+    models: ModelRegistry;
     resolveTenantLocaleById?: typeof resolveTenantLocaleById;
 }
 
@@ -35,7 +36,7 @@ export async function notifyDisconnected(
             resolveTenantLocaleById: resolveLocale = resolveTenantLocaleById,
         } = deps;
 
-        const owners = await getDataFromDb({
+        const owners = await getDataFromDb<{ _id: DocumentId }>({
             category: "userTenants",
             data: { tenantId, role: "owner" },
             models,

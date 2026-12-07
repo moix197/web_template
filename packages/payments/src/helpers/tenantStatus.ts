@@ -1,4 +1,11 @@
 import type { LifecycleStatus } from "@moix197/helpers";
+import type {
+    GetDataFromDb,
+    ModelRegistry,
+    SecureBroadcast,
+    TenantDoc,
+    UpdateItemFromDb,
+} from "../documents";
 
 /**
  * Parameters for updating tenant status based on subscription plan
@@ -9,7 +16,7 @@ export interface UpdateTenantStatusFromPlanParams {
     /** The tenant ID to update */
     tenantId: string;
     /** Database models registry */
-    models: any;
+    models: ModelRegistry;
 }
 
 /**
@@ -30,9 +37,9 @@ export interface UpdateTenantStatusFromPlanResult {
  * Dependencies for tenant status update (dependency injection)
  */
 export interface UpdateTenantStatusDeps {
-    getDataFromDb: any;
-    updateItemFromDb: any;
-    secureBroadcast: any;
+    getDataFromDb: GetDataFromDb;
+    updateItemFromDb: UpdateItemFromDb;
+    secureBroadcast: SecureBroadcast;
 }
 
 /**
@@ -85,7 +92,7 @@ export async function updateTenantStatusFromPlan(
     const targetStatus: LifecycleStatus = isDefaultPlan ? "paused" : "active";
 
     // 2. Get current tenant status
-    const tenants = await getDataFromDb({
+    const tenants = await getDataFromDb<TenantDoc>({
         category: "tenants",
         data: { _id: tenantId },
         models,
@@ -104,7 +111,7 @@ export async function updateTenantStatusFromPlan(
     }
 
     const tenant = tenants[0];
-    const previousStatus = tenant.status as LifecycleStatus;
+    const previousStatus = tenant.status;
 
     // 3. Check if update is needed (no-op if already correct)
     if (previousStatus === targetStatus) {

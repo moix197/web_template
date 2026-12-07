@@ -41,9 +41,11 @@ import {
     type ActionContext,
     type AuditedChange,
     type BillingActionDeps,
+    type BillingActionBody,
     type BillingActionResult,
     type BillingOperator,
 } from "./billingAdminCore";
+import type { InvoiceDoc, SubscriptionDoc, TenantDoc } from "../documents";
 
 const ENDED_SUBSCRIPTION_STATUSES: readonly SubscriptionStatus[] = ["cancelled", "expired"];
 const CANCELLABLE_SUBSCRIPTION_STATUSES = SubscriptionStatusValues.filter(
@@ -60,7 +62,7 @@ function invoiceSourcesFor(to: "paid" | "void") {
 // ==================== LOOKUPS (always pinned to SYSTEM) ====================
 
 function loadPlatformSubscription(id: string, deps: BillingActionDeps) {
-    return loadOne(
+    return loadOne<SubscriptionDoc>(
         deps,
         "subscriptions",
         { _id: id, tenantId: deps.systemTenantId, parentModel: "Tenant" },
@@ -69,7 +71,7 @@ function loadPlatformSubscription(id: string, deps: BillingActionDeps) {
 }
 
 function loadPlatformInvoice(id: string, deps: BillingActionDeps) {
-    return loadOne(
+    return loadOne<InvoiceDoc>(
         deps,
         "invoices",
         { _id: id, tenantId: deps.systemTenantId },
@@ -77,7 +79,7 @@ function loadPlatformInvoice(id: string, deps: BillingActionDeps) {
     );
 }
 
-function invoiceSubscriptionId(invoice: any): string | undefined {
+function invoiceSubscriptionId(invoice: InvoiceDoc): string | undefined {
     if (invoice.subscriptionId) return idToString(invoice.subscriptionId);
     return invoice.parentModel === "Subscription" ? idToString(invoice.parent_id) : undefined;
 }
@@ -98,7 +100,7 @@ async function refuseWrite(): Promise<never> {
  * found" = success. Provider HTTP calls carry timeouts (PayPal 15 s via
  * AbortSignal, MercadoPago SDK default 10 s).
  */
-async function cancelAtProvider(sub: any, deps: BillingActionDeps): Promise<ProviderCancelOutcome> {
+async function cancelAtProvider(sub: SubscriptionDoc, deps: BillingActionDeps): Promise<ProviderCancelOutcome> {
     const result = await cancelProviderSubscription(
         {
             subscriptionId: idToString(sub._id)!,
@@ -121,7 +123,7 @@ async function cancelAtProvider(sub: any, deps: BillingActionDeps): Promise<Prov
 }
 
 /** Cancels at the provider first, then returns the audited cancellation change. */
-async function cancellationChange(sub: any, expectedStatus: string, deps: BillingActionDeps): Promise<AuditedChange> {
+async function cancellationChange(sub: SubscriptionDoc, expectedStatus: string, deps: BillingActionDeps): Promise<AuditedChange> {
     const providerCancel = await cancelAtProvider(sub, deps);
     const now = nowFrom(deps);
     const set: Record<string, unknown> = { status: "cancelled", cancelAt: now };
@@ -134,7 +136,7 @@ async function cancellationChange(sub: any, expectedStatus: string, deps: Billin
 // ==================== CHANGE BUILDERS ====================
 
 function subscriptionChange(
-    sub: any,
+    sub: SubscriptionDoc,
     expectedStatus: string,
     set: Record<string, unknown>,
     deps: BillingActionDeps
@@ -151,7 +153,7 @@ function subscriptionChange(
 }
 
 function invoiceChange(
-    invoice: any,
+    invoice: InvoiceDoc,
     expectedStatus: string,
     set: Record<string, unknown>,
     deps: BillingActionDeps
@@ -192,7 +194,7 @@ function parseFuturePeriodEnd(value: unknown, now: Date): Date {
     return date;
 }
 
-function compFields(sub: any, periodEnd: Date, ctx: ActionContext, auditLogId: string, now: Date) {
+function compFields(sub: SubscriptionDoc, periodEnd: Date, ctx: ActionContext, auditLogId: string, now: Date) {
     const meta: Record<string, unknown> = {
         compedBy: {
             userId: ctx.operator.userId,
@@ -214,7 +216,7 @@ function compFields(sub: any, periodEnd: Date, ctx: ActionContext, auditLogId: s
 
 /** Activates (or extends) a platform subscription without payment. */
 export async function compPlatformSubscription(
-    body: any,
+    body: BillingActionBody,
     operator: BillingOperator,
     deps: BillingActionDeps
 ): Promise<BillingActionResult> {
@@ -234,22 +236,23 @@ export async function compPlatformSubscription(
 
 // ==================== 2. MARK AN INVOICE PAID (OFFLINE) ====================
 
-function parseManualPayment(body: any) {
+function parseManualPayment(body: BillingActionBody) {
     const amount = Number(body?.amount);
     if (typeof body?.amount !== "number" || !Number.isFinite(amount) || amount <= 0) {
         throw new Error("amount must be a positive number.");
     }
-    const currency = typeof body?.currency === "string" ? body.currency.trim().toUpperCase() : "";
+    const rawCurrency = body?.currency;
+    const currency = typeof rawCurrency === "string" ? rawCurrency.trim().toUpperCase() : "";
     if (!/^[A-Z]{3}$/.test(currency)) throw new Error("currency must be a 3-letter ISO code.");
-    const externalReference =
-        typeof body?.externalReference === "string" ? body.externalReference.trim() : "";
+    const rawReference = body?.externalReference;
+    const externalReference = typeof rawReference === "string" ? rawReference.trim() : "";
     if (!externalReference || externalReference.length > EXTERNAL_REFERENCE_MAX_LENGTH) {
         throw new Error(`externalReference is required (max ${EXTERNAL_REFERENCE_MAX_LENGTH} characters).`);
     }
     return { amount, currency, externalReference };
 }
 
-function assertCoversInvoice(invoice: any, amount: number, currency: string): void {
+function assertCoversInvoice(invoice: InvoiceDoc, amount: number, currency: string): void {
     const check = evaluatePaymentSufficiency({
         paidAmount: amount,
         paidCurrency: currency,
@@ -261,7 +264,7 @@ function assertCoversInvoice(invoice: any, amount: number, currency: string): vo
     }
 }
 
-function manualTransactionDoc(invoice: any, payment: ReturnType<typeof parseManualPayment>, ids: { tx: string; audit: string }, ctx: ActionContext, deps: BillingActionDeps) {
+function manualTransactionDoc(invoice: InvoiceDoc, payment: ReturnType<typeof parseManualPayment>, ids: { tx: string; audit: string }, ctx: ActionContext, deps: BillingActionDeps) {
     return {
         _id: ids.tx,
         tenantId: deps.systemTenantId,
@@ -290,10 +293,10 @@ function manualTransactionDoc(invoice: any, payment: ReturnType<typeof parseManu
  * `pending_activation` subscription is left to the activation job; other
  * statuses are not advanced.
  */
-async function renewalChange(invoice: any, deps: BillingActionDeps): Promise<AuditedChange | null> {
+async function renewalChange(invoice: InvoiceDoc, deps: BillingActionDeps): Promise<AuditedChange | null> {
     const subId = invoiceSubscriptionId(invoice);
     if (!subId) return null;
-    const rows = await deps.getDataFromDb({
+    const rows = await deps.getDataFromDb<SubscriptionDoc>({
         category: "subscriptions",
         data: { _id: subId, tenantId: deps.systemTenantId, parentModel: "Tenant" },
         models: deps.models,
@@ -311,7 +314,7 @@ async function renewalChange(invoice: any, deps: BillingActionDeps): Promise<Aud
  * `hasVerifiedPlatformPayment` accepts it only through that audit record.
  */
 export async function markPlatformInvoicePaid(
-    body: any,
+    body: BillingActionBody,
     operator: BillingOperator,
     deps: BillingActionDeps
 ): Promise<BillingActionResult> {
@@ -344,7 +347,7 @@ export async function markPlatformInvoicePaid(
 
 /** Voids an unpaid/pending/failed platform invoice. */
 export async function voidPlatformInvoice(
-    body: any,
+    body: BillingActionBody,
     operator: BillingOperator,
     deps: BillingActionDeps
 ): Promise<BillingActionResult> {
@@ -362,7 +365,7 @@ export async function voidPlatformInvoice(
  * `cancelAtProvider`), then in our records.
  */
 export async function cancelPlatformSubscription(
-    body: any,
+    body: BillingActionBody,
     operator: BillingOperator,
     deps: BillingActionDeps
 ): Promise<BillingActionResult> {
@@ -379,7 +382,7 @@ export async function cancelPlatformSubscription(
 
 /** Moves a paused (billing freeze) or inactive tenant back to `active`. */
 export async function reactivateTenant(
-    body: any,
+    body: BillingActionBody,
     operator: BillingOperator,
     deps: BillingActionDeps
 ): Promise<BillingActionResult> {
@@ -387,7 +390,7 @@ export async function reactivateTenant(
     const id = requireObjectId(body?.tenantId, "tenantId");
     const expectedStatus = requireOneOf(body?.expectedStatus, REACTIVATABLE_TENANT_STATUSES, "expectedStatus");
 
-    const tenant = await loadOne(deps, "tenants", { _id: id }, "Tenant not found.");
+    const tenant = await loadOne<TenantDoc>(deps, "tenants", { _id: id }, "Tenant not found.");
     if (tenant.status !== expectedStatus) return notApplied(ctx.action, tenant);
     return commitSingle(deps, ctx, {
         category: "tenants",
@@ -402,7 +405,7 @@ export async function reactivateTenant(
 
 // ==================== 5. REFUND AN INVOICE (BOOKKEEPING) ====================
 
-async function endSubscriptionChange(invoice: any, body: any, deps: BillingActionDeps) {
+async function endSubscriptionChange(invoice: InvoiceDoc, body: BillingActionBody, deps: BillingActionDeps) {
     const expected = requireOneOf(
         body?.expectedSubscriptionStatus,
         CANCELLABLE_SUBSCRIPTION_STATUSES,
@@ -424,7 +427,7 @@ async function endSubscriptionChange(invoice: any, body: any, deps: BillingActio
  * transaction as the refund.
  */
 export async function refundPlatformInvoice(
-    body: any,
+    body: BillingActionBody,
     operator: BillingOperator,
     deps: BillingActionDeps
 ): Promise<BillingActionResult> {
@@ -438,7 +441,7 @@ export async function refundPlatformInvoice(
     const invoice = await loadPlatformInvoice(id, deps);
     if (invoice.status !== expectedStatus) return notApplied(ctx.action, invoice);
     const changes = [invoiceChange(invoice, expectedStatus, { status: "refunded" }, deps)];
-    if (body.endSubscription) changes.push(await endSubscriptionChange(invoice, body, deps));
+    if (body?.endSubscription) changes.push(await endSubscriptionChange(invoice, body, deps));
 
     const auditLogIds = await commitAuditedChanges(deps, ctx, changes);
     return { applied: true, action: ctx.action, targetId: id, status: "refunded", auditLogIds };
@@ -464,7 +467,7 @@ export function isBillingAdminActionName(value: unknown): value is BillingAdminA
 /** Runs the named action; throws on an unknown name. */
 export async function runBillingAdminAction(
     name: unknown,
-    body: any,
+    body: BillingActionBody,
     operator: BillingOperator,
     deps: BillingActionDeps
 ): Promise<BillingActionResult> {

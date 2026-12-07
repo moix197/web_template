@@ -12,14 +12,28 @@ import { isAutomatedEmail } from "../helpers/isAutomatedEmail";
 import { renewExpiringWatches } from "../renewExpiringWatches";
 import { runConfigActions, executeSideEffects } from "@moix197/server-helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
+import type { QueueJob } from "@moix197/queue";
+import { isDuplicateKeyError } from "../helpers/errorFields";
+import type {
+    AddItemToDbFn,
+    EmailIngestJobData,
+    EmailIngestQueueJobData,
+    EmailIntegration,
+    GetDataFromDbFn,
+    IncomingEmail,
+    ModelRegistry,
+    SendEmailsFn,
+    UpdateItemFromDbFn,
+} from "../types";
 
 export interface EmailIngestWorkerConfig {
-    getDataFromDb: Function;
-    updateItemFromDb: Function;
-    addItemToDb: Function;
-    sendEmails: Function;
-    models: any;
-    afterNewHooks?: any[];
+    getDataFromDb: GetDataFromDbFn;
+    updateItemFromDb: UpdateItemFromDbFn;
+    addItemToDb: AddItemToDbFn;
+    sendEmails: SendEmailsFn;
+    models: ModelRegistry;
+    /** incomingEmails `afterNew` hook config; opaque here, interpreted by runConfigActions. */
+    afterNewHooks?: unknown[];
     ingestionFilters?: {
         hardExcludeLabels: string[];
         softExcludeLabels: string[];
@@ -27,10 +41,10 @@ export interface EmailIngestWorkerConfig {
 }
 
 async function processEmailIngest(
-    job: any,
+    jobData: EmailIngestJobData,
     config: EmailIngestWorkerConfig
 ): Promise<void> {
-    const { integrationId, historyId: pushHistoryId } = job.data;
+    const { integrationId, historyId: pushHistoryId } = jobData;
     const { getDataFromDb, updateItemFromDb, addItemToDb, sendEmails, models, afterNewHooks, ingestionFilters } = config;
     const excludedLabels = [
         ...(ingestionFilters?.hardExcludeLabels ?? ["SPAM", "TRASH"]),
@@ -38,7 +52,7 @@ async function processEmailIngest(
     ];
 
     // 1. Load integration
-    const integrations = await getDataFromDb({
+    const integrations = await getDataFromDb<EmailIntegration>({
         category: "emailIntegrations",
         data: { _id: integrationId, status: "connected" },
         models,
@@ -148,7 +162,7 @@ async function processEmailIngest(
         }
 
         try {
-            const inserted = await addItemToDb({
+            const inserted = await addItemToDb<IncomingEmail>({
                 category: "incomingEmails",
                 data: {
                     tenantId,
@@ -174,13 +188,13 @@ async function processEmailIngest(
                 const hookResult = await runConfigActions({
                     config: afterNewHooks,
                     values: inserted,
-                    getCb: getDataFromDb as (args: any) => Promise<any>,
+                    getCb: getDataFromDb,
                     models,
                 });
                 await executeSideEffects(hookResult.sideEffects, { itemData: inserted, models });
             }
-        } catch (err: any) {
-            if (err?.code === 11000) {
+        } catch (err) {
+            if (isDuplicateKeyError(err)) {
                 console.log(`[EmailIngestWorker] Duplicate message ${messageId}, skipping`);
             } else {
                 throw err;
@@ -198,15 +212,25 @@ async function processEmailIngest(
     });
 }
 
+/** Scheduled jobs tag the payload with `jobType`, enqueued ingest jobs with `type`. */
+function readJobType(data: EmailIngestQueueJobData): string | undefined {
+    const tagged: { type?: string; jobType?: string } = data;
+    return tagged.type ?? tagged.jobType;
+}
+
+function isEmailIngestJob(data: EmailIngestQueueJobData): data is EmailIngestJobData {
+    return readJobType(data) === "EMAIL_INGEST";
+}
+
 export function initializeEmailIngestWorker(config: EmailIngestWorkerConfig): void {
     QueueManager.registerWorker(
         EMAIL_INGEST_QUEUE,
-        async (job: any) => {
-            const jobType = job.data.type ?? job.data.jobType;
+        async (job: QueueJob<EmailIngestQueueJobData>) => {
+            const jobType = readJobType(job.data);
             console.log(`[EmailIngestWorker] Processing job ${job.id}, type: ${jobType}`);
 
-            if (jobType === "EMAIL_INGEST") {
-                await processEmailIngest(job, config);
+            if (isEmailIngestJob(job.data)) {
+                await processEmailIngest(job.data, config);
             } else if (jobType === "gmail-watch-renewal") {
                 await renewExpiringWatches({
                     getDataFromDb: config.getDataFromDb,

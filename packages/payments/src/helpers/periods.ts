@@ -45,7 +45,10 @@ export function calculatePeriodEnd(
  * payment supersedes a comp, so the comp expiry no longer applies). Shared by
  * the provider renewal webhook and the audited manual mark-paid action.
  */
-export function paidRenewalFields(subscription: any, paidAt: Date) {
+export function paidRenewalFields(
+    subscription: { interval?: string; intervalCount?: number },
+    paidAt: Date
+) {
     return {
         lastBilledAt: paidAt,
         currentPeriodStart: paidAt,

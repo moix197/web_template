@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import type { gmail_v1 } from "googleapis";
 import { normalizeMessage } from "../providers/gmail/messageNormalizer";
 
 // Helper: build a base64url-encoded body part
@@ -17,8 +18,8 @@ function makeMessage(overrides: {
     snippet?: string;
     labelIds?: string[];
     headers?: { name: string; value: string }[];
-    payload?: any;
-} = {}) {
+    payload?: gmail_v1.Schema$MessagePart;
+} = {}): gmail_v1.Schema$Message {
     return {
         id: overrides.id ?? "msg1",
         threadId: overrides.threadId ?? "thread1",
@@ -214,7 +215,7 @@ describe("normalizeMessage", () => {
 
     it("defaults to empty labelIds when message has none", () => {
         const msg = makeMessage();
-        delete (msg as any).labelIds;
+        delete msg.labelIds;
         const result = normalizeMessage(msg, "1");
         expect(result.rawMetadata.labelIds).toEqual([]);
     });

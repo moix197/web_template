@@ -5,11 +5,14 @@ declare module "@paypal/checkout-server-sdk" {
         namespace core {
             class PayPalEnvironment {
                 constructor(clientId: string, clientSecret: string);
+                clientId: string;
+                clientSecret: string;
             }
             class LiveEnvironment extends PayPalEnvironment {}
             class SandboxEnvironment extends PayPalEnvironment {}
             class PayPalHttpClient {
                 constructor(environment: PayPalEnvironment);
+                environment: PayPalEnvironment;
                 execute(request: unknown): Promise<{ result: unknown }>;
             }
         }

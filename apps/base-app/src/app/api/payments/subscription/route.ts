@@ -326,7 +326,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
     ) {
         await updateItemFromDb({
             category: "checkoutSessions",
-            id: existingSession.existingSession.id,
+            id: existingSession.existingSession.id.toString(),
             data: { status: "expired" },
             models: basicModels,
             filterValues: { tenantId: systemTenantId },

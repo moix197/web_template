@@ -9,13 +9,16 @@
  */
 
 import { getDataFromDb, addItemToDb } from "@moix197/db/server";
+import type { ContactDoc, DbId, ModelRegistry } from "../documents";
 
 export interface FindOrCreateContactParams {
     tenantId: string;
-    userTenant?: any;
-    userToken?: any;
+    /** The caller's tenant membership (B2C). */
+    userTenant?: { _id: DbId } | null;
+    /** Identity claims of the signed-in user, used to auto-create the contact. */
+    userToken?: { name?: string | null; email?: string | null } | null;
     contactId?: string; // For B2B admin flow
-    models: any;
+    models: ModelRegistry;
 }
 
 /**
@@ -29,12 +32,12 @@ export interface FindOrCreateContactParams {
  */
 export async function findOrCreatePaymentContact(
     params: FindOrCreateContactParams
-): Promise<any> {
+): Promise<ContactDoc> {
     const { tenantId, userTenant, userToken, contactId, models } = params;
 
     // B2B Flow: Admin specifies customer contact
     if (contactId) {
-        const contacts = await getDataFromDb({
+        const contacts: ContactDoc[] = await getDataFromDb({
             category: "contacts",
             data: {
                 _id: contactId,
@@ -52,7 +55,7 @@ export async function findOrCreatePaymentContact(
 
     // B2C Flow: Find existing contact linked to user's account
     if (userTenant) {
-        const existingContacts = await getDataFromDb({
+        const existingContacts: ContactDoc[] = await getDataFromDb({
             category: "contacts",
             data: {
                 tenantId: tenantId,
@@ -73,7 +76,7 @@ export async function findOrCreatePaymentContact(
         );
     }
 
-    const newContact = await addItemToDb({
+    const newContact: ContactDoc = await addItemToDb({
         category: "contacts",
         data: {
             tenantId: tenantId,

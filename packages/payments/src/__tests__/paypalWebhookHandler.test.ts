@@ -9,6 +9,10 @@ import {
 } from "../helpers/paypalWebhookHandler";
 import type { WebhookAuthority } from "../helpers/webhookAuthority";
 
+import type { CheckoutSessionDoc, InvoiceDoc, SubscriptionDoc, TenantDoc, TransactionDoc } from "../documents";
+import { businessCalls, categoryOf, type FixtureOverrides } from "./fakeDb";
+import type { PaymentStatus } from "@moix197/helpers";
+
 // ==================== TEST CONSTANTS ====================
 
 const SYSTEM_TENANT_ID = "system-tenant-000";
@@ -45,16 +49,8 @@ function freezeAtFixtureTime(fixtureName: string): void {
  * tests that assert "no DB writes happened" care about business writes, not
  * the dedup insert.
  */
-function businessAddCalls(mock: { mock: { calls: any[][] } }): any[][] {
-    return mock.mock.calls.filter(
-        ([args]) => args?.category !== "webhookEvents",
-    );
-}
-function businessUpdateCalls(mock: { mock: { calls: any[][] } }): any[][] {
-    return mock.mock.calls.filter(
-        ([args]) => args?.category !== "webhookEvents",
-    );
-}
+const businessAddCalls = businessCalls;
+const businessUpdateCalls = businessCalls;
 
 // ==================== TEST HELPER ====================
 
@@ -74,7 +70,7 @@ interface RunWebhookHandlerOptions {
     /** Default resolved value for updateItemFromDb. */
     updateReturn?: unknown;
     /** Override the mapPaymentStatus function. */
-    mapPaymentStatus?: (status: string) => any;
+    mapPaymentStatus?: (status: string) => PaymentStatus;
 }
 
 interface RunWebhookHandlerResult {
@@ -109,8 +105,8 @@ async function runWebhookHandler(
     const addSequenceQueue: unknown[] = options.addSequence
         ? [...options.addSequence]
         : [];
-    mocks.addItemToDb.mockImplementation(async (args: any) => {
-        if (args?.category === "webhookEvents") {
+    mocks.addItemToDb.mockImplementation(async (args: unknown) => {
+        if (categoryOf(args) === "webhookEvents") {
             return { _id: "wh-evt-stub" } as never;
         }
         if (addSequenceQueue.length > 0) {
@@ -238,7 +234,7 @@ describe("runWebhookHandler harness", () => {
 // ==================== PHASE 3: CAPTURE FLOW TESTS ====================
 
 // Shared mock factories for capture tests
-function makeMockInvoice(overrides: Record<string, any> = {}) {
+function makeMockInvoice(overrides: FixtureOverrides<InvoiceDoc> = {}) {
     return {
         _id: "inv-001",
         tenantId: "aaa111222333444555666001",
@@ -252,7 +248,7 @@ function makeMockInvoice(overrides: Record<string, any> = {}) {
     };
 }
 
-function makeMockTransaction(overrides: Record<string, any> = {}) {
+function makeMockTransaction(overrides: FixtureOverrides<TransactionDoc> = {}) {
     return {
         _id: "txn-001",
         tenantId: "aaa111222333444555666001",
@@ -263,7 +259,7 @@ function makeMockTransaction(overrides: Record<string, any> = {}) {
     };
 }
 
-function makeMockCheckoutSession(overrides: Record<string, any> = {}) {
+function makeMockCheckoutSession(overrides: FixtureOverrides<CheckoutSessionDoc> = {}) {
     return {
         _id: "cs-cap-001",
         tenantId: "aaa111222333444555666001",
@@ -516,7 +512,7 @@ describe("PAYMENT.CAPTURE.DENIED", () => {
 
 // Shared mock factories for subscription tests
 
-function makeMockSubscription(overrides: Record<string, any> = {}) {
+function makeMockSubscription(overrides: FixtureOverrides<SubscriptionDoc> = {}) {
     return {
         _id: "sub-001",
         parent_id: "tenant-001",
@@ -533,7 +529,7 @@ function makeMockSubscription(overrides: Record<string, any> = {}) {
     };
 }
 
-function makeMockSubCheckoutSession(overrides: Record<string, any> = {}) {
+function makeMockSubCheckoutSession(overrides: FixtureOverrides<CheckoutSessionDoc> = {}) {
     return {
         _id: "cs-sub-001",
         tenantId: SYSTEM_TENANT_ID,
@@ -545,7 +541,7 @@ function makeMockSubCheckoutSession(overrides: Record<string, any> = {}) {
     };
 }
 
-function makeMockTenant(overrides: Record<string, any> = {}) {
+function makeMockTenant(overrides: FixtureOverrides<TenantDoc> = {}) {
     return {
         _id: "tenant-001",
         status: "paused",
@@ -1930,10 +1926,9 @@ describe("WebhookEvent dedup (Phase 1.1)", () => {
         const mocks = makeDbMocks();
 
         // Simulate Mongo unique-index collision on the webhookEvents insert.
-        const duplicateError: any = new Error("duplicate key");
-        duplicateError.code = 11000;
-        mocks.addItemToDb.mockImplementation(async (args: any) => {
-            if (args?.category === "webhookEvents") {
+        const duplicateError = Object.assign(new Error("duplicate key"), { code: 11000 });
+        mocks.addItemToDb.mockImplementation(async (args: unknown) => {
+            if (categoryOf(args) === "webhookEvents") {
                 throw duplicateError;
             }
             return undefined as never;

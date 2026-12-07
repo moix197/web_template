@@ -264,7 +264,8 @@ InvoiceSchema.pre("validate", async function (next) {
     try {
         if (this.isNew && !this.seqId) {
             this.seqId = await getNextSeqId({
-                tenantId: this.tenantId as any,
+                // getNextSeqId accepts the id's string form (converted back to an ObjectId).
+                tenantId: String(this.tenantId),
                 category: "invoices",
                 counterModel: CounterModel,
             });
