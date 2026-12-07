@@ -64,21 +64,22 @@ export async function generateDraft(
 ): Promise<DraftResult> {
     const { email, contextData, tone, businessName, language, userContext } = params;
 
+    // DB records and prior messages can hold customer-written text: always untrusted data.
     const contextBlocks: ContextBlock[] = [
         {
             label: "Contact Info",
             content: formatContactInfo(contextData.contactInfo),
-            trusted: true,
+            trusted: false,
         },
         {
             label: "Context Data",
             content: formatCategories(contextData.categories),
-            trusted: true,
+            trusted: false,
         },
         {
             label: "Thread History",
             content: formatThreadHistory(contextData.threadHistory),
-            trusted: true,
+            trusted: false,
         },
     ];
 

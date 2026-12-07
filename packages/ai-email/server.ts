@@ -8,6 +8,7 @@
 export { AI_PIPELINE_QUEUE } from "./src/constants";
 export { setAiEmailConfig, getAiEmailConfig } from "./src/config";
 export { classifyIntent } from "./src/pipeline/intentClassifier";
+export { DEFAULT_CONTEXT_SCOPES } from "./src/pipeline/contextBuilder";
 export {
     runClassification,
     runContextBuild,
@@ -28,6 +29,7 @@ export type { EmailInput } from "./src/pipeline/intentClassifier";
 export type {
     AiEmailConfig,
     AiEmailPipelineConfig,
+    ContextScopeRule,
     EmailClassificationResult,
     ContextData,
     ContextCategory,

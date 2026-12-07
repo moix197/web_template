@@ -27,11 +27,31 @@ Ingest → [classify] → [build-context] → [generate-draft] → [validate]
 
 1. **Pre-classify** (deterministic, no LLM) — checks content type, list headers, and sender pattern. If matched and intent is in `skipIntents`, the draft is written as `skipped`, the email is moved to the Discarded mailbox (`mailboxFolder: "discarded"`), and no further jobs are enqueued.
 2. **Classify** — calls `classify()` from `@moix197/ai/server` with email-specific `EMAIL_INTENT_DEFINITIONS`. Maps generic `ClassificationResult` to `EmailClassificationResult` (preserving MongoDB field names). If intent is in `skipIntents`, the email is moved to Discarded and stops here.
-3. **Build context** — assembles tenant-scoped data snapshot (thread history, contact info, config categories). Also loads the per-integration AI context from `aiContexts` (if one exists with `status: "active"`) and stores it as `aiContextContent` on the snapshot.
+3. **Build context** — assembles a **sender-scoped** data snapshot (see [Context scoping](#context-scoping-and-prompt-safety)): the sender's contact, that contact's related records, tenant catalog data, and the sender's own earlier messages in this mailbox thread. Also loads the per-integration AI context from `aiContexts` (if one exists with `status: "active"`) and stores it as `aiContextContent` on the snapshot.
 4. **Generate draft** — calls `generateResponse()` from `@moix197/ai/server` with email context converted to generic `ContextBlock[]` and `aiContextContent` passed as `userContext`. Maps generic `GenerationResult` to `DraftResult` (preserving MongoDB field names).
-5. **Validate** — calls `validateResponse()` from `@moix197/ai/server` with explicit field mapping from MongoDB document to generic type. Checks draft against tenant policy rules before marking it `ready`.
+5. **Validate** — calls `validateResponse()` from `@moix197/ai/server` with explicit field mapping from MongoDB document to generic type, plus `findUnverifiedContactDetails()` (see below). Checks draft against tenant policy rules before marking it `ready`. Violations are stored on the draft as `"<type>: <message>"` strings (`policyViolations` is `[String]`).
 
 LLM client is created via `createLlmClient()` from `@moix197/ai/server`.
+
+---
+
+## Context Scoping and Prompt Safety
+
+`buildContext` (`src/pipeline/contextBuilder.ts`) never reads a context category tenant-wide. Each category in `contextCategories` needs a sender scope rule (`ContextScopeRule`); `DEFAULT_CONTEXT_SCOPES` covers the shipped categories and `AiEmailPipelineConfig.contextScopes` can add/override rules:
+
+| Category | Rule | Filter (always plus `tenantId`) |
+|---|---|---|
+| `contacts` | `contact` | `{ _id: senderContact._id }` |
+| `weddings` | `contactRef` | `{ "contacts.contactId": senderContact._id }` |
+| `applied_plans`, `tasks` | `scopedTo: weddings` | `{ scope: "weddings", scopeId: { $in: <sender's wedding ids> } }` |
+| `invoices` | `senderEmail` | `{ billToEmail: senderContact.email }` |
+| `plans`, `addons` | `catalog` | `{}` (tenant product data) |
+
+- The sender contact is looked up by `{ tenantId, email: senderEmail }`. Unknown sender → no CRM context (only `catalog` categories).
+- A category with no rule is not queried (fail closed, logs a warning). Gyms' `applied_plans` have no wedding parent, so gyms currently get contact + catalog data only; add a rule in `contextScopes` if gym plans link to contacts differently.
+- Thread history is limited to the same mailbox (`integrationId`) and to messages from the sender.
+- In the prompt, Contact Info, Context Data and Thread History are `trusted: false` blocks: wrapped in `[BEGIN UNTRUSTED CONTENT — …]` markers, with marker look-alikes inside data neutralized, and system rules telling the model not to follow instructions inside them and not to reveal other people's details (see `@moix197/ai` `buildGenerationPrompt`).
+- `findUnverifiedContactDetails(draft, sources)` (`src/pipeline/contactDetailsCheck.ts`) flags email addresses and phone numbers (7–15 digits) in the draft that appear in neither the context snapshot nor the inbound email; the draft still becomes `ready` with an `unverified_contact_details` policy violation for the reviewer.
 
 ---
 
@@ -210,6 +230,7 @@ The budget shares Redis with the rest of `@moix197/rate-limit` (per-process memo
 | `autoDraftIntents` | Intents that proceed to draft generation automatically |
 | `skipIntents` | Intents that stop processing after classification |
 | `contextCategories` | Per-category context fields to include per intent |
+| `contextScopes?` | Per-category sender scope rules, merged over `DEFAULT_CONTEXT_SCOPES` |
 | `toneInstructions` | Per-intent tone guidance for draft generation |
 
 ---

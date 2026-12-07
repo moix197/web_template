@@ -110,9 +110,9 @@ describe("generateDraft", () => {
         const callArgs = mockGenerateResponse.mock.calls[0][0];
         expect(callArgs.context).toEqual(
             expect.arrayContaining([
-                expect.objectContaining({ label: "Contact Info", trusted: true }),
-                expect.objectContaining({ label: "Context Data", trusted: true }),
-                expect.objectContaining({ label: "Thread History", trusted: true }),
+                expect.objectContaining({ label: "Contact Info", trusted: false }),
+                expect.objectContaining({ label: "Context Data", trusted: false }),
+                expect.objectContaining({ label: "Thread History", trusted: false }),
             ]),
         );
     });
