@@ -64,6 +64,8 @@ throw new UserFacingError({ key: "errors.validationError", args: { field: "email
 
 The `key` is a dot-separated path into `uiStrings` (e.g. `"errors.itemIdRequired"`). `sanitizeDbError` translates it into the request locale at response time.
 
+Modules that can end up in a client bundle (e.g. `@moix197/web_auth`'s `authMiddleware`, re-exported by its barrel) import it from the dependency-free subpath `@moix197/next-server/user-facing-error` (same class, so `instanceof` still matches): the package root pulls `node:async_hooks`.
+
 **Legacy string variant (deprecated — English only):**
 
 ```typescript

@@ -1,5 +1,7 @@
 import { requireUserWithRole } from "../guard";
-import { UserFacingError } from "@moix197/next-server";
+// Dependency-free subpath: the package root pulls node:async_hooks, and this
+// module is re-exported by the client-imported `@moix197/web_auth` barrel.
+import { UserFacingError } from "@moix197/next-server/user-facing-error";
 import type {
     AuthConfig,
     MiddlewareModule,
