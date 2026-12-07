@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { Mock } from "vitest";
 import type { AiDraftStatus } from "@moix197/helpers";
 import type { DbUpdateArgs, EmailIntegration, IncomingEmail } from "@moix197/email-integrations";
@@ -17,14 +17,17 @@ import type { AiPipelineJobData } from "../types";
 
 // ─── Module mocks ─────────────────────────────────────────────────────────────
 
-vi.mock("@moix197/ai/server", () => ({
+// Prompt builders and limits stay real: the orchestrator fits prompts with them.
+vi.mock("@moix197/ai/server", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@moix197/ai/server")>()),
     createLlmClient: vi.fn(() => ({})),
     validateResponse: vi.fn(() => []),
 }));
 
 vi.mock("openai", () => ({ default: vi.fn() }));
 
-vi.mock("../pipeline/intentClassifier", () => ({
+vi.mock("../pipeline/intentClassifier", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../pipeline/intentClassifier")>()),
     classifyIntent: vi.fn(),
 }));
 
@@ -36,7 +39,8 @@ vi.mock("../pipeline/contextBuilder", () => ({
     buildContext: vi.fn(),
 }));
 
-vi.mock("../pipeline/draftGenerator", () => ({
+vi.mock("../pipeline/draftGenerator", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../pipeline/draftGenerator")>()),
     generateDraft: vi.fn(),
 }));
 
@@ -69,7 +73,10 @@ vi.mock("../llmBudget", () => ({
 import { classifyIntent } from "../pipeline/intentClassifier";
 import { buildContext } from "../pipeline/contextBuilder";
 import { generateDraft } from "../pipeline/draftGenerator";
-import { validateResponse } from "@moix197/ai/server";
+import { buildGenerationPrompt, validateResponse } from "@moix197/ai/server";
+import { buildDraftGenerateInput } from "../pipeline/draftGenerator";
+import type { DraftGeneratorParams } from "../pipeline/draftGenerator";
+import { MAX_PROMPT_SUBJECT_CHARS } from "../pipeline/promptBudget";
 import { preClassify } from "../pipeline/preClassifier";
 import {
     enqueueAiBuildContext,
@@ -2691,5 +2698,105 @@ describe("recoverStalledDrafts — tenant fairness slot release", () => {
 
         // Still re-enqueues despite release failure
         expect(enqueueAiClassify).toHaveBeenCalled();
+    });
+});
+
+// ─── Prompt size budget and leak-check sources ───────────────────────────────
+
+describe("prompt size budget (AI_LLM_MAX_INPUT_CHARS) and leak-check sources", () => {
+    afterEach(() => {
+        delete process.env.AI_LLM_MAX_INPUT_CHARS;
+    });
+
+    function draftPromptChars(params: DraftGeneratorParams): number {
+        const prompt = buildGenerationPrompt(buildDraftGenerateInput(params));
+        return prompt.system.length + prompt.user.length;
+    }
+
+    it("classifies on a body capped at classifyMaxBodyChars and a capped subject", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.addItemToDb).mockResolvedValue(makeDraft());
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([{ _id: INTEGRATION_ID, status: "connected" }])
+            .mockResolvedValueOnce(makeEmail({ bodyText: "word ".repeat(600), subject: "s".repeat(5000) }));
+        vi.mocked(classifyIntent).mockResolvedValue({ intent: "inquiry", intentConfidence: 0.9, detectedLanguage: "en", tokensUsed: 1 });
+
+        await runClassification(makeJobData(), deps);
+
+        const [input] = vi.mocked(classifyIntent).mock.calls[0];
+        const [kept, marker] = input.body.split("\n\n[Message truncated");
+        expect(kept.length).toBeLessThanOrEqual(mockAiConfig.classifyMaxBodyChars);
+        expect(marker).toContain("of 2999 characters");
+        expect(input.subject).toHaveLength(MAX_PROMPT_SUBJECT_CHARS);
+    });
+
+    it("fits the draft prompt into the budget, dropping thread history first", async () => {
+        process.env.AI_LLM_MAX_INPUT_CHARS = "8000";
+        const deps = makeDeps();
+        const contextSnapshot: ContextData = {
+            ...makeContextData(),
+            contactInfo: { email: "client@example.com", name: "Client" },
+            categories: [{ category: "weddings", items: [{ notes: "n".repeat(400) }] }],
+            threadHistory: Array.from({ length: 5 }, (_, i) => ({
+                subject: `Earlier ${i}`,
+                from: "client@example.com",
+                snippet: "h".repeat(1500),
+                receivedAt: new Date("2026-01-01"),
+            })),
+        };
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([makeDraft({ status: "building_context", contextSnapshot })])
+            .mockResolvedValueOnce([makeEmail({ bodyText: "Can we book June 5?" })])
+            .mockResolvedValueOnce([makeTenant()]);
+        vi.mocked(generateDraft).mockResolvedValue({ draftReply: "ok", summary: "s", suggestedActions: [], confidenceScore: 0.9 });
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        const [params] = vi.mocked(generateDraft).mock.calls[0];
+        expect(draftPromptChars(params)).toBeLessThanOrEqual(8000);
+        expect(params.contextData.threadHistory.length).toBeLessThan(5);
+        expect(params.contextData.categories).toEqual(contextSnapshot.categories);
+        expect(params.email.body).toBe("Can we book June 5?");
+    });
+
+    it("fails the draft without spending LLM budget when even the fixed prompt does not fit", async () => {
+        process.env.AI_LLM_MAX_INPUT_CHARS = "8000";
+        const deps = makeDeps({
+            pipelineConfig: { ...mockPipelineConfig, toneInstructions: { weddings: "t".repeat(9000) } },
+        });
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([makeDraft({ status: "building_context", contextSnapshot: makeContextData() })])
+            .mockResolvedValueOnce([makeEmail()])
+            .mockResolvedValueOnce([makeTenant()]);
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        expect(consumeTenantLlmBudget).not.toHaveBeenCalled();
+        expect(generateDraft).not.toHaveBeenCalled();
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({ $set: expect.objectContaining({ status: "failed" }) }),
+            }),
+        );
+    });
+
+    it("flags a phone the sender wrote only past the body cap (the model never saw it)", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([
+                makeDraft({ status: "generating", draftReply: "Sure, we will call you at 555-867-5309.", confidenceScore: 0.9, contextSnapshot: makeContextData() }),
+            ])
+            .mockResolvedValueOnce([makeEmail({ bodyText: `${"word ".repeat(600)}Call me at 555-867-5309.` })])
+            .mockResolvedValueOnce([makeTenant()]);
+        vi.mocked(validateResponse).mockReturnValue([]);
+
+        await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
+
+        const readyCall = vi.mocked(deps.updateItemFromDb).mock.calls.find(
+            ([args]) => args.customUpdateField?.$set?.status === "ready",
+        );
+        const stored: string[] = readyCall![0].customUpdateField.$set.policyViolations;
+        expect(stored).toHaveLength(1);
+        expect(stored[0]).toContain("5558675309");
     });
 });
