@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     CONNECT_RECHECK_DELAY_MS,
     DEFAULT_RECHECK_INTERVAL_MS,
+    OUTAGE_LOG_EVERY_PASSES,
     RECHECK_BATCH_SIZE,
     RECHECK_CONCURRENCY,
     SESSIONS_PATH,
@@ -118,11 +119,34 @@ describe("createSessionRechecker", () => {
         await vi.advanceTimersByTimeAsync(DEFAULT_RECHECK_INTERVAL_MS * 2);
         expect(checkSessions).toHaveBeenCalledTimes(2);
         expect(disconnectMembership).not.toHaveBeenCalled();
-        expect(logger.warn).toHaveBeenCalledTimes(2);
+        expect(logger.warn).toHaveBeenCalledTimes(1); // first failing pass only
 
         await vi.advanceTimersByTimeAsync(DEFAULT_RECHECK_INTERVAL_MS);
         expect(disconnectMembership).toHaveBeenCalledWith(banned.userTenantId);
+        expect(logger.log).toHaveBeenCalledWith(expect.stringContaining("recovered after 2 failing pass(es)"));
         rechecker.stop();
+    });
+
+    // Finding: one warn per batch per tick (~100 lines/min at 10k memberships) during an app outage.
+    it("logs an outage once per pass with counts, then once per OUTAGE_LOG_EVERY_PASSES passes", async () => {
+        const sessions = Array.from({ length: RECHECK_BATCH_SIZE * 3 }, (_, i) => makeSession(i));
+        const checkSessions = vi.fn<CheckSessions>(async () => ({ ok: false, reason: "TimeoutError" }));
+        const { rechecker, disconnectMembership, logger } = makeRechecker(sessions, checkSessions);
+
+        await rechecker.recheckAll();
+        expect(logger.warn).toHaveBeenCalledTimes(1);
+        expect(logger.warn).toHaveBeenCalledWith(
+            expect.stringMatching(/3\/3 batches failed, 300 memberships kept \(last error: TimeoutError; failing pass #1\)/)
+        );
+
+        for (let pass = 2; pass < OUTAGE_LOG_EVERY_PASSES; pass++) await rechecker.recheckAll();
+        expect(logger.warn).toHaveBeenCalledTimes(1);
+
+        await rechecker.recheckAll();
+        expect(logger.warn).toHaveBeenCalledTimes(2);
+        expect(logger.warn).toHaveBeenLastCalledWith(expect.stringContaining(`failing pass #${OUTAGE_LOG_EVERY_PASSES}`));
+        expect(disconnectMembership).not.toHaveBeenCalled();
+        expect(logger.log).not.toHaveBeenCalled();
     });
 
     it("ignores invalid ids it did not ask about", async () => {
@@ -185,6 +209,81 @@ describe("createSessionRechecker", () => {
         expect(checkSessions).toHaveBeenCalledTimes(1);
         expect(checkSessions).toHaveBeenCalledWith([raced, makeSession(2)]);
         expect(disconnectMembership).toHaveBeenCalledWith(raced.userTenantId);
+        rechecker.stop();
+    });
+
+    // Finding: a connect-time flush overlapping a periodic pass put 4 batches in flight.
+    it("runs a connect-time flush due during a pass right after it, never in parallel", async () => {
+        const sessions = Array.from({ length: RECHECK_BATCH_SIZE * 3 }, (_, i) => makeSession(i));
+        const reconnects = Array.from({ length: RECHECK_BATCH_SIZE * 2 }, (_, i) => makeSession(10_000 + i));
+        let inFlight = 0;
+        let maxInFlight = 0;
+        const order: string[] = [];
+        const checkSessions = vi.fn<CheckSessions>(async (batch) => {
+            inFlight++;
+            maxInFlight = Math.max(maxInFlight, inFlight);
+            await new Promise((r) => setTimeout(r, CONNECT_RECHECK_DELAY_MS * 2));
+            inFlight--;
+            order.push(reconnects.some((s) => s.userTenantId === batch[0].userTenantId) ? "flush" : "pass");
+            return { ok: true, invalidUserTenantIds: [] };
+        });
+        const { rechecker } = makeRechecker(sessions, checkSessions);
+
+        rechecker.start();
+        const pass = rechecker.recheckAll();
+        for (const s of reconnects) rechecker.recheckSoon(s);
+        await vi.advanceTimersByTimeAsync(CONNECT_RECHECK_DELAY_MS * 20);
+        await pass;
+
+        expect(checkSessions).toHaveBeenCalledTimes(5);
+        expect(maxInFlight).toBe(RECHECK_CONCURRENCY);
+        expect(order).toEqual(["pass", "pass", "pass", "flush", "flush"]);
+        rechecker.stop();
+    });
+
+    // Finding: a verdict requested before a socket reconnected (after re-activation) disconnected it.
+    it("skips a stale invalid verdict for a membership that reconnected after the request and re-checks it", async () => {
+        const member = makeSession(1);
+        const checkSessions = vi
+            .fn<CheckSessions>()
+            .mockImplementationOnce(async () => {
+                await new Promise((r) => setTimeout(r, CONNECT_RECHECK_DELAY_MS * 3));
+                return { ok: true, invalidUserTenantIds: [member.userTenantId] }; // computed before re-activation
+            })
+            .mockResolvedValue({ ok: true, invalidUserTenantIds: [] });
+        const { rechecker, disconnectMembership } = makeRechecker([member], checkSessions);
+
+        rechecker.start();
+        const pass = rechecker.recheckAll();
+        await vi.advanceTimersByTimeAsync(1_000);
+        rechecker.recheckSoon(member); // reconnect while the request is in flight
+        await vi.advanceTimersByTimeAsync(CONNECT_RECHECK_DELAY_MS * 10);
+        await pass;
+
+        expect(disconnectMembership).not.toHaveBeenCalled();
+        expect(checkSessions.mock.calls.length).toBeGreaterThanOrEqual(2);
+        expect(checkSessions).toHaveBeenLastCalledWith([member]);
+        rechecker.stop();
+    });
+
+    it("disconnects once a verdict requested after the reconnect confirms it", async () => {
+        const member = makeSession(1);
+        const checkSessions = vi.fn<CheckSessions>(async () => {
+            await new Promise((r) => setTimeout(r, CONNECT_RECHECK_DELAY_MS * 3));
+            return { ok: true, invalidUserTenantIds: [member.userTenantId] };
+        });
+        const { rechecker, disconnectMembership } = makeRechecker([member], checkSessions);
+
+        rechecker.start();
+        const pass = rechecker.recheckAll();
+        await vi.advanceTimersByTimeAsync(1_000);
+        rechecker.recheckSoon(member);
+        await vi.advanceTimersByTimeAsync(CONNECT_RECHECK_DELAY_MS * 3);
+        expect(disconnectMembership).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(CONNECT_RECHECK_DELAY_MS * 10);
+        await pass;
+        expect(disconnectMembership).toHaveBeenCalledWith(member.userTenantId);
         rechecker.stop();
     });
 
