@@ -9,6 +9,7 @@ import {
     isTransitionAllowed,
     isCurrencySupportedByAccount,
 } from "@moix197/helpers";
+import { runMembershipChangeGuard } from "./src/membershipGuard";
 
 // ---------- types ----------
 type Condition = {
@@ -1237,6 +1238,17 @@ async function runConfigActions(options: {
                 throw new Error(errorMessage);
             }
 
+            continue;
+        }
+
+        if (modType?.type === "validateMembershipChange") {
+            await runMembershipChangeGuard({
+                operation: modType.operation === "delete" ? "delete" : "update",
+                values: resultValues,
+                user,
+                getCb: constraintReadCb,
+                models,
+            });
             continue;
         }
 

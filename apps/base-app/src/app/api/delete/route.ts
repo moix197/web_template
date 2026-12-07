@@ -14,6 +14,7 @@ import {
     buildCascadeDeleteFilter,
     getMembershipTenantId,
     type ScopedItemFilter,
+    runBeforeDeleteHooks,
 } from "@moix197/server-helpers";
 import { trackDuration } from "@moix197/observability/server";
 
@@ -72,6 +73,8 @@ async function deleteDataRoute(): Promise<any> {
         tenantRoleKey: userTenant?.role,
         parentCategory: cfgForCat?.data?.scope === "related" ? itemToDelete?.scope : undefined,
     });
+
+    await runBeforeDeleteHooks({ cfgForCat, item: itemToDelete, userToken, userTenant, getCb: checkIfItemExistsOnDb as any, models: basicModels });
 
     await runDeleteLifecycle({
         body, userToken, userTenant, cfgForCat,
