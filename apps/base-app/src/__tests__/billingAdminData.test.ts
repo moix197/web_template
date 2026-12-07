@@ -1,56 +1,80 @@
 import { describe, it, expect } from "vitest";
 import {
-    filterInvoices,
-    filterSubscriptions,
+    buildTargetRef,
+    findLinkedSubscription,
+    normalizeTenantQuery,
     parseAuditLogResponse,
-    parseTenantId,
-    subscriptionsFilter,
+    parseOverviewResponse,
+    parseTenantSearchResponse,
     type InvoiceRow,
     type SubscriptionRow,
+    type TenantOverview,
 } from "@/lib/billingAdminData";
 
 const TENANT = "64b0000000000000000000aa";
+const SUB = "64b0000000000000000000b1";
+const INV = "64b0000000000000000000c1";
 
 const makeSub = (overrides: Partial<SubscriptionRow> = {}): SubscriptionRow => ({
-    _id: "64b0000000000000000000b1",
-    parent_id: TENANT,
+    _id: SUB,
     planName: "Pro",
     status: "active",
+    price: 20,
+    currency: "USD",
+    interval: "month",
+    intervalCount: 1,
+    currentPeriodStart: null,
+    currentPeriodEnd: "2027-01-01T00:00:00.000Z",
+    cancelAt: null,
+    comp: null,
+    trialEndsAt: null,
+    provider: "paypal",
+    providerSubscriptionId: "I-1",
+    createdAt: null,
     ...overrides,
 });
 const makeInvoice = (overrides: Partial<InvoiceRow> = {}): InvoiceRow => ({
-    _id: "64b0000000000000000000c1",
+    _id: INV,
     seqId: 1042,
-    billToName: "Acme Inc",
-    billToEmail: "billing@acme.test",
-    status: "pending",
+    status: "paid",
+    kind: "recurring",
+    amountDue: 20,
+    currency: "USD",
+    periodStart: null,
+    periodEnd: null,
+    subscriptionId: SUB,
+    provider: "paypal",
+    createdAt: null,
+    paidAt: null,
+    refundedAt: null,
+    ...overrides,
+});
+const makeOverview = (overrides: Partial<TenantOverview> = {}): TenantOverview => ({
+    tenant: { _id: TENANT, name: "Studio", slug: "studio", status: "paused", industry: "weddings", createdAt: null },
+    subscriptions: [makeSub()],
+    invoices: { value: [makeInvoice()], hasMore: false, limit: 20, offset: 0 },
     ...overrides,
 });
 
 describe("billingAdminData", () => {
-    it("parseTenantId trims and accepts only 24-hex ids", () => {
-        expect(parseTenantId(`  ${TENANT} `)).toBe(TENANT);
-        expect(parseTenantId("abc")).toBeNull();
-        expect(parseTenantId("")).toBeNull();
+    it("normalizeTenantQuery trims and enforces the server bounds", () => {
+        expect(normalizeTenantQuery("  azul ")).toBe("azul");
+        expect(normalizeTenantQuery(" a ")).toBeNull();
+        expect(normalizeTenantQuery("x".repeat(101))).toBeNull();
     });
 
-    it("subscriptionsFilter scopes to the tenant or lists recent rows", () => {
-        expect(subscriptionsFilter(TENANT)).toEqual({ parent_id: TENANT });
-        expect(subscriptionsFilter(null)).toEqual({ _limit: "100" });
+    it("parseTenantSearchResponse reads the envelope and rejects errors", () => {
+        const row = { _id: TENANT, name: "Studio" };
+        expect(parseTenantSearchResponse({ err: false, result: { value: [row] } })).toEqual([row]);
+        expect(parseTenantSearchResponse({ err: true, message: "no" })).toBeNull();
+        expect(parseTenantSearchResponse(null)).toBeNull();
     });
 
-    it("filterSubscriptions matches plan, status and tenant id, case-insensitively", () => {
-        const rows = [makeSub(), makeSub({ _id: "2", planName: "Free", status: "cancelled", parent_id: "x" })];
-        expect(filterSubscriptions(rows, "PRO")).toHaveLength(1);
-        expect(filterSubscriptions(rows, "cancelled")[0]._id).toBe("2");
-        expect(filterSubscriptions(rows, "")).toHaveLength(2);
-    });
-
-    it("filterInvoices matches number, customer and email", () => {
-        const rows = [makeInvoice(), makeInvoice({ _id: "2", seqId: 7, billToName: "Other", billToEmail: "o@x.test" })];
-        expect(filterInvoices(rows, "1042")).toHaveLength(1);
-        expect(filterInvoices(rows, "acme")[0]._id).toBe(rows[0]._id);
-        expect(filterInvoices(rows, "o@x")[0]._id).toBe("2");
+    it("parseOverviewResponse requires tenant, subscriptions and invoice page", () => {
+        const overview = makeOverview();
+        expect(parseOverviewResponse({ err: false, result: overview })).toEqual(overview);
+        expect(parseOverviewResponse({ err: false, result: { tenant: overview.tenant } })).toBeNull();
+        expect(parseOverviewResponse({ err: true })).toBeNull();
     });
 
     it("parseAuditLogResponse reads the route envelope and rejects errors", () => {
@@ -60,7 +84,49 @@ describe("billingAdminData", () => {
             hasMore: true,
         });
         expect(parseAuditLogResponse({ err: true, message: "no" })).toBeNull();
-        expect(parseAuditLogResponse(null)).toBeNull();
         expect(parseAuditLogResponse({ result: {} })).toBeNull();
+    });
+
+    it("findLinkedSubscription follows the invoice's subscriptionId", () => {
+        expect(findLinkedSubscription(makeInvoice(), [makeSub()])?._id).toBe(SUB);
+        expect(findLinkedSubscription(makeInvoice({ subscriptionId: null }), [makeSub()])).toBeNull();
+        expect(findLinkedSubscription(null, [makeSub()])).toBeNull();
+    });
+});
+
+describe("buildTargetRef", () => {
+    const none = { subscriptionId: null, invoiceId: null };
+
+    it("uses the loaded tenant status for reactivate", () => {
+        expect(buildTargetRef("tenant", makeOverview(), none)).toEqual({ id: TENANT, status: "paused" });
+    });
+
+    it("pre-fills the subscription's loaded status", () => {
+        const overview = makeOverview({ subscriptions: [makeSub({ status: "pending_activation" })] });
+        expect(buildTargetRef("subscription", overview, { ...none, subscriptionId: SUB })).toEqual({
+            id: SUB,
+            status: "pending_activation",
+        });
+    });
+
+    it("pre-fills the invoice status, amount and its linked subscription", () => {
+        expect(buildTargetRef("invoice", makeOverview(), { ...none, invoiceId: INV })).toEqual({
+            id: INV,
+            status: "paid",
+            amountDue: 20,
+            currency: "USD",
+            linkedSubscription: { id: SUB, status: "active", planName: "Pro" },
+        });
+    });
+
+    it("has no linked subscription when the invoice is not linked to a loaded one", () => {
+        const overview = makeOverview({ subscriptions: [] });
+        expect(buildTargetRef("invoice", overview, { ...none, invoiceId: INV })?.linkedSubscription).toBeNull();
+    });
+
+    it("returns null without an overview or a selected row", () => {
+        expect(buildTargetRef("tenant", null, none)).toBeNull();
+        expect(buildTargetRef("subscription", makeOverview(), none)).toBeNull();
+        expect(buildTargetRef("invoice", makeOverview(), { ...none, invoiceId: "64b0000000000000000000ff" })).toBeNull();
     });
 });

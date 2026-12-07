@@ -1,12 +1,10 @@
 "use client";
 
-// Data + action wiring for the system-owner billing operator page. Reads the
-// platform subscriptions/invoices through `useDashboardData` (the platform rows
-// live in the system workspace, which is the active one on this page), the
-// audit trail through the audit-log route, and runs actions through the
-// operator route. The routes stay the real enforcement.
-import { useCallback, useContext, useEffect, useState } from "react";
-import { DashboardDataContext, useDashboardData } from "@moix197/dashboard";
+// Data + action wiring for the system-owner billing operator page. Reads go
+// through the operator read routes (tenant search, tenant overview) and the
+// audit-log route; actions through the operator action route. The routes
+// stay the real enforcement.
+import { useCallback, useEffect, useState } from "react";
 import { getCall, postCall } from "@moix197/base-ui";
 import { useNotificationActions } from "@moix197/notifications";
 import { interpolate, uiStrings, useLocale } from "@moix197/i18n";
@@ -18,25 +16,76 @@ import {
 } from "@/lib/billingActionForms";
 import {
     AUDIT_LOG_LIMIT,
-    RECENT_INVOICES_FILTER,
+    BILLING_TENANT_OVERVIEW_URL,
+    BILLING_TENANT_SEARCH_URL,
+    INVOICE_PAGE_SIZE,
     parseAuditLogResponse,
-    subscriptionsFilter,
+    parseOverviewResponse,
+    parseTenantSearchResponse,
     type AuditLogRow,
-    type InvoiceRow,
-    type SubscriptionRow,
+    type TenantOverview,
+    type TenantRow,
 } from "@/lib/billingAdminData";
 
-interface AuditState {
-    tenantId: string;
-    version: number;
-    rows: AuditLogRow[];
-    hasMore: boolean;
+interface RouteData<T> {
+    /** null = the route answered with an error. */
+    value: T | null;
+    loading: boolean;
+}
+
+/**
+ * GETs `url` with `params` whenever they (or `version`) change; `params: null`
+ * = idle. State is keyed by the request, so a response for an older request
+ * never shows as current (stale = loading).
+ */
+function useRouteData<T>(
+    url: string,
+    params: Record<string, string> | null,
+    version: number,
+    parse: (res: unknown) => T | null,
+): RouteData<T> {
+    const query = params ? new URLSearchParams(params).toString() : null;
+    const key = query === null ? null : `${version}:${query}`;
+    const [state, setState] = useState<{ key: string; value: T | null } | null>(null);
+
+    useEffect(() => {
+        if (query === null || key === null) return;
+        let cancelled = false;
+        getCall(url, Object.fromEntries(new URLSearchParams(query))).then((res: unknown) => {
+            if (!cancelled) setState({ key, value: parse(res) });
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [url, query, key, parse]);
+
+    const current = key !== null && state?.key === key ? state : null;
+    return { value: current?.value ?? null, loading: key !== null && !current };
+}
+
+export interface UseTenantSearchResult {
+    tenants: TenantRow[] | null;
+    loading: boolean;
     error: boolean;
 }
 
+/** Tenant search for the picker; `query: null` = no search yet. */
+export function useTenantSearch(query: string | null): UseTenantSearchResult {
+    const { value, loading } = useRouteData(
+        BILLING_TENANT_SEARCH_URL,
+        query === null ? null : { q: query },
+        0,
+        parseTenantSearchResponse,
+    );
+    return { tenants: value, loading, error: query !== null && !loading && value === null };
+}
+
 export interface UseBillingAdminResult {
-    subscriptions: SubscriptionRow[] | null;
-    invoices: InvoiceRow[] | null;
+    overview: TenantOverview | null;
+    overviewLoading: boolean;
+    overviewError: boolean;
+    invoiceOffset: number;
+    setInvoiceOffset: (offset: number) => void;
     auditRows: AuditLogRow[];
     auditHasMore: boolean;
     auditLoading: boolean;
@@ -47,39 +96,10 @@ export interface UseBillingAdminResult {
     runAction: (action: BillingActionName, body: Record<string, unknown>) => Promise<boolean>;
 }
 
-export function useBillingAdmin(tenantId: string | null): UseBillingAdminResult {
+function useActionRunner(onDone: () => void) {
     const { locale } = useLocale();
     const { showNotification } = useNotificationActions();
-    const dashboard = useContext(DashboardDataContext);
-    const [subscriptions, setSubscriptions] = useState<SubscriptionRow[] | null>(null);
-    const [invoices, setInvoices] = useState<InvoiceRow[] | null>(null);
-    const [audit, setAudit] = useState<AuditState | null>(null);
-    const [auditVersion, setAuditVersion] = useState(0);
     const [running, setRunning] = useState(false);
-
-    useDashboardData("subscriptions", setSubscriptions, false, null, subscriptionsFilter(tenantId));
-    useDashboardData("invoices", setInvoices, false, null, { ...RECENT_INVOICES_FILTER });
-
-    useEffect(() => {
-        if (!tenantId) return;
-        let cancelled = false;
-        getCall(BILLING_AUDIT_LOG_URL, { targetTenantId: tenantId, _limit: String(AUDIT_LOG_LIMIT) }).then(
-            (res: unknown) => {
-                if (cancelled) return;
-                const parsed = parseAuditLogResponse(res);
-                setAudit({ tenantId, version: auditVersion, rows: parsed?.rows ?? [], hasMore: parsed?.hasMore ?? false, error: !parsed });
-            },
-        );
-        return () => {
-            cancelled = true;
-        };
-    }, [tenantId, auditVersion]);
-
-    // Audit state is keyed by tenant + refresh version: anything else is stale (loading).
-    const current = tenantId && audit?.tenantId === tenantId && audit.version === auditVersion ? audit : null;
-
-    const refreshAudit = useCallback(() => setAuditVersion((v) => v + 1), []);
-
     const runAction = useCallback(
         async (action: BillingActionName, body: Record<string, unknown>): Promise<boolean> => {
             setRunning(true);
@@ -89,32 +109,55 @@ export function useBillingAdmin(tenantId: string | null): UseBillingAdminResult 
             if (res.err) {
                 showNotification({ err: true, message: res.message ?? uiStrings.billingAdmin.actionFailed[locale] });
             } else if (!applied) {
-                showNotification({
-                    err: true,
-                    message: interpolate(uiStrings.billingAdmin.resultNotApplied[locale], {
-                        status: res.result?.status ?? "",
-                    }),
-                });
+                const status = res.result?.status ?? "";
+                showNotification({ err: true, message: interpolate(uiStrings.billingAdmin.resultNotApplied[locale], { status }) });
             } else {
                 showNotification({ err: false, message: res.message ?? "" });
             }
-            dashboard?.clearCategoryCache("subscriptions");
-            dashboard?.clearCategoryCache("invoices");
-            refreshAudit();
+            onDone();
             return applied;
         },
-        [dashboard, locale, refreshAudit, showNotification],
+        [locale, onDone, showNotification],
+    );
+    return { running, runAction };
+}
+
+/** Selected tenant's platform billing, its audit trail and the action runner. */
+export function useBillingAdmin(tenantId: string | null): UseBillingAdminResult {
+    const [version, setVersion] = useState(0);
+    const [invoicePage, setInvoicePage] = useState<{ tenantId: string | null; offset: number }>({ tenantId, offset: 0 });
+    // A tenant change resets paging without an effect: the offset belongs to its tenant.
+    const invoiceOffset = invoicePage.tenantId === tenantId ? invoicePage.offset : 0;
+
+    const overview = useRouteData(
+        BILLING_TENANT_OVERVIEW_URL,
+        tenantId ? { tenantId, _limit: String(INVOICE_PAGE_SIZE), _offset: String(invoiceOffset) } : null,
+        version,
+        parseOverviewResponse,
+    );
+    const audit = useRouteData(
+        BILLING_AUDIT_LOG_URL,
+        tenantId ? { targetTenantId: tenantId, _limit: String(AUDIT_LOG_LIMIT) } : null,
+        version,
+        parseAuditLogResponse,
     );
 
+    const refresh = useCallback(() => setVersion((v) => v + 1), []);
+    const { running, runAction } = useActionRunner(refresh);
+    const setInvoiceOffset = useCallback((offset: number) => setInvoicePage({ tenantId, offset }), [tenantId]);
+
     return {
-        subscriptions,
-        invoices,
-        auditRows: current?.rows ?? [],
-        auditHasMore: current?.hasMore ?? false,
-        auditLoading: !!tenantId && !current,
-        auditError: current?.error ?? false,
+        overview: overview.value,
+        overviewLoading: overview.loading,
+        overviewError: !!tenantId && !overview.loading && !overview.value,
+        invoiceOffset,
+        setInvoiceOffset,
+        auditRows: audit.value?.rows ?? [],
+        auditHasMore: audit.value?.hasMore ?? false,
+        auditLoading: audit.loading,
+        auditError: !!tenantId && !audit.loading && !audit.value,
         running,
-        refreshAudit,
+        refreshAudit: refresh,
         runAction,
     };
 }

@@ -154,36 +154,32 @@ describe("refund-invoice", () => {
         expect(r).toEqual({ ok: false, errors: { target: "targetStatusNotAllowed" } });
     });
 
+    const SUB = "64b0000000000000000000b1";
+    const linkedInvoice = (status: string) => makeTarget({ status: "paid", linkedSubscription: { id: SUB, status } });
+
     it("omits the subscription fields unless endSubscription is checked", () => {
-        const r = buildActionRequest("refund-invoice", paidInvoice, makeValues({ expectedSubscriptionStatus: "active" }), NOW);
+        const r = buildActionRequest("refund-invoice", linkedInvoice("active"), makeValues(), NOW);
         expect(r).toEqual({
             ok: true,
             body: { invoiceId: ID, expectedStatus: "paid", reason: "Partner deal, ticket #812" },
         });
     });
 
-    it("needs a cancellable expectedSubscriptionStatus when ending the subscription", () => {
+    it("needs a loaded linked subscription in a cancellable status to end it", () => {
         const missing = buildActionRequest("refund-invoice", paidInvoice, makeValues({ endSubscription: true }), NOW);
-        const ended = buildActionRequest(
-            "refund-invoice",
-            paidInvoice,
-            makeValues({ endSubscription: true, expectedSubscriptionStatus: "cancelled" }),
-            NOW,
-        );
-        expect(missing).toEqual({ ok: false, errors: { expectedSubscriptionStatus: "subscriptionStatusRequired" } });
-        expect(ended).toEqual({ ok: false, errors: { expectedSubscriptionStatus: "subscriptionStatusRequired" } });
-        const ok = buildActionRequest(
-            "refund-invoice",
-            paidInvoice,
-            makeValues({ endSubscription: true, expectedSubscriptionStatus: "active" }),
-            NOW,
-        );
-        expect(ok).toEqual({
+        const ended = buildActionRequest("refund-invoice", linkedInvoice("cancelled"), makeValues({ endSubscription: true }), NOW);
+        expect(missing).toEqual({ ok: false, errors: { endSubscription: "linkedSubscriptionMissing" } });
+        expect(ended).toEqual({ ok: false, errors: { endSubscription: "linkedSubscriptionEnded" } });
+    });
+
+    it("pre-fills expectedSubscriptionStatus from the linked subscription's loaded status", () => {
+        const paused = buildActionRequest("refund-invoice", linkedInvoice("paused"), makeValues({ endSubscription: true }), NOW);
+        expect(paused).toEqual({
             ok: true,
             body: {
                 invoiceId: ID,
                 endSubscription: true,
-                expectedSubscriptionStatus: "active",
+                expectedSubscriptionStatus: "paused",
                 expectedStatus: "paid",
                 reason: "Partner deal, ticket #812",
             },
@@ -212,7 +208,7 @@ describe("i18n coverage", () => {
         const errorKeys = [
             "targetRequired", "targetStatusNotAllowed", "reasonRequired", "reasonTooLong", "periodEndInvalid",
             "amountInvalid", "currencyInvalid", "currencyMismatch", "amountShort", "externalReferenceRequired",
-            "externalReferenceTooLong", "subscriptionStatusRequired",
+            "externalReferenceTooLong", "linkedSubscriptionMissing", "linkedSubscriptionEnded",
         ];
         const keys = [
             ...BILLING_ACTION_NAMES.flatMap((n) => [`action.${n}`, `help.${n}`]),
