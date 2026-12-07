@@ -9,6 +9,11 @@
 import { describe, it, expect, vi } from "vitest";
 import { runConfigActions } from "@moix197/helpers/server";
 import invoices from "@/data/config/invoices";
+import { INVOICE_USER_TRANSITIONS } from "@moix197/helpers";
+import {
+    INVOICE_STATUS_TRANSITIONS,
+    isInvoiceTransitionAllowed,
+} from "@moix197/payments/src/helpers/invoiceStatus";
 
 const TENANT_ID = "64b000000000000000000001";
 const SYSTEM_TENANT_ID = "64b000000000000000000009";
@@ -70,12 +75,14 @@ describe("invoices status transition guard", () => {
         ["paid", "unpaid"],
         ["paid", "void"],
         ["paid", "failed"],
-        ["paid", "refunded"],
         ["pending", "refunded"],
+        ["unpaid", "refunded"],
         ["pending", "failed"],
         ["void", "paid"],
         ["failed", "paid"],
         ["refunded", "paid"],
+        ["refunded", "pending"],
+        ["refunded", "void"],
         ["pending", "not-a-status"],
     ])("rejects %s -> %s on a customer invoice", async (from, to) => {
         const { run } = updateInvoiceStatus(makeCustomerInvoice({ status: from }), to);
@@ -91,6 +98,8 @@ describe("invoices status transition guard", () => {
         ["unpaid", "pending"],
         ["failed", "void"],
         ["paid", "paid"],
+        ["paid", "refunded"],
+        ["refunded", "refunded"],
     ])("allows %s -> %s on a tenant-issued customer invoice", async (from, to) => {
         const { run } = updateInvoiceStatus(makeCustomerInvoice({ status: from }), to);
         await expect(run).resolves.toEqual(
@@ -101,6 +110,32 @@ describe("invoices status transition guard", () => {
     it("rejects marking a platform (subscription) invoice paid, even by a SYSTEM member", async () => {
         const { run } = updateInvoiceStatus(makePlatformInvoice(), "paid", SYSTEM_TENANT_ID);
         await expect(run).rejects.toThrow();
+    });
+
+    it("rejects refunding a paid platform (subscription) invoice by hand", async () => {
+        const { run } = updateInvoiceStatus(
+            makePlatformInvoice({ status: "paid" }),
+            "refunded",
+            SYSTEM_TENANT_ID,
+        );
+        await expect(run).rejects.toThrow();
+    });
+
+    it("every manual move is also allowed by the provider-driven state machine", () => {
+        for (const [from, targets] of Object.entries(INVOICE_USER_TRANSITIONS)) {
+            for (const to of targets) {
+                expect(isInvoiceTransitionAllowed(from, to), `${from} -> ${to}`).toBe(true);
+            }
+        }
+        expect(INVOICE_STATUS_TRANSITIONS.refunded).toEqual([]);
+    });
+
+    it("offers every status reachable by hand in the status select", () => {
+        const statusField = invoices.forms.update.values.find((f: any) => f.name === "status") as any;
+        const options = statusField.options.map((o: any) => o.value);
+        for (const targets of Object.values(INVOICE_USER_TRANSITIONS)) {
+            targets.forEach((to) => expect(options).toContain(to));
+        }
     });
 
     it.each([
