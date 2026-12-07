@@ -1,4 +1,4 @@
-import { getByPath } from "@moix197/helpers";
+import { isHookConditionMet, type HookCondition } from "@moix197/helpers";
 import { logger } from "@moix197/observability/server";
 // Import backend-only helpers from server-helpers package
 import { resolveRecipients, RecipientsConfig } from "@moix197/server-helpers";
@@ -13,11 +13,8 @@ export interface EmailHookParams {
     recipients: RecipientsConfig;
     email: EmailConfig;
     sendingStrategy?: EmailSendingStrategy;
-    /** Hook condition; checked here by `equals` only (an `exists` condition compares to undefined). */
-    condition?: {
-        path: string;
-        equals?: unknown;
-    };
+    /** Hook condition, re-checked on the committed item (then the user) as the engine checks it. */
+    condition?: HookCondition;
     triggerFields?: readonly string[];
     itemData: Record<string, unknown>;
     changedFields?: string[];
@@ -61,14 +58,9 @@ export async function handleEmailHook(
 
     try {
         // Check optional condition
-        if (condition) {
-            const fieldValue = getByPath(itemData, condition.path);
-            if (fieldValue !== condition.equals) {
-                logger.debug(
-                    `[handleEmailHook] Condition not met: ${condition.path} !== ${condition.equals}`
-                );
-                return result; // Skip if condition not met
-            }
+        if (condition && !isHookConditionMet(condition, itemData, user)) {
+            logger.debug(`[handleEmailHook] Condition not met on ${condition.path}`);
+            return result; // Skip if condition not met
         }
 
         // Check triggerFields (for afterUpdate hooks)

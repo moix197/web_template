@@ -224,7 +224,7 @@ export interface CustomActionNewItemAction extends HookGates {
     };
 }
 
-/** Post-commit email. `handleEmailHook` re-checks `condition` (equals only) and `triggerFields`. */
+/** Post-commit email. `handleEmailHook` re-checks `condition` (`isHookConditionMet`) and `triggerFields`. */
 export interface SendEmailAction extends HookGates {
     readonly type: "sendEmail";
     readonly recipients: HookRecipients;

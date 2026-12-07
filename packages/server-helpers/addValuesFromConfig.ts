@@ -21,6 +21,7 @@ import {
 import { asIndexable, callToString, readProperty } from "@moix197/helpers/src/propertyAccess";
 import { isRecord } from "@moix197/helpers/src/configHelpers/readFormFields";
 import { getByPathStrict } from "@moix197/helpers/src/utils";
+import { isHookConditionMet, isHookValueEmpty } from "@moix197/helpers/src/hookCondition";
 import type { ClientSession, Filter, TransactionStepResult } from "@moix197/db/server";
 import { runMembershipChangeGuard } from "./src/membershipGuard";
 import { resolveHookFilter } from "./src/routeHelpers";
@@ -51,26 +52,6 @@ import {
     callToStringIfPresent,
     readMembershipIndustry,
 } from "./src/untypedAccess";
-
-// ---------- helper functions ----------
-/**
- * Checks if a value is considered "empty" for condition evaluation
- * Same logic as validation isValueEmpty() to maintain consistency
- *
- * Empty values:
- * - undefined (field not present)
- * - null (explicitly cleared)
- * - "" (empty string)
- * - [] (empty array)
- */
-function isValueEmpty(value: unknown): boolean {
-    return (
-        value === undefined ||
-        value === null ||
-        value === "" ||
-        (Array.isArray(value) && value.length === 0)
-    );
-}
 
 // ---------- rule functions (simple, pure) ----------
 type RuleFn = (args: {
@@ -830,34 +811,6 @@ type HookActionGates = {
     readonly triggerFields?: readonly string[];
 };
 
-/** `condition` gate: resultValues first, then the user context. */
-function isConditionMet(
-    condition: HookCondition,
-    resultValues: DataRecord,
-    user: HookUserContext | undefined,
-): boolean {
-    // Check resultValues first (for data fields like "scope", "status")
-    // Then fall back to user (for user fields like "userTenant.role")
-    const actualValue =
-        getByPathStrict(resultValues, condition.path) ??
-        getByPathStrict(user, condition.path);
-
-    let conditionMet = false;
-
-    // Support different condition operators
-    if ("equals" in condition) {
-        conditionMet = actualValue === condition.equals;
-    } else if ("exists" in condition) {
-        // Check if value exists (not empty)
-        // Uses isValueEmpty to exclude undefined, null, "", and []
-        const valueExists = !isValueEmpty(actualValue);
-        conditionMet = condition.exists
-            ? valueExists
-            : !valueExists;
-    }
-    return conditionMet;
-}
-
 /** Applies the `condition` and `triggerFields` gates, in that order. */
 function passesActionGates(
     action: HookActionGates,
@@ -867,7 +820,7 @@ function passesActionGates(
 ): boolean {
     // Check condition if present (universal conditional logic)
     if (action.condition) {
-        if (!isConditionMet(action.condition, resultValues, user)) return false; // Skip this entire config block
+        if (!isHookConditionMet(action.condition, resultValues, user)) return false; // Skip this entire config block
     }
 
     // Check if this hook should run based on changed fields
@@ -1216,8 +1169,8 @@ function buildItemsLimitFilter(
     const filter: Filter = {};
     for (const field of action.scopeFields ?? []) {
         if (field === "tenantId") continue; // always the server tenant, below
-        const value = isValueEmpty(resultValues[field]) ? getByPathStrict(user, field) : resultValues[field];
-        if (isValueEmpty(value)) {
+        const value = isHookValueEmpty(resultValues[field]) ? getByPathStrict(user, field) : resultValues[field];
+        if (isHookValueEmpty(value)) {
             throw new Error(`[runConfigActions] 'validateItemsLimit': scope field "${field}" is missing`);
         }
         filter[field] = value;
@@ -1291,7 +1244,7 @@ function buildDuplicateCheckFilter(
         }
         const fromUser = valuePath.startsWith("userTenant.") || valuePath.startsWith("user.");
         const value = getByPathStrict(fromUser ? user : resultValues, valuePath);
-        if (isValueEmpty(value)) {
+        if (isHookValueEmpty(value)) {
             throw new Error(
                 `[runConfigActions] 'preventDuplicateCreate' on "${category}": match field "${dbField}" (${valuePath}) is missing`,
             );
@@ -1353,7 +1306,7 @@ function buildStatusLookupFilter(
     resultValues: DataRecord,
 ): { lookupFilter: Filter; literalStrings: string[] } {
     if (!action.lookupFilter) {
-        if (isValueEmpty(resultValues._id)) {
+        if (isHookValueEmpty(resultValues._id)) {
             throw new Error(`Status transition validation on "${action.category}" needs the item _id.`);
         }
         return { lookupFilter: { _id: resultValues._id }, literalStrings: [] };
