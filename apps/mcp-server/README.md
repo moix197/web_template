@@ -11,6 +11,16 @@ npm run dev     # starts the server via tsx
 npm run compile # builds to dist/
 ```
 
+### Transport environment
+
+| Variable | Default | Description |
+|---|---|---|
+| `MCP_TRANSPORT` | `stdio` | `stdio` or `http` |
+| `MCP_HOST` | `127.0.0.1` | Bind address for the HTTP transport (empty = default) |
+| `MCP_PORT` | `5050` | Port for the HTTP transport |
+
+The HTTP transport has no authentication. Binding to a non-loopback `MCP_HOST` (e.g. `0.0.0.0`) exposes it to the network at the operator's own risk.
+
 ## Architecture
 
 - **Tools** (`src/tools/`) — callable actions that return structured data
