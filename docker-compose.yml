@@ -49,8 +49,13 @@ services:
         NEXT_PUBLIC_IMAGE_BASE_URL: ${NEXT_PUBLIC_IMAGE_BASE_URL}
     container_name: ${COMPOSE_PROJECT_NAME:-web-template}-app
     env_file: .env
+    # SECURITY: behind a reverse proxy (RATE_LIMIT_TRUSTED_PROXY set) the app
+    # port MUST NOT be reachable directly, or a client can write its own
+    # X-Forwarded-For entry and pick its rate-limit IP. Set
+    # APP_BIND_ADDRESS=127.0.0.1 (proxy on the same host) or firewall the port.
+    # Default 0.0.0.0 keeps existing deployments working.
     ports:
-      - "${APP_PORT:-3000}:3000"
+      - "${APP_BIND_ADDRESS:-0.0.0.0}:${APP_PORT:-3000}:3000"
     environment:
       # Database
       DB_CONN_STRING: ${DB_CONN_STRING:-mongodb://host.docker.internal:27017}
@@ -92,8 +97,13 @@ services:
 
       # System
       SYSTEM_TENANT_ID: ${SYSTEM_TENANT_ID}
-      # Reverse proxies in front of the app that append X-Forwarded-For (1 for one nginx); unset = per-IP limits skipped
+      # Reverse proxies in front of the app that APPEND X-Forwarded-For (1 for one nginx:
+      # proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; X-Real-IP alone is not enough).
+      # Unset = no client IP: per-IP limits skipped (ERROR logged on boot), auth email/write
+      # endpoints fall back to a site-wide no-IP bucket. Requires APP_BIND_ADDRESS=127.0.0.1 or a firewall.
       RATE_LIMIT_TRUSTED_PROXY: ${RATE_LIMIT_TRUSTED_PROXY:-}
+      # true = refuse to start when no client IP can be determined (see README)
+      RATE_LIMIT_REQUIRE_CLIENT_IP: ${RATE_LIMIT_REQUIRE_CLIENT_IP:-}
       NODE_ENV: ${NODE_ENV:-production}
       BASE_URL: ${BASE_URL}
     depends_on:
