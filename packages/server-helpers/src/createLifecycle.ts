@@ -131,7 +131,7 @@ function isEmptyFormQuirk(form: CreateFormDef): form is readonly [] {
  * `forms.create.values` (the create form's fields). `forms.create: []`
  * (invoices) means "no manual creation": the create is rejected.
  */
-function readCreateFormValues(
+export function readCreateFormValues(
   cfgForCat: CreateLifecycleConfig | undefined,
   category: string,
 ): readonly ValidatedFieldDef[] {

@@ -8,7 +8,7 @@ import {
     callToString,
     isRecord,
 } from "@moix197/helpers";
-import { readUpdateSet, toCallbackError, toCredentialsObject } from "../../lib/mongooseCredentialHooks";
+import { readCredentialUpdateSet, toCallbackError, toCredentialsObject } from "../../lib/mongooseCredentialHooks";
 
 const EmailIntegrationSchema = new Schema(
     {
@@ -87,8 +87,8 @@ EmailIntegrationSchema.pre("save", function (next) {
 EmailIntegrationSchema.pre(
     ["updateOne", "findOneAndUpdate", "updateMany"],
     async function (next) {
-        // No update.$set: nothing below applies.
-        const $set = readUpdateSet(this.getUpdate());
+        // No update.$set (after lifting top-level credential keys): nothing below applies.
+        const $set = readCredentialUpdateSet(this.getUpdate());
         if (!$set) return next();
 
         if ($set.credentials) {

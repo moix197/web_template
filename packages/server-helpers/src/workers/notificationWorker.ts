@@ -2,6 +2,7 @@ import { QueueManager } from "@moix197/queue/server";
 import type { QueueJob } from "@moix197/queue";
 import { getByPathStrict } from "@moix197/helpers/src/utils";
 import { readProperty } from "@moix197/helpers/src/propertyAccess";
+import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
 import {
     interpolateString,
     setNestedValue,
@@ -12,7 +13,7 @@ import {
 } from "@moix197/helpers";
 import type { ReadFilterInput } from "@moix197/db/server";
 import type { HookModelRegistry } from "../hookEngineTypes";
-import type { HookRead } from "../tenantPinnedRead";
+import { buildTenantPinnedRead, type HookRead } from "../tenantPinnedRead";
 import {
     buildNotifications,
     getUserDisplay,
@@ -66,17 +67,32 @@ export interface NotificationWorkerConfig {
 }
 
 /**
+ * The job's tenant: the item's own `tenantId`, else the enqueuing user's
+ * (both server-set when the job was queued). Throws when neither is a valid id.
+ */
+function requireJobTenantId(data: NotificationJobData): string {
+    const tenantId = idToString(data.itemData.tenantId) ?? data.userContext.tenantId;
+    if (!isObjectIdString(tenantId)) {
+        throw new Error("[NotificationWorker] Job has no tenantId: fromDbValues lookups cannot be tenant-pinned.");
+    }
+    return tenantId;
+}
+
+/**
  * Enrich itemData with values fetched from referenced collections.
  * Specific to the config hook path — `fromDbValues` lets a hook pull in
- * denormalized fields (e.g. project title) before interpolation.
+ * denormalized fields (e.g. project title) before interpolation. Ids come
+ * from item values, so every lookup is pinned to the job's tenant.
  */
 async function enrichItemDataFromDb(
     itemData: DataRecord,
     fromDbValues: NonNullable<NotificationJobData["hookConfig"]["fromDbValues"]>,
+    tenantId: string,
     checkIfItemExistsOnDb: NotificationWorkerConfig["checkIfItemExistsOnDb"],
     models: HookModelRegistry | undefined,
 ): Promise<DataRecord> {
     const enriched: DataRecord = { ...itemData };
+    const pinnedRead = buildTenantPinnedRead(checkIfItemExistsOnDb, tenantId);
 
     for (const item of fromDbValues) {
         const { filter, missing } = buildLookupFilter(undefined, item.dynamicData, (path) => enriched[path]);
@@ -86,7 +102,7 @@ async function enrichItemDataFromDb(
             ? interpolateString(item.name, enriched)
             : item.name;
 
-        const result = await checkIfItemExistsOnDb({
+        const result = await pinnedRead({
             category: categoryName,
             data: filter,
             models,
@@ -149,6 +165,7 @@ export async function processNotificationJob(
         enrichedData = await enrichItemDataFromDb(
             enrichedData,
             hookConfig.fromDbValues,
+            requireJobTenantId(data),
             checkIfItemExistsOnDb,
             models,
         );
