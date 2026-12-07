@@ -1238,3 +1238,12 @@ Server-side. Asks the realtime server (`POST ${REALTIME_URL}/disconnect`, `x-ws-
 
 - `SESSION_INVALID_CODE = "session_invalid"`, `SESSION_INVALID_STATUS = 401`.
 - `isSessionInvalidResponse(status, body)` — true only for a 401 whose body has `code: "session_invalid"` (what the server sends for a banned / deleted / expired session). A plain 403 permission denial never matches.
+
+## Shared types
+
+- `types/dataTypes`: `IdLike` (string or ObjectId-like), `DataRecord`, `MongoFilter`.
+- `types/modelTypes`: structural Mongoose slices (no mongoose import): `CategoryModel<TDoc>`, `MembershipModel`, `MembershipDocument`, `RelationshipDocument`, `ModelRegistry` (what `basicModels` satisfies).
+- `types/authContext`: `UserTenantContext`, `SessionRoleContext` (slices of `@moix197/auth` types).
+- `propertyAccess`: `readProperty`, `readPropertyStrict`, `callToString`, `asIndexable` (direct-access semantics on untyped values).
+- `readSessionRole(userToken: unknown)`: system role from a verified session token.
+- `getByPathStrict` / `getNestedValueStrict` return `unknown`; `getByPath` / `getNestedValue` keep the loose `LoosePathValue` return until their consumers migrate.
