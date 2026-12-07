@@ -30,12 +30,17 @@ export type ListResult = {
 };
 
 /**
- * `response.err` when it is set, as the text the fetchers log:
+ * The error text of a response: `response.message` when `err === true`
+ * (the `apiHandler` shape `{ err: true, message }`), else
  * `err.message || String(err)`. `null` when the response has no error.
  */
 export function readResponseError(response: unknown): string | null {
     const err = readProperty(response, "err");
     if (!err) return null;
+    if (err === true) {
+        const text = readProperty(response, "message");
+        return typeof text === "string" && text ? text : "Request failed";
+    }
     const message = readProperty(err, "message");
     return typeof message === "string" && message ? message : String(err);
 }

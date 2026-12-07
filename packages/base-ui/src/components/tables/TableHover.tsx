@@ -17,7 +17,7 @@ import { uiStrings, useLocale } from "@moix197/i18n";
 import { resolveFieldDisplayValue, formatInTenantTimezone, getNestedValue } from "@moix197/helpers";
 import { toRenderableNode, toDateValue } from "../../utils/pathValue";
 import type { ItemListProps, TableRow } from "./tableTypes";
-import { columnDef, columnPath, requireColumns } from "./columnDef";
+import { columnDef, columnPath, columnsOrEmpty } from "./columnDef";
 
 interface TableHoverProps<TRow extends TableRow = TableRow> extends ItemListProps<TRow> {
   /** Field names that can be sorted. */
@@ -131,7 +131,7 @@ const TableHover = <TRow extends TableRow = TableRow,>({
           value: indexValueName,
           type: "indexValueName",
         },
-        ...requireColumns(valuesToUse, "valuesToUse is not iterable"),
+        ...columnsOrEmpty(valuesToUse),
       ]);
     }
   }, [indexValueName, valuesToUse]);
@@ -146,7 +146,7 @@ const TableHover = <TRow extends TableRow = TableRow,>({
           <div
             className={`hidden sm:grid ${gridColumns} py-2 border-b border-gray-700 ${shouldStick ? "sticky top-0 z-10 bg-primary" : ""}`}
           >
-            {requireColumns(headKeys, "Cannot read properties of undefined (reading 'map')").map((value, index) => {
+            {columnsOrEmpty(headKeys).map((value, index) => {
               const val = value;
               const fieldValue = typeof val === "object" ? val.value : val;
               // `includes(undefined)` was false: a column without a value path is never sortable.
@@ -198,7 +198,7 @@ const TableHover = <TRow extends TableRow = TableRow,>({
                       //handleRowClick(item, originalIndex);
                     }}
                   >
-                    {requireColumns(headKeys, "Cannot read properties of undefined (reading 'map')").map((value, i) => {
+                    {columnsOrEmpty(headKeys).map((value, i) => {
                       const val = value;
                       const def = columnDef(val);
                       const isPrimary =
@@ -239,9 +239,8 @@ const TableHover = <TRow extends TableRow = TableRow,>({
                               </StatusBadge>
                             </div>
                           )}
-                          {def?.type == "indexValueName"
-                            ? `${def?.value || ""} ${originalIndex + 1}`
-                            : toRenderableNode(getNestedValue(item, String(val)))}
+                          {def?.type == "indexValueName" &&
+                            `${def?.value || ""} ${originalIndex + 1}`}
                           {def?.type == "date" && (
                             <div>
                               {getNestedValue(item, columnPath(def))

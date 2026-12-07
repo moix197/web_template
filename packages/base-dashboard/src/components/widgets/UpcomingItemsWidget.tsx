@@ -9,6 +9,7 @@ import { getByPath, slugify, formatInTenantTimezone } from "@moix197/helpers";
 import type { DashboardFilters, DashboardItem } from "../../types/dashboard.types";
 import { useLocale } from "@moix197/i18n";
 import { WidgetSkeleton } from "./WidgetSkeleton";
+import { buildRowLink } from "./widgetLinks";
 
 interface UpcomingItemsWidgetProps {
     title: string;
@@ -118,7 +119,7 @@ export function UpcomingItemsWidget({
                         <tbody>
                             {displayItems.map((item: DashboardItem, index: number) => {
                                 const itemLink = linkPattern
-                                    ? linkPattern.replace("{_id}", String(item._id))
+                                    ? buildRowLink(linkPattern, item)
                                     : null;
 
                                 const rowContent = (

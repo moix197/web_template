@@ -258,8 +258,7 @@ const CategoryPage = () => {
                     field?.type !== "isActive" && field?.type !== "quickMenu",
             )
             .map((field) => ({
-                // A bare-path column has no `value`; the filter keys "undefined" either way.
-                name: String(field?.value),
+                name: String(field.value),
                 label: field?.label || field?.key || field?.value,
                 type: field?.type || "text",
                 validation: "text",
