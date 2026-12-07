@@ -12,6 +12,8 @@ import {
   checkIfItemExistsOnDb,
   connectToDatabase,
   getDataFromDb,
+  type ClientSession,
+  type TransactionInputOperation,
 } from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
@@ -425,7 +427,7 @@ async function runUpdateLifecycle({
             changedFields,
             user: userContext,
             cb: operationCallback,
-            transactionCb: (operations: any, sess?: any) =>
+            transactionCb: (operations: TransactionInputOperation[], sess?: ClientSession | null) =>
               addItemsWithTransaction({ operations, models: basicModels, session: sess ?? session }),
             getCb: buildHookRead(userTenant),
             models: basicModels,

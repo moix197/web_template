@@ -10,6 +10,7 @@ import {
 import { readProperty, transformObjectIds } from "../utils/helpers";
 import { resolveQueryLimit, warnQueryTruncated } from "../utils/queryGuards";
 import { checkTenantScopedWrite } from "../utils/tenantWriteGuard";
+import { assertNonEmptyFilter } from "../utils/filterGuard";
 import type {
     ClientSession,
     DbDocument,
@@ -238,16 +239,25 @@ interface TransactionInputBase {
     modelKey?: string;
 }
 
-/** One `addItemsWithTransaction` step. */
+/** One `addItemsWithTransaction` step. Update / delete need a non-empty filter (checked at runtime too). */
 export type TransactionInputOperation =
     | (TransactionInputBase & { type: "insert"; data?: object })
     | (TransactionInputBase & { type: "update"; filter: Filter; update?: object })
     | (TransactionInputBase & {
           type: "delete";
-          filter?: Filter;
+          filter: Filter;
           /** remove at most one document (deleteOne) */
           single?: boolean;
       });
+
+/** Update / delete steps must carry a non-empty plain-object filter (no whole-collection writes). */
+function assertTransactionOperationFilter(operation: TransactionInputOperation): void {
+    if (operation.type !== "update" && operation.type !== "delete") return;
+    assertNonEmptyFilter(
+        operation.filter,
+        `addItemsWithTransaction ${operation.type} ("${operation.category}")`,
+    );
+}
 
 interface AddItemsWithTransactionProps {
     operations: TransactionInputOperation[];
@@ -260,6 +270,8 @@ async function addItemsWithTransaction({
     models,
     session,
 }: AddItemsWithTransactionProps): Promise<TransactionStepResult[]> {
+    // Validate every step before any of them runs, so a bad one can't leave a partial write.
+    operations.forEach(assertTransactionOperationFilter);
     // Prepare operations for the transaction function
     const preparedOperations = operations.map((operation): TransactionOperation => {
         const actualModelKey = operation.modelKey || operation.category;
@@ -324,6 +336,7 @@ async function findOneAndUpdateInDb<T = UntypedRow>({
     modelKey,
 }: FindOneAndUpdateInDbProps): Promise<T | null> {
     const actualModelKey = modelKey || category;
+    assertNonEmptyFilter(filter, `findOneAndUpdateInDb("${category}")`);
     transformObjectIds(filter);
     checkTenantScopedWrite(models[actualModelKey], filter, "findOneAndUpdateInDb", category);
     return models[actualModelKey].findOneAndUpdate<T>(
@@ -419,9 +432,7 @@ async function updateManyInDb({
     const registry: Models<Pick<DbModel, "updateMany" | "schema">> | null | undefined = models;
     const model: Pick<DbModel, "updateMany" | "schema"> | undefined = registry?.[actualModelKey];
     if (!model) throw new Error(`No model found for "${category}"`);
-    if (!filter || Object.keys(filter).length === 0) {
-        throw new Error(`updateManyInDb("${category}") requires a non-empty filter`);
-    }
+    assertNonEmptyFilter(filter, `updateManyInDb("${category}")`);
     checkTenantScopedWrite(model, filter, "updateManyInDb", category);
     return model.updateMany(
         filter,

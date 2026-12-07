@@ -1,7 +1,12 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
-import { checkIfItemExistsOnDb, addItemsWithTransaction, connectToDatabase } from "@moix197/db/server";
+import {
+    checkIfItemExistsOnDb,
+    addItemsWithTransaction,
+    connectToDatabase,
+    type TransactionInputOperation,
+} from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
 import { broadcastRealtimeEvent, isObjectIdString } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
@@ -143,7 +148,7 @@ async function runDeleteLifecycle({
         ...itemToDelete,
     };
 
-    const dbOperations: any[] = [
+    const dbOperations: TransactionInputOperation[] = [
         {
             type: "delete" as const,
             category: body.category,
