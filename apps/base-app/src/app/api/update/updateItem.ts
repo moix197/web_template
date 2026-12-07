@@ -15,6 +15,7 @@ import {
   type ClientSession,
   type TransactionInputOperation,
 } from "@moix197/db/server";
+import type { AuthenticatedUserTenant, CategoryAccessConfig, VerifiedSessionUser } from "@moix197/auth/src/types";
 import { getConfigByCategory } from "@/data/config/configs";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
@@ -25,8 +26,16 @@ import {
   resolveTenantTimezone,
   isObjectIdString,
   idToString,
+  readProperty,
+  type DataRecord,
+  type UpdateFormDef,
+  type ValidatedFieldDef,
 } from "@moix197/helpers";
+import type { AccessMirroringCategoryConfig } from "@moix197/helpers/src/accessMirroringHooks";
+import type { MirrorableDocument } from "@moix197/helpers/src/accessMirroring";
+import type { MirroringScopeConfig } from "@moix197/helpers/src/membershipOperations";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
+import { requireRouteUserTenant } from "@/lib/routeContext";
 import { runConfigActions, executeSideEffects, runFieldListHooks } from "@moix197/helpers/server";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 import {
@@ -41,8 +50,11 @@ import {
   buildTenantPinnedRead,
   getMembershipTenantId,
   type HookRead,
+  type HookWriteModels,
   type ScopedItemFilter,
 } from "@moix197/server-helpers";
+import type { HookBroadcast, HookUserContext, HookWrite } from "@moix197/server-helpers/src/hookEngineTypes";
+import { callOptionalToString } from "@moix197/server-helpers/src/untypedAccess";
 import { trackDuration } from "@moix197/observability/server";
 
 export interface UpdateRequestBody {
@@ -56,6 +68,27 @@ const SKIPPED_CATEGORIES = ["tenants", "users", "userTenants"];
 
 type ItemFilter = ScopedItemFilter;
 
+type CallerToken = VerifiedSessionUser | undefined;
+type CallerMembership = AuthenticatedUserTenant | null | undefined;
+
+/** The category config slice the update path reads (this and hook / parent categories). */
+type UpdateCategoryConfig = CategoryAccessConfig &
+  AccessMirroringCategoryConfig &
+  MirroringScopeConfig & {
+    readonly requireMembershipToUpdate?: boolean;
+    readonly broadcastOnUpdate?: boolean;
+    readonly data?: { readonly model?: string; readonly scope?: string; readonly scopeField?: string };
+    readonly forms?: {
+      readonly update?: Omit<UpdateFormDef, "values"> & { readonly values?: readonly ValidatedFieldDef[] };
+    };
+  };
+
+/** The stored item being updated (`scope`: parent category of scope-based items). */
+type CurrentItem = DataRecord & { scope?: string };
+
+/** The industry's category configs, as `getConfigByCategory` returns them. */
+type UpdateCategoryConfigs = Readonly<Record<string, UpdateCategoryConfig | undefined>>;
+
 /** Hook lookups (fromDbValues, guards) by ids from item values stay in the caller's tenant. */
 function buildHookRead(userTenant: unknown): HookRead {
   return buildTenantPinnedRead(checkIfItemExistsOnDb, getMembershipTenantId(userTenant));
@@ -64,15 +97,15 @@ function buildHookRead(userTenant: unknown): HookRead {
 /** Updates one item as the caller; returns the updated document. */
 export async function updateItemForCaller(
   body: UpdateRequestBody,
-  userToken: any,
-  userTenant: any,
-): Promise<any> {
+  userToken: CallerToken,
+  userTenant: CallerMembership,
+): Promise<DataRecord> {
   // Ids must be plain ObjectId strings: an object here would act as a query operator.
   if (!isObjectIdString(body?.id)) {
     throw new UserFacingError({ key: "errors.itemIdRequired", statusCode: 400 });
   }
   assertTenantActive(userTenant, body.category, SKIPPED_CATEGORIES);
-  const activeTenantConfigs = getConfigByCategory(userTenant?.tenantId?.industry);
+  const activeTenantConfigs: UpdateCategoryConfigs = getConfigByCategory(userTenant?.tenantId?.industry);
   const cfgForCat = activeTenantConfigs[body.category];
   const modelKey = cfgForCat?.data?.model;
   // Every read and write is pinned to the caller's membership tenant and data scope.
@@ -135,7 +168,7 @@ async function findItemOrThrow(
   itemFilter: ItemFilter,
   modelKey: string | undefined,
 ) {
-  const item = await checkIfItemExistsOnDb({
+  const item = await checkIfItemExistsOnDb<CurrentItem>({
     category,
     data: { ...itemFilter },
     models: basicModels,
@@ -150,14 +183,16 @@ async function findItemOrThrow(
 
 async function resolveContext(
   body: UpdateRequestBody,
-  userToken: any,
-  userTenant: any,
+  userToken: CallerToken,
+  userTenant: CallerMembership,
   {
     activeTenantConfigs,
     cfgForCat,
     currentItem,
-  }: { activeTenantConfigs: any; cfgForCat: any; currentItem: any },
+  }: { activeTenantConfigs: UpdateCategoryConfigs; cfgForCat: UpdateCategoryConfig | undefined; currentItem: CurrentItem },
 ) {
+  // Resolved: the item lookup pinned to the membership tenant already ran.
+  const member = requireRouteUserTenant({ userTenant });
   // Scope-based field permissions only apply to membership/related categories.
   const needsItemScope =
     cfgForCat?.requireMembershipToUpdate ||
@@ -172,14 +207,14 @@ async function resolveContext(
     { tenantRole: userTenant?.role, systemRole: userToken?.role },
     {
       categoryName: body.category,
-      industry: userTenant?.tenantId?.industry,
+      industry: member.tenantId.industry,
       tenantRoleKey: userTenant?.role,
       parentCategory: itemScope, // for scope-based permissions
     },
   );
 
   const allDefs = cfgForCat?.forms?.update?.values ?? [];
-  const filteredDefs = allDefs.filter((f: any) => allowed.has(f.name));
+  const filteredDefs = allDefs.filter((f) => allowed.has(f.name));
 
   const validated = validateValuesFromDataModelAndReturnOnlyValidOnes({
     configs: activeTenantConfigs,
@@ -223,18 +258,20 @@ async function resolveContext(
 }
 
 async function assertMembershipPermission(
-  cfgForCat: any,
-  userTenant: any,
+  cfgForCat: UpdateCategoryConfig | undefined,
+  callerMembership: CallerMembership,
   body: UpdateRequestBody,
-  currentItem: any,
+  currentItem: DataRecord,
 ) {
   if (!cfgForCat?.requireMembershipToUpdate) return;
+  // Resolved: the item lookup pinned to the membership tenant already ran.
+  const userTenant = requireRouteUserTenant({ userTenant: callerMembership });
 
   const hasPermission = await checkUpdatePermission({
-    userId: userTenant._id,
+    userId: userTenant._id.toString(),
     category: body.category,
     itemId: body.id,
-    tenantId: userTenant.tenantId._id,
+    tenantId: userTenant.tenantId._id.toString(),
     models: basicModels,
     item: currentItem,
     userRole: userTenant.role,
@@ -247,26 +284,23 @@ async function assertMembershipPermission(
 }
 
 function buildHookBroadcastCallback(
-  activeTenantConfigs: any,
+  activeTenantConfigs: UpdateCategoryConfigs,
   webhookTenantId: string,
-) {
-  return async (args: {
-    category: string;
-    itemId: string;
-    item: any;
-    tenantId: string;
-  }) => {
+): HookBroadcast {
+  return async (args) => {
     const hookCategoryConfig = activeTenantConfigs[args.category];
     const scopeField = hookCategoryConfig?.data?.scopeField;
+    const scopeOwner = scopeField ? readProperty(args.item, scopeField) : undefined;
 
-    if (scopeField && args.item?.[scopeField]) {
+    if (scopeField && scopeOwner) {
       await broadcastRealtimeEvent({
         event: "category:itemCreated",
         category: args.category,
         itemId: args.itemId,
         item: args.item,
         tenantId: args.tenantId || webhookTenantId || "",
-        targetUserTenantId: args.item[scopeField],
+        // Sent as JSON: an ObjectId owner serializes to the same id string.
+        targetUserTenantId: callOptionalToString(scopeOwner),
       });
     } else {
       await secureBroadcast({
@@ -281,8 +315,11 @@ function buildHookBroadcastCallback(
 
 // Handles insert/update dispatch for afterUpdate hooks. Hook updates run with
 // the hook's full filter, pinned to the caller's tenant (updateItemFromHook).
-function buildUpdateOperationCallback(tenantId: string | undefined, routeSession?: any) {
-  return async (args: any) => {
+function buildUpdateOperationCallback(
+  tenantId: string | undefined,
+  routeSession?: ClientSession,
+): HookWrite<HookWriteModels> {
+  return async (args) => {
     const session = args.session ?? routeSession;
     if (args.isUpdate) {
       return await updateItemFromHook({ ...args, session }, tenantId);
@@ -294,11 +331,11 @@ function buildUpdateOperationCallback(tenantId: string | undefined, routeSession
 
 // Handles insert/update dispatch for triggerParentHooks — also runs access mirroring for created items
 function buildParentHookOperationCallback(
-  activeTenantConfigs: any,
+  activeTenantConfigs: UpdateCategoryConfigs,
   tenantId: string | undefined,
-  routeSession?: any,
-) {
-  return async (args: any) => {
+  routeSession?: ClientSession,
+): HookWrite<HookWriteModels> {
+  return async (args) => {
     const session = args.session ?? routeSession;
     if (args.isUpdate) {
       return await updateItemFromHook({ ...args, session }, tenantId);
@@ -340,22 +377,22 @@ async function runUpdateLifecycle({
   broadcastCallback,
 }: {
   body: UpdateRequestBody;
-  userToken: any;
-  userTenant: any;
-  cfgForCat: any;
-  activeTenantConfigs: any;
-  validatedValues: any;
+  userToken: CallerToken;
+  userTenant: CallerMembership;
+  cfgForCat: UpdateCategoryConfig | undefined;
+  activeTenantConfigs: UpdateCategoryConfigs;
+  validatedValues: DataRecord;
   changedFields: string[];
   modelKey: string | undefined;
   itemFilter: ItemFilter;
   trustedFilter: TrustedItemFilter;
-  currentItem: Record<string, unknown>;
-  broadcastCallback: any;
+  currentItem: DataRecord;
+  broadcastCallback: HookBroadcast;
 }): Promise<UpdatedDocs> {
   const userContext = buildUserContext(userToken, userTenant);
 
   // Create a single session for the entire update lifecycle (atomic transaction)
-  const { client } = await connectToDatabase() as any;
+  const { client } = await connectToDatabase();
   const session = client.startSession();
 
   try {
@@ -414,19 +451,21 @@ async function runUpdateLifecycle({
       session,
     });
 
-    let updatedDoc: any = null;
+    let updatedDoc: MirrorableDocument | null | undefined = null;
     const allSideEffects = [...beforeUpdateSideEffects];
 
-    if (cfgForCat?.forms?.update?.afterUpdate) {
-      updatedDoc = await checkIfItemExistsOnDb({
+    const afterUpdateHooks = cfgForCat?.forms?.update?.afterUpdate;
+    if (afterUpdateHooks) {
+      const afterUpdateDoc: MirrorableDocument | null = await checkIfItemExistsOnDb({
         category: body.category,
         data: { ...trustedFilter },
         models: basicModels,
         modelKey,
         session,
       });
+      updatedDoc = afterUpdateDoc;
 
-      if (updatedDoc) {
+      if (afterUpdateDoc) {
         const operationCallback = buildUpdateOperationCallback(
           idToString(userTenant?.tenantId),
           session,
@@ -434,8 +473,8 @@ async function runUpdateLifecycle({
         const afterUpdateResult = await trackDuration(
           "runConfigActions:afterUpdate",
           () => runConfigActions({
-            config: cfgForCat.forms.update.afterUpdate,
-            values: updatedDoc,
+            config: afterUpdateHooks,
+            values: afterUpdateDoc,
             changedFields,
             user: userContext,
             cb: operationCallback,
@@ -456,13 +495,17 @@ async function runUpdateLifecycle({
 
     // Side-effects execute AFTER commit; a failure is logged and must neither
     // abort the committed transaction nor fail the request.
-    const reloadUpdatedDoc = () =>
-      checkIfItemExistsOnDb({
+    const reloadUpdatedDoc = async (): Promise<MirrorableDocument> => {
+      const doc: MirrorableDocument | null = await checkIfItemExistsOnDb({
         category: body.category,
         data: { ...trustedFilter },
         models: basicModels,
         modelKey,
       });
+      // Unreachable: without skipNotFound a missing item already threw.
+      if (!doc) throw new Error("The item doesn't exists, please contact a system admin");
+      return doc;
+    };
     if (allSideEffects.length > 0) {
       await runPostCommit("afterUpdate side effects", async () => {
         if (!updatedDoc) updatedDoc = await reloadUpdatedDoc();
@@ -609,12 +652,12 @@ async function runTriggerParentHooks({
   broadcastCallback,
 }: {
   body: UpdateRequestBody;
-  userContext: any;
-  cfgForCat: any;
-  activeTenantConfigs: any;
+  userContext: HookUserContext;
+  cfgForCat: UpdateCategoryConfig | undefined;
+  activeTenantConfigs: UpdateCategoryConfigs;
   changedFields: string[];
-  updatedDoc: any;
-  broadcastCallback: any;
+  updatedDoc: MirrorableDocument;
+  broadcastCallback: HookBroadcast;
 }) {
   const triggerConfig = cfgForCat?.forms?.update?.triggerParentHooks;
   if (
@@ -628,9 +671,10 @@ async function runTriggerParentHooks({
   if (fieldValue !== triggerConfig.when.equals) return;
 
   const parentCategory = updatedDoc[triggerConfig.parentField];
-  const parentConfig = activeTenantConfigs[parentCategory];
+  // Bracket access coerces the stored value to a key the same way.
+  const parentConfig = activeTenantConfigs[String(parentCategory)];
   const relatedConfig = parentConfig?.forms?.update?.related?.find(
-    (r: any) => r.name === body.category,
+    (r) => r.name === body.category,
   );
   const hookToRun = relatedConfig?.[triggerConfig.hookName];
   if (!hookToRun?.hooks) return;
@@ -660,24 +704,31 @@ async function runTriggerParentHooks({
 }
 
 function convertArraysToDotNotation(
-  values: Record<string, any>,
-  cfgForCat: any,
-): Record<string, any> {
+  values: DataRecord,
+  cfgForCat: UpdateCategoryConfig | undefined,
+): DataRecord {
   const formDef = cfgForCat?.forms?.update;
   const arraySectionNames = new Set([
-    ...(formDef?.arrayList || []).map((s: any) => s.name),
-    ...(formDef?.fieldList || []).map((s: any) => s.name),
+    ...(formDef?.arrayList || []).map((s) => s.name),
+    ...(formDef?.fieldList || []).map((s) => s.name),
   ]);
 
   const result = { ...values };
   for (const key of Object.keys(result)) {
-    if (!arraySectionNames.has(key) || !Array.isArray(result[key])) continue;
-    result[key].forEach((item: any, i: number) => {
-      Object.entries(item).forEach(([field, val]) => {
+    const rows: unknown = result[key];
+    if (!arraySectionNames.has(key) || !Array.isArray(rows)) continue;
+    rows.forEach((item: unknown, i: number) => {
+      entriesOf(item).forEach(([field, val]) => {
         if (field !== "_id") result[`${key}.${i}.${field}`] = val;
       });
     });
     delete result[key];
   }
   return result;
+}
+
+/** `Object.entries`, with its TypeError on a null/undefined row. */
+function entriesOf(value: unknown): [string, unknown][] {
+  if (value == null) throw new TypeError("Cannot convert undefined or null to object");
+  return Object.entries(value);
 }
