@@ -444,7 +444,7 @@ The bulk-create API route in `apps/base-app/src/app/api/bulkCreate/route.ts` reu
 |---|---|
 | `resolveTenantId(userTenant)` | Extract `tenantId` from a userTenant (handles both populated and unpopulated). |
 | `buildUserContext(userTenant)` | Build a standard user context object for hook execution. |
-| `broadcastItemEvent(opts)` | Emit a WebSocket event for real-time UI updates. |
+| `broadcastItemEvent(opts)` | Emit a WebSocket event for real-time UI updates. Runs after commit, so it never throws (failures logged via `runPostCommit`). |
 | `buildTenantItemFilter({ category, id, tenantId, userId })` | `{ _id, tenantId }` for a single-item read/write; `tenants`/`users` must be the caller's own. |
 | `buildScopedItemFilter({ category, id, cfgForCat, userTenant, userToken })` | `buildTenantItemFilter` (membership tenant) AND `buildDataScopeFilter` (category data scope). Used by `/api/update`, `/api/bulkUpdate` and `/api/delete` so user-scoped items can only be written by their owner. Throws when a scoped category has no `userTenant._id`. |
 | `resolveHookFilter(hookFilter, item)` | Resolves a config hook filter against an item: strings naming a field become its value, other strings stay literals. Returns `null` (fail closed) when an id key (`_id`, `id`, `*Id`) is unresolved, a resolved value is a `$` operator object, or nothing references the item. Adds no tenant. |
@@ -477,7 +477,13 @@ Set `broadcastOnUpdate: false` on any category config to suppress all `category:
 | Function | Purpose |
 |---|---|
 | `getPostCommitAfterDeleteHooks(cfgForCat)` | The category's `afterDelete` hooks except `deleteItem` (cascades run inside the delete transaction). |
-| `runAfterDeleteHooks({ cfgForCat, item, userToken, userTenant, models, broadcastCb? })` | Called by `/api/delete` after commit: runs those hooks against the deleted item and executes their side effects (`broadcastRefetch`, `disconnectRealtimeUser`, ...). No-op when there are none. |
+| `runAfterDeleteHooks({ cfgForCat, item, userToken, userTenant, models, broadcastCb? })` | Called by `/api/delete` after commit: runs those hooks against the deleted item and executes their side effects (`broadcastRefetch`, `disconnectRealtimeUser`, ...). No-op when there are none. Never throws (`runPostCommit`). |
+
+### `src/postCommit.ts` — Post-commit Side Effects
+
+| Function | Purpose |
+|---|---|
+| `runPostCommit(label, fn)` | Runs a side effect after the write committed; logs and swallows any failure (returns `undefined`) so the response reflects the committed write and the transaction is never aborted after commit. Used by `runAfterDeleteHooks`, `broadcastItemEvent`, `runCreateLifecycle` and `/api/update`. |
 
 ---
 

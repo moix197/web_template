@@ -52,7 +52,7 @@ vi.mock("@moix197/observability/server", () => ({
 // ---------------------------------------------------------------------------
 
 import { addItemToDb, updateItemFromDb } from "@moix197/db/server";
-import { runFieldListHooks, runConfigActions } from "@moix197/helpers/server";
+import { runFieldListHooks, runConfigActions, executeSideEffects } from "@moix197/helpers/server";
 import { canCreateWithoutActiveTenant } from "@moix197/helpers";
 
 // ---------------------------------------------------------------------------
@@ -431,6 +431,38 @@ describe("runCreateLifecycle", () => {
 
     // After failure, addItemToDb must NOT have been called
     expect(addItemToDb).not.toHaveBeenCalled();
+  });
+
+  // Regression: a post-commit side-effect failure called abortTransaction after commit and failed the request.
+  it("returns the committed item and does not abort when a post-commit side effect throws", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    (runConfigActions as ReturnType<typeof vi.fn>).mockImplementationOnce(async ({ values }: { values: any }) => ({
+      resultValues: values,
+      sideEffects: [{ type: "sendEmail" }],
+    }));
+    (executeSideEffects as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("mailer down"));
+    const deps = makeDeps();
+    const session = (await deps.connectToDatabase()).client.startSession();
+
+    const result = await runCreateLifecycle({
+      body: {
+        category: "contacts",
+        data: { name: "Dana", tenantId: "tenant-001" },
+        activeTenant: { _id: "tenant-001" },
+      },
+      userToken: makeUserToken(),
+      userTenant: makeUserTenant(),
+      cfgForCat: makeCfgForCat(),
+      validatedValues: { name: "Dana", tenantId: "tenant-001" },
+      tenantId: { tenantId: "tenant-001" },
+      broadcastCallback: vi.fn(),
+      deps,
+    });
+
+    expect(result).toMatchObject({ _id: expect.anything() });
+    expect(executeSideEffects).toHaveBeenCalledTimes(1);
+    expect(session.commitTransaction).toHaveBeenCalledTimes(1);
+    expect(session.abortTransaction).not.toHaveBeenCalled();
   });
 
   it("calls connectToDatabase to get a session", async () => {
