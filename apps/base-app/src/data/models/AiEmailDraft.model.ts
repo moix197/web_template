@@ -56,6 +56,8 @@ const AiEmailDraftSchema = new Schema(
         approvedAt: { type: Date, default: null },
         sentAt: { type: Date, default: null },
         sentMessageId: { type: String, default: null },
+        // Set once by the AI_SEND_REPLY atomic claim; cleared only on regenerate.
+        sendClaimedAt: { type: Date, default: null },
         editedReply: { type: String, default: null },
         preClassified: { type: Boolean, default: false },
         preClassifyRule: { type: String, default: null },

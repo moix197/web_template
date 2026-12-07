@@ -14,6 +14,26 @@ export const AI_DRAFT_PIPELINE_STATUSES = [
     "regenerating",
 ] as const satisfies readonly AiDraftStatus[];
 
+/**
+ * Status transitions a user may make on an AI draft through the generic
+ * update route (enforced server-side by the aiEmailDrafts `beforeUpdate`
+ * `validateStatusTransition` hook). Pipeline-only statuses (classifying,
+ * generating, sending_in_progress, ...) are absent, so users can never set
+ * them. Self-transitions are allowed for resting statuses because the form
+ * re-submits the current status on every save; `sending` and `regenerating`
+ * have no self-transition so a re-submit cannot enqueue the job twice.
+ * The only way to `sending` is from `approved`.
+ */
+export const AI_DRAFT_USER_TRANSITIONS: Readonly<Partial<Record<AiDraftStatus, readonly AiDraftStatus[]>>> = {
+    classified: ["classified"],
+    ready: ["ready", "approved", "rejected", "regenerating"],
+    approved: ["approved", "sending", "rejected"],
+    rejected: ["rejected", "approved"],
+    failed: ["failed", "regenerating"],
+    skipped: ["skipped"],
+    sent: ["sent"],
+};
+
 // ---------------------------------------------------------------------------
 // resolveInlineDraftBranch — pure branch-decision helper
 // Determines what the inline embed should render based on draft pipeline state.

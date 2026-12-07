@@ -1149,6 +1149,10 @@ export const AI_DRAFT_PIPELINE_STATUSES = [
 
 **Note:** `classified`, `sending`, and `sending_in_progress` are also excluded — they are intermediate pipeline steps but not in the indicator's scope (the form and action bar render for those states).
 
+#### `AI_DRAFT_USER_TRANSITIONS`
+
+`Partial<Record<AiDraftStatus, AiDraftStatus[]>>` of the status changes a user may make on an AI draft through `/api/update`. Used as `allowedTransitions` by the `aiEmailDrafts` `validateStatusTransition` hook. `sending` is only reachable from `approved`; pipeline-only statuses are absent; `sending` and `regenerating` have no self-transition.
+
 #### `resolveInlineDraftBranch`
 
 Pure branch-decision helper used by `RelatedItemWithList` to determine what to render in the inline embed. Returns a discriminated union:
