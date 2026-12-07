@@ -2,29 +2,55 @@ import { RelatedListInput, SimpleToggleList } from "@moix197/forms";
 import { SimpleToggle } from "@moix197/forms";
 import { BasicForm } from "@moix197/forms";
 import { SectionBorder, QuickMenuWithIcons, shouldShowAction } from "@moix197/base-ui";
-import { shouldRenderFormHeaderActions } from "@moix197/helpers";
+import {
+    shouldRenderFormHeaderActions,
+    readProperty,
+    readPropertyStrict,
+} from "@moix197/helpers";
+import type { DataRecord, FieldDef } from "@moix197/helpers";
 import { ArrayList } from "../lists/ArrayList";
+import type { ArrayListValues } from "../lists/ArrayList";
 import { PersistentSection } from "../PersistentSection";
 import type { UpdateCbOptions, UpdateCbFn } from "../../types/updateCb";
+import type { RelatedDataByCategory } from "../../hooks/useRelatedItemsData";
+import type {
+    DashboardConfigMap,
+    DashboardFieldListSection,
+    DashboardRelatedSection,
+    ForeignPropValue,
+} from "../../types/sections.types";
+
+/** `config` where it was indexed without `?.`: a missing map throws as before. */
+function requireConfig(
+    config: DashboardConfigMap | undefined,
+    key: string,
+): DashboardConfigMap {
+    if (config === undefined) {
+        throw new TypeError(`Cannot read properties of undefined (reading '${key}')`);
+    }
+    return config;
+}
 
 interface GeneralTabProps {
-    existingValues?: any;
-    activationToggle: boolean;
+    /** The record (or, for a nested list section, its rows). */
+    existingValues?: ArrayListValues;
+    activationToggle?: boolean;
     category?: string;
     parentCategory?: string;
-    config?: any;
+    config?: DashboardConfigMap;
     updateCb: UpdateCbFn;
     resetFormOnSubmit?: boolean;
-    formValues: any;
-    activationList: any[];
+    formValues: readonly FieldDef[];
+    /** Categories with a toggle list (`forms.update.activationLists`). */
+    activationList?: readonly string[];
     btnText?: string;
     operationType?: string;
-    listInput?: any;
-    fieldList?: any[];
+    listInput?: DashboardRelatedSection | Record<string, never>;
+    fieldList?: readonly DashboardFieldListSection[];
     activeTenantId?: string;
     sourceConfig?: string;
     isCollapsible?: boolean;
-    relatedDataByCategory?: Record<string, any>;
+    relatedDataByCategory?: RelatedDataByCategory;
 }
 
 function GeneralTab({
@@ -62,7 +88,10 @@ function GeneralTab({
     //     it to SectionBorder. Pass-through confirmed; headerContent passed explicitly for clarity.
     const categoryConfig = config?.[category];
     const headerActions = categoryConfig?.forms?.update?.headerActions ?? [];
-    const visibleActions = headerActions.filter((a: any) => shouldShowAction(existingValues, a));
+    const visibleActions = headerActions.filter((a) => shouldShowAction(existingValues, a));
+    const isActiveValue: ForeignPropValue = readProperty(existingValues, "isActive");
+    const listInputValues: ForeignPropValue = existingValues;
+    const basicFormValues: ForeignPropValue = formValues;
     const headerContent =
         shouldRenderFormHeaderActions(categoryConfig, existingValues) && visibleActions.length > 0
             ? (
@@ -82,23 +111,24 @@ function GeneralTab({
             {activationToggle && (
                 <SectionBorder className="w-full">
                     <SimpleToggle
-                        value={existingValues?.isActive}
+                        value={isActiveValue}
                         keyToToggle={"isActive"}
                         cb={async (item) => {
                             return await updateCb({
                                 data: item,
                                 category,
-                                itemId: existingValues?._id,
+                                itemId: readProperty(existingValues, "_id"),
                             });
                         }}
                     ></SimpleToggle>
                 </SectionBorder>
             )}
 
-            {Object.keys(listInput).length > 0 && existingValues.length > 0 && (
+            {Object.keys(listInput).length > 0 &&
+                Number(readPropertyStrict(existingValues, "length")) > 0 && (
                 <SectionBorder className="flex-auto">
                     <RelatedListInput
-                        existingValues={existingValues}
+                        existingValues={listInputValues}
                         category={category}
                         activeTenantId={activeTenantId}
                         updateCb={updateCb}
@@ -108,7 +138,7 @@ function GeneralTab({
                 </SectionBorder>
             )}
 
-            {formValues?.length > 0 &&
+            {(formValues?.length ?? 0) > 0 &&
                 !config?.[category]?.forms?.update?.hideForm && (
                     <PersistentSection
                         className="flex-auto"
@@ -123,18 +153,18 @@ function GeneralTab({
                     >
                         {
                             <BasicForm
-                                formValues={formValues}
+                                formValues={basicFormValues}
                                 resetFormOnSubmit={resetFormOnSubmit}
                                 existingValues={existingValues}
                                 btnText={btnText}
                                 operationType={operationType}
                                 config={config}
                                 activeTenant={{ _id: activeTenantId }}
-                                cb={async (item: any) => {
+                                cb={async (item: DataRecord) => {
                                     return await updateCb({
                                         data: item,
                                         category,
-                                        itemId: existingValues?._id,
+                                        itemId: readProperty(existingValues, "_id"),
                                     });
                                 }}
                             ></BasicForm>
@@ -143,7 +173,7 @@ function GeneralTab({
                 )}
 
             {/* Render fieldList ArrayList components inline */}
-            {fieldList?.length > 0 &&
+            {(fieldList?.length ?? 0) > 0 &&
                 fieldList.map((item, index) => {
                     const fieldListUpdateCb = async (options: UpdateCbOptions) => {
                         if (options.arrayContext) {
@@ -178,24 +208,28 @@ function GeneralTab({
                     );
                 })}
 
-            {activationList?.length > 0 &&
-                activationList.map((item, index) => {
+            {(activationList?.length ?? 0) > 0 &&
+                activationList?.map((item, index) => {
+                    const toggleValues: ForeignPropValue = readPropertyStrict(
+                        existingValues,
+                        item,
+                    );
                     return (
                         <SimpleToggleList
                             key={`${item}_List_${index}`}
                             categoryName={item}
                             className="flex-1"
-                            cb={async (item: any) => {
+                            cb={async (item: DataRecord) => {
                                 return await updateCb({
                                     data: item,
                                     category,
-                                    itemId: existingValues?._id,
+                                    itemId: readProperty(existingValues, "_id"),
                                 });
                             }}
-                            title={`Update ${config[item]?.data?.pluralName} for  ${existingValues.name} ${config[category]?.data?.singularName}`}
+                            title={`Update ${requireConfig(config, item)[item]?.data?.pluralName} for  ${readPropertyStrict(existingValues, "name")} ${requireConfig(config, category)[category]?.data?.singularName}`}
                             existingValues={
-                                existingValues[item]?.length > 0
-                                    ? existingValues[item]
+                                toggleValues?.length > 0
+                                    ? toggleValues
                                     : []
                             }
                             valueToUpdate="_id"

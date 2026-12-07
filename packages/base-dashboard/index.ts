@@ -16,7 +16,22 @@ export { useCategoryStatus } from "./src/hooks/useCategoryStatus";
 export { prefetchItemBundle } from "./src/helpers/prefetchItemBundle";
 export * from "./src/components/widgets/WidgetSkeleton";
 export * from "./src/types/updateCb";
-export type { DataSourceMap } from "./src/types/dashboard.types";
+export type {
+    DataSourceMap,
+    DashboardItem,
+    DashboardFilters,
+    FetchResult,
+    UserTenantRow,
+} from "./src/types/dashboard.types";
+export type {
+    ArrayListSection,
+    DashboardCategoryConfig,
+    DashboardConfigMap,
+    DashboardFieldListSection,
+    DashboardRelatedSection,
+    RelatedItemsByPosition,
+    RelatedSectionWithValues,
+} from "./src/types/sections.types";
 export { useUrlState } from "./src/hooks/useUrlState";
 export type {
     UrlParamKind,
@@ -24,6 +39,8 @@ export type {
     UrlParamSpecMap,
     ValuesFromSpec,
     UseUrlStateReturn,
+    UrlParamUpdates,
+    UrlParamWriteValue,
 } from "./src/hooks/useUrlState";
 export { buildUrlParamsFromStorage } from "./src/hooks/buildUrlParamsFromStorage";
 export { useDeferredCommit } from "./src/hooks/useDeferredCommit";
