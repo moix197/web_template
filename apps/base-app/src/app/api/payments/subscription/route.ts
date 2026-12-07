@@ -87,12 +87,15 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         };
     }
 
-    // SECURITY: Fetch plan from SYSTEM tenant (authoritative pricing)
+    // SECURITY: Fetch plan from SYSTEM tenant (authoritative pricing).
+    // Only active, platform-owned (system) plans can be subscribed to.
     const plans = await getDataFromDb({
         category: "plans",
         data: {
             _id: body.newPlanId,
             tenantId: systemTenantId,
+            ownerType: "system",
+            status: "active",
         },
         models: basicModels,
     });
