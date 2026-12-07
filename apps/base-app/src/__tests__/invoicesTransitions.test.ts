@@ -9,7 +9,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { runConfigActions } from "@moix197/helpers/server";
 import invoices from "@/data/config/invoices";
-import { INVOICE_USER_TRANSITIONS } from "@moix197/helpers";
+import { INVOICE_USER_TRANSITIONS, isRecord, readProperty } from "@moix197/helpers";
+import type { HookReadArgs } from "@moix197/server-helpers";
 import {
     INVOICE_STATUS_TRANSITIONS,
     isInvoiceTransitionAllowed,
@@ -19,7 +20,7 @@ const TENANT_ID = "64b000000000000000000001";
 const SYSTEM_TENANT_ID = "64b000000000000000000009";
 const INVOICE_ID = "64b0000000000000000000c1";
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
 function makeCustomerInvoice(overrides: Row = {}): Row {
     return {
@@ -45,11 +46,21 @@ function makePlatformInvoice(overrides: Row = {}): Row {
     });
 }
 
+function isNinCondition(cond: unknown): cond is { $nin: readonly unknown[] } {
+    return typeof cond === "object" && cond !== null && "$nin" in cond && Array.isArray(cond.$nin);
+}
+
+/** The hook's lookup filter: always an object here (a string filter fails the test). */
+function objectFilter(data: unknown): Row {
+    if (!isRecord(data)) throw new Error("expected an object lookup filter");
+    return data;
+}
+
 /** Applies equality / null / $nin filters like Mongo would. */
 function matchesFilter(doc: Row, filter: Row): boolean {
     return Object.entries(filter).every(([key, cond]) => {
         if (cond === null) return doc[key] === null || doc[key] === undefined;
-        if (typeof cond === "object" && "$nin" in cond) return !cond.$nin.includes(doc[key]);
+        if (isNinCondition(cond)) return !cond.$nin.includes(doc[key]);
         return String(doc[key]) === String(cond);
     });
 }
@@ -57,9 +68,9 @@ function matchesFilter(doc: Row, filter: Row): boolean {
 const user = { userTenant: { _id: "64b0000000000000000000u1", tenantId: { _id: TENANT_ID } } };
 
 function updateInvoiceStatus(doc: Row, newStatus: string, tenantId = TENANT_ID) {
-    const getCb = vi.fn(async ({ data }: any) => (matchesFilter(doc, data) ? doc : null));
+    const getCb = vi.fn(async ({ data }: HookReadArgs) => (matchesFilter(doc, objectFilter(data)) ? doc : null));
     const run = runConfigActions({
-        config: (invoices.forms.update as any).beforeUpdate,
+        config: invoices.forms.update.beforeUpdate,
         values: { status: newStatus, _id: INVOICE_ID, tenantId },
         changedFields: ["status"],
         user,
@@ -131,8 +142,9 @@ describe("invoices status transition guard", () => {
     });
 
     it("offers every status reachable by hand in the status select", () => {
-        const statusField = invoices.forms.update.values.find((f: any) => f.name === "status") as any;
-        const options = statusField.options.map((o: any) => o.value);
+        const statusField = invoices.forms.update.values.find((f) => f.name === "status");
+        if (!statusField || !("options" in statusField)) throw new Error("status select not found");
+        const options = statusField.options.map((o) => o.value);
         for (const targets of Object.values(INVOICE_USER_TRANSITIONS)) {
             targets.forEach((to) => expect(options).toContain(to));
         }
@@ -167,7 +179,7 @@ describe("invoices status transition guard", () => {
     it("a notes-only edit skips the guard (no DB lookup)", async () => {
         const getCb = vi.fn();
         await runConfigActions({
-            config: (invoices.forms.update as any).beforeUpdate,
+            config: invoices.forms.update.beforeUpdate,
             values: { notes: "hi", _id: INVOICE_ID, tenantId: TENANT_ID },
             changedFields: ["notes"],
             user,
@@ -182,11 +194,11 @@ describe("invoices create surface", () => {
     it("exposes no client-writable create fields and no bulk create", () => {
         // forms.create is an empty array: no field definitions to whitelist.
         expect(invoices.forms.create).toEqual([]);
-        expect((invoices as any).allowCreateInBulk).toBeFalsy();
+        expect(readProperty(invoices, "allowCreateInBulk")).toBeFalsy();
         expect(invoices.access.tenant.create).toEqual([]);
     });
 
     it("only status and notes are client-updatable", () => {
-        expect(invoices.forms.update.values.map((f: any) => f.name)).toEqual(["status", "notes"]);
+        expect(invoices.forms.update.values.map((f) => f.name)).toEqual(["status", "notes"]);
     });
 });
