@@ -63,6 +63,8 @@ const AiEmailDraftSchema = new Schema(
         preClassifyRule: { type: String, default: null },
         errorMessage: { type: String, default: null },
         retryCount: { type: Number, default: 0 },
+        // Pipeline status `retryCount` counts stalled-recovery retries for.
+        retryStage: { type: String, default: null },
     },
     { timestamps: true, minimize: false }
 );

@@ -468,6 +468,12 @@ const aiEmailDrafts = {
           validation: "number",
         },
         {
+          name: "retryStage",
+          label: { en: "Retry Stage", es: "Etapa de Reintentos" },
+          type: "text",
+          validation: "textAllowEmptyString",
+        },
+        {
           name: "preClassified",
           label: { en: "Pre-Classified", es: "Pre-Clasificado" },
           type: "text",
