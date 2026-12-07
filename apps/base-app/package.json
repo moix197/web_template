@@ -34,7 +34,7 @@
         "@tailwindcss/postcss": "*",
         "autoprefixer": "^10.4.19",
         "next": "16.5.1",
-        "next-auth": "5.0.0-beta.30",
+        "next-auth": "5.0.0-beta.32",
         "papaparse": "^5.5.3",
         "postcss": "*",
         "react": "*",
