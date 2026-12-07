@@ -111,7 +111,7 @@ const validationsPerField: Record<string, FieldValidator[]> = {
     lockedAmount: [validateEmptyString, validateNumbers],
     //participants: [validateEmptyString, validateMultiWalletAddress],
     status: [validateEmptyString, validateUserStatus],
-    object: [validateSafeObject], // Secure object validation (NoSQL injection + prototype pollution prevention)
+    object: [(value) => validateSafeObject(value)], // Secure object validation (NoSQL injection + prototype pollution prevention)
     apiCredential: [validateEmptyString, validateApiCredential], // Validates API keys/secrets with printable ASCII characters
     fileObject: [validateFileObject], // Validates file metadata objects (allows null for optional files)
     mentionsArray: [validateMentionsArray], // Validates mention arrays from rich text editor (allows empty/null)

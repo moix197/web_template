@@ -117,6 +117,17 @@ describe("bulkValidate", () => {
         expect(result.every((e) => e.err)).toBe(true);
     });
 
+    it("enforces the object depth limit on the real validation path", () => {
+        // Regression: the table used to pass the whole payload as `maxDepth`,
+        // which disabled the depth check.
+        const result = bulkValidate(
+            { meta: { a: { b: { c: { d: 1 } } } } },
+            { meta: "object" }
+        );
+        expect(result).toHaveLength(1);
+        expect(result[0].result[0].message).toContain("nesting too deep");
+    });
+
     it("validates nested fields via dot notation", () => {
         const result = bulkValidate(
             { event: { location: { name: "NYC" } } },
