@@ -728,6 +728,19 @@ describe("refund / reversal of a customer-tenant payment", () => {
         expect(webhookEventMarks(mocks)).toEqual(["success"]);
     });
 
+    it("throws instead of reporting a refund whose transaction write matched nothing", async () => {
+        const transaction = makeMockTransaction({ tenantId: CUSTOMER_TENANT, invoiceId: INVOICE });
+        const event = makeBaseEvent({
+            type: "payment.refunded",
+            captureId: "CAPTURE-001",
+            paymentReference: `${CUSTOMER_TENANT}:${INVOICE}`,
+        });
+
+        await expect(
+            runDispatch(event, { getSequence: [[transaction]], updateReturn: { matchedCount: 0 } }),
+        ).rejects.toThrow("refund transaction update matched no document");
+    });
+
     it("acknowledges a malformed payment reference without reading or marking it success", async () => {
         const event = makeBaseEvent({
             type: "payment.refunded",
