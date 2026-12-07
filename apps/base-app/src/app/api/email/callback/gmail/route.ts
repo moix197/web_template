@@ -5,6 +5,7 @@ import { setupMailer } from "@/config/setupMailer";
 import { basicModels } from "@/data/models/models";
 import { getDataFromDb, addItemToDb, updateItemFromDb } from "@moix197/db/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
+import type { IdLike } from "@moix197/helpers";
 import {
     exchangeCodeForTokens,
     getConnectedEmail,
@@ -18,6 +19,11 @@ import {
     GMAIL_OAUTH_NONCE_COOKIE_PATH,
     verifyGmailOAuthState,
 } from "@/lib/gmailOAuthState";
+
+/** `emailIntegrations` row: only its id is read. */
+interface EmailIntegrationRow {
+    _id: IdLike;
+}
 
 // Membership of the logged-in user in the state's tenant (same guard as the connect route)
 async function getSessionUserTenantId(req: Request, tenantId: string): Promise<string | null> {
@@ -72,7 +78,7 @@ export async function GET(req: Request): Promise<NextResponse> {
         const email = await getConnectedEmail(tokens.accessToken);
 
         // Check for existing integration (reconnect)
-        const existing = await getDataFromDb({
+        const existing = await getDataFromDb<EmailIntegrationRow>({
             category: "emailIntegrations",
             data: { tenantId, provider: "gmail", email },
             models: basicModels,
@@ -111,7 +117,7 @@ export async function GET(req: Request): Promise<NextResponse> {
             await secureBroadcast({ event: "category:itemUpdated", category: "emailIntegrations", itemId: existing[0]._id.toString(), tenantId }).catch(() => {});
         } else {
             // New integration
-            const created = await addItemToDb({
+            const created = await addItemToDb<EmailIntegrationRow>({
                 category: "emailIntegrations",
                 data: {
                     tenantId,
