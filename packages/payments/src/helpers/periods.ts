@@ -40,6 +40,25 @@ export function calculatePeriodEnd(
 }
 
 /**
+ * Subscription fields a covered recurring payment sets: a new billing period
+ * of one interval starting at `paidAt`, and any comp marker cleared (a real
+ * payment supersedes a comp, so the comp expiry no longer applies). Shared by
+ * the provider renewal webhook and the audited manual mark-paid action.
+ */
+export function paidRenewalFields(subscription: any, paidAt: Date) {
+    return {
+        lastBilledAt: paidAt,
+        currentPeriodStart: paidAt,
+        currentPeriodEnd: calculatePeriodEnd(
+            subscription.interval || "month",
+            subscription.intervalCount || 1,
+            paidAt
+        ),
+        meta: { compedBy: null },
+    };
+}
+
+/**
  * Calculate number of days between two dates
  * @param start - Start date
  * @param end - End date

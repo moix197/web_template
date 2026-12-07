@@ -1022,6 +1022,8 @@ export async function activatePaidSubscriptions(
                         currentPeriodStart,
                         currentPeriodEnd,
                         startAt: now,
+                        // A verified payment supersedes any comp marker.
+                        meta: { compedBy: null },
                     },
                     // Compare-and-set: only a still-pending SYSTEM subscription.
                     filterValues: {

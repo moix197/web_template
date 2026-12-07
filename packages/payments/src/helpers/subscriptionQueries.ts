@@ -12,7 +12,8 @@ interface SubscriptionQuery {
  *
  * Criteria:
  * - status: "active"
- * - cancelAt <= now() (cancellation date has passed)
+ * - cancelAt <= now() (cancellation date has passed), OR
+ * - a comp that has run out (see `expiredCompClause`)
  *
  * Used by: cancel-expired worker
  */
@@ -24,7 +25,22 @@ export function getExpiredSubscriptionsQuery(
     return {
         tenantId: systemTenantId,
         status: "active",
-        cancelAt: { $lte: now },
+        $or: [{ cancelAt: { $lte: now } }, expiredCompClause(now)],
+    };
+}
+
+/**
+ * A comp (operator `comp-subscription`) ends at `meta.compedBy.until`. It is
+ * matched here rather than through `cancelAt`, so the job that cancels
+ * provider subscriptions 48h before `cancelAt` never fires for a comp. A real
+ * payment or a new comp replaces/clears the marker. Trial comps are left to
+ * `expireTrials` (the comp moved the trial end to the same date), which also
+ * freezes the tenant like any expired trial.
+ */
+export function expiredCompClause(now: Date): Record<string, unknown> {
+    return {
+        "meta.compedBy.until": { $lte: now },
+        "meta.trial.isTrial": { $ne: true },
     };
 }
 
