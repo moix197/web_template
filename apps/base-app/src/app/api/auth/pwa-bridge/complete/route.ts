@@ -5,8 +5,8 @@
  * already set the JWT session cookie on this request (it ran in the system
  * browser context). This endpoint:
  *
- *   1. Authenticates the request by verifying the JWT session cookie via
- *      `getAuthToken()`.
+ *   1. Authenticates the request via `getVerifiedSessionUser()`: valid JWT
+ *      session cookie AND the user still exists and is not banned.
  *   2. Reads the raw cookie value from the Cookie header and stores it in the
  *      `pwaLoginSessions` doc via `completeBridgeSession()`.
  *   3. Redirects the system browser to `/auth/pwa-bridge-done` (a minimal
@@ -22,8 +22,8 @@
  *   rather than `customApiHandler`.
  */
 import { NextResponse } from "next/server";
-import { getAuthToken } from "@moix197/auth";
-import { connectToDatabase } from "@moix197/db/server";
+import { getVerifiedSessionUser } from "@moix197/auth";
+import { checkIfItemExistsOnDb, connectToDatabase } from "@moix197/db/server";
 import { basicModels } from "@/data/models/models";
 import { completeBridgeSession } from "@/lib/pwaBridgeSession";
 
@@ -72,10 +72,16 @@ export async function GET(req: Request) {
     }
 
     try {
-        // Authenticate: verify the NextAuth session cookie is present and valid
-        const token = await getAuthToken({ req });
+        await connectToDatabase();
+
+        // Authenticate: valid session cookie AND an existing, non-banned user.
+        const token = await getVerifiedSessionUser({
+            req,
+            models: basicModels,
+            checkIfItemExistsOnDb,
+        }).catch(() => null);
         if (!token) {
-            console.error("[pwa-bridge/complete] No valid session token found");
+            console.error("[pwa-bridge/complete] No valid session found");
             return NextResponse.redirect(
                 new URL("/auth/pwa-bridge-done?error=auth_failed", baseUrl),
             );
@@ -89,8 +95,6 @@ export async function GET(req: Request) {
                 new URL("/auth/pwa-bridge-done?error=cookie_missing", baseUrl),
             );
         }
-
-        await connectToDatabase();
 
         // Store the session token in the bridge doc
         await completeBridgeSession(loginSessionId, rawCookieValue, basicModels);
