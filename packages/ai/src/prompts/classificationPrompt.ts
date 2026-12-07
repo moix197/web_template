@@ -50,7 +50,7 @@ ${untrustedBlockIdRule(nonce)}
     const user = [
         `Classify this content:`,
         ``,
-        ...wrapUntrustedContent([`${fromLine}${subjectLine}`, input.text], nonce),
+        ...wrapUntrustedContent([`${fromLine}${subjectLine}`, input.text], { nonce }),
         ...hintsLines,
     ].join("\n");
 

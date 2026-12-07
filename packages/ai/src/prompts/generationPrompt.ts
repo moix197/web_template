@@ -67,7 +67,7 @@ export function buildGenerationPrompt(input: GenerateInput, nonce: string = crea
                 const label = block.label.toUpperCase();
                 userParts.push(`[BEGIN ${label}]`, neutralizePromptMarkers(block.content), `[END ${label}]`, ``);
             } else {
-                userParts.push(...wrapUntrustedContent([block.content], nonce, block.label), ``);
+                userParts.push(...wrapUntrustedContent([block.content], { nonce, label: block.label }), ``);
             }
         }
     }
@@ -75,7 +75,7 @@ export function buildGenerationPrompt(input: GenerateInput, nonce: string = crea
     const fromLine = input.from ? `From: ${input.from}\n` : "";
     const subjectLine = input.subject ? `Subject: ${input.subject}\n` : "";
 
-    userParts.push(...wrapUntrustedContent([`${fromLine}${subjectLine}`, input.content], nonce));
+    userParts.push(...wrapUntrustedContent([`${fromLine}${subjectLine}`, input.content], { nonce }));
 
     const user = userParts.join("\n");
 

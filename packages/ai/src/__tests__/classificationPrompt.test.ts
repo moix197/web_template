@@ -152,7 +152,10 @@ describe("buildClassificationPrompt untrusted content", () => {
         // Only the two real markers remain as "[BEGIN" / "[END" or marker phrases (any case or spacing).
         expect(user.match(/\[\s*(BEGIN|END)\b/gi)).toHaveLength(2);
         expect(user.match(/\b(BEGIN|END)\s+UNTRUSTED\s+CONTENT\b/gi)).toHaveLength(2);
-        expect(user).not.toMatch(/[​­]/);
+        // Also when the invisible characters are ignored (they stay in the content).
+        const visible = user.replace(/[​-‍⁠﻿­]/g, "");
+        expect(visible.match(/\[\s*(BEGIN|END)\b/gi)).toHaveLength(2);
+        expect(visible.match(/\b(BEGIN|END)\s+UNTRUSTED\s+CONTENT\b/gi)).toHaveLength(2);
     });
 
     it("neutralises markers injected in the subject and from fields", () => {
