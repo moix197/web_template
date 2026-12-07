@@ -271,6 +271,15 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             routeCategory: "queue-management",
             navParent: "system-admin",
           },
+          {
+            href: `/dashboard/${activeTenant.slug}/billing-admin`,
+            label: uiStrings.nav.billingAdmin[locale],
+            menuPosition: 1002,
+            icon: FaServer,
+            categoryKey: "billing-admin",
+            routeCategory: "billing-admin",
+            navParent: "system-admin",
+          },
         ]
       : []),
   ];
