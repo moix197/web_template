@@ -73,6 +73,16 @@ export type { FindOrCreateContactParams } from "./helpers/contact";
 export { findOrCreatePaymentInvoice } from "./helpers/invoice";
 export type { FindOrCreateInvoiceParams } from "./helpers/invoice";
 export {
+    CHECKOUT_PARENT_CATEGORIES,
+    isCheckoutParentModel,
+    resolveCheckoutParent,
+} from "./helpers/checkoutParent";
+export type { CheckoutParent, CheckoutParentModel } from "./helpers/checkoutParent";
+export {
+    hasVerifiedPlatformPayment,
+    isVerifiedPlatformTransaction,
+} from "./helpers/platformPaymentVerification";
+export {
     evaluatePaymentSufficiency,
     INVOICE_STATUS_TRANSITIONS,
     isInvoiceTransitionAllowed,
