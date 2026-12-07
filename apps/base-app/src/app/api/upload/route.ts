@@ -174,6 +174,7 @@ async function uploadFileRoute(req: Request): Promise<any> {
                     category: "fileSystem",
                     modelKey: "fileSystems",
                     models: basicModels,
+                    filterValues: { tenantId: activeTenantId },
                 });
 
                 if (process.env.STORAGE_ENVIROMENT === "supabase") {

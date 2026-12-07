@@ -199,6 +199,7 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
                             id: session._id.toString(),
                             data: { status: "expired" },
                             models: basicModels,
+                            filterValues: { tenantId },
                         });
                     } else if (!isExpired && session.status === "pending") {
                         // Found valid non-expired session - reuse it!
