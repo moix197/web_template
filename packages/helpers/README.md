@@ -1204,6 +1204,8 @@ Use `interpolateHtml` for HTML (email bodies). Keep `interpolateString` for plai
 
 - `sanitizeRichTextHtml(html)` / `sanitizeBookHtml(html)`: allow-list sanitizers for user HTML before storing and before `dangerouslySetInnerHTML`.
 - `extractTextFromHtml(html)`: plain text of an HTML document (tags and script/style contents dropped, block ends kept as line breaks, entities decoded, whitespace collapsed); non-strings → `""`. For text sinks only (LLM prompts, search), never for rendering as HTML. Used by `@moix197/ai-email` for HTML-only email bodies.
+  - Safe on attacker-sized input: only the first `MAX_EXTRACT_HTML_CHARS` (300000) characters and `MAX_EXTRACT_HTML_TAGS` (10000) tags are read (the HTML parser's cost grows with nesting depth squared), and no regex scans the raw HTML, so cost is linear and output is at most 300000 chars.
+  - Hidden elements are dropped with their content: the `hidden` attribute, or an inline `style` with `display:none`, `visibility:hidden|collapse`, `font-size:0` or `opacity:0`. Hiding through classes or `<style>` sheets (and `aria-hidden`, which is not visual) is not detected.
 
 ```ts
 interpolateHtml("<p>Hi {user.name}</p>", { user: { name: "<b>x</b>" } });

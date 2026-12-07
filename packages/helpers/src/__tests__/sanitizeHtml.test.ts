@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { sanitizeRichTextHtml, sanitizeBookHtml, extractTextFromHtml } from "../sanitizeHtml";
+import {
+    sanitizeRichTextHtml,
+    sanitizeBookHtml,
+    extractTextFromHtml,
+    MAX_EXTRACT_HTML_CHARS,
+    MAX_EXTRACT_HTML_TAGS,
+} from "../sanitizeHtml";
 
 describe("sanitizeRichTextHtml", () => {
     it("strips event handlers such as <img onerror>", () => {
@@ -110,5 +116,71 @@ describe("extractTextFromHtml", () => {
     it("returns an empty string for non-strings", () => {
         expect(extractTextFromHtml(null)).toBe("");
         expect(extractTextFromHtml(undefined)).toBe("");
+    });
+
+    it("keeps line breaks for br and closing block tags written with attributes or odd case", () => {
+        expect(extractTextFromHtml('a<BR class="x">b<br/>c<DIV id="d">d</DIV >e')).toBe("a\nb\ncd\ne");
+    });
+
+    it("does not turn escaped tag text into line breaks", () => {
+        expect(extractTextFromHtml("<p>use &lt;br&gt; and &lt;/p&gt; here</p>")).toBe("use <br> and </p> here");
+    });
+});
+
+describe("extractTextFromHtml hidden elements", () => {
+    it.each([
+        ['<p hidden>secret</p>', "hidden attribute"],
+        ['<div style="display:none">secret</div>', "display:none"],
+        ['<div style="color:red; DISPLAY : None !important">secret</div>', "display:none with case/!important"],
+        ['<span style="visibility:hidden">secret</span>', "visibility:hidden"],
+        ['<span style="font-size:0px">secret</span>', "font-size:0"],
+        ['<span style="opacity:0.0">secret</span>', "opacity:0"],
+        ['<table style="display:none"><tr><td><b>secret</b></td></tr></table>', "nested content"],
+        ['<img hidden><span hidden>secret</span>', "void hidden element"],
+    ])("drops %s (%s)", (hiddenHtml) => {
+        const out = extractTextFromHtml(`<p>Hello</p>${hiddenHtml}<p>World</p>`);
+        expect(out).toBe("Hello\nWorld");
+    });
+
+    it("keeps visible text, aria-hidden and non-zero sizes", () => {
+        const html = '<span aria-hidden="true">a</span> <span style="font-size:10px;opacity:0.5">b</span> <span style="display:block">c</span>';
+        expect(extractTextFromHtml(html)).toBe("a b c");
+    });
+});
+
+describe("extractTextFromHtml adversarial input (ReDoS / parser blow-up)", () => {
+    // Before the fix `"<br ".repeat(200_000)` took ~39s and 300KB of `<div>` ~0.5s.
+    const BOUND_MS = 500;
+    const N = 1_000_000;
+    const fill = (unit: string) => unit.repeat(Math.ceil(N / unit.length)).slice(0, N);
+
+    it.each([
+        ["unclosed <br", "<br ".repeat(200_000)],
+        ["unclosed tags", fill("<p ")],
+        ["deeply nested open tags", fill("<div>")],
+        ["nested then unmatched closes", "<span>".repeat(100_000) + "x" + "</b>".repeat(100_000)],
+        ["huge attribute value", `<p title="${"a".repeat(N)}">x</p>`],
+        ["huge inline style", `<p style="${"color:red;".repeat(N / 10)}">x</p>`],
+        ["many entities", fill("&amp;&#x41;&lt;")],
+        ["many hidden elements", fill('<p hidden>x</p>y')],
+        ["bare < run", fill("<")],
+        ["unterminated comments", fill("<!--")],
+    ])("%s completes fast with bounded output", (_name, html) => {
+        const started = performance.now();
+        const out = extractTextFromHtml(html);
+        expect(performance.now() - started).toBeLessThan(BOUND_MS);
+        expect(out.length).toBeLessThanOrEqual(MAX_EXTRACT_HTML_CHARS);
+    });
+
+    it("ignores input past the character cap", () => {
+        const html = `<p>${"a".repeat(MAX_EXTRACT_HTML_CHARS)}</p><p>TAIL</p>`;
+        expect(extractTextFromHtml(html)).not.toContain("TAIL");
+    });
+
+    it("ignores input past the tag cap", () => {
+        const html = `${"<b>x</b>".repeat(MAX_EXTRACT_HTML_TAGS)}<p>TAIL</p>`;
+        const out = extractTextFromHtml(html);
+        expect(out).not.toContain("TAIL");
+        expect(out.startsWith("xxx")).toBe(true);
     });
 });

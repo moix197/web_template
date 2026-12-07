@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { gmail_v1 } from "googleapis";
-import { normalizeMessage } from "../providers/gmail/messageNormalizer";
+import { normalizeMessage, MAX_STORED_BODY_CHARS } from "../providers/gmail/messageNormalizer";
+import { parseEmailAddress } from "../helpers/emailAddress";
 
 // Helper: build a base64url-encoded body part
 function b64url(text: string): string {
@@ -224,5 +225,78 @@ describe("normalizeMessage", () => {
         const msg = makeMessage();
         const result = normalizeMessage(msg, "555111");
         expect(result.historyId).toBe("555111");
+    });
+});
+
+describe("normalizeMessage stored body cap", () => {
+    function multipart(text: string, html: string): gmail_v1.Schema$MessagePart {
+        return {
+            headers: [{ name: "From", value: "Alice <alice@example.com>" }],
+            mimeType: "multipart/alternative",
+            parts: [
+                { mimeType: "text/plain", body: { data: b64url(text) } },
+                { mimeType: "text/html", body: { data: b64url(html) } },
+            ],
+        };
+    }
+
+    it("cuts attacker-sized bodyText and bodyHtml to MAX_STORED_BODY_CHARS", () => {
+        const huge = "a".repeat(MAX_STORED_BODY_CHARS + 1000);
+        const result = normalizeMessage(makeMessage({ payload: multipart(huge, `<p>${huge}</p>`) }), "1");
+        expect(result.bodyText.length).toBe(MAX_STORED_BODY_CHARS);
+        expect(result.bodyHtml.length).toBe(MAX_STORED_BODY_CHARS);
+    });
+
+    it("does not split a surrogate pair at the cut", () => {
+        const text = "a".repeat(MAX_STORED_BODY_CHARS - 1) + "😀tail";
+        const result = normalizeMessage(makeMessage({ payload: multipart(text, "") }), "1");
+        expect(result.bodyText).toBe("a".repeat(MAX_STORED_BODY_CHARS - 1));
+    });
+
+    it("keeps normal bodies unchanged", () => {
+        const result = normalizeMessage(makeMessage({ payload: multipart("hi", "<p>hi</p>") }), "1");
+        expect(result.bodyText).toBe("hi");
+        expect(result.bodyHtml).toBe("<p>hi</p>");
+    });
+});
+
+describe("parseEmailAddress", () => {
+    const legacy = (raw: string) => {
+        const match = raw.match(/^(.*?)\s*<([^>]+)>$/);
+        return match
+            ? { name: match[1].trim().replace(/^"|"$/g, ""), email: match[2].trim() }
+            : { name: "", email: raw.trim() };
+    };
+
+    it.each([
+        "Alice <alice@example.com>",
+        '"Smith, Bob" <bob@example.com>',
+        "bare@example.com",
+        "  spaced@example.com  ",
+        "<only@example.com>",
+        "A <b> <c@d.com>",
+        "A <x<y@z.com>",
+        "Name <>",
+        "<>",
+        ">",
+        "",
+        "Name\n <a@b.com>",
+        "Name \n<a@b.com>",
+        "\nName <a@b.com>",
+        "Name <a@b.com> trailing",
+        "Name <a\nb@c.com>",
+    ])("matches the previous regex parser for %j", (raw) => {
+        expect(parseEmailAddress(raw)).toEqual(legacy(raw));
+    });
+
+    it.each([
+        ["< run", "<".repeat(200_000)],
+        ["space run then <", " ".repeat(200_000) + "<"],
+        ["space run then x", " ".repeat(200_000) + "x"],
+        ["<a run", "<a".repeat(100_000) + ">"],
+    ])("is linear on adversarial headers (%s)", (_name, raw) => {
+        const started = performance.now();
+        parseEmailAddress(raw);
+        expect(performance.now() - started).toBeLessThan(200);
     });
 });
