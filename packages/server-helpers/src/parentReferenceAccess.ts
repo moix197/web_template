@@ -13,7 +13,7 @@ import {
     type VisibilityContext,
     type VisibilityConfig,
 } from "@moix197/helpers/src/visibilitySystem";
-import { isObjectIdString, idToString } from "@moix197/helpers/src/objectId";
+import { isObjectIdString } from "@moix197/helpers/src/objectId";
 import { getMembershipTenantId } from "./routeHelpers";
 
 export interface ParentReference {
@@ -36,6 +36,21 @@ interface CategoryConfigLike {
     afterPdfExtraction?: HookLike[];
     forms?: { update?: { afterUpdate?: HookLike[] } };
     data?: { model?: string };
+}
+
+/**
+ * The id string of a reference value that is a plain string or a BSON
+ * ObjectId, else undefined. Arrays / plain objects (`[id]`, `{ _id: id, $ne:
+ * null }`) are rejected rather than normalised, so the value checked is the
+ * value written.
+ */
+function plainIdString(value: unknown): string | undefined {
+    if (typeof value === "string") return value;
+    const bson = value as { _bsontype?: unknown; toHexString?: unknown } | null;
+    if (bson && typeof bson === "object" && bson._bsontype === "ObjectId" && typeof bson.toHexString === "function") {
+        return (bson.toHexString as () => string).call(value);
+    }
+    return undefined;
 }
 
 function isConfigKey(category: unknown, configs: Configs): category is string {
@@ -118,13 +133,18 @@ export function collectParentReferences({
     strict?: boolean;
 }): ParentReference[] {
     const refs = collectHookTargetReferences(cfgForCat, values);
-    // A scopeId that a hook already targets has a known parent category.
+    // A scopeId that a hook already targets has a known parent category, but a
+    // client-supplied `scope` is still stored: it must name a real category.
     const scopeIdIsHookTarget = refs.some((r) => r.field === "scopeId");
+    if (scopeIdIsHookTarget && hasValue(values, "scope") && !isConfigKey(readField(values, "scope"), configs)) {
+        throw new Error(`Invalid reference in "scope": unknown parent category`);
+    }
     const scopeRef = collectScopeReference(values, configs, currentItem, strict && !scopeIdIsHookTarget);
     if (scopeRef) refs.push(scopeRef);
     const seen = new Set<string>();
     return refs.filter((r) => {
-        const key = `${r.category}:${idToString(r.id)}`;
+        // A non-plain id never dedupes against a valid one: it must be checked (and rejected).
+        const key = `${r.category}:${plainIdString(r.id) ?? `unchecked:${r.field}`}`;
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -157,7 +177,7 @@ export async function assertParentReferenceReadable(
     ref: ParentReference,
     { configs, userTenant, userToken, models, getDataFromDb }: ParentAccessContext,
 ): Promise<void> {
-    const id = idToString(ref.id);
+    const id = plainIdString(ref.id);
     if (!isConfigKey(ref.category, configs) || !isObjectIdString(id)) {
         throw new Error(`Invalid reference in "${ref.field}"`);
     }
