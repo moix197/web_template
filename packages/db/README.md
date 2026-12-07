@@ -42,6 +42,7 @@ client code but only exposes utilities (sequence IDs) and types.
 | `checkIfItemExistsOnDb`   | function | Check existence without fetching the full document.  |
 | `getTenantsForUser`       | function | Get all tenants a user belongs to.                   |
 | `findOneAndUpdateInDb`    | function | Atomic find-and-update.                              |
+| `incrementItemFieldInDb`  | function | One atomic `$inc` of `field` (default `+1`) on the first doc matching `filter`; returns the updated doc or `null`. A cap in the filter (`{ _id, attempts: { $lt: max } }`) makes a race-free capped counter. |
 | `addItemsWithTransaction` | function | Insert multiple documents in a transaction.          |
 
 **`getDataFromDb` pagination arguments**
