@@ -504,6 +504,36 @@ export function MyComponent() {
 
 ---
 
+### New exports — `columnDef` and navigation types
+
+| Export | Purpose |
+|---|---|
+| `columnDef` | Utility for defining table columns (re-exported from table components) |
+| `NavItem` type (SideNav) | Navigation item shape: `href?`, `label`, `icon?`, `onClick?`, `navParent?`, `navOrder?`, `categoryKey?`, `routeCategory?`, `actions?` |
+| `NavAction` type (SideNav) | Action button on a nav parent: `icon?` (component accepting `className`), `href?`, `onClick?` |
+
+### Type changes — `useAutoSave` callback
+
+Callbacks passed to `useAutoSave` now resolve with `Promise<AutoSaveResult>` (was previously `Promise<unknown>`). `AutoSaveResult` is imported from `@moix197/helpers`.
+
+### Prop widenings
+
+| Component | Prop | Change |
+|---|---|---|
+| `CategoryPageHeader` | `title` | Now optional (was required) |
+| `CategoryPageHeader` | `icon` | Now accepts `size: number \| string` (was fixed size) |
+| `PayPalButton` | `activeTenant` | Now accepts `null` (was required) |
+| `FileUploadButton` | `parentFolderId`, `tenantId` | Now accept `undefined` |
+| `DocumentFileInput` | `parentId`, `tenantId` | Now accept `undefined` |
+| `PDFExtractionModal` | `tenantId` | Now accepts `undefined` |
+| `FileListDisplay` | `itemId` | Now accepts `undefined` |
+| `FileItem` | `_id`, `name`, `path` | Now optional |
+| `CommentRecord` | `_id`, `createdAt` | Now optional |
+| `SelectionGridRelatedWrapper` | `relatedItem.componentProps` | Now optional; typed as resolved `RelatedComponentProps` |
+| `SelectionGrid` | `displayConfig.titleField`, `actionConfig.endpoint`, `actionConfig.actionLabel`, `requiresExtraSelection.dataKey` | Now optional |
+| `DataFilter` | `label` | Now optional (field label); `type` accepts any string |
+| `useFileDownload` | `filename` | May be undefined |
+
 ## Typing notes
 
 - No explicit `any` in this package. Shared shapes come from `@moix197/helpers` (`CustomActionDef`, `CommandPaletteConfigDef`, `ItemsTableColumnDef`, `DataRecord`, `ConfigIcon`, ...).
