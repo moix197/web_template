@@ -191,6 +191,12 @@ export const industryRoleRegistry: Record<
         "aiContexts:read",
         "aiContexts:update",
       ],
+      fieldPermissions: {
+        // status changes are further limited by AI_DRAFT_USER_TRANSITIONS (beforeUpdate)
+        aiEmailDrafts: {
+          update: ["editedReply", "status"],
+        },
+      },
     },
     projectDirector: {
       key: "projectDirector",
@@ -488,7 +494,7 @@ export const industryRoleRegistry: Record<
           update: ["mailboxStatus"],
         },
         aiEmailDrafts: {
-          update: ["editedReply"],
+          update: ["editedReply", "status"],
         },
       },
     },
@@ -507,6 +513,12 @@ export const industryRoleRegistry: Record<
         "aiContexts:update",
         "userPreferences:*",
       ],
+      fieldPermissions: {
+        // status changes are further limited by AI_DRAFT_USER_TRANSITIONS (beforeUpdate)
+        aiEmailDrafts: {
+          update: ["editedReply", "status"],
+        },
+      },
     },
     trainer: {
       key: "trainer",
