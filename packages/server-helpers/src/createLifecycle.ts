@@ -27,7 +27,7 @@ import { ObjectId } from "mongodb";
 import type { Connection as MongooseConnection } from "mongoose";
 import { resolveTenantId, buildUserContext } from "./routeHelpers";
 import { updateItemFromHook } from "./hookWrites";
-import { assertParentReferencesReadable } from "./parentReferenceAccess";
+import { assertParentReferencesReadable, type ParentReadArgs } from "./parentReferenceAccess";
 import { idToString } from "@moix197/helpers/src/objectId";
 import { trackDuration } from "@moix197/observability/server";
 
@@ -198,7 +198,7 @@ export async function resolveContext(
       userTenant,
       userToken,
       models: deps.basicModels,
-      getDataFromDb: (args: Parameters<typeof getDataFromDb>[0]) => getDataFromDb(args),
+      getDataFromDb: (args: ParentReadArgs) => getDataFromDb(args),
     });
   }
 

@@ -8,7 +8,11 @@
  * rules as a getData read; otherwise it looks missing. Server-only.
  */
 import { buildDataScopeFilter } from "@moix197/helpers";
-import { prepareVisibilityContext } from "@moix197/helpers/src/visibilitySystem";
+import {
+    prepareVisibilityContext,
+    type VisibilityContext,
+    type VisibilityConfig,
+} from "@moix197/helpers/src/visibilitySystem";
 import { isObjectIdString, idToString } from "@moix197/helpers/src/objectId";
 import { getMembershipTenantId } from "./routeHelpers";
 
@@ -18,7 +22,21 @@ export interface ParentReference {
     id: unknown;
 }
 
-type Configs = Record<string, any>;
+type Configs = Record<string, unknown>;
+
+interface HookLike {
+    type?: unknown;
+    category?: unknown;
+    filter?: { _id?: unknown };
+    itemId?: unknown;
+}
+
+interface CategoryConfigLike {
+    afterNew?: HookLike[];
+    afterPdfExtraction?: HookLike[];
+    forms?: { update?: { afterUpdate?: HookLike[] } };
+    data?: { model?: string };
+}
 
 function isConfigKey(category: unknown, configs: Configs): category is string {
     return typeof category === "string" && Object.prototype.hasOwnProperty.call(configs, category);
@@ -29,7 +47,8 @@ function hasValue(values: Record<string, unknown>, field: string): boolean {
 }
 
 /** Hook lists whose `updateItem` filters can write to another category's item. */
-function getWriteHooks(cfgForCat: any): any[] {
+function getWriteHooks(cfg: unknown): HookLike[] {
+    const cfgForCat = cfg as CategoryConfigLike | undefined;
     return [
         ...(cfgForCat?.afterNew ?? []),
         ...(cfgForCat?.forms?.update?.afterUpdate ?? []),
@@ -38,7 +57,7 @@ function getWriteHooks(cfgForCat: any): any[] {
 }
 
 /** `{ _id: "<field>" }` / `itemId: "<field>"` hook targets that point at another item via one of `values`. */
-function collectHookTargetReferences(cfgForCat: any, values: Record<string, unknown>): ParentReference[] {
+function collectHookTargetReferences(cfgForCat: unknown, values: Record<string, unknown>): ParentReference[] {
     const refs: ParentReference[] = [];
     for (const hook of getWriteHooks(cfgForCat)) {
         if (hook?.type !== "updateItem" || typeof hook.category !== "string") continue;
@@ -62,7 +81,7 @@ export function collectParentReferences({
     configs,
     currentItem,
 }: {
-    cfgForCat: any;
+    cfgForCat: unknown;
     values: Record<string, unknown>;
     configs: Configs;
     currentItem?: Record<string, unknown> | null;
@@ -81,12 +100,25 @@ export function collectParentReferences({
     });
 }
 
+/** The read assertParentReferenceReadable issues (a subset of getDataFromDb's props). */
+export interface ParentReadArgs {
+    category: string;
+    data: Record<string, unknown>;
+    models: unknown;
+    modelKey?: string;
+    visibilityContext?: VisibilityContext;
+    visibilityConfig?: VisibilityConfig;
+    categoryConfig?: unknown;
+    select?: string;
+    limit?: number;
+}
+
 export interface ParentAccessContext {
     configs: Configs;
-    userTenant: any;
-    userToken: any;
-    models: any;
-    getDataFromDb: (args: any) => Promise<any>;
+    userTenant: unknown;
+    userToken: unknown;
+    models: unknown;
+    getDataFromDb: (args: ParentReadArgs) => Promise<unknown>;
 }
 
 /** Throws "Parent item not found" unless the caller can read the referenced item in its tenant. */
@@ -98,7 +130,7 @@ export async function assertParentReferenceReadable(
     if (!isConfigKey(ref.category, configs) || !isObjectIdString(id)) {
         throw new Error(`Invalid reference in "${ref.field}"`);
     }
-    const parentCfg = configs[ref.category];
+    const parentCfg = configs[ref.category] as CategoryConfigLike | undefined;
     const tenantId = getMembershipTenantId(userTenant);
     const filter = buildDataScopeFilter(parentCfg, userTenant, userToken, { _id: id, tenantId });
     const { visibilityContext, visibilityConfig } = prepareVisibilityContext(parentCfg, userTenant, userToken);
@@ -121,7 +153,7 @@ export async function assertParentReferenceReadable(
 /** Collects and checks every parent reference in `values`. */
 export async function assertParentReferencesReadable(
     args: {
-        cfgForCat: any;
+        cfgForCat: unknown;
         values: Record<string, unknown>;
         currentItem?: Record<string, unknown> | null;
     } & ParentAccessContext,

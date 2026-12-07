@@ -198,7 +198,7 @@ describe("discardedEmailCleanup", () => {
 
         // Both deleted, each pinned to its own tenant
         expect(deps.deleteItemFromDb).toHaveBeenCalledTimes(2);
-        const calls = (deps.deleteItemFromDb as any).mock.calls.map(([a]: any[]) => a);
+        const calls = vi.mocked(deps.deleteItemFromDb).mock.calls.map(([a]) => a);
         expect(calls).toEqual([
             expect.objectContaining({ id: "e1", filterValues: { tenantId: "tenant-A" } }),
             expect.objectContaining({ id: "e2", filterValues: { tenantId: "tenant-B" } }),
