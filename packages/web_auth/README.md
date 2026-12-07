@@ -76,6 +76,12 @@ Shared NextAuth `redirect` callback (route handler + edge config): safe relative
 #### `resolveMagicLinkTtlMs(raw?)` (`src/server/magicLinkToken.ts`)
 Magic-link lifetime from `MAGIC_LINK_TTL_MINUTES` (default 30 min). `authorizeMagicLink(credentials, model, now?, ttlMs?)` uses it by default.
 
+#### Realtime session re-check (`src/server/realtimeSessions.ts`, deep import)
+Backs `POST /api/realtime/sessions` (base-app), called by the realtime server's periodic re-check (Docker mode).
+- `isRealtimeServerAuthorized(header, secret)` — constant-time `x-ws-secret` check; `false` when `WS_SECRET` is unset or shorter than 32 chars.
+- `parseRealtimeSessionBatch(body)` — `{ sessions: [{ userId, userTenantId, tenantId }] }`, 1..`MAX_REALTIME_SESSION_BATCH` (100) entries, every id an ObjectId string; else `null`.
+- `findInvalidRealtimeSessions(sessions, { models, getDataFromDb })` — the `userTenantId`s to disconnect: user missing or `banned`, no `active` membership with that `_id` + `userId` + `tenantId` (query always filtered by `tenantId` and `status`), or tenant missing. 3 batched `$in` queries; throws on DB failure (route answers 503 = no verdict).
+
 #### `requireUserWithRole(params)`
 Canonical auth guard used by API routes. On every request: decodes the JWT and verifies the user against `users` (`getVerifiedSessionUser`: exists, not banned, fail closed), gates `allowedSystemRoles` on the **current** `users.role` (also returned as `userToken.role` / `roles.systemRole`), looks up the membership (`userTenants` with `tenantId` + `userId` + `status: "active"`, so paused/banned memberships stop working immediately), checks `requiredPermissions`, and returns `{ userToken, userTenant, roles, enforced }`. Throws on any failure. DB cost: 1 `users` lookup by `_id` always, plus 1 `userTenants` lookup when tenant roles or permissions are checked.
 
