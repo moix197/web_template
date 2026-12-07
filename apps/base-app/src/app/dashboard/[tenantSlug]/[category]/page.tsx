@@ -464,10 +464,9 @@ const CategoryPage = () => {
             // _fieldTypes / _dateFilter bundle as the all-view request. This
             // makes the Upcoming/Past quick-filter take effect in the assigned
             // and member-filter branches too, not just the unfiltered all view.
-            const { data } = await ctx.getAssignedItems(
-                category,
-                filtersWithSorting,
-            );
+            const data = (
+                await ctx.getAssignedItems(category, filtersWithSorting)
+            )?.data;
 
             if (currentView === "assigned") {
                 setAssignedData(data || []);

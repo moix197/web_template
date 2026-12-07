@@ -86,7 +86,7 @@ function OptionsPage() {
                         [item.relatedValue]: existingValues._id,
                         ...(item.relatedDataFilters || {}),
                     };
-                    const { data } = await getAllItems(item.name, filter);
+                    const data = (await getAllItems(item.name, filter))?.data;
                     result[item.name] = data || [];
                 }),
             );
@@ -130,7 +130,7 @@ function OptionsPage() {
                 [activeTabItem.relatedValue]: existingValues._id,
                 ...(activeTabItem.relatedDataFilters || {}),
             };
-            const { data } = await getAllItems(activeTabItem.name, filter);
+            const data = (await getAllItems(activeTabItem.name, filter))?.data;
 
             setRegularTabData((prev: Record<string, unknown>) => ({
                 ...prev,

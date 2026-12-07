@@ -93,6 +93,7 @@ describe("PayPalProvider.createSubscription — proration (Phase 6)", () => {
             subscriptionId: "mongo-sub-id-001",
             successUrl: "https://example.com/success",
             cancelUrl: "https://example.com/cancel",
+            payerEmail: "payer@example.com",
             plan,
             proration,
         });
@@ -152,6 +153,7 @@ describe("PayPalProvider.createSubscription — proration (Phase 6)", () => {
             subscriptionId: "mongo-sub-id-002",
             successUrl: "https://example.com/success",
             cancelUrl: "https://example.com/cancel",
+            payerEmail: "payer@example.com",
             // No proration — standard new subscription
         });
 
@@ -197,6 +199,7 @@ describe("PayPalProvider.createSubscription — proration (Phase 6)", () => {
             subscriptionId: "mongo-sub-id-003",
             successUrl: "https://example.com/success",
             cancelUrl: "https://example.com/cancel",
+            payerEmail: "payer@example.com",
             plan: { name: "Pro", price: 200, currency: "USD", interval: "month" },
             proration: zeroDayProration,
         });

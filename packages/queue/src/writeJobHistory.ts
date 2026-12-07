@@ -16,7 +16,7 @@
 
 import { logger } from "@moix197/observability/server";
 import { sanitizeObject } from "@moix197/observability";
-import type { JobStatus } from "@moix197/helpers";
+import type { JobStatus } from "@moix197/helpers/src/types/statusTypes";
 
 const ERROR_MAX_LEN = 500;
 

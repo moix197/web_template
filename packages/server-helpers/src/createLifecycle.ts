@@ -103,11 +103,11 @@ export interface CreateLifecycleDeps {
    */
   allowedFieldsForAction: (
     cfgForCat: any,
-    action: string,
+    action: "create" | "read" | "update" | "delete",
     roles: { tenantRole?: string; systemRole?: string },
     context: {
       categoryName: string;
-      industry?: string;
+      industry: string;
       tenantRoleKey?: string;
       parentCategory?: string;
     },

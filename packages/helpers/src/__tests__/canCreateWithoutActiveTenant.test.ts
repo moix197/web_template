@@ -5,7 +5,9 @@ import { canCreateWithoutActiveTenant } from "../configHelpers/canCreateWithoutA
 // Fixture factories
 // ---------------------------------------------------------------------------
 
-function makeCfg(overrides?: Record<string, unknown>) {
+function makeCfg(
+  overrides?: { requiresActiveTenant?: boolean },
+): { tenantId: string; requiresActiveTenant?: boolean } {
   return { tenantId: "tenant-001", ...overrides };
 }
 

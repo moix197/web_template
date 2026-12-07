@@ -9,7 +9,7 @@
  * If a production schema adds a required field and these tests start
  * failing, that's the signal to add it here too.
  */
-import mongoose, { Schema, Types } from "mongoose";
+import mongoose, { Schema, Types, type Model, type InferSchemaType } from "mongoose";
 import { PaymentStatusValues, LifecycleStatusValues } from "@moix197/helpers";
 import { getNextSeqId } from "@moix197/db";
 
@@ -246,8 +246,13 @@ WebhookEventSchema.index(
 
 // ==================== Model registration ====================
 
-function getOrCreate(name: string, schema: Schema) {
-    return mongoose.models[name] ?? mongoose.model(name, schema);
+// Typed from the schema so lean() results expose the schema's fields
+function getOrCreate<TSchema extends Schema>(
+    name: string,
+    schema: TSchema,
+): Model<InferSchemaType<TSchema>> {
+    return (mongoose.models[name] as Model<InferSchemaType<TSchema>> | undefined) ??
+        mongoose.model<InferSchemaType<TSchema>>(name, schema);
 }
 
 const CounterModel = getOrCreate("Counter", CounterSchema);

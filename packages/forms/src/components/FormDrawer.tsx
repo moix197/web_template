@@ -76,7 +76,7 @@ function FormDrawer({
                     formValues={formValues}
                     fieldList={
                         operationType === "update" && !isEmbeddedArrayItem
-                            ? config[category]?.forms?.update?.fieldList
+                            ? (category ? config[category]?.forms?.update?.fieldList : [])
                             : []
                     }
                     category={category}
