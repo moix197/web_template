@@ -1946,7 +1946,11 @@ describe("WebhookEvent dedup (Phase 1.1)", () => {
         expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
         expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(0);
         expect(secureBroadcast).not.toHaveBeenCalled();
-        expect(mocks.getDataFromDb).not.toHaveBeenCalled();
+        // Only the claim-status lookup (no business reads).
+        expect(mocks.getDataFromDb).toHaveBeenCalledTimes(1);
+        expect(mocks.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "webhookEvents" }),
+        );
     });
 });
 
