@@ -611,7 +611,7 @@ export async function createRecurringInvoiceAndTransaction(
  * prorated upgrade amount (`meta.proratedAmount`) when one is recorded — the
  * first cycle of an upgrade charges only the proration.
  */
-function resolveRecurringChargeExpectation(
+export function resolveRecurringChargeExpectation(
     subscription: any,
     amount: number,
     currency: string

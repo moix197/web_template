@@ -144,6 +144,15 @@ What the dispatcher does with each `CanonicalPaymentEvent.type`:
 - **`isInvoiceChargeable(status)` / `assertInvoiceChargeable(invoice)`** — `paid` or any `isTerminalStatus()` status (`void`, `refunded`, `failed`) can't be charged. `findOrCreatePaymentInvoice` throws for such an existing invoice; the capture route refuses before calling the provider.
 - `processPaymentWebhook` links the transaction with `$addToSet` and writes the status compare-and-set; a transaction insert that loses the `(tenantId, transactionId)` unique-index race reuses the existing row. Result includes `paymentSufficient`.
 
+### Platform subscription activation (`activate-paid` job)
+
+`activatePaidSubscriptions` (webhook fallback) activates a SYSTEM `pending_activation` subscription only when **`hasVerifiedPlatformPayment({ subscription, systemTenantId, getDataFromDb, models })`** (`src/helpers/platformPaymentVerification.ts`) is true:
+
+- the invoice was **issued by the platform**: `tenantId = SYSTEM_TENANT_ID`, `status: "paid"`, linked to the subscription (`subscriptionId`, or `parentModel: "Subscription"` + `parent_id`) and billed to the subscription's tenant (`payerCustomerId = billingAccountCustomerId ?? parent_id`). Invoices in any other tenant are tenant-to-customer invoices and never count;
+- it carries a **verified provider payment** (`isVerifiedPlatformTransaction`): a SYSTEM-tenant transaction linked both ways (`transaction.invoiceId` and `invoice.transactions`), `status: "paid"`, a non-empty provider `transactionId`, the invoice's `provider`, covering the invoice `amountDue`/`currency` and the subscription's expected charge (`price`, or `meta.proratedAmount`; `resolveRecurringChargeExpectation`, both via `evaluatePaymentSufficiency`).
+
+SYSTEM transactions are only written by the webhook path verified against the SYSTEM merchant account, so a manually edited invoice `status` is never enough. The activation write is a compare-and-set on `{ tenantId: SYSTEM, status: "pending_activation" }`.
+
 ---
 
 ## Generic routes
