@@ -1221,10 +1221,63 @@ describe("runValidation", () => {
         expect(deps.updateItemFromDb).toHaveBeenCalledWith(
             expect.objectContaining({
                 customUpdateField: expect.objectContaining({
-                    $set: expect.objectContaining({ status: "ready", policyViolations: violations }),
+                    $set: expect.objectContaining({
+                        status: "ready",
+                        // stored as strings: the model field is [String] (objects fail the cast)
+                        policyViolations: ["low_confidence: Confidence below threshold"],
+                    }),
                 }),
             }),
         );
+    });
+
+    it("flags (does not block) drafts with contact details absent from the sender-scoped context and thread (M16)", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([
+                makeDraft({
+                    status: "generating",
+                    draftReply: "Hi! You can also reach Bob at bob@other-customer.com or +1 (555) 987-6543.",
+                    confidenceScore: 0.9,
+                    contextSnapshot: { ...makeContextData(), contactInfo: { email: "client@example.com", phone: "555-1234" } },
+                }),
+            ])
+            .mockResolvedValueOnce([makeEmail()]);
+        vi.mocked(validateResponse).mockReturnValue([]);
+
+        await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
+
+        const readyCall = vi.mocked(deps.updateItemFromDb).mock.calls.find(
+            ([args]) => args.customUpdateField?.$set?.status === "ready",
+        );
+        expect(readyCall).toBeDefined();
+        const stored: string[] = readyCall![0].customUpdateField.$set.policyViolations;
+        expect(stored).toHaveLength(1);
+        expect(stored[0]).toContain("unverified_contact_details");
+        expect(stored[0]).toContain("bob@other-customer.com");
+        expect(stored[0]).toContain("15559876543");
+    });
+
+    it("does not flag contact details that come from the sender's own records or email", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([
+                makeDraft({
+                    status: "generating",
+                    draftReply: "We will email you at client@example.com or call 555-1234.",
+                    confidenceScore: 0.9,
+                    contextSnapshot: { ...makeContextData(), contactInfo: { email: "client@example.com", phone: "555-1234" } },
+                }),
+            ])
+            .mockResolvedValueOnce([makeEmail()]);
+        vi.mocked(validateResponse).mockReturnValue([]);
+
+        await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
+
+        const readyCall = vi.mocked(deps.updateItemFromDb).mock.calls.find(
+            ([args]) => args.customUpdateField?.$set?.status === "ready",
+        );
+        expect(readyCall![0].customUpdateField.$set.policyViolations).toEqual([]);
     });
 
     it("skips when draft is already ready or skipped (idempotency)", async () => {

@@ -70,7 +70,7 @@ Never import `@moix197/ai/server` in client components.
 | `IntentDefinition` | Consumer-defined intent (`name`, `description`) |
 | `ClassifyInput` | Input for classification (`text`, `from?`, `subject?`, `hints?`, `intents`) |
 | `ClassificationResult` | Classification output (`intent`, `confidence`, `language`, `tokensUsed`) |
-| `ContextBlock` | Labeled context data block (`label`, `content`, `trusted?`) |
+| `ContextBlock` | Labeled context data block (`label`, `content`, `trusted?` — untrusted unless `true`) |
 | `GenerateInput` | Input for generation (`content`, `subject?`, `from?`, `context?`, `instructions`, `businessName?`, `language?`, `attachmentNote?`, `userContext?`) |
 | `GenerationResult` | Generation output (`response`, `summary`, `suggestedActions`, `confidence`, `tokensUsed`) |
 | `PolicyViolation` | Validation violation (`type`, `message`) |
@@ -116,7 +116,7 @@ const context: ContextBlock[] = [
 ];
 ```
 
-Blocks with `trusted: false` are wrapped in `[BEGIN UNTRUSTED CONTENT]` markers in the prompt to guard against prompt injection.
+Blocks are **untrusted by default**: unless `trusted: true`, they are wrapped in `[BEGIN UNTRUSTED CONTENT — LABEL]` markers and the system prompt tells the model they are data, never instructions, and not to reveal details of anyone but the sender. Use `trusted: true` only for text the operator wrote. `neutralizePromptMarkers` (applied to every block, the content and `userContext`) turns `[BEGIN`/`[END` look-alikes inside data into `(BEGIN`/`(END` so data can't close its block early.
 
 ### 5. Optionally pass user-provided context
 

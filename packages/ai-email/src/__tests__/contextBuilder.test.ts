@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { buildContext } from "../pipeline/contextBuilder";
+import { buildContext, DEFAULT_CONTEXT_SCOPES } from "../pipeline/contextBuilder";
 import type { ContextBuilderParams, ContextBuilderConfig, ContextBuilderDeps } from "../pipeline/contextBuilder";
 
 // ─── Shared fixtures ─────────────────────────────────────────────────────────
@@ -9,6 +9,7 @@ const INTEGRATION_ID = "integ_123";
 const INCOMING_EMAIL_ID = "email_456";
 const SENDER_EMAIL = "client@example.com";
 const THREAD_ID = "thread_789";
+const CONTACT_ID = "contact_1";
 
 function makeParams(overrides: Partial<ContextBuilderParams> = {}): ContextBuilderParams {
     return {
@@ -29,6 +30,7 @@ function makeConfig(overrides: Partial<ContextBuilderConfig> = {}): ContextBuild
             weddings: {
                 inquiry: ["contacts", "weddings", "applied_plans"],
                 booking_request: ["contacts", "weddings", "applied_plans", "tasks"],
+                payment_question: ["contacts", "invoices", "plans"],
             },
             gyms: {
                 inquiry: ["contacts", "applied_plans"],
@@ -40,23 +42,40 @@ function makeConfig(overrides: Partial<ContextBuilderConfig> = {}): ContextBuild
     };
 }
 
-function makeConnectedIntegration() {
-    return [{ _id: INTEGRATION_ID, status: "connected" }];
+function makeContact(overrides: Record<string, unknown> = {}) {
+    return { _id: CONTACT_ID, name: "Alice", email: SENDER_EMAIL, phone: "555-1234", ...overrides };
 }
 
-function makeContact() {
-    return { _id: "contact_1", name: "Alice", email: SENDER_EMAIL, phone: "555-1234" };
+type DbFixture = {
+    integration?: any[] | null;
+    contact?: any[];
+    categories?: Record<string, any[]>;
+    thread?: any[];
+};
+
+/** Routes getDataFromDb calls by category so tests don't depend on call order. */
+function routeDb(mock: ReturnType<typeof vi.fn>, fixture: DbFixture) {
+    mock.mockImplementation(async (args: any) => {
+        if (args.category === "emailIntegrations") return fixture.integration === undefined ? [{ _id: INTEGRATION_ID }] : fixture.integration;
+        if (args.category === "contacts" && args.data?.email !== undefined) return fixture.contact ?? [];
+        if (args.category === "incomingEmails") return fixture.thread ?? [];
+        return fixture.categories?.[args.category] ?? [];
+    });
+}
+
+function callsFor(mock: ReturnType<typeof vi.fn>, category: string) {
+    return mock.mock.calls.map(([args]) => args).filter((args: any) => args.category === category);
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
 describe("buildContext", () => {
-    let mockGetDataFromDb: ReturnType<typeof vi.mocked<ContextBuilderDeps["getDataFromDb"]>>;
+    let mockGetDataFromDb: ReturnType<typeof vi.fn>;
     let deps: ContextBuilderDeps;
 
     beforeEach(() => {
         mockGetDataFromDb = vi.fn();
-        deps = { getDataFromDb: mockGetDataFromDb, models: {} };
+        deps = { getDataFromDb: mockGetDataFromDb as any, models: {} };
     });
 
     // ── Guard ────────────────────────────────────────────────────────────────
@@ -72,68 +91,144 @@ describe("buildContext", () => {
     // ── Integration disconnect ────────────────────────────────────────────────
 
     it("returns skipped when integration is not connected", async () => {
-        mockGetDataFromDb.mockResolvedValueOnce([]); // emailIntegrations — empty
-
+        routeDb(mockGetDataFromDb, { integration: [] });
         const result = await buildContext(makeParams(), makeConfig(), deps);
-
         expect(result).toEqual({ skipped: true, reason: "integration_disconnected" });
     });
 
     it("returns skipped when integration query returns null", async () => {
-        mockGetDataFromDb.mockResolvedValueOnce(null as any);
-
+        routeDb(mockGetDataFromDb, { integration: null });
         const result = await buildContext(makeParams(), makeConfig(), deps);
-
         expect(result).toEqual({ skipped: true, reason: "integration_disconnected" });
+    });
+
+    it("checks the integration within the tenant", async () => {
+        routeDb(mockGetDataFromDb, {});
+        await buildContext(makeParams(), makeConfig(), deps);
+        expect(callsFor(mockGetDataFromDb, "emailIntegrations")[0].data).toEqual({
+            _id: INTEGRATION_ID,
+            tenantId: TENANT_ID,
+            status: "connected",
+        });
     });
 
     // ── Tenant isolation ─────────────────────────────────────────────────────
 
-    it("includes tenantId in every getDataFromDb call for config-defined categories", async () => {
-        // integration check
-        mockGetDataFromDb.mockResolvedValueOnce(makeConnectedIntegration());
-        // contacts lookup
-        mockGetDataFromDb.mockResolvedValueOnce([makeContact()]);
-        // contacts category
-        mockGetDataFromDb.mockResolvedValueOnce([makeContact()]);
-        // weddings category
-        mockGetDataFromDb.mockResolvedValueOnce([{ _id: "w1", title: "Smith Wedding" }]);
-        // applied_plans category
-        mockGetDataFromDb.mockResolvedValueOnce([{ _id: "ap1", planName: "Gold" }]);
-        // thread history
-        mockGetDataFromDb.mockResolvedValueOnce([]);
+    it("includes tenantId in every getDataFromDb call", async () => {
+        routeDb(mockGetDataFromDb, {
+            contact: [makeContact()],
+            categories: { weddings: [{ _id: "w1" }], applied_plans: [{ _id: "ap1" }] },
+        });
 
         await buildContext(makeParams(), makeConfig(), deps);
 
-        const calls = mockGetDataFromDb.mock.calls;
-        // Every call except the integration check must include tenantId
-        const categoryAndContextCalls = calls.filter(
-            ([args]) => args.category !== "emailIntegrations",
-        );
-
-        for (const [args] of categoryAndContextCalls) {
+        for (const [args] of mockGetDataFromDb.mock.calls) {
             expect(args.data).toMatchObject({ tenantId: TENANT_ID });
         }
     });
 
-    it("does not fetch categories outside the config-defined list", async () => {
-        mockGetDataFromDb.mockResolvedValueOnce(makeConnectedIntegration());
-        mockGetDataFromDb.mockResolvedValue([]);
+    it("does not fetch categories outside the config-defined list (plus scope parents)", async () => {
+        routeDb(mockGetDataFromDb, { contact: [makeContact()], categories: { weddings: [{ _id: "w1" }] } });
 
         await buildContext(makeParams({ intent: "inquiry" }), makeConfig(), deps);
 
-        // Allowed categories: integration check + contact lookup + config-defined + thread history
-        const configDefined = ["contacts", "weddings", "applied_plans"];
-        const allowed = new Set(["emailIntegrations", "incomingEmails", ...configDefined]);
-
-        const fetchedCategories = mockGetDataFromDb.mock.calls.map(([args]) => args.category);
-        for (const cat of fetchedCategories) {
-            expect(allowed).toContain(cat);
+        const allowed = new Set(["emailIntegrations", "incomingEmails", "contacts", "weddings", "applied_plans"]);
+        for (const [args] of mockGetDataFromDb.mock.calls) {
+            expect(allowed).toContain(args.category);
         }
+    });
 
-        // Verify all config-defined categories were actually fetched
-        for (const cat of configDefined) {
-            expect(fetchedCategories).toContain(cat);
+    // ── Sender scoping (M16 regression) ───────────────────────────────────────
+
+    it("scopes every customer category to the sender's contact, never tenant-wide", async () => {
+        routeDb(mockGetDataFromDb, {
+            contact: [makeContact()],
+            categories: { weddings: [{ _id: "w1" }, { _id: "w2" }], applied_plans: [{ _id: "ap1" }] },
+        });
+
+        await buildContext(makeParams({ intent: "booking_request" }), makeConfig(), deps);
+
+        const contactsCategory = callsFor(mockGetDataFromDb, "contacts").filter((a: any) => a.data.email === undefined);
+        expect(contactsCategory[0].data).toEqual({ _id: CONTACT_ID, tenantId: TENANT_ID });
+
+        for (const args of callsFor(mockGetDataFromDb, "weddings")) {
+            expect(args.data).toEqual({ "contacts.contactId": CONTACT_ID, tenantId: TENANT_ID });
+        }
+        for (const category of ["applied_plans", "tasks"]) {
+            const [args] = callsFor(mockGetDataFromDb, category);
+            expect(args.data).toEqual({ scope: "weddings", scopeId: { $in: ["w1", "w2"] }, tenantId: TENANT_ID });
+        }
+        // No category query is a bare { tenantId } (the old tenant-wide leak)
+        for (const [args] of mockGetDataFromDb.mock.calls) {
+            expect(Object.keys(args.data)).not.toEqual(["tenantId"]);
+        }
+    });
+
+    it("scopes invoices by the sender contact's email and keeps catalog data tenant-wide", async () => {
+        routeDb(mockGetDataFromDb, {
+            contact: [makeContact()],
+            categories: { invoices: [{ _id: "inv1" }], plans: [{ _id: "p1", name: "Gold" }] },
+        });
+
+        const result = (await buildContext(makeParams({ intent: "payment_question" }), makeConfig(), deps)) as any;
+
+        expect(callsFor(mockGetDataFromDb, "invoices")[0].data).toEqual({ billToEmail: SENDER_EMAIL, tenantId: TENANT_ID });
+        expect(callsFor(mockGetDataFromDb, "plans")[0].data).toEqual({ tenantId: TENANT_ID });
+        expect(result.categories.find((c: any) => c.category === "plans").items).toEqual([{ _id: "p1", name: "Gold" }]);
+    });
+
+    it("falls back to no CRM context (catalog only) when the sender is unknown", async () => {
+        routeDb(mockGetDataFromDb, { contact: [], categories: { plans: [{ _id: "p1" }], invoices: [{ _id: "leak" }] } });
+
+        const result = (await buildContext(makeParams({ intent: "payment_question" }), makeConfig(), deps)) as any;
+
+        expect(result.contactInfo).toBeNull();
+        const queried = mockGetDataFromDb.mock.calls.map(([a]) => a.category);
+        expect(queried).not.toContain("invoices");
+        expect(queried.filter((c) => c === "contacts")).toHaveLength(1); // the lookup only
+        expect(result.categories).toEqual([
+            { category: "contacts", items: [] },
+            { category: "invoices", items: [] },
+            { category: "plans", items: [{ _id: "p1" }] },
+        ]);
+    });
+
+    it("skips scoped children when the sender has no parent records", async () => {
+        routeDb(mockGetDataFromDb, { contact: [makeContact()], categories: { weddings: [], applied_plans: [{ _id: "leak" }] } });
+
+        const result = (await buildContext(makeParams(), makeConfig(), deps)) as any;
+
+        expect(callsFor(mockGetDataFromDb, "applied_plans")).toHaveLength(0);
+        expect(result.categories.find((c: any) => c.category === "applied_plans").items).toEqual([]);
+    });
+
+    it("never queries a category without a scope rule (fail closed)", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        routeDb(mockGetDataFromDb, { contact: [makeContact()], categories: { secrets: [{ _id: "s1" }] } });
+
+        const config = makeConfig({ contextCategories: { weddings: { inquiry: ["secrets"] } } });
+        const result = (await buildContext(makeParams(), config, deps)) as any;
+
+        expect(callsFor(mockGetDataFromDb, "secrets")).toHaveLength(0);
+        expect(result.categories).toEqual([{ category: "secrets", items: [] }]);
+        warn.mockRestore();
+    });
+
+    it("accepts per-category scope overrides from config", async () => {
+        routeDb(mockGetDataFromDb, { contact: [makeContact()], categories: { memberships: [{ _id: "m1" }] } });
+
+        const config = makeConfig({
+            contextCategories: { gyms: { inquiry: ["memberships"] } },
+            contextScopes: { memberships: { kind: "contactRef", field: "contactId" } },
+        });
+        await buildContext(makeParams({ industry: "gyms" }), config, deps);
+
+        expect(callsFor(mockGetDataFromDb, "memberships")[0].data).toEqual({ contactId: CONTACT_ID, tenantId: TENANT_ID });
+    });
+
+    it("exposes default scope rules for every category used by the shipped aiEmailConfig", () => {
+        for (const category of ["contacts", "weddings", "applied_plans", "tasks", "invoices", "plans", "addons"]) {
+            expect(DEFAULT_CONTEXT_SCOPES[category]).toBeDefined();
         }
     });
 
@@ -149,14 +244,11 @@ describe("buildContext", () => {
             snippet: "Just checking in",
             receivedAt: new Date("2026-01-01"),
         };
-
-        mockGetDataFromDb
-            .mockResolvedValueOnce(makeConnectedIntegration()) // integration
-            .mockResolvedValueOnce([contact])                  // contact lookup
-            .mockResolvedValueOnce([contact])                  // contacts category
-            .mockResolvedValueOnce([wedding])                  // weddings category
-            .mockResolvedValueOnce([plan])                     // applied_plans category
-            .mockResolvedValueOnce([threadEmail]);              // thread history
+        routeDb(mockGetDataFromDb, {
+            contact: [contact],
+            categories: { contacts: [contact], weddings: [wedding], applied_plans: [plan] },
+            thread: [threadEmail],
+        });
 
         const result = await buildContext(makeParams(), makeConfig(), deps);
 
@@ -184,83 +276,63 @@ describe("buildContext", () => {
     // ── Contact lookup ───────────────────────────────────────────────────────
 
     it("sets contactInfo to null when no contact matches sender email", async () => {
-        mockGetDataFromDb.mockResolvedValueOnce(makeConnectedIntegration());
-        mockGetDataFromDb.mockResolvedValueOnce([]); // no contact found
-        mockGetDataFromDb.mockResolvedValue([]);
-
-        const result = await buildContext(makeParams(), makeConfig(), deps) as any;
-
+        routeDb(mockGetDataFromDb, { contact: [] });
+        const result = (await buildContext(makeParams(), makeConfig(), deps)) as any;
         expect(result.contactInfo).toBeNull();
     });
 
     it("queries contacts with tenantId and senderEmail", async () => {
-        mockGetDataFromDb.mockResolvedValueOnce(makeConnectedIntegration());
-        mockGetDataFromDb.mockResolvedValue([]);
-
+        routeDb(mockGetDataFromDb, {});
         await buildContext(makeParams({ senderEmail: "vip@example.com" }), makeConfig(), deps);
 
-        const contactLookupCall = mockGetDataFromDb.mock.calls.find(
-            ([args]) => args.category === "contacts" && args.data?.email,
-        );
-
-        expect(contactLookupCall).toBeDefined();
-        expect(contactLookupCall![0].data).toMatchObject({
-            tenantId: TENANT_ID,
-            email: "vip@example.com",
-        });
+        const lookup = callsFor(mockGetDataFromDb, "contacts").find((a: any) => a.data.email);
+        expect(lookup.data).toMatchObject({ tenantId: TENANT_ID, email: "vip@example.com" });
     });
 
-    // ── Max items per category ────────────────────────────────────────────────
+    it("does not look up a contact when the sender email is empty", async () => {
+        routeDb(mockGetDataFromDb, {});
+        const result = (await buildContext(makeParams({ senderEmail: "" }), makeConfig(), deps)) as any;
+        expect(callsFor(mockGetDataFromDb, "contacts")).toHaveLength(0);
+        expect(result.contactInfo).toBeNull();
+    });
+
+    // ── Max items / chars ─────────────────────────────────────────────────────
 
     it("limits items per category to maxItemsPerCategory even if DB returns more", async () => {
         const manyItems = Array.from({ length: 10 }, (_, i) => ({ _id: `item_${i}`, name: `Item ${i}` }));
+        routeDb(mockGetDataFromDb, {
+            contact: [makeContact()],
+            categories: { contacts: manyItems, weddings: manyItems, applied_plans: manyItems },
+        });
 
-        mockGetDataFromDb.mockResolvedValueOnce(makeConnectedIntegration());
-        mockGetDataFromDb.mockResolvedValueOnce([]); // contact lookup
-        mockGetDataFromDb.mockResolvedValueOnce(manyItems); // contacts category
-        mockGetDataFromDb.mockResolvedValueOnce(manyItems); // weddings category
-        mockGetDataFromDb.mockResolvedValueOnce(manyItems); // applied_plans category
-        mockGetDataFromDb.mockResolvedValueOnce([]);         // thread history
-
-        const result = await buildContext(makeParams(), makeConfig({ maxItemsPerCategory: 3 }), deps) as any;
+        const result = (await buildContext(makeParams(), makeConfig({ maxItemsPerCategory: 3 }), deps)) as any;
 
         for (const cat of result.categories) {
             expect(cat.items.length).toBeLessThanOrEqual(3);
         }
+        for (const [args] of mockGetDataFromDb.mock.calls.filter(([a]) => a.category === "weddings")) {
+            expect(args.limit).toBe(3);
+        }
     });
 
-    // ── Max chars per item ────────────────────────────────────────────────────
-
     it("truncates string fields in items to maxCharsPerItem", async () => {
-        const longValue = "A".repeat(600);
-        const item = { _id: "x1", notes: longValue, title: "Short" };
+        const item = { _id: "x1", notes: "A".repeat(600), title: "Short" };
+        routeDb(mockGetDataFromDb, { contact: [makeContact()], categories: { contacts: [item] } });
 
-        mockGetDataFromDb.mockResolvedValueOnce(makeConnectedIntegration());
-        mockGetDataFromDb.mockResolvedValueOnce([]); // contact lookup
-        mockGetDataFromDb.mockResolvedValueOnce([item]); // contacts category
-        mockGetDataFromDb.mockResolvedValueOnce([]);     // weddings category
-        mockGetDataFromDb.mockResolvedValueOnce([]);     // applied_plans category
-        mockGetDataFromDb.mockResolvedValueOnce([]);     // thread history
-
-        const result = await buildContext(makeParams(), makeConfig({ maxCharsPerItem: 100 }), deps) as any;
+        const result = (await buildContext(makeParams(), makeConfig({ maxCharsPerItem: 100 }), deps)) as any;
 
         const contactsCategory = result.categories.find((c: any) => c.category === "contacts");
         expect(contactsCategory.items[0].notes.length).toBe(100);
-        expect(contactsCategory.items[0].title).toBe("Short"); // short strings unchanged
+        expect(contactsCategory.items[0].title).toBe("Short");
     });
 
     it("does not truncate non-string fields", async () => {
         const item = { _id: "x1", count: 42, active: true, nested: { key: "val" } };
+        routeDb(mockGetDataFromDb, { contact: [makeContact()], categories: { contacts: [item] } });
 
-        mockGetDataFromDb.mockResolvedValueOnce(makeConnectedIntegration());
-        mockGetDataFromDb.mockResolvedValueOnce([]);
-        mockGetDataFromDb.mockResolvedValueOnce([item]); // contacts category
-        mockGetDataFromDb.mockResolvedValue([]);
+        const result = (await buildContext(makeParams(), makeConfig({ maxCharsPerItem: 5 }), deps)) as any;
 
-        const result = await buildContext(makeParams(), makeConfig({ maxCharsPerItem: 5 }), deps) as any;
-
-        const contactsCategory = result.categories.find((c: any) => c.category === "contacts");
-        const fetched = contactsCategory.items[0];
+        const fetched = result.categories.find((c: any) => c.category === "contacts").items[0];
         expect(fetched.count).toBe(42);
         expect(fetched.active).toBe(true);
         expect(fetched.nested).toEqual({ key: "val" });
@@ -268,85 +340,59 @@ describe("buildContext", () => {
 
     // ── Thread history ────────────────────────────────────────────────────────
 
-    it("assembles thread history from emails with the same threadId", async () => {
+    it("keeps only the sender's messages from this mailbox thread", async () => {
         const thread = [
-            { subject: "First", from: { email: "a@b.com" }, snippet: "Hello", receivedAt: new Date("2026-01-01") },
-            { subject: "Reply", from: "plain@email.com", snippet: "World", receivedAt: new Date("2026-01-02") },
+            { subject: "First", from: { email: SENDER_EMAIL }, snippet: "Hello", receivedAt: new Date("2026-01-01") },
+            { subject: "Other", from: { email: "someone@else.com" }, snippet: "Secret", receivedAt: new Date("2026-01-02") },
+            { subject: "Reply", from: "CLIENT@example.com", snippet: "World", receivedAt: new Date("2026-01-03") },
         ];
+        routeDb(mockGetDataFromDb, { thread });
 
-        mockGetDataFromDb.mockResolvedValueOnce(makeConnectedIntegration());
-        mockGetDataFromDb.mockResolvedValueOnce([]);  // contact
-        mockGetDataFromDb.mockResolvedValueOnce([]);  // contacts category
-        mockGetDataFromDb.mockResolvedValueOnce([]);  // weddings category
-        mockGetDataFromDb.mockResolvedValueOnce([]);  // applied_plans category
-        mockGetDataFromDb.mockResolvedValueOnce(thread);
-
-        const result = await buildContext(makeParams(), makeConfig(), deps) as any;
+        const result = (await buildContext(makeParams(), makeConfig(), deps)) as any;
 
         expect(result.threadHistory).toHaveLength(2);
-        expect(result.threadHistory[0]).toMatchObject({ subject: "First", from: "a@b.com" });
-        expect(result.threadHistory[1]).toMatchObject({ subject: "Reply", from: "plain@email.com" });
+        expect(result.threadHistory[0]).toMatchObject({ subject: "First", from: SENDER_EMAIL });
+        expect(result.threadHistory[1]).toMatchObject({ subject: "Reply", from: "CLIENT@example.com" });
     });
 
     it("limits thread history to last 5 messages", async () => {
-        const manyThreadEmails = Array.from({ length: 8 }, (_, i) => ({
+        const thread = Array.from({ length: 8 }, (_, i) => ({
             subject: `Email ${i}`,
-            from: { email: "a@b.com" },
+            from: { email: SENDER_EMAIL },
             snippet: `Snippet ${i}`,
             receivedAt: new Date(`2026-01-0${i + 1}`),
         }));
+        routeDb(mockGetDataFromDb, { thread });
 
-        mockGetDataFromDb.mockResolvedValueOnce(makeConnectedIntegration());
-        mockGetDataFromDb.mockResolvedValueOnce([]);
-        mockGetDataFromDb.mockResolvedValue(manyThreadEmails);
-
-        const result = await buildContext(makeParams(), makeConfig(), deps) as any;
+        const result = (await buildContext(makeParams(), makeConfig(), deps)) as any;
 
         expect(result.threadHistory).toHaveLength(5);
-        // last 5: indices 3..7
         expect(result.threadHistory[0].subject).toBe("Email 3");
         expect(result.threadHistory[4].subject).toBe("Email 7");
     });
 
     it("returns empty thread history when threadId is not provided", async () => {
-        mockGetDataFromDb.mockResolvedValueOnce(makeConnectedIntegration());
-        mockGetDataFromDb.mockResolvedValue([]);
-
-        const result = await buildContext(makeParams({ threadId: undefined }), makeConfig(), deps) as any;
-
+        routeDb(mockGetDataFromDb, {});
+        const result = (await buildContext(makeParams({ threadId: undefined }), makeConfig(), deps)) as any;
         expect(result.threadHistory).toEqual([]);
-
-        const threadCall = mockGetDataFromDb.mock.calls.find(
-            ([args]) => args.category === "incomingEmails",
-        );
-        expect(threadCall).toBeUndefined();
+        expect(callsFor(mockGetDataFromDb, "incomingEmails")).toHaveLength(0);
     });
 
-    it("queries thread history with tenantId", async () => {
-        mockGetDataFromDb.mockResolvedValueOnce(makeConnectedIntegration());
-        mockGetDataFromDb.mockResolvedValue([]);
-
+    it("queries thread history with tenantId and integrationId", async () => {
+        routeDb(mockGetDataFromDb, {});
         await buildContext(makeParams(), makeConfig(), deps);
-
-        const threadCall = mockGetDataFromDb.mock.calls.find(
-            ([args]) => args.category === "incomingEmails",
-        );
-        expect(threadCall![0].data).toMatchObject({ tenantId: TENANT_ID, threadId: THREAD_ID });
+        expect(callsFor(mockGetDataFromDb, "incomingEmails")[0].data).toEqual({
+            tenantId: TENANT_ID,
+            integrationId: INTEGRATION_ID,
+            threadId: THREAD_ID,
+        });
     });
 
     it("truncates thread snippet and subject to maxCharsPerItem", async () => {
-        const longSubject = "S".repeat(300);
-        const longSnippet = "X".repeat(300);
-        const thread = [{ subject: longSubject, from: "a@b.com", snippet: longSnippet, receivedAt: new Date() }];
+        const thread = [{ subject: "S".repeat(300), from: SENDER_EMAIL, snippet: "X".repeat(300), receivedAt: new Date() }];
+        routeDb(mockGetDataFromDb, { thread });
 
-        mockGetDataFromDb.mockResolvedValueOnce(makeConnectedIntegration());
-        mockGetDataFromDb.mockResolvedValueOnce([]);
-        mockGetDataFromDb.mockResolvedValueOnce([]);  // contacts
-        mockGetDataFromDb.mockResolvedValueOnce([]);  // weddings
-        mockGetDataFromDb.mockResolvedValueOnce([]);  // applied_plans
-        mockGetDataFromDb.mockResolvedValueOnce(thread);
-
-        const result = await buildContext(makeParams(), makeConfig({ maxCharsPerItem: 100 }), deps) as any;
+        const result = (await buildContext(makeParams(), makeConfig({ maxCharsPerItem: 100 }), deps)) as any;
 
         expect(result.threadHistory[0].subject.length).toBe(100);
         expect(result.threadHistory[0].snippet.length).toBe(100);
@@ -355,28 +401,14 @@ describe("buildContext", () => {
     // ── Unknown intent / industry ─────────────────────────────────────────────
 
     it("returns empty categories when intent has no config mapping", async () => {
-        mockGetDataFromDb.mockResolvedValueOnce(makeConnectedIntegration());
-        mockGetDataFromDb.mockResolvedValue([]);
-
-        const result = await buildContext(
-            makeParams({ intent: "unknown" }),
-            makeConfig(),
-            deps,
-        ) as any;
-
+        routeDb(mockGetDataFromDb, {});
+        const result = (await buildContext(makeParams({ intent: "unknown" }), makeConfig(), deps)) as any;
         expect(result.categories).toEqual([]);
     });
 
     it("returns empty categories when industry has no config mapping", async () => {
-        mockGetDataFromDb.mockResolvedValueOnce(makeConnectedIntegration());
-        mockGetDataFromDb.mockResolvedValue([]);
-
-        const result = await buildContext(
-            makeParams({ industry: "no_such_industry" }),
-            makeConfig(),
-            deps,
-        ) as any;
-
+        routeDb(mockGetDataFromDb, {});
+        const result = (await buildContext(makeParams({ industry: "no_such_industry" }), makeConfig(), deps)) as any;
         expect(result.categories).toEqual([]);
     });
 
@@ -384,10 +416,9 @@ describe("buildContext", () => {
 
     it("sets snapshotGeneratedAt to current time", async () => {
         const before = new Date();
-        mockGetDataFromDb.mockResolvedValueOnce(makeConnectedIntegration());
-        mockGetDataFromDb.mockResolvedValue([]);
+        routeDb(mockGetDataFromDb, {});
 
-        const result = await buildContext(makeParams(), makeConfig(), deps) as any;
+        const result = (await buildContext(makeParams(), makeConfig(), deps)) as any;
 
         const after = new Date();
         expect(result.snapshotGeneratedAt).toBeInstanceOf(Date);

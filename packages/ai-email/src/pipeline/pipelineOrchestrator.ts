@@ -5,6 +5,7 @@ import { classifyIntent } from "./intentClassifier";
 import { buildContext } from "./contextBuilder";
 import { generateDraft } from "./draftGenerator";
 import { preClassify } from "./preClassifier";
+import { findUnverifiedContactDetails } from "./contactDetailsCheck";
 import { consumeTenantLlmBudget, LLM_BUDGET_EXHAUSTED_MESSAGE } from "../llmBudget";
 import {
     enqueueAiClassify,
@@ -126,6 +127,22 @@ async function loadIntegration(
         models: deps.models,
     });
     return Array.isArray(result) ? result[0] : result;
+}
+
+function formatPolicyViolation(v: { type: string; message: string }): string {
+    return `${v.type}: ${v.message}`;
+}
+
+/** Text the draft may legitimately quote contact details from (sender-scoped). */
+function collectAllowedContactSources(draft: any, email: any): string[] {
+    return [
+        JSON.stringify(draft.contextSnapshot ?? {}),
+        JSON.stringify(email?.from ?? ""),
+        JSON.stringify(email?.to ?? ""),
+        email?.subject ?? "",
+        email?.body ?? "",
+        email?.snippet ?? "",
+    ];
 }
 
 // ─── Classification ───────────────────────────────────────────────────────────
@@ -333,6 +350,7 @@ export async function runContextBuild(
         },
         {
             contextCategories: pipelineConfig.contextCategories,
+            contextScopes: pipelineConfig.contextScopes,
             maxItemsPerCategory: config.maxItemsPerCategory,
             maxCharsPerItem: config.maxCharsPerItem,
         },
@@ -551,6 +569,8 @@ export async function runValidation(
     await updateDraftStatusAndLog(draftId, "validating", {}, "Starting validation", { updateItemFromDb, models });
     await syncEmailAiStatus(incomingEmailId, "validating", { updateItemFromDb, models });
 
+    const email = await loadEmail(incomingEmailId, tenantId, { getDataFromDb, models });
+
     const violations = validateResponse(
         {
             response: draft.draftReply ?? "",
@@ -561,6 +581,8 @@ export async function runValidation(
         },
         { confidenceThreshold: config.confidenceThreshold },
     );
+    const leak = findUnverifiedContactDetails(draft.draftReply ?? "", collectAllowedContactSources(draft, email));
+    if (leak) violations.push(leak);
 
     const auditMsg = violations.length > 0
         ? `Validation complete with ${violations.length} violation(s)`
@@ -569,7 +591,8 @@ export async function runValidation(
     await updateDraftStatusAndLog(
         draftId,
         "ready",
-        { policyViolations: violations },
+        // policyViolations is [String] in the model; objects fail the cast
+        { policyViolations: violations.map(formatPolicyViolation) },
         auditMsg,
         { updateItemFromDb, models },
     );
@@ -583,7 +606,6 @@ export async function runValidation(
     // runValidation, the unique index on (recipientId, deduplicationKey)
     // silently skips the duplicate.
     try {
-        const email = await loadEmail(incomingEmailId, tenantId, { getDataFromDb, models });
         if (!email) {
             console.warn(
                 `[PipelineOrchestrator] Draft ${draftId} ready but incoming email not found for notification`,
