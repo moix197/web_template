@@ -61,6 +61,16 @@ const MINUTE_MS = 60_000;
 const WINDOW_LOOKAHEAD_MS = 30_000;
 const WINDOW_LOOKBACK_SLACK_MS = 60_000;
 
+/**
+ * BullMQ stores job data in Redis as JSON, so its processors receive plain JSON:
+ * ObjectIds and Dates become strings, undefined is dropped, and nothing is shared
+ * with the caller. Round-trip inline payloads the same way so processors behave
+ * identically under both drivers.
+ */
+export function toSerializedJobData(data: unknown): unknown {
+    return JSON.parse(JSON.stringify(data ?? {}));
+}
+
 function createInlineJob(
     queueName: string,
     name: string,
@@ -154,7 +164,7 @@ export class InlineQueueDriver {
             );
         }
 
-        const job = createInlineJob(queueName, jobName, data, options, jobId);
+        const job = createInlineJob(queueName, jobName, toSerializedJobData(data), options, jobId);
         this.inFlightJobIds.add(dedupeKey);
         const task = async () => {
             try {
@@ -249,7 +259,7 @@ export class InlineQueueDriver {
         const job = createInlineJob(
             queueName,
             jobName,
-            data,
+            toSerializedJobData(data),
             {},
             `recurring-${jobName}-${occurrence.getTime()}`
         );

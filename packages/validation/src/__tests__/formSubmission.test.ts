@@ -592,3 +592,82 @@ describe("validateValuesFromDataModelAndReturnOnlyValidOnes — select threading
         expect(result).toHaveProperty("title", "My Task");
     });
 });
+
+// ─── object rule: per-field depth and arrays ─────────────────────────
+
+describe("object validation rule limits", () => {
+    const depth3 = { a: { b: { c: { x: 1 } } } };
+    const depth4 = { a: { b: { c: { d: { x: 1 } } } } };
+
+    it("user-submitted object: depth 3 passes", () => {
+        expect(bulkValidate({ meta: depth3 }, { meta: "object" })).toEqual([]);
+    });
+
+    it("user-submitted object: depth 4 fails with the default limit", () => {
+        const result = bulkValidate({ meta: depth4 }, { meta: "object" });
+        expect(result).toHaveLength(1);
+        expect(result[0].result[0].message).toContain("nesting too deep (max 3 levels)");
+    });
+
+    it("user-submitted object: arrays are still rejected", () => {
+        const result = bulkValidate({ meta: { tags: ["a"] } }, { meta: { validation: "object" } });
+        expect(result).toHaveLength(1);
+    });
+
+    it("maxDepth on the rule raises the limit for that field only", () => {
+        const rules = { big: { validation: "object", maxDepth: 6 }, small: "object" };
+        const result = bulkValidate({ big: depth4, small: depth4 }, rules);
+        expect(result.map((r) => r.name)).toEqual(["small"]);
+    });
+
+    it("allowArrays accepts arrays of primitives and objects, and counts array depth", () => {
+        const rule = { validation: "object", maxDepth: 4, allowArrays: true };
+        const ok = { items: [{ id: 1, tags: ["x", "y"] }, 2, null] };
+        expect(bulkValidate({ payload: ok }, { payload: rule })).toEqual([]);
+
+        const tooDeep = { l1: [{ l2: [{ l3: 1 }] }] };
+        const result = bulkValidate({ payload: tooDeep }, { payload: { ...rule, maxDepth: 2 } });
+        expect(result).toHaveLength(1);
+    });
+
+    it("allowArrays still rejects $ and __ keys inside array items", () => {
+        const rule = { validation: "object", maxDepth: 8, allowArrays: true };
+        const dollar = bulkValidate({ p: { items: [{ $ne: 1 }] } }, { p: rule });
+        expect(dollar).toHaveLength(1);
+        const proto = JSON.parse('{"items":[{"__proto__":{"x":1}}]}');
+        expect(bulkValidate({ p: proto }, { p: rule })).toHaveLength(1);
+    });
+
+    it("allowArrays still enforces the size cap and rejects function items", () => {
+        const rule = { validation: "object", maxDepth: 8, allowArrays: true };
+        const big = { items: Array.from({ length: 2000 }, (_, i) => `value-${i}`) };
+        expect(bulkValidate({ p: big }, { p: rule })).toHaveLength(1);
+        expect(bulkValidate({ p: { items: [() => 1] } }, { p: rule })).toHaveLength(1);
+    });
+
+    it("maxDepth/allowArrays flow through validateValuesFromDataModelAndReturnOnlyValidOnes", () => {
+        const values = [
+            { name: "user", validation: "object", required: true },
+            { name: "server", validation: "object", required: true, maxDepth: 8, allowArrays: true },
+        ];
+        const configs = { thing: { forms: { create: { values } } } };
+        const payload = { server: { rows: [{ a: { b: { c: { d: 1 } } } }] } };
+        const result = validateValuesFromDataModelAndReturnOnlyValidOnes({
+            configs,
+            category: "thing",
+            values: payload,
+            validFields: values,
+            valueType: "create",
+        });
+        expect(result).toEqual(payload);
+        expect(() =>
+            validateValuesFromDataModelAndReturnOnlyValidOnes({
+                configs,
+                category: "thing",
+                values: { user: payload.server },
+                validFields: values,
+                valueType: "create",
+            }),
+        ).toThrow();
+    });
+});

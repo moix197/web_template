@@ -54,7 +54,7 @@ export async function tokenBucketStrategy(
   try {
     if (!(await isRedisHealthy())) throw new Error("Redis unhealthy");
     const redis = getRedisConnection();
-    const raw = await (redis as any).eval(
+    const raw = await redis.eval(
       TOKEN_BUCKET_LUA, 1, key,
       String(now), String(burst), String(rate), String(ttlMs)
     );

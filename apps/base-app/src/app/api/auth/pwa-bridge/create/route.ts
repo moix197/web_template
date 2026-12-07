@@ -12,9 +12,11 @@
  * pre-seed a known id and then social-engineer a victim into using it.
  *
  * Rate limit: 10 req / 60 s per IP (fixed window, durable across instances).
+ * With no client IP: one site-wide bucket, RATE_LIMIT_NO_IP_PWA_BRIDGE_CREATE
+ * (default 60) / 60 s.
  */
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { durableIpRateLimit } from "@/lib/durableIpRateLimit";
+import { durableIpRateLimit, noIpSiteWideLimit } from "@/lib/durableIpRateLimit";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { connectToDatabase, addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
@@ -55,6 +57,8 @@ async function handleCreate(req: Request) {
 export const POST = apiHandler(
     { POST: handleCreate },
     {
-        rateLimit: durableIpRateLimit(10),
+        rateLimit: durableIpRateLimit("auth-pwa-bridge-create", 10, {
+            noIpLimit: noIpSiteWideLimit("RATE_LIMIT_NO_IP_PWA_BRIDGE_CREATE", 60),
+        }),
     },
 );

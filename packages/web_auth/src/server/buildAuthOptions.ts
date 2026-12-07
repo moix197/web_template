@@ -1,4 +1,4 @@
-import type { NextAuthConfig, Session } from "next-auth";
+import type { NextAuthConfig } from "next-auth";
 import type { JWT } from "next-auth/jwt";
 import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
@@ -11,28 +11,27 @@ import {
     resolveSessionMaxAgeSeconds,
 } from "./sessionPolicy";
 import { isBannedSystemRole } from "./sessionUser";
+import { normalizeEmail } from "@moix197/helpers/src/normalizeEmail";
 
-/** `users` fields the sign-in callbacks read (a Mongoose doc: `id` virtual). */
-export type AuthUserRecord = {
+export interface AuthUserRecord {
     _id?: unknown;
     id?: string;
-    role?: string | null;
-    account?: string;
-    name?: string | null;
-    image?: string | null;
-};
+    role?: string;
+    account?: unknown;
+    name?: string;
+    image?: string;
+}
 
-/** Values `signIn` writes for a new `users` record. */
-export type NewAuthUserData = {
-    account: string;
+/** Defaults `signIn` passes for a new user (name/image come from the provider profile). */
+export interface NewAuthUserDefaults {
     accountType: "email" | "google";
-    name?: unknown;
+    name?: string | null;
     image?: unknown;
-};
+}
 
-/** `users` model slice (Mongoose queries are thenable). */
+/** `users` model slice the jwt role refresh reads (Mongoose queries are thenable). */
 export type AuthUsersModel = {
-    findOne(filter: Record<string, unknown>): PromiseLike<AuthUserRecord | null>;
+    findOne(filter: Record<string, unknown>): PromiseLike<{ role?: string | null } | null>;
 };
 
 /** Models auth's NextAuth callbacks use. */
@@ -41,16 +40,32 @@ export type AuthModels = {
     verificationTokens: MagicLinkTokenModel;
 };
 
-/** `@moix197/db` `findOrCreateDocument`, as the sign-in callback calls it. */
-export type FindOrCreateUser = (
-    model: AuthUsersModel,
-    query: { account: string },
-    values: NewAuthUserData,
-) => Promise<AuthUserRecord | null | undefined>;
+/** `session.user` fields the session callback writes (copied from the JWT). */
+type SessionUserFields = {
+    id?: unknown;
+    role?: unknown;
+    account?: unknown;
+    email?: unknown;
+    name?: unknown;
+    image?: unknown;
+};
+
+/**
+ * How sign-in finds users by email (the app's shared resolver: normalised
+ * exact match, then a single case-insensitive legacy match; throws when
+ * several rows match).
+ */
+export interface UserAccountResolver {
+    findByEmail(email: string): Promise<AuthUserRecord | null>;
+    findOrCreateByEmail(
+        email: string,
+        defaults: NewAuthUserDefaults,
+    ): Promise<AuthUserRecord | null>;
+}
 
 export type BuildAuthOptionsParams = {
     basicModels: AuthModels;
-    findOrCreateDocument: FindOrCreateUser;
+    userAccounts: UserAccountResolver;
     env: {
         GOOGLE_CLIENT_ID: string;
         GOOGLE_CLIENT_SECRET: string;
@@ -62,9 +77,14 @@ export type BuildAuthOptionsParams = {
     };
 };
 
+function userIdString(user: AuthUserRecord | null): string | undefined {
+    if (user?._id != null) return String(user._id);
+    return user?.id;
+}
+
 export function buildAuthOptions({
     basicModels,
-    findOrCreateDocument,
+    userAccounts,
     env,
 }: BuildAuthOptionsParams): NextAuthConfig {
     const roleRefreshSeconds = resolveRoleRefreshSeconds(
@@ -120,13 +140,13 @@ export function buildAuthOptions({
             async jwt({ token, user, trigger, session }) {
                 // When user logs in
                 if (user) {
-                    const tokenUser = await basicModels["users"].findOne({
-                        account: user.email,
-                    });
-                    token.id = tokenUser?.id;
+                    const tokenUser = user.email
+                        ? await userAccounts.findByEmail(user.email)
+                        : null;
+                    token.id = userIdString(tokenUser);
                     token.role = tokenUser?.role;
                     token.account = tokenUser?.account;
-                    token.email = user.email;
+                    token.email = user.email ? normalizeEmail(user.email) : user.email;
                     token.name = tokenUser?.name || user.name;
                     token.image = tokenUser?.image || user.image;
                     token.roleCheckedAt = Date.now();
@@ -140,8 +160,15 @@ export function buildAuthOptions({
                     roleRefreshSeconds,
                 );
             },
-            // JWT strategy: the jwt-variant params (session.user always set by Auth.js).
-            async session({ session, token }: { session: Session; token: JWT }) {
+            // Generic: returns the very session object Auth.js passed in (JWT
+            // strategy: session.user is always set by Auth.js).
+            async session<S extends { user?: SessionUserFields | null }>({
+                session,
+                token,
+            }: {
+                session: S;
+                token: JWT;
+            }): Promise<S> {
                 const user = requireSessionUser(session);
                 // Use token data directly (already populated in jwt callback)
                 user.id = token.id;
@@ -160,9 +187,10 @@ export function buildAuthOptions({
                     account?.provider === "email-login" ||
                     account?.type === "credentials";
                 const isGoogleProvider = account?.provider === "google";
-                const email = user?.email || profile?.email;
+                const rawEmail = user?.email || profile?.email;
 
-                if (!email) return false;
+                if (!rawEmail || typeof rawEmail !== "string") return false;
+                const email = normalizeEmail(rawEmail);
 
                 // For Google OAuth, check domain restriction
                 if (isGoogleProvider) {
@@ -170,9 +198,8 @@ export function buildAuthOptions({
                     if (emailDomain !== "gmail.com") return false;
                 }
 
-                // Create or find user in database
-                const userData: NewAuthUserData = {
-                    account: email,
+                // Defaults for a new user (an existing one is matched by email)
+                const userData: NewAuthUserDefaults = {
                     accountType: isEmailProvider
                         ? "email"
                         : isGoogleProvider
@@ -199,11 +226,14 @@ export function buildAuthOptions({
                     return false;
                 }
 
-                const userDbData = await findOrCreateDocument(
-                    basicModels["users"],
-                    { account: email },
-                    userData
-                );
+                let userDbData: AuthUserRecord | null;
+                try {
+                    userDbData = await userAccounts.findOrCreateByEmail(email, userData);
+                } catch (error) {
+                    // e.g. several legacy accounts match: refuse, never guess
+                    console.error("[auth] sign-in refused: user account lookup failed:", (error as Error)?.name);
+                    return false;
+                }
 
                 // Check if user creation/lookup succeeded
                 if (!userDbData || !userDbData._id) {
@@ -227,9 +257,9 @@ export function buildAuthOptions({
  * `session.user`; when absent, throws the TypeError the direct
  * `session.user.id = ...` write did.
  */
-function requireSessionUser(session: Session): NonNullable<Session["user"]> {
+function requireSessionUser(session: { user?: SessionUserFields | null }): SessionUserFields {
     if (!session.user) {
-        throw new TypeError("Cannot set properties of undefined (setting 'id')");
+        throw new TypeError(`Cannot set properties of ${session.user} (setting 'id')`);
     }
     return session.user;
 }

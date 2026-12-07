@@ -1,5 +1,10 @@
 import { FaHistory } from "@react-icons/all-files/fa/FaHistory";
 
+// jobData/returnValue are written by the server and PII-sanitised in
+// writeJobHistory, and real job payloads are deeper and hold arrays. The
+// `$` / `__` key rejections and the size cap still apply.
+const SERVER_WRITTEN_OBJECT_RULE = { maxDepth: 8, allowArrays: true };
+
 const queueJobHistory = {
     data: {
         name: "queueJobHistory",
@@ -96,12 +101,14 @@ const queueJobHistory = {
                     label: { en: "Job Data", es: "Datos del trabajo" },
                     type: "object",
                     validation: "object",
+                    ...SERVER_WRITTEN_OBJECT_RULE,
                 },
                 {
                     name: "returnValue",
                     label: { en: "Return Value", es: "Valor de retorno" },
                     type: "object",
                     validation: "object",
+                    ...SERVER_WRITTEN_OBJECT_RULE,
                 },
                 {
                     name: "completedAt",

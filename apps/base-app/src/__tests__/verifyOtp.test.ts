@@ -4,10 +4,13 @@
  * Verifies that:
  *   - Valid OTP matches — session token created, doc deleted
  *   - Every attempt is counted atomically before comparing (cap 5)
- *   - 5 wrong OTPs deletes the doc; concurrent guesses can't pass the cap
+ *   - 5 wrong OTPs exhaust only the OTP path (doc kept: magic link still
+ *     valid); concurrent guesses can't pass the cap
  *   - Expired token returns error without session creation
  *   - Double-use of valid OTP returns error on second use (doc deleted on first)
- *   - Second magic-link request: verify-otp picks up the newest doc
+ *   - Second magic-link request: verify-otp checks only the newest doc
+ *   - Success revokes the email's other pending tokens (best effort)
+ *   - Several legacy accounts for the email: sign-in refused
  *
  * All DB and JWT operations are injected via `VerifyOtpDeps`, keeping
  * tests fast and free of module-level mocking complexity.
@@ -51,6 +54,7 @@ function makeDeps(overrides: Partial<VerifyOtpDeps> = {}): VerifyOtpDeps {
     return {
         findVerificationToken: vi.fn().mockResolvedValue(null),
         deleteToken: vi.fn().mockResolvedValue(undefined),
+        deleteTokensForIdentifier: vi.fn().mockResolvedValue(undefined),
         consumeOtpAttempt: vi.fn().mockResolvedValue(1),
         findOrCreateUser: vi.fn().mockResolvedValue(makeUserDoc()),
         encodeSession: vi.fn().mockResolvedValue(MOCK_SESSION_TOKEN),
@@ -131,7 +135,9 @@ describe("verifyOtpCode", () => {
         expect(deps.encodeSession).not.toHaveBeenCalled();
     });
 
-    it("deletes the doc after 5 failed OTP attempts", async () => {
+    // Regression: the 5th wrong guess deleted the doc, which also holds the
+    // magic link, so anyone knowing the address could kill the victim's login.
+    it("exhausts only the OTP path after 5 failed attempts (magic link doc kept)", async () => {
         const deps = makeDeps({
             findVerificationToken: vi.fn().mockResolvedValue(
                 makeTokenDoc({ failedOtpAttempts: 4 }), // 4 previous failures
@@ -144,8 +150,8 @@ describe("verifyOtpCode", () => {
         expect(result).toEqual(expect.objectContaining({ ok: false }));
         expect(result.ok === false && result.key).toBe("errors.otpTooManyAttempts");
 
-        // Should delete the doc (5th failure)
-        expect(deps.deleteToken).toHaveBeenCalledWith("token-doc-001");
+        // The doc (and its magic link) survives; the counter disables the OTP
+        expect(deps.deleteToken).not.toHaveBeenCalled();
 
         // Should NOT encode a JWT
         expect(deps.encodeSession).not.toHaveBeenCalled();
@@ -160,7 +166,7 @@ describe("verifyOtpCode", () => {
         const result = await verifyOtpCode(TEST_EMAIL, TEST_OTP, deps);
 
         expect(result.ok === false && result.key).toBe("errors.otpTooManyAttempts");
-        expect(deps.deleteToken).toHaveBeenCalledWith("token-doc-001");
+        expect(deps.deleteToken).not.toHaveBeenCalled();
         expect(deps.findOrCreateUser).not.toHaveBeenCalled();
         expect(deps.encodeSession).not.toHaveBeenCalled();
     });
@@ -180,7 +186,23 @@ describe("verifyOtpCode", () => {
         // The correct code arrived after the cap: no session
         expect(results.some((r) => r.ok)).toBe(false);
         expect(deps.encodeSession).not.toHaveBeenCalled();
-        expect(store.exists()).toBe(false);
+        expect(store.exists()).toBe(true);
+    });
+
+    it("accepts mixed-case email input (same normalisation as send-magic-link)", async () => {
+        const findVerificationToken = vi.fn().mockResolvedValue(makeTokenDoc());
+        const deps = makeDeps({ findVerificationToken });
+        const result = await verifyOtpCode("  Test@Example.COM ", TEST_OTP, deps);
+        expect(result.ok).toBe(true);
+        expect(findVerificationToken).toHaveBeenCalledWith(TEST_EMAIL);
+    });
+
+    it("never matches a doc without an OTP code", async () => {
+        const deps = makeDeps({ findVerificationToken: vi.fn().mockResolvedValue(makeTokenDoc({ otpCode: null })) });
+        const result = await verifyOtpCode(TEST_EMAIL, "", deps);
+        expect(result.ok).toBe(false);
+        const withCode = await verifyOtpCode(TEST_EMAIL, TEST_OTP, deps);
+        expect(withCode.ok).toBe(false);
     });
 
     it("returns error for an expired token", async () => {
@@ -321,9 +343,9 @@ describe("verifyOtpCode", () => {
 
 describe("send-magic-link OTP accumulation prevention", () => {
     it("second magic-link request: verify-otp picks up the newest doc's OTP", async () => {
-        // The send-magic-link route deletes old docs before inserting.
-        // This test verifies that if a new doc exists, its OTP is the
-        // one that's verified (not an old one).
+        // send-magic-link keeps earlier docs (a request from anyone must not
+        // revoke the owner's link); findVerificationToken returns only the
+        // newest (createdAt desc), so its OTP is the one verified.
         const newDoc = makeTokenDoc({
             _id: "new-doc",
             otpCode: "222222",
@@ -341,8 +363,8 @@ describe("send-magic-link OTP accumulation prevention", () => {
     });
 
     it("old OTP from previous magic-link request does not work", async () => {
-        // After send-magic-link deletes old docs, only the new doc
-        // exists. Using the old OTP code should fail.
+        // The older doc still exists, but only the newest doc's OTP is
+        // checked, so the old code fails.
         const newDoc = makeTokenDoc({
             _id: "new-doc",
             otpCode: "222222",
@@ -358,5 +380,66 @@ describe("send-magic-link OTP accumulation prevention", () => {
 
         expect(result.ok).toBe(false);
         expect(result.ok === false && result.key).toBe("errors.otpIncorrectCode");
+    });
+});
+
+describe("verifyOtpCode: other pending tokens and account resolution", () => {
+    // Regression: links / codes from earlier requests stayed usable after
+    // the user had signed in with one of them.
+    it("revokes the email's other pending tokens after a successful sign-in", async () => {
+        const deps = makeDeps({ findVerificationToken: vi.fn().mockResolvedValue(makeTokenDoc()) });
+
+        const result = await verifyOtpCode("  Test@Example.com ", TEST_OTP, deps);
+
+        expect(result.ok).toBe(true);
+        expect(deps.deleteToken).toHaveBeenCalledWith("token-doc-001");
+        expect(deps.deleteTokensForIdentifier).toHaveBeenCalledWith(TEST_EMAIL);
+    });
+
+    it("does not revoke other tokens on a failed attempt", async () => {
+        const deps = makeDeps({ findVerificationToken: vi.fn().mockResolvedValue(makeTokenDoc()) });
+
+        const result = await verifyOtpCode(TEST_EMAIL, "999999", deps);
+
+        expect(result.ok).toBe(false);
+        expect(deps.deleteTokensForIdentifier).not.toHaveBeenCalled();
+    });
+
+    it("still signs in when revoking the other tokens fails", async () => {
+        const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+        const deps = makeDeps({
+            findVerificationToken: vi.fn().mockResolvedValue(makeTokenDoc()),
+            deleteTokensForIdentifier: vi.fn().mockRejectedValue(new Error("db down")),
+        });
+
+        const result = await verifyOtpCode(TEST_EMAIL, TEST_OTP, deps);
+
+        expect(result).toEqual({ ok: true, sessionToken: MOCK_SESSION_TOKEN });
+        expect(errorSpy).toHaveBeenCalled();
+        errorSpy.mockRestore();
+    });
+
+    it("refuses sign-in (no session) when several accounts match the email", async () => {
+        const { AmbiguousAccountError } = await import("../lib/userAccountResolver");
+        const deps = makeDeps({
+            findVerificationToken: vi.fn().mockResolvedValue(makeTokenDoc()),
+            findOrCreateUser: vi.fn().mockRejectedValue(new AmbiguousAccountError()),
+        });
+
+        const result = await verifyOtpCode(TEST_EMAIL, TEST_OTP, deps);
+
+        expect(result).toEqual({ ok: false, key: "errors.signInNotAllowed", statusCode: 403 });
+        expect(deps.encodeSession).not.toHaveBeenCalled();
+        expect(deps.deleteTokensForIdentifier).not.toHaveBeenCalled();
+    });
+
+    it("propagates other user lookup errors", async () => {
+        const deps = makeDeps({
+            findVerificationToken: vi.fn().mockResolvedValue(makeTokenDoc()),
+            findOrCreateUser: vi.fn().mockRejectedValue(new Error("db down")),
+        });
+
+        await expect(verifyOtpCode(TEST_EMAIL, TEST_OTP, deps)).rejects.toThrow("db down");
+        expect(deps.encodeSession).not.toHaveBeenCalled();
     });
 });

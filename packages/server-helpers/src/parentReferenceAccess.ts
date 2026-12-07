@@ -7,7 +7,7 @@
  * in the caller's membership tenant and pass the same data-scope and visibility
  * rules as a getData read; otherwise it looks missing. Server-only.
  */
-import { buildDataScopeFilter } from "@moix197/helpers";
+import { buildDataScopeFilter, getByPath } from "@moix197/helpers";
 import type { UserTenantContext } from "@moix197/helpers/src/types/authContext";
 import {
     prepareVisibilityContext,
@@ -43,8 +43,16 @@ function isConfigKey(category: unknown, configs: Configs): category is string {
     return typeof category === "string" && Object.prototype.hasOwnProperty.call(configs, category);
 }
 
-function hasValue(values: Record<string, unknown>, field: string): boolean {
-    return Object.prototype.hasOwnProperty.call(values, field) && values[field] != null && values[field] !== "";
+/** Value at `field`: a literal (dot-notation update) key first, else the nested path. */
+function readField(values: Record<string, unknown> | null | undefined, field: string): unknown {
+    if (!values) return undefined;
+    if (Object.prototype.hasOwnProperty.call(values, field)) return values[field];
+    return field.includes(".") ? getByPath(values, field) : undefined;
+}
+
+function hasValue(values: Record<string, unknown> | null | undefined, field: string): boolean {
+    const value = readField(values, field);
+    return value != null && value !== "";
 }
 
 /** Hook lists whose `updateItem` filters can write to another category's item. */
@@ -66,32 +74,55 @@ function collectHookTargetReferences(cfgForCat: unknown, values: Record<string, 
             (p): p is string => typeof p === "string" && p !== "_id",
         );
         for (const field of paths) {
-            if (hasValue(values, field)) refs.push({ field, category: hook.category, id: values[field] });
+            if (hasValue(values, field)) refs.push({ field, category: hook.category, id: readField(values, field) });
         }
     }
     return refs;
 }
 
 /**
+ * The `scopeId` reference when `scope` or `scopeId` is being written; the
+ * other half comes from `currentItem` (update changing only one of them).
+ * `strict` (final values, right before the write) rejects a `scopeId` whose
+ * `scope` is missing or not a config key instead of skipping it.
+ */
+function collectScopeReference(
+    values: Record<string, unknown>,
+    configs: Configs,
+    currentItem: Record<string, unknown> | null | undefined,
+    strict: boolean,
+): ParentReference | null {
+    if (!hasValue(values, "scope") && !hasValue(values, "scopeId")) return null;
+    const scopeId = hasValue(values, "scopeId") ? values.scopeId : currentItem?.scopeId;
+    if (scopeId == null || scopeId === "") return null;
+    const scope = hasValue(values, "scope") ? values.scope : currentItem?.scope;
+    if (isConfigKey(scope, configs)) return { field: "scopeId", category: scope, id: scopeId };
+    if (strict) throw new Error(`Invalid reference in "scopeId": unknown parent category`);
+    return null;
+}
+
+/**
  * Parent references set by `values` (only fields being written are checked).
- * `currentItem` supplies `scope` when an update changes only `scopeId`.
+ * `currentItem` supplies `scope` / `scopeId` when an update changes only the other.
  */
 export function collectParentReferences({
     cfgForCat,
     values,
     configs,
     currentItem,
+    strict = false,
 }: {
     cfgForCat: unknown;
     values: Record<string, unknown>;
     configs: Configs;
     currentItem?: Record<string, unknown> | null;
+    strict?: boolean;
 }): ParentReference[] {
     const refs = collectHookTargetReferences(cfgForCat, values);
-    const scope = values.scope ?? currentItem?.scope;
-    if (hasValue(values, "scopeId") && isConfigKey(scope, configs)) {
-        refs.push({ field: "scopeId", category: scope, id: values.scopeId });
-    }
+    // A scopeId that a hook already targets has a known parent category.
+    const scopeIdIsHookTarget = refs.some((r) => r.field === "scopeId");
+    const scopeRef = collectScopeReference(values, configs, currentItem, strict && !scopeIdIsHookTarget);
+    if (scopeRef) refs.push(scopeRef);
     const seen = new Set<string>();
     return refs.filter((r) => {
         const key = `${r.category}:${idToString(r.id)}`;
@@ -157,6 +188,8 @@ export async function assertParentReferencesReadable(
         cfgForCat: unknown;
         values: Record<string, unknown>;
         currentItem?: Record<string, unknown> | null;
+        /** Fail closed on an unresolvable `scope` (use on final, hook-enriched values). */
+        strict?: boolean;
     } & ParentAccessContext,
 ): Promise<void> {
     const refs = collectParentReferences(args);

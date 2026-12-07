@@ -10,6 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { makeDbMocks, type DbMocks } from "@moix197/test-utils/mocks";
 import {
     dispatchWebhookEvent,
+    RetryableWebhookError,
     type WebhookDispatchDeps,
     type WebhookDispatchResult,
 } from "../helpers/webhookDispatcher";
@@ -677,6 +678,114 @@ describe("payment.reversed", () => {
             expect.objectContaining({ category: "invoices" })
         );
         expectWritesPinnedToTenant(mocks);
+    });
+});
+
+// ==================== refunds of a tenant's own one-time payments ====================
+
+describe("refund / reversal of a customer-tenant payment", () => {
+    const CUSTOMER_TENANT = "64b000000000000000000c01";
+    const INVOICE = "64b000000000000000000c02";
+
+    beforeEach(() => { vi.spyOn(console, "log").mockImplementation(() => {}); });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    function webhookEventMarks(mocks: DbMocks): unknown[] {
+        return (mocks.updateItemFromDb.mock.calls as [{ category?: string; data?: { resultStatus?: unknown } }][])
+            .filter(([a]) => a?.category === "webhookEvents")
+            .map(([a]) => a.data?.resultStatus);
+    }
+
+    it.each([
+        ["payment.refunded", "refunded"],
+        ["payment.reversed", "failed"],
+    ] as const)("%s reads and writes the transaction in the tenant from the payment reference", async (type, txStatus) => {
+        const transaction = makeMockTransaction({ tenantId: CUSTOMER_TENANT, invoiceId: INVOICE });
+        const event = makeBaseEvent({
+            type,
+            captureId: "CAPTURE-001",
+            paymentReference: `${CUSTOMER_TENANT}:${INVOICE}`,
+        });
+
+        const { result, mocks } = await runDispatch(event, {
+            getSequence: [[transaction], [makeMockInvoice({ _id: INVOICE, tenantId: CUSTOMER_TENANT, status: "paid" })]],
+        });
+
+        expect(result.status).toBe("processed");
+        expect(mocks.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "transactions",
+                data: { tenantId: CUSTOMER_TENANT, transactionId: "CAPTURE-001" },
+            }),
+        );
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "transactions",
+                data: expect.objectContaining({ status: txStatus }),
+                filterValues: { tenantId: CUSTOMER_TENANT },
+            }),
+        );
+        expect(webhookEventMarks(mocks)).toEqual(["success"]);
+    });
+
+    it("throws instead of reporting a refund whose transaction write matched nothing", async () => {
+        const transaction = makeMockTransaction({ tenantId: CUSTOMER_TENANT, invoiceId: INVOICE });
+        const event = makeBaseEvent({
+            type: "payment.refunded",
+            captureId: "CAPTURE-001",
+            paymentReference: `${CUSTOMER_TENANT}:${INVOICE}`,
+        });
+
+        await expect(
+            runDispatch(event, { getSequence: [[transaction]], updateReturn: { matchedCount: 0 } }),
+        ).rejects.toThrow("refund transaction update matched no document");
+    });
+
+    it("acknowledges a malformed payment reference without reading or marking it success", async () => {
+        const event = makeBaseEvent({
+            type: "payment.refunded",
+            captureId: "CAPTURE-001",
+            paymentReference: "not-a-tenant:inv",
+        });
+
+        const { result, mocks } = await runDispatch(event);
+
+        expect(result.status).toBe("error");
+        expect(mocks.getDataFromDb).not.toHaveBeenCalled();
+        expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(0);
+        expect(webhookEventMarks(mocks)).toEqual(["failed"]);
+    });
+
+    it("throws for a not-yet-recorded transaction and releases the claim so the provider's retry reprocesses", async () => {
+        const mocks = makeDbMocks();
+        mocks.addItemToDb.mockResolvedValue({ _id: "wh-evt-stub" } as never);
+        mocks.getDataFromDb.mockResolvedValue([] as never);
+        const deleteItemFromDb = vi.fn(async () => ({}));
+        const event = makeBaseEvent({
+            type: "payment.refunded",
+            captureId: "CAPTURE-001",
+            paymentReference: `${CUSTOMER_TENANT}:${INVOICE}`,
+        });
+
+        await expect(
+            dispatchWebhookEvent(
+                event,
+                {
+                    getDataFromDb: mocks.getDataFromDb,
+                    addItemToDb: mocks.addItemToDb,
+                    updateItemFromDb: mocks.updateItemFromDb,
+                    deleteItemFromDb,
+                    secureBroadcast: vi.fn(),
+                    models: MODELS,
+                },
+                PROVIDER_NAME,
+            ),
+        ).rejects.toThrow(RetryableWebhookError);
+
+        expect(deleteItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "webhookEvents", id: "wh-evt-stub" }),
+        );
+        expect(webhookEventMarks(mocks)).not.toContain("success");
     });
 });
 

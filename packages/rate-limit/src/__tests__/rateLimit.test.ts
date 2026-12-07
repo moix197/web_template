@@ -3,7 +3,9 @@ import { rateLimit, __resetHealthCache, __resetMissingIpWarning } from "../rateL
 import { RateLimitError } from "../errors";
 import { createMemoryStore } from "../stores/memoryStore";
 import type { Clock, RateLimitDeps, RateLimitPolicy, RateLimitStore } from "../types";
-import { DEFAULT_RATE_LIMIT_POLICY } from "../types";
+import { DEFAULT_RATE_LIMIT_POLICY, RateLimitPolicyError } from "../types";
+import { __resetProxyMisconfigCheck } from "../clientIpDiagnostics";
+import type { RequestContext } from "@moix197/next-server";
 
 function makeRequest(url = "http://localhost/api/test"): Request {
   return new Request(url);
@@ -236,14 +238,14 @@ describe("rateLimit — cached health check (Phase 3)", () => {
   });
 
   it("returns memory store (no Redis EVAL) when isRedisHealthy returns false", async () => {
-    const evalMock = vi.fn();
+    const evalMock = vi.fn<(...args: unknown[]) => Promise<unknown>>();
     const isRedisHealthy = vi.fn().mockResolvedValue(false);
     const clock: Clock = { now: () => 1_000 };
 
     const depsNoStore: RateLimitDeps = {
       clock,
       isRedisHealthy,
-      getRedis: () => ({ eval: evalMock } as any),
+      getRedis: () => ({ eval: evalMock }),
     };
 
     const policy = makePolicy({ limit: 100, key: "unhealthy-redis-test" });
@@ -271,6 +273,21 @@ vi.mock("@moix197/next-server", async (importOriginal) => {
 import { tryGetRequestContext } from "@moix197/next-server";
 const mockTryGetRequestContext = vi.mocked(tryGetRequestContext);
 
+/** An authenticated request context carrying only the fields resolveKey reads. */
+function makeRequestContext(userTenant: { _id: string; tenantId: string | { _id: string } }): RequestContext {
+  const req = makeRequest();
+  return {
+    requestId: "req-1",
+    method: "GET",
+    req,
+    body: null,
+    searchParams: new URL(req.url).searchParams,
+    startedAt: 0,
+    userTenant,
+    state: new Map(),
+  };
+}
+
 describe("resolveKey — userTenantId dimension", () => {
   beforeEach(() => {
     __resetHealthCache();
@@ -284,9 +301,7 @@ describe("resolveKey — userTenantId dimension", () => {
   });
 
   it("resolves userTenantId from request context", async () => {
-    mockTryGetRequestContext.mockReturnValue({
-      userTenant: { _id: "ut_abc123", tenantId: { _id: "t_xyz" } },
-    } as any);
+    mockTryGetRequestContext.mockReturnValue(makeRequestContext({ _id: "ut_abc123", tenantId: { _id: "t_xyz" } }));
 
     const store = createMemoryStore();
     const deps: RateLimitDeps = { store, clock: makeClock(5_000) };
@@ -312,14 +327,10 @@ describe("resolveKey — userTenantId dimension", () => {
     const deps: RateLimitDeps = { store, clock: makeClock(5_000) };
     const policy = makePolicy({ limit: 1, keyBy: ["userTenantId"], key: undefined });
 
-    mockTryGetRequestContext.mockReturnValue({
-      userTenant: { _id: "user_A", tenantId: { _id: "t1" } },
-    } as any);
+    mockTryGetRequestContext.mockReturnValue(makeRequestContext({ _id: "user_A", tenantId: { _id: "t1" } }));
     await rateLimit(makeRequest(), policy, deps);
 
-    mockTryGetRequestContext.mockReturnValue({
-      userTenant: { _id: "user_B", tenantId: { _id: "t1" } },
-    } as any);
+    mockTryGetRequestContext.mockReturnValue(makeRequestContext({ _id: "user_B", tenantId: { _id: "t1" } }));
     const result = await rateLimit(makeRequest(), policy, deps);
     expect(result.allowed).toBe(true);
   });
@@ -338,9 +349,7 @@ describe("resolveKey — tenantId dimension", () => {
   });
 
   it("resolves tenantId from populated tenantId object", async () => {
-    mockTryGetRequestContext.mockReturnValue({
-      userTenant: { _id: "ut_abc123", tenantId: { _id: "t_xyz789" } },
-    } as any);
+    mockTryGetRequestContext.mockReturnValue(makeRequestContext({ _id: "ut_abc123", tenantId: { _id: "t_xyz789" } }));
 
     const store = createMemoryStore();
     const deps: RateLimitDeps = { store, clock: makeClock(5_000) };
@@ -351,9 +360,7 @@ describe("resolveKey — tenantId dimension", () => {
   });
 
   it("resolves tenantId from string tenantId", async () => {
-    mockTryGetRequestContext.mockReturnValue({
-      userTenant: { _id: "ut_abc123", tenantId: "t_string_id" },
-    } as any);
+    mockTryGetRequestContext.mockReturnValue(makeRequestContext({ _id: "ut_abc123", tenantId: "t_string_id" }));
 
     const store = createMemoryStore();
     const deps: RateLimitDeps = { store, clock: makeClock(5_000) };
@@ -379,14 +386,10 @@ describe("resolveKey — tenantId dimension", () => {
     const deps: RateLimitDeps = { store, clock: makeClock(5_000) };
     const policy = makePolicy({ limit: 1, keyBy: ["tenantId"], key: undefined });
 
-    mockTryGetRequestContext.mockReturnValue({
-      userTenant: { _id: "ut_1", tenantId: { _id: "tenant_A" } },
-    } as any);
+    mockTryGetRequestContext.mockReturnValue(makeRequestContext({ _id: "ut_1", tenantId: { _id: "tenant_A" } }));
     await rateLimit(makeRequest(), policy, deps);
 
-    mockTryGetRequestContext.mockReturnValue({
-      userTenant: { _id: "ut_2", tenantId: { _id: "tenant_B" } },
-    } as any);
+    mockTryGetRequestContext.mockReturnValue(makeRequestContext({ _id: "ut_2", tenantId: { _id: "tenant_B" } }));
     const result = await rateLimit(makeRequest(), policy, deps);
     expect(result.allowed).toBe(true);
   });
@@ -480,6 +483,104 @@ describe("rateLimit — keyBy: ['ip'] client IP derivation", () => {
     expect(store.increment).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("RATE_LIMIT_TRUSTED_PROXY"));
+  });
+});
+
+describe("rateLimit — IPv6 /64 keys and no-IP fallbacks", () => {
+  const reqWith = (headers: Record<string, string> = {}) => new Request("http://localhost/api/test", { headers });
+  const quietDeps = (): RateLimitDeps => ({ store: createMemoryStore(), clock: makeClock(5_000), logger: { warn: vi.fn() } });
+
+  beforeEach(() => {
+    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "1");
+    __resetMissingIpWarning();
+    __resetProxyMisconfigCheck();
+    mockTryGetRequestContext.mockReturnValue(undefined);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  // Regression: each IPv6 /128 got its own bucket, so one /64 could rotate addresses forever.
+  it("puts different addresses of one IPv6 /64 in the same bucket", async () => {
+    const deps = quietDeps();
+    const policy = makePolicy({ limit: 2, key: undefined, keyBy: ["ip"] });
+    await rateLimit(reqWith({ "x-forwarded-for": "2001:db8:1:2::1" }), policy, deps);
+    await rateLimit(reqWith({ "x-forwarded-for": "2001:db8:1:2::2" }), policy, deps);
+    await expect(rateLimit(reqWith({ "x-forwarded-for": "2001:db8:1:2:ffff::3" }), policy, deps))
+      .rejects.toBeInstanceOf(RateLimitError);
+    await expect(rateLimit(reqWith({ "x-forwarded-for": "2001:db8:1:3::1" }), policy, deps))
+      .resolves.toEqual(expect.objectContaining({ allowed: true }));
+  });
+
+  // Regression: with no client IP an unauthenticated email/write endpoint had no limit at all.
+  it("counts no-IP requests in one site-wide bucket with siteWideLimit", async () => {
+    vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "");
+    const deps = quietDeps();
+    const policy = makePolicy({ limit: 1, key: undefined, keyBy: ["ip"], noIpFallback: { siteWideLimit: 3 } });
+    for (let i = 0; i < 3; i++) {
+      await expect(rateLimit(reqWith(), policy, deps)).resolves.toEqual(expect.objectContaining({ allowed: true, limit: 3 }));
+    }
+    await expect(rateLimit(reqWith(), policy, deps)).rejects.toBeInstanceOf(RateLimitError);
+    expect(deps.logger?.warn).toHaveBeenCalledWith(expect.stringContaining("no valid client IP"));
+  });
+
+  it("keeps per-IP buckets (policy limit) separate from the no-IP bucket", async () => {
+    const deps = quietDeps();
+    const policy = makePolicy({ limit: 1, key: undefined, keyBy: ["ip"], noIpFallback: { siteWideLimit: 5 } });
+    await rateLimit(reqWith({ "x-forwarded-for": "203.0.113.1" }), policy, deps);
+    await expect(rateLimit(reqWith({ "x-forwarded-for": "203.0.113.1" }), policy, deps)).rejects.toBeInstanceOf(RateLimitError);
+    await expect(rateLimit(reqWith(), policy, deps)).resolves.toEqual(expect.objectContaining({ allowed: true, limit: 5 }));
+  });
+
+  it("keys by the authenticated membership (userTenantId) with byUser when there is no IP", async () => {
+    vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "");
+    const increment = vi.fn(async () => ({ count: 1, expiresAt: 0 }));
+    const deps: RateLimitDeps = { store: { get: vi.fn(), increment }, clock: makeClock(5_000), logger: { warn: vi.fn() } };
+    mockTryGetRequestContext.mockReturnValue({ userTenantId: "64b000000000000000000001" } as ReturnType<typeof tryGetRequestContext>);
+    await rateLimit(reqWith(), DEFAULT_RATE_LIMIT_POLICY, deps);
+    expect(increment).toHaveBeenCalledWith(expect.stringContaining(":userTenant/64b000000000000000000001:"), 60_000);
+  });
+
+  it("still skips the default policy for unauthenticated no-IP requests", async () => {
+    vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "");
+    const store: RateLimitStore = { get: vi.fn(), increment: vi.fn() };
+    await rateLimit(reqWith(), DEFAULT_RATE_LIMIT_POLICY, { store, logger: { warn: vi.fn() } });
+    expect(store.increment).not.toHaveBeenCalled();
+  });
+
+  it("rejects siteWideLimit on a token-bucket policy", async () => {
+    vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "");
+    const policy = { strategy: "token-bucket", limit: 5, windowMs: 0, burst: 5, rate: 1, keyBy: ["ip"], noIpFallback: { siteWideLimit: 10 } } as RateLimitPolicy;
+    await expect(rateLimit(reqWith(), policy, quietDeps())).rejects.toBeInstanceOf(RateLimitPolicyError);
+  });
+
+  // Regression: the misconfiguration only threw for a request with no client
+  // IP, so it could ship unnoticed until the IP setup changed.
+  it("rejects siteWideLimit on a token-bucket policy for a request WITH a client IP, before counting", async () => {
+    vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "1");
+    const store: RateLimitStore = { get: vi.fn(), increment: vi.fn() };
+    const policy = { strategy: "token-bucket", limit: 5, windowMs: 0, burst: 5, rate: 1, keyBy: ["ip"], noIpFallback: { siteWideLimit: 10 } } as RateLimitPolicy;
+    await expect(rateLimit(reqWith({ "x-forwarded-for": "203.0.113.1" }), policy, { store, logger: { warn: vi.fn() } }))
+      .rejects.toBeInstanceOf(RateLimitPolicyError);
+    expect(store.increment).not.toHaveBeenCalled();
+  });
+
+  // Regression: a proxy that sets only X-Real-IP made everyone share the proxy's bucket silently.
+  it("warns once when every request resolves to the same private address", async () => {
+    const deps = quietDeps();
+    const policy = makePolicy({ limit: 1_000, key: undefined, keyBy: ["ip"] });
+    for (let i = 0; i < 25; i++) await rateLimit(reqWith({ "x-forwarded-for": "172.18.0.1" }), policy, deps);
+    expect(deps.logger?.warn).toHaveBeenCalledTimes(1);
+    expect(deps.logger?.warn).toHaveBeenCalledWith(expect.stringContaining("$proxy_add_x_forwarded_for"));
+  });
+
+  it("does not warn once a public client address was seen", async () => {
+    const deps = quietDeps();
+    const policy = makePolicy({ limit: 1_000, key: undefined, keyBy: ["ip"] });
+    await rateLimit(reqWith({ "x-forwarded-for": "203.0.113.9" }), policy, deps);
+    for (let i = 0; i < 25; i++) await rateLimit(reqWith({ "x-forwarded-for": "172.18.0.1" }), policy, deps);
+    expect(deps.logger?.warn).not.toHaveBeenCalled();
   });
 });
 

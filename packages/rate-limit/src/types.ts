@@ -11,6 +11,31 @@ export class RateLimitPolicyError extends Error {
   }
 }
 
+/**
+ * What a `keyBy: ["ip"]` policy does when no client IP is known (no
+ * `VERCEL`, no `RATE_LIMIT_TRUSTED_PROXY`). Without it the limit is skipped.
+ */
+export interface NoIpFallback {
+  /**
+   * Key by the authenticated tenant membership (`userTenantId` from the
+   * request context, set by `authMiddleware`, which runs before the
+   * rate-limit middleware) instead, keeping the policy's own limit. Requests
+   * with no membership in the context fall through: unauthenticated ones,
+   * and authenticated ones without tenant context (routes with no
+   * `auth.tenantIdFrom`); with no `siteWideLimit` those are skipped.
+   */
+  byUser?: boolean;
+  /**
+   * Count every remaining no-IP request in ONE site-wide bucket with this
+   * limit per window. For unauthenticated endpoints that send email or
+   * write: bounds abuse when per-IP limits can't work. Size it well above
+   * the per-IP limit so normal traffic of a small deployment is unaffected
+   * (one client can exhaust it for everyone, so it is a backstop, not a
+   * per-client limit). Not supported for token-bucket policies.
+   */
+  siteWideLimit?: number;
+}
+
 export interface RateLimitPolicyBase {
   limit: number;
   windowMs: number;
@@ -34,6 +59,8 @@ export interface RateLimitPolicyBase {
    * email-sensitive limits; every hit is a Mongo write.
    */
   pinDurableStore?: boolean;
+  /** No-client-IP behaviour for `keyBy: ["ip"]` policies; see `NoIpFallback`. */
+  noIpFallback?: NoIpFallback;
 }
 
 export type RateLimitPolicy =
@@ -57,8 +84,11 @@ export interface RateLimitStore {
 export interface Clock { now(): number }
 export interface RateLimitLogger { warn(msg: string, meta?: Record<string, unknown>): void }
 
+/** The only ioredis method the Redis store calls (a full `Redis` client satisfies it). */
+export type RedisEvalClient = Pick<import("ioredis").Redis, "eval">;
+
 export interface RateLimitDeps {
-  getRedis?: () => import("ioredis").Redis;
+  getRedis?: () => RedisEvalClient;
   isRedisHealthy?: () => Promise<boolean>;
   clock?: Clock;
   logger?: RateLimitLogger;
@@ -77,13 +107,16 @@ export interface WebhookRateLimitConfig {
 
 /**
  * Canonical default rate-limit policy applied to every route that does not
- * specify its own policy. Fixed-window, 400 requests per minute, keyed by IP.
+ * specify its own policy. Fixed-window, 400 requests per minute, keyed by IP;
+ * with no client IP, keyed by the authenticated membership (userTenantId)
+ * when `authMiddleware` resolved one, else skipped.
  */
 export const DEFAULT_RATE_LIMIT_POLICY: RateLimitPolicy = {
   strategy: "fixed-window",
   limit: 400,
   windowMs: 60_000,
   keyBy: ["ip"],
+  noIpFallback: { byUser: true },
 } as const;
 
 /**

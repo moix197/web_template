@@ -21,6 +21,7 @@ import {
     findTenantItem,
     getMembershipTenantId,
     updateItemFromHook,
+    buildTenantPinnedRead,
 } from "@moix197/server-helpers";
 
 interface ExtractAndUpdateRequestBody {
@@ -250,7 +251,7 @@ async function extractAndUpdateRoute(): Promise<any> {
                     userTenant: { ...userTenant },
                 },
                 cb: operationCallback,
-                getCb: checkIfItemExistsOnDb as any,
+                getCb: buildTenantPinnedRead(checkIfItemExistsOnDb, getMembershipTenantId(userTenant)),
                 models: basicModels,
                 broadcastCb: broadcastCallback,
             });
@@ -299,6 +300,7 @@ export const POST = apiHandler(
         },
         rateLimit: {
             strategy: "fixed-window",
+            prefix: "pdf-extract-and-update",
             limit: 5,
             windowMs: 60_000,
             keyBy: ["userTenantId"],

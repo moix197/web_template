@@ -44,8 +44,10 @@ Auth.js v5 uses **`authjs.session-token`** (dev, HTTP) and **`__Secure-authjs.se
 
 ### Server-side
 
-#### `createAuth({ basicModels, findOrCreateDocument, env })`
+#### `createAuth({ basicModels, userAccounts, env })`
 Builds the full Auth.js handler set. Consumed by `apps/base-app/src/app/api/auth/[...nextauth]/route.ts`.
+
+`userAccounts: UserAccountResolver` (`{ findByEmail(email), findOrCreateByEmail(email, defaults) }`, exported from `src/server/buildAuthOptions.ts`) is how the `signIn` callback (magic link, Google) and the `jwt` callback find users by email. base-app passes `authUserAccounts` (`src/lib/userAccounts.ts`): normalised exact match, then one case-insensitive legacy match (rewritten lowercase), several matches throw and `signIn` returns `false`.
 
 Returns:
 ```ts
@@ -74,7 +76,7 @@ Call-site rules: API routes use `routeConfig.auth` / `requireUserWithRole` (whic
 Shared NextAuth `redirect` callback (route handler + edge config): safe relative paths (`isSafeRelativePath`) and same-origin absolute URLs pass, everything else goes to `/dashboard`.
 
 #### `resolveMagicLinkTtlMs(raw?)` (`src/server/magicLinkToken.ts`)
-Magic-link lifetime from `MAGIC_LINK_TTL_MINUTES` (default 30 min). `authorizeMagicLink(credentials, model, now?, ttlMs?)` uses it by default.
+Magic-link lifetime from `MAGIC_LINK_TTL_MINUTES` (default 30 min). `authorizeMagicLink(credentials, model, now?, ttlMs?)` uses it by default; on success it consumes the token (`deleteOne`) and then revokes the email's other pending tokens (`model.deleteMany({ identifier })`, best effort: a failure is logged and sign-in proceeds).
 
 #### Realtime session re-check (`src/server/realtimeSessions.ts`, deep import)
 Backs `POST /api/realtime/sessions` (base-app), called by the realtime server's periodic re-check (Docker mode).
@@ -173,6 +175,7 @@ uiStrings.auth.logOut[locale]            // "Log out" / "Cerrar sesión"
 - RBAC: `RoleTemplate`, `IndustryRoles`, `IndustryRoleRegistry`, `FieldPermissions`, `CategoryAccessConfig`.
 - DI: `ItemLookup` (the injected `checkIfItemExistsOnDb`, overloaded by `users` / `userTenants`), `ForwardedModels`.
 - `requireUserWithRole` returns `RequireUserResult`; `getIndustryRoleRegistry()` (from `config.ts`) reads the configured registry.
-- `src/nextAuthAugmentation.ts` augments Auth.js `JWT` / `User` with our claims (`id`, `role`, `account`, `roleCheckedAt`).
+- `src/nextAuthAugmentation.ts` augments the Auth.js `JWT` with our claims (`id`, `role`, `account`, `image`, `roleCheckedAt`).
+- `buildAuthOptions` / `createAuth` take `BuildAuthOptionsParams` (`basicModels: AuthModels`, `userAccounts: UserAccountResolver`, `env`).
 - `UserSessionDataContext` still has a loose value type (`LooseUserSessionContextValue`); the precise `UserSessionContextValue` is exported for the app migration.
 - Test helper: `src/__tests__/lookupMocks.ts` (`makeItemLookup`, `makeMembership`, `makeUser`).

@@ -1,3 +1,6 @@
+import type { Filter } from "./types";
+import { readProperty } from "./helpers";
+
 /**
  * Guard rail for writes by id: a model whose schema has a `tenantId` path
  * should be written with `tenantId` in the filter. Warns outside production;
@@ -6,13 +9,15 @@
  */
 
 /** True when the model's schema has a `tenantId` path (its rows belong to a tenant). */
-export function isTenantScopedModel(model: any): boolean {
-    return typeof model?.schema?.path === "function"
-        ? Boolean(model.schema.path("tenantId"))
+export function isTenantScopedModel(model: unknown): boolean {
+    const schema = readProperty(model, "schema");
+    const path = readProperty(schema, "path");
+    return typeof path === "function"
+        ? Boolean(path.call(schema, "tenantId"))
         : false;
 }
 
-function hasTenantFilter(filter: any): boolean {
+function hasTenantFilter(filter: Filter | null | undefined): boolean {
     return filter != null && filter.tenantId != null;
 }
 
@@ -20,8 +25,8 @@ const warned = new Set<string>();
 
 /** Warns once per operation+category per process to keep dev logs readable. */
 export function checkTenantScopedWrite(
-    model: any,
-    filter: any,
+    model: unknown,
+    filter: Filter | null | undefined,
     operation: string,
     category: string,
 ): void {

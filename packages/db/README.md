@@ -42,7 +42,7 @@ client code but only exposes utilities (sequence IDs) and types.
 | `checkIfItemExistsOnDb`   | function | Check existence without fetching the full document.  |
 | `getTenantsForUser`       | function | Get all tenants a user belongs to.                   |
 | `findOneAndUpdateInDb`    | function | Atomic find-and-update.                              |
-| `incrementItemFieldInDb`  | function | One atomic `$inc` of `field` (default `+1`) on the first doc matching `filter`; returns the updated doc or `null`. A cap in the filter (`{ _id, attempts: { $lt: max } }`) makes a race-free capped counter. |
+| `incrementItemFieldInDb`  | function | One atomic `$inc` of `field` (default `+1`) on the first doc matching `filter`; returns the updated doc or `null`. A cap in the filter (`{ _id, attempts: { $lt: max } }`) makes a race-free capped counter. Throws unless `field` is a plain dotted path (no `$`, not `_id` / `tenantId`), `amount` a safe integer and `filter` non-empty; the caller's filter is not mutated. |
 | `updateManyInDb`          | function | `$set` on all docs matching a non-empty filter; tenant write guard applies. |
 | `addItemsWithTransaction` | function | Insert multiple documents in a transaction.          |
 
@@ -60,6 +60,20 @@ client code but only exposes utilities (sequence IDs) and types.
 
 When neither `limit` nor `skip` is supplied, `findDocuments` appends no `.skip`; `getDataFromDb` appends `.limit(DB_MAX_QUERY_LIMIT + 1)`. Pagination is opt-in per category via `itemsTable.pageSize` in the category config (see `apps/base-app/README.md`); enabling it on an unindexed collection is slower than no pagination, so every paginated category must have a compound index on `tenantId` + the default sort field.
 
+### Types (`@moix197/db/server`)
+
+| Export | Purpose |
+| --- | --- |
+| `Models<M = DbModel>` | Model registry keyed by model name (e.g. `basicModels`). |
+| `DbModel` | The mongoose model surface the helpers call (`new`, `find`, `findOne`, `findOneAndUpdate`, `updateOne`, `updateMany`, `deleteOne`, `deleteMany`, `schema.path`). Real mongoose models satisfy it structurally; `ReadModel` / `InsertModel` are the read / insert slices. |
+| `Filter`, `UpdateSpec`, `SortSpec`, `PopulateSpec` | Mongo filter / update / sort / populate shapes (operators allowed). |
+| `ClientSession`, `UpdateResult`, `DeleteResult` | Mongoose's driver types (re-exported). |
+| `DbDocument` | `Record<string, unknown>`: a row whose shape the caller does not know. |
+| `UntypedRow`, `UntypedModels` | Transitional `any` defaults (see below). |
+| `TenantForUser`, `TransactionInputOperation`, `TransactionStepResult` | Result / input shapes of `getTenantsForUser` and `addItemsWithTransaction`. |
+
+Row types are declared by the caller and not validated (like mongoose's `lean<T>()`): `getDataFromDb<T>` → `T[]`, `checkIfItemExistsOnDb<T>` / `findOneAndUpdateInDb<T>` / `incrementItemFieldInDb<T>` → `T | null`, `addItemToDb<T>` → `T`, `findDocuments<T>`, `findSingleDocument<T>`, `insertDocument<T>`, `joinDocuments<T>`. Without `T`, the four request-path helpers return `UntypedRow` (`any`) so existing callers that read fields off rows keep compiling; pass `T` in new code. `getDataFromDb`, `checkIfItemExistsOnDb`, `addItemToDb`, `updateItemFromDb`, `updateManyInDb` and `updateDocument` also accept `models` (or the model) as `UntypedModels`, because several dependency-injection wrappers declare it `unknown`; they are typed as `Models<...>` internally. Both aliases become precise types once those callers use the db types.
+
 ### Infra claims and counters (`@moix197/db/server`)
 
 | Export | Kind | Purpose |
@@ -67,6 +81,8 @@ When neither `limit` nor `skip` is supplied, `findDocuments` appends no `.skip`;
 | `claimRecurringJobRun({ tenantId, key, occurrence, runModel })` | function | Claims one recurring-job occurrence across serverless instances (inline queue driver). |
 | `createMongoRateLimitStore({ bucketModel, tenantId, now? })` | function | Mongo-backed `RateLimitStore` for `@moix197/rate-limit` durable policies. `increment` is one atomic `findOneAndUpdate` upsert with `$inc` (expiry set on insert); a concurrent first insert that loses the race (E11000) is retried once. Other errors are thrown, never swallowed. `get` ignores expired buckets. `bucketModel` is the app's `RateLimitBucket` model (collection `ratelimitcounters`; `{ tenantId, key, count, expiresAt }`, unique `{ tenantId, key }`, TTL on `expiresAt`); `tenantId` is `SYSTEM_TENANT_ID`. |
 | `RateLimitBucketModel`, `MongoRateLimitStore` | types | Structural model / store shapes (db keeps no workspace deps, so it does not import `@moix197/rate-limit`). |
+
+Infra models (`RecurringJobRun`, `ProcessedWebhookEvent`, `RateLimitBucket`) carry `tenantId = SYSTEM_TENANT_ID`. **Deliberate exception:** the base-app `PwaLoginSession` model (PWA OAuth bridge rendezvous) has no `tenantId` at all: it is created before any login, so no tenant exists for it; it is reached only by its unguessable `loginSessionId` and expires via a 300 s TTL. Its by-`_id` writes are therefore outside the tenant write guard on purpose.
 
 ### Audit log (`@moix197/db/server`)
 

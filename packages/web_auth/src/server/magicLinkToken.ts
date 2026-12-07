@@ -5,6 +5,8 @@
  */
 import { readProperty } from "@moix197/helpers/src/propertyAccess";
 
+import { normalizeEmail } from "@moix197/helpers/src/normalizeEmail";
+
 export const DEFAULT_MAGIC_LINK_TTL_MINUTES = 30;
 
 /** Link/OTP lifetime from `MAGIC_LINK_TTL_MINUTES` (positive integer), default 30 min. */
@@ -60,6 +62,7 @@ export type MagicLinkTokenRecord = {
 export type MagicLinkTokenModel = {
     find(filter: { identifier: string }): PromiseLike<MagicLinkTokenRecord[] | null | undefined>;
     deleteOne(filter: { _id: unknown }): PromiseLike<{ deletedCount?: number } | null | undefined>;
+    deleteMany(filter: { identifier: string }): PromiseLike<unknown>;
 };
 
 function readStringCredentials(credentials: unknown) {
@@ -69,12 +72,31 @@ function readStringCredentials(credentials: unknown) {
     if (typeof email !== "string" || typeof token !== "string") return null;
     if (!email || email.length > MAX_EMAIL_LENGTH) return null;
     if (!TOKEN_PATTERN.test(token)) return null;
-    return { email, token };
+    // Same canonical form send-magic-link stores (and the account is keyed by)
+    return { email: normalizeEmail(email), token };
 }
 
 /**
- * Verifies an email + token pair and consumes the token (single use).
- * Returns the NextAuth user object or null.
+ * After a successful sign-in, the other links / codes still pending for the
+ * email are revoked. Best effort: a failure is logged, never fails sign-in.
+ */
+async function revokeOtherTokens(
+    tokenModel: { deleteMany(filter: { identifier: string }): PromiseLike<unknown> },
+    identifier: string,
+): Promise<void> {
+    try {
+        await tokenModel.deleteMany({ identifier });
+    } catch (error) {
+        console.error("[auth] could not revoke the other pending magic-link tokens:", (error as Error)?.name);
+    }
+}
+
+/**
+ * Verifies an email + token pair and consumes the token (single use), then
+ * revokes the email's other pending tokens. Returns the NextAuth user
+ * object or null. Links mailed before emails were normalised (identifier
+ * stored with its original case) no longer match and fail like an unknown
+ * link (null: the user requests a new one).
  */
 export async function authorizeMagicLink(
     credentials: unknown,
@@ -105,5 +127,6 @@ export async function authorizeMagicLink(
         return null;
     }
 
+    await revokeOtherTokens(tokenModel, parsed.email);
     return { id: parsed.email, email: parsed.email };
 }

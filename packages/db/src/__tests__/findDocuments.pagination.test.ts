@@ -19,38 +19,15 @@ vi.mock("../../utils/connection", () => ({
 }));
 
 import { findDocuments } from "../../utils/crud";
-
-interface ChainSpy {
-    sort: ReturnType<typeof vi.fn>;
-    select: ReturnType<typeof vi.fn>;
-    populate: ReturnType<typeof vi.fn>;
-    skip: ReturnType<typeof vi.fn>;
-    limit: ReturnType<typeof vi.fn>;
-    lean: ReturnType<typeof vi.fn>;
-}
-
-function createChainSpy(): ChainSpy {
-    const chain: any = {};
-    chain.sort = vi.fn().mockReturnValue(chain);
-    chain.select = vi.fn().mockReturnValue(chain);
-    chain.populate = vi.fn().mockReturnValue(chain);
-    chain.skip = vi.fn().mockReturnValue(chain);
-    chain.limit = vi.fn().mockReturnValue(chain);
-    chain.lean = vi.fn().mockResolvedValue([]);
-    return chain;
-}
-
-function createModelStub(chain: ChainSpy) {
-    return { find: vi.fn().mockReturnValue(chain) };
-}
+import { makeFindModel, type FakeFindQuery } from "./fakes";
 
 describe("findDocuments — pagination chain shape", () => {
-    let chain: ChainSpy;
-    let model: ReturnType<typeof createModelStub>;
+    let chain: FakeFindQuery;
+    let model: ReturnType<typeof makeFindModel>;
 
     beforeEach(() => {
-        chain = createChainSpy();
-        model = createModelStub(chain);
+        model = makeFindModel();
+        chain = model.chain;
     });
 
     it("no-arg call produces identical chain (no skip/limit appended)", async () => {
@@ -62,7 +39,7 @@ describe("findDocuments — pagination chain shape", () => {
         expect(chain.populate).not.toHaveBeenCalled();
         expect(chain.skip).not.toHaveBeenCalled();
         expect(chain.limit).not.toHaveBeenCalled();
-        expect(chain.lean).toHaveBeenCalledTimes(1);
+        expect(chain.leanCalls).toHaveBeenCalledTimes(1);
     });
 
     it("limit only: chain includes .limit(N), no .skip", async () => {

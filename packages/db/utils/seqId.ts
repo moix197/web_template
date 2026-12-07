@@ -1,9 +1,19 @@
 import { Types } from "mongoose";
+import type { Filter, FindOneAndUpdateOptions, UpdateSpec } from "./types";
+
+/** Minimal surface of the Counter mongoose model ({ tenantId, category, seq }). */
+export interface CounterModel {
+    findOneAndUpdate(
+        filter: Filter,
+        update: UpdateSpec,
+        options: FindOneAndUpdateOptions
+    ): PromiseLike<{ seq?: unknown } | null>;
+}
 
 interface GetNextSeqIdParams {
     tenantId: Types.ObjectId | string;
     category: string;
-    counterModel: any; // Counter model instance
+    counterModel: CounterModel; // Counter model instance
 }
 
 /**

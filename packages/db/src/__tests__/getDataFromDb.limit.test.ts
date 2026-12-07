@@ -9,23 +9,16 @@ import {
     DEFAULT_MAX_QUERY_LIMIT,
     resetQueryGuardWarnings,
 } from "../../utils/queryGuards";
+import type { GetDataFromDbProps } from "../../server/crud";
+import { makeFindModel as makeModel } from "./fakes";
 
-function makeModel(rows: unknown[] = []) {
-    const chain: any = {};
-    chain.sort = vi.fn(() => chain);
-    chain.select = vi.fn(() => chain);
-    chain.populate = vi.fn(() => chain);
-    chain.skip = vi.fn(() => chain);
-    chain.limit = vi.fn(() => chain);
-    chain.lean = vi.fn().mockResolvedValue(rows);
-    return { find: vi.fn(() => chain), chain };
-}
+const TENANT = "64b7f0c2a1b2c3d4e5f60718";
 
 function makeRows(n: number) {
-    return Array.from({ length: n }, (_, i) => ({ seq: i, status: "active" }));
+    return Array.from({ length: n }, (_, i) => ({ tenantId: TENANT, seq: i, status: "active" }));
 }
 
-function read(tasks: ReturnType<typeof makeModel>, extra: object = {}) {
+function read(tasks: ReturnType<typeof makeModel>, extra: Partial<GetDataFromDbProps> = {}) {
     return getDataFromDb({
         category: "tasks",
         data: { status: "active" },

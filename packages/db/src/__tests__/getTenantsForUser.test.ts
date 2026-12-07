@@ -13,39 +13,50 @@
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
-const joinDocumentsMock = vi.fn();
+const joinDocumentsMock = vi.fn<(collectionName: string, pipeline: unknown[]) => Promise<unknown[]>>();
 
 vi.mock("../../utils/crud", () => ({
     findDocuments: vi.fn(),
     findSingleDocument: vi.fn(),
     insertDocument: vi.fn(),
-    joinDocuments: (...args: unknown[]) => joinDocumentsMock(...args),
+    joinDocuments: (collectionName: string, pipeline: unknown[]) => joinDocumentsMock(collectionName, pipeline),
     updateDocument: vi.fn(),
     insertMultipleDocumentsWithTransaction: vi.fn(),
 }));
 
 import { getTenantsForUser } from "../../server/crud";
 
-/** Locates a pipeline stage by its top-level operator key. */
-function findStage(pipeline: any[], op: string): any {
-    return pipeline.find((stage) => Object.prototype.hasOwnProperty.call(stage, op));
+type Stage = Record<string, unknown>;
+
+function isStage(value: unknown): value is Stage {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The `op` value of every stage that has it, in pipeline order. */
+function stageValues(pipeline: unknown, op: string): Stage[] {
+    if (!Array.isArray(pipeline)) throw new Error("expected a pipeline array");
+    return pipeline
+        .filter(isStage)
+        .filter((stage) => Object.prototype.hasOwnProperty.call(stage, op))
+        .map((stage) => stage[op])
+        .filter(isStage);
 }
 
 /** Returns the tenant-collection $project nested inside the $lookup pipeline. */
-function tenantLookupProjection(pipeline: any[]): Record<string, number> {
-    const lookup = findStage(pipeline, "$lookup");
-    const innerProject = lookup.$lookup.pipeline.find((s: any) => s.$project);
-    return innerProject.$project;
+function tenantLookupProjection(pipeline: unknown[]): Stage {
+    const [lookup] = stageValues(pipeline, "$lookup");
+    const [innerProject] = stageValues(lookup?.pipeline, "$project");
+    return innerProject;
 }
 
 /** Returns the final top-level $project (the reshape carrying role + tenant fields). */
-function finalProjection(pipeline: any[]): Record<string, string> {
-    const projects = pipeline.filter((s) => s.$project);
-    return projects[projects.length - 1].$project;
+function finalProjection(pipeline: unknown[]): Stage {
+    const projects = stageValues(pipeline, "$project");
+    return projects[projects.length - 1];
 }
 
 describe("getTenantsForUser — projection contract", () => {
-    let pipeline: any[];
+    let pipeline: unknown[];
 
     beforeEach(async () => {
         joinDocumentsMock.mockReset();

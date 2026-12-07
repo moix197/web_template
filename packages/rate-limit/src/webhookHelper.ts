@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import type { WebhookSource, WebhookRateLimitConfig, RateLimitPolicy, RateLimitDeps } from "./types";
-import { extractIp } from "./extractIp";
+import { clientIpKey } from "./extractIp";
 import { rateLimit } from "./rateLimit";
 
 // Webhooks without a valid client IP share one bucket per source: provider
@@ -19,7 +19,7 @@ export const WEBHOOK_CONFIGS: Record<WebhookSource, WebhookRateLimitConfig> = {
     defaultPolicy: { strategy: "fixed-window", limit: 300, windowMs: 60_000, prefix: "webhook:paypal" },
   },
   mercadopago: {
-    deriveKey: (req: NextRequest) => extractIp(req) ?? UNKNOWN_IP_KEY,
+    deriveKey: (req: NextRequest) => clientIpKey(req) ?? UNKNOWN_IP_KEY,
     defaultPolicy: { strategy: "fixed-window", limit: 200, windowMs: 60_000, prefix: "webhook:mercadopago" },
   },
   gmail: {
@@ -27,7 +27,7 @@ export const WEBHOOK_CONFIGS: Record<WebhookSource, WebhookRateLimitConfig> = {
     defaultPolicy: { strategy: "fixed-window", limit: 60, windowMs: 60_000, prefix: "webhook:gmail" },
   },
   generic: {
-    deriveKey: (req: NextRequest) => extractIp(req) ?? UNKNOWN_IP_KEY,
+    deriveKey: (req: NextRequest) => clientIpKey(req) ?? UNKNOWN_IP_KEY,
     defaultPolicy: { strategy: "fixed-window", limit: 100, windowMs: 60_000, prefix: "webhook:generic" },
   },
 };

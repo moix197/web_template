@@ -22,7 +22,8 @@ import type {
 export interface SessionTokenClaims {
     id?: string;
     role?: string | null;
-    account?: string;
+    /** `users.account` as stored (a string; legacy rows are typed unknown upstream). */
+    account?: unknown;
     email?: string | null;
     name?: string | null;
     image?: string | null;
@@ -42,7 +43,7 @@ export type VerifiedSessionUser<TToken extends object = SessionTokenClaims> =
 export interface SessionUser {
     id?: string;
     role?: string | null;
-    account?: string;
+    account?: unknown;
     email?: string | null;
     name?: string | null;
     image?: string | null;
@@ -183,11 +184,7 @@ export interface ItemLookupArgs {
     category: string;
     models: ForwardedModels | undefined;
     data: Record<string, unknown>;
-    /**
-     * Forwarded verbatim to Mongoose (`PopulateOption` in practice; route
-     * configs carry it untyped).
-     */
-    populate?: unknown;
+    populate?: PopulateOption;
     skipNotFound?: boolean;
 }
 

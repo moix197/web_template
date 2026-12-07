@@ -1,4 +1,4 @@
-import mongoose, { type ClientSession } from "mongoose";
+import mongoose, { type Types } from "mongoose";
 import {
     findDocuments,
     findSingleDocument,
@@ -7,9 +7,24 @@ import {
     updateDocument,
     insertMultipleDocumentsWithTransaction,
 } from "../utils/crud";
-import { transformObjectIds } from "../utils/helpers";
+import { readProperty, transformObjectIds } from "../utils/helpers";
 import { resolveQueryLimit, warnQueryTruncated } from "../utils/queryGuards";
 import { checkTenantScopedWrite } from "../utils/tenantWriteGuard";
+import type {
+    ClientSession,
+    DbDocument,
+    DbModel,
+    DeleteResult,
+    Filter,
+    InsertModel,
+    Models,
+    PopulateSpec,
+    UntypedModels,
+    UntypedRow,
+    UpdateResult,
+    UpdateSpec,
+} from "../utils/types";
+import type { TransactionOperation, TransactionStepResult } from "../utils/crud";
 import { ObjectId } from "mongodb";
 import {
     buildMembershipBasedVisibilityQuery,
@@ -18,25 +33,36 @@ import {
     VisibilityConfig,
 } from "@moix197/helpers/src/visibilitySystem";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
+import type { ModelRegistry } from "@moix197/helpers/src/types/modelTypes";
+
+/** Read filter: a filter object, or its JSON string (ObjectId-looking strings are converted). */
+export type ReadFilterInput = Filter | string | null | undefined;
+
+export type ReadModel = Pick<DbModel, "find" | "findOne">;
 
 export interface GetDataFromDbProps {
     category: string;
-    data: any;
-    models: any;
-    populate?: any;
-    select?: any;
+    data: ReadFilterInput;
+    models: UntypedModels; // registry of ReadModel (see UntypedModels)
+    populate?: PopulateSpec;
+    select?: string | string[];
     skipNotFound?: boolean;
     modelKey?: string;
     visibilityContext?: VisibilityContext;
     visibilityConfig?: VisibilityConfig;
-    categoryConfig?: any;
+    categoryConfig?: unknown; // only `data.scope` is read here; handed as-is to the visibility builders
     sort?: Record<string, 1 | -1>; // MongoDB sort object: { field: 1 } for asc, { field: -1 } for desc
     limit?: number; // Maximum docs to return. Omitted, 0, or above DB_MAX_QUERY_LIMIT (default 5000) → capped at DB_MAX_QUERY_LIMIT unless `unbounded`.
     skip?: number; // Documents to skip; only applied when > 0 (0 is a valid first-page no-op).
     unbounded?: boolean; // Opt-out of the DB_MAX_QUERY_LIMIT cap for internal callers that need every row (sweeps, cascades).
 }
 
-async function getDataFromDb({
+/** Parses the JSON-string form of a read filter. */
+function parseReadFilter(data: string): Filter {
+    return JSON.parse(data);
+}
+
+async function getDataFromDb<T = UntypedRow>({
     category,
     data,
     models,
@@ -50,16 +76,19 @@ async function getDataFromDb({
     limit,
     skip,
     unbounded = false,
-}: GetDataFromDbProps) {
-    let filter = {};
+}: GetDataFromDbProps): Promise<T[]> {
+    const registry: Models<ReadModel> = models;
+    // Same registry, typed as the visibility builders use it (memberships, distinct).
+    const visibilityModels: ModelRegistry = models;
+    let filter: Filter = {};
     if (data) {
-        filter = typeof data === "string" ? JSON.parse(data) : data;
+        filter = typeof data === "string" ? parseReadFilter(data) : data;
         transformObjectIds(filter);
     }
 
     const visibilityQuery = await buildReadVisibilityFilter({
         category,
-        models,
+        models: visibilityModels,
         visibilityContext,
         visibilityConfig,
         categoryConfig,
@@ -74,8 +103,8 @@ async function getDataFromDb({
     const actualModelKey = modelKey || category;
     const resolved = resolveQueryLimit(limit, unbounded);
 
-    const dataFromDb = await findDocuments(
-        models[actualModelKey],
+    const dataFromDb = await findDocuments<T>(
+        registry[actualModelKey],
         filter,
         sort,
         select,
@@ -110,10 +139,10 @@ async function buildReadVisibilityFilter({
     categoryConfig,
 }: Pick<
     GetDataFromDbProps,
-    "category" | "models" | "visibilityContext" | "visibilityConfig" | "categoryConfig"
->): Promise<Record<string, any> | null> {
+    "category" | "visibilityContext" | "visibilityConfig" | "categoryConfig"
+> & { models: ModelRegistry }): Promise<Filter | null> {
     if (!visibilityContext) return null;
-    const isRelatedScope = categoryConfig?.data?.scope === "related";
+    const isRelatedScope = readProperty(readProperty(categoryConfig, "data"), "scope") === "related";
     if (!isRelatedScope && !visibilityConfig) return null;
 
     try {
@@ -139,12 +168,12 @@ async function buildReadVisibilityFilter({
 interface UpdateItemFromDbProps {
     id: string;
     category: string;
-    data: any;
-    models: any;
-    filterValues?: any | undefined;
+    data: object;
+    models: UntypedModels; // registry of models with updateOne (see UntypedModels)
+    filterValues?: Filter;
     modelKey?: string;
-    customUpdateField?: any; // Optional: custom MongoDB update operators (e.g., $unset, $inc)
-    session?: any;
+    customUpdateField?: UpdateSpec | null; // Optional: custom MongoDB update operators (e.g., $unset, $inc)
+    session?: ClientSession | null;
 }
 async function updateItemFromDb({
     id,
@@ -155,7 +184,8 @@ async function updateItemFromDb({
     modelKey,
     customUpdateField,
     session,
-}: UpdateItemFromDbProps) {
+}: UpdateItemFromDbProps): Promise<UpdateResult> {
+    const registry: Models<Pick<DbModel, "updateOne" | "schema">> = models;
     const actualModelKey = modelKey || category;
     const idString = idToString(id);
     if (!isObjectIdString(idString)) {
@@ -163,9 +193,9 @@ async function updateItemFromDb({
     }
     // filterValues may add constraints (e.g. tenantId) but never replace _id
     const filter = { ...filterValues, _id: new ObjectId(idString) };
-    checkTenantScopedWrite(models[actualModelKey], filter, "updateItemFromDb", category);
+    checkTenantScopedWrite(registry[actualModelKey], filter, "updateItemFromDb", category);
     const updatedItem = await updateDocument(
-        models[actualModelKey],
+        registry[actualModelKey],
         filter,
         data,
         customUpdateField, // Pass through custom update field
@@ -181,21 +211,23 @@ async function updateItemFromDb({
 
 interface AddItemToDbProps {
     category: string;
-    data: any;
-    models: any;
-    populate?: any;
+    data: object;
+    models: UntypedModels; // registry of InsertModel (see UntypedModels)
+    populate?: PopulateSpec;
     modelKey?: string;
-    session?: any;
+    session?: ClientSession | null;
 }
-async function addItemToDb({
+
+async function addItemToDb<T extends object = UntypedRow>({
     category,
     data,
     models,
     modelKey,
     session,
-}: AddItemToDbProps) {
+}: AddItemToDbProps): Promise<T> {
+    const registry: Models<InsertModel> = models;
     const actualModelKey = modelKey || category;
-    const insertItem = await insertDocument(models[actualModelKey], data, undefined, session);
+    const insertItem = await insertDocument<T>(registry[actualModelKey], data, undefined, session);
 
     if (!insertItem) {
         throw new Error("Failed to create the item.");
@@ -204,38 +236,46 @@ async function addItemToDb({
     return insertItem;
 }
 
+interface TransactionInputBase {
+    category: string;
+    modelKey?: string;
+}
+
+/** One `addItemsWithTransaction` step. */
+export type TransactionInputOperation =
+    | (TransactionInputBase & { type: "insert"; data?: object })
+    | (TransactionInputBase & { type: "update"; filter: Filter; update?: object })
+    | (TransactionInputBase & {
+          type: "delete";
+          filter?: Filter;
+          /** remove at most one document (deleteOne) */
+          single?: boolean;
+      });
+
 interface AddItemsWithTransactionProps {
-    operations: Array<{
-        type: "insert" | "update" | "delete";
-        category: string;
-        data?: any;
-        filter?: any;
-        update?: any;
-        modelKey?: string;
-        /** delete only: remove at most one document (deleteOne) */
-        single?: boolean;
-    }>;
-    models: any;
-    session?: any;
+    operations: TransactionInputOperation[];
+    models: Models;
+    session?: ClientSession | null;
 }
 
 async function addItemsWithTransaction({
     operations,
     models,
     session,
-}: AddItemsWithTransactionProps) {
+}: AddItemsWithTransactionProps): Promise<TransactionStepResult[]> {
     // Prepare operations for the transaction function
-    const preparedOperations = operations.map((operation) => {
+    const preparedOperations = operations.map((operation): TransactionOperation => {
         const actualModelKey = operation.modelKey || operation.category;
+        const { type } = operation;
 
-        if (operation.type === "insert") {
+        if (type === "insert") {
             return {
                 type: "insert",
                 category: operation.category,
                 model: models[actualModelKey],
                 data: operation.data,
             };
-        } else if (operation.type === "update") {
+        } else if (type === "update") {
             checkTenantScopedWrite(models[actualModelKey], operation.filter, "addItemsWithTransaction.update", operation.category);
             return {
                 type: "update",
@@ -244,7 +284,7 @@ async function addItemsWithTransaction({
                 filter: operation.filter,
                 update: operation.update,
             };
-        } else if (operation.type === "delete") {
+        } else if (type === "delete") {
             checkTenantScopedWrite(models[actualModelKey], operation.filter, "addItemsWithTransaction.delete", operation.category);
             return {
                 type: "delete",
@@ -255,14 +295,14 @@ async function addItemsWithTransaction({
             };
         }
 
-        throw new Error(`Unknown operation type: ${operation.type}`);
+        throw new Error(`Unknown operation type: ${type}`);
     });
 
     const result =
         await insertMultipleDocumentsWithTransaction(preparedOperations, session);
 
     if (!result.err) {
-        return (result as { err: false; results: any[] }).results;
+        return result.results;
     }
 
     throw new Error(
@@ -272,23 +312,24 @@ async function addItemsWithTransaction({
 
 interface FindOneAndUpdateInDbProps {
     category: string;
-    filter: any;
-    update: any;
-    models: any;
+    filter: Filter;
+    update: object;
+    models: Models<Pick<DbModel, "findOneAndUpdate" | "schema">>;
     modelKey?: string;
 }
 
-async function findOneAndUpdateInDb({
+/** `$set` on the first match; resolves to the document as it was BEFORE the update (or null). */
+async function findOneAndUpdateInDb<T = UntypedRow>({
     category,
     filter,
     update,
     models,
     modelKey,
-}: FindOneAndUpdateInDbProps) {
+}: FindOneAndUpdateInDbProps): Promise<T | null> {
     const actualModelKey = modelKey || category;
     transformObjectIds(filter);
     checkTenantScopedWrite(models[actualModelKey], filter, "findOneAndUpdateInDb", category);
-    return models[actualModelKey].findOneAndUpdate(
+    return models[actualModelKey].findOneAndUpdate<T>(
         filter,
         { $set: update },
         { new: false, runValidators: true },
@@ -300,8 +341,35 @@ interface IncrementItemFieldInDbProps {
     filter: Record<string, unknown>;
     field: string;
     amount?: number;
-    models: any;
+    models: Models<Pick<DbModel, "findOneAndUpdate" | "schema">>;
     modelKey?: string;
+}
+
+// Plain dotted identifier path; no operators ($), no empty segments.
+const INCREMENT_FIELD_PATH = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*$/;
+const PROTECTED_INCREMENT_FIELDS = new Set(["_id", "tenantId"]);
+
+function assertValidIncrement(field: string, amount: number, filter: Record<string, unknown>): void {
+    if (typeof field !== "string" || !INCREMENT_FIELD_PATH.test(field)) {
+        throw new Error("incrementItemFieldInDb: field must be a plain field path");
+    }
+    if (PROTECTED_INCREMENT_FIELDS.has(field.split(".")[0])) {
+        throw new Error(`incrementItemFieldInDb: refusing to increment "${field}"`);
+    }
+    if (!Number.isSafeInteger(amount)) {
+        throw new Error("incrementItemFieldInDb: amount must be a finite integer");
+    }
+    if (!filter || typeof filter !== "object" || Object.keys(filter).length === 0) {
+        throw new Error("incrementItemFieldInDb: a non-empty filter is required");
+    }
+}
+
+/** Copy of plain objects / arrays (ObjectId, Date, ... kept by reference) so callers' filters aren't mutated. */
+function clonePlainFilter<T>(value: T): T {
+    if (Array.isArray(value)) return value.map(clonePlainFilter) as T;
+    if (value === null || typeof value !== "object" || Object.getPrototypeOf(value) !== Object.prototype) return value;
+    const entries = Object.entries(value).map(([key, inner]) => [key, clonePlainFilter(inner)]);
+    return Object.fromEntries(entries) as T;
 }
 
 /**
@@ -309,38 +377,34 @@ interface IncrementItemFieldInDbProps {
  * Put the cap in the filter (e.g. `{ _id, attempts: { $lt: max } }`) to get
  * a counter concurrent callers can't push past it. Returns the updated
  * document, or null when nothing matched (missing, or already at the cap).
+ * `field` must be a plain path (not `_id` / `tenantId`), `amount` an
+ * integer and `filter` non-empty; the caller's filter is not mutated.
  */
-async function incrementItemFieldInDb({
+async function incrementItemFieldInDb<T = DbDocument>({
     category,
     filter,
     field,
     amount = 1,
     models,
     modelKey,
-}: IncrementItemFieldInDbProps) {
+}: IncrementItemFieldInDbProps): Promise<T | null> {
+    assertValidIncrement(field, amount, filter);
     const actualModelKey = modelKey || category;
-    transformObjectIds(filter);
-    checkTenantScopedWrite(models[actualModelKey], filter, "incrementItemFieldInDb", category);
-    return models[actualModelKey].findOneAndUpdate(
-        filter,
+    const query = clonePlainFilter(filter);
+    transformObjectIds(query);
+    checkTenantScopedWrite(models[actualModelKey], query, "incrementItemFieldInDb", category);
+    return models[actualModelKey].findOneAndUpdate<T>(
+        query,
         { $inc: { [field]: amount } },
         { new: true },
     );
-}
-
-interface UpdateManyModel {
-    updateMany: (
-        filter: Record<string, unknown>,
-        update: Record<string, unknown>,
-        options: { session?: ClientSession; runValidators: boolean },
-    ) => Promise<unknown>;
 }
 
 interface UpdateManyInDbProps {
     category: string;
     filter: Record<string, unknown>;
     update: Record<string, unknown>;
-    models: Record<string, unknown>;
+    models: UntypedModels; // registry of models with updateMany (see UntypedModels)
     modelKey?: string;
     session?: ClientSession;
 }
@@ -353,9 +417,10 @@ async function updateManyInDb({
     models,
     modelKey,
     session,
-}: UpdateManyInDbProps) {
+}: UpdateManyInDbProps): Promise<UpdateResult> {
     const actualModelKey = modelKey || category;
-    const model = models?.[actualModelKey] as UpdateManyModel | undefined;
+    const registry: Models<Pick<DbModel, "updateMany" | "schema">> | null | undefined = models;
+    const model: Pick<DbModel, "updateMany" | "schema"> | undefined = registry?.[actualModelKey];
     if (!model) throw new Error(`No model found for "${category}"`);
     if (!filter || Object.keys(filter).length === 0) {
         throw new Error(`updateManyInDb("${category}") requires a non-empty filter`);
@@ -368,7 +433,7 @@ async function updateManyInDb({
     );
 }
 
-async function checkIfItemExistsOnDb({
+async function checkIfItemExistsOnDb<T = UntypedRow>({
     category,
     data,
     models,
@@ -376,16 +441,17 @@ async function checkIfItemExistsOnDb({
     skipNotFound = false,
     modelKey,
     session,
-}: GetDataFromDbProps & { session?: any }) {
-    let filter = {};
+}: GetDataFromDbProps & { session?: ClientSession | null }): Promise<T | null> {
+    let filter: Filter = {};
     if (data) {
-        filter = typeof data === "string" ? JSON.parse(data) : data;
+        filter = typeof data === "string" ? parseReadFilter(data) : data;
         transformObjectIds(filter);
     }
 
+    const registry: Models<ReadModel> = models;
     const actualModelKey = modelKey || category;
-    const dataFromDb = await findSingleDocument(
-        models[actualModelKey],
+    const dataFromDb = await findSingleDocument<T>(
+        registry[actualModelKey],
         filter,
         {},
         populate,
@@ -404,10 +470,10 @@ async function checkIfItemExistsOnDb({
 interface DeleteItemFromDbProps {
     id: string;
     category: string;
-    models: any;
+    models: Models<Pick<DbModel, "deleteOne" | "schema">>;
     modelKey?: string;
     /** Optional extra constraints (e.g. tenantId); never replaces _id. */
-    filterValues?: Record<string, any>;
+    filterValues?: Filter;
 }
 
 async function deleteItemFromDb({
@@ -416,7 +482,7 @@ async function deleteItemFromDb({
     models,
     modelKey,
     filterValues = {},
-}: DeleteItemFromDbProps) {
+}: DeleteItemFromDbProps): Promise<DeleteResult> {
     const actualModelKey = modelKey || category;
     const filter = { ...filterValues, _id: new ObjectId(id) };
     checkTenantScopedWrite(models[actualModelKey], filter, "deleteItemFromDb", category);
@@ -429,7 +495,19 @@ async function deleteItemFromDb({
     return result;
 }
 
-async function getTenantsForUser(userId: string) {
+/** One tenant the user belongs to, as projected by `getTenantsForUser`. */
+export type TenantForUser = {
+    _id: Types.ObjectId;
+    name?: string;
+    slug?: string;
+    industry?: string;
+    status?: string;
+    language?: string;
+    timezone?: string;
+    role?: string;
+};
+
+async function getTenantsForUser(userId: string): Promise<TenantForUser[]> {
     const uid = mongoose.isValidObjectId(userId)
         ? new mongoose.Types.ObjectId(userId)
         : null; // we'll handle both string and ObjectId matches
@@ -527,7 +605,7 @@ async function getTenantsForUser(userId: string) {
 
     // IMPORTANT: ensure the *source* collection name is correct here too
     // If your real collection is "usertenants" (Mongoose default), use that.
-    return joinDocuments("usertenants", pipeline);
+    return joinDocuments<TenantForUser>("usertenants", pipeline);
 }
 export {
     getDataFromDb,

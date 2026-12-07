@@ -21,6 +21,7 @@ import type { MembershipStatus } from "@moix197/helpers/src/types/statusTypes";
 import type {
   AuthenticatedUserTenant,
   ForwardedModels,
+  PopulateOption,
   CategoryAccessConfig,
   GuardFormField,
   ItemLookup,
@@ -48,7 +49,7 @@ export type RequireParams = {
   models?: ForwardedModels;
   data?: { tenantId?: unknown }; // request-derived; validated as an ObjectId string below
   secret?: string;
-  populate?: unknown; // PopulateOption; always { path: "tenantId" } (see AuthenticatedUserTenant)
+  populate?: PopulateOption; // always { path: "tenantId" } (see AuthenticatedUserTenant)
   checkIfItemExistsOnDb?: ItemLookup | null; // injected to keep this util pure
 };
 
@@ -212,7 +213,7 @@ async function findMembershipForTenant({
   tenantId: unknown;
   userId: unknown;
   models: ForwardedModels | undefined;
-  populate?: unknown;
+  populate?: PopulateOption;
   checkIfItemExistsOnDb?: ItemLookup | null;
 }): Promise<AuthenticatedUserTenant | null> {
   if (!isObjectIdString(tenantId)) {

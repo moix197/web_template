@@ -23,7 +23,8 @@
     },
     "dependencies": {
         "mongoose": "^8.24.12",
-        "mongodb": "^6.12.0"
+        "mongodb": "^6.12.0",
+        "@moix197/helpers": "*"
     },
     "devDependencies": {
         "@moix197/test-utils": "*",

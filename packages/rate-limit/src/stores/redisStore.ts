@@ -1,4 +1,4 @@
-import type { RateLimitStore } from "../types";
+import type { RateLimitStore, RedisEvalClient } from "../types";
 
 /**
  * Redis-backed rate-limit store using an atomic Lua EVAL.
@@ -74,7 +74,7 @@ export function parseEvalResult(
 }
 
 export interface RedisStoreDeps {
-  getRedis: () => import("ioredis").Redis;
+  getRedis: () => RedisEvalClient;
   isHealthy: () => Promise<boolean>;
   fallback: RateLimitStore;
 }
@@ -88,7 +88,7 @@ export interface RedisStoreDeps {
 export function createRedisStore(deps: RedisStoreDeps): RateLimitStore {
   return {
     async get(key: string) {
-      let redis: import("ioredis").Redis;
+      let redis: RedisEvalClient;
       try {
         redis = deps.getRedis();
       } catch {
@@ -96,7 +96,7 @@ export function createRedisStore(deps: RedisStoreDeps): RateLimitStore {
       }
       try {
         const now = Date.now();
-        const raw = await (redis as any).eval(GET_LUA, 1, key, String(now), String(0));
+        const raw = await redis.eval(GET_LUA, 1, key, String(now), String(0));
         const parsed = parseEvalResult(raw);
         if (!parsed) return deps.fallback.get(key);
         return parsed;
@@ -112,7 +112,7 @@ export function createRedisStore(deps: RedisStoreDeps): RateLimitStore {
         return deps.fallback.increment(key, windowMs, amount);
       }
 
-      let redis: import("ioredis").Redis;
+      let redis: RedisEvalClient;
       try {
         redis = deps.getRedis();
       } catch {
@@ -120,7 +120,7 @@ export function createRedisStore(deps: RedisStoreDeps): RateLimitStore {
       }
       try {
         const now = Date.now();
-        const raw = await (redis as any).eval(
+        const raw = await redis.eval(
           INCREMENT_LUA,
           1,
           key,

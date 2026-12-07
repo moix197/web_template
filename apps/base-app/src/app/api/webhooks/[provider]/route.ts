@@ -31,7 +31,10 @@ import { logger, sanitizeWebhookPayload } from "@moix197/observability/server";
  *   - unknown provider → 404; invalid signature → 401 (never processed).
  *   - processing failure → the dispatcher re-throws (after releasing its dedup
  *     claim) and `apiHandler` maps it to 5xx, so the provider retries.
- *   - `{ status: "error" }` results are returned as 200 (acknowledged, no retry).
+ *   - a retryable `error` result (record not found yet) → the dispatcher releases
+ *     its claim and throws `RetryableWebhookError` → 5xx, the provider retries.
+ *   - other `{ status: "error" }` results are returned as 200 (acknowledged; the
+ *     claim is marked `failed`, not `success`, so a redelivery is reprocessed).
  */
 async function handleWebhook(
     req: Request,
@@ -155,6 +158,7 @@ export const POST = apiHandler(
     {
         rateLimit: {
             strategy: "fixed-window",
+            prefix: "webhooks-provider",
             limit: 300,
             windowMs: 60_000,
             keyBy: ["ip"],
