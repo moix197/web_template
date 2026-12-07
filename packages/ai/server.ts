@@ -7,6 +7,11 @@ export { requestJsonCompletion } from "./src/completion";
 export {
     resolveMaxOutputTokens,
     resolveLlmTimeoutMs,
+    resolveMaxInputChars,
+    promptChars,
+    DEFAULT_MAX_INPUT_CHARS,
+    MIN_MAX_INPUT_CHARS,
+    MAX_MAX_INPUT_CHARS,
     DEFAULT_MAX_OUTPUT_TOKENS,
     DEFAULT_LLM_TIMEOUT_MS,
 } from "./src/limits";
@@ -16,6 +21,7 @@ export { validateResponse } from "./src/validate";
 export { runPipeline } from "./src/pipeline";
 export { buildClassificationPrompt } from "./src/prompts/classificationPrompt";
 export { buildGenerationPrompt } from "./src/prompts/generationPrompt";
+export { neutralizePromptMarkers, wrapUntrustedContent, UNTRUSTED_SECTIONS_RULE } from "./src/prompts/untrusted";
 
 // Re-export all types
 export type {

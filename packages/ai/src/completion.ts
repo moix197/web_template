@@ -1,12 +1,22 @@
 import type { LlmClient } from "./client";
 import type { LlmPrompt, LlmJsonResult } from "./types";
-import { resolveMaxOutputTokens } from "./limits";
+import { promptChars, resolveMaxInputChars, resolveMaxOutputTokens } from "./limits";
 
+/**
+ * Throws, without calling the provider, when the prompt is larger than
+ * `AI_LLM_MAX_INPUT_CHARS`: callers fit their input first, this is the backstop.
+ */
 export async function requestJsonCompletion<T = unknown>(
     client: LlmClient,
     prompt: LlmPrompt,
     options: { model: string; temperature?: number; maxTokens?: number },
 ): Promise<LlmJsonResult<T>> {
+    const size = promptChars(prompt);
+    const maxInputChars = resolveMaxInputChars();
+    if (size > maxInputChars) {
+        throw new Error(`[ai] prompt of ${size} chars exceeds AI_LLM_MAX_INPUT_CHARS (${maxInputChars})`);
+    }
+
     const completion = await client.chat.completions.create({
         model: options.model,
         messages: [

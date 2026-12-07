@@ -35,9 +35,14 @@ export async function classify(
         return { ...FALLBACK_RESULT };
     }
 
+    // The model's output is clamped to the caller's enum: anything else is "unknown".
+    if (!input.intents.some((i) => i.name === parsed.intent)) {
+        return { ...FALLBACK_RESULT, language: parsed.language, tokensUsed };
+    }
+
     return {
         intent: parsed.intent,
-        confidence: parsed.confidence,
+        confidence: Number.isFinite(parsed.confidence) ? Math.min(Math.max(parsed.confidence, 0), 1) : 0,
         language: parsed.language,
         tokensUsed,
     };
