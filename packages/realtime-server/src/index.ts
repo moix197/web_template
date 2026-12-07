@@ -157,7 +157,7 @@ app.post("/broadcast", (req, res) => {
 // Server-to-server control path: drop a banned user's or changed membership's
 // live sockets. Clients reconnect only through the authenticated handshake,
 // which re-checks the session and the active membership.
-app.post("/disconnect", async (req, res) => {
+app.post("/disconnect", (req, res) => {
     if (!isBroadcastAuthorized(req.header("x-ws-secret"), WS_SECRET))
         return res.status(401).json({ error: "unauthorized" });
 
@@ -165,10 +165,9 @@ app.post("/disconnect", async (req, res) => {
     if (!parsed) return res.status(400).json({ error: "bad request" });
 
     const room = disconnectRoomFor(parsed);
-    const sockets = await io.in(room).fetchSockets();
     io.in(room).disconnectSockets(true);
-    console.log(`[HTTP] disconnect → ${room} (${sockets.length} sockets)`);
-    return res.json({ ok: true, disconnected: sockets.length });
+    console.log(`[HTTP] disconnect → ${room}`);
+    return res.json({ ok: true });
 });
 
 const server = http.createServer(app);
