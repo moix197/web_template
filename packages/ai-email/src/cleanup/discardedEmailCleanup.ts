@@ -1,6 +1,16 @@
 import type { GetDataFromDbFn, IncomingEmail, ModelRegistry } from "@moix197/email-integrations";
 import { getErrorField } from "@moix197/email-integrations";
+import { AiDraftStatusValues, isAiDraftTerminal, isTerminalStatus } from "@moix197/helpers";
 import type { AiEmailDraft, DeleteItemFromDbFn } from "../types";
+
+/**
+ * Draft statuses whose email may be purged: the pipeline is done with it
+ * (sent / rejected / skipped, or failed). Intermediate statuses (an active
+ * pipeline) and a missing status are never purged.
+ */
+export const PURGEABLE_AI_DRAFT_STATUSES = AiDraftStatusValues.filter(
+    (status) => isAiDraftTerminal(status) || isTerminalStatus(status),
+);
 
 export interface DiscardedEmailCleanupDeps {
     getDataFromDb: GetDataFromDbFn;
@@ -20,7 +30,7 @@ export async function discardedEmailCleanup(deps: DiscardedEmailCleanupDeps): Pr
         category: "incomingEmails",
         data: {
             mailboxFolder: "discarded",
-            aiDraftStatus: { $in: ["skipped", "completed", "failed"] },
+            aiDraftStatus: { $in: PURGEABLE_AI_DRAFT_STATUSES },
             receivedAt: { $lt: cutoff },
         },
         models: deps.models,

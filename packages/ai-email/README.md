@@ -286,7 +286,7 @@ Physically deletes old discarded emails and their AI drafts on a configurable sc
 
 ### Safety Mechanisms
 
-- Only deletes emails with terminal `aiDraftStatus` (`skipped`, `completed`, `failed`) — never touches active pipeline
+- Only deletes emails whose `aiDraftStatus` is in `PURGEABLE_AI_DRAFT_STATUSES` (`sent`, `rejected`, `skipped`, `failed`: `isAiDraftTerminal` or `isTerminalStatus`) — never an intermediate (active pipeline) status, `ready`/`approved`, or a missing status
 - Deletes child drafts before parent email — if any draft deletion fails, parent is skipped (retried next run)
 - Processes oldest first (`receivedAt: 1`) for consistent forward progress
 - Cross-tenant (system-level job) — uses dedicated index `{ mailboxFolder, aiDraftStatus, receivedAt }`
@@ -342,6 +342,6 @@ Key test files:
 | `intentClassifier.test.ts` | LLM classification via `@moix197/ai`, `EMAIL_INTENT_DEFINITIONS` passed with descriptions, adapter mapping to `EmailClassificationResult` |
 | `draftGenerator.test.ts` | Draft generation via `@moix197/ai`, email context converted to `ContextBlock[]`, `formatContactInfo` strips `_id`/`__v`/`createdAt`/`updatedAt`/`tenantId`, `userContext` threading to `generateResponse` |
 | `contextBuilder.test.ts` | Context assembly from DB |
-| `discardedEmailCleanup.test.ts` | Cleanup: no-op when empty, deletes drafts+emails, draft failure skips parent, env var overrides, sort order, terminal status guard |
+| `discardedEmailCleanup.test.ts` | Cleanup: no-op when empty, deletes drafts+emails, draft failure skips parent, env var overrides, sort order, purgeable-status guard (no intermediate/missing status) |
 | `queueAdapter.test.ts` | BullMQ job enqueue |
 | `aiEmailDraftsHooks.test.ts` | AI email draft lifecycle hooks |
