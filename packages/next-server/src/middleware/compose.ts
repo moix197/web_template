@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getRequestLocale } from "@moix197/i18n/server";
 import { resolveErrorStatus } from "../api/handlers/resolveErrorStatus";
 import { sanitizeDbError } from "../api/handlers/sanitizeDbError";
+import { toErrorBody } from "../api/handlers/toErrorBody";
 import { bodyParse } from "./builtin/bodyParse";
 import { requestId } from "./builtin/requestId";
 import { runMiddlewareChain } from "./runner";
@@ -111,7 +112,7 @@ export function composeMiddleware({
             const response = NextResponse.json(
                 {
                     err: true,
-                    message: sanitizeDbError(error, getRequestLocale()).message,
+                    ...toErrorBody(sanitizeDbError(error, getRequestLocale())),
                 },
                 { status: resolveErrorStatus(error) }
             );

@@ -21,6 +21,7 @@ const m = vi.hoisted(() => ({
     requireDeletePermission: vi.fn(),
     runConfigActions: vi.fn(async ({ values }: any) => ({ resultValues: values, sideEffects: [] })),
     runAccessMirroringHook: vi.fn(async () => undefined),
+    runAfterDeleteHooks: vi.fn(async () => undefined),
     session: {
         startTransaction: vi.fn(),
         commitTransaction: vi.fn(),
@@ -91,6 +92,7 @@ vi.mock("@moix197/server-helpers", async () => ({
     ...(await import("@moix197/server-helpers/src/routeHelpers")),
     ...(await import("@moix197/server-helpers/src/lifecycleGuards")),
     broadcastItemEvent: vi.fn(),
+    runAfterDeleteHooks: m.runAfterDeleteHooks,
 }));
 
 import { POST as updatePost } from "../app/api/update/route";
@@ -256,6 +258,28 @@ describe("/api/delete data scope", () => {
 
         const [{ operations }] = m.addItemsWithTransaction.mock.calls[0] as any;
         expect(operations[0].filter).toEqual({ _id: ITEM_A, tenantId: TENANT, recipientId: ME });
+    });
+
+    // Post-commit afterDelete hooks (e.g. disconnectRealtimeUser on userTenants) run only after commit.
+    it("runs post-commit afterDelete hooks with the deleted item after commit", async () => {
+        setRequest({ category: "notifications", id: ITEM_A });
+
+        await run(deletePost);
+
+        expect(m.runAfterDeleteHooks).toHaveBeenCalledWith(
+            expect.objectContaining({ item: expect.objectContaining({ _id: ITEM_A }) }),
+        );
+        expect(m.session.commitTransaction.mock.invocationCallOrder[0]).toBeLessThan(
+            m.runAfterDeleteHooks.mock.invocationCallOrder[0],
+        );
+    });
+
+    it("does not run post-commit afterDelete hooks when the delete fails", async () => {
+        m.addItemsWithTransaction.mockRejectedValueOnce(new Error("write failed"));
+        setRequest({ category: "notifications", id: ITEM_A });
+
+        await expect(run(deletePost)).rejects.toThrow("write failed");
+        expect(m.runAfterDeleteHooks).not.toHaveBeenCalled();
     });
 
     it("rejects another member's item without deleting", async () => {

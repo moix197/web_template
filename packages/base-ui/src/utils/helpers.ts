@@ -1,3 +1,5 @@
+import { reportApiResponse } from "./sessionInvalidation";
+
 async function getCall(
 	url: string,
 	params: Record<string, any> | null = null,
@@ -19,6 +21,7 @@ async function getCall(
 		});
 
 		const data = await response.json();
+		reportApiResponse(response.status, data);
 		return data;
 	} catch (error) {
 		return {
@@ -44,6 +47,7 @@ async function postCall(
 		});
 
 		const data = await response.json();
+		reportApiResponse(response.status, data);
 		return data;
 	} catch (error) {
 		return {

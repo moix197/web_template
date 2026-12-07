@@ -5,7 +5,6 @@ import { checkIfItemExistsOnDb, addItemsWithTransaction, connectToDatabase } fro
 import { getConfigByCategory } from "@/data/config/configs";
 import { broadcastRealtimeEvent, isObjectIdString } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
-import { runConfigActions } from "@moix197/helpers/server";
 import { requireDeletePermission } from "@moix197/web_auth/src/server/guard";
 import {
     resolveTenantId,
@@ -15,6 +14,7 @@ import {
     getMembershipTenantId,
     type ScopedItemFilter,
     runBeforeDeleteHooks,
+    runAfterDeleteHooks,
 } from "@moix197/server-helpers";
 import { trackDuration } from "@moix197/observability/server";
 
@@ -209,24 +209,18 @@ async function runDeleteLifecycle({
         item: deletedItemData,
     });
 
-    if (cfgForCat?.afterDelete) {
-        for (const hook of cfgForCat.afterDelete) {
-            if (hook.type === "broadcastRefetch") {
-                await trackDuration(
-                    "runConfigActions:afterDelete",
-                    () => runConfigActions({
-                        config: [hook],
-                        values: deletedItemData,
-                        user: { ...userToken, userTenant },
-                        getCb: async () => deletedItemData,
-                        models: basicModels,
-                        broadcastCb: broadcastCallback,
-                    }),
-                    { meta: { category: body.category, hookType: "afterDelete" } },
-                );
-            }
-        }
-    }
+    await trackDuration(
+        "runConfigActions:afterDelete",
+        () => runAfterDeleteHooks({
+            cfgForCat,
+            item: deletedItemData,
+            userToken,
+            userTenant,
+            models: basicModels,
+            broadcastCb: broadcastCallback,
+        }),
+        { meta: { category: body.category, hookType: "afterDelete" } },
+    );
 }
 
 export const POST = apiHandler(

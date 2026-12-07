@@ -22,3 +22,4 @@ export * from "./src/resolveTenantLocaleById";
 export * from "./src/localizeFieldsForTenant";
 export * from "./src/membershipGuard";
 export * from "./src/lifecycleGuards";
+export * from "./src/afterDeleteHooks";

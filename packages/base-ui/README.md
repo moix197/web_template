@@ -4,6 +4,12 @@ Shared UI component library for the platform. Built on shadcn primitives with pr
 
 ---
 
+## Shared fetch helpers — `getCall` / `postCall` and session invalidation
+
+`getCall(url, params?, method?)` and `postCall(url, content, type?)` (`src/utils/helpers.ts`) return the parsed JSON body (or `{ err: true, error }` on a network/parse failure). Every response is passed to `reportApiResponse(status, body)` (`src/utils/sessionInvalidation.ts`): a 401 with `code: "session_invalid"` (banned / deleted / expired session) runs the handler registered with `setSessionInvalidHandler(fn | null)` **once per page load** (`notifySessionInvalid()`), so parallel failing calls cannot loop or repeat. With no handler registered (public pages) nothing happens. A plain 403 never matches. `useDashboardData` fetches through these helpers. The base-app dashboard registers the handler via `SessionInvalidationListener` (`@moix197/auth`), which signs out to `/login`.
+
+---
+
 ## QuickMenuWithIcons
 
 Action menu component used in list rows and form-section headers. Renders up to 2 inline icon-buttons and an overflow `DropdownButton` for the rest. Handles `updateField`, `delete`, `backendAction`, and `hookType` action types. Now barrel-exported from `@moix197/base-ui`.

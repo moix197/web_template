@@ -1224,3 +1224,17 @@ Server-side builders for per-item read access (`getDataFromDb` applies them via 
 | `canUserAccessItemWithMembership(...)` | Returns `false`. |
 
 `buildVisibilityRulesQuery` returns `{ visibility: { $in: [] } }` when no rule grants access; tenant owners (global visibility) get `{}`.
+
+### `realtimeDisconnect.ts` — `disconnectRealtimeUser`
+
+```ts
+type RealtimeDisconnectTarget = { userId: string } | { userTenantId: string };
+function disconnectRealtimeUser(target: RealtimeDisconnectTarget): Promise<boolean>;
+```
+
+Server-side. Asks the realtime server (`POST ${REALTIME_URL}/disconnect`, `x-ws-secret: WS_SECRET`, 3s timeout) to drop the live sockets of a user (all tenants: ban / deletion) or of one membership. Validates the id as an ObjectId first. Best effort: never throws, returns `true` only when the server accepted. Clean no-op (`false`) when `NEXT_PUBLIC_REALTIME_DRIVER=none` or `REALTIME_URL` / `WS_SECRET` are unset. Triggered by the `disconnectRealtimeUser` lifecycle hook (`@moix197/server-helpers`).
+
+### `sessionInvalid.ts` — invalidated-session response contract
+
+- `SESSION_INVALID_CODE = "session_invalid"`, `SESSION_INVALID_STATUS = 401`.
+- `isSessionInvalidResponse(status, body)` — true only for a 401 whose body has `code: "session_invalid"` (what the server sends for a banned / deleted / expired session). A plain 403 permission denial never matches.

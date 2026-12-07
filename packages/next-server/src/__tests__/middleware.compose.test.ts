@@ -2,6 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { composeMiddleware } from "../middleware/compose";
 import { tryGetRequestContext } from "../middleware/context";
 import type { MiddlewareModule, RouteConfig } from "../middleware/types";
+import { UserFacingError } from "../api/handlers/UserFacingError";
+
+function makeSessionInvalidError() {
+    return Object.assign(new Error("You need to be logged in"), {
+        expose: true as const,
+        statusCode: 401,
+        code: "session_invalid",
+    });
+}
 
 function makeRequest(
     url = "https://example.com/api/test",
@@ -184,6 +193,30 @@ describe("composeMiddleware — kill switch", () => {
 });
 
 describe("composeMiddleware — error envelope on chain throws", () => {
+    // Regression: auth rejections thrown in the chain keep their status and code.
+    it("keeps a public HTTP error's status and code (session_invalid) in the envelope", async () => {
+        const dispatch = vi.fn(async (_req: Request) => {
+            throw makeSessionInvalidError();
+        });
+        const wrapped = composeMiddleware({ dispatch, routeConfig: { auth: { action: "read" } } });
+
+        const res = await wrapped(makeRequest());
+
+        expect(res.status).toBe(401);
+        expect(await res.json()).toMatchObject({ err: true, code: "session_invalid" });
+    });
+
+    it("omits code for errors that carry none", async () => {
+        const dispatch = vi.fn(async (_req: Request) => {
+            throw new UserFacingError({ key: "errors.unexpectedError", statusCode: 403 });
+        });
+        const wrapped = composeMiddleware({ dispatch, routeConfig: { auth: { action: "read" } } });
+
+        const json = await (await wrapped(makeRequest())).json();
+
+        expect(json).not.toHaveProperty("code");
+    });
+
     it("converts before-hook throws into an envelope Response", async () => {
         // Simulate a future authMiddleware rejecting the request by
         // having the dispatch never be reached. We achieve this with a

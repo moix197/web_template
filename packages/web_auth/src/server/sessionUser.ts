@@ -9,11 +9,30 @@
  */
 import { config } from "../../config";
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
+import { SESSION_INVALID_CODE, SESSION_INVALID_STATUS } from "@moix197/helpers/src/sessionInvalid";
 import { getAuthToken } from "./token";
 
 /** Generic rejection for every session failure, so callers can't probe why. */
 export const SESSION_REJECTED_MESSAGE =
     "You need to be logged in to perform this action.";
+
+/**
+ * Every session rejection. A next-server "public HTTP error" (duck-typed, so
+ * this client-reachable module never imports next-server): answered as HTTP
+ * 401 `{ err, message, code: "session_invalid" }` and the client fetch layer
+ * signs the user out. A permission denial never carries this code.
+ */
+export class SessionRejectedError extends Error {
+    readonly expose = true;
+    readonly statusCode = SESSION_INVALID_STATUS;
+    readonly code = SESSION_INVALID_CODE;
+    readonly translationKey = "errors.sessionInvalid";
+
+    constructor() {
+        super(SESSION_REJECTED_MESSAGE);
+        this.name = "SessionRejectedError";
+    }
+}
 
 /** `users.role` value that blocks sign-in and every authenticated request. */
 export const BANNED_SYSTEM_ROLE = "banned";
@@ -47,6 +66,7 @@ async function findSessionUser(
         });
     } catch (error) {
         // Fail closed: an unreachable DB must not fall back to the token role.
+        // Plain error (500), not SessionRejectedError: an outage must not sign users out.
         console.error("[auth] Session user lookup failed:", error);
         throw new Error(SESSION_REJECTED_MESSAGE);
     }
@@ -67,13 +87,13 @@ export async function verifySessionUser<T extends Record<string, any>>({
     checkIfItemExistsOnDb?: ItemLookup;
 }): Promise<T & { role: string | null }> {
     const filter = sessionUserFilter(token);
-    if (!token || !filter) throw new Error(SESSION_REJECTED_MESSAGE);
+    if (!token || !filter) throw new SessionRejectedError();
     if (!checkIfItemExistsOnDb) {
         throw new Error("Server misconfiguration: missing checkIfItemExistsOnDb.");
     }
     const user = await findSessionUser(filter, models, checkIfItemExistsOnDb);
     if (!user || isBannedSystemRole(user.role)) {
-        throw new Error(SESSION_REJECTED_MESSAGE);
+        throw new SessionRejectedError();
     }
     return { ...token, role: user.role ?? null };
 }

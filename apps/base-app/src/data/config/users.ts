@@ -9,6 +9,8 @@ const users = {
         hideFromNav: true,
     },
     requiresActiveTenant: false, // Bootstrap category — can be created with no active tenant
+    // Deleted user: drop every live socket (all tenants).
+    afterDelete: [{ type: "disconnectRealtimeUser", by: "userId", field: "_id" }],
     access: {
         system: {
             create: ["owner"],
@@ -35,6 +37,11 @@ const users = {
             values: [],
         },
         update: {
+            // Ban (or any system role change): drop every live socket so the
+            // user must re-authenticate; the handshake rejects banned users.
+            afterUpdate: [
+                { type: "disconnectRealtimeUser", by: "userId", field: "_id", triggerFields: ["role"] },
+            ],
             values: [
                 {
                     name: "name",

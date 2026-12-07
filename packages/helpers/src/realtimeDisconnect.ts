@@ -1,0 +1,50 @@
+import { isObjectIdString } from "./objectId";
+
+/** Exactly one target: a user (all tenants, e.g. ban) or one tenant membership. */
+export type RealtimeDisconnectTarget = { userId: string } | { userTenantId: string };
+
+const DISCONNECT_TIMEOUT_MS = 3000;
+
+function isRealtimeEnabled(): boolean {
+    return (
+        process.env.NEXT_PUBLIC_REALTIME_DRIVER !== "none" &&
+        !!process.env.REALTIME_URL &&
+        !!process.env.WS_SECRET
+    );
+}
+
+function toValidTarget(target: RealtimeDisconnectTarget): RealtimeDisconnectTarget | null {
+    if ("userId" in target) return isObjectIdString(target.userId) ? { userId: target.userId } : null;
+    if ("userTenantId" in target) {
+        return isObjectIdString(target.userTenantId) ? { userTenantId: target.userTenantId } : null;
+    }
+    return null;
+}
+
+/**
+ * Asks the realtime server (POST /disconnect, WS_SECRET auth) to drop the live
+ * sockets of a banned user or a changed membership. Best effort: never throws,
+ * and a clean no-op when realtime is disabled (NEXT_PUBLIC_REALTIME_DRIVER=none
+ * or REALTIME_URL/WS_SECRET unset). Returns true only when the server accepted it.
+ */
+export async function disconnectRealtimeUser(target: RealtimeDisconnectTarget): Promise<boolean> {
+    if (!isRealtimeEnabled()) return false;
+    const body = toValidTarget(target);
+    if (!body) {
+        console.warn("[RT] disconnect skipped: target is not an ObjectId");
+        return false;
+    }
+    try {
+        const resp = await fetch(`${process.env.REALTIME_URL}/disconnect`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-ws-secret": process.env.WS_SECRET as string },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(DISCONNECT_TIMEOUT_MS),
+        });
+        if (!resp.ok) console.error("[RT] disconnect failed:", resp.status);
+        return resp.ok;
+    } catch (error) {
+        console.error("[RT] disconnect failed:", (error as Error)?.message);
+        return false;
+    }
+}

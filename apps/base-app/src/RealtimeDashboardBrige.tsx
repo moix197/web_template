@@ -1,7 +1,7 @@
 "use client";
 import { useContext, useEffect } from "react";
 import { DashboardDataContext } from "@moix197/base-dashboard";
-import { getClientSocket } from "./utils/getClientSocket";
+import { getClientSocket, shouldReconnectAfterDisconnect } from "./utils/getClientSocket";
 
 type Props = { tenantId?: string | null };
 export default function RealtimeDashboardBridge({ tenantId }: Props) {
@@ -32,7 +32,10 @@ export default function RealtimeDashboardBridge({ tenantId }: Props) {
         const onConnect = () => console.log("[WS] connected:", socket.id);
         const onConnErr = (e: any) =>
             console.warn("[WS] connect_error:", e?.message || e);
-        const onDisconnect = (r: any) => console.log("[WS] disconnected:", r);
+        const onDisconnect = (reason: string) => {
+            console.log("[WS] disconnected:", reason);
+            if (shouldReconnectAfterDisconnect(reason)) socket.connect();
+        };
 
         socket.off("connect", onConnect);
         socket.off("connect_error", onConnErr);

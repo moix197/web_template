@@ -197,3 +197,20 @@ describe("sanitizeDbError — fallback / unknown errors", () => {
         expect(msg(42, "en")).toBe(uiStrings.errors.unexpectedError.en);
     });
 });
+
+describe("sanitizeDbError — public HTTP error (expose)", () => {
+    it("translates translationKey and keeps status and code", () => {
+        const err = Object.assign(new Error("You need to be logged in"), {
+            expose: true as const,
+            statusCode: 401,
+            code: "session_invalid",
+            translationKey: "errors.sessionInvalid",
+        });
+        expect(sanitizeDbError(err, "es")).toEqual({
+            err: true,
+            message: uiStrings.errors.sessionInvalid.es,
+            statusCode: 401,
+            code: "session_invalid",
+        });
+    });
+});

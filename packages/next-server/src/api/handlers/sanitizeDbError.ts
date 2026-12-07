@@ -1,5 +1,6 @@
 import { serverT } from "@moix197/i18n/server";
 import { UserFacingError } from "./UserFacingError";
+import { isPublicHttpError } from "./publicHttpError";
 
 // Parallel detection logic exists in resolveErrorStatus.ts (maps errors → HTTP status codes).
 // When adding a new error type here, update resolveErrorStatus.ts as well.
@@ -24,7 +25,7 @@ const CONNECTION_PATTERNS = /ECONNREFUSED|ETIMEDOUT|topology/i;
 export function sanitizeDbError(
     error: unknown,
     locale: string,
-): { err: true; message: string; statusCode: number } {
+): { err: true; message: string; statusCode: number; code?: string } {
     if (error instanceof UserFacingError) {
         if (error.translationKey) {
             return {
@@ -38,6 +39,15 @@ export function sanitizeDbError(
             err: true,
             message: error.message,
             statusCode: error.statusCode,
+        };
+    }
+
+    if (isPublicHttpError(error)) {
+        return {
+            err: true,
+            message: error.translationKey ? serverT(error.translationKey, {}, locale) : error.message,
+            statusCode: error.statusCode,
+            ...(error.code ? { code: error.code } : {}),
         };
     }
 
