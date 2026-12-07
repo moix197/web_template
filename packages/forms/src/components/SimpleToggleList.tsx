@@ -3,12 +3,18 @@ import { SimpleToggle } from "@moix197/forms";
 import { TitleLg } from "@moix197/base-ui";
 import { SectionBorder } from "@moix197/base-ui";
 import { useDashboardData } from "@moix197/dashboard";
+import type { DataRecord } from "@moix197/helpers";
+
+/** A category item offered as a toggle; `name` is its label. */
+interface ToggleItem extends DataRecord {
+    name?: string;
+}
 
 interface SimpleToggleListProps {
     title?: string;
     categoryName?: string;
-    cb?: (newItem: any) => void;
-    existingValues?: any[];
+    cb?: (newItem: DataRecord) => void;
+    existingValues?: unknown[];
     valueToUpdate?: string;
     className?: string;
 }
@@ -21,8 +27,8 @@ function SimpleToggleList({
     valueToUpdate = "",
     className,
 }: SimpleToggleListProps) {
-    const [availableValues, setAvailableValues] = useState([] as any[]);
-    const [updatedValue, setUpdatedValue] = useState([] as any[]);
+    const [availableValues, setAvailableValues] = useState<ToggleItem[]>([]);
+    const [updatedValue, setUpdatedValue] = useState<unknown[]>([]);
 
     useDashboardData(categoryName, setAvailableValues, null, null);
 
@@ -31,7 +37,7 @@ function SimpleToggleList({
         setUpdatedValue(existingValues);
     }, [existingValues]);
 
-    const handleToggleChange = async (item: any, val: any) => {
+    const handleToggleChange = async (item: ToggleItem, val: boolean | undefined) => {
         const newVal = val
             ? [...updatedValue, item[valueToUpdate]]
             : updatedValue.filter((i) => i !== item[valueToUpdate]);
@@ -40,7 +46,7 @@ function SimpleToggleList({
 
         // Avoid triggering `cb` if it's causing unnecessary state changes
         if (cb) {
-            let tempObj = {} as Record<string, any>;
+            const tempObj: DataRecord = {};
             tempObj[categoryName] = newVal;
             await cb(tempObj); // Make sure this does not trigger infinite loops
         }
@@ -72,7 +78,7 @@ function SimpleToggleList({
                                         value={existingValues.includes(
                                             item[valueToUpdate]
                                         )}
-                                        cb={(itemName: any, val: any) =>
+                                        cb={(itemName, val) =>
                                             handleToggleChange(item, val)
                                         } // Call the helper function
                                     />

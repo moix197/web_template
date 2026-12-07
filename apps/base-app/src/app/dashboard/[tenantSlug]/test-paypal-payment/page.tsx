@@ -6,6 +6,7 @@ import { useNotificationActions } from "@moix197/notifications";
 import { useDashboardData } from "@moix197/dashboard";
 import { useTenantData } from "@moix197/workspaces";
 import { PayPalScriptProvider } from "@paypal/react-paypal-js";
+import type { DataRecord } from "@moix197/helpers";
 
 export default function TestPayPalPage() {
     const { showNotification } = useNotificationActions();
@@ -116,7 +117,8 @@ export default function TestPayPalPage() {
                         <PayPalButton
                             planId={testPlanId}
                             merchantAccountId={testMerchantAccountId}
-                            activeTenant={activeTenant}
+                            // PayPalButton types activeTenant without null (base-ui); the tenant is null until it loads.
+                            activeTenant={activeTenant as DataRecord | undefined}
                             onSuccess={handleSuccess}
                             onError={handleError}
                             onCancel={handleCancel}

@@ -21,7 +21,7 @@ interface validateFormAndLaunchActionsProps<
 > {
     state: TState;
     validationValues: ValidationRules;
-    successCb: (state: TState) => TResult | Promise<TResult>;
+    successCb?: (state: TState) => TResult | Promise<TResult>;
     errorCb?: (errorObj: {
         err: boolean;
         message: string;

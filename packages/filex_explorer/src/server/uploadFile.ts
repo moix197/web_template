@@ -5,6 +5,8 @@ import { getOrCreateParentFolder, getRelatedPaths, getParentObjFromDb } from "..
 import { getFileExplorerConfig, isPrivateBucketMode } from "../../config";
 import { getStorageClient } from "../../config";
 import { findTenantParentFolder } from "./tenantFolder";
+import { assertFileSystemModel } from "../utils/fileSystemDoc";
+import type { UploadableFile, UploadedFileDoc } from "../types";
 import {
     assertValidFolderTarget,
     getMaxUploadBytes,
@@ -14,7 +16,7 @@ import {
 //import { insertDocument, fileSystemModel } from "../../index";
 
 interface UploadFileProps {
-    file: any;
+    file: UploadableFile;
     parentId?: string;
     imageCategory?: string;
     parentFolderId?: string;
@@ -97,8 +99,8 @@ async function uploadFile({
     }
 
     // STEP 2: Create database record ONLY if upload succeeded
-    const fileDoc = await insertDocument(
-        fileSystemModel,
+    const fileDoc = await insertDocument<UploadedFileDoc>(
+        assertFileSystemModel(fileSystemModel),
         {
             name: sanitizedFileName,
             isDirectory: false,
@@ -145,7 +147,7 @@ function assertValidUploadInput({
 }
 
 interface uploadFileToSupabase {
-    file: any;
+    file: UploadableFile;
     filePath: string;
     contentType: string;
 }
@@ -171,7 +173,7 @@ async function uploadFileToSupabase({ filePath, file, contentType }: uploadFileT
 }
 
 interface uploadFiletoFileSystem {
-    file: any;
+    file: UploadableFile;
     fullParentFolderPath: string;
     fileName: string;
 }

@@ -1,22 +1,45 @@
 import { Label, RadioGroup, RadioGroupItem } from "@moix197/base-ui";
 import InputText from "./InputText";
-import { useEffect } from "react";
+import type { DataRecord } from "@moix197/helpers";
+import type {
+    AutoSaveCallback,
+    ChildInputFieldDef,
+    FormSetter,
+    FormSetters,
+    ResolvedFieldDefOfType,
+} from "../types";
+
+type RadioFieldProps = ResolvedFieldDefOfType<"radio">;
+
+interface RadioChildGroup {
+    readonly launchValue: string;
+    readonly values: readonly ChildInputFieldDef[];
+}
 
 interface RadioButtonProps {
-    value: any;
-    setValue: (value: any) => void;
-    label: string;
+    value: string | undefined;
+    setValue: FormSetter;
+    label: string | undefined;
     name: string;
-    options: any[];
-    children?: any[];
+    options: RadioFieldProps["options"];
+    children?: readonly RadioChildGroup[];
     disabled?: boolean;
     toolTipData?: string;
     operationType?: string;
-    setters?: any;
-    state?: any;
+    setters: FormSetters;
+    state: DataRecord;
     hasReceivedData: boolean;
-    existingValues?: any;
-    cb?: any;
+    existingValues?: DataRecord;
+    cb?: AutoSaveCallback;
+}
+
+/** Reads the display name and stored value of one radio option (bare strings carry neither). */
+function readRadioOption(option: RadioFieldProps["options"][number]): {
+    name: string | undefined;
+    value: string;
+} {
+    if (typeof option === "string") return { name: undefined, value: "" };
+    return { name: option.name, value: String(option.value) };
 }
 
 function RadioButton({
@@ -49,7 +72,8 @@ function RadioButton({
                             disabled={disabled}
                             className="flex row gap-6 px-4 py-2"
                         >
-                            {options.map((item: any, index: number) => {
+                            {options.map((option, index) => {
+                                const item = readRadioOption(option);
                                 return (
                                     <div
                                         key={`${item.name}_radio_option_${index}`}
@@ -75,26 +99,22 @@ function RadioButton({
                         </RadioGroup>
                         {children?.length > 0 &&
                             children?.map(
-                                (item: any) =>
+                                (item) =>
                                     item?.launchValue == value &&
-                                    item?.values.map((childItem: any) => {
+                                    item?.values.map((childItem) => {
+                                        // parentName is optional in the shared type; an unset one was the "undefined" key.
+                                        const parentKey = String(
+                                            childItem.parentName,
+                                        );
                                         return (
                                             <div
                                                 key={`${childItem.name}_child_val`}
                                                 className="mb-6 mt-4 last:mb-0"
                                             >
                                                 <InputText
-                                                    value={
-                                                        state[
-                                                            childItem.parentName
-                                                        ]
-                                                    }
-                                                    setValue={
-                                                        setters[
-                                                            childItem.parentName
-                                                        ]
-                                                    }
-                                                    name={childItem.parentName}
+                                                    value={state[parentKey]}
+                                                    setValue={setters[parentKey]}
+                                                    name={parentKey}
                                                     label={childItem.label}
                                                     placeholder={
                                                         childItem.placeholder
