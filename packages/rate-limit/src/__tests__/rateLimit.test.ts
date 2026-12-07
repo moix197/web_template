@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { rateLimit, __resetHealthCache } from "../rateLimit";
+import { rateLimit, __resetHealthCache, __resetMissingIpWarning } from "../rateLimit";
 import { RateLimitError } from "../errors";
 import { createMemoryStore } from "../stores/memoryStore";
 import type { Clock, RateLimitDeps, RateLimitPolicy, RateLimitStore } from "../types";
@@ -436,5 +436,72 @@ describe("DEFAULT_RATE_LIMIT_POLICY — shape and type contract", () => {
     // satisfy RateLimitPolicy, this line will not type-check.
     const policy: RateLimitPolicy = DEFAULT_RATE_LIMIT_POLICY;
     expect(policy).toBeDefined();
+  });
+});
+
+describe("rateLimit — keyBy: ['ip'] client IP derivation", () => {
+  const ipPolicy = () => makePolicy({ limit: 2, key: undefined, keyBy: ["ip"] });
+  const reqWithXff = (xff?: string) =>
+    new Request("http://localhost/api/test", { headers: xff ? { "x-forwarded-for": xff } : {} });
+
+  beforeEach(() => {
+    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "1");
+    __resetMissingIpWarning();
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  // Regression: a random leftmost x-forwarded-for per request used to get a fresh bucket.
+  it("puts requests with spoofed leftmost XFF entries in the proxy-seen IP's bucket", async () => {
+    const deps: RateLimitDeps = { store: createMemoryStore(), clock: makeClock(5_000), logger: { warn: vi.fn() } };
+    await rateLimit(reqWithXff("1.1.1.1, 203.0.113.7"), ipPolicy(), deps);
+    await rateLimit(reqWithXff("2.2.2.2, 203.0.113.7"), ipPolicy(), deps);
+    await expect(rateLimit(reqWithXff("3.3.3.3, 203.0.113.7"), ipPolicy(), deps)).rejects.toBeInstanceOf(RateLimitError);
+  });
+
+  it("ignores x-forwarded-for entirely without RATE_LIMIT_TRUSTED_PROXY", async () => {
+    vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "");
+    const store: RateLimitStore = { get: vi.fn(), increment: vi.fn() };
+    const result = await rateLimit(reqWithXff("203.0.113.7"), ipPolicy(), { store, logger: { warn: vi.fn() } });
+    expect(result.allowed).toBe(true);
+    expect(store.increment).not.toHaveBeenCalled();
+  });
+
+  // Regression: requests without a valid IP used to share one "unknown" bucket (site-wide DoS).
+  it("skips the limit (no shared bucket) when there is no valid client IP and warns once", async () => {
+    const store: RateLimitStore = { get: vi.fn(), increment: vi.fn() };
+    const warn = vi.fn();
+    for (let i = 0; i < 5; i++) {
+      const result = await rateLimit(reqWithXff(i % 2 ? "not-an-ip" : undefined), ipPolicy(), { store, logger: { warn } });
+      expect(result.allowed).toBe(true);
+    }
+    expect(store.increment).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("RATE_LIMIT_TRUSTED_PROXY"));
+  });
+});
+
+describe("rateLimit — bounded bucket keys", () => {
+  it("hashes an over-long or free-form key part so the bucket key stays small", async () => {
+    const increment = vi.fn(async () => ({ count: 1, expiresAt: 0 }));
+    const store: RateLimitStore = { get: vi.fn(), increment };
+    const deps: RateLimitDeps = { store, clock: makeClock(5_000) };
+    await rateLimit(makeRequest(), makePolicy({ key: "x".repeat(8_000) }), deps);
+    await rateLimit(makeRequest(), makePolicy({ key: "has spaces & <tags>" }), deps);
+    for (const [bucketKey] of increment.mock.calls as unknown as Array<[string]>) {
+      expect(bucketKey.length).toBeLessThan(150);
+      expect(bucketKey).toMatch(/:#[0-9a-f]{64}:/);
+    }
+  });
+
+  it("keeps short safe key parts readable", async () => {
+    const increment = vi.fn(async () => ({ count: 1, expiresAt: 0 }));
+    await rateLimit(makeRequest(), makePolicy({ key: "64b000000000000000000001" }), {
+      store: { get: vi.fn(), increment },
+      clock: makeClock(5_000),
+    });
+    expect(increment).toHaveBeenCalledWith("rl:v1:fixed-window:default:64b000000000000000000001:0", 10_000);
   });
 });

@@ -294,7 +294,7 @@ With `{ burst: 5, rate: 1 }`: the first 5 requests succeed immediately (consumin
 | Variable | Default | Description |
 |---|---|---|
 | `RATE_LIMIT_ENABLED` | `true` | Set to `"false"` to disable all rate-limit enforcement globally before any store access. Routes still receive `{ allowed: true }` but no counter increments occur. Useful for emergency rollback or local development. |
-| `RATE_LIMIT_TRUSTED_PROXY` | — | Set to `"true"` to trust `x-forwarded-for` headers for IP extraction (`extractIp`). Only enable when the platform sits behind a trusted reverse proxy. Introduced in Phase 6. |
+| `RATE_LIMIT_TRUSTED_PROXY` | — (0) | Number of trusted reverse proxies in front of the app that append to `X-Forwarded-For` (`"true"` = 1). Unset / `0` / `false`: forwarded headers are ignored. Not needed on Vercel (`VERCEL` set). See [IP extraction](#ip-extraction-and-the-trust-boundary). |
 
 ### Per-route policy shape
 
@@ -416,16 +416,17 @@ await rateLimitWebhook(req, {
 
 ### IP extraction and the trust boundary
 
-`extractIp(req)` is used by the `mercadopago` and `generic` sources. By default, `x-forwarded-for` and `x-real-ip` headers are **ignored** — a client cannot spoof a lower-rate IP by injecting these headers.
+`extractIp(req): string | null` is the single client-IP derivation: `keyBy: ["ip"]` policies (including the global default) and the `mercadopago` / `generic` webhook sources all use it. By default, `x-forwarded-for` and `x-real-ip` headers are **ignored** — a client cannot spoof a lower-rate IP by injecting these headers.
 
-Set `RATE_LIMIT_TRUSTED_PROXY=true` only when the platform is deployed behind a trusted reverse proxy (e.g. Vercel, AWS ALB, NGINX). With this opt-in:
+1. `VERCEL` set: Vercel's `x-real-ip` (Vercel overwrites it and `x-forwarded-for`), else the `x-forwarded-for` value.
+2. `RATE_LIMIT_TRUSTED_PROXY=N` (`"true"` = 1): the **N-th `x-forwarded-for` entry from the right**. Each trusted proxy appends the address it received the connection from, so entries further left are client-supplied and never used (fewer entries than N: the leftmost). If the proxy sent no `x-forwarded-for`, `x-real-ip`.
+3. Otherwise only a runtime-provided `req.ip`.
 
-1. `x-forwarded-for` first entry (leftmost, trimmed) is used.
-2. If absent, `x-real-ip` is used.
-3. If absent, `req.ip` is used.
-4. If absent, falls back to `"unknown"`.
+The result must be a syntactically valid IPv4/IPv6 address (port and IPv6 zone stripped, IPv6 canonicalised, IPv4-mapped IPv6 converted to IPv4), else `null`. Typical values: one nginx/Caddy/ALB in front → `1` (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` or `$remote_addr`); Cloudflare → nginx → app → `2`.
 
-Without `RATE_LIMIT_TRUSTED_PROXY=true`, steps 1–2 are skipped entirely.
+**No valid IP:** `keyBy: ["ip"]` policies **skip the limit** for that request (logged once per process) instead of putting every such request in one shared `"unknown"` bucket, which would let one client block the endpoint for everyone. Other limits on the same route (per email, per token) still apply. Webhook sources fall back to one `"unknown"` key per source.
+
+**Bounded keys:** every key part (explicit `key`, `keyBy` values, route path) that is longer than 128 chars or contains characters outside `[A-Za-z0-9._:/@-]` is replaced by `#<sha256>`, so a client-controlled value can never produce an attacker-sized bucket key.
 
 > **Security note for PayPal:** This rate limit guards request volume, not authenticity. A malicious client could rotate `paypal-transmission-id` values to get fresh windows. This is accepted because PayPal signature verification — performed separately in the webhook route itself — rejects any unauthenticated request regardless of the rate-limit key. The rate-limit here prevents a valid-but-misbehaving partner from flooding the route.
 
