@@ -8,8 +8,10 @@
  * @moix197/helpers/src/types/statusTypes.ts)
  */
 import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
+import type { Models } from "@moix197/db/server";
 import { UserFacingError } from "@moix197/next-server";
 import { RequestStatusValues, type RequestStatus } from "@moix197/helpers";
+import type { PwaLoginSessionDoc } from "@/data/models/PwaLoginSession.model";
 
 export const ALLOWED_PROVIDERS = ["google", "gmail"] as const;
 type AllowedProvider = (typeof ALLOWED_PROVIDERS)[number];
@@ -25,8 +27,6 @@ type DbFunctions = {
     getDataFromDb: typeof getDataFromDb;
     updateItemFromDb: typeof updateItemFromDb;
 };
-
-type Models = Record<string, any>;
 
 /**
  * Validate that `provider` is one of the allowed values.
@@ -58,7 +58,7 @@ export async function createBridgeSession(
 
     const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
 
-    const doc = await db.addItemToDb({
+    const doc = await db.addItemToDb<PwaLoginSessionDoc>({
         category: "pwaLoginSessions",
         data: {
             loginSessionId,
@@ -82,7 +82,7 @@ export async function getBridgeSession(
     models: Models,
     db: Pick<DbFunctions, "getDataFromDb"> = { getDataFromDb },
 ) {
-    const results = await db.getDataFromDb({
+    const results = await db.getDataFromDb<PwaLoginSessionDoc>({
         category: "pwaLoginSessions",
         data: { loginSessionId },
         models,
@@ -120,7 +120,7 @@ export async function completeBridgeSession(
     }
 
     const updated = await db.updateItemFromDb({
-        id: existing._id,
+        id: existing._id.toString(),
         category: "pwaLoginSessions",
         data: { status: STATUS_ACCEPTED, sessionToken },
         models,

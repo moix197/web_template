@@ -14,8 +14,18 @@ import {
     calculatePeriodEnd,
     findOrReturnExistingPaymentSession,
 } from "@moix197/payments/server";
+import type {
+    CheckoutSessionDoc,
+    DbId,
+    MerchantAccountDoc,
+    PaymentProviderName,
+    PlanDoc,
+    SubscriptionDoc,
+    SubscriptionMeta,
+} from "@moix197/payments/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { isCurrencySupportedByAccount, resolvePaymentBaseUrl } from "@moix197/helpers";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 
 interface SubscriptionRequest {
     newPlanId: string;
@@ -23,16 +33,54 @@ interface SubscriptionRequest {
     activeTenant: { _id: string };
 }
 
+interface SubscriptionResponseData {
+    subscriptionId: string;
+    approvalUrl?: string;
+    prorationChargeUrl?: string;
+    scheduledDate?: Date;
+    proration?: SubscriptionMeta;
+    cancelAt?: Date; // When current subscription will be cancelled (for downgrades)
+}
+
 interface SubscriptionResponse {
     err?: boolean;
     message: string;
-    data?: {
-        subscriptionId: string;
-        approvalUrl?: string;
-        scheduledDate?: Date;
-        proration?: any;
-        cancelAt?: Date; // When current subscription will be cancelled (for downgrades)
-    };
+    data?: SubscriptionResponseData;
+}
+
+/**
+ * `plans` row as stored: `interval` and `currency` have schema defaults;
+ * `entitlements` / `limits` are copied onto the subscription verbatim.
+ */
+type SubscriptionPlanRow = PlanDoc & {
+    interval: string;
+    currency: string;
+    entitlements?: unknown;
+    limits?: unknown;
+};
+
+/**
+ * Active `subscriptions` row (lean, so dates are `Date`): `price` is
+ * required, `currentPeriodStart` has a schema default, and every active
+ * subscription carries the `currentPeriodEnd` set when it was created.
+ */
+type ActiveSubscriptionRow = SubscriptionDoc & {
+    price: number;
+    currentPeriodStart: Date;
+    currentPeriodEnd: Date;
+};
+
+/** Connected `merchantAccounts` row (`provider` is required by the schema). */
+type MerchantAccountRow = MerchantAccountDoc & { _id: DbId; provider: PaymentProviderName };
+
+/** Most specific message of a non-Error provider SDK rejection. */
+function readProviderErrorMessage(error: unknown): unknown {
+    return (
+        readProperty(error, "message") ||
+        readProperty(readProperty(error, "cause"), "message") ||
+        readProperty(error, "error") ||
+        (typeof error === "string" ? error : JSON.stringify(error))
+    );
 }
 
 /**
@@ -53,7 +101,10 @@ interface SubscriptionResponse {
 async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
     const ctx = getRequestContext();
     const body = ctx.body as SubscriptionRequest;
-    const userToken = ctx.userToken as any;
+    const userToken = ctx.userToken;
+    // Unreachable: routeConfig.auth (requiredPermissions) makes authMiddleware
+    // set the verified token or reject the request before the handler runs.
+    if (!userToken) throw new Error("No verified session for this request.");
 
     // SECURITY: the workspace whose membership the auth middleware verified
     // (tenantIdFrom reads body.activeTenant._id).
@@ -89,7 +140,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
 
     // SECURITY: Fetch plan from SYSTEM tenant (authoritative pricing).
     // Only active, platform-owned (system) plans can be subscribed to.
-    const plans = await getDataFromDb({
+    const plans = await getDataFromDb<SubscriptionPlanRow>({
         category: "plans",
         data: {
             _id: body.newPlanId,
@@ -116,7 +167,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
     }
 
     // SCENARIO DETECTION: Fetch current active subscription for this tenant
-    const currentSubscriptions = await getDataFromDb({
+    const currentSubscriptions = await getDataFromDb<ActiveSubscriptionRow>({
         category: "subscriptions",
         data: {
             tenantId: systemTenantId,
@@ -138,7 +189,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         currentSubscription && plan.price < currentSubscription.price;
 
     // VALIDATION: Check for scheduled subscriptions before upgrade
-    const scheduledSubscriptions = await getDataFromDb({
+    const scheduledSubscriptions = await getDataFromDb<SubscriptionDoc>({
         category: "subscriptions",
         data: {
             tenantId: systemTenantId,
@@ -200,7 +251,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         });
 
         // Create scheduled subscription for the new plan
-        const scheduledSubscription = await addItemToDb({
+        const scheduledSubscription = await addItemToDb<SubscriptionDoc>({
             category: "subscriptions",
             data: {
                 tenantId: systemTenantId,
@@ -247,7 +298,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
 
     // SECURITY: Validate merchant account belongs to SYSTEM tenant.
     // For platform subscriptions, the merchant account is the platform's account.
-    const merchantAccounts = await getDataFromDb({
+    const merchantAccounts = await getDataFromDb<MerchantAccountRow>({
         category: "merchantAccounts",
         data: {
             _id: body.merchantAccountId,
@@ -302,7 +353,9 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
             type: "subscription",
             filters: {
                 tenantId: systemTenantId,
-                planId: plan._id,
+                // The helper types planId as a string; getDataFromDb turns the
+                // 24-hex string back into the same ObjectId filter.
+                planId: String(plan._id),
                 parent_id: userTenantId,
             },
             models: basicModels,
@@ -340,7 +393,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
             ? currentSubscription.currentPeriodEnd // Keep same billing date for upgrades
             : calculatePeriodEnd(plan.interval, plan.intervalCount || 1);
 
-    const subscription = await addItemToDb({
+    const subscription = await addItemToDb<SubscriptionDoc>({
         category: "subscriptions",
         data: {
             tenantId: systemTenantId,
@@ -369,6 +422,9 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
 
     // CREATE: Payment session via the resolved provider.
     // On failure, roll back the subscription record.
+    // KNOWN GAP: the session token's email is optional, but providers expect a
+    // string; it is forwarded unchanged (as before typing) rather than rejected.
+    const payerEmail = userToken.email as string;
     let approvalUrl: string;
     let subscriptionData: { subscriptionId: string; approvalUrl: string; prorationChargeUrl?: string };
 
@@ -427,7 +483,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
                 subscriptionId: subscription._id.toString(),
                 successUrl: `${baseUrl}/payments/success`,
                 cancelUrl: `${baseUrl}/payments/cancel`,
-                payerEmail: userToken.email,
+                payerEmail,
                 plan,
                 proration,
             });
@@ -454,7 +510,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
                 subscriptionId: subscription._id.toString(),
                 successUrl: `${baseUrl}/payments/success`,
                 cancelUrl: `${baseUrl}/payments/cancel`,
-                payerEmail: userToken.email,
+                payerEmail,
                 // MP builds inline auto_recurring from plan fields (no-plan hosted
                 // flow); PayPal ignores `plan` on the non-proration path.
                 plan,
@@ -468,7 +524,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
                 ? proration.proratedAmount
                 : subscription.price;
 
-        const checkoutSession = await addItemToDb({
+        const checkoutSession = await addItemToDb<CheckoutSessionDoc>({
             category: "checkoutSessions",
             data: {
                 tenantId: systemTenantId,
@@ -515,18 +571,14 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         // apiHandler returns { err: true, message } with actionable detail.
         console.error("Subscription payment session creation failed (raw error):", error);
         if (error instanceof Error) throw error;
-        const providerMessage =
-            (error as any)?.message ||
-            (error as any)?.cause?.message ||
-            (error as any)?.error ||
-            (typeof error === "string" ? error : JSON.stringify(error));
+        const providerMessage = readProviderErrorMessage(error);
         throw new Error(`Failed to create payment session: ${providerMessage}`);
     }
 
     // Build response message
     let message =
         "Subscription initiated. Please complete payment to activate your new plan.";
-    const responseData: any = {
+    const responseData: SubscriptionResponseData = {
         subscriptionId: subscriptionData.subscriptionId, // Provider subscription ID
         approvalUrl: approvalUrl,
         // prorationChargeUrl is set for MercadoPago upgrades only (Option B).

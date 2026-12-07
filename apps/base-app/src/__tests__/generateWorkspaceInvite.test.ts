@@ -1,10 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { RouteConfig } from "@moix197/next-server";
 
 const TENANT_ID = "64b000000000000000000001";
 
 const mocks = vi.hoisted(() => ({
-    ctx: {} as Record<string, any>,
-    routeConfig: {} as Record<string, any>,
+    ctx: {} as Record<string, unknown>,
+    routeConfig: undefined as RouteConfig | undefined,
+    /** The route's POST handler, captured from the customApiHandler mock. */
+    handler: undefined as (() => unknown) | undefined,
     addItemToDb: vi.fn(),
     getDataFromDb: vi.fn(),
     findOneAndUpdateInDb: vi.fn(),
@@ -14,8 +17,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/customApiHandler", () => ({
-    customApiHandler: (handlers: { POST: () => unknown }, config: Record<string, any>) => {
+    customApiHandler: (handlers: { POST: () => unknown }, config: RouteConfig) => {
         mocks.routeConfig = config;
+        mocks.handler = handlers.POST;
         return handlers.POST;
     },
 }));
@@ -60,9 +64,12 @@ vi.mock("@/lib/inviteRateLimit", () => ({
     consumeWorkspaceInviteBudget: mocks.consumeWorkspaceInviteBudget,
 }));
 
-import { POST } from "../app/api/generateWorkspaceInvite/route";
+import "../app/api/generateWorkspaceInvite/route";
 
-const invoke = () => (POST as unknown as () => Promise<any>)();
+const invoke = async (): Promise<unknown> => {
+    if (!mocks.handler) throw new Error("generateWorkspaceInvite route did not register a POST handler");
+    return mocks.handler();
+};
 
 function makeCtx(bodyOverrides: Record<string, unknown> = {}) {
     return {
@@ -119,7 +126,8 @@ describe("POST /api/generateWorkspaceInvite", () => {
     });
 
     it("always requires the owner tenant role (no category-based bypass)", () => {
-        const auth = mocks.routeConfig.auth;
+        const auth = mocks.routeConfig?.auth;
+        if (!auth) throw new Error("route registered without an auth config");
         expect(auth.tenantRolesFrom).toBeUndefined();
         expect(auth.tenantRoles).toEqual(["owner"]);
     });

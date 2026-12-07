@@ -18,17 +18,8 @@ export type Filter = Record<string, unknown>;
 /** A MongoDB update document: plain fields, or operators such as `$set` / `$inc`. */
 export type UpdateSpec = Record<string, unknown>;
 
-/** A stored document whose shape the caller does not know. */
+/** A stored document whose shape the caller does not know (default row type of the CRUD helpers). */
 export type DbDocument = Record<string, unknown>;
-
-/**
- * Default row type of the public CRUD helpers when the caller passes no `T`.
- * Transitional: kept `any` so the existing untyped call sites (which read
- * fields straight off the rows) keep compiling. New code passes `T`
- * (e.g. `getDataFromDb<InvoiceDoc>(...)`); once every caller does, this
- * becomes `DbDocument`.
- */
-export type UntypedRow = any;
 
 /**
  * What the public helpers accept for `models` (or one model) from callers.

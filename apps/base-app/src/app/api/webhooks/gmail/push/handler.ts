@@ -8,7 +8,7 @@ export interface HandleGmailPushDeps {
         data: Record<string, unknown>;
         models: unknown;
     }) => Promise<Array<{ _id: { toString(): string } }> | null | undefined>;
-    models: any;
+    models: unknown;
     pubsubAudience: string;
     // Service account the Pub/Sub push subscription authenticates as
     pubsubServiceAccount: string;

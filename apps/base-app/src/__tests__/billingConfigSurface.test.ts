@@ -10,8 +10,17 @@ import invoices from "@/data/config/invoices";
 import transactions from "@/data/config/transactions";
 import subscriptions from "@/data/config/subscriptions";
 import checkoutSessions from "@/data/config/checkoutSessions";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 
-const updateFields = (cfg: any) => (cfg.forms?.update?.values ?? []).map((f: any) => f.name);
+/** `cfg.forms?.update?.values`-style optional read along `keys`. */
+const readPath = (value: unknown, ...keys: string[]): unknown =>
+    keys.reduce<unknown>((current, key) => readProperty(current, key), value);
+
+function updateFields(cfg: unknown): unknown[] {
+    const values = readPath(cfg, "forms", "update", "values") ?? [];
+    if (!Array.isArray(values)) throw new TypeError("forms.update.values is not an array");
+    return values.map((field: unknown) => readProperty(field, "name"));
+}
 
 describe("billing configs: client-writable update fields", () => {
     it("transactions: provider-recorded fields are not writable", () => {
@@ -19,7 +28,10 @@ describe("billing configs: client-writable update fields", () => {
     });
 
     it("transactions: nothing is client-creatable (manual payments only via the audited operator action)", () => {
-        const createFields = (transactions as any).forms?.create?.values ?? (transactions as any).forms?.create ?? [];
+        const createFields =
+            readPath(transactions, "forms", "create", "values") ??
+            readPath(transactions, "forms", "create") ??
+            [];
         expect(createFields).toEqual([]);
     });
 
@@ -33,12 +45,14 @@ describe("billing configs: client-writable update fields", () => {
 
     it("invoices: only guarded status and notes", () => {
         expect(updateFields(invoices)).toEqual(["status", "notes"]);
-        expect((invoices.forms.update as any).beforeUpdate[0].type).toBe("validateStatusTransition");
+        expect(readPath(invoices, "forms", "update", "beforeUpdate", "0", "type")).toBe(
+            "validateStatusTransition",
+        );
     });
 
     it("no billing category opts into bulk create", () => {
         for (const cfg of [invoices, transactions, subscriptions, checkoutSessions]) {
-            expect((cfg as any).allowCreateInBulk).toBeFalsy();
+            expect(readProperty(cfg, "allowCreateInBulk")).toBeFalsy();
         }
     });
 });

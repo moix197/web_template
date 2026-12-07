@@ -130,7 +130,7 @@ NotificationSchema.index(
 NotificationSchema.pre("validate", async function (next) {
     if (this.isNew && !this.seqId) {
         this.seqId = await getNextSeqId({
-            tenantId: this.tenantId as any,
+            tenantId: this.tenantId,
             category: "notifications",
             counterModel: Counter,
         });

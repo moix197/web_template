@@ -1,3 +1,4 @@
+import type { LifecycleHookAction } from "@moix197/helpers";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { computeShootSessionAggregates } from "../shootSessionHelpers";
 import { runConfigActions } from "../../addValuesFromConfig";
@@ -101,7 +102,7 @@ describe("shoot_sessions afterNew hook — create filming task", () => {
         vi.clearAllMocks();
     });
 
-    const afterNewConfig = [
+    const afterNewConfig: LifecycleHookAction[] = [
         {
             type: "newItem",
             category: "wedding_videography_tasks",
@@ -239,7 +240,7 @@ describe("shoot_sessions afterUpdate hook — mirror times to task", () => {
         vi.clearAllMocks();
     });
 
-    const afterUpdateConfig = [
+    const afterUpdateConfig: LifecycleHookAction[] = [
         // Step 1: Resolve linked task _id
         {
             type: "addValue",

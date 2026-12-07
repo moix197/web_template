@@ -8,22 +8,25 @@
  */
 import { describe, it, expect, vi } from "vitest";
 import { runConfigActions } from "@moix197/helpers/server";
-import { LifecycleStatusValues } from "@moix197/helpers";
+import { LifecycleStatusValues, readPropertyStrict } from "@moix197/helpers";
+import type { HookReadArgs } from "@moix197/server-helpers";
 import tenants from "@/data/config/tenants";
 
 const TENANT_ID = "64b000000000000000000001";
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
 function makeTenant(overrides: Row = {}): Row {
     return { _id: TENANT_ID, name: "Studio", industry: "weddings", status: "active", ...overrides };
 }
 
 const user = { userTenant: { _id: "64b0000000000000000000u1", tenantId: { _id: TENANT_ID } } };
-const updateForm = tenants.forms.update as any;
+const updateForm = tenants.forms.update;
 
 function updateTenantStatus(doc: Row, newStatus: unknown) {
-    const getCb = vi.fn(async ({ data }: any) => (String(data._id) === String(doc._id) ? doc : null));
+    const getCb = vi.fn(async ({ data }: HookReadArgs) =>
+        String(readPropertyStrict(data, "_id")) === String(doc._id) ? doc : null,
+    );
     const run = runConfigActions({
         config: updateForm.beforeUpdate,
         values: { status: newStatus, _id: TENANT_ID, tenantId: TENANT_ID },
@@ -37,10 +40,11 @@ function updateTenantStatus(doc: Row, newStatus: unknown) {
 
 describe("tenants status field", () => {
     it("is a string select over the model enum, not a boolean toggle", () => {
-        const field = updateForm.values.find((f: any) => f.name === "status");
-        expect(field.type).toBe("select");
-        expect(field.validation).not.toBe("boolean");
-        expect(field.options.map((o: any) => o.value)).toEqual([...LifecycleStatusValues]);
+        const field = updateForm.values.find((f) => f.name === "status");
+        expect(field?.type).toBe("select");
+        expect(field?.validation).not.toBe("boolean");
+        if (!field || !("options" in field)) throw new Error("status select not found");
+        expect(field.options.map((o) => o.value)).toEqual([...LifecycleStatusValues]);
     });
 
     it.each([

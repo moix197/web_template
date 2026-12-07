@@ -153,15 +153,21 @@ const FONT_SIZE_KEYWORDS = new Set(["xx-small", "x-small", "small", "medium", "l
 /** `font` shorthand system-font keywords: they set a (non-zero) system size. */
 const SYSTEM_FONT_KEYWORDS = new Set(["caption", "icon", "menu", "message-box", "small-caption", "status-bar"]);
 const INHERITING_KEYWORDS = new Set(["inherit", "unset", "revert", "revert-layer"]);
-/** `font` shorthand keywords allowed before the size (style / variant / weight / stretch). */
-const FONT_PREFIX_KEYWORDS = new Set([
-    "normal", "italic", "oblique", "small-caps", "bold", "bolder", "lighter",
-    "ultra-condensed", "extra-condensed", "condensed", "semi-condensed",
-    "semi-expanded", "expanded", "extra-expanded", "ultra-expanded",
+type FontPrefixKind = "normal" | "style" | "variant" | "weight" | "stretch";
+/** `font` shorthand keywords allowed before the size, by the longhand each sets. */
+const FONT_PREFIX_KIND_BY_KEYWORD = new Map<string, FontPrefixKind>([
+    ["normal", "normal"],
+    ["italic", "style"], ["oblique", "style"],
+    ["small-caps", "variant"],
+    ["bold", "weight"], ["bolder", "weight"], ["lighter", "weight"],
+    ...["ultra-condensed", "extra-condensed", "condensed", "semi-condensed",
+        "semi-expanded", "expanded", "extra-expanded", "ultra-expanded"].map((keyword): [string, FontPrefixKind] => [keyword, "stretch"]),
 ]);
-/** At most style, variant, weight and stretch precede the size. */
+/** At most style, variant, weight and stretch (each once; `normal` may repeat) precede the size. */
 const MAX_FONT_PREFIX_TOKENS = 4;
 const FONT_WEIGHT_NUMBER = /^\d+(?:\.\d+)?$/;
+/** First font family: a quoted string or an identifier (not a number, not punctuation). */
+const FONT_FAMILY_START = /^(?:["'_a-z\u0080-￿]|-[-_a-z\u0080-￿])/;
 /** Properties whose values decide visibility (exact names; vendor-prefixed / custom ones are ignored) and the field each sets. */
 const STYLE_KEY_BY_PROPERTY = new Map<string, Exclude<keyof VisibilityStyle, "forceHidden">>([
     ["display", "display"],
@@ -266,52 +272,64 @@ function parseFontSize(value: string): FontSizeValue | null {
     return value.includes("(") ? fontSizeFromFunctions(value) : parseFontSizeNumber(value);
 }
 
-/** A style / variant / weight / stretch token of the `font` shorthand (weights are numbers 1-1000). */
-function isFontPrefixToken(token: string): boolean {
-    if (FONT_PREFIX_KEYWORDS.has(token)) return true;
-    return FONT_WEIGHT_NUMBER.test(token) && Number(token) >= 1 && Number(token) <= 1000;
+/** Which longhand a token before the size sets (weights are also numbers 1-1000), or null when it is not one. */
+function fontPrefixKind(token: string): FontPrefixKind | null {
+    const kind = FONT_PREFIX_KIND_BY_KEYWORD.get(token);
+    if (kind !== undefined) return kind;
+    return FONT_WEIGHT_NUMBER.test(token) && Number(token) >= 1 && Number(token) <= 1000 ? "weight" : null;
 }
 
-/** Index after the optional `/line-height` that follows the size token at `sizeIndex`, or -1 when it is malformed. */
-function skipLineHeight(tokens: string[], sizeIndex: number): number {
-    const slash = tokens[sizeIndex].indexOf("/");
-    let next = sizeIndex + 1;
-    if (slash !== -1) {
-        if (slash < tokens[sizeIndex].length - 1) return next;
-        return next < tokens.length ? next + 1 : -1;
+/** Number of leading style/variant/weight/stretch tokens (each longhand once, `normal` repeatable, at most 4). */
+function countFontPrefixTokens(tokens: string[]): number {
+    const seen = new Set<FontPrefixKind>();
+    let index = 0;
+    while (index < tokens.length && index < MAX_FONT_PREFIX_TOKENS) {
+        const kind = fontPrefixKind(tokens[index]);
+        if (kind === null) break;
+        if (kind !== "normal" && seen.has(kind)) return -1;
+        seen.add(kind);
+        index++;
     }
-    if (next >= tokens.length || !tokens[next].startsWith("/")) return next;
-    if (tokens[next] !== "/") return next + 1;
-    next++;
-    return next < tokens.length ? next + 1 : -1;
+    return index;
+}
+
+/** line-height: `normal`, or a non-negative number, length or percentage. */
+function isValidLineHeight(value: string): boolean {
+    if (value === "normal") return true;
+    const match = CSS_NUMBER.exec(value);
+    if (!match || !(Number(match[1]) >= 0)) return false;
+    const unit = match[2];
+    return unit === undefined || RELATIVE_FONT_UNITS.has(unit) || ABSOLUTE_FONT_UNITS.has(unit);
+}
+
+/** Families after the size: the first is a quoted string or an identifier, and no style/weight keyword follows. */
+function hasValidFontFamilies(families: string[]): boolean {
+    if (families.length === 0 || !FONT_FAMILY_START.test(families[0])) return false;
+    return families.every((family) => fontPrefixKind(family) === null);
 }
 
 /**
  * Size from the `font` shorthand, which browsers only accept as
- * `[style|variant|weight|stretch]{0,4} size[/line-height] family...`:
- * anything else before the size (quotes, a family) makes it invalid, and so
- * do a missing family or a keyword after the size. Functions as for
+ * `[style|variant|weight|stretch]{0,4} size[/line-height] family...`
+ * (each longhand once; `normal` may repeat): anything else before the size
+ * (quotes, a family), a bad line-height, a missing or non-identifier first
+ * family, or a keyword after the size makes it invalid. Functions as for
  * font-size; system fonts are non-zero; `inherit` etc. inherit.
- * Linear (one pass over tokens).
+ * Linear (a few passes over the capped value).
  */
 function parseFontShorthand(value: string): FontSizeValue | null {
     if (value.length > MAX_FONT_SHORTHAND_CHARS) return null;
     if (INHERITING_KEYWORDS.has(value)) return "inherit";
     if (value === "initial" || SYSTEM_FONT_KEYWORDS.has(value)) return "nonzero";
     if (value.includes("(")) return fontSizeFromFunctions(value);
-    const tokens = value.split(" ");
-    let index = 0;
-    while (index < tokens.length && index < MAX_FONT_PREFIX_TOKENS && isFontPrefixToken(tokens[index])) index++;
-    if (index >= tokens.length) return null;
-    const sizeToken = tokens[index];
-    const size = sizeToken.split("/", 1)[0];
-    if (size === "" || INHERITING_KEYWORDS.has(size) || size === "initial") return null;
-    const familyStart = skipLineHeight(tokens, index);
-    if (familyStart === -1 || familyStart >= tokens.length) return null;
-    for (let family = familyStart; family < tokens.length; family++) {
-        if (isFontPrefixToken(tokens[family])) return null;
-    }
-    return parseFontSize(size);
+    const prefixTokens = value.split(" ");
+    const prefixCount = countFontPrefixTokens(prefixTokens);
+    if (prefixCount === -1) return null;
+    const [sizeAndLineHeight, ...families] = prefixTokens.slice(prefixCount).join(" ").replace(/ ?\/ ?/g, "/").split(" ");
+    const [size, lineHeight, ...extraSlashes] = (sizeAndLineHeight ?? "").split("/");
+    if (size === "" || INHERITING_KEYWORDS.has(size) || size === "initial" || extraSlashes.length > 0) return null;
+    if (lineHeight !== undefined && !isValidLineHeight(lineHeight)) return null;
+    return hasValidFontFamilies(families) ? parseFontSize(size) : null;
 }
 
 /**
@@ -412,17 +430,26 @@ function hasHidingPiece(text: string): boolean {
     return text.split(/[;{}]/).some(isHidingPiece);
 }
 
+/** Substrings that make a fallback style containing a comment opener count as hiding. */
+const HIDING_HINTS = ["none", "hidden", "collapse", "opacity", "font"];
+
 /**
  * Fallback for a style postcss cannot parse (or over MAX_PARSED_STYLE_CHARS,
- * or with a declaration shape browsers reject): hidden when any backslash is
- * present, or when any naive piece (split on `;`, `{`, `}`, with and without
- * comments) is a tracked property with a hiding value; otherwise no style at
- * all (the element inherits; non-hiding pieces never re-enable anything).
- * Linear. Exported for tests.
+ * or with a declaration shape browsers reject). Hidden when any backslash is
+ * present. With a `/*` anywhere, a naive comment strip cannot be trusted
+ * (`x:"/*";display:none/**\/` hides the real declaration), so it is hidden
+ * when the text mentions anything hiding-related (HIDING_HINTS). Otherwise
+ * hidden when any naive piece (split on `;`, `{`, `}`) is a tracked
+ * property with a hiding value; else no style at all (the element inherits;
+ * non-hiding pieces never re-enable anything). Linear. Exported for tests.
  */
 export function unparseableStyle(style: string): VisibilityStyle {
     if (style.includes("\\")) return { forceHidden: true };
-    return hasHidingPiece(stripCssComments(style)) || hasHidingPiece(style) ? { forceHidden: true } : {};
+    if (style.includes("/*")) {
+        const lower = style.toLowerCase();
+        return HIDING_HINTS.some((hint) => lower.includes(hint)) ? { forceHidden: true } : {};
+    }
+    return hasHidingPiece(style) ? { forceHidden: true } : {};
 }
 
 /** One declaration of an inline style, as postcss reports it. */
@@ -456,6 +483,18 @@ export function resolveVisibilityDeclarations(declarations: StyleDeclaration[]):
 const DECLARATION_PREFIX = /^[ \t\n\r\f;]*$/;
 const CSS_COLON_SEPARATOR = /^[ \t\n\r\f]*:[ \t\n\r\f]*$/;
 
+const DECLARATION_PREFIX_FILLER = /[ \t\n\r\f;]/g;
+
+/**
+ * IE hacks (`*display:inline`, `_height:1px`): postcss reads them as
+ * `display` / `height` with the `*` / `_` in `raws.before`; browsers ignore
+ * that one declaration, so it is skipped rather than failing the style.
+ */
+function isLegacyHackDeclaration(node: Declaration): boolean {
+    const prefix = (node.raws.before ?? "").replace(DECLARATION_PREFIX_FILLER, "");
+    return prefix === "*" || prefix === "_";
+}
+
 /**
  * Whether postcss read the declaration the way a browser would. postcss is
  * lenient where browsers are not: `:display:block` becomes `display` (colon
@@ -487,7 +526,7 @@ export function parseVisibilityStyle(style: string): VisibilityStyle {
     }
     const declarations: StyleDeclaration[] = [];
     for (const node of root.nodes) {
-        if (node.type !== "decl") continue;
+        if (node.type !== "decl" || isLegacyHackDeclaration(node)) continue;
         if (!isWellFormedDeclaration(node)) return unparseableStyle(style);
         declarations.push({ prop: node.prop, value: node.value, important: node.important === true });
     }
