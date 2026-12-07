@@ -107,6 +107,9 @@ jobs:
           node-version: 22.x
           cache: 'npm'
 
-      - name: Run npm audit
+      - name: Audit production dependencies (blocking, high/critical)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Audit report (moderate+, non-blocking)
         run: npm audit --audit-level=moderate
         continue-on-error: true
