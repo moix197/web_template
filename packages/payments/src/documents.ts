@@ -19,6 +19,7 @@ import type {
     PaymentStatus,
     SubscriptionStatus,
 } from "@moix197/helpers";
+import type { DbModel, Models } from "@moix197/db/server";
 import type { MercadoPagoCredentials, PayPalCredentials } from "./types";
 
 // ==================== PRIMITIVES ====================
@@ -34,8 +35,11 @@ export type DbDate = Date | string;
 /** Payment providers with a merchant-account integration. */
 export type PaymentProviderName = "paypal" | "mercadopago";
 
-/** Opaque model registry (`basicModels`): only ever forwarded to the db layer. */
-export type ModelRegistry = Record<string, unknown>;
+/**
+ * Model registry (`basicModels`): only ever forwarded to the db layer, typed
+ * as `@moix197/db`'s structural `Models` so the real db functions accept it.
+ */
+export type ModelRegistry = Models;
 
 /** A Mongo filter / update payload (forwarded verbatim to the db layer). */
 export type DbFilter = Record<string, unknown>;
@@ -81,13 +85,13 @@ export interface DbInsertQuery {
 }
 
 /** `addItemToDb`: resolves with the created (lean) document. */
-export type AddItemToDb = <TDoc>(query: DbInsertQuery) => Promise<TDoc>;
+export type AddItemToDb = <TDoc extends object>(query: DbInsertQuery) => Promise<TDoc>;
 
 /** Arguments of `deleteItemFromDb` (`@moix197/db/server`). */
 export interface DbDeleteQuery {
     category: string;
     id: string;
-    models: ModelRegistry;
+    models: Models<Pick<DbModel, "deleteOne" | "schema">>;
     filterValues?: DbFilter;
 }
 
