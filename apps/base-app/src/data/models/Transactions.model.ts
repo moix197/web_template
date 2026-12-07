@@ -66,6 +66,10 @@ const TransactionSchema = new Schema(
 
 // Prevent duping same gateway transaction for same tenant
 TransactionSchema.index({ tenantId: 1, transactionId: 1 }, { unique: true });
+// Webhook refunds/reversals resolve the owning tenant from the provider's
+// payment id (findTransactionsByProviderPaymentId). Not unique: uniqueness is
+// per tenant, so a second match is treated as ambiguous by the caller.
+TransactionSchema.index({ provider: 1, transactionId: 1 });
 
 const TransactionModel =
     models.Transaction || model("Transaction", TransactionSchema);

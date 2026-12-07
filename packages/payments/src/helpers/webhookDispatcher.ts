@@ -28,6 +28,12 @@ import {
 import { updateTenantStatusFromPlan } from "./tenantStatus";
 import { assertWriteMatched } from "./assertWriteMatched";
 import { isTerminalStatus, isObjectIdString } from "@moix197/helpers";
+import {
+    scopeWebhookEventId,
+    systemOnlyWebhookAuthority,
+    type WebhookAuthority,
+} from "./webhookAuthority";
+import { findTransactionsByProviderPaymentId, type StoredTransaction } from "./transactionLookup";
 
 // ==================== TYPES ====================
 
@@ -55,6 +61,16 @@ export interface WebhookDispatchDeps {
      */
     deleteItemFromDb?: any;
     models: any;
+    /**
+     * Which tenants the verifying merchant account may affect (see
+     * webhookAuthority.ts). Omitted = system tenant only (fail-closed).
+     */
+    authority?: WebhookAuthority;
+    /**
+     * How long after `event.occurredAt` a "record not found" miss is still
+     * retried (5xx). Default {@link WEBHOOK_RETRY_WINDOW_MS}.
+     */
+    retryWindowMs?: number;
 }
 
 export interface WebhookDispatchResult {
@@ -78,6 +94,27 @@ export interface WebhookDispatchResult {
 /** Thrown for a retryable `error` result: the route answers 5xx so the provider retries. */
 export class RetryableWebhookError extends Error {}
 
+/**
+ * Default retry window for a "record not found" miss, measured from the
+ * provider's event time. Past it the miss is permanent: the event is marked
+ * `failed`, logged at error, and answered 200.
+ *
+ * Provider retry schedules this relies on (neither documents disabling an
+ * endpoint for repeated non-2xx; the window keeps a permanent miss from
+ * being redelivered for days anyway):
+ * - PayPal: "Any non-2xx status code will cause PayPal to reattempt delivery
+ *   up to 25 times over the course of 3 days" (https://developer.paypal.com/api/rest/webhooks/).
+ * - MercadoPago: "will retry sending every 15 minutes until a response is
+ *   received. After the third attempt, the interval will be extended, but the
+ *   attempts will continue." (https://www.mercadopago.com.ar/developers/en/docs/your-integrations/notifications/webhooks).
+ */
+export const WEBHOOK_RETRY_WINDOW_MS = 6 * 60 * 60 * 1000;
+
+function isPastRetryWindow(event: CanonicalPaymentEvent, windowMs: number): boolean {
+    const occurredAtMs = event.occurredAt ? Date.parse(event.occurredAt) : NaN;
+    return Number.isFinite(occurredAtMs) && Date.now() - occurredAtMs > windowMs;
+}
+
 // ==================== DISPATCHER ====================
 
 /**
@@ -99,6 +136,18 @@ export async function dispatchWebhookEvent(
     providerName: string = "unknown"
 ): Promise<WebhookDispatchResult> {
     const { addItemToDb, updateItemFromDb, models } = deps;
+    const authority = deps.authority ?? systemOnlyWebhookAuthority(providerName, event.tenantId);
+
+    // Authority BEFORE the dedup claim: an event naming a tenant the verifying
+    // account may not affect is rejected with no write at all. Answered 200
+    // (status "error"): it is authentic for that account, so a redelivery can
+    // never succeed and a non-2xx would only make the provider retry for days.
+    const deniedTenantId = await findUnauthorizedClaim(event, authority, providerName);
+    if (deniedTenantId !== null) {
+        logAuthorityMismatch(event, authority, deniedTenantId);
+        return { status: "error", message: AUTHORITY_MISMATCH_MESSAGE };
+    }
+    const providerEventId = scopeWebhookEventId(event.providerEventId, authority, event.tenantId);
 
     // Event-level dedup: insert a WebhookEvent record. Duplicate-key (11000)
     // means the event was seen before — see `reclaimWebhookEvent`.
@@ -108,7 +157,7 @@ export async function dispatchWebhookEvent(
             category: "webhookEvents",
             data: {
                 provider: providerName,
-                providerEventId: event.providerEventId,
+                providerEventId,
                 eventType: event.type,
                 processedAt: new Date(),
                 resultStatus: "processing",
@@ -118,7 +167,7 @@ export async function dispatchWebhookEvent(
         });
     } catch (err: any) {
         if (err?.code !== 11000) throw err;
-        webhookEventRecord = await reclaimWebhookEvent(event, deps, providerName);
+        webhookEventRecord = await reclaimWebhookEvent(event, providerEventId, deps, providerName);
         if (!webhookEventRecord) return { status: "already_processed" };
     }
 
@@ -161,14 +210,25 @@ export async function dispatchWebhookEvent(
 
     let result: WebhookDispatchResult;
     try {
-        result = await dispatchEventInner(event, deps, providerName);
+        result = await dispatchEventInner(event, deps, providerName, authority);
     } catch (err) {
         await releaseWebhookEvent();
         throw err;
     }
-    // Only real outcomes consume the dedup claim. Retries stop once the provider
-    // gives up or the signature check rejects the event as stale.
+    // Only real outcomes consume the dedup claim. A miss is retried while the
+    // event is young; past the window it is a permanent failure (200).
     if (result.status === "error" && result.retryable) {
+        if (isPastRetryWindow(event, deps.retryWindowMs ?? WEBHOOK_RETRY_WINDOW_MS)) {
+            console.error("[payments] Webhook miss past its retry window; giving up", {
+                provider: providerName,
+                eventType: event.type,
+                providerEventId,
+                occurredAt: event.occurredAt,
+                message: result.message,
+            });
+            await markWebhookEvent("failed");
+            return { status: "error", message: result.message };
+        }
         await releaseWebhookEvent();
         throw new RetryableWebhookError(result.message ?? "Webhook event not processable yet; retry later");
     }
@@ -176,18 +236,60 @@ export async function dispatchWebhookEvent(
     return result;
 }
 
-/**
- * Tenant owning the refunded/reversed payment: the tenant prefix of the payment
- * reference (signed body or provider API, see CanonicalPaymentEvent), else the
- * event's own (system) tenant for platform billing. null = malformed reference.
- */
-function resolvePaymentOwnerTenantId(event: CanonicalPaymentEvent, providerName: string): string | null {
-    if (!event.paymentReference) return event.tenantId;
+const AUTHORITY_MISMATCH_MESSAGE = "Webhook event not authorized for the referenced tenant";
+
+/** Tenant prefix of a `"<tenantId>:<id>"` reference, or null when it has none. */
+function referenceTenantId(reference: string | undefined, providerName: string): string | null {
+    if (!reference) return null;
     const ref = parsePaymentReference({
-        referenceString: event.paymentReference,
+        referenceString: reference,
         provider: providerName === "mercadopago" ? "mercadopago" : "paypal",
     });
-    return ref && isObjectIdString(ref.tenantId) ? ref.tenantId : null;
+    return ref?.tenantId ?? null;
+}
+
+/**
+ * Every tenant this event would touch or names, known before any DB read:
+ * subscription events write in the event's (system) tenant and may name one
+ * in their reference; one-time payments write in their reference's tenant.
+ * Refund/reversal owners come from the stored transaction (checked there).
+ */
+function claimedTenantIds(event: CanonicalPaymentEvent, providerName: string): string[] {
+    const claims: string[] = [];
+    if (event.type.startsWith("subscription.")) claims.push(event.tenantId);
+    if (event.referenceTenantId) claims.push(event.referenceTenantId);
+    if (event.type === "payment.completed" || event.type === "payment.failed") {
+        const tenantId = referenceTenantId(event.paymentReference, providerName);
+        if (tenantId) claims.push(tenantId);
+    }
+    return claims;
+}
+
+/** First claimed tenant the verifying account may not affect, else null. */
+async function findUnauthorizedClaim(
+    event: CanonicalPaymentEvent,
+    authority: WebhookAuthority,
+    providerName: string
+): Promise<string | null> {
+    for (const tenantId of claimedTenantIds(event, providerName)) {
+        if (!(await authority.canAffectTenant(tenantId))) return tenantId;
+    }
+    return null;
+}
+
+function logAuthorityMismatch(
+    event: CanonicalPaymentEvent,
+    authority: WebhookAuthority,
+    claimedTenantId: string
+): void {
+    console.error("[payments] Webhook authority mismatch; event rejected", {
+        provider: authority.provider,
+        merchantAccountId: authority.merchantAccountId,
+        accountOwnerTenantId: authority.ownerTenantId,
+        claimedTenantId,
+        eventType: event.type,
+        providerEventId: event.providerEventId,
+    });
 }
 
 /**
@@ -209,6 +311,7 @@ export const WEBHOOK_CLAIM_STALE_MS = 10 * 60 * 1000;
  */
 async function reclaimWebhookEvent(
     event: CanonicalPaymentEvent,
+    providerEventId: string,
     deps: WebhookDispatchDeps,
     providerName: string
 ): Promise<any | null> {
@@ -218,7 +321,7 @@ async function reclaimWebhookEvent(
             data: {
                 tenantId: event.tenantId,
                 provider: providerName,
-                providerEventId: event.providerEventId,
+                providerEventId,
             },
             models: deps.models,
         })
@@ -254,7 +357,8 @@ async function reclaimWebhookEvent(
 async function dispatchEventInner(
     event: CanonicalPaymentEvent,
     deps: WebhookDispatchDeps,
-    providerName: string = "unknown"
+    providerName: string,
+    authority: WebhookAuthority
 ): Promise<WebhookDispatchResult> {
     switch (event.type) {
         case "subscription.activated":
@@ -289,13 +393,12 @@ async function dispatchEventInner(
 
         case "payment.refunded":
         case "payment.reversed": {
-            // One-time payments are stored under the customer tenant, not the event's system tenant.
-            const ownerTenantId = resolvePaymentOwnerTenantId(event, providerName);
-            if (!ownerTenantId) {
-                return { status: "error", message: "Invalid payment reference on refund/reversal" };
-            }
+            // Owner = tenant of the stored capture transaction, bound to the
+            // verifying account; the reference is only a cross-check.
+            const target = await resolveRefundTarget(event, deps, authority, providerName);
+            if ("status" in target) return target;
             const handler = event.type === "payment.refunded" ? handleRefund : handleReversal;
-            return handler(event, ownerTenantId, deps.models, {
+            return handler(event, target, deps.models, {
                 getDataFromDb: deps.getDataFromDb,
                 updateItemFromDb: deps.updateItemFromDb,
                 secureBroadcast: deps.secureBroadcast,
@@ -731,22 +834,14 @@ async function dispatchPaymentCompleted(
     } = deps;
     const systemTenantId = event.tenantId;
 
-    // For one-time payment capture events the invoice reference is encoded in
-    // the raw body's custom_id (set at order-creation time). We derive it from
-    // the captureId stored on the event, but the raw body is authoritative for
-    // the invoice reference.
+    // The invoice reference ("<tenantId>:<invoiceId>") is the provider's
+    // signed reference, set by parseWebhookEvent (PayPal custom_id). Its tenant
+    // was already checked against the verifying account.
     const raw: any = event.raw;
     const resource = raw?.resource;
 
-    let customId: string = "";
-    if (resource?.custom_id) {
-        customId = resource.custom_id;
-    } else if (resource?.purchase_units?.[0]?.custom_id) {
-        customId = resource.purchase_units[0].custom_id;
-    }
-
     const referenceData = parsePaymentReference({
-        referenceString: customId,
+        referenceString: event.paymentReference ?? "",
         provider: "paypal",
     });
 
@@ -815,15 +910,8 @@ async function dispatchPaymentFailed(
     const raw: any = event.raw;
     const resource = raw?.resource;
 
-    let customId: string = "";
-    if (resource?.custom_id) {
-        customId = resource.custom_id;
-    } else if (resource?.purchase_units?.[0]?.custom_id) {
-        customId = resource.purchase_units[0].custom_id;
-    }
-
     const referenceData = parsePaymentReference({
-        referenceString: customId,
+        referenceString: event.paymentReference ?? "",
         provider: "paypal",
     });
 
@@ -879,78 +967,117 @@ type RefundDeps = {
     secureBroadcast: WebhookDispatchDeps["secureBroadcast"];
 };
 
-async function handleRefund(
-    event: CanonicalPaymentEvent,
-    tenantId: string,
-    models: any,
-    deps: RefundDeps
-): Promise<WebhookDispatchResult> {
-    const { getDataFromDb, updateItemFromDb, secureBroadcast } = deps;
+/** The stored capture transaction a refund/reversal applies to, and its tenant. */
+type RefundTarget = { tenantId: string; transaction: StoredTransaction };
 
+/**
+ * Find the refunded/reversed capture's transaction by the provider payment id
+ * from the verified event (PayPal: the refund's capture link; MP: the payment
+ * id fetched with the verifying account), across tenants. Its tenant is the
+ * owner; it must be one the verifying account may affect, and a parseable
+ * reference naming another tenant is a mismatch. Never writes.
+ */
+async function resolveRefundTarget(
+    event: CanonicalPaymentEvent,
+    deps: WebhookDispatchDeps,
+    authority: WebhookAuthority,
+    providerName: string
+): Promise<RefundTarget | WebhookDispatchResult> {
+    const label = event.type === "payment.refunded" ? "refund" : "reversal";
     const captureTxnId = event.captureId;
     if (!captureTxnId) {
-        return {
-            status: "error",
-            message: "Refund event missing capture reference",
-        };
+        return { status: "error", message: `${label === "refund" ? "Refund" : "Reversal"} event missing capture reference` };
     }
 
-    const transactions = await getDataFromDb({
-        category: "transactions",
-        data: { tenantId, transactionId: captureTxnId },
+    const matches = await findTransactionsByProviderPaymentId(
+        { provider: providerName, providerPaymentId: captureTxnId },
+        { getDataFromDb: deps.getDataFromDb, models: deps.models }
+    );
+    if (matches.length === 0) {
+        return { status: "error", message: `Transaction not found for ${label}`, retryable: true };
+    }
+    if (matches.length > 1) {
+        console.error("[payments] Provider payment id matches transactions in several tenants", {
+            provider: providerName,
+            providerPaymentId: captureTxnId,
+            tenantIds: matches.map((t) => String(t.tenantId)),
+        });
+        return { status: "error", message: `Ambiguous transaction for ${label}` };
+    }
+
+    const transaction = matches[0];
+    const tenantId = String(transaction.tenantId);
+    const claimedTenantId = referenceTenantId(event.paymentReference, providerName);
+    const claimMismatch = claimedTenantId !== null && isObjectIdString(claimedTenantId) && claimedTenantId !== tenantId;
+    if (claimMismatch || !(await authority.canAffectTenant(tenantId))) {
+        logAuthorityMismatch(event, authority, claimMismatch ? `${claimedTenantId} (stored owner ${tenantId})` : tenantId);
+        return { status: "error", message: AUTHORITY_MISMATCH_MESSAGE };
+    }
+    return { tenantId, transaction };
+}
+
+/** Mark the transaction's invoice refunded unless it already is; `wrote` = this call changed it. */
+async function markInvoiceRefunded(
+    transaction: StoredTransaction,
+    tenantId: string,
+    models: WebhookDispatchDeps["models"],
+    deps: RefundDeps
+): Promise<{ invoiceStatus?: "refunded"; wrote: boolean }> {
+    const invoice = (
+        await deps.getDataFromDb({
+            category: "invoices",
+            data: { _id: transaction.invoiceId, tenantId },
+            models,
+        })
+    )?.[0];
+    if (!invoice) return { wrote: false };
+    if (invoice.status === "refunded") return { invoiceStatus: "refunded", wrote: false };
+
+    assertWriteMatched(await deps.updateItemFromDb({
+        category: "invoices",
+        id: invoice._id.toString(),
+        data: { status: "refunded" },
         models,
+        filterValues: { tenantId },
+    }), "refund invoice");
+    await deps.secureBroadcast({
+        event: "category:itemUpdated",
+        category: "invoices",
+        itemId: invoice._id.toString(),
+        tenantId,
     });
+    return { invoiceStatus: "refunded", wrote: true };
+}
 
-    if (!transactions || transactions.length === 0) {
-        return {
-            status: "error",
-            message: "Transaction not found for refund",
-            retryable: true,
-        };
+async function handleRefund(
+    event: CanonicalPaymentEvent,
+    target: RefundTarget,
+    models: WebhookDispatchDeps["models"],
+    deps: RefundDeps
+): Promise<WebhookDispatchResult> {
+    const { updateItemFromDb, secureBroadcast } = deps;
+    const { tenantId, transaction } = target;
+
+    // Each step checks its own state, so a retry after a partial write (the
+    // transaction refunded, the invoice write failed) finishes the invoice.
+    const transactionWasRefunded = transaction.status === "refunded";
+    if (!transactionWasRefunded) {
+        assertWriteMatched(await updateItemFromDb({
+            category: "transactions",
+            id: transaction._id.toString(),
+            data: { status: "refunded", meta: event.raw },
+            models,
+            filterValues: { tenantId },
+        }), "refund transaction");
     }
 
-    const transaction = transactions[0];
-
-    // Idempotency: already-refunded transaction short-circuits.
-    if (transaction.status === "refunded") {
+    const { invoiceStatus, wrote } = await markInvoiceRefunded(transaction, tenantId, models, deps);
+    if (transactionWasRefunded && !wrote) {
         return {
             status: "already_processed",
             transactionId: transaction._id.toString(),
             invoiceStatus: "refunded",
         };
-    }
-
-    assertWriteMatched(await updateItemFromDb({
-        category: "transactions",
-        id: transaction._id.toString(),
-        data: { status: "refunded", meta: event.raw },
-        models,
-        filterValues: { tenantId },
-    }), "refund transaction");
-
-    const invoices = await getDataFromDb({
-        category: "invoices",
-        data: { _id: transaction.invoiceId, tenantId },
-        models,
-    });
-
-    let invoiceStatus: "refunded" | undefined;
-    if (invoices && invoices.length > 0) {
-        const invoice = invoices[0];
-        assertWriteMatched(await updateItemFromDb({
-            category: "invoices",
-            id: invoice._id.toString(),
-            data: { status: "refunded" },
-            models,
-            filterValues: { tenantId },
-        }), "refund invoice");
-        invoiceStatus = "refunded";
-        await secureBroadcast({
-            event: "category:itemUpdated",
-            category: "invoices",
-            itemId: invoice._id.toString(),
-            tenantId,
-        });
     }
 
     await secureBroadcast({
@@ -970,35 +1097,12 @@ async function handleRefund(
 
 async function handleReversal(
     event: CanonicalPaymentEvent,
-    tenantId: string,
-    models: any,
+    target: RefundTarget,
+    models: WebhookDispatchDeps["models"],
     deps: RefundDeps
 ): Promise<WebhookDispatchResult> {
-    const { getDataFromDb, updateItemFromDb, secureBroadcast } = deps;
-
-    const captureTxnId = event.captureId;
-    if (!captureTxnId) {
-        return {
-            status: "error",
-            message: "Reversal event missing capture reference",
-        };
-    }
-
-    const transactions = await getDataFromDb({
-        category: "transactions",
-        data: { tenantId, transactionId: captureTxnId },
-        models,
-    });
-
-    if (!transactions || transactions.length === 0) {
-        return {
-            status: "error",
-            message: "Transaction not found for reversal",
-            retryable: true,
-        };
-    }
-
-    const transaction = transactions[0];
+    const { updateItemFromDb, secureBroadcast } = deps;
+    const { tenantId, transaction } = target;
 
     // Reversals map to "failed". Invoice status is intentionally left untouched.
     assertWriteMatched(await updateItemFromDb({

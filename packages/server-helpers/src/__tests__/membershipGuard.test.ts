@@ -11,10 +11,10 @@ import { runConfigActions } from "../../addValuesFromConfig";
 
 const TENANT_ID = "64b000000000000000000001";
 const ROLES = {
-    owner: { key: "owner", rank: 100 },
-    admin: { key: "admin", rank: 80 },
-    editor: { key: "editor", rank: 30 },
-    unranked: { key: "unranked" } as { key: string; rank?: number },
+    owner: { key: "owner", rank: 100, permissions: [] },
+    admin: { key: "admin", rank: 80, permissions: [] },
+    editor: { key: "editor", rank: 30, permissions: [] },
+    unranked: { key: "unranked", permissions: [] } as { key: string; rank?: number; permissions: string[] },
 };
 
 let idCounter = 0;

@@ -23,6 +23,8 @@ export { CRON_PATTERNS, getQueueConfig, getRedisOptionsFromEnv } from "./src/con
 // Driver selection (QUEUE_DRIVER=bullmq|inline)
 export { getQueueDriver, isInlineQueueDriver } from "./src/driver";
 export type { QueueDriver } from "./src/driver";
+// JSON round-trip that BullMQ applies to job data (for inline fallbacks)
+export { toSerializedJobData } from "./src/inlineDriver";
 export type {
     InlineDeferFn,
     RecurringJobRunResult,

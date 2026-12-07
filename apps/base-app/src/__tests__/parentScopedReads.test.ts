@@ -41,6 +41,8 @@ import { industryRoleRegistry } from "@/data/roles/registry";
 import { runBulkData } from "../app/api/getBulkData/route";
 import { fetchCategoryData } from "../app/api/getData/fetchers";
 import "../app/api/getData/route";
+import type { AuthenticatedUserTenant } from "@moix197/web_auth/src/types";
+import { makeItemLookup } from "@moix197/web_auth/src/__tests__/lookupMocks";
 
 setAuthConfig({
     checkIfItemExistsOnDb: null,
@@ -54,8 +56,8 @@ const TENANT = "64b7f0c2a1b2c3d4e5f60718";
 const TASK = "64b7f0c2a1b2c3d4e5f60740";
 const OTHER_TASK = "64b7f0c2a1b2c3d4e5f60741";
 
-function makeUserTenant(role: string, industry = "weddings") {
-    return { _id: "64b7f0c2a1b2c3d4e5f60730", role, tenantId: { _id: TENANT, industry } };
+function makeUserTenant(role: string, industry = "weddings"): AuthenticatedUserTenant {
+    return { _id: "64b7f0c2a1b2c3d4e5f60730", userId: "64b7f0c2a1b2c3d4e5f60731", role, tenantId: { _id: TENANT, industry } };
 }
 
 type ScopeParams = { parentCategory?: string; parentItemId?: string; filters?: string };
@@ -223,6 +225,6 @@ function getDataGate(category: string, role: string) {
         configsForCategory: {},
         category: "userTenants",
         data: { tenantId: TENANT },
-        checkIfItemExistsOnDb: async () => makeUserTenant(role),
+        checkIfItemExistsOnDb: makeItemLookup(async () => makeUserTenant(role)),
     });
 }

@@ -32,8 +32,11 @@ describe("getByPath", () => {
     });
 
     it("returns undefined for non-string path", () => {
-        expect(getByPath({ a: 1 }, 123 as any)).toBeUndefined();
-        expect(getByPath({ a: 1 }, null as any)).toBeUndefined();
+        // Untyped JS callers (plain-object configs) can hand over any value.
+        const numericPath: string = JSON.parse("123");
+        const nullPath: string = JSON.parse("null");
+        expect(getByPath({ a: 1 }, numericPath)).toBeUndefined();
+        expect(getByPath({ a: 1 }, nullPath)).toBeUndefined();
     });
 
     it("handles wildcard on arrays", () => {
@@ -68,13 +71,13 @@ describe("getByPath", () => {
 
 describe("setNestedValue", () => {
     it("creates intermediate objects", () => {
-        const obj: any = {};
+        const obj = {};
         setNestedValue(obj, "a.b.c", 1);
         expect(obj).toEqual({ a: { b: { c: 1 } } });
     });
 
     it("sets top-level value", () => {
-        const obj: any = {};
+        const obj: { name?: string } = {};
         setNestedValue(obj, "name", "Alice");
         expect(obj.name).toBe("Alice");
     });
@@ -86,31 +89,31 @@ describe("setNestedValue", () => {
     });
 
     it("creates path through null intermediate", () => {
-        const obj: any = { a: null };
+        const obj = { a: null };
         setNestedValue(obj, "a.b", 5);
-        expect(obj.a.b).toBe(5);
+        expect(obj).toEqual({ a: { b: 5 } });
     });
 
     it("descends through an empty-string intermediate", () => {
-        const obj: any = { preferences: "" };
+        const obj = { preferences: "" };
         setNestedValue(obj, "preferences.theme", "dark");
         expect(obj).toEqual({ preferences: { theme: "dark" } });
     });
 
     it("descends through a number intermediate", () => {
-        const obj: any = { a: 5 };
+        const obj = { a: 5 };
         setNestedValue(obj, "a.b", "x");
         expect(obj).toEqual({ a: { b: "x" } });
     });
 
     it("descends deeply through an empty-string intermediate", () => {
-        const obj: any = { a: "" };
+        const obj = { a: "" };
         setNestedValue(obj, "a.b.c", 1);
         expect(obj).toEqual({ a: { b: { c: 1 } } });
     });
 
     it("preserves existing object intermediates without clobbering siblings", () => {
-        const obj: any = { a: { x: 1 } };
+        const obj = { a: { x: 1 } };
         setNestedValue(obj, "a.y", 2);
         expect(obj).toEqual({ a: { x: 1, y: 2 } });
     });
@@ -121,8 +124,8 @@ describe("setNestedValue", () => {
     });
 
     it("does nothing for non-string path", () => {
-        const obj: any = {};
-        setNestedValue(obj, "" as any, 1);
+        const obj = {};
+        setNestedValue(obj, "", 1);
         expect(obj).toEqual({});
     });
 });
@@ -203,8 +206,8 @@ describe("interpolateString", () => {
     });
 
     it("returns empty string for null/undefined template", () => {
-        expect(interpolateString(null as any, {})).toBe("");
-        expect(interpolateString(undefined as any, {})).toBe("");
+        expect(interpolateString(null, {})).toBe("");
+        expect(interpolateString(undefined, {})).toBe("");
     });
 
     it("converts non-string values to string", () => {

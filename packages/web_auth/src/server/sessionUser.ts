@@ -11,6 +11,13 @@ import { config } from "../../config";
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
 import { SESSION_INVALID_CODE, SESSION_INVALID_STATUS } from "@moix197/helpers/src/sessionInvalid";
 import { getAuthToken } from "./token";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
+import type {
+    ForwardedModels,
+    ItemLookup,
+    SessionUserRecord,
+    VerifiedSessionUser,
+} from "../types";
 
 // next-server's PUBLIC_HTTP_ERROR_BRAND (registry symbol, same key): this
 // client-reachable module must not import the next-server entry point.
@@ -43,8 +50,6 @@ export class SessionRejectedError extends Error {
 /** `users.role` value that blocks sign-in and every authenticated request. */
 export const BANNED_SYSTEM_ROLE = "banned";
 
-type ItemLookup = (args: any) => Promise<any>;
-
 export function isBannedSystemRole(role: unknown): boolean {
     return role === BANNED_SYSTEM_ROLE;
 }
@@ -54,15 +59,15 @@ export function isBannedSystemRole(role: unknown): boolean {
  * not `account`, so a deleted-then-recreated account never revives old tokens.
  */
 export function sessionUserFilter(token: unknown): { _id: string } | null {
-    const id = (token as { id?: unknown } | null)?.id;
+    const id = readProperty(token, "id");
     return isObjectIdString(id) ? { _id: id } : null;
 }
 
 async function findSessionUser(
     filter: { _id: string },
-    models: any,
+    models: ForwardedModels | undefined,
     checkIfItemExistsOnDb: ItemLookup,
-) {
+): Promise<SessionUserRecord | null> {
     try {
         return await checkIfItemExistsOnDb({
             category: "users",
@@ -83,15 +88,15 @@ async function findSessionUser(
  * Throws `SESSION_REJECTED_MESSAGE` when there is no token, the user no
  * longer exists, the user is banned, or the lookup fails.
  */
-export async function verifySessionUser<T extends Record<string, any>>({
+export async function verifySessionUser<T extends object>({
     token,
     models = config.basicModels,
     checkIfItemExistsOnDb = config?.checkIfItemExistsOnDb,
 }: {
     token: T | null | undefined;
-    models?: any;
-    checkIfItemExistsOnDb?: ItemLookup;
-}): Promise<T & { role: string | null }> {
+    models?: ForwardedModels;
+    checkIfItemExistsOnDb?: ItemLookup | null;
+}): Promise<VerifiedSessionUser<T>> {
     const filter = sessionUserFilter(token);
     if (!token || !filter) throw new SessionRejectedError();
     if (!checkIfItemExistsOnDb) {
@@ -101,7 +106,8 @@ export async function verifySessionUser<T extends Record<string, any>>({
     if (!user || isBannedSystemRole(user.role)) {
         throw new SessionRejectedError();
     }
-    return { ...token, role: user.role ?? null };
+    // `id: filter._id` re-states token.id (the same string) so the type carries it.
+    return { ...token, id: filter._id, role: user.role ?? null };
 }
 
 /**
@@ -117,8 +123,8 @@ export async function getVerifiedSessionUser({
 }: {
     req: Request;
     secret?: string;
-    models?: any;
-    checkIfItemExistsOnDb?: ItemLookup;
+    models?: ForwardedModels;
+    checkIfItemExistsOnDb?: ItemLookup | null;
 }) {
     const token = await getAuthToken({ req, secret });
     return verifySessionUser({ token, models, checkIfItemExistsOnDb });

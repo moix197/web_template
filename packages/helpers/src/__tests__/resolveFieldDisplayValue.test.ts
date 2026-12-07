@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { resolveFieldDisplayValue } from "../resolveFieldDisplayValue";
+import {
+    resolveFieldDisplayValue,
+    type ResolverField,
+} from "../resolveFieldDisplayValue";
 
 /**
  * Builds a minimal dashboard config for a single category whose `create` form
@@ -9,7 +12,7 @@ import { resolveFieldDisplayValue } from "../resolveFieldDisplayValue";
 function makeConfig(
     category: string,
     fieldName: string,
-    options: unknown,
+    options: ResolverField["options"],
     { useUpdateForm = false }: { useUpdateForm?: boolean } = {}
 ) {
     const form = { values: [{ name: fieldName, options }] };

@@ -1,7 +1,9 @@
 import type { NextAuthConfig } from "next-auth";
+import type { JWT } from "next-auth/jwt";
 import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
-import { authorizeMagicLink } from "./magicLinkToken";
+import { authorizeMagicLink, type MagicLinkTokenModel } from "./magicLinkToken";
+import type {} from "../nextAuthAugmentation";
 import { resolveAuthRedirect } from "./redirect";
 import {
     refreshTokenRole,
@@ -20,6 +22,34 @@ export interface AuthUserRecord {
     image?: string;
 }
 
+/** Defaults `signIn` passes for a new user (name/image come from the provider profile). */
+export interface NewAuthUserDefaults {
+    accountType: "email" | "google";
+    name?: string | null;
+    image?: unknown;
+}
+
+/** `users` model slice the jwt role refresh reads (Mongoose queries are thenable). */
+export type AuthUsersModel = {
+    findOne(filter: Record<string, unknown>): PromiseLike<{ role?: string | null } | null>;
+};
+
+/** Models auth's NextAuth callbacks use. */
+export type AuthModels = {
+    users: AuthUsersModel;
+    verificationTokens: MagicLinkTokenModel;
+};
+
+/** `session.user` fields the session callback writes (copied from the JWT). */
+type SessionUserFields = {
+    id?: unknown;
+    role?: unknown;
+    account?: unknown;
+    email?: unknown;
+    name?: unknown;
+    image?: unknown;
+};
+
 /**
  * How sign-in finds users by email (the app's shared resolver: normalised
  * exact match, then a single case-insensitive legacy match; throws when
@@ -29,21 +59,12 @@ export interface UserAccountResolver {
     findByEmail(email: string): Promise<AuthUserRecord | null>;
     findOrCreateByEmail(
         email: string,
-        defaults: { accountType: "email" | "google"; name: string; image: string },
+        defaults: NewAuthUserDefaults,
     ): Promise<AuthUserRecord | null>;
 }
 
-function userIdString(user: AuthUserRecord | null): string | undefined {
-    if (user?._id != null) return String(user._id);
-    return user?.id;
-}
-
-export function buildAuthOptions({
-    basicModels,
-    userAccounts,
-    env,
-}: {
-    basicModels: any;
+export type BuildAuthOptionsParams = {
+    basicModels: AuthModels;
     userAccounts: UserAccountResolver;
     env: {
         GOOGLE_CLIENT_ID: string;
@@ -54,7 +75,18 @@ export function buildAuthOptions({
         /** Raw `AUTH_ROLE_REFRESH_SECONDS`; default 5 minutes. */
         AUTH_ROLE_REFRESH_SECONDS?: string;
     };
-}): NextAuthConfig {
+};
+
+function userIdString(user: AuthUserRecord | null): string | undefined {
+    if (user?._id != null) return String(user._id);
+    return user?.id;
+}
+
+export function buildAuthOptions({
+    basicModels,
+    userAccounts,
+    env,
+}: BuildAuthOptionsParams): NextAuthConfig {
     const roleRefreshSeconds = resolveRoleRefreshSeconds(
         env.AUTH_ROLE_REFRESH_SECONDS,
     );
@@ -128,17 +160,26 @@ export function buildAuthOptions({
                     roleRefreshSeconds,
                 );
             },
-            async session({ session, token }: { session: any; token: any }) {
+            // Generic: returns the very session object Auth.js passed in (JWT
+            // strategy: session.user is always set by Auth.js).
+            async session<S extends { user?: SessionUserFields | null }>({
+                session,
+                token,
+            }: {
+                session: S;
+                token: JWT;
+            }): Promise<S> {
+                const user = requireSessionUser(session);
                 // Use token data directly (already populated in jwt callback)
-                session.user.id = token.id;
-                session.user.role = token.role;
-                session.user.account = token.account;
-                session.user.email = token.email || token.account;
-                session.user.name = token.name;
-                session.user.image = token.image;
+                user.id = token.id;
+                user.role = token.role;
+                user.account = token.account;
+                user.email = token.email || token.account;
+                user.name = token.name;
+                user.image = token.image;
                 return session;
             },
-            async signIn(params: any) {
+            async signIn(params) {
                 const { user, account, profile } = params;
 
                 // Determine provider type and email
@@ -158,7 +199,7 @@ export function buildAuthOptions({
                 }
 
                 // Defaults for a new user (an existing one is matched by email)
-                const userData: any = {
+                const userData: NewAuthUserDefaults = {
                     accountType: isEmailProvider
                         ? "email"
                         : isGoogleProvider
@@ -210,4 +251,15 @@ export function buildAuthOptions({
             },
         },
     };
+}
+
+/**
+ * `session.user`; when absent, throws the TypeError the direct
+ * `session.user.id = ...` write did.
+ */
+function requireSessionUser(session: { user?: SessionUserFields | null }): SessionUserFields {
+    if (!session.user) {
+        throw new TypeError(`Cannot set properties of ${session.user} (setting 'id')`);
+    }
+    return session.user;
 }

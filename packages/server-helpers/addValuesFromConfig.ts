@@ -570,7 +570,7 @@ async function executeSideEffects(
                 );
             } else if (sideEffect.type === "sendNotification") {
                 // Queue notification job for async processing (data is committed by now)
-                const { QueueManager } = await import("@moix197/queue/server");
+                const { QueueManager, toSerializedJobData } = await import("@moix197/queue/server");
 
                 const jobPayload = {
                     itemData: { ...itemData },
@@ -611,7 +611,9 @@ async function executeSideEffects(
                     const { checkIfItemExistsOnDb, addItemToDb } =
                         await import("@moix197/db/server");
 
-                    await processNotificationJob(jobPayload, {
+                    // Same JSON round-trip a queued job gets, so the processor
+                    // sees identical data (ObjectIds/Dates as strings) either way.
+                    await processNotificationJob(toSerializedJobData(jobPayload) as typeof jobPayload, {
                         models,
                         addItemToDb,
                         checkIfItemExistsOnDb,
