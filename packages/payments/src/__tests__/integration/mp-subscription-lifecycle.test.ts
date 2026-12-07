@@ -115,6 +115,8 @@ interface SeedOptions {
     subscriptionStatus?: string;
     planCurrency?: string;
     tenantStatus?: "active" | "paused" | "inactive";
+    /** subscription.meta (an upgrade stores its proration here). */
+    subscriptionMeta?: Record<string, unknown>;
 }
 
 async function seedTenantWithPlan(opts: SeedOptions = {}) {
@@ -163,7 +165,7 @@ async function seedTenantWithPlan(opts: SeedOptions = {}) {
         billingAccountCustomerId: userTenantId,
         billToDisplay: { name: "MP Payer", email: "mp@test.com" },
         status: opts.subscriptionStatus ?? "payment_session_pending",
-        meta: {},
+        meta: opts.subscriptionMeta ?? {},
         currentPeriodStart: new Date(),
         currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
     });
@@ -747,10 +749,15 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
         });
 
         it("prorated payment webhook (payment topic, :proration suffix, approved) records a transaction against the subscription", async () => {
-            // Seed an active subscription to receive the proration charge
-            const seed = await seedTenantWithPlan({ subscriptionStatus: "active" });
             const PRORATION_PAYMENT_ID = "pay-proration-mp-001";
             const PRORATION_AMOUNT = 50.0;
+            // Seed an upgraded subscription the way /api/payments/subscription leaves
+            // it: the upgrade persists its proration in meta, and the payment
+            // sufficiency gate accepts the charge against meta.proratedAmount.
+            const seed = await seedTenantWithPlan({
+                subscriptionStatus: "active",
+                subscriptionMeta: { proratedAmount: PRORATION_AMOUNT, daysRemaining: 15, totalDays: 30 },
+            });
 
             // Simulate the `payment` webhook body that MP sends for a Checkout Pro Preference
             const webhookBody = {

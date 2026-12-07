@@ -56,7 +56,8 @@ type SessionUserFields = {
  * several rows match).
  */
 export interface UserAccountResolver {
-    findByEmail(email: string): Promise<AuthUserRecord | null>;
+    /** `checkDuplicates: false` skips the case-insensitive duplicate check (already done by signIn). */
+    findByEmail(email: string, options?: { checkDuplicates?: boolean }): Promise<AuthUserRecord | null>;
     findOrCreateByEmail(
         email: string,
         defaults: NewAuthUserDefaults,
@@ -140,8 +141,10 @@ export function buildAuthOptions({
             async jwt({ token, user, trigger, session }) {
                 // When user logs in
                 if (user) {
+                    // Runs only at sign-in, right after `signIn` resolved this
+                    // email and refused ambiguous accounts: no second check.
                     const tokenUser = user.email
-                        ? await userAccounts.findByEmail(user.email)
+                        ? await userAccounts.findByEmail(user.email, { checkDuplicates: false })
                         : null;
                     token.id = userIdString(tokenUser);
                     token.role = tokenUser?.role;

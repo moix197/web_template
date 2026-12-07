@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { connectToDatabase } from "./connection";
+import { isDuplicateKeyError } from "./mongoErrors";
 
 /**
  * Minimal surface of the RateLimitBucket mongoose model
@@ -22,12 +23,7 @@ export interface MongoRateLimitStore {
     increment(key: string, windowMs: number, amount?: number): Promise<{ count: number; expiresAt: number }>;
 }
 
-const DUPLICATE_KEY_ERROR = 11000;
 const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
-
-function isDuplicateKeyError(error: unknown): boolean {
-    return (error as { code?: number } | null)?.code === DUPLICATE_KEY_ERROR;
-}
 
 function parseBucket(doc: unknown): { count: number; expiresAt: number } | null {
     if (!doc || typeof doc !== "object") return null;

@@ -83,6 +83,11 @@ describe("buildHookWriteFilter", () => {
         ["undefined value", { _id: undefined }],
         ["null value", { scopeId: null }],
         ["missing", undefined],
+        ["empty $or", { $or: [] }],
+        ["empty $and", { $and: [] }],
+        ["empty $nor", { $nor: [] }],
+        ["$or with a match-all branch", { $or: [{}, { scopeId: PROJECT }] }],
+        ["nested empty $and", { $and: [{ $or: [] }] }],
     ])("fails closed on an %s filter", (_label, filter) => {
         expect(() =>
             buildHookWriteFilter({ filter, category: "tasks", model: makeModel(), tenantId: TENANT }),

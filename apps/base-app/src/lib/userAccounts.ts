@@ -5,6 +5,7 @@ import {
     findOrCreateUserByEmail,
     findUserByEmail,
     isLegacyAccountCheckEnabled,
+    type FindUserByEmailOptions,
     type NewUserDefaults,
     type UserAccountDeps,
     type UserAccountRecord,
@@ -22,7 +23,8 @@ export const userAccountDeps: UserAccountDeps = {
 
 /** Resolver handed to `createAuth` (NextAuth signIn / jwt callbacks). */
 export const authUserAccounts = {
-    findByEmail: (email: string): Promise<UserAccountRecord | null> => findUserByEmail(email, userAccountDeps),
+    findByEmail: (email: string, options?: FindUserByEmailOptions): Promise<UserAccountRecord | null> =>
+        findUserByEmail(email, userAccountDeps, options),
     findOrCreateByEmail: (email: string, defaults: NewUserDefaults): Promise<UserAccountRecord> =>
         findOrCreateUserByEmail(email, defaults, userAccountDeps),
 };
