@@ -12,3 +12,13 @@ export function getRoleOptionsForIndustry(industry: string) {
         name: role.label,
     }));
 }
+
+/**
+ * Resolver for dynamic select option sources, passed to
+ * validateValuesFromDataModelAndReturnOnlyValidOnes so "roles" fields only
+ * accept role keys of the tenant's industry. Other sources stay unresolved.
+ */
+export function buildOptionsResolver(industry: string | undefined) {
+    return (source: string) =>
+        source === "roles" ? getRoleOptionsForIndustry(industry ?? "") : undefined;
+}

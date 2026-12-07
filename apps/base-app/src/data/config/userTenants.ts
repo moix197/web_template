@@ -7,6 +7,10 @@ const userTenants = {
         hideFromNav: true,
         scope: "all",
     },
+    // Bulk updates skip hooks, so they would bypass the membership guard below.
+    disableBulkUpdate: true,
+    // Role hierarchy, self-edit and last-owner rules (server-helpers membershipGuard).
+    beforeDelete: [{ type: "validateMembershipChange", operation: "delete" }],
     itemsTable: {
         values: ["account", "role", "status"],
     },
@@ -20,6 +24,7 @@ const userTenants = {
             ],
         },
         update: {
+            beforeUpdate: [{ type: "validateMembershipChange", operation: "update" }],
             values: [
                 {
                     name: "role",
