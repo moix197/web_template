@@ -42,4 +42,21 @@ describe("consumeWorkspaceInviteBudget", () => {
         await consumeWorkspaceInviteBudget(req(), { tenantId: "tenant-d", userId: "user-d" }, deps);
         expect(increment).toHaveBeenCalledTimes(2);
     });
+
+    // Pinned: a Redis flap must not move the count between stores.
+    it("counts in the durable store even while Redis is healthy", async () => {
+        const increment = vi.fn(store.increment);
+        const redis = { eval: vi.fn() };
+        const deps = {
+            durableStore: { get: store.get, increment },
+            isRedisHealthy: async () => true,
+            getRedis: () => redis as unknown as import("ioredis").Redis,
+            // Far ahead so the module's 5 s Redis health cache is re-checked
+            clock: { now: () => Date.now() + 3_600_000 },
+            logger,
+        };
+        await consumeWorkspaceInviteBudget(req(), { tenantId: "tenant-e", userId: "user-e" }, deps);
+        expect(increment).toHaveBeenCalledTimes(2);
+        expect(redis.eval).not.toHaveBeenCalled();
+    });
 });

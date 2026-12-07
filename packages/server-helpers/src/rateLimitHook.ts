@@ -47,5 +47,6 @@ export async function runRateLimitHook(hook: RateLimitHookConfig, user: unknown)
         // Shared across instances (Redis, else the Mongo store) and fails
         // closed if the counter is unavailable: the transition is refused.
         durable: true,
+        pinDurableStore: true,
     });
 }

@@ -47,6 +47,7 @@ export async function consumeMagicLinkEmailBudget(
                 // Shared across serverless instances; a store outage fails
                 // closed (the route errors instead of sending unthrottled mail).
                 durable: true,
+                pinDurableStore: true,
             },
             deps,
         );
