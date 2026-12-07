@@ -198,9 +198,13 @@ export async function lockOtherActiveOwners({
     return result?.matchedCount > 0 ? result.matchedCount : null;
 }
 
-/** Role / status as the guard compares them (schema strings; anything else reads as unset). */
+/**
+ * Role / status as the guard compares them. Schema values are strings; any
+ * other value is compared as its string form (role lookups and messages
+ * already coerce it), so a non-string patch still trips the checks.
+ */
 function readMembershipField(value: unknown): string | null | undefined {
-    return typeof value === "string" || value === null ? value : undefined;
+    return value == null ? value : String(value);
 }
 
 /** A userTenants row or patch, as the guard reads it. */
