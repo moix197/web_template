@@ -2,26 +2,43 @@
 // fileSystem write (createFolder, upload): known config key, ObjectId, tenant-scoped
 // item lookup and the same per-item update check /api/update uses.
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
+import type { DataRecord, ModelRegistry } from "@moix197/helpers";
+import type { AuthenticatedUserTenant } from "@moix197/auth/src/types";
 import {
     findTenantItem,
     getMembershipTenantId,
 } from "@moix197/server-helpers/src/routeHelpers";
+import type { TenantItemRead } from "@moix197/server-helpers/src/routeHelpers";
+import type { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
 
-export interface ParentAccessDeps {
-    getConfigs: (industry: string) => Record<string, any>;
-    getDataFromDb: (args: any) => Promise<any>;
-    checkUpdatePermission: (args: any) => Promise<boolean>;
-    models: any;
+/** The slice of a category config read here (`data.model` picks the model key). */
+export interface ParentCategoryConfig {
+    readonly data?: { readonly model?: string; readonly [key: string]: unknown };
 }
 
-/** Config for `category` when it is an own key of the tenant's industry configs, else throws. */
-export function getParentCategoryConfig(
-    category: unknown,
-    configs: Record<string, any>,
-): any {
+/** Registry key -> config, as `getConfigByCategory(industry)` returns it. */
+export type ParentCategoryConfigMap<TConfig = ParentCategoryConfig> = Readonly<Record<string, TConfig>>;
+
+export interface ParentAccessDeps {
+    getConfigs: (industry: string) => ParentCategoryConfigMap;
+    getDataFromDb: TenantItemRead<DataRecord>;
+    checkUpdatePermission: typeof checkUpdatePermission;
+    models: ModelRegistry;
+}
+
+/** Throws unless `category` is an own key of `configs`. */
+function assertOwnConfigKey(category: unknown, configs: object): asserts category is string {
     if (typeof category !== "string" || !Object.prototype.hasOwnProperty.call(configs, category)) {
         throw new Error("Invalid parent category");
     }
+}
+
+/** Config for `category` when it is an own key of the tenant's industry configs, else throws. */
+export function getParentCategoryConfig<TConfig>(
+    category: unknown,
+    configs: ParentCategoryConfigMap<TConfig>,
+): TConfig {
+    assertOwnConfigKey(category, configs);
     return configs[category];
 }
 
@@ -32,17 +49,19 @@ export async function assertParentItemUpdateAccess(
         itemId,
         userTenant,
         userId,
-    }: { category: unknown; itemId: unknown; userTenant: any; userId?: unknown },
+    }: { category: unknown; itemId: unknown; userTenant: AuthenticatedUserTenant; userId?: unknown },
     deps: ParentAccessDeps,
-): Promise<any> {
+): Promise<DataRecord> {
     const industry = userTenant?.tenantId?.industry;
-    const categoryConfig = getParentCategoryConfig(category, deps.getConfigs(industry));
+    const configs = deps.getConfigs(industry);
+    assertOwnConfigKey(category, configs);
+    const categoryConfig = configs[category];
     if (!isObjectIdString(itemId)) {
         throw new Error("Invalid parent item");
     }
     const tenantId = getMembershipTenantId(userTenant);
     const item = await findTenantItem({
-        category: category as string,
+        category,
         id: itemId,
         tenantId,
         userId,
