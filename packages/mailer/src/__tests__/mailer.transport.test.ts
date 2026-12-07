@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // the real nodemailer SES transport so config-shape mismatches fail here.
 const send = vi.fn();
 vi.mock("@aws-sdk/client-sesv2", async () => {
-    const actual = await vi.importActual<any>("@aws-sdk/client-sesv2");
+    const actual = await vi.importActual<typeof import("@aws-sdk/client-sesv2")>("@aws-sdk/client-sesv2");
     return {
         ...actual,
         SESv2Client: class {

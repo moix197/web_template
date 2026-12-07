@@ -79,7 +79,7 @@ describe("composeMiddleware — RateLimitError header pass-through (Phase 2)", (
     it("(1) produces 429 with all 4 rate-limit headers when FakeRateLimitError is thrown", async () => {
         const wrapped = composeMiddleware({
             dispatch: dispatchStub(),
-            routeConfig: { rateLimit: { strategy: "fixed-window", limit: 5, windowMs: 10_000 } as any },
+            routeConfig: { rateLimit: { strategy: "fixed-window", limit: 5, windowMs: 10_000 } },
             extraModules: [makeThrowingModule(new FakeRateLimitError())],
         });
 
@@ -94,7 +94,7 @@ describe("composeMiddleware — RateLimitError header pass-through (Phase 2)", (
     it("(1) X-Request-Id is present on the 429 response alongside rate-limit headers", async () => {
         const wrapped = composeMiddleware({
             dispatch: dispatchStub(),
-            routeConfig: { rateLimit: { strategy: "fixed-window", limit: 5, windowMs: 10_000 } as any },
+            routeConfig: { rateLimit: { strategy: "fixed-window", limit: 5, windowMs: 10_000 } },
             extraModules: [makeThrowingModule(new FakeRateLimitError())],
         });
 
@@ -108,7 +108,7 @@ describe("composeMiddleware — RateLimitError header pass-through (Phase 2)", (
     it("(1) response body is the canonical { err: true, message } shape", async () => {
         const wrapped = composeMiddleware({
             dispatch: dispatchStub(),
-            routeConfig: { rateLimit: { strategy: "fixed-window", limit: 5, windowMs: 10_000 } as any },
+            routeConfig: { rateLimit: { strategy: "fixed-window", limit: 5, windowMs: 10_000 } },
             extraModules: [makeThrowingModule(new FakeRateLimitError())],
         });
 
@@ -175,7 +175,7 @@ describe("composeMiddleware — RateLimitError header pass-through (Phase 2)", (
 
         const wrapped = composeMiddleware({
             dispatch: dispatchStub(),
-            routeConfig: { rateLimit: { strategy: "fixed-window", limit: 5, windowMs: 10_000 } as any },
+            routeConfig: { rateLimit: { strategy: "fixed-window", limit: 5, windowMs: 10_000 } },
             extraModules: [observingModule, throwingModule],
         });
 

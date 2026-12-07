@@ -14,7 +14,7 @@ import { buildInviteEmailContent } from "../helpers/inviteEmailContent";
 // ---------------------------------------------------------------------------
 
 vi.mock("@moix197/i18n/server", () => ({
-    resolveTenantLanguage: (tenant: any) => {
+    resolveTenantLanguage: (tenant: { language?: string } | null | undefined) => {
         const lang = tenant?.language;
         if (lang === "es") return "es";
         return "en";

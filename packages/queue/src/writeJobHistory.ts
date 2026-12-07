@@ -16,7 +16,7 @@
 
 import { logger } from "@moix197/observability/server";
 import { sanitizeObject } from "@moix197/observability";
-import type { JobStatus } from "@moix197/helpers/src/types/statusTypes";
+import type { JobStatus } from "@moix197/helpers";
 
 const ERROR_MAX_LEN = 500;
 
@@ -28,17 +28,64 @@ export interface WriteJobHistoryParams {
     requestId?: string;
     durationMs?: number;
     error?: string;
-    jobData?: Record<string, any>;
+    jobData?: Record<string, unknown>;
     returnValue?: unknown;
 }
 
+/** Model registry injected by the host app (opaque to this package). */
+export type JobHistoryModels = Record<string, unknown>;
+
+/** Form field definition, structurally compatible with `@moix197/validation`. */
+export interface JobHistoryFieldDef {
+    name: string;
+    validation: string;
+    required?: boolean;
+    type?: string;
+    options?: Array<string | { value: string; name?: unknown }> | string;
+}
+
+/** Config registry injected by the host app (opaque to this package). */
+export type JobHistoryConfigs = Record<string, unknown>;
+
+export interface JobHistoryDbRequest {
+    category: string;
+    models: JobHistoryModels;
+    data: Record<string, unknown>;
+}
+
+export interface JobHistoryValidationRequest {
+    configs: JobHistoryConfigs;
+    category: string;
+    values: Record<string, unknown>;
+    validFields: JobHistoryFieldDef[] | undefined;
+    valueType: string;
+}
+
 export interface WriteJobHistoryDeps {
-    getDataFromDb: (params: any) => Promise<any>;
-    addItemToDb: (params: any) => Promise<any>;
+    getDataFromDb: (params: JobHistoryDbRequest) => Promise<unknown>;
+    addItemToDb: (params: JobHistoryDbRequest) => Promise<unknown>;
     circuitBreaker: { execute: (fn: () => Promise<void>) => Promise<void> };
-    validateValues: (params: any) => any;
-    models: Record<string, any>;
-    configs: Record<string, any>;
+    validateValues: (
+        params: JobHistoryValidationRequest,
+    ) => Record<string, unknown>;
+    models: JobHistoryModels;
+    configs: JobHistoryConfigs;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null;
+}
+
+/** `configs[category].forms.create.values` when it is an array, else `undefined`. */
+function readCreateFormFields(
+    configs: JobHistoryConfigs,
+    category: string,
+): JobHistoryFieldDef[] | undefined {
+    const config = configs[category];
+    if (!isRecord(config) || !isRecord(config.forms)) return undefined;
+    const create = config.forms.create;
+    if (!isRecord(create)) return undefined;
+    return Array.isArray(create.values) ? create.values : undefined;
 }
 
 export async function writeJobHistory(
@@ -78,7 +125,7 @@ export async function writeJobHistory(
             ? sanitizeObject(params.jobData)
             : undefined;
         const sanitizedReturnValue = params.returnValue
-            ? sanitizeObject(params.returnValue as Record<string, any>)
+            ? sanitizeObject(params.returnValue)
             : undefined;
 
         // Truncate error to 500 chars
@@ -86,7 +133,7 @@ export async function writeJobHistory(
             ? String(params.error).slice(0, ERROR_MAX_LEN)
             : undefined;
 
-        const recordValues: Record<string, any> = {
+        const recordValues: Record<string, unknown> = {
             jobId: params.jobId,
             queueName: params.queueName,
             status: params.status,
@@ -104,7 +151,7 @@ export async function writeJobHistory(
             configs: deps.configs,
             category: "queueJobHistory",
             values: recordValues,
-            validFields: deps.configs.queueJobHistory?.forms?.create?.values,
+            validFields: readCreateFormFields(deps.configs, "queueJobHistory"),
             valueType: "create",
         });
 

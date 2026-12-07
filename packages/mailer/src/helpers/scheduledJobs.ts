@@ -12,9 +12,57 @@ import { escapeHtml } from "@moix197/helpers/src/escapeHtml";
  * Dependencies for scheduled jobs
  */
 export interface ScheduledJobDependencies {
-    getDataFromDb: any;
-    models: any;
+    getDataFromDb: <TDoc>(query: ScheduledJobQuery) => Promise<TDoc[] | null>;
+    models: Record<string, unknown>;
     systemTenantId: string;
+}
+
+/** System-wide sweep query issued by the digest jobs. */
+export interface ScheduledJobQuery {
+    category: string;
+    models: Record<string, unknown>;
+    tenantId: null;
+    unbounded: boolean;
+    generalFilters: Record<string, unknown>;
+    populate: Array<{ path: string }>;
+}
+
+/** Populated tenant fields the digests read. */
+interface DigestTenant {
+    slug?: string;
+    language?: string | null;
+}
+
+/** Populated `userTenants` document used as the digest recipient. */
+interface DigestUser {
+    _id?: { toString(): string };
+    display?: { name?: string; email?: string };
+}
+
+interface DigestNotification {
+    recipientId?: DigestUser;
+    tenantId?: DigestTenant;
+    type?: string;
+    title?: string;
+    message?: string;
+    relatedItem?: { category?: string; itemId?: unknown };
+}
+
+interface DigestTask {
+    _id?: unknown;
+    title?: string;
+    priority?: string;
+    status?: string;
+    dueAt?: string | number | Date;
+    tenantId?: DigestTenant;
+    assignees?: Array<{ subjectId?: DigestUser }>;
+}
+
+/** Optional job options (`data` of the scheduled job); numbers may arrive as strings. */
+type DigestJobData = Record<string, unknown>;
+
+function numberOr(value: unknown, fallback: number): number {
+    return Number(value) || fallback;
 }
 
 // ---------------------------------------------------------------------------
@@ -136,10 +184,10 @@ export function buildTasksDigestContent(userName: string, count: number) {
  */
 export async function sendDailyNotificationDigest(
     deps: ScheduledJobDependencies,
-    jobData?: Record<string, any>
+    jobData?: DigestJobData
 ): Promise<{ success: boolean; emailsSent: number; emailsFailed: number; duration: number; message: string }> {
     const { getDataFromDb, models } = deps;
-    const minNotifications = jobData?.minNotifications || 1;
+    const minNotifications = numberOr(jobData?.minNotifications, 1);
 
     try {
         logger.info("[ScheduledJobs] Starting daily notification digest job...");
@@ -147,7 +195,7 @@ export async function sendDailyNotificationDigest(
         // Step 1: Get all unread notifications
         // NOTE: { path: "tenantId" } has no `select` projection — full tenant doc is
         // fetched, so tenantId.language is always present for locale resolution.
-        const unreadNotifications = await getDataFromDb({
+        const unreadNotifications = await getDataFromDb<DigestNotification>({
             category: "notifications",
             models,
             tenantId: null, // System-wide query (across all tenants)
@@ -175,7 +223,7 @@ export async function sendDailyNotificationDigest(
         logger.info("[ScheduledJobs] Found unread notifications", { count: unreadNotifications.length });
 
         // Step 2: Group notifications by user (recipientId)
-        const notificationsByUser = new Map<string, any[]>();
+        const notificationsByUser = new Map<string, DigestNotification[]>();
 
         for (const notification of unreadNotifications) {
             const userId = notification.recipientId?._id?.toString();
@@ -192,8 +240,9 @@ export async function sendDailyNotificationDigest(
         // Step 3: Prepare users for batch processing
         const usersToEmail: Array<{
             userId: string;
-            user: any;
-            notifications: any[];
+            user: DigestUser;
+            email: string;
+            notifications: DigestNotification[];
         }> = [];
 
         for (const [userId, notifications] of notificationsByUser.entries()) {
@@ -208,12 +257,13 @@ export async function sendDailyNotificationDigest(
 
             const user = notifications[0].recipientId; // UserTenant already populated
 
-            if (!user || !user.display?.email) {
+            const email = user?.display?.email;
+            if (!user || !email) {
                 logger.warn("[ScheduledJobs] User has no email in display field, skipping");
                 continue;
             }
 
-            usersToEmail.push({ userId, user, notifications });
+            usersToEmail.push({ userId, user, email, notifications });
         }
 
         logger.info("[ScheduledJobs] Preparing to send digest emails", { emailCount: usersToEmail.length });
@@ -222,7 +272,7 @@ export async function sendDailyNotificationDigest(
         const { results, summary } = await processInBatchesWithProgress(
             usersToEmail,
             async (userInfo) => {
-                const { user, notifications } = userInfo;
+                const { user, email, notifications } = userInfo;
 
                 // Resolve locale from the already-populated tenant doc — no extra DB fetch.
                 // resolveTenantLanguage falls back to "en" if tenant.language is missing.
@@ -237,7 +287,7 @@ export async function sendDailyNotificationDigest(
 
                 // Send email — subject resolved to plain string before the mailer call
                 const result = await sendCustomEmail({
-                    to: user.display.email,
+                    to: email,
                     subject: translateString(content.subject, locale),
                     html: emailHtml,
                 });
@@ -297,10 +347,10 @@ export async function sendDailyNotificationDigest(
  */
 export async function sendDailyTasksDigest(
     deps: ScheduledJobDependencies,
-    jobData?: Record<string, any>
+    jobData?: DigestJobData
 ): Promise<{ success: boolean; emailsSent: number; emailsFailed: number; duration: number; message: string }> {
     const { getDataFromDb, models } = deps;
-    const daysAhead = jobData?.daysAhead || 7; // Tasks due within next 7 days
+    const daysAhead = numberOr(jobData?.daysAhead, 7); // Tasks due within next 7 days
 
     try {
         logger.info("[ScheduledJobs] Starting daily tasks digest job...");
@@ -313,7 +363,7 @@ export async function sendDailyTasksDigest(
         // Step 1: Get upcoming tasks
         // NOTE: { path: "tenantId" } has no `select` projection — full tenant doc is
         // fetched, so tenantId.language is always present for locale resolution.
-        const upcomingTasks = await getDataFromDb({
+        const upcomingTasks = await getDataFromDb<DigestTask>({
             category: "tasks",
             models,
             tenantId: null, // System-wide query
@@ -356,7 +406,7 @@ export async function sendDailyTasksDigest(
         logger.info("[ScheduledJobs] Found upcoming tasks", { count: upcomingTasks.length });
 
         // Step 2: Group tasks by assignee
-        const tasksByUser = new Map<string, any[]>();
+        const tasksByUser = new Map<string, DigestTask[]>();
 
         for (const task of upcomingTasks) {
             // Add task for each assignee
@@ -376,19 +426,20 @@ export async function sendDailyTasksDigest(
         logger.info("[ScheduledJobs] Grouped tasks by user", { userCount: tasksByUser.size });
 
         // Step 3: Prepare users for batch processing
-        const usersToEmail: Array<{ userId: string; user: any; tasks: any[] }> = [];
+        const usersToEmail: Array<{ userId: string; user: DigestUser; email: string; tasks: DigestTask[] }> = [];
 
         for (const [userId, tasks] of tasksByUser.entries()) {
             const user = tasks[0].assignees?.find(
-                (a: any) => a.subjectId?._id?.toString() === userId
+                (a) => a.subjectId?._id?.toString() === userId
             )?.subjectId;
 
-            if (!user || !user.display?.email) {
+            const email = user?.display?.email;
+            if (!user || !email) {
                 logger.warn("[ScheduledJobs] User has no email in display field, skipping");
                 continue;
             }
 
-            usersToEmail.push({ userId, user, tasks });
+            usersToEmail.push({ userId, user, email, tasks });
         }
 
         logger.info("[ScheduledJobs] Preparing to send task digest emails", { emailCount: usersToEmail.length });
@@ -397,7 +448,7 @@ export async function sendDailyTasksDigest(
         const { results, summary } = await processInBatchesWithProgress(
             usersToEmail,
             async (userInfo) => {
-                const { user, tasks } = userInfo;
+                const { user, email, tasks } = userInfo;
 
                 // Resolve locale from the already-populated tenant doc — no extra DB fetch.
                 // resolveTenantLanguage falls back to "en" if tenant.language is missing.
@@ -412,7 +463,7 @@ export async function sendDailyTasksDigest(
 
                 // Send email — subject resolved to plain string before the mailer call
                 const result = await sendCustomEmail({
-                    to: user.display.email,
+                    to: email,
                     subject: translateString(content.subject, locale),
                     html: emailHtml,
                 });
@@ -467,8 +518,8 @@ export async function sendDailyTasksDigest(
  * @returns HTML string
  */
 function generateNotificationDigestEmail(
-    user: any,
-    notifications: any[],
+    user: DigestUser,
+    notifications: DigestNotification[],
     locale: string
 ): string {
     const userName = user.display?.name || user.display?.email?.split("@")[0];
@@ -495,7 +546,7 @@ function generateNotificationDigestEmail(
                 warning: "#f59e0b",
                 info: "#3b82f6",
             };
-            const selectedTypeColor = typeColor[notif.type] || "#3b82f6";
+            const selectedTypeColor = typeColor[notif.type ?? ""] || "#3b82f6";
 
             return `
                 <div style="padding: 12px; border-left: 3px solid ${selectedTypeColor}; background: #f9fafb; margin-bottom: 8px;">
@@ -566,7 +617,7 @@ function generateNotificationDigestEmail(
  * @param locale - Resolved locale for this recipient's tenant
  * @returns HTML string
  */
-function generateTasksDigestEmail(user: any, tasks: any[], locale: string): string {
+function generateTasksDigestEmail(user: DigestUser, tasks: DigestTask[], locale: string): string {
     const userName = user.display?.name || user.display?.email?.split("@")[0];
     const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
     const content = buildTasksDigestContent(escapeHtml(userName), tasks.length);
@@ -592,14 +643,14 @@ function generateTasksDigestEmail(user: any, tasks: any[], locale: string): stri
                 medium: "#f59e0b",
                 low: "#10b981",
             };
-            const selectedPriorityColor = priorityColors[task.priority] || "#3b82f6";
+            const selectedPriorityColor = priorityColors[task.priority ?? ""] || "#3b82f6";
 
             const statusColors: Record<string, string> = {
                 pending: "#f59e0b",
                 "in-progress": "#3b82f6",
                 completed: "#10b981",
             };
-            const selectedStatusColor = statusColors[task.status] || "#6b7280";
+            const selectedStatusColor = statusColors[task.status ?? ""] || "#6b7280";
 
             return `
                 <div style="padding: 12px; border-left: 3px solid ${selectedPriorityColor}; background: #f9fafb; margin-bottom: 8px;">

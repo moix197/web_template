@@ -2,12 +2,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
     createObservabilityMiddleware,
     type ObservabilityMiddlewareDeps,
+    type RequestContext,
 } from "../middleware/observabilityMiddleware";
 import type { ObservabilityConfig } from "../middleware/types";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function makeCtx(overrides?: Record<string, any>) {
+function makeCtx(overrides?: Partial<RequestContext>): RequestContext {
     return {
         requestId: "req-123",
         startedAt: Date.now() - 50,
@@ -38,21 +39,21 @@ function makeDeps(overrides?: Partial<ObservabilityMiddlewareDeps["writeActivity
                     await fn();
                 }),
             },
-            validateValues: vi.fn().mockImplementation(({ values }: any) => values),
+            validateValues: vi.fn().mockImplementation(({ values }) => values),
             models: { userActivity: { modelName: "UserActivity" } },
             configs: {
                 userActivity: {
                     forms: {
                         create: {
                             values: [
-                                { name: "category" },
-                                { name: "action" },
-                                { name: "source" },
-                                { name: "userId" },
-                                { name: "userTenantId" },
-                                { name: "requestId" },
-                                { name: "durationMs" },
-                                { name: "metadata" },
+                                { name: "category", validation: "text" },
+                                { name: "action", validation: "text" },
+                                { name: "source", validation: "text" },
+                                { name: "userId", validation: "text" },
+                                { name: "userTenantId", validation: "text" },
+                                { name: "requestId", validation: "text" },
+                                { name: "durationMs", validation: "text" },
+                                { name: "metadata", validation: "text" },
                             ],
                         },
                     },
@@ -120,7 +121,7 @@ describe("observabilityMiddleware", () => {
                 expect(deps.writeActivityDeps.addItemToDb).toHaveBeenCalled();
             });
 
-            const validateCall = (deps.writeActivityDeps.validateValues as any).mock.calls[0][0];
+            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0][0];
             expect(validateCall.values).toEqual(
                 expect.objectContaining({
                     requestId: "req-123",
@@ -148,7 +149,7 @@ describe("observabilityMiddleware", () => {
                 expect(deps.writeActivityDeps.addItemToDb).toHaveBeenCalled();
             });
 
-            const validateCall = (deps.writeActivityDeps.validateValues as any).mock.calls[0][0];
+            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0][0];
             expect(validateCall.values.category).toBe("tasks");
         });
     });
@@ -167,7 +168,7 @@ describe("observabilityMiddleware", () => {
                 expect(deps.writeActivityDeps.addItemToDb).toHaveBeenCalled();
             });
 
-            const validateCall = (deps.writeActivityDeps.validateValues as any).mock.calls[0][0];
+            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0][0];
             expect(validateCall.values.category).toBe("contacts");
             expect(validateCall.values.action).toBe("delete");
             expect(validateCall.values.metadata).toEqual(
@@ -192,11 +193,13 @@ describe("observabilityMiddleware", () => {
                 expect(deps.writeActivityDeps.addItemToDb).toHaveBeenCalled();
             });
 
-            const validateCall = (deps.writeActivityDeps.validateValues as any).mock.calls[0][0];
-            expect(validateCall.values.metadata.error).toEqual(
+            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0][0];
+            expect(validateCall.values.metadata).toEqual(
                 expect.objectContaining({
-                    message: "string error",
-                    name: "Error",
+                    error: expect.objectContaining({
+                        message: "string error",
+                        name: "Error",
+                    }),
                 }),
             );
         });
@@ -226,9 +229,13 @@ describe("observabilityMiddleware", () => {
                 expect(deps.writeActivityDeps.addItemToDb).toHaveBeenCalled();
             });
 
-            const validateCall = (deps.writeActivityDeps.validateValues as any).mock.calls[0][0];
-            expect(validateCall.values.metadata.routeId).toBe("custom-route");
-            expect(validateCall.values.metadata.error).toBeDefined();
+            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0][0];
+            expect(validateCall.values.metadata).toEqual(
+                expect.objectContaining({
+                    routeId: "custom-route",
+                    error: expect.anything(),
+                }),
+            );
         });
     });
 

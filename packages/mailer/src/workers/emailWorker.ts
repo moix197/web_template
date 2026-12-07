@@ -2,6 +2,7 @@
 // Handles async email sending with retries
 
 import { QueueManager } from "@moix197/queue/server";
+import type { QueueJob } from "@moix197/queue";
 import { logger } from "@moix197/observability/server";
 import { EMAIL_QUEUE } from "../constants";
 import {
@@ -46,9 +47,9 @@ export type EmailJobData =
  * - verification: Send magic link verification email
  */
 async function emailProcessor(
-    job: any,
+    job: QueueJob<EmailJobData>,
     config: EmailWorkerConfig
-): Promise<any> {
+): Promise<{ success: true; messageId: string | undefined }> {
     const jobData: EmailJobData = job.data;
 
     logger.info(`[EmailWorker] Processing job: ${job.id}, type: ${jobData.jobType}`, {
@@ -85,10 +86,13 @@ async function emailProcessor(
                 });
                 break;
 
-            default:
+            default: {
+                // `jobData` is `never` here; the value is untyped runtime data.
+                const unexpected: { jobType?: unknown } = jobData;
                 throw new Error(
-                    `Unknown email job type: ${(jobData as any).jobType}`
+                    `Unknown email job type: ${String(unexpected.jobType)}`
                 );
+            }
         }
 
         logger.info(`[EmailWorker] Job ${job.id} completed`, {
@@ -125,7 +129,7 @@ export async function initializeEmailWorkers(
         // Register email worker with BullMQ
         QueueManager.registerWorker(
             EMAIL_QUEUE,
-            (job) => emailProcessor(job, config),
+            (job: QueueJob<EmailJobData>) => emailProcessor(job, config),
             parseInt(process.env.QUEUE_CONCURRENCY_EMAIL || "10")
         );
 

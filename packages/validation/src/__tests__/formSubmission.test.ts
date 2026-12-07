@@ -114,7 +114,18 @@ describe("bulkValidate", () => {
             { title: "text", email: "email" }
         );
         expect(result.length).toBeGreaterThan(0);
-        expect(result.every((e: any) => e.err)).toBe(true);
+        expect(result.every((e) => e.err)).toBe(true);
+    });
+
+    it("enforces the object depth limit on the real validation path", () => {
+        // Regression: the table used to pass the whole payload as `maxDepth`,
+        // which disabled the depth check.
+        const result = bulkValidate(
+            { meta: { a: { b: { c: { d: { e: 1 } } } } } },
+            { meta: "object" }
+        );
+        expect(result).toHaveLength(1);
+        expect(result[0].result[0].message).toContain("nesting too deep");
     });
 
     it("validates nested fields via dot notation", () => {
@@ -130,7 +141,7 @@ describe("bulkValidate", () => {
 
 describe("validateValuesFromDataModelAndReturnOnlyValidOnes", () => {
     // Minimal config structure matching what the codebase expects
-    const configs: Record<string, any> = {
+    const configs = {
         projects: {
             forms: {
                 update: {
@@ -210,7 +221,7 @@ describe("validateValuesFromDataModelAndReturnOnlyValidOnes", () => {
     });
 
     it("passes optional field with empty value", () => {
-        const configsWithOptional: Record<string, any> = {
+        const configsWithOptional = {
             tasks: {
                 forms: {
                     update: {
@@ -237,7 +248,7 @@ describe("validateValuesFromDataModelAndReturnOnlyValidOnes", () => {
     });
 
     it("converts date strings to Date objects", () => {
-        const configsWithDate: Record<string, any> = {
+        const configsWithDate = {
             events: {
                 forms: {
                     update: {
@@ -424,7 +435,7 @@ describe("validate — end date path", () => {
 
 describe("validateValuesFromDataModelAndReturnOnlyValidOnes — select threading", () => {
     it("top-level select field validates against static options", () => {
-        const configs: Record<string, any> = {
+        const configs = {
             invoices: {
                 forms: {
                     update: {
@@ -455,7 +466,7 @@ describe("validateValuesFromDataModelAndReturnOnlyValidOnes — select threading
     });
 
     it("top-level select field rejects invalid option", () => {
-        const configs: Record<string, any> = {
+        const configs = {
             invoices: {
                 forms: {
                     update: {
@@ -485,7 +496,7 @@ describe("validateValuesFromDataModelAndReturnOnlyValidOnes — select threading
     });
 
     it("array section select field validates against static options", () => {
-        const configs: Record<string, any> = {
+        const configs = {
             orders: {
                 forms: {
                     update: {
@@ -519,11 +530,11 @@ describe("validateValuesFromDataModelAndReturnOnlyValidOnes — select threading
             validFields: configs.orders.forms.update.values,
             valueType: "update",
         });
-        expect(result.items[0]).toHaveProperty("size", "S");
+        expect(result.items).toEqual([expect.objectContaining({ size: "S" })]);
     });
 
     it("array section select field rejects invalid option", () => {
-        const configs: Record<string, any> = {
+        const configs = {
             orders: {
                 forms: {
                     update: {
@@ -560,7 +571,7 @@ describe("validateValuesFromDataModelAndReturnOnlyValidOnes — select threading
     });
 
     it("non-select fields are unaffected by threading", () => {
-        const configs: Record<string, any> = {
+        const configs = {
             tasks: {
                 forms: {
                     update: {

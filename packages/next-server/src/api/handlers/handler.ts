@@ -4,7 +4,9 @@ import { sanitizeDbError } from "./sanitizeDbError";
 import { resolveErrorStatus } from "./resolveErrorStatus";
 import { toErrorBody } from "./toErrorBody";
 
-type HandlerFunction = (req: Request) => Promise<any>;
+type HandlerResult = Response | Record<string, unknown> | null | undefined | void;
+
+type HandlerFunction = (req: Request) => Promise<HandlerResult>;
 
 interface Handlers {
     GET?: HandlerFunction;
@@ -67,7 +69,7 @@ function apiHandler(handlers: Handlers) {
                 }
                 return NextResponse.json({
                     err: false,
-                    ...result,
+                    ...(typeof result === "object" ? result : {}),
                 });
             } catch (error) {
                 console.error("error", error);

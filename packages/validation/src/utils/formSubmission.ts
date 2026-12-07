@@ -33,7 +33,36 @@ interface ValidationResponse {
     message?: string;
 }
 
-const validationsPerField: any = {
+/**
+ * A field validator. Declared with method syntax so each concrete validator
+ * (which narrows its own input, e.g. `(value: string)`) stays assignable:
+ * the payload value is only known at runtime, so the table cannot require
+ * every validator to accept `unknown`.
+ */
+type FieldValidator = {
+    bivarianceHack(value: unknown, ...context: unknown[]): ValidationResponse;
+}["bivarianceHack"];
+
+type SelectOption = string | { value: string; name?: unknown };
+
+/** Per-field validation rule. A bare string is the legacy (always required) format. */
+export interface FieldValidationRule {
+    validation: string;
+    required?: boolean;
+    type?: string;
+    options?: SelectOption[] | string;
+}
+
+export type ValidationRules = Record<string, string | FieldValidationRule>;
+
+/** Result of validating a single field. */
+export interface FieldValidationError {
+    err: boolean;
+    name: string;
+    result: ValidationResponse[];
+}
+
+const validationsPerField: Record<string, FieldValidator[]> = {
     name: [validateEmptyString, validateName],
     logo: [validateEmptyString, validateAmpleText],
     accountName: [validateEmptyString, validateAmpleText],
@@ -82,7 +111,7 @@ const validationsPerField: any = {
     lockedAmount: [validateEmptyString, validateNumbers],
     //participants: [validateEmptyString, validateMultiWalletAddress],
     status: [validateEmptyString, validateUserStatus],
-    object: [validateSafeObject], // Secure object validation (NoSQL injection + prototype pollution prevention)
+    object: [(value) => validateSafeObject(value)], // Secure object validation (NoSQL injection + prototype pollution prevention)
     apiCredential: [validateEmptyString, validateApiCredential], // Validates API keys/secrets with printable ASCII characters
     fileObject: [validateFileObject], // Validates file metadata objects (allows null for optional files)
     mentionsArray: [validateMentionsArray], // Validates mention arrays from rich text editor (allows empty/null)
@@ -100,7 +129,7 @@ const validationsPerField: any = {
  * @param value - The value to check
  * @returns true if value is empty, false otherwise
  */
-function isValueEmpty(value: any): boolean {
+function isValueEmpty(value: unknown): boolean {
     return (
         value === undefined ||
         value === null ||
@@ -113,8 +142,11 @@ function isValueEmpty(value: any): boolean {
 // LIBRARY AS VALIDATION METHOD BUT
 //  THERE'S OTHER PRIORITIES, LEAVING THIS HERE FOR WHEN THE
 // TIME IS RIGHT
-function bulkValidate(itemsObj: any, validationValues: any) {
-    let errorsNow = [];
+function bulkValidate(
+    itemsObj: unknown,
+    validationValues: ValidationRules,
+): FieldValidationError[] {
+    const errorsNow: FieldValidationError[] = [];
 
     // CRITICAL FIX: Iterate through validation rules, not data object keys
     // This ensures nested fields like "event.location.name" get validated
@@ -132,8 +164,13 @@ function bulkValidate(itemsObj: any, validationValues: any) {
     return errorsNow;
 }
 
-function validate(key: any, value: any, items: any, validationValues: any) {
-    let obj: { err: boolean; name: string; result: ValidationResponse[] } = {
+function validate(
+    key: string,
+    value: unknown,
+    items: unknown,
+    validationValues: ValidationRules,
+): FieldValidationError {
+    const obj: FieldValidationError = {
         err: false,
         name: key,
         result: [],
@@ -187,18 +224,23 @@ function validate(key: any, value: any, items: any, validationValues: any) {
     }
 
     // Get validation functions — dynamic for select-like types, static for everything else
-    const fieldType = validationMeta.type;
-    const hasStaticOptions = Array.isArray(validationMeta.options);
+    const ruleIsObject = typeof validationMeta !== "string";
+    const fieldType = ruleIsObject ? (validationMeta.type ?? "") : "";
+    const staticOptions =
+        ruleIsObject && Array.isArray(validationMeta.options)
+            ? validationMeta.options
+            : undefined;
+    const hasStaticOptions = staticOptions !== undefined;
 
-    let validationFunctions: Function[];
+    let validationFunctions: FieldValidator[];
 
     if (SINGLE_SELECT_TYPES.has(fieldType) && hasStaticOptions) {
         // Static options (single value) — validate against whitelist
-        const selectValidator = createSelectValidator(validationMeta.options);
+        const selectValidator = createSelectValidator(staticOptions);
         validationFunctions = [validateEmptyString, selectValidator];
     } else if (MULTI_SELECT_TYPES.has(fieldType) && hasStaticOptions) {
         // Static options (multi value) — validate each element against whitelist
-        const multiSelectValidator = createMultiSelectValidator(validationMeta.options);
+        const multiSelectValidator = createMultiSelectValidator(staticOptions);
         validationFunctions = [multiSelectValidator];
     } else if ((SINGLE_SELECT_TYPES.has(fieldType) || MULTI_SELECT_TYPES.has(fieldType)) && !hasStaticOptions) {
         // String options (DB references like "contacts") — skip select validation, fall through to text
@@ -225,7 +267,7 @@ function validate(key: any, value: any, items: any, validationValues: any) {
     // Execute validation functions
     for (const itemFunc of validationFunctions) {
         if (!itemFunc) continue;
-        let response: any = itemFunc(value, items);
+        const response = itemFunc(value, items);
         if (response?.err) {
             obj.err = true;
             obj.result.push(response);
@@ -235,57 +277,7 @@ function validate(key: any, value: any, items: any, validationValues: any) {
     return obj;
 }
 
-function validateSaleType(value: any) {
-    let error = true;
-    let airdropValues = ["regular", "presale"];
-
-    if (airdropValues.includes(value.value)) {
-        return {
-            err: false,
-        };
-    }
-
-    return {
-        err: error,
-        message: "Please check the sale type",
-    };
-}
-
-function validatePriceData(value: any) {
-    let error = true;
-
-    if (value.value == "market") {
-        if (
-            validateEmptyString(value.extra).err == false &&
-            validatePrice(value.extra).err == false
-        ) {
-            return {
-                err: false,
-            };
-        }
-    } else if (value.value != "fixed") {
-        return {
-            err: true,
-            message: 'The price value should be "market" or "fixed',
-        };
-    }
-
-    if (
-        validateEmptyString(value.amount).err == false &&
-        validatePrice(value.amount).err == false
-    ) {
-        return {
-            err: false,
-        };
-    }
-
-    return {
-        err: error,
-        message: "Please check your price strategy",
-    };
-}
-
-function validateTargetData(value: any) {
+function validateTargetData(value: { value?: unknown }) {
     let error = true;
 
     if (value.value == "private" || value.value == "open") {
@@ -300,11 +292,11 @@ function validateTargetData(value: any) {
     };
 }
 
-function validateRedemType(value: any) {
+function validateRedemType(value: { value?: unknown }) {
     let error = true;
     let airdropValues = ["airdrop", "claim", "claimableAirdrop"];
 
-    if (airdropValues.includes(value.value)) {
+    if (airdropValues.some((v) => v === value.value)) {
         return {
             err: false,
         };
@@ -316,7 +308,14 @@ function validateRedemType(value: any) {
     };
 }
 
-function validateVesting(value: any, items: any) {
+interface VestingPayload {
+    value?: unknown;
+    parts: string;
+    interval: string;
+    nextDate: string;
+}
+
+function validateVesting(value: VestingPayload) {
     if (value.value == false) {
         return {
             err: false,
@@ -361,7 +360,7 @@ function validateVesting(value: any, items: any) {
     };
 }
 
-function validateDateIsAfterToday(value: any) {
+function validateDateIsAfterToday(value: string) {
     let result = checkDateIsAfterToday(value);
     if (result) {
         return {
@@ -376,9 +375,9 @@ function validateDateIsAfterToday(value: any) {
     };
 }
 
-function validateUserStatus(value: any) {
+function validateUserStatus(value: unknown) {
     let statusValues = ["active", "inactive", "hold", "revision"];
-    if (statusValues.indexOf(value) != -1) {
+    if (statusValues.some((status) => status === value)) {
         return {
             err: false,
         };
@@ -400,7 +399,7 @@ function validateUserStatus(value: any) {
  * @param allowedKeys - Optional whitelist of allowed keys (future enhancement)
  */
 function validateSafeObject(
-    value: any,
+    value: unknown,
     maxDepth = 3,
     currentDepth = 0,
     allowedKeys?: string[]
@@ -518,4 +517,4 @@ function validateSafeObject(
     };
 }
 
-export { validate, bulkValidate, validationsPerField };
+export { validate, bulkValidate, validationsPerField, validateSafeObject };

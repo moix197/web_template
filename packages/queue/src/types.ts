@@ -26,7 +26,7 @@ export interface WorkerConfig {
 export interface BaseJobData {
     tenantId: string;
     createdBy?: string;
-    metadata?: Record<string, any>;
+    metadata?: Record<string, unknown>;
     requestId?: string;
 }
 
@@ -34,15 +34,41 @@ export interface BaseJobData {
 export interface GenericJobData extends BaseJobData {
     category: string;
     itemId?: string;
-    data: Record<string, any>;
+    data: Record<string, unknown>;
 }
 
 // Scheduled Job Types (for global recurring jobs)
 export interface ScheduledJobData extends BaseJobData {
     jobType: string;
     jobName: string; // Unique identifier for the job
-    data?: Record<string, any>; // Optional job-specific data
+    data?: Record<string, unknown>; // Optional job-specific data
 }
+
+// ============================================================================
+// Job / Processor Types
+// ============================================================================
+
+/**
+ * The slice of a BullMQ `Job` (and of the inline driver's job) that
+ * processors may rely on. `data` is `unknown` by default: it comes from
+ * Redis / the caller, so processors that expect a shape annotate their
+ * parameter (e.g. `QueueJob<MyJobData>`).
+ */
+export interface QueueJob<TData = unknown> {
+    id?: string;
+    name: string;
+    data: TData;
+    moveToDelayed(timestamp: number, token?: string): Promise<void>;
+}
+
+/**
+ * A queue processor. Declared with method syntax so a processor annotated
+ * with a concrete data shape (`QueueJob<MyJobData>`) is assignable to the
+ * default `JobProcessor` held by the queue and the inline driver.
+ */
+export type JobProcessor<TData = unknown> = {
+    bivarianceHack(job: QueueJob<TData>, token?: string): Promise<unknown>;
+}["bivarianceHack"];
 
 // ============================================================================
 // Job Result Types
@@ -51,7 +77,7 @@ export interface ScheduledJobData extends BaseJobData {
 export interface JobResult {
     success: boolean;
     message?: string;
-    data?: any;
+    data?: unknown;
     error?: string;
 }
 
@@ -163,10 +189,10 @@ export interface ScheduleJobHook {
     jobId?: string; // Supports string interpolation e.g. "ai_classify_{_id}" for queue-level dedup
     delay?: number;
     priority?: number;
-    data: Record<string, any>;
+    data: Record<string, unknown>;
     condition?: {
         path: string;
-        equals?: any;
-        notEquals?: any;
+        equals?: unknown;
+        notEquals?: unknown;
     };
 }
