@@ -56,17 +56,23 @@ describe("verifySessionUser", () => {
     ])("rejects a %s user with a 401 session_invalid error", async (_label, user) => {
         await expect(
             verifySessionUser({ token: makeToken(), models: {}, checkIfItemExistsOnDb: makeLookup(user) }),
-        ).rejects.toMatchObject({ statusCode: 401, code: "session_invalid", translationKey: "errors.sessionInvalid" });
+        ).rejects.toMatchObject({
+            expose: true,
+            statusCode: 401,
+            code: "session_invalid",
+            translationKey: "errors.sessionInvalid",
+        });
     });
 
-    it("answers a DB outage with 503 and no session_invalid code (no mass sign-out)", async () => {
+    it("answers a DB outage without the session_invalid code (no mass sign-out)", async () => {
         vi.spyOn(console, "error").mockImplementation(() => {});
         const lookup = vi.fn(async () => { throw new Error("db down"); });
         const error = await verifySessionUser({ token: makeToken(), models: {}, checkIfItemExistsOnDb: lookup }).catch(
             (e: unknown) => e,
         );
-        expect(error).toMatchObject({ statusCode: 503 });
+        expect(error).toBeInstanceOf(Error);
         expect((error as { code?: string }).code).toBeUndefined();
+        expect((error as { statusCode?: number }).statusCode).toBeUndefined();
     });
 
     it("fails closed when the lookup throws", async () => {

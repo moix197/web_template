@@ -1,4 +1,5 @@
 import { UserFacingError } from "./UserFacingError";
+import { isPublicHttpError } from "./publicHttpError";
 
 // Parallel detection logic exists in sanitizeDbError.ts (maps errors → messages).
 // When adding a new error type here, update sanitizeDbError.ts as well.
@@ -7,6 +8,10 @@ const CONNECTION_PATTERNS = /ECONNREFUSED|ETIMEDOUT|topology/i;
 
 export function resolveErrorStatus(error: unknown): number {
   if (error instanceof UserFacingError) {
+    return error.statusCode;
+  }
+
+  if (isPublicHttpError(error)) {
     return error.statusCode;
   }
 
