@@ -64,7 +64,7 @@ When neither `limit` nor `skip` is supplied, `findDocuments` appends no `.skip`;
 | Export | Kind | Purpose |
 | --- | --- | --- |
 | `claimRecurringJobRun({ tenantId, key, occurrence, runModel })` | function | Claims one recurring-job occurrence across serverless instances (inline queue driver). |
-| `createMongoRateLimitStore({ bucketModel, tenantId, now? })` | function | Mongo-backed `RateLimitStore` for `@moix197/rate-limit` durable policies. `increment` is one atomic `findOneAndUpdate` upsert with `$inc` (expiry set on insert); a concurrent first insert that loses the race (E11000) is retried once. Other errors are thrown, never swallowed. `get` ignores expired buckets. `bucketModel` is the app's `RateLimitBucket` model (`{ tenantId, key, count, expiresAt }`, unique `{ tenantId, key }`, TTL on `expiresAt`); `tenantId` is `SYSTEM_TENANT_ID`. |
+| `createMongoRateLimitStore({ bucketModel, tenantId, now? })` | function | Mongo-backed `RateLimitStore` for `@moix197/rate-limit` durable policies. `increment` is one atomic `findOneAndUpdate` upsert with `$inc` (expiry set on insert); a concurrent first insert that loses the race (E11000) is retried once. Other errors are thrown, never swallowed. `get` ignores expired buckets. `bucketModel` is the app's `RateLimitBucket` model (collection `ratelimitcounters`; `{ tenantId, key, count, expiresAt }`, unique `{ tenantId, key }`, TTL on `expiresAt`); `tenantId` is `SYSTEM_TENANT_ID`. |
 | `RateLimitBucketModel`, `MongoRateLimitStore` | types | Structural model / store shapes (db keeps no workspace deps, so it does not import `@moix197/rate-limit`). |
 
 ### Audit log (`@moix197/db/server`)

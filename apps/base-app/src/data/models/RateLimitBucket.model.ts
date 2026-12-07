@@ -18,7 +18,13 @@ RateLimitBucketSchema.index({ tenantId: 1, key: 1 }, { unique: true });
 // Delete buckets once their window has passed
 RateLimitBucketSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
+// Own collection: an older limiter used "ratelimitbuckets" with a unique
+// {tenantId, key, windowStart} index and docs without `count`/`expiresAt`;
+// sharing it could leave the {tenantId, key} unique index unbuilt.
+export const RATE_LIMIT_COUNTERS_COLLECTION = "ratelimitcounters";
+
 const RateLimitBucket =
-    models.RateLimitBucket || model("RateLimitBucket", RateLimitBucketSchema);
+    models.RateLimitBucket ||
+    model("RateLimitBucket", RateLimitBucketSchema, RATE_LIMIT_COUNTERS_COLLECTION);
 
 export default RateLimitBucket;
