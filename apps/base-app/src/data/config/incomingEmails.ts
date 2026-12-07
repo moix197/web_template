@@ -230,7 +230,7 @@ const incomingEmails = {
           relatedValue: "incomingEmailId",
           passedValue: "_id",
           sectionTitle: { en: "AI Drafts", es: "Borradores de IA" },
-          sectionTItleSingular: { en: "AI Draft", es: "Borrador de IA" },
+          sectionTitleSingular: { en: "AI Draft", es: "Borrador de IA" },
           allowAddNew: false,
         },
       ],

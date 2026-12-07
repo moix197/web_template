@@ -205,9 +205,10 @@ const lifecycleKeys: MetaSchemaKey[] = [
         type: "array",
         tier: "lifecycle",
         required: false,
-        description: "Hooks that run before updating an item. Used for addValue (inject updatedAt) and status transition validation.",
-        usedByCount: 2,
-        exampleConfigs: ["filterPresets", "merchantAccount"],
+        description:
+            "Hooks that run before updating an item (addValue, status transition / membership / currency validation, ensureSingleDefault). Valid platform lifecycle phase, but read ONLY from forms.update.beforeUpdate by /api/update: no enumerated config declares it at the top level (CategoryConfig has no top-level beforeUpdate). Top-level usedByCount is therefore 0; allowlisted via KNOWN_TOP_LEVEL_ZERO_USE in the guard test.",
+        usedByCount: 0,
+        exampleConfigs: ["filterPresets", "merchantAccount", "aiEmailDrafts"],
     },
 ];
 
@@ -462,8 +463,10 @@ export const hookTypeEnums: HookTypeEnum[] = [
     {
         phase: "beforeUpdate",
         types: [
-            { name: "ensureSingleDefault", count: 1, exampleConfigs: ["filterPresets"] },
-            { name: "validateProviderCurrencyConstraint", count: 1, exampleConfigs: ["merchantAccount"] },
+            // Nested in forms.update.beforeUpdate (count 0 at top level).
+            { name: "ensureSingleDefault", count: 0, exampleConfigs: ["filterPresets"] },
+            // Nested in forms.update.beforeUpdate (count 0 at top level).
+            { name: "validateProviderCurrencyConstraint", count: 0, exampleConfigs: ["merchantAccount"] },
             // Valid hook type; currently only nested inside customActions (count 0 at top level).
             { name: "validateStatusTransition", count: 0, exampleConfigs: ["applied_deliverables", "aiEmailDrafts"] },
             // Nested in forms.update.beforeUpdate (count 0 at top level).

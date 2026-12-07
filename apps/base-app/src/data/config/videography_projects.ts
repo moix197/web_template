@@ -62,8 +62,8 @@ const videography_projects = {
       type: "addValue",
       staticValues: {
         industry: "wedding_videography",
-        eventDate: new Date(),
       },
+      modifiedValues: [{ name: "eventDate", rule: "now" }],
       userValues: {
         createdBy: "userTenant._id",
         "createdByDisplay.email": "userTenant.display.email",
@@ -159,8 +159,8 @@ const videography_projects = {
       triggerAfterHooks: true, // Enable recursive hooks - wedding will create relationship
       staticValues: {
         scope: "projects",
-        eventDate: new Date(),
       },
+      modifiedValues: [{ name: "eventDate", rule: "now" }],
       insertedItemValues: {
         scopeId: "_id",
       },
@@ -174,8 +174,8 @@ const videography_projects = {
       itemId: "_id",
       staticValues: {
         dataModel: "Wedding",
-        startsAt: new Date(),
       },
+      modifiedValues: [{ name: "startsAt", rule: "now" }],
       insertedItemValues: {
         dataId: "weddingsId",
       },

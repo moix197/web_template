@@ -131,10 +131,7 @@ export interface CategoryConfig {
     readonly afterDelete?: readonly HookAction[];
     /** PDF extract-and-update route, after extraction. */
     readonly afterPdfExtraction?: readonly LifecycleHookAction[];
-    readonly beforeUpdate?: LegacyConfigQuirk<
-        readonly LifecycleHookAction[],
-        "top-level beforeUpdate is never run: the update route only reads forms.update.beforeUpdate"
-    >;
+    // No top-level beforeUpdate / afterUpdate: update hooks live in forms.update.
     /** Client-side "create from item" actions referenced by `hookType`. */
     readonly customActionHooks?: Readonly<Record<string, CustomActionHookDef>>;
     readonly pdfExtraction?: PdfExtractionDef;

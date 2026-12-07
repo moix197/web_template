@@ -235,7 +235,7 @@ const addons = {
             { value: "once", name: { en: "Once", es: "Una vez" } },
             { value: "unit", name: { en: "Unit", es: "Unidad" } },
             { value: "hour", name: { en: "Hour", es: "Hora" } },
-            { value: "montth", name: { en: "Monthly", es: "Mensual" } },
+            { value: "month", name: { en: "Monthly", es: "Mensual" } },
             { value: "year", name: { en: "Annual", es: "Anual" } },
           ],
         },
