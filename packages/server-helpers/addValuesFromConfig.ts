@@ -12,6 +12,7 @@ import {
 import { runMembershipChangeGuard } from "./src/membershipGuard";
 import { resolveHookFilter } from "./src/routeHelpers";
 import { runRateLimitHook } from "./src/rateLimitHook";
+import { isObjectIdString } from "@moix197/helpers/src/objectId";
 
 // ---------- types ----------
 type Condition = {
@@ -460,9 +461,10 @@ async function executeSideEffects(
                 const { broadcastRealtimeEvent } =
                     await import("@moix197/helpers");
 
-                // Extract scope and userId from itemData for user-specific broadcasts
+                // Membership items (scope + userTenantId): refetch only for
+                // that member's sockets (room `user:<userTenantId>`).
                 const scope = getByPath(itemData, "scope");
-                const userId = getByPath(itemData, "userId");
+                const userTenantId = getByPath(itemData, "userTenantId")?.toString?.();
 
                 // Determine tenant ID
                 const tenantId =
@@ -472,17 +474,17 @@ async function executeSideEffects(
                     user?.userTenant?.tenantId ||
                     "";
 
-                if (scope && userId) {
-                    // User-specific broadcast (membership deletions)
+                if (typeof scope === "string" && scope && isObjectIdString(userTenantId)) {
+                    // Member-specific broadcast (membership created / deleted)
                     await broadcastRealtimeEvent({
                         event: "scope:refetch",
                         category: scope,
                         tenantId,
-                        targetUserTenantId: userId.toString(),
+                        targetUserTenantId: userTenantId,
                     });
 
                     console.log(
-                        `[executeSideEffects] Broadcast refetch for scope: ${scope} to user: ${userId}`,
+                        `[executeSideEffects] Broadcast refetch for scope: ${scope} to member: ${userTenantId}`,
                     );
                 } else if (sideEffect.category) {
                     // Tenant-wide broadcast (visibility changes)
@@ -497,7 +499,7 @@ async function executeSideEffects(
                     );
                 } else {
                     console.warn(
-                        "[executeSideEffects] 'broadcastRefetch' skipped: neither (scope + userId) nor category found",
+                        "[executeSideEffects] 'broadcastRefetch' skipped: neither (scope + userTenantId) nor category found",
                     );
                 }
             } else if (sideEffect.type === "broadcast") {
