@@ -14,7 +14,7 @@ const db = vi.hoisted(() => ({ getDataFromDb: vi.fn(), addItemsWithTransaction: 
 
 vi.mock("@/lib/customApiHandler", async () => {
     const { apiHandler } = await import("@moix197/next-server/src/api/handlers/handler");
-    return { customApiHandler: (handlers: any) => apiHandler(handlers) };
+    return { customApiHandler: (handlers: Parameters<typeof apiHandler>[0]) => apiHandler(handlers) };
 });
 vi.mock("@moix197/web_auth", () => auth);
 vi.mock("@/data/models/models", () => ({ basicModels: {} }));
@@ -97,7 +97,7 @@ describe("POST /api/admin/billing/actions/[action]", () => {
             expect.objectContaining({ err: false, result: expect.objectContaining({ applied: true, status: "void" }) }),
         );
         const { operations } = db.addItemsWithTransaction.mock.calls[0][0];
-        expect(operations.map((o: any) => `${o.type}:${o.category}`)).toEqual(["update:invoices", "insert:auditLogs"]);
+        expect(operations.map((o: { type: string; category: string }) => `${o.type}:${o.category}`)).toEqual(["update:invoices", "insert:auditLogs"]);
         expect(operations[1].data).toEqual(
             expect.objectContaining({ tenantId: SYSTEM, reason: REASON, actorUserId: "64b0000000000000000000e1" }),
         );
