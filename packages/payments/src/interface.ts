@@ -98,16 +98,10 @@ export interface CreateSubscriptionPlanDeps {
     backUrl?: string;
 }
 
-/**
- * The `Plan` fields providers read to create a billing plan / subscription.
- * `description` is not a Plan schema field (the schema calls it `desc`), so
- * for DB plans it is always absent and providers fall back to a default text.
- */
+/** The `Plan` fields providers read to create a billing plan / subscription. */
 export type BillablePlan = SubscriptionPlanInput &
     Pick<PlanDoc, "_id"> &
-    Partial<Pick<PlanDoc, "tenantId" | "meta">> & {
-        description?: string;
-    };
+    Partial<Pick<PlanDoc, "tenantId" | "meta" | "desc">>;
 
 /** The `Plan` fields providers read when creating a (prorated) subscription. */
 export type SubscriptionPlanInput = Pick<PlanDoc, "name" | "price"> &
