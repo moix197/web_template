@@ -1,4 +1,5 @@
 import { translateString } from "@moix197/i18n";
+import { escapeHtml } from "@moix197/helpers/src/escapeHtml";
 import { resolveTenantLocaleById } from "@moix197/server-helpers";
 
 export interface NotifyDisconnectedDeps {
@@ -55,8 +56,9 @@ export async function notifyDisconnected(
         }
 
         const subject = translateString(DISCONNECT_CONTENT.subject, locale);
-        const body = DISCONNECT_CONTENT.body[locale as keyof typeof DISCONNECT_CONTENT.body]?.(email)
-            ?? DISCONNECT_CONTENT.body.en(email);
+        const safeEmail = escapeHtml(email);
+        const body = DISCONNECT_CONTENT.body[locale as keyof typeof DISCONNECT_CONTENT.body]?.(safeEmail)
+            ?? DISCONNECT_CONTENT.body.en(safeEmail);
 
         await sendEmails({
             recipients: [ownerUserTenantId],
