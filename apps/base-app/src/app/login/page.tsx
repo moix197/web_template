@@ -15,7 +15,7 @@ import {
 } from "@moix197/base-ui";
 import { HiOutlineMail } from "@react-icons/all-files/hi/HiOutlineMail";
 import { HiCheckCircle } from "@react-icons/all-files/hi/HiCheckCircle";
-import { isPwaStandaloneMode } from "@moix197/helpers";
+import { isPwaStandaloneMode, toSafeRelativePath } from "@moix197/helpers";
 import {
     NotificationContainer,
     useNotificationActions,
@@ -27,7 +27,10 @@ import { OtpInput } from "@/components/auth/OtpInput";
 function LoginContent() {
     const searchParams = useSearchParams();
     const router = useRouter();
-    const callbackUrl = searchParams.get("callbackUrl") || "/dashboard";
+    const callbackUrl = toSafeRelativePath(
+        searchParams.get("callbackUrl"),
+        "/dashboard"
+    );
     const { showNotification } = useNotificationActions();
     const { locale } = useLocale();
     const [email, setEmail] = useState("");

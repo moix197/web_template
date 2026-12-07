@@ -37,6 +37,7 @@ export * from "./src/planCurrencyHelpers";
 export * from "./src/providerCurrencyHelpers";
 export * from "./src/merchantAccountStateMachine";
 export * from "./src/paymentRedirectUrl";
+export * from "./src/safeRelativePath";
 export * from "./src/configHelpers/canCreateWithoutActiveTenant";
 export * from "./src/aiEmailDraftHelpers";
 export * from "./src/formHeaderActions";

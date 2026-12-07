@@ -2,6 +2,12 @@ import type { NextAuthConfig } from "next-auth";
 import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
 import { authorizeMagicLink } from "./magicLinkToken";
+import { resolveAuthRedirect } from "./redirect";
+import {
+    refreshTokenRole,
+    resolveRoleRefreshSeconds,
+    resolveSessionMaxAgeSeconds,
+} from "./sessionPolicy";
 
 export function buildAuthOptions({
     basicModels,
@@ -14,15 +20,25 @@ export function buildAuthOptions({
         GOOGLE_CLIENT_ID: string;
         GOOGLE_CLIENT_SECRET: string;
         SYSTEM_TENANT_NAME?: string;
+        /** Raw `AUTH_SESSION_MAX_AGE_SECONDS`; default 7 days. */
+        AUTH_SESSION_MAX_AGE_SECONDS?: string;
+        /** Raw `AUTH_ROLE_REFRESH_SECONDS`; default 5 minutes. */
+        AUTH_ROLE_REFRESH_SECONDS?: string;
     };
 }): NextAuthConfig {
+    const roleRefreshSeconds = resolveRoleRefreshSeconds(
+        env.AUTH_ROLE_REFRESH_SECONDS,
+    );
     return {
         // Required on non-Vercel hosts in Auth.js v5. Without this, any request
         // whose Host header doesn't match a hardcoded allowlist is rejected with
         // an UntrustedHost error, which the user sees as the generic
         // "Server error — There is a problem with the server configuration" page.
         trustHost: true,
-        session: { strategy: "jwt" },
+        session: {
+            strategy: "jwt",
+            maxAge: resolveSessionMaxAgeSeconds(env.AUTH_SESSION_MAX_AGE_SECONDS),
+        },
         providers: [
             Credentials({
                 id: "email-login",
@@ -58,19 +74,7 @@ export function buildAuthOptions({
         },
         callbacks: {
             async redirect({ url, baseUrl }) {
-                // relative urls -> allow
-                if (url.startsWith("/")) return `${baseUrl}${url}`;
-
-                // allow absolute urls from same origin (compare origins)
-                try {
-                    if (new URL(url).origin === new URL(baseUrl).origin)
-                        return url;
-                } catch (e) {
-                    // invalid URL will fallthrough to return baseUrl
-                }
-
-                // everything else -> default to dashboard
-                return `${baseUrl}/dashboard`;
+                return resolveAuthRedirect(url, baseUrl);
             },
             async jwt({ token, user, trigger, session }) {
                 // When user logs in
@@ -84,12 +88,16 @@ export function buildAuthOptions({
                     token.email = user.email;
                     token.name = tokenUser?.name || user.name;
                     token.image = tokenUser?.image || user.image;
+                    token.roleCheckedAt = Date.now();
+                    return token;
                 }
 
-                //TODO refactor the user and update calls so that they
-                //reuse/have better code, this is messy now but have to move on for now
-
-                return token;
+                // Bans/demotions reach the cookie within roleRefreshSeconds.
+                return refreshTokenRole(
+                    token,
+                    basicModels["users"],
+                    roleRefreshSeconds,
+                );
             },
             async session({ session, token }: { session: any; token: any }) {
                 // Use token data directly (already populated in jwt callback)

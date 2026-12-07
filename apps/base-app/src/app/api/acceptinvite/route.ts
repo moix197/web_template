@@ -10,14 +10,17 @@ import { serverT } from "@moix197/i18n/server";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { requireUserWithRole } from "@moix197/web_auth";
-import { addItemToDb, checkIfItemExistsOnDb, updateItemFromDb } from "@moix197/db/server";
+import {
+    addItemToDb,
+    checkIfItemExistsOnDb,
+    findOneAndUpdateInDb,
+} from "@moix197/db/server";
 import { checkDateIsAfterToday } from "@moix197/validation";
 import { hashToken } from "@moix197/helpers/src/utils";
+import { isObjectIdString } from "@moix197/helpers/src/objectId";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 
-interface CreateRequestBody {
-    category: string;
-    data: Record<string, unknown>;
+interface AcceptInviteBody {
     token: string;
     tenantId: string;
 }
@@ -31,9 +34,89 @@ interface CreateResponse {
     };
 }
 
+/** Rejects non-string / malformed input before it reaches a Mongo filter. */
+function parseAcceptInviteBody(body: unknown): AcceptInviteBody {
+    const { token, tenantId } = (body ?? {}) as Record<string, unknown>;
+    if (typeof token !== "string" || !token || !isObjectIdString(tenantId)) {
+        throw new UserFacingError({ key: "errors.invalidId", statusCode: 400 });
+    }
+    return { token, tenantId };
+}
+
+async function findPendingInvite(tokenHash: string, tenantId: string, account: string) {
+    const invite = await checkIfItemExistsOnDb({
+        category: "invites",
+        data: { tokenHash, tenantId, account, status: "pending" },
+        models: basicModels,
+        populate: { path: "tenantId" },
+        skipNotFound: true,
+    });
+    if (!invite) {
+        throw new UserFacingError({ key: "errors.itemNotFound", statusCode: 404 });
+    }
+    return invite;
+}
+
+async function assertNotAlreadyMember(tenantId: string, userId: string) {
+    const existing = await checkIfItemExistsOnDb({
+        category: "userTenants",
+        data: { tenantId, userId },
+        models: basicModels,
+        skipNotFound: true,
+    });
+    if (existing) {
+        throw new UserFacingError({ key: "errors.alreadyWorkspaceMember", statusCode: 409 });
+    }
+}
+
+/**
+ * Single conditional update (pending -> accepted): of two concurrent accepts
+ * only one gets the pre-update doc back; the other gets null and stops before
+ * creating a membership.
+ */
+async function claimInvite(inviteId: unknown, tenantId: string) {
+    const claimed = await findOneAndUpdateInDb({
+        category: "invites",
+        filter: { _id: inviteId, tenantId, status: "pending" },
+        update: { status: "accepted" },
+        models: basicModels,
+    });
+    if (!claimed) {
+        throw new UserFacingError({ key: "errors.itemNotFound", statusCode: 409 });
+    }
+}
+
+/** If the membership insert fails, put the claimed invite back to pending. */
+async function createMembershipOrReleaseInvite(inviteItem: any, userToken: any) {
+    try {
+        return await addItemToDb({
+            category: "userTenants",
+            data: {
+                userId: userToken.id,
+                tenantId: inviteItem?.tenantId?._id,
+                role: inviteItem.role,
+                display: { email: inviteItem.account, name: userToken.name },
+                status: "active",
+            },
+            models: basicModels,
+        });
+    } catch (error) {
+        await findOneAndUpdateInDb({
+            category: "invites",
+            filter: {
+                _id: inviteItem._id,
+                tenantId: inviteItem?.tenantId?._id,
+                status: "accepted",
+            },
+            update: { status: "pending" },
+            models: basicModels,
+        });
+        throw error;
+    }
+}
+
 async function accepInvite(req: Request): Promise<CreateResponse> {
-    const body = (await req.json()) as CreateRequestBody;
-    const { token, tenantId } = body;
+    const { token, tenantId } = parseAcceptInviteBody(await req.json());
 
     const { userToken } = await requireUserWithRole({
         req,
@@ -43,37 +126,23 @@ async function accepInvite(req: Request): Promise<CreateResponse> {
         data: { tenantId: tenantId },
     });
 
-    const tokenHash = hashToken(token);
-
-    const inviteItem = await checkIfItemExistsOnDb({
-        category: "invites",
-        data: {
-            tokenHash,
-            tenantId,
-            account: userToken.account,
-            status: "pending",
-        },
-        models: basicModels,
-        populate: {
-            path: "tenantId",
-        },
-    });
+    const inviteItem = await findPendingInvite(
+        hashToken(token),
+        tenantId,
+        userToken.account,
+    );
 
     if (!checkDateIsAfterToday(inviteItem.expiresAt)) {
         throw new UserFacingError({ key: "errors.invitationExpired", statusCode: 410 });
     }
 
-    const userTenantResult = await addItemToDb({
-        category: "userTenants",
-        data: {
-            userId: userToken.id,
-            tenantId: inviteItem?.tenantId?._id,
-            role: inviteItem.role,
-            display: { email: inviteItem.account, name: userToken.name },
-            status: "active",
-        },
-        models: basicModels,
-    });
+    await assertNotAlreadyMember(tenantId, userToken.id);
+    await claimInvite(inviteItem._id, tenantId);
+
+    const userTenantResult = await createMembershipOrReleaseInvite(
+        inviteItem,
+        userToken,
+    );
     //TODO ADD OPTION TO REJECT THE WORKSPACE INVITATION
 
     const webhookTenantId = inviteItem?.tenantId?._id?.toString() || "";
@@ -83,13 +152,6 @@ async function accepInvite(req: Request): Promise<CreateResponse> {
         category: "userTenants",
         itemId: userTenantResult._id?.toString() || "",
         tenantId: webhookTenantId,
-    });
-
-    await updateItemFromDb({
-        id: inviteItem?._id,
-        category: "invites",
-        data: { status: "accepted" },
-        models: basicModels,
     });
 
     await secureBroadcast({

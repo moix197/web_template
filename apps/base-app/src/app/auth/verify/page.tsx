@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { credentialSignIn } from "@moix197/auth";
 import { LoadingCont, SolidButton } from "@moix197/base-ui";
 import { uiStrings, useLocale } from "@moix197/i18n";
+import { toSafeRelativePath } from "@moix197/helpers";
 
 function VerifyEmailContent() {
     const searchParams = useSearchParams();
@@ -22,9 +23,12 @@ function VerifyEmailContent() {
 
         const email = searchParams.get("email");
         const token = searchParams.get("token");
-        const callbackUrl = searchParams.get("callbackUrl") || "/dashboard";
+        const callbackUrl = toSafeRelativePath(
+            searchParams.get("callbackUrl"),
+            "/dashboard"
+        );
 
-        if (!email || !token || !callbackUrl) return;
+        if (!email || !token) return;
 
         credentialSignIn({
             email,

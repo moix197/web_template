@@ -150,6 +150,19 @@ describe("verifyOtpCode", () => {
         expect(deps.encodeSession).not.toHaveBeenCalled();
     });
 
+    it("expires the OTP after 30 minutes by default (same TTL as the magic link)", async () => {
+        const deps = makeDeps({
+            findVerificationToken: vi.fn().mockResolvedValue(
+                makeTokenDoc({ createdAt: new Date(Date.now() - 31 * 60 * 1000) }),
+            ),
+        });
+
+        const result = await verifyOtpCode(TEST_EMAIL, TEST_OTP, deps);
+
+        expect(result.ok === false && result.key).toBe("errors.otpTokenExpired");
+        expect(deps.encodeSession).not.toHaveBeenCalled();
+    });
+
     it("returns error on second use of valid OTP (doc deleted on first success)", async () => {
         // First use: valid OTP, doc exists
         const findToken = vi.fn()

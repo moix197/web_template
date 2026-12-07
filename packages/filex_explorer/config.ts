@@ -76,16 +76,17 @@ export function initSupabaseServiceClient({
 	serviceClient = createClient(url, serviceKey);
 }
 
+/**
+ * Server-side storage client. Always the service-role client: the anon key
+ * only works if the bucket allows anonymous writes, so there is no fallback.
+ */
 export function getStorageClient(): SupabaseClient {
-	// Return service client if available (for private buckets)
-	// Otherwise return anon client (for public buckets)
-	if (serviceClient) {
-		return serviceClient;
+	if (!serviceClient) {
+		throw new Error(
+			"Supabase storage service client has not been initialized. Set SUPABASE_SERVICE_ROLE_KEY."
+		);
 	}
-	if (!supabase) {
-		throw new Error("Supabase client has not been initialized.");
-	}
-	return supabase;
+	return serviceClient;
 }
 
 export function isPrivateBucketMode(): boolean {

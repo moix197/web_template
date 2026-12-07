@@ -4,7 +4,8 @@ import {
     generateMagicLinkToken,
     hashMagicLinkToken,
     constantTimeEqual,
-    MAGIC_LINK_TTL_MS,
+    DEFAULT_MAGIC_LINK_TTL_MINUTES,
+    resolveMagicLinkTtlMs,
 } from "../server/magicLinkToken";
 
 const EMAIL = "user@example.com";
@@ -64,10 +65,37 @@ describe("authorizeMagicLink", () => {
 
     it("rejects an expired token (and still deletes it)", async () => {
         const { token, model } = await makeTokenModel({
-            createdAt: NOW - MAGIC_LINK_TTL_MS - 1,
+            createdAt: NOW - resolveMagicLinkTtlMs() - 1,
         });
         expect(await authorizeMagicLink({ email: EMAIL, token }, model, NOW)).toBeNull();
         expect(model.deleteOne).toHaveBeenCalled();
+    });
+
+    it("expires links after 30 minutes by default (not 24h)", async () => {
+        const { token, model } = await makeTokenModel({
+            createdAt: NOW - 31 * 60 * 1000,
+        });
+        expect(await authorizeMagicLink({ email: EMAIL, token }, model, NOW)).toBeNull();
+    });
+
+    it("honours an explicit TTL", async () => {
+        const { token, model } = await makeTokenModel({
+            createdAt: NOW - 31 * 60 * 1000,
+        });
+        const oneHour = 60 * 60 * 1000;
+        expect(
+            await authorizeMagicLink({ email: EMAIL, token }, model, NOW, oneHour),
+        ).toEqual({ id: EMAIL, email: EMAIL });
+    });
+});
+
+describe("resolveMagicLinkTtlMs", () => {
+    it("defaults to 30 minutes and accepts positive integer minutes", () => {
+        expect(DEFAULT_MAGIC_LINK_TTL_MINUTES).toBe(30);
+        expect(resolveMagicLinkTtlMs(undefined)).toBe(30 * 60 * 1000);
+        expect(resolveMagicLinkTtlMs("10")).toBe(10 * 60 * 1000);
+        expect(resolveMagicLinkTtlMs("0")).toBe(30 * 60 * 1000);
+        expect(resolveMagicLinkTtlMs("abc")).toBe(30 * 60 * 1000);
     });
 
     it("rejects a token already consumed by a concurrent request", async () => {

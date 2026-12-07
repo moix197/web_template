@@ -33,16 +33,23 @@ const GENERIC_RESPONSE = {
     value: { email: "victim@example.com" },
 };
 
-function makeRequest(email: unknown = "victim@example.com") {
+function makeRequest(email: unknown = "victim@example.com", callbackUrl?: unknown) {
     return new Request("http://localhost/api/auth/send-magic-link", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, callbackUrl }),
     });
 }
 
-const send = (email?: unknown) =>
-    (POST as unknown as (req: Request) => Promise<unknown>)(makeRequest(email));
+const send = (email?: unknown, callbackUrl?: unknown) =>
+    (POST as unknown as (req: Request) => Promise<unknown>)(
+        makeRequest(email, callbackUrl),
+    );
+
+const mailedCallbackUrl = () =>
+    new URL(sendVerificationEmail.mock.calls[0][0].magicLink).searchParams.get(
+        "callbackUrl",
+    );
 
 describe("POST /api/auth/send-magic-link", () => {
     beforeEach(() => {
@@ -87,4 +94,18 @@ describe("POST /api/auth/send-magic-link", () => {
         expect(consumeMagicLinkEmailBudget).not.toHaveBeenCalled();
         expect(addItemToDb).not.toHaveBeenCalled();
     });
+
+    it("keeps a same-origin relative callbackUrl in the mailed link", async () => {
+        await send(undefined, "/dashboard/acme?tab=1");
+        expect(mailedCallbackUrl()).toBe("/dashboard/acme?tab=1");
+    });
+
+    it.each(["https://evil.com", "//evil.com", "/\\evil.com", "javascript:alert(1)"])(
+        "drops an unsafe callbackUrl %j from the mailed link (open redirect)",
+        async (callbackUrl) => {
+            await send(undefined, callbackUrl);
+            expect(sendVerificationEmail).toHaveBeenCalledTimes(1);
+            expect(mailedCallbackUrl()).toBeNull();
+        },
+    );
 });
