@@ -196,8 +196,8 @@ const lifecycleKeys: MetaSchemaKey[] = [
         type: "array",
         tier: "lifecycle",
         required: false,
-        description: "Hooks that run after deleting an item. Almost always deleteItem to cascade-remove related records.",
-        usedByCount: 9,
+        description: "Hooks that run after deleting an item. deleteItem cascades run inside the delete transaction; every other hook (broadcastRefetch, disconnectRealtimeUser) runs after commit via runAfterDeleteHooks.",
+        usedByCount: 11,
         exampleConfigs: ["applied_addons", "comments", "interests"],
     },
     {
@@ -488,6 +488,8 @@ export const hookTypeEnums: HookTypeEnum[] = [
             { name: "broadcastRefetch", count: 0, exampleConfigs: ["aiEmailDrafts", "shoot_sessions"] },
             { name: "scheduleJob", count: 0, exampleConfigs: ["aiEmailDrafts"] },
             { name: "atomicVersionCreate", count: 0, exampleConfigs: ["applied_deliverables"] },
+            // Nested in forms.update.afterUpdate: post-commit POST /disconnect to the realtime server.
+            { name: "disconnectRealtimeUser", count: 0, exampleConfigs: ["users", "userTenants"] },
         ],
     },
     {
@@ -495,6 +497,7 @@ export const hookTypeEnums: HookTypeEnum[] = [
         types: [
             { name: "deleteItem", count: 9, exampleConfigs: ["applied_addons", "comments", "interests"] },
             { name: "broadcastRefetch", count: 1, exampleConfigs: ["memberships"] },
+            { name: "disconnectRealtimeUser", count: 2, exampleConfigs: ["users", "userTenants"] },
         ],
     },
 ];

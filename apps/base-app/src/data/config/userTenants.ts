@@ -11,6 +11,8 @@ const userTenants = {
     disableBulkUpdate: true,
     // Role hierarchy, self-edit and last-owner rules (server-helpers membershipGuard).
     beforeDelete: [{ type: "validateMembershipChange", operation: "delete" }],
+    // Removed member: drop their live sockets for this tenant (post-commit, realtime server).
+    afterDelete: [{ type: "disconnectRealtimeUser", by: "userTenantId", field: "_id" }],
     itemsTable: {
         values: ["account", "role", "status"],
     },
@@ -25,6 +27,16 @@ const userTenants = {
         },
         update: {
             beforeUpdate: [{ type: "validateMembershipChange", operation: "update" }],
+            // Role/status change: drop the member's sockets so they re-authenticate
+            // (the handshake only admits active memberships).
+            afterUpdate: [
+                {
+                    type: "disconnectRealtimeUser",
+                    by: "userTenantId",
+                    field: "_id",
+                    triggerFields: ["role", "status"],
+                },
+            ],
             values: [
                 {
                     name: "role",
