@@ -12,6 +12,8 @@ import type {
     ParentContext,
 } from "../types/dashboard.types";
 
+import { makeClientConfig } from "./testConfigs";
+
 describe("CategoryStatus", () => {
     it("covers all phases in exhaustive switch", () => {
         const phases: CategoryStatus["phase"][] = [
@@ -116,7 +118,7 @@ describe("FetchResult", () => {
 describe("DashboardConfig / DashboardProps / CacheKey / ParentContext", () => {
     it("DashboardConfig accepts a categories array", () => {
         const cfg: DashboardConfig = {
-            categories: [{ name: "tasks", config: {} }],
+            categories: [{ name: "tasks", config: makeClientConfig("tasks") }],
         };
         expect(cfg.categories).toHaveLength(1);
     });

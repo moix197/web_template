@@ -865,6 +865,9 @@ function EventsTable({ data, valuesToUse }) {
 
 ### Utilities
 
+- `utils/apiResponse.ts` (internal) — readers for `getCall` / `postCall` bodies (`unknown`): `readResponseError`, `readResponseResult`, `readRows` / `readListValue` (the single declared contract for list rows), `readListAllowed`.
+- `useDashboardData<T>(category, setData: (value: T) => void, individualItem?, individualFilter?, filters?)` — `T` is the caller's declared row/list type (default `unknown`); the value is the cached JSON, not validated.
+
 - `buildCacheKey(category, tenantId, filters, variant?)` (`src/utils/cacheKeys.ts`) — deterministic, sort-stable cache key. Filters with the same keys in any property order produce the same key, so semantically-equivalent requests share a dedup slot. The optional `variant` segment (e.g. `"assigned"`) partitions keys for endpoints that return a different shape for the same category/filters.
 
 ### Types (introduced in Phase 2)
@@ -874,9 +877,15 @@ All types are exported from `@moix197/dashboard` (re-exported from `src/provider
 | Type | Purpose |
 |---|---|
 | `DashboardContextValue` | Snapshot of the value exposed by `DashboardDataContext.Provider`. Carries `activeTenant` (the resolved full active-tenant record — carries `timezone`, `language`, etc. — resolved from the tenants list + the active tenant id; `null` until the tenants category resolves), consumed by `useTenantTimezone()`. The dynamic per-category index signature is `readonly [category: string]: unknown` — **not** `any`. Two reasons: (a) the overall type no longer structurally matches React's canary `ServerContextJSONValue` union, which previously caused IDE `useContext` overload resolution to surface ghost "Property X does not exist on type 'ServerContextJSONValue'" diagnostics; (b) dynamic reads (`ctx[someCategory]`) now return `unknown`, forcing explicit narrowing (`Array.isArray(...)`) at the call site rather than silently returning `any`. Consumers that need a specific category's cached data should prefer the typed `getCachedData(category)` method — it is the only read path that remains fully typed. |
-| `FetchResult<T>` | Standard fetcher return shape: `{ data: T; metadata: { allowed: boolean } }`. |
+| `FetchResult<T = DashboardItem[]>` | Standard fetcher return shape: `{ data: T; metadata: { allowed: boolean } }`. |
+| `DashboardItem` | A cached row: `Record<string, unknown> & { _id?: string }` (rows arrive as JSON; `_id` is the serialized id). Cache slots hold `DashboardItem[] \| null` (`CachedCategoryValue`). |
+| `DashboardFilters` | Query values merged into a fetch (`Readonly<Record<string, unknown>>`). |
+| `UserTenantRow` | `ctx.activeUserTenant`: the caller's `userTenants` row (`_id`, `userId`, `tenantId`, `role`, ...) or `null`. |
+| `DashboardConfigMap` / `DashboardCategoryConfig` (`src/types/sections.types.ts`) | The context's `config` as the components read it: the role-filtered `ClientCategoryConfig` (helpers) after `resolveConfigLocales` (texts are strings), with `forms.update` sections typed as `DashboardRelatedSection` / `DashboardFieldListSection`. `ctx.config` itself is still typed loosely (`LooseClientConfigMap`) until the app reads are migrated. |
+| `DashboardRelatedSection`, `DashboardFieldListSection`, `RelatedSectionWithValues`, `RelatedItemsByPosition`, `ArrayListSection` | Section props of `MainWithTabs`, `RelatedItemWithList`, `ArrayList`, `GeneralTab`. Their `itemsTable` (`ArrayListTable`) also satisfies the base-ui table props it is forwarded to. |
+| `UpdateCbOptions` / `UpdateCbFn` | Update callback passed down the tabs: `{ data: DataRecord; category; itemId: unknown; arrayContext?; parentValues?: unknown; activeIndex? }` -> `Promise<unknown>`. |
 | `DashboardConfig` | Shape of the `config` prop passed to `DashboardDataContainer`: `{ categories }`. |
-| `DashboardCategoryEntry` | Element type of `DashboardConfig.categories`: `{ name: string; config: any }`. |
+| `DashboardCategoryEntry` | Element type of `DashboardConfig.categories`: `{ name: string; config: unknown }`. `config` is the role-filtered `ClientCategoryConfig` by contract, received as server JSON through `@moix197/workspaces` (which types it `unknown`); the provider reads the fields it needs one by one (`dataSource` in `getDataSourceUrl`, `optimisticUpdate` in `useOptimisticUpdate`). `ReceivedCategoryConfigs` is the resulting name -> config map (`cacheManager.configObject`). |
 | `DataSourceMap` | Per-action custom API endpoint overrides: `{ getAll?: string; create?: string; update?: string; delete?: string }`. Placed on a category's config object as `dataSource?: DataSourceMap`. Any omitted key falls back to the platform default (`/api/getData` for `getAll`, `/api/create` for `create`). Values must start with `/api/` — the runtime guard in `useDataFetcher` (`getDataSourceUrl`) rejects non-conforming URLs with a `console.error` and falls back silently. Currently wired: `getAll` (in `useDataFetcher`) and `create` (in `RelatedItemWithList`). |
 | `DashboardProps` | Full prop signature of `DashboardDataContainer`. |
 | `ParentContext` | Optional `{ parentCategory?, parentItemId? }` argument to `getAllItems` for nested-array fetches. |

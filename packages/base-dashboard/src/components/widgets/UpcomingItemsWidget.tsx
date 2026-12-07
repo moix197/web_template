@@ -6,6 +6,7 @@ import { useTenantTimezone } from "../../hooks/useTenantTimezone";
 import { SectionBorder } from "@moix197/base-ui";
 import { Link } from "@moix197/next-ui";
 import { getByPath, slugify, formatInTenantTimezone } from "@moix197/helpers";
+import type { DashboardFilters, DashboardItem } from "../../types/dashboard.types";
 import { useLocale } from "@moix197/i18n";
 import { WidgetSkeleton } from "./WidgetSkeleton";
 
@@ -14,7 +15,7 @@ interface UpcomingItemsWidgetProps {
     category: string;
     dateField: string;
     limit?: number;
-    filters?: Record<string, any>;
+    filters?: DashboardFilters;
     displayFields: Array<{ key: string; label: string; type?: string }>;
     linkPattern?: string;
     /** Controlled persistence callbacks forwarded from useUserPreferences. */
@@ -114,9 +115,9 @@ export function UpcomingItemsWidget({
                             </tr>
                         </thead>
                         <tbody>
-                            {displayItems.map((item: any, index: number) => {
+                            {displayItems.map((item: DashboardItem, index: number) => {
                                 const itemLink = linkPattern
-                                    ? linkPattern.replace("{_id}", item._id)
+                                    ? linkPattern.replace("{_id}", String(item._id))
                                     : null;
 
                                 const rowContent = (

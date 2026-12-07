@@ -74,7 +74,6 @@ function makeBasicSpec(): UrlParamSpecMap {
         filters: {
             kind: "record",
             reserved: ["_limit", "_offset", "_sort", "_order"],
-            default: {},
             resetOnChange: ["_offset"],
             debounce: 500,
         },
@@ -87,7 +86,6 @@ function makeStorageSpec(): UrlParamSpecMap {
         filters: {
             kind: "record",
             reserved: ["_limit", "_offset"],
-            default: {},
             resetOnChange: ["_offset"],
             debounce: 500,
             localStorage: { key: "test_filters" },
@@ -118,7 +116,6 @@ function makeCascadeSpec(): UrlParamSpecMap {
         filters: {
             kind: "record",
             reserved: ["_limit", "_offset", "_sort", "_order", "view", "dateFilter"],
-            default: {},
             resetOnChange: ["_offset"],
             debounce: 500,
         },
@@ -369,7 +366,7 @@ describe("useUrlState — write path", () => {
                 filters: { status: "active" },
                 sort: "title",
                 order: "desc",
-            } as any);
+            });
         });
 
         expect(mockReplace).toHaveBeenCalledTimes(1);
@@ -413,7 +410,7 @@ describe("useUrlState — write path", () => {
             result.current.applyBulk({
                 filters: { status: "bulk-value" },
                 sort: "createdAt",
-            } as any);
+            });
         });
 
         // applyBulk fires immediately

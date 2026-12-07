@@ -2,19 +2,70 @@
 
 import { useContext, useEffect, useRef, useMemo } from "react";
 import { DashboardDataContext } from "../providers/DashboardDataContextProvider";
-import { hasActiveFilters } from "@moix197/helpers";
+import {
+    hasActiveFilters,
+    readProperty,
+    readPropertyStrict,
+} from "@moix197/helpers";
+import type { DashboardFilters } from "../types/dashboard.types";
 
-function getNestedValue(obj: any, path: string) {
-    if (!path || path.indexOf(".") === -1) return obj[path];
-    return path.split(".").reduce((acc, key) => acc?.[key], obj);
+/**
+ * Picks one row of the category list instead of the whole list: a string
+ * matches `_id` / `seqId`; a plain object matches its first key's value.
+ * `false` / `null` deliver the list.
+ */
+export type DashboardItemSelector =
+    | string
+    | DashboardFilters
+    | false
+    | null
+    | undefined;
+
+function getNestedValue(obj: object, path: string): unknown {
+    if (!path || path.indexOf(".") === -1) return readProperty(obj, path);
+    return path
+        .split(".")
+        .reduce<unknown>((acc, key) => readProperty(acc, key), obj);
 }
 
-export function useDashboardData(
+function isPlainObject(value: unknown): value is DashboardFilters {
+    return Boolean(
+        value &&
+            typeof value === "object" &&
+            value.constructor === Object,
+    );
+}
+
+/** Does the row match the selector (see `DashboardItemSelector`)? */
+function matchesSelector(
+    item: unknown,
+    selector: DashboardItemSelector,
+): boolean | undefined {
+    if (typeof selector == "string") {
+        return (
+            readProperty(item, "_id") === selector ||
+            readProperty(item, "seqId") == selector
+        );
+    } else if (isPlainObject(selector)) {
+        const key = Object.keys(selector)[0];
+        // Direct read semantics: a null/undefined row throws.
+        return readPropertyStrict(item, key) == selector[key];
+    }
+    return undefined;
+}
+
+/**
+ * Subscribes `setData` to a category's cached list (or one row of it, see
+ * `individualItem`), fetching it when missing. Delivered values are server
+ * JSON: `T` is the type the caller declares for them (typically inferred from
+ * its state setter) and is not validated here.
+ */
+export function useDashboardData<T = unknown>(
     category: string,
-    setData: (v: any) => void,
-    individualItem: string | any | null = null,
-    individualFilter: Record<string, any> | null = null,
-    filters: Record<string, any> | null = null,
+    setData: (value: T) => void,
+    individualItem: DashboardItemSelector = null,
+    individualFilter: DashboardFilters | null = null,
+    filters: DashboardFilters | null = null,
 ) {
     const ctx = useContext(DashboardDataContext);
     if (!ctx) {
@@ -49,7 +100,10 @@ export function useDashboardData(
 
         const slice = getNestedValue(ctx, category);
 
-        const apply = (val: any) => {
+        // The one place cached JSON meets the caller's declared row type.
+        const deliver = (value: unknown) => setData(value as T);
+
+        const apply = (val: unknown) => {
             if (individualItem && Array.isArray(val)) {
                 // If array is empty, data is still loading - don't set to null
                 // This prevents false redirects before backend data arrives
@@ -57,34 +111,16 @@ export function useDashboardData(
                     return; // Keep current state (usually {})
                 }
 
-                const found =
-                    val.find((item: any) => {
-                        if (typeof individualItem == "string") {
-                            return (
-                                item?._id === individualItem ||
-                                item?.seqId == individualItem
-                            );
-                        } else if (isObject(individualItem)) {
-                            return (
-                                item[Object.keys(individualItem)[0]] ==
-                                individualItem[Object.keys(individualItem)[0]]
-                            );
-                        }
-                    }) ?? null;
+                const found: unknown =
+                    val.find((item: unknown) =>
+                        matchesSelector(item, individualItem),
+                    ) ?? null;
 
-                setData(found);
+                deliver(found);
             } else {
-                setData(val ?? null);
+                deliver(val ?? null);
             }
         };
-
-        function isObject(objValue: any) {
-            return (
-                objValue &&
-                typeof objValue === "object" &&
-                objValue.constructor === Object
-            );
-        }
 
         if (
             slice !== undefined &&
@@ -111,7 +147,7 @@ export function useDashboardData(
         ) {
             const indexed = ctx.getItem(category, individualItem);
             if (indexed !== undefined) {
-                setData(indexed);
+                deliver(indexed);
                 return;
             }
         }

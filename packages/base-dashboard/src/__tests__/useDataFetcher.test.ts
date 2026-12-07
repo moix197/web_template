@@ -7,12 +7,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 vi.mock("@moix197/base-ui", () => ({
     getCall: vi.fn(),
     postCall: vi.fn(),
-    mergeObjects: (a: any, b: any) => ({ ...(a || {}), ...(b || {}) }),
+    mergeObjects: (a: object | null | undefined, b: object | null | undefined) => ({
+        ...(a || {}),
+        ...(b || {}),
+    }),
 }));
 
 import { getCall } from "@moix197/base-ui";
 import { fetchSystemCategory } from "../hooks/useDataFetcher";
 import { useInflightManager } from "../hooks/useInflightManager";
+import type { InflightManager } from "../hooks/useInflightManager";
 import { renderHook } from "@testing-library/react";
 
 // --- Test helpers -------------------------------------------------------
@@ -41,10 +45,7 @@ function makeRealishInflight() {
 }
 
 function makeCtx(
-    inflight: {
-        nextRequestId: (...a: any[]) => number;
-        isCurrentRequest: (...a: any[]) => boolean;
-    },
+    inflight: Pick<InflightManager, "nextRequestId" | "isCurrentRequest">,
     dispatch = vi.fn(),
 ) {
     return {
@@ -167,10 +168,10 @@ describe("fetchSystemCategory — status lifecycle dispatch", () => {
         const dispatch = vi.fn();
         const ctx = makeCtx(inflight, dispatch);
 
-        let resolveCall!: (v: any) => void;
+        let resolveCall!: (v: unknown) => void;
         vi.mocked(getCall).mockImplementation(
             () =>
-                new Promise((r) => {
+                new Promise<unknown>((r) => {
                     resolveCall = r;
                 }),
         );

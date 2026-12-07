@@ -5,16 +5,18 @@ import {
 
 /** A `forms.update.related` entry, as far as prefetching reads it. */
 interface PrefetchRelatedEntry {
-    name: string;
-    relatedValue: string;
-    showAtMain?: boolean;
-    showAtMainTop?: boolean;
-    aditionalDataForFetching?: Record<string, unknown>;
+    readonly name: string;
+    readonly relatedValue?: string;
+    readonly showAtMain?: boolean;
+    readonly showAtMainTop?: boolean;
+    readonly aditionalDataForFetching?: Readonly<Record<string, unknown>>;
 }
 
 /** Category config slice read for prefetching (trusted, static config). */
 export interface PrefetchCategoryConfig {
-    forms?: { update?: { related?: PrefetchRelatedEntry[] } };
+    readonly forms?: {
+        readonly update?: { readonly related?: readonly PrefetchRelatedEntry[] };
+    };
 }
 
 /**
@@ -36,7 +38,7 @@ export function prefetchRelatedItems<TData>(
     getAllItems: PrefetchGetAllItems<TData>,
     category: string,
     itemId: string,
-    config: Record<string, PrefetchCategoryConfig | undefined> | null | undefined
+    config: Readonly<Record<string, PrefetchCategoryConfig | undefined>> | null | undefined
 ): void {
     try {
         // Get related items configuration for this category
@@ -62,7 +64,8 @@ export function prefetchRelatedItems<TData>(
         showAtMainItems.forEach((relatedItem) => {
             // Build filter object matching what the detail page will request
             const filters = {
-                [relatedItem.relatedValue]: itemId,
+                // A missing `relatedValue` keys the filter "undefined", as before.
+                [String(relatedItem.relatedValue)]: itemId,
                 ...(relatedItem.aditionalDataForFetching || {}),
             };
 

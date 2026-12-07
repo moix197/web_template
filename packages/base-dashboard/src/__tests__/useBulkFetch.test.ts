@@ -11,6 +11,7 @@ vi.mock("@moix197/base-ui", () => ({
 import { postCall } from "@moix197/base-ui";
 import { useBulkFetch } from "../hooks/useBulkFetch";
 import { buildCacheKey as buildCacheKeyPure } from "../utils/cacheKeys";
+import { readProperty } from "@moix197/helpers";
 import type { CacheManager } from "../hooks/useCacheManager";
 import type { CategoryStatusManager } from "../hooks/useCategoryStatus";
 import type { InflightManager } from "../hooks/useInflightManager";
@@ -33,16 +34,25 @@ type MockStatusManager = CategoryStatusManager & { dispatch: AnyFn };
 
 const TENANT = "tenant1";
 
+/** JSON body of the first `postCall` (the bulk request is never sent as a string). */
+function firstPostBody() {
+    const body = vi.mocked(postCall).mock.calls[0]?.[1];
+    if (typeof body !== "object" || body === null) {
+        throw new Error("expected postCall to be called with a JSON body");
+    }
+    return body;
+}
+
 function makeCacheManager(
     overrides?: Partial<CacheManager>,
 ): MockCacheManager {
     return {
-        dataByCategory: {} as Record<string, any>,
-        systemDataByCategory: {} as Record<string, any>,
+        dataByCategory: {},
+        systemDataByCategory: {},
         cacheVersion: 0,
-        configObject: {} as Record<string, any>,
+        configObject: {},
         dataByCategoryRef: { current: {} },
-        buildCacheKey: vi.fn((category: string, filters: any) =>
+        buildCacheKey: vi.fn((category: string, filters: Record<string, unknown> | null | undefined) =>
             buildCacheKeyPure(category, TENANT, filters),
         ),
         setCategoryData: vi.fn(),
@@ -84,12 +94,12 @@ function makeInflightManager(
 // `isInflight(key)` reflects mid-flight registration. Used by tests that
 // assert the bulk's inflight-map presence / sibling dedup against it.
 function makeRealishInflightManager(): MockInflightManager {
-    const regular = new Map<string, Promise<any>>();
-    const system = new Map<string, Promise<any>>();
+    const regular = new Map<string, Promise<unknown>>();
+    const system = new Map<string, Promise<unknown>>();
     let counter = 0;
     const mapFor = (scope: string) => (scope === "system" ? system : regular);
     const deduplicateOrRun = vi.fn(
-        async (key: string, fn: () => Promise<any>, scope = "regular") => {
+        async (key: string, fn: () => Promise<unknown>, scope = "regular") => {
             const map = mapFor(scope);
             const existing = map.get(key);
             if (existing) return existing;
@@ -188,9 +198,9 @@ describe("useBulkFetch", () => {
         });
 
         expect(postCall).toHaveBeenCalledTimes(1);
-        const body = vi.mocked(postCall).mock.calls[0][1] as any;
+        const body = firstPostBody();
         expect(body.requests).toHaveLength(1);
-        expect(body.requests[0].category).toBe("projects");
+        expect(readProperty(readProperty(body.requests, "0"), "category")).toBe("projects");
     });
 
     it("skips categories already in-flight (no duplicate FETCH_START dispatched)", async () => {
@@ -462,9 +472,9 @@ describe("useBulkFetch", () => {
             ]);
         });
 
-        const body = vi.mocked(postCall).mock.calls[0][1] as any;
+        const body = firstPostBody();
         expect(body.requests).toHaveLength(1);
-        expect(body.requests[0].category).toBe("system.merchantAccounts");
+        expect(readProperty(readProperty(body.requests, "0"), "category")).toBe("system.merchantAccounts");
     });
 
     it("drops a stale bulk result when isCurrentRequest returns false (guards against single-fetch winning the race)", async () => {
@@ -606,7 +616,7 @@ describe("useBulkFetch", () => {
             err: false,
             result: {
                 results: {
-                    tasks: { value: "not-an-array" as any, allowed: true },
+                    tasks: { value: "not-an-array", allowed: true },
                 },
             },
         });
@@ -646,11 +656,11 @@ describe("useBulkFetch", () => {
         const managers = makeManagers({
             inflightManager: makeRealishInflightManager(),
         });
-        let resolvePost!: (v: any) => void;
+        let resolvePost!: (v: unknown) => void;
         vi.mocked(postCall).mockReturnValue(
-            new Promise((r) => {
+            new Promise<unknown>((r) => {
                 resolvePost = r;
-            }) as Promise<any>,
+            }),
         );
 
         const { result } = mountHook(managers);
@@ -689,11 +699,11 @@ describe("useBulkFetch", () => {
         const managers = makeManagers({
             inflightManager: makeRealishInflightManager(),
         });
-        let resolvePost!: (v: any) => void;
+        let resolvePost!: (v: unknown) => void;
         vi.mocked(postCall).mockReturnValue(
-            new Promise((r) => {
+            new Promise<unknown>((r) => {
                 resolvePost = r;
-            }) as Promise<any>,
+            }),
         );
 
         const { result } = mountHook(managers);
@@ -781,11 +791,11 @@ describe("useBulkFetch", () => {
         const managers = makeManagers({
             inflightManager: makeRealishInflightManager(),
         });
-        let resolvePost!: (v: any) => void;
+        let resolvePost!: (v: unknown) => void;
         vi.mocked(postCall).mockReturnValue(
-            new Promise((r) => {
+            new Promise<unknown>((r) => {
                 resolvePost = r;
-            }) as Promise<any>,
+            }),
         );
 
         const { result } = mountHook(managers);

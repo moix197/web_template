@@ -3,6 +3,9 @@ import { getCall } from "@moix197/base-ui";
 import type { CacheManager } from "./useCacheManager";
 import type { InflightManager } from "./useInflightManager";
 import type { CategoryStatusManager } from "./useCategoryStatus";
+import { readListValue } from "../utils/apiResponse";
+import { readProperty } from "@moix197/helpers";
+import type { UserTenantRow } from "../types/dashboard.types";
 
 export type UseScopeManagerParams = {
     scopeKey: string | undefined;
@@ -13,7 +16,7 @@ export type UseScopeManagerParams = {
     cacheManager: CacheManager;
     statusManager: CategoryStatusManager;
     inflightManager: InflightManager;
-    onTenantsReady?: (tenants: any, scopeKey?: string) => void;
+    onTenantsReady?: (tenants: unknown, scopeKey?: string) => void;
 };
 
 // Owns scope-change cleanup and the `activeUserTenant` side-effect.
@@ -40,7 +43,7 @@ export type UseScopeManagerParams = {
 // internal status map in one pass, covering filtered/variant keys that
 // cannot be enumerated from `categoryNames` alone.
 export function useScopeManager(params: UseScopeManagerParams): {
-    activeUserTenant: any;
+    activeUserTenant: UserTenantRow | null;
 } {
     const {
         scopeKey,
@@ -54,7 +57,8 @@ export function useScopeManager(params: UseScopeManagerParams): {
         onTenantsReady,
     } = params;
 
-    const [activeUserTenant, setActiveUserTenant] = useState<any>(null);
+    const [activeUserTenant, setActiveUserTenant] =
+        useState<UserTenantRow | null>(null);
     const activeUserTenantFetchedRef = useRef<string | null>(null);
     const emittedTenantsForKeyRef = useRef<string | null>(null);
     const prevScopeKeyRef = useRef<string | undefined>(undefined);
@@ -140,21 +144,19 @@ export function useScopeManager(params: UseScopeManagerParams): {
 async function fetchActiveUserTenant(
     userId: string,
     activeTenantId: string,
-): Promise<any | null> {
+): Promise<UserTenantRow | null> {
     try {
-        const response = await getCall("/api/getData", {
+        const response: unknown = await getCall("/api/getData", {
             category: "userTenants",
             activeTenantId,
             filters: JSON.stringify({ userId, tenantId: activeTenantId }),
         });
-        if (response?.err) {
-            console.error(
-                "Error fetching activeUserTenant:",
-                response.err,
-            );
+        const err = readProperty(response, "err");
+        if (err) {
+            console.error("Error fetching activeUserTenant:", err);
             return null;
         }
-        const result = response?.result?.value;
+        const result = readListValue<UserTenantRow>(response);
         return Array.isArray(result) && result.length > 0 ? result[0] : null;
     } catch (error) {
         console.error("Failed to fetch activeUserTenant:", error);
