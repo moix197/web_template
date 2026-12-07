@@ -90,6 +90,40 @@ export function parseBroadcastRequest(body: unknown): BroadcastRequest | null {
     };
 }
 
+/**
+ * POST /disconnect body: exactly one target. `userId` drops every socket of
+ * that user (ban / deletion); `userTenantId` drops the sockets of one tenant
+ * membership (removed, deactivated or role changed).
+ */
+export type DisconnectRequest = { userId: string } | { userTenantId: string };
+
+/** Validates a POST /disconnect body; returns null unless exactly one ObjectId target is given. */
+export function parseDisconnectRequest(body: unknown): DisconnectRequest | null {
+    if (!isPlainObject(body)) return null;
+    const { userId, userTenantId } = body;
+    if (userId != null && userTenantId != null) return null;
+    if (isObjectIdString(userId)) return { userId };
+    if (isObjectIdString(userTenantId)) return { userTenantId };
+    return null;
+}
+
+/** Socket.IO room holding every socket of one user (all tenants). */
+export function userIdRoomFor(userId: string): string {
+    return `uid:${userId}`;
+}
+
+/** Socket.IO room holding the sockets of one tenant membership. */
+export function userTenantRoomFor(userTenantId: string): string {
+    return `user:${userTenantId}`;
+}
+
+/** Room to disconnect for a validated /disconnect request. */
+export function disconnectRoomFor(request: DisconnectRequest): string {
+    return "userId" in request
+        ? userIdRoomFor(request.userId)
+        : userTenantRoomFor(request.userTenantId);
+}
+
 function toOrigin(url: string): string | null {
     try {
         return new URL(url.trim()).origin;

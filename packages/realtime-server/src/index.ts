@@ -7,12 +7,16 @@ import cors from "cors";
 import { Server as IOServer } from "socket.io";
 import * as cookie from "cookie";
 import {
+    disconnectRoomFor,
     isBroadcastAuthorized,
     isObjectIdString,
     isOriginAllowed,
     parseBroadcastRequest,
+    parseDisconnectRequest,
     requireWsSecret,
     resolveAllowedOrigins,
+    userIdRoomFor,
+    userTenantRoomFor,
 } from "./security.js";
 
 // ES module equivalent of __dirname
@@ -113,7 +117,7 @@ app.post("/broadcast", (req, res) => {
     // Priority 1: Batch broadcast to multiple users (SECURE)
     if (targetUserTenantIds) {
         targetUserTenantIds.forEach((userId) => {
-            const room = userRoomFor(userId);
+            const room = userTenantRoomFor(userId);
             (excludeSocketId
                 ? io.to(room).except(excludeSocketId)
                 : io.to(room)
@@ -127,7 +131,7 @@ app.post("/broadcast", (req, res) => {
 
     // Priority 2: Single user broadcast (SECURE)
     if (targetUserTenantId) {
-        const room = userRoomFor(targetUserTenantId);
+        const room = userTenantRoomFor(targetUserTenantId);
         (excludeSocketId
             ? io.to(room).except(excludeSocketId)
             : io.to(room)
@@ -148,6 +152,23 @@ app.post("/broadcast", (req, res) => {
         `[HTTP] tenant broadcast → tenant:${tenantId} for ${event} (WARNING: tenant-wide)`
     );
     return res.json({ ok: true, recipients: "tenant-wide" });
+});
+
+// Server-to-server control path: drop a banned user's or changed membership's
+// live sockets. Clients reconnect only through the authenticated handshake,
+// which re-checks the session and the active membership.
+app.post("/disconnect", async (req, res) => {
+    if (!isBroadcastAuthorized(req.header("x-ws-secret"), WS_SECRET))
+        return res.status(401).json({ error: "unauthorized" });
+
+    const parsed = parseDisconnectRequest(req.body);
+    if (!parsed) return res.status(400).json({ error: "bad request" });
+
+    const room = disconnectRoomFor(parsed);
+    const sockets = await io.in(room).fetchSockets();
+    io.in(room).disconnectSockets(true);
+    console.log(`[HTTP] disconnect → ${room} (${sockets.length} sockets)`);
+    return res.json({ ok: true, disconnected: sockets.length });
 });
 
 const server = http.createServer(app);
@@ -223,16 +244,21 @@ io.use(async (socket, next) => {
             return next(new Error("User tenant not found"));
         }
 
-        const { userId, userTenantId } = data.result;
+        const { userId, userTenantId } = data.result ?? {};
+        if (!isObjectIdString(userId) || !isObjectIdString(userTenantId)) {
+            return next(new Error("User tenant not found"));
+        }
 
         // Store authenticated data in socket
         socket.data.userId = userId;
         socket.data.tenantId = tenantId;
         socket.data.userTenantId = userTenantId;
 
-        // Auto-join both tenant and user rooms
+        // Auto-join tenant, membership and user rooms (the last two are
+        // the targets of POST /disconnect)
         socket.join(roomFor(tenantId));
-        socket.join(userRoomFor(userTenantId));
+        socket.join(userTenantRoomFor(userTenantId));
+        socket.join(userIdRoomFor(userId));
 
         next();
     } catch (error) {
@@ -248,10 +274,6 @@ io.on("connection", (socket) => {
 
 function roomFor(tenantId: string) {
     return `tenant:${tenantId}`;
-}
-
-function userRoomFor(userTenantId: string) {
-    return `user:${userTenantId}`;
 }
 
 server.listen(WS_PORT, () => {
