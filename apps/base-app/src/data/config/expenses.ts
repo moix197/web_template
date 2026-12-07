@@ -201,9 +201,12 @@ const expenses = {
       ],
     },
     update: {
-      beforeNew: [
+      // Keep the derived fields in sync with their sources. Update payloads
+      // carry only the changed fields, so each recompute is gated on its source.
+      beforeUpdate: [
         {
           type: "addValue",
+          triggerFields: ["incurredAt"],
           modifiedValues: [
             {
               name: "periodMonth",
@@ -211,6 +214,10 @@ const expenses = {
               valueToUse: "incurredAt",
             },
           ],
+        },
+        {
+          type: "addValue",
+          triggerFields: ["vendor"],
           fromDbValues: [
             {
               name: "contacts",
