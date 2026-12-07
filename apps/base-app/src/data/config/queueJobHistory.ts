@@ -28,9 +28,9 @@ const queueJobHistory = defineCategoryConfig({
                 tenantId: "userTenant.tenantId._id",
             },
             staticValues: {
-                completedAt: new Date(),
                 source: "server",
             },
+            modifiedValues: [{ name: "completedAt", rule: "now" }],
         },
     ],
 

@@ -59,10 +59,10 @@ const applied_plans = defineCategoryConfig({
             },
             staticValues: {
                 status: "active", // Always active on creation
-                appliedAt: new Date(),
                 customPricing: false,
                 depositReceived: false,
             },
+            modifiedValues: [{ name: "appliedAt", rule: "now" }],
             fromDbValues: [
                 // Validate project exists + fetch title for downstream hooks
                 {

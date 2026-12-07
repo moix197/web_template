@@ -1455,12 +1455,23 @@
      "planId": "[undefined]",
      "meta": {
       "trial": {
-       "isTrial": true,
-       "startDate": "[Date]",
-       "endDate": "[Date]"
+       "isTrial": true
       }
      }
     },
+    "modifiedValues": [
+     {
+      "name": "meta.trial.startDate",
+      "rule": "now"
+     },
+     {
+      "name": "meta.trial.endDate",
+      "rule": "futureDate",
+      "params": {
+       "days": 30
+      }
+     }
+    ],
     "fromDbValues": [
      {
       "name": "plans",
@@ -3765,9 +3776,14 @@
      "tenantId": "userTenant.tenantId._id"
     },
     "staticValues": {
-     "completedAt": "[Date]",
      "source": "server"
-    }
+    },
+    "modifiedValues": [
+     {
+      "name": "completedAt",
+      "rule": "now"
+     }
+    ]
    }
   ],
   "forms": {
@@ -4371,10 +4387,15 @@
     },
     "staticValues": {
      "status": "active",
-     "appliedAt": "[Date]",
      "customPricing": false,
      "depositReceived": false
     },
+    "modifiedValues": [
+     {
+      "name": "appliedAt",
+      "rule": "now"
+     }
+    ],
     "fromDbValues": [
      {
       "name": "projects",
@@ -4917,10 +4938,15 @@
     },
     "staticValues": {
      "status": "draft",
-     "appliedAt": "[Date]",
      "scope": "projects",
      "currentVersion": 1
     },
+    "modifiedValues": [
+     {
+      "name": "appliedAt",
+      "rule": "now"
+     }
+    ],
     "fromDbValues": [
      {
       "name": "{scope}",
@@ -6507,9 +6533,12 @@
        "path": "status",
        "equals": "accepted"
       },
-      "staticValues": {
-       "respondedAt": "[Date]"
-      },
+      "modifiedValues": [
+       {
+        "name": "respondedAt",
+        "rule": "now"
+       }
+      ],
       "userValues": {
        "respondedBy": "userTenant._id",
        "respondedByDisplay.name": "userTenant.display.name",

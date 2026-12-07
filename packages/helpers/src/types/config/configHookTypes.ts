@@ -69,7 +69,11 @@ export interface FromDbArrayEnrichment {
 
 export type FromDbValue = FromDbLookup | FromDbArrayEnrichment;
 
-/** `modifiedValues` entry: `name` <- rule result (rules without a source ignore `valueToUse`). */
+/**
+ * `modifiedValues` entry: `name` (dot paths set nested fields) <- rule result,
+ * computed per hook run. Use `now` / `futureDate` for timestamps: a `new
+ * Date()` in `staticValues` is evaluated once, at module load.
+ */
 export type ModifiedValue =
     | {
           readonly name: string;
