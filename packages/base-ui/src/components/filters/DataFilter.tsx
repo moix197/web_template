@@ -16,11 +16,21 @@ import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 
 interface FilterField {
     name: string;
-    label: string;
-    type?: "text" | "select" | "date";
+    /** Unset for a bare-path column; then `placeholder` must be given. */
+    label?: string;
+    /** `"date"` renders a date input; any other value is the text input's `type`. */
+    type?: string;
     placeholder?: string;
     validation?: string;
     children?: React.ReactNode;
+}
+
+/** `label.toLowerCase()`; like the direct call, an unset label throws. */
+function lowerCaseLabel(label: string | undefined): string {
+    if (label === undefined) {
+        throw new TypeError("Cannot read properties of undefined (reading 'toLowerCase')");
+    }
+    return label.toLowerCase();
 }
 
 interface PresetManagerConfig {
@@ -194,7 +204,7 @@ function DataFilter({
                                             label={field.label}
                                             placeholder={
                                                 field.placeholder ||
-                                                interpolate(uiStrings.filters.filterByField[locale], { field: field.label.toLowerCase() })
+                                                interpolate(uiStrings.filters.filterByField[locale], { field: lowerCaseLabel(field.label) })
                                             }
                                             value={
                                                 draft[field.name] || null
@@ -212,7 +222,7 @@ function DataFilter({
                                             label={field.label}
                                             placeholder={
                                                 field.placeholder ||
-                                                interpolate(uiStrings.filters.filterByField[locale], { field: field.label.toLowerCase() })
+                                                interpolate(uiStrings.filters.filterByField[locale], { field: lowerCaseLabel(field.label) })
                                             }
                                             value={
                                                 draft[field.name] || ""
