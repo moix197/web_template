@@ -1,4 +1,5 @@
-import type { IdLike, MongoFilter } from "./types/dataTypes";
+import type { DataRecord, IdLike, MongoFilter } from "./types/dataTypes";
+import type { UserTenantRecord } from "./types/authTypes";
 import type {
     MembershipDocument,
     MembershipModel,
@@ -38,6 +39,16 @@ export type MembershipSourceDocument = {
     [field: string]: unknown;
 };
 
+/**
+ * A stored row (e.g. the create lifecycle's inserted document) as a membership
+ * source. Only `_id` is required, and every stored document has one; like
+ * other caller-declared rows, the remaining fields are the stored schema shape.
+ */
+export function isMembershipSourceDocument(doc: DataRecord): doc is MembershipSourceDocument {
+    const id = doc._id;
+    return typeof id === "string" || (typeof id === "object" && id !== null);
+}
+
 /** The stored-membership fields mirroring reads. */
 export type MirrorSourceMembership = Pick<
     MembershipDocument,
@@ -66,7 +77,7 @@ async function fetchUserDisplay(
 ): Promise<MembershipUserDisplay | undefined> {
     const { checkIfItemExistsOnDb } = await import("@moix197/db/server");
 
-    const userTenant = await checkIfItemExistsOnDb({
+    const userTenant = await checkIfItemExistsOnDb<Pick<UserTenantRecord, "display">>({
         category: "userTenants",
         data: { _id: userTenantId },
         models,

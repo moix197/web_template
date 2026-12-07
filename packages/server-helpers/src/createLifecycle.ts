@@ -20,11 +20,11 @@ import {
   type ClientSession,
   type Models,
   type TransactionInputOperation,
-  type UntypedRow,
 } from "@moix197/db/server";
 import {
   broadcastRealtimeEvent,
   canCreateWithoutActiveTenant,
+  type DataRecord,
   type FieldListSection,
   type LifecycleHookAction,
   type ValidatedFieldDef,
@@ -424,8 +424,7 @@ export interface RunCreateLifecycleParams<TConfig extends CreateLifecycleConfig 
  *   3. Transaction commit
  *   4. Post-commit side-effects (emails, broadcasts, notifications)
  *
- * Returns the inserted document. Typed as db's transitional `UntypedRow`
- * (like `addItemToDb`'s default) until the create routes read it typed.
+ * Returns the inserted document (the `afterNew` run's `resultValues`).
  *
  * Extracted verbatim from `create/route.ts`; DI replaces `@/` imports.
  */
@@ -438,7 +437,7 @@ export async function runCreateLifecycle<TConfig extends CreateLifecycleConfig>(
   tenantId,
   broadcastCallback,
   deps,
-}: RunCreateLifecycleParams<TConfig>): Promise<UntypedRow> {
+}: RunCreateLifecycleParams<TConfig>): Promise<DataRecord> {
   const { getConfigByCategory, basicModels, connectToDatabase } = deps;
 
   const userContext = buildUserContext(userToken, userTenant);

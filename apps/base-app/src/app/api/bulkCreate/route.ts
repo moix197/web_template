@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { isMembershipSourceDocument } from "@moix197/helpers/src/membershipOperations";
 import { requireRouteUserTenant } from "@/lib/routeContext";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
@@ -138,6 +139,10 @@ async function bulkCreate(): Promise<BulkCreateResponse> {
         broadcastCallback,
         deps,
       });
+      // The committed insert always carries `_id` (unreachable throw; narrows the row).
+      if (!isMembershipSourceDocument(insertedItem)) {
+        throw new Error("The created item has no _id.");
+      }
 
       await runAccessMirroringHook(
         "create",

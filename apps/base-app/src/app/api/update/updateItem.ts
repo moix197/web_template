@@ -340,7 +340,7 @@ function buildParentHookOperationCallback(
     if (args.isUpdate) {
       return await updateItemFromHook({ ...args, session }, tenantId);
     } else {
-      const inserted = await addItemToDb({ ...args, session });
+      const inserted = await addItemToDb<MirrorableDocument>({ ...args, session });
       const hookCategoryConfig = activeTenantConfigs[args.category];
       await runAccessMirroringHook(
         "create",
@@ -433,7 +433,7 @@ async function runUpdateLifecycle({
       strict: true,
     });
 
-    const oldDoc = await checkIfItemExistsOnDb({
+    const oldDoc = await checkIfItemExistsOnDb<MirrorableDocument>({
       category: body.category,
       data: { ...itemFilter },
       models: basicModels,
