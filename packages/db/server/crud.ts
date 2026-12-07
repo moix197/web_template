@@ -8,6 +8,7 @@ import {
     insertMultipleDocumentsWithTransaction,
 } from "../utils/crud";
 import { transformObjectIds } from "../utils/helpers";
+import { resolveQueryLimit, warnQueryTruncated } from "../utils/queryGuards";
 import { ObjectId } from "mongodb";
 import {
     buildMembershipBasedVisibilityQuery,
@@ -29,8 +30,9 @@ export interface GetDataFromDbProps {
     visibilityConfig?: VisibilityConfig;
     categoryConfig?: any;
     sort?: Record<string, 1 | -1>; // MongoDB sort object: { field: 1 } for asc, { field: -1 } for desc
-    limit?: number; // Maximum docs to return; only applied when > 0 (omit or 0 = no limit). Note: Mongo's native .limit(0) means "no limit", so 0 is treated as a no-op here for safety.
+    limit?: number; // Maximum docs to return. Omitted, 0, or above DB_MAX_QUERY_LIMIT (default 5000) → capped at DB_MAX_QUERY_LIMIT unless `unbounded`.
     skip?: number; // Documents to skip; only applied when > 0 (0 is a valid first-page no-op).
+    unbounded?: boolean; // Opt-out of the DB_MAX_QUERY_LIMIT cap for internal callers that need every row (sweeps, cascades).
 }
 
 async function getDataFromDb({
@@ -46,6 +48,7 @@ async function getDataFromDb({
     sort = {},
     limit,
     skip,
+    unbounded = false,
 }: GetDataFromDbProps) {
     let filter = {};
     if (data) {
@@ -68,6 +71,7 @@ async function getDataFromDb({
     }
 
     const actualModelKey = modelKey || category;
+    const resolved = resolveQueryLimit(limit, unbounded);
 
     const dataFromDb = await findDocuments(
         models[actualModelKey],
@@ -75,12 +79,18 @@ async function getDataFromDb({
         sort,
         select,
         populate,
-        limit,
+        // fetch one extra row when capped so truncation can be detected
+        resolved.capped ? resolved.limit! + 1 : resolved.limit,
         skip,
     );
 
     if (!dataFromDb) {
         throw new Error("We couldn't get the data, please try again later");
+    }
+
+    if (resolved.capped && dataFromDb.length > resolved.limit!) {
+        warnQueryTruncated(category, resolved.limit!);
+        return dataFromDb.slice(0, resolved.limit);
     }
 
     return dataFromDb;
