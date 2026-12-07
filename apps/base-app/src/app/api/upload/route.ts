@@ -8,12 +8,12 @@
 // multipart-aware resolver or the API moves `tenantId` to a query/header.
 // See plans/API_MIDDLEWARE_FRAMEWORK.md Phase 8.
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { uploadFile } from "@moix197/file_explorer";
+import { getMaxUploadBytes, uploadFile } from "@moix197/file_explorer";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
 import { basicModels } from "@/data/models/models";
 import {
-    checkIfItemExistsOnDb,
+    getDataFromDb,
     updateItemFromDb,
     deleteItemFromDb,
 } from "@moix197/db/server";
@@ -23,8 +23,23 @@ import {
 } from "@moix197/file_explorer/config";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { attachDocumentReference } from "@moix197/server-helpers";
+import { getConfigByCategory } from "@/data/config/configs";
+import { assertParentItemUpdateAccess } from "@/lib/fileSystemParentAccess";
+
+// Room for multipart boundaries and the small text fields next to the file.
+const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
+
+// Rejects oversized bodies from the declared length, before req.formData() buffers them.
+function isDeclaredBodyTooLarge(req: Request): boolean {
+    const declared = Number(req.headers.get("content-length"));
+    return Number.isFinite(declared) && declared > getMaxUploadBytes() + MULTIPART_OVERHEAD_BYTES;
+}
 
 async function uploadFileRoute(req: Request): Promise<any> {
+    if (isDeclaredBodyTooLarge(req)) {
+        return { err: true, message: "File is too large" };
+    }
+
     // Extract form data first to get tenantId if available
     const formData = await req.formData();
     const body = Object.fromEntries(formData);
@@ -33,7 +48,7 @@ async function uploadFileRoute(req: Request): Promise<any> {
         body;
 
     // STEP 1: Authenticate user
-    const { userTenant } = await requireUserWithRole({
+    const { userTenant, userToken } = await requireUserWithRole({
         req,
         allowedSystemRoles: ["owner", "user"],
         requiredPermissions: [`fileSystem:create`],
@@ -67,35 +82,22 @@ async function uploadFileRoute(req: Request): Promise<any> {
     }
 
     // Case 1: Uploading to a specific item's folder - MUST check item access
+    // (known config key, tenant-scoped lookup, per-item update permission).
     try {
-        // Check if parent item exists
-        const parentItem = await checkIfItemExistsOnDb({
-            category: imageCategory as string,
-            data: { _id: parentFolderId },
-            models: basicModels,
-            skipNotFound: false,
-        });
-
-        // Check if user has access to this specific item
-        const hasAccess = await checkUpdatePermission({
-            userId: userTenant._id.toString(),
-            category: imageCategory as string,
-            itemId: parentFolderId as string,
-            tenantId: userTenant.tenantId._id
-                ? userTenant.tenantId._id.toString()
-                : userTenant.tenantId.toString(),
-            models: basicModels,
-            item: parentItem,
-            userRole: userTenant.role,
-            industry: userTenant.tenantId.industry,
-        });
-
-        if (!hasAccess) {
-            return {
-                err: true,
-                message: "You don't have access to upload files to this item",
-            };
-        }
+        await assertParentItemUpdateAccess(
+            {
+                category: imageCategory,
+                itemId: parentFolderId,
+                userTenant,
+                userId: (userToken as any)?.id,
+            },
+            {
+                getConfigs: getConfigByCategory,
+                getDataFromDb,
+                checkUpdatePermission,
+                models: basicModels,
+            },
+        );
     } catch (error) {
         return {
             err: true,
