@@ -71,3 +71,24 @@ export type ConfigColor = "red" | "green" | "blue" | "yellow" | "gray" | "purple
  * loosen a correct shape; delete the alternative once the config is fixed.
  */
 export type LegacyConfigQuirk<TValue, TReason extends string> = TReason extends string ? TValue : never;
+
+/**
+ * `T` after `resolveConfigLocales` ran over it: every `{ en, es }` text is a
+ * plain string (functions, classes, icons and dates pass through). The
+ * dashboard context hands components configs in this shape, while
+ * `resolveConfigLocales<T>` itself still returns `T`; use it where a component
+ * reads config texts from the context.
+ */
+export type ResolvedConfigTexts<T> = T extends LocalizedText
+    ? string
+    : T extends abstract new (...args: never[]) => unknown
+      ? T
+      : T extends (...args: never[]) => unknown
+        ? T
+        : T extends Date
+          ? T
+          : T extends readonly (infer TItem)[]
+            ? readonly ResolvedConfigTexts<TItem>[]
+            : T extends object
+              ? { [TKey in keyof T]: ResolvedConfigTexts<T[TKey]> }
+              : T;
