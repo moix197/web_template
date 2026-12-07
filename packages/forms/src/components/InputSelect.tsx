@@ -14,32 +14,47 @@ import {
 } from "@moix197/base-ui";
 import {
   getNestedValue,
+  readProperty,
   setNestedValue,
   filterOptionsByAllowedTransitions,
 } from "@moix197/helpers";
+import type {
+  ConfigKeyValuePath,
+  DataRecord,
+  StatusTransitionMap,
+} from "@moix197/helpers";
+import type {
+  AutoSaveCallback,
+  CalculatedValueGetter,
+  FormSetter,
+  FormSetters,
+  OptionItem,
+  SelectOptions,
+} from "../types";
+import { callFormSetter, toDisplayText } from "../utils";
 
 interface InputSelectProps {
-  value: any;
-  setValue: (value: any) => void;
+  value: string | undefined;
+  setValue: FormSetter;
   name: string;
   label?: string;
   placeholder?: string;
   children?: React.ReactNode;
   disable?: boolean;
-  multiValue?: any;
-  setMultiValue?: (value: any) => void;
+  multiValue?: unknown[] | null;
+  setMultiValue?: FormSetter;
   isMultiValue?: boolean;
   toolTipData?: string;
-  options?: any[] | string;
+  options?: SelectOptions;
   keyToUseAsValue?: string;
   keyToDisplay?: string;
   operationType?: string;
-  setExtraValueFromOptions?: any;
-  setters?: any;
-  cb?: any;
+  setExtraValueFromOptions?: readonly ConfigKeyValuePath[];
+  setters?: FormSetters;
+  cb?: AutoSaveCallback;
   calculatedFieldDependencies?: string[];
-  getCalculatedFieldValue?: (fieldName: string) => any;
-  allowedTransitions?: Record<string, string[]>;
+  getCalculatedFieldValue?: CalculatedValueGetter;
+  allowedTransitions?: StatusTransitionMap;
   hasReceivedData?: boolean;
 }
 function InputSelect({
@@ -66,9 +81,9 @@ function InputSelect({
   allowedTransitions,
   hasReceivedData,
 }: InputSelectProps) {
-  const [optionsToUse, setOptionsToUse] = useState<any[]>([]);
+  const [optionsToUse, setOptionsToUse] = useState<readonly OptionItem[]>([]);
   // Store selected option in ref for customDataBuilder
-  const selectedOptionRef = useRef<any>(null);
+  const selectedOptionRef = useRef<OptionItem | null>(null);
   const { locale } = useLocale();
 
   // Auto-save hook with custom data builder for multi-field extraction
@@ -81,7 +96,7 @@ function InputSelect({
     getCalculatedFieldValue,
     hasReceivedData,
     customDataBuilder: (newValue, calculatedFields) => {
-      const tempObj: Record<string, unknown> = {};
+      const tempObj: DataRecord = {};
       tempObj[name] = newValue;
 
       // Extract extra values from the selected option
@@ -89,7 +104,7 @@ function InputSelect({
         for (const item of setExtraValueFromOptions) {
           const valueToSet = item?.value
             ? getNestedValue(selectedOptionRef.current, item.value)
-            : selectedOptionRef.current.innerHTML;
+            : readProperty(selectedOptionRef.current, "innerHTML");
 
           if (item?.key.includes(".")) {
             setNestedValue(tempObj, item.key, valueToSet);
@@ -116,12 +131,12 @@ function InputSelect({
     }
   }, [options, allowedTransitions, value]);
 
-  function setValueForExtraOptions(selectedOption: Record<string, unknown> & { innerHTML?: string }) {
+  function setValueForExtraOptions(selectedOption: OptionItem) {
     for (const item of setExtraValueFromOptions) {
       // Extract value from selected option using nested path if specified
       const valueToSet = item?.value
         ? getNestedValue(selectedOption, item.value)
-        : selectedOption.innerHTML; // fallback to label for backward compatibility
+        : readProperty(selectedOption, "innerHTML"); // fallback to label for backward compatibility
 
       // Use nested setter if available, otherwise use direct setter
       if (item?.key.includes(".")) {
@@ -130,11 +145,11 @@ function InputSelect({
         const tempObj = {};
         setNestedValue(tempObj, item.key, valueToSet);
         // If the form framework expects nested updates, this might need adjustment
-        if (setters[item?.key]) {
-          setters[item?.key](valueToSet);
+        if (setters?.[item?.key]) {
+          callFormSetter(setters, item?.key, valueToSet);
         }
       } else {
-        setters[item?.key](valueToSet);
+        callFormSetter(setters, item?.key, valueToSet);
       }
     }
   }
@@ -164,15 +179,18 @@ function InputSelect({
           value={value}
           onValueChange={(selectedValue) => {
             if (isMultiValue) {
+              if (!Array.isArray(multiValue)) {
+                throw new TypeError("multiValue must be an array");
+              }
               const itemExists = multiValue.findIndex(
-                (item: any) => item === selectedValue,
+                (item: unknown) => item === selectedValue,
               );
               if (itemExists !== -1) {
                 //handleError({ message: "That address is already an admin" });
                 return;
               }
 
-              let valAry = multiValue;
+              const valAry = multiValue;
               valAry.push(selectedValue);
               setMultiValue && setMultiValue(valAry);
               return;
@@ -181,8 +199,10 @@ function InputSelect({
             // Find the selected option object from optionsToUse
             const selectedOption = optionsToUse.find(
               (option) =>
-                String(option[keyToUseAsValue] || option.value) ===
-                selectedValue,
+                String(
+                  readProperty(option, keyToUseAsValue) ||
+                    readProperty(option, "value"),
+                ) === selectedValue,
             );
 
             if (operationType !== "update" && selectedOption) {
@@ -213,14 +233,14 @@ function InputSelect({
                 return (
                   <SelectItem
                     value={String(
-                      item[keyToUseAsValue]
-                        ? item[keyToUseAsValue]
-                        : item.value,
+                      readProperty(item, keyToUseAsValue)
+                        ? readProperty(item, keyToUseAsValue)
+                        : readProperty(item, "value"),
                     )}
-                    key={`${item._id}_${index}`}
+                    key={`${readProperty(item, "_id")}_${index}`}
                     className="uppercase"
                   >
-                    {item[keyToDisplay]}
+                    {toDisplayText(readProperty(item, keyToDisplay))}
                   </SelectItem>
                 );
               })}

@@ -3,16 +3,20 @@ import InputText from "./InputText";
 import { IoCloseCircle } from "@react-icons/all-files/io5/IoCloseCircle";
 import InputSelect from "./InputSelect";
 import FormLabel from "./FormLabel";
+import type { FormSetter, ResolvedFieldDefOfType } from "../types";
+
+type MultiValueFieldProps = ResolvedFieldDefOfType<"multiValue">;
 
 interface InputMultiValueProps {
-    value: any;
-    setValue: (value: any) => void;
+    /** The entered values (an array once the form holds data; empty text before). */
+    value: unknown;
+    setValue: FormSetter;
     label?: string;
     placeholder?: string;
-    validation?: any;
-    options?: any[];
+    validation?: string;
+    options?: MultiValueFieldProps["options"];
     getOptions?: string;
-    multiValueValidation?: any;
+    multiValueValidation?: string;
 }
 
 function InputMultiValue({
@@ -25,8 +29,9 @@ function InputMultiValue({
     getOptions = "",
     multiValueValidation,
 }: InputMultiValueProps) {
+    const values: unknown[] = Array.isArray(value) ? value : [];
     const [inpuTextValue, setInputTextValue] = useState("");
-    const [optionsData, setOptionsData] = useState([]);
+    const [optionsData, setOptionsData] = useState<unknown>(null);
 
     useEffect(() => {
         fetchOptionsData();
@@ -34,15 +39,15 @@ function InputMultiValue({
 
     const fetchOptionsData = async () => {
         const res = await fetch(`/api/getData?category=${getOptions}`);
-        const apiData = await res.json();
+        const apiData: unknown = await res.json();
         setOptionsData(apiData);
     };
 
-    function removeFromValues(address: any) {
-        const indexToRemove = value.findIndex((item: any) => item === address);
+    function removeFromValues(address: unknown) {
+        const indexToRemove = values.findIndex((item) => item === address);
 
         if (indexToRemove !== -1) {
-            let clonedAry = [...value];
+            const clonedAry = [...values];
             clonedAry.splice(indexToRemove, 1);
             setValue(clonedAry);
         }
@@ -51,12 +56,12 @@ function InputMultiValue({
     return (
         <div>
             {label && <FormLabel>{label}</FormLabel>}
-            {value?.length > 0 && (
+            {values.length > 0 && (
                 <div className="flex gap-2 flex-wrap mb-2">
-                    {value.map((item: any) => {
+                    {values.map((item) => {
                         return (
                             <div
-                                key={`${item}_admin_wallet`}
+                                key={`${String(item)}_admin_wallet`}
                                 className=" uppercase tracking-wide bg-gray-600 rounded-xl px-2 transition-transform duration-100 hover:bg-primary hover:scale-95"
                                 onClick={() => {
                                     removeFromValues(item);
@@ -64,7 +69,7 @@ function InputMultiValue({
                             >
                                 <div className="p-2 bg-fourth rounded-full flex items-center cursor-pointer hover:opacity-50">
                                     <span className="!text-xs tracking-wider text-fourth ">
-                                        {item}
+                                        {String(item)}
                                     </span>
                                     <IoCloseCircle className="w-6 h-6 text-red-400"></IoCloseCircle>
                                 </div>
@@ -81,7 +86,7 @@ function InputMultiValue({
                 placeholder={placeholder}
                 validation={validation}
                 multiValueValidation={multiValueValidation}
-                multiValue={value}
+                multiValue={Array.isArray(value) ? value : null}
                 setMultiValue={setValue}
                 isMultiValue={true}
             ></InputText>

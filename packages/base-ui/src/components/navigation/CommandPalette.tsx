@@ -6,7 +6,9 @@ import Link from "next/link";
 import { GenericModal } from "../modals/GenericModal";
 import { CloseButton } from "../buttons/CloseButton";
 import { useRelatedItems } from "../../hooks/useRelatedItems";
-import { RelatedItem } from "../../types/navigation";
+import type { DataRecord } from "@moix197/helpers";
+import type { PaletteDashboardContext, RelatedItem } from "../../types/navigation";
+import { pickText } from "../../utils/pickText";
 import { FaLink } from "@react-icons/all-files/fa/FaLink";
 import { FaArrowDown } from "@react-icons/all-files/fa/FaArrowDown";
 import { FaArrowRight } from "@react-icons/all-files/fa/FaArrowRight";
@@ -16,8 +18,8 @@ interface CommandPaletteProps {
     isOpen: boolean;
     onClose: () => void;
     currentCategory?: string;
-    currentItem?: any;
-    dashboardContext: any;
+    currentItem?: DataRecord | null;
+    dashboardContext: PaletteDashboardContext | null | undefined;
 }
 
 export function CommandPalette({
@@ -87,12 +89,13 @@ export function CommandPalette({
     };
 
     const currentItemTitle = currentItem
-        ? currentItem[
-              dashboardContext?.config?.[currentCategory || ""]?.data
-                  ?.titleField || "title"
-          ] ||
-          currentItem.name ||
-          "Current Item"
+        ? pickText(
+              currentItem[
+                  dashboardContext?.config?.[currentCategory || ""]?.data
+                      ?.titleField || "title"
+              ],
+              currentItem.name,
+          ) ?? "Current Item"
         : "";
 
     return (

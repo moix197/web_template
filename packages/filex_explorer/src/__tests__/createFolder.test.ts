@@ -20,6 +20,11 @@ import { getOrCreateParentFolder, getRelatedPaths } from "../utils/helpers";
 const TENANT = "64b7f0c2a1b2c3d4e5f60718";
 const PARENT = "64b7f0c2a1b2c3d4e5f60719";
 
+/** Merges deliberately invalid input over a valid argument object, keeping the call site's type. */
+function untrusted<T extends object>(valid: T, invalid: Record<string, unknown>): T {
+    return Object.assign({}, valid, invalid);
+}
+
 describe("createFolder tenant checks", () => {
     beforeEach(() => vi.clearAllMocks());
 
@@ -46,7 +51,7 @@ describe("createFolder tenant checks", () => {
         ["$ parentCategory", { name: "new", parentCategory: "$where", tenantId: TENANT }],
         ["non-ObjectId parentFolderId", { name: "new", parentCategory: "books", parentFolderId: "../x", tenantId: TENANT }],
     ])("rejects %s", async (_label, args) => {
-        await expect(createFolder(args as any)).rejects.toThrow();
+        await expect(createFolder(untrusted({ name: "new", tenantId: TENANT }, args))).rejects.toThrow();
         expect(getOrCreateParentFolder).not.toHaveBeenCalled();
         expect(insertDocument).not.toHaveBeenCalled();
     });
