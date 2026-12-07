@@ -33,6 +33,18 @@ export { connectToDatabase, disconnectDatabase } from "./utils/connection";
 // Recurring job run claims (inline queue driver)
 export { claimRecurringJobRun } from "./utils/recurringJobRuns";
 
+// Audit trail for privileged operator actions
+export {
+    AUDIT_LOG_CATEGORY,
+    AUDIT_REASON_MAX_LENGTH,
+    normalizeAuditReason,
+    buildAuditLogEntry,
+    auditLogInsertOperation,
+    writeAuditLog,
+    type AuditLogInput,
+    type AuditLogEntry,
+} from "./utils/auditLog";
+
 // Re-export configuration functions
 export { setDatabaseConfig, getDatabaseConfig } from "./config";
 

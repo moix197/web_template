@@ -43,6 +43,7 @@ import QueueJobHistory from "./QueueJobHistory.model";
 import UserActivity from "./UserActivity.model";
 import UserPreferences from "./UserPreferences.model";
 import PwaLoginSessionModel from "./PwaLoginSession.model";
+import AuditLog from "./AuditLog.model";
 //import Usage from "./Usage";
 
 const basicModels = {
@@ -91,6 +92,7 @@ const basicModels = {
     userActivity: UserActivity,
     userPreferences: UserPreferences,
     pwaLoginSessions: PwaLoginSessionModel,
+    auditLogs: AuditLog,
     //usage: Usage,
 };
 
