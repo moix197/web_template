@@ -715,6 +715,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
             data: getTrialSubscriptionsQuery(systemTenantId),
             models,
             populate: { path: "parent_id" }, // Proper populate handling
+            unbounded: true, // cron sweep: must see every row, not DB_MAX_QUERY_LIMIT
         });
 
         console.log(
