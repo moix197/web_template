@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+/**
+ * Reports users.account values that are not normalised (trim + lowercase)
+ * and case-insensitive collisions (several users for one address). With
+ * --apply, rewrites the NON-colliding ones to the normalised form.
+ * Collisions are never touched: merge or rename them by hand (sign-in
+ * refuses those addresses until then).
+ *
+ * Dry run by default; idempotent (a second --apply finds nothing to do).
+ *
+ *   npx tsx scripts/normalize-user-accounts.ts            # report only
+ *   npx tsx scripts/normalize-user-accounts.ts --apply    # report + rewrite
+ *
+ * (from apps/base-app; or `npm run users:normalize-accounts -- --apply`)
+ * Needs the root .env (MONGODB_URI, DB_NAME).
+ */
+
+// Load environment variables FIRST, before any other imports
+import * as dotenv from "dotenv";
+import * as path from "path";
+dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
+
+import { connectToDatabase, getDataFromDb, setDatabaseConfig, updateItemFromDb } from "@moix197/db/server";
+import { basicModels } from "../src/data/models/models";
+import { planAccountNormalisation, type AccountNormalisationPlan } from "../src/lib/accountNormalisationPlan";
+
+const APPLY = process.argv.includes("--apply");
+
+function printPlan(plan: AccountNormalisationPlan): void {
+    console.log(`Collisions (left untouched, resolve by hand): ${plan.collisions.length}`);
+    for (const c of plan.collisions) console.log(`  ${c.normalized}: users ${c.userIds.join(", ")}`);
+    console.log(`Non-normalised accounts without a collision: ${plan.rewrites.length}`);
+    for (const r of plan.rewrites) console.log(`  ${r.userId}: "${r.from}" -> "${r.to}"`);
+}
+
+async function applyRewrites(plan: AccountNormalisationPlan): Promise<void> {
+    let done = 0;
+    for (const r of plan.rewrites) {
+        try {
+            await updateItemFromDb({ id: r.userId, category: "users", data: { account: r.to }, models: basicModels });
+            done += 1;
+        } catch (error) {
+            // e.g. a user with the normalised account was created meanwhile
+            console.error(`  skipped ${r.userId}: ${(error as Error)?.message}`);
+        }
+    }
+    console.log(`Rewrote ${done} of ${plan.rewrites.length}.`);
+}
+
+async function main(): Promise<void> {
+    const dbName = process.env.DB_NAME;
+    if (!dbName) throw new Error("DB_NAME environment variable is required");
+    setDatabaseConfig(dbName);
+    await connectToDatabase();
+
+    const rows = await getDataFromDb({
+        category: "users",
+        data: {},
+        models: basicModels,
+        select: ["_id", "account"],
+        unbounded: true,
+    });
+    const plan = planAccountNormalisation(rows);
+    printPlan(plan);
+
+    if (!APPLY) {
+        console.log("Dry run: nothing changed. Re-run with --apply to rewrite the non-colliding accounts.");
+        return;
+    }
+    await applyRewrites(plan);
+}
+
+main()
+    .then(() => process.exit(0))
+    .catch((error) => {
+        console.error(error);
+        process.exit(1);
+    });

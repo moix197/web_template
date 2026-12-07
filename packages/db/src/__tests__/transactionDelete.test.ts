@@ -15,18 +15,17 @@ vi.mock("../../utils/connection", () => ({
 }));
 
 import { addItemsWithTransaction } from "../../server/crud";
+import type { DbModel } from "../../utils/types";
+import { makeDeleteResult, makeFakeModel, makeSessionQuery } from "./fakes";
 
 const TENANT = "64b7f0c2a1b2c3d4e5f60718";
 const ITEM = "64b7f0c2a1b2c3d4e5f60719";
 
 function makeModel() {
-    const withSession = (deletedCount: number) => ({
-        session: vi.fn().mockResolvedValue({ deletedCount }),
-    });
-    return {
-        deleteOne: vi.fn(() => withSession(1)),
-        deleteMany: vi.fn(() => withSession(3)),
-    };
+    const withSession = (deletedCount: number) => makeSessionQuery(makeDeleteResult({ deletedCount }));
+    const deleteOne = vi.fn<DbModel["deleteOne"]>(() => withSession(1));
+    const deleteMany = vi.fn<DbModel["deleteMany"]>(() => withSession(3));
+    return Object.assign(makeFakeModel({ deleteOne, deleteMany }), { deleteOne, deleteMany });
 }
 
 describe("addItemsWithTransaction delete operations", () => {

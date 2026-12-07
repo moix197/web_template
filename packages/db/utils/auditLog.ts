@@ -8,6 +8,7 @@
  * already committed on its own (or that pass their own `session`).
  */
 import { insertDocument } from "./crud";
+import type { ClientSession, InsertModel, Models } from "./types";
 
 export const AUDIT_LOG_CATEGORY = "auditLogs";
 export const AUDIT_REASON_MAX_LENGTH = 1000;
@@ -73,10 +74,10 @@ export async function writeAuditLog({
     session,
 }: {
     entry: AuditLogInput;
-    models: any;
-    session?: any;
+    models: Models<InsertModel>;
+    session?: ClientSession | null;
 }) {
-    const model = models?.[AUDIT_LOG_CATEGORY];
+    const model: InsertModel | undefined = models?.[AUDIT_LOG_CATEGORY];
     if (!model) throw new Error("Server misconfiguration: missing auditLogs model.");
     return insertDocument(model, buildAuditLogEntry(entry), undefined, session);
 }

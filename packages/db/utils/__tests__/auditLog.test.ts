@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
+import { mongo } from "mongoose";
+import { makeFakeModel } from "../../src/__tests__/fakes";
 
-vi.mock("../crud", () => ({ insertDocument: vi.fn(async (_model: any, data: any) => data) }));
+vi.mock("../crud", () => ({ insertDocument: vi.fn(async (_model: unknown, data: unknown) => data) }));
 
 import { insertDocument } from "../crud";
 import {
@@ -61,14 +63,22 @@ describe("audit log helpers", () => {
     });
 
     it("writeAuditLog inserts into the auditLogs model and passes the session", async () => {
-        const model = {};
-        await writeAuditLog({ entry: makeAuditInput(), models: { auditLogs: model }, session: "s1" });
-        expect(insertDocument).toHaveBeenCalledWith(
-            model,
-            expect.objectContaining({ tenantId: SYSTEM }),
-            undefined,
-            "s1",
-        );
+        const model = makeFakeModel();
+        // A real (never connected) driver session, only compared by identity
+        const client = new mongo.MongoClient("mongodb://127.0.0.1:1");
+        const session = client.startSession();
+        try {
+            await writeAuditLog({ entry: makeAuditInput(), models: { auditLogs: model }, session });
+            expect(insertDocument).toHaveBeenCalledWith(
+                model,
+                expect.objectContaining({ tenantId: SYSTEM }),
+                undefined,
+                session,
+            );
+        } finally {
+            await session.endSession();
+            await client.close();
+        }
     });
 
     it("list query is pinned to the SYSTEM tenant with capped paging", () => {
@@ -98,7 +108,7 @@ describe("audit log helpers", () => {
     it("writeAuditLog writes nothing when the reason is missing", async () => {
         vi.mocked(insertDocument).mockClear();
         await expect(
-            writeAuditLog({ entry: makeAuditInput({ reason: "" }), models: { auditLogs: {} } }),
+            writeAuditLog({ entry: makeAuditInput({ reason: "" }), models: { auditLogs: makeFakeModel() } }),
         ).rejects.toThrow();
         expect(insertDocument).not.toHaveBeenCalled();
     });

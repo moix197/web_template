@@ -102,7 +102,7 @@ async function sendMagicLink(req: Request) {
 export const POST = apiHandler(
     { POST: sendMagicLink },
     {
-        rateLimit: durableIpRateLimit(5, {
+        rateLimit: durableIpRateLimit("auth-send-magic-link", 5, {
             noIpLimit: noIpSiteWideLimit("RATE_LIMIT_NO_IP_SEND_MAGIC_LINK", 30),
         }),
     },

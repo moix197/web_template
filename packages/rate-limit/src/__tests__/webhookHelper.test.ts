@@ -7,6 +7,12 @@ vi.mock("../rateLimit.js", () => ({
 }));
 
 import { rateLimit } from "../rateLimit";
+import type { RateLimitDeps, RateLimitStore, WebhookSource } from "../types";
+
+/** A value whose type is only known at runtime (e.g. read from config); the test exercises the runtime guard. */
+function fromRuntime<T>(value: unknown): T {
+  return value as T;
+}
 
 function makeReq(headers: Record<string, string>, ip?: string) {
   return {
@@ -104,7 +110,7 @@ describe("rateLimitWebhook", () => {
 
   it("merges caller policy over defaultPolicy (caller wins)", async () => {
     const req = makeReq({ "paypal-transmission-id": "txn-789" });
-    await rateLimitWebhook(req, { source: "paypal", policy: { limit: 5 } as any });
+    await rateLimitWebhook(req, { source: "paypal", policy: { limit: 5 } });
 
     const [, policy] = mockRateLimit.mock.calls[0];
     expect(policy.limit).toBe(5);
@@ -114,7 +120,7 @@ describe("rateLimitWebhook", () => {
 
   it("caller policy windowMs override is preserved", async () => {
     const req = makeReq({}, "1.1.1.1");
-    await rateLimitWebhook(req, { source: "mercadopago", policy: { windowMs: 30_000 } as any });
+    await rateLimitWebhook(req, { source: "mercadopago", policy: { windowMs: 30_000 } });
 
     const [, policy] = mockRateLimit.mock.calls[0];
     expect(policy.windowMs).toBe(30_000);
@@ -130,9 +136,11 @@ describe("rateLimitWebhook", () => {
   });
 
   it("injects deps into rateLimit() when provided", async () => {
-    const fakeDeps = { store: { get: vi.fn(), increment: vi.fn() } };
+    const fakeDeps: RateLimitDeps = {
+      store: { get: vi.fn<RateLimitStore["get"]>(), increment: vi.fn<RateLimitStore["increment"]>() },
+    };
     const req = makeReq({});
-    await rateLimitWebhook(req, { source: "generic", deps: fakeDeps as any });
+    await rateLimitWebhook(req, { source: "generic", deps: fakeDeps });
 
     const [, , deps] = mockRateLimit.mock.calls[0];
     expect(deps).toBe(fakeDeps);
@@ -140,9 +148,8 @@ describe("rateLimitWebhook", () => {
 
   it("throws a descriptive error for unknown source at runtime", async () => {
     const req = makeReq({});
-    // Cast to bypass TS; simulates a runtime-dynamic source string
-    await expect(
-      rateLimitWebhook(req, { source: "unknown-source" as any })
-    ).rejects.toThrow(/unknown source/);
+    // Simulates a runtime-dynamic source string the type system cannot see
+    const source: WebhookSource = fromRuntime("unknown-source");
+    await expect(rateLimitWebhook(req, { source })).rejects.toThrow(/unknown source/);
   });
 });

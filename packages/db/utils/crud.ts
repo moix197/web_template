@@ -1,18 +1,31 @@
 // Existing imports and connectToDatabase function...
 
-import type { ClientSession } from "mongoose";
+import type { mongo } from "mongoose";
 import { connectToDatabase } from "./connection";
+import type {
+    ClientSession,
+    DbDocument,
+    DbModel,
+    DeleteResult,
+    Filter,
+    InsertModel,
+    PopulateSpec,
+    SortSpec,
+    UntypedModels,
+    UpdateResult,
+    UpdateSpec,
+} from "./types";
 import { flattenUpdateObject } from "@moix197/helpers";
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
 
 const MAX_BULK_UPDATE_IDS = 1000;
 
-async function insertDocument(
-    model: any,
-    values: any,
+async function insertDocument<T extends object = DbDocument>(
+    model: InsertModel,
+    values: object,
     errorMessage = "We couldn't create the new entry on the DB, please try again later",
-    session?: any
-) {
+    session?: ClientSession | null
+): Promise<T> {
     await connectToDatabase();
     const newDocument = new model(values);
     const result = await newDocument.save(session ? { session } : undefined);
@@ -20,7 +33,7 @@ async function insertDocument(
     if (!result) {
         throw new Error(errorMessage);
     }
-    return result.toObject({
+    return result.toObject<T>({
         getters: true,
         virtuals: true,
         versionKey: false,
@@ -28,7 +41,15 @@ async function insertDocument(
 }
 
 //create a function that queries the database for documents with the same value I provide, if it does not exists it creates a new document
-async function findOrCreateDocument(model: any, query: any, values: any) {
+/**
+ * Returns the existing (hydrated) document, the newly saved one, or, when the
+ * save throws, the thrown value itself (it is returned, not rethrown).
+ */
+async function findOrCreateDocument(
+    model: InsertModel & Pick<DbModel, "findOne">,
+    query: Filter,
+    values: object
+): Promise<unknown> {
     await connectToDatabase();
     const findResult = await model?.findOne(query);
     //now if document does not get a value, it means it does not exist, so we create a new document
@@ -46,13 +67,13 @@ async function findOrCreateDocument(model: any, query: any, values: any) {
     return findResult;
 }
 
-async function findSingleDocument(
-    model: any,
-    query = {},
-    sort = {},
-    populate?: any,
-    session?: any
-) {
+async function findSingleDocument<T = DbDocument>(
+    model: Pick<DbModel, "findOne">,
+    query: Filter = {},
+    sort: SortSpec = {},
+    populate?: PopulateSpec,
+    session?: ClientSession | null
+): Promise<T | null> {
     await connectToDatabase();
 
     let q = model.findOne(query);
@@ -61,19 +82,19 @@ async function findSingleDocument(
     if (session) q = q.session(session);
 
     // ← plain JSON-ish object, no Mongoose internals
-    const doc = await q.lean();
+    const doc = await q.lean<T>();
     return doc; // or null
 }
 
-async function findDocuments(
-    model: any,
-    query = {},
-    sort = {},
+async function findDocuments<T = DbDocument>(
+    model: Pick<DbModel, "find">,
+    query: Filter = {},
+    sort: SortSpec = {},
     select?: string | string[],
-    populate?: any,
+    populate?: PopulateSpec,
     limit?: number,
     skip?: number
-) {
+): Promise<T[]> {
     await connectToDatabase();
     let q = model.find(query);
     if (sort && Object.keys(sort).length) q = q.sort(sort);
@@ -82,18 +103,18 @@ async function findDocuments(
     if (skip !== undefined && skip > 0) q = q.skip(skip);
     if (limit !== undefined && limit > 0) q = q.limit(limit);
 
-    return await q.lean(); // return plain objects
+    return await q.lean<T[]>(); // return plain objects
 }
 
 async function updateDocument(
-    model: any, // Mongoose model instead of collection name
-    filter: any, // Query filter for the update
-    update: any, // Fields to be updated
-    customUpdateField = null, // Optionally, custom update fields
+    model: UntypedModels, // Mongoose model with updateOne (see UntypedModels)
+    filter: Filter, // Query filter for the update
+    update: object | undefined, // Fields to be updated
+    customUpdateField: UpdateSpec | null = null, // Optionally, custom update fields
     session: ClientSession | null = null // Optional session for transactions
-) {
+): Promise<UpdateResult> {
     try {
-        let updateField;
+        let updateField: UpdateSpec;
 
         // If customUpdateField is provided, use it instead of $set
         if (customUpdateField) {
@@ -107,7 +128,8 @@ async function updateDocument(
         }
 
         // Use Mongoose model to update
-        const result = await model.updateOne(filter, updateField, {
+        const updateModel: Pick<DbModel, "updateOne"> = model;
+        const result = await updateModel.updateOne(filter, updateField, {
             session,
             runValidators: true,
         });
@@ -120,25 +142,36 @@ async function updateDocument(
 }
 
 async function insertMultipleDocuments(
-    collectionName: any,
-    givenItemsAry: any
+    collectionName: string,
+    givenItemsAry: mongo.OptionalId<mongo.Document>[]
 ) {
-    const { db } = (await connectToDatabase()) as any;
+    // connectToDatabase() only resolves once the native db handle is set
+    const db = (await connectToDatabase()).db!;
     const collection = db.collection(collectionName);
 
     const result = await collection.insertMany(givenItemsAry);
     return result;
 }
 
-async function joinDocuments(collectionName: any, pipeline: any) {
-    const { db } = (await connectToDatabase()) as any;
+async function joinDocuments<T extends mongo.Document = mongo.Document>(
+    collectionName: string,
+    pipeline: mongo.Document[]
+): Promise<T[]> {
+    // connectToDatabase() only resolves once the native db handle is set
+    const db = (await connectToDatabase()).db!;
     const collection = db?.collection(collectionName);
-    const documents = await collection.aggregate(pipeline).toArray();
+    const documents = await collection.aggregate<T>(pipeline).toArray();
     return documents;
 }
 
-async function updateDocumentWithTransaction(values: any) {
-    const { client, db } = (await connectToDatabase()) as any;
+interface TransactionUpdate {
+    collection: Pick<DbModel, "updateOne">;
+    filter: Filter;
+    update: object;
+}
+
+async function updateDocumentWithTransaction(values: TransactionUpdate[]) {
+    const { client } = await connectToDatabase();
     const session = client.startSession();
     try {
         session.startTransaction({
@@ -146,7 +179,7 @@ async function updateDocumentWithTransaction(values: any) {
             writeConcern: { w: "majority" },
         });
 
-        let resultAry = [];
+        let resultAry: UpdateResult[] = [];
         for (const item of values) {
             let result = await updateDocument(
                 item.collection,
@@ -178,16 +211,39 @@ async function updateDocumentWithTransaction(values: any) {
     }
 }
 
+/** One step of `insertMultipleDocumentsWithTransaction` (built by `addItemsWithTransaction`). */
+type TransactionOperation =
+    | { type: "insert"; category: string; model: InsertModel; data: object | undefined }
+    | {
+          type: "update";
+          category: string;
+          collection: Pick<DbModel, "updateOne">;
+          filter: Filter;
+          update: object | undefined;
+      }
+    | {
+          type: "delete";
+          category: string;
+          collection: Pick<DbModel, "deleteOne" | "deleteMany">;
+          filter: Filter | undefined;
+          single?: boolean;
+      };
+
+type TransactionStepResult =
+    | { category: string; id: unknown; data: object }
+    | { category: string; modifiedCount: number }
+    | { category: string; deletedCount: number };
+
 type TransactionResult =
-	| { err: false; results: any[] }
+	| { err: false; results: TransactionStepResult[] }
 	| { err: true; error: Error };
 
 async function insertMultipleDocumentsWithTransaction(
-	operations: any[],
-	externalSession?: any
+	operations: TransactionOperation[],
+	externalSession?: ClientSession | null
 ): Promise<TransactionResult> {
     const ownsSession = !externalSession;
-    const { client } = (await connectToDatabase()) as any;
+    const { client } = await connectToDatabase();
     const session = externalSession ?? client.startSession();
 
     try {
@@ -198,14 +254,13 @@ async function insertMultipleDocumentsWithTransaction(
             });
         }
 
-        let results = [];
+        let results: TransactionStepResult[] = [];
         for (const operation of operations) {
-            let result;
 
             if (operation.type === "insert") {
                 // Create new document
                 const newDocument = new operation.model(operation.data);
-                result = await newDocument.save({ session });
+                const result = await newDocument.save({ session });
                 if (!result) {
                     throw new Error(
                         `Failed to insert document in ${operation.category}`
@@ -223,7 +278,7 @@ async function insertMultipleDocumentsWithTransaction(
                 });
             } else if (operation.type === "update") {
                 // Update existing document
-                result = await updateDocument(
+                const result = await updateDocument(
                     operation.collection,
                     operation.filter,
                     operation.update,
@@ -242,7 +297,7 @@ async function insertMultipleDocumentsWithTransaction(
             } else if (operation.type === "delete") {
                 // Delete matching documents (single → at most one)
                 const deleteFn = operation.single ? "deleteOne" : "deleteMany";
-                result = await operation.collection[deleteFn](
+                const result: DeleteResult = await operation.collection[deleteFn](
                     operation.filter
                 ).session(session);
 
@@ -288,11 +343,11 @@ async function insertMultipleDocumentsWithTransaction(
  * @returns Result with number of modified documents
  */
 async function bulkUpdateDocuments(
-    model: any,
+    model: Pick<DbModel, "updateMany">,
     ids: string[],
-    update: any,
+    update: object,
     tenantId: string
-) {
+): Promise<UpdateResult> {
     if (
         !Array.isArray(ids) ||
         ids.length === 0 ||
@@ -325,9 +380,12 @@ async function bulkUpdateDocuments(
     }
 }
 
-async function deleteDocument(collectionName: any, filter: any) {
+async function deleteDocument(collectionName: string, filter: mongo.Filter<mongo.Document>) {
     try {
-        const { db, client } = (await connectToDatabase()) as any;
+        const connection = await connectToDatabase();
+        // connectToDatabase() only resolves once the native db handle is set
+        const db = connection.db!;
+        const client = connection.client;
         const collection = db.collection(collectionName);
         const result = await collection.deleteOne(filter);
         await client.close();
@@ -339,6 +397,8 @@ async function deleteDocument(collectionName: any, filter: any) {
         };
     }
 }
+
+export type { TransactionOperation, TransactionStepResult, TransactionResult };
 
 export {
     insertDocument,
