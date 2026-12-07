@@ -19,16 +19,11 @@ import {
 } from "@moix197/base-ui";
 import { FileUploadButton } from "@moix197/base-ui";
 import { useNotificationActions } from "@moix197/notifications";
+import type { DataRecord } from "@moix197/helpers";
 import type { FormSetter, ResolvedFieldDefOfType } from "../types";
 
 /** A file the upload endpoint returned (what `FileUploadButton` reports). */
-interface UploadedFileRecord {
-    _id: string;
-    name: string;
-    url: string;
-    mimeType: string;
-    size: number;
-}
+type UploadedFileRecord = DataRecord;
 
 interface DocumentFileInputProps {
     value: {

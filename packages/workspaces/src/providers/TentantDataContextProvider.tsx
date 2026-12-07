@@ -14,12 +14,12 @@ import {
 import { setUserLastTenantSlug, isRecord, type ConfigState } from "@moix197/helpers";
 
 /** A workspace (tenant) as the dashboard hands it to this package. */
-export interface WorkspaceTenant {
+export type WorkspaceTenant = {
     _id: string;
     slug: string;
     status?: string;
     industry?: string;
-}
+};
 
 /** One category entry inside a tenant config bundle. */
 export interface TenantConfigCategory {
