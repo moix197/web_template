@@ -43,6 +43,10 @@ const invoices = defineCategoryConfig({
 
 ## API / Available Methods & Components
 
+### `hookCondition.ts` — `isHookConditionMet` / `isHookValueEmpty`
+
+`isHookConditionMet(condition: HookCondition, values: unknown, fallback?: unknown): boolean` evaluates a hook action's `condition`: `condition.path` is read from `values`, then (only when absent there) from `fallback` (the user context). `equals` compares with `===`; `exists: true` needs a non-empty value, `exists: false` an empty one (`isHookValueEmpty`: undefined, null, `""`, `[]`). Pure; shared by the hook engine (`runConfigActions`) and the mailer's `handleEmailHook` so both gate an action the same way.
+
 ### `safeRelativePath.ts` — `isSafeRelativePath` / `toSafeRelativePath`
 
 Guards client-supplied redirect targets (`callbackUrl`, ...) against open redirects. Frontend-safe.
