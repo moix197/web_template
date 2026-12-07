@@ -4,7 +4,7 @@
  * the direct property access / call they replace.
  */
 // Deep import: route tests mock the "@moix197/helpers" barrel.
-import { readProperty } from "@moix197/helpers/src/propertyAccess";
+import { callToString, readProperty } from "@moix197/helpers/src/propertyAccess";
 
 /**
  * `value?.toString?.()`: undefined for a nullish value or a missing
@@ -18,6 +18,11 @@ export function callOptionalToString(value: unknown): string | undefined {
         throw new TypeError("value.toString is not a function");
     }
     return String(toStringFn.call(value));
+}
+
+/** `value?.toString()`: undefined for a nullish value, else the direct call. */
+export function callToStringIfPresent(value: unknown): string | undefined {
+    return value == null ? undefined : callToString(value);
 }
 
 /**

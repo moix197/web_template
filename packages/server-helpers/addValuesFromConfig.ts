@@ -46,7 +46,12 @@ import type {
     SendEmailSideEffect,
     SendNotificationSideEffect,
 } from "./src/hookEngineTypes";
-import { assertModelMethod, callOptionalToString, readMembershipIndustry } from "./src/untypedAccess";
+import {
+    assertModelMethod,
+    callOptionalToString,
+    callToStringIfPresent,
+    readMembershipIndustry,
+} from "./src/untypedAccess";
 
 // ---------- helper functions ----------
 /**
@@ -66,11 +71,6 @@ function isValueEmpty(value: unknown): boolean {
         value === "" ||
         (Array.isArray(value) && value.length === 0)
     );
-}
-
-/** `value?.toString()`: undefined for a nullish value, else the direct call. */
-function callToStringIfPresent(value: unknown): string | undefined {
-    return value == null ? undefined : callToString(value);
 }
 
 // ---------- rule functions (simple, pure) ----------
