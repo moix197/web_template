@@ -339,7 +339,8 @@ async function buildValuesFromConfig(
                 );
             } else {
                 // Original single record lookup mode (unchanged for backward compatibility)
-                const tempData = item?.data || {};
+                // Copy: dynamicData must not mutate the shared config object across requests.
+                const tempData = { ...(item?.data || {}) };
                 if (item?.dynamicData) {
                     for (const dataitem of item.dynamicData) {
                         tempData[dataitem?.key] =
