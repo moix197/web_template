@@ -6,6 +6,7 @@
  * into a single, type-safe state representation.
  */
 
+import type { ReactNode } from "react";
 import type { DataRecord, IdLike, PlanRecord } from "@moix197/helpers";
 
 /** Reference to a plan on a subscription: an id, or a populated plan carrying `_id`. */
@@ -114,13 +115,14 @@ export interface SelectionGridItemUIState {
     // Core state (discriminated union)
     state: SelectionGridItemStateType;
 
-    // Display values extracted from item
-    title: string;
-    subtitle: string | null;
-    price: number | null;
-    currency: string;
-    badge: string | null;
-    features: string[];
+    // Display values extracted from item (config-driven paths: rendered
+    // values are narrowed to ReactNode, price/currency stay raw)
+    title: ReactNode;
+    subtitle: ReactNode;
+    price: unknown;
+    currency: unknown;
+    badge: ReactNode;
+    features: ReactNode[];
     interval: string | null;
 
     // Computed styling

@@ -1,6 +1,7 @@
 export * from "./src/utils/helpers";
 export { setSessionInvalidHandler, notifySessionInvalid, reportApiResponse } from "./src/utils/sessionInvalidation";
 export { getStatusBadgeColor, getStatusBorderColor } from "./src/utils/statusColorMap";
+export { isReactNodeValue, toRenderableNode, toDateValue } from "./src/utils/pathValue";
 export { DrawerBasic } from "./src/components/drawers/DrawerBasic";
 export { Button } from "./src/components/buttons/Button";
 export * from "./src/components/buttons/GeneralButtons";

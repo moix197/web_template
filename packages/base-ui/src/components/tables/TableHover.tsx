@@ -15,6 +15,7 @@ import {
 } from "../../utils/statusColorMap";
 import { uiStrings, useLocale } from "@moix197/i18n";
 import { resolveFieldDisplayValue, formatInTenantTimezone, getNestedValue } from "@moix197/helpers";
+import { toRenderableNode, toDateValue } from "../../utils/pathValue";
 import type { ItemListProps, TableRow } from "./tableTypes";
 
 interface TableHoverProps<TRow extends TableRow = TableRow> extends ItemListProps<TRow> {
@@ -217,7 +218,7 @@ const TableHover = <TRow extends TableRow = TableRow,>({
                           </div>
                           {(!val?.type || val?.type == "text") && (
                             <span className="tracking-wide max-w-full overflow-hidden overflow-ellipsis flex items-center gap-1">
-                              {resolveFieldDisplayValue(val.value, getNestedValue(item, val.value), config, category ?? "")}
+                              {toRenderableNode(resolveFieldDisplayValue(val.value, getNestedValue(item, val.value), config, category ?? ""))}
                               {isPending && isPrimary && (
                                 <Spinner className="h-3 w-3 shrink-0 opacity-60" aria-label={uiStrings.common.saving[locale]} />
                               )}
@@ -235,11 +236,11 @@ const TableHover = <TRow extends TableRow = TableRow,>({
                           )}
                           {val?.type == "indexValueName"
                             ? `${val?.value || ""} ${originalIndex + 1}`
-                            : getNestedValue(item, String(val))}
+                            : toRenderableNode(getNestedValue(item, String(val)))}
                           {val.type == "date" && (
                             <div>
                               {getNestedValue(item, val.value)
-                                ? formatInTenantTimezone(new Date(getNestedValue(item, val.value)), tenantTz, localeProp ?? locale)
+                                ? formatInTenantTimezone(toDateValue(getNestedValue(item, val.value)), tenantTz, localeProp ?? locale)
                                 : ""}
                             </div>
                           )}

@@ -11,6 +11,7 @@ import {
 } from "../../utils/statusColorMap";
 import { uiStrings, useLocale } from "@moix197/i18n";
 import { resolveFieldDisplayValue, formatInTenantTimezone, getNestedValue } from "@moix197/helpers";
+import { toRenderableNode, toDateValue } from "../../utils/pathValue";
 import type { ItemListProps, TableRow, TableValue } from "./tableTypes";
 
 type StackedListProps<TRow extends TableRow = TableRow> = ItemListProps<TRow>;
@@ -113,7 +114,7 @@ const StackedList = <TRow extends TableRow = TableRow,>({
     if (!field?.type || field.type === "text") {
       return (
         <span className="tracking-wide truncate">
-          {resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? "")}
+          {toRenderableNode(resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? ""))}
         </span>
       );
     }
@@ -131,7 +132,7 @@ const StackedList = <TRow extends TableRow = TableRow,>({
       const dateVal = getNestedValue(item, field.value);
       return (
         <span className="text-xs opacity-70">
-          {dateVal ? formatInTenantTimezone(new Date(dateVal), tenantTz, localeProp ?? locale) : ""}
+          {dateVal ? formatInTenantTimezone(toDateValue(dateVal), tenantTz, localeProp ?? locale) : ""}
         </span>
       );
     }
@@ -143,7 +144,7 @@ const StackedList = <TRow extends TableRow = TableRow,>({
     }
     return (
       <span className="tracking-wide truncate">
-        {resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? "")}
+        {toRenderableNode(resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? ""))}
       </span>
     );
   }
@@ -234,7 +235,7 @@ const StackedList = <TRow extends TableRow = TableRow,>({
                       className="text-xs text-secondary/60 truncate"
                     >
                       <span className="opacity-60">{field.label || field.key}:</span>{" "}
-                      {getNestedValue(item, field.value)}
+                      {toRenderableNode(getNestedValue(item, field.value))}
                     </span>
                   ))}
                   {dateFields.map((field, i) => (

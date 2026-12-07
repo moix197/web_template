@@ -1,4 +1,11 @@
-import { useEffect, useState, useMemo, useRef, useCallback } from "react";
+import {
+  useEffect,
+  useState,
+  useMemo,
+  useRef,
+  useCallback,
+  type ComponentProps,
+} from "react";
 import { TitleXl } from "@moix197/base-ui";
 import InputText from "./InputText";
 import RadioButton from "./RadioButon";
@@ -22,6 +29,7 @@ import {
   setNestedValue,
   getNestedValue,
   readProperty,
+  isRecord,
   type DataRecord,
 } from "@moix197/helpers";
 import type { ValidationRules } from "@moix197/validation";
@@ -67,6 +75,44 @@ function readStateList(state: DataRecord, name: string): string[] {
 function readStateText(state: DataRecord, name: string): string | undefined {
   const value = readProperty(state, name);
   return typeof value === "string" ? value : undefined;
+}
+
+/** `readStateText` for a dotted path ("event.location.name"). */
+function readPathText(source: DataRecord, path: string): string | undefined {
+  const value = getNestedValue(source, path);
+  return typeof value === "string" ? value : undefined;
+}
+
+/** A dotted-path state value read as a number; anything else reads as unset. */
+function readPathNumber(source: DataRecord, path: string): number | undefined {
+  const value = getNestedValue(source, path);
+  return typeof value === "number" ? value : undefined;
+}
+
+type DocumentFileValue = ComponentProps<typeof DocumentFileInput>["value"];
+
+const isOptionalString = (v: unknown) => v === undefined || typeof v === "string";
+
+/** A stored file reference (`{ fileId, name, url, ... }`); anything else reads as no file. */
+function readPathFile(source: DataRecord, path: string): DocumentFileValue {
+  const value = getNestedValue(source, path);
+  if (!isRecord(value)) return null;
+  const { fileId, name, url, mimeType, size, uploadedAt } = value;
+  const isFile =
+    isOptionalString(fileId) &&
+    isOptionalString(name) &&
+    isOptionalString(url) &&
+    isOptionalString(mimeType) &&
+    isOptionalString(uploadedAt) &&
+    (size === undefined || typeof size === "number");
+  return isFile ? { fileId, name, url, mimeType, size, uploadedAt } : null;
+}
+
+/** An `<input value>`: strings and numbers as-is, anything else stringified (as React does). */
+function toInputValue(value: unknown): string | number {
+  return typeof value === "string" || typeof value === "number"
+    ? value
+    : String(value);
 }
 
 function BasicForm({
@@ -304,7 +350,7 @@ function BasicForm({
             return (
               <SingleInputParent key={item.name}>
                 <RadioButton
-                  value={getNestedValue(state, item.name)}
+                  value={readPathText(state, item.name)}
                   setValue={setters[item.name]}
                   label={item.label}
                   name={item.name}
@@ -338,7 +384,7 @@ function BasicForm({
             return (
               <SingleInputParent key={item.name}>
                 <InputSelect
-                  value={getNestedValue(state, item.name)}
+                  value={readPathText(state, item.name)}
                   setValue={setters[item.name]}
                   name={item.name}
                   label={item.label}
@@ -461,7 +507,7 @@ function BasicForm({
             return (
               <SingleInputParent className="!w-full" key={item.name}>
                 <InputTextArea
-                  value={getNestedValue(state, item.name)}
+                  value={readPathText(state, item.name)}
                   name={item.name}
                   setValue={setters[item.name]}
                   label={item.label}
@@ -514,14 +560,14 @@ function BasicForm({
             return (
               <SingleInputParent key={item.name}>
                 <DocumentFileInput
-                  value={getNestedValue(state, item.name)}
+                  value={readPathFile(state, item.name)}
                   setValue={setters[item.name]}
                   label={item.label}
                   required={item.required}
                   rootName={item.rootName}
-                  parentId={getNestedValue(existingValues, item.parentId)}
+                  parentId={readPathText(existingValues, item.parentId) ?? ""}
                   documentFolder={item.documentFolder}
-                  tenantId={getNestedValue(existingValues, item.tenantId)}
+                  tenantId={readPathText(existingValues, item.tenantId) ?? ""}
                   allowedTypes={item.allowedTypes}
                   // PDF Extraction props
                   category={item?.rootName}
@@ -546,7 +592,7 @@ function BasicForm({
             return (
               <SingleInputParent className="w-full" key={item.name}>
                 <CalculatedNumberInput
-                  value={getNestedValue(state, item.name)}
+                  value={readPathNumber(state, item.name)}
                   setValue={setters[item.name]}
                   name={item.name}
                   label={item.label}
@@ -562,7 +608,7 @@ function BasicForm({
                 key={item.name}
                 type="hidden"
                 name={item.name}
-                value={getNestedValue(state, item.name) || ""}
+                value={toInputValue(getNestedValue(state, item.name) || "")}
               />
             );
           }
