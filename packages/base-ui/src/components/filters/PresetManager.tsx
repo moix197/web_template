@@ -15,25 +15,29 @@ import { useDashboardData } from "@moix197/dashboard";
 import { useNotificationActions } from "@moix197/notifications";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { setLocalStorage, getLocalStorage } from "@moix197/helpers";
+import type { DataRecord } from "@moix197/helpers";
 import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 
-interface FilterPreset {
+export interface FilterPreset {
     _id: string;
     name: string;
-    filters: Record<string, any>;
+    filters: DataRecord;
     sortField?: string;
     sortOrder?: string;
     isDefault: boolean;
     category: string;
 }
 
+/** Applied filters as the manager lists them (URL-derived, printed as text). */
+export type CurrentFilters = Record<string, React.ReactNode>;
+
 interface PresetManagerProps {
     category: string;
-    currentFilters: Record<string, any>;
+    currentFilters: CurrentFilters;
     currentSort: { field: string; order: "asc" | "desc" };
     onLoadPreset: (preset: FilterPreset) => void;
     userTenantId: string;
-    activeTenant: any; // Tenant context for API calls
+    activeTenant: DataRecord | null | undefined; // Tenant context for API calls
     className?: string;
 }
 

@@ -11,7 +11,16 @@ import { ScheduledItemAlert } from "../alerts/ScheduledItemAlert";
 import { PendingPaymentAlert } from "../alerts/PendingPaymentAlert";
 import { getByPath, MP_PENDING_APPROVAL_KEY, type MpPendingApprovalEntry } from "@moix197/helpers";
 import { computeItemState } from "./utils/computeItemState";
-import type { SelectionGridItemUIState } from "./types/selectionGridTypes";
+import type {
+    CurrentGridItem,
+    GridItem,
+    SelectionActionResult,
+    SelectionExtra,
+    SelectionGridItemUIState,
+    SubscriptionRecord,
+} from "./types/selectionGridTypes";
+import type { DataRecord, IdLike } from "@moix197/helpers";
+import { thrownMessage } from "../../utils/thrownMessage";
 import { useLocale } from "@moix197/i18n";
 import { interpolate } from "@moix197/i18n";
 
@@ -26,15 +35,15 @@ const PAYMENT_STRINGS = {
 
 export interface SelectionGridProps {
     // Data (generic)
-    items: any[];
+    items: GridItem[];
     currentItemId?: string;
-    currentItem?: any;
-    activeTenant?: any;
+    currentItem?: CurrentGridItem;
+    activeTenant?: DataRecord;
 
     // Subscription data from parent (prevents duplicate queries)
-    activeSubscription?: any;
-    scheduledSubscription?: any;
-    pendingSubscriptions?: any[];
+    activeSubscription?: SubscriptionRecord;
+    scheduledSubscription?: SubscriptionRecord | null;
+    pendingSubscriptions?: SubscriptionRecord[];
 
     // Display configuration
     displayConfig: {
@@ -53,7 +62,7 @@ export interface SelectionGridProps {
         actionLabel: string;
         currentLabel?: string;
         downgradeLabel?: string;
-        payload: (item: any, extra?: any) => any;
+        payload: (item: GridItem | null, extra?: SelectionExtra | null) => DataRecord | string;
         requiresExtraSelection?: {
             dataKey: string;
             label: string;
@@ -62,17 +71,17 @@ export interface SelectionGridProps {
         };
         usePayPalButton?: boolean;
         paypalButtonMode?: "one-time" | "subscription";
-        onSuccess?: (result: any) => void;
+        onSuccess?: (result: SelectionActionResult) => void;
     };
 
     // Styling
     showCurrentBadge?: boolean;
 
     // Extra data (for requiresExtraSelection)
-    extraData?: any[];
+    extraData?: SelectionExtra[];
 
     // Payment provider gating — pre-filtered by the wrapper via getEligibleMerchantAccounts
-    eligibleAccounts?: any[];
+    eligibleAccounts?: { _id?: IdLike }[];
     activeCurrency?: string;
 }
 
@@ -94,7 +103,7 @@ export function SelectionGrid({
     const { showNotification } = useNotificationActions();
     const [isLoading, setIsLoading] = useState(false);
     const [processing, setProcessing] = useState(false);
-    const [selectedItem, setSelectedItem] = useState<any>(null);
+    const [selectedItem, setSelectedItem] = useState<GridItem | null>(null);
     const [showExtraModal, setShowExtraModal] = useState(false);
 
     // Use provided currentItem or find it from items
@@ -107,7 +116,7 @@ export function SelectionGrid({
     }
 
     // Handle opening pending payment
-    function handleCompletePendingPayment(approvalUrl: string | null) {
+    function handleCompletePendingPayment(approvalUrl: string | null | undefined) {
         if (!approvalUrl) {
             showNotification({
                 err: true,
@@ -123,7 +132,7 @@ export function SelectionGrid({
     }
 
     async function handleSelect(
-        item: any,
+        item: GridItem,
         itemState: SelectionGridItemUIState
     ) {
         // If current, do nothing
@@ -168,8 +177,8 @@ export function SelectionGrid({
                     actionConfig.onSuccess(result);
                 }
                 setProcessing(false);
-            } catch (error: any) {
-                showNotification({ err: true, message: error.message });
+            } catch (error) {
+                showNotification({ err: true, message: thrownMessage(error) });
                 setProcessing(false);
             }
             return;
@@ -223,7 +232,7 @@ export function SelectionGrid({
         }
     }
 
-    async function processSelection(item: any, extraValue: any) {
+    async function processSelection(item: GridItem | null, extraValue: SelectionExtra | null) {
         try {
             setProcessing(true);
             setShowExtraModal(false);
@@ -273,8 +282,8 @@ export function SelectionGrid({
             }
 
             setProcessing(false);
-        } catch (error: any) {
-            showNotification({ err: true, message: error.message });
+        } catch (error) {
+            showNotification({ err: true, message: thrownMessage(error) });
             setProcessing(false);
         }
     }
@@ -316,7 +325,7 @@ export function SelectionGrid({
                               }
                             : null
                     }
-                    onCompletePayment={(session: any) =>
+                    onCompletePayment={(session) =>
                         handleCompletePendingPayment(session?.approvalUrl)
                     }
                     labels={{
@@ -387,7 +396,7 @@ export function SelectionGrid({
  * Item Card Component - Renders a single item in the grid
  */
 interface SelectionGridItemCardProps {
-    item: any;
+    item: GridItem;
     itemState: SelectionGridItemUIState;
     isLoading: boolean;
     processing: boolean;
@@ -528,13 +537,13 @@ interface ExtraSelectionModalProps {
     isOpen: boolean;
     onClose: () => void;
     title?: string;
-    extraData?: any[];
+    extraData?: SelectionExtra[];
     actionConfig: SelectionGridProps["actionConfig"];
-    selectedItem: any;
-    activeTenant?: any;
-    processSelection: (item: any, extra: any) => Promise<void>;
-    showNotification: (notification: any) => void;
-    eligibleAccounts?: any[];
+    selectedItem: GridItem | null;
+    activeTenant?: DataRecord;
+    processSelection: (item: GridItem | null, extra: SelectionExtra | null) => Promise<void>;
+    showNotification: ReturnType<typeof useNotificationActions>["showNotification"];
+    eligibleAccounts?: { _id?: IdLike }[];
     activeCurrency?: string;
 }
 
@@ -556,11 +565,11 @@ function ExtraSelectionModal({
     // When eligibleAccounts is provided (payment-gated mode), filter extraData
     // to only the eligible providers. When not provided, render all (backward compat).
     const eligibleIds = eligibleAccounts
-        ? new Set(eligibleAccounts.map((a: any) => a._id?.toString()))
+        ? new Set(eligibleAccounts.map((a) => a._id?.toString()))
         : null;
 
     const gatewayData = eligibleIds
-        ? (extraData ?? []).filter((extra: any) => eligibleIds.has(extra._id?.toString()))
+        ? (extraData ?? []).filter((extra) => eligibleIds.has(extra._id?.toString()))
         : extraData;
 
     return (
@@ -575,7 +584,7 @@ function ExtraSelectionModal({
                             )}
                         </div>
                     ) : (
-                        gatewayData?.map((extra: any) => {
+                        gatewayData?.map((extra) => {
                             const providerName = getByPath(
                                 extra,
                                 actionConfig.requiresExtraSelection!.displayField
@@ -660,7 +669,7 @@ function ExtraSelectionModal({
                                             showNotification({
                                                 err: true,
                                                 message:
-                                                    error.message ||
+                                                    thrownMessage(error) ||
                                                     "Payment failed",
                                             });
                                         }}

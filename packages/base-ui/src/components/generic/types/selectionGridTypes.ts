@@ -6,6 +6,62 @@
  * into a single, type-safe state representation.
  */
 
+import type { DataRecord, IdLike, PlanRecord } from "@moix197/helpers";
+
+/** Reference to a plan on a subscription: an id, or a populated plan carrying `_id`. */
+export type PlanRef = string | { readonly _id?: IdLike; toString(): string };
+
+/** The item the user currently holds (a plan, or the subscription that carries its fields). */
+export interface CurrentGridItem extends DataRecord {
+    cancelAt?: Date | string;
+}
+
+/** An item (plan) the grid shows. */
+export interface GridItem extends CurrentGridItem {
+    _id: string;
+    interval?: string | null;
+}
+
+/** A subscription of the active tenant (active, scheduled or pending). */
+export interface SubscriptionRecord extends DataRecord {
+    _id?: IdLike;
+    planId?: PlanRef;
+    planName?: string;
+    approvalUrl?: string | null;
+    status?: string;
+    scheduledActivationDate?: Date | string;
+}
+
+/** A plan as the wrapper groups it by currency (`groupPlansByCurrency`). */
+export type PlanItem = GridItem & PlanRecord;
+
+/** The extra choice an item needs (a merchant account / payment provider). */
+export interface SelectionExtra extends DataRecord {
+    _id: string;
+    provider?: string;
+    credentials?: { pp_client_id?: string };
+}
+
+/** A connected payment provider account (the shape `getEligibleMerchantAccounts` filters). */
+export interface MerchantAccountRecord extends SelectionExtra {
+    provider: string;
+    status: string;
+    supportedCurrencies?: string[];
+}
+
+/** A pending checkout session; links a pending subscription to its approval URL. */
+export interface CheckoutSessionRecord extends DataRecord {
+    targetId?: IdLike;
+    approvalUrl?: string;
+}
+
+/** Result handed to `actionConfig.onSuccess`: an API response, or `{ data: { id } }` after PayPal. */
+export interface SelectionActionResult {
+    err?: boolean;
+    message?: string;
+    data?: DataRecord;
+}
+
 /**
  * The core state type for a SelectionGrid item.
  * Only one state can be active at a time.
@@ -88,10 +144,10 @@ export interface SelectionGridItemUIState {
  * Context passed to computeItemState for determining state
  */
 export interface ItemStateContext {
-    activeSubscription?: any;
-    scheduledSubscription?: any;
-    pendingSubscriptions?: any[];
-    resolvedCurrentItem?: any;
+    activeSubscription?: SubscriptionRecord;
+    scheduledSubscription?: SubscriptionRecord | null;
+    pendingSubscriptions?: SubscriptionRecord[];
+    resolvedCurrentItem?: CurrentGridItem;
     priceField?: string;
 }
 

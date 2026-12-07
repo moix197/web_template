@@ -58,14 +58,16 @@ type NavItem = {
   actions?: NavAction[];
 };
 
+type WorkspaceItem = { _id: string; label: string; url: string; slug: string };
+
 type SideNavProps = {
   navItems: NavItem[];
   title?: string;
   workspaceData?: {
-    items?: { _id: string; label: string; url: string; slug?: string }[];
+    items?: WorkspaceItem[];
     configItems?: { label: string; url: string }[];
-    activeItem?: any;
-    cb: (item: any) => Promise<any>;
+    activeItem?: { _id?: string; name?: string; slug?: string } | null;
+    cb: (item: WorkspaceItem) => Promise<unknown>;
   };
   user?: {
     name: string;

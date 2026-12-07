@@ -17,7 +17,7 @@ export interface CalculatedNumberInputProps {
     calculation: "priceWithTaxAndDiscount" | "priceWithTaxDiscountAndQuantity";
 
     // Field values - flexible structure, any field names
-    fieldValues: Record<string, any>;
+    fieldValues: Record<string, unknown> & { currency?: string };
 
     // Optional props
     disabled?: boolean;
