@@ -7,6 +7,9 @@ import {
     providerRegistry,
     processPaymentWebhook,
     assertInvoiceChargeable,
+    type CheckoutSessionDoc,
+    type InvoiceDoc,
+    type MerchantAccountDoc,
 } from "@moix197/payments/server";
 
 interface CaptureRequest {
@@ -45,7 +48,7 @@ async function captureCheckout(): Promise<CaptureResponse> {
 
     // Fetch CheckoutSession by providerSessionId (orderId) and VALIDATE tenant ownership.
     // Provider is resolved FROM the session, not hardwired.
-    const checkoutSessions = await getDataFromDb({
+    const checkoutSessions = await getDataFromDb<CheckoutSessionDoc>({
         category: "checkoutSessions",
         data: {
             providerSessionId: body.orderId,
@@ -65,7 +68,7 @@ async function captureCheckout(): Promise<CaptureResponse> {
     const providerName = checkoutSession.provider;
 
     // Fetch Invoice to get contact info and validate tenant ownership
-    const invoices = await getDataFromDb({
+    const invoices = await getDataFromDb<InvoiceDoc>({
         category: "invoices",
         data: {
             _id: checkoutSession.targetId,
@@ -81,7 +84,7 @@ async function captureCheckout(): Promise<CaptureResponse> {
     const invoice = invoices[0];
 
     // Get merchant account and validate ownership
-    const merchantAccounts = await getDataFromDb({
+    const merchantAccounts = await getDataFromDb<MerchantAccountDoc>({
         category: "merchantAccounts",
         data: {
             _id: checkoutSession.merchantAccountId,
