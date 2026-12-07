@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import FormLabel from "./FormLabel";
+import type { AutoSaveCallback } from "../types";
 import {
     LoadingCont,
     SaveStatusIndicator,
@@ -8,14 +9,14 @@ import {
 } from "@moix197/base-ui";
 
 interface InputTimeProps {
-    value: Date | null; // Full datetime value
+    value: Date | string | null | undefined; // Full datetime value
     setValue: (value: Date | null) => void;
     name: string;
     label?: string;
     placeholder?: string;
     disable?: boolean;
     operationType?: string;
-    cb?: any;
+    cb?: AutoSaveCallback;
     timeFormat?: "12" | "24"; // For future enhancement
     step?: number; // Seconds for time increment (default: 300 = 5 min)
 }

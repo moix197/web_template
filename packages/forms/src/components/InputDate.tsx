@@ -6,25 +6,35 @@ import {
     SaveStatusIndicator,
     useAutoSave,
 } from "@moix197/base-ui";
-import { setNestedValue } from "@moix197/helpers";
 import InputTime from "./InputTime";
+import type {
+    AutoSaveCallback,
+    CalculatedValueGetter,
+    FormSetter,
+    ResolvedFieldDefOfType,
+} from "../types";
+
+type DateFieldProps = ResolvedFieldDefOfType<"date">;
+
+/** A date as stored: a Date, an ISO string, or empty. */
+type DateValue = Date | string | null | undefined;
 
 interface InputDateProps {
-    value: any;
-    setValue: (value: any) => void;
+    value: DateValue;
+    setValue: FormSetter;
     name: string;
     label?: string;
     placeholder?: string;
     disable?: boolean;
     operationType?: string;
-    cb?: any;
-    dateView?: "full" | "month" | "year" | "month-year";
+    cb?: AutoSaveCallback;
+    dateView?: DateFieldProps["dateView"];
     minDate?: Date;
     maxDate?: Date;
     autoHide?: boolean;
     weekStart?: number;
     calculatedFieldDependencies?: string[];
-    getCalculatedFieldValue?: (fieldName: string) => any;
+    getCalculatedFieldValue?: CalculatedValueGetter;
     includeTime?: boolean; // NEW: Show time input next to date
 }
 

@@ -1,4 +1,10 @@
 import { useState } from "react";
+import type {
+    AutoSaveCallback,
+    CalculatedValueGetter,
+    FieldValidatorFn,
+    FormSetter,
+} from "../types";
 import { uiStrings, useLocale } from "@moix197/i18n";
 import {
     validateNumbers,
@@ -18,29 +24,51 @@ import {
     SaveStatusIndicator,
     useAutoSave,
 } from "@moix197/base-ui";
-import { setNestedValue } from "@moix197/helpers";
+import { isRecord, readProperty } from "@moix197/helpers";
 
 interface InputTextProps {
-    value: any;
+    /** The field value, or the parent record when `isChild` (the child reads `childName`). */
+    value: unknown;
     name: string;
-    setValue: any;
+    setValue: FormSetter;
     label?: string | null;
     placeholder?: string;
-    validation?: any;
+    /** Rule name; `text`, `number`, `email`, ... (see `validationFuncs`). */
+    validation?: string;
     type?: string;
     isChild?: boolean;
     childName?: string;
-    multiValue?: any;
-    setMultiValue?: any;
+    multiValue?: unknown[] | null;
+    setMultiValue?: FormSetter | null;
     isMultiValue?: boolean;
-    multiValueValidation?: any;
+    multiValueValidation?: string;
     disable?: boolean;
     toolTipData?: string;
     operationType?: string;
-    cb?: any;
+    cb?: AutoSaveCallback;
     calculatedFieldDependencies?: string[];
     hasReceivedData?: boolean;
-    getCalculatedFieldValue?: (fieldName: string) => any;
+    getCalculatedFieldValue?: CalculatedValueGetter;
+}
+
+/** What `<Input value>` is given: the field (or child) value as text/number. */
+function toInputValue(value: unknown): string | number {
+    return typeof value === "number" ? value : String(value ?? "");
+}
+
+function copyRecord(value: unknown): Record<string, unknown> {
+    const copy: unknown = JSON.parse(JSON.stringify(value));
+    if (!isRecord(copy)) throw new TypeError("Expected a record value");
+    return copy;
+}
+
+function getValidator(
+    validators: Record<string, FieldValidatorFn>,
+    rule: string | undefined,
+): FieldValidatorFn {
+    const validator = rule === undefined ? undefined : validators[rule];
+    if (!validator) throw new TypeError(`No validator for rule "${rule}"`);
+    return validator;
 }
 
 function InputText({
@@ -86,7 +114,7 @@ function InputText({
     // Merge validation and save errors
     const error = validationError || saveError;
 
-    let validationFuncs: any = {
+    const validationFuncs: Record<string, FieldValidatorFn> = {
         //wallet: validateWalletAddress,
         //multiWallet: validateMultiWalletAddress,
         text: validatePlainText,
@@ -101,7 +129,7 @@ function InputText({
     };
 
     function validate(
-        newValue: any,
+        newValue: string,
         validationValue = validation,
         isBlurEvent = false,
     ) {
@@ -110,7 +138,7 @@ function InputText({
             return false;
         }
 
-        let hasError = validationFuncs[validationValue](newValue, true);
+        const hasError = getValidator(validationFuncs, validationValue)(newValue, true);
 
         if (hasError.err) {
             handleError(hasError);
@@ -118,24 +146,24 @@ function InputText({
         return hasError.err;
     }
 
-    async function handleError(errorValue: any) {
+    async function handleError(errorValue: { message?: string }) {
         if (validationError) return;
-        setValidationError(errorValue.message);
+        setValidationError(errorValue.message ?? null);
         setValidationError(null);
     }
 
     function selectVal(isChild: boolean) {
-        return !isChild ? value : value[childName];
+        return !isChild ? value : readProperty(value, childName);
     }
 
     const clearBtn = (
         <div
             onClick={() => {
-                let newVal: any = "";
+                let newVal: unknown = "";
 
                 if (isChild) {
                     newVal = value;
-                    newVal[childName] = "";
+                    if (isRecord(newVal)) newVal[childName] = "";
                 }
                 setValue(newVal);
             }}
@@ -168,9 +196,9 @@ function InputText({
                     <Input
                         className="w-full border-1 border-third-darker focus:border-third focus-visible:ring-0 focus-visible:ring-offset-0 text-secondary"
                         placeholder={placeholder}
-                        value={
-                            !isChild ? (value ?? "") : (value[childName] ?? "")
-                        }
+                        value={toInputValue(
+                            !isChild ? value : readProperty(value, childName),
+                        )}
                         disabled={disable}
                         onBlur={(e) => {
                             // Validate emails on blur
@@ -183,9 +211,7 @@ function InputText({
                                 const numValue = parseFloat(e.target.value);
                                 if (!isNaN(numValue)) {
                                     if (isChild) {
-                                        const newVal = JSON.parse(
-                                            JSON.stringify(value),
-                                        );
+                                        const newVal = copyRecord(value);
                                         newVal[childName] = numValue;
                                         setValue(newVal);
                                     } else {
@@ -206,22 +232,29 @@ function InputText({
                         onChange={(e) => {
                             let hasError = validate(e.target.value);
                             if (hasError) return;
-                            let newVal: any = "";
+                            let newVal: unknown = "";
                             newVal = e.target.value;
 
                             if (isChild) {
-                                newVal = JSON.parse(JSON.stringify(value)); // Deep copy
-                                newVal[childName] = e.target.value;
+                                const childCopy = copyRecord(value); // Deep copy
+                                childCopy[childName] = e.target.value;
+                                newVal = childCopy;
                             }
 
                             if (isMultiValue) {
-                                const error = validationFuncs[
-                                    multiValueValidation
-                                ](e.target.value).err;
+                                const error = getValidator(
+                                    validationFuncs,
+                                    multiValueValidation,
+                                )(e.target.value).err;
 
                                 if (!error) {
+                                    if (!Array.isArray(multiValue)) {
+                                        throw new TypeError(
+                                            "multiValue must be an array",
+                                        );
+                                    }
                                     const itemExists = multiValue.findIndex(
-                                        (item: any) => item === e.target.value,
+                                        (item: unknown) => item === e.target.value,
                                     );
                                     if (itemExists !== -1) {
                                         handleError({
@@ -233,6 +266,11 @@ function InputText({
 
                                     let valAry = multiValue;
                                     valAry.push(newVal);
+                                    if (!setMultiValue) {
+                                        throw new TypeError(
+                                            "setMultiValue is required when isMultiValue is set",
+                                        );
+                                    }
                                     setMultiValue(valAry);
                                     setValue("");
                                     return;
