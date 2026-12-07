@@ -147,10 +147,10 @@ describe("tokenBucketStrategy — Redis path", () => {
   });
 
   it("uses eval result when Redis returns allowed=1 and tokensAfter", async () => {
-    const fakeEval = vi.fn().mockResolvedValue([1, 3]); // allowed=1, tokensAfter=3
+    const fakeEval = vi.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([1, 3]); // allowed=1, tokensAfter=3
     const fakeRedis = { eval: fakeEval };
     vi.mocked(queueServer.isRedisHealthy).mockResolvedValue(true);
-    vi.mocked(queueServer.getRedisConnection).mockReturnValue(fakeRedis as any);
+    vi.mocked(queueServer.getRedisConnection, { partial: true }).mockReturnValue(fakeRedis);
 
     const clock = { now: vi.fn().mockReturnValue(T0) };
     const { store } = makeMemoryStore();
@@ -164,9 +164,9 @@ describe("tokenBucketStrategy — Redis path", () => {
 
   it("falls back to memory when Redis eval returns unexpected shape", async () => {
     vi.mocked(queueServer.isRedisHealthy).mockResolvedValue(true);
-    vi.mocked(queueServer.getRedisConnection).mockReturnValue({
-      eval: vi.fn().mockResolvedValue(null), // bad shape → fallback
-    } as any);
+    vi.mocked(queueServer.getRedisConnection, { partial: true }).mockReturnValue({
+      eval: vi.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(null), // bad shape → fallback
+    });
 
     const clock = { now: vi.fn().mockReturnValue(T0) };
     const { store } = makeMemoryStore();

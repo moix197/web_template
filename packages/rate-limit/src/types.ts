@@ -81,8 +81,11 @@ export interface RateLimitStore {
 export interface Clock { now(): number }
 export interface RateLimitLogger { warn(msg: string, meta?: Record<string, unknown>): void }
 
+/** The only ioredis method the Redis store calls (a full `Redis` client satisfies it). */
+export type RedisEvalClient = Pick<import("ioredis").Redis, "eval">;
+
 export interface RateLimitDeps {
-  getRedis?: () => import("ioredis").Redis;
+  getRedis?: () => RedisEvalClient;
   isRedisHealthy?: () => Promise<boolean>;
   clock?: Clock;
   logger?: RateLimitLogger;

@@ -28,8 +28,8 @@ function makeFallback(): RateLimitStore & {
   };
 }
 
-function makeRedisClient(evalImpl: () => unknown): any {
-  return { eval: vi.fn().mockImplementation(evalImpl) };
+function makeRedisClient(evalImpl: () => unknown) {
+  return { eval: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => evalImpl()) };
 }
 
 // ---------------------------------------------------------------------------
