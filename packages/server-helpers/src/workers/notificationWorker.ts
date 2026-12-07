@@ -1,9 +1,18 @@
 import { QueueManager } from "@moix197/queue/server";
+import type { QueueJob } from "@moix197/queue";
+import { getByPathStrict } from "@moix197/helpers/src/utils";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import {
-    getByPath,
     interpolateString,
     setNestedValue,
+    type DataRecord,
+    type FromDbLookup,
+    type HookNotification,
+    type HookRecipients,
 } from "@moix197/helpers";
+import type { ReadFilterInput } from "@moix197/db/server";
+import type { HookModelRegistry } from "../hookEngineTypes";
+import type { HookRead } from "../tenantPinnedRead";
 import {
     buildNotifications,
     getUserDisplay,
@@ -13,24 +22,11 @@ import { localizeFieldsForTenant } from "../localizeFieldsForTenant";
 export const NOTIFICATION_QUEUE = "notifications";
 
 export interface NotificationJobData {
-    itemData: Record<string, any>;
+    itemData: DataRecord;
     hookConfig: {
-        recipients: any;
-        notification: {
-            title: string | { en: string; es: string };
-            message: string | { en: string; es: string };
-            type?: string;
-            priority?: string;
-            linkTo: {
-                category: string;
-                itemId: string;
-            };
-        };
-        fromDbValues?: Array<{
-            name: string;
-            dynamicData?: Array<{ key: string; value: string }>;
-            valuesToUse: Array<{ key: string; value: string }>;
-        }>;
+        recipients: HookRecipients;
+        notification: HookNotification;
+        fromDbValues?: readonly FromDbLookup[];
     };
     userContext: {
         senderId?: string;
@@ -47,10 +43,25 @@ export interface NotificationJobData {
     deduplicationKey?: string;
 }
 
+/** `addItemToDb` as the worker calls it (one notification record). */
+export type NotificationInsert = (args: {
+    category: string;
+    data: object;
+    models: HookModelRegistry | undefined;
+}) => Promise<unknown>;
+
+/** `checkIfItemExistsOnDb` as the worker calls it (lookups by filter, not found -> null). */
+export type NotificationLookup = (args: {
+    category: string;
+    data: ReadFilterInput;
+    models: HookModelRegistry | undefined;
+    skipNotFound: boolean;
+}) => Promise<unknown>;
+
 export interface NotificationWorkerConfig {
-    models: any;
-    addItemToDb: (args: any) => Promise<any>;
-    checkIfItemExistsOnDb: (args: any) => Promise<any>;
+    models: HookModelRegistry | undefined;
+    addItemToDb: NotificationInsert;
+    checkIfItemExistsOnDb: NotificationLookup;
 }
 
 /**
@@ -59,15 +70,15 @@ export interface NotificationWorkerConfig {
  * denormalized fields (e.g. project title) before interpolation.
  */
 async function enrichItemDataFromDb(
-    itemData: Record<string, any>,
+    itemData: DataRecord,
     fromDbValues: NonNullable<NotificationJobData["hookConfig"]["fromDbValues"]>,
     checkIfItemExistsOnDb: NotificationWorkerConfig["checkIfItemExistsOnDb"],
-    models: any,
-): Promise<Record<string, any>> {
-    const enriched: Record<string, any> = { ...itemData };
+    models: HookModelRegistry | undefined,
+): Promise<DataRecord> {
+    const enriched: DataRecord = { ...itemData };
 
     for (const item of fromDbValues) {
-        const filter: Record<string, any> = {};
+        const filter: Record<string, unknown> = {};
         if (item.dynamicData) {
             for (const dd of item.dynamicData) {
                 filter[dd.key] = enriched[dd.value];
@@ -86,7 +97,7 @@ async function enrichItemDataFromDb(
         if (!result) continue;
 
         for (const v of item.valuesToUse) {
-            const resolved = getByPath(result, v.value);
+            const resolved = getByPathStrict(result, v.value);
             if (resolved !== undefined) {
                 setNestedValue(enriched, v.key, resolved);
             }
@@ -104,7 +115,7 @@ async function enrichItemDataFromDb(
  */
 async function resolveJobSender(
     userContext: NotificationJobData["userContext"],
-    models: any,
+    models: HookModelRegistry | undefined,
 ): Promise<{
     id: string | null;
     display: { name?: string; email?: string } | null;
@@ -135,7 +146,7 @@ export async function processNotificationJob(
     const { models, addItemToDb, checkIfItemExistsOnDb } = config;
 
     // 1. Enrich itemData with fromDbValues
-    let enrichedData: Record<string, any> = { ...itemData };
+    let enrichedData: DataRecord = { ...itemData };
     if (hookConfig.fromDbValues?.length) {
         enrichedData = await enrichItemDataFromDb(
             enrichedData,
@@ -156,7 +167,7 @@ export async function processNotificationJob(
     const sender = await resolveJobSender(userContext, models);
 
     // 3. Build notification records via the shared helper
-    const getCb = (args: any) =>
+    const getCb: HookRead = (args) =>
         checkIfItemExistsOnDb({
             category: args.category,
             data: args.data,
@@ -166,7 +177,7 @@ export async function processNotificationJob(
 
     const notifConfig = hookConfig.notification;
     const localizedPayload = await localizeFieldsForTenant(
-        notifConfig as Record<string, unknown>,
+        notifConfig,
         ["title", "message"],
         enrichedData.tenantId as string,
         { getDataFromDb: getCb, models },
@@ -174,10 +185,10 @@ export async function processNotificationJob(
     const records = await buildNotifications({
         recipients: hookConfig.recipients,
         notification: {
-            title: localizedPayload.title as string,
-            message: localizedPayload.message as string,
-            type: (notifConfig.type as any) || "info",
-            priority: (notifConfig.priority as any) || "normal",
+            title: localizedPayload.title,
+            message: localizedPayload.message,
+            type: notifConfig.type || "info",
+            priority: notifConfig.priority || "normal",
             linkTo: notifConfig.linkTo,
         },
         itemValues: enrichedData,
@@ -203,11 +214,11 @@ export async function processNotificationJob(
                 data: record,
                 models,
             });
-        } catch (err: any) {
+        } catch (err: unknown) {
             // Duplicate key on (recipientId, deduplicationKey) sparse unique
             // index means the notification has already been delivered — silently
             // skip. Matches the idempotency guarantee described in the plan.
-            if (err?.code === 11000) {
+            if (readProperty(err, "code") === 11000) {
                 console.log(
                     `[NotificationWorker] Duplicate notification skipped for recipient ${record.recipientId} (deduplicationKey: ${record.deduplicationKey})`,
                 );
@@ -232,8 +243,8 @@ export async function processNotificationJob(
 export function initializeNotificationWorker(config: NotificationWorkerConfig): void {
     QueueManager.registerWorker(
         NOTIFICATION_QUEUE,
-        async (job: any) => {
-            const jobData = job.data as NotificationJobData;
+        async (job: QueueJob<NotificationJobData>) => {
+            const jobData = job.data;
             console.log(`[NotificationWorker] Processing job ${job.id}`);
             await processNotificationJob(jobData, config);
         },

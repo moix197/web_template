@@ -1,5 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { readProperty, type HookAction } from "@moix197/helpers";
 import { runConfigActions, executeSideEffects } from "../../addValuesFromConfig";
+import type { HookSideEffect, ScheduleJobSideEffect } from "../hookEngineTypes";
+import type { HookRead } from "../tenantPinnedRead";
+
+function firstScheduleJob(sideEffects: readonly HookSideEffect[]): ScheduleJobSideEffect | undefined {
+    const [first] = sideEffects;
+    return first?.type === "scheduleJob" ? first : undefined;
+}
 
 // Mock @moix197/queue/server dynamic import
 vi.mock("@moix197/queue/server", () => ({
@@ -26,7 +34,7 @@ describe("scheduleJob hook", () => {
     it("collects scheduleJob as a side effect (not executed during runConfigActions)", async () => {
         const { QueueManager } = await import("@moix197/queue/server");
 
-        const config = [
+        const config: HookAction[] = [
             {
                 type: "scheduleJob",
                 queueName: "ai_pipeline",
@@ -51,7 +59,7 @@ describe("scheduleJob hook", () => {
         const hookResult = await runConfigActions({
             config,
             values,
-            getCb: vi.fn().mockResolvedValue(null),
+            getCb: vi.fn<HookRead>().mockResolvedValue(null),
         });
 
         // Job NOT enqueued yet — side effects collected, not executed
@@ -73,12 +81,14 @@ describe("scheduleJob hook", () => {
     it("enqueues job when executeSideEffects is called", async () => {
         const { QueueManager } = await import("@moix197/queue/server");
 
-        const sideEffects = [
+        const sideEffects: HookSideEffect[] = [
             {
                 type: "scheduleJob",
                 queueName: "ai_pipeline",
                 jobName: "AI_CLASSIFY",
                 jobId: "ai_classify_email123",
+                delay: undefined,
+                priority: undefined,
                 resolvedData: {
                     incomingEmailId: "email123",
                     tenantId: "tenant456",
@@ -106,11 +116,14 @@ describe("scheduleJob hook", () => {
     it("passes queue name string directly to addJob", async () => {
         const { QueueManager } = await import("@moix197/queue/server");
 
-        const sideEffects = [
+        const sideEffects: HookSideEffect[] = [
             {
                 type: "scheduleJob",
                 queueName: "ai_pipeline",
                 jobName: "AI_CLASSIFY",
+                jobId: undefined,
+                delay: undefined,
+                priority: undefined,
                 resolvedData: { incomingEmailId: "x", tenantId: "t", integrationId: "i" },
             },
         ];
@@ -126,7 +139,7 @@ describe("scheduleJob hook", () => {
     });
 
     it("evaluates condition and skips scheduleJob when condition not met", async () => {
-        const config = [
+        const config: HookAction[] = [
             {
                 type: "scheduleJob",
                 queueName: "ai_pipeline",
@@ -144,14 +157,14 @@ describe("scheduleJob hook", () => {
         const hookResult = await runConfigActions({
             config,
             values: { _id: "email123", status: "inactive" },
-            getCb: vi.fn().mockResolvedValue(null),
+            getCb: vi.fn<HookRead>().mockResolvedValue(null),
         });
 
         expect(hookResult.sideEffects).toHaveLength(0);
     });
 
     it("interpolates jobId template with resultValues", async () => {
-        const config = [
+        const config: HookAction[] = [
             {
                 type: "scheduleJob",
                 queueName: "ai_pipeline",
@@ -166,10 +179,10 @@ describe("scheduleJob hook", () => {
         const hookResult = await runConfigActions({
             config,
             values: { _id: "abc123", tenantId: "t1" },
-            getCb: vi.fn().mockResolvedValue(null),
+            getCb: vi.fn<HookRead>().mockResolvedValue(null),
         });
 
-        expect(hookResult.sideEffects[0].jobId).toBe("ai_classify_abc123");
+        expect(firstScheduleJob(hookResult.sideEffects)?.jobId).toBe("ai_classify_abc123");
     });
 
     it("does NOT call runConfigActions when addItemToDb throws 11000 (duplicate guard)", async () => {
@@ -186,8 +199,8 @@ describe("scheduleJob hook", () => {
             // Only reached if addItemToDb succeeds
             hooksCalled = true;
             await mockRunConfigActions();
-        } catch (err: any) {
-            if (err?.code !== 11000) throw err;
+        } catch (err) {
+            if (readProperty(err, "code") !== 11000) throw err;
             // 11000: swallowed, hooks NOT called
         }
 
@@ -196,7 +209,7 @@ describe("scheduleJob hook", () => {
     });
 
     it("resolves dynamic values from insertedItemValues using resultValues", async () => {
-        const config = [
+        const config: HookAction[] = [
             {
                 type: "scheduleJob",
                 queueName: "ai_pipeline",
@@ -214,10 +227,10 @@ describe("scheduleJob hook", () => {
         const hookResult = await runConfigActions({
             config,
             values: { _id: "e1", tenantId: "t1", integrationId: "i1" },
-            getCb: vi.fn().mockResolvedValue(null),
+            getCb: vi.fn<HookRead>().mockResolvedValue(null),
         });
 
-        expect(hookResult.sideEffects[0].resolvedData).toEqual(
+        expect(firstScheduleJob(hookResult.sideEffects)?.resolvedData).toEqual(
             expect.objectContaining({
                 incomingEmailId: "e1",
                 tenantId: "t1",

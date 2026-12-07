@@ -1,3 +1,6 @@
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
+import { callToStringIfPresent } from "./untypedAccess";
+
 // `@moix197/db` types `models` as `any` throughout (see packages/db/server/crud.ts);
 // mirror that here rather than inventing a stricter type that would diverge.
 type BasicModels = Record<string, unknown>;
@@ -251,8 +254,8 @@ async function detachViaDocumentRef(
 
     // Defense-in-depth tenantId check.
     const parentTenantId =
-        (parent.tenantId as any)?._id?.toString() ??
-        (parent.tenantId as any)?.toString() ??
+        callToStringIfPresent(readProperty(parent.tenantId, "_id")) ??
+        callToStringIfPresent(parent.tenantId) ??
         "";
     if (parentTenantId !== fileTenantId) {
         return { detached: false, reason: "tenant-mismatch" };
@@ -334,7 +337,7 @@ async function attemptLegacyDetach(
         return { detached: false, reason: "update-failed" };
     }
 
-    const parent = parents[0] as Record<string, any> | undefined;
+    const parent: Record<string, unknown> | undefined = parents[0];
 
     if (!parent) {
         return { detached: false, reason: "not-found-on-parent" };
@@ -342,7 +345,9 @@ async function attemptLegacyDetach(
 
     // Defense-in-depth tenantId check (even though query already filtered).
     const parentTenantId =
-        parent.tenantId?._id?.toString() ?? parent.tenantId?.toString() ?? "";
+        callToStringIfPresent(readProperty(parent.tenantId, "_id")) ??
+        callToStringIfPresent(parent.tenantId) ??
+        "";
     if (parentTenantId !== fileTenantId) {
         console.warn(
             "[detachDocumentReference] tenant-mismatch — parent tenantId does not match file tenantId",

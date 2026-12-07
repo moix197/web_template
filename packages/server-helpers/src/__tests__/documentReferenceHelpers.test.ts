@@ -3,12 +3,12 @@ import {
     detachDocumentReference,
     attachDocumentReference,
 } from "../documentReferenceHelpers";
-import type { FileDoc, FileMetadata } from "../documentReferenceHelpers";
+import type { DetachDeps, FileDoc, FileMetadata } from "../documentReferenceHelpers";
 
 // DI mocks — injected so tests can assert call/no-call behaviour without vi.mock.
-const mockUpdateItemFromDb = vi.fn();
-const mockGetDataFromDb = vi.fn();
-const mockModels = {} as any;
+const mockUpdateItemFromDb = vi.fn<DetachDeps["updateItemFromDb"]>();
+const mockGetDataFromDb = vi.fn<DetachDeps["getDataFromDb"]>();
+const mockModels: Record<string, unknown> = {};
 
 const mockDeps = {
     getDataFromDb: mockGetDataFromDb,
@@ -27,7 +27,7 @@ function makeFileDoc(overrides?: Partial<FileDoc>): FileDoc {
     };
 }
 
-function makeParentDoc(overrides?: Record<string, any>): Record<string, any> {
+function makeParentDoc(overrides?: Record<string, unknown>): Record<string, unknown> {
     return {
         _id: "parent-001",
         tenantId: "tenant-001",

@@ -1,9 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { UserTenantContext, ValidatedFieldDef } from "@moix197/helpers";
+import type { HookWriteArgs } from "../hookEngineTypes";
+import type { HookWriteModels } from "../hookWrites";
+import type { HookSideEffect } from "../hookEngineTypes";
+import { makeFakeModel, makeFakeSession, untrusted } from "./testFakes";
 import {
   resolveContext,
   buildHookBroadcastCallback,
   buildOperationCallback,
   runCreateLifecycle,
+  type CreateLifecycleConfig,
   type CreateLifecycleDeps,
 } from "../createLifecycle";
 
@@ -37,7 +43,7 @@ vi.mock("@moix197/helpers/src/secureBroadcast", () => ({
 }));
 
 vi.mock("@moix197/helpers/server", () => ({
-  runConfigActions: vi.fn().mockImplementation(async ({ values }: { values: any }) => ({
+  runConfigActions: vi.fn().mockImplementation(async ({ values }: { values: Record<string, unknown> }) => ({
     resultValues: { ...values, _id: values._id || "mock-id" },
     sideEffects: [],
   })),
@@ -47,7 +53,7 @@ vi.mock("@moix197/helpers/server", () => ({
 
 vi.mock("@moix197/observability/server", () => ({
   trackDuration: vi.fn().mockImplementation(
-    async (_label: string, fn: () => Promise<any>) => fn(),
+    async (_label: string, fn: () => Promise<unknown>) => fn(),
   ),
 }));
 
@@ -68,7 +74,7 @@ function makeUserToken(overrides?: Record<string, unknown>) {
   return { role: "user", sub: "user-001", ...overrides };
 }
 
-function makeUserTenant(overrides?: Record<string, unknown>) {
+function makeUserTenant(overrides?: Partial<UserTenantContext>): UserTenantContext {
   return {
     _id: "ut-001",
     role: "owner",
@@ -77,17 +83,32 @@ function makeUserTenant(overrides?: Record<string, unknown>) {
   };
 }
 
-function makeCfgForCat(overrides?: Record<string, unknown>) {
+function makeField(name: string): ValidatedFieldDef {
+  return { name, validation: "string" };
+}
+
+function makeCfgForCat(overrides?: Partial<CreateLifecycleConfig>): CreateLifecycleConfig {
   return {
     forms: {
       create: {
-        values: [{ name: "name" }, { name: "email" }],
+        values: [makeField("name"), makeField("email")],
       },
     },
     data: { model: "contacts" },
     beforeNew: [],
     afterNew: [],
     ...overrides,
+  };
+}
+
+function makeSendEmailSideEffect(): HookSideEffect {
+  return {
+    type: "sendEmail",
+    recipients: { type: "self" },
+    email: { subject: "Hi" },
+    sendingStrategy: undefined,
+    condition: undefined,
+    triggerFields: undefined,
   };
 }
 
@@ -103,7 +124,7 @@ function makeDeps(overrides?: Partial<CreateLifecycleDeps>): CreateLifecycleDeps
     getConfigByCategory: vi.fn().mockReturnValue({
       contacts: makeCfgForCat(),
     }),
-    basicModels: { contacts: {} },
+    basicModels: { contacts: makeFakeModel() },
     connectToDatabase: vi.fn().mockResolvedValue({ client: mockClient }),
     validateValues: vi.fn(({ values }: { values: Record<string, unknown> }) => ({ ...values })),
     allowedFieldsForAction: vi.fn().mockReturnValue(new Set(["name", "email", "tenantId"])),
@@ -186,7 +207,7 @@ describe("resolveContext", () => {
       forms: {
         create: {
           // "secret" field exists in config but is NOT in the allowed Set
-          values: [{ name: "name" }, { name: "email" }, { name: "secret" }],
+          values: [makeField("name"), makeField("email"), makeField("secret")],
         },
       },
     });
@@ -211,7 +232,7 @@ describe("resolveContext", () => {
     // that does NOT include the "secret" field
     expect(deps.validateValues).toHaveBeenCalledWith(
       expect.objectContaining({
-        validFields: expect.not.arrayContaining([{ name: "secret" }]),
+        validFields: expect.not.arrayContaining([expect.objectContaining({ name: "secret" })]),
       }),
     );
   });
@@ -237,7 +258,8 @@ describe("resolveContext", () => {
       getConfigByCategory: vi.fn().mockReturnValue({ contacts: makeCfgForCat() }),
     });
     const body = { category: "contacts", data: { name: "Bob" } };
-    const userTenant = { _id: "ut-002", role: "owner", tenantId: null as any };
+    // Deliberately malformed membership: the tenant was not populated.
+    const userTenant = untrusted<UserTenantContext>({ _id: "ut-002", role: "owner", tenantId: null });
 
     await expect(
       resolveContext(body, makeUserToken(), userTenant, deps),
@@ -248,7 +270,7 @@ describe("resolveContext", () => {
     // Simulate creating the very first tenant with no active tenant yet.
     // canCreateWithoutActiveTenant is called twice in resolveContext (tenantId guard + webhookTenantId guard).
     // Both calls must return true so resolveTenantId is skipped and no throw occurs.
-    (canCreateWithoutActiveTenant as ReturnType<typeof vi.fn>).mockReturnValue(true);
+    vi.mocked(canCreateWithoutActiveTenant).mockReturnValue(true);
 
     const deps = makeDeps({
       getConfigByCategory: vi.fn().mockReturnValue({
@@ -261,14 +283,14 @@ describe("resolveContext", () => {
       // activeTenant is absent — fresh install, no tenant yet
     };
     // userTenant is null — no existing membership
-    const result = await resolveContext(body, makeUserToken(), null as any, deps);
+    const result = await resolveContext(body, makeUserToken(), null, deps);
 
     expect(result.webhookTenantId).toBe("");
     expect(result.tenantId).toEqual({});
 
     // Reset to tenant-scoped default for subsequent tests (vi.clearAllMocks resets call
     // history but NOT mockReturnValue, so we restore explicitly here).
-    (canCreateWithoutActiveTenant as ReturnType<typeof vi.fn>).mockReturnValue(false);
+    vi.mocked(canCreateWithoutActiveTenant).mockReturnValue(false);
   });
 
   it("regression: tenant-scoped category with active tenant still calls resolveTenantId path", async () => {
@@ -326,14 +348,14 @@ describe("buildOperationCallback", () => {
   });
 
   it("calls addItemToDb with the correct args when isUpdate is false", async () => {
-    const fakeSession = { id: "sess-001" };
+    const fakeSession = makeFakeSession("sess-001");
     const cb = buildOperationCallback(fakeSession);
 
-    const args = {
-      isUpdate: false,
+    const args: HookWriteArgs<HookWriteModels> = {
+      isUpdate: undefined,
       category: "contacts",
       data: { name: "Alice", tenantId: "tenant-001" },
-      models: { contacts: {} },
+      models: { contacts: makeFakeModel() },
     };
 
     await cb(args);
@@ -352,7 +374,7 @@ describe("buildOperationCallback", () => {
       isUpdate: true,
       category: "tasks",
       data: { dueAt: 1 },
-      models: { tasks: {} },
+      models: { tasks: makeFakeModel() },
       filter: { _id: ITEM, kind: "edit", tenantId: "64b7f0c2a1b2c3d4e5f60799" },
     });
 
@@ -371,7 +393,7 @@ describe("buildOperationCallback", () => {
         isUpdate: true,
         category: "tasks",
         data: {},
-        models: { tasks: {} },
+        models: { tasks: makeFakeModel() },
         filter: { _id: "64b7f0c2a1b2c3d4e5f60719" },
       }),
     ).rejects.toThrow();
@@ -379,12 +401,12 @@ describe("buildOperationCallback", () => {
   });
 
   it("uses args.session over routeSession when both are provided", async () => {
-    const routeSession = { id: "route-sess" };
-    const argSession = { id: "arg-sess" };
+    const routeSession = makeFakeSession("route-sess");
+    const argSession = makeFakeSession("arg-sess");
     const cb = buildOperationCallback(routeSession);
 
     await cb({
-      isUpdate: false,
+      isUpdate: undefined,
       category: "contacts",
       data: {},
       models: {},
@@ -436,7 +458,7 @@ describe("runCreateLifecycle", () => {
   });
 
   it("aborts transaction and rethrows when a hook throws", async () => {
-    (runConfigActions as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+    vi.mocked(runConfigActions).mockRejectedValueOnce(
       new Error("Hook exploded"),
     );
 
@@ -466,11 +488,11 @@ describe("runCreateLifecycle", () => {
   // Regression: a post-commit side-effect failure called abortTransaction after commit and failed the request.
   it("returns the committed item and does not abort when a post-commit side effect throws", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    (runConfigActions as ReturnType<typeof vi.fn>).mockImplementationOnce(async ({ values }: { values: any }) => ({
+    vi.mocked(runConfigActions).mockImplementationOnce(async ({ values }: { values: Record<string, unknown> }) => ({
       resultValues: values,
-      sideEffects: [{ type: "sendEmail" }],
+      sideEffects: [makeSendEmailSideEffect()],
     }));
-    (executeSideEffects as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("mailer down"));
+    vi.mocked(executeSideEffects).mockRejectedValueOnce(new Error("mailer down"));
     const session = {
       startTransaction: vi.fn(),
       commitTransaction: vi.fn().mockResolvedValue(undefined),

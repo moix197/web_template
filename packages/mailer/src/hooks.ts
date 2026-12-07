@@ -13,15 +13,16 @@ export interface EmailHookParams {
     recipients: RecipientsConfig;
     email: EmailConfig;
     sendingStrategy?: EmailSendingStrategy;
+    /** Hook condition; checked here by `equals` only (an `exists` condition compares to undefined). */
     condition?: {
         path: string;
-        equals: unknown;
+        equals?: unknown;
     };
-    triggerFields?: string[];
+    triggerFields?: readonly string[];
     itemData: Record<string, unknown>;
     changedFields?: string[];
     user?: unknown;
-    models: Record<string, unknown>;
+    models?: Record<string, unknown>;
 }
 
 /**
