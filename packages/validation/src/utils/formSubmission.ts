@@ -517,4 +517,4 @@ function validateSafeObject(
     };
 }
 
-export { validate, bulkValidate, validationsPerField };
+export { validate, bulkValidate, validationsPerField, validateSafeObject };
