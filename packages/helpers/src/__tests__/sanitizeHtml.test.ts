@@ -202,7 +202,6 @@ describe("extractTextFromHtml hidden elements", () => {
         ["display:none;display:block block", ""],
         ["display:none;display:list-item grid", ""],
         ["display:none;display:var(--d)", ""],
-        ["display:none;display:bl\\6f ck", ""],
         ["visibility:hidden;visibility:x", ""],
         ["visibility:hidden;visibility:hidden important", ""],
         ["font-size:0;font-size:x", ""],
@@ -219,7 +218,7 @@ describe("extractTextFromHtml hidden elements", () => {
         ["display:none;display:list-item block flow-root", "T"],
         ["display:none;display:table-row-group", "T"],
         ["display:none;display:ruby-text", "T"],
-        // Values we cannot evaluate: visible for font-size / opacity / visibility.
+        // Values we cannot evaluate: inherit (here the visible root) for font-size / visibility; visible for opacity.
         ["font-size:0;font-size:calc(10px + 2px)", "T"],
         ["font-size:0;font-size:var(--s)", "T"],
         ["font-size:0;font-size:1\\34 px", "T"],
@@ -230,8 +229,40 @@ describe("extractTextFromHtml hidden elements", () => {
         ["font-size:0;font-size:1.4e1px", "T"],
         ["opacity:1e-9", "T"],
         ["opacity:0e1", ""],
+        // Unsupported display values are ignored; table columns render no content.
+        ["display:none;display:run-in", ""],
+        ["display:none;display:ruby-base-container", ""],
+        ["display:none;display:ruby-text-container", ""],
+        ["display:table-column", ""],
+        ["display:table-column-group", ""],
+        // `;` inside strings, url() / functions and after a backslash does not end a declaration.
+        ["display:none;font-family:'a;display:block;b'", ""],
+        ["display:none;x:a\\;display:block", ""],
+        ["display:none;background:url(a;display:block;b)", ""],
+        ["opacity:0;x:'a;opacity:1;b'", ""],
+        ['display:none;x:"a;display:block', ""],
+        ["display:none;x:f(a;display:block", ""],
+        ["x:'a/*';display:none;y:'*/'", ""],
+        ["display:none;x:'a';display:block", "T"],
+        // CSS escapes are decoded before classification.
+        ["display:n\\one", ""],
+        ["display:\\6e one", ""],
+        ["visibility:\\hidde\\n", ""],
+        // `\e` is a hex escape (U+000E), so this is not "hidden": invalid, ignored.
+        ["visibility:hidd\\en", "T"],
+        ["font-size:\\30 px", ""],
+        ["display:none;display:bl\\6f ck", "T"],
+        ["display:none;display:\\0", ""],
     ])("resolves style %j like a browser", (style, expected) => {
         expect(extractTextFromHtml(`<span style="${style}">T</span>`)).toBe(expected);
+    });
+
+    it("lets values we cannot evaluate inherit the parent's font-size / visibility (opacity: visible)", () => {
+        expect(extractTextFromHtml('<td style="font-size:0"><span style="font-size:var(--s)">x</span></td>')).toBe("");
+        expect(extractTextFromHtml('<td style="font-size:0"><span style="font:calc(1em + 4px) Arial">x</span></td>')).toBe("");
+        expect(extractTextFromHtml('<td style="visibility:hidden"><span style="visibility:var(--v)">x</span></td>')).toBe("");
+        expect(extractTextFromHtml('<td style="font-size:0"><span style="font-size:calc(14px)">x</span></td>')).toBe("");
+        expect(extractTextFromHtml('<span style="opacity:0;opacity:var(--o)">T</span>')).toBe("T");
     });
 
     it("does not let a junk display value override the hidden attribute", () => {
@@ -244,7 +275,6 @@ describe("extractTextFromHtml hidden elements", () => {
         ['<div style="font:14px Arial">VIS</div>', "font shorthand"],
         ['<div style="font:italic bold 14px/1.5 Arial, sans-serif">VIS</div>', "font shorthand with style, weight and line-height"],
         ['<div style="font:caption">VIS</div>', "system font"],
-        ['<div style="font:calc(1em + 4px) Arial">VIS</div>', "font shorthand we cannot evaluate"],
         ['<font size="2">VIS</font>', "<font size>"],
         ['<font size="+1">VIS</font>', "<font size=+n>"],
     ])("re-enables text under a font-size:0 cell via %s (%s)", (inner) => {
@@ -278,6 +308,8 @@ describe("extractTextFromHtml adversarial input (ReDoS / parser blow-up)", () =>
             "10k nested elements alternating font-size 0 / 14px",
             '<span style="font-size:0">a<span style="font-size:14px">b'.repeat(MAX_EXTRACT_HTML_TAGS / 2) + "x",
         ],
+        ["style with many quotes, parens and escapes", `<p style="${"x:'a;(b\\;c';y:url(d;e);z:\\31 0px;".repeat(8000)}">x</p>y`],
+        ["unterminated paren in style", `<p style="display:none;x:${"(".repeat(250_000)}">x</p>y`],
         ["many styled siblings", fill('<span style="font-size:0;visibility:hidden;/*c*/display:block!important">t</span>')],
         ["huge comment-laden style (within the char cap)", `<p style="${"/*a*/display:/**/none;font-size:0;".repeat(7000)}">x</p>y`],
         ["bare < run", fill("<")],
