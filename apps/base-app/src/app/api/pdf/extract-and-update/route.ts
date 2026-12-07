@@ -21,6 +21,7 @@ import {
     findTenantItem,
     getMembershipTenantId,
     updateItemFromHook,
+    buildTenantPinnedRead,
 } from "@moix197/server-helpers";
 
 interface ExtractAndUpdateRequestBody {
@@ -250,7 +251,7 @@ async function extractAndUpdateRoute(): Promise<any> {
                     userTenant: { ...userTenant },
                 },
                 cb: operationCallback,
-                getCb: checkIfItemExistsOnDb as any,
+                getCb: buildTenantPinnedRead(checkIfItemExistsOnDb, getMembershipTenantId(userTenant)),
                 models: basicModels,
                 broadcastCb: broadcastCallback,
             });

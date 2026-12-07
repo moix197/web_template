@@ -13,7 +13,11 @@
  *
  * No `tenantId`: this is a pre-auth, user-global primitive (nothing ever
  * knew a tenant for it), so it is deliberately not a tenant-scoped model
- * and its by-_id writes are outside the tenant write guard.
+ * and its by-_id writes are outside the tenant write guard. This is a
+ * deliberate exception to the infra-model rule (RecurringJobRun,
+ * ProcessedWebhookEvent, RateLimitBucket use tenantId = SYSTEM_TENANT_ID):
+ * access is by unguessable `loginSessionId` and the TTL bounds its life.
+ * Documented in packages/db/README.md ("Infra claims and counters").
  */
 import mongoose, { Schema, Types } from "mongoose";
 
