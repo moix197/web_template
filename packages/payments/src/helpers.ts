@@ -1,12 +1,13 @@
 // Package-specific helpers for payment processing
 import type { MercadoPagoCredentials, PayPalCredentials } from "./types";
+import { isRecord } from "./documents";
 
 /**
  * Validate MercadoPago credentials format
  */
-export function validateMercadoPagoCredentials(credentials: any): credentials is MercadoPagoCredentials {
+export function validateMercadoPagoCredentials(credentials: unknown): credentials is MercadoPagoCredentials {
     return (
-        credentials &&
+        isRecord(credentials) &&
         typeof credentials.mp_access_token === "string" &&
         credentials.mp_access_token.trim().length > 0
     );
@@ -15,9 +16,9 @@ export function validateMercadoPagoCredentials(credentials: any): credentials is
 /**
  * Validate PayPal credentials format
  */
-export function validatePayPalCredentials(credentials: any): credentials is PayPalCredentials {
+export function validatePayPalCredentials(credentials: unknown): credentials is PayPalCredentials {
     return (
-        credentials &&
+        isRecord(credentials) &&
         typeof credentials.pp_client_id === "string" &&
         credentials.pp_client_id.trim().length > 0 &&
         typeof credentials.pp_client_secret === "string" &&

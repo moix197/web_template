@@ -80,7 +80,7 @@ export interface MercadoPagoPaymentData {
         id: string;
         email: string;
     };
-    metadata?: any;
+    metadata?: Record<string, unknown>;
 }
 
 export interface PayPalOrderResponse {

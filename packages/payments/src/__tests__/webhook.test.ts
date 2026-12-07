@@ -1,4 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
+import type { UpdateItemFromDb } from "../documents";
+import {
+    mockAddItemToDb,
+    mockGetDataFromDb,
+    type AddItemToDbMock,
+    type GetDataFromDbMock,
+} from "./fakeDb";
 import {
     parsePaymentReference,
     determineInvoiceStatus,
@@ -37,7 +44,7 @@ describe("parsePaymentReference", () => {
 
     it("returns null for null/undefined input", () => {
         const result = parsePaymentReference({
-            referenceString: null as any,
+            referenceString: null,
             provider: "paypal",
         });
         expect(result).toBeNull();
@@ -63,10 +70,10 @@ describe("parsePaymentReference", () => {
 // ==================== determineInvoiceStatus (mock getDataFromDb) ====================
 
 describe("determineInvoiceStatus", () => {
-    let mockGetDataFromDb: ReturnType<typeof vi.fn>;
+    let getDataFromDbMock: GetDataFromDbMock;
 
     beforeEach(() => {
-        mockGetDataFromDb = vi.fn();
+        getDataFromDbMock = mockGetDataFromDb();
     });
 
     it("returns 'paid' when transaction status is paid", async () => {
@@ -75,24 +82,24 @@ describe("determineInvoiceStatus", () => {
             invoiceId: "inv1",
             tenantId: "t1",
             models: {},
-            getDataFromDb: mockGetDataFromDb,
+            getDataFromDb: getDataFromDbMock,
         });
         expect(result).toBe("paid");
-        expect(mockGetDataFromDb).not.toHaveBeenCalled();
+        expect(getDataFromDbMock).not.toHaveBeenCalled();
     });
 
     it("returns 'void' when failed and no other paid/pending transactions", async () => {
-        mockGetDataFromDb.mockResolvedValue([]);
+        getDataFromDbMock.mockResolvedValue([]);
 
         const result = await determineInvoiceStatus({
             transactionStatus: "failed",
             invoiceId: "inv1",
             tenantId: "t1",
             models: {},
-            getDataFromDb: mockGetDataFromDb,
+            getDataFromDb: getDataFromDbMock,
         });
         expect(result).toBe("void");
-        expect(mockGetDataFromDb).toHaveBeenCalledWith(
+        expect(getDataFromDbMock).toHaveBeenCalledWith(
             expect.objectContaining({
                 category: "transactions",
                 data: expect.objectContaining({
@@ -105,37 +112,37 @@ describe("determineInvoiceStatus", () => {
     });
 
     it("returns 'pending' when failed but other paid/pending transactions exist", async () => {
-        mockGetDataFromDb.mockResolvedValue([{ status: "pending" }]);
+        getDataFromDbMock.mockResolvedValue([{ status: "pending" }]);
 
         const result = await determineInvoiceStatus({
             transactionStatus: "failed",
             invoiceId: "inv1",
             tenantId: "t1",
             models: {},
-            getDataFromDb: mockGetDataFromDb,
+            getDataFromDb: getDataFromDbMock,
         });
         expect(result).toBe("pending");
     });
 
     it("returns 'pending' for pending transaction status", async () => {
         const result = await determineInvoiceStatus({
-            transactionStatus: "pending" as any,
+            transactionStatus: "pending",
             invoiceId: "inv1",
             tenantId: "t1",
             models: {},
-            getDataFromDb: mockGetDataFromDb,
+            getDataFromDb: getDataFromDbMock,
         });
         expect(result).toBe("pending");
-        expect(mockGetDataFromDb).not.toHaveBeenCalled();
+        expect(getDataFromDbMock).not.toHaveBeenCalled();
     });
 
     it("returns 'pending' for any unknown status", async () => {
         const result = await determineInvoiceStatus({
-            transactionStatus: "refunded" as any,
+            transactionStatus: "refunded",
             invoiceId: "inv1",
             tenantId: "t1",
             models: {},
-            getDataFromDb: mockGetDataFromDb,
+            getDataFromDb: getDataFromDbMock,
         });
         expect(result).toBe("pending");
     });
@@ -145,9 +152,9 @@ describe("determineInvoiceStatus", () => {
 
 describe("processPaymentWebhook", () => {
     let mockDeps: {
-        getDataFromDb: ReturnType<typeof vi.fn>;
-        addItemToDb: ReturnType<typeof vi.fn>;
-        updateItemFromDb: ReturnType<typeof vi.fn>;
+        getDataFromDb: GetDataFromDbMock;
+        addItemToDb: AddItemToDbMock;
+        updateItemFromDb: Mock<UpdateItemFromDb>;
     };
 
     const baseParams = {
@@ -179,9 +186,9 @@ describe("processPaymentWebhook", () => {
 
     beforeEach(() => {
         mockDeps = {
-            getDataFromDb: vi.fn(),
-            addItemToDb: vi.fn(),
-            updateItemFromDb: vi.fn(),
+            getDataFromDb: mockGetDataFromDb(),
+            addItemToDb: mockAddItemToDb(),
+            updateItemFromDb: vi.fn<UpdateItemFromDb>(),
         };
     });
 
@@ -254,7 +261,7 @@ describe("processPaymentWebhook", () => {
 
     const invoiceStatusWrites = () =>
         mockDeps.updateItemFromDb.mock.calls.filter(
-            (c: any[]) => c[0].category === "invoices" && c[0].data?.status
+            ([query]) => query.category === "invoices" && query.data?.status
         );
 
     it("does NOT mark the invoice paid when the captured amount is short", async () => {
@@ -307,7 +314,7 @@ describe("processPaymentWebhook", () => {
         mockDeps.addItemToDb.mockResolvedValue(fakeTransaction);
 
         const result = await processPaymentWebhook(
-            { ...baseParams, captureId: "cap2", status: "pending" as any },
+            { ...baseParams, captureId: "cap2", status: "pending" },
             mockDeps
         );
 
@@ -323,7 +330,7 @@ describe("processPaymentWebhook", () => {
         mockDeps.addItemToDb.mockResolvedValue(fakeTransaction);
 
         const result = await processPaymentWebhook(
-            { ...baseParams, captureId: "cap2", status: "failed" as any },
+            { ...baseParams, captureId: "cap2", status: "failed" },
             mockDeps
         );
 
@@ -430,7 +437,7 @@ describe("processPaymentWebhook", () => {
         await processPaymentWebhook({ ...baseParams, amount: 1 }, mockDeps);
 
         const sessionWrites = mockDeps.updateItemFromDb.mock.calls.filter(
-            (c: any[]) => c[0].category === "checkoutSessions"
+            ([query]) => query.category === "checkoutSessions"
         );
         expect(sessionWrites).toHaveLength(0);
         errSpy.mockRestore();
@@ -444,13 +451,13 @@ describe("processPaymentWebhook", () => {
         mockDeps.addItemToDb.mockResolvedValue(fakeTransaction);
 
         await processPaymentWebhook(
-            { ...baseParams, status: "pending" as any },
+            { ...baseParams, status: "pending" },
             mockDeps
         );
 
         // getDataFromDb should be called for invoices and transactions only, not checkoutSessions
         const checkoutSessionCalls = mockDeps.getDataFromDb.mock.calls.filter(
-            (call: any[]) => call[0]?.data?.targetModel === "Invoice"
+            ([query]) => query?.data?.targetModel === "Invoice"
         );
         expect(checkoutSessionCalls).toHaveLength(0);
     });

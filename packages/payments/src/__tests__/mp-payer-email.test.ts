@@ -18,24 +18,27 @@ const mockPreApprovalCreate = vi.fn();
 const mockPreferenceCreate = vi.fn();
 
 vi.mock("mercadopago", () => {
-    // Use function constructors (not arrow functions) so `new` works correctly.
-    function MockMercadoPagoConfig(this: any, _config: any) {
-        this.accessToken = _config?.accessToken ?? "";
+    // Constructible classes (not arrow functions) so `new` works correctly.
+    class MockMercadoPagoConfig {
+        accessToken: string;
+        constructor(_config?: { accessToken?: string }) {
+            this.accessToken = _config?.accessToken ?? "";
+        }
     }
-    function MockPreApproval(this: any, _config: any) {
-        this.get = vi.fn();
-        this.create = mockPreApprovalCreate;
-        this.update = vi.fn();
+    class MockPreApproval {
+        get = vi.fn();
+        create = mockPreApprovalCreate;
+        update = vi.fn();
     }
-    function MockPreApprovalPlan(this: any, _config: any) {
-        this.create = vi.fn();
-        this.get = vi.fn();
+    class MockPreApprovalPlan {
+        create = vi.fn();
+        get = vi.fn();
     }
-    function MockPayment(this: any, _config: any) {
-        this.get = vi.fn();
+    class MockPayment {
+        get = vi.fn();
     }
-    function MockPreference(this: any, _config: any) {
-        this.create = mockPreferenceCreate;
+    class MockPreference {
+        create = mockPreferenceCreate;
     }
     return {
         MercadoPagoConfig: MockMercadoPagoConfig,

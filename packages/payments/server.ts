@@ -7,6 +7,9 @@
 export * from "./src/helpers/tenantStatus";
 export * from "./src/helpers/publicMerchantAccount";
 
+// Document shapes + injected db function types
+export * from "./src/documents";
+
 // Connector contract + provider registry
 export * from "./src/interface";
 export * from "./src/registry";

@@ -27,19 +27,28 @@ import {
 } from "./webhook";
 import { updateTenantStatusFromPlan } from "./tenantStatus";
 import { isTerminalStatus } from "@moix197/helpers";
+import {
+    isRecord,
+    type AddItemToDb,
+    type DeleteItemFromDb,
+    type GetDataFromDb,
+    type InvoiceDoc,
+    type ModelRegistry,
+    type SecureBroadcast,
+    type SubscriptionDoc,
+    type TransactionDoc,
+    type UpdateItemFromDb,
+    type WebhookEventDoc,
+} from "../documents";
+import { readPayPalWebhookResource } from "./paypalPayload";
 
 // ==================== TYPES ====================
 
 export interface WebhookDispatchDeps {
-    getDataFromDb: any;
-    addItemToDb: any;
-    updateItemFromDb: any;
-    secureBroadcast: (args: {
-        event: string;
-        category: string;
-        itemId: string;
-        tenantId: string;
-    }) => Promise<unknown> | unknown;
+    getDataFromDb: GetDataFromDb;
+    addItemToDb: AddItemToDb;
+    updateItemFromDb: UpdateItemFromDb;
+    secureBroadcast: SecureBroadcast;
     /**
      * Map a raw provider status string to a PaymentStatus.
      * The PayPal route injects `provider.mapPaymentStatus`; other providers
@@ -52,8 +61,8 @@ export interface WebhookDispatchDeps {
      * the provider's retry is re-processed instead of short-circuiting as
      * `already_processed`. When omitted the claim is only marked `failed`.
      */
-    deleteItemFromDb?: any;
-    models: any;
+    deleteItemFromDb?: DeleteItemFromDb;
+    models: ModelRegistry;
 }
 
 export interface WebhookDispatchResult {
@@ -91,9 +100,9 @@ export async function dispatchWebhookEvent(
 
     // Event-level dedup: insert a WebhookEvent record. Duplicate-key (11000)
     // means the event was seen before — see `reclaimWebhookEvent`.
-    let webhookEventRecord: any;
+    let webhookEventRecord: WebhookEventDoc | null;
     try {
-        webhookEventRecord = await addItemToDb({
+        webhookEventRecord = await addItemToDb<WebhookEventDoc>({
             category: "webhookEvents",
             data: {
                 provider: providerName,
@@ -105,8 +114,8 @@ export async function dispatchWebhookEvent(
             },
             models,
         });
-    } catch (err: any) {
-        if (err?.code !== 11000) throw err;
+    } catch (err) {
+        if (!isRecord(err) || err.code !== 11000) throw err;
         webhookEventRecord = await reclaimWebhookEvent(event, deps, providerName);
         if (!webhookEventRecord) return { status: "already_processed" };
     }
@@ -179,9 +188,9 @@ async function reclaimWebhookEvent(
     event: CanonicalPaymentEvent,
     deps: WebhookDispatchDeps,
     providerName: string
-): Promise<any | null> {
+): Promise<WebhookEventDoc | null> {
     const existing = (
-        await deps.getDataFromDb({
+        await deps.getDataFromDb<WebhookEventDoc>({
             category: "webhookEvents",
             data: {
                 tenantId: event.tenantId,
@@ -211,7 +220,7 @@ async function reclaimWebhookEvent(
         models: deps.models,
     });
     // Lost the takeover race to a concurrent retry.
-    if (typeof res?.matchedCount === "number" && res.matchedCount === 0) {
+    if (isRecord(res) && typeof res.matchedCount === "number" && res.matchedCount === 0) {
         throw new Error("Webhook event is already being processed; retry later");
     }
     return existing;
@@ -324,7 +333,7 @@ async function dispatchSubscriptionActivated(
     }
 
     // Step 2: Cancel any other active subs for this tenant BEFORE activating.
-    const oldSubscriptions = await getDataFromDb({
+    const oldSubscriptions = await getDataFromDb<SubscriptionDoc>({
         category: "subscriptions",
         data: {
             tenantId: systemTenantId,
@@ -431,7 +440,7 @@ async function dispatchSubscriptionCancelled(
         { getDataFromDb, updateItemFromDb }
     );
 
-    const updateData: any = {};
+    const updateData: { cancelAt?: SubscriptionDoc["currentPeriodEnd"] } = {};
     if (
         !result.subscription.cancelAt &&
         result.subscription.currentPeriodEnd
@@ -510,7 +519,7 @@ async function dispatchSubscriptionSuspended(
     // In that case, look up the subscription directly by _id rather than via
     // CheckoutSession (which is linked to the PreApproval, not the Preference).
     if (!event.providerSubscriptionId && event.subscriptionId) {
-        const subs = await getDataFromDb({
+        const subs = await getDataFromDb<SubscriptionDoc>({
             category: "subscriptions",
             data: {
                 _id: event.subscriptionId,
@@ -600,7 +609,7 @@ async function dispatchSubscriptionPaymentCompleted(
     //   subscriptionId yields a record, updateSubscriptionFromWebhook throws
     //   "Subscription not found…". That throw propagates to the route, causing a
     //   non-2xx response so the provider retries the webhook.
-    let subscription: any;
+    let subscription: SubscriptionDoc;
 
     if (event.providerSubscriptionId) {
         // Standard path: look up via provider session id on CheckoutSession.
@@ -616,7 +625,7 @@ async function dispatchSubscriptionPaymentCompleted(
     } else if (event.subscriptionId) {
         // MP authorized_payment path: subscriptionId is our MongoDB _id.
         // Direct lookup by _id + tenantId (no CheckoutSession traversal needed).
-        const subs = await getDataFromDb({
+        const subs = await getDataFromDb<SubscriptionDoc>({
             category: "subscriptions",
             data: {
                 _id: event.subscriptionId,
@@ -702,8 +711,8 @@ async function dispatchPaymentCompleted(
     // the raw body's custom_id (set at order-creation time). We derive it from
     // the captureId stored on the event, but the raw body is authoritative for
     // the invoice reference.
-    const raw: any = event.raw;
-    const resource = raw?.resource;
+    const raw = event.raw;
+    const resource = readPayPalWebhookResource(raw);
 
     let customId: string = "";
     if (resource?.custom_id) {
@@ -723,7 +732,7 @@ async function dispatchPaymentCompleted(
 
     const { tenantId, invoiceId } = referenceData;
 
-    const invoices = await getDataFromDb({
+    const invoices = await getDataFromDb<InvoiceDoc>({
         category: "invoices",
         data: { _id: invoiceId, tenantId },
         models,
@@ -779,8 +788,8 @@ async function dispatchPaymentFailed(
         models,
     } = deps;
 
-    const raw: any = event.raw;
-    const resource = raw?.resource;
+    const raw = event.raw;
+    const resource = readPayPalWebhookResource(raw);
 
     let customId: string = "";
     if (resource?.custom_id) {
@@ -800,7 +809,7 @@ async function dispatchPaymentFailed(
 
     const { tenantId, invoiceId } = referenceData;
 
-    const invoices = await getDataFromDb({
+    const invoices = await getDataFromDb<InvoiceDoc>({
         category: "invoices",
         data: { _id: invoiceId, tenantId },
         models,
@@ -849,7 +858,7 @@ type RefundDeps = {
 async function handleRefund(
     event: CanonicalPaymentEvent,
     tenantId: string,
-    models: any,
+    models: ModelRegistry,
     deps: RefundDeps
 ): Promise<WebhookDispatchResult> {
     const { getDataFromDb, updateItemFromDb, secureBroadcast } = deps;
@@ -862,7 +871,7 @@ async function handleRefund(
         };
     }
 
-    const transactions = await getDataFromDb({
+    const transactions = await getDataFromDb<TransactionDoc>({
         category: "transactions",
         data: { tenantId, transactionId: captureTxnId },
         models,
@@ -894,7 +903,7 @@ async function handleRefund(
         filterValues: { tenantId },
     });
 
-    const invoices = await getDataFromDb({
+    const invoices = await getDataFromDb<InvoiceDoc>({
         category: "invoices",
         data: { _id: transaction.invoiceId, tenantId },
         models,
@@ -937,7 +946,7 @@ async function handleRefund(
 async function handleReversal(
     event: CanonicalPaymentEvent,
     tenantId: string,
-    models: any,
+    models: ModelRegistry,
     deps: RefundDeps
 ): Promise<WebhookDispatchResult> {
     const { getDataFromDb, updateItemFromDb, secureBroadcast } = deps;
@@ -950,7 +959,7 @@ async function handleReversal(
         };
     }
 
-    const transactions = await getDataFromDb({
+    const transactions = await getDataFromDb<TransactionDoc>({
         category: "transactions",
         data: { tenantId, transactionId: captureTxnId },
         models,

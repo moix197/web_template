@@ -18,7 +18,13 @@ export type {
     CreateSubscriptionParams,
     CreateSubscriptionPlanDeps,
     ParseWebhookEventDeps,
+    BillablePlan,
+    SubscriptionPlanInput,
+    WebhookHeaders,
 } from "./src/interface";
+
+// Document shapes + injected db function types (compile-time only)
+export type * from "./src/documents";
 export { ProviderRegistry, providerRegistry } from "./src/registry";
 
 // NOTE: All server-only code moved to server.ts

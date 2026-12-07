@@ -76,7 +76,7 @@ export function calculateProratedCharge(
  * @param newPlan - Plan user wants to switch to
  * @returns true if upgrade (needs proration), false otherwise
  */
-export function shouldProrate(oldPlan: any, newPlan: any): boolean {
+export function shouldProrate(oldPlan: { price: number }, newPlan: { price: number }): boolean {
     // Prorate only for upgrades (new price > old price)
     return newPlan.price > oldPlan.price;
 }

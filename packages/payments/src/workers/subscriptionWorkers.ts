@@ -2,6 +2,9 @@
 // Registers subscription lifecycle workers with BullMQ
 
 import { QueueManager, CRON_PATTERNS } from "@moix197/queue/server";
+import type { QueueJob } from "@moix197/queue";
+import type { SubscriptionJobData } from "../types";
+import type { ModelRegistry } from "../documents";
 import { SUBSCRIPTION_QUEUE } from "../constants";
 import { getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
@@ -17,7 +20,7 @@ import {
 } from "../helpers/subscriptionLifecycle";
 
 interface SubscriptionWorkerConfig {
-    models: any;
+    models: ModelRegistry;
     systemTenantId: string;
 }
 
@@ -32,7 +35,7 @@ interface SubscriptionWorkerConfig {
  * - activate-paid: Activate pending_activation subscriptions with paid invoices (webhook fallback)
  */
 async function subscriptionProcessor(
-    job: any,
+    job: QueueJob<SubscriptionJobData>,
     config: SubscriptionWorkerConfig
 ) {
     const { models, systemTenantId } = config;
@@ -111,7 +114,7 @@ export async function initializeSubscriptionWorkers(
         // Register subscription worker with BullMQ
         QueueManager.registerWorker(
             SUBSCRIPTION_QUEUE,
-            (job) => subscriptionProcessor(job, config),
+            (job: QueueJob<SubscriptionJobData>) => subscriptionProcessor(job, config),
             parseInt(process.env.QUEUE_CONCURRENCY_SUBSCRIPTION || "5")
         );
 

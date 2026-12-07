@@ -8,6 +8,18 @@ import {
     invoiceStatusesAllowedToReach,
     resolveInvoiceStatus,
 } from "./invoiceStatus";
+import {
+    isRecord,
+    type AddItemToDb,
+    type CheckoutSessionDoc,
+    type DbId,
+    type GetDataFromDb,
+    type InvoiceDoc,
+    type ModelRegistry,
+    type SubscriptionDoc,
+    type TransactionDoc,
+    type UpdateItemFromDb,
+} from "../documents";
 
 interface ProcessPaymentWebhookParams {
     tenantId: string;
@@ -19,13 +31,13 @@ interface ProcessPaymentWebhookParams {
     provider: "paypal" | "mercadopago";
     payerCustomerId: string;
     payerEmail: string;
-    meta: any; // Full provider response
-    models: any; // Database models
+    meta: unknown; // Full provider response
+    models: ModelRegistry; // Database models
 }
 
 interface ProcessPaymentWebhookResult {
-    transaction: any;
-    invoice: any;
+    transaction: TransactionDoc;
+    invoice: InvoiceDoc;
     invoiceStatus: PaymentStatus;
     isNewTransaction: boolean;
     /** False when a `paid` capture did not cover the invoice (amount/currency). */
@@ -33,8 +45,8 @@ interface ProcessPaymentWebhookResult {
 }
 
 /** Mongo duplicate-key error (unique index race). */
-function isDuplicateKeyError(err: any): boolean {
-    return err?.code === 11000;
+function isDuplicateKeyError(err: unknown): boolean {
+    return isRecord(err) && err.code === 11000;
 }
 
 /**
@@ -53,16 +65,16 @@ function isDuplicateKeyError(err: any): boolean {
 export async function processPaymentWebhook(
     params: ProcessPaymentWebhookParams,
     deps: {
-        getDataFromDb: any;
-        addItemToDb: any;
-        updateItemFromDb: any;
+        getDataFromDb: GetDataFromDb;
+        addItemToDb: AddItemToDb;
+        updateItemFromDb: UpdateItemFromDb;
     }
 ): Promise<ProcessPaymentWebhookResult> {
     const { tenantId, invoiceId, captureId, status, models } = params;
     const { getDataFromDb, updateItemFromDb } = deps;
 
     // 1. Fetch Invoice to validate it exists and belongs to tenant
-    const invoices = await getDataFromDb({
+    const invoices = await getDataFromDb<InvoiceDoc>({
         category: "invoices",
         data: {
             _id: invoiceId,
@@ -137,7 +149,7 @@ export async function processPaymentWebhook(
 /** Sufficiency check for a `paid` capture; logs the mismatch when it fails. */
 function isCaptureSufficientForInvoice(
     params: ProcessPaymentWebhookParams,
-    invoice: any
+    invoice: InvoiceDoc
 ): boolean {
     if (params.status !== "paid") return true;
     const check = evaluatePaymentSufficiency({
@@ -164,14 +176,14 @@ function isCaptureSufficientForInvoice(
 
 async function upsertPaymentTransaction(
     params: ProcessPaymentWebhookParams,
-    invoice: any,
-    deps: { getDataFromDb: any; addItemToDb: any; updateItemFromDb: any }
-): Promise<{ transaction: any; isNewTransaction: boolean }> {
+    invoice: InvoiceDoc,
+    deps: { getDataFromDb: GetDataFromDb; addItemToDb: AddItemToDb; updateItemFromDb: UpdateItemFromDb }
+): Promise<{ transaction: TransactionDoc; isNewTransaction: boolean }> {
     const { tenantId, captureId, amount, currency, status, provider, models } = params;
     const { getDataFromDb, addItemToDb, updateItemFromDb } = deps;
 
     const findExisting = async () =>
-        (await getDataFromDb({
+        (await getDataFromDb<TransactionDoc>({
             category: "transactions",
             data: { tenantId, transactionId: captureId },
             models,
@@ -180,7 +192,7 @@ async function upsertPaymentTransaction(
     let transaction = await findExisting();
     if (!transaction) {
         try {
-            transaction = await addItemToDb({
+            transaction = await addItemToDb<TransactionDoc>({
                 category: "transactions",
                 data: {
                     tenantId,
@@ -217,11 +229,11 @@ async function upsertPaymentTransaction(
 
 async function approvePendingInvoiceCheckoutSessions(
     tenantId: string,
-    invoiceId: any,
-    models: any,
-    deps: { getDataFromDb: any; updateItemFromDb: any }
+    invoiceId: DbId,
+    models: ModelRegistry,
+    deps: { getDataFromDb: GetDataFromDb; updateItemFromDb: UpdateItemFromDb }
 ): Promise<void> {
-    const checkoutSessions = await deps.getDataFromDb({
+    const checkoutSessions = await deps.getDataFromDb<CheckoutSessionDoc>({
         category: "checkoutSessions",
         data: {
             tenantId: tenantId,
@@ -246,10 +258,10 @@ async function approvePendingInvoiceCheckoutSessions(
 
 interface DetermineInvoiceStatusParams {
     transactionStatus: PaymentStatus;
-    invoiceId: string;
+    invoiceId: DbId;
     tenantId: string;
-    models: any;
-    getDataFromDb: any;
+    models: ModelRegistry;
+    getDataFromDb: GetDataFromDb;
 }
 
 /**
@@ -267,7 +279,7 @@ export async function determineInvoiceStatus(
         return "paid";
     } else if (transactionStatus === "failed") {
         // Check if there are other successful or pending transactions
-        const otherTransactions = await getDataFromDb({
+        const otherTransactions = await getDataFromDb<TransactionDoc>({
             category: "transactions",
             data: {
                 tenantId: tenantId,
@@ -286,7 +298,8 @@ export async function determineInvoiceStatus(
 }
 
 interface ParsePaymentReferenceParams {
-    referenceString: string;
+    /** `custom_id` / `external_reference`; absent or malformed values yield null. */
+    referenceString: string | null | undefined;
     provider: "paypal" | "mercadopago";
 }
 
@@ -316,10 +329,10 @@ export function parsePaymentReference(
 
 interface UpdateSubscriptionFromWebhookParams {
     providerSubscriptionId: string;
-    subscriptionData: Record<string, any>;
+    subscriptionData: Record<string, unknown>;
     updateCheckoutSession?: boolean;
     tenantId: string;
-    models: any;
+    models: ModelRegistry;
     /**
      * When true, resolve and return the Subscription + CheckoutSession
      * without writing anything. Used by callers that need to inspect the
@@ -332,12 +345,12 @@ interface UpdateSubscriptionFromWebhookParams {
      * skips the lookup step and writes directly. Pair with a prior
      * `readOnly: true` call to perform a single lookup per webhook event.
      */
-    preResolved?: { subscription: any; checkoutSession?: any };
+    preResolved?: UpdateSubscriptionFromWebhookResult;
 }
 
 interface UpdateSubscriptionFromWebhookResult {
-    subscription: any;
-    checkoutSession?: any;
+    subscription: SubscriptionDoc;
+    checkoutSession?: CheckoutSessionDoc | null;
 }
 
 /**
@@ -348,8 +361,8 @@ interface UpdateSubscriptionFromWebhookResult {
 export async function updateSubscriptionFromWebhook(
     params: UpdateSubscriptionFromWebhookParams,
     deps: {
-        getDataFromDb: any;
-        updateItemFromDb: any;
+        getDataFromDb: GetDataFromDb;
+        updateItemFromDb: UpdateItemFromDb;
     }
 ): Promise<UpdateSubscriptionFromWebhookResult> {
     const {
@@ -364,13 +377,13 @@ export async function updateSubscriptionFromWebhook(
 
     const { getDataFromDb, updateItemFromDb } = deps;
 
-    let subscription: any = preResolved?.subscription ?? null;
-    let checkoutSession: any = preResolved?.checkoutSession ?? null;
+    let subscription: SubscriptionDoc | null = preResolved?.subscription ?? null;
+    let checkoutSession: CheckoutSessionDoc | null = preResolved?.checkoutSession ?? null;
 
     if (!subscription) {
         // Fast path (Phase 3): single-doc lookup via the
         // { tenantId, providerSessionId } sparse index on CheckoutSession.
-        const sessions = await getDataFromDb({
+        const sessions = await getDataFromDb<CheckoutSessionDoc>({
             category: "checkoutSessions",
             data: {
                 tenantId: tenantId,
@@ -381,7 +394,7 @@ export async function updateSubscriptionFromWebhook(
 
         if (sessions && sessions.length > 0) {
             checkoutSession = sessions[0];
-            const subs = await getDataFromDb({
+            const subs = await getDataFromDb<SubscriptionDoc>({
                 category: "subscriptions",
                 data: {
                     _id: checkoutSession.targetId,
@@ -399,7 +412,7 @@ export async function updateSubscriptionFromWebhook(
         // covered by a dedicated test — do not remove without removing
         // the test intentionally.
         if (!subscription) {
-            const subscriptions = await getDataFromDb({
+            const subscriptions = await getDataFromDb<SubscriptionDoc>({
                 category: "subscriptions",
                 data: {
                     tenantId: tenantId,
@@ -408,7 +421,7 @@ export async function updateSubscriptionFromWebhook(
             });
 
             for (const sub of subscriptions) {
-                const fallbackSessions = await getDataFromDb({
+                const fallbackSessions = await getDataFromDb<CheckoutSessionDoc>({
                     category: "checkoutSessions",
                     data: {
                         tenantId: tenantId,
@@ -462,19 +475,19 @@ export async function updateSubscriptionFromWebhook(
 }
 
 interface CreateRecurringInvoiceAndTransactionParams {
-    subscription: any;
+    subscription: SubscriptionDoc;
     saleId: string;
     amount: number;
     currency: string;
     tenantId: string;
     provider: "paypal" | "mercadopago";
-    meta: any;
-    models: any;
+    meta: unknown;
+    models: ModelRegistry;
 }
 
 interface CreateRecurringInvoiceAndTransactionResult {
-    invoice: any;
-    transaction: any;
+    invoice: InvoiceDoc;
+    transaction: TransactionDoc;
 }
 
 /**
@@ -484,9 +497,9 @@ interface CreateRecurringInvoiceAndTransactionResult {
 export async function createRecurringInvoiceAndTransaction(
     params: CreateRecurringInvoiceAndTransactionParams,
     deps: {
-        addItemToDb: any;
-        updateItemFromDb: any;
-        getDataFromDb: any;
+        addItemToDb: AddItemToDb;
+        updateItemFromDb: UpdateItemFromDb;
+        getDataFromDb: GetDataFromDb;
     }
 ): Promise<CreateRecurringInvoiceAndTransactionResult> {
     const { subscription, saleId, amount, currency, tenantId, provider, meta, models } =
@@ -495,7 +508,7 @@ export async function createRecurringInvoiceAndTransaction(
     const { addItemToDb, updateItemFromDb, getDataFromDb } = deps;
 
     // 1. Check if transaction already exists (IDEMPOTENT)
-    const existingTransactions = await getDataFromDb({
+    const existingTransactions = await getDataFromDb<TransactionDoc>({
         category: "transactions",
         data: {
             tenantId: tenantId,
@@ -507,7 +520,7 @@ export async function createRecurringInvoiceAndTransaction(
     if (existingTransactions && existingTransactions.length > 0) {
         // Transaction already processed - return existing records
         const transaction = existingTransactions[0];
-        const invoices = await getDataFromDb({
+        const invoices = await getDataFromDb<InvoiceDoc>({
             category: "invoices",
             data: {
                 _id: transaction.invoiceId,
@@ -540,7 +553,7 @@ export async function createRecurringInvoiceAndTransaction(
     const periodStart = renewal.currentPeriodStart;
     const periodEnd = renewal.currentPeriodEnd;
 
-    const invoice = await addItemToDb({
+    const invoice = await addItemToDb<InvoiceDoc>({
         category: "invoices",
         data: {
             tenantId: tenantId,
@@ -563,7 +576,7 @@ export async function createRecurringInvoiceAndTransaction(
     });
 
     // 3. Create Transaction record
-    const transaction = await addItemToDb({
+    const transaction = await addItemToDb<TransactionDoc>({
         category: "transactions",
         data: {
             tenantId: tenantId,
@@ -612,13 +625,13 @@ export async function createRecurringInvoiceAndTransaction(
  * first cycle of an upgrade charges only the proration.
  */
 export function resolveRecurringChargeExpectation(
-    subscription: any,
-    amount: number,
-    currency: string
+    subscription: Pick<SubscriptionDoc, "price" | "currency" | "meta">,
+    amount: number | undefined,
+    currency: string | undefined
 ): { sufficient: boolean; amountDue: number } {
     const dueCurrency = subscription.currency || currency;
     const candidates = [subscription.price, subscription.meta?.proratedAmount]
-        .filter((v) => typeof v === "number" && Number.isFinite(v));
+        .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
     if (candidates.length === 0) return { sufficient: false, amountDue: 0 };
 
     for (const amountDue of candidates) {
