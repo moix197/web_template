@@ -1255,6 +1255,10 @@ export const AI_DRAFT_PIPELINE_STATUSES = [
 
 `Record<PaymentStatus, PaymentStatus[]>` (in `src/types/statusTypes.ts`) of the invoice status changes a tenant user may make by hand through `/api/update` / `/api/bulkUpdate`: `pending ↔ unpaid`, `pending|unpaid → paid` (offline payment) or `void`, `failed → void`, plus self-transitions. Provider-derived moves are absent (never `→ failed|refunded`, never out of `paid`, never `void|failed → paid`). Used as `allowedTransitions` by the `invoices` `validateStatusTransition` hook (whose lookup only matches tenant-issued one-time customer invoices) and by the status select to filter options. Distinct from `INVOICE_STATUS_TRANSITIONS` in `@moix197/payments`, which governs provider-driven updates.
 
+#### `INTEREST_USER_TRANSITIONS`
+
+`Partial<Record<RequestStatus, RequestStatus[]>>` (in `src/types/statusTypes.ts`): an interest (application) is answered once, `pending → accepted | declined`. Every other status is terminal and there is no self-transition, so re-sending `accepted` cannot re-run the `onAcceptance` parent hooks, notifications and emails. Used as `allowedTransitions` by the `interests` `validateStatusTransition` hook.
+
 #### `resolveInlineDraftBranch`
 
 Pure branch-decision helper used by `RelatedItemWithList` to determine what to render in the inline embed. Returns a discriminated union:
@@ -1368,7 +1372,7 @@ Server-side. Asks the realtime server (`POST ${REALTIME_URL}/disconnect`, `x-ws-
 - `types/modelTypes`: structural Mongoose slices (no mongoose import): `CategoryModel<TDoc>`, `MembershipModel`, `MembershipDocument`, `RelationshipDocument`, `ModelRegistry` (what `basicModels` satisfies).
 - `types/authTypes`: session and membership shapes `SessionTokenClaims`, `VerifiedSessionUser<T>`, `PopulatedTenant`, `UserTenantRecord`, `AuthenticatedUserTenant` (type-only; re-exported by `@moix197/auth`, used by `@moix197/next-server`'s `RequestContext`).
 - `types/authContext`: `UserTenantContext`, `SessionRoleContext` (slices of the auth types).
-- `membershipOperations`: `MembershipSourceDocument`, `isMembershipSourceDocument(doc)` (a stored row as a membership source: checks `_id` only). Access-mirroring hooks accept `oldDoc` as `MirrorableDocument | null | undefined`.
+- `membershipOperations`: `MembershipSourceDocument`, `StoredMembershipSource` (same with optional `tenantId`), `isMembershipSourceDocument(doc)` (a stored row as a membership source: checks `_id` only, narrows to `StoredMembershipSource`), `hasMembershipTenant(doc)` (narrows to `MembershipSourceDocument`). `runAccessMirroringHook` returns without writing for a row with no `tenantId` (e.g. a `tenants` row). Access-mirroring hooks accept `oldDoc` as `MirrorableDocument | null | undefined`.
 - `propertyAccess`: `readProperty`, `readPropertyStrict`, `callToString`, `asIndexable` (direct-access semantics on untyped values).
 - `readSessionRole(userToken: unknown)`: system role from a verified session token.
 - `getByPath` / `getNestedValue` and their aliases `getByPathStrict` / `getNestedValueStrict` all return `unknown`: narrow the result at the call site.

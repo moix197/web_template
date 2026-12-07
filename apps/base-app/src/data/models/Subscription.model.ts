@@ -115,6 +115,14 @@ subscriptionSchema.index(
     { tenantId: 1, parentModel: 1, parent_id: 1 },
     { unique: true, partialFilterExpression: { status: "active" } }
 );
+// At most one scheduled (downgrade) subscription per tenant: makes concurrent
+// downgrade requests collide on insert (the route then reuses the winner).
+// Operator note: the build fails while legacy duplicates exist; list them
+// with `npm run subscriptions:find-duplicate-scheduled -w web_template`.
+subscriptionSchema.index(
+    { tenantId: 1, parent_id: 1 },
+    { unique: true, partialFilterExpression: { status: "scheduled" } }
+);
 /*subscriptionSchema.pre(/^find/, function (next) {
     (this as any).populate({ path: "planId", select: "name" });
     next();

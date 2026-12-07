@@ -64,6 +64,8 @@ throw new UserFacingError({ key: "errors.validationError", args: { field: "email
 
 The `key` is a dot-separated path into `uiStrings` (e.g. `"errors.itemIdRequired"`). `sanitizeDbError` translates it into the request locale at response time.
 
+Modules that can end up in a client bundle (e.g. `@moix197/web_auth`'s `authMiddleware`, re-exported by its barrel) import it from the dependency-free subpath `@moix197/next-server/user-facing-error` (same class, so `instanceof` still matches): the package root pulls `node:async_hooks`.
+
 **Legacy string variant (deprecated — English only):**
 
 ```typescript
@@ -319,8 +321,8 @@ The auth module is opt-in: it runs only when a route registers `routeConfig.auth
 | `AuthConfig` field | Effect |
 |---|---|
 | `requiredPermissions` (array) | Static list. Skips `permissionsFrom` entirely. |
-| `permissionsFrom: "body.category"` | Builds `[`${ctx.body.category}:${action}`]`. Empty string / missing category → `[]`. |
-| `permissionsFrom: "query.category"` | Builds `[`${ctx.searchParams.get("category")}:${action}`]`. Empty / missing → `[]`. |
+| `permissionsFrom: "body.category"` | Builds `[`${ctx.body.category}:${action}`]`. Missing / empty / non-string category → 400 `UserFacingError` (`errors.invalidCategory`) before the guard runs. |
+| `permissionsFrom: "query.category"` | Builds `[`${ctx.searchParams.get("category")}:${action}`]`. Empty / missing → 400 `UserFacingError` (`errors.invalidCategory`). |
 | `permissionsFrom: (ctx) => string[]` | Function resolver. Required for conditional logic (e.g. `category === "tenants"` empty-array case). |
 
 `tenantIdFrom` follows the same shape: string shorthands (`"body.tenantId"` / `"query.tenantId"`) for the simple case, function resolver for fallback logic (e.g. `body.activeTenant._id ?? body.data.tenantId`).
@@ -411,21 +413,10 @@ export const POST = customApiHandler(
 
 ## Known divergences from inline auth
 
-Two error-message differences exist between the framework and the legacy
-inline `await req.json()` + `requireUserWithRole(...)` pattern. Both
-preserve the response envelope shape (`{ err: true, message }`) — only
-the `message` text differs. Neither is reachable from a legitimate
-client; both occur only on malformed input.
-
-- **Missing field used by `permissionsFrom: "body.X"` shorthand.** When
-  `body.X` is `undefined`, the resolver returns `[]` (no permissions
-  required), the auth middleware passes, and the handler dereferences
-  the missing field downstream — typically producing a `TypeError`.
-  Inline auth would have produced `[\`undefined:<action>\`]`, failed
-  the permission check, and returned "You don't have the required
-  permissions". If a route has a meaningful "no category" path, use a
-  function resolver that explicitly throws a `UserFacingError` instead
-  of the string shorthand.
+One error-message difference exists between the framework and the legacy
+inline `await req.json()` + `requireUserWithRole(...)` pattern. It
+preserves the response envelope shape (`{ err: true, message }`) — only
+the `message` text differs — and only occurs on malformed input.
 
 - **Malformed JSON body.** `bodyParse` swallows JSON parse failures and
   sets `ctx.body = null`. Handlers that dereference `ctx.body` then

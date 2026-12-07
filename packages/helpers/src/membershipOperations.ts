@@ -40,13 +40,26 @@ export type MembershipSourceDocument = {
 };
 
 /**
+ * A stored row as the lifecycle routes hand it to access mirroring. `tenantId`
+ * is optional: rows of tenant-less categories (`tenants`) have none.
+ */
+export type StoredMembershipSource = Omit<MembershipSourceDocument, "tenantId"> & {
+    tenantId?: IdLike | null;
+};
+
+/**
  * A stored row (e.g. the create lifecycle's inserted document) as a membership
  * source. Only `_id` is required, and every stored document has one; like
  * other caller-declared rows, the remaining fields are the stored schema shape.
  */
-export function isMembershipSourceDocument(doc: DataRecord): doc is MembershipSourceDocument {
+export function isMembershipSourceDocument(doc: DataRecord): doc is StoredMembershipSource {
     const id = doc._id;
     return typeof id === "string" || (typeof id === "object" && id !== null);
+}
+
+/** A row that carries the tenant its memberships must be written under. */
+export function hasMembershipTenant(doc: StoredMembershipSource): doc is MembershipSourceDocument {
+    return doc.tenantId != null && String(doc.tenantId) !== "";
 }
 
 /** The stored-membership fields mirroring reads. */

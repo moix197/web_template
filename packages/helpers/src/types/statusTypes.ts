@@ -93,6 +93,17 @@ export const RequestStatusValues = [
 ] as const;
 export type RequestStatus = (typeof RequestStatusValues)[number];
 
+/**
+ * Interest (application) status changes allowed through the generic update
+ * routes (interests `beforeUpdate` `validateStatusTransition` hook): an
+ * owner answers a pending application once. Every other status is terminal
+ * and there is no self-transition, so re-sending `accepted` cannot re-run
+ * the acceptance hooks, notifications and emails.
+ */
+export const INTEREST_USER_TRANSITIONS: Readonly<Partial<Record<RequestStatus, readonly RequestStatus[]>>> = {
+    pending: ["accepted", "declined"],
+};
+
 // =============================================
 // MEMBERSHIP STATUS
 // For user memberships

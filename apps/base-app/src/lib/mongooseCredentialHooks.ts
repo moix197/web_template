@@ -1,10 +1,31 @@
 // Typed reads for the credential-encryption middleware of the MerchantAccounts
 // and EmailIntegration models (`this.getUpdate()` and `next(error)`).
-import { isRecord } from "@moix197/helpers";
+import { encryptCredentials, isEncrypted, isRecord } from "@moix197/helpers";
+import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
 
-/** The `$set` object of a query middleware's update document, if it has one. */
-export function readUpdateSet(update: unknown): Record<string, unknown> | undefined {
+function isCredentialPath(key: string): boolean {
+    return key === "credentials" || key.startsWith("credentials.");
+}
+
+/**
+ * The `$set` object of a query middleware's update document, if it has one.
+ * Top-level (operator-less) `credentials` / `credentials.*` keys are moved
+ * into `$set` first (created if missing), so the encryption below sees every
+ * credential write: Mongoose would otherwise cast them into `$set` after the
+ * hook, i.e. store them in plaintext.
+ */
+export function readCredentialUpdateSet(update: unknown): Record<string, unknown> | undefined {
     if (!isRecord(update)) return undefined;
+    const topLevelKeys = Object.keys(update).filter(isCredentialPath);
+    if (topLevelKeys.length > 0) {
+        const existing = update.$set;
+        const set: Record<string, unknown> = isRecord(existing) ? existing : {};
+        for (const key of topLevelKeys) {
+            set[key] = update[key];
+            delete update[key];
+        }
+        update.$set = set;
+    }
     const set = update.$set;
     return isRecord(set) ? set : undefined;
 }
@@ -22,4 +43,54 @@ export function toCallbackError(error: unknown): Error {
 export function toCredentialsObject(credentials: unknown): object {
     const boxed: object = Object(credentials);
     return boxed;
+}
+
+const CREDENTIAL_REFERENCE = /^\$?credentials(\.|$)/;
+
+/** Whether any key or string inside `value` names the credentials path. */
+function referencesCredentials(value: unknown): boolean {
+    if (typeof value === "string") return CREDENTIAL_REFERENCE.test(value);
+    if (Array.isArray(value)) return value.some(referencesCredentials);
+    if (!isRecord(value)) return false;
+    return Object.entries(value).some(([key, inner]) => CREDENTIAL_REFERENCE.test(key) || referencesCredentials(inner));
+}
+
+/** Encrypts with the PAYMENT_ENCRYPTION_* keys under the tenant's derived key. */
+function encryptForTenant(credentials: object, tenantId: string): string {
+    const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
+    const salt = process.env.PAYMENT_ENCRYPTION_SALT;
+    if (!masterKey || !salt) throw new Error("Missing encryption keys in environment variables");
+    return encryptCredentials(credentials, masterKey, salt, tenantId);
+}
+
+/** `$setOnInsert.credentials` encrypted in place, with the inserted row's tenant. */
+function encryptSetOnInsertCredentials(update: Record<string, unknown>, filter: unknown): void {
+    const onInsert = update.$setOnInsert;
+    if (!isRecord(onInsert)) return;
+    if (Object.keys(onInsert).some((key) => key.startsWith("credentials."))) {
+        throw new Error("$setOnInsert cannot set single credential keys; set the whole credentials object");
+    }
+    const credentials = onInsert.credentials;
+    if (!credentials || isEncrypted(credentials) || Object.keys(credentials).length === 0) return;
+    const set = isRecord(update.$set) ? update.$set : {};
+    const tenantSource = onInsert.tenantId ?? set.tenantId ?? (isRecord(filter) ? filter.tenantId : undefined);
+    const tenantId = idToString(tenantSource);
+    if (!isObjectIdString(tenantId)) throw new Error("Could not find tenantId for credential encryption");
+    onInsert.credentials = encryptForTenant(toCredentialsObject(credentials), tenantId);
+}
+
+/**
+ * Update shapes the `$set`-based encryption does not cover: `$setOnInsert`
+ * credentials are encrypted here; a pipeline (array) update that touches
+ * credentials is refused, since its values are computed server-side and
+ * cannot be encrypted. Throws; call before `readCredentialUpdateSet`.
+ */
+export function prepareCredentialUpdate(update: unknown, filter: unknown): void {
+    if (Array.isArray(update)) {
+        if (referencesCredentials(update)) {
+            throw new Error("Pipeline updates cannot write credentials (they cannot be encrypted); use $set");
+        }
+        return;
+    }
+    if (isRecord(update)) encryptSetOnInsertCredentials(update, filter);
 }

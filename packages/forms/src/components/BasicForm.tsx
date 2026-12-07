@@ -17,6 +17,7 @@ import InputSelectSearchable from "./InputSelectSearchable";
 import InputMultiSelectSearchable from "./InputMultiSelectSearchable";
 import InputDate from "./InputDate";
 import InputTextArea from "./InputTextArea";
+import { readPathDisplayText, readPathFile } from "../formValues";
 import SingleInputParent from "./SingleInputParent";
 import FormLabel from "./FormLabel";
 
@@ -96,25 +97,6 @@ function readPathText(source: unknown, path: string): string | undefined {
 function readPathNumber(source: DataRecord, path: string): number | undefined {
   const value = getNestedValue(source, path);
   return typeof value === "number" ? value : undefined;
-}
-
-type DocumentFileValue = ComponentProps<typeof DocumentFileInput>["value"];
-
-const isOptionalString = (v: unknown) => v === undefined || typeof v === "string";
-
-/** A stored file reference (`{ fileId, name, url, ... }`); anything else reads as no file. */
-function readPathFile(source: DataRecord, path: string): DocumentFileValue {
-  const value = getNestedValue(source, path);
-  if (!isRecord(value)) return null;
-  const { fileId, name, url, mimeType, size, uploadedAt } = value;
-  const isFile =
-    isOptionalString(fileId) &&
-    isOptionalString(name) &&
-    isOptionalString(url) &&
-    isOptionalString(mimeType) &&
-    isOptionalString(uploadedAt) &&
-    (size === undefined || typeof size === "number");
-  return isFile ? { fileId, name, url, mimeType, size, uploadedAt } : null;
 }
 
 /** An `<input value>`: strings and numbers as-is, anything else stringified (as React does). */
@@ -359,7 +341,7 @@ function BasicForm({
             return (
               <SingleInputParent key={item.name}>
                 <RadioButton
-                  value={readPathText(state, item.name)}
+                  value={readPathDisplayText(state, item.name)}
                   setValue={setters[item.name]}
                   label={item.label}
                   name={item.name}
@@ -393,7 +375,7 @@ function BasicForm({
             return (
               <SingleInputParent key={item.name}>
                 <InputSelect
-                  value={readPathText(state, item.name)}
+                  value={readPathDisplayText(state, item.name)}
                   setValue={setters[item.name]}
                   name={item.name}
                   label={item.label}
@@ -445,19 +427,13 @@ function BasicForm({
               </SingleInputParent>
             );
           } else if (item.type == "multiSearchableSelect") {
-            // `liabel` is a typo of `label` that was never a field property: it always reads undefined.
-            const misspelledLabel = readProperty(item, "liabel");
             return (
               <SingleInputParent className="w-full" key={item.name}>
                 <InputMultiSelectSearchable
                   value={readStateList(state, item.name)}
                   setValue={setters[item.name]}
                   name={item.name}
-                  label={
-                    typeof misspelledLabel === "string"
-                      ? misspelledLabel
-                      : undefined
-                  }
+                  label={item.label}
                   placeholder={item.placeholder}
                   options={item.options}
                   disable={disabled || item.disabled}
@@ -516,7 +492,7 @@ function BasicForm({
             return (
               <SingleInputParent className="!w-full" key={item.name}>
                 <InputTextArea
-                  value={readPathText(state, item.name)}
+                  value={readPathDisplayText(state, item.name)}
                   name={item.name}
                   setValue={setters[item.name]}
                   label={item.label}

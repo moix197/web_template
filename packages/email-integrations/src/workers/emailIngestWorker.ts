@@ -10,7 +10,7 @@ import { notifyDisconnected } from "../providers/gmail/notifyDisconnected";
 import { needsRefresh } from "../helpers/token";
 import { isAutomatedEmail } from "../helpers/isAutomatedEmail";
 import { renewExpiringWatches } from "../renewExpiringWatches";
-import { runConfigActions, executeSideEffects } from "@moix197/server-helpers";
+import { runConfigActions, executeSideEffects, buildTenantPinnedRead } from "@moix197/server-helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import type { QueueJob } from "@moix197/queue";
 import { isDuplicateKeyError } from "../helpers/errorFields";
@@ -189,7 +189,9 @@ async function processEmailIngest(
                 const hookResult = await runConfigActions({
                     config: afterNewHooks,
                     values: inserted,
-                    getCb: getDataFromDb,
+                    // Hook lookups use ids from the (external) email values:
+                    // pin them to the integration's tenant.
+                    getCb: buildTenantPinnedRead(getDataFromDb, tenantId),
                     models,
                 });
                 await executeSideEffects(hookResult.sideEffects, { itemData: inserted, models });

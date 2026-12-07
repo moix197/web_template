@@ -7,12 +7,14 @@ import {
     getDataFromDb,
     updateItemFromDb,
     deleteItemFromDb,
+    isDuplicateKeyError,
 } from "@moix197/db/server";
 import {
     providerRegistry,
     calculateProratedCharge,
     calculatePeriodEnd,
     findOrReturnExistingPaymentSession,
+    assertWriteMatched,
 } from "@moix197/payments/server";
 import type {
     CheckoutSessionDoc,
@@ -61,14 +63,89 @@ type SubscriptionPlanRow = PlanDoc & {
 
 /**
  * Active `subscriptions` row (lean, so dates are `Date`): `price` is
- * required, `currentPeriodStart` has a schema default, and every active
- * subscription carries the `currentPeriodEnd` set when it was created.
+ * required and `currentPeriodStart` has a schema default. `currentPeriodEnd`
+ * keeps its real optional type: legacy / manually created rows may lack it.
  */
 type ActiveSubscriptionRow = SubscriptionDoc & {
     price: number;
     currentPeriodStart: Date;
-    currentPeriodEnd: Date;
 };
+
+/** A stored date as a valid `Date`, or null when missing / unparsable. */
+function toValidDate(value: SubscriptionDoc["currentPeriodEnd"] | null): Date | null {
+    if (value === undefined || value === null) return null;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+}
+
+interface ScheduledDowngradeWrite {
+    existingId: string | undefined;
+    scheduledData: Record<string, unknown>;
+    systemTenantId: string;
+    userTenantId: string;
+}
+
+/** Updates the tenant's scheduled row; false when it is no longer `scheduled`. */
+async function updateScheduledRow(id: string, args: ScheduledDowngradeWrite): Promise<boolean> {
+    const result = await updateItemFromDb({
+        category: "subscriptions",
+        id,
+        data: args.scheduledData,
+        models: basicModels,
+        filterValues: { tenantId: args.systemTenantId, status: "scheduled" },
+    });
+    try {
+        assertWriteMatched(result, "scheduled subscription");
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/** The tenant's current scheduled row id (the winner of a concurrent insert). */
+async function findScheduledRowId(args: ScheduledDowngradeWrite): Promise<string | undefined> {
+    const rows = await getDataFromDb<SubscriptionDoc>({
+        category: "subscriptions",
+        data: { tenantId: args.systemTenantId, parent_id: args.userTenantId, status: "scheduled" },
+        models: basicModels,
+    });
+    return rows?.[0]?._id.toString();
+}
+
+/**
+ * Writes the scheduled downgrade: reuses the existing row, else inserts one.
+ * A duplicate-key insert (a concurrent request won the partial unique index)
+ * falls back to updating the winner. Null when the row to update stopped
+ * being `scheduled` (activated or cancelled in between).
+ */
+async function writeScheduledDowngrade(
+    args: ScheduledDowngradeWrite,
+): Promise<{ id: string; created: boolean } | null> {
+    if (args.existingId) {
+        return (await updateScheduledRow(args.existingId, args)) ? { id: args.existingId, created: false } : null;
+    }
+    try {
+        const inserted = await addItemToDb<SubscriptionDoc>({
+            category: "subscriptions",
+            data: {
+                ...args.scheduledData,
+                tenantId: args.systemTenantId,
+                parentModel: "Tenant",
+                parent_id: args.userTenantId,
+                billingAccountCustomerId: args.userTenantId,
+                status: "scheduled",
+                ownerType: "tenant",
+            },
+            models: basicModels,
+        });
+        return { id: inserted._id.toString(), created: true };
+    } catch (error) {
+        if (!isDuplicateKeyError(error)) throw error;
+        const winnerId = await findScheduledRowId(args);
+        if (!winnerId) return null;
+        return (await updateScheduledRow(winnerId, args)) ? { id: winnerId, created: false } : null;
+    }
+}
 
 /** Connected `merchantAccounts` row (`provider` is required by the schema). */
 type MerchantAccountRow = MerchantAccountDoc & { _id: DbId; provider: PaymentProviderName };
@@ -215,6 +292,17 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
 
     // SCENARIO 3: Downgrade — schedule a future subscription (provider-agnostic)
     if (isDowngrade) {
+        // VALIDATE before any write: the downgrade activates when the current
+        // period ends, so without that date nothing can be scheduled.
+        const periodEnd = toValidDate(currentSubscription.currentPeriodEnd);
+        if (!periodEnd) {
+            return {
+                err: true,
+                message:
+                    "Your current subscription has no billing period end date, so a downgrade cannot be scheduled. Please contact support.",
+            };
+        }
+
         // VALIDATION: Check for pending subscriptions before downgrade
         const pendingSubscriptions = await getDataFromDb({
             category: "subscriptions",
@@ -244,54 +332,62 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
             category: "subscriptions",
             id: currentSubscription._id.toString(),
             data: {
-                cancelAt: currentSubscription.currentPeriodEnd,
+                cancelAt: periodEnd,
             },
             models: basicModels,
             filterValues: { tenantId: systemTenantId },
         });
 
-        // Create scheduled subscription for the new plan
-        const scheduledSubscription = await addItemToDb<SubscriptionDoc>({
-            category: "subscriptions",
-            data: {
-                tenantId: systemTenantId,
-                parentModel: "Tenant",
-                parent_id: userTenantId,
-                planId: plan._id,
-                planName: plan.name,
-                price: plan.price,
-                currency: plan.currency || "USD",
-                interval: plan.interval,
-                intervalCount: plan.intervalCount || 1,
-                appliedEntitlements: plan.entitlements || [],
-                appliedLimits: plan.limits || {},
-                billingAccountCustomerId: userTenantId,
-                billToDisplay: {
-                    name: userToken.name,
-                    email: userToken.email,
-                },
-                status: "scheduled",
-                scheduledActivationDate: currentSubscription.currentPeriodEnd,
-                ownerType: "tenant",
+        const scheduledData = {
+            planId: plan._id,
+            planName: plan.name,
+            price: plan.price,
+            currency: plan.currency || "USD",
+            interval: plan.interval,
+            intervalCount: plan.intervalCount || 1,
+            appliedEntitlements: plan.entitlements || [],
+            appliedLimits: plan.limits || {},
+            billToDisplay: {
+                name: userToken.name,
+                email: userToken.email,
             },
-            models: basicModels,
+            scheduledActivationDate: periodEnd,
+        };
+
+        // IDEMPOTENCY: a retry (or a changed choice) reuses the tenant's
+        // existing scheduled downgrade instead of inserting a second one. The
+        // partial unique index (tenantId, parent_id | status "scheduled")
+        // makes a concurrent second insert fail; it then reuses the winner.
+        const write = await writeScheduledDowngrade({
+            existingId: scheduledSubscriptions?.[0]?._id.toString(),
+            scheduledData,
+            systemTenantId,
+            userTenantId,
         });
+        if (!write) {
+            return {
+                err: true,
+                message:
+                    "Your scheduled plan change was modified or activated in the meantime. Please refresh the page and try again.",
+            };
+        }
+        const scheduledId = write.id;
 
         await secureBroadcast({
-            event: "category:itemCreated",
+            event: write.created ? "category:itemCreated" : "category:itemUpdated",
             category: "subscriptions",
-            itemId: scheduledSubscription._id.toString(),
+            itemId: scheduledId,
             tenantId: userTenantId,
         });
 
         return {
-            message: `Downgrade scheduled. Your current plan will remain active until ${currentSubscription.currentPeriodEnd.toLocaleDateString()}, then you'll be switched to ${
+            message: `Downgrade scheduled. Your current plan will remain active until ${periodEnd.toLocaleDateString()}, then you'll be switched to ${
                 plan.name
             }.`,
             data: {
-                subscriptionId: scheduledSubscription._id.toString(),
-                scheduledDate: currentSubscription.currentPeriodEnd,
-                cancelAt: currentSubscription.currentPeriodEnd,
+                subscriptionId: scheduledId,
+                scheduledDate: periodEnd,
+                cancelAt: periodEnd,
             },
         };
     }
@@ -344,6 +440,16 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         return {
             err: true,
             message: "You already have an active subscription for this plan.",
+        };
+    }
+
+    // Providers require a payer email (PayPal subscriber, MercadoPago
+    // payer_email): reject before any write when the session has none.
+    const payerEmail = userToken.email;
+    if (typeof payerEmail !== "string" || !payerEmail.trim()) {
+        return {
+            err: true,
+            message: "Your account has no email address. Add one before subscribing to a plan.",
         };
     }
 
@@ -422,11 +528,9 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
 
     // CREATE: Payment session via the resolved provider.
     // On failure, roll back the subscription record.
-    // KNOWN GAP: the session token's email is optional, but providers expect a
-    // string; it is forwarded unchanged (as before typing) rather than rejected.
-    const payerEmail = userToken.email as string;
     let approvalUrl: string;
     let subscriptionData: { subscriptionId: string; approvalUrl: string; prorationChargeUrl?: string };
+    let proration: ReturnType<typeof calculateProratedCharge> | null = null;
 
     try {
         const provider = providerRegistry.resolve(providerName)({
@@ -457,13 +561,12 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         // The provider's createSubscription is responsible for creating its two-cycle
         // plan (PayPal: dynamic billing plan; MercadoPago: dynamic PreApprovalPlan).
         // No provider branching here — this call is uniform for all providers.
-        let proration: ReturnType<typeof calculateProratedCharge> | null = null;
+        const upgradePeriodEnd =
+            isUpgrade && currentSubscription
+                ? toValidDate(currentSubscription.currentPeriodEnd)
+                : null;
 
-        if (
-            isUpgrade &&
-            currentSubscription &&
-            currentSubscription.currentPeriodEnd
-        ) {
+        if (isUpgrade && currentSubscription && upgradePeriodEnd) {
             // Single shared proration calculation — same formula for ALL providers.
             proration = calculateProratedCharge({
                 oldPlanPrice: currentSubscription.price,
@@ -471,7 +574,25 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
                 interval: plan.interval,
                 intervalCount: plan.intervalCount || 1,
                 currentPeriodStart: currentSubscription.currentPeriodStart,
-                currentPeriodEnd: currentSubscription.currentPeriodEnd,
+                currentPeriodEnd: upgradePeriodEnd,
+            });
+
+            // Persist proration details BEFORE the provider call: the first-cycle
+            // webhook validates the charge against meta.proratedAmount, so it
+            // must never find the row without it. A provider failure rolls the
+            // whole row back below.
+            await updateItemFromDb({
+                category: "subscriptions",
+                id: subscription._id.toString(),
+                data: {
+                    meta: {
+                        proratedAmount: proration.proratedAmount,
+                        daysRemaining: proration.daysRemaining,
+                        totalDays: proration.totalDays,
+                    },
+                },
+                models: basicModels,
+                filterValues: { tenantId: systemTenantId },
             });
 
             // SCENARIO 2: Upgrade — prorated two-cycle subscription via provider interface.
@@ -486,21 +607,6 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
                 payerEmail,
                 plan,
                 proration,
-            });
-
-            // Persist proration details to subscription.meta for reference
-            await updateItemFromDb({
-                category: "subscriptions",
-                id: subscription._id.toString(),
-                data: {
-                    meta: {
-                        proratedAmount: proration.proratedAmount,
-                        daysRemaining: proration.daysRemaining,
-                        totalDays: proration.totalDays,
-                    },
-                },
-                models: basicModels,
-                filterValues: { tenantId: systemTenantId },
             });
         } else {
             // SCENARIO 1: New subscription — standard flow (no proration)
@@ -592,13 +698,19 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
             : {}),
     };
 
-    if (isUpgrade && currentSubscription && subscription.meta?.proratedAmount) {
+    // The inserted row never carries `meta` (it is written afterwards): use
+    // the proration computed above.
+    if (isUpgrade && currentSubscription && proration) {
         message = `Upgrade initiated. Prorated amount: ${
             plan.currency
-        } ${subscription.meta.proratedAmount.toFixed(2)} for ${
-            subscription.meta.daysRemaining
+        } ${proration.proratedAmount.toFixed(2)} for ${
+            proration.daysRemaining
         } days remaining.`;
-        responseData.proration = subscription.meta;
+        responseData.proration = {
+            proratedAmount: proration.proratedAmount,
+            daysRemaining: proration.daysRemaining,
+            totalDays: proration.totalDays,
+        };
     }
 
     await secureBroadcast({

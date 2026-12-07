@@ -49,6 +49,7 @@ import {
   assertParentReferencesReadable,
   buildTenantPinnedRead,
   getMembershipTenantId,
+  listValidatedChangedFields,
   type HookRead,
   type HookWriteModels,
   type ScopedItemFilter,
@@ -251,7 +252,9 @@ async function resolveContext(
 
   const validatedValues = convertArraysToDotNotation(validated, cfgForCat);
 
-  const changedFields = Object.keys(body.data);
+  // Hook triggerFields gate on what will actually be written: a key that
+  // validation or field permissions stripped must not fire a hook.
+  const changedFields = listValidatedChangedFields(body.data, validated);
   const webhookTenantId = resolveTenantId(body.activeTenant, userTenant);
 
   return { validatedValues, webhookTenantId, changedFields };

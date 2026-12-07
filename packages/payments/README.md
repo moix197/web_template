@@ -128,7 +128,7 @@ What the dispatcher does with each `CanonicalPaymentEvent.type`:
 | `subscription.expired` | Set subscription status to `expired` with `cancelAt = now`. |
 | `subscription.suspended` | **Suspend** the subscription. Supports lookup by `providerSubscriptionId` OR directly by our `subscriptionId` (used for MercadoPago proration payment_failed events). |
 | `subscription.payment_failed` | Same suspend path as `subscription.suspended` (a failed recurring charge suspends the subscription). |
-| `subscription.payment_completed` | Move a `payment_session_pending` subscription to `pending_activation` (first payment), then create a recurring invoice + transaction. The invoice is `paid` (and the billing period advanced) only when the charge covers the subscription `price` — or the recorded `meta.proratedAmount` for an upgrade — in the subscription currency; otherwise it is created `pending`, the period is **not** advanced and the mismatch is logged. |
+| `subscription.payment_completed` | Move a `payment_session_pending` subscription to `pending_activation` (first payment), then create a recurring invoice + transaction. The invoice is `paid` (and the billing period advanced) only when the charge covers the subscription `price` — or the recorded `meta.proratedAmount` for an upgrade — in the subscription currency; otherwise it is created `pending`, the period is **not** advanced and the mismatch is logged. The invoice carries `meta.saleId`: a redelivery after an attempt died between invoice and transaction reuses that invoice instead of inserting a second one. |
 | `payment.completed` | Resolve the invoice from `event.paymentReference` (PayPal's signed `custom_id`, set by `parseWebhookEvent`), then record a **one-time payment** transaction via `processPaymentWebhook` (see "Invoice payment integrity"). |
 | `payment.failed` | Same one-time-payment path, recording a failed/denied transaction. |
 | `payment.refunded` | Look up the original transaction by `captureId`, mark it **and** its invoice `refunded`. Each step checks its own state: a retry after a failed invoice write finishes the invoice; transaction and invoice both refunded → `already_processed`. |
@@ -183,6 +183,7 @@ SYSTEM transactions are only written by the webhook path verified against the SY
 ### Subscription bookkeeping fields
 
 - `paypalCancelledAt` (legacy name, any provider): set when the provider subscription is cancelled: by `cancelProviderSubscription({ updateCancelAt: true })`, by the 48h pre-expiry job `cancelPayPalSubscriptionsBeforeExpiry` after each successful cancel (its query `getSubscriptionsPendingPayPalCancellationQuery` skips rows where it is set, so a cancelled subscription is not cancelled again every run), and by the operator `cancel-subscription` action.
+- `assertWriteMatched(result, what)` (`@moix197/payments/server`): throws when an `updateItemFromDb` UpdateResult matched no document; the subscription route uses it to refuse reusing a scheduled row that was activated or cancelled in between.
 - `lastBilledAt`: start of the last paid period (renewal webhook and manual mark-paid, `paidRenewalFields`). Unlike `currentPeriodStart` it is not moved by comps or operator activations.
 
 ### Operator billing actions (audited, SYSTEM owner only)

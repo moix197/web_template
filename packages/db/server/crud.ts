@@ -10,7 +10,7 @@ import {
 import { readProperty, transformObjectIds } from "../utils/helpers";
 import { resolveQueryLimit, warnQueryTruncated } from "../utils/queryGuards";
 import { checkTenantScopedWrite } from "../utils/tenantWriteGuard";
-import { assertNonEmptyFilter, isUnconstrainedFilter } from "../utils/filterGuard";
+import { assertNonEmptyFilter } from "../utils/filterGuard";
 import type {
     ClientSession,
     DbDocument,
@@ -384,9 +384,7 @@ function assertValidIncrement(field: string, amount: number, filter: Record<stri
     if (!Number.isSafeInteger(amount)) {
         throw new Error("incrementItemFieldInDb: amount must be a finite integer");
     }
-    if (isUnconstrainedFilter(filter)) {
-        throw new Error("incrementItemFieldInDb: a non-empty filter is required");
-    }
+    assertNonEmptyFilter(filter, "incrementItemFieldInDb");
 }
 
 /** Copy of plain objects / arrays (ObjectId, Date, ... kept by reference) so callers' filters aren't mutated. */
