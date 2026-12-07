@@ -1178,6 +1178,14 @@ These fields continue to work but new code should use the `dates` array for indu
 -   **Input Validation**: Config-driven validation rules. User HTML (`richText` fields, comment bodies, book pages) goes through the allow-list sanitizer `sanitizeRichTextHtml()` (`@moix197/helpers/src/sanitizeHtml`, built on `sanitize-html`) on write in `validateValuesFromDataModelAndReturnOnlyValidOnes` and again before any `dangerouslySetInnerHTML`; never render user HTML without it. Book pages render with `sanitizeBookHtml()`, which additionally allows a few inline styles (color, background-color, text-align, font-weight, font-style, text-decoration) and https iframes from YouTube / youtube-nocookie / player.vimeo.com; comments keep the strict profile
 -   **Payment Security**: Auto-encrypted merchant credentials
 
+### Security Headers & CI Hardening
+
+-   **Headers** (`apps/base-app/next.config.mjs` `headers()`): `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY` + enforced CSP `frame-ancestors 'none'` (the app is not embedded anywhere), `Permissions-Policy`, and HSTS in production only. Works in both standalone and `VERCEL` builds.
+-   **CSP rollout**: the full policy ships as `Content-Security-Policy-Report-Only` (`cspReportOnly` in `next.config.mjs`). Watch the browser console for violations on real flows (PayPal, MercadoPago, Supabase storage, video embeds), adjust the allow-lists, then promote it by changing the header key to `Content-Security-Policy` (keep `'unsafe-inline'` for scripts until the theme bootstrap script uses a nonce).
+-   **CI**: `npm audit --omit=dev --audit-level=high` blocks the pipeline (moderate report is non-blocking); CodeQL and gitleaks run in `.github/workflows/`; Dependabot opens weekly grouped npm and GitHub Actions updates. gitleaks needs a `GITLEAKS_LICENSE` secret only for organization-owned repos.
+-   **Coverage**: `npm run test:coverage` prints a summary and writes `coverage/` (no thresholds yet).
+-   **Route boundaries**: `error.tsx`, `global-error.tsx`, `not-found.tsx` and `loading.tsx` in `apps/base-app/src/app` (plus dashboard `error.tsx`/`loading.tsx`) show a generic message with a retry button and never print the error message or stack. The manual PayPal harness at `/dashboard/[tenantSlug]/test-paypal-payment` returns 404 in production.
+
 ### Permission System
 
 The system supports two permission models that can be used together:

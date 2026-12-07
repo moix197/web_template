@@ -22,6 +22,7 @@
         "docker:pull:production": "docker pull ghcr.io/moix197/web_template:production && docker pull ghcr.io/moix197/web_template-realtime:production",
         "test": "vitest run",
         "test:watch": "vitest",
+        "test:coverage": "vitest run --coverage",
         "lint": "npm run lint --workspace=apps/base-app"
     },
     "devDependencies": {
