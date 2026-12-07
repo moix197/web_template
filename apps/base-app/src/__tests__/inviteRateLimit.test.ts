@@ -34,4 +34,12 @@ describe("consumeWorkspaceInviteBudget", () => {
         await expect(consume("tenant-1", "user-new")).rejects.toBeInstanceOf(RateLimitError);
         await expect(consume("tenant-2", "user-new")).resolves.toBeUndefined();
     });
+
+    // Vercel case: no Redis. Both budgets must hit the durable store, not per-process memory.
+    it("counts both budgets in the durable store when Redis is down", async () => {
+        const increment = vi.fn(store.increment);
+        const deps = { durableStore: { get: store.get, increment }, isRedisHealthy: async () => false, logger };
+        await consumeWorkspaceInviteBudget(req(), { tenantId: "tenant-d", userId: "user-d" }, deps);
+        expect(increment).toHaveBeenCalledTimes(2);
+    });
 });

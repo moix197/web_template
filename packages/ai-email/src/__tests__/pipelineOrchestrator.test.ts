@@ -256,6 +256,33 @@ describe("tenant daily LLM budget", () => {
         );
     });
 
+    it("runClassification fails closed (no LLM call) when the budget store errors", async () => {
+        const deps = makeDeps();
+        vi.mocked(consumeTenantLlmBudget).mockRejectedValue(new Error("rate limit store unavailable"));
+        vi.mocked(deps.addItemToDb).mockResolvedValue(makeDraft());
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([{ _id: INTEGRATION_ID, status: "connected" }])
+            .mockResolvedValueOnce(makeEmail());
+
+        await expect(runClassification(makeJobData(), deps)).rejects.toThrow("rate limit store unavailable");
+        expect(classifyIntent).not.toHaveBeenCalled();
+    });
+
+    it("runDraftGeneration fails closed (no LLM call) when the budget store errors", async () => {
+        const deps = makeDeps();
+        vi.mocked(consumeTenantLlmBudget).mockRejectedValue(new Error("rate limit store unavailable"));
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([makeDraft({ status: "regenerating", contextSnapshot: makeContextData() })])
+            .mockResolvedValueOnce(makeEmail())
+            .mockResolvedValueOnce([makeTenant()]);
+
+        await expect(
+            runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps),
+        ).rejects.toThrow("rate limit store unavailable");
+        expect(generateDraft).not.toHaveBeenCalled();
+        expect(deps.findOneAndUpdateInDb).not.toHaveBeenCalled();
+    });
+
     it("consumes budget once per LLM call on the happy path", async () => {
         const deps = makeDeps();
         vi.mocked(deps.getDataFromDb)

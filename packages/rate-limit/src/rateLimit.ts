@@ -2,6 +2,7 @@ import type { Clock, RateLimitDeps, RateLimitPolicy, RateLimitResult, RateLimitS
 import { RateLimitPolicyError } from "./types";
 import { createMemoryStore } from "./stores/memoryStore";
 import { createRedisStore } from "./stores/redisStore";
+import { getDurableRateLimitStore, unavailableDurableStore } from "./durableStore";
 import { fixedWindowStrategy } from "./strategies/fixedWindow";
 import { slidingWindowStrategy } from "./strategies/slidingWindow";
 import { tokenBucketStrategy } from "./strategies/tokenBucket";
@@ -34,9 +35,23 @@ function isEnabled(): boolean {
   return process.env.RATE_LIMIT_ENABLED !== "false";
 }
 
-async function resolveStore(deps?: RateLimitDeps): Promise<RateLimitStore> {
+/**
+ * Store used when Redis is unavailable: per-process memory for ordinary
+ * policies; for `durable` ones the registered durable store, or a store that
+ * always throws (fail closed: a durable limit never degrades to per-process).
+ */
+function resolveFallbackStore(policy: RateLimitPolicy, deps?: RateLimitDeps): RateLimitStore {
+  if (!policy.durable) return defaultMemoryStore;
+  if (policy.strategy !== "fixed-window") {
+    throw new RateLimitPolicyError(`durable: only the fixed-window strategy is supported (got ${policy.strategy})`);
+  }
+  return deps?.durableStore ?? getDurableRateLimitStore() ?? unavailableDurableStore;
+}
+
+async function resolveStore(policy: RateLimitPolicy, deps?: RateLimitDeps): Promise<RateLimitStore> {
   // 1. Caller-injected store wins (preserves existing DI path).
   if (deps?.store) return deps.store;
+  const fallback = resolveFallbackStore(policy, deps);
 
   // 2. Resolve health-check dependencies (injectable for tests).
   const getRedis = deps?.getRedis ?? getRedisConnection;
@@ -50,11 +65,11 @@ async function resolveStore(deps?: RateLimitDeps): Promise<RateLimitStore> {
     healthCache.healthyUntil = now + HEALTH_CACHE_TTL_MS;
   }
 
-  // 4. If unhealthy, skip Redis entirely — return memory fallback.
-  if (!healthCache.healthy) return defaultMemoryStore;
+  // 4. If unhealthy, skip Redis entirely — return the fallback.
+  if (!healthCache.healthy) return fallback;
 
-  // 5. Return a Redis store that itself falls through to memory on EVAL errors.
-  return createRedisStore({ getRedis, isHealthy: checkHealth, fallback: defaultMemoryStore });
+  // 5. Return a Redis store that itself falls through to the fallback on EVAL errors.
+  return createRedisStore({ getRedis, isHealthy: checkHealth, fallback });
 }
 
 function resolveClock(deps?: RateLimitDeps): Clock {
@@ -144,7 +159,7 @@ export async function rateLimit(
 ): Promise<RateLimitResult> {
   if (!isEnabled()) return { allowed: true, limit: policy.limit, remaining: policy.limit, resetAt: 0, retryAfter: 0 };
   const clock = resolveClock(deps);
-  const store = await resolveStore(deps);
+  const store = await resolveStore(policy, deps);
   const key = resolveKey(req, policy);
   const { count, resetAt } = await dispatchStrategy(store, policy, key, clock);
   const result = buildResult(count, policy, resetAt, clock);

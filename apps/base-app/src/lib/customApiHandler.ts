@@ -24,6 +24,7 @@ import { basicModels } from "@/data/models/models";
 import { setupAuth } from "@/config/setupAuth";
 import { setupFileExplorer } from "@/config/setupFileExplorer";
 import { setupMailer } from "@/config/setupMailer";
+import { setupDurableRateLimitStore } from "@/config/setupRateLimit";
 import { setRequestLocale } from "@moix197/i18n/server";
 
 /**
@@ -69,6 +70,7 @@ function ensureConfigSetup() {
     setupFileExplorer();
     setupAuth();
     setupMailer();
+    setupDurableRateLimitStore();
 
     configInitialized = true;
 }

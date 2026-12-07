@@ -11,9 +11,10 @@
  * is silently ignored. This prevents session fixation: an attacker cannot
  * pre-seed a known id and then social-engineer a victim into using it.
  *
- * Rate limit: 10 req / 60 s per IP (sliding window).
+ * Rate limit: 10 req / 60 s per IP (fixed window, durable across instances).
  */
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { durableIpRateLimit } from "@/lib/durableIpRateLimit";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { connectToDatabase, addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
@@ -54,11 +55,6 @@ async function handleCreate(req: Request) {
 export const POST = apiHandler(
     { POST: handleCreate },
     {
-        rateLimit: {
-            strategy: "sliding-window",
-            limit: 10,
-            windowMs: 60_000,
-            keyBy: ["ip"],
-        },
+        rateLimit: durableIpRateLimit(10),
     },
 );

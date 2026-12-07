@@ -58,6 +58,14 @@ client code but only exposes utilities (sequence IDs) and types.
 
 When neither `limit` nor `skip` is supplied, `findDocuments` appends no `.skip`; `getDataFromDb` appends `.limit(DB_MAX_QUERY_LIMIT + 1)`. Pagination is opt-in per category via `itemsTable.pageSize` in the category config (see `apps/base-app/README.md`); enabling it on an unindexed collection is slower than no pagination, so every paginated category must have a compound index on `tenantId` + the default sort field.
 
+### Infra claims and counters (`@moix197/db/server`)
+
+| Export | Kind | Purpose |
+| --- | --- | --- |
+| `claimRecurringJobRun({ tenantId, key, occurrence, runModel })` | function | Claims one recurring-job occurrence across serverless instances (inline queue driver). |
+| `createMongoRateLimitStore({ bucketModel, tenantId, now? })` | function | Mongo-backed `RateLimitStore` for `@moix197/rate-limit` durable policies. `increment` is one atomic `findOneAndUpdate` upsert with `$inc` (expiry set on insert); a concurrent first insert that loses the race (E11000) is retried once. Other errors are thrown, never swallowed. `get` ignores expired buckets. `bucketModel` is the app's `RateLimitBucket` model (`{ tenantId, key, count, expiresAt }`, unique `{ tenantId, key }`, TTL on `expiresAt`); `tenantId` is `SYSTEM_TENANT_ID`. |
+| `RateLimitBucketModel`, `MongoRateLimitStore` | types | Structural model / store shapes (db keeps no workspace deps, so it does not import `@moix197/rate-limit`). |
+
 ### Audit log (`@moix197/db/server`)
 
 Append-only trail of privileged operator actions in the `auditLogs` category (base-app model `AuditLog.model.ts`: SYSTEM-tenant infra rows, `tenantId = SYSTEM_TENANT_ID`; fields `actorUserId`, `actorUserTenantId`, `actorRole`, `action`, `targetModel`, `targetId`, `targetTenantId`, `reason`, `before`, `after`, `createdAt`; indexes `{tenantId, createdAt}`, `{tenantId, action, createdAt}`, `{tenantId, targetId}`, `{targetTenantId, createdAt}`; update queries are rejected; TTL on `createdAt`, see below). No category config or role permission exists for it, so the generic CRUD routes can't read or write it.

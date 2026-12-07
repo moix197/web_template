@@ -17,7 +17,8 @@ import { getByPath } from "@moix197/helpers";
  * ```
  *
  * Throws `RateLimitError` (a 429 `UserFacingError`) when exceeded, and an
- * error when the key can't be resolved (fail closed).
+ * error when the key can't be resolved or the durable counter store is
+ * unavailable (fail closed).
  */
 export interface RateLimitHookConfig {
     type: "rateLimit";
@@ -43,5 +44,8 @@ export async function runRateLimitHook(hook: RateLimitHookConfig, user: unknown)
         windowMs: hook.windowMs,
         prefix: hook.prefix,
         key: String(keyValue),
+        // Shared across instances (Redis, else the Mongo store) and fails
+        // closed if the counter is unavailable: the transition is refused.
+        durable: true,
     });
 }

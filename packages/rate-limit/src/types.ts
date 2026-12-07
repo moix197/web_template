@@ -18,6 +18,14 @@ export interface RateLimitPolicyBase {
   key?: string;
   prefix?: string;
   observe?: boolean;
+  /**
+   * Counter must be shared across instances (fixed-window only). Uses Redis
+   * when healthy, otherwise the registered durable store
+   * (`setDurableRateLimitStore`); never the per-process memory store. With
+   * neither available, or when the durable store errors, `rateLimit` throws
+   * (fail closed) instead of allowing the request.
+   */
+  durable?: boolean;
 }
 
 export type RateLimitPolicy =
@@ -47,6 +55,8 @@ export interface RateLimitDeps {
   clock?: Clock;
   logger?: RateLimitLogger;
   store?: RateLimitStore;
+  /** Overrides the registered durable store for `durable: true` policies (tests). */
+  durableStore?: RateLimitStore;
   getRequestId?: () => string | undefined;
 }
 

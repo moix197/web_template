@@ -7,10 +7,14 @@ const { consumeMagicLinkEmailBudget, sendVerificationEmail, deleteMany, addItemT
         deleteMany: vi.fn(),
         addItemToDb: vi.fn(),
     }));
+const routeConfigs = vi.hoisted((): unknown[] => []);
 
 // Unwrap the middleware chain: the route's POST becomes the bare handler.
 vi.mock("@/lib/customApiHandler", () => ({
-    customApiHandler: (handlers: { POST: (req: Request) => unknown }) => handlers.POST,
+    customApiHandler: (handlers: { POST: (req: Request) => unknown }, config: unknown) => {
+        routeConfigs.push(config);
+        return handlers.POST;
+    },
 }));
 vi.mock("@moix197/i18n/server", () => ({ serverT: (key: string) => key }));
 vi.mock("@moix197/next-server", () => ({
@@ -60,6 +64,14 @@ describe("POST /api/auth/send-magic-link", () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
+    });
+
+    it("declares a durable per-IP route limit (shared across serverless instances)", () => {
+        expect(routeConfigs[0]).toEqual(
+            expect.objectContaining({
+                rateLimit: expect.objectContaining({ strategy: "fixed-window", keyBy: ["ip"], limit: 5, durable: true }),
+            }),
+        );
     });
 
     it("stores only the token hash and mails the raw token", async () => {

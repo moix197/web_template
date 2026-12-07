@@ -44,6 +44,9 @@ export async function consumeMagicLinkEmailBudget(
                 key: emailRateLimitKey(email),
                 limit: readPositiveIntEnv("MAGIC_LINK_RATE_LIMIT_PER_EMAIL", DEFAULT_EMAIL_LIMIT),
                 windowMs: readPositiveIntEnv("MAGIC_LINK_RATE_LIMIT_WINDOW_MS", DEFAULT_WINDOW_MS),
+                // Shared across serverless instances; a store outage fails
+                // closed (the route errors instead of sending unthrottled mail).
+                durable: true,
             },
             deps,
         );

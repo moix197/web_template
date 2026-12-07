@@ -17,6 +17,7 @@ import {
     hashMagicLinkToken,
 } from "@moix197/auth/src/server/magicLinkToken";
 import { consumeMagicLinkEmailBudget } from "@/lib/magicLinkRateLimit";
+import { durableIpRateLimit } from "@/lib/durableIpRateLimit";
 
 const MAX_EMAIL_LENGTH = 320;
 
@@ -101,11 +102,6 @@ async function sendMagicLink(req: Request) {
 export const POST = apiHandler(
     { POST: sendMagicLink },
     {
-        rateLimit: {
-            strategy: "sliding-window",
-            limit: 5,
-            windowMs: 60_000,
-            keyBy: ["ip"],
-        },
+        rateLimit: durableIpRateLimit(5),
     },
 );

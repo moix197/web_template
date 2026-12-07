@@ -19,10 +19,11 @@
  *     further guessing even after the rate-limit window resets.
  *   - Throws UserFacingError (caught by apiHandler envelope).
  *
- * Rate limit: 5 req / 60 s by IP (sliding window), via the middleware
- * chain registered in customApiHandler's RouteConfig.
+ * Rate limit: 5 req / 60 s by IP (fixed window, durable across instances),
+ * via the middleware chain registered in customApiHandler's RouteConfig.
  */
 import { customApiHandler } from "@/lib/customApiHandler";
+import { durableIpRateLimit } from "@/lib/durableIpRateLimit";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import type { Model } from "mongoose";
@@ -150,11 +151,6 @@ async function handleVerifyOtp(req: Request) {
 export const POST = customApiHandler(
     { POST: handleVerifyOtp },
     {
-        rateLimit: {
-            strategy: "sliding-window",
-            limit: 5,
-            windowMs: 60_000,
-            keyBy: ["ip"],
-        },
+        rateLimit: durableIpRateLimit(5),
     },
 );
