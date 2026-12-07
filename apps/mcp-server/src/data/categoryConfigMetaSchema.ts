@@ -497,7 +497,7 @@ export const hookTypeEnums: HookTypeEnum[] = [
         types: [
             { name: "deleteItem", count: 9, exampleConfigs: ["applied_addons", "comments", "interests"] },
             { name: "broadcastRefetch", count: 1, exampleConfigs: ["memberships"] },
-            { name: "disconnectRealtimeUser", count: 2, exampleConfigs: ["users", "userTenants"] },
+            { name: "disconnectRealtimeUser", count: 3, exampleConfigs: ["users", "userTenants", "tenants"] },
         ],
     },
 ];

@@ -374,7 +374,8 @@ async function buildValuesFromConfig(
 
 /**
  * `disconnectRealtimeUser` hook: `by: "userId"` drops every socket of the user
- * (ban / deletion), `by: "userTenantId"` the sockets of one membership. The id
+ * (ban / deletion), `by: "userTenantId"` the sockets of one membership,
+ * `by: "tenantId"` every socket of a (deleted) tenant. The id
  * is read from the committed item at `field` (default `_id`).
  */
 async function runDisconnectRealtimeUserSideEffect(
@@ -387,6 +388,8 @@ async function runDisconnectRealtimeUserSideEffect(
         await disconnectRealtimeUser({ userId: id });
     } else if (sideEffect.by === "userTenantId") {
         await disconnectRealtimeUser({ userTenantId: id });
+    } else if (sideEffect.by === "tenantId") {
+        await disconnectRealtimeUser({ tenantId: id });
     } else {
         console.warn("[executeSideEffects] 'disconnectRealtimeUser' skipped: unknown 'by'");
     }
