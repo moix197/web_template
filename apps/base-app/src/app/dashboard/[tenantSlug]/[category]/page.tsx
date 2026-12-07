@@ -178,6 +178,7 @@ const CategoryPage = () => {
     const dateFilter = url.values.dateFilter as DateFilter;
     const currentView = url.values.view;
     const currentOffset = url.values._offset;
+    const { set: setUrlParam, applyBulk: applyUrlBulk } = url;
 
     // State for server-fetched data (not URL-derived)
     const [data, setData] = useState<any[] | null>(null);
@@ -205,7 +206,9 @@ const CategoryPage = () => {
                 _order: cachedPreset.sortOrder || "asc",
             });
         }
-    }, []); // eslint-disable-line react-hooks/exhaustive-deps — runs once on mount only
+    // Runs once on mount only: the preset is applied only when the page opens without managed URL params.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     // Generate filter fields from table configuration (before any conditional returns)
     const filterFields = useMemo<
@@ -408,13 +411,13 @@ const CategoryPage = () => {
             if (preset.isDefault) {
                 setLocalStorage(defaultPresetKey, preset._id);
             }
-            url.applyBulk({
+            applyUrlBulk({
                 filters: preset.filters || {},
                 _sort: preset.sortField || "",
                 _order: preset.sortOrder || "asc",
             });
         },
-        [defaultPresetKey, url.applyBulk],
+        [defaultPresetKey, applyUrlBulk],
     );
 
     // Handle view changes with localStorage persistence.
@@ -422,9 +425,9 @@ const CategoryPage = () => {
     // a localStorage config in the spec).
     const handleViewChange = useCallback(
         (view: string) => {
-            url.set("view", view);
+            setUrlParam("view", view);
         },
-        [url.set],
+        [setUrlParam],
     );
 
     // Handle date-filter quick-toggle. "all" removes the URL param entirely
@@ -437,12 +440,12 @@ const CategoryPage = () => {
     const handleDateFilterChange = useCallback(
         (next: DateFilter) => {
             if (next === "all") {
-                url.set("dateFilter", "");
+                setUrlParam("dateFilter", "");
             } else {
-                url.set("dateFilter", next);
+                setUrlParam("dateFilter", next);
             }
         },
-        [url.set],
+        [setUrlParam],
     );
 
     // Fetch assigned items when in "assigned" view OR when filtering by member in "all" view
@@ -525,9 +528,9 @@ const CategoryPage = () => {
             displayData.length === 0 &&
             currentOffset > 0
         ) {
-            url.set("_offset", previousOffset(currentOffset, pageSize));
+            setUrlParam("_offset", previousOffset(currentOffset, pageSize));
         }
-    }, [pageSize, displayData, currentOffset, url.set]);
+    }, [pageSize, displayData, currentOffset, setUrlParam]);
 
     if (!config || !categoryConfig) return <div>{uiStrings.common.nothingHere[locale]}</div>;
 
