@@ -48,7 +48,7 @@ jobs:
         run: npm run typecheck
 
       - name: Lint check
-        run: npm run lint --workspace=apps/base-app
+        run: npm run lint
 
       - name: Run tests
         run: npm test

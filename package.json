@@ -23,7 +23,7 @@
         "test": "vitest run",
         "test:watch": "vitest",
         "test:coverage": "vitest run --coverage",
-        "lint": "npm run lint --workspace=apps/base-app"
+        "lint": "turbo run lint"
     },
     "devDependencies": {
         "@types/react": "^19",

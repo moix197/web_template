@@ -10,6 +10,7 @@
         "./supportedLocales": "./src/supportedLocales.ts"
     },
     "scripts": {
+        "lint": "eslint .",
         "test": "vitest run"
     },
     "author": "",

@@ -5,6 +5,7 @@
     "description": "PDF text extraction and pattern matching for data-driven forms",
     "main": "src/index.ts",
     "scripts": {
+        "lint": "eslint .",
         "typecheck": "tsc --noEmit --incremental false -p .",
         "test": "echo \"Error: no test specified\" && exit 1"
     },
