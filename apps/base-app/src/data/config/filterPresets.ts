@@ -34,15 +34,6 @@ const filterPresets = defineCategoryConfig({
         },
     ],
 
-    // Ensure only one default per user per category
-    beforeUpdate: [
-        {
-            type: "ensureSingleDefault",
-            category: "filterPresets",
-            scopeFields: ["userTenantId", "tenantId", "category"],
-        },
-    ],
-
     forms: {
         read: {
             values: [
@@ -116,6 +107,30 @@ const filterPresets = defineCategoryConfig({
                     label: { en: "Set as Default", es: "Marcar como predeterminado" },
                     type: "checkbox",
                     validation: "boolean",
+                },
+            ],
+            beforeUpdate: [
+                // The update carries only the changed fields: read the edited
+                // preset's scope so ensureSingleDefault can resolve it.
+                {
+                    type: "addValue",
+                    condition: { path: "isDefault", equals: true },
+                    fromDbValues: [
+                        {
+                            name: "filterPresets",
+                            dynamicData: [{ key: "_id", value: "_id" }],
+                            valuesToUse: [
+                                { key: "userTenantId", value: "userTenantId" },
+                                { key: "category", value: "category" },
+                            ],
+                        },
+                    ],
+                },
+                // Ensure only one default per user per category
+                {
+                    type: "ensureSingleDefault",
+                    category: "filterPresets",
+                    scopeFields: ["userTenantId", "tenantId", "category"],
                 },
             ],
         },
