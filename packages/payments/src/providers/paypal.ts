@@ -570,8 +570,17 @@ export class PayPalProvider implements PaymentProvider {
                     type: "subscription.payment_completed",
                     providerSubscriptionId:
                         event.resource?.billing_agreement_id,
-                    amount: parseFloat(event.resource?.amount?.value ?? "0"),
-                    currency: event.resource?.amount?.currency_code ?? "USD",
+                    // Sale resources use the v1 shape (amount.total / amount.currency);
+                    // fall back to the v2 shape (value / currency_code).
+                    amount: parseFloat(
+                        event.resource?.amount?.total ??
+                            event.resource?.amount?.value ??
+                            "0"
+                    ),
+                    currency:
+                        event.resource?.amount?.currency ??
+                        event.resource?.amount?.currency_code ??
+                        "USD",
                     captureId: event.resource?.id,
                 };
 
