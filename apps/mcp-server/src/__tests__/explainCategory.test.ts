@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Mock the loaders before importing the tool registration
 vi.mock("../loaders/configLoader.js", () => ({
@@ -20,9 +20,6 @@ import { getRbacRegistry } from "../resources/rbacResources.js";
 
 // We test the explain logic directly by reproducing the core derivation logic
 // to avoid depending on McpServer registration internals.
-
-// Vitest 4 types a bare vi.fn() as Procedure | Constructable, which is not callable.
-type AnyMock = Mock<(...args: any[]) => any>;
 
 type Completeness = "complete" | "partial" | "minimal";
 
@@ -61,15 +58,15 @@ function findRbacPermissions(category: string, registry: Record<string, unknown>
 
 async function explainCategory(category: string) {
     const [configs, registry] = await Promise.all([
-        (getConfigs as AnyMock)(),
-        (getRbacRegistry as AnyMock)(),
+        vi.mocked(getConfigs)(),
+        vi.mocked(getRbacRegistry)(),
     ]);
 
     const cfg = configs[category] as Record<string, unknown> | undefined;
     const lifecycle = cfg ? extractLifecycle(cfg) : {};
     const hasLifecycle = Object.keys(lifecycle).length > 0;
 
-    const schema = await (getModelSchema as AnyMock)(category);
+    const schema = await vi.mocked(getModelSchema)(category);
     const hasSchema = schema !== null;
 
     const rbacPermissions = findRbacPermissions(category, registry);
@@ -93,7 +90,7 @@ describe("explainCategory", () => {
     });
 
     it("returns completeness: complete when config + schema + RBAC are all present", async () => {
-        (getConfigs as AnyMock).mockResolvedValue({
+        vi.mocked(getConfigs).mockResolvedValue({
             tasks: {
                 hooks: {
                     beforeNew: [{ type: "addValue", staticValues: { status: "todo" } }],
@@ -102,13 +99,15 @@ describe("explainCategory", () => {
             },
         });
 
-        (getModelSchema as AnyMock).mockResolvedValue({
+        vi.mocked(getModelSchema).mockResolvedValue({
             modelName: "Task",
             fields: [{ name: "tenantId", type: "ObjectId", required: true }],
             indexes: [{ fields: ["tenantId", "status"] }],
+            methods: [],
+            _meta: { sourceType: "ast-parsed", confidence: "high", generatedAt: "2026-01-01T00:00:00.000Z", filePath: "Task.ts" },
         });
 
-        (getRbacRegistry as AnyMock).mockResolvedValue({
+        vi.mocked(getRbacRegistry).mockResolvedValue({
             weddings: {
                 owner: {
                     permissions: ["tasks:create", "tasks:read", "tasks:update", "tasks:delete"],
@@ -128,7 +127,7 @@ describe("explainCategory", () => {
     });
 
     it("returns completeness: partial when config has lifecycle but no schema and no RBAC", async () => {
-        (getConfigs as AnyMock).mockResolvedValue({
+        vi.mocked(getConfigs).mockResolvedValue({
             filterPresets: {
                 hooks: {
                     beforeNew: [{ type: "addValue", staticValues: { status: "active" } }],
@@ -136,9 +135,9 @@ describe("explainCategory", () => {
             },
         });
 
-        (getModelSchema as AnyMock).mockResolvedValue(null);
+        vi.mocked(getModelSchema).mockResolvedValue(null);
 
-        (getRbacRegistry as AnyMock).mockResolvedValue({
+        vi.mocked(getRbacRegistry).mockResolvedValue({
             weddings: {
                 owner: {
                     permissions: ["tasks:read"],
