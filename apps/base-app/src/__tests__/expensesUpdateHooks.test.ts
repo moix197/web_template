@@ -9,6 +9,7 @@ vi.mock("@moix197/queue/server", () => ({
 }));
 
 import { runConfigActions } from "@moix197/helpers/server";
+import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import expenses from "@/data/config/expenses";
 
 const TENANT_ID = "64b000000000000000000001";
@@ -42,6 +43,38 @@ describe("expenses update hooks", () => {
         const { resultValues } = await result;
         expect(getCb).toHaveBeenCalledWith(expect.objectContaining({ category: "contacts", data: { _id: VENDOR_ID } }));
         expect(resultValues.vendorDisplay).toEqual({ name: "Acme", email: "acme@example.com" });
+    });
+
+    it("a vendor key that did not reach the validated values skips the lookup instead of failing", async () => {
+        const getCb = vi.fn().mockResolvedValue({ displayName: "Other" });
+        const { resultValues } = await runConfigActions({
+            config: expenses.forms.update.beforeUpdate,
+            values: { title: "Renamed", _id: EXPENSE_ID, tenantId: TENANT_ID },
+            changedFields: ["title", "vendor"],
+            user,
+            getCb,
+            models: {},
+        });
+        expect(getCb).not.toHaveBeenCalled();
+        expect(resultValues).not.toHaveProperty("vendorDisplay");
+    });
+
+    it('the update form rejects vendor: "" (required)', () => {
+        expect(() =>
+            validateValuesFromDataModelAndReturnOnlyValidOnes({
+                configs: { expenses },
+                category: "expenses",
+                values: { vendor: "" },
+                validFields: expenses.forms.update.values,
+            }),
+        ).toThrow("vendor value is empty");
+    });
+
+    it("clearing the vendor (null passes validation) clears vendorDisplay without a lookup", async () => {
+        const { getCb, result } = updateExpense({ vendor: null });
+        const { resultValues } = await result;
+        expect(getCb).not.toHaveBeenCalled();
+        expect(resultValues).toEqual(expect.objectContaining({ vendor: null, vendorDisplay: null }));
     });
 
     it("a title-only update derives nothing and reads nothing", async () => {
