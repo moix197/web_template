@@ -30,7 +30,7 @@ interface FakeDb {
 function makeDb(sessions: RealtimeSession[], mutate: (db: FakeDb) => void = () => {}) {
     const db: FakeDb = {
         users: sessions.map((s) => ({ _id: s.userId, role: "user" })),
-        userTenants: sessions.map((s) => ({ _id: s.userTenantId, userId: s.userId, tenantId: s.tenantId, status: "active" })),
+        userTenants: sessions.map((s) => ({ _id: s.userTenantId, userId: s.userId, tenantId: s.tenantId, status: "active", role: "owner" })),
         tenants: [{ _id: TENANT_A }, { _id: TENANT_B }],
     };
     mutate(db);
@@ -99,11 +99,24 @@ describe("findInvalidRealtimeSessions", () => {
         ["removed membership", (db: FakeDb) => { db.userTenants.splice(0, 1); }],
         ["membership of another user", (db: FakeDb) => { db.userTenants[0].userId = makeId(0x9999); }],
         ["membership moved to another tenant", (db: FakeDb) => { db.userTenants[0].tenantId = TENANT_B; }],
+        // Regression: a demotion to a role the handshake refuses kept the socket.
+        ["membership demoted to a refused tenant role", (db: FakeDb) => { db.userTenants[0].role = "client"; }],
+        ["user demoted to a refused system role", (db: FakeDb) => { db.users[0].role = "guest"; }],
+        ["membership without a role", (db: FakeDb) => { delete db.userTenants[0].role; }],
     ])("reports a %s", async (_label, mutate) => {
         const { getDataFromDb } = makeDb(sessions, mutate);
         await expect(findInvalidRealtimeSessions(sessions, { models: {}, getDataFromDb })).resolves.toEqual([
             sessions[0].userTenantId,
         ]);
+    });
+
+    it("keeps a session whose roles changed within the admitted roles", async () => {
+        const { getDataFromDb } = makeDb(sessions, (db) => {
+            db.userTenants[0].role = "videographer";
+            db.users[0].role = "viewer";
+            db.users[1].role = "owner";
+        });
+        await expect(findInvalidRealtimeSessions(sessions, { models: {}, getDataFromDb })).resolves.toEqual([]);
     });
 
     it("reports every member of a deleted tenant", async () => {
