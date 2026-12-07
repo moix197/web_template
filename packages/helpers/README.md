@@ -1253,6 +1253,10 @@ export const AI_DRAFT_PIPELINE_STATUSES = [
 
 `Record<PaymentStatus, PaymentStatus[]>` (in `src/types/statusTypes.ts`) of the invoice status changes a tenant user may make by hand through `/api/update` / `/api/bulkUpdate`: `pending ↔ unpaid`, `pending|unpaid → paid` (offline payment) or `void`, `failed → void`, plus self-transitions. Provider-derived moves are absent (never `→ failed|refunded`, never out of `paid`, never `void|failed → paid`). Used as `allowedTransitions` by the `invoices` `validateStatusTransition` hook (whose lookup only matches tenant-issued one-time customer invoices) and by the status select to filter options. Distinct from `INVOICE_STATUS_TRANSITIONS` in `@moix197/payments`, which governs provider-driven updates.
 
+#### `INTEREST_USER_TRANSITIONS`
+
+`Partial<Record<RequestStatus, RequestStatus[]>>` (in `src/types/statusTypes.ts`): an interest (application) is answered once, `pending → accepted | declined`. Every other status is terminal and there is no self-transition, so re-sending `accepted` cannot re-run the `onAcceptance` parent hooks, notifications and emails. Used as `allowedTransitions` by the `interests` `validateStatusTransition` hook.
+
 #### `resolveInlineDraftBranch`
 
 Pure branch-decision helper used by `RelatedItemWithList` to determine what to render in the inline embed. Returns a discriminated union:
