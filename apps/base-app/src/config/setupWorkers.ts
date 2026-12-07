@@ -21,6 +21,7 @@ import aiEmailConfig from "@/data/config/aiEmailConfig";
 import { getEmailIntegrationsConfig } from "@moix197/email-integrations/config";
 import {
     initializeEmailWorkers,
+    SCHEDULED_QUEUE,
 } from "@moix197/mailer/server";
 
 // Setup promise on globalThis: instrumentation and route bundles are separate
