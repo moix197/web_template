@@ -54,9 +54,11 @@ vi.mock("@/data/config/configs", async () => {
 vi.mock("@moix197/db/server", () => db);
 vi.mock("@moix197/payments/server", async () => {
     const status = await import("@moix197/payments/src/helpers/invoiceStatus");
+    const checkoutParent = await import("@moix197/payments/src/helpers/checkoutParent");
     return {
         ...payments,
         assertInvoiceChargeable: status.assertInvoiceChargeable,
+        resolveCheckoutParent: checkoutParent.resolveCheckoutParent,
         providerRegistry: { resolve: () => () => provider },
     };
 });
@@ -234,6 +236,75 @@ describe("POST /api/payments/checkout", () => {
 
         expect((await res.json()).err).toBe(true);
         expect(db.getDataFromDb).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["a platform Subscription", { parentModel: "Subscription", parentId: "64b0000000000000000000e1" }],
+        ["a Tenant", { parentModel: "Tenant", parentId: TENANT }],
+        ["an operator parentId", { parentModel: "Project", parentId: { $ne: null } }],
+        ["another plan as Plan parent", { parentModel: "Plan", parentId: "64b0000000000000000000e2" }],
+    ])("rejects %s as checkout parent before any DB read or provider call", async (_l, extra) => {
+        const res = await post(checkoutPOST, { planId: PLAN_ID, merchantAccountId: MA_ID, ...extra });
+
+        expect(await res.json()).toEqual(
+            expect.objectContaining({ err: true, message: "This item cannot be paid through checkout" }),
+        );
+        expect(db.getDataFromDb).not.toHaveBeenCalled();
+        expect(payments.findOrCreatePaymentInvoice).not.toHaveBeenCalled();
+        expect(provider.createOneTimePayment).not.toHaveBeenCalled();
+    });
+
+    it("rejects a parent record that is not in the caller's tenant", async () => {
+        routeDb({ plans: [plan], merchantAccounts: [merchantAccount], projects: [] });
+        const foreignProject = "64b0000000000000000000e3";
+
+        const res = await post(checkoutPOST, {
+            planId: PLAN_ID,
+            merchantAccountId: MA_ID,
+            parentModel: "Project",
+            parentId: foreignProject,
+        });
+
+        expect((await res.json()).err).toBe(true);
+        expect(db.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "projects",
+                data: { _id: foreignProject, tenantId: TENANT },
+            }),
+        );
+        expect(payments.findOrCreatePaymentInvoice).not.toHaveBeenCalled();
+        expect(provider.createOneTimePayment).not.toHaveBeenCalled();
+        expect(db.addItemToDb).not.toHaveBeenCalled();
+    });
+
+    it("bills the caller's own tenant record with the validated parent", async () => {
+        const project = "64b0000000000000000000e4";
+        routeDb({ plans: [plan], merchantAccounts: [merchantAccount], projects: [{ _id: project }] });
+        payments.findOrCreatePaymentInvoice.mockResolvedValue(makeInvoice());
+
+        const res = await post(checkoutPOST, {
+            planId: PLAN_ID,
+            merchantAccountId: MA_ID,
+            parentModel: "Project",
+            parentId: project,
+        });
+
+        expect((await res.json()).err).toBeFalsy();
+        expect(payments.findOrCreatePaymentInvoice).toHaveBeenCalledWith(
+            expect.objectContaining({ tenantId: TENANT, parentModel: "Project", parentId: project }),
+        );
+        expect(provider.createOneTimePayment).toHaveBeenCalled();
+    });
+
+    it("defaults the invoice parent to the plan being charged", async () => {
+        routeDb({ plans: [plan], merchantAccounts: [merchantAccount] });
+        payments.findOrCreatePaymentInvoice.mockResolvedValue(makeInvoice());
+
+        await post(checkoutPOST, { planId: PLAN_ID, merchantAccountId: MA_ID });
+
+        expect(payments.findOrCreatePaymentInvoice).toHaveBeenCalledWith(
+            expect.objectContaining({ parentModel: "Plan", parentId: PLAN_ID }),
+        );
     });
 });
 

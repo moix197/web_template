@@ -13,3 +13,4 @@ export * from "./subscriptionLifecycle";
 export * from "./tenantStatus";
 export * from "./webhook";
 export * from "./validateMerchantAccountCredentials";
+export * from "./checkoutParent";

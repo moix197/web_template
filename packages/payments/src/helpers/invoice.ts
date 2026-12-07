@@ -10,6 +10,7 @@
 
 import { getDataFromDb, addItemToDb } from "@moix197/db/server";
 import { assertInvoiceChargeable } from "./invoiceStatus";
+import { isCheckoutParentModel } from "./checkoutParent";
 
 export interface FindOrCreateInvoiceParams {
     tenantId: string;
@@ -61,7 +62,14 @@ export async function findOrCreatePaymentInvoice(
         }
 
         assertInvoiceChargeable(existingInvoices[0]);
+        assertCheckoutInvoiceTarget(existingInvoices[0]);
         return existingInvoices[0];
+    }
+
+    // Platform billing (Subscription/Tenant) is never a checkout parent.
+    const invoiceParentModel = parentModel || "Plan";
+    if (!isCheckoutParentModel(invoiceParentModel)) {
+        throw new Error("This item cannot be paid through checkout");
     }
 
     // Get Contact for billing info
@@ -86,7 +94,7 @@ export async function findOrCreatePaymentInvoice(
         data: {
             tenantId: tenantId,
             kind: "one_time",
-            parentModel: parentModel || "Plan",
+            parentModel: invoiceParentModel,
             parent_id: parentId || plan._id,
             payerCustomerId: contactId,
             billToName: contact.displayName,
@@ -102,4 +110,18 @@ export async function findOrCreatePaymentInvoice(
     });
 
     return newInvoice;
+}
+
+/**
+ * Only one-time invoices for an allowlisted checkout parent can be charged
+ * through checkout; recurring/platform (subscription) invoices never can.
+ */
+function assertCheckoutInvoiceTarget(invoice: any): void {
+    if (
+        invoice?.kind === "recurring" ||
+        invoice?.subscriptionId ||
+        !isCheckoutParentModel(invoice?.parentModel)
+    ) {
+        throw new Error("This invoice cannot be paid through checkout");
+    }
 }
