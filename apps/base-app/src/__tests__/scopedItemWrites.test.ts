@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // Regression tests for /api/update, /api/bulkUpdate and /api/delete:
 // - writes AND the category data scope into the item filter (M4)
@@ -70,6 +70,7 @@ vi.mock("@moix197/helpers", async () => ({
     ...(await import("@moix197/helpers/src/objectId")),
     ...(await import("@moix197/helpers/src/tenantGuard")),
     ...(await import("@moix197/helpers/src/dataScopeHelpers")),
+    checkIfMongooseObjAndReturnIt: (await import("@moix197/helpers/src/utils")).checkIfMongooseObjAndReturnIt,
     broadcastRealtimeEvent: vi.fn(),
     getByPath: vi.fn(),
     resolveTenantTimezone: () => "UTC",
@@ -160,6 +161,90 @@ describe("/api/update data scope", () => {
         await expect(run(updatePost)).rejects.toThrow("A workspace membership is required");
         expect(m.checkIfItemExistsOnDb).not.toHaveBeenCalled();
         expect(m.updateItemFromDb).not.toHaveBeenCalled();
+    });
+});
+
+describe("/api/update default (user-scoped) category", () => {
+    const OTHER_MEMBER = "64b0000000000000000000bb";
+
+    // Fake DB: the item belongs to another member of the same tenant.
+    function storeItemOwnedBy(owner: string) {
+        m.checkIfItemExistsOnDb.mockImplementation(async ({ data }: any) => {
+            const item = { _id: ITEM_A, tenantId: TENANT, userTenantId: owner };
+            return Object.entries(data).every(([k, v]) => (item as any)[k] === v) ? item : null;
+        });
+    }
+
+    beforeEach(() => {
+        // No data.scope: secure-by-default user scoping on userTenantId.
+        m.configs = { interests: makeCategoryConfig({ data: { model: "interests" } }) };
+    });
+
+    it("returns not found for another member's item to a non-global role, without writing", async () => {
+        storeItemOwnedBy(OTHER_MEMBER);
+        setRequest({ category: "interests", id: ITEM_A, data: { title: "x" } });
+
+        await expect(run(updatePost)).rejects.toThrow("errors.itemNotFound");
+        expect(m.checkIfItemExistsOnDb).toHaveBeenCalledWith(
+            expect.objectContaining({ data: { _id: ITEM_A, tenantId: TENANT, userTenantId: ME } }),
+        );
+        expect(m.updateItemFromDb).not.toHaveBeenCalled();
+    });
+
+    it("lets a global-visibility role update another member's item", async () => {
+        storeItemOwnedBy(OTHER_MEMBER);
+        setRequest({ category: "interests", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "owner" }));
+
+        await run(updatePost);
+
+        expect(m.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ filterValues: { _id: ITEM_A, tenantId: TENANT } }),
+        );
+    });
+});
+
+describe("/api/update on userTenants reaches the membership guard", () => {
+    beforeEach(async () => {
+        const { setAuthConfig } = await import("@moix197/auth/config");
+        setAuthConfig({
+            checkIfItemExistsOnDb: null,
+            basicModels: null,
+            basicConfigs: null,
+            industryRoleRegistry: {
+                weddings: { owner: { key: "owner", rank: 100 }, admin: { key: "admin", rank: 80 } },
+            },
+            secret: "",
+        } as any);
+        // Real hook engine for beforeUpdate, so the configured guard actually runs.
+        const actual = await vi.importActual<any>("@moix197/server-helpers/addValuesFromConfig");
+        m.runConfigActions.mockImplementation(actual.runConfigActions);
+        m.configs = {
+            userTenants: makeCategoryConfig({
+                data: { model: "userTenants", scope: "all" },
+                forms: {
+                    update: {
+                        values: [{ name: "role" }],
+                        beforeUpdate: [{ type: "validateMembershipChange", operation: "update" }],
+                    },
+                },
+            }),
+        };
+        m.allowedFieldsForAction.mockReturnValue(new Set(["role"]));
+    });
+
+    afterEach(() => {
+        m.runConfigActions.mockImplementation(async ({ values }: any) => ({ resultValues: values, sideEffects: [] }));
+        m.allowedFieldsForAction.mockReturnValue(new Set(["read", "title"]));
+    });
+
+    it("rejects self promotion without writing", async () => {
+        const me = makeUserTenant({ role: "admin" });
+        m.checkIfItemExistsOnDb.mockResolvedValue({ _id: ME, tenantId: TENANT, role: "admin", status: "active" });
+        setRequest({ category: "userTenants", id: ME, data: { role: "owner" } }, me);
+
+        await expect(run(updatePost)).rejects.toThrow("your own role or status");
+        expect(m.updateItemFromDb).not.toHaveBeenCalled();
+        expect(m.session.abortTransaction).toHaveBeenCalled();
     });
 });
 
