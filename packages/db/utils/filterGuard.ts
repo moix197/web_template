@@ -23,16 +23,24 @@ const LOGICAL_OPERATORS: ReadonlySet<string> = new Set(["$or", "$and", "$nor"]);
 /** Top-level keys that never restrict which documents match (`$comment` only annotates). */
 const NON_CONSTRAINING_KEYS: ReadonlySet<string> = new Set(["$comment"]);
 
+/** `$expr` with a literal that is always true (`true`, a non-zero number): matches every document. */
+function isAlwaysTrueExpr(key: string, value: unknown): boolean {
+    return key === "$expr" && (value === true || (typeof value === "number" && value !== 0));
+}
+
 /**
- * True when `filter` would match the whole collection: not a plain object, no
- * keys, every key `undefined` (dropped on serialization) or `$comment`, or
- * only logical operators that are themselves unconstrained (recursive).
- * `{ tenantId }` alone is a constraint and passes.
+ * True when `filter` would (or may) match the whole collection: not a plain
+ * object, no keys, every key `undefined` (dropped on serialization),
+ * `$comment` or an always-true `$expr` literal, only logical operators that
+ * are themselves unconstrained (recursive), or any `$where` (server-side JS,
+ * can return true for every document). `{ tenantId }` alone is a constraint
+ * and passes. Every write helper refuses a filter this returns true for.
  */
 export function isUnconstrainedFilter(filter: unknown): boolean {
     if (!isPlainObject(filter)) return true;
+    if (containsWhere(filter)) return true;
     const defined = Object.entries(filter).filter(
-        ([key, value]) => value !== undefined && !NON_CONSTRAINING_KEYS.has(key),
+        ([key, value]) => value !== undefined && !NON_CONSTRAINING_KEYS.has(key) && !isAlwaysTrueExpr(key, value),
     );
     return defined.every(
         ([key, value]) => LOGICAL_OPERATORS.has(key) && isUnconstrainedLogical(key, value),

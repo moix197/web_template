@@ -78,6 +78,15 @@ describe("isUnconstrainedFilter", () => {
         ["$comment alone", { $comment: "audit" }, true],
         ["$comment next to an empty $or", { $comment: "audit", $or: [] }, true],
         ["$comment next to a real key", { $comment: "audit", tenantId: TENANT }, false],
+        ["$expr: true", { $expr: true }, true],
+        ["$expr: 1", { $expr: 1 }, true],
+        ["$expr: true inside $or", { $or: [{ $expr: true }, { _id: ITEM }] }, true],
+        ["$expr: true next to a real key", { $expr: true, tenantId: TENANT }, false],
+        ["$expr: false", { $expr: false }, false],
+        ["$expr expression", { $expr: { $gt: ["$attempts", 3] } }, false],
+        ["$where alone", { $where: "true" }, true],
+        ["$where next to a real key", { $where: "true", tenantId: TENANT }, true],
+        ["$where inside $and", { tenantId: TENANT, $and: [{ $where: "true" }] }, true],
     ])("%s -> %s", (_label, filter, expected) => {
         expect(isUnconstrainedFilter(filter)).toBe(expected);
     });
@@ -187,5 +196,15 @@ describe("single-call write helpers filter guard", () => {
             { $set: { a: 1 } },
             expect.objectContaining({ runValidators: true }),
         );
+    });
+});
+
+describe("always-true $expr filter", () => {
+    it("updateManyInDb refuses { $expr: true }", async () => {
+        const tasks = makeModel();
+        await expect(
+            updateManyInDb({ category: "tasks", filter: { $expr: true }, update: { a: 1 }, models: { tasks } }),
+        ).rejects.toThrow(/non-empty filter/);
+        expect(tasks.updateMany).not.toHaveBeenCalled();
     });
 });
