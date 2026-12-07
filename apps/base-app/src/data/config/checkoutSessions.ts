@@ -1,5 +1,4 @@
-import { defineCategoryConfig } from "@moix197/helpers";
-const checkoutSessions = defineCategoryConfig({
+const checkoutSessions = {
     data: {
         name: "checkoutSessions",
         singularName: { en: "Checkout Session", es: "Sesion de pago" },
@@ -94,6 +93,6 @@ const checkoutSessions = defineCategoryConfig({
             values: [],
         },
     },
-});
+};
 
 export default checkoutSessions;
