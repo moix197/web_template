@@ -35,8 +35,9 @@ function businessUpdateCalls(mock: { mock: { calls: any[][] } }): any[][] {
 }
 
 /** Every write to a tenant-scoped model carries the event's (system) tenant in its filter. */
-function expectWritesPinnedToTenant(mocks: { updateItemFromDb: { mock: { calls: any[][] } } }) {
-    const scoped = mocks.updateItemFromDb.mock.calls.filter(([a]) => a?.category !== "tenants");
+type WriteArgs = { category?: string; filterValues?: { tenantId?: unknown } };
+function expectWritesPinnedToTenant(mocks: { updateItemFromDb: { mock: { calls: unknown[][] } } }) {
+    const scoped = (mocks.updateItemFromDb.mock.calls as [WriteArgs][]).filter(([a]) => a?.category !== "tenants");
     expect(scoped.length).toBeGreaterThan(0);
     for (const [args] of scoped) {
         expect(args.filterValues?.tenantId, `${args.category} write`).toBe(SYSTEM_TENANT_ID);

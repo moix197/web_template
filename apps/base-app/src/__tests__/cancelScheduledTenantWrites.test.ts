@@ -9,7 +9,7 @@ const SCHEDULED_ID = "64b0000000000000000000e1";
 const ACTIVE_ID = "64b0000000000000000000e2";
 const SESSION_ID = "64b0000000000000000000e3";
 
-const ctx = vi.hoisted(() => ({ current: {} as any }));
+const ctx = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 const db = vi.hoisted(() => ({
     getDataFromDb: vi.fn(),
     updateItemFromDb: vi.fn(),

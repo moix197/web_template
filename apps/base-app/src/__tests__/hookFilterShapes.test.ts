@@ -8,8 +8,16 @@ import { basicConfigs } from "@/data/config/configs";
 import subscriptions from "@/data/config/subscriptions";
 
 type Hook = { type?: string; filter?: Record<string, unknown> };
+type HookedConfig = {
+    beforeNew?: Hook[];
+    afterNew?: Hook[];
+    afterDelete?: Hook[];
+    afterPdfExtraction?: Hook[];
+    forms?: { update?: { beforeUpdate?: Hook[]; afterUpdate?: Hook[] } };
+};
 
-function hookLists(cfg: any): Hook[] {
+function hookLists(config: unknown): Hook[] {
+    const cfg = config as HookedConfig | undefined;
     return [
         ...(cfg?.beforeNew ?? []),
         ...(cfg?.afterNew ?? []),
@@ -25,7 +33,7 @@ const isScalar = (v: unknown) => ["string", "number", "boolean"].includes(typeof
 describe("config hook filters", () => {
     it("never use operator or array values", () => {
         const bad: string[] = [];
-        for (const [name, cfg] of Object.entries(basicConfigs as Record<string, any>)) {
+        for (const [name, cfg] of Object.entries(basicConfigs as Record<string, unknown>)) {
             for (const hook of hookLists(cfg)) {
                 for (const [key, value] of Object.entries(hook.filter ?? {})) {
                     if (!isScalar(value)) bad.push(`${name}.${hook.type}.filter.${key}`);
@@ -36,6 +44,6 @@ describe("config hook filters", () => {
     });
 
     it("subscriptions has no afterNew (owned by @moix197/payments)", () => {
-        expect((subscriptions as any).afterNew).toBeUndefined();
+        expect((subscriptions as HookedConfig).afterNew).toBeUndefined();
     });
 });

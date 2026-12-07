@@ -187,7 +187,7 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
         );
         expect(finalUpdate).toBeDefined();
         // Every integration write is pinned to the loaded integration's tenant.
-        for (const [args] of config.updateItemFromDb.mock.calls as any[][]) {
+        for (const [args] of config.updateItemFromDb.mock.calls) {
             expect(args.filterValues).toEqual({ tenantId: TENANT_ID });
         }
     });

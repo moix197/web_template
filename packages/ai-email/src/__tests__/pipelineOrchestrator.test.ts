@@ -1540,7 +1540,7 @@ describe("Full pipeline status transitions", () => {
         expect(statusTransitions).toContain("validating");
         expect(statusTransitions).toContain("ready");
         // Every pipeline write is pinned to the job's tenant.
-        for (const [args] of trackingUpdateItemFromDb.mock.calls as any[][]) {
+        for (const [args] of trackingUpdateItemFromDb.mock.calls) {
             expect(args.filterValues?.tenantId, `${args.category} write`).toBe(TENANT_ID);
         }
     });
