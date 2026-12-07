@@ -237,7 +237,7 @@ The `TableHover` component (`src/components/tables/TableHover.tsx`) renders a co
 | Prop | Type | Description |
 |------|------|-------------|
 | `data` | `readonly TRow[] \| null \| undefined` | Rows to display |
-| `valuesToUse` | `readonly TableColumn[] \| undefined` | Columns: a `TableValue` definition (`key`, optional `value` path, `label`, `type`, ...) or a bare value path string. Only `TableHover` renders a bare path's value; its definition fields read as `undefined` (`columnDef()`). `undefined` renders no column (`TableHover` throws when `indexValueName` is set or rows exist, as before) |
+| `valuesToUse` | `readonly TableColumn[] \| undefined` | Columns: a `TableValue` definition (`key`, optional `value` path, `label`, `type`, ...) or a bare value path string, which `columnDef()` normalises to `{ key: path, value: path }` so it renders, filters and sorts like the object form in all three views. `undefined` renders no column |
 | `initialLimit` | `number` | Max items before "Show all" button appears |
 | `indexOffset` | `number` | Row index offset (default: 0). Used by ArrayList when rendering grouped data so callbacks receive the correct flat-array index |
 | `cb` | `(item, index) => void` | Row click callback |
@@ -538,5 +538,5 @@ Callbacks passed to `useAutoSave` now resolve with `Promise<AutoSaveResult>` (wa
 
 - No explicit `any` in this package. Shared shapes come from `@moix197/helpers` (`CustomActionDef`, `CommandPaletteConfigDef`, `ItemsTableColumnDef`, `DataRecord`, `ConfigIcon`, ...).
 - Components that read config texts from the dashboard context receive locale-resolved configs (`resolveConfigLocales` has turned `{ en, es }` into strings): use `ResolvedConfigTexts<T>` from helpers (e.g. `ResolvedCustomAction` in `src/types/customActions.ts`).
-- `SolidButton` forwards the standard button attributes (`ButtonProps`) to the inner `Button`; `confirmationData` is `{ titleText?, bodyText?, confirmText?, closeText?, actionColor? }`.
+- `SolidButton` forwards the standard button attributes (`ButtonProps`) to the inner `Button`; `confirmationData` is `{ titleText?, bodyText?, confirmText?, closeText?, actionColor? }`; missing or `null` texts fall back to `ConfirmationModal`'s defaults.
 - `SelectionGridRelatedWrapper` reads `SelectionGridComponentProps` (locale-resolved `componentProps` of the related section).
