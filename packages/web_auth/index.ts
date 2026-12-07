@@ -2,6 +2,7 @@ export { setAuthConfig, getAuthConfig } from "./config";
 
 export * from "./src/components/Buttons";
 export { default as AuthProvider } from "./src/providers/AuthProvider";
+export { SessionInvalidationListener } from "./src/components/SessionInvalidationListener";
 export {
     UserSessionDataContainer,
     UserSessionDataContext,
@@ -23,4 +24,5 @@ export {
     credentialSignIn,
     googleSignIn,
     authSignOut,
+    signOutToLogin,
 } from "./src/client/auth";

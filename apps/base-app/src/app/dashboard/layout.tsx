@@ -15,6 +15,7 @@ import {
 import { DashboardContext, useDashboardRoot } from "@/DashboardContext";
 import {
   AuthProvider,
+  SessionInvalidationListener,
   UserSessionDataContainer,
   UserSessionDataContext,
 } from "@moix197/auth";
@@ -398,6 +399,8 @@ export default function DashboardLayout({
 }>) {
   return (
     <AuthProvider>
+      {/* 401 session_invalid from any API call -> sign out + /login, once */}
+      <SessionInvalidationListener />
       <DashboardLayoutAuthProvider>{children}</DashboardLayoutAuthProvider>
     </AuthProvider>
   );

@@ -37,3 +37,18 @@ export async function googleSignIn(callbackUrl?: string | null) {
 export async function authSignOut() {
     return nextAuthSignOut();
 }
+
+export const LOGIN_PATH = "/login";
+
+/**
+ * Signs out after the server rejected the session (401 session_invalid:
+ * banned, deleted or expired) and lands on the login page. Falls back to a
+ * hard navigation if the sign-out request itself fails.
+ */
+export async function signOutToLogin(): Promise<void> {
+    try {
+        await nextAuthSignOut({ redirectTo: LOGIN_PATH });
+    } catch {
+        window.location.assign(LOGIN_PATH);
+    }
+}
