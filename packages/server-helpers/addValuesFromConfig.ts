@@ -1882,6 +1882,7 @@ async function runSequentialOperations<TModels extends HookModelRegistry>(
                 category: operation.category,
                 data: operation.data,
                 models,
+                modelKey: operation.modelKey,
                 session,
             });
 
