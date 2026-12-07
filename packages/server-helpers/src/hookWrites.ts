@@ -12,6 +12,7 @@ import {
     type DbModel,
     type Models,
 } from "@moix197/db/server";
+import { isUnconstrainedFilter } from "@moix197/db";
 import { scopeFilterToTenant } from "@moix197/helpers/src/filterParser";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
 import type { ClientSession } from "mongoose";
@@ -21,7 +22,9 @@ function assertResolvedFilter(filter: unknown, category: string): asserts filter
         filter && typeof filter === "object" && !Array.isArray(filter)
             ? Object.entries(filter)
             : [];
-    if (entries.length === 0 || entries.some(([, v]) => v === undefined || v === null)) {
+    const hasUnresolvedValue = entries.some(([, v]) => v === undefined || v === null);
+    // Unconstrained = empty, or only match-all logical arrays such as { $or: [] }.
+    if (hasUnresolvedValue || isUnconstrainedFilter(filter)) {
         throw new Error(`Lifecycle hook update on "${category}" has an empty or unresolved filter`);
     }
 }
