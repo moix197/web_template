@@ -15,6 +15,7 @@ import {
     type ScopedItemFilter,
     runBeforeDeleteHooks,
     runAfterDeleteHooks,
+    buildTenantPinnedRead,
 } from "@moix197/server-helpers";
 import { trackDuration } from "@moix197/observability/server";
 
@@ -185,7 +186,8 @@ async function runDeleteLifecycle({
         // Inside the transaction so race-sensitive guards (last active owner) see and lock it.
         await runBeforeDeleteHooks({
             cfgForCat, item: itemToDelete, userToken, userTenant,
-            getCb: checkIfItemExistsOnDb as any, models: basicModels, session,
+            getCb: buildTenantPinnedRead(checkIfItemExistsOnDb, getMembershipTenantId(userTenant)),
+            models: basicModels, session,
         });
 
         await addItemsWithTransaction({ operations: dbOperations, models: basicModels, session });
