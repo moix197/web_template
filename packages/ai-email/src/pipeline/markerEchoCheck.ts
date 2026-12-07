@@ -11,12 +11,17 @@ const INVISIBLE_FORMAT_CHARS = new RegExp("[\\u200B-\\u200D\\u2060\\uFEFF\\u00AD
 const BRACKETED_KEYWORD = /\[\s*(?:begin|end)\b/i;
 /** "untrusted content" (also neutralised, `untrusted_content`): starts only at "untrusted": linear. */
 const UNTRUSTED_CONTENT = /untrusted[\s_]+content/i;
-/** Bare marker phrase: starts only at BEGIN/END; each separator run is scanned from one keyword: linear. */
-const BARE_MARKER = /\b(?:begin|end)[\s_]+untrusted[\s_]+content\b/i;
+/**
+ * Bare marker phrase at the start of the line, after optional whitespace /
+ * brackets / punctuation. Anchored, so each run is scanned once: linear.
+ */
+const BARE_MARKER = /^[\s\p{P}]*(?:begin|end)[\s_]+untrusted[\s_]+content\b/iu;
 
 /**
- * Marker-shaped line: `[BEGIN|END ... untrusted content ...` or a bare
- * `BEGIN|END UNTRUSTED CONTENT` (any case, spacing, `_`, invisible chars).
+ * Marker-shaped line: `[BEGIN|END ... untrusted content ...`, or a line that
+ * starts (after optional punctuation) with `BEGIN|END UNTRUSTED CONTENT`
+ * (any case, spacing, `_`, invisible chars). A sentence that merely contains
+ * the words ("At the end untrusted content gets filtered") is not a marker.
  * The bracketed form is found as "first `[BEGIN|END`, then the phrase in the
  * rest" (no `[^\n]*` backtracking), so the check stays linear.
  */
