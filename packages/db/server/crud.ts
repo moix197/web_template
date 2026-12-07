@@ -9,6 +9,7 @@ import {
 } from "../utils/crud";
 import { transformObjectIds } from "../utils/helpers";
 import { resolveQueryLimit, warnQueryTruncated } from "../utils/queryGuards";
+import { checkTenantScopedWrite } from "../utils/tenantWriteGuard";
 import { ObjectId } from "mongodb";
 import {
     buildMembershipBasedVisibilityQuery,
@@ -161,9 +162,11 @@ async function updateItemFromDb({
         throw new Error("A valid item id is required");
     }
     // filterValues may add constraints (e.g. tenantId) but never replace _id
+    const filter = { ...filterValues, _id: new ObjectId(idString) };
+    checkTenantScopedWrite(models[actualModelKey], filter, "updateItemFromDb", category);
     const updatedItem = await updateDocument(
         models[actualModelKey],
-        { ...filterValues, _id: new ObjectId(idString) },
+        filter,
         data,
         customUpdateField, // Pass through custom update field
         session,
@@ -233,6 +236,7 @@ async function addItemsWithTransaction({
                 data: operation.data,
             };
         } else if (operation.type === "update") {
+            checkTenantScopedWrite(models[actualModelKey], operation.filter, "addItemsWithTransaction.update", operation.category);
             return {
                 type: "update",
                 category: operation.category,
@@ -241,6 +245,7 @@ async function addItemsWithTransaction({
                 update: operation.update,
             };
         } else if (operation.type === "delete") {
+            checkTenantScopedWrite(models[actualModelKey], operation.filter, "addItemsWithTransaction.delete", operation.category);
             return {
                 type: "delete",
                 category: operation.category,
@@ -282,6 +287,7 @@ async function findOneAndUpdateInDb({
 }: FindOneAndUpdateInDbProps) {
     const actualModelKey = modelKey || category;
     transformObjectIds(filter);
+    checkTenantScopedWrite(models[actualModelKey], filter, "findOneAndUpdateInDb", category);
     return models[actualModelKey].findOneAndUpdate(
         filter,
         { $set: update },
@@ -327,6 +333,8 @@ interface DeleteItemFromDbProps {
     category: string;
     models: any;
     modelKey?: string;
+    /** Optional extra constraints (e.g. tenantId); never replaces _id. */
+    filterValues?: Record<string, any>;
 }
 
 async function deleteItemFromDb({
@@ -334,11 +342,12 @@ async function deleteItemFromDb({
     category,
     models,
     modelKey,
+    filterValues = {},
 }: DeleteItemFromDbProps) {
     const actualModelKey = modelKey || category;
-    const result = await models[actualModelKey].deleteOne({
-        _id: new ObjectId(id),
-    });
+    const filter = { ...filterValues, _id: new ObjectId(id) };
+    checkTenantScopedWrite(models[actualModelKey], filter, "deleteItemFromDb", category);
+    const result = await models[actualModelKey].deleteOne(filter);
 
     if (!result || result.deletedCount === 0) {
         throw new Error(`We couldn't delete the ${category} item`);
