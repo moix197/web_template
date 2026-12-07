@@ -9227,5 +9227,6985 @@
     ]
    }
   }
+ },
+ "addons": {
+  "data": {
+   "name": "addons",
+   "singularName": {
+    "en": "Addon",
+    "es": "Complemento"
+   },
+   "pluralName": {
+    "en": "Addons",
+    "es": "Complementos"
+   },
+   "icon": "[Function FaBoxes]",
+   "scope": "all",
+   "navOrder": 8,
+   "navParent": "library",
+   "navParentDef": {
+    "key": "library",
+    "label": {
+     "en": "Library",
+     "es": "Biblioteca"
+    },
+    "icon": "[Function ImBooks]",
+    "navOrder": 4
+   }
+  },
+  "postCreationBehavior": {
+   "action": "redirect",
+   "delay": 5000,
+   "showToast": true,
+   "clearForm": true
+  },
+  "itemsTable": {
+   "values": [
+    {
+     "key": "name",
+     "label": {
+      "en": "Name",
+      "es": "Nombre"
+     },
+     "value": "name",
+     "className": "col-span-2"
+    },
+    {
+     "key": "basePrice",
+     "label": {
+      "en": "Base Price",
+      "es": "Precio Base"
+     },
+     "value": "basePrice",
+     "className": "justify-center"
+    },
+    {
+     "key": "currency",
+     "label": {
+      "en": "Currency",
+      "es": "Moneda"
+     },
+     "value": "currency",
+     "className": "justify-center"
+    },
+    {
+     "key": "unit",
+     "label": {
+      "en": "Unit",
+      "es": "Unidad"
+     },
+     "value": "unit",
+     "className": "justify-center"
+    },
+    {
+     "key": "status",
+     "label": {
+      "en": "Status",
+      "es": "Estado"
+     },
+     "value": "status",
+     "className": "justify-center"
+    },
+    {
+     "key": "Actions",
+     "label": {
+      "en": "Actions",
+      "es": "Acciones"
+     },
+     "value": "actions",
+     "type": "quickMenu",
+     "className": "sm:justify-center"
+    }
+   ]
+  },
+  "beforeNew": [
+   {
+    "type": "addValue",
+    "userValues": {
+     "createdBy": "userTenant._id",
+     "tenantId": "userTenant.tenantId._id",
+     "createdByDisplay.name": "userTenant.display.name",
+     "createdByDisplay.email": "userTenant.display.email"
+    },
+    "staticValues": {
+     "status": "active",
+     "applicableScopes": [
+      "projects"
+     ]
+    }
+   }
+  ],
+  "forms": {
+   "read": {
+    "values": [
+     {
+      "name": "name"
+     },
+     {
+      "name": "description"
+     },
+     {
+      "name": "basePrice"
+     },
+     {
+      "name": "tax"
+     },
+     {
+      "name": "discount"
+     },
+     {
+      "name": "currency"
+     },
+     {
+      "name": "unit"
+     },
+     {
+      "name": "applicableScopes"
+     },
+     {
+      "name": "status"
+     },
+     {
+      "name": "seqId"
+     }
+    ]
+   },
+   "create": {
+    "values": [
+     {
+      "name": "name",
+      "label": {
+       "en": "Addon Name",
+       "es": "Nombre del Complemento"
+      },
+      "placeholder": {
+       "en": "e.g., Raw Footage, Extra Hour, Additional Photographer",
+       "es": "ej., Material en Bruto, Hora Extra, Fotógrafo Adicional"
+      },
+      "type": "text",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "currency",
+      "label": {
+       "en": "Currency",
+       "es": "Moneda"
+      },
+      "placeholder": {
+       "en": "Select currency",
+       "es": "Seleccionar moneda"
+      },
+      "defaultValue": "USD",
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "USD",
+        "name": "USD"
+       },
+       {
+        "value": "EUR",
+        "name": "EUR"
+       },
+       {
+        "value": "ARS",
+        "name": "ARS"
+       }
+      ]
+     },
+     {
+      "name": "unit",
+      "label": {
+       "en": "Measurement Unit",
+       "es": "Unidad de Medida"
+      },
+      "type": "select",
+      "validation": "text",
+      "defaultValue": "per_unit",
+      "options": [
+       {
+        "value": "once",
+        "name": {
+         "en": "Once",
+         "es": "Una vez"
+        }
+       },
+       {
+        "value": "unit",
+        "name": {
+         "en": "Unit",
+         "es": "Unidad"
+        }
+       },
+       {
+        "value": "hour",
+        "name": {
+         "en": "Hour",
+         "es": "Hora"
+        }
+       },
+       {
+        "value": "month",
+        "name": {
+         "en": "Monthly",
+         "es": "Mensual"
+        }
+       },
+       {
+        "value": "year",
+        "name": {
+         "en": "Annual",
+         "es": "Anual"
+        }
+       }
+      ]
+     },
+     {
+      "name": "basePrice",
+      "label": {
+       "en": "Base Price",
+       "es": "Precio Base"
+      },
+      "placeholder": {
+       "en": "Enter the base price",
+       "es": "Ingresa el precio base"
+      },
+      "type": "number",
+      "validation": "price"
+     },
+     {
+      "name": "tax",
+      "label": {
+       "en": "Tax %",
+       "es": "Impuesto %"
+      },
+      "placeholder": {
+       "en": "Enter the plan tax here",
+       "es": "Ingresa el impuesto del plan aquí"
+      },
+      "type": "number",
+      "validation": "number"
+     },
+     {
+      "name": "discount",
+      "label": {
+       "en": "Discount %",
+       "es": "Descuento %"
+      },
+      "placeholder": {
+       "en": "Enter the plan discount here",
+       "es": "Ingresa el descuento del plan aquí"
+      },
+      "type": "number",
+      "validation": "number"
+     },
+     {
+      "name": "totalPrice",
+      "label": {
+       "en": "Total Price (Auto-calculated)",
+       "es": "Precio Total (Auto-calculado)"
+      },
+      "type": "calculated",
+      "calculation": "priceWithTaxAndDiscount",
+      "calculationFields": {
+       "basePrice": "basePrice",
+       "tax": "tax",
+       "discount": "discount",
+       "currency": "currency"
+      },
+      "validation": "price"
+     },
+     {
+      "name": "description",
+      "label": {
+       "en": "Description",
+       "es": "Descripción"
+      },
+      "placeholder": {
+       "en": "Describe what this addon includes",
+       "es": "Describe qué incluye este complemento"
+      },
+      "type": "textarea",
+      "validation": "textAllowEmptyString"
+     }
+    ]
+   },
+   "update": {
+    "values": [
+     {
+      "name": "name",
+      "label": {
+       "en": "Addon Name",
+       "es": "Nombre del Complemento"
+      },
+      "placeholder": {
+       "en": "e.g., Raw Footage, Extra Hour",
+       "es": "ej., Material en Bruto, Hora Extra"
+      },
+      "type": "text",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "currency",
+      "label": {
+       "en": "Currency",
+       "es": "Moneda"
+      },
+      "placeholder": {
+       "en": "Select currency",
+       "es": "Seleccionar moneda"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "USD",
+        "name": "USD"
+       },
+       {
+        "value": "EUR",
+        "name": "EUR"
+       },
+       {
+        "value": "ARS",
+        "name": "ARS"
+       }
+      ]
+     },
+     {
+      "name": "basePrice",
+      "label": {
+       "en": "Price",
+       "es": "Precio"
+      },
+      "placeholder": {
+       "en": "Enter the base price",
+       "es": "Ingresa el precio base"
+      },
+      "type": "number",
+      "validation": "price"
+     },
+     {
+      "name": "tax",
+      "label": {
+       "en": "Tax %",
+       "es": "Impuesto %"
+      },
+      "placeholder": {
+       "en": "Enter the plan tax here",
+       "es": "Ingresa el impuesto del plan aquí"
+      },
+      "type": "number",
+      "validation": "price"
+     },
+     {
+      "name": "discount",
+      "label": {
+       "en": "Discount %",
+       "es": "Descuento %"
+      },
+      "placeholder": {
+       "en": "Enter the plan discount here",
+       "es": "Ingresa el descuento del plan aquí"
+      },
+      "type": "number",
+      "validation": "price"
+     },
+     {
+      "name": "totalPrice",
+      "label": {
+       "en": "Total Price (Auto-calculated)",
+       "es": "Precio Total (Auto-calculado)"
+      },
+      "type": "calculated",
+      "calculation": "priceWithTaxAndDiscount",
+      "calculationFields": {
+       "basePrice": "basePrice",
+       "tax": "tax",
+       "discount": "discount",
+       "currency": "currency"
+      },
+      "validation": "price"
+     },
+     {
+      "name": "unit",
+      "label": {
+       "en": "Measurement Unit",
+       "es": "Unidad de Medida"
+      },
+      "type": "select",
+      "validation": "text",
+      "defaultValue": "per_unit",
+      "options": [
+       {
+        "value": "once",
+        "name": {
+         "en": "Once",
+         "es": "Una vez"
+        }
+       },
+       {
+        "value": "unit",
+        "name": {
+         "en": "Unit",
+         "es": "Unidad"
+        }
+       },
+       {
+        "value": "hour",
+        "name": {
+         "en": "Hour",
+         "es": "Hora"
+        }
+       },
+       {
+        "value": "month",
+        "name": {
+         "en": "Monthly",
+         "es": "Mensual"
+        }
+       },
+       {
+        "value": "year",
+        "name": {
+         "en": "Annual",
+         "es": "Anual"
+        }
+       }
+      ]
+     },
+     {
+      "name": "status",
+      "label": {
+       "en": "Status",
+       "es": "Estado"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "active",
+        "name": {
+         "en": "Active",
+         "es": "Activo"
+        }
+       },
+       {
+        "value": "inactive",
+        "name": {
+         "en": "Inactive",
+         "es": "Inactivo"
+        }
+       },
+       {
+        "value": "paused",
+        "name": {
+         "en": "Paused",
+         "es": "Pausado"
+        }
+       }
+      ]
+     },
+     {
+      "name": "description",
+      "label": {
+       "en": "Description",
+       "es": "Descripción"
+      },
+      "placeholder": {
+       "en": "Describe what this addon includes",
+       "es": "Describe qué incluye este complemento"
+      },
+      "type": "textarea",
+      "validation": "textAllowEmptyString"
+     }
+    ]
+   }
+  }
+ },
+ "aiContexts": {
+  "data": {
+   "name": "aiContexts",
+   "singularName": {
+    "en": "AI Context",
+    "es": "Contexto de IA"
+   },
+   "pluralName": {
+    "en": "AI Contexts",
+    "es": "Contextos de IA"
+   },
+   "hideFromNav": true
+  },
+  "preventNewItemFromCategoryPage": true,
+  "forms": {
+   "create": {
+    "values": [
+     {
+      "name": "scope",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "scopeId",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "content",
+      "type": "textarea",
+      "validation": "text",
+      "label": {
+       "en": "AI Instructions",
+       "es": "Instrucciones de IA"
+      },
+      "maxLength": 600
+     }
+    ]
+   },
+   "update": {
+    "values": [
+     {
+      "name": "content",
+      "type": "textarea",
+      "validation": "text",
+      "label": {
+       "en": "AI Instructions",
+       "es": "Instrucciones de IA"
+      },
+      "maxLength": 600
+     },
+     {
+      "name": "status",
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "active",
+        "name": {
+         "en": "Active",
+         "es": "Activo"
+        }
+       },
+       {
+        "value": "inactive",
+        "name": {
+         "en": "Inactive",
+         "es": "Inactivo"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "read": {
+    "values": [
+     {
+      "name": "content"
+     },
+     {
+      "name": "status"
+     }
+    ]
+   }
+  },
+  "beforeNew": [
+   {
+    "type": "addValue",
+    "userValues": {
+     "createdBy": "userTenant._id",
+     "tenantId": "userTenant.tenantId._id"
+    },
+    "staticValues": {
+     "status": "active"
+    },
+    "fromDbValues": [
+     {
+      "name": "{scope}",
+      "dynamicData": [
+       {
+        "key": "_id",
+        "value": "scopeId"
+       }
+      ],
+      "skipNotFound": false,
+      "valuesToUse": []
+     }
+    ]
+   },
+   {
+    "type": "preventDuplicateCreate",
+    "category": "aiContexts",
+    "matchFields": {
+     "scopeId": "scopeId",
+     "scope": "scope"
+    },
+    "errorMessage": "An AI context already exists for this item"
+   }
+  ]
+ },
+ "applied_addons": {
+  "data": {
+   "name": "applied_addons",
+   "singularName": {
+    "en": "Applied Addon",
+    "es": "Complemento Aplicado"
+   },
+   "pluralName": {
+    "en": "Applied Addons",
+    "es": "Complementos Aplicados"
+   },
+   "icon": "[Function FaPlus]",
+   "hideFromNav": true
+  },
+  "itemsTable": {
+   "values": [
+    {
+     "key": "Addon",
+     "label": {
+      "en": "Addon",
+      "es": "Complemento"
+     },
+     "value": "addonName",
+     "className": "col-span-2"
+    },
+    {
+     "key": "Qty",
+     "label": {
+      "en": "Qty",
+      "es": "Cant."
+     },
+     "value": "quantity",
+     "className": "justify-center"
+    },
+    {
+     "key": "Price",
+     "label": {
+      "en": "Price",
+      "es": "Precio"
+     },
+     "value": "priceSnapshot",
+     "className": "justify-center"
+    },
+    {
+     "key": "Total",
+     "label": {
+      "en": "Total",
+      "es": "Total"
+     },
+     "value": "totalPrice",
+     "className": "justify-center"
+    },
+    {
+     "key": "Status",
+     "label": {
+      "en": "Status",
+      "es": "Estado"
+     },
+     "value": "status",
+     "className": "justify-center"
+    },
+    {
+     "key": "Actions",
+     "label": {
+      "en": "Actions",
+      "es": "Acciones"
+     },
+     "value": "actions",
+     "type": "quickMenu",
+     "className": "sm:justify-center"
+    }
+   ]
+  },
+  "beforeNew": [
+   {
+    "type": "addValue",
+    "userValues": {
+     "appliedBy": "userTenant._id",
+     "tenantId": "userTenant.tenantId._id",
+     "appliedByDisplay.name": "userTenant.display.name",
+     "appliedByDisplay.email": "userTenant.display.email"
+    },
+    "staticValues": {
+     "status": "pending"
+    },
+    "modifiedValues": [
+     {
+      "name": "appliedAt",
+      "rule": "now"
+     }
+    ],
+    "fromDbValues": [
+     {
+      "name": "{scope}",
+      "dynamicData": [
+       {
+        "key": "_id",
+        "value": "scopeId"
+       }
+      ],
+      "skipNotFound": false,
+      "valuesToUse": []
+     },
+     {
+      "name": "addons",
+      "dynamicData": [
+       {
+        "key": "_id",
+        "value": "addonId"
+       }
+      ],
+      "valuesToUse": [
+       {
+        "key": "addonName",
+        "value": "name"
+       },
+       {
+        "key": "addonDescription",
+        "value": "description"
+       },
+       {
+        "key": "priceSnapshot",
+        "value": "basePrice"
+       },
+       {
+        "key": "taxSnapshot",
+        "value": "tax"
+       },
+       {
+        "key": "totalPrice",
+        "value": "totalPrice"
+       },
+       {
+        "key": "taxSnapshot",
+        "value": "tax"
+       },
+       {
+        "key": "discountSnapshot",
+        "value": "discount"
+       },
+       {
+        "key": "currency",
+        "value": "currency"
+       },
+       {
+        "key": "unit",
+        "value": "unit"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "afterNew": [
+   {
+    "type": "newItem",
+    "category": "relationships",
+    "staticValues": {
+     "rel": "applied_to",
+     "from.kind": "applied_addons"
+    },
+    "insertedItemValues": {
+     "from.id": "_id",
+     "to.id": "scopeId",
+     "to.kind": "scope"
+    },
+    "userValues": {
+     "tenantId": "userTenant.tenantId"
+    }
+   }
+  ],
+  "afterDelete": [
+   {
+    "type": "deleteItem",
+    "category": "relationships",
+    "filter": {
+     "from.id": "_id",
+     "from.kind": "applied_addons"
+    }
+   },
+   {
+    "type": "deleteItem",
+    "category": "relationships",
+    "filter": {
+     "to.id": "_id",
+     "to.kind": "applied_addons"
+    }
+   }
+  ],
+  "forms": {
+   "read": {
+    "values": [
+     {
+      "name": "scope"
+     },
+     {
+      "name": "scopeId"
+     },
+     {
+      "name": "addonName"
+     },
+     {
+      "name": "addonDescription"
+     },
+     {
+      "name": "priceSnapshot"
+     },
+     {
+      "name": "taxSnapshot"
+     },
+     {
+      "name": "discountSnapshot"
+     },
+     {
+      "name": "currency"
+     },
+     {
+      "name": "unit"
+     },
+     {
+      "name": "quantity"
+     },
+     {
+      "name": "totalPrice"
+     },
+     {
+      "name": "status"
+     },
+     {
+      "name": "appliedByDisplay"
+     },
+     {
+      "name": "appliedAt"
+     },
+     {
+      "name": "notes"
+     }
+    ]
+   },
+   "create": {
+    "values": [
+     {
+      "name": "addonId",
+      "label": {
+       "en": "Select Addon",
+       "es": "Seleccionar Complemento"
+      },
+      "type": "searchableSelect",
+      "allowAddNew": true,
+      "validation": "text",
+      "keyToUseAsValue": "_id",
+      "keyToDisplay": "name",
+      "options": "addons",
+      "optionsFilter": {
+       "key": "status",
+       "value": "active"
+      },
+      "required": true
+     },
+     {
+      "name": "quantity",
+      "label": {
+       "en": "Quantity",
+       "es": "Cantidad"
+      },
+      "placeholder": {
+       "en": "Enter quantity",
+       "es": "Ingresa la cantidad"
+      },
+      "type": "number",
+      "defaultValue": 1,
+      "validation": "number"
+     },
+     {
+      "name": "notes",
+      "label": {
+       "en": "Notes (Optional)",
+       "es": "Notas (Opcional)"
+      },
+      "placeholder": {
+       "en": "Add any notes about this addon",
+       "es": "Agrega cualquier nota sobre este complemento"
+      },
+      "type": "textarea",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "totalPrice",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "unit",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "priceSnapshot",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "taxSnapshot",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "discountSnapshot",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "scopeId",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "scope",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     }
+    ]
+   },
+   "update": {
+    "values": [
+     {
+      "name": "quantity",
+      "label": {
+       "en": "Quantity",
+       "es": "Cantidad"
+      },
+      "placeholder": {
+       "en": "Enter quantity",
+       "es": "Ingresa la cantidad"
+      },
+      "type": "number",
+      "validation": "number"
+     },
+     {
+      "name": "priceSnapshot",
+      "label": {
+       "en": "Base Price",
+       "es": "Precio Base"
+      },
+      "placeholder": {
+       "en": "Enter the base price",
+       "es": "Ingresa el precio base"
+      },
+      "type": "number",
+      "validation": "price"
+     },
+     {
+      "name": "taxSnapshot",
+      "label": {
+       "en": "Tax %",
+       "es": "Impuesto %"
+      },
+      "placeholder": {
+       "en": "Enter the plan tax here",
+       "es": "Ingresa el impuesto del plan aquí"
+      },
+      "type": "number",
+      "validation": "number"
+     },
+     {
+      "name": "discountSnapshot",
+      "label": {
+       "en": "Discount %",
+       "es": "Descuento %"
+      },
+      "placeholder": {
+       "en": "Enter the plan discount here",
+       "es": "Ingresa el descuento del plan aquí"
+      },
+      "type": "number",
+      "validation": "number"
+     },
+     {
+      "name": "totalPrice",
+      "label": {
+       "en": "Total Price (Auto-calculated)",
+       "es": "Precio Total (Auto-calculado)"
+      },
+      "type": "calculated",
+      "calculation": "priceWithTaxDiscountAndQuantity",
+      "calculationFields": {
+       "basePrice": "priceSnapshot",
+       "tax": "taxSnapshot",
+       "discount": "discountSnapshot",
+       "quantity": "quantity",
+       "currency": "currency"
+      },
+      "validation": "price"
+     },
+     {
+      "name": "status",
+      "label": {
+       "en": "Status",
+       "es": "Estado"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "pending",
+        "name": {
+         "en": "Pending",
+         "es": "Pendiente"
+        }
+       },
+       {
+        "value": "active",
+        "name": {
+         "en": "Active",
+         "es": "Activo"
+        }
+       },
+       {
+        "value": "cancelled",
+        "name": {
+         "en": "Cancelled",
+         "es": "Cancelado"
+        }
+       }
+      ]
+     },
+     {
+      "name": "notes",
+      "label": {
+       "en": "Notes",
+       "es": "Notas"
+      },
+      "placeholder": {
+       "en": "Add any notes about this addon",
+       "es": "Agrega cualquier nota sobre este complemento"
+      },
+      "type": "textarea",
+      "validation": "textAllowEmptyString"
+     }
+    ]
+   }
+  }
+ },
+ "applied_expenses": {
+  "data": {
+   "name": "applied_expenses",
+   "singularName": {
+    "en": "Applied Expense",
+    "es": "Gasto Aplicado"
+   },
+   "pluralName": {
+    "en": "Applied Expenses",
+    "es": "Gastos Aplicados"
+   },
+   "icon": "[Function GiPayMoney]",
+   "hideFromNav": true,
+   "scope": "related"
+  },
+  "itemsTable": {
+   "values": [
+    {
+     "key": "Expense",
+     "label": {
+      "en": "Expense",
+      "es": "Gasto"
+     },
+     "value": "expenseTitle",
+     "className": "col-span-2"
+    },
+    {
+     "key": "Category",
+     "label": {
+      "en": "Category",
+      "es": "Categoría"
+     },
+     "value": "category",
+     "className": "justify-center"
+    },
+    {
+     "key": "Amount",
+     "label": {
+      "en": "Amount",
+      "es": "Monto"
+     },
+     "value": "amountSnapshot",
+     "className": "justify-center"
+    },
+    {
+     "key": "Qty",
+     "label": {
+      "en": "Qty",
+      "es": "Cant."
+     },
+     "value": "quantity",
+     "className": "justify-center"
+    },
+    {
+     "key": "Total",
+     "label": {
+      "en": "Total",
+      "es": "Total"
+     },
+     "value": "totalAmount",
+     "className": "justify-center"
+    },
+    {
+     "key": "Status",
+     "label": {
+      "en": "Status",
+      "es": "Estado"
+     },
+     "value": "status",
+     "className": "justify-center"
+    },
+    {
+     "key": "Actions",
+     "label": {
+      "en": "Actions",
+      "es": "Acciones"
+     },
+     "value": "actions",
+     "type": "quickMenu",
+     "className": "sm:justify-center"
+    }
+   ]
+  },
+  "beforeNew": [
+   {
+    "type": "addValue",
+    "userValues": {
+     "appliedBy": "userTenant._id",
+     "tenantId": "userTenant.tenantId._id",
+     "appliedByDisplay.name": "userTenant.display.name",
+     "appliedByDisplay.email": "userTenant.display.email"
+    },
+    "staticValues": {
+     "status": "active",
+     "customPricing": false
+    },
+    "modifiedValues": [
+     {
+      "name": "appliedAt",
+      "rule": "now"
+     }
+    ],
+    "fromDbValues": [
+     {
+      "name": "projects",
+      "dynamicData": [
+       {
+        "key": "_id",
+        "value": "scopeId"
+       }
+      ],
+      "skipNotFound": false,
+      "valuesToUse": []
+     },
+     {
+      "name": "expenses",
+      "dynamicData": [
+       {
+        "key": "_id",
+        "value": "expenseId"
+       }
+      ],
+      "valuesToUse": [
+       {
+        "key": "expenseTitle",
+        "value": "title"
+       },
+       {
+        "key": "amountSnapshot",
+        "value": "amount"
+       },
+       {
+        "key": "totalAmount",
+        "value": "amount"
+       },
+       {
+        "key": "currency",
+        "value": "currency"
+       },
+       {
+        "key": "cadence",
+        "value": "cadence"
+       },
+       {
+        "key": "category",
+        "value": "category"
+       },
+       {
+        "key": "vendorDisplay.name",
+        "value": "vendorDisplay.name"
+       },
+       {
+        "key": "vendorDisplay.email",
+        "value": "vendorDisplay.email"
+       },
+       {
+        "key": "vendorDisplay.phone",
+        "value": "vendorDisplay.phone"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "afterNew": [
+   {
+    "type": "newItem",
+    "category": "relationships",
+    "staticValues": {
+     "rel": "applied_to",
+     "from.kind": "applied_expenses"
+    },
+    "insertedItemValues": {
+     "from.id": "_id",
+     "to.id": "scopeId",
+     "to.kind": "scope"
+    },
+    "userValues": {
+     "tenantId": "userTenant.tenantId"
+    }
+   }
+  ],
+  "afterDelete": [
+   {
+    "type": "deleteItem",
+    "category": "relationships",
+    "filter": {
+     "from.id": "_id",
+     "from.kind": "applied_expenses"
+    }
+   },
+   {
+    "type": "deleteItem",
+    "category": "relationships",
+    "filter": {
+     "to.id": "_id",
+     "to.kind": "applied_expenses"
+    }
+   }
+  ],
+  "forms": {
+   "read": {
+    "values": [
+     {
+      "name": "scope"
+     },
+     {
+      "name": "scopeId"
+     },
+     {
+      "name": "expenseTitle"
+     },
+     {
+      "name": "amountSnapshot"
+     },
+     {
+      "name": "currency"
+     },
+     {
+      "name": "cadence"
+     },
+     {
+      "name": "category"
+     },
+     {
+      "name": "vendorDisplay"
+     },
+     {
+      "name": "quantity"
+     },
+     {
+      "name": "totalAmount"
+     },
+     {
+      "name": "customPricing"
+     },
+     {
+      "name": "status"
+     },
+     {
+      "name": "appliedByDisplay"
+     },
+     {
+      "name": "appliedAt"
+     },
+     {
+      "name": "notes"
+     }
+    ]
+   },
+   "create": {
+    "values": [
+     {
+      "name": "expenseId",
+      "label": {
+       "en": "Select Expense",
+       "es": "Seleccionar Gasto"
+      },
+      "type": "searchableSelect",
+      "allowAddNew": true,
+      "validation": "text",
+      "keyToUseAsValue": "_id",
+      "keyToDisplay": "title",
+      "options": "expenses",
+      "optionsFilter": {
+       "key": "status",
+       "value": "posted"
+      }
+     },
+     {
+      "name": "quantity",
+      "label": {
+       "en": "Quantity",
+       "es": "Cantidad"
+      },
+      "placeholder": {
+       "en": "Enter quantity",
+       "es": "Ingresa la cantidad"
+      },
+      "type": "number",
+      "defaultValue": 1,
+      "validation": "number"
+     },
+     {
+      "name": "notes",
+      "label": {
+       "en": "Notes (Optional)",
+       "es": "Notas (Opcional)"
+      },
+      "placeholder": {
+       "en": "Add any notes about this expense",
+       "es": "Agrega cualquier nota sobre este gasto"
+      },
+      "type": "textarea",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "scope",
+      "type": "hidden",
+      "defaultValue": "projects",
+      "validation": "text"
+     },
+     {
+      "name": "scopeId",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "amountSnapshot",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "currency",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "cadence",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "category",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "totalAmount",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     }
+    ]
+   },
+   "update": {
+    "values": [
+     {
+      "name": "amountSnapshot",
+      "label": {
+       "en": "Unit Amount",
+       "es": "Monto Unitario"
+      },
+      "placeholder": {
+       "en": "Enter the unit amount",
+       "es": "Ingresa el monto unitario"
+      },
+      "type": "number",
+      "validation": "price"
+     },
+     {
+      "name": "quantity",
+      "label": {
+       "en": "Quantity",
+       "es": "Cantidad"
+      },
+      "placeholder": {
+       "en": "Enter quantity",
+       "es": "Ingresa la cantidad"
+      },
+      "type": "number",
+      "validation": "number"
+     },
+     {
+      "name": "totalAmount",
+      "label": {
+       "en": "Total Amount (Auto-calculated)",
+       "es": "Monto Total (Auto-calculado)"
+      },
+      "type": "calculated",
+      "calculation": "priceWithTaxDiscountAndQuantity",
+      "calculationFields": {
+       "basePrice": "amountSnapshot",
+       "tax": "taxSnapshot",
+       "discount": "discountSnapshot",
+       "quantity": "quantity",
+       "currency": "currency"
+      },
+      "validation": "price"
+     },
+     {
+      "name": "customPricing",
+      "label": {
+       "en": "Custom Pricing",
+       "es": "Precio Personalizado"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": false,
+        "name": {
+         "en": "No (Use Calculated)",
+         "es": "No (Usar Calculado)"
+        }
+       },
+       {
+        "value": true,
+        "name": {
+         "en": "Yes (Manual Pricing)",
+         "es": "Sí (Precio Manual)"
+        }
+       }
+      ]
+     },
+     {
+      "name": "status",
+      "label": {
+       "en": "Status",
+       "es": "Estado"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "active",
+        "name": {
+         "en": "Active",
+         "es": "Activo"
+        }
+       },
+       {
+        "value": "cancelled",
+        "name": {
+         "en": "Cancelled",
+         "es": "Cancelado"
+        }
+       }
+      ]
+     },
+     {
+      "name": "notes",
+      "label": {
+       "en": "Notes",
+       "es": "Notas"
+      },
+      "placeholder": {
+       "en": "Add any notes about this expense",
+       "es": "Agrega cualquier nota sobre este gasto"
+      },
+      "type": "textarea",
+      "validation": "textAllowEmptyString"
+     }
+    ]
+   }
+  }
+ },
+ "checkoutSessions": {
+  "data": {
+   "name": "checkoutSessions",
+   "singularName": {
+    "en": "Checkout Session",
+    "es": "Sesion de pago"
+   },
+   "pluralName": {
+    "en": "Checkout Sessions",
+    "es": "Sesiones de pago"
+   },
+   "hideFromNav": false
+  },
+  "itemsTable": {
+   "values": [
+    "provider",
+    "amount",
+    "currency",
+    "status",
+    "createdAt"
+   ],
+   "indexValueName": ""
+  },
+  "forms": {
+   "read": {
+    "values": [
+     {
+      "name": "kind"
+     },
+     {
+      "name": "targetModel"
+     },
+     {
+      "name": "targetId"
+     },
+     {
+      "name": "provider"
+     },
+     {
+      "name": "currency"
+     },
+     {
+      "name": "amount"
+     },
+     {
+      "name": "approvalUrl"
+     },
+     {
+      "name": "billToId"
+     },
+     {
+      "name": "tenantId"
+     },
+     {
+      "name": "status"
+     }
+    ]
+   },
+   "create": {
+    "values": [
+     {
+      "name": "planId",
+      "label": {
+       "en": "Select Plan",
+       "es": "Selecciona un plan"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": "plans"
+     },
+     {
+      "name": "merchantAccountId",
+      "label": {
+       "en": "Payment Provider",
+       "es": "Proveedor de pago"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": "merchantAccounts"
+     },
+     {
+      "name": "invoiceId",
+      "label": {
+       "en": "Invoice (Optional)",
+       "es": "Factura (opcional)"
+      },
+      "type": "select",
+      "validation": "textAllowEmptyString",
+      "options": "invoices"
+     },
+     {
+      "name": "subscriptionId",
+      "label": {
+       "en": "Subscription (Optional)",
+       "es": "Suscripcion (opcional)"
+      },
+      "type": "select",
+      "validation": "textAllowEmptyString",
+      "options": "subscriptions"
+     },
+     {
+      "name": "contactId",
+      "label": {
+       "en": "Customer (Optional - auto-detected for logged-in users)",
+       "es": "Cliente (opcional - detectado automaticamente para usuarios autenticados)"
+      },
+      "type": "select",
+      "validation": "textAllowEmptyString",
+      "options": "contacts"
+     },
+     {
+      "name": "parentModel",
+      "label": {
+       "en": "Parent Model (Optional - defaults to Plan)",
+       "es": "Modelo padre (opcional - por defecto Plan)"
+      },
+      "type": "text",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "parentId",
+      "label": {
+       "en": "Parent ID (Optional - defaults to Plan ID)",
+       "es": "ID padre (opcional - por defecto ID del plan)"
+      },
+      "type": "text",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "billToModel",
+      "label": {
+       "en": "Bill To Model (Optional - auto-detected)",
+       "es": "Modelo del facturado (opcional - detectado automaticamente)"
+      },
+      "type": "text",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "billToId",
+      "label": {
+       "en": "Bill To ID (Optional - auto-detected)",
+       "es": "ID del facturado (opcional - detectado automaticamente)"
+      },
+      "type": "text",
+      "validation": "textAllowEmptyString"
+     }
+    ]
+   },
+   "update": {
+    "values": []
+   }
+  }
+ },
+ "comments": {
+  "data": {
+   "name": "comments",
+   "singularName": {
+    "en": "Comment",
+    "es": "Comentario"
+   },
+   "pluralName": {
+    "en": "Comments",
+    "es": "Comentarios"
+   },
+   "hideFromNav": true,
+   "scope": "related"
+  },
+  "beforeNew": [
+   {
+    "type": "addValue",
+    "userValues": {
+     "createdBy": "userTenant._id",
+     "createdByDisplay.name": "userTenant.display.name",
+     "createdByDisplay.email": "userTenant.display.email",
+     "tenantId": "userTenant.tenantId"
+    }
+   }
+  ],
+  "afterNew": [
+   {
+    "type": "sendNotification",
+    "recipients": {
+     "type": "specificUsers",
+     "fields": [
+      "mentions.*.subjectId"
+     ]
+    },
+    "notification": {
+     "title": {
+      "en": "You were mentioned",
+      "es": "Te mencionaron"
+     },
+     "message": {
+      "en": "{createdByDisplay.name} mentioned you in a comment",
+      "es": "{createdByDisplay.name} te mencionó en un comentario"
+     },
+     "type": "info",
+     "priority": "normal",
+     "linkTo": {
+      "category": "{scope}",
+      "itemId": "scopeId"
+     }
+    }
+   }
+  ],
+  "afterDelete": [
+   {
+    "type": "deleteItem",
+    "category": "relationships",
+    "filter": {
+     "from.id": "_id",
+     "from.kind": "comments"
+    }
+   },
+   {
+    "type": "deleteItem",
+    "category": "relationships",
+    "filter": {
+     "to.id": "_id",
+     "to.kind": "comments"
+    }
+   }
+  ],
+  "forms": {
+   "read": {
+    "values": [
+     {
+      "name": "_id"
+     },
+     {
+      "name": "tenantId"
+     },
+     {
+      "name": "scope"
+     },
+     {
+      "name": "scopeId"
+     },
+     {
+      "name": "parentId"
+     },
+     {
+      "name": "createdAt"
+     },
+     {
+      "name": "body"
+     },
+     {
+      "name": "visibilityy"
+     },
+     {
+      "name": "createdBy"
+     },
+     {
+      "name": "createdByDisplay"
+     }
+    ]
+   },
+   "create": {
+    "values": [
+     {
+      "name": "scope",
+      "type": "hidden",
+      "validation": "text"
+     },
+     {
+      "name": "scopeId",
+      "type": "hidden",
+      "validation": "text"
+     },
+     {
+      "name": "parentId",
+      "type": "hidden",
+      "validation": "text"
+     },
+     {
+      "name": "body",
+      "label": {
+       "en": "Comment",
+       "es": "Comentario"
+      },
+      "type": "textarea",
+      "validation": "richText",
+      "placeholder": {
+       "en": "Write a comment...",
+       "es": "Escribe un comentario..."
+      }
+     },
+     {
+      "name": "mentions",
+      "type": "hidden",
+      "validation": "mentionsArray"
+     },
+     {
+      "name": "visibility",
+      "label": {
+       "en": "Visibility",
+       "es": "Visibilidad"
+      },
+      "type": "select",
+      "validation": "text",
+      "defaultValue": "team",
+      "options": [
+       {
+        "value": "internal",
+        "name": {
+         "en": "Internal Only",
+         "es": "Solo interno"
+        }
+       },
+       {
+        "value": "team",
+        "name": {
+         "en": "Team",
+         "es": "Equipo"
+        }
+       },
+       {
+        "value": "assignees",
+        "name": {
+         "en": "Assignees Only",
+         "es": "Solo asignados"
+        }
+       },
+       {
+        "value": "client",
+        "name": {
+         "en": "Visible to Client",
+         "es": "Visible para el cliente"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "update": {
+    "values": [
+     {
+      "name": "body",
+      "label": {
+       "en": "Comment",
+       "es": "Comentario"
+      },
+      "type": "textarea",
+      "validation": "richText"
+     },
+     {
+      "name": "visibility",
+      "label": {
+       "en": "Visibility",
+       "es": "Visibilidad"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "internal",
+        "name": {
+         "en": "Internal Only",
+         "es": "Solo interno"
+        }
+       },
+       {
+        "value": "team",
+        "name": {
+         "en": "Team",
+         "es": "Equipo"
+        }
+       },
+       {
+        "value": "assignees",
+        "name": {
+         "en": "Assignees Only",
+         "es": "Solo asignados"
+        }
+       },
+       {
+        "value": "client",
+        "name": {
+         "en": "Visible to Client",
+         "es": "Visible para el cliente"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "contacts": {
+  "data": {
+   "name": "contacts",
+   "singularName": {
+    "en": "contact",
+    "es": "contacto"
+   },
+   "pluralName": {
+    "en": "contacts",
+    "es": "contactos"
+   },
+   "icon": "[Function FaUserFriends]",
+   "navOrder": 4,
+   "navParent": "library",
+   "navParentDef": {
+    "key": "library",
+    "label": {
+     "en": "Library",
+     "es": "Biblioteca"
+    },
+    "icon": "[Function ImBooks]",
+    "navOrder": 4
+   }
+  },
+  "allowCreateInBulk": true,
+  "postCreationBehavior": {
+   "action": "redirect",
+   "delay": 5000,
+   "showToast": true,
+   "clearForm": true
+  },
+  "itemsTable": {
+   "values": [
+    {
+     "key": "name",
+     "label": {
+      "en": "Name",
+      "es": "Nombre"
+     },
+     "value": "displayName"
+    },
+    {
+     "key": "email",
+     "label": {
+      "en": "Email",
+      "es": "Correo"
+     },
+     "value": "email",
+     "className": "!col-span-3"
+    },
+    {
+     "key": "Type",
+     "label": {
+      "en": "Type",
+      "es": "Tipo"
+     },
+     "value": "kind",
+     "className": "sm:justify-center"
+    },
+    {
+     "key": "Status",
+     "label": {
+      "en": "Status",
+      "es": "Estado"
+     },
+     "type": "status",
+     "value": "status",
+     "className": "!col-span-1 sm:justify-center"
+    },
+    {
+     "key": "Actions",
+     "label": {
+      "en": "Actions",
+      "es": "Acciones"
+     },
+     "value": "actions",
+     "type": "quickMenu",
+     "className": "!col-span-2 sm:justify-center"
+    }
+   ]
+  },
+  "beforeNew": [
+   {
+    "type": "addValue",
+    "fromDbValues": [
+     {
+      "name": "userTenants",
+      "skipNotFound": true,
+      "dynamicData": [
+       {
+        "key": "displayName",
+        "value": "email"
+       },
+       {
+        "key": "tenantId",
+        "value": "tenantId"
+       }
+      ],
+      "valuesToUse": [
+       {
+        "key": "userTenantId",
+        "value": "_id"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "forms": {
+   "read": {
+    "values": [
+     {
+      "name": "displayName"
+     },
+     {
+      "name": "email"
+     },
+     {
+      "name": "phones"
+     },
+     {
+      "name": "kind"
+     },
+     {
+      "name": "roles"
+     },
+     {
+      "name": "defaultCurrency"
+     },
+     {
+      "name": "status"
+     }
+    ]
+   },
+   "create": {
+    "values": [
+     {
+      "name": "displayName",
+      "label": {
+       "en": "Name",
+       "es": "Nombre"
+      },
+      "placeholder": {
+       "en": "Enter the customer name here",
+       "es": "Ingresa el nombre del cliente aquí"
+      },
+      "type": "text",
+      "validation": "text"
+     },
+     {
+      "name": "email",
+      "label": {
+       "en": "Email",
+       "es": "Correo"
+      },
+      "placeholder": {
+       "en": "Enter the customer email here",
+       "es": "Ingresa el correo del cliente aquí"
+      },
+      "type": "text",
+      "validation": "email"
+     },
+     {
+      "name": "kind",
+      "label": {
+       "en": "Type",
+       "es": "Tipo"
+      },
+      "type": "searchableSelect",
+      "defaultValue": "person",
+      "validation": "text",
+      "options": [
+       {
+        "value": "person",
+        "name": {
+         "en": "person",
+         "es": "persona"
+        }
+       },
+       {
+        "value": "organization",
+        "name": {
+         "en": "organization",
+         "es": "organización"
+        }
+       }
+      ]
+     },
+     {
+      "name": "defaultCurrency",
+      "label": {
+       "en": "Default currency",
+       "es": "Moneda predeterminada"
+      },
+      "type": "searchableSelect",
+      "validation": "text",
+      "defaultValue": "USD",
+      "options": [
+       {
+        "value": "USD",
+        "name": {
+         "en": "USD",
+         "es": "USD"
+        }
+       },
+       {
+        "value": "ARS",
+        "name": {
+         "en": "ARS",
+         "es": "ARS"
+        }
+       }
+      ]
+     },
+     {
+      "name": "roles",
+      "label": {
+       "en": "Roles",
+       "es": "Roles"
+      },
+      "type": "multiSearchableSelect",
+      "validation": "text",
+      "options": [
+       {
+        "value": "lead",
+        "name": {
+         "en": "lead",
+         "es": "prospecto"
+        }
+       },
+       {
+        "value": "customer",
+        "name": {
+         "en": "customer",
+         "es": "cliente"
+        }
+       },
+       {
+        "value": "vendor",
+        "name": {
+         "en": "vendor",
+         "es": "proveedor"
+        }
+       },
+       {
+        "value": "partner",
+        "name": {
+         "en": "partner",
+         "es": "socio"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "update": {
+    "values": [
+     {
+      "name": "status",
+      "statusLabels": [
+       "active",
+       "inactive",
+       "paused"
+      ],
+      "type": "updateToggle",
+      "validation": "text"
+     },
+     {
+      "name": "displayName",
+      "label": {
+       "en": "Name",
+       "es": "Nombre"
+      },
+      "placeholder": {
+       "en": "Enter the customer name here",
+       "es": "Ingresa el nombre del cliente aquí"
+      },
+      "type": "text",
+      "validation": "text"
+     },
+     {
+      "name": "email",
+      "label": {
+       "en": "Email",
+       "es": "Correo"
+      },
+      "placeholder": {
+       "en": "Enter the customer email here",
+       "es": "Ingresa el correo del cliente aquí"
+      },
+      "type": "text",
+      "validation": "email"
+     },
+     {
+      "name": "kind",
+      "label": {
+       "en": "Type",
+       "es": "Tipo"
+      },
+      "type": "searchableSelect",
+      "validation": "text",
+      "options": [
+       {
+        "value": "person",
+        "name": {
+         "en": "person",
+         "es": "persona"
+        }
+       },
+       {
+        "value": "organization",
+        "name": {
+         "en": "organization",
+         "es": "organización"
+        }
+       }
+      ]
+     },
+     {
+      "name": "defaultCurrency",
+      "label": {
+       "en": "Default currency",
+       "es": "Moneda predeterminada"
+      },
+      "type": "searchableSelect",
+      "validation": "text",
+      "options": [
+       {
+        "value": "USD",
+        "name": {
+         "en": "USD",
+         "es": "USD"
+        }
+       },
+       {
+        "value": "ARS",
+        "name": {
+         "en": "ARS",
+         "es": "ARS"
+        }
+       }
+      ]
+     },
+     {
+      "name": "roles",
+      "label": {
+       "en": "Roles",
+       "es": "Roles"
+      },
+      "type": "multiSearchableSelect",
+      "validation": "text",
+      "options": [
+       {
+        "value": "lead",
+        "name": {
+         "en": "lead",
+         "es": "prospecto"
+        }
+       },
+       {
+        "value": "customer",
+        "name": {
+         "en": "customer",
+         "es": "cliente"
+        }
+       },
+       {
+        "value": "vendor",
+        "name": {
+         "en": "vendor",
+         "es": "proveedor"
+        }
+       },
+       {
+        "value": "partner",
+        "name": {
+         "en": "partner",
+         "es": "socio"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "deliverables": {
+  "data": {
+   "name": "deliverables",
+   "singularName": {
+    "en": "Deliverable",
+    "es": "Entregable"
+   },
+   "pluralName": {
+    "en": "Deliverables",
+    "es": "Entregables"
+   },
+   "icon": "[Function FaFileAlt]",
+   "scope": "all",
+   "navOrder": 4,
+   "navParent": "library",
+   "navParentDef": {
+    "key": "library",
+    "label": {
+     "en": "Library",
+     "es": "Biblioteca"
+    },
+    "icon": "",
+    "navOrder": 4
+   }
+  },
+  "postCreationBehavior": {
+   "action": "redirect",
+   "delay": 5000,
+   "showToast": true,
+   "clearForm": true
+  },
+  "itemsTable": {
+   "values": [
+    {
+     "key": "Name",
+     "label": {
+      "en": "Name",
+      "es": "Nombre"
+     },
+     "value": "name",
+     "className": "col-span-2"
+    },
+    {
+     "key": "Description",
+     "label": {
+      "en": "Description",
+      "es": "Descripción"
+     },
+     "value": "description",
+     "className": "col-span-2"
+    },
+    {
+     "key": "Status",
+     "label": {
+      "en": "Status",
+      "es": "Estado"
+     },
+     "value": "status",
+     "className": "sm:justify-center"
+    },
+    {
+     "key": "Actions",
+     "label": {
+      "en": "Actions",
+      "es": "Acciones"
+     },
+     "value": "actions",
+     "type": "quickMenu",
+     "className": "sm:justify-center"
+    }
+   ]
+  },
+  "beforeNew": [
+   {
+    "type": "addValue",
+    "userValues": {
+     "createdBy": "userTenant._id",
+     "tenantId": "userTenant.tenantId._id",
+     "createdByDisplay.name": "userTenant.display.name",
+     "createdByDisplay.email": "userTenant.display.email"
+    },
+    "staticValues": {
+     "status": "active"
+    }
+   }
+  ],
+  "forms": {
+   "read": {
+    "values": [
+     {
+      "name": "name"
+     },
+     {
+      "name": "description"
+     },
+     {
+      "name": "status"
+     },
+     {
+      "name": "seqId"
+     }
+    ]
+   },
+   "create": {
+    "values": [
+     {
+      "name": "name",
+      "label": {
+       "en": "Deliverable Name",
+       "es": "Nombre del Entregable"
+      },
+      "placeholder": {
+       "en": "e.g., Final Edit, Highlight Reel, Raw Footage",
+       "es": "ej., Edición Final, Reel de Destacados, Material en Bruto"
+      },
+      "type": "text",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "description",
+      "label": {
+       "en": "Description (Optional)",
+       "es": "Descripción (Opcional)"
+      },
+      "placeholder": {
+       "en": "Describe what this deliverable includes",
+       "es": "Describe qué incluye este entregable"
+      },
+      "type": "textarea",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "status",
+      "label": {
+       "en": "Status",
+       "es": "Estado"
+      },
+      "type": "select",
+      "defaultValue": "active",
+      "validation": "text",
+      "options": [
+       {
+        "value": "active",
+        "name": {
+         "en": "Active",
+         "es": "Activo"
+        }
+       },
+       {
+        "value": "inactive",
+        "name": {
+         "en": "Inactive",
+         "es": "Inactivo"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "update": {
+    "values": [
+     {
+      "name": "name",
+      "label": {
+       "en": "Deliverable Name",
+       "es": "Nombre del Entregable"
+      },
+      "placeholder": {
+       "en": "e.g., Final Edit, Highlight Reel, Raw Footage",
+       "es": "ej., Edición Final, Reel de Destacados, Material en Bruto"
+      },
+      "type": "text",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "description",
+      "label": {
+       "en": "Description (Optional)",
+       "es": "Descripción (Opcional)"
+      },
+      "placeholder": {
+       "en": "Describe what this deliverable includes",
+       "es": "Describe qué incluye este entregable"
+      },
+      "type": "textarea",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "status",
+      "label": {
+       "en": "Status",
+       "es": "Estado"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "active",
+        "name": {
+         "en": "Active",
+         "es": "Activo"
+        }
+       },
+       {
+        "value": "inactive",
+        "name": {
+         "en": "Inactive",
+         "es": "Inactivo"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "emailIntegrations": {
+  "data": {
+   "name": "emailIntegrations",
+   "singularName": {
+    "en": "Email Integration Setting",
+    "es": "Configuración de integración de correo"
+   },
+   "pluralName": {
+    "en": "Email Integration Settings",
+    "es": "Configuraciones de integración de correo"
+   },
+   "icon": "[Function FaCog]",
+   "hideFromNav": true,
+   "navParent": "emails",
+   "navParentDef": {
+    "key": "emails",
+    "label": {
+     "en": "Emails",
+     "es": "Correos"
+    },
+    "icon": "[Function FaEnvelope]",
+    "navOrder": 10,
+    "actions": [
+     {
+      "icon": "[Function FaCog]",
+      "href": "emailIntegrations"
+     }
+    ]
+   }
+  },
+  "preventNewItemFromCategoryPage": true,
+  "afterDelete": [
+   {
+    "type": "deleteItem",
+    "category": "aiContexts",
+    "filter": {
+     "scope": "emailIntegrations",
+     "scopeId": "_id"
+    }
+   }
+  ],
+  "createAction": {
+   "label": {
+    "en": "Connect Gmail",
+    "es": "Conectar Gmail"
+   },
+   "icon": "FaEnvelope",
+   "actionType": "backendAction",
+   "endpoint": "/api/email/connect/gmail",
+   "responseAction": "openInNewTab",
+   "responseField": "authUrl"
+  },
+  "itemsTable": {
+   "values": [
+    {
+     "key": "email",
+     "label": {
+      "en": "Email",
+      "es": "Correo"
+     },
+     "value": "email"
+    },
+    {
+     "key": "provider",
+     "label": {
+      "en": "Provider",
+      "es": "Proveedor"
+     },
+     "value": "provider",
+     "className": "sm:justify-center"
+    },
+    {
+     "key": "status",
+     "label": {
+      "en": "Status",
+      "es": "Estado"
+     },
+     "value": "status",
+     "className": "sm:justify-center"
+    },
+    {
+     "key": "Actions",
+     "label": {
+      "en": "Actions",
+      "es": "Acciones"
+     },
+     "value": "actions",
+     "type": "quickMenu"
+    }
+   ],
+   "customActions": [
+    {
+     "label": {
+      "en": "Disconnect",
+      "es": "Desconectar"
+     },
+     "title": {
+      "en": "Disconnect email integration",
+      "es": "Desconectar integración de correo"
+     },
+     "popoverText": {
+      "en": "Disconnect",
+      "es": "Desconectar"
+     },
+     "icon": "FaTimes",
+     "color": "red",
+     "actionType": "updateField",
+     "field": "status",
+     "value": "disconnected",
+     "showWhen": {
+      "field": "status",
+      "equals": "connected"
+     },
+     "confirmModal": {
+      "active": true,
+      "titleText": {
+       "en": "Disconnect this email integration?",
+       "es": "¿Desconectar esta integración de correo?"
+      },
+      "bodyText": {
+       "en": "This will stop syncing emails from this account. You can reconnect later.",
+       "es": "Esto detendrá la sincronización de correos de esta cuenta. Podrás reconectar más tarde."
+      },
+      "confirmText": {
+       "en": "Disconnect",
+       "es": "Desconectar"
+      },
+      "closeText": {
+       "en": "Cancel",
+       "es": "Cancelar"
+      }
+     }
+    },
+    {
+     "label": {
+      "en": "Reconnect",
+      "es": "Reconectar"
+     },
+     "title": {
+      "en": "Reconnect email integration",
+      "es": "Reconectar integración de correo"
+     },
+     "popoverText": {
+      "en": "Reconnect",
+      "es": "Reconectar"
+     },
+     "icon": "FaRedo",
+     "color": "green",
+     "actionType": "backendAction",
+     "endpoint": "/api/email/connect/gmail",
+     "responseAction": "openInNewTab",
+     "responseField": "authUrl",
+     "showWhen": {
+      "field": "status",
+      "equals": "disconnected"
+     }
+    }
+   ]
+  },
+  "forms": {
+   "read": {
+    "values": [
+     {
+      "name": "email"
+     },
+     {
+      "name": "provider"
+     },
+     {
+      "name": "status"
+     },
+     {
+      "name": "syncStatus"
+     },
+     {
+      "name": "watchExpiry"
+     }
+    ]
+   },
+   "update": {
+    "values": [
+     {
+      "name": "status",
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "connected",
+        "name": {
+         "en": "Connected",
+         "es": "Conectado"
+        }
+       },
+       {
+        "value": "disconnected",
+        "name": {
+         "en": "Disconnected",
+         "es": "Desconectado"
+        }
+       }
+      ]
+     },
+     {
+      "name": "disconnectReason",
+      "type": "text",
+      "validation": "textAllowEmptyString"
+     }
+    ],
+    "related": [
+     {
+      "name": "aiContexts",
+      "showAtMain": true,
+      "showAsArrayList": true,
+      "relatedValue": "scopeId",
+      "passedValue": "_id",
+      "sectionTitle": {
+       "en": "AI Context",
+       "es": "Contexto de IA"
+      },
+      "sectionTitleSingular": {
+       "en": "AI Context",
+       "es": "Contexto de IA"
+      },
+      "allowAddNew": true,
+      "useDrawerToUpdate": true,
+      "itemsTable": {
+       "displayMode": "list",
+       "allowDisplayModeToggle": true,
+       "values": [
+        {
+         "key": "Instructions",
+         "value": "content",
+         "label": {
+          "en": "Instructions",
+          "es": "Instrucciones"
+         }
+        },
+        {
+         "key": "Status",
+         "value": "status",
+         "type": "badge",
+         "className": "sm:justify-center",
+         "label": {
+          "en": "Status",
+          "es": "Estado"
+         }
+        },
+        {
+         "key": "Actions",
+         "value": "actions",
+         "type": "quickMenu",
+         "className": "!col-span-2 sm:justify-center",
+         "label": {
+          "en": "Actions",
+          "es": "Acciones"
+         }
+        }
+       ]
+      },
+      "additionalDataValues": {
+       "scope": "emailIntegrations"
+      }
+     }
+    ],
+    "beforeUpdate": [
+     {
+      "type": "addValue",
+      "triggerFields": [
+       "status"
+      ],
+      "condition": {
+       "path": "status",
+       "equals": "disconnected"
+      },
+      "staticValues": {
+       "disconnectReason": "manual"
+      }
+     }
+    ]
+   }
+  }
+ },
+ "expensesModels": {
+  "data": {
+   "name": "expensesModel",
+   "singularName": {
+    "en": "expense model",
+    "es": "modelo de gasto"
+   },
+   "pluralName": {
+    "en": "expenses models",
+    "es": "modelos de gastos"
+   }
+  },
+  "itemsTable": {
+   "values": [
+    {}
+   ]
+  }
+ },
+ "incomingEmails": {
+  "data": {
+   "name": "incomingEmails",
+   "singularName": {
+    "en": "Email",
+    "es": "Email"
+   },
+   "pluralName": {
+    "en": "Inbox",
+    "es": "Bandeja de Entrada"
+   },
+   "icon": "[Function FaInbox]",
+   "navParent": "emails",
+   "navOrder": 1,
+   "navParentDef": {
+    "key": "emails",
+    "label": {
+     "en": "Emails",
+     "es": "Emails"
+    },
+    "icon": "[Function FaEnvelope]",
+    "navOrder": 10,
+    "actions": [
+     {
+      "icon": "[Function FaCog]",
+      "href": "emailIntegrations"
+     }
+    ]
+   }
+  },
+  "defaultFilters": {
+   "mailboxFolder": {
+    "$ne": "discarded"
+   }
+  },
+  "itemsTable": {
+   "values": [
+    {
+     "key": "account",
+     "label": {
+      "en": "Account",
+      "es": "Cuenta"
+     },
+     "value": "integrationEmail"
+    },
+    {
+     "key": "from",
+     "label": {
+      "en": "From",
+      "es": "De"
+     },
+     "value": "from.email"
+    },
+    {
+     "key": "subject",
+     "label": {
+      "en": "Subject",
+      "es": "Asunto"
+     },
+     "value": "subject"
+    },
+    {
+     "key": "receivedAt",
+     "label": {
+      "en": "Received At",
+      "es": "Recibido el"
+     },
+     "value": "receivedAt",
+     "className": "sm:justify-center"
+    },
+    {
+     "key": "actions",
+     "label": {
+      "en": "Actions",
+      "es": "Acciones"
+     },
+     "value": "actions",
+     "type": "quickMenu",
+     "className": "sm:justify-center"
+    }
+   ]
+  },
+  "forms": {
+   "read": {
+    "values": [
+     {
+      "name": "from.email",
+      "label": {
+       "en": "From (Email)",
+       "es": "De (Email)"
+      },
+      "type": "text",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "from.name",
+      "label": {
+       "en": "From (Name)",
+       "es": "De (Nombre)"
+      },
+      "type": "text",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "subject",
+      "label": {
+       "en": "Subject",
+       "es": "Asunto"
+      },
+      "type": "text",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "bodyText",
+      "label": {
+       "en": "Body",
+       "es": "Cuerpo"
+      },
+      "type": "textarea",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "integrationEmail",
+      "label": {
+       "en": "Account",
+       "es": "Cuenta"
+      },
+      "type": "text",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "mailboxStatus",
+      "label": {
+       "en": "Mailbox Status",
+       "es": "Estado del Buzón"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "unread",
+        "name": {
+         "en": "Unread",
+         "es": "No Leído"
+        }
+       },
+       {
+        "value": "read",
+        "name": {
+         "en": "Read",
+         "es": "Leído"
+        }
+       },
+       {
+        "value": "archived",
+        "name": {
+         "en": "Archived",
+         "es": "Archivado"
+        }
+       }
+      ]
+     },
+     {
+      "name": "mailboxFolder",
+      "label": {
+       "en": "Mailbox",
+       "es": "Buzón"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "inbox",
+        "name": {
+         "en": "Inbox",
+         "es": "Bandeja de Entrada"
+        }
+       },
+       {
+        "value": "discarded",
+        "name": {
+         "en": "Discarded",
+         "es": "Descartado"
+        }
+       }
+      ]
+     },
+     {
+      "name": "ingestionStatus",
+      "label": {
+       "en": "Ingestion Status",
+       "es": "Estado de Ingesta"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "pending",
+        "name": {
+         "en": "Pending",
+         "es": "Pendiente"
+        }
+       },
+       {
+        "value": "processing",
+        "name": {
+         "en": "Processing",
+         "es": "Procesando"
+        }
+       },
+       {
+        "value": "ingested",
+        "name": {
+         "en": "Ingested",
+         "es": "Ingresado"
+        }
+       },
+       {
+        "value": "error",
+        "name": {
+         "en": "Error",
+         "es": "Error"
+        }
+       }
+      ]
+     },
+     {
+      "name": "receivedAt",
+      "label": {
+       "en": "Received At",
+       "es": "Recibido el"
+      },
+      "type": "date",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "aiDraftStatus",
+      "label": {
+       "en": "AI Draft Status",
+       "es": "Estado del Borrador de IA"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "pending",
+        "name": {
+         "en": "Pending",
+         "es": "Pendiente"
+        }
+       },
+       {
+        "value": "classifying",
+        "name": {
+         "en": "Classifying",
+         "es": "Clasificando"
+        }
+       },
+       {
+        "value": "classified",
+        "name": {
+         "en": "Classified",
+         "es": "Clasificado"
+        }
+       },
+       {
+        "value": "building_context",
+        "name": {
+         "en": "Building Context",
+         "es": "Construyendo Contexto"
+        }
+       },
+       {
+        "value": "generating",
+        "name": {
+         "en": "Generating",
+         "es": "Generando"
+        }
+       },
+       {
+        "value": "validating",
+        "name": {
+         "en": "Validating",
+         "es": "Validando"
+        }
+       },
+       {
+        "value": "ready",
+        "name": {
+         "en": "Ready",
+         "es": "Listo"
+        }
+       },
+       {
+        "value": "approved",
+        "name": {
+         "en": "Approved",
+         "es": "Aprobado"
+        }
+       },
+       {
+        "value": "sending",
+        "name": {
+         "en": "Sending",
+         "es": "Enviando"
+        }
+       },
+       {
+        "value": "sent",
+        "name": {
+         "en": "Sent",
+         "es": "Enviado"
+        }
+       },
+       {
+        "value": "rejected",
+        "name": {
+         "en": "Rejected",
+         "es": "Rechazado"
+        }
+       },
+       {
+        "value": "regenerating",
+        "name": {
+         "en": "Regenerating",
+         "es": "Regenerando"
+        }
+       },
+       {
+        "value": "failed",
+        "name": {
+         "en": "Failed",
+         "es": "Fallido"
+        }
+       },
+       {
+        "value": "skipped",
+        "name": {
+         "en": "Skipped",
+         "es": "Omitido"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "update": {
+    "values": [
+     {
+      "name": "from.email",
+      "label": {
+       "en": "From (Email)",
+       "es": "De (Email)"
+      },
+      "type": "text",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "from.name",
+      "label": {
+       "en": "From (Name)",
+       "es": "De (Nombre)"
+      },
+      "type": "text",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "subject",
+      "label": {
+       "en": "Subject",
+       "es": "Asunto"
+      },
+      "type": "text",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "bodyText",
+      "label": {
+       "en": "Body",
+       "es": "Cuerpo"
+      },
+      "type": "textarea",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "mailboxStatus",
+      "label": {
+       "en": "Mailbox Status",
+       "es": "Estado del Buzón"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "unread",
+        "name": {
+         "en": "Unread",
+         "es": "No Leído"
+        }
+       },
+       {
+        "value": "read",
+        "name": {
+         "en": "Read",
+         "es": "Leído"
+        }
+       },
+       {
+        "value": "archived",
+        "name": {
+         "en": "Archived",
+         "es": "Archivado"
+        }
+       }
+      ]
+     },
+     {
+      "name": "mailboxFolder",
+      "label": {
+       "en": "Mailbox",
+       "es": "Buzón"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "inbox",
+        "name": {
+         "en": "Inbox",
+         "es": "Bandeja de Entrada"
+        }
+       },
+       {
+        "value": "discarded",
+        "name": {
+         "en": "Discarded",
+         "es": "Descartado"
+        }
+       }
+      ]
+     },
+     {
+      "name": "ingestionStatus",
+      "label": {
+       "en": "Ingestion Status",
+       "es": "Estado de Ingesta"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "pending",
+        "name": {
+         "en": "Pending",
+         "es": "Pendiente"
+        }
+       },
+       {
+        "value": "processing",
+        "name": {
+         "en": "Processing",
+         "es": "Procesando"
+        }
+       },
+       {
+        "value": "ingested",
+        "name": {
+         "en": "Ingested",
+         "es": "Ingresado"
+        }
+       },
+       {
+        "value": "error",
+        "name": {
+         "en": "Error",
+         "es": "Error"
+        }
+       }
+      ]
+     },
+     {
+      "name": "receivedAt",
+      "label": {
+       "en": "Received At",
+       "es": "Recibido el"
+      },
+      "type": "date",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "aiDraftStatus",
+      "label": {
+       "en": "AI Draft Status",
+       "es": "Estado del Borrador de IA"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "pending",
+        "name": {
+         "en": "Pending",
+         "es": "Pendiente"
+        }
+       },
+       {
+        "value": "classifying",
+        "name": {
+         "en": "Classifying",
+         "es": "Clasificando"
+        }
+       },
+       {
+        "value": "classified",
+        "name": {
+         "en": "Classified",
+         "es": "Clasificado"
+        }
+       },
+       {
+        "value": "building_context",
+        "name": {
+         "en": "Building Context",
+         "es": "Construyendo Contexto"
+        }
+       },
+       {
+        "value": "generating",
+        "name": {
+         "en": "Generating",
+         "es": "Generando"
+        }
+       },
+       {
+        "value": "validating",
+        "name": {
+         "en": "Validating",
+         "es": "Validando"
+        }
+       },
+       {
+        "value": "ready",
+        "name": {
+         "en": "Ready",
+         "es": "Listo"
+        }
+       },
+       {
+        "value": "approved",
+        "name": {
+         "en": "Approved",
+         "es": "Aprobado"
+        }
+       },
+       {
+        "value": "sending",
+        "name": {
+         "en": "Sending",
+         "es": "Enviando"
+        }
+       },
+       {
+        "value": "sent",
+        "name": {
+         "en": "Sent",
+         "es": "Enviado"
+        }
+       },
+       {
+        "value": "rejected",
+        "name": {
+         "en": "Rejected",
+         "es": "Rechazado"
+        }
+       },
+       {
+        "value": "regenerating",
+        "name": {
+         "en": "Regenerating",
+         "es": "Regenerando"
+        }
+       },
+       {
+        "value": "failed",
+        "name": {
+         "en": "Failed",
+         "es": "Fallido"
+        }
+       },
+       {
+        "value": "skipped",
+        "name": {
+         "en": "Skipped",
+         "es": "Omitido"
+        }
+       }
+      ]
+     }
+    ],
+    "related": [
+     {
+      "name": "aiEmailDrafts",
+      "showAtMain": true,
+      "relatedValue": "incomingEmailId",
+      "passedValue": "_id",
+      "sectionTitle": {
+       "en": "AI Drafts",
+       "es": "Borradores de IA"
+      },
+      "sectionTitleSingular": {
+       "en": "AI Draft",
+       "es": "Borrador de IA"
+      },
+      "allowAddNew": false
+     }
+    ]
+   }
+  },
+  "afterNew": [
+   {
+    "type": "scheduleJob",
+    "queueName": "ai_pipeline",
+    "jobName": "AI_CLASSIFY",
+    "jobId": "ai_classify_{_id}",
+    "data": {
+     "staticValues": {
+      "type": "AI_CLASSIFY"
+     },
+     "insertedItemValues": {
+      "incomingEmailId": "_id",
+      "tenantId": "tenantId",
+      "integrationId": "integrationId"
+     }
+    }
+   },
+   {
+    "type": "sendNotification",
+    "recipients": {
+     "type": "roles",
+     "roles": [
+      "owner",
+      "admin"
+     ]
+    },
+    "notification": {
+     "title": {
+      "en": "New Email Received",
+      "es": "Nuevo correo recibido"
+     },
+     "message": {
+      "en": "New email from {from.email}: {subject}",
+      "es": "Nuevo correo de {from.email}: {subject}"
+     },
+     "type": "info",
+     "priority": "normal",
+     "linkTo": {
+      "category": "incomingEmails",
+      "itemId": "_id"
+     }
+    }
+   }
+  ]
+ },
+ "notifications": {
+  "data": {
+   "name": "notifications",
+   "singularName": {
+    "en": "Notification",
+    "es": "Notificación"
+   },
+   "pluralName": {
+    "en": "Notifications",
+    "es": "Notificaciones"
+   },
+   "icon": "[Function FaBell]",
+   "scopeField": "recipientId",
+   "scope": "userOnly",
+   "hideFromNav": true
+  },
+  "itemsTable": {
+   "values": [
+    {
+     "key": "type",
+     "value": "type"
+    }
+   ]
+  },
+  "forms": {
+   "read": {
+    "values": [
+     {
+      "name": "recipientId"
+     },
+     {
+      "name": "recipientDisplay"
+     },
+     {
+      "name": "senderId"
+     },
+     {
+      "name": "senderDisplay"
+     },
+     {
+      "name": "title"
+     },
+     {
+      "name": "message"
+     },
+     {
+      "name": "type"
+     },
+     {
+      "name": "priority"
+     },
+     {
+      "name": "relatedItem"
+     },
+     {
+      "name": "read"
+     },
+     {
+      "name": "readAt"
+     },
+     {
+      "name": "createdAt"
+     },
+     {
+      "name": "tenantId"
+     }
+    ]
+   },
+   "update": {
+    "values": [
+     {
+      "name": "read",
+      "type": "hidden",
+      "validation": "boolean"
+     },
+     {
+      "name": "readAt",
+      "type": "hidden",
+      "validation": "date"
+     }
+    ]
+   }
+  }
+ },
+ "payments": {
+  "data": {
+   "name": "payments",
+   "singularName": {
+    "en": "Payment",
+    "es": "Pago"
+   },
+   "pluralName": {
+    "en": "Payments",
+    "es": "Pagos"
+   },
+   "hideFromNav": true
+  },
+  "itemsTable": {
+   "values": [
+    "name",
+    "totalAmount"
+   ],
+   "indexValueName": ""
+  },
+  "forms": {
+   "create": {
+    "values": []
+   },
+   "update": {
+    "related": [
+     {
+      "name": "transactions",
+      "relatedValue": "paymentId",
+      "passedValue": "_id",
+      "showAsArrayList": true,
+      "useDrawerToUpdate": true,
+      "itemsTable": {
+       "values": [
+        "transactionId",
+        "amount",
+        "status"
+       ]
+      }
+     }
+    ],
+    "values": [
+     {
+      "name": "totalAmount",
+      "label": {
+       "en": "total Amount",
+       "es": "Monto total"
+      },
+      "placeholder": {
+       "en": "Enter the final Amount",
+       "es": "Introduce el monto final"
+      },
+      "type": "text",
+      "validation": "price"
+     },
+     {
+      "name": "parts",
+      "label": {
+       "en": "Divide the payment in parts",
+       "es": "Divide el pago en partes"
+      },
+      "placeholder": {
+       "en": "Enter the number of parts here",
+       "es": "Introduce el numero de partes aqui"
+      },
+      "type": "number",
+      "validation": "number"
+     },
+     {
+      "name": "status",
+      "label": {
+       "en": "Select the status",
+       "es": "Selecciona el estado"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "pending",
+        "name": {
+         "en": "Pending",
+         "es": "Pendiente"
+        }
+       },
+       {
+        "value": "paid",
+        "name": {
+         "en": "Paid",
+         "es": "Pagado"
+        }
+       },
+       {
+        "value": "unpaid",
+        "name": {
+         "en": "Unpaid",
+         "es": "Sin pagar"
+        }
+       },
+       {
+        "value": "failed",
+        "name": {
+         "en": "Failed",
+         "es": "Fallido"
+        }
+       },
+       {
+        "value": "void",
+        "name": {
+         "en": "Void",
+         "es": "Anulado"
+        }
+       },
+       {
+        "value": "refunded",
+        "name": {
+         "en": "Refunded",
+         "es": "Reembolsado"
+        }
+       }
+      ]
+     },
+     {
+      "name": "discount",
+      "label": {
+       "en": "Discount",
+       "es": "Descuento"
+      },
+      "placeholder": {
+       "en": "Enter your discount percentage here",
+       "es": "Introduce tu porcentaje de descuento aqui"
+      },
+      "type": "number",
+      "validation": "price"
+     },
+     {
+      "name": "notes",
+      "label": {
+       "en": "Payment notes",
+       "es": "Notas del pago"
+      },
+      "placeholder": {
+       "en": "Enter your payment notes here",
+       "es": "Introduce las notas del pago aqui"
+      },
+      "type": "textarea",
+      "validation": "textAllowEmptyString"
+     }
+    ]
+   }
+  }
+ },
+ "relationships": {
+  "data": {
+   "name": "relationships",
+   "model": "relationships",
+   "singularName": {
+    "en": "Relationship",
+    "es": "Relación"
+   },
+   "pluralName": {
+    "en": "Relationships",
+    "es": "Relaciones"
+   },
+   "icon": "[Function FaLink]",
+   "scope": "all"
+  },
+  "itemsTable": {
+   "values": [
+    {
+     "key": "From",
+     "value": "from.kind",
+     "label": {
+      "en": "From",
+      "es": "Desde"
+     }
+    },
+    {
+     "key": "To",
+     "value": "to.kind",
+     "label": {
+      "en": "To",
+      "es": "Hacia"
+     }
+    },
+    {
+     "key": "Type",
+     "value": "rel",
+     "label": {
+      "en": "Type",
+      "es": "Tipo"
+     }
+    },
+    {
+     "key": "Created",
+     "value": "createdAt",
+     "type": "date",
+     "label": {
+      "en": "Created",
+      "es": "Creado"
+     }
+    }
+   ]
+  },
+  "forms": {
+   "read": {
+    "values": [
+     {
+      "name": "from"
+     },
+     {
+      "name": "to"
+     },
+     {
+      "name": "rel"
+     },
+     {
+      "name": "meta"
+     },
+     {
+      "name": "tenantId"
+     },
+     {
+      "name": "createdAt"
+     },
+     {
+      "name": "updatedAt"
+     }
+    ]
+   },
+   "create": {
+    "values": [
+     {
+      "name": "from.kind",
+      "label": {
+       "en": "From Collection",
+       "es": "Colección de origen"
+      },
+      "type": "text",
+      "validation": "text",
+      "required": true,
+      "placeholder": {
+       "en": "e.g., tasks, projects, weddings",
+       "es": "ej.: tasks, projects, weddings"
+      }
+     },
+     {
+      "name": "from.id",
+      "label": {
+       "en": "From ID",
+       "es": "ID de origen"
+      },
+      "type": "text",
+      "validation": "text",
+      "required": true,
+      "placeholder": {
+       "en": "ObjectId of source item",
+       "es": "ObjectId del elemento de origen"
+      }
+     },
+     {
+      "name": "to.kind",
+      "label": {
+       "en": "To Collection",
+       "es": "Colección de destino"
+      },
+      "type": "text",
+      "validation": "text",
+      "required": true,
+      "placeholder": {
+       "en": "e.g., projects, weddings",
+       "es": "ej.: projects, weddings"
+      }
+     },
+     {
+      "name": "to.id",
+      "label": {
+       "en": "To ID",
+       "es": "ID de destino"
+      },
+      "type": "text",
+      "validation": "text",
+      "required": true,
+      "placeholder": {
+       "en": "ObjectId of target item",
+       "es": "ObjectId del elemento de destino"
+      }
+     },
+     {
+      "name": "rel",
+      "label": {
+       "en": "Relationship Type",
+       "es": "Tipo de relación"
+      },
+      "type": "select",
+      "validation": "text",
+      "required": true,
+      "options": [
+       {
+        "value": "parent_of",
+        "name": {
+         "en": "Parent Of",
+         "es": "Padre de"
+        }
+       },
+       {
+        "value": "child_of",
+        "name": {
+         "en": "Child Of",
+         "es": "Hijo de"
+        }
+       },
+       {
+        "value": "has_data",
+        "name": {
+         "en": "Has Data",
+         "es": "Tiene datos"
+        }
+       },
+       {
+        "value": "data_for",
+        "name": {
+         "en": "Data For",
+         "es": "Datos para"
+        }
+       },
+       {
+        "value": "created_from",
+        "name": {
+         "en": "Created From",
+         "es": "Creado desde"
+        }
+       },
+       {
+        "value": "assigned_to",
+        "name": {
+         "en": "Assigned To",
+         "es": "Asignado a"
+        }
+       },
+       {
+        "value": "references",
+        "name": {
+         "en": "References",
+         "es": "Referencias"
+        }
+       },
+       {
+        "value": "depends_on",
+        "name": {
+         "en": "Depends On",
+         "es": "Depende de"
+        }
+       }
+      ]
+     },
+     {
+      "name": "meta",
+      "label": {
+       "en": "Metadata (JSON)",
+       "es": "Metadatos (JSON)"
+      },
+      "type": "textarea",
+      "validation": "textAllowEmptyString",
+      "placeholder": "{\"segmentId\": \"...\", \"role\": \"primary\"}"
+     }
+    ]
+   },
+   "update": {
+    "values": [
+     {
+      "name": "from.kind",
+      "label": {
+       "en": "From Collection",
+       "es": "Colección de origen"
+      },
+      "type": "text",
+      "validation": "text"
+     },
+     {
+      "name": "from.id",
+      "label": {
+       "en": "From ID",
+       "es": "ID de origen"
+      },
+      "type": "text",
+      "validation": "text"
+     },
+     {
+      "name": "to.kind",
+      "label": {
+       "en": "To Collection",
+       "es": "Colección de destino"
+      },
+      "type": "text",
+      "validation": "text"
+     },
+     {
+      "name": "to.id",
+      "label": {
+       "en": "To ID",
+       "es": "ID de destino"
+      },
+      "type": "text",
+      "validation": "text"
+     },
+     {
+      "name": "rel",
+      "label": {
+       "en": "Relationship Type",
+       "es": "Tipo de relación"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "parent_of",
+        "name": {
+         "en": "Parent Of",
+         "es": "Padre de"
+        }
+       },
+       {
+        "value": "child_of",
+        "name": {
+         "en": "Child Of",
+         "es": "Hijo de"
+        }
+       },
+       {
+        "value": "has_data",
+        "name": {
+         "en": "Has Data",
+         "es": "Tiene datos"
+        }
+       },
+       {
+        "value": "data_for",
+        "name": {
+         "en": "Data For",
+         "es": "Datos para"
+        }
+       },
+       {
+        "value": "created_from",
+        "name": {
+         "en": "Created From",
+         "es": "Creado desde"
+        }
+       },
+       {
+        "value": "assigned_to",
+        "name": {
+         "en": "Assigned To",
+         "es": "Asignado a"
+        }
+       },
+       {
+        "value": "references",
+        "name": {
+         "en": "References",
+         "es": "Referencias"
+        }
+       },
+       {
+        "value": "depends_on",
+        "name": {
+         "en": "Depends On",
+         "es": "Depende de"
+        }
+       }
+      ]
+     },
+     {
+      "name": "meta",
+      "label": {
+       "en": "Metadata (JSON)",
+       "es": "Metadatos (JSON)"
+      },
+      "type": "textarea",
+      "validation": "textAllowEmptyString"
+     }
+    ]
+   }
+  },
+  "beforeNew": [
+   {
+    "type": "addValue",
+    "userValues": {
+     "tenantId": "userTenant.tenantId"
+    }
+   }
+  ]
+ },
+ "shoot_sessions": {
+  "data": {
+   "name": "shoot_sessions",
+   "model": "shoot_sessions",
+   "singularName": {
+    "en": "Shoot Session",
+    "es": "Sesión de Grabación"
+   },
+   "pluralName": {
+    "en": "Shoot Sessions",
+    "es": "Sesiones de Grabación"
+   },
+   "icon": "[Function FaCalendarDay]",
+   "scope": "all",
+   "hideFromNav": true,
+   "navParent": "video_projects",
+   "navOrder": 3
+  },
+  "preventNewItemFromCategoryPage": true,
+  "views": {
+   "enabled": true
+  },
+  "itemsTable": {
+   "values": [
+    {
+     "key": "Label",
+     "label": {
+      "en": "Label",
+      "es": "Etiqueta"
+     },
+     "value": "label"
+    },
+    {
+     "key": "Kind",
+     "label": {
+      "en": "Kind",
+      "es": "Tipo"
+     },
+     "value": "kind",
+     "className": "sm:justify-center"
+    },
+    {
+     "key": "Date",
+     "label": {
+      "en": "Date",
+      "es": "Fecha"
+     },
+     "value": "date",
+     "type": "date",
+     "className": "sm:justify-center"
+    },
+    {
+     "key": "Hours",
+     "label": {
+      "en": "Hours",
+      "es": "Horas"
+     },
+     "value": "totalHours",
+     "className": "sm:justify-center"
+    },
+    {
+     "key": "Stops",
+     "label": {
+      "en": "Stops",
+      "es": "Paradas"
+     },
+     "value": "stops.length",
+     "className": "sm:justify-center"
+    },
+    {
+     "key": "Status",
+     "label": {
+      "en": "Status",
+      "es": "Estado"
+     },
+     "value": "status",
+     "type": "badge",
+     "className": "sm:justify-center"
+    },
+    {
+     "key": "Actions",
+     "label": {
+      "en": "Actions",
+      "es": "Acciones"
+     },
+     "value": "actions",
+     "type": "quickMenu",
+     "className": "!col-span-2 sm:justify-center"
+    }
+   ]
+  },
+  "beforeNew": [
+   {
+    "type": "addValue",
+    "userValues": {
+     "tenantId": "userTenant.tenantId._id"
+    },
+    "staticValues": {
+     "status": "pending"
+    },
+    "fromDbValues": [
+     {
+      "name": "projects",
+      "dynamicData": [
+       {
+        "key": "_id",
+        "value": "scopeId"
+       }
+      ],
+      "valuesToUse": [
+       {
+        "key": "date",
+        "value": "eventDate"
+       },
+       {
+        "key": "projectTitle",
+        "value": "title"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "afterNew": [
+   {
+    "type": "newItem",
+    "category": "wedding_videography_tasks",
+    "modelKey": "tasks",
+    "triggerAfterHooks": true,
+    "staticValues": {
+     "scope": "projects",
+     "kind": "filming",
+     "status": "todo",
+     "priority": "normal",
+     "visibility": "private"
+    },
+    "insertedItemValues": {
+     "scopeId": "scopeId",
+     "meta.shootSessionId": "_id",
+     "event.startAt": "startAt",
+     "event.endAt": "endAt",
+     "title": "{projectTitle} - {label} - shoot session",
+     "dueAt": "date"
+    },
+    "userValues": {
+     "tenantId": "userTenant.tenantId._id"
+    }
+   },
+   {
+    "type": "newItem",
+    "category": "relationships",
+    "staticValues": {
+     "rel": "child_of",
+     "from.kind": "shoot_sessions"
+    },
+    "insertedItemValues": {
+     "from.id": "_id",
+     "to.id": "scopeId",
+     "to.kind": "scope"
+    },
+    "userValues": {
+     "tenantId": "userTenant.tenantId"
+    }
+   }
+  ],
+  "afterDelete": [
+   {
+    "type": "deleteItem",
+    "category": "relationships",
+    "filter": {
+     "from.id": "_id",
+     "from.kind": "shoot_sessions"
+    }
+   },
+   {
+    "type": "deleteItem",
+    "category": "relationships",
+    "filter": {
+     "to.id": "_id",
+     "to.kind": "shoot_sessions"
+    }
+   }
+  ],
+  "forms": {
+   "read": {
+    "values": [
+     {
+      "name": "scope"
+     },
+     {
+      "name": "scopeId"
+     },
+     {
+      "name": "label"
+     },
+     {
+      "name": "kind"
+     },
+     {
+      "name": "status"
+     },
+     {
+      "name": "date"
+     },
+     {
+      "name": "startAt"
+     },
+     {
+      "name": "endAt"
+     },
+     {
+      "name": "totalHours"
+     },
+     {
+      "name": "stops"
+     },
+     {
+      "name": "notes"
+     },
+     {
+      "name": "tenantId"
+     },
+     {
+      "name": "seqId"
+     }
+    ]
+   },
+   "create": {
+    "values": [
+     {
+      "name": "scope",
+      "type": "hidden",
+      "defaultValue": "projects",
+      "validation": "text"
+     },
+     {
+      "name": "scopeId",
+      "label": {
+       "en": "Parent",
+       "es": "Padre"
+      },
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "label",
+      "label": {
+       "en": "Day Label",
+       "es": "Etiqueta del Día"
+      },
+      "type": "text",
+      "validation": "textAllowEmptyString",
+      "placeholder": {
+       "en": "e.g., Wedding Day, Rehearsal Dinner",
+       "es": "ej., Día de la Boda, Cena de Ensayo"
+      }
+     },
+     {
+      "name": "kind",
+      "label": {
+       "en": "Day Kind",
+       "es": "Tipo de Día"
+      },
+      "type": "select",
+      "validation": "text",
+      "defaultValue": "full",
+      "options": [
+       {
+        "name": {
+         "en": "Full Wedding",
+         "es": "Boda Completa"
+        },
+        "value": "full"
+       },
+       {
+        "name": {
+         "en": "Rehearsal",
+         "es": "Ensayo"
+        },
+        "value": "rehearsal"
+       },
+       {
+        "name": {
+         "en": "Preparation",
+         "es": "Preparación"
+        },
+        "value": "prep"
+       },
+       {
+        "name": {
+         "en": "Photoshoot",
+         "es": "Sesión Fotográfica"
+        },
+        "value": "photoshoot"
+       },
+       {
+        "name": {
+         "en": "Ceremony",
+         "es": "Ceremonia"
+        },
+        "value": "ceremony"
+       },
+       {
+        "name": {
+         "en": "Reception",
+         "es": "Recepción"
+        },
+        "value": "reception"
+       },
+       {
+        "name": {
+         "en": "Party",
+         "es": "Fiesta"
+        },
+        "value": "party"
+       },
+       {
+        "name": {
+         "en": "Other",
+         "es": "Otro"
+        },
+        "value": "other"
+       }
+      ]
+     },
+     {
+      "name": "notes",
+      "label": {
+       "en": "Notes",
+       "es": "Notas"
+      },
+      "type": "textarea",
+      "validation": "textAllowEmptyString"
+     }
+    ]
+   },
+   "update": {
+    "afterUpdate": [
+     {
+      "type": "addValue",
+      "triggerFields": [
+       "startAt",
+       "endAt",
+       "stops",
+       "kind",
+       "status",
+       "date"
+      ],
+      "fromDbValues": [
+       {
+        "name": "tasks",
+        "dynamicData": [
+         {
+          "key": "meta.shootSessionId",
+          "value": "_id"
+         }
+        ],
+        "skipNotFound": true,
+        "valuesToUse": [
+         {
+          "key": "linkedTaskId",
+          "value": "_id"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "updateItem",
+      "category": "tasks",
+      "triggerFields": [
+       "startAt",
+       "endAt",
+       "stops",
+       "kind",
+       "status",
+       "date"
+      ],
+      "condition": {
+       "path": "linkedTaskId",
+       "exists": true
+      },
+      "filter": {
+       "_id": "linkedTaskId"
+      },
+      "insertedItemValues": {
+       "event.startAt": "startAt",
+       "event.endAt": "endAt",
+       "dueAt": "date"
+      }
+     },
+     {
+      "type": "broadcastRefetch",
+      "category": "shoot_sessions",
+      "triggerFields": [
+       "visibility"
+      ]
+     }
+    ],
+    "related": [
+     {
+      "name": "fileSystem",
+      "label": {
+       "en": "Session Files",
+       "es": "Archivos de la Sesión"
+      },
+      "showAtMain": true,
+      "customComponent": "FileListDisplay",
+      "relatedValue": "parentItemId",
+      "passedValue": "_id",
+      "rootName": "shoot_sessions",
+      "aditionalDataForFetching": {
+       "parentCategory": "shoot_sessions"
+      },
+      "allowUpload": true,
+      "allowDelete": true
+     }
+    ],
+    "fieldList": [
+     {
+      "name": "stops",
+      "sectionTitle": {
+       "en": "Timeline Stops",
+       "es": "Paradas de la Línea de Tiempo"
+      },
+      "sectionTitleSingular": {
+       "en": "Stop",
+       "es": "Parada"
+      },
+      "useDrawerToUpdate": true,
+      "itemsTable": {
+       "displayMode": "timeline",
+       "allowDisplayModeToggle": true,
+       "values": [
+        {
+         "key": "Location",
+         "label": {
+          "en": "Location",
+          "es": "Ubicación"
+         },
+         "value": "location.name"
+        },
+        {
+         "key": "Kind",
+         "label": {
+          "en": "Kind",
+          "es": "Tipo"
+         },
+         "value": "kind",
+         "type": "badge"
+        },
+        {
+         "key": "Start",
+         "label": {
+          "en": "Start",
+          "es": "Inicio"
+         },
+         "value": "startAt",
+         "type": "date"
+        },
+        {
+         "key": "End",
+         "label": {
+          "en": "End",
+          "es": "Fin"
+         },
+         "value": "endAt",
+         "type": "date"
+        },
+        {
+         "key": "Hours",
+         "value": "hours",
+         "label": {
+          "en": "Hours",
+          "es": "Horas"
+         }
+        },
+        {
+         "key": "Actions",
+         "label": {
+          "en": "Actions",
+          "es": "Acciones"
+         },
+         "value": "actions",
+         "type": "quickMenu",
+         "className": "!col-span-2 sm:justify-center"
+        }
+       ]
+      },
+      "values": [
+       {
+        "name": "kind",
+        "label": {
+         "en": "Stop Kind",
+         "es": "Tipo de Parada"
+        },
+        "type": "select",
+        "validation": "text",
+        "defaultValue": "other",
+        "options": [
+         {
+          "name": {
+           "en": "Getting Ready",
+           "es": "Preparativos"
+          },
+          "value": "getting_ready"
+         },
+         {
+          "name": {
+           "en": "Ceremony",
+           "es": "Ceremonia"
+          },
+          "value": "ceremony"
+         },
+         {
+          "name": {
+           "en": "Reception",
+           "es": "Recepción"
+          },
+          "value": "reception"
+         },
+         {
+          "name": {
+           "en": "Party",
+           "es": "Fiesta"
+          },
+          "value": "party"
+         },
+         {
+          "name": {
+           "en": "Photoshoot",
+           "es": "Sesión Fotográfica"
+          },
+          "value": "photoshoot"
+         },
+         {
+          "name": {
+           "en": "Preparation",
+           "es": "Preparación"
+          },
+          "value": "prep"
+         },
+         {
+          "name": {
+           "en": "Other",
+           "es": "Otro"
+          },
+          "value": "other"
+         }
+        ]
+       },
+       {
+        "name": "startAt",
+        "label": {
+         "en": "Start Date/Time",
+         "es": "Fecha/Hora de Inicio"
+        },
+        "type": "date",
+        "includeTime": true,
+        "validation": "date"
+       },
+       {
+        "name": "endAt",
+        "label": {
+         "en": "End Date/Time",
+         "es": "Fecha/Hora de Fin"
+        },
+        "type": "date",
+        "includeTime": true,
+        "validation": "date"
+       },
+       {
+        "name": "hours",
+        "label": {
+         "en": "Duration (hours)",
+         "es": "Duración (horas)"
+        },
+        "type": "number",
+        "validation": "number",
+        "placeholder": {
+         "en": "e.g., 2.5",
+         "es": "ej., 2.5"
+        }
+       },
+       {
+        "name": "location.name",
+        "label": {
+         "en": "Location Name",
+         "es": "Nombre de la Ubicación"
+        },
+        "type": "text",
+        "validation": "textAllowEmptyString",
+        "placeholder": {
+         "en": "e.g., Big Mountain Venue",
+         "es": "ej., Salón Big Mountain"
+        }
+       },
+       {
+        "name": "location.address",
+        "label": {
+         "en": "Location Address",
+         "es": "Dirección de la Ubicación"
+        },
+        "type": "text",
+        "validation": "textAllowEmptyString",
+        "placeholder": {
+         "en": "e.g., 1255 Big Road Avenue",
+         "es": "ej., Av. Big Road 1255"
+        }
+       },
+       {
+        "name": "location.room",
+        "label": {
+         "en": "Room",
+         "es": "Salón"
+        },
+        "type": "text",
+        "validation": "textAllowEmptyString",
+        "placeholder": {
+         "en": "e.g., Ballroom A",
+         "es": "ej., Salón de Baile A"
+        }
+       },
+       {
+        "name": "notes",
+        "label": {
+         "en": "Notes",
+         "es": "Notas"
+        },
+        "type": "textarea",
+        "validation": "textAllowEmptyString"
+       }
+      ]
+     }
+    ],
+    "values": [
+     {
+      "name": "label",
+      "label": {
+       "en": "Day Label",
+       "es": "Etiqueta del Día"
+      },
+      "type": "text",
+      "validation": "textAllowEmptyString",
+      "placeholder": {
+       "en": "e.g., Wedding Day, Rehearsal Dinner",
+       "es": "ej., Día de la Boda, Cena de Ensayo"
+      }
+     },
+     {
+      "name": "kind",
+      "label": {
+       "en": "Day Kind",
+       "es": "Tipo de Día"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "name": {
+         "en": "Full Wedding",
+         "es": "Boda Completa"
+        },
+        "value": "full"
+       },
+       {
+        "name": {
+         "en": "Rehearsal",
+         "es": "Ensayo"
+        },
+        "value": "rehearsal"
+       },
+       {
+        "name": {
+         "en": "Preparation",
+         "es": "Preparación"
+        },
+        "value": "prep"
+       },
+       {
+        "name": {
+         "en": "Photoshoot",
+         "es": "Sesión Fotográfica"
+        },
+        "value": "photoshoot"
+       },
+       {
+        "name": {
+         "en": "Ceremony",
+         "es": "Ceremonia"
+        },
+        "value": "ceremony"
+       },
+       {
+        "name": {
+         "en": "Reception",
+         "es": "Recepción"
+        },
+        "value": "reception"
+       },
+       {
+        "name": {
+         "en": "Party",
+         "es": "Fiesta"
+        },
+        "value": "party"
+       },
+       {
+        "name": {
+         "en": "Other",
+         "es": "Otro"
+        },
+        "value": "other"
+       }
+      ]
+     },
+     {
+      "name": "date",
+      "label": {
+       "en": "Date",
+       "es": "Fecha"
+      },
+      "type": "date",
+      "dateView": "full",
+      "validation": "date",
+      "placeholder": {
+       "en": "Calendar date for this session",
+       "es": "Fecha del calendario para esta sesión"
+      }
+     },
+     {
+      "name": "status",
+      "label": {
+       "en": "Status",
+       "es": "Estado"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "name": {
+         "en": "Pending",
+         "es": "Pendiente"
+        },
+        "value": "pending"
+       },
+       {
+        "name": {
+         "en": "Scheduled",
+         "es": "Programada"
+        },
+        "value": "scheduled"
+       },
+       {
+        "name": {
+         "en": "Completed",
+         "es": "Completada"
+        },
+        "value": "completed"
+       },
+       {
+        "name": {
+         "en": "Cancelled",
+         "es": "Cancelada"
+        },
+        "value": "cancelled"
+       }
+      ]
+     },
+     {
+      "name": "notes",
+      "label": {
+       "en": "Notes",
+       "es": "Notas"
+      },
+      "type": "textarea",
+      "validation": "textAllowEmptyString"
+     }
+    ]
+   }
+  },
+  "visibility": {
+   "rules": {
+    "private": {
+     "allowedRoles": [
+      "power_admin"
+     ],
+     "allowCreator": true,
+     "allowOwner": true,
+     "allowAssignees": true,
+     "allowTenantOwner": true
+    },
+    "public": {
+     "allowedRoles": [
+      "*"
+     ],
+     "allowCreator": true,
+     "allowOwner": true,
+     "allowAssignees": true,
+     "allowTenantOwner": true
+    },
+    "vendor_access": {
+     "allowedRoles": [
+      "owner",
+      "admin",
+      "videographer",
+      "editor"
+     ],
+     "allowCreator": true,
+     "allowOwner": true,
+     "allowAssignees": true,
+     "allowTenantOwner": true
+    }
+   },
+   "availableOptions": [
+    "private",
+    "public",
+    "vendor_access"
+   ],
+   "defaultVisibility": "private"
+  },
+  "accessMirroring": {
+   "enabled": true,
+   "targets": [
+    {
+     "category": "projects",
+     "relationField": "scopeId",
+     "strategy": "direct"
+    }
+   ]
+  }
+ },
+ "subscriptions": {
+  "data": {
+   "name": "subscriptions",
+   "singularName": {
+    "en": "Subscription",
+    "es": "Suscripcion"
+   },
+   "pluralName": {
+    "en": "Subscriptions",
+    "es": "Suscripciones"
+   },
+   "hideFromNav": true
+  },
+  "itemsTable": {
+   "values": [
+    "name",
+    "totalAmount"
+   ],
+   "indexValueName": ""
+  },
+  "forms": {
+   "create": {
+    "values": []
+   },
+   "read": {
+    "values": [
+     {
+      "name": "isActive"
+     },
+     {
+      "name": "_id"
+     },
+     {
+      "name": "price"
+     },
+     {
+      "name": "currency"
+     },
+     {
+      "name": "planId"
+     },
+     {
+      "name": "parent_id"
+     },
+     {
+      "name": "tenantId"
+     },
+     {
+      "name": "ownerType"
+     },
+     {
+      "name": "planName"
+     },
+     {
+      "name": "interval"
+     },
+     {
+      "name": "status"
+     },
+     {
+      "name": "cancelAt"
+     },
+     {
+      "name": "scheduledActivationDate"
+     }
+    ]
+   },
+   "update": {
+    "values": []
+   }
+  }
+ },
+ "tasks": {
+  "data": {
+   "name": "projects",
+   "singularName": {
+    "en": "Project",
+    "es": "Proyecto"
+   },
+   "pluralName": {
+    "en": "Projects",
+    "es": "Proyectos"
+   }
+  },
+  "itemsTable": {
+   "values": [
+    {
+     "key": "title",
+     "label": {
+      "en": "Title",
+      "es": "Título"
+     },
+     "value": "title"
+    },
+    {
+     "key": "clientDisplay.name",
+     "label": {
+      "en": "Client",
+      "es": "Cliente"
+     },
+     "value": "clientDisplay.name"
+    },
+    {
+     "key": "stage",
+     "label": {
+      "en": "Stage",
+      "es": "Etapa"
+     },
+     "value": "stage"
+    },
+    {
+     "key": "status",
+     "label": {
+      "en": "Status",
+      "es": "Estado"
+     },
+     "value": "status"
+    }
+   ]
+  },
+  "forms": {
+   "read": {
+    "values": [
+     {
+      "name": "title"
+     },
+     {
+      "name": "clientDisplay"
+     },
+     {
+      "name": "stage"
+     },
+     {
+      "name": "status"
+     }
+    ]
+   },
+   "create": {
+    "values": []
+   }
+  }
+ },
+ "transactions": {
+  "data": {
+   "name": "transactions",
+   "singularName": {
+    "en": "Transaction",
+    "es": "Transaccion"
+   },
+   "pluralName": {
+    "en": "Transactions",
+    "es": "Transacciones"
+   },
+   "hideFromNav": true
+  },
+  "itemsTable": {
+   "values": [
+    "status",
+    "transactionId"
+   ],
+   "indexValueName": ""
+  },
+  "forms": {
+   "new": [],
+   "update": {
+    "values": [
+     {
+      "name": "paymentMethod",
+      "label": {
+       "en": "Payment Method",
+       "es": "Metodo de pago"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": "paymentMethods"
+     }
+    ]
+   }
+  }
+ },
+ "userActivity": {
+  "data": {
+   "name": "userActivity",
+   "model": "userActivity",
+   "singularName": {
+    "en": "User Activity",
+    "es": "Actividad del usuario"
+   },
+   "pluralName": {
+    "en": "User Activity",
+    "es": "Actividad del usuario"
+   },
+   "icon": "[Function FaClipboardList]",
+   "hideFromNav": false,
+   "navParent": "system-admin"
+  },
+  "preventNewItemFromCategoryPage": true,
+  "dataSource": {
+   "getAll": "/api/admin/user-activity"
+  },
+  "beforeNew": [
+   {
+    "type": "addValue",
+    "userValues": {
+     "tenantId": "userTenant.tenantId._id"
+    },
+    "staticValues": {
+     "source": "server"
+    },
+    "modifiedValues": [
+     {
+      "name": "recordedAt",
+      "rule": "now"
+     }
+    ]
+   }
+  ],
+  "forms": {
+   "read": {
+    "values": [
+     {
+      "name": "tenantId"
+     },
+     {
+      "name": "userTenantId"
+     },
+     {
+      "name": "userId"
+     },
+     {
+      "name": "category"
+     },
+     {
+      "name": "action"
+     },
+     {
+      "name": "source"
+     },
+     {
+      "name": "requestId"
+     },
+     {
+      "name": "durationMs"
+     },
+     {
+      "name": "metadata"
+     },
+     {
+      "name": "recordedAt"
+     },
+     {
+      "name": "_id"
+     }
+    ]
+   },
+   "create": {
+    "values": [
+     {
+      "name": "tenantId",
+      "label": {
+       "en": "Tenant ID",
+       "es": "ID del workspace"
+      },
+      "type": "text",
+      "validation": "text"
+     },
+     {
+      "name": "category",
+      "label": {
+       "en": "Category",
+       "es": "Categoría"
+      },
+      "type": "text",
+      "validation": "text",
+      "required": true
+     },
+     {
+      "name": "action",
+      "label": {
+       "en": "Action",
+       "es": "Acción"
+      },
+      "type": "text",
+      "validation": "text",
+      "required": true
+     },
+     {
+      "name": "source",
+      "label": {
+       "en": "Source",
+       "es": "Origen"
+      },
+      "type": "text",
+      "validation": "text",
+      "required": true
+     },
+     {
+      "name": "userId",
+      "label": {
+       "en": "User ID",
+       "es": "ID de usuario"
+      },
+      "type": "text",
+      "validation": "text"
+     },
+     {
+      "name": "userTenantId",
+      "label": {
+       "en": "User Tenant ID",
+       "es": "ID del miembro del workspace"
+      },
+      "type": "text",
+      "validation": "text"
+     },
+     {
+      "name": "requestId",
+      "label": {
+       "en": "Request ID",
+       "es": "ID de solicitud"
+      },
+      "type": "text",
+      "validation": "text"
+     },
+     {
+      "name": "durationMs",
+      "label": {
+       "en": "Duration (ms)",
+       "es": "Duración (ms)"
+      },
+      "type": "number",
+      "validation": "number"
+     },
+     {
+      "name": "metadata",
+      "label": {
+       "en": "Metadata",
+       "es": "Metadatos"
+      },
+      "type": "object",
+      "validation": "object"
+     },
+     {
+      "name": "recordedAt",
+      "label": {
+       "en": "Recorded At",
+       "es": "Registrado el"
+      },
+      "type": "date",
+      "validation": "date"
+     }
+    ]
+   },
+   "update": {
+    "values": []
+   }
+  },
+  "itemsTable": {
+   "values": [
+    {
+     "key": "Category",
+     "value": "category",
+     "label": {
+      "en": "Category",
+      "es": "Categoría"
+     }
+    },
+    {
+     "key": "Action",
+     "value": "action",
+     "label": {
+      "en": "Action",
+      "es": "Acción"
+     }
+    },
+    {
+     "key": "Source",
+     "value": "source",
+     "label": {
+      "en": "Source",
+      "es": "Origen"
+     }
+    },
+    {
+     "key": "User Tenant",
+     "value": "userTenantId",
+     "label": {
+      "en": "User Tenant",
+      "es": "Miembro del workspace"
+     }
+    },
+    {
+     "key": "Duration (ms)",
+     "value": "durationMs",
+     "label": {
+      "en": "Duration (ms)",
+      "es": "Duración (ms)"
+     }
+    },
+    {
+     "key": "Recorded At",
+     "value": "recordedAt",
+     "type": "date",
+     "label": {
+      "en": "Recorded At",
+      "es": "Registrado el"
+     }
+    }
+   ],
+   "pageSize": 25
+  }
+ },
+ "userPreferences": {
+  "data": {
+   "name": "userPreferences",
+   "model": "userPreferences",
+   "singularName": {
+    "en": "User Preference",
+    "es": "Preferencia de Usuario"
+   },
+   "pluralName": {
+    "en": "User Preferences",
+    "es": "Preferencias de Usuario"
+   },
+   "icon": "[Function FaUserCog]",
+   "hideFromNav": true
+  },
+  "beforeNew": [
+   {
+    "type": "addValue",
+    "userValues": {
+     "userTenantId": "userTenant._id",
+     "tenantId": "userTenant.tenantId._id"
+    }
+   },
+   {
+    "type": "preventDuplicateCreate",
+    "category": "userPreferences",
+    "matchFields": {
+     "userTenantId": "userTenant._id",
+     "tenantId": "userTenant.tenantId._id"
+    },
+    "errorMessage": "A preferences document already exists for this user"
+   }
+  ],
+  "forms": {
+   "read": {
+    "values": [
+     {
+      "name": "preferences"
+     },
+     {
+      "name": "userTenantId"
+     },
+     {
+      "name": "seqId"
+     },
+     {
+      "name": "_id"
+     }
+    ]
+   },
+   "create": {
+    "values": [
+     {
+      "name": "preferences",
+      "label": {
+       "en": "Preferences",
+       "es": "Preferencias"
+      },
+      "type": "hidden",
+      "validation": "object"
+     },
+     {
+      "name": "preferences.theme",
+      "label": {
+       "en": "Theme",
+       "es": "Tema"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "light",
+        "name": {
+         "en": "Light",
+         "es": "Claro"
+        }
+       },
+       {
+        "value": "dark",
+        "name": {
+         "en": "Dark",
+         "es": "Oscuro"
+        }
+       },
+       {
+        "value": "system",
+        "name": {
+         "en": "System",
+         "es": "Sistema"
+        }
+       }
+      ]
+     },
+     {
+      "name": "preferences.locale",
+      "label": {
+       "en": "Locale",
+       "es": "Idioma"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "en",
+        "name": {
+         "en": "English",
+         "es": "English"
+        }
+       },
+       {
+        "value": "es",
+        "name": {
+         "en": "Español",
+         "es": "Español"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "update": {
+    "values": [
+     {
+      "name": "preferences",
+      "label": {
+       "en": "Preferences",
+       "es": "Preferencias"
+      },
+      "type": "hidden",
+      "validation": "object"
+     },
+     {
+      "name": "preferences.theme",
+      "label": {
+       "en": "Theme",
+       "es": "Tema"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "light",
+        "name": {
+         "en": "Light",
+         "es": "Claro"
+        }
+       },
+       {
+        "value": "dark",
+        "name": {
+         "en": "Dark",
+         "es": "Oscuro"
+        }
+       },
+       {
+        "value": "system",
+        "name": {
+         "en": "System",
+         "es": "Sistema"
+        }
+       }
+      ]
+     },
+     {
+      "name": "preferences.locale",
+      "label": {
+       "en": "Locale",
+       "es": "Idioma"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "en",
+        "name": {
+         "en": "English",
+         "es": "English"
+        }
+       },
+       {
+        "value": "es",
+        "name": {
+         "en": "Español",
+         "es": "Español"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "optimisticUpdate": {
+   "enabled": true,
+   "retryOnError": true,
+   "debounceMs": 300
+  },
+  "broadcastOnUpdate": false,
+  "itemsTable": {
+   "values": [
+    {
+     "key": "User",
+     "label": {
+      "en": "User",
+      "es": "Usuario"
+     },
+     "value": "userTenantId"
+    },
+    {
+     "key": "Updated",
+     "label": {
+      "en": "Updated",
+      "es": "Actualizado"
+     },
+     "value": "updatedAt",
+     "type": "date"
+    }
+   ]
+  }
+ },
+ "users": {
+  "data": {
+   "name": "users",
+   "singularName": {
+    "en": "user",
+    "es": "usuario"
+   },
+   "pluralName": {
+    "en": "users",
+    "es": "usuarios"
+   },
+   "icon": "[Function FaUsers]",
+   "hideFromNav": true
+  },
+  "requiresActiveTenant": false,
+  "afterDelete": [
+   {
+    "type": "disconnectRealtimeUser",
+    "by": "userId",
+    "field": "_id"
+   }
+  ],
+  "access": {
+   "system": {
+    "create": [
+     "owner"
+    ],
+    "read": [
+     "owner"
+    ],
+    "update": [
+     "owner"
+    ],
+    "delete": [
+     "owner"
+    ]
+   },
+   "tenant": {
+    "create": [
+     "owner"
+    ],
+    "read": [
+     "owner"
+    ],
+    "update": [
+     "owner"
+    ],
+    "delete": [
+     "owner"
+    ]
+   }
+  },
+  "itemsTable": {
+   "values": [
+    "account",
+    "role"
+   ],
+   "indexValueName": ""
+  },
+  "forms": {
+   "defaultValues": {
+    "isActive": false
+   },
+   "create": {
+    "values": []
+   },
+   "update": {
+    "afterUpdate": [
+     {
+      "type": "disconnectRealtimeUser",
+      "by": "userId",
+      "field": "_id",
+      "triggerFields": [
+       "role"
+      ]
+     }
+    ],
+    "values": [
+     {
+      "name": "name",
+      "label": {
+       "en": "User Name",
+       "es": "Nombre del Usuario"
+      },
+      "placeholder": {
+       "en": "Enter the user name here",
+       "es": "Ingresa el nombre del usuario aquí"
+      },
+      "type": "text",
+      "validation": "text"
+     },
+     {
+      "name": "role",
+      "label": {
+       "en": "User Role",
+       "es": "Rol del Usuario"
+      },
+      "placeholder": {
+       "en": "Enter the user role here",
+       "es": "Ingresa el rol del usuario aquí"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "banned",
+        "name": {
+         "en": "Banned",
+         "es": "Bloqueado"
+        }
+       },
+       {
+        "value": "owner",
+        "name": {
+         "en": "Owner",
+         "es": "Propietario"
+        }
+       },
+       {
+        "value": "user",
+        "name": {
+         "en": "User",
+         "es": "Usuario"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "videography_projects": {
+  "data": {
+   "name": "video_projects",
+   "model": "projects",
+   "singularName": {
+    "en": "Project",
+    "es": "Proyecto"
+   },
+   "pluralName": {
+    "en": "Video Projects",
+    "es": "Proyectos de Video"
+   },
+   "icon": "[Function FaCamera]",
+   "scope": "all",
+   "navOrder": 2
+  },
+  "views": {
+   "enabled": true
+  },
+  "itemsTable": {
+   "initialLimit": 15,
+   "pageSize": 10,
+   "values": [
+    {
+     "key": "title",
+     "label": {
+      "en": "Title",
+      "es": "Título"
+     },
+     "value": "title"
+    },
+    {
+     "key": "client",
+     "label": {
+      "en": "Client",
+      "es": "Cliente"
+     },
+     "value": "clientDisplay.name"
+    },
+    {
+     "key": "event date",
+     "label": {
+      "en": "Event Date",
+      "es": "Fecha del Evento"
+     },
+     "value": "eventDate",
+     "type": "date"
+    },
+    {
+     "key": "stage",
+     "label": {
+      "en": "Stage",
+      "es": "Etapa"
+     },
+     "value": "stage",
+     "className": "sm:justify-center"
+    },
+    {
+     "key": "status",
+     "label": {
+      "en": "Status",
+      "es": "Estado"
+     },
+     "value": "status",
+     "type": "badge",
+     "className": "sm:justify-center"
+    },
+    {
+     "key": "actions",
+     "label": {
+      "en": "Actions",
+      "es": "Acciones"
+     },
+     "value": "actions",
+     "type": "quickMenu",
+     "className": "sm:justify-center"
+    }
+   ]
+  },
+  "postCreationBehavior": {
+   "action": "redirect",
+   "delay": 5000,
+   "showToast": true,
+   "clearForm": true
+  },
+  "filters": {
+   "allowFilterByMember": true,
+   "upcoming": {
+    "dateField": "eventDate",
+    "excludeStatuses": [
+     "cancelled",
+     "completed"
+    ]
+   }
+  },
+  "beforeNew": [
+   {
+    "type": "addValue",
+    "staticValues": {
+     "industry": "wedding_videography"
+    },
+    "modifiedValues": [
+     {
+      "name": "eventDate",
+      "rule": "now"
+     }
+    ],
+    "userValues": {
+     "createdBy": "userTenant._id",
+     "createdByDisplay.email": "userTenant.display.email",
+     "createdByDisplay.name": "userTenant.display.name",
+     "owner": "userTenant._id",
+     "ownerDisplay.email": "userTenant.display.email",
+     "ownerDisplay.name": "userTenant.display.name"
+    },
+    "fromDbValues": [
+     {
+      "name": "contacts",
+      "dynamicData": [
+       {
+        "key": "_id",
+        "value": "client"
+       }
+      ],
+      "valuesToUse": [
+       {
+        "key": "clientDisplay.name",
+        "value": "displayName"
+       },
+       {
+        "key": "clientDisplay.email",
+        "value": "email"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "afterNew": [
+   {
+    "type": "newItem",
+    "category": "weddings",
+    "triggerAfterHooks": true,
+    "staticValues": {
+     "scope": "projects"
+    },
+    "modifiedValues": [
+     {
+      "name": "eventDate",
+      "rule": "now"
+     }
+    ],
+    "insertedItemValues": {
+     "scopeId": "_id"
+    },
+    "userValues": {
+     "tenantId": "userTenant.tenantId"
+    }
+   },
+   {
+    "type": "updateItem",
+    "category": "projects",
+    "itemId": "_id",
+    "staticValues": {
+     "dataModel": "Wedding"
+    },
+    "modifiedValues": [
+     {
+      "name": "startsAt",
+      "rule": "now"
+     }
+    ],
+    "insertedItemValues": {
+     "dataId": "weddingsId"
+    }
+   },
+   {
+    "type": "newItem",
+    "category": "memberships",
+    "triggerAfterHooks": true,
+    "staticValues": {
+     "scope": "projects",
+     "role": "owner",
+     "status": "active"
+    },
+    "insertedItemValues": {
+     "scopeId": "_id"
+    },
+    "userValues": {
+     "userTenantId": "userTenant._id",
+     "tenantId": "userTenant.tenantId",
+     "userDisplay.email": "userTenant.display.email",
+     "userDisplay.name": "userTenant.display.name"
+    }
+   }
+  ],
+  "forms": {
+   "read": {
+    "values": [
+     {
+      "name": "title"
+     },
+     {
+      "name": "clientDisplay"
+     },
+     {
+      "name": "documentReferences"
+     },
+     {
+      "name": "tenantId"
+     },
+     {
+      "name": "eventDate"
+     },
+     {
+      "name": "data"
+     },
+     {
+      "name": "dataId"
+     },
+     {
+      "name": "stage"
+     },
+     {
+      "name": "status"
+     },
+     {
+      "name": "priority"
+     },
+     {
+      "name": "client"
+     },
+     {
+      "name": "seqId"
+     }
+    ]
+   },
+   "create": {
+    "values": [
+     {
+      "name": "title",
+      "label": {
+       "en": "Title",
+       "es": "Título"
+      },
+      "placeholder": {
+       "en": "Enter your title here",
+       "es": "Ingresa el título aquí"
+      },
+      "type": "text",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "client",
+      "label": {
+       "en": "Customer",
+       "es": "Cliente"
+      },
+      "type": "searchableSelect",
+      "validation": "textAllowEmptyString",
+      "keyToUseAsValue": "_id",
+      "keyToDisplay": "email",
+      "optionsFilter": {
+       "key": "roles",
+       "value": "customer"
+      },
+      "options": "contacts",
+      "allowAddNew": true
+     },
+     {
+      "name": "stage",
+      "label": {
+       "en": "Stage",
+       "es": "Etapa"
+      },
+      "type": "select",
+      "defaultValue": "booked",
+      "validation": "text",
+      "options": [
+       {
+        "value": "lead",
+        "name": {
+         "en": "Lead",
+         "es": "Prospecto"
+        }
+       },
+       {
+        "value": "booked",
+        "name": {
+         "en": "Booked",
+         "es": "Contratado"
+        }
+       },
+       {
+        "value": "planing",
+        "name": {
+         "en": "Planning",
+         "es": "Planificación"
+        }
+       },
+       {
+        "value": "production",
+        "name": {
+         "en": "Production",
+         "es": "Producción"
+        }
+       },
+       {
+        "value": "revision",
+        "name": {
+         "en": "Revision",
+         "es": "Revisión"
+        }
+       },
+       {
+        "value": "delivered",
+        "name": {
+         "en": "Delivered",
+         "es": "Entregado"
+        }
+       },
+       {
+        "value": "archived",
+        "name": {
+         "en": "Archived",
+         "es": "Archivado"
+        }
+       }
+      ]
+     },
+     {
+      "name": "status",
+      "label": {
+       "en": "Status",
+       "es": "Estado"
+      },
+      "type": "select",
+      "defaultValue": "active",
+      "validation": "text",
+      "options": [
+       {
+        "value": "active",
+        "name": {
+         "en": "Active",
+         "es": "Activo"
+        }
+       },
+       {
+        "value": "on_hold",
+        "name": {
+         "en": "On Hold",
+         "es": "En Pausa"
+        }
+       },
+       {
+        "value": "cancelled",
+        "name": {
+         "en": "Cancelled",
+         "es": "Cancelado"
+        }
+       },
+       {
+        "value": "completed",
+        "name": {
+         "en": "Completed",
+         "es": "Completado"
+        }
+       }
+      ]
+     },
+     {
+      "name": "priority",
+      "label": {
+       "en": "Priority",
+       "es": "Prioridad"
+      },
+      "type": "select",
+      "validation": "text",
+      "defaultValue": "normal",
+      "options": [
+       {
+        "value": "low",
+        "name": {
+         "en": "Low",
+         "es": "Baja"
+        }
+       },
+       {
+        "value": "normal",
+        "name": {
+         "en": "Normal",
+         "es": "Normal"
+        }
+       },
+       {
+        "value": "high",
+        "name": {
+         "en": "High",
+         "es": "Alta"
+        }
+       },
+       {
+        "value": "urgent",
+        "name": {
+         "en": "Urgent",
+         "es": "Urgente"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "update": {
+    "beforeUpdate": [
+     {
+      "type": "addValue",
+      "triggerFields": [
+       "client"
+      ],
+      "fromDbValues": [
+       {
+        "name": "contacts",
+        "dynamicData": [
+         {
+          "key": "_id",
+          "value": "client"
+         }
+        ],
+        "valuesToUse": [
+         {
+          "key": "clientDisplay.name",
+          "value": "displayName"
+         },
+         {
+          "key": "clientDisplay.email",
+          "value": "email"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "afterUpdate": [
+     {
+      "type": "broadcastRefetch",
+      "category": "projects",
+      "triggerFields": [
+       "visibility"
+      ]
+     }
+    ],
+    "related": [
+     {
+      "name": "weddings",
+      "sectionTitle": {
+       "en": "Wedding",
+       "es": "Boda"
+      },
+      "relatedValue": "scopeId",
+      "passedValue": "_id"
+     },
+     {
+      "name": "shoot_sessions",
+      "sectionTitle": {
+       "en": "Shoot Sessions",
+       "es": "Sesiones de Rodaje"
+      },
+      "sectionTitleSingular": {
+       "en": "Shoot Session",
+       "es": "Sesión de Rodaje"
+      },
+      "relatedValue": "scopeId",
+      "passedValue": "_id",
+      "showAtMain": true,
+      "showAsArrayList": true,
+      "useDrawerToUpdate": true,
+      "itemsTable": {
+       "displayMode": "list",
+       "allowDisplayModeToggle": true,
+       "values": [
+        {
+         "key": "Label",
+         "label": {
+          "en": "Label",
+          "es": "Etiqueta"
+         },
+         "value": "label"
+        },
+        {
+         "key": "Kind",
+         "label": {
+          "en": "Kind",
+          "es": "Tipo"
+         },
+         "value": "kind",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "Date",
+         "label": {
+          "en": "Date",
+          "es": "Fecha"
+         },
+         "value": "date",
+         "type": "date",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "Hours",
+         "label": {
+          "en": "Hours",
+          "es": "Horas"
+         },
+         "value": "totalHours",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "Status",
+         "label": {
+          "en": "Status",
+          "es": "Estado"
+         },
+         "value": "status",
+         "type": "badge",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "Actions",
+         "label": {
+          "en": "Actions",
+          "es": "Acciones"
+         },
+         "value": "actions",
+         "type": "quickMenu",
+         "className": "!col-span-2 sm:justify-center"
+        }
+       ]
+      }
+     },
+     {
+      "name": "tasks",
+      "sectionTitle": {
+       "en": "Tasks",
+       "es": "Tareas"
+      },
+      "relatedValue": "scopeId",
+      "passedValue": "_id",
+      "showAsArrayList": true,
+      "useDrawerToUpdate": true,
+      "itemsTable": {
+       "displayMode": "list",
+       "allowDisplayModeToggle": true,
+       "groupBy": "status",
+       "groupOrder": [
+        "todo",
+        "ready",
+        "in_progress",
+        "qa",
+        "review",
+        "need",
+        "done",
+        "canceled"
+       ],
+       "allowGroupToggle": true,
+       "values": [
+        {
+         "key": "title",
+         "label": {
+          "en": "Title",
+          "es": "Título"
+         },
+         "value": "title"
+        },
+        {
+         "key": "type",
+         "label": {
+          "en": "Type",
+          "es": "Tipo"
+         },
+         "value": "kind",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "subtype",
+         "label": {
+          "en": "Subtype",
+          "es": "Subtipo"
+         },
+         "value": "subkind",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "status",
+         "label": {
+          "en": "Status",
+          "es": "Estado"
+         },
+         "value": "status",
+         "type": "badge",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "dueAt",
+         "label": {
+          "en": "Due Date",
+          "es": "Fecha Límite"
+         },
+         "value": "dueAt",
+         "type": "date",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "Actions",
+         "label": {
+          "en": "Actions",
+          "es": "Acciones"
+         },
+         "value": "actions",
+         "type": "quickMenu",
+         "className": "!col-span-2 sm:justify-center"
+        }
+       ]
+      }
+     },
+     {
+      "name": "applied_plans",
+      "relatedValue": "scopeId",
+      "useDrawerToUpdate": true,
+      "showAtMain": true,
+      "showAsArrayList": true,
+      "passedValue": "_id",
+      "sectionTitle": {
+       "en": "Assigned Plan",
+       "es": "Plan Asignado"
+      },
+      "sectionTitleSingular": {
+       "en": "Plan",
+       "es": "Plan"
+      },
+      "itemsTable": {
+       "displayMode": "list",
+       "allowDisplayModeToggle": true,
+       "values": [
+        {
+         "key": "Plan",
+         "label": {
+          "en": "Plan",
+          "es": "Plan"
+         },
+         "value": "planName"
+        },
+        {
+         "key": "Base Price",
+         "label": {
+          "en": "Base Price",
+          "es": "Precio Base"
+         },
+         "value": "basePrice",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "Agreed Total",
+         "label": {
+          "en": "Agreed Total",
+          "es": "Total Acordado"
+         },
+         "value": "agreedTotal",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "Balance Due",
+         "label": {
+          "en": "Balance Due",
+          "es": "Saldo Pendiente"
+         },
+         "value": "balanceDue",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "Status",
+         "label": {
+          "en": "Status",
+          "es": "Estado"
+         },
+         "value": "status",
+         "type": "badge",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "Actions",
+         "label": {
+          "en": "Actions",
+          "es": "Acciones"
+         },
+         "value": "actions",
+         "type": "quickMenu",
+         "className": "!col-span-2 sm:justify-center"
+        }
+       ]
+      }
+     },
+     {
+      "name": "applied_addons",
+      "sectionTitle": {
+       "en": "Assigned Addons",
+       "es": "Complementos Asignados"
+      },
+      "sectionTitleSingular": {
+       "en": "Addon",
+       "es": "Complemento"
+      },
+      "relatedValue": "scopeId",
+      "passedValue": "_id",
+      "showAtMain": true,
+      "showAsArrayList": true,
+      "useDrawerToUpdate": true,
+      "additionalDataValues": {
+       "scope": "projects"
+      },
+      "itemsTable": {
+       "displayMode": "list",
+       "allowDisplayModeToggle": true,
+       "values": [
+        {
+         "key": "Addon",
+         "label": {
+          "en": "Addon",
+          "es": "Complemento"
+         },
+         "value": "addonName"
+        },
+        {
+         "key": "Qty",
+         "label": {
+          "en": "Qty",
+          "es": "Cant."
+         },
+         "value": "quantity",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "Price",
+         "label": {
+          "en": "Price",
+          "es": "Precio"
+         },
+         "value": "priceSnapshot",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "Total",
+         "label": {
+          "en": "Total",
+          "es": "Total"
+         },
+         "value": "totalPrice",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "Status",
+         "label": {
+          "en": "Status",
+          "es": "Estado"
+         },
+         "value": "status",
+         "type": "badge",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "Actions",
+         "label": {
+          "en": "Actions",
+          "es": "Acciones"
+         },
+         "value": "actions",
+         "type": "quickMenu",
+         "className": "!col-span-2 sm:justify-center"
+        }
+       ]
+      }
+     },
+     {
+      "name": "applied_expenses",
+      "sectionTitle": {
+       "en": "Assigned Expenses",
+       "es": "Gastos Asignados"
+      },
+      "sectionTitleSingular": {
+       "en": "Expense",
+       "es": "Gasto"
+      },
+      "relatedValue": "scopeId",
+      "passedValue": "_id",
+      "showAtMain": true,
+      "showAsArrayList": true,
+      "useDrawerToUpdate": true,
+      "additionalDataValues": {
+       "scope": "projects"
+      },
+      "itemsTable": {
+       "displayMode": "list",
+       "allowDisplayModeToggle": true,
+       "values": [
+        {
+         "key": "Expense",
+         "label": {
+          "en": "Expense",
+          "es": "Gasto"
+         },
+         "value": "expenseTitle"
+        },
+        {
+         "key": "Category",
+         "label": {
+          "en": "Category",
+          "es": "Categoría"
+         },
+         "value": "category",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "Amount",
+         "label": {
+          "en": "Amount",
+          "es": "Monto"
+         },
+         "value": "amountSnapshot",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "Qty",
+         "label": {
+          "en": "Qty",
+          "es": "Cant."
+         },
+         "value": "quantity",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "Total",
+         "label": {
+          "en": "Total",
+          "es": "Total"
+         },
+         "value": "totalAmount",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "Status",
+         "label": {
+          "en": "Status",
+          "es": "Estado"
+         },
+         "value": "status",
+         "type": "badge",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "Actions",
+         "label": {
+          "en": "Actions",
+          "es": "Acciones"
+         },
+         "value": "actions",
+         "type": "quickMenu",
+         "className": "!col-span-2 sm:justify-center"
+        }
+       ]
+      }
+     },
+     {
+      "name": "applied_deliverables",
+      "sectionTitle": {
+       "en": "Deliverables",
+       "es": "Entregables"
+      },
+      "sectionTitleSingular": {
+       "en": "Deliverable",
+       "es": "Entregable"
+      },
+      "relatedValue": "scopeId",
+      "passedValue": "_id",
+      "showAtMain": true,
+      "showAsArrayList": true,
+      "useDrawerToUpdate": true,
+      "additionalDataValues": {
+       "scope": "projects"
+      },
+      "itemsTable": {
+       "displayMode": "list",
+       "allowDisplayModeToggle": true,
+       "groupBy": "status",
+       "groupOrder": [
+        "draft",
+        "in_progress",
+        "sent",
+        "revision",
+        "approved"
+       ],
+       "allowGroupToggle": true,
+       "values": [
+        {
+         "key": "Deliverable",
+         "label": {
+          "en": "Deliverable",
+          "es": "Entregable"
+         },
+         "value": "deliverableName"
+        },
+        {
+         "key": "Version",
+         "label": {
+          "en": "Version",
+          "es": "Versión"
+         },
+         "value": "currentVersion",
+         "prefix": "V",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "Status",
+         "label": {
+          "en": "Status",
+          "es": "Estado"
+         },
+         "value": "status",
+         "type": "badge",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "Sent On",
+         "label": {
+          "en": "Sent On",
+          "es": "Enviado El"
+         },
+         "value": "appliedAt",
+         "type": "date",
+         "className": "sm:justify-center"
+        },
+        {
+         "key": "Actions",
+         "label": {
+          "en": "Actions",
+          "es": "Acciones"
+         },
+         "value": "actions",
+         "type": "quickMenu",
+         "className": "!col-span-2 sm:justify-center"
+        }
+       ]
+      }
+     },
+     {
+      "name": "memberships",
+      "label": {
+       "en": "Users Access",
+       "es": "Acceso de Usuarios"
+      },
+      "showAtMainTop": true,
+      "relatedValue": "scopeId",
+      "passedValue": "_id",
+      "showListInput": true,
+      "useInlineForm": true,
+      "allowAddNew": true,
+      "additionalDataValues": {
+       "scope": "projects"
+      },
+      "itemsTable": {
+       "values": [
+        {
+         "key": "User",
+         "label": {
+          "en": "User",
+          "es": "Usuario"
+         },
+         "value": "userDisplay.name"
+        },
+        {
+         "key": "Email",
+         "label": {
+          "en": "Email",
+          "es": "Correo"
+         },
+         "value": "userDisplay.email"
+        },
+        {
+         "key": "role",
+         "label": {
+          "en": "Role",
+          "es": "Rol"
+         },
+         "value": "role"
+        }
+       ]
+      },
+      "customActions": [
+       {
+        "icon": "FaUserMinus",
+        "color": "red",
+        "actionType": "delete",
+        "confirmModal": {
+         "active": true,
+         "titleText": {
+          "en": "Remove this user?",
+          "es": "¿Eliminar este usuario?"
+         },
+         "bodyText": {
+          "en": "This will remove the user access to this project, are you sure?",
+          "es": "Esto eliminará el acceso del usuario a este proyecto, ¿estás seguro?"
+         },
+         "confirmText": {
+          "en": "Remove",
+          "es": "Eliminar"
+         },
+         "closeText": {
+          "en": "Cancel",
+          "es": "Cancelar"
+         }
+        }
+       }
+      ]
+     },
+     {
+      "name": "fileSystem",
+      "label": {
+       "en": "Project Files",
+       "es": "Archivos del Proyecto"
+      },
+      "showAtMain": true,
+      "customComponent": "FileListDisplay",
+      "relatedValue": "parentItemId",
+      "passedValue": "_id",
+      "rootName": "projects",
+      "aditionalDataForFetching": {
+       "parentCategory": "projects"
+      },
+      "allowUpload": true,
+      "allowDelete": true
+     },
+     {
+      "name": "comments",
+      "label": {
+       "en": "Comments",
+       "es": "Comentarios"
+      },
+      "showAtMain": true,
+      "customComponent": "CommentList",
+      "relatedValue": "scopeId",
+      "passedValue": "_id",
+      "componentProps": {
+       "parentScope": "projects"
+      }
+     }
+    ],
+    "values": [
+     {
+      "name": "title",
+      "label": {
+       "en": "Title",
+       "es": "Título"
+      },
+      "placeholder": {
+       "en": "Enter your title here",
+       "es": "Ingresa el título aquí"
+      },
+      "type": "text",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "stage",
+      "label": {
+       "en": "Stage",
+       "es": "Etapa"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "lead",
+        "name": {
+         "en": "Lead",
+         "es": "Prospecto"
+        }
+       },
+       {
+        "value": "booked",
+        "name": {
+         "en": "Booked",
+         "es": "Contratado"
+        }
+       },
+       {
+        "value": "planing",
+        "name": {
+         "en": "Planning",
+         "es": "Planificación"
+        }
+       },
+       {
+        "value": "production",
+        "name": {
+         "en": "Production",
+         "es": "Producción"
+        }
+       },
+       {
+        "value": "revision",
+        "name": {
+         "en": "Revision",
+         "es": "Revisión"
+        }
+       },
+       {
+        "value": "delivered",
+        "name": {
+         "en": "Delivered",
+         "es": "Entregado"
+        }
+       },
+       {
+        "value": "archived",
+        "name": {
+         "en": "Archived",
+         "es": "Archivado"
+        }
+       }
+      ]
+     },
+     {
+      "name": "priority",
+      "label": {
+       "en": "Priority",
+       "es": "Prioridad"
+      },
+      "type": "select",
+      "defaultValue": "normal",
+      "validation": "text",
+      "options": [
+       {
+        "value": "low",
+        "name": {
+         "en": "Low",
+         "es": "Baja"
+        }
+       },
+       {
+        "value": "normal",
+        "name": {
+         "en": "Normal",
+         "es": "Normal"
+        }
+       },
+       {
+        "value": "high",
+        "name": {
+         "en": "High",
+         "es": "Alta"
+        }
+       },
+       {
+        "value": "urgent",
+        "name": {
+         "en": "Urgent",
+         "es": "Urgente"
+        }
+       }
+      ]
+     },
+     {
+      "name": "status",
+      "label": {
+       "en": "Status",
+       "es": "Estado"
+      },
+      "type": "select",
+      "defaultValue": "active",
+      "validation": "text",
+      "options": [
+       {
+        "value": "active",
+        "name": {
+         "en": "Active",
+         "es": "Activo"
+        }
+       },
+       {
+        "value": "on_hold",
+        "name": {
+         "en": "On Hold",
+         "es": "En Pausa"
+        }
+       },
+       {
+        "value": "cancelled",
+        "name": {
+         "en": "Cancelled",
+         "es": "Cancelado"
+        }
+       },
+       {
+        "value": "completed",
+        "name": {
+         "en": "Completed",
+         "es": "Completado"
+        }
+       }
+      ]
+     },
+     {
+      "name": "client",
+      "label": {
+       "en": "Customer",
+       "es": "Cliente"
+      },
+      "type": "searchableSelect",
+      "validation": "textAllowEmptyString",
+      "keyToUseAsValue": "_id",
+      "useDrawerToUpdate": true,
+      "keyToDisplay": "email",
+      "optionsFilter": {
+       "key": "roles",
+       "value": "customer"
+      },
+      "options": "contacts",
+      "allowAddNew": true
+     },
+     {
+      "name": "documentReferences.contract",
+      "label": {
+       "en": "Contract",
+       "es": "Contrato"
+      },
+      "type": "file",
+      "validation": "fileObject",
+      "rootName": "projects",
+      "parentId": "_id",
+      "documentFolder": "contract",
+      "tenantId": "tenantId",
+      "allowedTypes": [
+       "application/pdf"
+      ],
+      "required": false,
+      "enablePdfExtraction": true
+     }
+    ]
+   }
+  },
+  "visibility": {
+   "rules": {
+    "private": {
+     "allowedRoles": [
+      "powerAdmin"
+     ],
+     "allowCreator": true,
+     "allowOwner": true,
+     "allowAssignees": true,
+     "allowTenantOwner": true
+    },
+    "public": {
+     "allowedRoles": [
+      "*"
+     ],
+     "allowCreator": true,
+     "allowOwner": true,
+     "allowAssignees": true,
+     "allowTenantOwner": true
+    },
+    "production_team": {
+     "allowedRoles": [
+      "owner",
+      "admin",
+      "videographer",
+      "editor"
+     ],
+     "allowCreator": true,
+     "allowOwner": true,
+     "allowAssignees": true,
+     "allowTenantOwner": true
+    },
+    "client_review": {
+     "allowedRoles": [
+      "owner",
+      "admin"
+     ],
+     "allowCreator": true,
+     "allowOwner": true,
+     "allowAssignees": false,
+     "allowTenantOwner": true
+    }
+   },
+   "availableOptions": [
+    "private",
+    "public",
+    "hidden",
+    "production_team",
+    "client_review"
+   ],
+   "defaultVisibility": "private"
+  },
+  "accessMirroring": {
+   "enabled": true,
+   "targets": [
+    {
+     "category": "weddings",
+     "strategy": "indirect",
+     "matchField": "scopeId"
+    }
+   ]
+  },
+  "pdfExtraction": {
+   "fieldName": "documentReferences.contract",
+   "patterns": [
+    {
+     "label": "Partner 1 Name",
+     "pattern": "[RegExp /Name of Partner 1\\*[\\s\\n]*([^\\n]+)/i]",
+     "targetField": "couple.partnerA",
+     "relatedCategory": "weddings",
+     "relatedField": "couple.partnerA",
+     "transform": "trim"
+    },
+    {
+     "label": "Partner 2 Name",
+     "pattern": "[RegExp /Name of Partner 2\\*[\\s\\n]*([^\\n]+)/i]",
+     "targetField": "couple.partnerB",
+     "relatedCategory": "weddings",
+     "relatedField": "couple.partnerB",
+     "transform": "trim"
+    }
+   ]
+  },
+  "afterPdfExtraction": [
+   {
+    "type": "updateItem",
+    "category": "projects",
+    "itemId": "_id",
+    "insertedItemValues": {
+     "title": "{extractedData.relatedItems.weddings.couple.partnerA} & {extractedData.relatedItems.weddings.couple.partnerB}"
+    }
+   },
+   {
+    "type": "updateItem",
+    "category": "weddings",
+    "filter": {
+     "scopeId": "_id"
+    },
+    "insertedItemValues": {
+     "couple.partnerA": "extractedData.relatedItems.weddings.couple.partnerA",
+     "couple.partnerB": "extractedData.relatedItems.weddings.couple.partnerB"
+    }
+   }
+  ]
  }
 }
