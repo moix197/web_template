@@ -32,6 +32,7 @@ import {
   broadcastItemEvent,
   buildScopedItemFilter,
   updateItemFromHook,
+  runPostCommit,
   type ScopedItemFilter,
 } from "@moix197/server-helpers";
 import { trackDuration } from "@moix197/observability/server";
@@ -401,32 +402,30 @@ async function runUpdateLifecycle({
 
     await session.commitTransaction();
 
-    // Side-effects execute AFTER commit
-    if (allSideEffects.length > 0) {
-      if (!updatedDoc) {
-        updatedDoc = await checkIfItemExistsOnDb({
-          category: body.category,
-          data: { ...itemFilter },
-          models: basicModels,
-          modelKey,
-        });
-      }
-      await executeSideEffects(allSideEffects, {
-        itemData: updatedDoc,
-        changedFields,
-        user: userContext,
-        models: basicModels,
-        broadcastCb: broadcastCallback,
-      });
-    }
-
-    if (!updatedDoc) {
-      updatedDoc = await checkIfItemExistsOnDb({
+    // Side-effects execute AFTER commit; a failure is logged and must neither
+    // abort the committed transaction nor fail the request.
+    const reloadUpdatedDoc = () =>
+      checkIfItemExistsOnDb({
         category: body.category,
         data: { ...itemFilter },
         models: basicModels,
         modelKey,
       });
+    if (allSideEffects.length > 0) {
+      await runPostCommit("afterUpdate side effects", async () => {
+        if (!updatedDoc) updatedDoc = await reloadUpdatedDoc();
+        await executeSideEffects(allSideEffects, {
+          itemData: updatedDoc,
+          changedFields,
+          user: userContext,
+          models: basicModels,
+          broadcastCb: broadcastCallback,
+        });
+      });
+    }
+
+    if (!updatedDoc) {
+      updatedDoc = await runPostCommit("reload updated item", reloadUpdatedDoc);
     }
 
     if (updatedDoc) {

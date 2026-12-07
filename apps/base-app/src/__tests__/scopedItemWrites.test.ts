@@ -22,6 +22,7 @@ const m = vi.hoisted(() => ({
     runConfigActions: vi.fn(async ({ values }: any) => ({ resultValues: values, sideEffects: [] })),
     runAccessMirroringHook: vi.fn(async () => undefined),
     runAfterDeleteHooks: vi.fn(async () => undefined),
+    executeSideEffects: vi.fn(async () => undefined),
     session: {
         startTransaction: vi.fn(),
         commitTransaction: vi.fn(),
@@ -79,7 +80,7 @@ vi.mock("@moix197/helpers", async () => ({
 vi.mock("@moix197/helpers/src/secureBroadcast", () => ({ secureBroadcast: vi.fn() }));
 vi.mock("@moix197/helpers/server", () => ({
     runConfigActions: m.runConfigActions,
-    executeSideEffects: vi.fn(),
+    executeSideEffects: m.executeSideEffects,
     runFieldListHooks: vi.fn(),
 }));
 vi.mock("@moix197/helpers/src/accessMirroringHooks", () => ({
@@ -91,6 +92,7 @@ vi.mock("@moix197/observability/server", () => ({
 vi.mock("@moix197/server-helpers", async () => ({
     ...(await import("@moix197/server-helpers/src/routeHelpers")),
     ...(await import("@moix197/server-helpers/src/lifecycleGuards")),
+    ...(await import("@moix197/server-helpers/src/postCommit")),
     broadcastItemEvent: vi.fn(),
     runAfterDeleteHooks: m.runAfterDeleteHooks,
 }));
@@ -127,6 +129,7 @@ beforeEach(() => {
     m.configs = { notifications: makeCategoryConfig() };
     m.checkIfItemExistsOnDb.mockImplementation(async ({ data }: any) => ({ ...data }));
     m.checkUpdatePermission.mockResolvedValue(true);
+    m.runConfigActions.mockImplementation(async ({ values }: any) => ({ resultValues: values, sideEffects: [] }));
     vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -163,6 +166,24 @@ describe("/api/update data scope", () => {
         await expect(run(updatePost)).rejects.toThrow("A workspace membership is required");
         expect(m.checkIfItemExistsOnDb).not.toHaveBeenCalled();
         expect(m.updateItemFromDb).not.toHaveBeenCalled();
+    });
+});
+
+describe("/api/update post-commit side effects", () => {
+    // Regression: a side-effect failure after commit used to hit abortTransaction and turn the committed update into a 500.
+    it("answers success and does not abort when a post-commit side effect throws", async () => {
+        m.runConfigActions.mockImplementation(async ({ values }: any) => ({
+            resultValues: values,
+            sideEffects: [{ type: "sendEmail" }],
+        }));
+        m.executeSideEffects.mockRejectedValueOnce(new Error("mailer down"));
+        m.configs = { notifications: makeCategoryConfig({ forms: { update: { values: [{ name: "read" }], afterUpdate: [{ type: "sendEmail" }] } } }) };
+        setRequest({ category: "notifications", id: ITEM_A, data: { read: true } });
+
+        await expect(run(updatePost)).resolves.toEqual({ message: "success.itemUpdated" });
+        expect(m.executeSideEffects).toHaveBeenCalledTimes(1);
+        expect(m.session.commitTransaction).toHaveBeenCalledTimes(1);
+        expect(m.session.abortTransaction).not.toHaveBeenCalled();
     });
 });
 
