@@ -1565,6 +1565,8 @@ Three automated workers manage subscription state transitions:
 
 **Why:** Downgrades are scheduled for the next billing cycle. This worker activates them at the right time.
 
+**One scheduled row per tenant:** `POST /api/payments/subscription` reuses the tenant's `scheduled` row on a repeated downgrade, and the Subscription model's partial unique index `{ tenantId, parent_id }` (`status: "scheduled"`) makes a concurrent second insert fail (the route then updates the winner). The index cannot build while legacy duplicates exist: list them with `npm run subscriptions:find-duplicate-scheduled -w web_template` (report only, never deletes) and resolve them by hand.
+
 #### 3. Cancel PayPal Subscriptions (48-Hour Grace Period)
 
 **Runs:** Every 15 minutes

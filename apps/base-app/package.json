@@ -9,6 +9,7 @@
         "lint": "eslint .",
         "seed:system": "tsx scripts/seed-system.ts",
         "users:normalize-accounts": "tsx scripts/normalize-user-accounts.ts",
+        "subscriptions:find-duplicate-scheduled": "tsx scripts/find-duplicate-scheduled-subscriptions.ts",
         "test": "vitest run"
     },
     "dependencies": {
