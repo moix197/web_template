@@ -267,7 +267,8 @@ export async function cancelProviderSubscription(
         // 4. Get merchant account
         const merchantAccounts = await getDataFromDb({
             category: "merchantAccounts",
-            data: { _id: checkoutSession.merchantAccountId },
+            // Platform subscriptions are billed through the SYSTEM tenant's account.
+            data: { _id: checkoutSession.merchantAccountId, tenantId: systemTenantId },
             models,
         });
 

@@ -20,6 +20,48 @@ import type {
     PayPalCaptureResponse,
 } from "../types";
 
+/** Upper bound for every outbound PayPal REST call (serverless-safe). */
+export const PAYPAL_FETCH_TIMEOUT_MS = 15_000;
+
+/**
+ * PayPal retries a webhook for up to 3 days; anything signed earlier (or
+ * claiming a time far in the future) is a replay and is rejected before any
+ * outbound verification call.
+ */
+export const PAYPAL_WEBHOOK_MAX_AGE_MS = 72 * 60 * 60 * 1000;
+
+/**
+ * Cheap, local pre-checks of PayPal webhook transmission headers. Rejecting
+ * here avoids spending an OAuth + verify-webhook-signature round trip on
+ * garbage or replayed requests. Not a substitute for the PayPal verify call.
+ */
+export function hasPlausiblePayPalTransmission(
+    headers: Record<string, string | undefined>,
+    now: number = Date.now()
+): boolean {
+    const required = [
+        "paypal-auth-algo",
+        "paypal-cert-url",
+        "paypal-transmission-id",
+        "paypal-transmission-sig",
+        "paypal-transmission-time",
+    ];
+    if (required.some((h) => !headers?.[h])) return false;
+
+    let certHost = "";
+    try {
+        const certUrl = new URL(headers["paypal-cert-url"]!);
+        if (certUrl.protocol !== "https:") return false;
+        certHost = certUrl.hostname;
+    } catch {
+        return false;
+    }
+    if (certHost !== "paypal.com" && !certHost.endsWith(".paypal.com")) return false;
+
+    const sentAt = Date.parse(headers["paypal-transmission-time"]!);
+    return Number.isFinite(sentAt) && Math.abs(now - sentAt) <= PAYPAL_WEBHOOK_MAX_AGE_MS;
+}
+
 export class PayPalProvider implements PaymentProvider {
     private client: paypal.core.PayPalHttpClient;
     private tenantId: string;
@@ -339,6 +381,7 @@ export class PayPalProvider implements PaymentProvider {
                 }paypal.com/v1/billing/subscriptions`,
                 {
                     method: "POST",
+                    signal: AbortSignal.timeout(PAYPAL_FETCH_TIMEOUT_MS),
                     headers: {
                         "Content-Type": "application/json",
                         Authorization: accessToken,
@@ -391,6 +434,7 @@ export class PayPalProvider implements PaymentProvider {
                 }paypal.com/v1/billing/subscriptions/${providerSubscriptionId}`,
                 {
                     method: "GET",
+                    signal: AbortSignal.timeout(PAYPAL_FETCH_TIMEOUT_MS),
                     headers: {
                         "Content-Type": "application/json",
                         Authorization: accessToken,
@@ -433,6 +477,7 @@ export class PayPalProvider implements PaymentProvider {
                 }paypal.com/v1/billing/subscriptions/${subscriptionId}/cancel`,
                 {
                     method: "POST",
+                    signal: AbortSignal.timeout(PAYPAL_FETCH_TIMEOUT_MS),
                     headers: {
                         "Content-Type": "application/json",
                         Authorization: accessToken,
@@ -474,6 +519,11 @@ export class PayPalProvider implements PaymentProvider {
             return false;
         }
 
+        if (!hasPlausiblePayPalTransmission(headers)) {
+            console.error("PayPal webhook rejected: missing, foreign or stale transmission headers");
+            return false;
+        }
+
         try {
             const verifyRequest = {
                 auth_algo: headers["paypal-auth-algo"],
@@ -491,6 +541,7 @@ export class PayPalProvider implements PaymentProvider {
                 }paypal.com/v1/notifications/verify-webhook-signature`,
                 {
                     method: "POST",
+                    signal: AbortSignal.timeout(PAYPAL_FETCH_TIMEOUT_MS),
                     headers: {
                         "Content-Type": "application/json",
                         Authorization: await this.getAccessToken(),
@@ -718,6 +769,7 @@ export class PayPalProvider implements PaymentProvider {
                     }paypal.com/v1/catalogs/products/${params.productId}`,
                     {
                         method: "GET",
+                        signal: AbortSignal.timeout(PAYPAL_FETCH_TIMEOUT_MS),
                         headers: {
                             "Content-Type": "application/json",
                             Authorization: accessToken,
@@ -747,6 +799,7 @@ export class PayPalProvider implements PaymentProvider {
                 }paypal.com/v1/catalogs/products`,
                 {
                     method: "POST",
+                    signal: AbortSignal.timeout(PAYPAL_FETCH_TIMEOUT_MS),
                     headers: {
                         "Content-Type": "application/json",
                         Authorization: accessToken,
@@ -817,6 +870,7 @@ export class PayPalProvider implements PaymentProvider {
                 }paypal.com/v1/billing/plans`,
                 {
                     method: "POST",
+                    signal: AbortSignal.timeout(PAYPAL_FETCH_TIMEOUT_MS),
                     headers: {
                         "Content-Type": "application/json",
                         Authorization: accessToken,
@@ -895,6 +949,7 @@ export class PayPalProvider implements PaymentProvider {
                 }paypal.com/v1/billing/plans`,
                 {
                     method: "POST",
+                    signal: AbortSignal.timeout(PAYPAL_FETCH_TIMEOUT_MS),
                     headers: {
                         "Content-Type": "application/json",
                         Authorization: accessToken,
@@ -982,6 +1037,7 @@ export class PayPalProvider implements PaymentProvider {
             }paypal.com/v1/oauth2/token`,
             {
                 method: "POST",
+                signal: AbortSignal.timeout(PAYPAL_FETCH_TIMEOUT_MS),
                 headers: {
                     Authorization: `Basic ${auth}`,
                     "Content-Type": "application/x-www-form-urlencoded",
