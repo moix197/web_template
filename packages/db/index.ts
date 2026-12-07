@@ -23,6 +23,9 @@ export {
     auditLogRetentionSeconds,
 } from "./utils/auditLogRetention";
 
+// Safe: pure (match-all write filter detection; the update/delete helpers enforce it)
+export { isUnconstrainedFilter } from "./utils/filterGuard";
+
 // Type exports (compile-time only, safe for all environments)
 export type { GetDataFromDbProps } from "./server/crud";
 export type { CounterModel } from "./utils/seqId";

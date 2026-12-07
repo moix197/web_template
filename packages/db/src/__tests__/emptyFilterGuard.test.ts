@@ -18,6 +18,7 @@ vi.mock("../../utils/connection", () => ({
 
 import { addItemsWithTransaction, findOneAndUpdateInDb, updateManyInDb } from "../../server/crud";
 import { updateDocument } from "../../utils/crud";
+import { isUnconstrainedFilter } from "../../utils/filterGuard";
 import type { DbModel } from "../../utils/types";
 import type { TransactionInputOperation } from "../../server/crud";
 import { makeDeleteResult, makeFakeModel, makeSessionQuery, makeUpdateResult, untrusted } from "./fakes";
@@ -43,7 +44,40 @@ const BAD_FILTERS: Array<[string, unknown]> = [
     ["empty", {}],
     ["an array", [{ tenantId: TENANT }]],
     ["a string", "{}"],
+    // Mongoose 8 casts these to {} (whole collection)
+    ["empty $or", { $or: [] }],
+    ["empty $and", { $and: [] }],
+    ["empty $nor", { $nor: [] }],
+    ["all-undefined", { _id: undefined, tenantId: undefined }],
 ];
+
+describe("isUnconstrainedFilter", () => {
+    it.each<[string, unknown, boolean]>([
+        ["empty object", {}, true],
+        ["missing", undefined, true],
+        ["empty $or", { $or: [] }, true],
+        ["empty $and", { $and: [] }, true],
+        ["empty $nor", { $nor: [] }, true],
+        ["$or with only empty branches", { $or: [{}, {}] }, true],
+        ["$or with one match-all branch", { $or: [{}, { status: "active" }] }, true],
+        ["$and with only empty branches", { $and: [{}, { $or: [] }] }, true],
+        ["$nor with only empty branches", { $nor: [{}] }, true],
+        ["nested empty logical", { $and: [{ $or: [{ $and: [] }] }] }, true],
+        ["non-array logical", { $or: { a: 1 } }, true],
+        ["every key undefined", { _id: undefined, tenantId: undefined }, true],
+        ["empty logical plus undefined", { $or: [], _id: undefined }, true],
+        ["tenantId alone", { tenantId: TENANT }, false],
+        ["_id", { _id: ITEM }, false],
+        ["operator object", { status: { $in: ["active", "pending"] } }, false],
+        ["null value (matches missing field)", { deletedAt: null }, false],
+        ["non-empty $or", { $or: [{ _id: ITEM }, { ownerId: ITEM }] }, false],
+        ["$and with one constrained branch", { $and: [{}, { _id: ITEM }] }, false],
+        ["empty $or next to a real key", { $or: [], tenantId: TENANT }, false],
+        ["undefined key next to a real key", { _id: undefined, tenantId: TENANT }, false],
+    ])("%s -> %s", (_label, filter, expected) => {
+        expect(isUnconstrainedFilter(filter)).toBe(expected);
+    });
+});
 
 describe("addItemsWithTransaction filter guard", () => {
     beforeEach(() => vi.clearAllMocks());
@@ -109,6 +143,24 @@ describe("single-call write helpers filter guard", () => {
             findOneAndUpdateInDb({ category: "tasks", filter: {}, update: { a: 1 }, models: { tasks } }),
         ).rejects.toThrow(/non-empty filter/);
         expect(tasks.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it.each([{ $or: [] }, { $and: [] }, { $nor: [] }])(
+        "updateManyInDb refuses the match-all filter %o",
+        async (filter) => {
+            const tasks = makeModel();
+            await expect(
+                updateManyInDb({ category: "tasks", filter, update: { a: 1 }, models: { tasks } }),
+            ).rejects.toThrow(/non-empty filter/);
+            expect(tasks.updateMany).not.toHaveBeenCalled();
+        },
+    );
+
+    it("updateManyInDb still writes with a non-empty $or", async () => {
+        const tasks = makeModel();
+        const filter = { tenantId: TENANT, $or: [{ _id: ITEM }, { ownerId: ITEM }] };
+        await updateManyInDb({ category: "tasks", filter, update: { a: 1 }, models: { tasks } });
+        expect(tasks.updateMany).toHaveBeenCalledWith(filter, expect.anything(), expect.anything());
     });
 
     it("updateDocument still writes with a filter", async () => {
