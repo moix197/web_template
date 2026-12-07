@@ -7,7 +7,7 @@ import { DEFAULT_RATE_LIMIT_POLICY, RateLimitPolicyError } from "../types";
 import { __resetProxyMisconfigCheck } from "../clientIpDiagnostics";
 import type { RequestContext } from "@moix197/next-server";
 import type { IdLike } from "@moix197/helpers/src/types/dataTypes";
-import type { AuthenticatedUserTenant } from "@moix197/helpers/src/types/membershipTypes";
+import type { AuthenticatedUserTenant } from "@moix197/helpers/src/types/authTypes";
 
 function makeRequest(url = "http://localhost/api/test"): Request {
   return new Request(url);
