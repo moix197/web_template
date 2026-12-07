@@ -14,7 +14,7 @@ interface TopBarProps {
     tenantSlug?: string;
     title?: string;
     className?: string;
-    notifications?: any[];
+    notifications?: React.ComponentProps<typeof NotificationCenter>["notifications"];
     onCommandPaletteOpen?: () => void;
     user?: {
         name: string;

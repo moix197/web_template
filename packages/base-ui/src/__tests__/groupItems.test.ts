@@ -108,7 +108,7 @@ describe("groupItems", () => {
   });
 
   it("returns empty array for null/undefined data", () => {
-    expect(groupItems(null as any, "status")).toEqual([]);
-    expect(groupItems(undefined as any, "status")).toEqual([]);
+    expect(groupItems(null, "status")).toEqual([]);
+    expect(groupItems(undefined, "status")).toEqual([]);
   });
 });

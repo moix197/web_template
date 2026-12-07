@@ -946,7 +946,8 @@
        "approvedBy": null,
        "approvedAt": null,
        "errorMessage": null,
-       "sendClaimedAt": null
+       "sendClaimedAt": null,
+       "totalRetryCount": 0
       }
      }
     ],
@@ -1299,6 +1300,15 @@
       },
       "type": "text",
       "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "totalRetryCount",
+      "label": {
+       "en": "Total Retry Count",
+       "es": "Total de Reintentos"
+      },
+      "type": "number",
+      "validation": "number"
      },
      {
       "name": "preClassified",

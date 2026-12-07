@@ -6,25 +6,13 @@ import { FaDownload } from "@react-icons/all-files/fa/FaDownload";
 import { FaTrash } from "@react-icons/all-files/fa/FaTrash";
 import { useState } from "react";
 import { uiStrings, useLocale } from "@moix197/i18n";
+import type { FileItem } from "../../types/files";
 
 interface FilePreviewModalProps {
     isOpen: boolean;
     onClose: () => void;
-    file: {
-        _id: string;
-        name: string;
-        path: string;
-        url?: string; // Signed URL from database
-        size?: number;
-        mimeType?: string;
-        uploadedBy?: string;
-        uploadedByDisplay?: {
-            name?: string;
-            email?: string;
-        };
-        createdAt?: string;
-    } | null;
-    onDownload: (file: any) => void;
+    file: FileItem | null;
+    onDownload: (file: FileItem) => void;
     onDelete: (fileId: string, fileName: string) => void;
     allowDelete?: boolean;
 }

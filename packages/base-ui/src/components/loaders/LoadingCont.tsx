@@ -25,7 +25,7 @@ const colorMap = {
     warning: "text-yellow-400",
 };
 
-interface LoadingContProps {
+export interface LoadingContProps {
     className?: string;
     children?: React.ReactNode;
     isLoading: boolean;

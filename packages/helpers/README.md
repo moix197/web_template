@@ -12,7 +12,7 @@ Runtime-free types for category configs (`apps/base-app/src/data/config`). All a
 | `configFieldTypes.ts` | `FieldDef` (union on `type`, one `XxxFieldDef` per member), `FieldType`, `FieldDefOfType<T>`, `isFieldOfType`, `ValidationRuleName` / `VALIDATION_RULE_NAMES`, `FieldAccess`, `FieldOption(s)`, `FieldListSection`, `ReadFieldDef`, `ValidatedFieldDef` / `ValidatedFieldOption` (what `@moix197/validation` accepts) |
 | `configHookTypes.ts` | `HookAction` (union on `type`, one `XxxAction` per engine action), `HookActionType`, `HookActionOfType<T>`, `LifecycleHookAction` (all but `deleteItem`), `assertNeverHookAction`, `HookCondition`, `HookValueBuilders`, `ModifiedValue`, `FromDbValue`, `HookRecipients`, `HookEmail`, `HookNotification` |
 | `configUiTypes.ts` | `ItemsTableConfig` / `ItemsTableColumn`, `CustomActionDef` (union on `type`), `CustomActionHookDef`, `RelatedSectionDef`, `VisibilityConfigDef`, `AccessMirroringConfigDef`, `PdfExtractionDef`, `CommandPaletteConfigDef`, ... |
-| `configCommonTypes.ts` | `ConfigText`, `LocalizedText`, `ConfigIcon`, `ConfigLiteral(Map)`, `ConfigPathMap`, `RoleAllowLists`, `StatusTransitionMap`, `ConfigColor`, `LegacyConfigQuirk` |
+| `configCommonTypes.ts` | `ResolvedConfigTexts<T>` (a config after `resolveConfigLocales`: every `{ en, es }` is a string), `ConfigText`, `LocalizedText`, `ConfigIcon`, `ConfigLiteral(Map)`, `ConfigPathMap`, `RoleAllowLists`, `StatusTransitionMap`, `ConfigColor`, `LegacyConfigQuirk` |
 
 Runtime helpers: `configHelpers/defineCategoryConfig.ts` (`defineCategoryConfig`) and `configHelpers/readFormFields.ts` (`isRecord`, `readCreateFormFields` for registries received as `unknown`).
 
@@ -842,10 +842,10 @@ Pure, frontend-safe helpers for grouping a flat list of plan documents into per-
 #### `groupPlansByCurrency(plans, priceField)`
 
 ```ts
-export function groupPlansByCurrency(
-    plans: PlanRecord[],
+export function groupPlansByCurrency<T extends PlanRecord = PlanRecord>(
+    plans: T[],
     priceField: string,
-): Record<string, PlanRecord[]>;
+): Record<string, T[]>;
 ```
 
 Groups plans by their normalized (uppercase) currency code. Free plans (`plan[priceField] === 0`) appear in every currency group so they remain visible on all tabs. Plans with `null`/`undefined` currency are excluded from the key list; if they are also free they still appear in every group.
@@ -1204,6 +1204,8 @@ Use `interpolateHtml` for HTML (email bodies). Keep `interpolateString` for plai
 
 - `sanitizeRichTextHtml(html)` / `sanitizeBookHtml(html)`: allow-list sanitizers for user HTML before storing and before `dangerouslySetInnerHTML`.
 - `extractTextFromHtml(html)`: plain text of an HTML document (tags and script/style contents dropped, block ends kept as line breaks, entities decoded, whitespace collapsed); non-strings → `""`. For text sinks only (LLM prompts, search), never for rendering as HTML. Used by `@moix197/ai-email` for HTML-only email bodies.
+  - Safe on attacker-sized input: only the first `MAX_EXTRACT_HTML_CHARS` (300000) characters and `MAX_EXTRACT_HTML_TAGS` (10000) tags are read (the HTML parser's cost grows with nesting depth squared), and no regex scans the raw HTML, so cost is linear and output is at most 300000 chars.
+  - Hidden elements are dropped with their content: the `hidden` attribute, or an inline `style` with `display:none`, `visibility:hidden|collapse`, `font-size:0` or `opacity:0`. Hiding through classes or `<style>` sheets (and `aria-hidden`, which is not visual) is not detected.
 
 ```ts
 interpolateHtml("<p>Hi {user.name}</p>", { user: { name: "<b>x</b>" } });

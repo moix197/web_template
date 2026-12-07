@@ -132,7 +132,7 @@ describe("controlled mode (theme prop provided)", () => {
         // The internal state stays at the initial value ("dark").
         localStorage.setItem("theme", "light");
         const { result } = renderWithProvider({
-            theme: null as any,
+            theme: null,
             onThemeChange: vi.fn(),
         });
         await act(async () => {});
