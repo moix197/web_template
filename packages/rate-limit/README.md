@@ -309,13 +309,16 @@ interface RateLimitPolicyBase {
   windowMs: number;        // window duration in milliseconds
   key?: string;            // explicit bucket key (skips keyBy derivation)
   keyBy?: Array<"userTenantId" | "tenantId" | "ip" | "apiKey" | "route">;
-  prefix?: string;         // optional key prefix (default: "default")
+  prefix?: string;         // key prefix (default: "default"). Give every policy its own: two policies with the same
+                           // strategy, prefix and keyBy share one counter (the global default is "default" + ip)
   observe?: boolean;       // log-only mode — never returns 429
   durable?: boolean;       // shared across instances, fails closed (fixed-window only; see Durable policies)
   pinDurableStore?: boolean; // with durable: count only in the durable store even when Redis is up (no flap double counting)
   noIpFallback?: {         // keyBy: ["ip"] without a client IP (default: skip the limit)
-    byUser?: boolean;      //   key by the authenticated user (request context) instead
-    siteWideLimit?: number; //  else count all no-IP requests in ONE shared bucket with this limit (not token-bucket)
+    byUser?: boolean;      //   key by the authenticated membership (userTenantId, key part "userTenant/<id>") instead;
+                           //   authenticated requests without tenant context fall through
+    siteWideLimit?: number; //  else count all no-IP requests in ONE shared bucket with this limit (not token-bucket:
+                           //   RateLimitPolicyError when the route policy is resolved and on every rateLimit() call)
   };
 }
 ```
@@ -437,9 +440,9 @@ The result must be a syntactically valid IPv4/IPv6 address (port and IPv6 zone s
 
 **Limiter keys:** `ipRateLimitKey(ip)` keeps IPv4 as is and reduces IPv6 to its **/64** prefix (`2001:db8:1:2::/64`), since one subscriber usually controls a whole /64; `clientIpKey(req)` = `extractIp` + `ipRateLimitKey`. `keyBy: ["ip"]` and the webhook sources use the /64 key; `extractIp` keeps the full address for logs.
 
-**No valid IP:** by default `keyBy: ["ip"]` policies **skip the limit** for that request (logged once per process) instead of putting every request in one shared bucket with the per-client limit, which would let one client block the endpoint for everyone. `noIpFallback.byUser` keys by the authenticated user instead (the global default does this); `noIpFallback.siteWideLimit` counts all no-IP requests in one shared bucket with its own, higher limit (base-app's unauthenticated email/write routes: `durableIpRateLimit(limit, { noIpLimit })`). Webhook sources fall back to one `"unknown"` key per source.
+**No valid IP:** by default `keyBy: ["ip"]` policies **skip the limit** for that request (logged once per process) instead of putting every request in one shared bucket with the per-client limit, which would let one client block the endpoint for everyone. `noIpFallback.byUser` keys by the authenticated membership (`userTenantId`) instead (the global default does this; authenticated requests without tenant context are skipped); `noIpFallback.siteWideLimit` counts all no-IP requests in one shared bucket with its own, higher limit (base-app's unauthenticated email/write routes: `durableIpRateLimit(prefix, limit, { noIpLimit })`, one bucket per route prefix). Webhook sources fall back to one `"unknown"` key per source.
 
-**Startup check:** `checkClientIpConfiguration(env?, logError?)` logs a multi-line ERROR when `NODE_ENV=production` and neither `VERCEL` nor a valid `RATE_LIMIT_TRUSTED_PROXY` is set (base-app calls it from `instrumentation.ts` on every boot); with `RATE_LIMIT_REQUIRE_CLIENT_IP=true` it throws instead. `describeClientIpConfigProblem(env?)` returns the message or `null`.
+**Startup check:** `checkClientIpConfiguration(env?, logError?)` logs a multi-line ERROR when `NODE_ENV=production` and neither `VERCEL` nor a valid `RATE_LIMIT_TRUSTED_PROXY` is set (base-app calls it from `instrumentation.ts` on every boot, then repeats `describeClientIpConfigProblem()` at most hourly while it holds: `apps/base-app/src/lib/clientIpConfigReminder.ts`); with `RATE_LIMIT_REQUIRE_CLIENT_IP=true` it throws instead. `describeClientIpConfigProblem(env?)` returns the message or `null`.
 
 **Bounded keys:** every key part (explicit `key`, `keyBy` values, route path) that is longer than 128 chars or contains characters outside `[A-Za-z0-9._:/@-]` is replaced by `#<sha256>`, so a client-controlled value can never produce an attacker-sized bucket key.
 
