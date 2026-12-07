@@ -356,7 +356,7 @@ const plans = {
           type: "text",
           validation: "text",
           access: {
-            update: ["user", "owner"],
+            update: ["owner"],
           },
         },
         {
