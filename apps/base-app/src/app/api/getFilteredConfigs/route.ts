@@ -54,7 +54,11 @@ export const GET = apiHandler(
         auth: {
             action: "read",
             systemRoles: ["owner", "user"],
-            requiredPermissions: ["userTenants:read"],
+            // Only the caller's own active membership is read (role + industry),
+            // so this is a membership gate, not a tenant-wide `userTenants:read`
+            // (which would lock roles without that grant out of the dashboard).
+            tenantRolesFrom: () => ["*"],
+            requiredPermissions: [],
             // Resolves tenantSlug → tenant._id before the guard runs. An
             // unknown slug resolves to `undefined` instead of throwing
             // "Tenant not found", so the guard rejects it exactly like a
