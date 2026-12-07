@@ -16,7 +16,7 @@ import { postCall, mergeObjects } from "@moix197/base-ui";
 import { TableHover } from "@moix197/base-ui";
 import { StackedList } from "@moix197/base-ui";
 import { TimelineList } from "@moix197/base-ui";
-import { groupItems } from "@moix197/base-ui";
+import { groupItems, columnDef } from "@moix197/base-ui";
 import {
     setLocalStorage,
     getLocalStorage,
@@ -66,13 +66,6 @@ export type ArrayListFormValues = CreateFormValues;
 
 /** Per-section drawer state: the row being edited and its index. */
 type DrawerSlot = { activeItemValues?: DashboardItem; activeItemIndex?: number };
-
-/** The column's definition; a bare-string column has none (its fields read as `undefined`). */
-function columnDef(
-    column: ResolvedConfigTexts<ItemsTableColumn>,
-): ResolvedConfigTexts<ItemsTableColumnDef> | undefined {
-    return typeof column === "string" ? undefined : column;
-}
 
 interface ArrayListProps {
     items?: readonly DashboardItem[];

@@ -21,9 +21,8 @@ export type TableValue = Omit<ItemsTableColumnDef, "label" | "type"> & {
 };
 
 /**
- * A column: a definition, or a bare value path (e.g. `"name"`). Only
- * TableHover renders a bare path's value; its definition fields read as
- * `undefined` everywhere (see `columnDef`).
+ * A column: a definition, or a bare value path (e.g. `"name"`), which
+ * `columnDef` normalises to `{ key: "name", value: "name" }`.
  */
 export type TableColumn = string | TableValue;
 
