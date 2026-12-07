@@ -31,7 +31,7 @@ function sanitizeFileName(fileName: string): string {
 }
 
 /** Reads `path` ("a.b", "items.*.id") from `source`; `unknown` result. */
-function getByPathStrict(source: unknown, path: string): unknown {
+function getByPathStrict(source: unknown, path: string | undefined): unknown {
     if (!source || typeof path !== "string") return undefined;
 
     const keys = path.split(".");
@@ -81,7 +81,7 @@ function getByPathStrict(source: unknown, path: string): unknown {
 }
 
 /** Alias of `getByPathStrict` (kept for existing callers); `unknown` result. */
-function getByPath(source: unknown, path: string): unknown {
+function getByPath(source: unknown, path: string | undefined): unknown {
     return getByPathStrict(source, path);
 }
 

@@ -9,6 +9,7 @@ import { DashboardDataContext } from "@moix197/dashboard";
 import { uiStrings, useLocale } from "@moix197/i18n";
 import type { RelatedSectionDef } from "@moix197/helpers";
 import type { CommentRecord } from "../../types/comments";
+import { toDateValue } from "../../utils/pathValue";
 
 interface CommentListProps {
     relatedItemData?: CommentRecord[];
@@ -53,7 +54,7 @@ export function CommentList({
     // Sort comments newest first
     const sortedComments = [...comments].sort(
         (a, b) =>
-            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+            toDateValue(b.createdAt).getTime() - toDateValue(a.createdAt).getTime(),
     );
 
     return (

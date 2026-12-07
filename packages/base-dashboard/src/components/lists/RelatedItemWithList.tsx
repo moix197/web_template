@@ -18,6 +18,7 @@ import { readPropertyStrict } from "@moix197/helpers";
 import type { DataRecord } from "@moix197/helpers";
 import { useRelatedItemsData } from "../../hooks/useRelatedItemsData";
 import type { ArrayListValues } from "./ArrayList";
+import type { RelatedListGroup } from "@moix197/forms/src/types";
 import type { DashboardItem } from "../../types/dashboard.types";
 import type { UpdateCbFn } from "../../types/updateCb";
 import type {
@@ -42,15 +43,22 @@ function toDraftStatusRecord(
 
 type RenderGroup = NonNullable<RelatedSectionWithValues["renderGroup"]>;
 
+/** `tabs[name]`; like the strict read it replaces, a group without `tabs` throws. */
+function readTabLabel(tabs: RenderGroup["tabs"], name: string): string | undefined {
+    if (tabs === undefined) {
+        throw new TypeError(`Cannot read properties of undefined (reading '${name}')`);
+    }
+    return tabs[name];
+}
+
 /**
  * `RelatedListInputGroup`'s `groupConfig`: the group's lists with their full
- * section configs. A `ForeignPropValue`: the group label is `ConfigText` and
- * the sections' fields are typed unresolved, while forms takes resolved ones.
+ * section configs.
  */
 function buildRenderGroupConfig(
     renderGroup: RenderGroup,
     allRelatedItems: readonly RelatedSectionWithValues[],
-): ForeignPropValue {
+): RelatedListGroup {
     return {
         name: renderGroup.id,
         label: renderGroup.label,
@@ -61,21 +69,18 @@ function buildRenderGroupConfig(
             );
             return {
                 name: itemName,
-                tabLabel: readPropertyStrict(renderGroup?.tabs, itemName),
+                tabLabel: readTabLabel(renderGroup.tabs, itemName),
                 ...itemConfig, // Spread full config (label, actions, tables, etc.)
             };
         }),
     };
 }
 
-/**
- * Rows per list of a render group. A `ForeignPropValue`: forms' rows require
- * an `_id`, which `DashboardItem` (unsaved rows included) does not promise.
- */
+/** Rows per list of a render group. */
 function buildRenderGroupRows(
     renderGroup: RenderGroup,
     allRelatedItems: readonly RelatedSectionWithValues[],
-): ForeignPropValue {
+): Record<string, DashboardItem[]> {
     return renderGroup.items.reduce(
         (acc: Record<string, DashboardItem[]>, itemName: string) => {
             const itemConfig = allRelatedItems.find(
@@ -211,8 +216,10 @@ function RelatedItemWithList({
         [relatedItemsAry, getRelatedItemsAndOrderByPosition],
     );
 
-    async function createNew(formItem: object | undefined, category: string) {
-        let tempObj: DataRecord = { ...formItem };
+    // Forms hand the created item over as `unknown`; `Object.assign` copies
+    // its own enumerable properties exactly as the object spread did.
+    async function createNew(formItem: unknown, category: string) {
+        let tempObj: DataRecord = Object.assign<DataRecord, unknown>({}, formItem);
         tempObj[String(relatedItem.relatedValue)] = parentId;
 
         if (relatedItem?.additionalDataValues) {
