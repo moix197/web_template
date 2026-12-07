@@ -59,6 +59,9 @@ export type { RecurringJobRunModel } from "./utils/recurringJobRuns";
 // Re-export database connection utilities
 export { connectToDatabase, disconnectDatabase } from "./utils/connection";
 
+// Match-all write filter detection (same rule the update/delete helpers enforce)
+export { isUnconstrainedFilter } from "./utils/filterGuard";
+
 // Tenant-scoped model detection (same rule the tenant write guard uses)
 export { isTenantScopedModel } from "./utils/tenantWriteGuard";
 

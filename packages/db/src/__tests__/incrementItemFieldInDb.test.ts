@@ -78,6 +78,12 @@ describe("incrementItemFieldInDb input validation", () => {
         expect(models.verificationTokens.findOneAndUpdate).not.toHaveBeenCalled();
     });
 
+    it.each([{ $or: [] }, { $and: [] }, { _id: undefined }])("requires a constrained filter: %o", async (filter) => {
+        const models = makeModels();
+        await expect(call({ filter }, models)).rejects.toThrow("non-empty filter");
+        expect(models.verificationTokens.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
     it("accepts nested paths and negative integers", async () => {
         const models = makeModels();
         await call({ field: "stats.count", amount: -2 }, models);

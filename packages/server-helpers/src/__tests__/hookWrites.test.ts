@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("@moix197/db/server", () => ({
+vi.mock("@moix197/db/server", async (importOriginal) => ({
+    isUnconstrainedFilter: (await importOriginal<typeof import("@moix197/db/server")>()).isUnconstrainedFilter,
     updateItemFromDb: vi.fn().mockResolvedValue({ acknowledged: true }),
     updateDocument: vi.fn().mockResolvedValue({ acknowledged: true }),
     isTenantScopedModel: vi.fn(
@@ -83,6 +84,11 @@ describe("buildHookWriteFilter", () => {
         ["undefined value", { _id: undefined }],
         ["null value", { scopeId: null }],
         ["missing", undefined],
+        ["empty $or", { $or: [] }],
+        ["empty $and", { $and: [] }],
+        ["empty $nor", { $nor: [] }],
+        ["$or with a match-all branch", { $or: [{}, { scopeId: PROJECT }] }],
+        ["nested empty $and", { $and: [{ $or: [] }] }],
     ])("fails closed on an %s filter", (_label, filter) => {
         expect(() =>
             buildHookWriteFilter({ filter, category: "tasks", model: makeModel(), tenantId: TENANT }),
