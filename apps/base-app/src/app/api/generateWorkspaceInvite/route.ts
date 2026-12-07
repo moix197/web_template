@@ -6,7 +6,8 @@ import { addItemToDb, checkIfItemExistsOnDb, getDataFromDb, findOneAndUpdateInDb
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import { buildOptionsResolver } from "@/data/roles/utils";
-import { generateInviteToken } from "@moix197/helpers";
+import { generateInviteToken, normalizeEmail } from "@moix197/helpers";
+import { emailEqualsIgnoringCase } from "@/lib/userAccountResolver";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions, runFieldListHooks } from "@moix197/helpers/server";
 import { sendWorkspaceInviteEmail, buildInviteEmailContent } from "@moix197/mailer";
@@ -73,11 +74,21 @@ async function create(): Promise<CreateResponse> {
     });
 
     const finalValues = result.resultValues;
+    // Same canonical form as sign-in (the invites schema also lowercases)
+    if (typeof finalValues.account === "string") {
+        finalValues.account = normalizeEmail(finalValues.account);
+    }
 
     // Guard 1: Check if invited user is already a tenant member
+    // (display.email of older memberships may be mixed-case)
     const existingMember = await getDataFromDb({
         category: "userTenants",
-        data: { tenantId: finalValues.tenantId, "display.email": finalValues.account },
+        data: {
+            tenantId: finalValues.tenantId,
+            "display.email": typeof finalValues.account === "string"
+                ? emailEqualsIgnoringCase(finalValues.account)
+                : finalValues.account,
+        },
         models: basicModels,
     });
     if (existingMember?.length > 0) {

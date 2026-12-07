@@ -19,6 +19,7 @@ import { checkDateIsAfterToday } from "@moix197/validation";
 import { hashToken } from "@moix197/helpers/src/utils";
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
+import { normalizeEmail } from "@moix197/helpers/src/normalizeEmail";
 
 interface AcceptInviteBody {
     token: string;
@@ -126,10 +127,12 @@ async function accepInvite(req: Request): Promise<CreateResponse> {
         data: { tenantId: tenantId },
     });
 
+    // Invites are stored normalised; a pre-normalisation session may carry
+    // the account with its original case.
     const inviteItem = await findPendingInvite(
         hashToken(token),
         tenantId,
-        userToken.account,
+        typeof userToken.account === "string" ? normalizeEmail(userToken.account) : userToken.account,
     );
 
     if (!checkDateIsAfterToday(inviteItem.expiresAt)) {
