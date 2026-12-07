@@ -74,6 +74,10 @@ vi.mock("@/config/setupMailer", () => ({
     setupMailer: vi.fn(),
 }));
 
+vi.mock("@/config/setupRateLimit", () => ({
+    setupDurableRateLimitStore: vi.fn(),
+}));
+
 // Import after mocks so the module picks them up
 import { customApiHandler } from "../lib/customApiHandler";
 import { refreshLocaleFromUserPreferences, tryGetRequestContext } from "@moix197/next-server";
