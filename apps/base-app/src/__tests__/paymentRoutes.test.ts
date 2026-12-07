@@ -363,6 +363,33 @@ describe("POST /api/payments/subscription (M10)", () => {
     });
 });
 
+describe("POST /api/payments/subscription payer email", () => {
+    it("rejects a session without email before any write or provider call", async () => {
+        routeDb({
+            tenants: [{ _id: TENANT }],
+            plans: [{ _id: PLAN_ID, name: "Pro", price: 10, currency: "USD", interval: "month" }],
+            merchantAccounts: [merchantAccount],
+        });
+        const body = { newPlanId: PLAN_ID, merchantAccountId: MA_ID, activeTenant: { _id: TENANT } };
+        ctx.current = {
+            body,
+            userTenant: { tenantId: { _id: TENANT, industry: null } },
+            userToken: { name: "U", email: null },
+            tenantId: TENANT,
+        };
+
+        const res = await subscriptionPOST(
+            new Request("http://localhost/api/payments/x", { method: "POST", body: JSON.stringify(body) }),
+        );
+
+        expect(await res.json()).toEqual(
+            expect.objectContaining({ err: true, message: expect.stringContaining("no email address") }),
+        );
+        expect(db.addItemToDb).not.toHaveBeenCalled();
+        expect(provider.createSubscription).not.toHaveBeenCalled();
+    });
+});
+
 describe("POST /api/payments/subscription downgrade", () => {
     const CURRENT_ID = "64b0000000000000000000f1";
     const SCHEDULED_ID = "64b0000000000000000000f2";
