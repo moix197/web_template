@@ -222,6 +222,64 @@ describe("dispatchWebhookEvent — dedup (idempotency)", () => {
             dispatchWebhookEvent(event, deps, PROVIDER_NAME)
         ).rejects.toThrow("DB connection lost");
     });
+
+    // Regression: a processing failure must not leave the dedup claim behind,
+    // otherwise the provider's retry hits the unique index and is acknowledged
+    // as `already_processed` — the event is silently lost.
+    function makeFailingDeps(deleteItemFromDb?: any) {
+        const mocks = makeDbMocks();
+        mocks.addItemToDb.mockImplementation(async (args: any) => {
+            if (args?.category === "webhookEvents") return { _id: "wh-evt-stub" } as never;
+            return undefined as never;
+        });
+        // subscription lookup misses → dispatcher throws "Subscription not found"
+        mocks.getDataFromDb.mockResolvedValue([] as never);
+        const deps: WebhookDispatchDeps = {
+            getDataFromDb: mocks.getDataFromDb,
+            addItemToDb: mocks.addItemToDb,
+            updateItemFromDb: mocks.updateItemFromDb,
+            secureBroadcast: vi.fn(),
+            deleteItemFromDb,
+            models: MODELS,
+        };
+        const event = makeBaseEvent({
+            type: "subscription.payment_failed",
+            subscriptionId: "sub-not-found",
+        });
+        return { mocks, deps, event };
+    }
+
+    it("releases the dedup claim when processing throws so the retry is reprocessed", async () => {
+        const deleteItemFromDb = vi.fn().mockResolvedValue({ deletedCount: 1 });
+        const { mocks, deps, event } = makeFailingDeps(deleteItemFromDb);
+
+        await expect(
+            dispatchWebhookEvent(event, deps, PROVIDER_NAME)
+        ).rejects.toThrow(/Subscription not found/);
+
+        expect(deleteItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "webhookEvents", id: "wh-evt-stub" })
+        );
+        expect(mocks.updateItemFromDb).not.toHaveBeenCalledWith(
+            expect.objectContaining({ category: "webhookEvents" })
+        );
+    });
+
+    it("falls back to marking the claim failed when releasing it fails", async () => {
+        const deleteItemFromDb = vi.fn().mockRejectedValue(new Error("delete failed"));
+        const { mocks, deps, event } = makeFailingDeps(deleteItemFromDb);
+
+        await expect(
+            dispatchWebhookEvent(event, deps, PROVIDER_NAME)
+        ).rejects.toThrow(/Subscription not found/);
+
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "webhookEvents",
+                data: { resultStatus: "failed" },
+            })
+        );
+    });
 });
 
 // ==================== subscription.activated ====================

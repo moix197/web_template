@@ -9,6 +9,7 @@
         "./server": "./server.ts"
     },
     "scripts": {
+        "typecheck": "tsc --noEmit --incremental false -p .",
         "test": "vitest run",
         "test:integration": "vitest run --config vitest.integration.config.ts"
     },
@@ -21,7 +22,7 @@
         "url": "https://github.com/moix197/web_template.git"
     },
     "dependencies": {
-        "mongoose": "^8.10.1",
+        "mongoose": "^8.24.12",
         "mongodb": "^6.12.0"
     },
     "devDependencies": {

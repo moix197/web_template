@@ -27,6 +27,11 @@ export default defineConfig({
                 find: "@moix197/rate-limit/server",
                 replacement: path.resolve(__dirname, "../../packages/rate-limit/src/server.ts"),
             },
+            // @moix197/auth lives in packages/web_auth (dir name != package name).
+            {
+                find: /^@moix197\/auth(?=\/|$)/,
+                replacement: path.resolve(__dirname, "../../packages/web_auth"),
+            },
             { find: "@/", replacement: path.resolve(__dirname, "./src") + "/" },
             {
                 find: /^@moix197\//,

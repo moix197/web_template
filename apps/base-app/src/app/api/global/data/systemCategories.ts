@@ -6,23 +6,31 @@
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { getDataFromDb } from "@moix197/db/server";
+import { toPublicMerchantAccount } from "@moix197/payments/server";
 
 // Categories served from the platform-wide system tenant. Reads are intentionally
 // unauthenticated at the category level (global plans/processors are catalogs)
 // but are pinned to `process.env.SYSTEM_TENANT_ID` so a tenant-scoped caller
 // cannot exfiltrate data from their own tenant via this endpoint.
-export const VALID_SYSTEM_CATEGORIES = [
-    "plans",
-    "paymentMethods",
-    "merchantAccounts",
-] as const;
+//
+// Every category here is readable by anyone, so each one needs a projection
+// that drops secrets (merchant accounts carry decrypted provider credentials).
+// Don't add a category without one.
+const PUBLIC_SYSTEM_PROJECTIONS = {
+    plans: (item: any) => item,
+    merchantAccounts: toPublicMerchantAccount,
+} as const;
+
+export const VALID_SYSTEM_CATEGORIES = Object.keys(
+    PUBLIC_SYSTEM_PROJECTIONS,
+) as readonly (keyof typeof PUBLIC_SYSTEM_PROJECTIONS)[];
 
 export type SystemCategory = (typeof VALID_SYSTEM_CATEGORIES)[number];
 
 export function isValidSystemCategory(
     category: string,
 ): category is SystemCategory {
-    return (VALID_SYSTEM_CATEGORIES as readonly string[]).includes(category);
+    return Object.hasOwn(PUBLIC_SYSTEM_PROJECTIONS, category);
 }
 
 // Shared with /api/getBulkData so both endpoints read system data with the
@@ -37,5 +45,5 @@ export async function fetchSystemCategory(category: string): Promise<any[]> {
         data: { tenantId: process.env.SYSTEM_TENANT_ID },
         models: basicModels,
     });
-    return dataFromDb || [];
+    return (dataFromDb || []).map(PUBLIC_SYSTEM_PROJECTIONS[category]);
 }

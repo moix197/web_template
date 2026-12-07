@@ -1170,10 +1170,12 @@ These fields continue to work but new code should use the `dates` array for indu
 
 ### Built-in Security
 
--   **Authentication**: Google OAuth integration
--   **Authorization**: Role-based permissions per tenant
--   **Data Isolation**: All data filtered by `tenantId`
--   **Input Validation**: Config-driven validation rules
+-   **Authentication**: Google OAuth integration + email magic links. Magic-link tokens are stored only as SHA-256 hashes (`@moix197/auth/src/server/magicLinkToken`), are single use, expire after 24h, and a new link invalidates older ones for the same email
+-   **Rate limiting**: `/api/auth/send-magic-link` is limited per client IP by its `routeConfig.rateLimit` (5/min, sliding window, `@moix197/rate-limit`) and to 3 requests per normalized email per 15 minutes (`MAGIC_LINK_RATE_LIMIT_PER_EMAIL`, `MAGIC_LINK_RATE_LIMIT_WINDOW_MS`; `apps/base-app/src/lib/magicLinkRateLimit.ts`). Email-limited requests get the normal success response but send no email and keep that inbox's pending link. Counters live in Redis (shared across instances) and fall back to per-process memory when Redis is unavailable, so on serverless set `REDIS_URL` (e.g. Upstash) for limits that hold across instances. Magic-link tokens are stored only as SHA-256 hashes and are single-use.
+-   **Authorization**: Role-based permissions per tenant. `requireUserWithRole` only looks up a `userTenants` membership with an explicit ObjectId `data.tenantId` (any call with `requiredPermissions` or tenant roles must pass the active tenant)
+-   **Data Isolation**: All data filtered by `tenantId`. Read routes apply it last via `scopeFilterToTenant()` (`@moix197/helpers`) so client filters can't override it. Client filters go through `parseFiltersAndSort()` (drops `$`-operator keys and object values, escapes and caps regex input at 100 chars) or `sanitizeEqualityFilter()` (primitive equality only, optional key allow-list)
+-   **Single-item writes**: `/api/delete` and `/api/update` require a 24-hex ObjectId string and match `{ _id, tenantId }` built by `buildTenantItemFilter()` (`@moix197/server-helpers`) from the verified membership (`getMembershipTenantId()`); `tenants` items must be the active tenant and `users` items the caller. The primary delete runs as `deleteOne` (`single: true` transaction op)
+-   **Input Validation**: Config-driven validation rules. User HTML (`richText` fields, comment bodies, book pages) goes through the allow-list sanitizer `sanitizeRichTextHtml()` (`@moix197/helpers/src/sanitizeHtml`, built on `sanitize-html`) on write in `validateValuesFromDataModelAndReturnOnlyValidOnes` and again before any `dangerouslySetInnerHTML`; never render user HTML without it. Book pages render with `sanitizeBookHtml()`, which additionally allows a few inline styles (color, background-color, text-align, font-weight, font-style, text-decoration) and https iframes from YouTube / youtube-nocookie / player.vimeo.com; comments keep the strict profile
 -   **Payment Security**: Auto-encrypted merchant credentials
 
 ### Permission System
@@ -1467,6 +1469,8 @@ The queue system provides reliable background job processing using **BullMQ** an
 -   📊 **Job Scheduling**: Cron-based recurring tasks
 
 **Architecture:** Each consumer package defines its own queue name as an `as const` local constant (e.g., `SUBSCRIPTION_QUEUE = "subscriptions" as const` in `packages/payments/src/constants.ts`). Workers register themselves via `QueueManager.registerWorker()` with the local constant. The queue package has no knowledge of domain queues — queues are created lazily on first `addJob()` or `registerWorker()` call.
+
+**Drivers:** `QUEUE_DRIVER=bullmq` (default) uses Redis via `REDIS_URL` (`rediss://` enables TLS) or `REDIS_HOST`/`REDIS_PORT`. `QUEUE_DRIVER=inline` needs no Redis: jobs run in-process and recurring jobs run through `/api/cron/tick`. See [Serverless deployment (Vercel Hobby)](#️-serverless-deployment-vercel-hobby) and the `@moix197/queue` README.
 
 ### Quick Start
 
@@ -2561,7 +2565,10 @@ Monitor queue and worker health for production alerting.
 
 ```bash
 GET /api/health/queue
+Authorization: Bearer ${HEALTH_SECRET}
 ```
+
+`/api/health/queue` and `/api/health/detailed` require `HEALTH_SECRET` (constant-time compare; `401` when missing, wrong, or `HEALTH_SECRET` is unset). Error responses don't include raw error text. `/api/health` stays public (liveness only, no dependency details).
 
 #### Response (Healthy)
 
@@ -2632,6 +2639,7 @@ HTTP Status: **503 Service Unavailable**
 
 ```
 Monitor: https://your-app.com/api/health/queue
+Header: Authorization: Bearer <HEALTH_SECRET>
 Check: HTTP 200 response
 Alert: If 503 or timeout
 ```
@@ -2640,7 +2648,7 @@ Alert: If 503 or timeout
 
 ```dockerfile
 HEALTHCHECK --interval=30s --timeout=3s \
-  CMD curl -f http://localhost:3000/api/health/queue || exit 1
+  CMD curl -f -H "Authorization: Bearer $HEALTH_SECRET" http://localhost:3000/api/health/queue || exit 1
 ```
 
 **Kubernetes liveness probe:**
@@ -2650,6 +2658,9 @@ livenessProbe:
     httpGet:
         path: /api/health/queue
         port: 3000
+        httpHeaders:
+            - name: Authorization
+              value: Bearer <HEALTH_SECRET>
     initialDelaySeconds: 30
     periodSeconds: 30
 ```
@@ -3913,6 +3924,9 @@ PAYMENT_ENCRYPTION_SALT=your-encryption-salt
 # System
 SYSTEM_TENANT_ID=your-system-tenant-id              # Admin tenant ID (required for workers)
 UPLOADS_ROOT_PATH=path_to_uploads_directory         # File upload directory
+MAGIC_LINK_RATE_LIMIT_PER_IP=10                     # Optional: magic-link requests per IP per window
+MAGIC_LINK_RATE_LIMIT_PER_EMAIL=3                   # Optional: magic-link requests per email per window
+MAGIC_LINK_RATE_LIMIT_WINDOW_MS=900000              # Optional: rate limit window (15 min)
 
 # Optional
 NEXT_PUBLIC_APP_URL=https://your-app-url.com        # For payment redirects
@@ -3926,7 +3940,7 @@ NEXT_PUBLIC_APP_URL=https://your-app-url.com        # For payment redirects
 npm install              # Install dependencies
 npm run dev              # Start development server (port 3000)
 npm run build            # Build all packages and apps
-npm run lint             # Run ESLint checks
+npm run lint             # ESLint (apps/base-app)
 ```
 
 ### Docker (Production/Staging)
@@ -3947,6 +3961,76 @@ docker compose build                # Rebuild after code changes
 mongosh                             # Connect to MongoDB shell
 rs.status()                         # Check replica set status
 ```
+
+## 🔐 Webhook & integration deploy notes
+
+Applies to Docker and Vercel deployments:
+
+-   **Gmail push:** `GMAIL_PUBSUB_AUDIENCE` and `GMAIL_PUBSUB_SERVICE_ACCOUNT` must both be set (the latter = the push subscription's auth service account). If either is unset every push is **silently dropped**: the webhook still answers `200` (to avoid Pub/Sub retry storms) and only logs `[GmailWebhook] ... not configured`.
+-   **Gmail OAuth connect:** the callback requires the `gmail_oauth_nonce` cookie (Secure outside `NODE_ENV=development`) and a logged-in member of the state's workspace, so production must be served over **https**. `GMAIL_REDIRECT_URI` must use the **same host** the user started the connect flow on (e.g. not `www.` vs apex), otherwise the cookie isn't sent and the connect fails with `emailConnect=error`. PWA bridge connects (`?pwa=1`, finished in the system browser) are accepted instead while their bridge session is still pending (5-minute TTL).
+-   **MercadoPago:** the system tenant's connected account needs its **webhook secret** (MercadoPago > Your integrations > Webhooks) saved in the payment provider form (`credentials.mp_webhook_secret`). Without it every notification is rejected (`401`). Signatures older than 72h are rejected as replays.
+-   **Payment webhooks** (`/api/webhooks/[provider]`): invalid signature → `401`, unknown provider → `404`, processing failure → `5xx` and the dedupe record is released so the provider's retry is processed.
+-   **Health:** set `HEALTH_SECRET` to use `/api/health/detailed` and `/api/health/queue` (`Authorization: Bearer ...`); `/api/health` stays public.
+
+## ☁️ Serverless deployment (Vercel Hobby)
+
+Free-tier alternative to the Docker stack: **Vercel Hobby + MongoDB Atlas M0 + Supabase Storage**. Redis and the Socket.io server are not needed. Docker deployment is unchanged; everything below is opt-in through env vars.
+
+| Concern | Docker (default) | Vercel (serverless) |
+|---|---|---|
+| Next.js output | `output: "standalone"` | Vercel output (`VERCEL` is set automatically) |
+| Background jobs | BullMQ workers + Redis | `QUEUE_DRIVER=inline`: jobs run in-process after the response (`after()`) |
+| Recurring jobs | BullMQ repeat jobs | External scheduler calls `/api/cron/tick` every 5 min, plus a daily Vercel Cron backstop |
+| Realtime | Socket.io server | `NEXT_PUBLIC_REALTIME_DRIVER=none` (no live push) |
+| File storage | Supabase or local disk | Supabase only (the app fails fast on Vercel otherwise) |
+
+### 1. Create the services
+
+1. **MongoDB Atlas M0** (free): create a cluster and a database user. Under Network Access allow `0.0.0.0/0` (Vercel has no fixed egress IPs). Copy the `mongodb+srv://` URI.
+2. **Supabase** (free): create a project and a storage bucket named `files`. Copy the project URL, anon key and service role key. If you render Supabase images with `next/image`, add your project host to `images.domains` in `apps/base-app/next.config.mjs` (it currently lists the template's host).
+3. **Seed the system tenant** once from your machine against Atlas: put the Atlas `DB_CONN_STRING`/`DB_NAME` and `SYSTEM_*` values in your local env and run `npm run seed:system`. Copy the created system tenant id and default plan id into `SYSTEM_TENANT_ID` / `SYSTEM_DEFAULT_PLAN_ID`.
+4. **Google OAuth**: add `https://<your-domain>/api/auth/callback/google` as an authorized redirect URI.
+5. **Upstash Redis is not needed** on Vercel. `REDIS_URL` (including `rediss://` TLS) only applies to `QUEUE_DRIVER=bullmq` on a long-running host; BullMQ workers poll Redis constantly and would exhaust a free Upstash command quota.
+
+### 2. Create the Vercel project
+
+-   Import the Git repository. **Root Directory:** `apps/base-app` (framework: Next.js). Keep "Include files outside the root directory in the Build Step" enabled.
+-   **Build Command:** `cd ../.. && npx turbo run build --filter=web_template` (`web_template` is the base-app package name).
+-   **Install Command / Output Directory:** defaults (npm workspaces are installed from the repo root).
+-   **Environment variables:** copy every entry from [`apps/base-app/.env.vercel.example`](apps/base-app/.env.vercel.example). The serverless-specific ones:
+
+| Variable | Value | Purpose |
+|---|---|---|
+| `QUEUE_DRIVER` | `inline` | Run jobs in-process, no Redis |
+| `NEXT_PUBLIC_REALTIME_DRIVER` | `none` | Browser does not open a Socket.io connection |
+| `CRON_SECRET` | long random string | Bearer token for `/api/cron/tick` (Vercel Cron sends it automatically) |
+| `STORAGE_ENVIROMENT` | `supabase` | Required on Vercel |
+| `DB_MAX_POOL_SIZE` | `5` | Keeps each function instance's pool small (M0 allows 500 connections) |
+| `DB_SERVER_SELECTION_TIMEOUT_MS` | `8000` | Fail fast instead of waiting 30s when Atlas is unreachable |
+| `CRON_TICK_WINDOW_MINUTES` | optional, default `5` | Default lookback window of the tick |
+
+`apps/base-app/vercel.json` registers a **daily** Vercel Cron (`/api/cron/tick?window=1440`, 04:00 UTC). Hobby only allows daily crons, so this is a backstop: it runs the latest missed occurrence of each recurring job from the last 24h.
+
+### 3. Schedule the 5-minute tick
+
+Recurring jobs (subscription lifecycle every 15 min, AI stalled-draft recovery every 5 min, Gmail watch renewal hourly, AI email cleanup daily) only run when something calls the tick. Use a free external scheduler every 5 minutes:
+
+-   **cron-job.org**: URL `https://<your-domain>/api/cron/tick`, method GET, header `Authorization: Bearer <CRON_SECRET>`, schedule every 5 minutes.
+-   **Upstash QStash** schedule: destination the same URL, cron `*/5 * * * *`, forward header `Authorization: Bearer <CRON_SECRET>`.
+
+The tick returns `401` without the bearer, `409` if `QUEUE_DRIVER` is not `inline`, and otherwise `200` with `{ windowMinutes, registered, ran, failed, results[] }`. For each job it takes the latest cron occurrence in `(now - window - 60s, now + 30s]`, so ticks that arrive a little early or late still match. Before running, it atomically claims that occurrence in Mongo (collection `recurringjobruns`, one `lastRunAt` per `queue:jobName`). Each occurrence therefore runs at most once, even when the 5-minute tick and the daily backstop overlap or run on different instances. Override the window per call with `?window=<minutes>` (max 1440). The tick returns `500` if worker setup failed (e.g. `SYSTEM_TENANT_ID` missing) or no processors are registered.
+
+**Time zone:** cron expressions (`scheduledJobs.ts`, `QUEUE_SUBSCRIPTION_CRON`, etc.) are evaluated in the server's local time zone, which is **UTC on Vercel**. For example, `0 3 * * *` runs at 03:00 UTC. `GET /api/health/queue` lists the registered processors and recurring jobs.
+
+### Limits and behavior gaps
+
+-   **Vercel Hobby is for non-commercial, personal use.** Move to Pro (or the Docker stack) before charging customers.
+-   **No live updates from other users**: with realtime disabled, changes made by others appear after a refresh or refetch.
+-   **Uploads are capped at about 4.5 MB** (Vercel request body limit).
+-   **Inline jobs have no retries, backoff, delays or cross-instance dedupe.** A failed job is only logged. Jobs run after the response within the function's max duration; very long AI pipelines can be cut off.
+-   **Recurring job precision equals the scheduler interval.** When ticks are missed, only the latest occurrence runs; missed earlier occurrences are not replayed.
+-   The `daily-notification-digest` job is registered on the `scheduled` queue, whose worker is disabled in `setupWorkers.ts`; the tick reports it as `skipped` (BullMQ never processes it either).
+-   Cold starts add latency to the first request on a new instance.
 
 ## 🐳 Docker Deployment
 
@@ -4102,8 +4186,8 @@ curl http://localhost:4001/health
 **Detailed Health Checks (Dependency Verification):**
 
 ```bash
-# App health with MongoDB/Redis checks
-curl http://localhost:3000/api/health/detailed
+# App health with MongoDB/Redis checks (requires HEALTH_SECRET)
+curl -H "Authorization: Bearer $HEALTH_SECRET" http://localhost:3000/api/health/detailed
 
 # Returns:
 # {
@@ -4241,8 +4325,8 @@ docker inspect web-template-app --format='MaxFile: {{index .HostConfig.LogConfig
 curl http://localhost:3000/api/health
 # Expected: {"status":"healthy","timestamp":"...","service":"base-app"}
 
-# Detailed health with dependency checks
-curl http://localhost:3000/api/health/detailed
+# Detailed health with dependency checks (requires HEALTH_SECRET)
+curl -H "Authorization: Bearer $HEALTH_SECRET" http://localhost:3000/api/health/detailed
 # Expected: MongoDB and Redis health status
 
 # Realtime server with metrics
@@ -4391,6 +4475,11 @@ docker compose logs -f
 -   Runs on all pushes/PRs to `main` and `develop`
 -   Validates: lint, build, test, security audit
 -   Does NOT deploy - validation only
+-   Runs typecheck, lint (`npm run lint --workspace=apps/base-app`), tests, build, Vercel-mode build and `npm audit` (informational)
+-   Reusable (`workflow_call`): `deploy-staging.yml` and `deploy-production.yml` run it first (`needs: ci`) and only deploy if it passes
+-   Node 22 (`.nvmrc`, `engines`, Dockerfiles, CI)
+
+**GitHub repository/environment variables for deploys:** set `STAGING_URL` (staging environment) and `PRODUCTION_URL` (production environment), e.g. `https://app.example.com`. They populate the environment URL shown on deployments.
 
 **Future Enhancement:** Update deployment workflows to build and push Docker images to GitHub Container Registry (ghcr.io)
 
@@ -4422,7 +4511,7 @@ Containers automatically restart if health checks fail.
 ### Build Failures
 
 -   **Issue**: `npm run build` fails
--   **Fix**: Run `npm run lint` to identify errors
+-   **Fix**: Run `npm run lint` (runs `npm run lint --workspace=apps/base-app`) to identify errors
 -   **Common causes**: TypeScript errors, missing imports, unused variables
 
 ### Missing Permissions

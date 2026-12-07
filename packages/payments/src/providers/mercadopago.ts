@@ -32,6 +32,23 @@ import type {
 // =========================================================================
 
 /**
+ * Maximum accepted age (either direction) of the `ts` in a MercadoPago
+ * `x-signature` header. Wide on purpose: MP retries may reuse the original
+ * `ts`, and a short window would drop real updates. Replays inside the window
+ * are absorbed by the dispatcher's WebhookEvent dedup (90-day TTL), and
+ * `parseWebhookEvent` always re-fetches current state from the MP API.
+ */
+export const MERCADOPAGO_SIGNATURE_MAX_AGE_MS = 72 * 60 * 60 * 1000;
+
+/** True when `ts` (MP documents seconds; some deliveries carry ms) is within the window. */
+function isMercadoPagoTimestampFresh(ts: string, now: number = Date.now()): boolean {
+    if (!/^\d+$/.test(ts)) return false;
+    const value = Number(ts);
+    const tsMs = value < 1e12 ? value * 1000 : value;
+    return Math.abs(now - tsMs) <= MERCADOPAGO_SIGNATURE_MAX_AGE_MS;
+}
+
+/**
  * Parse `external_reference` in one of two formats:
  *   - Standard recurring:  `"${systemTenantId}:${subscriptionId}"`
  *   - Proration one-off:   `"${systemTenantId}:${subscriptionId}:proration"`
@@ -121,9 +138,11 @@ export class MercadoPagoProvider implements PaymentProvider {
      * Algorithm (MercadoPago `x-signature` spec):
      *   1. Guard: if `mp_webhook_secret` is absent/empty → return false.
      *      NEVER fall through to unsigned acceptance.
-     *   2. Parse `x-signature` (`ts=<epoch>,v1=<hex>`) into `ts` and `v1`.
+     *   2. Parse `x-signature` (`ts=<epoch>,v1=<hex>`) into `ts` and `v1`;
+     *      reject a `ts` outside `MERCADOPAGO_SIGNATURE_MAX_AGE_MS` (replay window).
      *   3. Read `data.id` from the body and `x-request-id` from the headers.
-     *   4. Build the manifest `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`.
+     *   4. Build the manifest `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`
+     *      (`data.id` lowercased, as MP signs alphanumeric ids in lowercase).
      *   5. Compute HMAC-SHA256(manifest, secret) (hex).
      *   6. Compare to `v1` with `crypto.timingSafeEqual` — NEVER `===`.
      *   7. Return false on any missing field / length mismatch / failed compare.
@@ -147,6 +166,10 @@ export class MercadoPagoProvider implements PaymentProvider {
         if (!ts || !v1) {
             return false;
         }
+        // Replay guard: a captured signed delivery is only valid for a bounded window.
+        if (!isMercadoPagoTimestampFresh(ts)) {
+            return false;
+        }
 
         // (3) Extract data.id and x-request-id.
         const dataId = body?.data?.id;
@@ -156,7 +179,7 @@ export class MercadoPagoProvider implements PaymentProvider {
         }
 
         // (4) Build the manifest exactly as MercadoPago specifies.
-        const manifest = `id:${dataId};request-id:${requestId};ts:${ts};`;
+        const manifest = `id:${String(dataId).toLowerCase()};request-id:${requestId};ts:${ts};`;
 
         // (5) Compute HMAC-SHA256(manifest, secret) → hex.
         const computed = crypto

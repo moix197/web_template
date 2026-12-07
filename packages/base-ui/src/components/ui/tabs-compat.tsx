@@ -27,9 +27,9 @@ export interface TabsProps {
 }
 
 // Extract TabItem children and convert to array
-const getTabItems = (children: React.ReactNode): React.ReactElement[] => {
+const getTabItems = (children: React.ReactNode): React.ReactElement<TabItemProps>[] => {
     return React.Children.toArray(children).filter(
-        (child): child is React.ReactElement =>
+        (child): child is React.ReactElement<TabItemProps> =>
             React.isValidElement(child) &&
             ((child.type as any)?.displayName === "TabItem" ||
                 (child.type as any)?.displayName === "GenericTabItem"),

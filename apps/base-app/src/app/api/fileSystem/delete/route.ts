@@ -12,7 +12,11 @@ import {
     updateItemFromDb,
     deleteItemFromDb,
 } from "@moix197/db/server";
-import { roleHasGlobalVisibilityForCategory } from "@moix197/helpers";
+import {
+    roleHasGlobalVisibilityForCategory,
+    isObjectIdString,
+} from "@moix197/helpers";
+import { getMembershipTenantId } from "@moix197/server-helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { detachDocumentReference } from "@moix197/server-helpers";
 
@@ -32,14 +36,14 @@ async function deleteFile(): Promise<DeleteFileResponse> {
     const { fileId } = body;
     const { userTenant } = ctx;
 
-    if (!fileId) {
+    if (!isObjectIdString(fileId)) {
         throw new UserFacingError({ key: "errors.fileIdRequired", statusCode: 400 });
     }
 
-    // Find the file
+    // Find the file (tenant-scoped; the ownership check below stays as a backstop)
     const file = await checkIfItemExistsOnDb({
         category: "fileSystems",
-        data: { _id: fileId },
+        data: { _id: fileId, tenantId: getMembershipTenantId(userTenant) },
         models: basicModels,
         skipNotFound: true, // Don't throw error if not found, handle it below
     });

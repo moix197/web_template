@@ -26,6 +26,7 @@ export default function RealtimeDashboardBridge({ tenantId }: Props) {
 
         // Get socket with tenantId in query params for authentication
         const socket = getClientSocket(tenantId);
+        if (!socket) return; // Realtime disabled (NEXT_PUBLIC_REALTIME_DRIVER=none)
 
         // connect logs (fine, just once per mount)
         const onConnect = () => console.log("[WS] connected:", socket.id);

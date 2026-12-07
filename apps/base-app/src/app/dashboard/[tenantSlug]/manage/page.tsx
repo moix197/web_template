@@ -132,7 +132,7 @@ function OptionsPage() {
             };
             const { data } = await getAllItems(activeTabItem.name, filter);
 
-            setRegularTabData((prev) => ({
+            setRegularTabData((prev: Record<string, unknown>) => ({
                 ...prev,
                 [activeTabItem.name]: data || [],
             }));
@@ -163,8 +163,13 @@ function OptionsPage() {
         [activeTenant, existingValues?._id, showNotification],
     );
 
-    const getRelatedItemsAndOrderByPosition = useCallback((relatedItems) => {
-        const tempObj = { showAtMainTop: [], showAtMain: [], regular: [] };
+    const getRelatedItemsAndOrderByPosition = useCallback((
+        relatedItems: Array<{ showAtMainTop?: boolean; showAtMain?: boolean }>,
+    ) => {
+        const tempObj: Record<
+            "showAtMainTop" | "showAtMain" | "regular",
+            typeof relatedItems
+        > = { showAtMainTop: [], showAtMain: [], regular: [] };
 
         relatedItems.forEach((item) => {
             tempObj[

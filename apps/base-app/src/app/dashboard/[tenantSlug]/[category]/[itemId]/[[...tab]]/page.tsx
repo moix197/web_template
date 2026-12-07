@@ -114,6 +114,8 @@ function CategoryTabs() {
                 `/dashboard/${tenantSlug}/${category}/${seqId}${tabSuffix}`,
             );
         }
+    // Keyed only on the loaded item's ids: adding itemId/activeTab could redirect back to a stale item while navigating between items
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [existingValues?._id, existingValues?.seqId]);
 
     const update = useCallback(
@@ -176,8 +178,13 @@ function CategoryTabs() {
         [config, category],
     );
 
-    const getRelatedItemsAndOrderByPosition = useCallback((relatedItems) => {
-        const tempObj = { showAtMainTop: [], showAtMain: [], regular: [] };
+    const getRelatedItemsAndOrderByPosition = useCallback((
+        relatedItems: Array<{ showAtMainTop?: boolean; showAtMain?: boolean }>,
+    ) => {
+        const tempObj: Record<
+            "showAtMainTop" | "showAtMain" | "regular",
+            typeof relatedItems
+        > = { showAtMainTop: [], showAtMain: [], regular: [] };
 
         relatedItems.forEach((item) => {
             tempObj[

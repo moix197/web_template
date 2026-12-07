@@ -290,7 +290,7 @@ const MainWithTabs = memo(function MainWithTabs({
                 }
             >
                 {relatedItemsDataMainTop?.length > 0 &&
-                    relatedItemsDataMainTop.map((item, index) => {
+                    relatedItemsDataMainTop.map((item: any, index: number) => {
                         if (
                             shouldSuppressWhenNested(item, parentHasOwnTab) ||
                             !config[item?.name]?.perm ||
@@ -359,7 +359,7 @@ const MainWithTabs = memo(function MainWithTabs({
 
                 {/* Render separate sections for showAtMain related items */}
                 {relatedItemsDataMain?.length > 0 &&
-                    relatedItemsDataMain.map((item, index) => {
+                    relatedItemsDataMain.map((item: any, index: number) => {
                         if (
                             shouldSuppressWhenNested(item, parentHasOwnTab) ||
                             !config[item?.name]?.perm ||
@@ -430,7 +430,7 @@ const MainWithTabs = memo(function MainWithTabs({
             })}
 
             {relatedItemsAry?.regular?.length > 0 &&
-                relatedItemsAry.regular.map((tempItem, index) => {
+                relatedItemsAry.regular.map((tempItem: any, index: number) => {
                     if (
                         shouldSuppressWhenNested(tempItem, parentHasOwnTab) ||
                         config[tempItem?.name]?.data?.hasNoPermissions

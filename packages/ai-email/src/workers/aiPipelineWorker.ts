@@ -1,4 +1,4 @@
-import { QueueManager, getRedisConnection, acquireTenantSlot, releaseTenantSlot, TENANT_FAIRNESS_DEFAULTS } from "@moix197/queue/server";
+import { QueueManager, getTenantFairnessRedis, acquireTenantSlot, releaseTenantSlot, TENANT_FAIRNESS_DEFAULTS } from "@moix197/queue/server";
 import { AI_PIPELINE_QUEUE } from "../constants";
 import type { AiPipelineJobData } from "../types";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
@@ -78,7 +78,8 @@ export function initializeAiPipelineWorker(config: AiPipelineWorkerConfig): void
                 return;
             }
 
-            const redis = getRedisConnection();
+            // null with QUEUE_DRIVER=inline: fairness is bypassed
+            const redis = getTenantFairnessRedis();
             const acquired = await acquireTenantSlot(redis, "ai_pipeline", jobData.tenantId, maxConcurrentPerTenant, ttlSeconds);
 
             if (!acquired) {

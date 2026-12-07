@@ -5,6 +5,22 @@ import { HiOutlineSwitchHorizontal } from "@react-icons/all-files/hi/HiOutlineSw
 import { IoIosSettings } from "@react-icons/all-files/io/IoIosSettings";
 import { LoadingCont } from "../loaders/LoadingCont";
 
+interface SwitcherItem {
+    _id?: string;
+    label?: string;
+    url?: string;
+}
+
+interface ValuesSwitcherProps {
+    itemsLabel?: string;
+    noItemsLabel?: React.ReactNode;
+    noItemshref?: string;
+    items?: SwitcherItem[];
+    configItems?: SwitcherItem[];
+    activeItem?: SwitcherItem | null;
+    cb?: unknown; // accepted for API compatibility; not used
+}
+
 function ValuesSwitcher({
     itemsLabel = "",
     noItemsLabel,
@@ -13,11 +29,11 @@ function ValuesSwitcher({
     configItems = [],
     activeItem,
     cb,
-}) {
+}: ValuesSwitcherProps) {
     const [isLoading, setIsLoading] = useState(false);
     const [showSwitchItems, setShowSwitchItems] = useState(false);
     const [showConfigItems, setShowConfigItems] = useState(false);
-    const [activeMenuItems, setActiveMenuItems] = useState([]);
+    const [activeMenuItems, setActiveMenuItems] = useState<SwitcherItem[]>([]);
 
     const label = useMemo(() => {
         const found = items.find((i) => i?._id === activeItem?._id);

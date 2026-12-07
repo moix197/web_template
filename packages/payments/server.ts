@@ -5,6 +5,7 @@
  */
 
 export * from "./src/helpers/tenantStatus";
+export * from "./src/helpers/publicMerchantAccount";
 
 // Connector contract + provider registry
 export * from "./src/interface";

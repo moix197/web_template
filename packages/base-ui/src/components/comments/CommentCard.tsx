@@ -14,6 +14,7 @@ import { useNotificationActions } from "@moix197/notifications";
 import type { MentionData } from "@moix197/text-editor";
 import { useDashboardData } from "@moix197/dashboard";
 import { uiStrings, useLocale } from "@moix197/i18n";
+import { sanitizeRichTextHtml } from "@moix197/helpers/src/sanitizeHtml";
 
 // Dynamic import to prevent SSR issues with Quill
 const MentionTextarea = dynamic(
@@ -174,7 +175,7 @@ export function CommentCard({
         return (
             <div
                 className="text-sm text-gray-700 dark:text-gray-300 prose prose-sm dark:prose-invert max-w-none comment-body"
-                dangerouslySetInnerHTML={{ __html: comment.body }}
+                dangerouslySetInnerHTML={{ __html: sanitizeRichTextHtml(comment.body) }}
             />
         );
     };

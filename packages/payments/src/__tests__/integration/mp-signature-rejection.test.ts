@@ -244,7 +244,7 @@ describe("MercadoPago webhook signature gate (route-equivalent)", () => {
         const headers = buildSignedHeaders({
             dataId,
             requestId: "req-forged-1",
-            ts: "1700000000",
+            ts: String(Math.floor(Date.now() / 1000)),
             secret: "attacker-secret",
         });
 
@@ -268,7 +268,7 @@ describe("MercadoPago webhook signature gate (route-equivalent)", () => {
         const headers = buildSignedHeaders({
             dataId,
             requestId: "req-valid-1",
-            ts: "1700000000",
+            ts: String(Math.floor(Date.now() / 1000)),
             secret: WEBHOOK_SECRET,
         });
 

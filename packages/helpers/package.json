@@ -5,6 +5,7 @@
     "description": "File Explorer package for different projects",
     "main": "index.ts",
     "scripts": {
+        "typecheck": "tsc --noEmit --incremental false -p .",
         "test": "vitest run"
     },
     "author": "",
@@ -16,6 +17,10 @@
         "url": "https://github.com/moix197/web_template.git"
     },
     "dependencies": {
-        "nodemailer": "7.0.5"
+        "nodemailer": "^10.6.4",
+        "sanitize-html": "^2.18.2"
+    },
+    "devDependencies": {
+        "@types/sanitize-html": "^2.16.2"
     }
 }

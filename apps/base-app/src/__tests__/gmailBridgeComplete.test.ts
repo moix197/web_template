@@ -43,7 +43,7 @@ vi.mock("@moix197/next-server", () => {
 
 // ─── Imports (after mocks) ────────────────────────────────────────────────────
 import type { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
-import { completeBridgeSession } from "../lib/pwaBridgeSession";
+import { completeBridgeSession, isPendingBridgeSession } from "../lib/pwaBridgeSession";
 
 /**
  * Each member is a vitest Mock at runtime AND assignable to the production
@@ -256,5 +256,37 @@ describe("state JWT loginSessionId round-trip", () => {
         const payloadOut = jwt.verify(token, secret) as Record<string, unknown>;
 
         expect(payloadOut.loginSessionId).toBeUndefined();
+    });
+});
+
+// ─── Section 3: isPendingBridgeSession (Gmail callback acceptance) ─────────────
+
+describe("isPendingBridgeSession", () => {
+    const NOW = Date.now();
+
+    it("is true for an unexpired pending session of the same provider", async () => {
+        const db = makeMockDb({ getDataFromDb: vi.fn().mockResolvedValue([makePwaSessionDoc()]) });
+        expect(await isPendingBridgeSession(LOGIN_SESSION_ID, "gmail", MODELS, db, NOW)).toBe(true);
+    });
+
+    it("is false once the session was completed", async () => {
+        const db = makeMockDb({
+            getDataFromDb: vi.fn().mockResolvedValue([makePwaSessionDoc({ status: STATUS_ACCEPTED })]),
+        });
+        expect(await isPendingBridgeSession(LOGIN_SESSION_ID, "gmail", MODELS, db, NOW)).toBe(false);
+    });
+
+    it("is false for an expired session, another provider or an unknown id", async () => {
+        const expired = makeMockDb({
+            getDataFromDb: vi.fn().mockResolvedValue([makePwaSessionDoc({ expiresAt: new Date(NOW - 1) })]),
+        });
+        const google = makeMockDb({
+            getDataFromDb: vi.fn().mockResolvedValue([makePwaSessionDoc({ provider: "google" })]),
+        });
+        const missing = makeMockDb({ getDataFromDb: vi.fn().mockResolvedValue([]) });
+
+        expect(await isPendingBridgeSession(LOGIN_SESSION_ID, "gmail", MODELS, expired, NOW)).toBe(false);
+        expect(await isPendingBridgeSession(LOGIN_SESSION_ID, "gmail", MODELS, google, NOW)).toBe(false);
+        expect(await isPendingBridgeSession("nope", "gmail", MODELS, missing, NOW)).toBe(false);
     });
 });

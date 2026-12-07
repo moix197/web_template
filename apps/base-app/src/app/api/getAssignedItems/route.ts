@@ -15,6 +15,7 @@ import {
     parseFiltersAndSort,
     resolveUpcomingConfig,
     roleHasAnyGlobalVisibility,
+    scopeFilterToTenant,
 } from "@moix197/helpers";
 
 function resolveContext(
@@ -72,7 +73,8 @@ function resolveContext(
 
     // Extract memberId from filters — handled separately as membership scope; must not
     // interfere with the DB data filter passed to getDataFromDb
-    const memberId = filterQuery.memberId;
+    const memberId =
+        typeof filterQuery.memberId === "string" ? filterQuery.memberId : undefined;
     delete filterQuery.memberId;
 
     return {
@@ -164,24 +166,22 @@ async function getAssignedItemsRoute(): Promise<any> {
         };
     }
 
-    // Apply data-scope enforcement after combining membership filter with user filters
+    // Apply data-scope enforcement after combining membership filter with user filters.
+    // Membership scope goes last so a client `_id` filter can't widen it.
     const queryFilter = buildDataScopeFilter(
         cfgForCat,
         userTenant,
         userToken,
         {
-            _id: { $in: scopeIds },
             ...filterQuery,
+            _id: { $in: scopeIds },
         }
     );
 
     const modelKey = cfgForCat?.data?.model;
     const dataFromDb = await getDataFromDb({
         category,
-        data: {
-            tenantId: activeTenantId,
-            ...queryFilter,
-        },
+        data: scopeFilterToTenant(queryFilter, activeTenantId),
         models: basicModels,
         select,
         modelKey,

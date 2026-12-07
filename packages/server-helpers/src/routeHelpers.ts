@@ -1,5 +1,48 @@
-import { broadcastRealtimeEvent } from "@moix197/helpers";
+import { broadcastRealtimeEvent, getByPath } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
+import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
+
+/**
+ * Tenant id from the membership returned by requireUserWithRole (populated or not).
+ * Prefer this over client-sent activeTenant for DB filters.
+ */
+export function getMembershipTenantId(userTenant: any): string {
+    const tenantId = idToString(userTenant?.tenantId);
+    if (!isObjectIdString(tenantId)) {
+        throw new Error("We could not find the workspace related to this user.");
+    }
+    return tenantId;
+}
+
+/**
+ * Filter that pins a single-item read/write to the caller's tenant.
+ * `tenants` docs are the tenant itself and `users` are global identities
+ * (only the caller's own), so neither carries a tenantId field.
+ */
+export function buildTenantItemFilter({
+    category,
+    id,
+    tenantId,
+    userId,
+}: {
+    category: string;
+    id: unknown;
+    tenantId: string;
+    userId?: unknown;
+}): { _id: string; tenantId?: string } {
+    if (!isObjectIdString(id)) {
+        throw new Error("A valid item id is required");
+    }
+    if (!isObjectIdString(tenantId)) {
+        throw new Error("A tenant is required for this operation");
+    }
+    if (category === "tenants" || category === "users") {
+        const ownId = category === "tenants" ? tenantId : idToString(userId);
+        if (id !== ownId) throw new Error(`${category} item not found`);
+        return { _id: id };
+    }
+    return { _id: id, tenantId };
+}
 
 /**
  * Returns false only when the config explicitly sets broadcastOnUpdate: false.
@@ -30,6 +73,68 @@ export function resolveTenantId(
     }
 
     return resolved;
+}
+
+// Keys whose config value must be a field reference on the deleted item
+// (e.g. "from.id": "_id"); other keys (e.g. "from.kind") may hold literals.
+const ID_KEY_PATTERN = /(^|\.)(_id|id)$|Id$/;
+
+/**
+ * Builds the filter for an afterDelete `deleteItem` cascade. String values that
+ * name a field of the deleted item are replaced by that field's value; other
+ * strings are literals. Returns null (skip the cascade) when an id key can't be
+ * resolved or nothing references the item, so a missing field never turns
+ * into a broad "delete every relationship of this kind" filter.
+ * tenantId is always added last.
+ */
+export function buildCascadeDeleteFilter(
+    hookFilter: Record<string, unknown> | undefined,
+    item: any,
+    tenantId: string,
+): Record<string, unknown> | null {
+    if (!hookFilter || !isObjectIdString(tenantId)) return null;
+    const filter: Record<string, unknown> = {};
+    let references = 0;
+    for (const [key, value] of Object.entries(hookFilter)) {
+        const resolved =
+            typeof value === "string" ? getByPath(item, value) : undefined;
+        if (resolved !== undefined && resolved !== null) {
+            filter[key] = resolved;
+            references++;
+        } else if (ID_KEY_PATTERN.test(key)) {
+            return null;
+        } else {
+            filter[key] = value;
+        }
+    }
+    if (references === 0) return null;
+    return { ...filter, tenantId };
+}
+
+/**
+ * Loads one item pinned to the caller's tenant (see buildTenantItemFilter).
+ * Returns the document (not an array) or null. getDataFromDb is injected.
+ */
+export async function findTenantItem({
+    category,
+    id,
+    tenantId,
+    userId,
+    models,
+    modelKey,
+    getDataFromDb,
+}: {
+    category: string;
+    id: unknown;
+    tenantId: string;
+    userId?: unknown;
+    models: any;
+    modelKey?: string;
+    getDataFromDb: (args: any) => Promise<any>;
+}): Promise<any | null> {
+    const filter = buildTenantItemFilter({ category, id, tenantId, userId });
+    const rows = await getDataFromDb({ category, data: { ...filter }, models, modelKey });
+    return (Array.isArray(rows) ? rows[0] : rows) ?? null;
 }
 
 /**

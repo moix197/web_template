@@ -5,6 +5,7 @@
     "description": "Base UI package for different projects",
     "main": "index.ts",
     "scripts": {
+        "typecheck": "tsc --noEmit --incremental false -p .",
         "test": "vitest run"
     },
     "author": "",

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { setupEmailIntegrations } from "@/config/setupEmailIntegrations";
 import { setupMailer } from "@/config/setupMailer";
 import { basicModels } from "@/data/models/models";
@@ -9,11 +10,40 @@ import {
     getConnectedEmail,
     registerWatch,
 } from "@moix197/email-integrations/server";
-import jwt from "jsonwebtoken";
-import { completeBridgeSession } from "@/lib/pwaBridgeSession";
+import { completeBridgeSession, isPendingBridgeSession } from "@/lib/pwaBridgeSession";
+import { requireUserWithRole } from "@moix197/web_auth";
+import { setupAuth } from "@/config/setupAuth";
+import {
+    GMAIL_OAUTH_NONCE_COOKIE,
+    GMAIL_OAUTH_NONCE_COOKIE_PATH,
+    verifyGmailOAuthState,
+} from "@/lib/gmailOAuthState";
+
+// Membership of the logged-in user in the state's tenant (same guard as the connect route)
+async function getSessionUserTenantId(req: Request, tenantId: string): Promise<string | null> {
+    const { userTenant } = await requireUserWithRole({
+        req,
+        allowedSystemRoles: ["owner", "user"],
+        requiredPermissions: ["emailIntegrations:create"],
+        models: basicModels,
+        action: "create",
+        category: "userTenants",
+        data: { tenantId },
+        secret: process.env.NEXTAUTH_SECRET!,
+        populate: { path: "tenantId" },
+    });
+    return userTenant?._id?.toString() ?? null;
+}
+
+function redirectAndClearNonce(req: Request, outcome: "success" | "error"): NextResponse {
+    const res = NextResponse.redirect(new URL(`/dashboard?emailConnect=${outcome}`, req.url));
+    res.cookies.delete({ name: GMAIL_OAUTH_NONCE_COOKIE, path: GMAIL_OAUTH_NONCE_COOKIE_PATH });
+    return res;
+}
 
 export async function GET(req: Request): Promise<NextResponse> {
     // Ensure config is loaded (this route is not wrapped in customApiHandler)
+    setupAuth();
     setupEmailIntegrations();
     setupMailer();
 
@@ -23,22 +53,17 @@ export async function GET(req: Request): Promise<NextResponse> {
     const error = url.searchParams.get("error");
 
     if (error || !code || !state) {
-        return NextResponse.redirect(new URL("/dashboard?emailConnect=error", req.url));
+        return redirectAndClearNonce(req, "error");
     }
 
     try {
-        // Verify state JWT
-        const stateSecret = process.env.EMAIL_INTEGRATION_STATE_SECRET;
-        if (!stateSecret) throw new Error("State secret not configured");
-
-        const payload = jwt.verify(state, stateSecret) as {
-            tenantId: string;
-            userTenantId: string;
-            nonce: string;
-            loginSessionId?: string;
-        };
-
-        const { tenantId, loginSessionId } = payload;
+        const cookieNonce = (await cookies()).get(GMAIL_OAUTH_NONCE_COOKIE)?.value;
+        const { tenantId, loginSessionId } = await verifyGmailOAuthState(state, cookieNonce, {
+            stateSecret: process.env.EMAIL_INTEGRATION_STATE_SECRET,
+            getSessionUserTenantId: (stateTenantId) => getSessionUserTenantId(req, stateTenantId),
+            isPendingGmailBridgeSession: (sessionId) =>
+                isPendingBridgeSession(sessionId, "gmail", basicModels),
+        });
 
         // Exchange code for tokens
         const tokens = await exchangeCodeForTokens(code);
@@ -114,9 +139,9 @@ export async function GET(req: Request): Promise<NextResponse> {
             );
         }
 
-        return NextResponse.redirect(new URL("/dashboard?emailConnect=success", req.url));
+        return redirectAndClearNonce(req, "success");
     } catch (err) {
         console.error("[Gmail callback] Error:", err);
-        return NextResponse.redirect(new URL("/dashboard?emailConnect=error", req.url));
+        return redirectAndClearNonce(req, "error");
     }
 }

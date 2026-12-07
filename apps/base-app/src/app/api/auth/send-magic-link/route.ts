@@ -11,6 +11,13 @@ import { sendVerificationEmail } from "@moix197/mailer";
 import { basicModels } from "@/data/models/models";
 import { connectToDatabase, addItemToDb } from "@moix197/db/server";
 import crypto from "crypto";
+import {
+    generateMagicLinkToken,
+    hashMagicLinkToken,
+} from "@moix197/auth/src/server/magicLinkToken";
+import { consumeMagicLinkEmailBudget } from "@/lib/magicLinkRateLimit";
+
+const MAX_EMAIL_LENGTH = 320;
 
 async function sendMagicLink(req: Request) {
     const body = await req.json();
@@ -22,12 +29,26 @@ async function sendMagicLink(req: Request) {
 
     // Validate email format
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
+    if (email.length > MAX_EMAIL_LENGTH || !emailRegex.test(email)) {
         throw new UserFacingError({ key: "errors.invalidEmailFormat" });
     }
 
-    // Generate a random token
-    const token = crypto.randomBytes(32).toString("hex");
+    const successResponse = {
+        message: serverT("success.magicLinkSent"),
+        value: { email },
+    };
+
+    // Over the per-email budget: answer normally (no enumeration of limits)
+    // but send nothing and leave the inbox's pending link untouched.
+    if (!(await consumeMagicLinkEmailBudget(req, email))) {
+        console.warn("[send-magic-link] Rate limited by email");
+        return successResponse;
+    }
+
+    // Only the hash is stored; the raw token travels in the email link, so a
+    // leaked verificationTokens collection can't be replayed as login links.
+    const token = generateMagicLinkToken();
+    const tokenHash = await hashMagicLinkToken(token);
 
     // Generate a 6-digit OTP code for PWA standalone mode
     const otpCode = crypto.randomInt(100000, 999999).toString();
@@ -46,7 +67,7 @@ async function sendMagicLink(req: Request) {
         category: "verificationTokens",
         data: {
             identifier: email,
-            token: token,
+            token: tokenHash,
             otpCode: otpCode,
             failedOtpAttempts: 0,
             createdAt: new Date(),
@@ -70,10 +91,7 @@ async function sendMagicLink(req: Request) {
         appName: process.env.SYSTEM_TENANT_NAME || "Timioo",
     });
 
-    return {
-        message: serverT("success.magicLinkSent"),
-        value: { email },
-    };
+    return successResponse;
 }
 
 export const POST = apiHandler(

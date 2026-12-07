@@ -9,6 +9,9 @@
                 "dist/**",
                 ".next/**",
                 "!.next/cache/**"
+            ],
+            "env": [
+                "VERCEL"
             ]
         },
         "test": {
@@ -18,6 +21,9 @@
             "dependsOn": [
                 "build"
             ]
+        },
+        "typecheck": {
+            "outputs": []
         },
         "dev": {
             "cache": false,

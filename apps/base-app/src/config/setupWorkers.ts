@@ -1,5 +1,7 @@
+import { after } from "next/server";
 import {
     initializeQueues,
+    isInlineQueueDriver,
     QueueManager,
 } from "@moix197/queue/server";
 import { initializeSubscriptionWorkers } from "@moix197/payments/server";
@@ -8,9 +10,10 @@ import { initializeAiPipelineWorker } from "@moix197/ai-email/server";
 import { initializeNotificationWorker } from "@moix197/server-helpers/src/workers/notificationWorker";
 import { basicModels } from "@/data/models/models";
 import { basicConfigs } from "@/data/config/configs";
-import { getDataFromDb, addItemToDb, updateItemFromDb, findOneAndUpdateInDb, deleteItemFromDb, checkIfItemExistsOnDb } from "@moix197/db/server";
+import { getDataFromDb, addItemToDb, updateItemFromDb, findOneAndUpdateInDb, deleteItemFromDb, checkIfItemExistsOnDb, claimRecurringJobRun } from "@moix197/db/server";
 import { circuitBreaker } from "@moix197/observability/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
+import RecurringJobRun from "@/data/models/RecurringJobRun.model";
 import { sendEmails } from "@moix197/mailer/server";
 import { scheduledJobs, getJobSchedule, isJobEnabled } from "./scheduledJobs";
 import incomingEmailsConfig from "@/data/config/incomingEmails";
@@ -22,8 +25,25 @@ import {
     SCHEDULED_QUEUE,
 } from "@moix197/mailer/server";
 
-// Singleton flag to ensure workers only initialize once
-let workersInitialized = false;
+// Setup promise on globalThis: instrumentation and route bundles are separate
+// module instances, so a module-level flag would not be shared between them.
+const globalForWorkers = globalThis as typeof globalThis & {
+    __workersSetupPromise?: Promise<void>;
+};
+
+/**
+ * Inline driver defer hook: run jobs after the HTTP response is sent so
+ * webhooks return fast. Outside a request scope after() throws; returning
+ * false makes the driver run the job awaited instead.
+ */
+function deferUntilAfterResponse(task: () => Promise<void>): boolean {
+    try {
+        after(task);
+        return true;
+    } catch {
+        return false;
+    }
+}
 
 /**
  * Register global scheduled jobs from config
@@ -92,6 +112,75 @@ async function registerScheduledJobs(systemTenantId: string): Promise<void> {
 }
 
 /**
+ * Register every worker/processor and the global scheduled jobs.
+ * Shared by the BullMQ and inline drivers.
+ */
+async function initializeAllWorkers(systemTenantId: string): Promise<void> {
+    // Initialize subscription workers
+    await initializeSubscriptionWorkers({
+        models: basicModels,
+        systemTenantId,
+    });
+
+    console.log("[Setup] Subscription workers initialized");
+
+    // Initialize email workers
+    await initializeEmailWorkers();
+
+    console.log("[Setup] Email workers initialized");
+
+    // Initialize email ingest worker (Gmail)
+    const emailIntegrationsConfig = getEmailIntegrationsConfig();
+    initializeEmailIngestWorker({
+        getDataFromDb,
+        updateItemFromDb,
+        addItemToDb,
+        sendEmails,
+        models: basicModels,
+        afterNewHooks: incomingEmailsConfig.afterNew,
+        ingestionFilters: emailIntegrationsConfig.ingestionFilters,
+    });
+
+    console.log("[Setup] Email ingest worker initialized");
+
+    // Initialize AI pipeline worker
+    initializeAiPipelineWorker({
+        getDataFromDb,
+        updateItemFromDb,
+        addItemToDb,
+        findOneAndUpdateInDb,
+        deleteItemFromDb,
+        models: basicModels,
+        pipelineConfig: aiEmailConfig,
+    });
+
+    console.log("[Setup] AI pipeline worker initialized");
+
+    // Initialize notification worker
+    initializeNotificationWorker({
+        models: basicModels,
+        addItemToDb,
+        checkIfItemExistsOnDb,
+    });
+
+    console.log("[Setup] Notification worker initialized");
+
+    // Initialize scheduled job workers
+    /*await initializeScheduledJobWorkers({
+        models: basicModels,
+        systemTenantId,
+        getDataFromDb,
+    });*/
+
+    console.log("[Setup] Scheduled job workers initialized");
+
+    // Register global scheduled jobs from config
+    await registerScheduledJobs(systemTenantId);
+
+    console.log("[Setup] Scheduled jobs registered");
+}
+
+/**
  * Setup BullMQ workers
  *
  * Initializes:
@@ -104,27 +193,33 @@ async function registerScheduledJobs(systemTenantId: string): Promise<void> {
  *
  * Environment variables:
  * - ENABLE_QUEUE_WORKERS=true - Enable workers (typically staging/production only)
+ * - QUEUE_DRIVER=inline - Serverless mode: processors are always registered
+ *   (no Redis, ENABLE_QUEUE_WORKERS ignored); jobs run in-process
  * - SYSTEM_TENANT_ID - Required for worker initialization
  */
 function setupWorkers() {
     // Skip if already initialized (singleton pattern)
-    if (workersInitialized) {
+    if (globalForWorkers.__workersSetupPromise) {
         console.log("[Setup] Workers already initialized, skipping...");
         return;
     }
 
     // Check if workers should be enabled (default: false for local dev)
-    const enableWorkers = process.env.ENABLE_QUEUE_WORKERS === "true";
+    const enableWorkers =
+        isInlineQueueDriver() || process.env.ENABLE_QUEUE_WORKERS === "true";
 
     if (!enableWorkers) {
         console.log(
             "[Setup] Queue workers disabled (set ENABLE_QUEUE_WORKERS=true to enable)"
         );
-        workersInitialized = true; // Mark as "handled" so we don't spam logs
+        // Mark as "handled" so we don't spam logs
+        globalForWorkers.__workersSetupPromise = Promise.resolve();
         return;
     }
 
-    console.log("[Setup] Initializing BullMQ workers...");
+    console.log(
+        `[Setup] Initializing queue workers (driver: ${QueueManager.getDriver()})...`
+    );
 
     try {
         const systemTenantId = process.env.SYSTEM_TENANT_ID;
@@ -136,8 +231,21 @@ function setupWorkers() {
             return;
         }
 
+        if (isInlineQueueDriver()) {
+            QueueManager.setInlineDefer(deferUntilAfterResponse);
+            // Each recurring occurrence runs once across ticks and instances
+            QueueManager.setRecurringRunClaim((key, occurrence) =>
+                claimRecurringJobRun({
+                    tenantId: systemTenantId,
+                    key,
+                    occurrence,
+                    runModel: RecurringJobRun,
+                })
+            );
+        }
+
         // Initialize queue system (async but don't await to avoid blocking app startup)
-        initializeQueues({
+        const setupPromise: Promise<void> = initializeQueues({
             models: basicModels,
             configs: basicConfigs,
             jobHistoryDeps: {
@@ -149,85 +257,44 @@ function setupWorkers() {
         })
             .then(async () => {
                 console.log("[Setup] Queue system initialized");
-
-                // Initialize subscription workers
-                await initializeSubscriptionWorkers({
-                    models: basicModels,
-                    systemTenantId,
-                });
-
-                console.log("[Setup] Subscription workers initialized");
-
-                // Initialize email workers
-                await initializeEmailWorkers();
-
-                console.log("[Setup] Email workers initialized");
-
-                // Initialize email ingest worker (Gmail)
-                const emailIntegrationsConfig = getEmailIntegrationsConfig();
-                initializeEmailIngestWorker({
-                    getDataFromDb,
-                    updateItemFromDb,
-                    addItemToDb,
-                    sendEmails,
-                    models: basicModels,
-                    afterNewHooks: incomingEmailsConfig.afterNew,
-                    ingestionFilters: emailIntegrationsConfig.ingestionFilters,
-                });
-
-                console.log("[Setup] Email ingest worker initialized");
-
-                // Initialize AI pipeline worker
-                initializeAiPipelineWorker({
-                    getDataFromDb,
-                    updateItemFromDb,
-                    addItemToDb,
-                    findOneAndUpdateInDb,
-                    deleteItemFromDb,
-                    models: basicModels,
-                    pipelineConfig: aiEmailConfig,
-                });
-
-                console.log("[Setup] AI pipeline worker initialized");
-
-                // Initialize notification worker
-                initializeNotificationWorker({
-                    models: basicModels,
-                    addItemToDb,
-                    checkIfItemExistsOnDb,
-                });
-
-                console.log("[Setup] Notification worker initialized");
-
-                // Initialize scheduled job workers
-                /*await initializeScheduledJobWorkers({
-                    models: basicModels,
-                    systemTenantId,
-                    getDataFromDb,
-                });*/
-
-                console.log("[Setup] Scheduled job workers initialized");
-
-                // Register global scheduled jobs from config
-                await registerScheduledJobs(systemTenantId);
-
-                console.log("[Setup] Scheduled jobs registered");
-
-                workersInitialized = true;
+                await initializeAllWorkers(systemTenantId);
                 console.log("[Setup] All workers initialized successfully");
             })
             .catch((error) => {
                 console.error("[Setup] Failed to initialize workers:", error);
-                // Don't throw - allow app to continue running
-                // Workers can be initialized manually later if needed
+                // Forget the failed attempt so ensureWorkersReady() retries,
+                // and surface the error to anyone awaiting it
+                if (globalForWorkers.__workersSetupPromise === setupPromise) {
+                    globalForWorkers.__workersSetupPromise = undefined;
+                }
+                throw error;
             });
+        // Fire-and-forget callers (instrumentation) must not crash the app
+        setupPromise.catch(() => {});
+        globalForWorkers.__workersSetupPromise = setupPromise;
     } catch (error) {
         console.error("[Setup] Error during worker setup:", error);
         // Don't throw - allow app to continue running
     }
 }
 
-export { setupWorkers };
+/**
+ * Run setupWorkers() if it hasn't run (or failed) in this process and wait
+ * until every processor and scheduled job is registered. Rejects when setup
+ * failed or could not start (e.g. SYSTEM_TENANT_ID missing). Used by
+ * /api/cron/tick, which can be the first request a fresh instance receives.
+ */
+function ensureWorkersReady(): Promise<void> {
+    if (!globalForWorkers.__workersSetupPromise) setupWorkers();
+    return (
+        globalForWorkers.__workersSetupPromise ??
+        Promise.reject(
+            new Error("Queue workers not initialized (is SYSTEM_TENANT_ID set?)")
+        )
+    );
+}
+
+export { setupWorkers, ensureWorkersReady };
 
 /**
  * Setup graceful shutdown handlers
@@ -244,6 +311,13 @@ export { setupWorkers };
  * Call this once during app initialization
  */
 export function setupGracefulShutdown(): void {
+    // Inline driver: no workers or Redis to drain, and serverless platforms
+    // manage process lifecycle themselves (process.exit would be harmful)
+    if (isInlineQueueDriver()) {
+        console.log("[Setup] Inline queue driver, skipping graceful shutdown handlers");
+        return;
+    }
+
     // Track if shutdown already initiated
     let shuttingDown = false;
 

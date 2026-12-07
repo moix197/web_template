@@ -208,7 +208,15 @@ const CategoryPage = () => {
     }, []); // eslint-disable-line react-hooks/exhaustive-deps — runs once on mount only
 
     // Generate filter fields from table configuration (before any conditional returns)
-    const filterFields = useMemo(() => {
+    const filterFields = useMemo<
+        Array<{
+            name: string;
+            label: string;
+            type: "text" | "date" | "select";
+            validation: string;
+            placeholder: string;
+        }>
+    >(() => {
         if (!categoryConfig?.itemsTable?.values) return [];
 
         return categoryConfig.itemsTable.values
@@ -470,6 +478,8 @@ const CategoryPage = () => {
         };
 
         fetchAssigned();
+        // ctx is a fresh object each render (would refetch in a loop); ctx.getAssignedItems/cacheVersion are tracked, fieldTypesMap derives from categoryConfig
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
         currentView,
         category,

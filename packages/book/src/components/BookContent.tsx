@@ -1,3 +1,5 @@
+import { sanitizeBookHtml } from "@moix197/helpers/src/sanitizeHtml";
+
 function BookContent({
 	title = "",
 	content = "",
@@ -32,7 +34,7 @@ function BookContent({
 			{typeof content === "string" ? (
 				<div className="scale-[65%] w-[170%] h-[200%] sm:scale-90 sm:w-[120%] sm:h-[200%] md:scale-[90%] md:w-[110%] lg:scale-60 lg:w-[160%] lg:h-[200%] xl:scale-80 xl:w-[120%] xl:h-[200%] 2xl:scale-100 2xl:w-[100%] z-20 leading-tight  !whitespace-normal">
 					<div>
-						<div dangerouslySetInnerHTML={{ __html: content }}></div>
+						<div dangerouslySetInnerHTML={{ __html: sanitizeBookHtml(content) }}></div>
 					</div>
 				</div>
 			) : (

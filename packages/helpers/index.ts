@@ -5,6 +5,7 @@ export * from "./src/dataScopeHelpers";
 export * from "./src/filterParser";
 export * from "./src/pagination";
 export * from "./src/buildDateWindowFilter";
+export * from "./src/objectId";
 export * from "./src/filterHelpers";
 export * from "./src/configCache";
 export * from "./src/lastTenantSlug";

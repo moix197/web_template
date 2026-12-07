@@ -1,4 +1,37 @@
+import type { RedisOptions } from "ioredis";
 import type { QueueConfig, AddJobOptions, TenantFairnessConfig } from "./types";
+
+// ============================================================================
+// Redis Connection Options
+// ============================================================================
+
+/**
+ * Redis options from env. REDIS_URL (redis:// or rediss:// for TLS, e.g.
+ * Upstash) takes precedence over REDIS_HOST/REDIS_PORT.
+ */
+export const getRedisOptionsFromEnv = (): RedisOptions => {
+    const redisUrl = process.env.REDIS_URL;
+    if (redisUrl) {
+        const url = new URL(redisUrl);
+        const db = parseInt(url.pathname.replace("/", "") || "0");
+        return {
+            host: url.hostname,
+            port: parseInt(url.port || "6379"),
+            ...(url.username ? { username: decodeURIComponent(url.username) } : {}),
+            ...(url.password ? { password: decodeURIComponent(url.password) } : {}),
+            ...(db ? { db } : {}),
+            ...(url.protocol === "rediss:" ? { tls: {} } : {}),
+        };
+    }
+
+    return {
+        // Docker service name (docker-compose.yml sets REDIS_HOST=redis)
+        // For local dev without Docker, set REDIS_HOST=localhost in .env
+        host: process.env.REDIS_HOST || "redis",
+        port: parseInt(process.env.REDIS_PORT || "6379"),
+        // Containerized Redis has no password, db defaults to 0, no TLS
+    };
+};
 
 // ============================================================================
 // Default Queue Configuration
@@ -7,11 +40,7 @@ import type { QueueConfig, AddJobOptions, TenantFairnessConfig } from "./types";
 export const getQueueConfig = (): QueueConfig => {
     return {
         redis: {
-            // Docker service name (docker-compose.yml sets REDIS_HOST=redis)
-            // For local dev without Docker, set REDIS_HOST=localhost in .env
-            host: process.env.REDIS_HOST || "redis",
-            port: parseInt(process.env.REDIS_PORT || "6379"),
-            // Containerized Redis has no password, db defaults to 0, no TLS
+            ...getRedisOptionsFromEnv(),
             maxRetriesPerRequest: null, // Required for BullMQ
             enableReadyCheck: false,
         },
