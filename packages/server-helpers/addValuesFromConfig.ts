@@ -28,7 +28,7 @@ import { runRateLimitHook } from "./src/rateLimitHook";
 import { runEnsureSingleDefault } from "./src/ensureSingleDefault";
 import { scopeFilterToTenant } from "@moix197/helpers/src/filterParser";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
-import type { HookRead, HookReadArgs, HookReadInput } from "./src/tenantPinnedRead";
+import type { HookRead, HookReadInput } from "./src/tenantPinnedRead";
 import type {
     BroadcastRefetchSideEffect,
     BroadcastSideEffect,
@@ -182,16 +182,6 @@ function calculateEndTime(
     return new Date(start.getTime() + ms);
 }
 
-/**
- * The lookup as batchEnrichArrayField calls it. FINDING (kept, types-only
- * change): it passes the `fetchedRecords` Map as `category` instead of
- * `collectionName`, so the lookups fail (warned) and nothing is enriched.
- * Method syntax keeps the engine's `HookRead` assignable (bivariant check).
- */
-type EnrichLookup = {
-    read(args: Omit<HookReadArgs, "category"> & { category: unknown }): Promise<unknown>;
-}["read"];
-
 // Helper function to batch enrich array fields with database data
 async function batchEnrichArrayField(
     workingValues: Record<string, unknown>,
@@ -199,7 +189,7 @@ async function batchEnrichArrayField(
     matchKey: string,
     collectionName: string,
     valuesToUse: readonly ConfigKeyValuePath[],
-    getCb: EnrichLookup,
+    getCb: HookRead,
     models: HookModelRegistry | undefined,
 ): Promise<void> {
     const arrayValue = workingValues[arrayField];
@@ -226,7 +216,7 @@ async function batchEnrichArrayField(
     for (const id of uniqueIds) {
         try {
             const result = await getCb({
-                category: fetchedRecords,
+                category: collectionName,
                 data: { _id: id },
                 models,
                 skipNotFound: true,
