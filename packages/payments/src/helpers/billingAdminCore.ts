@@ -8,7 +8,11 @@
  */
 
 import { idToString, isObjectIdString } from "@moix197/helpers";
-import { auditLogInsertOperation, normalizeAuditReason } from "@moix197/db/server";
+import {
+    auditLogInsertOperation,
+    normalizeAuditReason,
+    type TransactionInputOperation,
+} from "@moix197/db/server";
 import type { BillingAuditAction } from "./billingAuditActions";
 
 /**
@@ -30,7 +34,7 @@ export interface BillingOperator {
 
 export interface BillingActionDeps {
     getDataFromDb: any;
-    addItemsWithTransaction: any;
+    addItemsWithTransaction: (args: { operations: TransactionInputOperation[]; models: BillingActionDeps["models"] }) => Promise<unknown>;
     /** New 24-hex ObjectId string (pre-generated so rows can link to each other). */
     generateId: () => string;
     /** Provider factory (registry), used to cancel subscriptions at the provider. */
@@ -177,7 +181,7 @@ export async function commitAuditedChanges(
     changes: AuditedChange[],
     extraInserts: Array<{ type: "insert"; category: string; data: any }> = []
 ): Promise<string[]> {
-    const operations = [
+    const operations: TransactionInputOperation[] = [
         ...changes.map((change) => updateOperation(change, deps.systemTenantId)),
         ...extraInserts,
         ...changes.map((change) => auditOperation(change, ctx, deps.systemTenantId)),

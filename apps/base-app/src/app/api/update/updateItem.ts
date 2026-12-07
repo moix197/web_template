@@ -12,6 +12,8 @@ import {
   checkIfItemExistsOnDb,
   connectToDatabase,
   getDataFromDb,
+  type ClientSession,
+  type TransactionInputOperation,
 } from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
@@ -425,7 +427,7 @@ async function runUpdateLifecycle({
             changedFields,
             user: userContext,
             cb: operationCallback,
-            transactionCb: (operations: any, sess?: any) =>
+            transactionCb: (operations: TransactionInputOperation[], sess?: ClientSession | null) =>
               addItemsWithTransaction({ operations, models: basicModels, session: sess ?? session }),
             getCb: buildHookRead(userTenant),
             models: basicModels,
@@ -465,24 +467,26 @@ async function runUpdateLifecycle({
     if (!updatedDoc) {
       updatedDoc = await runPostCommit("reload updated item", reloadUpdatedDoc);
     }
-
-    if (updatedDoc) {
-      await runAccessMirroringHook(
-        "update",
-        updatedDoc,
-        body.category,
-        cfgForCat,
-        basicModels,
-        Object.keys(validatedValues),
-        oldDoc,
-        activeTenantConfigs,
-      ).catch((err) =>
-        console.error(
-          `Failed to run access mirroring hook for ${body.category}:`,
-          err,
-        ),
-      );
+    if (!updatedDoc) {
+      logReloadAfterCommitFailed(body, getMembershipTenantId(userTenant));
+      return committedItemFallback(body.id, finalValues);
     }
+
+    await runAccessMirroringHook(
+      "update",
+      updatedDoc,
+      body.category,
+      cfgForCat,
+      basicModels,
+      Object.keys(validatedValues),
+      oldDoc,
+      activeTenantConfigs,
+    ).catch((err) =>
+      console.error(
+        `Failed to run access mirroring hook for ${body.category}:`,
+        err,
+      ),
+    );
 
     await runTriggerParentHooks({
       body,
@@ -503,6 +507,23 @@ async function runUpdateLifecycle({
   } finally {
     session.endSession();
   }
+}
+
+/** The update committed but its reload failed: post-commit hooks that need the document are skipped. */
+function logReloadAfterCommitFailed(body: UpdateRequestBody, tenantId: string | undefined): void {
+  console.error(
+    "[update] reload after commit failed; access mirroring and parent hooks skipped",
+    { category: body.category, itemId: body.id, tenantId: tenantId ?? null },
+  );
+}
+
+/**
+ * Result when the post-commit reload failed. The write DID commit, so this is
+ * not an error (a client retry would repeat a non-idempotent update): answer
+ * with what is known, the item id plus the values just written.
+ */
+function committedItemFallback(id: string, writtenValues: Record<string, unknown>): Record<string, unknown> {
+  return { ...writtenValues, _id: id };
 }
 
 async function runTriggerParentHooks({
