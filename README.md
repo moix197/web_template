@@ -4011,6 +4011,7 @@ Applies to Docker and Vercel deployments:
 -   **MercadoPago:** the system tenant's connected account needs its **webhook secret** (MercadoPago > Your integrations > Webhooks) saved in the payment provider form (`credentials.mp_webhook_secret`). Without it every notification is rejected (`401`). Signatures older than 72h are rejected as replays.
 -   **Payment webhooks** (`/api/webhooks/[provider]`): invalid signature → `401`, unknown provider → `404`, processing failure → `5xx` and the dedupe record is released so the provider's retry is processed.
 -   **Client IP for rate limits:** Vercel needs nothing. Docker behind a reverse proxy must set `RATE_LIMIT_TRUSTED_PROXY` to the number of proxies that append `X-Forwarded-For` (`1` for one nginx; `2` for CDN → nginx), otherwise forwarded headers are ignored, no client IP is known and per-IP limits (global default 400/min, auth routes) are skipped with a one-time `rate limit: no valid client IP` warning. Never set it when the app port is reachable directly: clients could then pick their own IP.
+-   **Rate-limit counters collection:** durable rate limits use the Mongo collection `ratelimitcounters` (unique `{ tenantId, key }`, TTL on `expiresAt`). An older limiter stored counters in `ratelimitbuckets` with a unique `{ tenantId, key, windowStart }` index; the new model deliberately does not reuse it, so nothing needs migrating. On a deployment that ran the old limiter, `ratelimitbuckets` is unused and can be dropped once its last window has expired (`db.ratelimitbuckets.drop()`).
 -   **Health:** set `HEALTH_SECRET` to use `/api/health/detailed` and `/api/health/queue` (`Authorization: Bearer ...`); `/api/health` stays public.
 
 ## ☁️ Serverless deployment (Vercel Hobby)
@@ -4066,7 +4067,7 @@ The tick returns `401` without the bearer, `409` if `QUEUE_DRIVER` is not `inlin
 
 ### Durable rate limits
 
-`@moix197/rate-limit` counts in Redis when healthy and otherwise in per-process memory, which on Vercel means a limit is not enforced across instances. Limits that guard money or unauthenticated email/writes are declared `durable: true` and, without Redis, are counted in Mongo instead (collection `ratelimitbuckets`: `tenantId = SYSTEM_TENANT_ID`, one doc per `key` + fixed-window start, unique `{ tenantId, key }`, TTL on `expiresAt`). The store is registered by `apps/base-app/src/config/setupRateLimit.ts` and needs `SYSTEM_TENANT_ID`; no new env vars.
+`@moix197/rate-limit` counts in Redis when healthy and otherwise in per-process memory, which on Vercel means a limit is not enforced across instances. Limits that guard money or unauthenticated email/writes are declared `durable: true` and, without Redis, are counted in Mongo instead (collection `ratelimitcounters`: `tenantId = SYSTEM_TENANT_ID`, one doc per `key` + fixed-window start, unique `{ tenantId, key }`, TTL on `expiresAt`). The store is registered by `apps/base-app/src/config/setupRateLimit.ts` and needs `SYSTEM_TENANT_ID`; no new env vars.
 
 | Durable limit | Where | Store |
 |---|---|---|
