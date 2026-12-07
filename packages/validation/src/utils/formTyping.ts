@@ -1,4 +1,5 @@
-import { isObjectLike } from "./isRecord";
+import { isRecord as isObjectLike } from "@moix197/helpers/src/configHelpers/readFormFields";
+import type { ValidatedFieldOption } from "@moix197/helpers/src/types/config/configFieldTypes";
 
 //import { PublicKey } from "@solana/web3.js";
 
@@ -582,14 +583,15 @@ function validateBoolean(value: unknown) {
     return { err: true, message: "Value must be true or false" };
 }
 
-type SelectOption = string | { value: string; name?: unknown };
+/** A config select option (`FieldOption`); boolean values come from yes/no selects. */
+type SelectOption = ValidatedFieldOption;
 
 // Options may be plain strings or { value, name } objects.
-function toAllowedValues(options: SelectOption[]): Set<string> {
+function toAllowedValues(options: readonly SelectOption[]): Set<string | boolean> {
     return new Set(options.map((o) => (typeof o === "string" ? o : o?.value)));
 }
 
-function createSelectValidator(options: SelectOption[]) {
+function createSelectValidator(options: readonly SelectOption[]) {
     const allowedValues = toAllowedValues(options);
     return function validateSelectOption(value: unknown) {
         if (typeof value !== "string") {
@@ -602,7 +604,7 @@ function createSelectValidator(options: SelectOption[]) {
     };
 }
 
-function createMultiSelectValidator(options: SelectOption[]) {
+function createMultiSelectValidator(options: readonly SelectOption[]) {
     const allowedValues = toAllowedValues(options);
     return function validateMultiSelectOptions(value: unknown) {
         if (!Array.isArray(value)) {

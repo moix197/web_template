@@ -1,18 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { convertStringDatesToDateObjects } from "../utils/validations";
+import { convertStringDatesToDateObjects, type FieldDef } from "../utils/validations";
 
 // ─── Fixtures ────────────────────────────────────────────────────────
 // Field definitions mirror config form `values` entries. A date-with-time
 // field is marked with `type: "date"` (and `includeTime: true` in real
 // configs, which is irrelevant to this conversion — only `type`/`validation`
 // drive the date branch).
-
-type FieldDef = {
-    name: string;
-    validation: string;
-    type?: string;
-    required?: boolean;
-};
 
 function makeDateFieldDefs(overrides: Partial<FieldDef> = {}): FieldDef[] {
     return [

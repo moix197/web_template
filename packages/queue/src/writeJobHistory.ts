@@ -16,7 +16,8 @@
 
 import { logger } from "@moix197/observability/server";
 import { sanitizeObject } from "@moix197/observability";
-import type { JobStatus } from "@moix197/helpers";
+import { readCreateFormFields } from "@moix197/helpers/src/configHelpers/readFormFields";
+import type { JobStatus, ValidatedFieldDef } from "@moix197/helpers";
 
 const ERROR_MAX_LEN = 500;
 
@@ -35,14 +36,8 @@ export interface WriteJobHistoryParams {
 /** Model registry injected by the host app (opaque to this package). */
 export type JobHistoryModels = Record<string, unknown>;
 
-/** Form field definition, structurally compatible with `@moix197/validation`. */
-export interface JobHistoryFieldDef {
-    name: string;
-    validation: string;
-    required?: boolean;
-    type?: string;
-    options?: Array<string | { value: string; name?: unknown }> | string;
-}
+/** Form field definition read by `@moix197/validation` (shared config type). */
+export type JobHistoryFieldDef = ValidatedFieldDef;
 
 /** Config registry injected by the host app (opaque to this package). */
 export type JobHistoryConfigs = Record<string, unknown>;
@@ -57,7 +52,7 @@ export interface JobHistoryValidationRequest {
     configs: JobHistoryConfigs;
     category: string;
     values: Record<string, unknown>;
-    validFields: JobHistoryFieldDef[] | undefined;
+    validFields: readonly JobHistoryFieldDef[] | undefined;
     valueType: string;
 }
 
@@ -70,22 +65,6 @@ export interface WriteJobHistoryDeps {
     ) => Record<string, unknown>;
     models: JobHistoryModels;
     configs: JobHistoryConfigs;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null;
-}
-
-/** `configs[category].forms.create.values` when it is an array, else `undefined`. */
-function readCreateFormFields(
-    configs: JobHistoryConfigs,
-    category: string,
-): JobHistoryFieldDef[] | undefined {
-    const config = configs[category];
-    if (!isRecord(config) || !isRecord(config.forms)) return undefined;
-    const create = config.forms.create;
-    if (!isRecord(create)) return undefined;
-    return Array.isArray(create.values) ? create.values : undefined;
 }
 
 export async function writeJobHistory(
