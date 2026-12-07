@@ -116,15 +116,38 @@ interface VisibilityStyle {
 
 /** Longer values of the tracked properties are ignored (keeps the value regexes trivially linear). */
 const MAX_STYLE_VALUE_CHARS = 64;
-const CSS_NUMBER = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))([a-z]+|%)?$/;
-const DISPLAY_KEYWORDS = /^[a-z-]+(?: [a-z-]+){0,2}$/;
+/** The `font` shorthand also lists families, so it may be longer; each token is still capped. */
+const MAX_FONT_SHORTHAND_CHARS = 256;
+const CSS_NUMBER = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)([a-z]+|%)?$/;
+/** Single-keyword `display` values (legacy and one-keyword forms). */
+const DISPLAY_SINGLE_KEYWORDS = new Set([
+    "block", "inline", "run-in", "flow", "flow-root", "table", "flex", "grid", "ruby", "list-item", "contents",
+    "inline-block", "inline-flex", "inline-grid", "inline-table",
+    "table-row", "table-cell", "table-row-group", "table-header-group", "table-footer-group",
+    "table-column", "table-column-group", "table-caption",
+    "ruby-base", "ruby-text", "ruby-base-container", "ruby-text-container",
+    "initial", "unset", "inherit",
+]);
+const DISPLAY_OUTSIDE = new Set(["block", "inline", "run-in"]);
+const DISPLAY_INSIDE = new Set(["flow", "flow-root", "table", "flex", "grid", "ruby"]);
+const VISIBILITY_SHOWN = new Set(["visible", "initial", "unset", "inherit", "revert", "revert-layer"]);
 /** Units relative to the parent's font size: zero times anything stays zero. */
 const RELATIVE_FONT_UNITS = new Set(["em", "%", "ex", "ch", "cap", "ic", "lh"]);
 const ABSOLUTE_FONT_UNITS = new Set([
     "px", "pt", "pc", "in", "cm", "mm", "q", "rem", "rex", "rch", "rlh", "vw", "vh", "vmin", "vmax", "vi", "vb",
 ]);
 const FONT_SIZE_KEYWORDS = new Set(["xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "xxx-large", "initial"]);
+/** `font` shorthand system-font keywords: they set a (non-zero) system size. */
+const SYSTEM_FONT_KEYWORDS = new Set(["caption", "icon", "menu", "message-box", "small-caption", "status-bar"]);
 const INHERITING_KEYWORDS = new Set(["inherit", "unset", "revert", "revert-layer"]);
+
+/**
+ * A value we cannot evaluate statically (calc(), var(), env(), CSS escapes):
+ * plausible CSS whose result is unknown. See the per-property rules below.
+ */
+function isNotUnderstood(value: string): boolean {
+    return value.includes("(") || value.includes("\\");
+}
 
 /** CSS without comments; an unterminated comment runs to the end (as in CSS). Linear. */
 function stripCssComments(css: string): string {
@@ -139,37 +162,98 @@ function stripCssComments(css: string): string {
     return out + css.slice(from);
 }
 
+/** Multi-keyword `display` (`inline flex`, `block flow-root`, `list-item block flow`, ...): at most one of each kind. */
+function isMultiKeywordDisplay(tokens: string[]): boolean {
+    let outside = 0;
+    let inside: string | null = null;
+    let listItem = 0;
+    for (const token of tokens) {
+        if (DISPLAY_OUTSIDE.has(token)) outside++;
+        else if (DISPLAY_INSIDE.has(token) && inside === null) inside = token;
+        else if (token === "list-item") listItem++;
+        else return false;
+    }
+    if (outside > 1 || listItem > 1) return false;
+    return listItem === 0 || inside === null || inside === "flow" || inside === "flow-root";
+}
+
+/**
+ * display: only real values count; anything else, including values we cannot
+ * evaluate (var(), escapes), is ignored, so it never cancels an earlier `none`.
+ */
 function parseDisplay(value: string): DisplayValue | null {
     if (value === "none") return "none";
     if (value === "revert" || value === "revert-layer") return "revert";
-    return DISPLAY_KEYWORDS.test(value) ? "shown" : null;
+    if (DISPLAY_SINGLE_KEYWORDS.has(value)) return "shown";
+    const tokens = value.split(/\s+/);
+    return tokens.length >= 2 && tokens.length <= 3 && isMultiKeywordDisplay(tokens) ? "shown" : null;
 }
 
+/**
+ * visibility: hidden|collapse hide, the other keywords show (inherit /
+ * unset / revert inherit); a value we cannot evaluate counts as visible (it
+ * only hides text, and dropping visible text is the worse error); anything
+ * else is ignored.
+ */
 function parseVisibility(value: string): VisibilityValue | null {
     if (value === "hidden" || value === "collapse") return "hidden";
     if (value === "visible" || value === "initial") return "visible";
-    return INHERITING_KEYWORDS.has(value) ? "inherit" : null;
+    if (VISIBILITY_SHOWN.has(value)) return "inherit";
+    return isNotUnderstood(value) ? "visible" : null;
 }
 
+/**
+ * font-size: zero (any valid unit) / non-zero absolute / relative to the
+ * parent (inherit its zero-ness); a value we cannot evaluate counts as
+ * non-zero (visible); negative and other invalid values are ignored.
+ */
 function parseFontSize(value: string): FontSizeValue | null {
     if (FONT_SIZE_KEYWORDS.has(value)) return "nonzero";
     if (INHERITING_KEYWORDS.has(value) || value === "larger" || value === "smaller") return "inherit";
+    if (value.length > MAX_STYLE_VALUE_CHARS) return null;
     const match = CSS_NUMBER.exec(value);
-    if (!match) return null;
+    if (!match) return isNotUnderstood(value) ? "nonzero" : null;
     const amount = Number(match[1]);
     const unit = match[2];
-    if (amount < 0) return null;
+    if (!(amount >= 0)) return null;
     if (amount === 0) return unit === undefined || RELATIVE_FONT_UNITS.has(unit) || ABSOLUTE_FONT_UNITS.has(unit) ? "zero" : null;
     if (unit !== undefined && RELATIVE_FONT_UNITS.has(unit)) return "inherit";
     return unit !== undefined && ABSOLUTE_FONT_UNITS.has(unit) ? "nonzero" : null;
 }
 
-/** true = opacity 0 (negative values clamp to 0), false = any other valid value. */
+/**
+ * Size from the `font` shorthand: the first token that is a font-size
+ * (optionally `size/line-height`), after any style/weight tokens; system
+ * fonts are non-zero; `inherit` etc. inherit. No size token: not-understood
+ * values count as non-zero, otherwise ignored. Linear (one pass over tokens).
+ */
+function parseFontShorthand(value: string): FontSizeValue | null {
+    if (value.length > MAX_FONT_SHORTHAND_CHARS) return null;
+    if (INHERITING_KEYWORDS.has(value)) return "inherit";
+    if (value === "initial" || SYSTEM_FONT_KEYWORDS.has(value)) return "nonzero";
+    for (const token of value.split(/\s+/)) {
+        const slash = token.indexOf("/");
+        const size = slash === -1 ? token : token.slice(0, slash);
+        if (size === "" || INHERITING_KEYWORDS.has(size) || size === "initial") continue;
+        const parsed = parseFontSize(size);
+        if (parsed !== null) return parsed;
+    }
+    return isNotUnderstood(value) ? "nonzero" : null;
+}
+
+/**
+ * opacity: true when 0 or below (negative clamps to 0), false for any other
+ * valid number/percentage or keyword; a value we cannot evaluate counts as
+ * not zero (visible); invalid values are ignored.
+ */
 function parseOpacityZero(value: string): boolean | null {
     if (INHERITING_KEYWORDS.has(value) || value === "initial") return false;
+    if (value.length > MAX_STYLE_VALUE_CHARS) return null;
     const match = CSS_NUMBER.exec(value);
-    if (!match || (match[2] !== undefined && match[2] !== "%")) return null;
-    return Number(match[1]) <= 0;
+    if (!match) return isNotUnderstood(value) ? false : null;
+    if (match[2] !== undefined && match[2] !== "%") return null;
+    const amount = Number(match[1]);
+    return Number.isNaN(amount) ? null : amount <= 0;
 }
 
 /** `value` without a trailing `!important` (any case, `! important` too), and whether it had one. */
@@ -180,22 +264,33 @@ function splitImportant(rawValue: string): { value: string; important: boolean }
     return head.endsWith("!") ? { value: head.slice(0, -1).trim(), important: true } : { value, important: false };
 }
 
-/** Sets `property` on `style` when `value` is valid for it; false when invalid or not tracked. */
+type StyleKey = keyof VisibilityStyle;
+
+/** The VisibilityStyle field a property sets (`font` sets the font size). */
+const STYLE_KEY_BY_PROPERTY: Record<string, StyleKey> = {
+    display: "display",
+    visibility: "visibility",
+    "font-size": "fontSize",
+    font: "fontSize",
+    opacity: "opacityZero",
+};
+
+/** Sets the field for `property` on `style` when `value` is valid for it; false when invalid or not tracked. */
 function applyDeclaration(style: VisibilityStyle, property: string, value: string): boolean {
-    if (value.length > MAX_STYLE_VALUE_CHARS) return false;
     switch (property) {
         case "display": {
-            const parsed = parseDisplay(value);
+            const parsed = value.length > MAX_STYLE_VALUE_CHARS ? null : parseDisplay(value);
             if (parsed !== null) style.display = parsed;
             return parsed !== null;
         }
         case "visibility": {
-            const parsed = parseVisibility(value);
+            const parsed = value.length > MAX_STYLE_VALUE_CHARS ? null : parseVisibility(value);
             if (parsed !== null) style.visibility = parsed;
             return parsed !== null;
         }
-        case "font-size": {
-            const parsed = parseFontSize(value);
+        case "font-size":
+        case "font": {
+            const parsed = property === "font" ? parseFontShorthand(value) : parseFontSize(value);
             if (parsed !== null) style.fontSize = parsed;
             return parsed !== null;
         }
@@ -216,16 +311,27 @@ function applyDeclaration(style: VisibilityStyle, property: string, value: strin
  */
 function parseVisibilityStyle(style: string): VisibilityStyle {
     const result: VisibilityStyle = {};
-    const important = new Set<string>();
+    const important = new Set<StyleKey>();
     for (const declaration of stripCssComments(style).split(";")) {
         const colon = declaration.indexOf(":");
         if (colon === -1) continue;
         const property = declaration.slice(0, colon).trim().toLowerCase();
+        const key = STYLE_KEY_BY_PROPERTY[property];
+        if (key === undefined || !Object.prototype.hasOwnProperty.call(STYLE_KEY_BY_PROPERTY, property)) continue;
         const { value, important: isImportant } = splitImportant(declaration.slice(colon + 1));
-        if (important.has(property) && !isImportant) continue;
-        if (applyDeclaration(result, property, value) && isImportant) important.add(property);
+        if (important.has(key) && !isImportant) continue;
+        if (applyDeclaration(result, property, value) && isImportant) important.add(key);
     }
     return result;
+}
+
+/** `<font size>`: any numeric size (1-7, +n, -n; clamped by browsers) is a non-zero size. */
+const FONT_SIZE_ATTRIBUTE = /^\s*[+-]?\d/;
+
+function fontSizeOf(name: string, attribs: Record<string, string>, style: VisibilityStyle): FontSizeValue | undefined {
+    if (style.fontSize !== undefined) return style.fontSize;
+    const size = attribs.size;
+    return name === "font" && typeof size === "string" && FONT_SIZE_ATTRIBUTE.test(size) ? "nonzero" : undefined;
 }
 
 /** Inherited visibility state of an open element (see extractTextFromHtml). */
@@ -246,9 +352,10 @@ function hasOwnAttribute(attribs: Record<string, string>, name: string): boolean
 function elementState(name: string, attribs: Record<string, string>, parent: ElementState): ElementState {
     const style = typeof attribs.style === "string" ? parseVisibilityStyle(attribs.style) : {};
     const hiddenAttribute = hasOwnAttribute(attribs, "hidden") && style.display !== "shown";
+    const fontSize = fontSizeOf(name, attribs, style);
     return {
         name,
-        fontSizeZero: style.fontSize === undefined || style.fontSize === "inherit" ? parent.fontSizeZero : style.fontSize === "zero",
+        fontSizeZero: fontSize === undefined || fontSize === "inherit" ? parent.fontSizeZero : fontSize === "zero",
         visibilityHidden: style.visibility === undefined || style.visibility === "inherit" ? parent.visibilityHidden : style.visibility === "hidden",
         dropSubtree: style.display === "none" || style.opacityZero === true || hiddenAttribute,
     };
@@ -326,8 +433,11 @@ function capHtmlForExtraction(html: string): string {
  * `hidden` attribute and inline styles only: elements with `display:none`,
  * `opacity:0` or `hidden` (unless an inline `display` overrides it) with
  * their whole content; text whose inherited `font-size` is 0 or `visibility`
- * is hidden/collapse, unless a descendant sets its own non-zero size /
- * `visibility:visible`. Hiding via classes or stylesheets is not detected.
+ * is hidden/collapse, unless a descendant sets its own non-zero size (also
+ * via the `font` shorthand or `<font size>`) / `visibility:visible`. Only
+ * valid values count; values that cannot be evaluated (calc(), var(), CSS
+ * escapes) count as visible for font-size / font / opacity / visibility and
+ * are ignored for display. Hiding via classes or stylesheets is not detected.
  * Input past MAX_EXTRACT_HTML_CHARS / MAX_EXTRACT_HTML_TAGS is ignored, so
  * the cost is linear and the output length is bounded.
  * The output is NOT safe to render as HTML; it is for text sinks such as LLM
