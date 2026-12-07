@@ -163,6 +163,7 @@ function makeDraft(overrides: Partial<AiEmailDraft> = {}): AiEmailDraft {
         preClassifyRule: null,
         errorMessage: null,
         retryCount: 0,
+        retryStage: null,
         ...overrides,
     };
 }
@@ -1689,14 +1690,15 @@ describe("recoverStalledDrafts", () => {
     it("flags a never-recorded send as outcome-unknown when giving up on sending_in_progress", async () => {
         const deps = makeDeps();
         vi.mocked(deps.getDataFromDb).mockResolvedValue([
-            makeDraft({ status: "sending_in_progress", retryCount: 9 }),
+            makeDraft({ status: "sending_in_progress", retryCount: 9, retryStage: "sending_in_progress" }),
         ]);
 
         await recoverStalledDrafts(deps);
 
         expect(deps.updateItemFromDb).toHaveBeenCalledWith(
             expect.objectContaining({
-                filterValues: { tenantId: TENANT_ID },
+                // Compare-and-set: never overwrites a draft just recorded as sent.
+                filterValues: { tenantId: TENANT_ID, status: "sending_in_progress" },
                 customUpdateField: expect.objectContaining({
                     $set: { status: "failed", errorMessage: expect.stringContaining("Send outcome unknown") },
                 }),
@@ -1718,14 +1720,14 @@ describe("recoverStalledDrafts", () => {
 
     it("re-enqueues AI_CLASSIFY for draft stuck in classifying", async () => {
         const deps = makeDeps();
-        const stalledDraft = makeDraft({ status: "classifying", retryCount: 1 });
+        const stalledDraft = makeDraft({ status: "classifying", retryCount: 1, retryStage: "classifying" });
         vi.mocked(deps.getDataFromDb).mockResolvedValue([stalledDraft]);
 
         await recoverStalledDrafts(deps);
 
         expect(deps.updateItemFromDb).toHaveBeenCalledWith(
             expect.objectContaining({
-                customUpdateField: expect.objectContaining({ $inc: { retryCount: 1 } }),
+                customUpdateField: expect.objectContaining({ $set: { retryCount: 2, retryStage: "classifying" } }),
             }),
         );
         expect(vi.mocked(enqueueAiClassify)).toHaveBeenCalledWith(
@@ -1775,7 +1777,7 @@ describe("recoverStalledDrafts", () => {
     it("marks draft as failed when retryCount exceeds MAX_RETRY_COUNT (8)", async () => {
         const deps = makeDeps();
         vi.mocked(deps.getDataFromDb).mockResolvedValue([
-            makeDraft({ status: "classifying", retryCount: 9 }),
+            makeDraft({ status: "classifying", retryCount: 9, retryStage: "classifying" }),
         ]);
 
         await recoverStalledDrafts(deps);
@@ -1788,6 +1790,24 @@ describe("recoverStalledDrafts", () => {
             }),
         );
         expect(enqueueAiClassify).not.toHaveBeenCalled();
+    });
+
+    it("does not count retries spent in an earlier stage against a stalled send", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValue([
+            // 9 retries were used while generating; the send stalled once.
+            makeDraft({ status: "sending", retryCount: 9, retryStage: "generating" }),
+        ]);
+
+        await recoverStalledDrafts(deps);
+
+        expect(deps.updateItemFromDb).toHaveBeenCalledTimes(1);
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({ $set: { retryCount: 1, retryStage: "sending" } }),
+            }),
+        );
+        expect(enqueueAiSendReply).toHaveBeenCalled();
     });
 
     it("processes multiple stalled drafts in one run", async () => {

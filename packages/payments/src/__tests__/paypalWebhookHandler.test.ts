@@ -7,6 +7,7 @@ import {
     type PaypalWebhookHandlerResponse,
     type PaypalWebhookHandlerDeps,
 } from "../helpers/paypalWebhookHandler";
+import type { WebhookAuthority } from "../helpers/webhookAuthority";
 
 import type { CheckoutSessionDoc, InvoiceDoc, SubscriptionDoc, TenantDoc, TransactionDoc } from "../documents";
 import { businessCalls, categoryOf, type FixtureOverrides } from "./fakeDb";
@@ -16,6 +17,31 @@ import type { PaymentStatus } from "@moix197/helpers";
 
 const SYSTEM_TENANT_ID = "system-tenant-000";
 const MODELS = {}; // handler passes models through to DB functions; the mocks ignore it
+
+/**
+ * The fixtures' customer tenants share the platform PayPal app (the only
+ * case where a tenant's PayPal event verifies against PAYPAL_WEBHOOK_ID),
+ * so the verified events may touch them. Authority itself: webhookAuthority tests.
+ */
+const FIXTURE_TENANTS = [
+    SYSTEM_TENANT_ID,
+    "aaa111222333444555666001",
+    "aaa111222333444555666002",
+    "697c1e5fd8397dab11aac602",
+];
+const fixtureAuthority: WebhookAuthority = {
+    provider: "paypal",
+    merchantAccountId: "ma-system-paypal",
+    ownerTenantId: SYSTEM_TENANT_ID,
+    canAffectTenant: async (tenantId) => FIXTURE_TENANTS.includes(tenantId),
+};
+
+/** Freeze `Date` at the fixture's signed create_time: a miss is still inside its retry window. */
+function freezeAtFixtureTime(fixtureName: string): void {
+    const { create_time } = loadPaypalFixture(fixtureName) as { create_time: string };
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(create_time));
+}
 
 /**
  * Return only the addItemToDb / updateItemFromDb calls whose category is NOT
@@ -126,6 +152,7 @@ async function runWebhookHandler(
         updateItemFromDb: mocks.updateItemFromDb,
         secureBroadcast,
         mapPaymentStatus,
+        authority: fixtureAuthority,
     };
 
     const response = await processPaypalWebhookEvent(
@@ -348,6 +375,7 @@ describe("PAYMENT.CAPTURE.COMPLETED", () => {
     });
 
     it("throws (provider retries) when the invoice is not found yet", async () => {
+        freezeAtFixtureTime("payment-capture-completed");
         await expect(
             runWebhookHandler("payment-capture-completed", {
                 getSequence: [
@@ -355,6 +383,7 @@ describe("PAYMENT.CAPTURE.COMPLETED", () => {
                 ],
             }),
         ).rejects.toThrow("Invoice not found");
+        vi.useRealTimers();
     });
 });
 
@@ -1879,11 +1908,13 @@ describe("Refund + reversal events (Phase 4)", () => {
     });
 
     it("refund with no matching transaction → throws (provider retries) without writes", async () => {
+        freezeAtFixtureTime("payment-capture-refunded");
         await expect(
             runWebhookHandler("payment-capture-refunded", {
                 getSequence: [[]], // no transaction found
             }),
         ).rejects.toThrow("Transaction not found for refund");
+        vi.useRealTimers();
     });
 });
 
@@ -1911,6 +1942,7 @@ describe("WebhookEvent dedup (Phase 1.1)", () => {
             secureBroadcast,
             mapPaymentStatus: (status: string) =>
                 status.toUpperCase() === "COMPLETED" ? "paid" : "pending",
+            authority: fixtureAuthority,
         };
 
         const response = await processPaypalWebhookEvent(

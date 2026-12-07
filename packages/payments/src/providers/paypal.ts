@@ -617,6 +617,8 @@ export class PayPalProvider implements PaymentProvider {
         const base = {
             tenantId: systemTenantId,
             providerEventId: event.id,
+            // Signed with the body: when PayPal created the event.
+            occurredAt: typeof event.create_time === "string" ? event.create_time : undefined,
             raw: body,
         };
 
@@ -709,7 +711,8 @@ export class PayPalProvider implements PaymentProvider {
                     amount,
                     currency,
                     captureId,
-                    raw: body,
+                    // Signed body: custom_id set at order creation ("<tenantId>:<invoiceId>").
+                    paymentReference: customId,
                 };
             }
 
@@ -725,6 +728,8 @@ export class PayPalProvider implements PaymentProvider {
                     amount,
                     currency,
                     captureId,
+                    paymentReference:
+                        resource?.custom_id ?? resource?.purchase_units?.[0]?.custom_id ?? "",
                 };
             }
 
@@ -734,7 +739,9 @@ export class PayPalProvider implements PaymentProvider {
                     ...base,
                     type: "payment.refunded",
                     captureId: this.resolveCaptureId(event),
-                    // Signed body: custom_id set at order creation ("<tenantId>:<invoiceId>").
+                    // Cross-check only: a refund's custom_id is whatever the refund's
+                    // creator set (absent for dashboard refunds). The owner comes
+                    // from the stored capture transaction.
                     paymentReference: event.resource?.custom_id,
                 };
 

@@ -57,6 +57,8 @@ export interface PayPalWebhookResource {
 export interface PayPalWebhookPayload {
     id?: string;
     event_type?: string;
+    /** When PayPal created the event (signed with the body). */
+    create_time?: string;
     resource?: PayPalWebhookResource;
 }
 
@@ -142,6 +144,7 @@ export function readPayPalWebhookPayload(body: unknown): PayPalWebhookPayload {
     return {
         id: readString(body.id),
         event_type: readString(body.event_type),
+        create_time: readString(body.create_time),
         resource: readResource(body.resource),
     };
 }

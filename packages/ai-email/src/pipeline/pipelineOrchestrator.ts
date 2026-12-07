@@ -879,10 +879,15 @@ export async function recoverStalledDrafts(deps: OrchestratorDeps): Promise<void
 
     for (const draft of stalledDrafts) {
         const draftId = draft._id.toString();
-        const { tenantId, incomingEmailId, integrationId, status, retryCount = 0 } = draft;
+        const { tenantId, incomingEmailId, integrationId, status } = draft;
+        // Retries are counted per pipeline stage: retries spent in an earlier
+        // stage must not fail a later one (e.g. a send that stalls once).
+        const retryCount = draft.retryStage === status ? (draft.retryCount ?? 0) : 0;
 
         if (retryCount > MAX_RETRY_COUNT) {
             console.warn(`[PipelineOrchestrator] Draft ${draftId} exceeded max retries (${retryCount}), marking failed`);
+            // Compare-and-set on the stalled status: a draft that just moved on
+            // (e.g. recorded as `sent`) must never be overwritten as failed.
             await updateItemFromDb({
                 id: draftId,
                 category: "aiEmailDrafts",
@@ -897,7 +902,7 @@ export async function recoverStalledDrafts(deps: OrchestratorDeps): Promise<void
                     $push: { auditLog: { $each: [makeAuditEntry("failed", "Stalled recovery: exceeded max retries")], $slice: -50 } },
                 },
                 models,
-                filterValues: { tenantId },
+                filterValues: { tenantId, status },
             });
             continue;
         }
@@ -907,7 +912,7 @@ export async function recoverStalledDrafts(deps: OrchestratorDeps): Promise<void
             category: "aiEmailDrafts",
             data: {},
             customUpdateField: {
-                $inc: { retryCount: 1 },
+                $set: { retryCount: retryCount + 1, retryStage: status },
                 $push: { auditLog: { $each: [makeAuditEntry(status, `Stalled recovery: re-enqueueing ${status}`)], $slice: -50 } },
             },
             models,

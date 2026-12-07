@@ -156,6 +156,49 @@ describe("assertParentReferencesReadable", () => {
         expect(getDataFromDb.mock.calls[0][0].data).toEqual({ _id: PROJECT, tenantId: TENANT });
     });
 
+    it.each([
+        ["an array", [PROJECT]],
+        ["an object with _id and an operator", { _id: PROJECT, $ne: null }],
+        ["a populated-doc shape", { _id: PROJECT }],
+    ])("rejects a reference that is %s instead of normalising it, without querying", async (_label, scopeId) => {
+        const { ctx, getDataFromDb } = makeCtx();
+        await expect(
+            assertParentReferencesReadable({ ...ctx, cfgForCat: weddingsCfg, values: { scope: "projects", scopeId } }),
+        ).rejects.toThrow(/Invalid reference/);
+        expect(getDataFromDb).not.toHaveBeenCalled();
+    });
+
+    it("rejects a non-plain hook-target id even when another field holds the same id as a string", async () => {
+        const cfg = {
+            data: { name: "x", model: "x" },
+            afterNew: [
+                { type: "updateItem", category: "projects", filter: { _id: "projectId" } },
+                { type: "updateItem", category: "projects", itemId: "otherProjectId" },
+            ],
+        };
+        const { ctx } = makeCtx();
+        await expect(
+            assertParentReferencesReadable({ ...ctx, cfgForCat: cfg, values: { projectId: PROJECT, otherProjectId: [PROJECT] } }),
+        ).rejects.toThrow(/Invalid reference in "otherProjectId"/);
+    });
+
+    it("accepts a BSON ObjectId reference", async () => {
+        const { Types } = await import("mongoose");
+        const { ctx, getDataFromDb } = makeCtx();
+        await assertParentReferencesReadable({
+            ...ctx,
+            cfgForCat: weddingsCfg,
+            values: { scope: "projects", scopeId: new Types.ObjectId(PROJECT) },
+        });
+        expect(getDataFromDb.mock.calls[0][0].data).toEqual(expect.objectContaining({ _id: PROJECT }));
+    });
+
+    it("rejects an unknown client scope when scopeId is a hook target", () => {
+        expect(() =>
+            collectParentReferences({ cfgForCat: weddingsCfg, values: { scope: "nope", scopeId: PROJECT }, configs }),
+        ).toThrow(/Invalid reference in "scope"/);
+    });
+
     it("does nothing when no reference is written", async () => {
         const { ctx, getDataFromDb } = makeCtx();
         await assertParentReferencesReadable({ ...ctx, cfgForCat: weddingsCfg, values: { title: "x" } });
