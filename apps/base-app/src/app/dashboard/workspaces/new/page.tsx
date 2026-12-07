@@ -1,5 +1,5 @@
 "use client";
-import { BasicForm } from "@moix197/forms";
+import { BasicForm, requireCreateFields } from "@moix197/forms";
 import React, { useContext, useMemo } from "react";
 import { postCall } from "@moix197/base-ui";
 import { useNotificationActions } from "@moix197/notifications";
@@ -54,7 +54,7 @@ function NewTenantPage() {
             {config[category]?.forms && (
                 <main className="flex-1  p-6 ">
                     <BasicForm
-                        formValues={config[category]?.forms["create"]?.values}
+                        formValues={requireCreateFields(config[category]?.forms["create"]?.values)}
                         title={interpolate(uiStrings.common.newPrefix[locale], { singularName: config[category]?.data?.singularName ?? "" })}
                         btnText={"Create"}
                         operationType="create"
