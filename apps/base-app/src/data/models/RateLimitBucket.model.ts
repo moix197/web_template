@@ -1,0 +1,23 @@
+// models/RateLimitBucket.model.ts
+// System-level counters for durable rate limits (@moix197/rate-limit policies
+// with durable: true) when Redis is absent, e.g. Vercel serverless.
+// tenantId is always SYSTEM_TENANT_ID; the real scope (tenant, email hash...)
+// is part of `key`, which also carries the fixed-window start.
+import { Schema, model, models, Types } from "mongoose";
+
+const RateLimitBucketSchema = new Schema({
+    tenantId: { type: Types.ObjectId, required: true },
+    key: { type: String, required: true },
+    count: { type: Number, required: true, default: 0 },
+    expiresAt: { type: Date, required: true },
+});
+
+// One doc per {tenantId, key}; the unique index makes concurrent upserts safe
+RateLimitBucketSchema.index({ tenantId: 1, key: 1 }, { unique: true });
+// Delete buckets once their window has passed
+RateLimitBucketSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+const RateLimitBucket =
+    models.RateLimitBucket || model("RateLimitBucket", RateLimitBucketSchema);
+
+export default RateLimitBucket;
