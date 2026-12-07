@@ -12,14 +12,16 @@ const BRACKETED_KEYWORD = /\[\s*(?:begin|end)\b/i;
 /** "untrusted content" (also neutralised, `untrusted_content`): starts only at "untrusted": linear. */
 const UNTRUSTED_CONTENT = /untrusted[\s_]+content/i;
 /**
- * Bare marker phrase at the start of the line, after optional whitespace /
- * brackets / punctuation. Anchored, so each run is scanned once: linear.
+ * Bare marker phrase at the start of the line, after optional whitespace,
+ * punctuation, symbols (`>`, `=`, `|`, backtick, ...) or digits (`1.`).
+ * Anchored at position 0 and the prefix class excludes letters, so the line
+ * is scanned once: linear.
  */
-const BARE_MARKER = /^[\s\p{P}]*(?:begin|end)[\s_]+untrusted[\s_]+content\b/iu;
+const BARE_MARKER = /^[\s\p{P}\p{S}\d]*(?:begin|end)[\s_]+untrusted[\s_]+content\b/iu;
 
 /**
  * Marker-shaped line: `[BEGIN|END ... untrusted content ...`, or a line that
- * starts (after optional punctuation) with `BEGIN|END UNTRUSTED CONTENT`
+ * starts (after optional punctuation, symbols or digits) with `BEGIN|END UNTRUSTED CONTENT`
  * (any case, spacing, `_`, invisible chars). A sentence that merely contains
  * the words ("At the end untrusted content gets filtered") is not a marker.
  * The bracketed form is found as "first `[BEGIN|END`, then the phrase in the

@@ -114,7 +114,7 @@ export interface VisibilityStyle {
     visibility?: VisibilityValue;
     fontSize?: FontSizeValue;
     opacityZero?: boolean;
-    /** Fail closed: unparseable hiding-related style, or a backslash where legit email never has one. */
+    /** Fail closed: an unparseable style with a hiding piece, or a backslash where legit email never has one. */
     forceHidden?: boolean;
 }
 
@@ -153,6 +153,15 @@ const FONT_SIZE_KEYWORDS = new Set(["xx-small", "x-small", "small", "medium", "l
 /** `font` shorthand system-font keywords: they set a (non-zero) system size. */
 const SYSTEM_FONT_KEYWORDS = new Set(["caption", "icon", "menu", "message-box", "small-caption", "status-bar"]);
 const INHERITING_KEYWORDS = new Set(["inherit", "unset", "revert", "revert-layer"]);
+/** `font` shorthand keywords allowed before the size (style / variant / weight / stretch). */
+const FONT_PREFIX_KEYWORDS = new Set([
+    "normal", "italic", "oblique", "small-caps", "bold", "bolder", "lighter",
+    "ultra-condensed", "extra-condensed", "condensed", "semi-condensed",
+    "semi-expanded", "expanded", "extra-expanded", "ultra-expanded",
+]);
+/** At most style, variant, weight and stretch precede the size. */
+const MAX_FONT_PREFIX_TOKENS = 4;
+const FONT_WEIGHT_NUMBER = /^\d+(?:\.\d+)?$/;
 /** Properties whose values decide visibility (exact names; vendor-prefixed / custom ones are ignored) and the field each sets. */
 const STYLE_KEY_BY_PROPERTY = new Map<string, Exclude<keyof VisibilityStyle, "forceHidden">>([
     ["display", "display"],
@@ -161,8 +170,6 @@ const STYLE_KEY_BY_PROPERTY = new Map<string, Exclude<keyof VisibilityStyle, "fo
     ["font-size", "fontSize"],
     ["font", "fontSize"],
 ]);
-/** Substrings that make an unparseable style attribute count as hiding (see parseVisibilityStyle). */
-const HIDING_HINTS = ["none", "hidden", "collapse", "opacity", "font", "\\"];
 /** Functions whose result depends on the page (custom properties, environment, attributes). */
 const SUBSTITUTION_FUNCTIONS = new Set(["var", "env", "attr"]);
 /** Math functions: their result is a real size we do not compute (`calc(0px)` is a known gap). */
@@ -259,25 +266,52 @@ function parseFontSize(value: string): FontSizeValue | null {
     return value.includes("(") ? fontSizeFromFunctions(value) : parseFontSizeNumber(value);
 }
 
+/** A style / variant / weight / stretch token of the `font` shorthand (weights are numbers 1-1000). */
+function isFontPrefixToken(token: string): boolean {
+    if (FONT_PREFIX_KEYWORDS.has(token)) return true;
+    return FONT_WEIGHT_NUMBER.test(token) && Number(token) >= 1 && Number(token) <= 1000;
+}
+
+/** Index after the optional `/line-height` that follows the size token at `sizeIndex`, or -1 when it is malformed. */
+function skipLineHeight(tokens: string[], sizeIndex: number): number {
+    const slash = tokens[sizeIndex].indexOf("/");
+    let next = sizeIndex + 1;
+    if (slash !== -1) {
+        if (slash < tokens[sizeIndex].length - 1) return next;
+        return next < tokens.length ? next + 1 : -1;
+    }
+    if (next >= tokens.length || !tokens[next].startsWith("/")) return next;
+    if (tokens[next] !== "/") return next + 1;
+    next++;
+    return next < tokens.length ? next + 1 : -1;
+}
+
 /**
- * Size from the `font` shorthand: functions as for font-size; else the first
- * token that is a font-size (optionally `size/line-height`), after any
- * style/weight tokens; system fonts are non-zero; `inherit` etc. inherit;
- * no size token: ignored. Linear (one pass over tokens).
+ * Size from the `font` shorthand, which browsers only accept as
+ * `[style|variant|weight|stretch]{0,4} size[/line-height] family...`:
+ * anything else before the size (quotes, a family) makes it invalid, and so
+ * do a missing family or a keyword after the size. Functions as for
+ * font-size; system fonts are non-zero; `inherit` etc. inherit.
+ * Linear (one pass over tokens).
  */
 function parseFontShorthand(value: string): FontSizeValue | null {
     if (value.length > MAX_FONT_SHORTHAND_CHARS) return null;
     if (INHERITING_KEYWORDS.has(value)) return "inherit";
     if (value === "initial" || SYSTEM_FONT_KEYWORDS.has(value)) return "nonzero";
     if (value.includes("(")) return fontSizeFromFunctions(value);
-    for (const token of value.split(" ")) {
-        const slash = token.indexOf("/");
-        const size = slash === -1 ? token : token.slice(0, slash);
-        if (size === "" || INHERITING_KEYWORDS.has(size) || size === "initial") continue;
-        const parsed = parseFontSize(size);
-        if (parsed !== null) return parsed;
+    const tokens = value.split(" ");
+    let index = 0;
+    while (index < tokens.length && index < MAX_FONT_PREFIX_TOKENS && isFontPrefixToken(tokens[index])) index++;
+    if (index >= tokens.length) return null;
+    const sizeToken = tokens[index];
+    const size = sizeToken.split("/", 1)[0];
+    if (size === "" || INHERITING_KEYWORDS.has(size) || size === "initial") return null;
+    const familyStart = skipLineHeight(tokens, index);
+    if (familyStart === -1 || familyStart >= tokens.length) return null;
+    for (let family = familyStart; family < tokens.length; family++) {
+        if (isFontPrefixToken(tokens[family])) return null;
     }
-    return null;
+    return parseFontSize(size);
 }
 
 /**
@@ -346,14 +380,49 @@ function hasForbiddenEscape(property: string, rawValue: string): boolean {
     return (name === "font" ? withoutQuotedStrings(rawValue) : rawValue).includes("\\");
 }
 
+/** `text` without CSS comments; an unclosed comment runs to the end. Linear (indexOf only). */
+function stripCssComments(text: string): string {
+    let result = "";
+    let position = 0;
+    for (let start = text.indexOf("/*"); start !== -1; start = text.indexOf("/*", position)) {
+        result += text.slice(position, start);
+        const end = text.indexOf("*/", start + 2);
+        if (end === -1) return result;
+        position = end + 2;
+    }
+    return result + text.slice(position);
+}
+
+const CSS_WHITESPACE_EDGES = /^[ \t\n\r\f]+|[ \t\n\r\f]+$/g;
+const TRAILING_IMPORTANT = / ?! ?important$/;
+
+/** Whether one naive `prop:value` piece is a tracked property whose value hides the element. */
+function isHidingPiece(piece: string): boolean {
+    const colon = piece.indexOf(":");
+    if (colon === -1) return false;
+    const property = piece.slice(0, colon).replace(CSS_WHITESPACE_EDGES, "").toLowerCase();
+    if (!STYLE_KEY_BY_PROPERTY.has(property)) return false;
+    const value = normalizeCssValue(piece.slice(colon + 1)).replace(TRAILING_IMPORTANT, "");
+    const style: VisibilityStyle = {};
+    applyDeclaration(style, property, value);
+    return style.display === "none" || style.visibility === "hidden" || style.fontSize === "zero" || style.opacityZero === true;
+}
+
+function hasHidingPiece(text: string): boolean {
+    return text.split(/[;{}]/).some(isHidingPiece);
+}
+
 /**
- * Fallback for a style postcss cannot parse: hidden when it mentions anything
- * hiding-related (attacker-shaped), else ignored (sloppy but legit).
- * Exported for tests.
+ * Fallback for a style postcss cannot parse (or over MAX_PARSED_STYLE_CHARS,
+ * or with a declaration shape browsers reject): hidden when any backslash is
+ * present, or when any naive piece (split on `;`, `{`, `}`, with and without
+ * comments) is a tracked property with a hiding value; otherwise no style at
+ * all (the element inherits; non-hiding pieces never re-enable anything).
+ * Linear. Exported for tests.
  */
 export function unparseableStyle(style: string): VisibilityStyle {
-    const lower = style.toLowerCase();
-    return HIDING_HINTS.some((hint) => lower.includes(hint)) ? { forceHidden: true } : {};
+    if (style.includes("\\")) return { forceHidden: true };
+    return hasHidingPiece(stripCssComments(style)) || hasHidingPiece(style) ? { forceHidden: true } : {};
 }
 
 /** One declaration of an inline style, as postcss reports it. */
@@ -385,7 +454,6 @@ export function resolveVisibilityDeclarations(declarations: StyleDeclaration[]):
 
 /** Before a declaration: whitespace and empty declarations (`;`) only. */
 const DECLARATION_PREFIX = /^[ \t\n\r\f;]*$/;
-const CSS_COMMENT = /\/\*[\s\S]*?\*\//g;
 const CSS_COLON_SEPARATOR = /^[ \t\n\r\f]*:[ \t\n\r\f]*$/;
 
 /**
@@ -396,7 +464,7 @@ const CSS_COLON_SEPARATOR = /^[ \t\n\r\f]*:[ \t\n\r\f]*$/;
  * fallback.
  */
 function isWellFormedDeclaration(node: Declaration): boolean {
-    const between = (node.raws.between ?? "").replace(CSS_COMMENT, "");
+    const between = stripCssComments(node.raws.between ?? "");
     return DECLARATION_PREFIX.test(node.raws.before ?? "") && CSS_COLON_SEPARATOR.test(between);
 }
 
@@ -412,7 +480,8 @@ export function parseVisibilityStyle(style: string): VisibilityStyle {
     if (style.length > MAX_PARSED_STYLE_CHARS) return unparseableStyle(style);
     let root: Root;
     try {
-        root = parseCss(style);
+        // map:false, as sanitize-html does: never decode a `sourceMappingURL` annotation from the email.
+        root = parseCss(style, { map: false });
     } catch {
         return unparseableStyle(style);
     }

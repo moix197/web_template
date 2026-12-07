@@ -284,12 +284,21 @@ describe("extractTextFromHtml hidden elements", () => {
         // ...but a backslash in an untracked property or a quoted font family is fine.
         ["background:url(a\\)b);color:red", "T"],
         ['font:14px "A\\"B"', "T"],
-        // Parse-error fallback: hiding-related => hidden, unrelated => ignored.
+        // Parse-error fallback: a hiding piece => hidden; non-hiding pieces are ignored.
         ["background:url(x;color:red", "T"],
         ["color:'red", "T"],
-        ["color:'red;opacity:1", ""],
+        ["color:'red;opacity:1", "T"],
         ["display:none;background:url(a/*);display:block", "T"],
-        ["x:'a;opacity:1", ""],
+        ["x:'a;opacity:1", "T"],
+        ["display:none;}", ""],
+        ["x:'a;display:none", ""],
+        ["x:'a;visibility:hidden", ""],
+        ["x:'a;font-size:0 !important", ""],
+        ["x:'a;opacity:0", ""],
+        ["x:'a;display:/**/none", ""],
+        ["x:'a;display:none;display:block", ""],
+        ["*display:none", "T"],
+        ["x:'a;color:red\\", ""],
         // postcss leniencies a browser does not share take the fallback too.
         ["display:none;:display:block", ""],
         ["display:none;::display:block", ""],
@@ -311,10 +320,46 @@ describe("extractTextFromHtml hidden elements", () => {
         expect(extractTextFromHtml(styled("opacity:0;opacity:var(--o)"))).toBe("T");
     });
 
-    it("known limitation: an unclosed quote on one line makes postcss reject the style; with `font` in it the text is dropped", () => {
-        // Browsers end the bad string at the newline and show the text; postcss throws "Unclosed string".
+    it.each([
+        "color:#000 font-size:14px",
+        "font-size:14px;color:red;}",
+        "font-family:'Arial,sans-serif",
+        "background:url('a.png)",
+        "url('a.png)",
+        "width:calc(100% - 20px",
+        "calc(100% - 20px",
+        "color:red;/* unclosed comment",
+        "color:{{color}}",
+        "font-size:14px;color",
+        ";:red",
+        "x:a:b",
+        "display:inline-block;*display:inline;zoom:1;font-size:14px",
+        "_height:1px;font-size:14px",
+        "font-family:O'Brien;\n color:#000;\n font-size:14px",
+    ])("keeps text under the sloppy but legit style %j", (style) => {
+        expect(extractTextFromHtml(styled(style, "VIS", "div"))).toBe("VIS");
+    });
+
+    it("known limitation: a rejected style re-enables nothing, so under a font-size:0 parent its text stays hidden", () => {
+        // Browsers end the bad string at the newline and apply font-size:14px; postcss throws "Unclosed string".
         const style = "font-family:O'Brien;\n color:#000;\n font-size:14px";
         expect(extractTextFromHtml(underZeroFontCell(styled(style, "VIS", "div")))).toBe("");
+    });
+
+    it("parse-error fallback stays linear on attacker-sized styles", () => {
+        const pieces = "display:x;font:a b c;/*".repeat(13_000);
+        const started = performance.now();
+        expect(unparseableStyle(pieces)).toEqual({});
+        expect(unparseableStyle(`${"x:'a;".repeat(60_000)}display:none`)).toEqual({ forceHidden: true });
+        expect(performance.now() - started).toBeLessThan(500);
+    });
+
+    it("never decodes a sourceMappingURL annotation in a style (postcss map:false)", () => {
+        const map = btoa(JSON.stringify({ version: 3, sources: ["x"], mappings: "AAAA" }));
+        const annotation = `/*# sourceMappingURL=data:application/json;base64,${map} */`;
+        expect(extractTextFromHtml(styled(`${annotation}display:none`))).toBe("");
+        expect(extractTextFromHtml(styled(`display:block;${annotation}`))).toBe("T");
+        expect(extractTextFromHtml(styled("/*# sourceMappingURL=data:application/json;base64,!!notjson */color:red"))).toBe("T");
     });
 
     it("does not let a junk display value override the hidden attribute", () => {
@@ -331,6 +376,32 @@ describe("extractTextFromHtml hidden elements", () => {
         ['<font size="+1">VIS</font>', "<font size=+n>"],
     ])("re-enables text under a font-size:0 cell via %s (%s)", (inner) => {
         expect(extractTextFromHtml(`<table><tr><td style="font-size:0">gap${inner}</td></tr></table>`)).toBe("VIS");
+    });
+
+    it.each([
+        "font:italic 700 13px/1.4 'Helvetica Neue'",
+        "font:14px Arial",
+        "font:normal 14px/20px Arial",
+        "font:bold small-caps 14px / 20px Georgia, serif",
+        "font:14px/ 20px Arial",
+        "font:status-bar",
+    ])("re-enables text under a font-size:0 cell via the valid shorthand %j", (style) => {
+        expect(extractTextFromHtml(underZeroFontCell(styled(style, "VIS")))).toBe("VIS");
+    });
+
+    it.each([
+        "font:'x 14px y'",
+        "font:14px",
+        "font:14px/",
+        "font:Arial 14px",
+        "font:14px Arial bold",
+        "font:700 Arial",
+        "font:inherit Arial",
+        "font:14px/ ",
+        "font:a b c d e 14px Arial",
+    ])("ignores the invalid font shorthand %j (text under a font-size:0 cell stays hidden)", (style) => {
+        expect(extractTextFromHtml(underZeroFontCell(styled(style, "x")))).toBe("");
+        expect(extractTextFromHtml(styled(`font-size:0;${style}`, "x"))).toBe("");
     });
 
     it("drops text whose font shorthand size is 0 and lets inline font-size beat <font size>", () => {
