@@ -116,7 +116,7 @@ describe("localizeFieldsForTenant", () => {
         mockResolveTenantLocaleById.mockResolvedValue("es");
         const payload = {
             tenantId: "tenant_es",
-            title: { en: "Hello", es: "Hola" } as unknown as string,
+            title: { en: "Hello", es: "Hola" },
         };
         const originalTitle = payload.title;
 

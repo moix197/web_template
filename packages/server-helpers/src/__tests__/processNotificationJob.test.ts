@@ -3,6 +3,7 @@ import { Types } from "mongoose";
 import {
 	processNotificationJob,
 	type NotificationJobData,
+	type NotificationWorkerConfig,
 } from "../workers/notificationWorker";
 import {
 	makeDbMocks,
@@ -11,11 +12,19 @@ import {
 	type DbMocks,
 } from "@moix197/test-utils/mocks";
 import { makeTenant } from "@moix197/test-utils/fixtures";
+import type { HookNotification } from "@moix197/helpers";
 import { localizeFieldsForTenant } from "../localizeFieldsForTenant";
+import { untrusted } from "./testFakes";
 
 vi.mock("../localizeFieldsForTenant");
 
 const mockLocalizeFieldsForTenant = vi.mocked(localizeFieldsForTenant);
+
+// The mock returns an already-localized payload. The real function is generic
+// (`T & { [P in K]?: string }`), a shape no literal can satisfy statically.
+function localizedPayload(payload: object) {
+	return untrusted<Awaited<ReturnType<typeof localizeFieldsForTenant>>>(payload);
+}
 
 // -----------------------------------------------------------------------------
 // Fixtures
@@ -38,12 +47,14 @@ const mockLocalizeFieldsForTenant = vi.mocked(localizeFieldsForTenant);
 const tenant = makeTenant();
 const TENANT_ID = new Types.ObjectId(tenant._id);
 
+type UserDisplay = { name?: string; email?: string };
+
 function makeUserTenantsModel(
-	findResults: Array<{ _id: Types.ObjectId; display?: any; role?: string }>
+	findResults: Array<{ _id: Types.ObjectId; display?: UserDisplay; role?: string }>
 ) {
 	return {
-		find: vi.fn().mockResolvedValue(findResults),
-		findById: vi.fn((id: any) => {
+		find: vi.fn<(filter: Record<string, unknown>) => Promise<typeof findResults>>().mockResolvedValue(findResults),
+		findById: vi.fn((id: unknown) => {
 			const match = findResults.find(
 				(u) => String(u._id) === String(id)
 			);
@@ -87,14 +98,14 @@ function makeJobData(
 interface NotificationConfig {
 	models: { userTenants: ReturnType<typeof makeUserTenantsModel> };
 	addItemToDb: DbMocks["addItemToDb"];
-	checkIfItemExistsOnDb: (args: any) => Promise<any>;
+	checkIfItemExistsOnDb: NotificationWorkerConfig["checkIfItemExistsOnDb"];
 }
 
 function makeConfig(
-	recipients: Array<{ _id: Types.ObjectId; display: any }>,
+	recipients: Array<{ _id: Types.ObjectId; display: UserDisplay }>,
 	overrides: {
 		addItemToDb?: DbMocks["addItemToDb"];
-		checkIfItemExistsOnDb?: any;
+		checkIfItemExistsOnDb?: NotificationWorkerConfig["checkIfItemExistsOnDb"];
 	} = {}
 ): NotificationConfig {
 	// Default: a fresh DbMocks bundle. Each call yields a clean
@@ -104,7 +115,7 @@ function makeConfig(
 		models: { userTenants: makeUserTenantsModel(recipients) },
 		addItemToDb: overrides.addItemToDb ?? dbMocks.addItemToDb,
 		checkIfItemExistsOnDb:
-			overrides.checkIfItemExistsOnDb ?? vi.fn().mockResolvedValue(null),
+			overrides.checkIfItemExistsOnDb ?? vi.fn<NotificationWorkerConfig["checkIfItemExistsOnDb"]>().mockResolvedValue(null),
 	};
 }
 
@@ -117,7 +128,7 @@ describe("processNotificationJob (regression after buildNotifications refactor)"
 		vi.clearAllMocks();
 		// Default: localizeFieldsForTenant passes through unchanged so existing
 		// tests (which don't test locale behavior) are unaffected.
-		mockLocalizeFieldsForTenant.mockImplementation(async (payload) => payload as any);
+		mockLocalizeFieldsForTenant.mockImplementation(async (payload) => localizedPayload(payload));
 	});
 
 	it("happy path: inserts one notification per resolved recipient with correct shape", async () => {
@@ -165,7 +176,7 @@ describe("processNotificationJob (regression after buildNotifications refactor)"
 
 		await processNotificationJob(job, config);
 
-		const findCall = (config.models.userTenants.find as any).mock.calls[0][0];
+		const findCall = config.models.userTenants.find.mock.calls[0][0];
 		expect(findCall.status).toBe("active");
 		expect(findCall.tenantId).toBeInstanceOf(Types.ObjectId);
 		expect(String(findCall.tenantId)).toBe(TENANT_ID.toString());
@@ -374,7 +385,7 @@ describe("processNotificationJob (regression after buildNotifications refactor)"
 
 		await processNotificationJob(job, config);
 
-		const findCall = (config.models.userTenants.find as any).mock.calls[0][0];
+		const findCall = config.models.userTenants.find.mock.calls[0][0];
 		expect(String(findCall.tenantId)).toBe(TENANT_ID.toString());
 
 		const insertedArg = getLastCallArg<{ data: { tenantId: unknown } }>(
@@ -395,13 +406,13 @@ describe("processNotificationJob — i18n (Phase 2)", () => {
 
 	it("es-tenant: localizeFieldsForTenant returns Spanish strings → addItemToDb receives Spanish title/message with tokens interpolated", async () => {
 		// Arrange: mock localizeFieldsForTenant to return es strings (token in message)
-		mockLocalizeFieldsForTenant.mockResolvedValue({
+		mockLocalizeFieldsForTenant.mockResolvedValue(localizedPayload({
 			title: "Nueva tarea creada",
 			message: "Se agregó una nueva tarea 'Mi tarea' al proyecto",
 			type: "info",
 			priority: "normal",
 			linkTo: { category: "wedding_videography_tasks", itemId: "_id" },
-		} as any);
+		}));
 
 		const config = makeConfig([
 			{ _id: new Types.ObjectId(), display: { name: "A", email: "a@x.com" } },
@@ -411,8 +422,8 @@ describe("processNotificationJob — i18n (Phase 2)", () => {
 			hookConfig: {
 				recipients: { type: "roles", roles: ["owner"] },
 				notification: {
-					title: { en: "New Task Created", es: "Nueva tarea creada" } as any,
-					message: { en: "A new task '{title}' was added to the project", es: "Se agregó una nueva tarea '{title}' al proyecto" } as any,
+					title: { en: "New Task Created", es: "Nueva tarea creada" },
+					message: { en: "A new task '{title}' was added to the project", es: "Se agregó una nueva tarea '{title}' al proyecto" },
 					type: "info",
 					priority: "normal",
 					linkTo: { category: "wedding_videography_tasks", itemId: "_id" },
@@ -429,13 +440,13 @@ describe("processNotificationJob — i18n (Phase 2)", () => {
 	});
 
 	it("en-tenant: localizeFieldsForTenant returns English strings → addItemToDb receives English output", async () => {
-		mockLocalizeFieldsForTenant.mockResolvedValue({
+		mockLocalizeFieldsForTenant.mockResolvedValue(localizedPayload({
 			title: "New Task Created",
 			message: "A new task 'My task' was added to the project",
 			type: "info",
 			priority: "normal",
 			linkTo: { category: "wedding_videography_tasks", itemId: "_id" },
-		} as any);
+		}));
 
 		const config = makeConfig([
 			{ _id: new Types.ObjectId(), display: { name: "B", email: "b@x.com" } },
@@ -449,13 +460,13 @@ describe("processNotificationJob — i18n (Phase 2)", () => {
 	});
 
 	it("localizeFieldsForTenant is called with ['title','message'] and correct tenantId", async () => {
-		mockLocalizeFieldsForTenant.mockResolvedValue({
+		mockLocalizeFieldsForTenant.mockResolvedValue(localizedPayload({
 			title: "t",
 			message: "m",
 			type: "info",
 			priority: "normal",
 			linkTo: { category: "x", itemId: "_id" },
-		} as any);
+		}));
 
 		const config = makeConfig([
 			{ _id: new Types.ObjectId(), display: { name: "C", email: "c@x.com" } },
@@ -490,13 +501,13 @@ describe("processNotificationJob — i18n (Phase 2)", () => {
 	it("translate-then-interpolate order: {title} token in Spanish message is interpolated with enriched data value", async () => {
 		// localizeFieldsForTenant returns the es string still containing {title} token
 		// (it translates structure→string but does NOT interpolate tokens)
-		mockLocalizeFieldsForTenant.mockResolvedValue({
+		mockLocalizeFieldsForTenant.mockResolvedValue(localizedPayload({
 			title: "Nueva tarea creada",
 			message: "Se agregó una nueva tarea '{title}' al proyecto",
 			type: "info",
 			priority: "normal",
 			linkTo: { category: "wedding_videography_tasks", itemId: "_id" },
-		} as any);
+		}));
 
 		const config = makeConfig([
 			{ _id: new Types.ObjectId(), display: { name: "E", email: "e@x.com" } },
@@ -511,8 +522,8 @@ describe("processNotificationJob — i18n (Phase 2)", () => {
 			hookConfig: {
 				recipients: { type: "roles", roles: ["owner"] },
 				notification: {
-					title: { en: "New Task Created", es: "Nueva tarea creada" } as any,
-					message: { en: "A new task '{title}' was added to the project", es: "Se agregó una nueva tarea '{title}' al proyecto" } as any,
+					title: { en: "New Task Created", es: "Nueva tarea creada" },
+					message: { en: "A new task '{title}' was added to the project", es: "Se agregó una nueva tarea '{title}' al proyecto" },
 					type: "info",
 					priority: "normal",
 					linkTo: { category: "wedding_videography_tasks", itemId: "_id" },
@@ -550,7 +561,7 @@ describe("processNotificationJob — i18n Phase 3 (remaining configs)", () => {
 		esTitle: string;
 		esMessage: string;
 		itemData: Record<string, unknown>;
-		notification: Record<string, unknown>;
+		notification: HookNotification;
 		expectedTitle: string;
 		expectedMessage: string;
 	}
@@ -630,11 +641,11 @@ describe("processNotificationJob — i18n Phase 3 (remaining configs)", () => {
 	];
 
 	it.each(cases)("$name", async (c) => {
-		mockLocalizeFieldsForTenant.mockResolvedValue({
+		mockLocalizeFieldsForTenant.mockResolvedValue(localizedPayload({
 			...c.notification,
 			title: c.esTitle,
 			message: c.esMessage,
-		} as any);
+		}));
 
 		const config = makeConfig([
 			{ _id: new Types.ObjectId(), display: { name: "R", email: "r@x.com" } },
@@ -644,7 +655,7 @@ describe("processNotificationJob — i18n Phase 3 (remaining configs)", () => {
 			itemData: c.itemData,
 			hookConfig: {
 				recipients: { type: "roles", roles: ["owner"] },
-				notification: c.notification as any,
+				notification: c.notification,
 			},
 			userContext: {
 				senderId: new Types.ObjectId().toString(),

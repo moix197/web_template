@@ -54,7 +54,7 @@ describe("resolveTenantId", () => {
         };
         const result = resolveTenantId(
             undefined,
-            { tenantId: tenantIdLike as any },
+            { tenantId: tenantIdLike },
         );
         expect(result).toBe(stringTenantId);
     });
