@@ -740,6 +740,7 @@ export async function recoverStalledDrafts(deps: OrchestratorDeps): Promise<void
             updatedAt: { $lt: cutoff },
         },
         models,
+        unbounded: true, // recovery sweep: must see every row, not DB_MAX_QUERY_LIMIT
     })) ?? [];
 
     if (!stalledDrafts.length) {

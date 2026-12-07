@@ -1401,6 +1401,17 @@ describe("recoverStalledDrafts", () => {
         expect(enqueueAiClassify).not.toHaveBeenCalled();
     });
 
+    it("reads every stalled draft, bypassing the DB_MAX_QUERY_LIMIT read cap", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValue([]);
+
+        await recoverStalledDrafts(deps);
+
+        expect(deps.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "aiEmailDrafts", unbounded: true }),
+        );
+    });
+
     it("re-enqueues AI_CLASSIFY for draft stuck in classifying", async () => {
         const deps = makeDeps();
         const stalledDraft = makeDraft({ status: "classifying", retryCount: 1 });

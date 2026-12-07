@@ -38,6 +38,16 @@ describe("renewExpiringWatches", () => {
         vi.clearAllMocks();
     });
 
+    it("reads every expiring integration, bypassing the DB_MAX_QUERY_LIMIT read cap", async () => {
+        const deps = makeDeps([]);
+
+        await renewExpiringWatches(deps);
+
+        expect(deps.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "emailIntegrations", unbounded: true }),
+        );
+    });
+
     it("renews a connected integration with expiring watch", async () => {
         const watchResult = {
             historyId: "new_history",

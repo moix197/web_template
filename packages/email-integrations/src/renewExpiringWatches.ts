@@ -25,6 +25,7 @@ export async function renewExpiringWatches(
         category: "emailIntegrations",
         data: { watchExpiry: { $lt: cutoff } },
         models,
+        unbounded: true, // cron sweep: must see every row, not DB_MAX_QUERY_LIMIT
     });
 
     if (!integrations || integrations.length === 0) {

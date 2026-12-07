@@ -154,6 +154,7 @@ export async function executeSubscriptionQuery(
         category: "subscriptions",
         data: query,
         models,
+        unbounded: true, // cron sweeps: must see every row, not DB_MAX_QUERY_LIMIT
     });
 
     return subscriptions || [];

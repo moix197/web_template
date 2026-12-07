@@ -150,6 +150,7 @@ export async function sendDailyNotificationDigest(
             category: "notifications",
             models,
             tenantId: null, // System-wide query (across all tenants)
+            unbounded: true, // cron sweep: must see every row, not DB_MAX_QUERY_LIMIT
             generalFilters: {
                 read: false,
             },
@@ -315,6 +316,7 @@ export async function sendDailyTasksDigest(
             category: "tasks",
             models,
             tenantId: null, // System-wide query
+            unbounded: true, // cron sweep: must see every row, not DB_MAX_QUERY_LIMIT
             generalFilters: {
                 $or: [
                     {
