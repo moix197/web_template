@@ -32,7 +32,7 @@ export default function Home() {
 			if (!cancelled && book?.pages) {
 				setPagesContent(book.pages);
 			}
-			}
+		}
 
 		loadPages();
 		return () => {
