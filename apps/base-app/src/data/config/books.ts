@@ -1,6 +1,7 @@
 import { GiWhiteBook } from "@react-icons/all-files/gi/GiWhiteBook";
+import { defineCategoryConfig } from "@moix197/helpers";
 
-const books = {
+const books = defineCategoryConfig({
     data: {
         name: "books",
         singularName: { en: "Book", es: "Libro" },
@@ -364,6 +365,6 @@ const books = {
             ],
         },
     },
-};
+});
 
 export default books;

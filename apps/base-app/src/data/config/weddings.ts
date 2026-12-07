@@ -1,8 +1,7 @@
 import { FaRing } from "@react-icons/all-files/fa/FaRing";
-import { VisibilityConfig } from "@moix197/helpers/src/visibilitySystem";
-import { AccessMirroringConfig } from "@moix197/helpers/src/accessMirroring";
+import { defineCategoryConfig } from "@moix197/helpers";
 
-const weddings = {
+const weddings = defineCategoryConfig({
   data: {
     name: "weddings",
     model: "weddings",
@@ -397,7 +396,7 @@ const weddings = {
       "internal_only",
     ],
     defaultVisibility: "private",
-  } as VisibilityConfig,
+  },
 
   // Access mirroring configuration - mirrors wedding memberships to parent projects
   accessMirroring: {
@@ -409,7 +408,7 @@ const weddings = {
         strategy: "direct",
       },
     ],
-  } as AccessMirroringConfig,
-};
+  },
+});
 
 export default weddings;

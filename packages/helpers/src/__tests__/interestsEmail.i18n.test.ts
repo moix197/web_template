@@ -37,7 +37,7 @@ function toEmailContent(email: unknown): EmailContent {
  */
 
 // Pull the two sendEmail actions' email content maps out of the config.
-const afterUpdate: unknown[] = interests.forms.update.afterUpdate;
+const afterUpdate: readonly unknown[] = interests.forms.update.afterUpdate;
 
 const findEmail = (statusEquals: string) => {
   const action = afterUpdate.find(

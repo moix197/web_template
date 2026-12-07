@@ -1,6 +1,7 @@
 import { FaHandPaper } from "@react-icons/all-files/fa/FaHandPaper";
+import { defineCategoryConfig } from "@moix197/helpers";
 
-const interests = {
+const interests = defineCategoryConfig({
     data: {
         name: "interests",
         singularName: { en: "Interest", es: "Interés" },
@@ -314,6 +315,6 @@ const interests = {
             ],
         },
     },
-};
+});
 
 export default interests;

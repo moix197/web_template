@@ -1,5 +1,5 @@
 import { SUPPORTED_LOCALES } from "@moix197/i18n";
-import { TENANT_TIMEZONES, TENANT_USER_TRANSITIONS } from "@moix197/helpers";
+import { TENANT_TIMEZONES, TENANT_USER_TRANSITIONS, defineCategoryConfig } from "@moix197/helpers";
 
 // Single-sourced select options (M2): language list comes from
 // SUPPORTED_LOCALES (@moix197/i18n), timezone list from TENANT_TIMEZONES
@@ -20,7 +20,7 @@ const timezoneOptions = TENANT_TIMEZONES.map((tz) => ({
     name: { en: tz, es: tz },
 }));
 
-const tenants = {
+const tenants = defineCategoryConfig({
     data: {
         name: "tenants",
         singularName: { en: "workspace", es: "espacio de trabajo" },
@@ -441,6 +441,6 @@ const tenants = {
             ],
         },
     },
-};
+});
 
 export default tenants;
