@@ -92,6 +92,25 @@ import {
 } from "@moix197/helpers";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { getConfigByCategory } from "@/data/config/configs";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
+import type { AuthenticatedUserTenant } from "@moix197/web_auth/src/types";
+
+function makeUserTenant(
+    overrides: Partial<AuthenticatedUserTenant> = {},
+): AuthenticatedUserTenant {
+    return {
+        _id: "ut1",
+        userId: "u1",
+        role: "member",
+        tenantId: { _id: "tenant1", industry: "weddings" },
+        ...overrides,
+    };
+}
+
+/** First argument of the `index`-th getDataFromDb call. */
+function dbCall(index = 0) {
+    return vi.mocked(getDataFromDb).mock.calls[index][0];
+}
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -101,20 +120,16 @@ beforeEach(() => {
 // resolveContext
 // ============================================
 describe("resolveContext", () => {
-    const userTenant = {
-        _id: "ut1",
-        role: "member",
-        tenantId: { _id: "tenant1", industry: "weddings" },
-    };
+    const userTenant = makeUserTenant();
     const userToken = { id: "u1", role: "user" };
 
     it("parses filters + builds scope filter + forwards cfgForCat for the category", () => {
-        (parseFiltersAndSort as any).mockReturnValueOnce({
+        vi.mocked(parseFiltersAndSort).mockReturnValueOnce({
             filterQuery: { status: "open" },
             sortObject: { createdAt: -1 },
         });
-        (buildDataScopeFilter as any).mockImplementationOnce(
-            (_cfg: any, _ut: any, _tok: any, filter: any) => ({
+        vi.mocked(buildDataScopeFilter).mockImplementationOnce(
+            (_cfg, _ut, _tok, filter) => ({
                 ...filter,
                 scope: "own",
             }),
@@ -136,8 +151,8 @@ describe("resolveContext", () => {
     });
 
     it("passes the caller's readable and declared fields to parseFiltersAndSort", () => {
-        (allowedFieldsForAction as any).mockReturnValueOnce(new Set(["title"]));
-        (getConfigByCategory as any).mockReturnValueOnce({
+        vi.mocked(allowedFieldsForAction).mockReturnValueOnce(new Set(["title"]));
+        vi.mocked(getConfigByCategory).mockReturnValueOnce({
             tasks: { forms: { read: { values: [{ name: "title" }, { name: "salary" }] } } },
         });
 
@@ -147,9 +162,9 @@ describe("resolveContext", () => {
             userToken,
         );
 
-        const access = (parseFiltersAndSort as any).mock.calls[0][2];
-        expect([...access.readable]).toEqual(["title"]);
-        expect([...access.declared].sort()).toEqual(["salary", "title"]);
+        const access = vi.mocked(parseFiltersAndSort).mock.calls[0][2];
+        expect([...(access?.readable ?? [])]).toEqual(["title"]);
+        expect([...(access?.declared ?? [])].sort()).toEqual(["salary", "title"]);
     });
 
     it("skips the data scope filter for tenants (read without a membership)", () => {
@@ -158,7 +173,7 @@ describe("resolveContext", () => {
     });
 
     it("joins readAllowed + '_id' into the select string", () => {
-        (allowedFieldsForAction as any).mockReturnValueOnce(
+        vi.mocked(allowedFieldsForAction).mockReturnValueOnce(
             new Set(["a", "b"]),
         );
 
@@ -176,7 +191,7 @@ describe("resolveContext", () => {
             dateField: "eventDate",
             excludeStatuses: ["cancelled", "completed"],
         };
-        (getConfigByCategory as any).mockReturnValueOnce({
+        vi.mocked(getConfigByCategory).mockReturnValueOnce({
             weddings: {
                 data: { model: "Wedding" },
                 filters: { upcoming: upcomingConfig },
@@ -200,7 +215,7 @@ describe("resolveContext", () => {
         const warnSpy = vi
             .spyOn(console, "warn")
             .mockImplementation(() => {});
-        (getConfigByCategory as any).mockReturnValueOnce({
+        vi.mocked(getConfigByCategory).mockReturnValueOnce({
             weddings: {
                 data: { model: "Wedding" },
                 filters: { upcoming: { dateField: "" } },
@@ -246,20 +261,16 @@ describe("DATA_FETCHERS / fetchDefault", () => {
         activeTenantId: "tenant1",
         filters: "{}",
         userToken: { id: "u1", role: "user" },
-        userTenant: {
-            _id: "ut1",
-            role: "member",
-            tenantId: { _id: "tenant1", industry: "weddings" },
-        },
+        userTenant: makeUserTenant(),
         cfgForCat: { data: { model: "Task" } },
         select: "title _id",
         filterQuery: { status: "open" },
         sortObject: {},
         visibilityContext: undefined,
-        visibilityConfig: {},
+        visibilityConfig: undefined,
         limit: undefined,
         skip: undefined,
-    } as const;
+    } satisfies FetchDataParams;
 
     it("has override entries for roles, tenants, subscriptions, checkoutSessions, fileSystem", () => {
         expect(Object.keys(DATA_FETCHERS).sort()).toEqual([
@@ -275,7 +286,7 @@ describe("DATA_FETCHERS / fetchDefault", () => {
         await fetchDefault({ ...baseParams });
 
         expect(getDataFromDb).toHaveBeenCalledTimes(1);
-        const call = (getDataFromDb as any).mock.calls[0][0];
+        const call = dbCall();
         expect(call.category).toBe("tasks");
         expect(call.data).toEqual(
             expect.objectContaining({
@@ -296,10 +307,10 @@ describe("DATA_FETCHERS / fetchDefault", () => {
             },
         });
 
-        const call = (getDataFromDb as any).mock.calls[0][0];
-        expect(call.data).toHaveProperty("$and");
-        expect(call.data.$and[0]).toEqual({ archived: false });
-        expect(call.data.$and[1]).toEqual(
+        const and = readProperty(dbCall().data, "$and");
+        expect(Array.isArray(and)).toBe(true);
+        expect(readProperty(and, "0")).toEqual({ archived: false });
+        expect(readProperty(and, "1")).toEqual(
             expect.objectContaining({ tenantId: "tenant1" }),
         );
     });
@@ -310,14 +321,10 @@ describe("DATA_FETCHERS / fetchDefault", () => {
 // ============================================
 describe("fetchCategoryData", () => {
     const userToken = { id: "u1", role: "user" };
-    const userTenant = {
-        _id: "ut1",
-        role: "member",
-        tenantId: { _id: "tenant1", industry: "weddings" },
-    };
+    const userTenant = makeUserTenant();
 
     it("returns { value, allowed, message } shape on success", async () => {
-        (getDataFromDb as any).mockResolvedValueOnce([{ _id: "a" }]);
+        vi.mocked(getDataFromDb).mockResolvedValueOnce([{ _id: "a" }]);
 
         const result = await fetchCategoryData({
             category: "tasks",
@@ -335,7 +342,7 @@ describe("fetchCategoryData", () => {
     });
 
     it("returns allowed: false + empty value when user has no readable fields", async () => {
-        (allowedFieldsForAction as any).mockReturnValueOnce(new Set());
+        vi.mocked(allowedFieldsForAction).mockReturnValueOnce(new Set());
 
         const result = await fetchCategoryData({
             category: "tasks",
@@ -355,7 +362,7 @@ describe("fetchCategoryData", () => {
     });
 
     it("routes SKIPPED_CATEGORIES past the permission gate", async () => {
-        (allowedFieldsForAction as any).mockReturnValueOnce(new Set());
+        vi.mocked(allowedFieldsForAction).mockReturnValueOnce(new Set());
 
         const result = await fetchCategoryData({
             category: SKIPPED_CATEGORIES[0],
@@ -395,7 +402,7 @@ describe("applyArrayFiltering", () => {
     });
 
     it("looks up the parent item inside the active tenant only", async () => {
-        (getDataFromDb as any).mockResolvedValueOnce([{ _id: "p1" }]);
+        vi.mocked(getDataFromDb).mockResolvedValueOnce([{ _id: "p1" }]);
         await applyArrayFiltering([{ _id: "a" }], "tasks", "p1", "parent", {
             parent: {
                 forms: {
@@ -405,7 +412,7 @@ describe("applyArrayFiltering", () => {
                 },
             },
         }, "tenant1");
-        expect((getDataFromDb as any).mock.calls[0][0].data).toEqual({
+        expect(dbCall().data).toEqual({
             _id: "p1",
             tenantId: "tenant1",
         });
@@ -422,17 +429,13 @@ describe("tenant isolation", () => {
         activeTenantId: "tenant1",
         filters: "{}",
         userToken: { id: "u1", role: "user" },
-        userTenant: {
-            _id: "ut1",
-            role: "member",
-            tenantId: { _id: "tenant1", industry: "weddings" },
-        },
+        userTenant: makeUserTenant(),
         cfgForCat: { data: { model: "Task" } },
         select: "title _id",
         filterQuery: {},
         sortObject: {},
         visibilityContext: undefined,
-        visibilityConfig: {},
+        visibilityConfig: undefined,
         limit: undefined,
         skip: undefined,
     };
@@ -447,13 +450,12 @@ describe("tenant isolation", () => {
                 status: { $ne: null },
             }),
         });
-        const call = (getDataFromDb as any).mock.calls[0][0];
-        expect(call.data).toEqual({ _id: "item1", tenantId: "tenant1" });
+        expect(dbCall().data).toEqual({ _id: "item1", tenantId: "tenant1" });
     });
 
     it("fetchDefault keeps the server tenantId even if a parsed filter sets tenantId", async () => {
         await fetchDefault({ ...params, filterQuery: { tenantId: "other" } });
-        expect((getDataFromDb as any).mock.calls[0][0].data.tenantId).toBe("tenant1");
+        expect(readProperty(dbCall().data, "tenantId")).toBe("tenant1");
     });
 
     it("subscriptions fetcher never spreads raw client filters into the query", async () => {
@@ -462,7 +464,7 @@ describe("tenant isolation", () => {
             category: "subscriptions",
             filters: JSON.stringify({ parent_id: "tenant1", tenantId: { $ne: null } }),
         });
-        expect((getDataFromDb as any).mock.calls[0][0].data).toEqual({
+        expect(dbCall().data).toEqual({
             parent_id: "tenant1",
         });
     });
@@ -473,7 +475,7 @@ describe("tenant isolation", () => {
             category: "subscriptions",
             filters: JSON.stringify({ parent_id: "other" }),
         });
-        expect((getDataFromDb as any).mock.calls[0][0].data).toEqual({
+        expect(dbCall().data).toEqual({
             tenantId: "tenant1",
         });
     });
@@ -485,10 +487,10 @@ describe("tenant isolation", () => {
             category: "fileSystem",
             filters: JSON.stringify({ parentCategory: "projects", parentItemId: "p1" }),
         });
-        expect((checkIfItemExistsOnDb as any).mock.calls[0][0].data).toEqual({
+        expect(vi.mocked(checkIfItemExistsOnDb).mock.calls[0][0].data).toEqual({
             _id: "p1",
             tenantId: "tenant1",
         });
-        expect((getDataFromDb as any).mock.calls[0][0].data.tenantId).toBe("tenant1");
+        expect(readProperty(dbCall().data, "tenantId")).toBe("tenant1");
     });
 });

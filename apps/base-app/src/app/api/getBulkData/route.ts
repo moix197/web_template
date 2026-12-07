@@ -4,6 +4,20 @@ import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { fetchCategoryData } from "../getData/fetchers";
 import { fetchSystemCategory } from "../global/data/systemCategories";
+import type {
+    AuthenticatedUserTenant,
+    VerifiedSessionUser,
+} from "@moix197/auth/src/types";
+
+/** `ctx.userToken` / `ctx.userTenant` as `authMiddleware` sets them. */
+type BulkUserToken = VerifiedSessionUser | undefined;
+type BulkUserTenant = AuthenticatedUserTenant | null | undefined;
+
+interface CategoryFetchResult {
+    value: unknown[];
+    allowed: boolean;
+    message: string;
+}
 
 const MAX_CATEGORIES_PER_REQUEST = 20;
 
@@ -59,9 +73,9 @@ export interface BulkDataResponse {
 // `checkIfItemExistsOnDb` returns null when the user has no membership in
 // `body.activeTenantId`.
 export async function runBulkData(
-    body: BulkDataRequestBody,
-    userToken: unknown,
-    userTenant: any,
+    body: Partial<BulkDataRequestBody> | null,
+    userToken: BulkUserToken,
+    userTenant: BulkUserTenant,
 ): Promise<{ result: BulkDataResponse }> {
     validateRequestShape(body);
     enforceTenantMatch(body, userTenant);
@@ -69,16 +83,18 @@ export async function runBulkData(
     return { result: { results } };
 }
 
-export async function getBulkDataRoute(): Promise<any> {
+export async function getBulkDataRoute(): Promise<{ result: BulkDataResponse }> {
     const ctx = getRequestContext();
     return runBulkData(
-        ctx.body as BulkDataRequestBody,
+        ctx.body as Partial<BulkDataRequestBody> | null,
         ctx.userToken,
         ctx.userTenant,
     );
 }
 
-function validateRequestShape(body: BulkDataRequestBody): void {
+function validateRequestShape(
+    body: Partial<BulkDataRequestBody> | null,
+): asserts body is BulkDataRequestBody {
     if (!body || !Array.isArray(body.requests)) {
         throw new UserFacingError({ key: "errors.bulkRequestsMustBeArray", statusCode: 400 });
     }
@@ -93,7 +109,10 @@ function validateRequestShape(body: BulkDataRequestBody): void {
     }
 }
 
-function enforceTenantMatch(body: BulkDataRequestBody, userTenant: any): void {
+function enforceTenantMatch(
+    body: BulkDataRequestBody,
+    userTenant: BulkUserTenant,
+): void {
     const sessionTenantId =
         userTenant?.tenantId?._id?.toString?.() ??
         userTenant?.tenantId?.toString?.();
@@ -104,8 +123,8 @@ function enforceTenantMatch(body: BulkDataRequestBody, userTenant: any): void {
 
 async function fetchAllCategories(
     body: BulkDataRequestBody,
-    userToken: any,
-    userTenant: any,
+    userToken: BulkUserToken,
+    userTenant: BulkUserTenant,
 ): Promise<Record<string, BulkDataResultEntry>> {
     const settled = await Promise.allSettled(
         body.requests.map((item) =>
@@ -127,9 +146,9 @@ async function fetchAllCategories(
 async function dispatchFetch(
     item: BulkDataRequestItem,
     activeTenantId: string,
-    userToken: any,
-    userTenant: any,
-): Promise<{ value: any; allowed: boolean; message: string }> {
+    userToken: BulkUserToken,
+    userTenant: BulkUserTenant,
+): Promise<CategoryFetchResult> {
     if (item.category.startsWith("system.")) {
         const systemCategory = item.category.slice(7);
         const value = await fetchSystemCategory(systemCategory);
@@ -148,11 +167,7 @@ async function dispatchFetch(
 }
 
 function normalizeSettled(
-    settled: PromiseSettledResult<{
-        value: any;
-        allowed: boolean;
-        message: string;
-    }>,
+    settled: PromiseSettledResult<CategoryFetchResult>,
 ): BulkDataResultEntry {
     if (settled.status === "fulfilled") {
         return {
