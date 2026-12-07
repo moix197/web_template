@@ -24,6 +24,7 @@ import { roleHasAnyGlobalVisibility } from "./roleHelpers";
  * @param userToken - Current user's auth token
  * @param existingFilters - Filters from frontend (may contain malicious userTenantId)
  * @returns Filter object with enforced userTenantId, or original filters if tenant-wide
+ * @throws When the category is user-scoped and `userTenant._id` is missing
  *
  * @example
  * // User-scoped category (interests)
@@ -86,8 +87,8 @@ export function buildDataScopeFilter(
     // Override any frontend filter for userTenantId with actual current user
     // This prevents malicious users from accessing other users' data
     if (!userTenant?._id) {
-        // If no user context, return empty filters (fail-safe)
-        return {};
+        // Fail closed: without a membership we can't scope, and `{}` would match everything.
+        throw new Error("A workspace membership is required to access this data");
     }
 
     // Use custom scope field if specified, otherwise default to userTenantId

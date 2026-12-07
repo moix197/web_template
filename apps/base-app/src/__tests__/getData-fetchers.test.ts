@@ -120,13 +120,35 @@ describe("resolveContext", () => {
             userToken,
         );
 
-        expect(parseFiltersAndSort).toHaveBeenCalledWith("{}", undefined);
+        expect(parseFiltersAndSort).toHaveBeenCalledWith("{}", undefined, expect.anything());
         expect(buildDataScopeFilter).toHaveBeenCalled();
         expect(ctx.filterQuery).toEqual({ status: "open", scope: "own" });
         expect(ctx.sortObject).toEqual({ createdAt: -1 });
         expect(ctx.cfgForCat).toEqual(
             expect.objectContaining({ data: { model: "Task" } }),
         );
+    });
+
+    it("passes the caller's readable and declared fields to parseFiltersAndSort", () => {
+        (allowedFieldsForAction as any).mockReturnValueOnce(new Set(["title"]));
+        (getConfigByCategory as any).mockReturnValueOnce({
+            tasks: { forms: { read: { values: [{ name: "title" }, { name: "salary" }] } } },
+        });
+
+        resolveContext(
+            { category: "tasks", filters: "{}", parentCategory: "" },
+            userTenant,
+            userToken,
+        );
+
+        const access = (parseFiltersAndSort as any).mock.calls[0][2];
+        expect([...access.readable]).toEqual(["title"]);
+        expect([...access.declared].sort()).toEqual(["salary", "title"]);
+    });
+
+    it("skips the data scope filter for tenants (read without a membership)", () => {
+        resolveContext({ category: "tenants", filters: "{}", parentCategory: "" }, null, userToken);
+        expect(buildDataScopeFilter).not.toHaveBeenCalled();
     });
 
     it("joins readAllowed + '_id' into the select string", () => {
@@ -164,6 +186,7 @@ describe("resolveContext", () => {
         expect(parseFiltersAndSort).toHaveBeenCalledWith(
             "{}",
             upcomingConfig,
+            expect.anything(),
         );
     });
 
@@ -184,7 +207,7 @@ describe("resolveContext", () => {
             userToken,
         );
 
-        expect(parseFiltersAndSort).toHaveBeenCalledWith("{}", undefined);
+        expect(parseFiltersAndSort).toHaveBeenCalledWith("{}", undefined, expect.anything());
         expect(warnSpy).toHaveBeenCalledTimes(1);
         expect(warnSpy.mock.calls[0][0]).toContain("weddings");
         warnSpy.mockRestore();
@@ -201,7 +224,7 @@ describe("resolveContext", () => {
             userToken,
         );
 
-        expect(parseFiltersAndSort).toHaveBeenCalledWith("{}", undefined);
+        expect(parseFiltersAndSort).toHaveBeenCalledWith("{}", undefined, expect.anything());
         expect(warnSpy).not.toHaveBeenCalled();
         warnSpy.mockRestore();
     });

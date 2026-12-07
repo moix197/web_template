@@ -13,6 +13,7 @@ import {
 } from "@moix197/helpers/src/visibilitySystem";
 import {
     buildDataScopeFilter,
+    getDeclaredCategoryFields,
     parseFiltersAndSort,
     resolveUpcomingConfig,
     sanitizeEqualityFilter,
@@ -88,7 +89,11 @@ export function resolveContext(
     );
 
     const upcomingConfig = resolveUpcomingConfig(cfgForCat, category);
-    const parsed = parseFiltersAndSort(filters, upcomingConfig);
+    // Filters/sorts on fields the caller can't read are dropped (no value probing).
+    const parsed = parseFiltersAndSort(filters, upcomingConfig, {
+        readable: readAllowed,
+        declared: getDeclaredCategoryFields(cfgForCat),
+    });
     const { sortObject, limit, skip } = parsed;
     let filterQuery = parsed.filterQuery;
 
@@ -97,13 +102,16 @@ export function resolveContext(
     // ============================================
     // Apply user-scoped filtering for categories that store user-specific data
     // This runs AFTER frontend filters are parsed but BEFORE building the query
-    // Owner/admin bypass this restriction automatically
-    filterQuery = buildDataScopeFilter(
-        cfgForCat, // Category config (contains scope field)
-        userTenant, // Current user context
-        userToken, // User auth token
-        filterQuery, // Frontend filters (potentially malicious)
-    );
+    // Owner/admin bypass this restriction automatically. Skipped categories
+    // (tenants) use their own fetcher and may be read without a membership.
+    if (!SKIPPED_CATEGORIES.includes(category)) {
+        filterQuery = buildDataScopeFilter(
+            cfgForCat, // Category config (contains scope field)
+            userTenant, // Current user context
+            userToken, // User auth token
+            filterQuery, // Frontend filters (potentially malicious)
+        );
+    }
 
     return {
         activeTenantConfigs,

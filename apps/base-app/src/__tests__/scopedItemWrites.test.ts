@@ -1,0 +1,250 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+// Regression tests for /api/update, /api/bulkUpdate and /api/delete:
+// - writes AND the category data scope into the item filter (M4)
+// - bulkUpdate runs the same per-item path as /update (M1)
+
+const TENANT = "64b000000000000000000001";
+const ME = "64b0000000000000000000aa";
+const ITEM_A = "64b0000000000000000000a1";
+const ITEM_B = "64b0000000000000000000a2";
+
+const m = vi.hoisted(() => ({
+    ctx: {} as any,
+    configs: {} as Record<string, any>,
+    checkIfItemExistsOnDb: vi.fn(),
+    updateItemFromDb: vi.fn(async () => ({})),
+    addItemToDb: vi.fn(),
+    addItemsWithTransaction: vi.fn(async () => []),
+    checkUpdatePermission: vi.fn(async () => true),
+    allowedFieldsForAction: vi.fn(() => new Set(["read", "title"])),
+    requireDeletePermission: vi.fn(),
+    runConfigActions: vi.fn(async ({ values }: any) => ({ resultValues: values, sideEffects: [] })),
+    runAccessMirroringHook: vi.fn(async () => undefined),
+    session: {
+        startTransaction: vi.fn(),
+        commitTransaction: vi.fn(),
+        abortTransaction: vi.fn(),
+        endSession: vi.fn(),
+    },
+}));
+
+vi.mock("@/lib/customApiHandler", () => ({
+    customApiHandler: (handlers: Record<string, () => unknown>) => handlers.POST,
+}));
+vi.mock("@moix197/i18n/server", () => ({ serverT: (key: string) => key }));
+vi.mock("@moix197/next-server", () => ({
+    getRequestContext: () => m.ctx,
+    UserFacingError: class UserFacingError extends Error {
+        constructor(public readonly params: { key: string; statusCode?: number }) {
+            super(params.key);
+        }
+    },
+}));
+vi.mock("@/data/models/models", () => ({ basicModels: {} }));
+vi.mock("@/data/config/configs", () => ({ getConfigByCategory: () => m.configs }));
+vi.mock("@moix197/db/server", () => ({
+    checkIfItemExistsOnDb: m.checkIfItemExistsOnDb,
+    updateItemFromDb: m.updateItemFromDb,
+    addItemToDb: m.addItemToDb,
+    addItemsWithTransaction: m.addItemsWithTransaction,
+    connectToDatabase: async () => ({ client: { startSession: () => m.session } }),
+}));
+vi.mock("@moix197/web_auth/src/server/membershipCheck", () => ({
+    checkUpdatePermission: m.checkUpdatePermission,
+}));
+vi.mock("@moix197/web_auth/src/server/guard", () => ({
+    allowedFieldsForAction: m.allowedFieldsForAction,
+    requireDeletePermission: m.requireDeletePermission,
+}));
+vi.mock("@moix197/validation", () => ({
+    validateValuesFromDataModelAndReturnOnlyValidOnes: ({ values, validFields }: any) =>
+        Object.fromEntries(
+            Object.entries(values).filter(([k]) => validFields.some((f: any) => f.name === k)),
+        ),
+}));
+vi.mock("@moix197/helpers/src/roleHelpers", () => ({
+    roleHasAnyGlobalVisibility: (role: string) => role === "owner",
+}));
+vi.mock("@moix197/helpers", async () => ({
+    ...(await import("@moix197/helpers/src/objectId")),
+    ...(await import("@moix197/helpers/src/tenantGuard")),
+    ...(await import("@moix197/helpers/src/dataScopeHelpers")),
+    broadcastRealtimeEvent: vi.fn(),
+    getByPath: vi.fn(),
+    resolveTenantTimezone: () => "UTC",
+}));
+vi.mock("@moix197/helpers/src/secureBroadcast", () => ({ secureBroadcast: vi.fn() }));
+vi.mock("@moix197/helpers/server", () => ({
+    runConfigActions: m.runConfigActions,
+    executeSideEffects: vi.fn(),
+    runFieldListHooks: vi.fn(),
+}));
+vi.mock("@moix197/helpers/src/accessMirroringHooks", () => ({
+    runAccessMirroringHook: m.runAccessMirroringHook,
+}));
+vi.mock("@moix197/observability/server", () => ({
+    trackDuration: (_name: string, fn: () => unknown) => fn(),
+}));
+vi.mock("@moix197/server-helpers", async () => ({
+    ...(await import("@moix197/server-helpers/src/routeHelpers")),
+    broadcastItemEvent: vi.fn(),
+}));
+
+import { POST as updatePost } from "../app/api/update/route";
+import { POST as bulkUpdatePost } from "../app/api/bulkUpdate/route";
+import { POST as deletePost } from "../app/api/delete/route";
+
+const run = (handler: unknown) => (handler as () => Promise<any>)();
+
+function makeUserTenant(overrides: Record<string, unknown> = {}) {
+    return {
+        _id: ME,
+        role: "user",
+        tenantId: { _id: TENANT, industry: "weddings", status: "active" },
+        ...overrides,
+    };
+}
+
+function makeCategoryConfig(overrides: Record<string, unknown> = {}) {
+    return {
+        data: { model: "notifications", scope: "userOnly", scopeField: "recipientId" },
+        forms: { update: { values: [{ name: "read" }, { name: "title" }] } },
+        ...overrides,
+    };
+}
+
+function setRequest(body: Record<string, unknown>, userTenant = makeUserTenant()) {
+    m.ctx = { body: { activeTenant: { _id: TENANT }, ...body }, userToken: { id: "u1" }, userTenant };
+}
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    m.configs = { notifications: makeCategoryConfig() };
+    m.checkIfItemExistsOnDb.mockImplementation(async ({ data }: any) => ({ ...data }));
+    m.checkUpdatePermission.mockResolvedValue(true);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+describe("/api/update data scope", () => {
+    it("ANDs the scope field into the item filter of every read and write", async () => {
+        setRequest({ category: "notifications", id: ITEM_A, data: { read: true } });
+
+        await run(updatePost);
+
+        const scoped = { _id: ITEM_A, tenantId: TENANT, recipientId: ME };
+        expect(m.checkIfItemExistsOnDb).toHaveBeenCalledWith(
+            expect.objectContaining({ data: scoped }),
+        );
+        expect(m.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ filterValues: scoped, data: expect.objectContaining({ read: true }) }),
+        );
+    });
+
+    it("rejects another member's item without writing", async () => {
+        m.checkIfItemExistsOnDb.mockResolvedValue(null);
+        setRequest({ category: "notifications", id: ITEM_A, data: { read: true } });
+
+        await expect(run(updatePost)).rejects.toThrow("errors.itemNotFound");
+        expect(m.updateItemFromDb).not.toHaveBeenCalled();
+        expect(m.runConfigActions).not.toHaveBeenCalled();
+    });
+
+    it("fails closed when the membership has no _id", async () => {
+        setRequest(
+            { category: "notifications", id: ITEM_A, data: { read: true } },
+            makeUserTenant({ _id: undefined }),
+        );
+
+        await expect(run(updatePost)).rejects.toThrow();
+        expect(m.checkIfItemExistsOnDb).not.toHaveBeenCalled();
+        expect(m.updateItemFromDb).not.toHaveBeenCalled();
+    });
+});
+
+describe("/api/delete data scope", () => {
+    it("deletes with the scoped filter", async () => {
+        setRequest({ category: "notifications", id: ITEM_A });
+
+        await run(deletePost);
+
+        const [{ operations }] = m.addItemsWithTransaction.mock.calls[0] as any;
+        expect(operations[0].filter).toEqual({ _id: ITEM_A, tenantId: TENANT, recipientId: ME });
+    });
+
+    it("rejects another member's item without deleting", async () => {
+        m.checkIfItemExistsOnDb.mockResolvedValue(null);
+        setRequest({ category: "notifications", id: ITEM_A });
+
+        await expect(run(deletePost)).rejects.toThrow("errors.itemNotFound");
+        expect(m.checkIfItemExistsOnDb).toHaveBeenCalledWith(
+            expect.objectContaining({ data: { _id: ITEM_A, tenantId: TENANT, recipientId: ME } }),
+        );
+        expect(m.addItemsWithTransaction).not.toHaveBeenCalled();
+    });
+});
+
+describe("/api/bulkUpdate uses the /update per-item path", () => {
+    it("updates each id with the scoped filter, hooks and access mirroring", async () => {
+        setRequest({ category: "notifications", ids: [ITEM_A, ITEM_B], data: { read: true } });
+
+        const res = await run(bulkUpdatePost);
+
+        expect(res.modifiedCount).toBe(2);
+        expect(m.updateItemFromDb).toHaveBeenCalledTimes(2);
+        expect(m.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                filterValues: { _id: ITEM_B, tenantId: TENANT, recipientId: ME },
+            }),
+        );
+        expect(m.runConfigActions).toHaveBeenCalled();
+        expect(m.runAccessMirroringHook).toHaveBeenCalledWith(
+            "update", expect.anything(), "notifications", expect.anything(),
+            expect.anything(), expect.anything(), expect.anything(), expect.anything(),
+        );
+    });
+
+    it("applies update field permissions like /update", async () => {
+        m.allowedFieldsForAction.mockReturnValueOnce(new Set(["read"]));
+        setRequest({ category: "notifications", ids: [ITEM_A], data: { read: true, title: "x" } });
+
+        await run(bulkUpdatePost);
+
+        const [{ data }] = m.updateItemFromDb.mock.calls[0] as any;
+        expect(data).toEqual(expect.objectContaining({ read: true }));
+        expect(data).not.toHaveProperty("title");
+    });
+
+    it("enforces requireMembershipToUpdate per item without writing", async () => {
+        m.configs = {
+            tasks: makeCategoryConfig({
+                data: { model: "tasks", scope: "all" },
+                requireMembershipToUpdate: true,
+            }),
+        };
+        m.checkUpdatePermission.mockResolvedValue(false);
+        setRequest({ category: "tasks", ids: [ITEM_A], data: { title: "x" } });
+
+        await expect(run(bulkUpdatePost)).rejects.toThrow("errors.notAssignedToItem");
+        expect(m.updateItemFromDb).not.toHaveBeenCalled();
+    });
+
+    it("rejects frozen tenants without writing", async () => {
+        setRequest(
+            { category: "notifications", ids: [ITEM_A], data: { read: true } },
+            makeUserTenant({ tenantId: { _id: TENANT, industry: "weddings", status: "paused" } }),
+        );
+
+        await expect(run(bulkUpdatePost)).rejects.toThrow(/frozen/);
+        expect(m.updateItemFromDb).not.toHaveBeenCalled();
+    });
+
+    it("rejects more than 100 ids without writing", async () => {
+        const ids = Array.from({ length: 101 }, (_, i) => i.toString(16).padStart(24, "0"));
+        setRequest({ category: "notifications", ids, data: { read: true } });
+
+        await expect(run(bulkUpdatePost)).rejects.toThrow("errors.bulkUpdateTooManyIds");
+        expect(m.checkIfItemExistsOnDb).not.toHaveBeenCalled();
+        expect(m.updateItemFromDb).not.toHaveBeenCalled();
+    });
+});
