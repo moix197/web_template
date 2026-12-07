@@ -433,11 +433,33 @@ export interface ParsedFiltersAndSort {
     skip?: number;
 }
 
+export interface FilterFieldAccess {
+    readable: Iterable<string>; // allowedFieldsForAction(cfg, "read", ...)
+    declared: Iterable<string>; // getDeclaredCategoryFields(cfg)
+}
+
 export function parseFiltersAndSort(
     filtersParam: string | undefined | null,
-    upcomingConfig?: UpcomingConfig
+    upcomingConfig?: UpcomingConfig,
+    fieldAccess?: FilterFieldAccess
 ): ParsedFiltersAndSort;
+
+// Root names of every field in any of the category's forms (values / fieldList / arrayList).
+export function getDeclaredCategoryFields(cfgForCat: unknown): Set<string>;
 ```
+
+#### Field-level read access (`fieldAccess`)
+
+Read routes (`/api/getData`, `/api/getAssignedItems`) pass the caller's read access so a restricted role can't filter or sort on fields it can't read (e.g. regex-probing a hidden value). Keys are matched by their root (`a.b` → `a`):
+
+| Key | Filter | `_sort` |
+|---|---|---|
+| `_id`, `tenantId`, `createdAt`, `updatedAt` | as usual | allowed |
+| In `readable` | as usual | allowed |
+| Declared in the category's forms but not readable | dropped | dropped |
+| Not declared (reference keys: `scopeId`, `userId`, `memberId`, `assignees.subjectId`, ...) | exact equality / `$in` of primitives only (no regex, no ranges) | dropped |
+
+Omitting `fieldAccess` keeps the old unrestricted behavior.
 
 #### Reserved tokens
 
