@@ -3,7 +3,8 @@ import { rateLimit, __resetHealthCache, __resetMissingIpWarning } from "../rateL
 import { RateLimitError } from "../errors";
 import { createMemoryStore } from "../stores/memoryStore";
 import type { Clock, RateLimitDeps, RateLimitPolicy, RateLimitStore } from "../types";
-import { DEFAULT_RATE_LIMIT_POLICY } from "../types";
+import { DEFAULT_RATE_LIMIT_POLICY, RateLimitPolicyError } from "../types";
+import { __resetProxyMisconfigCheck } from "../clientIpDiagnostics";
 
 function makeRequest(url = "http://localhost/api/test"): Request {
   return new Request(url);
@@ -480,6 +481,93 @@ describe("rateLimit — keyBy: ['ip'] client IP derivation", () => {
     expect(store.increment).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("RATE_LIMIT_TRUSTED_PROXY"));
+  });
+});
+
+describe("rateLimit — IPv6 /64 keys and no-IP fallbacks", () => {
+  const reqWith = (headers: Record<string, string> = {}) => new Request("http://localhost/api/test", { headers });
+  const quietDeps = (): RateLimitDeps => ({ store: createMemoryStore(), clock: makeClock(5_000), logger: { warn: vi.fn() } });
+
+  beforeEach(() => {
+    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "1");
+    __resetMissingIpWarning();
+    __resetProxyMisconfigCheck();
+    mockTryGetRequestContext.mockReturnValue(undefined);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  // Regression: each IPv6 /128 got its own bucket, so one /64 could rotate addresses forever.
+  it("puts different addresses of one IPv6 /64 in the same bucket", async () => {
+    const deps = quietDeps();
+    const policy = makePolicy({ limit: 2, key: undefined, keyBy: ["ip"] });
+    await rateLimit(reqWith({ "x-forwarded-for": "2001:db8:1:2::1" }), policy, deps);
+    await rateLimit(reqWith({ "x-forwarded-for": "2001:db8:1:2::2" }), policy, deps);
+    await expect(rateLimit(reqWith({ "x-forwarded-for": "2001:db8:1:2:ffff::3" }), policy, deps))
+      .rejects.toBeInstanceOf(RateLimitError);
+    await expect(rateLimit(reqWith({ "x-forwarded-for": "2001:db8:1:3::1" }), policy, deps))
+      .resolves.toEqual(expect.objectContaining({ allowed: true }));
+  });
+
+  // Regression: with no client IP an unauthenticated email/write endpoint had no limit at all.
+  it("counts no-IP requests in one site-wide bucket with siteWideLimit", async () => {
+    vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "");
+    const deps = quietDeps();
+    const policy = makePolicy({ limit: 1, key: undefined, keyBy: ["ip"], noIpFallback: { siteWideLimit: 3 } });
+    for (let i = 0; i < 3; i++) {
+      await expect(rateLimit(reqWith(), policy, deps)).resolves.toEqual(expect.objectContaining({ allowed: true, limit: 3 }));
+    }
+    await expect(rateLimit(reqWith(), policy, deps)).rejects.toBeInstanceOf(RateLimitError);
+    expect(deps.logger?.warn).toHaveBeenCalledWith(expect.stringContaining("no valid client IP"));
+  });
+
+  it("keeps per-IP buckets (policy limit) separate from the no-IP bucket", async () => {
+    const deps = quietDeps();
+    const policy = makePolicy({ limit: 1, key: undefined, keyBy: ["ip"], noIpFallback: { siteWideLimit: 5 } });
+    await rateLimit(reqWith({ "x-forwarded-for": "203.0.113.1" }), policy, deps);
+    await expect(rateLimit(reqWith({ "x-forwarded-for": "203.0.113.1" }), policy, deps)).rejects.toBeInstanceOf(RateLimitError);
+    await expect(rateLimit(reqWith(), policy, deps)).resolves.toEqual(expect.objectContaining({ allowed: true, limit: 5 }));
+  });
+
+  it("keys by the authenticated user with byUser when there is no IP", async () => {
+    vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "");
+    const increment = vi.fn(async () => ({ count: 1, expiresAt: 0 }));
+    const deps: RateLimitDeps = { store: { get: vi.fn(), increment }, clock: makeClock(5_000), logger: { warn: vi.fn() } };
+    mockTryGetRequestContext.mockReturnValue({ userTenantId: "64b000000000000000000001" } as ReturnType<typeof tryGetRequestContext>);
+    await rateLimit(reqWith(), DEFAULT_RATE_LIMIT_POLICY, deps);
+    expect(increment).toHaveBeenCalledWith(expect.stringContaining("user/64b000000000000000000001"), 60_000);
+  });
+
+  it("still skips the default policy for unauthenticated no-IP requests", async () => {
+    vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "");
+    const store: RateLimitStore = { get: vi.fn(), increment: vi.fn() };
+    await rateLimit(reqWith(), DEFAULT_RATE_LIMIT_POLICY, { store, logger: { warn: vi.fn() } });
+    expect(store.increment).not.toHaveBeenCalled();
+  });
+
+  it("rejects siteWideLimit on a token-bucket policy", async () => {
+    vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "");
+    const policy = { strategy: "token-bucket", limit: 5, windowMs: 0, burst: 5, rate: 1, keyBy: ["ip"], noIpFallback: { siteWideLimit: 10 } } as RateLimitPolicy;
+    await expect(rateLimit(reqWith(), policy, quietDeps())).rejects.toBeInstanceOf(RateLimitPolicyError);
+  });
+
+  // Regression: a proxy that sets only X-Real-IP made everyone share the proxy's bucket silently.
+  it("warns once when every request resolves to the same private address", async () => {
+    const deps = quietDeps();
+    const policy = makePolicy({ limit: 1_000, key: undefined, keyBy: ["ip"] });
+    for (let i = 0; i < 25; i++) await rateLimit(reqWith({ "x-forwarded-for": "172.18.0.1" }), policy, deps);
+    expect(deps.logger?.warn).toHaveBeenCalledTimes(1);
+    expect(deps.logger?.warn).toHaveBeenCalledWith(expect.stringContaining("$proxy_add_x_forwarded_for"));
+  });
+
+  it("does not warn once a public client address was seen", async () => {
+    const deps = quietDeps();
+    const policy = makePolicy({ limit: 1_000, key: undefined, keyBy: ["ip"] });
+    await rateLimit(reqWith({ "x-forwarded-for": "203.0.113.9" }), policy, deps);
+    for (let i = 0; i < 25; i++) await rateLimit(reqWith({ "x-forwarded-for": "172.18.0.1" }), policy, deps);
+    expect(deps.logger?.warn).not.toHaveBeenCalled();
   });
 });
 

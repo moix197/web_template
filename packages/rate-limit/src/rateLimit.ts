@@ -12,7 +12,8 @@ import { RateLimitError } from "./errors";
 import { getRedisConnection, isRedisHealthy as defaultIsRedisHealthy } from "@moix197/queue/server";
 import { tryGetRequestContext } from "@moix197/next-server";
 import { createHash } from "node:crypto";
-import { extractIp } from "./extractIp";
+import { extractIp, ipRateLimitKey } from "./extractIp";
+import { noteResolvedClientIp } from "./clientIpDiagnostics";
 
 // Singleton fallback (memory) store — one instance per process.
 const defaultMemoryStore: RateLimitStore = createMemoryStore();
@@ -129,13 +130,35 @@ function buildResult(
   return { allowed, limit: policy.limit, remaining, resetAt, retryAfter };
 }
 
-/** One `keyBy` part; null only for "ip" when the client IP is unknown. */
-function resolveKeyPart(req: Request, dimension: string): string | null {
+// Literal parts for no-IP fallbacks; neither can equal an IP limiter key.
+const NO_IP_SHARED_PART = "no-ip";
+const USER_PART_PREFIX = "user/";
+
+/** Authenticated user id from the request context (set by `authMiddleware`), if any. */
+function authenticatedUserId(): string | null {
+  const ctx = tryGetRequestContext();
+  const id = ctx?.userTenantId ?? ctx?.userTenant?._id?.toString();
+  return typeof id === "string" && id.length > 0 ? id : null;
+}
+
+/**
+ * The "ip" key part: the client's limiter key (IPv6 by /64), else the
+ * policy's `noIpFallback` (authenticated user, then the site-wide bucket),
+ * else null (skip).
+ */
+function resolveIpPart(ip: string | null, policy: RateLimitPolicy): { part: string; shared: boolean } | null {
+  if (ip !== null) return { part: ipRateLimitKey(ip), shared: false };
+  const fallback = policy.noIpFallback;
+  const userId = fallback?.byUser ? authenticatedUserId() : null;
+  if (userId) return { part: `${USER_PART_PREFIX}${userId}`, shared: false };
+  if (fallback?.siteWideLimit) return { part: NO_IP_SHARED_PART, shared: true };
+  return null;
+}
+
+/** One `keyBy` part other than "ip". */
+function resolveKeyPart(req: Request, dimension: string): string {
   if (dimension === "route") {
     return new URL(req.url).pathname;
-  }
-  if (dimension === "ip") {
-    return extractIp(req);
   }
   if (dimension === "userTenantId") {
     const ctx = tryGetRequestContext();
@@ -153,22 +176,49 @@ function resolveKeyPart(req: Request, dimension: string): string | null {
   );
 }
 
+interface ResolvedBucket {
+  key: string;
+  /** Policy to count with: `limit` replaced by `siteWideLimit` for the shared no-IP bucket. */
+  policy: RateLimitPolicy;
+  /** Full client IP (for diagnostics), when the policy is IP-keyed and one was found. */
+  ip: string | null;
+  /** IP-keyed policy without a client IP (counted via `noIpFallback`). */
+  missingIp: boolean;
+}
+
+function sharedNoIpPolicy(policy: RateLimitPolicy): RateLimitPolicy {
+  if (policy.strategy === "token-bucket") {
+    throw new RateLimitPolicyError("noIpFallback.siteWideLimit is not supported for token-bucket policies");
+  }
+  return { ...policy, limit: policy.noIpFallback?.siteWideLimit ?? policy.limit };
+}
+
 /**
- * Bucket key for the request, or null when a `keyBy: ["ip"]` policy has no
- * valid client IP: the caller then skips the limit instead of putting every
- * such request in one shared bucket (a site-wide DoS).
+ * Bucket for the request, or null when a `keyBy: ["ip"]` policy has no
+ * valid client IP and no applicable `noIpFallback`: the caller then skips
+ * the limit instead of putting every such request in one shared bucket.
  */
-function resolveKey(req: Request, policy: RateLimitPolicy): string | null {
+function resolveBucket(req: Request, policy: RateLimitPolicy): ResolvedBucket | null {
+  const fixed = { policy, ip: null, missingIp: false };
   if (policy.key) {
-    return composeKey(policy, [boundKeyPart(policy.key)]);
+    return { ...fixed, key: composeKey(policy, [boundKeyPart(policy.key)]) };
   }
-  if (policy.keyBy && policy.keyBy.length > 0) {
-    const parts = policy.keyBy.map((dimension) => resolveKeyPart(req, dimension));
-    if (parts.some((part) => part === null)) return null;
-    return composeKey(policy, parts.map((part) => boundKeyPart(part ?? "")));
+  if (!policy.keyBy || policy.keyBy.length === 0) {
+    // Default: single global bucket for the route (degenerate single-bucket).
+    return { ...fixed, key: composeKey(policy, [boundKeyPart(new URL(req.url).pathname)]) };
   }
-  // Default: single global bucket for the route (degenerate single-bucket).
-  return composeKey(policy, [boundKeyPart(new URL(req.url).pathname)]);
+  const usesIp = policy.keyBy.includes("ip");
+  const ip = usesIp ? extractIp(req) : null;
+  const ipPart = usesIp ? resolveIpPart(ip, policy) : null;
+  if (usesIp && ipPart === null) return null;
+  const parts = policy.keyBy.map((dimension) =>
+    dimension === "ip" ? ipPart?.part ?? "" : resolveKeyPart(req, dimension));
+  return {
+    key: composeKey(policy, parts.map(boundKeyPart)),
+    policy: ipPart?.shared ? sharedNoIpPolicy(policy) : policy,
+    ip,
+    missingIp: usesIp && ip === null,
+  };
 }
 
 async function warnMissingClientIpOnce(deps?: RateLimitDeps): Promise<void> {
@@ -176,9 +226,17 @@ async function warnMissingClientIpOnce(deps?: RateLimitDeps): Promise<void> {
   warnedMissingClientIp = true;
   const logger = deps?.logger ?? await getLogger();
   logger.warn(
-    "rate limit: no valid client IP, per-IP limits are skipped. Behind a reverse proxy set " +
+    "rate limit: no valid client IP, per-IP limits are skipped (or counted per user / in a site-wide " +
+    "no-IP bucket where the policy sets noIpFallback). Behind a reverse proxy set " +
     "RATE_LIMIT_TRUSTED_PROXY to its hop count and make it append X-Forwarded-For",
   );
+}
+
+async function diagnoseResolvedIp(ip: string, deps?: RateLimitDeps): Promise<void> {
+  const warning = noteResolvedClientIp(ip);
+  if (!warning) return;
+  const logger = deps?.logger ?? await getLogger();
+  logger.warn(warning);
 }
 
 function skippedResult(policy: RateLimitPolicy): RateLimitResult {
@@ -203,13 +261,13 @@ export async function rateLimit(
   if (!isEnabled()) return skippedResult(policy);
   const clock = resolveClock(deps);
   const store = await resolveStore(policy, deps);
-  const key = resolveKey(req, policy);
-  if (key === null) {
-    await warnMissingClientIpOnce(deps);
-    return skippedResult(policy);
-  }
-  const { count, resetAt } = await dispatchStrategy(store, policy, key, clock);
-  const result = buildResult(count, policy, resetAt, clock);
+  const bucket = resolveBucket(req, policy);
+  if (bucket === null || bucket.missingIp) await warnMissingClientIpOnce(deps);
+  if (bucket === null) return skippedResult(policy);
+  if (bucket.ip !== null) await diagnoseResolvedIp(bucket.ip, deps);
+  const { key } = bucket;
+  const { count, resetAt } = await dispatchStrategy(store, bucket.policy, key, clock);
+  const result = buildResult(count, bucket.policy, resetAt, clock);
   if (!result.allowed) {
     const logger = deps?.logger ?? await getLogger();
     logger.warn("rate limit exceeded", { key, limit: result.limit, remaining: result.remaining, resetAt: result.resetAt, requestId: deps?.getRequestId?.() });

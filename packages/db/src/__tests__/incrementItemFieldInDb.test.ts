@@ -43,3 +43,55 @@ describe("incrementItemFieldInDb", () => {
         expect(tokens.findOneAndUpdate.mock.calls[0][1]).toEqual({ $inc: { attempts: 2 } });
     });
 });
+
+describe("incrementItemFieldInDb input validation", () => {
+    const makeModels = () => ({ verificationTokens: { findOneAndUpdate: vi.fn().mockResolvedValue(null) } });
+    const call = (overrides: Record<string, unknown>, models = makeModels()) =>
+        incrementItemFieldInDb({
+            category: "verificationTokens",
+            filter: { _id: ITEM },
+            field: "attempts",
+            models,
+            ...overrides,
+        });
+
+    it.each(["$set", "a.$b", ".attempts", "attempts.", "a..b", "", "attempts count"])(
+        "rejects field %j",
+        async (field) => {
+            const models = makeModels();
+            await expect(call({ field }, models)).rejects.toThrow("plain field path");
+            expect(models.verificationTokens.findOneAndUpdate).not.toHaveBeenCalled();
+        },
+    );
+
+    it.each(["_id", "tenantId", "tenantId.x"])("refuses to increment %j", async (field) => {
+        await expect(call({ field })).rejects.toThrow("refusing to increment");
+    });
+
+    it.each([Number.NaN, Number.POSITIVE_INFINITY, 1.5, "1"])("rejects amount %j", async (amount) => {
+        await expect(call({ amount })).rejects.toThrow("finite integer");
+    });
+
+    it("requires a non-empty filter", async () => {
+        const models = makeModels();
+        await expect(call({ filter: {} }, models)).rejects.toThrow("non-empty filter");
+        expect(models.verificationTokens.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it("accepts nested paths and negative integers", async () => {
+        const models = makeModels();
+        await call({ field: "stats.count", amount: -2 }, models);
+        expect(models.verificationTokens.findOneAndUpdate.mock.calls[0][1]).toEqual({ $inc: { "stats.count": -2 } });
+    });
+
+    // Regression: transformObjectIds rewrote the caller's filter in place.
+    it("does not mutate the caller's filter", async () => {
+        const filter = { _id: ITEM, $or: [{ attempts: { $lt: 5 } }], nested: { ref: ITEM } };
+        const snapshot = JSON.parse(JSON.stringify(filter));
+        const models = makeModels();
+        await call({ filter }, models);
+        expect(filter).toEqual(snapshot);
+        expect(typeof filter._id).toBe("string");
+        expect(models.verificationTokens.findOneAndUpdate.mock.calls[0][0]._id).toEqual(new ObjectId(ITEM));
+    });
+});
