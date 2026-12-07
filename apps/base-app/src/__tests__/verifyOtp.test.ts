@@ -250,6 +250,19 @@ describe("verifyOtpCode", () => {
         // (the OTP is still valid, the failure is server-side)
         expect(deps.deleteToken).not.toHaveBeenCalled();
     });
+
+    it("refuses a session for a banned user and consumes the code", async () => {
+        const deps = makeDeps({
+            findVerificationToken: vi.fn().mockResolvedValue(makeTokenDoc()),
+            findOrCreateUser: vi.fn().mockResolvedValue(makeUserDoc({ role: "banned" })),
+        });
+
+        const result = await verifyOtpCode(TEST_EMAIL, TEST_OTP, deps);
+
+        expect(result).toEqual({ ok: false, key: "errors.signInNotAllowed", statusCode: 403 });
+        expect(deps.encodeSession).not.toHaveBeenCalled();
+        expect(deps.deleteToken).toHaveBeenCalledWith("token-doc-001");
+    });
 });
 
 describe("send-magic-link OTP accumulation prevention", () => {
