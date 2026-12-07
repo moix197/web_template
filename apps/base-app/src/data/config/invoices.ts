@@ -1,7 +1,7 @@
 import { FaFileInvoiceDollar } from "@react-icons/all-files/fa/FaFileInvoiceDollar";
-import { INVOICE_USER_TRANSITIONS } from "@moix197/helpers";
+import { INVOICE_USER_TRANSITIONS, defineCategoryConfig } from "@moix197/helpers";
 
-const invoices = {
+const invoices = defineCategoryConfig({
     data: {
         name: "invoices",
         singularName: { en: "Invoice", es: "Factura" },
@@ -139,6 +139,6 @@ const invoices = {
             ],
         },
     },
-};
+});
 
 export default invoices;

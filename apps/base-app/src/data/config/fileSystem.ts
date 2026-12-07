@@ -1,6 +1,7 @@
 import { FaFolder } from "@react-icons/all-files/fa/FaFolder";
+import { defineCategoryConfig } from "@moix197/helpers";
 
-const fileSystem = {
+const fileSystem = defineCategoryConfig({
     data: {
         name: "fileSystem",
         singularName: { en: "File", es: "Archivo" },
@@ -33,6 +34,6 @@ const fileSystem = {
     //
     // File access is controlled by parent item permissions
     // (e.g., access to project = access to project's files)
-};
+});
 
 export default fileSystem;

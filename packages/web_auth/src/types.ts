@@ -136,12 +136,12 @@ export type IndustryRoleRegistry = Record<string, IndustryRoles>;
 // ---------------------------------------------------------------------------
 
 /** Role allow-lists per action, e.g. `access.tenant.read: ["owner"]`. */
-export type ActionRoleLists = Partial<Record<PermissionAction, string[]>>;
+export type ActionRoleLists = Partial<Record<PermissionAction, readonly string[]>>;
 
 /** A form field as the guards read it. */
 export interface GuardFormField {
     name: string;
-    access?: Record<string, string[] | undefined>;
+    access?: Record<string, readonly string[] | undefined>;
 }
 
 /** The parts of a category config the auth guards read. */
@@ -156,7 +156,7 @@ export interface CategoryAccessConfig {
     forms?: {
         update?: {
             hasSepareteActivationToggle?: boolean;
-            activationAccess?: { update?: string[] };
+            activationAccess?: { update?: readonly string[] };
             [key: string]: unknown;
         };
         [key: string]: unknown;

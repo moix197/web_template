@@ -1,11 +1,12 @@
 import { FaHistory } from "@react-icons/all-files/fa/FaHistory";
+import { defineCategoryConfig } from "@moix197/helpers";
 
 // jobData/returnValue are written by the server and PII-sanitised in
 // writeJobHistory, and real job payloads are deeper and hold arrays. The
 // `$` / `__` key rejections and the size cap still apply.
 const SERVER_WRITTEN_OBJECT_RULE = { maxDepth: 8, allowArrays: true };
 
-const queueJobHistory = {
+const queueJobHistory = defineCategoryConfig({
     data: {
         name: "queueJobHistory",
         model: "queueJobHistory",
@@ -134,6 +135,6 @@ const queueJobHistory = {
         ],
         pageSize: 25,
     },
-};
+});
 
 export default queueJobHistory;

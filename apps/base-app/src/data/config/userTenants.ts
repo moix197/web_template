@@ -1,4 +1,6 @@
-const userTenants = {
+import { defineCategoryConfig } from "@moix197/helpers";
+
+const userTenants = defineCategoryConfig({
     requiresActiveTenant: false, // Bootstrap category — can be created with no active tenant
     data: {
         name: "userTenants",
@@ -60,6 +62,6 @@ const userTenants = {
             ],
         },
     },
-};
+});
 
 export default userTenants;

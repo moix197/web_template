@@ -1,5 +1,5 @@
 import { FaRobot } from "@react-icons/all-files/fa/FaRobot";
-import { AI_DRAFT_USER_TRANSITIONS } from "@moix197/helpers";
+import { AI_DRAFT_USER_TRANSITIONS, defineCategoryConfig } from "@moix197/helpers";
 
 const intentOptions = [
   { value: "inquiry", name: { en: "Inquiry", es: "Consulta" } },
@@ -35,7 +35,7 @@ const statusOptions = [
   { value: "skipped", name: { en: "Skipped", es: "Omitido" } },
 ];
 
-const aiEmailDrafts = {
+const aiEmailDrafts = defineCategoryConfig({
   data: {
     name: "aiEmailDrafts",
     singularName: { en: "AI Draft", es: "Borrador de IA" },
@@ -526,6 +526,6 @@ const aiEmailDrafts = {
       ],
     },
   },
-};
+});
 
 export default aiEmailDrafts;

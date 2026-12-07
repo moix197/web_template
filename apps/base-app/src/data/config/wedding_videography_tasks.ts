@@ -1,9 +1,8 @@
 import { FaTasks } from "@react-icons/all-files/fa/FaTasks";
 import { FaHandPaper } from "@react-icons/all-files/fa/FaHandPaper";
-import { VisibilityConfig } from "@moix197/helpers/src/visibilitySystem";
-import { AccessMirroringConfig } from "@moix197/helpers/src/accessMirroring";
+import { defineCategoryConfig } from "@moix197/helpers";
 
-const wedding_videography_tasks = {
+const wedding_videography_tasks = defineCategoryConfig({
   data: {
     name: "wedding_videography_tasks",
     model: "tasks",
@@ -1107,7 +1106,7 @@ const wedding_videography_tasks = {
       "admin_team",
     ],
     defaultVisibility: "private",
-  } as VisibilityConfig,
+  },
 
   // Access mirroring configuration - mirrors task memberships to parent projects and weddings
   accessMirroring: {
@@ -1125,7 +1124,7 @@ const wedding_videography_tasks = {
         matchField: "scopeId",
       },
     ],
-  } as AccessMirroringConfig,
+  },
 
   // Custom action hooks configuration
   customActionHooks: {
@@ -1186,6 +1185,6 @@ const wedding_videography_tasks = {
             },
         },
     },*/
-};
+});
 
 export default wedding_videography_tasks;

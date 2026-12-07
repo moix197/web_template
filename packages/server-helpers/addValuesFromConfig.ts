@@ -632,7 +632,7 @@ async function executeSideEffects(
 }
 
 async function runConfigActions(options: {
-    config: any[] | undefined;
+    config: readonly any[] | undefined;
     values: Record<string, unknown>;
     changedFields?: string[];
     user?: any;

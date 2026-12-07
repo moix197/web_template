@@ -1,6 +1,7 @@
 import { FaFileContract } from "@react-icons/all-files/fa/FaFileContract";
+import { defineCategoryConfig } from "@moix197/helpers";
 
-const applied_plans = {
+const applied_plans = defineCategoryConfig({
     data: {
         name: "applied_plans",
         singularName: { en: "Applied Plan", es: "Plan Aplicado" },
@@ -404,6 +405,6 @@ const applied_plans = {
             ],
         },
     },
-};
+});
 
 export default applied_plans;
