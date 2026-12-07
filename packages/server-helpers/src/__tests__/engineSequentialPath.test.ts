@@ -41,6 +41,50 @@ beforeEach(() => {
     vi.clearAllMocks();
 });
 
+describe("updateItem '<category>Id' placeholders", () => {
+    const insertThenLink: HookAction[] = [
+        { type: "newItem", category: "weddings", staticValues: { scope: "projects" } },
+        {
+            type: "updateItem",
+            category: "projects",
+            itemId: "_id",
+            insertedItemValues: { dataId: "weddingsId" },
+        },
+    ];
+
+    it("resolves to the id inserted earlier on the sequential path", async () => {
+        const cb = vi.fn<HookWrite>().mockResolvedValueOnce({ _id: INSERTED, tenantId: TENANT }).mockResolvedValue({});
+        await runSequential(insertThenLink, cb);
+        expect(cb).toHaveBeenCalledTimes(2);
+        expect(cb).toHaveBeenLastCalledWith(
+            expect.objectContaining({ isUpdate: true, category: "projects", data: { dataId: INSERTED } }),
+        );
+    });
+
+    it("throws instead of writing a placeholder object when nothing was inserted", async () => {
+        const cb = vi.fn<HookWrite>().mockResolvedValue({});
+        await expect(runSequential([insertThenLink[1]], cb)).rejects.toThrow(/"dataId" references "weddingsId"/);
+        expect(cb).not.toHaveBeenCalled();
+    });
+
+    it("throws on the transactional path too when no insert produced the id", async () => {
+        const cb = vi.fn<HookWrite>().mockResolvedValue({});
+        const transactionCb = vi.fn().mockResolvedValue([{ category: "tasks", id: INSERTED, data: { _id: INSERTED } }]);
+        await expect(
+            runConfigActions({
+                config: [{ type: "newItem", category: "tasks" }, insertThenLink[1]],
+                values: makeValues(),
+                user,
+                cb,
+                transactionCb,
+                getCb: vi.fn<HookRead>(),
+                models,
+            }),
+        ).rejects.toThrow(/references "weddingsId"/);
+        expect(cb).not.toHaveBeenCalled();
+    });
+});
+
 describe("sequential insert keeps the action's modelKey", () => {
     it("passes modelKey to cb for a single newItem", async () => {
         const cb = vi.fn<HookWrite>().mockResolvedValue({ _id: INSERTED, tenantId: TENANT });

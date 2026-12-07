@@ -1772,23 +1772,25 @@ function readInsertedData(result: TransactionStepResult): DataRecord {
     return "data" in result ? asIndexable(result.data) : {};
 }
 
-/** Replaces `{ _placeholder: "<category>Id" }` values with ids inserted in this run. */
-function resolveUpdatePlaceholders(update: DataRecord, resultMap: Map<string, unknown>): DataRecord {
-    const updateData = { ...update };
+/**
+ * Replaces `{ _placeholder: "<category>Id" }` values with ids inserted earlier
+ * in this run. Throws when one cannot be resolved: a placeholder object must
+ * never be written to the database.
+ */
+function resolveUpdatePlaceholders(operation: UpdateOperation, resultMap: Map<string, unknown>): DataRecord {
+    const updateData = { ...operation.update };
 
-    // Resolve any placeholder values from insert operation results
     Object.keys(updateData).forEach((key) => {
         const value = updateData[key];
-        if (
-            value &&
-            typeof value === "object" &&
-            "_placeholder" in value
-        ) {
-            const placeholderValue = value._placeholder;
-            if (typeof placeholderValue === "string" && resultMap.has(placeholderValue)) {
-                updateData[key] = resultMap.get(placeholderValue);
-            }
+        if (!isRecord(value) || !("_placeholder" in value)) return;
+        const placeholderValue = value._placeholder;
+        const resolved = typeof placeholderValue === "string" ? resultMap.get(placeholderValue) : undefined;
+        if (resolved === undefined || resolved === null) {
+            throw new Error(
+                `[runConfigActions] 'updateItem' on "${operation.category}": "${key}" references "${String(placeholderValue)}", which no earlier insert of this hook run produced`,
+            );
         }
+        updateData[key] = resolved;
     });
     return updateData;
 }
@@ -1822,7 +1824,7 @@ async function runTransactionalOperations<TModels extends HookModelRegistry>(
 
     // Execute update operations with resolved references
     for (const operation of updateOps) {
-        const updateData = resolveUpdatePlaceholders(operation.update, resultMap);
+        const updateData = resolveUpdatePlaceholders(operation, resultMap);
 
         // Execute the update (touch-point 2: pass session)
         await callHookWrite(cb, {
@@ -1868,6 +1870,8 @@ async function runSequentialOperations<TModels extends HookModelRegistry>(
     run: ActionRun<TModels>,
 ): Promise<void> {
     const { cb, models, session, values } = options;
+    // `<category>Id` -> id of the item inserted earlier in this loop (updateItem placeholders).
+    const resultMap = new Map<string, unknown>();
     for (const operation of dbOperations) {
         if (!cb) {
             console.error(
@@ -1885,6 +1889,8 @@ async function runSequentialOperations<TModels extends HookModelRegistry>(
                 modelKey: operation.modelKey,
                 session,
             });
+            const insertedId = readProperty(result, "_id");
+            resultMap.set(operation.isMainOperation ? "_id" : `${operation.category}Id`, insertedId);
 
             // Defer broadcast side-effect for insert
             if (!operation.isMainOperation) {
@@ -1897,7 +1903,7 @@ async function runSequentialOperations<TModels extends HookModelRegistry>(
                 });
             }
         } else if (operation.type === "update") {
-            const updateData = { ...operation.update };
+            const updateData = resolveUpdatePlaceholders(operation, resultMap);
 
             // Touch-point 4: pass session to single-op cb
             await cb({
