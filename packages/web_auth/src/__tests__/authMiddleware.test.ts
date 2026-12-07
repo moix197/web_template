@@ -276,18 +276,39 @@ describe("authMiddleware — permission resolvers", () => {
         );
     });
 
-    it("missing body.category short-circuits to no permissions (does not throw)", async () => {
-        const ctx = makeCtx({ body: null });
-        await authMiddleware.before!(ctx, {
-            action: "create",
+    it.each([
+        ["no body", null],
+        ["missing category", {}],
+        ["empty category", { category: "" }],
+        ["non-string category", { category: { $ne: null } }],
+    ])("body.category shorthand rejects %s with a 400 before the guard runs", async (_label, body) => {
+        const ctx = makeCtx({ body });
+        const run = authMiddleware.before!(ctx, {
+            action: "update",
             permissionsFrom: "body.category",
             secret: "shh",
             models: {},
         });
 
-        expect(guardMock).toHaveBeenCalledWith(
-            expect.objectContaining({ requiredPermissions: [] })
-        );
+        await expect(run).rejects.toMatchObject({
+            name: "UserFacingError",
+            statusCode: 400,
+            translationKey: "errors.invalidCategory",
+        });
+        expect(guardMock).not.toHaveBeenCalled();
+    });
+
+    it("query.category shorthand rejects a missing category before the guard runs", async () => {
+        const ctx = makeCtx();
+        const run = authMiddleware.before!(ctx, {
+            action: "read",
+            permissionsFrom: "query.category",
+            secret: "shh",
+            models: {},
+        });
+
+        await expect(run).rejects.toMatchObject({ statusCode: 400 });
+        expect(guardMock).not.toHaveBeenCalled();
     });
 
     it("permissionsFrom: async function — awaits a Promise<string[]> return", async () => {

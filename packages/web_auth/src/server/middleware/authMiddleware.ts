@@ -1,4 +1,5 @@
 import { requireUserWithRole } from "../guard";
+import { UserFacingError } from "@moix197/next-server";
 import type {
     AuthConfig,
     MiddlewareModule,
@@ -114,15 +115,22 @@ function resolvePermissions(
     if (typeof resolver === "function") return resolver(ctx);
     if (resolver === "body.category") {
         const cat = (ctx.body as { category?: unknown } | null)?.category;
-        return typeof cat === "string" && cat
-            ? [`${cat}:${cfg.action}`]
-            : [];
+        return [`${requireCategory(cat)}:${cfg.action}`];
     }
     if (resolver === "query.category") {
-        const cat = ctx.searchParams.get("category");
-        return cat ? [`${cat}:${cfg.action}`] : [];
+        return [`${requireCategory(ctx.searchParams.get("category"))}:${cfg.action}`];
     }
     return [];
+}
+
+/**
+ * The shorthand resolvers derive the permission from the category, so a
+ * missing / non-string one would leave only the role checked: reject the
+ * request (400) before the guard or the handler runs.
+ */
+function requireCategory(value: unknown): string {
+    if (typeof value === "string" && value.trim()) return value;
+    throw new UserFacingError({ key: "errors.invalidCategory", statusCode: 400 });
 }
 
 function resolveTenantId(
