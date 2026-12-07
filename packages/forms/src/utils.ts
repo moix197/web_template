@@ -56,24 +56,17 @@ function isFieldDef(entry: ResolvedFieldDef | DataRecord): entry is ResolvedFiel
 }
 
 /**
- * A section's own `values` as form fields. A related section listed by
- * `ArrayList` carries its rows in `values`; the drawers read a section's own
- * `values` only when its name has no category config, which a related
- * (readable) category always has, so rows do not get here in practice. A
- * list with a stored row (or an unnamed entry) reads as no fields.
+ * A section's own `values` as form fields. Entries that are not field
+ * definitions (a stored row, or an unnamed entry) are dropped; when none
+ * is left from a non-empty list, there are no fields.
  */
 export function sectionFormFields(
     values: SectionValues | undefined,
 ): CreateFormValues | undefined {
     if (values === undefined || typeof values === "function") return values;
     const entries: readonly (ResolvedFieldDef | DataRecord)[] = values;
-    return isFieldDefList(entries) ? entries : undefined;
-}
-
-function isFieldDefList(
-    entries: readonly (ResolvedFieldDef | DataRecord)[],
-): entries is readonly ResolvedFieldDef[] {
-    return entries.every(isFieldDef);
+    const fields = entries.filter(isFieldDef);
+    return fields.length === 0 && entries.length > 0 ? undefined : fields;
 }
 
 /**
