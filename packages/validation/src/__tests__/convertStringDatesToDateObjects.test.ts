@@ -21,7 +21,7 @@ function makeDateFieldDefs(overrides: Partial<FieldDef> = {}): FieldDef[] {
 }
 
 // Values always carry tenantId — a payload without it could not exist in prod.
-function makeValues(overrides: Record<string, any> = {}): Record<string, any> {
+function makeValues(overrides: Record<string, unknown> = {}): Record<string, unknown> {
     return {
         tenantId: "tenant-123",
         ...overrides,

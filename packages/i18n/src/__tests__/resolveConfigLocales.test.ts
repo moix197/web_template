@@ -148,7 +148,7 @@ describe("resolveConfigLocales()", () => {
             category: { data: { icon: iconFn, label: "Name" } },
         };
         const result = resolveConfigLocales(configs, "en");
-        expect((result as any).category.data.icon).toBe(iconFn);
+        expect(result.category.data.icon).toBe(iconFn);
     });
 
     it("leaves non-locale plain objects intact", () => {
@@ -172,8 +172,8 @@ describe("resolveConfigLocales()", () => {
             },
         };
         const result = resolveConfigLocales(configs, "es");
-        expect((result as any).category.data.label).toBe("B");
-        expect((result as any).category.data.icon).toBe(FaBox);
+        expect(result.category.data.label).toBe("B");
+        expect(result.category.data.icon).toBe(FaBox);
     });
 
     it("preserves number and boolean primitives", () => {

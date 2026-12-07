@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { translateString } from "../t";
+import type { TranslatableString } from "../types";
+
+/** Simulates a value from untyped JS that bypasses the declared parameter type. */
+function untypedRuntimeValue(value: unknown): TranslatableString {
+    return value as TranslatableString;
+}
 
 describe("translateString()", () => {
     describe("plain string passthrough", () => {
@@ -50,14 +56,12 @@ describe("translateString()", () => {
             expect(translateString(undefined, "en")).toBe("");
         });
 
-        it("returns empty string for a number passed as any", () => {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            expect(translateString(0 as any, "en")).toBe("");
+        it("returns empty string for a number from untyped JS callers", () => {
+            expect(translateString(untypedRuntimeValue(0), "en")).toBe("");
         });
 
-        it("returns empty string for a boolean passed as any", () => {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            expect(translateString(false as any, "en")).toBe("");
+        it("returns empty string for a boolean from untyped JS callers", () => {
+            expect(translateString(untypedRuntimeValue(false), "en")).toBe("");
         });
     });
 });
