@@ -19,7 +19,7 @@ export interface DateEntry {
     label?: string; // Human-readable description
     utc: Date; // Canonical timestamp (required)
     tz?: string; // IANA timezone: "America/Chicago"
-    meta?: Record<string, any>; // Flexible metadata
+    meta?: Record<string, unknown>; // Flexible metadata
 }
 
 export interface TaskDoc {
@@ -92,7 +92,7 @@ export interface TaskDoc {
     dataId?: Types.ObjectId;
 
     // Industry-specific payload (validated in service layer by your config/Zod)
-    meta?: Record<string, any>;
+    meta?: Record<string, unknown>;
 
     // Audit
     createdBy?: Types.ObjectId; // UserTenant
@@ -204,7 +204,7 @@ TaskSchema.pre("validate", async function (next) {
         // Only generate seqId for new documents
         if (this.isNew && !this.seqId) {
             this.seqId = await getNextSeqId({
-                tenantId: this.tenantId as any,
+                tenantId: this.tenantId,
                 category: "tasks",
                 counterModel: basicModels.counters,
             });

@@ -13,7 +13,7 @@ vi.mock("@moix197/db/server", () => ({
 
 vi.mock("@moix197/next-server", () => ({
     tryGetRequestContext: vi.fn(() => ({ userTenantId: "ut1", tenantId: "t1" })),
-    apiHandler: vi.fn((handlers: Record<string, (req: Request) => Promise<any>>) =>
+    apiHandler: vi.fn((handlers: Record<string, (req: Request) => Promise<unknown>>) =>
         async (req: Request) => {
             const method = req.method as string;
             const handler = handlers[method];
@@ -23,7 +23,7 @@ vi.mock("@moix197/next-server", () => ({
             return handler(req);
         }
     ),
-    composeMiddleware: vi.fn(({ dispatch }: { dispatch: (req: Request) => Promise<any> }) =>
+    composeMiddleware: vi.fn(({ dispatch }: { dispatch: (req: Request) => Promise<unknown> }) =>
         (req: Request) => dispatch(req)
     ),
     refreshLocaleFromUserPreferences: vi.fn(async () => "es"),
