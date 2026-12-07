@@ -90,8 +90,23 @@ type FieldDef = {
     validation: string;
     required?: boolean; // Optional, defaults to true when undefined
     type?: string;
-    options?: Array<{ value: string; name: string }> | string;
+    options?: Array<string | { value: string; name?: unknown }> | string;
 };
+
+// Resolves a dynamic options source (e.g. "roles") to its allowed options.
+// Return undefined when the source cannot be resolved: the field then keeps
+// its previous behaviour (validated by its `validation` type only).
+export type OptionsResolver = (
+    source: string,
+) => Array<string | { value: string; name?: unknown }> | undefined;
+
+function resolveFieldOptions(
+    options: FieldDef["options"],
+    resolveOptions?: OptionsResolver,
+): FieldDef["options"] {
+    if (typeof options !== "string" || !resolveOptions) return options;
+    return resolveOptions(options) ?? options;
+}
 type ArraySection = { name: string; values: FieldDef[]; hasSepareteActivationToggle?: boolean };
 type FieldListSection = { name: string; values: FieldDef[]; hasSepareteActivationToggle?: boolean };
 type FormsDef = {
@@ -191,6 +206,7 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
     validFields,
     valueType = "update", // "new" or "update"
     tenantTimezone,
+    resolveOptions,
 }: {
     configs: Record<string, any>;
     category: string;
@@ -200,6 +216,9 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
     // Tenant IANA timezone used to re-anchor date-with-time fields at save.
     // Optional: callers without date-with-time fields can omit it (falls back to UTC).
     tenantTimezone?: string;
+    // Optional resolver for string option sources (e.g. "roles"), injected by
+    // the caller so this package stays decoupled from registries and the DB.
+    resolveOptions?: OptionsResolver;
 }) {
     if (!configs[category]) {
         throw new Error("Sorry, we cannot update this item at the time.");
@@ -270,7 +289,7 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
                     acc[f.name] = {
                         validation: f.validation,
                         required: f.required !== false, // Default to true if undefined
-                        options: f.options,
+                        options: resolveFieldOptions(f.options, resolveOptions),
                         type: f.type,
                     };
                     return acc;
@@ -356,7 +375,7 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
                     acc[f.name] = {
                         validation: f.validation,
                         required: f.required !== false, // Default to true if undefined
-                        options: f.options,
+                        options: resolveFieldOptions(f.options, resolveOptions),
                         type: f.type,
                     };
                     return acc;
