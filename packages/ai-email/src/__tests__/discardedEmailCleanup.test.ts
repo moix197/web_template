@@ -185,7 +185,20 @@ describe("discardedEmailCleanup", () => {
         await discardedEmailCleanup(deps);
 
         const queryArgs = deps.getDataFromDb.mock.calls[0][0];
-        expect(queryArgs.data.aiDraftStatus).toEqual({ $in: ["skipped", "completed", "failed"] });
+        expect(queryArgs.data.aiDraftStatus).toEqual({ $in: ["sent", "rejected", "failed", "skipped"] });
+    });
+
+    it("never targets intermediate (active pipeline) statuses, a missing status or the invalid 'completed'", async () => {
+        const deps = makeDeps();
+
+        await discardedEmailCleanup(deps);
+
+        const targeted: string[] = deps.getDataFromDb.mock.calls[0][0].data.aiDraftStatus.$in;
+        for (const status of ["pending", "classifying", "generating", "sending", "sending_in_progress", "regenerating", "ready", "approved"]) {
+            expect(targeted).not.toContain(status);
+        }
+        expect(targeted).not.toContain(null);
+        expect(targeted).not.toContain("completed");
     });
 
     it("handles cross-tenant emails correctly", async () => {

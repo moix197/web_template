@@ -399,6 +399,37 @@ describe("resolveWebhookMerchantAccount", () => {
         );
     });
 
+    describe("more than one connected system account (e.g. PayPal sandbox + live)", () => {
+        const sandbox = { _id: "64b0000000000000000000a1", tenantId: SYSTEM_TENANT_ID, provider: "paypal", mode: "sandbox" };
+        const live = { _id: "64b0000000000000000000a2", tenantId: SYSTEM_TENANT_ID, provider: "paypal", mode: "live" };
+
+        it.each(["paypal", "mercadopago"])("%s: fails closed with a clear error instead of picking one", async (provider) => {
+            const error = vi.spyOn(console, "error").mockImplementation(() => {});
+            const getDataFromDb = mockGetDataFromDb(async () => [sandbox, live]);
+
+            const res = await resolveWebhookMerchantAccount(
+                { provider, accountParam: null, systemTenantId: SYSTEM_TENANT_ID },
+                { getDataFromDb, models: {} },
+            );
+
+            expect(res).toEqual({ account: null, reason: "ambiguous_account" });
+            expect(getDataFromDb).toHaveBeenCalledWith(expect.objectContaining({ limit: 2 }));
+            expect(error).toHaveBeenCalledWith(
+                expect.stringContaining("More than one connected merchant account"),
+                expect.objectContaining({ tenantId: SYSTEM_TENANT_ID, provider }),
+            );
+            error.mockRestore();
+        });
+
+        it("resolves the single connected account", async () => {
+            const res = await resolveWebhookMerchantAccount(
+                { provider: "paypal", accountParam: null, systemTenantId: SYSTEM_TENANT_ID },
+                { getDataFromDb: mockGetDataFromDb(async () => [live]), models: {} },
+            );
+            expect(res).toEqual({ account: live });
+        });
+    });
+
     it("MercadoPago ?account is looked up by id, provider and connected status only", async () => {
         const getDataFromDb = mockGetDataFromDb(async () => [tenantAccount]);
 
@@ -444,6 +475,23 @@ describe("PayPal authority (platform REST app)", () => {
         ["an empty client id", tenantPayPal({ pp_client_id: "" })],
     ])("does not affect a tenant with %s", async (_label, account) => {
         expect(await authorityWith(account).canAffectTenant(TENANT_A)).toBe(false);
+    });
+    it("does not affect a tenant with two connected PayPal accounts (ambiguous mode, fails closed)", async () => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        const authority = buildWebhookAuthority(
+            { provider: "paypal", merchantAccount: platformPayPal },
+            {
+                getDataFromDb: mockGetDataFromDb(async () => [
+                    tenantPayPal({ pp_client_id: "platform-app" }, "sandbox"),
+                    tenantPayPal({ pp_client_id: "platform-app" }, "live"),
+                ]),
+                models: {},
+            },
+        );
+
+        expect(await authority.canAffectTenant(TENANT_A)).toBe(false);
+        expect(error).toHaveBeenCalled();
+        error.mockRestore();
     });
     it("never matches a non-ObjectId tenant", async () => {
         expect(await authorityWith(tenantPayPal({ pp_client_id: "platform-app" })).canAffectTenant("abc")).toBe(false);

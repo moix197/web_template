@@ -7,7 +7,8 @@ import type { EmailClassificationResult } from "../types";
 export interface EmailInput {
     subject: string;
     from: string;
-    snippet: string;
+    /** Plain-text body, already capped for the prompt (see prepareEmailBodyForPrompt). */
+    body: string;
     hints?: string[];
 }
 
@@ -41,7 +42,7 @@ export async function classifyIntent(
 ): Promise<EmailClassificationResult> {
     const generic = await classify(
         {
-            text: email.snippet,
+            text: email.body,
             from: email.from,
             subject: email.subject,
             hints: hints ?? email.hints,

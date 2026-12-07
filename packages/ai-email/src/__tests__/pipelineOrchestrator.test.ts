@@ -413,6 +413,24 @@ describe("runClassification", () => {
         );
     });
 
+    it("classifies on the stored body text, not the 200-char snippet", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.addItemToDb).mockResolvedValue(makeDraft());
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([{ _id: INTEGRATION_ID, status: "connected" }])
+            .mockResolvedValueOnce(makeEmail({ bodyText: "Full body asking about June availability", snippet: "Full body" }));
+        vi.mocked(classifyIntent).mockResolvedValue({ intent: "inquiry", intentConfidence: 0.9, detectedLanguage: "en", tokensUsed: 1 });
+
+        await runClassification(makeJobData(), deps);
+
+        expect(classifyIntent).toHaveBeenCalledWith(
+            expect.objectContaining({ body: "Full body asking about June availability" }),
+            expect.anything(),
+            "test-classify",
+            expect.any(Array),
+        );
+    });
+
     it("handles 11000 duplicate key by recovering existing draft", async () => {
         const deps = makeDeps();
         vi.mocked(deps.addItemToDb).mockRejectedValue({ code: 11000 });
@@ -967,9 +985,7 @@ describe("runDraftGeneration", () => {
         return deps;
     }
 
-    // Known bug (reported, not fixed here): the orchestrator reads `email.body`, which
-    // incomingEmails never stores, so the LLM only sees the snippet. Switch to `it` once fixed.
-    it.fails("sends the stored bodyText to the draft generator", async () => {
+    it("sends the stored bodyText to the draft generator", async () => {
         const deps = setUpGeneration(makeEmail({ bodyText: "Full message body", snippet: "Full mess" }));
 
         await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
@@ -981,8 +997,43 @@ describe("runDraftGeneration", () => {
         );
     });
 
-    // Known bug (reported, not fixed here): incomingEmails stores no MIME parts, so the
-    // attachment note is never built. Documents current behavior.
+    function sentBody(): string {
+        const [params] = vi.mocked(generateDraft).mock.calls[0];
+        return params.email.body;
+    }
+
+    it("derives plain text from bodyHtml for HTML-only emails (never raw HTML)", async () => {
+        const deps = setUpGeneration(
+            makeEmail({ bodyText: "", bodyHtml: "<p>Hello <b>team</b></p><script>x()</script>", snippet: "Hello team" }),
+        );
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        expect(sentBody()).toBe("Hello team");
+    });
+
+    it("falls back to the snippet when no body is stored", async () => {
+        const deps = setUpGeneration(makeEmail({ bodyText: null, bodyHtml: null, snippet: "Only the snippet" }));
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        expect(sentBody()).toBe("Only the snippet");
+    });
+
+    it("caps a long body at maxBodyChars on a word boundary and marks the truncation", async () => {
+        const longBody = "word ".repeat(1000); // 5000 chars, maxBodyChars is 2000
+        const deps = setUpGeneration(makeEmail({ bodyText: longBody }));
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        const [kept, marker] = sentBody().split("\n\n[Message truncated");
+        expect(kept.length).toBeLessThanOrEqual(2000);
+        expect(kept.endsWith("word")).toBe(true);
+        expect(marker).toContain(`first ${kept.length} of ${longBody.trim().length} characters`);
+    });
+
+    // Only deduplicated MIME types are stored (no filenames / disposition), which cannot
+    // tell attachments from inline images or signatures, so none are reported.
     it("passes no attachments to the draft generator even for multipart emails (known gap)", async () => {
         const deps = setUpGeneration(
             makeEmail({ rawMetadata: makeRawMetadata({ contentTypes: ["multipart/mixed", "text/plain", "application/pdf"] }) }),
@@ -1394,15 +1445,30 @@ describe("runValidation", () => {
         expect(stored[0]).toContain("15559876543");
     });
 
-    // Known bug (reported, not fixed here): the orchestrator reads `email.body`, which
-    // incomingEmails never stores, so bodyText is not an allowed source. Switch to `it` once fixed.
-    it.fails("does not flag contact details the sender wrote in the email body", async () => {
+    it("does not flag contact details the sender wrote in the email body", async () => {
         const deps = makeDeps();
         vi.mocked(deps.getDataFromDb)
             .mockResolvedValueOnce([
                 makeDraft({ status: "generating", draftReply: "Sure, we will call you at 555-867-5309.", confidenceScore: 0.9, contextSnapshot: makeContextData() }),
             ])
             .mockResolvedValueOnce([makeEmail({ bodyText: "Please call me at 555-867-5309." })]);
+        vi.mocked(validateResponse).mockReturnValue([]);
+
+        await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
+
+        const readyCall = vi.mocked(deps.updateItemFromDb).mock.calls.find(
+            ([args]) => args.customUpdateField?.$set?.status === "ready",
+        );
+        expect(readyCall?.[0].customUpdateField.$set.policyViolations).toEqual([]);
+    });
+
+    it("does not flag contact details the sender wrote in an HTML-only body", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([
+                makeDraft({ status: "generating", draftReply: "Sure, we will call you at 555-867-5309.", confidenceScore: 0.9, contextSnapshot: makeContextData() }),
+            ])
+            .mockResolvedValueOnce([makeEmail({ bodyText: "", bodyHtml: "<p>Please call me at <b>555-867-5309</b>.</p>" })]);
         vi.mocked(validateResponse).mockReturnValue([]);
 
         await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
@@ -1733,6 +1799,71 @@ describe("recoverStalledDrafts", () => {
         expect(vi.mocked(enqueueAiClassify)).toHaveBeenCalledWith(
             expect.objectContaining({ incomingEmailId: INCOMING_EMAIL_ID, tenantId: TENANT_ID }),
         );
+    });
+
+    it("re-enqueue write is a compare-and-set on the status, stage and count the sweep read", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValue([
+            makeDraft({ status: "validating", retryCount: 3, retryStage: "generating", totalRetryCount: 5 }),
+        ]);
+
+        await recoverStalledDrafts(deps);
+
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                filterValues: { tenantId: TENANT_ID, status: "validating", retryStage: "generating", retryCount: 3 },
+                customUpdateField: expect.objectContaining({
+                    $set: { retryCount: 1, retryStage: "validating" },
+                    $inc: { totalRetryCount: 1 },
+                }),
+            }),
+        );
+        expect(enqueueAiValidate).toHaveBeenCalled();
+    });
+
+    it("does NOT re-enqueue a draft that moved on between the sweep read and the write", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValue([makeDraft({ status: "generating", retryCount: 1, retryStage: "generating" })]);
+        vi.mocked(deps.updateItemFromDb).mockResolvedValue({ matchedCount: 0, modifiedCount: 0 });
+
+        await recoverStalledDrafts(deps);
+
+        expect(enqueueAiGenerateDraft).not.toHaveBeenCalled();
+        expect(releaseAiPipelineTenantSlot).not.toHaveBeenCalled();
+    });
+
+    it("marks failed once the total retries across stages reach the cap, even on a fresh stage", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValue([
+            // Per-stage counter is 0 (new stage), but the draft has bounced 20 times in total.
+            makeDraft({ status: "building_context", retryCount: 8, retryStage: "classifying", totalRetryCount: 20 }),
+        ]);
+
+        await recoverStalledDrafts(deps);
+
+        expect(deps.updateItemFromDb).toHaveBeenCalledTimes(1);
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                filterValues: { tenantId: TENANT_ID, status: "building_context" },
+                customUpdateField: expect.objectContaining({
+                    $set: { status: "failed", errorMessage: "Exceeded max total stalled retries across pipeline stages (20)" },
+                }),
+            }),
+        );
+        expect(enqueueAiBuildContext).not.toHaveBeenCalled();
+    });
+
+    it("still re-enqueues below the total cap (drafts without the counter count as 0)", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValue([
+            makeDraft({ status: "building_context", retryCount: 0, retryStage: null, totalRetryCount: 19 }),
+            { ...makeDraft({ status: "classifying" }), _id: { toString: () => "draft_legacy" }, totalRetryCount: undefined },
+        ]);
+
+        await recoverStalledDrafts(deps);
+
+        expect(enqueueAiBuildContext).toHaveBeenCalled();
+        expect(enqueueAiClassify).toHaveBeenCalled();
     });
 
     it("re-enqueues AI_BUILD_CONTEXT for draft stuck in building_context", async () => {

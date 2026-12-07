@@ -45,6 +45,7 @@ import type {
     FindOneAndUpdateInDbFn,
 } from "../types";
 import { fromEmailField, senderAddressOf } from "./emailFields";
+import { prepareEmailBodyForPrompt, resolveEmailBodyText } from "./emailBody";
 
 export interface OrchestratorDeps {
     getDataFromDb: GetDataFromDbFn;
@@ -179,9 +180,8 @@ function collectAllowedContactSources(draft: AiEmailDraft, email: IncomingEmail 
         JSON.stringify(email?.from ?? ""),
         JSON.stringify(email?.to ?? ""),
         email?.subject ?? "",
-        // Known bug (reported): incomingEmails has no `body` field, so bodyText is never a source.
-        "",
-        email?.snippet ?? "",
+        // Full body (not the prompt-truncated one): anything the sender wrote is theirs to quote.
+        resolveEmailBodyText(email),
     ];
 }
 
@@ -293,7 +293,11 @@ export async function runClassification(
     const llmClient = createLlmClient({ apiKey: config.apiKey, baseUrl: config.baseUrl });
 
     const result = await classifyIntent(
-        { from: fromEmailField(email.from) ?? "", subject: email.subject ?? "", snippet: email.snippet ?? "" },
+        {
+            from: fromEmailField(email.from) ?? "",
+            subject: email.subject ?? "",
+            body: prepareEmailBodyForPrompt(email, config.maxBodyChars),
+        },
         llmClient,
         config.classificationModel,
         hints,
@@ -519,9 +523,9 @@ export async function runDraftGeneration(
 
         const llmClient = createLlmClient({ apiKey: config.apiKey, baseUrl: config.baseUrl });
 
-        // Known bugs (reported): incomingEmails has no `body` (bodyText is never sent, only the
-        // snippet) and stores no MIME parts (attachments are never detected).
-        const emailBody = (email.snippet ?? "").slice(0, config.maxBodyChars);
+        const emailBody = prepareEmailBodyForPrompt(email, config.maxBodyChars);
+        // Only deduplicated MIME types are stored (no filenames / Content-Disposition), which
+        // cannot tell attachments from inline images or signature parts: none are reported.
         const attachments: Array<{ filename?: string }> = [];
         const contextSnapshot = draft.contextSnapshot;
         const aiContextContent = contextSnapshot.aiContextContent ?? null;
@@ -843,6 +847,8 @@ async function recordSentReply(
 
 const STALLED_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_RETRY_COUNT = 8;
+/** Stalled retries across all stages: the per-stage count resets on every stage change. */
+export const MAX_TOTAL_RETRY_COUNT = 20;
 
 const INTERMEDIATE_STATUSES = AiDraftStatusValues.filter(isAiDraftIntermediate);
 
@@ -854,8 +860,74 @@ const INTERMEDIATE_STATUSES = AiDraftStatusValues.filter(isAiDraftIntermediate);
 type StalledDraft = Omit<AiEmailDraft, "tenantId" | "incomingEmailId" | "integrationId">
     & Pick<AiPipelineJobData, "tenantId" | "incomingEmailId" | "integrationId">;
 
+/** False only for an UpdateResult that matched nothing (mocks resolving undefined count as matched). */
+function updateMatched(result: unknown): boolean {
+    const matched = (result as { matchedCount?: unknown } | null | undefined)?.matchedCount;
+    return typeof matched !== "number" || matched > 0;
+}
+
+function stalledFailureMessage(draft: StalledDraft, retryCount: number, totalRetries: number): string {
+    if (draft.status === "sending_in_progress") {
+        return "Send outcome unknown: check the Gmail Sent folder before regenerating this draft";
+    }
+    return retryCount > MAX_RETRY_COUNT
+        ? `Exceeded max stalled retries (${retryCount})`
+        : `Exceeded max total stalled retries across pipeline stages (${totalRetries})`;
+}
+
+async function markStalledDraftFailed(
+    draft: StalledDraft,
+    message: string,
+    deps: Pick<OrchestratorDeps, "updateItemFromDb" | "models">,
+): Promise<void> {
+    // Compare-and-set on the stalled status: a draft that just moved on
+    // (e.g. recorded as `sent`) must never be overwritten as failed.
+    await deps.updateItemFromDb({
+        id: draft._id.toString(),
+        category: "aiEmailDrafts",
+        data: {},
+        customUpdateField: {
+            $set: { status: "failed", errorMessage: message },
+            $push: { auditLog: { $each: [makeAuditEntry("failed", `Stalled recovery: ${message}`)], $slice: -50 } },
+        },
+        models: deps.models,
+        filterValues: { tenantId: draft.tenantId, status: draft.status },
+    });
+}
+
+/**
+ * Counts one stalled retry, conditional on the draft still being exactly as the
+ * sweep read it (status, retry stage and count). False = it moved on (or a
+ * concurrent sweep counted it): do not re-enqueue.
+ */
+async function claimStalledRetry(
+    draft: StalledDraft,
+    retryCount: number,
+    deps: Pick<OrchestratorDeps, "updateItemFromDb" | "models">,
+): Promise<boolean> {
+    const { status } = draft;
+    const result = await deps.updateItemFromDb({
+        id: draft._id.toString(),
+        category: "aiEmailDrafts",
+        data: {},
+        customUpdateField: {
+            $set: { retryCount: retryCount + 1, retryStage: status },
+            $inc: { totalRetryCount: 1 },
+            $push: { auditLog: { $each: [makeAuditEntry(status, `Stalled recovery: re-enqueueing ${status}`)], $slice: -50 } },
+        },
+        models: deps.models,
+        filterValues: {
+            tenantId: draft.tenantId,
+            status,
+            retryStage: draft.retryStage ?? null,
+            retryCount: draft.retryCount ?? null,
+        },
+    });
+    return updateMatched(result);
+}
+
 export async function recoverStalledDrafts(deps: OrchestratorDeps): Promise<void> {
-    const { getDataFromDb, updateItemFromDb, models } = deps;
+    const { getDataFromDb, models } = deps;
 
     const cutoff = new Date(Date.now() - STALLED_TIMEOUT_MS);
 
@@ -881,43 +953,22 @@ export async function recoverStalledDrafts(deps: OrchestratorDeps): Promise<void
         const draftId = draft._id.toString();
         const { tenantId, incomingEmailId, integrationId, status } = draft;
         // Retries are counted per pipeline stage: retries spent in an earlier
-        // stage must not fail a later one (e.g. a send that stalls once).
+        // stage must not fail a later one (e.g. a send that stalls once). The
+        // total across stages bounds a draft bouncing between stages.
         const retryCount = draft.retryStage === status ? (draft.retryCount ?? 0) : 0;
+        const totalRetries = draft.totalRetryCount ?? 0;
 
-        if (retryCount > MAX_RETRY_COUNT) {
-            console.warn(`[PipelineOrchestrator] Draft ${draftId} exceeded max retries (${retryCount}), marking failed`);
-            // Compare-and-set on the stalled status: a draft that just moved on
-            // (e.g. recorded as `sent`) must never be overwritten as failed.
-            await updateItemFromDb({
-                id: draftId,
-                category: "aiEmailDrafts",
-                data: {},
-                customUpdateField: {
-                    $set: {
-                        status: "failed",
-                        errorMessage: status === "sending_in_progress"
-                            ? "Send outcome unknown: check the Gmail Sent folder before regenerating this draft"
-                            : `Exceeded max stalled retries (${retryCount})`,
-                    },
-                    $push: { auditLog: { $each: [makeAuditEntry("failed", "Stalled recovery: exceeded max retries")], $slice: -50 } },
-                },
-                models,
-                filterValues: { tenantId, status },
-            });
+        if (retryCount > MAX_RETRY_COUNT || totalRetries >= MAX_TOTAL_RETRY_COUNT) {
+            const message = stalledFailureMessage(draft, retryCount, totalRetries);
+            console.warn(`[PipelineOrchestrator] Draft ${draftId} marked failed: ${message}`);
+            await markStalledDraftFailed(draft, message, deps);
             continue;
         }
 
-        await updateItemFromDb({
-            id: draftId,
-            category: "aiEmailDrafts",
-            data: {},
-            customUpdateField: {
-                $set: { retryCount: retryCount + 1, retryStage: status },
-                $push: { auditLog: { $each: [makeAuditEntry(status, `Stalled recovery: re-enqueueing ${status}`)], $slice: -50 } },
-            },
-            models,
-            filterValues: { tenantId },
-        });
+        if (!(await claimStalledRetry(draft, retryCount, deps))) {
+            console.log(`[PipelineOrchestrator] Draft ${draftId} changed since the stalled sweep read it (${status}), not re-enqueued`);
+            continue;
+        }
 
         // Release the fairness slot before re-enqueueing so the recovered job
         // can acquire it immediately instead of waiting for TTL expiry.

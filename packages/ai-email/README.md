@@ -72,6 +72,8 @@ Resting statuses also allow a self-transition (the form re-submits the current s
 
 `runSendReply` sends at most once per approval: it atomically claims the draft with `{ _id, tenantId, status: "sending", sentMessageId: null, sendClaimedAt: null }` → `{ status: "sending_in_progress", sendClaimedAt: now }`. A draft put back to `sending` by a stale concurrent update can't be claimed again; only `regenerating` clears `sendClaimedAt`. After Gmail accepts the reply the draft is never marked `failed`: `sent` + `sentMessageId` is written (falling back to a minimal write without the audit entry); a non-null `sentMessageId` blocks every later claim, even after regenerate. If no write succeeds the job throws with an error log naming draft, tenant and Gmail message id, and stall recovery later marks it `failed` with "Send outcome unknown". Pipeline writes accept the job `tenantId` as an ObjectId or hex string and reject anything else.
 
+**Stall recovery** (`recoverStalledDrafts`, every sweep): drafts in an intermediate status untouched for 10 min are re-enqueued at their stage. The retry write is a compare-and-set on the `status`, `retryStage` and `retryCount` the sweep read; if it matches nothing (the draft moved on, or another sweep counted it) the draft is not re-enqueued. `retryCount` counts retries per stage (reset when the stage changes; > 8 → `failed`); `totalRetryCount` counts them across stages (`MAX_TOTAL_RETRY_COUNT` = 20 → `failed` with "Exceeded max total stalled retries across pipeline stages (N)"), so a draft bouncing between stages cannot retry forever. `totalRetryCount` is system-written only (not in any role's `fieldPermissions`) and reset to 0 by a user regenerate. The mark-failed write is a compare-and-set on the stalled `status`.
+
 ---
 
 ## Notifications
@@ -209,11 +211,15 @@ Set at startup via `setupAiEmail()` in `apps/base-app/src/config/setupAiEmail.ts
 | `classificationModel` | Model for intent classification |
 | `draftModel` | Model for draft generation |
 | `confidenceThreshold` | Minimum confidence to auto-draft |
-| `maxBodyChars` | Max email body characters to pass to LLM |
+| `maxBodyChars` | Max email body characters per prompt: `resolveMaxBodyChars()` reads `AI_EMAIL_MAX_BODY_CHARS` (integer 500..50000, default 8000; invalid → default + warning) |
 | `maxItemsPerCategory` | Max context items per category |
 | `maxCharsPerItem` | Max chars per context item |
 | `maxDraftRetries` | Retry attempts on LLM failure |
 | `rateLimitMax` / `rateLimitDuration` | Rate limiting for LLM calls |
+
+**Email body in prompts** (`src/pipeline/emailBody.ts`)
+
+Classification and draft generation both get `prepareEmailBodyForPrompt(email, maxBodyChars)`: the stored `bodyText`; for HTML-only emails, plain text derived from `bodyHtml` with `extractTextFromHtml` (`@moix197/helpers/src/sanitizeHtml`; raw HTML never reaches a prompt); else the 200-char `snippet`. Bodies longer than the cap are cut on a paragraph/line/word break and end with `[Message truncated: only the first N of M characters are shown.]`. The body stays inside the prompt builder's untrusted-content block (marker neutralizing unchanged). The contact-details leak check (`unverified_contact_details`) treats the full body text (`resolveEmailBodyText`) as an allowed source. Thread-history entries in the context snapshot still use each prior message's snippet (capped by `maxCharsPerItem`). Attachments are not reported to the model: only deduplicated MIME types are stored, which cannot tell attachments from inline images or signature parts.
 
 **LLM spend limits**
 
@@ -282,7 +288,7 @@ Physically deletes old discarded emails and their AI drafts on a configurable sc
 
 ### Safety Mechanisms
 
-- Only deletes emails with terminal `aiDraftStatus` (`skipped`, `completed`, `failed`) — never touches active pipeline
+- Only deletes emails whose `aiDraftStatus` is in `PURGEABLE_AI_DRAFT_STATUSES` (`sent`, `rejected`, `skipped`, `failed`: `isAiDraftTerminal` or `isTerminalStatus`) — never an intermediate (active pipeline) status, `ready`/`approved`, or a missing status
 - Deletes child drafts before parent email — if any draft deletion fails, parent is skipped (retried next run)
 - Processes oldest first (`receivedAt: 1`) for consistent forward progress
 - Cross-tenant (system-level job) — uses dedicated index `{ mailboxFolder, aiDraftStatus, receivedAt }`
@@ -338,6 +344,6 @@ Key test files:
 | `intentClassifier.test.ts` | LLM classification via `@moix197/ai`, `EMAIL_INTENT_DEFINITIONS` passed with descriptions, adapter mapping to `EmailClassificationResult` |
 | `draftGenerator.test.ts` | Draft generation via `@moix197/ai`, email context converted to `ContextBlock[]`, `formatContactInfo` strips `_id`/`__v`/`createdAt`/`updatedAt`/`tenantId`, `userContext` threading to `generateResponse` |
 | `contextBuilder.test.ts` | Context assembly from DB |
-| `discardedEmailCleanup.test.ts` | Cleanup: no-op when empty, deletes drafts+emails, draft failure skips parent, env var overrides, sort order, terminal status guard |
+| `discardedEmailCleanup.test.ts` | Cleanup: no-op when empty, deletes drafts+emails, draft failure skips parent, env var overrides, sort order, purgeable-status guard (no intermediate/missing status) |
 | `queueAdapter.test.ts` | BullMQ job enqueue |
 | `aiEmailDraftsHooks.test.ts` | AI email draft lifecycle hooks |

@@ -8,6 +8,7 @@
 
 import type { BillablePlan, PaymentProvider } from "../interface";
 import type { InitializeProviderParams } from "./provider";
+import { paypalPlanDescriptions } from "./paypalPlanDescriptions";
 import {
     isRecord,
     readStringField,
@@ -141,9 +142,7 @@ export async function getOrCreateBillingPlan(
                 console.log(`Creating PayPal product for plan: ${plan.name}`);
                 productId = await providerInstance.getOrCreateProduct({
                     name: `Product: ${plan.name}`,
-                    description:
-                        plan.description ||
-                        `Subscription product for ${plan.name}`,
+                    description: paypalPlanDescriptions(plan).product,
                 });
 
                 const updatedMeta = {
@@ -172,8 +171,7 @@ export async function getOrCreateBillingPlan(
                 billingPlanId = await providerInstance.createBillingPlan({
                     productId: productId,
                     name: plan.name,
-                    description:
-                        plan.description || `Subscription to ${plan.name}`,
+                    description: paypalPlanDescriptions(plan).billingPlan,
                     amount: plan.price,
                     currency: plan.currency || "USD",
                     interval: interval,
@@ -387,14 +385,15 @@ export async function cancelProviderSubscription(
             code = "already_ended";
         }
 
-        // 7. Optionally update cancelAt in database
+        // 7. Optionally update cancelAt in database. `paypalCancelledAt` (legacy name,
+        // any provider) marks the provider subscription as cancelled.
         if (updateCancelAt && subscription.currentPeriodEnd) {
             await updateItemFromDb({
                 category: "subscriptions",
                 id: subscription._id.toString(),
                 data: {
                     cancelAt: subscription.currentPeriodEnd,
-                    providerCancelledAt: new Date(),
+                    paypalCancelledAt: new Date(),
                 },
                 models,
                 filterValues: { tenantId: systemTenantId },
@@ -403,7 +402,7 @@ export async function cancelProviderSubscription(
             await updateItemFromDb({
                 category: "subscriptions",
                 id: subscription._id.toString(),
-                data: { providerCancelledAt: new Date() },
+                data: { paypalCancelledAt: new Date() },
                 models,
                 filterValues: { tenantId: systemTenantId },
             });

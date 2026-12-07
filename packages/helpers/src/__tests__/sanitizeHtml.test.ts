@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sanitizeRichTextHtml, sanitizeBookHtml } from "../sanitizeHtml";
+import { sanitizeRichTextHtml, sanitizeBookHtml, extractTextFromHtml } from "../sanitizeHtml";
 
 describe("sanitizeRichTextHtml", () => {
     it("strips event handlers such as <img onerror>", () => {
@@ -82,5 +82,33 @@ describe("sanitizeBookHtml", () => {
     it("still strips handlers and scripts", () => {
         const out = sanitizeBookHtml('<img src="x" onerror="alert(1)"><script>alert(1)</script>');
         expect(out).not.toMatch(/onerror|script/i);
+    });
+});
+
+describe("extractTextFromHtml", () => {
+    it("returns plain text with no tags, keeping block breaks", () => {
+        const out = extractTextFromHtml("<div><p>Hi <b>there</b>,</p><p>Call me at 555-867-5309.</p></div>");
+        expect(out).toBe("Hi there,\nCall me at 555-867-5309.");
+        expect(out).not.toMatch(/[<>]/);
+    });
+
+    it("drops script and style contents", () => {
+        const out = extractTextFromHtml("<style>p{color:red}</style><script>alert(1)</script><p>Body</p>");
+        expect(out).toBe("Body");
+    });
+
+    it("decodes entities to plain characters", () => {
+        expect(extractTextFromHtml("<p>Tom &amp; Jerry &lt;tj@example.com&gt; &quot;hi&quot;</p>")).toBe(
+            'Tom & Jerry <tj@example.com> "hi"',
+        );
+    });
+
+    it("collapses whitespace and blank lines", () => {
+        expect(extractTextFromHtml("<p>a   b</p><br><br><br><p>c</p>")).toBe("a b\n\nc");
+    });
+
+    it("returns an empty string for non-strings", () => {
+        expect(extractTextFromHtml(null)).toBe("");
+        expect(extractTextFromHtml(undefined)).toBe("");
     });
 });
