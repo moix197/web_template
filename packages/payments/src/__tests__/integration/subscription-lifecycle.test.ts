@@ -418,12 +418,11 @@ describe("Subscription lifecycle (integration)", () => {
         });
     });
 
-    describe("Unhandled lifecycle events (freezes current production behavior)", () => {
-        // The handler does not currently route PAYMENT.FAILED dunning or
-        // EXPIRED events — they fall through to the "ignored" branch. These
-        // tests freeze that gap so the phase-5 status sweep doesn't quietly
-        // add behavior that surprises a downstream consumer.
-        it("PAYMENT.FAILED is not yet routed — returns ignored, no state change", async () => {
+    describe("Dunning and expiry lifecycle events", () => {
+        // PayPalProvider.parseWebhookEvent routes PAYMENT.FAILED to
+        // subscription.payment_failed (suspend) and EXPIRED to
+        // subscription.expired (canonical dispatcher, commit 830b1491).
+        it("PAYMENT.FAILED suspends the subscription and leaves the tenant status alone", async () => {
             const seed = await seedTenantWithSubscription({
                 tenantStatus: "active",
                 subscriptionStatus: "active",
@@ -435,16 +434,16 @@ describe("Subscription lifecycle (integration)", () => {
                 makeDeps(),
             );
 
-            expect(result.status).toBe("ignored");
+            expect(result.status).toBe("processed");
 
             const updatedSub = await SubscriptionModel.findById(seed.subscription._id).lean();
-            expect(updatedSub!.status).toBe("active");
+            expect(updatedSub!.status).toBe("suspended");
 
             const updatedTenant = await TenantModel.findById(seed.tenantId).lean();
             expect(updatedTenant!.status).toBe("active");
         });
 
-        it("EXPIRED is not yet routed — returns ignored, no state change", async () => {
+        it("EXPIRED marks a cancelled subscription expired", async () => {
             const seed = await seedTenantWithSubscription({
                 tenantStatus: "active",
                 subscriptionStatus: "cancelled",
@@ -456,10 +455,11 @@ describe("Subscription lifecycle (integration)", () => {
                 makeDeps(),
             );
 
-            expect(result.status).toBe("ignored");
+            expect(result.status).toBe("processed");
 
             const updatedSub = await SubscriptionModel.findById(seed.subscription._id).lean();
-            expect(updatedSub!.status).toBe("cancelled");
+            expect(updatedSub!.status).toBe("expired");
+            expect(updatedSub!.cancelAt).toBeInstanceOf(Date);
         });
     });
 
