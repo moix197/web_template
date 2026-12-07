@@ -33,6 +33,8 @@ export interface BillingActionDeps {
     addItemsWithTransaction: any;
     /** New 24-hex ObjectId string (pre-generated so rows can link to each other). */
     generateId: () => string;
+    /** Provider factory (registry), used to cancel subscriptions at the provider. */
+    initializePaymentProvider: any;
     models: any;
     systemTenantId: string;
     now?: () => Date;

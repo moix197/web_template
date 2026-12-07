@@ -25,6 +25,7 @@ vi.mock("@moix197/db/server", async () => {
 vi.mock("@moix197/payments/server", async () => ({
     ...(await import("@moix197/payments/src/helpers/billingAdminActions")),
     ...(await import("@moix197/payments/src/helpers/billingAdminCore")),
+    initializePaymentProvider: vi.fn(),
 }));
 
 import { POST as actionPOST } from "../app/api/admin/billing/actions/[action]/route";

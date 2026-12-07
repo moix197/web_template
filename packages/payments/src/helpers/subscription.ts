@@ -190,6 +190,39 @@ export function mapIntervalToProvider(
 // cancelProviderSubscription (renamed from cancelPayPalSubscription)
 // ============================================================================
 
+/**
+ * Outcome code of `cancelProviderSubscription`:
+ * - `cancelled` / `already_ended`: success (the provider no longer bills it);
+ * - `no_provider_subscription`: nothing to cancel (e.g. comped / manually paid);
+ * - `not_found` / `merchant_account_not_found` / `provider_error`: failure.
+ */
+export type ProviderCancelCode =
+    | "cancelled"
+    | "already_ended"
+    | "no_provider_subscription"
+    | "not_found"
+    | "merchant_account_not_found"
+    | "provider_error";
+
+/** Provider statuses meaning the subscription no longer bills (lower-cased). */
+const ENDED_PROVIDER_STATUSES = ["cancelled", "canceled", "expired", "finished"];
+/** Provider error text meaning the subscription is gone or already ended. */
+const ALREADY_ENDED_ERROR = /RESOURCE_NOT_FOUND|INVALID_RESOURCE_ID|SUBSCRIPTION_STATUS_INVALID|not[ _]found|already (cancel|ended)/i;
+
+/**
+ * After a failed cancel call: true when the provider says the subscription is
+ * already gone (error text) or reports it ended (status re-read).
+ */
+async function isAlreadyEndedAtProvider(provider: any, providerSubscriptionId: string, error: unknown): Promise<boolean> {
+    if (ALREADY_ENDED_ERROR.test(String((error as any)?.message ?? error))) return true;
+    try {
+        const details = await provider.getSubscriptionDetails?.(providerSubscriptionId);
+        return ENDED_PROVIDER_STATUSES.includes(String(details?.status ?? "").toLowerCase());
+    } catch {
+        return false;
+    }
+}
+
 interface CancelProviderSubscriptionParams {
     subscriptionId: string;
     systemTenantId: string;
@@ -216,7 +249,7 @@ export async function cancelProviderSubscription(
         updateItemFromDb: any;
         initializePaymentProvider: any;
     }
-): Promise<{ success: boolean; message?: string; error?: any }> {
+): Promise<{ success: boolean; code?: ProviderCancelCode; message?: string; error?: any }> {
     const { subscriptionId, systemTenantId, reason, updateCancelAt, models } =
         params;
     const { getDataFromDb, updateItemFromDb, initializePaymentProvider } =
@@ -231,7 +264,7 @@ export async function cancelProviderSubscription(
         });
 
         if (!subscriptions || subscriptions.length === 0) {
-            return { success: false, message: "Subscription not found" };
+            return { success: false, code: "not_found", message: "Subscription not found" };
         }
 
         const subscription = subscriptions[0];
@@ -255,6 +288,7 @@ export async function cancelProviderSubscription(
         ) {
             return {
                 success: false,
+                code: "no_provider_subscription",
                 message: "No provider subscription found for this subscription",
             };
         }
@@ -273,7 +307,7 @@ export async function cancelProviderSubscription(
         });
 
         if (!merchantAccounts || merchantAccounts.length === 0) {
-            return { success: false, message: "Merchant account not found" };
+            return { success: false, code: "merchant_account_not_found", message: "Merchant account not found" };
         }
 
         // 5. Initialize provider via registry (resolves any registered provider)
@@ -283,11 +317,19 @@ export async function cancelProviderSubscription(
             tenantId: systemTenantId,
         });
 
-        // 6. Cancel provider subscription
-        await provider.cancelSubscription(
-            checkoutSession.providerSessionId,
-            reason || "Subscription cancelled"
-        );
+        // 6. Cancel provider subscription ("already cancelled / not found" = done)
+        let code: ProviderCancelCode = "cancelled";
+        try {
+            await provider.cancelSubscription(
+                checkoutSession.providerSessionId,
+                reason || "Subscription cancelled"
+            );
+        } catch (cancelError) {
+            if (!(await isAlreadyEndedAtProvider(provider, checkoutSession.providerSessionId, cancelError))) {
+                throw cancelError;
+            }
+            code = "already_ended";
+        }
 
         // 7. Optionally update cancelAt in database
         if (updateCancelAt && subscription.currentPeriodEnd) {
@@ -311,12 +353,14 @@ export async function cancelProviderSubscription(
 
         return {
             success: true,
+            code,
             message: "Provider subscription cancelled successfully",
         };
     } catch (error) {
         console.error("Failed to cancel provider subscription:", error);
         return {
             success: false,
+            code: "provider_error",
             error,
             message:
                 error instanceof Error ? error.message : "Unknown error",
@@ -336,6 +380,6 @@ export async function cancelPayPalSubscription(
         updateItemFromDb: any;
         initializePaymentProvider: any;
     }
-): Promise<{ success: boolean; message?: string; error?: any }> {
+): Promise<{ success: boolean; code?: ProviderCancelCode; message?: string; error?: any }> {
     return cancelProviderSubscription(params, deps);
 }
