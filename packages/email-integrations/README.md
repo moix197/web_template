@@ -329,6 +329,10 @@ Gmail's `history.list` returns `404` when the stored `historyId` is too old (exp
 - **Message deduplication:** `incomingEmails` has a unique index on `{ tenantId, messageId }`. Duplicate inserts (code 11000) are silently ignored.
 - **Reconnect deduplication:** the OAuth callback upserts on `{ tenantId, provider, email }` — no duplicate integration documents are created. Connecting a different email address creates a new integration (multi-account support).
 
+### Sending replies (`sendGmailReply`)
+
+`src/providers/gmail/messageSender.ts` builds a plain-text RFC 2822 reply. Header values taken from the inbound email (`To`, `Subject`, `In-Reply-To`, `References`) have CR/LF replaced with spaces so a crafted sender/subject/Message-ID can't inject headers such as `Bcc`. The Gmail API call has a 30 s request timeout.
+
 ---
 
 ## Data Models
