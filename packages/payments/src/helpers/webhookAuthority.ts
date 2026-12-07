@@ -78,24 +78,44 @@ export async function findConnectedMerchantAccountById(
     return rows?.[0] ?? null;
 }
 
+type TenantAccountLookup =
+    | { account: WebhookMerchantAccount | null; ambiguous: false }
+    | { account: null; ambiguous: true };
+
+/**
+ * The tenant's connected account for a provider. The platform has no global
+ * live/sandbox switch: each account carries its own `mode`, and
+ * MerchantAccounts.model allows one account per (tenantId, provider), so the
+ * account IS the configured environment. More than one row (missing index,
+ * legacy duplicate, e.g. sandbox + live) would make the choice arbitrary, so
+ * it fails closed and is logged instead of picking one.
+ */
 async function findConnectedTenantAccount(
     tenantId: string,
     provider: string,
     deps: ReadDeps
-): Promise<WebhookMerchantAccount | null> {
+): Promise<TenantAccountLookup> {
     const rows = await deps.getDataFromDb<WebhookMerchantAccount>({
         category: "merchantAccounts",
         data: { tenantId, provider, status: "connected" },
         models: deps.models,
-        limit: 1,
+        limit: 2,
     });
-    return rows?.[0] ?? null;
+    if ((rows?.length ?? 0) > 1) {
+        console.error("[payments] More than one connected merchant account for tenant and provider; refusing to pick one", {
+            tenantId,
+            provider,
+            merchantAccounts: rows.map((row) => ({ id: String(row._id), mode: row.mode ?? "sandbox" })),
+        });
+        return { account: null, ambiguous: true };
+    }
+    return { account: rows?.[0] ?? null, ambiguous: false };
 }
 
 /** Outcome of picking the verifying account; `reason` is safe to log. */
 export type WebhookAccountResolution =
     | { account: WebhookMerchantAccount }
-    | { account: null; reason: "invalid_account_param" | "account_not_found" };
+    | { account: null; reason: "invalid_account_param" | "account_not_found" | "ambiguous_account" };
 
 /**
  * Pick the merchant account that verifies a webhook. Never reads the body:
@@ -113,8 +133,9 @@ export async function resolveWebhookMerchantAccount(
         const account = await findConnectedMerchantAccountById({ accountId: accountParam, provider }, deps);
         return account ? { account } : { account: null, reason: "account_not_found" };
     }
-    const account = await findConnectedTenantAccount(systemTenantId, provider, deps);
-    return account ? { account } : { account: null, reason: "account_not_found" };
+    const lookup = await findConnectedTenantAccount(systemTenantId, provider, deps);
+    if (lookup.ambiguous) return { account: null, reason: "ambiguous_account" };
+    return lookup.account ? { account: lookup.account } : { account: null, reason: "account_not_found" };
 }
 
 /**
@@ -140,7 +161,7 @@ export function buildWebhookAuthority(
         async canAffectTenant(tenantId: string) {
             if (tenantId === ownerTenantId) return true;
             if (provider !== "paypal" || !isObjectIdString(tenantId)) return false;
-            const tenantAccount = await findConnectedTenantAccount(tenantId, provider, deps);
+            const { account: tenantAccount } = await findConnectedTenantAccount(tenantId, provider, deps);
             return isSamePayPalApp(tenantAccount, merchantAccount);
         },
     };
