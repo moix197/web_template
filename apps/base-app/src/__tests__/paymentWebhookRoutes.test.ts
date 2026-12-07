@@ -16,8 +16,8 @@ const provider = vi.hoisted(() => ({
 }));
 const payments = vi.hoisted(() => ({
     dispatchWebhookEvent: vi.fn(),
-    parsePaymentReference: vi.fn(),
 }));
+const factory = vi.hoisted(() => vi.fn());
 
 // Plain next-server apiHandler: same result → HTTP mapping, without the app
 // middleware stack (auth / rate limit / observability).
@@ -31,6 +31,7 @@ vi.mock("@/lib/customApiHandler", async () => {
 // which the test alias cannot resolve. i18n only needs the `utils` surface.
 vi.mock("@moix197/helpers", async () => ({
     ...(await import("@moix197/helpers/src/utils")),
+    ...(await import("@moix197/helpers/src/objectId")),
 }));
 vi.mock("@/data/models/models", () => ({ basicModels: {} }));
 vi.mock("@moix197/helpers/src/secureBroadcast", () => ({ secureBroadcast: vi.fn() }));
@@ -39,19 +40,29 @@ vi.mock("@moix197/observability/server", () => ({
     sanitizeWebhookPayload: (body: unknown) => body,
 }));
 vi.mock("@moix197/db/server", () => db);
-vi.mock("@moix197/payments/server", () => ({
+vi.mock("@moix197/payments/server", async () => ({
     ...payments,
+    // Real account selection / authority: they decide who verifies.
+    ...(await import("@moix197/payments/src/helpers/webhookAuthority")),
+    WEBHOOK_RETRY_WINDOW_MS: 6 * 60 * 60 * 1000,
     providerRegistry: {
         list: () => ["paypal", "mercadopago"],
-        resolve: () => () => provider,
+        resolve: () => (deps: unknown) => {
+            factory(deps);
+            return provider;
+        },
     },
 }));
 
 import { POST } from "../app/api/webhooks/[provider]/route";
 
-const post = (providerName: string, body: unknown = { type: "payment", data: { id: "123" } }) =>
+const SYSTEM_TENANT_ID = "64b000000000000000000001";
+const TENANT_A = "64b0000000000000000000a1";
+const TENANT_A_ACCOUNT = "64b0000000000000000000f2";
+
+const post = (providerName: string, body: unknown = { type: "payment", data: { id: "123" } }, query = "") =>
     POST(
-        new Request(`http://localhost/api/webhooks/${providerName}`, {
+        new Request(`http://localhost/api/webhooks/${providerName}${query}`, {
             method: "POST",
             body: JSON.stringify(body),
         }),
@@ -59,9 +70,9 @@ const post = (providerName: string, body: unknown = { type: "payment", data: { i
 
 beforeEach(() => {
     vi.clearAllMocks();
-    vi.stubEnv("SYSTEM_TENANT_ID", "64b000000000000000000001");
+    vi.stubEnv("SYSTEM_TENANT_ID", SYSTEM_TENANT_ID);
     vi.spyOn(console, "error").mockImplementation(() => {});
-    db.getDataFromDb.mockResolvedValue([{ credentials: {}, mode: "sandbox" }]);
+    db.getDataFromDb.mockResolvedValue([{ _id: "64b0000000000000000000f1", tenantId: SYSTEM_TENANT_ID, credentials: {}, mode: "sandbox" }]);
     provider.verifyWebhookSignature.mockResolvedValue(true);
     provider.parseWebhookEvent.mockResolvedValue({ type: "ignored", tenantId: "t", providerEventId: "123", raw: {} });
     payments.dispatchWebhookEvent.mockResolvedValue({ status: "processed" });
@@ -111,5 +122,50 @@ describe("POST /api/webhooks/[provider]", () => {
             expect.objectContaining({ deleteItemFromDb: db.deleteItemFromDb }),
             "mercadopago",
         );
+    });
+
+    it("never lets the body's custom_id pick the verifying account", async () => {
+        await post("paypal", {
+            id: "WH-2",
+            event_type: "PAYMENT.CAPTURE.COMPLETED",
+            resource: { custom_id: `${TENANT_A}:64b0000000000000000000c1` },
+        });
+
+        expect(db.getDataFromDb).toHaveBeenCalledTimes(1);
+        expect(db.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "merchantAccounts",
+                data: { tenantId: SYSTEM_TENANT_ID, provider: "paypal", status: "connected" },
+            }),
+        );
+        expect(factory).toHaveBeenCalledWith(expect.objectContaining({ tenantId: SYSTEM_TENANT_ID }));
+    });
+
+    it("verifies a MercadoPago event with the ?account merchant account and binds the dispatch to its owner", async () => {
+        vi.stubEnv("PAYMENT_WEBHOOK_RETRY_WINDOW_HOURS", "2");
+        const tenantAccount = { _id: TENANT_A_ACCOUNT, tenantId: TENANT_A, provider: "mercadopago", credentials: {} };
+        db.getDataFromDb.mockResolvedValue([tenantAccount]);
+
+        const res = await post("mercadopago", undefined, `?account=${TENANT_A_ACCOUNT}`);
+
+        expect(res.status).toBe(200);
+        expect(db.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ data: { _id: TENANT_A_ACCOUNT, provider: "mercadopago", status: "connected" } }),
+        );
+        expect(factory).toHaveBeenCalledWith({ merchantAccount: tenantAccount, tenantId: TENANT_A });
+        const deps = payments.dispatchWebhookEvent.mock.calls[0][1];
+        expect(deps.authority).toEqual(expect.objectContaining({ merchantAccountId: TENANT_A_ACCOUNT, ownerTenantId: TENANT_A }));
+        expect(await deps.authority.canAffectTenant(SYSTEM_TENANT_ID)).toBe(false);
+        expect(deps.retryWindowMs).toBe(2 * 60 * 60 * 1000);
+    });
+
+    it.each(["not-an-id", "64b0000000000000000000ff"])("answers 404 for an unusable ?account=%s without verifying", async (account) => {
+        db.getDataFromDb.mockResolvedValue([]);
+
+        const res = await post("mercadopago", undefined, `?account=${account}`);
+
+        expect(res.status).toBe(404);
+        expect(provider.verifyWebhookSignature).not.toHaveBeenCalled();
+        expect(payments.dispatchWebhookEvent).not.toHaveBeenCalled();
     });
 });

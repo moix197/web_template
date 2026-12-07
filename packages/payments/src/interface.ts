@@ -171,11 +171,24 @@ export interface CanonicalPaymentEvent {
     /** Provider capture / payment id, used to resolve invoices on refunds/reversals. */
     captureId?: string;
     /**
-     * Refunds/reversals: the original payment's reference (`"<tenantId>:<id>"`,
-     * PayPal `custom_id` / MP `external_reference`) from the verified payload or
-     * the provider API. Its tenant owns the transaction being refunded.
+     * The payment's reference (`"<tenantId>:<id>"`, PayPal `custom_id` / MP
+     * `external_reference`) from the signed payload or the provider API.
+     * One-time payments: names the invoice. Refunds/reversals: a cross-check
+     * only (the owner comes from the stored transaction). Always a CLAIM: its
+     * tenant must be one the verifying account may affect.
      */
     paymentReference?: string;
+    /**
+     * Tenant named by the provider-side reference of a subscription event
+     * (MP `external_reference` prefix). A claim, checked like `paymentReference`.
+     */
+    referenceTenantId?: string;
+    /**
+     * When the provider says the event happened (ISO 8601): PayPal's signed
+     * `create_time`, MP's fetched `date_last_updated` / `last_modified`. Bounds
+     * how long a "record not found" miss is retried.
+     */
+    occurredAt?: string;
     /** The untouched provider payload, for auditing/debugging. */
     raw: unknown;
 }

@@ -24,6 +24,7 @@ import {
     type WebhookDispatchDeps,
     type WebhookDispatchResult,
 } from "./webhookDispatcher";
+import type { WebhookAuthority } from "./webhookAuthority";
 
 // ==================== TYPES ====================
 // (Preserved verbatim so importers don't break)
@@ -80,6 +81,8 @@ export interface PaypalWebhookHandlerDeps {
         tenantId: string;
     }) => Promise<unknown> | unknown;
     mapPaymentStatus: (paypalStatus: string) => PaymentStatus;
+    /** Forwarded to the dispatcher; omitted = system tenant only. */
+    authority?: WebhookAuthority;
 }
 
 // ==================== SHIM ====================
@@ -103,6 +106,7 @@ export async function processPaypalWebhookEvent(
         updateItemFromDb,
         secureBroadcast,
         mapPaymentStatus,
+        authority,
     } = deps;
 
     // Parse the raw PayPal event into a CanonicalPaymentEvent by delegating to
@@ -126,6 +130,7 @@ export async function processPaypalWebhookEvent(
         secureBroadcast,
         mapPaymentStatus,
         models,
+        authority,
     };
 
     const result: WebhookDispatchResult = await dispatchWebhookEvent(
