@@ -150,6 +150,9 @@ services:
       # Internal API URL (use app service name)
       NEXT_PUBLIC_API_URL: http://app:3000
 
+      # Connected-session re-check interval in ms (15000..3600000; empty = 60000)
+      REALTIME_SESSION_RECHECK_MS: ${REALTIME_SESSION_RECHECK_MS:-}
+
       # Debug logging (optional)
       DEBUG_WS: ${DEBUG_WS:-0}
     depends_on:
