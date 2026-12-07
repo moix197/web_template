@@ -4,6 +4,7 @@ import { logger } from "@moix197/observability/server";
 import { resolveRecipients, RecipientsConfig } from "@moix197/server-helpers";
 import { EmailConfig } from "./emailHelpers";
 import { sendEmails, EmailSendingStrategy } from "./sendEmails";
+import { getErrorMessage } from "./errorMessage";
 
 /**
  * Email hook parameters
@@ -14,13 +15,13 @@ export interface EmailHookParams {
     sendingStrategy?: EmailSendingStrategy;
     condition?: {
         path: string;
-        equals: any;
+        equals: unknown;
     };
     triggerFields?: string[];
-    itemData: Record<string, any>;
+    itemData: Record<string, unknown>;
     changedFields?: string[];
-    user?: any;
-    models: any;
+    user?: unknown;
+    models: Record<string, unknown>;
 }
 
 /**
@@ -122,12 +123,12 @@ export async function handleEmailHook(
         result.errors = sendResult.errors.map((e) => e.error);
 
         return result;
-    } catch (error: any) {
+    } catch (error) {
         logger.error("[handleEmailHook] Error processing email hook", { error: String(error) });
         return {
             success: false,
             emailsSent: result.emailsSent,
-            errors: [error.message || "Unknown error"],
+            errors: [getErrorMessage(error)],
         };
     }
 }
