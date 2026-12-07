@@ -261,7 +261,7 @@ function getFieldWhitelist(
 
     if (!allFieldPerms) return null;
 
-    const fields = allFieldPerms[category]?.[action];
+    const fields = getRawFieldGrant(allFieldPerms, category, action);
     if (!fields) return null; // no cap
 
     // Check if fields is scope-based (object) or simple (array)
@@ -274,20 +274,59 @@ function getFieldWhitelist(
             return new Set([]);
         }
 
-        const scopeFields = (fields as Record<string, string[] | ["*"]>)[parentCategory];
-        if (!scopeFields) return new Set([]); // No permission for this scope
+        // parentCategory is client-supplied: own keys only, so "__proto__" /
+        // "constructor" can't resolve to an inherited non-array (500).
+        const scopeFields = Object.hasOwn(fields, parentCategory)
+            ? (fields as Record<string, unknown>)[parentCategory]
+            : undefined;
+        if (!Array.isArray(scopeFields)) return new Set([]); // No permission for this scope
         if (scopeFields.includes("*")) return new Set(["*"]); // All fields
-        return new Set(scopeFields);
+        return new Set(scopeFields as string[]);
     }
 
     // Simple array - existing behavior
-    if (fields.length === 0) return null; // no cap
-    if (fields.includes("*" as any)) return new Set(["*"]); // no cap
+    if (!isArray) return new Set([]); // malformed grant: fail closed
+    const list = fields as string[];
+    if (list.length === 0) return null; // no cap
+    if (list.includes("*")) return new Set(["*"]); // no cap
 
-    return new Set(fields as string[]);
+    return new Set(list);
+}
+
+function getRawFieldGrant(
+    allFieldPerms: Record<string, unknown>,
+    category: string,
+    action: string
+): unknown {
+    if (!Object.hasOwn(allFieldPerms, category)) return undefined;
+    const actions = allFieldPerms[category];
+    if (!actions || typeof actions !== "object") return undefined;
+    return Object.hasOwn(actions, action)
+        ? (actions as Record<string, unknown>)[action]
+        : undefined;
+}
+
+/**
+ * True when the role's registry grant for `category`/`action` is parent-scoped
+ * (`fieldPermissions[category][action]` is an object keyed by parent category,
+ * e.g. `{ tasks: ["*"] }`). Such a grant only covers children of one concrete
+ * parent item, so callers must require and verify that parent.
+ */
+function isParentScopedGrant(
+    industry: string,
+    roleKey: string | null | undefined,
+    category: string,
+    action: Action
+): boolean {
+    if (!roleKey) return false;
+    const allFieldPerms = collectInheritedFieldPermissions(industry, roleKey);
+    if (!allFieldPerms) return false;
+    const fields = getRawFieldGrant(allFieldPerms, category, action);
+    return !!fields && typeof fields === "object" && !Array.isArray(fields);
 }
 
 export {
+    isParentScopedGrant,
     pickAllowedRoles,
     resolveAllowedRolesFromConfig,
     roleAllowed,
