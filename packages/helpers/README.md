@@ -324,7 +324,7 @@ Pure, **frontend-safe** resolver that turns a raw stored field value into its hu
 
 ```ts
 export function resolveFieldDisplayValue(
-  fieldPath: string,
+  fieldPath: string | undefined,
   rawValue: any,
   config: any,
   category: string

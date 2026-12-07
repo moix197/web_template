@@ -88,7 +88,8 @@ function readResolverFields(
  * resolveFieldDisplayValue("role", "admin", config, "invites"); // "admin"
  */
 function resolveFieldDisplayValue<TValue>(
-    fieldPath: string,
+    /** `undefined` for a column without a value path (matches no field). */
+    fieldPath: string | undefined,
     rawValue: TValue,
     config: Readonly<Record<string, ResolverCategoryConfig | undefined>> | null | undefined,
     category: string
