@@ -4,6 +4,14 @@ import { tryGetRequestContext } from "../middleware/context";
 import type { MiddlewareModule, RouteConfig } from "../middleware/types";
 import { UserFacingError } from "../api/handlers/UserFacingError";
 
+function makeSessionInvalidError() {
+    return Object.assign(new Error("You need to be logged in"), {
+        expose: true as const,
+        statusCode: 401,
+        code: "session_invalid",
+    });
+}
+
 function makeRequest(
     url = "https://example.com/api/test",
     init?: RequestInit
@@ -186,9 +194,9 @@ describe("composeMiddleware — kill switch", () => {
 
 describe("composeMiddleware — error envelope on chain throws", () => {
     // Regression: auth rejections thrown in the chain keep their status and code.
-    it("keeps a UserFacingError status and code (session_invalid) in the envelope", async () => {
+    it("keeps a public HTTP error's status and code (session_invalid) in the envelope", async () => {
         const dispatch = vi.fn(async (_req: Request) => {
-            throw new UserFacingError({ key: "errors.unexpectedError", statusCode: 401, code: "session_invalid" });
+            throw makeSessionInvalidError();
         });
         const wrapped = composeMiddleware({ dispatch, routeConfig: { auth: { action: "read" } } });
 

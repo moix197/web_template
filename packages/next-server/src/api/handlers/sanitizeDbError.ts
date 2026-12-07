@@ -1,5 +1,6 @@
 import { serverT } from "@moix197/i18n/server";
 import { UserFacingError } from "./UserFacingError";
+import { isPublicHttpError } from "./publicHttpError";
 
 // Parallel detection logic exists in resolveErrorStatus.ts (maps errors → HTTP status codes).
 // When adding a new error type here, update resolveErrorStatus.ts as well.
@@ -31,13 +32,20 @@ export function sanitizeDbError(
                 err: true,
                 message: serverT(error.translationKey, error.translationArgs, locale),
                 statusCode: error.statusCode,
-                ...(error.code ? { code: error.code } : {}),
             };
         }
         // Legacy string variant — pass through the English message unchanged
         return {
             err: true,
             message: error.message,
+            statusCode: error.statusCode,
+        };
+    }
+
+    if (isPublicHttpError(error)) {
+        return {
+            err: true,
+            message: error.translationKey ? serverT(error.translationKey, {}, locale) : error.message,
             statusCode: error.statusCode,
             ...(error.code ? { code: error.code } : {}),
         };
