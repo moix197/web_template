@@ -4,7 +4,7 @@ import { getStorageClient, getFileExplorerConfig } from "../../config";
 import fs from "fs";
 const config = getFileExplorerConfig();
 
-async function getRelatedPaths(parentId: string, name: string, dbItem = null) {
+async function getRelatedPaths(parentId: unknown, name: string, dbItem = null) {
 	let itemPath = `${name}`; //Root folder
 	let parentFolderPath = "";
 
@@ -42,13 +42,38 @@ async function getRelatedPaths(parentId: string, name: string, dbItem = null) {
 	return { itemPath, fullItemPath, parentFolderPath, fullParentFolderPath };
 }
 
+/** A folder row as the upload / create-folder paths use it. */
+export interface ParentFolder {
+	_id: unknown;
+	name: string;
+	path: string;
+	isDirectory: true;
+}
+
+const FOLDER_UNAVAILABLE =
+	"We couldn't prepare the destination folder, please try again later";
+
+function readField(doc: unknown, key: string): unknown {
+	return doc !== null && typeof doc === "object" ? Reflect.get(doc, key) : undefined;
+}
+
+/** Narrows a stored folder document; a row without an id or path can't parent a file. */
+function toParentFolder(doc: unknown, name: string): ParentFolder {
+	const id = readField(doc, "_id");
+	const folderPath = readField(doc, "path");
+	if (id == null || typeof folderPath !== "string" || folderPath === "") {
+		throw new Error(FOLDER_UNAVAILABLE);
+	}
+	return { _id: id, name, path: folderPath, isDirectory: true };
+}
+
 async function getParentObjFromDb(
 	name: string,
 	path: string,
-	parentId: string | null = null,
+	parentId: unknown = null,
 	rootName: string | null = null,
 	tenantId?: string
-) {
+): Promise<ParentFolder> {
 	const contentObj = {
 		name: name,
 		isDirectory: true,
@@ -58,12 +83,18 @@ async function getParentObjFromDb(
 		tenantId: tenantId,
 	};
 
-	const result = await config.findOrCreateDocument(
-		config.fileSystemModel,
-		contentObj,
-		contentObj
-	);
-	return result;
+	let result: unknown;
+	try {
+		result = await config.findOrCreateDocument(
+			config.fileSystemModel,
+			contentObj,
+			contentObj
+		);
+	} catch (error) {
+		console.error(`[file_explorer] Folder lookup/create failed for "${name}":`, error);
+		throw new Error(FOLDER_UNAVAILABLE);
+	}
+	return toParentFolder(result, name);
 }
 
 async function getOrCreateParentFolder(
@@ -85,7 +116,7 @@ async function getOrCreateParentFolder(
 		const parentUsingId = await getParentObjFromDb(
 			parentFolderId,
 			`${rootParent.path}/${parentFolderId}`,
-			rootParent?._id ? rootParent?._id : null,
+			rootParent._id,
 			parentCategory,
 			tenantId
 		);

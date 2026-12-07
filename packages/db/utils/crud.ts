@@ -5,17 +5,18 @@ import { connectToDatabase } from "./connection";
 import type {
     ClientSession,
     DbDocument,
+    DbHydratedDocument,
     DbModel,
     DeleteResult,
     Filter,
     InsertModel,
     PopulateSpec,
     SortSpec,
-    UntypedModels,
     UpdateResult,
     UpdateSpec,
 } from "./types";
 import { flattenUpdateObject } from "@moix197/helpers";
+import { assertNonEmptyFilter } from "./filterGuard";
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
 
 const MAX_BULK_UPDATE_IDS = 1000;
@@ -40,31 +41,28 @@ async function insertDocument<T extends object = DbDocument>(
     });
 }
 
-//create a function that queries the database for documents with the same value I provide, if it does not exists it creates a new document
 /**
- * Returns the existing (hydrated) document, the newly saved one, or, when the
- * save throws, the thrown value itself (it is returned, not rethrown).
+ * Returns the existing (hydrated) document matching `query`, or saves and
+ * returns a new one built from `values`. A failed save is rethrown.
  */
 async function findOrCreateDocument(
     model: InsertModel & Pick<DbModel, "findOne">,
     query: Filter,
     values: object
-): Promise<unknown> {
+): Promise<DbHydratedDocument> {
     await connectToDatabase();
-    const findResult = await model?.findOne(query);
-    //now if document does not get a value, it means it does not exist, so we create a new document
-    if (!findResult) {
-        const newDocument = await new model(values);
-        try {
-            const insertedNewDocument = await newDocument.save();
-            return insertedNewDocument;
-        } catch (error) {
-            console.log("error", error);
-            return error;
-        }
-    }
+    const existing = await model.findOne(query);
+    if (isHydratedDocument(existing)) return existing;
 
-    return findResult;
+    const saved = await new model(values).save();
+    if (!saved) {
+        throw new Error("We couldn't create the new entry on the DB, please try again later");
+    }
+    return saved;
+}
+
+function isHydratedDocument(value: unknown): value is DbHydratedDocument {
+    return value !== null && typeof value === "object" && typeof Reflect.get(value, "save") === "function";
 }
 
 async function findSingleDocument<T = DbDocument>(
@@ -107,12 +105,13 @@ async function findDocuments<T = DbDocument>(
 }
 
 async function updateDocument(
-    model: UntypedModels, // Mongoose model with updateOne (see UntypedModels)
-    filter: Filter, // Query filter for the update
+    model: Pick<DbModel, "updateOne">,
+    filter: Filter, // Query filter for the update (non-empty)
     update: object | undefined, // Fields to be updated
     customUpdateField: UpdateSpec | null = null, // Optionally, custom update fields
     session: ClientSession | null = null // Optional session for transactions
 ): Promise<UpdateResult> {
+    assertNonEmptyFilter(filter, "updateDocument");
     try {
         let updateField: UpdateSpec;
 
@@ -127,9 +126,7 @@ async function updateDocument(
             updateField = { $set: flattenedUpdate };
         }
 
-        // Use Mongoose model to update
-        const updateModel: Pick<DbModel, "updateOne"> = model;
-        const result = await updateModel.updateOne(filter, updateField, {
+        const result = await model.updateOne(filter, updateField, {
             session,
             runValidators: true,
         });
@@ -225,7 +222,7 @@ type TransactionOperation =
           type: "delete";
           category: string;
           collection: Pick<DbModel, "deleteOne" | "deleteMany">;
-          filter: Filter | undefined;
+          filter: Filter;
           single?: boolean;
       };
 
@@ -295,7 +292,8 @@ async function insertMultipleDocumentsWithTransaction(
                     modifiedCount: result.modifiedCount,
                 });
             } else if (operation.type === "delete") {
-                // Delete matching documents (single → at most one)
+                // Delete matching documents (single → at most one); never the whole collection
+                assertNonEmptyFilter(operation.filter, `delete in ${operation.category}`);
                 const deleteFn = operation.single ? "deleteOne" : "deleteMany";
                 const result: DeleteResult = await operation.collection[deleteFn](
                     operation.filter
@@ -380,24 +378,6 @@ async function bulkUpdateDocuments(
     }
 }
 
-async function deleteDocument(collectionName: string, filter: mongo.Filter<mongo.Document>) {
-    try {
-        const connection = await connectToDatabase();
-        // connectToDatabase() only resolves once the native db handle is set
-        const db = connection.db!;
-        const client = connection.client;
-        const collection = db.collection(collectionName);
-        const result = await collection.deleteOne(filter);
-        await client.close();
-        return result;
-    } catch (error) {
-        return {
-            err: true,
-            error: error,
-        };
-    }
-}
-
 export type { TransactionOperation, TransactionStepResult, TransactionResult };
 
 export {
@@ -408,7 +388,6 @@ export {
     joinDocuments,
     updateDocument,
     bulkUpdateDocuments,
-    deleteDocument,
     updateDocumentWithTransaction,
     insertMultipleDocumentsWithTransaction,
     findOrCreateDocument,

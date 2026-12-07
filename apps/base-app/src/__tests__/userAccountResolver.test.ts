@@ -3,6 +3,7 @@ import {
     AmbiguousAccountError,
     findOrCreateUserByEmail,
     findUserByEmail,
+    isLegacyAccountCheckEnabled,
     legacyAccountFilter,
 } from "../lib/userAccountResolver";
 import { makeFakeUsersCollection } from "./fakeUsersCollection";
@@ -26,14 +27,41 @@ describe("findOrCreateUserByEmail", () => {
         expect(users[0].account).toBe("bob@x.com");
     });
 
-    it("finds the normalised row first (no legacy query)", async () => {
+    it("finds the normalised row first, then checks it has no case-insensitive twin", async () => {
         const { users, deps } = makeFakeUsersCollection([{ account: "bob@x.com" }]);
 
         const user = await findOrCreateUserByEmail("  BOB@x.com ", EMAIL_DEFAULTS, deps);
 
         expect(user._id).toBe(users[0]._id);
+        expect(deps.findUsers).toHaveBeenNthCalledWith(1, { account: "bob@x.com" }, 1);
+        expect(deps.findUsers).toHaveBeenNthCalledWith(2, legacyAccountFilter("bob@x.com"), expect.any(Number));
+        expect(deps.setUserAccount).not.toHaveBeenCalled();
+    });
+
+    it("skips the twin check when it is switched off", async () => {
+        const { users, deps } = makeFakeUsersCollection([{ account: "bob@x.com" }]);
+        deps.checkExactMatchDuplicates = () => false;
+
+        const user = await findOrCreateUserByEmail("bob@x.com", EMAIL_DEFAULTS, deps);
+
+        expect(user._id).toBe(users[0]._id);
         expect(deps.findUsers).toHaveBeenCalledTimes(1);
-        expect(deps.findUsers).toHaveBeenCalledWith({ account: "bob@x.com" }, 1);
+    });
+
+    // Regression: an exact hit returned early, so a legacy `Bob@X.com`
+    // (holding the memberships) beside an empty `bob@x.com` was never seen.
+    it("refuses an exact hit that has a legacy mixed-case twin", async () => {
+        const { users, deps } = makeFakeUsersCollection([{ account: "Bob@X.com" }, { account: "bob@x.com" }]);
+
+        await expect(findOrCreateUserByEmail("bob@x.com", EMAIL_DEFAULTS, deps)).rejects.toBeInstanceOf(
+            AmbiguousAccountError,
+        );
+        expect(deps.createUser).not.toHaveBeenCalled();
+        expect(deps.setUserAccount).not.toHaveBeenCalled();
+        expect(deps.logError).toHaveBeenCalledWith(expect.stringContaining("several users"), {
+            userIds: users.map((u) => u._id),
+        });
+        expect(JSON.stringify(vi.mocked(deps.logError!).mock.calls)).not.toMatch(/bob@/i);
     });
 
     it("refuses (no user created, none picked) when several rows match case-insensitively", async () => {
@@ -98,6 +126,16 @@ describe("findUserByEmail", () => {
         const { deps } = makeFakeUsersCollection([{ account: "other@x.com" }]);
         await expect(findUserByEmail("bob@x.com", deps)).resolves.toBeNull();
         expect(deps.createUser).not.toHaveBeenCalled();
+    });
+});
+
+describe("isLegacyAccountCheckEnabled", () => {
+    it("is on unless explicitly set to off", () => {
+        expect(isLegacyAccountCheckEnabled(undefined)).toBe(true);
+        expect(isLegacyAccountCheckEnabled("")).toBe(true);
+        expect(isLegacyAccountCheckEnabled("on")).toBe(true);
+        expect(isLegacyAccountCheckEnabled("false")).toBe(true);
+        expect(isLegacyAccountCheckEnabled(" OFF ")).toBe(false);
     });
 });
 
