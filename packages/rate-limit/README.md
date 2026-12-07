@@ -307,12 +307,47 @@ interface RateLimitPolicyBase {
   keyBy?: Array<"userTenantId" | "tenantId" | "ip" | "apiKey" | "route">;
   prefix?: string;         // optional key prefix (default: "default")
   observe?: boolean;       // log-only mode — never returns 429
+  durable?: boolean;       // shared across instances, fails closed (fixed-window only; see Durable policies)
 }
 ```
 
+## Durable policies (serverless)
+
+Without Redis (e.g. Vercel serverless) the memory fallback is per process, so a limit is effectively not enforced across short-lived instances. Policies that must hold anyway set `durable: true`:
+
+| Redis | Durable store registered | Store used |
+|---|---|---|
+| healthy | any | Redis; on `EVAL` failure the durable store (never memory) |
+| unhealthy / absent | yes | the durable store |
+| unhealthy / absent | no | none: `rateLimit` throws `RateLimitStoreUnavailableError` |
+
+Durable policies **fail closed**: if the store errors, the error propagates out of `rateLimit` (not a `RateLimitError`), so the caller refuses the work instead of allowing it unthrottled. Only `fixed-window` is supported (`RateLimitPolicyError` otherwise); sliding-window and token-bucket have no store abstraction.
+
+The durable store is any `RateLimitStore`, registered once per process by the app (composition layer, so this package does not depend on `@moix197/db`):
+
+```ts
+import { setDurableRateLimitStore } from "@moix197/rate-limit/server";
+import { createMongoRateLimitStore } from "@moix197/db/server";
+
+setDurableRateLimitStore(createMongoRateLimitStore({ bucketModel: RateLimitBucket, tenantId: process.env.SYSTEM_TENANT_ID }));
+```
+
+The registration is kept on `globalThis`, so registering from `instrumentation.ts` is visible to route bundles. base-app does this in `src/config/setupRateLimit.ts` (called from `instrumentation.ts` and `customApiHandler`). Tests can inject `deps.durableStore` instead.
+
+Durable callers in base-app: the AI email LLM budget (`@moix197/ai-email` `consumeTenantLlmBudget`), the `rateLimit` lifecycle hook (AI draft regenerate), the magic-link per-email limit, the workspace-invite tenant/user limits, and the per-IP limits on `send-magic-link`, `verify-otp` and `pwa-bridge/create` (`durableIpRateLimit`).
+
+### Durable API (`@moix197/rate-limit/server`)
+
+| Export | Description |
+|---|---|
+| `setDurableRateLimitStore(store \| null)` | Registers (or clears) the process-wide durable store. Idempotent. |
+| `getDurableRateLimitStore()` | Returns the registered store or `undefined`. |
+| `RateLimitStoreUnavailableError` | Thrown by durable policies when neither Redis nor a durable store is available. |
+| `deps.durableStore` | Per-call override of the registered store (tests). |
+
 ## Redis Fallback
 
-> **Degraded mode:** When Redis is unavailable, the package falls back to a per-instance in-memory FIFO store. In multi-instance deployments this means limits are not globally enforced during Redis downtime. This is intentional degraded behavior — the package fails open, not closed.
+> **Degraded mode:** When Redis is unavailable, the package falls back to a per-instance in-memory FIFO store. In multi-instance deployments this means limits are not globally enforced during Redis downtime. This is intentional degraded behavior — the package fails open, not closed. Policies with `durable: true` are the exception (see [Durable policies](#durable-policies-serverless)).
 
 The Redis store is provided by the `@moix197/queue` peer dependency, which manages the shared Redis singleton used by BullMQ. You must have `@moix197/queue` installed and its Redis connection configured for global rate-limiting to take effect.
 
@@ -322,7 +357,7 @@ Before routing a request to the Redis store, `rateLimit()` calls `isRedisHealthy
 
 When the cached state is **healthy**, requests are counted via a Lua `EVAL` in Redis (atomic, globally consistent). When the cached state is **unhealthy**, or when a Redis `EVAL` fails at runtime, the call falls through to the in-process memory store inline — no second round-trip, no 429 cascade.
 
-### Failure modes (all fail-open)
+### Failure modes (all fail-open; durable policies use the durable store instead of memory)
 
 | Scenario | Behavior |
 |---|---|
@@ -459,7 +494,9 @@ The following routes have tailored rate-limit policies applied. All other routes
 
 | Route | Strategy | Limit | Window | keyBy |
 |---|---|---|---|---|
-| `api/auth/send-magic-link` | sliding-window | 5 | 60s | `["ip"]` |
+| `api/auth/send-magic-link` | fixed-window, durable | 5 | 60s | `["ip"]` |
+| `api/auth/verify-otp` | fixed-window, durable | 5 | 60s | `["ip"]` |
+| `api/auth/pwa-bridge/create` | fixed-window, durable | 10 | 60s | `["ip"]` |
 | `api/acceptinvite` | sliding-window | 10 | 60s | `["ip"]` |
 | `api/generateWorkspaceInvite` | fixed-window | 20 | 3600s | `["userTenantId"]` |
 
