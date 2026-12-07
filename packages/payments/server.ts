@@ -36,6 +36,7 @@ export * from "./src/helpers/webhookDispatcher";
 // Webhook verifying-account selection + tenant authority binding
 export * from "./src/helpers/webhookAuthority";
 export * from "./src/helpers/transactionLookup";
+export { assertWriteMatched } from "./src/helpers/assertWriteMatched";
 
 // Queue name constant
 export { SUBSCRIPTION_QUEUE } from "./src/constants";
