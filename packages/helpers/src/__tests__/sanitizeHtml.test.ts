@@ -196,8 +196,66 @@ describe("extractTextFromHtml hidden elements", () => {
         ["visibility:visible;visibility:collapse", ""],
         ["opacity:0abc", "T"],
         [`display:${"n".repeat(100)}one`, "T"],
+        // Junk later values are invalid, so they never cancel an earlier hiding one...
+        ["display:none;display:x", ""],
+        ["display:none;display:none important", ""],
+        ["display:none;display:block block", ""],
+        ["display:none;display:list-item grid", ""],
+        ["display:none;display:var(--d)", ""],
+        ["display:none;display:bl\\6f ck", ""],
+        ["visibility:hidden;visibility:x", ""],
+        ["visibility:hidden;visibility:hidden important", ""],
+        ["font-size:0;font-size:x", ""],
+        ["font-size:0;font-size:12", ""],
+        ["opacity:0;opacity:x", ""],
+        ["opacity:0;opacity:1px", ""],
+        // ...nor hide anything themselves.
+        ["display:x", "T"],
+        ["visibility:x", "T"],
+        ["font-size:x", "T"],
+        ["opacity:x", "T"],
+        // Valid display values (incl. multi-keyword) still override.
+        ["display:none;display:inline flex", "T"],
+        ["display:none;display:list-item block flow-root", "T"],
+        ["display:none;display:table-row-group", "T"],
+        ["display:none;display:ruby-text", "T"],
+        // Values we cannot evaluate: visible for font-size / opacity / visibility.
+        ["font-size:0;font-size:calc(10px + 2px)", "T"],
+        ["font-size:0;font-size:var(--s)", "T"],
+        ["font-size:0;font-size:1\\34 px", "T"],
+        ["opacity:0;opacity:calc(1)", "T"],
+        ["visibility:hidden;visibility:var(--v)", "T"],
+        // Scientific notation is parsed.
+        ["font-size:0e3px", ""],
+        ["font-size:0;font-size:1.4e1px", "T"],
+        ["opacity:1e-9", "T"],
+        ["opacity:0e1", ""],
     ])("resolves style %j like a browser", (style, expected) => {
         expect(extractTextFromHtml(`<span style="${style}">T</span>`)).toBe(expected);
+    });
+
+    it("does not let a junk display value override the hidden attribute", () => {
+        expect(extractTextFromHtml('<div hidden style="display:bogus">LEAK</div>')).toBe("");
+        expect(extractTextFromHtml('<div hidden style="display:var(--x)">LEAK</div>')).toBe("");
+        expect(extractTextFromHtml('<span style="display:none;display:x">LEAK</span>')).toBe("");
+    });
+
+    it.each([
+        ['<div style="font:14px Arial">VIS</div>', "font shorthand"],
+        ['<div style="font:italic bold 14px/1.5 Arial, sans-serif">VIS</div>', "font shorthand with style, weight and line-height"],
+        ['<div style="font:caption">VIS</div>', "system font"],
+        ['<div style="font:calc(1em + 4px) Arial">VIS</div>', "font shorthand we cannot evaluate"],
+        ['<font size="2">VIS</font>', "<font size>"],
+        ['<font size="+1">VIS</font>', "<font size=+n>"],
+    ])("re-enables text under a font-size:0 cell via %s (%s)", (inner) => {
+        expect(extractTextFromHtml(`<table><tr><td style="font-size:0">gap${inner}</td></tr></table>`)).toBe("VIS");
+    });
+
+    it("drops text whose font shorthand size is 0 and lets inline font-size beat <font size>", () => {
+        expect(extractTextFromHtml('<p>a</p><span style="font:0px Arial">x</span><span style="font:bold 0/1 serif">y</span>')).toBe("a");
+        expect(extractTextFromHtml('<font size="3" style="font-size:0">x</font>z')).toBe("z");
+        expect(extractTextFromHtml('<td style="font-size:0"><span style="font:14px a;font-size:0">x</span></td>')).toBe("");
+        expect(extractTextFromHtml('<td style="font-size:0"><font size="abc">x</font></td>')).toBe("");
     });
 });
 
