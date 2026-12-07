@@ -88,6 +88,7 @@ vi.mock("@moix197/observability/server", () => ({
 }));
 vi.mock("@moix197/server-helpers", async () => ({
     ...(await import("@moix197/server-helpers/src/routeHelpers")),
+    ...(await import("@moix197/server-helpers/src/lifecycleGuards")),
     broadcastItemEvent: vi.fn(),
 }));
 
@@ -236,6 +237,17 @@ describe("/api/bulkUpdate uses the /update per-item path", () => {
         );
 
         await expect(run(bulkUpdatePost)).rejects.toThrow(/frozen/);
+        expect(m.updateItemFromDb).not.toHaveBeenCalled();
+    });
+
+    it("rejects categories with disableBulkUpdate without writing", async () => {
+        m.configs = {
+            userTenants: makeCategoryConfig({ data: { model: "userTenants", scope: "all" }, disableBulkUpdate: true }),
+        };
+        setRequest({ category: "userTenants", ids: [ITEM_A], data: { title: "x" } });
+
+        await expect(run(bulkUpdatePost)).rejects.toThrow(/Bulk update is not allowed/);
+        expect(m.checkIfItemExistsOnDb).not.toHaveBeenCalled();
         expect(m.updateItemFromDb).not.toHaveBeenCalled();
     });
 
