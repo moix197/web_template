@@ -41,7 +41,7 @@ function signManifest(opts: {
 
 function makeProvider(secret?: string): MercadoPagoProvider {
     return new MercadoPagoProvider(
-        { mp_access_token: "tok", mp_webhook_secret: secret } as any,
+        { mp_access_token: "tok", mp_webhook_secret: secret },
         TENANT_ID,
         "sandbox"
     );

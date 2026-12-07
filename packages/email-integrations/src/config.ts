@@ -24,7 +24,8 @@ export interface EmailIntegrationsConfig {
 
 export type TokenRefreshResult =
     | { ok: true; tokens: OAuthTokens }
-    | { ok: false; permanent: boolean; error: string };
+    /** `error` is Google's OAuth error code or the error message; a string in practice, passed through unchecked. */
+    | { ok: false; permanent: boolean; error: unknown };
 
 let config: EmailIntegrationsConfig | null = null;
 

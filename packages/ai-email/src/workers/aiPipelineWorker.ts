@@ -1,6 +1,12 @@
 import { QueueManager, getTenantFairnessRedis, acquireTenantSlot, releaseTenantSlot, TENANT_FAIRNESS_DEFAULTS } from "@moix197/queue/server";
 import { AI_PIPELINE_QUEUE } from "../constants";
-import type { AiPipelineJobData } from "../types";
+import type { QueueJob } from "@moix197/queue";
+import type {
+    AiPipelineJobData,
+    AiPipelineStepType,
+    AiPipelineWorkerJobData,
+    DeleteItemFromDbFn,
+} from "../types";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import {
     runClassification,
@@ -14,7 +20,7 @@ import {
 import { discardedEmailCleanup } from "../cleanup/discardedEmailCleanup";
 
 export interface AiPipelineWorkerConfig extends OrchestratorDeps {
-    deleteItemFromDb: (args: any) => Promise<any>;
+    deleteItemFromDb: DeleteItemFromDbFn;
 }
 
 // Job types that run at the system level (no tenantId, skip fairness)
@@ -23,9 +29,27 @@ const SYSTEM_JOB_TYPES = new Set(["ai-stalled-recovery", "ai-email-cleanup"]);
 const INBOX_BROADCAST_JOB_TYPES = new Set(["AI_VALIDATE", "AI_SEND_REPLY"]);
 const DRAFT_BROADCAST_JOB_TYPES = new Set(["AI_GENERATE_DRAFT", "AI_VALIDATE", "AI_SEND_REPLY"]);
 
-async function broadcastPipelineJobResult(jobType: string, jobData: AiPipelineJobData): Promise<void> {
-    if (SYSTEM_JOB_TYPES.has(jobType) || !jobData.tenantId || !jobData.incomingEmailId) return;
+const PIPELINE_STEP_TYPES: ReadonlySet<string> = new Set<AiPipelineStepType>([
+    "AI_CLASSIFY",
+    "AI_BUILD_CONTEXT",
+    "AI_GENERATE_DRAFT",
+    "AI_VALIDATE",
+    "AI_SEND_REPLY",
+]);
+
+interface WorkerJob {
+    type: string;
+    data: AiPipelineWorkerJobData;
+}
+
+/** queueAdapter enqueues each step with job name = `type`, so the job type selects the payload shape. */
+function isPipelineStepJob(job: WorkerJob): job is { type: AiPipelineStepType; data: AiPipelineJobData } {
+    return PIPELINE_STEP_TYPES.has(job.type);
+}
+
+async function broadcastPipelineJobResult(jobType: string, jobData: AiPipelineWorkerJobData): Promise<void> {
     const { tenantId, incomingEmailId, draftId } = jobData;
+    if (SYSTEM_JOB_TYPES.has(jobType) || !tenantId || !incomingEmailId) return;
     if (INBOX_BROADCAST_JOB_TYPES.has(jobType)) {
         await secureBroadcast({ event: "category:itemUpdated", category: "incomingEmails", itemId: incomingEmailId, tenantId }).catch(() => {});
     }
@@ -34,17 +58,10 @@ async function broadcastPipelineJobResult(jobType: string, jobData: AiPipelineJo
     }
 }
 
-async function processJob(jobType: string, jobData: AiPipelineJobData, config: AiPipelineWorkerConfig): Promise<void> {
-    if (jobType === "AI_CLASSIFY") {
-        await runClassification(jobData, config);
-    } else if (jobType === "AI_BUILD_CONTEXT") {
-        await runContextBuild(jobData, config);
-    } else if (jobType === "AI_GENERATE_DRAFT") {
-        await runDraftGeneration(jobData, config);
-    } else if (jobType === "AI_VALIDATE") {
-        await runValidation(jobData, config);
-    } else if (jobType === "AI_SEND_REPLY") {
-        await runSendReply(jobData, config);
+async function processJob(jobType: string, jobData: AiPipelineWorkerJobData, config: AiPipelineWorkerConfig): Promise<void> {
+    const job: WorkerJob = { type: jobType, data: jobData };
+    if (isPipelineStepJob(job)) {
+        await runPipelineStep(job.type, job.data, config);
     } else if (jobType === "ai-stalled-recovery") {
         await recoverStalledDrafts(config);
     } else if (jobType === "ai-email-cleanup") {
@@ -58,13 +75,27 @@ async function processJob(jobType: string, jobData: AiPipelineJobData, config: A
     }
 }
 
+async function runPipelineStep(jobType: AiPipelineStepType, jobData: AiPipelineJobData, config: AiPipelineWorkerConfig): Promise<void> {
+    if (jobType === "AI_CLASSIFY") {
+        await runClassification(jobData, config);
+    } else if (jobType === "AI_BUILD_CONTEXT") {
+        await runContextBuild(jobData, config);
+    } else if (jobType === "AI_GENERATE_DRAFT") {
+        await runDraftGeneration(jobData, config);
+    } else if (jobType === "AI_VALIDATE") {
+        await runValidation(jobData, config);
+    } else if (jobType === "AI_SEND_REPLY") {
+        await runSendReply(jobData, config);
+    }
+}
+
 export function initializeAiPipelineWorker(config: AiPipelineWorkerConfig): void {
     const { maxConcurrentPerTenant, delayWhenThrottled, ttlSeconds } = TENANT_FAIRNESS_DEFAULTS;
 
     QueueManager.registerWorker(
         AI_PIPELINE_QUEUE,
-        async (job: any, token?: string) => {
-            const jobData = job.data as AiPipelineJobData;
+        async (job: QueueJob<AiPipelineWorkerJobData>, token?: string) => {
+            const jobData = job.data;
             const jobType = jobData.type ?? job.name;
             console.log(`[AiPipelineWorker] Processing job ${job.id}, type: ${jobType}`);
 

@@ -16,6 +16,15 @@ import {
     releaseAiPipelineTenantSlot,
 } from "../queueAdapter";
 import { sendGmailReply, needsRefresh, refreshAccessToken } from "@moix197/email-integrations/server";
+import { getErrorField, isDuplicateKeyError } from "@moix197/email-integrations";
+import type {
+    AddItemToDbFn,
+    EmailIntegration,
+    GetDataFromDbFn,
+    IncomingEmail,
+    ModelRegistry,
+    UpdateItemFromDbFn,
+} from "@moix197/email-integrations";
 import type { AiPipelineJobData } from "../types";
 import {
     AiDraftStatusValues,
@@ -27,21 +36,31 @@ import {
     idToString,
     isObjectIdString,
 } from "@moix197/helpers";
-import type { AiDraftStatus } from "@moix197/helpers";
-import type { ContextData, AiEmailPipelineConfig } from "../types";
+import type { AiDraftStatus, AiIntent } from "@moix197/helpers";
+import type {
+    AiContext,
+    AiEmailDraft,
+    AiEmailPipelineConfig,
+    AuditLogEntry,
+    FindOneAndUpdateInDbFn,
+} from "../types";
+import { fromEmailField, senderAddressOf } from "./emailFields";
 
 export interface OrchestratorDeps {
-    getDataFromDb: (args: any) => Promise<any>;
-    addItemToDb: (args: any) => Promise<any>;
-    updateItemFromDb: (args: any) => Promise<any>;
-    findOneAndUpdateInDb: (args: any) => Promise<any>;
-    models: any;
+    getDataFromDb: GetDataFromDbFn;
+    addItemToDb: AddItemToDbFn;
+    updateItemFromDb: UpdateItemFromDbFn;
+    findOneAndUpdateInDb: FindOneAndUpdateInDbFn;
+    models: ModelRegistry;
     pipelineConfig: AiEmailPipelineConfig;
 }
 
+/** Tenant fields the pipeline reads. */
+type TenantFields = { industry?: string; name?: string; businessName?: string };
+
 // ─── Shared helpers ───────────────────────────────────────────────────────────
 
-function makeAuditEntry(status: AiDraftStatus, message?: string): object {
+function makeAuditEntry(status: AiDraftStatus, message?: string): AuditLogEntry {
     return { status, timestamp: new Date(), message };
 }
 
@@ -60,7 +79,7 @@ function requireTenantId(tenantId: unknown): string {
 async function updateDraftStatusAndLog(
     draftId: string,
     status: AiDraftStatus,
-    fields: Record<string, any>,
+    fields: Record<string, unknown>,
     auditMessage: string,
     deps: TenantWriteDeps,
 ): Promise<void> {
@@ -94,12 +113,12 @@ async function syncEmailAiStatus(
 async function loadDraft(
     params: { draftId?: string; incomingEmailId: string; tenantId: string },
     deps: Pick<OrchestratorDeps, "getDataFromDb" | "models">,
-): Promise<any> {
+): Promise<AiEmailDraft | null | undefined> {
     const filter = params.draftId
         ? { _id: params.draftId, tenantId: params.tenantId }
         : { tenantId: params.tenantId, incomingEmailId: params.incomingEmailId };
 
-    const result = await deps.getDataFromDb({
+    const result = await deps.getDataFromDb<AiEmailDraft>({
         category: "aiEmailDrafts",
         data: filter,
         models: deps.models,
@@ -111,8 +130,8 @@ async function loadEmail(
     incomingEmailId: string,
     tenantId: string,
     deps: Pick<OrchestratorDeps, "getDataFromDb" | "models">,
-): Promise<any> {
-    const result = await deps.getDataFromDb({
+): Promise<IncomingEmail | null | undefined> {
+    const result = await deps.getDataFromDb<IncomingEmail>({
         category: "incomingEmails",
         data: { _id: incomingEmailId, tenantId },
         models: deps.models,
@@ -123,8 +142,8 @@ async function loadEmail(
 async function loadTenant(
     tenantId: string,
     deps: Pick<OrchestratorDeps, "getDataFromDb" | "models">,
-): Promise<any> {
-    const result = await deps.getDataFromDb({
+): Promise<TenantFields | null | undefined> {
+    const result = await deps.getDataFromDb<TenantFields>({
         category: "tenants",
         data: { _id: tenantId },
         models: deps.models,
@@ -136,8 +155,8 @@ async function loadIntegration(
     integrationId: string,
     tenantId: string,
     deps: Pick<OrchestratorDeps, "getDataFromDb" | "models">,
-): Promise<any> {
-    const result = await deps.getDataFromDb({
+): Promise<EmailIntegration | null | undefined> {
+    const result = await deps.getDataFromDb<EmailIntegration>({
         category: "emailIntegrations",
         data: { _id: integrationId, tenantId },
         models: deps.models,
@@ -149,14 +168,19 @@ function formatPolicyViolation(v: { type: string; message: string }): string {
     return `${v.type}: ${v.message}`;
 }
 
+function isIntentIn(intents: AiIntent[], intent: AiIntent | null): boolean {
+    return intent !== null && intents.includes(intent);
+}
+
 /** Text the draft may legitimately quote contact details from (sender-scoped). */
-function collectAllowedContactSources(draft: any, email: any): string[] {
+function collectAllowedContactSources(draft: AiEmailDraft, email: IncomingEmail | null | undefined): string[] {
     return [
         JSON.stringify(draft.contextSnapshot ?? {}),
         JSON.stringify(email?.from ?? ""),
         JSON.stringify(email?.to ?? ""),
         email?.subject ?? "",
-        email?.body ?? "",
+        // Known bug (reported): incomingEmails has no `body` field, so bodyText is never a source.
+        "",
         email?.snippet ?? "",
     ];
 }
@@ -177,15 +201,15 @@ export async function runClassification(
     }
 
     // Create draft or recover existing (11000 = duplicate → already created)
-    let draft: any;
+    let draft: AiEmailDraft | null | undefined;
     try {
-        draft = await addItemToDb({
+        draft = await addItemToDb<AiEmailDraft>({
             category: "aiEmailDrafts",
             data: { tenantId, incomingEmailId, integrationId, status: "pending", retryCount: 0 },
             models,
         });
-    } catch (err: any) {
-        if (err?.code === 11000) {
+    } catch (err) {
+        if (isDuplicateKeyError(err)) {
             draft = await loadDraft({ incomingEmailId, tenantId }, { getDataFromDb, models });
             if (!draft) {
                 throw new Error(`Draft not found after duplicate key for incomingEmailId ${incomingEmailId}`);
@@ -205,7 +229,7 @@ export async function runClassification(
     }
 
     // Check integration is still connected
-    const integrations = await getDataFromDb({
+    const integrations = await getDataFromDb<EmailIntegration>({
         category: "emailIntegrations",
         data: { _id: integrationId, status: "connected" },
         models,
@@ -224,7 +248,7 @@ export async function runClassification(
     }
 
     const preClassifyInput = {
-        from: email.from?.email ?? "",
+        from: fromEmailField(email.from) ?? "",
         subject: email.subject ?? "",
         contentTypes: email.rawMetadata?.contentTypes ?? [],
         listUnsubscribe: email.rawMetadata?.listUnsubscribe,
@@ -264,12 +288,12 @@ export async function runClassification(
     if ((email.rawMetadata?.contentTypes ?? []).includes("text/calendar")) hints.push("has_calendar_attachment");
     if (email.rawMetadata?.listUnsubscribe) hints.push("has_unsubscribe_header");
     if (email.rawMetadata?.listId) hints.push("from_mailing_list");
-    if (/^no-?reply@|^notifications?@/i.test(email.from?.email ?? "")) hints.push("from_noreply_address");
+    if (/^no-?reply@|^notifications?@/i.test(fromEmailField(email.from) ?? "")) hints.push("from_noreply_address");
 
     const llmClient = createLlmClient({ apiKey: config.apiKey, baseUrl: config.baseUrl });
 
     const result = await classifyIntent(
-        { from: email.from?.email ?? "", subject: email.subject ?? "", snippet: email.snippet ?? "" },
+        { from: fromEmailField(email.from) ?? "", subject: email.subject ?? "", snippet: email.snippet ?? "" },
         llmClient,
         config.classificationModel,
         hints,
@@ -328,7 +352,7 @@ export async function runContextBuild(
     }
 
     // Skip intents: classify-only, no draft
-    if (pipelineConfig.skipIntents.includes(draft.intent)) {
+    if (isIntentIn(pipelineConfig.skipIntents, draft.intent)) {
         await updateDraftStatusAndLog(
             draftId,
             "skipped",
@@ -361,7 +385,7 @@ export async function runContextBuild(
             integrationId,
             intent: draft.intent,
             industry,
-            senderEmail: email.from?.email ?? (typeof email.from === "string" ? email.from : ""),
+            senderEmail: senderAddressOf(email.from),
             threadId: email.threadId,
         },
         {
@@ -382,15 +406,15 @@ export async function runContextBuild(
     // Load per-integration AI context
     let aiContextContent: string | null = null;
     try {
-        const aiContextResult = await getDataFromDb({
+        const aiContextResult = await getDataFromDb<AiContext>({
             category: "aiContexts",
             data: { tenantId, scope: "emailIntegrations", scopeId: integrationId, status: "active" },
             models,
         });
         const aiContext = Array.isArray(aiContextResult) ? aiContextResult[0] : aiContextResult;
         aiContextContent = aiContext?.content ?? null;
-    } catch (err: any) {
-        console.warn(`[PipelineOrchestrator] Failed to load AI context for integration ${integrationId}: ${err?.message}`);
+    } catch (err) {
+        console.warn(`[PipelineOrchestrator] Failed to load AI context for integration ${integrationId}: ${getErrorField(err, "message")}`);
     }
 
     const snapshotFields = {
@@ -399,7 +423,7 @@ export async function runContextBuild(
     };
 
     // Non-auto-draft: save context snapshot, pause pipeline for human trigger (Stage 3)
-    if (!pipelineConfig.autoDraftIntents.includes(draft.intent)) {
+    if (!isIntentIn(pipelineConfig.autoDraftIntents, draft.intent)) {
         await updateDraftStatusAndLog(
             draftId,
             "classified",
@@ -495,16 +519,18 @@ export async function runDraftGeneration(
 
         const llmClient = createLlmClient({ apiKey: config.apiKey, baseUrl: config.baseUrl });
 
-        const emailBody = (email.body ?? email.snippet ?? "").slice(0, config.maxBodyChars);
-        const attachments = email.rawMetadata?.payload?.parts?.filter((p: any) => p.filename) ?? [];
-        const contextSnapshot = draft.contextSnapshot as ContextData;
+        // Known bugs (reported): incomingEmails has no `body` (bodyText is never sent, only the
+        // snippet) and stores no MIME parts (attachments are never detected).
+        const emailBody = (email.snippet ?? "").slice(0, config.maxBodyChars);
+        const attachments: Array<{ filename?: string }> = [];
+        const contextSnapshot = draft.contextSnapshot;
         const aiContextContent = contextSnapshot.aiContextContent ?? null;
 
         const draftResult = await generateDraft(
             {
                 email: {
                     subject: email.subject ?? "",
-                    from: email.from?.email ?? (typeof email.from === "string" ? email.from : ""),
+                    from: senderAddressOf(email.from),
                     body: emailBody,
                     attachments,
                 },
@@ -546,8 +572,8 @@ export async function runDraftGeneration(
         await enqueueAiValidate({ incomingEmailId, tenantId, integrationId, draftId });
 
         console.log(`[PipelineOrchestrator] Draft ${draftId} generated, enqueued validation`);
-    } catch (err: any) {
-        const message = err?.message ?? "Unknown error during draft generation";
+    } catch (err) {
+        const message = getErrorField(err, "message") ?? "Unknown error during draft generation";
         console.error(`[PipelineOrchestrator] Draft ${draftId} generation failed: ${message}`);
         await updateDraftStatusAndLog(draftId, "failed", { errorMessage: message }, `Draft generation failed: ${message}`, { updateItemFromDb, models, tenantId });
         await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models, tenantId });
@@ -661,10 +687,10 @@ export async function runValidation(
                 { jobId: `ai_draft_ready_notify_${draftId}` },
             );
         }
-    } catch (err: any) {
+    } catch (err) {
         console.error(
             `[PipelineOrchestrator] Failed to enqueue draft-ready notification for draft ${draftId}:`,
-            err?.message ?? err,
+            getErrorField(err, "message") ?? err,
         );
     }
 }
@@ -744,7 +770,7 @@ export async function runSendReply(
         return;
     }
 
-    const toAddress = email.from?.email ?? (typeof email.from === "string" ? email.from : "");
+    const toAddress = senderAddressOf(email.from);
     const messageId = email.messageId ?? "";
 
     let sentMessageId: string;
@@ -759,8 +785,8 @@ export async function runSendReply(
             threadId: email.threadId ?? "",
         });
         sentMessageId = result.messageId;
-    } catch (err: any) {
-        const errMsg = err?.message ?? String(err);
+    } catch (err) {
+        const errMsg = getErrorField(err, "message") ?? String(err);
         console.error(`[PipelineOrchestrator] Draft ${draftId} send failed:`, errMsg);
         await updateDraftStatusAndLog(draftId, "failed", { errorMessage: errMsg }, `Send failed: ${errMsg}`, { updateItemFromDb, models, tenantId });
         await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models, tenantId });
@@ -820,13 +846,21 @@ const MAX_RETRY_COUNT = 8;
 
 const INTERMEDIATE_STATUSES = AiDraftStatusValues.filter(isAiDraftIntermediate);
 
+/**
+ * Stalled-sweep row. Its ids are forwarded unchanged into job payloads, so they
+ * carry the payloads' JSON-plain string type (lean() yields ObjectIds here;
+ * normalising them to strings is tracked separately).
+ */
+type StalledDraft = Omit<AiEmailDraft, "tenantId" | "incomingEmailId" | "integrationId">
+    & Pick<AiPipelineJobData, "tenantId" | "incomingEmailId" | "integrationId">;
+
 export async function recoverStalledDrafts(deps: OrchestratorDeps): Promise<void> {
     const { getDataFromDb, updateItemFromDb, models } = deps;
 
     const cutoff = new Date(Date.now() - STALLED_TIMEOUT_MS);
 
     // Cross-tenant query — intentionally omits tenantId (system-level recovery operation)
-    const stalledDrafts: any[] = (await getDataFromDb({
+    const stalledDrafts = (await getDataFromDb<StalledDraft>({
         category: "aiEmailDrafts",
         data: {
             status: { $in: INTERMEDIATE_STATUSES },
@@ -889,8 +923,8 @@ export async function recoverStalledDrafts(deps: OrchestratorDeps): Promise<void
         // can acquire it immediately instead of waiting for TTL expiry.
         try {
             await releaseAiPipelineTenantSlot(tenantId);
-        } catch (err: any) {
-            console.warn(`[PipelineOrchestrator] Failed to release fairness slot for tenant ${tenantId}:`, err?.message);
+        } catch (err) {
+            console.warn(`[PipelineOrchestrator] Failed to release fairness slot for tenant ${tenantId}:`, getErrorField(err, "message"));
         }
 
         if (status === "classifying") {

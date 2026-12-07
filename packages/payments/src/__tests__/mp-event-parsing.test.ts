@@ -19,24 +19,27 @@ const mockPreApprovalGet = vi.fn();
 const mockPaymentGet = vi.fn();
 
 vi.mock("mercadopago", () => {
-    // Use function constructors (not arrow functions) so `new` works correctly.
-    function MockMercadoPagoConfig(this: any, _config: any) {
-        this.accessToken = _config?.accessToken ?? "";
+    // Constructible classes (not arrow functions) so `new` works correctly.
+    class MockMercadoPagoConfig {
+        accessToken: string;
+        constructor(_config?: { accessToken?: string }) {
+            this.accessToken = _config?.accessToken ?? "";
+        }
     }
-    function MockPreApproval(this: any, _config: any) {
-        this.get = mockPreApprovalGet;
-        this.create = vi.fn();
-        this.update = vi.fn();
+    class MockPreApproval {
+        get = mockPreApprovalGet;
+        create = vi.fn();
+        update = vi.fn();
     }
-    function MockPreApprovalPlan(this: any, _config: any) {
-        this.create = vi.fn();
-        this.get = vi.fn();
+    class MockPreApprovalPlan {
+        create = vi.fn();
+        get = vi.fn();
     }
-    function MockPayment(this: any, _config: any) {
-        this.get = mockPaymentGet;
+    class MockPayment {
+        get = mockPaymentGet;
     }
-    function MockPreference(this: any, _config: any) {
-        this.create = vi.fn();
+    class MockPreference {
+        create = vi.fn();
     }
     return {
         MercadoPagoConfig: MockMercadoPagoConfig,
@@ -105,7 +108,7 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
             expect(event.type).toBe("subscription.activated");
             expect(event.tenantId).toBe(SYSTEM_TENANT_ID);
             // providerEventId is keyed on data.id (+ fetched status / last update)
-            expect(event.providerEventId.startsWith(`${PREAPPROVAL_ID}:`)).toBe(true);
+            expect(event.providerEventId?.startsWith(`${PREAPPROVAL_ID}:`)).toBe(true);
             expect(event.providerSubscriptionId).toBe(PREAPPROVAL_ID);
             expect(event.subscriptionId).toBe(SUBSCRIPTION_MONGO_ID);
             expect(event.raw).toBe(body);
@@ -133,7 +136,7 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
             const event = await provider.parseWebhookEvent({}, body, deps);
 
             // providerEventId is keyed on body.data.id, NOT on the fetched preapproval.id
-            expect(event.providerEventId.startsWith(`${PREAPPROVAL_ID}:`)).toBe(true);
+            expect(event.providerEventId?.startsWith(`${PREAPPROVAL_ID}:`)).toBe(true);
         });
     });
 
@@ -155,7 +158,7 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
 
             const event = await provider.parseWebhookEvent({}, body, makeDeps());
             expect(event.type).toBe("subscription.cancelled");
-            expect(event.providerEventId.startsWith(`${"2c938084726fca480172750000000002"}:`)).toBe(true);
+            expect(event.providerEventId?.startsWith(`${"2c938084726fca480172750000000002"}:`)).toBe(true);
         });
     });
 
@@ -204,7 +207,7 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
             expect(event.type).toBe("subscription.payment_completed");
             expect(event.tenantId).toBe(SYSTEM_TENANT_ID);
             // providerEventId = payment's id (stringified) — stable across retries
-            expect(event.providerEventId.startsWith(`${PAYMENT_ID_STR}:`)).toBe(true);
+            expect(event.providerEventId?.startsWith(`${PAYMENT_ID_STR}:`)).toBe(true);
             expect(event.captureId).toBe(PAYMENT_ID_STR);
             expect(event.amount).toBe(1500.0);
             expect(event.currency).toBe("ARS");
@@ -240,7 +243,7 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
             expect(event.tenantId).toBe(SYSTEM_TENANT_ID);
             expect(event.subscriptionId).toBe(SUBSCRIPTION_MONGO_ID);
             // providerEventId = payment's id (stringified) — stable across retries
-            expect(event.providerEventId.startsWith(`${PAYMENT_ID_STR}:`)).toBe(true);
+            expect(event.providerEventId?.startsWith(`${PAYMENT_ID_STR}:`)).toBe(true);
             // No providerSubscriptionId on the proration one-off path — the
             // dispatcher resolves the subscription by our MongoDB _id.
             expect(event.providerSubscriptionId).toBeUndefined();
@@ -277,7 +280,7 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
 
             expect(event.type).toBe("payment.refunded");
             expect(event.tenantId).toBe(SYSTEM_TENANT_ID);
-            expect(event.providerEventId.startsWith(`${REFUND_PAYMENT_ID_STR}:`)).toBe(true);
+            expect(event.providerEventId?.startsWith(`${REFUND_PAYMENT_ID_STR}:`)).toBe(true);
             expect(event.captureId).toBe(REFUND_PAYMENT_ID_STR);
             // No subscriptionId on refund events — dispatcher resolves from transaction
             expect(event.subscriptionId).toBeUndefined();
@@ -333,7 +336,7 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
             expect(event.type).toBe("payment.reversed");
             expect(event.tenantId).toBe(SYSTEM_TENANT_ID);
             expect(event.paymentReference).toBe(EXTERNAL_REFERENCE);
-            expect(event.providerEventId.startsWith(`${CB_PAYMENT_ID_STR}:`)).toBe(true);
+            expect(event.providerEventId?.startsWith(`${CB_PAYMENT_ID_STR}:`)).toBe(true);
             expect(event.captureId).toBe(CB_PAYMENT_ID_STR);
             // No subscriptionId — dispatcher resolves from transaction
             expect(event.subscriptionId).toBeUndefined();
@@ -368,7 +371,7 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
 
             expect(event.type).toBe("subscription.payment_failed");
             expect(event.tenantId).toBe(SYSTEM_TENANT_ID);
-            expect(event.providerEventId.startsWith(`${FAILED_PAYMENT_ID_STR}:`)).toBe(true);
+            expect(event.providerEventId?.startsWith(`${FAILED_PAYMENT_ID_STR}:`)).toBe(true);
             expect(event.subscriptionId).toBe(SUBSCRIPTION_MONGO_ID);
             expect(event.amount).toBe(1500.0);
             expect(event.currency).toBe("ARS");
@@ -473,7 +476,7 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
             };
 
             // Must throw, not return { type: "ignored" }
-            let caughtEvent: any = null;
+            let caughtEvent: unknown = null;
             try {
                 caughtEvent = await provider.parseWebhookEvent({}, body, makeDeps());
             } catch {

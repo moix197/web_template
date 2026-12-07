@@ -3,12 +3,14 @@
 
 import { EMAIL_INGEST_QUEUE } from "./constants";
 
-let QueueManagerInstance: any = null;
+type QueueModule = typeof import("@moix197/queue/server");
+
+let QueueManagerInstance: QueueModule["QueueManager"] | null = null;
 
 function initializeQueueImports(): boolean {
     if (QueueManagerInstance) return true;
     try {
-        const queueModule = require("@moix197/queue/server");
+        const queueModule: QueueModule = require("@moix197/queue/server");
         QueueManagerInstance = queueModule.QueueManager;
         return true;
     } catch {
@@ -29,7 +31,7 @@ export async function enqueueEmailIngest(
     integrationId: string,
     historyId: string
 ): Promise<void> {
-    if (!isQueueAvailable()) {
+    if (!isQueueAvailable() || !QueueManagerInstance) {
         console.error(
             `[EmailQueueAdapter] Queue not initialized, ingest job dropped (integration ${integrationId}, historyId ${historyId}). ` +
                 "Enable ENABLE_QUEUE_WORKERS or set QUEUE_DRIVER=inline."

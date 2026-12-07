@@ -1,4 +1,23 @@
 import { getDataFromDb } from "@moix197/db/server";
+import {
+    toDate,
+    type CheckoutSessionDoc,
+    type DbId,
+    type InvoiceDoc,
+    type ModelRegistry,
+    type SubscriptionDoc,
+    type UpdateItemFromDb,
+} from "../documents";
+
+/**
+ * A checkout session as this helper reads it. `externalOrderId` /
+ * `externalSubscriptionId` are NOT CheckoutSession schema fields (the provider
+ * id lives in `providerSessionId`), so they are always absent on real rows.
+ */
+type DedupCheckoutSession = CheckoutSessionDoc & {
+    externalOrderId?: string;
+    externalSubscriptionId?: string;
+};
 
 /**
  * Find existing payment session to prevent duplicate orders/subscriptions
@@ -25,17 +44,17 @@ export async function findOrReturnExistingPaymentSession(
             provider?: string;
             parent_id?: string;
         };
-        models: any;
+        models: ModelRegistry;
     },
     deps?: {
-        updateItemFromDb?: any;
+        updateItemFromDb?: UpdateItemFromDb;
     }
 ): Promise<{
     shouldCreateNew: boolean;
     existingSession?: {
-        id: string;
-        externalId: string;
-        approvalUrl?: string;
+        id: DbId;
+        externalId: string | undefined;
+        approvalUrl?: string | null;
         status: string;
     };
 } | null> {
@@ -44,7 +63,7 @@ export async function findOrReturnExistingPaymentSession(
     if (type === "order") {
         // One-time payment deduplication
         // Look for existing pending invoice with matching criteria
-        const existingInvoices = await getDataFromDb({
+        const existingInvoices: InvoiceDoc[] = await getDataFromDb({
             category: "invoices",
             data: {
                 tenantId: filters.tenantId,
@@ -65,7 +84,7 @@ export async function findOrReturnExistingPaymentSession(
 
         // Check for valid checkout session linked to this invoice
         const invoiceId = existingInvoices[0]._id;
-        const existingCheckoutSessions = await getDataFromDb({
+        const existingCheckoutSessions: DedupCheckoutSession[] = await getDataFromDb({
             category: "checkoutSessions",
             data: {
                 targetModel: "Invoice",
@@ -85,7 +104,7 @@ export async function findOrReturnExistingPaymentSession(
         const session = existingCheckoutSessions[0];
 
         // Check if session is expired
-        const sessionAge = Date.now() - new Date(session.createdAt).getTime();
+        const sessionAge = Date.now() - toDate(session.createdAt).getTime();
         const isExpired = sessionAge > SESSION_EXPIRY_MINUTES * 60 * 1000;
 
         if (isExpired) {
@@ -117,7 +136,7 @@ export async function findOrReturnExistingPaymentSession(
         // - payment_session_pending: PayPal session not yet created
         // - pending_activation: PayPal session created, waiting for user approval
         // Must match planId AND parent_id to ensure we only reuse sessions for the same user's plan
-        const existingSubscriptions = await getDataFromDb({
+        const existingSubscriptions: SubscriptionDoc[] = await getDataFromDb({
             category: "subscriptions",
             data: {
                 tenantId: filters.tenantId,
@@ -137,7 +156,7 @@ export async function findOrReturnExistingPaymentSession(
         const subscription = existingSubscriptions[0];
 
         // Check for valid checkout session linked to this subscription
-        const existingCheckoutSessions = await getDataFromDb({
+        const existingCheckoutSessions: DedupCheckoutSession[] = await getDataFromDb({
             category: "checkoutSessions",
             data: {
                 targetModel: "Subscription",

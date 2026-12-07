@@ -20,7 +20,10 @@ import type {
     ParseWebhookEventDeps,
     CanonicalPaymentEvent,
     CreateSubscriptionParams,
+    BillablePlan,
+    WebhookHeaders,
 } from "../interface";
+import { isRecord } from "../documents";
 import type {
     MercadoPagoCredentials,
     CreateCheckoutSessionParams,
@@ -88,12 +91,28 @@ function parseExternalReference(
     return { systemTenantId, subscriptionId, isProration };
 }
 
+/** `message` of a thrown value, when it carries one (SDK errors are not always `Error`s). */
+function errorMessage(err: unknown): unknown {
+    return isRecord(err) ? err.message : undefined;
+}
+
+/** `data.id` of an untrusted MercadoPago notification body. */
+function readDataId(body: unknown): unknown {
+    return isRecord(body) && isRecord(body.data) ? body.data.id : undefined;
+}
+
+/** `type` of an untrusted MercadoPago notification body ("" when absent). */
+function readEventType(body: unknown): string {
+    const type = isRecord(body) ? body.type : undefined;
+    return typeof type === "string" ? type : "";
+}
+
 // =========================================================================
 // MercadoPagoProvider
 // =========================================================================
 
 export class MercadoPagoProvider implements PaymentProvider {
-    private credentials: MercadoPagoCredentials;
+    private credentials: Partial<MercadoPagoCredentials>;
     private tenantId: string;
     private mode: "sandbox" | "live";
 
@@ -121,17 +140,26 @@ export class MercadoPagoProvider implements PaymentProvider {
             });
             await new User(client).get();
             return { ok: true };
-        } catch (err: any) {
-            return { ok: false, error: err?.message ?? "MercadoPago credential validation failed" };
+        } catch (err) {
+            const message = errorMessage(err);
+            return {
+                ok: false,
+                error: typeof message === "string" ? message : "MercadoPago credential validation failed",
+            };
         }
     }
 
+    /**
+     * `credentials` may be incomplete (a merchant account mid-setup):
+     * `verifyWebhookSignature` rejects without `mp_webhook_secret`, and API
+     * calls fail at MercadoPago without `mp_access_token`.
+     */
     constructor(
-        credentials: MercadoPagoCredentials,
+        credentials: Partial<MercadoPagoCredentials> | null | undefined,
         tenantId: string,
         mode: "sandbox" | "live" = "sandbox"
     ) {
-        this.credentials = credentials ?? ({} as MercadoPagoCredentials);
+        this.credentials = credentials ?? {};
         this.tenantId = tenantId;
         this.mode = mode;
     }
@@ -139,7 +167,9 @@ export class MercadoPagoProvider implements PaymentProvider {
     /** Build a MercadoPagoConfig from stored credentials. */
     private buildConfig(): MercadoPagoConfig {
         return new MercadoPagoConfig({
-            accessToken: this.credentials.mp_access_token,
+            // Passed through as-is (possibly undefined: a merchant account mid-setup);
+            // MercadoPago rejects the first API call. The SDK types it `string`.
+            accessToken: this.credentials.mp_access_token as string,
         });
     }
 
@@ -167,7 +197,7 @@ export class MercadoPagoProvider implements PaymentProvider {
      *
      * SECURITY: `mp_webhook_secret` is never logged or returned.
      */
-    async verifyWebhookSignature(headers: any, body: any): Promise<boolean> {
+    async verifyWebhookSignature(headers: WebhookHeaders, body: unknown): Promise<boolean> {
         // (1) Missing-secret guard — reject, do not accept unsigned.
         const secret = this.credentials?.mp_webhook_secret;
         if (!secret || typeof secret !== "string" || secret.length === 0) {
@@ -190,7 +220,7 @@ export class MercadoPagoProvider implements PaymentProvider {
         }
 
         // (3) Extract data.id and x-request-id.
-        const dataId = body?.data?.id;
+        const dataId = readDataId(body);
         const requestId = this.readHeader(headers, "x-request-id");
         if (dataId === undefined || dataId === null || !requestId) {
             return false;
@@ -231,7 +261,7 @@ export class MercadoPagoProvider implements PaymentProvider {
      * Case-insensitive header read. The route lowercases header keys, but guard
      * against either casing so the provider is robust in isolation.
      */
-    private readHeader(headers: any, name: string): string {
+    private readHeader(headers: WebhookHeaders | null | undefined, name: string): string {
         if (!headers) return "";
         const lower = name.toLowerCase();
         const direct = headers[name] ?? headers[lower];
@@ -286,15 +316,16 @@ export class MercadoPagoProvider implements PaymentProvider {
      * retry. No silent drop. (See webhookDispatcher.ts and webhook.ts.)
      */
     async parseWebhookEvent(
-        _headers: any,
-        body: any,
+        _headers: WebhookHeaders,
+        body: unknown,
         deps: ParseWebhookEventDeps
     ): Promise<CanonicalPaymentEvent> {
         const { systemTenantId } = deps;
-        const eventType: string = body?.type ?? "";
+        const eventType = readEventType(body);
+        const rawDataId = readDataId(body);
         const dataId: string =
-            body?.data?.id !== undefined && body?.data?.id !== null
-                ? String(body.data.id)
+            rawDataId !== undefined && rawDataId !== null
+                ? String(rawDataId)
                 : "";
 
         // subscription_preapproval — GET PreApproval to read status + external_reference
@@ -340,9 +371,9 @@ export class MercadoPagoProvider implements PaymentProvider {
         let preApproval: Awaited<ReturnType<PreApproval["get"]>>;
         try {
             preApproval = await preApprovalClient.get({ id: preApprovalId });
-        } catch (err: any) {
+        } catch (err) {
             throw new Error(
-                `MercadoPago: failed to GET PreApproval ${preApprovalId}: ${err?.message ?? err}`
+                `MercadoPago: failed to GET PreApproval ${preApprovalId}: ${errorMessage(err) ?? err}`
             );
         }
 
@@ -390,9 +421,9 @@ export class MercadoPagoProvider implements PaymentProvider {
         let payment: Awaited<ReturnType<Payment["get"]>>;
         try {
             payment = await paymentClient.get({ id: paymentId });
-        } catch (err: any) {
+        } catch (err) {
             throw new Error(
-                `MercadoPago: failed to GET Payment ${paymentId}: ${err?.message ?? err}`
+                `MercadoPago: failed to GET Payment ${paymentId}: ${errorMessage(err) ?? err}`
             );
         }
 
@@ -494,9 +525,9 @@ export class MercadoPagoProvider implements PaymentProvider {
         let payment: Awaited<ReturnType<Payment["get"]>>;
         try {
             payment = await paymentClient.get({ id: paymentId });
-        } catch (err: any) {
+        } catch (err) {
             throw new Error(
-                `MercadoPago: failed to GET Payment ${paymentId}: ${err?.message ?? err}`
+                `MercadoPago: failed to GET Payment ${paymentId}: ${errorMessage(err) ?? err}`
             );
         }
 
@@ -658,7 +689,7 @@ export class MercadoPagoProvider implements PaymentProvider {
      * other currency before a subscription is ever created.
      */
     async createSubscriptionPlan(
-        plan: any,
+        plan: BillablePlan,
         _deps: CreateSubscriptionPlanDeps
     ): Promise<{ billingPlanId: string; productId?: string }> {
         // ARS-only guard — MP subscriptions require ARS currency.
@@ -732,14 +763,14 @@ export class MercadoPagoProvider implements PaymentProvider {
         const isProrated = !!(proration && proration.daysRemaining > 0 && plan);
         let prorationChargeUrl: string | undefined;
 
-        if (isProrated) {
+        if (isProrated && proration && plan) {
             // Create a one-off Checkout Pro Preference for the prorated difference.
             prorationChargeUrl = await this.createProrationPreference({
                 tenantId,
                 subscriptionId,
-                proratedAmount: proration!.proratedAmount,
-                currency: (plan.currency ?? "ARS") as string,
-                planName: plan.name as string,
+                proratedAmount: proration.proratedAmount,
+                currency: plan.currency ?? "ARS",
+                planName: plan.name,
                 successUrl,
                 cancelUrl,
             });
@@ -755,9 +786,11 @@ export class MercadoPagoProvider implements PaymentProvider {
                 // when not prorated, the free_trial key is omitted entirely.
                 auto_recurring: {
                     frequency: plan?.intervalCount ?? 1,
-                    frequency_type: intervalMap[plan?.interval] ?? "months",
+                    frequency_type: intervalMap[plan?.interval ?? ""] ?? "months",
                     transaction_amount: plan?.price,
-                    currency_id: plan?.currency,
+                    // Passed through as-is: an absent currency is left out of the
+                    // request JSON and MercadoPago rejects it. The SDK types it `string`.
+                    currency_id: plan?.currency as string,
                     ...(isProrated
                         ? {
                               free_trial: {

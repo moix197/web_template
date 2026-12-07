@@ -23,7 +23,7 @@ export interface DraftGeneratorParams {
  * This is a security measure — _id, __v, createdAt, updatedAt, tenantId
  * must never appear in LLM prompts.
  */
-function formatContactInfo(contactInfo: Record<string, any> | null): string {
+function formatContactInfo(contactInfo: ContextData["contactInfo"]): string {
     if (!contactInfo) return "(unknown contact)";
     const { _id, __v, createdAt, updatedAt, tenantId, ...readable } = contactInfo;
     return JSON.stringify(readable, null, 2);

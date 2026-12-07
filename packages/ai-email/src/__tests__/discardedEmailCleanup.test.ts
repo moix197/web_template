@@ -1,11 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { Mock } from "vitest";
+import type { IncomingEmail } from "@moix197/email-integrations";
+import type { AiEmailDraft } from "../types";
 import { discardedEmailCleanup, type DiscardedEmailCleanupDeps } from "../cleanup/discardedEmailCleanup";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function makeEmail(overrides?: Record<string, any>) {
+// Partial stored docs: the sweep only reads `_id` and `tenantId`.
+function makeEmail(overrides?: Partial<IncomingEmail>) {
     return {
-        _id: { toString: () => overrides?._id ?? "email-1" },
+        _id: { toString: () => String(overrides?._id ?? "email-1") },
         tenantId: overrides?.tenantId ?? "tenant-1",
         mailboxFolder: "discarded",
         aiDraftStatus: "skipped",
@@ -14,16 +18,21 @@ function makeEmail(overrides?: Record<string, any>) {
     };
 }
 
-function makeDraft(overrides?: Record<string, any>) {
+function makeDraft(overrides?: Partial<AiEmailDraft>) {
     return {
-        _id: { toString: () => overrides?._id ?? "draft-1" },
+        _id: { toString: () => String(overrides?._id ?? "draft-1") },
         incomingEmailId: overrides?.incomingEmailId ?? "email-1",
         tenantId: overrides?.tenantId ?? "tenant-1",
         ...overrides,
     };
 }
 
-function makeDeps(overrides?: Partial<DiscardedEmailCleanupDeps>): DiscardedEmailCleanupDeps {
+type TestDeps = Omit<DiscardedEmailCleanupDeps, "getDataFromDb" | "deleteItemFromDb"> & {
+    getDataFromDb: Mock;
+    deleteItemFromDb: Mock;
+};
+
+function makeDeps(overrides?: Partial<TestDeps>): TestDeps {
     return {
         getDataFromDb: vi.fn().mockResolvedValue([]),
         deleteItemFromDb: vi.fn().mockResolvedValue(undefined),
@@ -77,7 +86,7 @@ describe("discardedEmailCleanup", () => {
         expect(deps.deleteItemFromDb).toHaveBeenCalledTimes(4);
 
         // Drafts deleted before their parent emails
-        const calls = (deps.deleteItemFromDb as any).mock.calls;
+        const calls = deps.deleteItemFromDb.mock.calls;
         expect(calls[0][0]).toEqual(expect.objectContaining({ id: "d1", category: "aiEmailDrafts" }));
         expect(calls[1][0]).toEqual(expect.objectContaining({ id: "e1", category: "incomingEmails" }));
         expect(calls[2][0]).toEqual(expect.objectContaining({ id: "d2", category: "aiEmailDrafts" }));
@@ -136,7 +145,7 @@ describe("discardedEmailCleanup", () => {
 
         await discardedEmailCleanup(deps);
 
-        const queryArgs = (deps.getDataFromDb as any).mock.calls[0][0];
+        const queryArgs = deps.getDataFromDb.mock.calls[0][0];
         const expectedCutoff = new Date("2025-06-15T12:00:00Z").getTime() - 7 * 24 * 60 * 60 * 1000;
         expect(queryArgs.data.receivedAt.$lt.getTime()).toBe(expectedCutoff);
     });
@@ -147,7 +156,7 @@ describe("discardedEmailCleanup", () => {
 
         await discardedEmailCleanup(deps);
 
-        const queryArgs = (deps.getDataFromDb as any).mock.calls[0][0];
+        const queryArgs = deps.getDataFromDb.mock.calls[0][0];
         expect(queryArgs.limit).toBe(50);
     });
 
@@ -156,7 +165,7 @@ describe("discardedEmailCleanup", () => {
 
         await discardedEmailCleanup(deps);
 
-        const queryArgs = (deps.getDataFromDb as any).mock.calls[0][0];
+        const queryArgs = deps.getDataFromDb.mock.calls[0][0];
         const expectedCutoff = new Date("2025-06-15T12:00:00Z").getTime() - 1 * 24 * 60 * 60 * 1000;
         expect(queryArgs.data.receivedAt.$lt.getTime()).toBe(expectedCutoff);
     });
@@ -166,7 +175,7 @@ describe("discardedEmailCleanup", () => {
 
         await discardedEmailCleanup(deps);
 
-        const queryArgs = (deps.getDataFromDb as any).mock.calls[0][0];
+        const queryArgs = deps.getDataFromDb.mock.calls[0][0];
         expect(queryArgs.sort).toEqual({ receivedAt: 1 });
     });
 
@@ -175,7 +184,7 @@ describe("discardedEmailCleanup", () => {
 
         await discardedEmailCleanup(deps);
 
-        const queryArgs = (deps.getDataFromDb as any).mock.calls[0][0];
+        const queryArgs = deps.getDataFromDb.mock.calls[0][0];
         expect(queryArgs.data.aiDraftStatus).toEqual({ $in: ["skipped", "completed", "failed"] });
     });
 
@@ -193,7 +202,7 @@ describe("discardedEmailCleanup", () => {
         await discardedEmailCleanup(deps);
 
         // Both emails processed — no tenantId filter in the initial query
-        const queryArgs = (deps.getDataFromDb as any).mock.calls[0][0];
+        const queryArgs = deps.getDataFromDb.mock.calls[0][0];
         expect(queryArgs.data.tenantId).toBeUndefined();
 
         // Both deleted, each pinned to its own tenant

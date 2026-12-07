@@ -42,12 +42,12 @@ The contract every provider implements (`src/interface.ts`). All methods are asy
 | `createOneTimePayment` | `(params: CreateCheckoutSessionParams) => Promise<CheckoutSessionResponse>` | Create a one-time checkout session and return its approval URL. |
 | `capturePayment` | `(orderId: string) => Promise<CaptureResponse>` | Capture a previously authorized one-time payment. |
 | `getPaymentDetails` | `(paymentId: string) => Promise<PaymentDetails>` | Fetch the current status of a one-time payment. |
-| `createSubscriptionPlan` | `(plan: any, deps: CreateSubscriptionPlanDeps) => Promise<{ billingPlanId: string; productId?: string }>` | Idempotently create or retrieve the provider-side billing plan for a `Plan`, caching its id in `Plan.meta`. |
+| `createSubscriptionPlan` | `(plan: BillablePlan, deps: CreateSubscriptionPlanDeps) => Promise<{ billingPlanId: string | undefined; productId?: string }>` | Idempotently create or retrieve the provider-side billing plan for a `Plan`, caching its id in `Plan.meta`. |
 | `createSubscription` | `(params: CreateSubscriptionParams) => Promise<{ subscriptionId: string; approvalUrl: string; prorationChargeUrl?: string }>` | Create a per-subscriber subscription and return its approval URL. `prorationChargeUrl` is populated only for MercadoPago prorated upgrades. |
 | `getSubscriptionDetails` | `(providerSubscriptionId: string) => Promise<SubscriptionDetails>` | Fetch normalized details for a provider subscription. |
 | `cancelSubscription` | `(providerSubscriptionId: string, reason?: string) => Promise<void>` | Cancel a provider subscription. |
-| `verifyWebhookSignature` | `(headers: any, body: any) => Promise<boolean>` | Verify inbound webhook authenticity. **MUST return `false` when the signing secret is absent** — never silently accept unsigned webhooks. |
-| `parseWebhookEvent` | `(headers: any, body: any, deps: ParseWebhookEventDeps) => Promise<CanonicalPaymentEvent>` | Translate a verified provider webhook into a `CanonicalPaymentEvent`. Throws on a failed provider API call so the route returns non-2xx and the provider retries. |
+| `verifyWebhookSignature` | `(headers: WebhookHeaders, body: unknown) => Promise<boolean>` | Verify inbound webhook authenticity. **MUST return `false` when the signing secret is absent** — never silently accept unsigned webhooks. |
+| `parseWebhookEvent` | `(headers: WebhookHeaders, body: unknown, deps: ParseWebhookEventDeps) => Promise<CanonicalPaymentEvent>` | Translate a verified provider webhook into a `CanonicalPaymentEvent`. Throws on a failed provider API call so the route returns non-2xx and the provider retries. |
 
 Supporting return types (all in `src/interface.ts`):
 
@@ -55,9 +55,11 @@ Supporting return types (all in `src/interface.ts`):
 - **`PaymentDetails`** — `{ paymentId: string; status: PaymentStatus; amount?: number; currency?: string }`.
 - **`SubscriptionDetails`** — `{ providerSubscriptionId: string; status: string; billingPlanId?: string }` (`status` is the raw provider string).
 - **`CreateSubscriptionParams`** — `{ billingPlanId; productId?; tenantId; subscriptionId; successUrl; cancelUrl; payerEmail: string; plan?; proration? }`. `subscriptionId` is OUR MongoDB `_id`; `proration` is present on upgrades. **`payerEmail` is required** — for MercadoPago, omitting it causes MP to fall back to card-tokenization mode and return a 400 "card_token_id is required"; supplying it enables hosted/pending subscription mode where MP returns an `init_point` URL for the payer to complete checkout on MP's side. PayPal accepts the field but ignores it (destructures only what it uses).
-- **`CreateSubscriptionPlanDeps`** — `{ getDataFromDb; updateItemFromDb; models; backUrl: string }`. `backUrl` is the absolute HTTPS URL the payment provider redirects to after the plan-level authorization step. Required for MercadoPago (`PreApprovalPlan.create` enforces it server-side); PayPal ignores the field (destructures only what it uses). Pass an absolute URL — the route derives it via `resolvePaymentBaseUrl` from `@moix197/helpers`. Set `PAYMENTS_PUBLIC_BASE_URL` (see below) when running locally against the MP sandbox.
+- **`CreateSubscriptionPlanDeps`** — `{ getDataFromDb; updateItemFromDb; models; backUrl?: string }`. `backUrl` is the absolute HTTPS URL the payment provider redirects to after the plan-level authorization step. Required for MercadoPago (`PreApprovalPlan.create` enforces it server-side); PayPal ignores the field (destructures only what it uses). Pass an absolute URL — the route derives it via `resolvePaymentBaseUrl` from `@moix197/helpers`. Set `PAYMENTS_PUBLIC_BASE_URL` (see below) when running locally against the MP sandbox.
 - **`ParseWebhookEventDeps`** — `{ systemTenantId; models; getDataFromDb }`.
-- **`ProviderFactory`** — `(deps: { merchantAccount: any; tenantId: string }) => PaymentProvider`.
+- **`ProviderFactory`** — `(deps: { merchantAccount: MerchantAccountDoc; tenantId: string }) => PaymentProvider`.
+- **`BillablePlan`** — a `Plan` document (`_id`, `name`, `price`, optional `currency` / `interval` / `intervalCount` / `meta`); **`WebhookHeaders`** — `Record<string, string | undefined>`.
+- **Document and db-function types** (`src/documents.ts`, exported from both entry points) — `SubscriptionDoc`, `InvoiceDoc`, `TransactionDoc`, `PlanDoc`, `CheckoutSessionDoc`, `WebhookEventDoc`, `MerchantAccountDoc`, `TenantDoc`, `ContactDoc`, `AuditLogDoc` mirror the app's Mongoose schemas (fields this package reads); injected deps are typed `GetDataFromDb` (generic: `getDataFromDb<SubscriptionDoc>(...)`), `AddItemToDb`, `UpdateItemFromDb`, `DeleteItemFromDb`, `AddItemsWithTransaction`, `SecureBroadcast`. Guards `isRecord` / `readStringField` (server entry) narrow untrusted payloads.
 
 ### `CanonicalPaymentEvent` type
 
@@ -70,7 +72,7 @@ The normalized, provider-agnostic webhook event the dispatcher acts on. Its `typ
 | "subscription.payment_failed" | "ignored"
 ```
 
-Other fields: `tenantId` (required), `providerEventId` (required, used for the dedup unique index), `providerSubscriptionId?`, `invoiceId?`, `subscriptionId?` (OUR MongoDB `_id`), `amount?`, `currency?`, `captureId?`, and `raw: unknown` (the untouched provider payload for auditing).
+Other fields: `tenantId` (required), `providerEventId` (`string | undefined`, used for the dedup unique index; undefined only for a PayPal body without a string `id`, which then fails the claim insert), `providerSubscriptionId?`, `invoiceId?`, `subscriptionId?` (OUR MongoDB `_id`), `amount?`, `currency?`, `captureId?`, and `raw: unknown` (the untouched provider payload for auditing).
 
 ### `providerRegistry` / `ProviderRegistry`
 
@@ -89,7 +91,7 @@ Other fields: `tenantId` (required), `providerEventId` (required, used for the d
 ```ts
 initializePaymentProvider(params: {
   provider: string;
-  merchantAccount: any;   // from DB, credentials auto-decrypted
+  merchantAccount: MerchantAccountDoc;   // from DB, credentials auto-decrypted
   tenantId: string;
 }): PaymentProvider
 ```
