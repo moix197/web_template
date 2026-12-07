@@ -20,6 +20,8 @@
         "react": "*",
         "react-dom": "*",
         "react-pageflip": "^2.0.3",
-        "fitty": "2.4.2"
+        "fitty": "2.4.2",
+        "@moix197/helpers": "*",
+        "@moix197/base-ui": "*"
     }
 }

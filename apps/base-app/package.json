@@ -11,6 +11,7 @@
         "test": "vitest run"
     },
     "dependencies": {
+        "@moix197/ai": "*",
         "@moix197/ai-email": "*",
         "@moix197/auth": "*",
         "@moix197/base-ui": "*",
@@ -26,8 +27,12 @@
         "@moix197/next-server": "*",
         "@moix197/next-ui": "*",
         "@moix197/notifications": "*",
+        "@moix197/observability": "*",
         "@moix197/payments": "*",
+        "@moix197/pdf_handler": "*",
+        "@moix197/queue": "*",
         "@moix197/rate-limit": "*",
+        "@moix197/server-helpers": "*",
         "@moix197/text-editor": "*",
         "@moix197/validation": "*",
         "@moix197/workspaces": "*",
