@@ -37,6 +37,15 @@ describe("authorizeMagicLink", () => {
         expect(model.deleteOne).toHaveBeenCalledWith({ _id: "tok1" });
     });
 
+    // Regression: the raw-case email from the link was looked up while
+    // send-magic-link / verify-otp use the normalised address.
+    it("looks up and returns the normalised email", async () => {
+        const { token, model } = await makeTokenModel();
+        const user = await authorizeMagicLink({ email: `  ${EMAIL.toUpperCase()} `, token }, model, NOW);
+        expect(model.find).toHaveBeenCalledWith({ identifier: EMAIL });
+        expect(user).toEqual({ id: EMAIL, email: EMAIL });
+    });
+
     it.each([
         ["operator object token", { email: EMAIL, token: { $ne: null } }],
         ["operator object email", { email: { $ne: null }, token: "a".repeat(64) }],
