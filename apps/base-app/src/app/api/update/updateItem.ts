@@ -468,7 +468,7 @@ async function runUpdateLifecycle({
       updatedDoc = await runPostCommit("reload updated item", reloadUpdatedDoc);
     }
     if (!updatedDoc) {
-      logReloadAfterCommitFailed(body, userTenant);
+      logReloadAfterCommitFailed(body, getMembershipTenantId(userTenant));
       return committedItemFallback(body.id, finalValues);
     }
 
@@ -510,10 +510,10 @@ async function runUpdateLifecycle({
 }
 
 /** The update committed but its reload failed: post-commit hooks that need the document are skipped. */
-function logReloadAfterCommitFailed(body: UpdateRequestBody, userTenant: any): void {
+function logReloadAfterCommitFailed(body: UpdateRequestBody, tenantId: string | undefined): void {
   console.error(
     "[update] reload after commit failed; access mirroring and parent hooks skipped",
-    { category: body.category, itemId: body.id, tenantId: getMembershipTenantId(userTenant) ?? null },
+    { category: body.category, itemId: body.id, tenantId: tenantId ?? null },
   );
 }
 
