@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { notifyDisconnected } from "../providers/gmail/notifyDisconnected";
 
 function makeDeps(overrides: {
-    owners?: any[];
-    sendEmailsImpl?: () => Promise<any>;
+    owners?: Array<{ _id: { toString(): string } }>;
+    sendEmailsImpl?: () => Promise<unknown>;
 } = {}) {
     const owners = overrides.owners ?? [{ _id: { toString: () => "ut1" } }];
     return {

@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // --- Hoisted mocks ---
 
-const mockRegisterWorker = vi.hoisted(() => vi.fn());
+const mockRegisterWorker = vi.hoisted(() =>
+    vi.fn<(queueName: string, processor: JobProcessor, concurrency?: number) => void>()
+);
 const mockSecureBroadcast = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const mockRefreshAccessToken = vi.hoisted(() => vi.fn());
 const mockRegisterWatch = vi.hoisted(() => vi.fn());
@@ -70,6 +72,14 @@ vi.mock("googleapis", () => ({
 }));
 
 import { initializeEmailIngestWorker } from "../workers/emailIngestWorker";
+import type { JobProcessor, QueueJob } from "@moix197/queue";
+import type { OAuthTokens } from "../config";
+import type { NormalizedEmail } from "../providers/gmail/messageNormalizer";
+import type {
+    EmailIntegration,
+    SendEmailsFn,
+    UpdateItemFromDbFn,
+} from "../types";
 
 // --- Fixtures ---
 
@@ -77,11 +87,7 @@ const INTEGRATION_ID = "int1";
 const TENANT_ID = "tenant1";
 const HISTORY_ID = "push_history_99";
 
-function makeCredentials(overrides: Partial<{
-    accessToken: string;
-    refreshToken: string;
-    tokenExpiry: number;
-}> = {}) {
+function makeCredentials(overrides: Partial<OAuthTokens> = {}): OAuthTokens {
     return {
         accessToken: "access_token",
         refreshToken: "refresh_token",
@@ -90,13 +96,7 @@ function makeCredentials(overrides: Partial<{
     };
 }
 
-function makeIntegration(overrides: Partial<{
-    status: string;
-    watchExpiry: Date;
-    historyId: string;
-    credentials: any;
-    email: string;
-}> = {}) {
+function makeIntegration(overrides: Partial<EmailIntegration> = {}): EmailIntegration {
     return {
         _id: { toString: () => INTEGRATION_ID },
         tenantId: { toString: () => TENANT_ID },
@@ -106,11 +106,12 @@ function makeIntegration(overrides: Partial<{
         credentials: overrides.credentials ?? makeCredentials(),
         historyId: overrides.historyId ?? "base_history",
         watchExpiry: overrides.watchExpiry ?? new Date(Date.now() + 7 * 86400_000),
+        syncStatus: "ok",
         ...overrides,
     };
 }
 
-function makeNormalizedMessage(overrides: any = {}) {
+function makeNormalizedMessage(overrides: Partial<NormalizedEmail> = {}): NormalizedEmail {
     return {
         messageId: "gmail_msg1",
         threadId: "thread1",
@@ -122,31 +123,38 @@ function makeNormalizedMessage(overrides: any = {}) {
         snippet: "Hello...",
         receivedAt: new Date(),
         historyId: HISTORY_ID,
-        rawMetadata: { labelIds: ["INBOX"], rawHeaders: {} },
+        rawMetadata: {
+            labelIds: ["INBOX"],
+            rawHeaders: { From: "", To: "", Subject: "", "Message-ID": "", Date: "" },
+            contentTypes: [],
+        },
         ...overrides,
     };
 }
 
 function makeConfig(overrides: Partial<{
-    integrations: any[];
+    integrations: EmailIntegration[];
 }> = {}) {
     const integrations = overrides.integrations ?? [makeIntegration()];
     return {
         getDataFromDb: vi.fn().mockResolvedValue(integrations),
-        updateItemFromDb: vi.fn().mockResolvedValue(undefined),
+        updateItemFromDb: vi.fn<UpdateItemFromDbFn>().mockResolvedValue(undefined),
         addItemToDb: vi.fn().mockResolvedValue(undefined),
-        sendEmails: vi.fn().mockResolvedValue(undefined),
+        sendEmails: vi.fn<SendEmailsFn>().mockResolvedValue(undefined),
         models: {},
     };
+}
+
+// `data` is raw queue input, so it stays unknown here.
+function makeJob(id: string, data: unknown): QueueJob<unknown> {
+    return { id, name: "email-ingest", data, moveToDelayed: vi.fn() };
 }
 
 // Extracts the registered worker callback after calling initializeEmailIngestWorker
 function registerAndGetCallback(config: ReturnType<typeof makeConfig>) {
     initializeEmailIngestWorker(config);
     expect(mockRegisterWorker).toHaveBeenCalledWith("email_ingest", expect.any(Function));
-    return mockRegisterWorker.mock.calls[mockRegisterWorker.mock.calls.length - 1][1] as (
-        job: any
-    ) => Promise<void>;
+    return mockRegisterWorker.mock.calls[mockRegisterWorker.mock.calls.length - 1][1];
 }
 
 describe("emailIngestWorker — EMAIL_INGEST job type", () => {
@@ -166,7 +174,7 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
         const config = makeConfig();
         const handler = registerAndGetCallback(config);
 
-        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+        await handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }));
 
         // Message inserted
         expect(config.addItemToDb).toHaveBeenCalledWith(
@@ -183,7 +191,7 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
 
         // historyId advanced + syncStatus cleared
         const finalUpdate = config.updateItemFromDb.mock.calls.find(
-            (c: any[]) => c[0]?.data?.historyId === HISTORY_ID && c[0]?.data?.syncStatus === "ok"
+            (c) => c[0]?.data?.historyId === HISTORY_ID && c[0]?.data?.syncStatus === "ok"
         );
         expect(finalUpdate).toBeDefined();
         // Every integration write is pinned to the loaded integration's tenant.
@@ -196,7 +204,7 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
         const config = makeConfig({ integrations: [] });
         const handler = registerAndGetCallback(config);
 
-        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+        await handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }));
 
         expect(config.addItemToDb).not.toHaveBeenCalled();
         expect(config.updateItemFromDb).not.toHaveBeenCalled();
@@ -215,7 +223,7 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
         });
         const handler = registerAndGetCallback(config);
 
-        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+        await handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }));
 
         expect(mockRegisterWatch).toHaveBeenCalledTimes(1);
         expect(config.updateItemFromDb).toHaveBeenCalledWith(
@@ -238,7 +246,7 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
         const handler = registerAndGetCallback(config);
 
         // Should not throw; continues to fetch history
-        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+        await handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }));
 
         expect(mockFetchHistorySince).toHaveBeenCalled();
     });
@@ -251,7 +259,7 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
         const config = makeConfig();
         const handler = registerAndGetCallback(config);
 
-        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+        await handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }));
 
         expect(mockRefreshAccessToken).toHaveBeenCalledWith("refresh_token");
         // Credentials saved to DB
@@ -274,7 +282,7 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
         const handler = registerAndGetCallback(config);
 
         // Must not throw (return, not throw)
-        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+        await handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }));
 
         // Integration marked disconnected
         expect(config.updateItemFromDb).toHaveBeenCalledWith(
@@ -307,7 +315,7 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
         const handler = registerAndGetCallback(config);
 
         await expect(
-            handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } })
+            handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }))
         ).rejects.toThrow("Token refresh failed (transient)");
 
         expect(config.addItemToDb).not.toHaveBeenCalled();
@@ -321,11 +329,11 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
         const handler = registerAndGetCallback(config);
 
         // Should not throw
-        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+        await handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }));
 
         // historyId still advanced
         const finalUpdate = config.updateItemFromDb.mock.calls.find(
-            (c: any[]) => c[0]?.data?.historyId === HISTORY_ID
+            (c) => c[0]?.data?.historyId === HISTORY_ID
         );
         expect(finalUpdate).toBeDefined();
     });
@@ -337,7 +345,7 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
         const handler = registerAndGetCallback(config);
 
         await expect(
-            handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } })
+            handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }))
         ).rejects.toThrow("Connection lost");
     });
 
@@ -350,7 +358,7 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
         const config = makeConfig();
         const handler = registerAndGetCallback(config);
 
-        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+        await handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }));
 
         expect(config.addItemToDb).toHaveBeenCalledTimes(3);
     });
@@ -368,7 +376,7 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
         const config = makeConfig();
         const handler = registerAndGetCallback(config);
 
-        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+        await handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }));
 
         expect(config.addItemToDb).not.toHaveBeenCalled();
         // watchUpdate fields saved
@@ -393,7 +401,7 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
         const handler = registerAndGetCallback(config);
 
         await expect(
-            handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } })
+            handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }))
         ).rejects.toThrow("Watch sync error");
     });
 
@@ -403,7 +411,7 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
         const config = makeConfig();
         const handler = registerAndGetCallback(config);
 
-        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+        await handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }));
 
         expect(config.addItemToDb).not.toHaveBeenCalled();
     });
@@ -414,7 +422,7 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
         const config = makeConfig();
         const handler = registerAndGetCallback(config);
 
-        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+        await handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }));
 
         expect(config.addItemToDb).not.toHaveBeenCalled();
     });
@@ -426,7 +434,7 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
         config.addItemToDb.mockResolvedValue({ _id: { toString: () => "inserted1" } });
         const handler = registerAndGetCallback(config);
 
-        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+        await handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }));
 
         expect(config.addItemToDb).toHaveBeenCalledTimes(1);
     });
@@ -445,7 +453,7 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
         const config = makeConfig();
         const handler = registerAndGetCallback(config);
 
-        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+        await handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }));
 
         expect(config.addItemToDb).toHaveBeenCalledTimes(2);
     });
@@ -454,7 +462,7 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
         const config = makeConfig();
         const handler = registerAndGetCallback(config);
 
-        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+        await handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }));
 
         const lastUpdate = config.updateItemFromDb.mock.calls[config.updateItemFromDb.mock.calls.length - 1][0];
         expect(lastUpdate.data.syncStatus).toBe("ok");
@@ -472,7 +480,7 @@ describe("emailIngestWorker — gmail-watch-renewal job type", () => {
         const config = makeConfig();
         const handler = registerAndGetCallback(config);
 
-        await handler({ id: "j2", data: { type: "gmail-watch-renewal" } });
+        await handler(makeJob("j2", { type: "gmail-watch-renewal" }));
 
         expect(mockRenewExpiringWatches).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -487,7 +495,7 @@ describe("emailIngestWorker — gmail-watch-renewal job type", () => {
         const config = makeConfig();
         const handler = registerAndGetCallback(config);
 
-        await handler({ id: "j3", data: { jobType: "gmail-watch-renewal" } });
+        await handler(makeJob("j3", { jobType: "gmail-watch-renewal" }));
 
         expect(mockRenewExpiringWatches).toHaveBeenCalledTimes(1);
     });

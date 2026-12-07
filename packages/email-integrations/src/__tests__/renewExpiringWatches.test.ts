@@ -6,13 +6,14 @@ vi.mock("../providers/gmail/watchManager", () => ({
 }));
 
 import { renewWatch } from "../providers/gmail/watchManager";
+import type { OAuthTokens } from "../config";
 
 // --- Fixtures ---
 
 function makeIntegration(overrides: Partial<{
-    _id: any;
+    _id: string;
     status: string;
-    credentials: any;
+    credentials: OAuthTokens;
     tenantId: string;
 }> = {}) {
     return {
@@ -27,7 +28,7 @@ function makeIntegration(overrides: Partial<{
     };
 }
 
-function makeDeps(integrations: any[]) {
+function makeDeps(integrations: Array<ReturnType<typeof makeIntegration>>) {
     return {
         getDataFromDb: vi.fn().mockResolvedValue(integrations),
         updateItemFromDb: vi.fn().mockResolvedValue(undefined),
