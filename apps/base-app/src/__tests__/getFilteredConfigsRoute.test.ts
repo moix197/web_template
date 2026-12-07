@@ -35,6 +35,8 @@ vi.mock("@moix197/web_auth/src/server/sessionUser", () => ({
 
 import "../app/api/getFilteredConfigs/route";
 import { requireUserWithRole } from "@moix197/web_auth/src/server/guard";
+import type { AuthenticatedUserTenant } from "@moix197/web_auth/src/types";
+import { makeItemLookup } from "@moix197/web_auth/src/__tests__/lookupMocks";
 
 const resolveTenantId = (slug: string | null) =>
     mocks.routeConfig.auth.tenantIdFrom({
@@ -70,7 +72,7 @@ describe("GET /api/getFilteredConfigs tenantIdFrom", () => {
 describe("GET /api/getFilteredConfigs auth gate", () => {
     const TENANT = "64b000000000000000000001";
 
-    function runGate(membership: unknown) {
+    function runGate(membership: AuthenticatedUserTenant | null) {
         const auth = mocks.routeConfig.auth;
         return requireUserWithRole({
             req: new Request("http://localhost/api/getFilteredConfigs"),
@@ -80,7 +82,7 @@ describe("GET /api/getFilteredConfigs auth gate", () => {
             configsForCategory: {},
             category: "userTenants",
             data: { tenantId: TENANT },
-            checkIfItemExistsOnDb: async () => membership,
+            checkIfItemExistsOnDb: makeItemLookup(async () => membership),
         });
     }
 
@@ -95,7 +97,7 @@ describe("GET /api/getFilteredConfigs auth gate", () => {
         ["gyms", "trainer"],
         ["gyms", "viewer"],
     ])("admits an active %s/%s member", async (industry, role) => {
-        const membership = { _id: "ut1", role, tenantId: { _id: TENANT, industry } };
+        const membership = { _id: "ut1", userId: "64b000000000000000000002", role, tenantId: { _id: TENANT, industry } };
         await expect(runGate(membership)).resolves.toEqual(
             expect.objectContaining({ userTenant: membership }),
         );

@@ -1,4 +1,4 @@
-import { getByPath } from "./utils";
+import { getByPathStrict } from "./utils";
 import { escapeHtml } from "./escapeHtml";
 import { sanitizeRichTextHtml } from "./sanitizeHtml";
 
@@ -18,7 +18,7 @@ const TRUSTED_HTML_PREFIX = "html:";
  */
 export function interpolateHtml(
     template: string,
-    data: Record<string, any>,
+    data: object,
 ): string {
     if (!template) return "";
 
@@ -26,7 +26,7 @@ export function interpolateHtml(
         const path = rawPath.trim();
         const isTrustedHtml = path.startsWith(TRUSTED_HTML_PREFIX);
         const valuePath = isTrustedHtml ? path.slice(TRUSTED_HTML_PREFIX.length).trim() : path;
-        const value = getByPath(data, valuePath);
+        const value = getByPathStrict(data, valuePath);
         if (value === undefined) return match;
         return isTrustedHtml ? sanitizeRichTextHtml(String(value)) : escapeHtml(value);
     });

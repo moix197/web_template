@@ -33,6 +33,7 @@ import {
     VisibilityConfig,
 } from "@moix197/helpers/src/visibilitySystem";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
+import type { ModelRegistry } from "@moix197/helpers/src/types/modelTypes";
 
 /** Read filter: a filter object, or its JSON string (ObjectId-looking strings are converted). */
 export type ReadFilterInput = Filter | string | null | undefined;
@@ -77,6 +78,8 @@ async function getDataFromDb<T = UntypedRow>({
     unbounded = false,
 }: GetDataFromDbProps): Promise<T[]> {
     const registry: Models<ReadModel> = models;
+    // Same registry, typed as the visibility builders use it (memberships, distinct).
+    const visibilityModels: ModelRegistry = models;
     let filter: Filter = {};
     if (data) {
         filter = typeof data === "string" ? parseReadFilter(data) : data;
@@ -85,7 +88,7 @@ async function getDataFromDb<T = UntypedRow>({
 
     const visibilityQuery = await buildReadVisibilityFilter({
         category,
-        models: registry,
+        models: visibilityModels,
         visibilityContext,
         visibilityConfig,
         categoryConfig,
@@ -137,7 +140,7 @@ async function buildReadVisibilityFilter({
 }: Pick<
     GetDataFromDbProps,
     "category" | "visibilityContext" | "visibilityConfig" | "categoryConfig"
-> & { models: Models<ReadModel> }): Promise<Filter | null> {
+> & { models: ModelRegistry }): Promise<Filter | null> {
     if (!visibilityContext) return null;
     const isRelatedScope = readProperty(readProperty(categoryConfig, "data"), "scope") === "related";
     if (!isRelatedScope && !visibilityConfig) return null;

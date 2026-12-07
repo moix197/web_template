@@ -1,5 +1,5 @@
 // Internal wrapper — all next-auth/jwt usage goes through here
-import { getToken as nextAuthGetToken } from "next-auth/jwt";
+import { getToken as nextAuthGetToken, type JWT } from "next-auth/jwt";
 
 /**
  * Extract the auth token from a request.
@@ -20,7 +20,7 @@ export async function getAuthToken({
 }: {
     req: Request;
     secret?: string;
-}): Promise<any> {
+}): Promise<JWT | null> {
     const resolvedSecret =
         secret ?? process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
     const cookieHeader = req.headers.get("cookie") ?? "";
@@ -35,10 +35,10 @@ export async function getAuthToken({
     const secureCookie = cookieName.startsWith("__Secure-");
 
     return nextAuthGetToken({
-        req: req as any,
+        req,
         secret: resolvedSecret,
         cookieName,
         secureCookie,
         salt: cookieName,
-    } as any);
+    });
 }

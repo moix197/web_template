@@ -3,7 +3,7 @@ export type ConfigState =
     | { status: "loading" }
     | {
           status: "success";
-          data: Record<string, any> | null;
+          data: Record<string, unknown> | null;
           isNewUser?: boolean;
       }
     | { status: "error"; message: string };
