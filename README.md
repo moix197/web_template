@@ -4107,7 +4107,18 @@ REALTIME_URL=http://realtime:4001
 # External browser access
 NEXT_PUBLIC_REALTIME_WS_URL=http://localhost:4001
 NEXT_PUBLIC_API_URL=http://localhost:3000
+
+# Realtime server security (required)
+WS_SECRET=<openssl rand -hex 32>   # min 32 chars; shared by app and realtime
+REALTIME_ALLOWED_ORIGINS=https://app.example.com   # optional comma list; defaults to NEXTAUTH_URL
 ```
+
+**Realtime server security:**
+
+- The realtime server **refuses to start** if `WS_SECRET` is missing or shorter than 32 characters (also in local dev: set it in `apps/base-app/.env.local`). `docker compose` fails early when `WS_SECRET` is unset.
+- Browser origins allowed to connect (HTTP CORS and the WebSocket `Origin` check) come from `REALTIME_ALLOWED_ORIGINS`, else `NEXTAUTH_URL`/`AUTH_URL`. Outside `NODE_ENV=development|local|test` the server refuses to start when none is set; in dev any origin is accepted with a warning.
+- `POST /broadcast` is authenticated with `x-ws-secret` (constant-time compare), only accepts the events emitted by `broadcastRealtimeEvent` (`category:itemCreated|itemUpdated|itemDeleted|itemChanged`, `scope:refetch`) and 24-hex ObjectId tenant/user ids. It must only be reachable from the internal network: the published port (`WS_HOST_PORT`) is for browser sockets, so block `/broadcast` at your reverse proxy/firewall.
+- The socket handshake validates `tenantId` as an ObjectId and calls the app's `/api/getUserTenantForSocket` with a 5s timeout.
 
 ### Common Docker Commands
 
