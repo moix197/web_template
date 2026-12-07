@@ -209,11 +209,15 @@ Set at startup via `setupAiEmail()` in `apps/base-app/src/config/setupAiEmail.ts
 | `classificationModel` | Model for intent classification |
 | `draftModel` | Model for draft generation |
 | `confidenceThreshold` | Minimum confidence to auto-draft |
-| `maxBodyChars` | Max email body characters to pass to LLM |
+| `maxBodyChars` | Max email body characters per prompt: `resolveMaxBodyChars()` reads `AI_EMAIL_MAX_BODY_CHARS` (integer 500..50000, default 8000; invalid → default + warning) |
 | `maxItemsPerCategory` | Max context items per category |
 | `maxCharsPerItem` | Max chars per context item |
 | `maxDraftRetries` | Retry attempts on LLM failure |
 | `rateLimitMax` / `rateLimitDuration` | Rate limiting for LLM calls |
+
+**Email body in prompts** (`src/pipeline/emailBody.ts`)
+
+Classification and draft generation both get `prepareEmailBodyForPrompt(email, maxBodyChars)`: the stored `bodyText`; for HTML-only emails, plain text derived from `bodyHtml` with `extractTextFromHtml` (`@moix197/helpers/src/sanitizeHtml`; raw HTML never reaches a prompt); else the 200-char `snippet`. Bodies longer than the cap are cut on a paragraph/line/word break and end with `[Message truncated: only the first N of M characters are shown.]`. The body stays inside the prompt builder's untrusted-content block (marker neutralizing unchanged). The contact-details leak check (`unverified_contact_details`) treats the full body text (`resolveEmailBodyText`) as an allowed source. Thread-history entries in the context snapshot still use each prior message's snippet (capped by `maxCharsPerItem`). Attachments are not reported to the model: only deduplicated MIME types are stored, which cannot tell attachments from inline images or signature parts.
 
 **LLM spend limits**
 

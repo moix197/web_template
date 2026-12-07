@@ -3975,6 +3975,7 @@ SUPABASE_SERVICE_ROLE_KEY=your-service-role-key     # Required when STORAGE_ENVI
 AI_LLM_MAX_OUTPUT_TOKENS=1500                       # Optional: max completion tokens per LLM request
 AI_LLM_TIMEOUT_MS=30000                             # Optional: LLM HTTP request timeout
 AI_LLM_TENANT_DAILY_REQUESTS=300                    # Optional: LLM requests per tenant per 24h (pipeline skips when exhausted)
+AI_EMAIL_MAX_BODY_CHARS=8000                        # Optional: max email-body characters sent to the LLM per prompt (500..50000)
 
 # Optional
 NEXT_PUBLIC_APP_URL=https://your-app-url.com        # For payment redirects
