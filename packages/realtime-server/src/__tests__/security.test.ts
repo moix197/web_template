@@ -162,11 +162,12 @@ describe("isOriginAllowed", () => {
 describe("parseDisconnectRequest", () => {
     const USER_ID = "64b7f0c2a1b2c3d4e5f6071a";
 
-    it("accepts a single userId or userTenantId target", () => {
+    it("accepts a single userId, userTenantId or tenantId target", () => {
         expect(parseDisconnectRequest({ userId: USER_ID })).toEqual({ userId: USER_ID });
         expect(parseDisconnectRequest({ userTenantId: USER_TENANT_ID })).toEqual({
             userTenantId: USER_TENANT_ID,
         });
+        expect(parseDisconnectRequest({ tenantId: TENANT_ID })).toEqual({ tenantId: TENANT_ID });
     });
 
     it.each([
@@ -176,7 +177,9 @@ describe("parseDisconnectRequest", () => {
         { userId: "not-an-id" },
         { userTenantId: { $ne: null } },
         { userId: USER_ID, userTenantId: USER_TENANT_ID },
-        { tenantId: TENANT_ID },
+        { userTenantId: USER_TENANT_ID, tenantId: TENANT_ID },
+        { tenantId: "not-an-id" },
+        { tenantId: [TENANT_ID] },
     ])("rejects malformed or ambiguous body %j", (body) => {
         expect(parseDisconnectRequest(body)).toBeNull();
     });
@@ -184,5 +187,9 @@ describe("parseDisconnectRequest", () => {
     it("maps a ban to the user room and a membership change to the membership room", () => {
         expect(disconnectRoomFor({ userId: USER_ID })).toBe(`uid:${USER_ID}`);
         expect(disconnectRoomFor({ userTenantId: USER_TENANT_ID })).toBe(`user:${USER_TENANT_ID}`);
+    });
+
+    it("maps a tenant deletion to the tenant room", () => {
+        expect(disconnectRoomFor({ tenantId: TENANT_ID })).toBe(`tenant:${TENANT_ID}`);
     });
 });

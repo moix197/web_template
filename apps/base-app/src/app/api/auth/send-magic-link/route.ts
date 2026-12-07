@@ -11,25 +11,27 @@ import { sendVerificationEmail } from "@moix197/mailer";
 import { basicModels } from "@/data/models/models";
 import { connectToDatabase, addItemToDb } from "@moix197/db/server";
 import crypto from "crypto";
-import { isSafeRelativePath } from "@moix197/helpers";
+import { isSafeRelativePath, normalizeEmail } from "@moix197/helpers";
 import {
     generateMagicLinkToken,
     hashMagicLinkToken,
 } from "@moix197/auth/src/server/magicLinkToken";
 import { consumeMagicLinkEmailBudget } from "@/lib/magicLinkRateLimit";
-import { durableIpRateLimit } from "@/lib/durableIpRateLimit";
+import { durableIpRateLimit, noIpSiteWideLimit } from "@/lib/durableIpRateLimit";
 
 const MAX_EMAIL_LENGTH = 320;
 
 async function sendMagicLink(req: Request) {
     const body = await req.json();
-    const { email, callbackUrl } = body;
+    const { email: rawEmail, callbackUrl } = body;
 
-    if (!email || typeof email !== "string") {
+    if (!rawEmail || typeof rawEmail !== "string") {
         throw new UserFacingError({ key: "errors.emailRequired" });
     }
 
-    // Validate email format
+    // One canonical form for the stored token, the mailed link, the OTP
+    // lookup (verify-otp) and the limiter keys.
+    const email = normalizeEmail(rawEmail);
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (email.length > MAX_EMAIL_LENGTH || !emailRegex.test(email)) {
         throw new UserFacingError({ key: "errors.invalidEmailFormat" });
@@ -41,7 +43,7 @@ async function sendMagicLink(req: Request) {
     };
 
     // Over the per-email budget: answer normally (no enumeration of limits)
-    // but send nothing and leave the inbox's pending link untouched.
+    // but send nothing.
     if (!(await consumeMagicLinkEmailBudget(req, email))) {
         console.warn("[send-magic-link] Rate limited by email");
         return successResponse;
@@ -52,18 +54,16 @@ async function sendMagicLink(req: Request) {
     const token = generateMagicLinkToken();
     const tokenHash = await hashMagicLinkToken(token);
 
-    // Generate a 6-digit OTP code for PWA standalone mode
-    const otpCode = crypto.randomInt(100000, 999999).toString();
+    // 6-digit OTP for PWA standalone mode (upper bound is exclusive: 100000-999999)
+    const otpCode = crypto.randomInt(100000, 1000000).toString();
 
     // Ensure database connection before creating token
     await connectToDatabase();
 
-    // Delete any existing verification token for this email to prevent
-    // OTP accumulation and ensure verify-otp always finds the latest code.
-    await basicModels["verificationTokens"].deleteMany({
-        identifier: email,
-    });
-
+    // Earlier tokens for this email are NOT deleted: a request from anyone
+    // must not invalidate the link the owner already received. They expire
+    // with their TTL; the per-email ceiling bounds how many are issued, and
+    // verify-otp only checks the newest one's OTP.
     // Store token in database with OTP code
     await addItemToDb({
         category: "verificationTokens",
@@ -102,6 +102,8 @@ async function sendMagicLink(req: Request) {
 export const POST = apiHandler(
     { POST: sendMagicLink },
     {
-        rateLimit: durableIpRateLimit(5),
+        rateLimit: durableIpRateLimit(5, {
+            noIpLimit: noIpSiteWideLimit("RATE_LIMIT_NO_IP_SEND_MAGIC_LINK", 30),
+        }),
     },
 );

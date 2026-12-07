@@ -16,6 +16,13 @@
 export async function register() {
     // Only run on server-side (not in Edge runtime)
     if (process.env.NEXT_RUNTIME === "nodejs") {
+        // Per-IP rate limits need VERCEL or RATE_LIMIT_TRUSTED_PROXY: logs an
+        // ERROR on every boot without them (throws with RATE_LIMIT_REQUIRE_CLIENT_IP=true)
+        if (process.env.NEXT_PHASE !== "phase-production-build") {
+            const { checkClientIpConfiguration } = await import("@moix197/rate-limit/server");
+            checkClientIpConfiguration();
+        }
+
         // Setup mailer config BEFORE workers start (workers need to send emails)
         const { setupMailer } = await import("./config/setupMailer");
         setupMailer();

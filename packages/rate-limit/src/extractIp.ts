@@ -1,4 +1,4 @@
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 
 /** Anything with Fetch-style headers (`Request`, `NextRequest`). */
 export interface IpSource {
@@ -52,12 +52,13 @@ export function normalizeIp(raw: string | null | undefined): string | null {
  * Client address from `X-Forwarded-For` written by `hops` trusted proxies:
  * each appends the address it received the connection from, so the client
  * is the `hops`-th entry from the right. Entries further left were supplied
- * by the client and are never used.
+ * by the client and are never used. Fewer entries than hops means a proxy
+ * did not append (misconfigured or bypassed): no trusted address, null.
  */
 function clientFromForwardedFor(header: string, hops: number): string | null {
   const entries = header.split(",").map((entry) => entry.trim()).filter(Boolean);
-  if (entries.length === 0) return null;
-  return normalizeIp(entries[Math.max(0, entries.length - hops)]);
+  if (entries.length < hops) return null;
+  return normalizeIp(entries[entries.length - hops]);
 }
 
 /**
@@ -65,12 +66,18 @@ function clientFromForwardedFor(header: string, hops: number): string | null {
  * trustworthy, syntactically valid address.
  *
  * - `VERCEL` set: Vercel's `x-real-ip` (the platform overwrites it and
- *   `x-forwarded-for`; clients can't spoof either).
+ *   `x-forwarded-for`; clients can't spoof either). Trusted blindly: never
+ *   set `VERCEL` on a self-hosted deployment.
  * - `RATE_LIMIT_TRUSTED_PROXY=N` (or "true" = 1): the N-th
- *   `x-forwarded-for` entry from the right; `x-real-ip` only when the proxy
- *   sent no `x-forwarded-for`.
+ *   `x-forwarded-for` entry from the right. The proxy MUST append to XFF
+ *   (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`).
+ *   Self-hosted Next.js always fills XFF (from the socket when absent), so
+ *   the `x-real-ip` branch is effectively unreachable there: a proxy that
+ *   only sets `X-Real-IP` makes every client resolve to the proxy's address.
  * - Otherwise forwarded headers are ignored (a direct client could write
- *   them); only a runtime-provided `req.ip` is used.
+ *   them); only a runtime-provided `req.ip` (absent on Next.js 15+) is used.
+ *
+ * Returns the full address (for logs); limiter keys use `ipRateLimitKey`.
  */
 export function extractIp(req: IpSource): string | null {
   if (process.env.VERCEL) {
@@ -87,4 +94,48 @@ export function extractIp(req: IpSource): string | null {
   // `ip` exists at runtime on some Next.js versions but not in the Request type.
   const runtimeIp = (req as { ip?: unknown }).ip;
   return typeof runtimeIp === "string" ? normalizeIp(runtimeIp) : null;
+}
+
+/** "2001:db8:0:1:2:3:4:5" from a canonical (possibly "::"-compressed) IPv6. */
+function expandIpv6(ip: string): string[] {
+  const [head, tail] = ip.split("::");
+  const left = head ? head.split(":") : [];
+  if (tail === undefined) return left;
+  const right = tail ? tail.split(":") : [];
+  return [...left, ...Array<string>(8 - left.length - right.length).fill("0"), ...right];
+}
+
+/**
+ * Limiter key for a client address: IPv4 as is, IPv6 by its /64 prefix
+ * (one subscriber usually gets a whole /64, so per-/128 keys let a single
+ * client rotate through billions of buckets).
+ */
+export function ipRateLimitKey(ip: string): string {
+  if (isIP(ip) !== 6) return ip;
+  const prefix = expandIpv6(ip).slice(0, 4).map((group) => parseInt(group, 16).toString(16));
+  return `${prefix.join(":")}::/64`;
+}
+
+/** `extractIp` reduced to its limiter key (`ipRateLimitKey`), or null. */
+export function clientIpKey(req: IpSource): string | null {
+  const ip = extractIp(req);
+  return ip === null ? null : ipRateLimitKey(ip);
+}
+
+const NON_PUBLIC_RANGES = new BlockList();
+NON_PUBLIC_RANGES.addSubnet("10.0.0.0", 8, "ipv4");
+NON_PUBLIC_RANGES.addSubnet("172.16.0.0", 12, "ipv4");
+NON_PUBLIC_RANGES.addSubnet("192.168.0.0", 16, "ipv4");
+NON_PUBLIC_RANGES.addSubnet("127.0.0.0", 8, "ipv4");
+NON_PUBLIC_RANGES.addSubnet("169.254.0.0", 16, "ipv4");
+NON_PUBLIC_RANGES.addSubnet("100.64.0.0", 10, "ipv4");
+NON_PUBLIC_RANGES.addAddress("::1", "ipv6");
+NON_PUBLIC_RANGES.addSubnet("fc00::", 7, "ipv6");
+NON_PUBLIC_RANGES.addSubnet("fe80::", 10, "ipv6");
+
+/** True for loopback, private, link-local and CGNAT addresses (a proxy's own, not a client's). */
+export function isPrivateOrLoopbackIp(ip: string): boolean {
+  const version = isIP(ip);
+  if (version === 0) return false;
+  return NON_PUBLIC_RANGES.check(ip, version === 4 ? "ipv4" : "ipv6");
 }

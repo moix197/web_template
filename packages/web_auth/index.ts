@@ -25,4 +25,5 @@ export {
     googleSignIn,
     authSignOut,
     signOutToLogin,
+    buildLoginUrl,
 } from "./src/client/auth";

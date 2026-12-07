@@ -539,6 +539,8 @@ export class MercadoPagoProvider implements PaymentProvider {
                 tenantId: systemTenantId,
                 providerEventId,
                 captureId: stablePaymentId,
+                // From the MP API, not the webhook body: "<tenantId>:<id>[:proration]".
+                paymentReference: payment.external_reference ?? undefined,
                 raw: rawBody,
             };
         }
@@ -550,6 +552,7 @@ export class MercadoPagoProvider implements PaymentProvider {
                 tenantId: systemTenantId,
                 providerEventId,
                 captureId: stablePaymentId,
+                paymentReference: payment.external_reference ?? undefined,
                 raw: rawBody,
             };
         }

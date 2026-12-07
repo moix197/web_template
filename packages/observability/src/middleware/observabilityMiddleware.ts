@@ -17,26 +17,22 @@
  * fire-and-forget write continuation runs.
  */
 
+import type { RequestContext as ServerRequestContext } from "@moix197/next-server";
 import type { ObservabilityConfig } from "./types";
 import { writeUserActivity, type WriteUserActivityDeps } from "./writeUserActivity";
 import { sanitizeObject } from "../sanitize";
 import { logger } from "../logger";
 
 /**
- * The MiddlewareModule interface is structurally typed — we mirror it
- * here to avoid a circular dependency on `@moix197/next-server`.
  * The runner in `packages/next-server/src/middleware/runner.ts` calls
- * `after(ctx, result, cfg)` and `error(ctx, err, cfg)`.
+ * `after(ctx, result, cfg)` and `error(ctx, err, cfg)`; `ctx` is the
+ * next-server `RequestContext` (type-only import, no runtime cycle); only
+ * the fields this middleware reads are required.
  */
-export interface RequestContext {
-    requestId: string;
-    startedAt: number;
-    body: unknown;
-    tenantId?: string;
-    userTenantId?: string;
-    userTenant?: { userId?: unknown };
-    state: Map<string, unknown>;
-}
+export type RequestContext = Pick<
+    ServerRequestContext,
+    "requestId" | "startedAt" | "body" | "tenantId" | "userTenantId" | "userTenant" | "state"
+>;
 
 export interface ObservabilityMiddlewareDeps {
     writeActivityDeps: WriteUserActivityDeps;

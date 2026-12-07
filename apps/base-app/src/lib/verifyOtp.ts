@@ -8,10 +8,15 @@
  */
 import { resolveMagicLinkTtlMs } from "@moix197/auth/src/server/magicLinkToken";
 import { isBannedSystemRole } from "@moix197/auth/src/server/sessionUser";
+import { normalizeEmail } from "@moix197/helpers/src/normalizeEmail";
+import { timingSafeEqual } from "@moix197/helpers/src/utils";
 
 /**
  * Maximum OTP attempts per token (`failedOtpAttempts` counts every attempt,
- * including a final correct one); the doc is deleted at the cap.
+ * including a final correct one). At the cap only the OTP path is exhausted:
+ * the doc is kept, so the emailed magic link (same doc) stays valid until
+ * its normal expiry. Deleting it let anyone who knew the address kill the
+ * victim's email login with 5 wrong guesses.
  */
 export const MAX_FAILED_ATTEMPTS = 5;
 
@@ -39,23 +44,19 @@ const TOO_MANY_ATTEMPTS: VerifyOtpResult = { ok: false, key: "errors.otpTooManyA
  * Counts the attempt BEFORE comparing, with one atomic conditional update,
  * so concurrent guesses get at most MAX_FAILED_ATTEMPTS comparisons per
  * token (a read-then-write counter let parallel requests past the cap).
- * Returns the failure result, or null when the code matches.
+ * The comparison is constant-time. Returns the failure result, or null when
+ * the code matches.
  */
 async function checkOtpAttempt(
-    tokenDoc: { _id: string; otpCode?: string },
+    tokenDoc: { _id: string; otpCode?: string | null },
     otpCode: string,
     deps: VerifyOtpDeps,
 ): Promise<VerifyOtpResult | null> {
     const attempts = await deps.consumeOtpAttempt(tokenDoc._id, MAX_FAILED_ATTEMPTS);
-    if (attempts === null) {
-        await deps.deleteToken(tokenDoc._id);
-        return TOO_MANY_ATTEMPTS;
-    }
-    if (tokenDoc.otpCode === otpCode) return null;
-    if (attempts >= MAX_FAILED_ATTEMPTS) {
-        await deps.deleteToken(tokenDoc._id);
-        return TOO_MANY_ATTEMPTS;
-    }
+    if (attempts === null) return TOO_MANY_ATTEMPTS;
+    const storedCode = typeof tokenDoc.otpCode === "string" ? tokenDoc.otpCode : "";
+    if (storedCode && timingSafeEqual(storedCode, otpCode)) return null;
+    if (attempts >= MAX_FAILED_ATTEMPTS) return TOO_MANY_ATTEMPTS;
     return {
         ok: false,
         key: "errors.otpIncorrectCode",
@@ -81,8 +82,8 @@ export async function verifyOtpCode(
         return { ok: false, key: "errors.emailRequired", statusCode: 400 };
     }
 
-    // Normalize email to prevent lookup failures from whitespace or mixed case
-    email = email.trim().toLowerCase();
+    // Same normalisation as send-magic-link, so mixed-case input finds the token
+    email = normalizeEmail(email);
 
     if (!otpCode || typeof otpCode !== "string") {
         return { ok: false, key: "errors.otpCodeRequired", statusCode: 400 };

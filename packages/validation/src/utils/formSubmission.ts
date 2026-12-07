@@ -51,6 +51,10 @@ export interface FieldValidationRule {
     required?: boolean;
     type?: string;
     options?: SelectOption[] | string;
+    /** `object` rules only: max nesting depth below the root (default 3). */
+    maxDepth?: number;
+    /** `object` rules only: allow arrays of safe values (default false). */
+    allowArrays?: boolean;
 }
 
 export type ValidationRules = Record<string, string | FieldValidationRule>;
@@ -234,7 +238,12 @@ function validate(
 
     let validationFunctions: FieldValidator[];
 
-    if (SINGLE_SELECT_TYPES.has(fieldType) && hasStaticOptions) {
+    if (validationType === "object" && ruleIsObject) {
+        const { maxDepth, allowArrays } = validationMeta;
+        validationFunctions = [
+            (v) => validateSafeObject(v, maxDepth, 0, undefined, allowArrays),
+        ];
+    } else if (SINGLE_SELECT_TYPES.has(fieldType) && hasStaticOptions) {
         // Static options (single value) — validate against whitelist
         const selectValidator = createSelectValidator(staticOptions);
         validationFunctions = [validateEmptyString, selectValidator];
@@ -397,18 +406,20 @@ function validateUserStatus(value: unknown) {
  * @param maxDepth - Maximum nesting depth (default: 3)
  * @param currentDepth - Current recursion depth (internal use)
  * @param allowedKeys - Optional whitelist of allowed keys (future enhancement)
+ * @param allowArrays - Accept arrays of safe values (for server-written, already sanitised payloads)
  */
 function validateSafeObject(
     value: unknown,
     maxDepth = 3,
     currentDepth = 0,
-    allowedKeys?: string[]
+    allowedKeys?: string[],
+    allowArrays = false
 ): ValidationResponse {
     // Check recursion depth limit
     if (currentDepth > maxDepth) {
         return {
             err: true,
-            message: "Object nesting too deep (max 3 levels)",
+            message: `Object nesting too deep (max ${maxDepth} levels)`,
         };
     }
 
@@ -470,14 +481,17 @@ function validateSafeObject(
             continue;
         }
 
-        // Allow nested objects (recursively validate)
-        if (valType === "object" && !Array.isArray(val)) {
-            const nestedResult = validateSafeObject(
-                val,
-                maxDepth,
-                currentDepth + 1,
-                allowedKeys
-            );
+        // Allow nested objects (recursively validate) and, when enabled, arrays
+        if (valType === "object" && (allowArrays || !Array.isArray(val))) {
+            const nestedResult = Array.isArray(val)
+                ? validateSafeArray(val, maxDepth, currentDepth + 1, allowedKeys)
+                : validateSafeObject(
+                      val,
+                      maxDepth,
+                      currentDepth + 1,
+                      allowedKeys,
+                      allowArrays
+                  );
             if (nestedResult.err) {
                 return nestedResult;
             }
@@ -515,6 +529,46 @@ function validateSafeObject(
     return {
         err: false,
     };
+}
+
+/** Array counterpart of validateSafeObject; only used when `allowArrays` is on. */
+function validateSafeArray(
+    items: unknown[],
+    maxDepth: number,
+    currentDepth: number,
+    allowedKeys?: string[]
+): ValidationResponse {
+    if (currentDepth > maxDepth) {
+        return {
+            err: true,
+            message: `Object nesting too deep (max ${maxDepth} levels)`,
+        };
+    }
+
+    for (const item of items) {
+        const itemType = typeof item;
+        if (
+            itemType === "string" ||
+            itemType === "number" ||
+            itemType === "boolean" ||
+            item === null
+        ) {
+            continue;
+        }
+
+        const result =
+            itemType === "object"
+                ? Array.isArray(item)
+                    ? validateSafeArray(item, maxDepth, currentDepth + 1, allowedKeys)
+                    : validateSafeObject(item, maxDepth, currentDepth + 1, allowedKeys, true)
+                : {
+                      err: true,
+                      message: `Invalid array item type "${itemType}"`,
+                  };
+        if (result.err) return result;
+    }
+
+    return { err: false };
 }
 
 export { validate, bulkValidate, validationsPerField, validateSafeObject };

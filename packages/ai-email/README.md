@@ -70,7 +70,7 @@ Users move a draft through its review states only via the generic update route (
 
 Resting statuses also allow a self-transition (the form re-submits the current status). Everything else is rejected with an error before any hook runs, so `sending` (which enqueues `AI_SEND_REPLY`) is reachable only from `approved`, and `sending -> sending` / `regenerating -> regenerating` can't enqueue a job twice. Who may change `status` at all is controlled by the roles registry (`aiEmailDrafts` update permission / `fieldPermissions`).
 
-`runSendReply` sends at most once per approval: it atomically claims the draft with `{ _id, tenantId, status: "sending", sentMessageId: null, sendClaimedAt: null }` → `{ status: "sending_in_progress", sendClaimedAt: now }`. A draft put back to `sending` by a stale concurrent update can't be claimed again; only `regenerating` clears `sendClaimedAt`.
+`runSendReply` sends at most once per approval: it atomically claims the draft with `{ _id, tenantId, status: "sending", sentMessageId: null, sendClaimedAt: null }` → `{ status: "sending_in_progress", sendClaimedAt: now }`. A draft put back to `sending` by a stale concurrent update can't be claimed again; only `regenerating` clears `sendClaimedAt`. After Gmail accepts the reply the draft is never marked `failed`: `sent` + `sentMessageId` is written (falling back to a minimal write without the audit entry); a non-null `sentMessageId` blocks every later claim, even after regenerate. If no write succeeds the job throws with an error log naming draft, tenant and Gmail message id, and stall recovery later marks it `failed` with "Send outcome unknown". Pipeline writes accept the job `tenantId` as an ObjectId or hex string and reject anything else.
 
 ---
 

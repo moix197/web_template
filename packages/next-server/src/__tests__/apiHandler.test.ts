@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { NextResponse } from "next/server";
 import { apiHandler } from "../api/handlers/handler";
 import { UserFacingError } from "../api/handlers/UserFacingError";
+import { PUBLIC_HTTP_ERROR_BRAND } from "../api/handlers/publicHttpError";
 
 function makeRequest(method = "POST", url = "https://example.com/api/test"): Request {
     return new Request(url, { method });
@@ -126,6 +127,7 @@ describe("apiHandler — error envelope (regression)", () => {
         const handler = apiHandler({
             POST: async () => {
                 throw Object.assign(new Error("You need to be logged in"), {
+                    [PUBLIC_HTTP_ERROR_BRAND]: true,
                     expose: true,
                     statusCode: 401,
                     code: "session_invalid",
@@ -137,6 +139,26 @@ describe("apiHandler — error envelope (regression)", () => {
 
         expect(res.status).toBe(401);
         expect(await res.json()).toEqual({ err: true, message: "You need to be logged in", code: "session_invalid" });
+    });
+
+    // Regression: http-errors-style objects (expose + statusCode) from third-party libs must not leak their message.
+    it("does not expose an unbranded error that follows the http-errors expose convention", async () => {
+        const handler = apiHandler({
+            POST: async () => {
+                throw Object.assign(new Error("db password rejected for admin@10.0.0.5"), {
+                    expose: true,
+                    statusCode: 401,
+                    code: "session_invalid",
+                });
+            },
+        });
+
+        const res = await handler(makeRequest("POST"));
+
+        expect(res.status).toBe(500);
+        const body = await res.json();
+        expect(body).not.toHaveProperty("code");
+        expect(body.message).not.toContain("db password");
     });
 
     it("does not trust statusCode on errors without expose", async () => {

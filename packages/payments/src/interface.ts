@@ -198,6 +198,12 @@ export interface CanonicalPaymentEvent {
     currency?: string;
     /** Provider capture / payment id, used to resolve invoices on refunds/reversals. */
     captureId?: string;
+    /**
+     * Refunds/reversals: the original payment's reference (`"<tenantId>:<id>"`,
+     * PayPal `custom_id` / MP `external_reference`) from the verified payload or
+     * the provider API. Its tenant owns the transaction being refunded.
+     */
+    paymentReference?: string;
     /** The untouched provider payload, for auditing/debugging. */
     raw: unknown;
 }

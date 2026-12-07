@@ -31,6 +31,7 @@ vi.mock("@/lib/magicLinkRateLimit", () => ({ consumeMagicLinkEmailBudget }));
 
 import { POST } from "../app/api/auth/send-magic-link/route";
 import { hashMagicLinkToken } from "@moix197/auth/src/server/magicLinkToken";
+import crypto from "crypto";
 
 const GENERIC_RESPONSE = {
     message: "success.magicLinkSent",
@@ -66,10 +67,16 @@ describe("POST /api/auth/send-magic-link", () => {
         vi.restoreAllMocks();
     });
 
-    it("declares a durable per-IP route limit (shared across serverless instances)", () => {
+    it("declares a durable per-IP route limit with a 30/min site-wide no-IP backstop", () => {
         expect(routeConfigs[0]).toEqual(
             expect.objectContaining({
-                rateLimit: expect.objectContaining({ strategy: "fixed-window", keyBy: ["ip"], limit: 5, durable: true }),
+                rateLimit: expect.objectContaining({
+                    strategy: "fixed-window",
+                    keyBy: ["ip"],
+                    limit: 5,
+                    durable: true,
+                    noIpFallback: { siteWideLimit: 30 },
+                }),
             }),
         );
     });
@@ -85,7 +92,33 @@ describe("POST /api/auth/send-magic-link", () => {
         expect(stored.token).toBe(await hashMagicLinkToken(rawToken));
         expect(stored.token).not.toBe(rawToken);
         expect(stored).toEqual(expect.objectContaining({ identifier: "victim@example.com" }));
-        expect(deleteMany).toHaveBeenCalledWith({ identifier: "victim@example.com" });
+    });
+
+    // Regression: each accepted request deleted the email's pending tokens, so
+    // anyone could invalidate the link the owner had just received.
+    it("does not delete previously issued tokens when issuing a new one", async () => {
+        await send();
+        await send();
+        expect(deleteMany).not.toHaveBeenCalled();
+        expect(addItemToDb).toHaveBeenCalledTimes(2);
+    });
+
+    // Regression: the raw-case email was stored while verify-otp looked up the lowercased one.
+    it("stores, mails and rate-limits the normalised email", async () => {
+        await expect(send("  Victim@Example.COM ")).resolves.toEqual(GENERIC_RESPONSE);
+        expect(consumeMagicLinkEmailBudget).toHaveBeenCalledWith(expect.any(Request), "victim@example.com");
+        expect(addItemToDb.mock.calls[0][0].data.identifier).toBe("victim@example.com");
+        const { to, magicLink } = sendVerificationEmail.mock.calls[0][0];
+        expect(to).toBe("victim@example.com");
+        expect(new URL(magicLink).searchParams.get("email")).toBe("victim@example.com");
+    });
+
+    // Regression: randomInt(100000, 999999) never produced 999999.
+    it("draws the OTP from the full 6-digit range (exclusive upper bound 1000000)", async () => {
+        const randomInt = vi.spyOn(crypto, "randomInt");
+        await send();
+        expect(randomInt).toHaveBeenCalledWith(100000, 1000000);
+        expect(addItemToDb.mock.calls[0][0].data.otpCode).toMatch(/^[1-9]\d{5}$/);
     });
 
     it("answers normally but sends nothing when the email is over its budget", async () => {
@@ -94,7 +127,6 @@ describe("POST /api/auth/send-magic-link", () => {
         await expect(send()).resolves.toEqual(GENERIC_RESPONSE);
 
         expect(sendVerificationEmail).not.toHaveBeenCalled();
-        expect(deleteMany).not.toHaveBeenCalled();
         expect(addItemToDb).not.toHaveBeenCalled();
     });
 

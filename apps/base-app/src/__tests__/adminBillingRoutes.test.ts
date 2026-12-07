@@ -14,7 +14,7 @@ const db = vi.hoisted(() => ({ getDataFromDb: vi.fn(), addItemsWithTransaction: 
 
 vi.mock("@/lib/customApiHandler", async () => {
     const { apiHandler } = await import("@moix197/next-server/src/api/handlers/handler");
-    return { customApiHandler: (handlers: any) => apiHandler(handlers) };
+    return { customApiHandler: (handlers: Parameters<typeof apiHandler>[0]) => apiHandler(handlers) };
 });
 vi.mock("@moix197/web_auth", () => auth);
 vi.mock("@/data/models/models", () => ({ basicModels: {} }));
@@ -25,11 +25,14 @@ vi.mock("@moix197/db/server", async () => {
 vi.mock("@moix197/payments/server", async () => ({
     ...(await import("@moix197/payments/src/helpers/billingAdminActions")),
     ...(await import("@moix197/payments/src/helpers/billingAdminCore")),
+    ...(await import("@moix197/payments/src/helpers/billingAdminReads")),
     initializePaymentProvider: vi.fn(),
 }));
 
 import { POST as actionPOST } from "../app/api/admin/billing/actions/[action]/route";
 import { GET as auditGET } from "../app/api/admin/billing/audit-log/route";
+import { GET as tenantsGET } from "../app/api/admin/billing/tenants/route";
+import { GET as overviewGET } from "../app/api/admin/billing/tenant-overview/route";
 
 const REASON = "Duplicate invoice, ticket #9";
 
@@ -94,7 +97,7 @@ describe("POST /api/admin/billing/actions/[action]", () => {
             expect.objectContaining({ err: false, result: expect.objectContaining({ applied: true, status: "void" }) }),
         );
         const { operations } = db.addItemsWithTransaction.mock.calls[0][0];
-        expect(operations.map((o: any) => `${o.type}:${o.category}`)).toEqual(["update:invoices", "insert:auditLogs"]);
+        expect(operations.map((o: { type: string; category: string }) => `${o.type}:${o.category}`)).toEqual(["update:invoices", "insert:auditLogs"]);
         expect(operations[1].data).toEqual(
             expect.objectContaining({ tenantId: SYSTEM, reason: REASON, actorUserId: "64b0000000000000000000e1" }),
         );
@@ -167,5 +170,73 @@ describe("GET /api/admin/billing/audit-log", () => {
     it("rejects an invalid filter id", async () => {
         expect((await (await get("targetId=%7B%22%24ne%22%3Anull%7D")).json()).err).toBe(true);
         expect(db.getDataFromDb).not.toHaveBeenCalled();
+    });
+});
+
+describe("GET /api/admin/billing/tenants", () => {
+    const get = (qs: string) => tenantsGET(new Request(`http://localhost/api/admin/billing/tenants?${qs}`));
+
+    it("searches tenants behind the operator guard and returns whitelisted rows", async () => {
+        db.getDataFromDb.mockResolvedValue([
+            { _id: TENANT, name: "Studio Azul", slug: "studio-azul", status: "paused", industry: "weddings", plan: "pro" },
+        ]);
+        const json = await (await get("q=azul")).json();
+        expect(auth.requireUserWithRole).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "userTenants", data: { tenantId: SYSTEM }, populate: { path: "tenantId" } }),
+        );
+        expect(db.getDataFromDb).toHaveBeenCalledWith(expect.objectContaining({ category: "tenants", limit: 20 }));
+        expect(json.result.value).toEqual([
+            { _id: TENANT, name: "Studio Azul", slug: "studio-azul", status: "paused", industry: "weddings", createdAt: null },
+        ]);
+    });
+
+    it("rejects non-owners before reading", async () => {
+        auth.requireUserWithRole.mockRejectedValue(new Error("nope"));
+        expect((await (await get("q=azul")).json()).err).toBe(true);
+        expect(db.getDataFromDb).not.toHaveBeenCalled();
+    });
+
+    it("rejects a too-short query before reading", async () => {
+        expect((await (await get("q=a")).json()).err).toBe(true);
+        expect(db.getDataFromDb).not.toHaveBeenCalled();
+    });
+});
+
+describe("GET /api/admin/billing/tenant-overview", () => {
+    const get = (qs: string) => overviewGET(new Request(`http://localhost/api/admin/billing/tenant-overview?${qs}`));
+
+    it("returns the tenant's platform billing scoped to SYSTEM + tenant", async () => {
+        db.getDataFromDb.mockImplementation(async ({ category }: { category: string }) =>
+            category === "tenants" ? [{ _id: TENANT, name: "T", slug: "t", status: "paused", industry: "weddings" }] : [],
+        );
+        const json = await (await get(`tenantId=${TENANT}&_limit=10`)).json();
+        expect(json.err).toBe(false);
+        expect(json.result.tenant).toEqual(expect.objectContaining({ _id: TENANT, status: "paused" }));
+        expect(db.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "invoices", data: { tenantId: SYSTEM, payerCustomerId: TENANT }, limit: 11 }),
+        );
+        expect(db.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                data: { tenantId: SYSTEM, parentModel: "Tenant", parent_id: TENANT },
+            }),
+        );
+    });
+
+    it("rejects non-owners before reading", async () => {
+        auth.requireUserWithRole.mockRejectedValue(new Error("nope"));
+        expect((await (await get(`tenantId=${TENANT}`)).json()).err).toBe(true);
+        expect(db.getDataFromDb).not.toHaveBeenCalled();
+    });
+
+    it("rejects an invalid tenant id before reading", async () => {
+        expect((await (await get("tenantId=%7B%22%24ne%22%3Anull%7D")).json()).err).toBe(true);
+        expect(db.getDataFromDb).not.toHaveBeenCalled();
+    });
+
+    it("errors when the tenant does not exist, without reading its billing rows", async () => {
+        db.getDataFromDb.mockResolvedValue([]);
+        expect((await (await get(`tenantId=${TENANT}`)).json()).err).toBe(true);
+        expect(db.getDataFromDb).toHaveBeenCalledTimes(1);
     });
 });

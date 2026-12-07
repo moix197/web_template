@@ -11,6 +11,10 @@ Guards client-supplied redirect targets (`callbackUrl`, ...) against open redire
 - `isSafeRelativePath(url: unknown): url is string` — `true` only for a string that starts with exactly one `/` and contains no backslash or control character. Rejects `//host`, `/\host`, absolute URLs and schemes (`javascript:`, `data:`), non-strings.
 - `toSafeRelativePath(url: unknown, fallback: string): string` — `url` when safe, else `fallback` (e.g. `"/dashboard"`).
 
+### `normalizeEmail.ts` — `normalizeEmail`
+
+- `normalizeEmail(email: string): string` — trim + lowercase. The one canonical form for email entry points (send-magic-link, verify-otp, NextAuth magic-link authorize, rate-limit keys). Aliases (`a+x@`, Gmail dots) stay distinct.
+
 ### `formHeaderActions.ts` — `shouldRenderFormHeaderActions`
 
 Pure predicate that returns `true` when a config category declares a non-empty `forms.update.headerActions` array AND the record has an `_id` (i.e., it exists in the DB). Used by `GeneralTab` to decide whether to build the `headerContent` slot for `PersistentSection`/`SectionBorder`.
@@ -1228,11 +1232,11 @@ Server-side builders for per-item read access (`getDataFromDb` applies them via 
 ### `realtimeDisconnect.ts` — `disconnectRealtimeUser`
 
 ```ts
-type RealtimeDisconnectTarget = { userId: string } | { userTenantId: string };
+type RealtimeDisconnectTarget = { userId: string } | { userTenantId: string } | { tenantId: string };
 function disconnectRealtimeUser(target: RealtimeDisconnectTarget): Promise<boolean>;
 ```
 
-Server-side. Asks the realtime server (`POST ${REALTIME_URL}/disconnect`, `x-ws-secret: WS_SECRET`, 3s timeout) to drop the live sockets of a user (all tenants: ban / deletion) or of one membership. Validates the id as an ObjectId first. Best effort: never throws, returns `true` only when the server accepted. Clean no-op (`false`) when `NEXT_PUBLIC_REALTIME_DRIVER=none` or `REALTIME_URL` / `WS_SECRET` are unset. Triggered by the `disconnectRealtimeUser` lifecycle hook (`@moix197/server-helpers`).
+Server-side. Asks the realtime server (`POST ${REALTIME_URL}/disconnect`, `x-ws-secret: WS_SECRET`, 3s timeout) to drop the live sockets of a user (all tenants: ban / deletion), of one membership, or of a whole tenant (deleted tenant: room `tenant:<id>`). Validates the id as an ObjectId first. Best effort: never throws, returns `true` only when the server accepted. Clean no-op (`false`) when `NEXT_PUBLIC_REALTIME_DRIVER=none` or `REALTIME_URL` / `WS_SECRET` are unset. Triggered by the `disconnectRealtimeUser` lifecycle hook (`@moix197/server-helpers`).
 
 ### `sessionInvalid.ts` — invalidated-session response contract
 
