@@ -1,5 +1,8 @@
 import { useCallback, useRef } from "react";
 import { postCall } from "@moix197/base-ui";
+import { isRecord, readProperty } from "@moix197/helpers";
+import type { ClientCategoryConfigMap } from "@moix197/helpers";
+import type { DashboardItem, FrontDataWriteFn } from "../types/dashboard.types";
 import {
     buildOptimisticPatch,
     makeVersionKey,
@@ -7,30 +10,51 @@ import {
     stripTransientFields,
 } from "../utils/optimisticUpdateUtils";
 
-type ShowNotificationFn = (result: any) => void;
+/** Error notification raised for a failed update (`action` offers a retry). */
+type OptimisticUpdateNotification = {
+    err: true;
+    message: string;
+    action?: { label: string; onClick: () => void };
+};
+
+/** Receives the failed API response, or a notification built here. */
+type ShowNotificationFn = (result: unknown) => void;
 
 // Default notification handler when no provider is available. Logs errors
 // to the console so failures are still visible during development.
-function defaultShowNotification(result: any): void {
-    if (result?.err) {
+function defaultShowNotification(result: unknown): void {
+    if (readProperty(result, "err")) {
         console.warn(
             "[useOptimisticUpdate] error notification:",
-            result.message ?? result,
+            readProperty(result, "message") ?? result,
         );
     }
 }
 
 type UseOptimisticUpdateParams = {
-    getItem: (category: string, identifier: string) => any | undefined;
-    updateFrontData: (
-        category: string,
-        id: string,
-        data: any,
-        isError: boolean,
-    ) => void;
-    config: Record<string, any>;
+    getItem: (category: string, identifier: string) => DashboardItem | undefined;
+    updateFrontData: FrontDataWriteFn;
+    config: ClientCategoryConfigMap;
     showNotification?: ShowNotificationFn;
 };
+
+/** `response.message ?? "Update failed"` (API error text). */
+function readErrorMessage(response: unknown): string {
+    const message = readProperty(response, "message") ?? "Update failed";
+    return typeof message === "string" ? message : String(message);
+}
+
+/**
+ * The record a successful update response carries (`result.result`), else
+ * `fallback`. Update routes return the written document as `result`.
+ */
+function readUpdatedRecord(
+    response: unknown,
+    fallback: Record<string, unknown>,
+): Record<string, unknown> {
+    const result = readProperty(response, "result") ?? fallback;
+    return isRecord(result) ? result : fallback;
+}
 
 type UseOptimisticUpdateReturn = {
     optimisticUpdate: (
@@ -87,15 +111,15 @@ export function useOptimisticUpdate(
             apiUrl: string,
         ): void => {
             postCall(apiUrl, stripTransientFields(apiBody))
-                .then((result: any) => {
-                    if (result?.err) {
+                .then((result: unknown) => {
+                    if (readProperty(result, "err")) {
                         showNotificationRef.current(result);
                         return;
                     }
                     updateFrontDataRef.current(
                         category,
                         id,
-                        result?.result ?? apiBody,
+                        readUpdatedRecord(result, apiBody),
                         false,
                     );
                 })
@@ -168,7 +192,7 @@ export function useOptimisticUpdate(
             const timer = setTimeout(async () => {
                 debounceTimerRefs.current.delete(key);
                 try {
-                    const result = await postCall(
+                    const result: unknown = await postCall(
                         apiUrl,
                         stripTransientFields(apiBody),
                     );
@@ -180,14 +204,13 @@ export function useOptimisticUpdate(
                         return; // Stale response — a newer call supersedes
                     }
 
-                    if (result?.err) {
+                    if (readProperty(result, "err")) {
                         // Rollback to snapshot
                         updateFrontDataRef.current(category, id, snapshot, false);
 
-                        const notification: any = {
+                        const notification: OptimisticUpdateNotification = {
                             err: true,
-                            message:
-                                result.message ?? "Update failed",
+                            message: readErrorMessage(result),
                         };
 
                         if (categoryConfig.retryOnError) {
@@ -209,7 +232,7 @@ export function useOptimisticUpdate(
                     }
 
                     // Success — clear _isPending
-                    const responseData = result?.result ?? cachePatch;
+                    const responseData = readUpdatedRecord(result, cachePatch);
                     updateFrontDataRef.current(
                         category,
                         id,
@@ -226,7 +249,7 @@ export function useOptimisticUpdate(
 
                     updateFrontDataRef.current(category, id, snapshot, false);
 
-                    const notification: any = {
+                    const notification: OptimisticUpdateNotification = {
                         err: true,
                         message:
                             error instanceof Error

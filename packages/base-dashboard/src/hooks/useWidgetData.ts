@@ -4,16 +4,20 @@ import { useState, useCallback, useContext, useEffect } from "react";
 import { useDashboardData } from "./useDashboardData";
 import { DashboardDataContext } from "../providers/DashboardDataContextProvider";
 import { buildCacheKey } from "../utils/cacheKeys";
+import type { DashboardFilters, DashboardItem } from "../types/dashboard.types";
+
+/** What `useDashboardData` delivers for a list read (the cached rows, or `null`). */
+type WidgetDelivery = DashboardItem[] | DashboardItem | null | undefined;
 
 export type WidgetState =
     | { status: "loading" }
-    | { status: "loaded"; data: any[] }
+    | { status: "loaded"; data: DashboardItem[] }
     | { status: "empty" }
     | { status: "error"; error: string };
 
 export function useWidgetData(
     category: string,
-    filters?: Record<string, any>,
+    filters?: DashboardFilters,
 ): WidgetState {
     const [state, setState] = useState<WidgetState>({ status: "loading" });
     const ctx = useContext(DashboardDataContext);
@@ -25,7 +29,7 @@ export function useWidgetData(
     // migrate-dashboard-consumers plan).
     const tenantId = ctx?.activeTenantId ?? null;
 
-    const handleData = useCallback((data: any) => {
+    const handleData = useCallback((data: WidgetDelivery) => {
         if (data === null || data === undefined) {
             // Only show loading if we don't already have data
             // Prevents flickering on websocket reconnections
@@ -68,7 +72,13 @@ export function useWidgetData(
         }
     }, [errorMessage]);
 
-    useDashboardData(category, handleData, false, null, filters ?? null);
+    useDashboardData<WidgetDelivery>(
+        category,
+        handleData,
+        false,
+        null,
+        filters ?? null,
+    );
 
     return state;
 }

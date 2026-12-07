@@ -2,7 +2,7 @@
 
 import { useContext } from "react";
 import { DashboardDataContext } from "../providers/DashboardDataContextProvider";
-import { resolveTenantTimezone } from "@moix197/helpers";
+import { readProperty, resolveTenantTimezone } from "@moix197/helpers";
 
 /**
  * Returns the active tenant's IANA timezone, falling back to "UTC" when the
@@ -10,5 +10,9 @@ import { resolveTenantTimezone } from "@moix197/helpers";
  */
 export function useTenantTimezone(): string {
     const ctx = useContext(DashboardDataContext);
-    return resolveTenantTimezone(ctx?.activeTenant);
+    // Only `timezone` is read; a non-string value resolves to "UTC" either way.
+    const timezone = readProperty(ctx?.activeTenant, "timezone");
+    return resolveTenantTimezone(
+        typeof timezone === "string" ? { timezone } : null,
+    );
 }
