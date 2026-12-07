@@ -5,6 +5,7 @@ import type { Filter } from "@moix197/db/server";
 import { runConfigActions } from "../../addValuesFromConfig";
 import type { HookUserContext } from "../hookEngineTypes";
 import type { HookRead } from "../tenantPinnedRead";
+import { makeFakeModel } from "./testFakes";
 
 vi.mock("@moix197/queue/server", () => ({
     QueueManager: { addJob: vi.fn().mockResolvedValue(undefined) },
@@ -28,7 +29,7 @@ function makeCountingModel(count: number) {
         };
         return query;
     });
-    return { countDocuments };
+    return Object.assign(makeFakeModel(), { countDocuments });
 }
 
 const LIMIT_HOOK: HookAction = {

@@ -11,6 +11,55 @@ export interface DistinctableQuery<TResult> extends PromiseLike<TResult> {
 }
 
 /**
+ * Chainable query modifiers `@moix197/db`'s read helpers call, declared
+ * without mongoose: `sort` takes mongoose's `SortOrder` values; `populate` /
+ * `session` arguments are only forwarded, so any value db passes is accepted.
+ */
+interface QueryModifiers<Q> {
+    sort(sort: Record<string, 1 | -1 | "asc" | "ascending" | "desc" | "descending">): Q;
+    select(fields: string): Q;
+    populate(populate: unknown): Q;
+    skip(count: number): Q;
+    limit(count: number): Q;
+    session(session: unknown): Q;
+}
+
+/** A `find()` query as db's list reads use it: modifiers, then `lean()`. */
+export interface LeanFindQuery extends QueryModifiers<LeanFindQuery> {
+    lean<R>(): PromiseLike<R>;
+}
+
+/**
+ * A `findOne()` query as db's single-document lookup uses it: modifiers, then
+ * `lean()` (awaited directly it resolves to the hydrated document or null).
+ */
+export interface LeanFindOneQuery extends QueryModifiers<LeanFindOneQuery>, PromiseLike<unknown> {
+    lean<R>(): PromiseLike<R | null>;
+}
+
+/** An unsaved document built by `new Model(values)` (db's insert helper). */
+export interface SavableDocument {
+    _id?: unknown;
+    save(options?: { session?: unknown }): PromiseLike<SavableDocument | null | undefined>;
+    toObject<R>(options: { getters: boolean; virtuals: boolean; versionKey: boolean }): R;
+}
+
+/** The model surface `@moix197/db`'s read and insert helpers call. */
+export interface ForwardedModel {
+    new (values?: object): SavableDocument;
+    find(filter: MongoFilter): LeanFindQuery;
+    findOne(filter: MongoFilter): LeanFindOneQuery;
+}
+
+/**
+ * Model registry (`basicModels`) for packages that only forward it to
+ * injected `@moix197/db` reads / inserts (`getDataFromDb`, `addItemToDb`,
+ * `checkIfItemExistsOnDb`) and cannot depend on `@moix197/db`: assignable
+ * to db's `Models<ReadModel>` / `Models<InsertModel>`.
+ */
+export type ForwardedModels = Readonly<Record<string, ForwardedModel>>;
+
+/**
  * A config-driven document as read from its model: `_id` plus fields whose
  * types depend on the category config.
  */
@@ -22,7 +71,8 @@ export type ConfigDocument = {
 /** The Mongoose model methods helpers rely on, typed by returned document. */
 export interface CategoryModel<TDoc extends ConfigDocument = ConfigDocument> {
     find(filter: MongoFilter): DistinctableQuery<TDoc[]>;
-    findOne(filter: MongoFilter): PromiseLike<TDoc | null>;
+    /** Awaited directly: the document or null (`PromiseLike` last, so `await` resolves to it). */
+    findOne(filter: MongoFilter): LeanFindOneQuery & PromiseLike<TDoc | null>;
     /** Mongoose casts the id (string, ObjectId, ...). */
     findById(id: unknown): PromiseLike<TDoc | null>;
     distinct(field: string, filter?: MongoFilter): PromiseLike<unknown[]>;

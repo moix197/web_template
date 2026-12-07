@@ -10,7 +10,7 @@ import type {
     HookWrite,
 } from "../hookEngineTypes";
 import type { HookRead, HookReadArgs } from "../tenantPinnedRead";
-import { makeFakeSession } from "./testFakes";
+import { makeFakeSession, makeFakeModel } from "./testFakes";
 
 // Mock @moix197/queue/server dynamic import
 vi.mock("@moix197/queue/server", () => ({
@@ -45,7 +45,11 @@ vi.mock("@moix197/db/server", () => ({
 }));
 
 const makeTenantId = () => "tenant_" + Math.random().toString(36).slice(2, 8);
-const fakeModels = { tasks: {}, memberships: {}, notifications: {} };
+const fakeModels = {
+    tasks: makeFakeModel(),
+    memberships: makeFakeModel(),
+    notifications: makeFakeModel(),
+};
 
 const fakeUser: HookUserContext = {
     userTenant: {

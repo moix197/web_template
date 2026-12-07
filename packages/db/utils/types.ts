@@ -21,18 +21,6 @@ export type UpdateSpec = Record<string, unknown>;
 /** A stored document whose shape the caller does not know (default row type of the CRUD helpers). */
 export type DbDocument = Record<string, unknown>;
 
-/**
- * What the public helpers accept for `models` (or one model) from callers.
- * Transitional: several dependency-injection wrappers declare the registry
- * as `unknown` / `Record<string, unknown>` (queue `JobHistoryModels`,
- * observability `ActivityDbRequest`, server-helpers `ParentReadArgs` /
- * `HookUpdateArgs` / `documentReferenceHelpers`, ...) and pass these helpers
- * where such a parameter is expected. The helpers assign it to `Models<...>`
- * right away and are typed from there on. Becomes `Models<...>` once those
- * declarations use the db types.
- */
-export type UntypedModels = any;
-
 export type SortSpec = Record<string, SortOrder>;
 
 export type PopulateSpec = string | string[] | PopulateOptions | Array<PopulateOptions | string>;

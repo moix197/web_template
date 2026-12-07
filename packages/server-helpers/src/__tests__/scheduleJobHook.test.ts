@@ -60,6 +60,7 @@ describe("scheduleJob hook", () => {
             config,
             values,
             getCb: vi.fn<HookRead>().mockResolvedValue(null),
+            models: {},
         });
 
         // Job NOT enqueued yet — side effects collected, not executed
@@ -99,6 +100,7 @@ describe("scheduleJob hook", () => {
 
         await executeSideEffects(sideEffects, {
             itemData: { _id: "email123", tenantId: "tenant456" },
+            models: {},
         });
 
         expect(QueueManager.addJob).toHaveBeenCalledWith(
@@ -128,7 +130,7 @@ describe("scheduleJob hook", () => {
             },
         ];
 
-        await executeSideEffects(sideEffects, { itemData: {} });
+        await executeSideEffects(sideEffects, { itemData: {}, models: {} });
 
         expect(QueueManager.addJob).toHaveBeenCalledWith(
             "ai_pipeline",
@@ -158,6 +160,7 @@ describe("scheduleJob hook", () => {
             config,
             values: { _id: "email123", status: "inactive" },
             getCb: vi.fn<HookRead>().mockResolvedValue(null),
+            models: {},
         });
 
         expect(hookResult.sideEffects).toHaveLength(0);
@@ -180,6 +183,7 @@ describe("scheduleJob hook", () => {
             config,
             values: { _id: "abc123", tenantId: "t1" },
             getCb: vi.fn<HookRead>().mockResolvedValue(null),
+            models: {},
         });
 
         expect(firstScheduleJob(hookResult.sideEffects)?.jobId).toBe("ai_classify_abc123");
@@ -228,6 +232,7 @@ describe("scheduleJob hook", () => {
             config,
             values: { _id: "e1", tenantId: "t1", integrationId: "i1" },
             getCb: vi.fn<HookRead>().mockResolvedValue(null),
+            models: {},
         });
 
         expect(firstScheduleJob(hookResult.sideEffects)?.resolvedData).toEqual(

@@ -16,6 +16,8 @@ import type {
     SortSpec,
     UpdateResult,
 } from "../../utils/types";
+import type { ReadModel } from "../../server/crud";
+import type { CategoryModel } from "@moix197/helpers/src/types/modelTypes";
 
 export interface FakeFindQuery extends DbFindQuery {
     sort: Mock<(sort: SortSpec) => FakeFindQuery>;
@@ -79,10 +81,36 @@ export function makeFindOneQuery(doc: unknown = null): FakeFindOneQuery {
     return query;
 }
 
-/** A model exposing only `find`, plus the chain it returns. */
+/** A read model (`ReadModel`) whose `find` resolves to `rows`, plus that chain; `findOne` throws. */
 export function makeFindModel(rows: readonly unknown[] = []) {
     const chain = makeFindQuery(rows);
-    return { find: vi.fn<(filter: Filter) => FakeFindQuery>(() => chain), chain };
+    return {
+        find: vi.fn<(filter: Filter) => FakeFindQuery>(() => chain),
+        findOne: notStubbed("findOne"),
+        chain,
+    } satisfies ReadModel & { chain: FakeFindQuery };
+}
+
+/**
+ * A `find`-only model that also fits the helpers `CategoryModel` view, as a
+ * visibility-filtered read requires (`VisibilityReadModels`); only `find`
+ * and its `lean()` chain are stubbed.
+ */
+export function makeVisibilityFindModel(rows: readonly unknown[] = []) {
+    const chain = Object.assign(makeFindQuery(rows), {
+        then: notStubbed("then"),
+        distinct: notStubbed("distinct"),
+    });
+    return {
+        find: vi.fn<(filter: Filter) => typeof chain>(() => chain),
+        findOne: notStubbed("findOne"),
+        findById: notStubbed("findById"),
+        distinct: notStubbed("distinct"),
+        deleteOne: notStubbed("deleteOne"),
+        deleteMany: notStubbed("deleteMany"),
+        create: notStubbed("create"),
+        chain,
+    } satisfies ReadModel & CategoryModel & { chain: FakeFindQuery };
 }
 
 export function makeUpdateResult(overrides: Partial<UpdateResult> = {}): UpdateResult {

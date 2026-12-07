@@ -1,7 +1,6 @@
-import { getDataFromDb, type Filter } from "@moix197/db/server";
+import { getDataFromDb, type Filter, type Models, type ReadModel } from "@moix197/db/server";
 import type { DataRecord, IdLike } from "@moix197/helpers";
 import type { RelationshipDocument } from "@moix197/helpers/src/types/modelTypes";
-import type { HookModelRegistry } from "./src/hookEngineTypes";
 
 /**
  * Query relationships for an entity
@@ -23,7 +22,7 @@ export async function getRelationships({
     direction?: "from" | "to" | "both";
     relType?: string;
     targetKind?: string;
-    models: HookModelRegistry;
+    models: Models<ReadModel>;
 }) {
     const query: Filter = { tenantId };
 
@@ -81,7 +80,7 @@ export async function getRelatedItems({
     direction?: "from" | "to";
     relType?: string;
     targetKind?: string;
-    models: HookModelRegistry;
+    models: Models<ReadModel>;
 }) {
     // Get relationships
     const relationships = await getRelationships({
@@ -147,7 +146,7 @@ export async function getRelatedItemsGrouped({
     entityId: string;
     direction?: "from" | "to";
     relType?: string;
-    models: HookModelRegistry;
+    models: Models<ReadModel>;
 }) {
     // Get relationships
     const relationships = await getRelationships({
@@ -213,7 +212,7 @@ export async function relationshipExists({
     toKind: string;
     toId: string;
     relType: string;
-    models: HookModelRegistry;
+    models: Models<ReadModel>;
 }) {
     const relationships = await getDataFromDb<RelationshipDocument>({
         category: "relationships",

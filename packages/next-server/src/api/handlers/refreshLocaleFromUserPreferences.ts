@@ -1,7 +1,8 @@
-type GetDataFromDb = (params: {
+/** `TModels`: the caller's model registry, handed back to its own `getDataFromDb` unchanged. */
+type GetDataFromDb<TModels> = (params: {
     category: string;
     data: Record<string, unknown>;
-    models: Record<string, unknown>;
+    models: TModels;
     skipNotFound?: boolean;
 }) => Promise<unknown>;
 
@@ -43,11 +44,11 @@ function readStoredLocale(prefs: unknown): string | undefined {
  * @param models        - Injected models map (pass `basicModels` from the app layer)
  * @returns The user's stored locale string (e.g. `"es"`), or `null` if no preference is set.
  */
-export async function refreshLocaleFromUserPreferences(
+export async function refreshLocaleFromUserPreferences<TModels>(
     userTenantId: string,
     tenantId: string,
-    getDataFromDbFn: GetDataFromDb,
-    models: Record<string, unknown>,
+    getDataFromDbFn: GetDataFromDb<TModels>,
+    models: TModels,
 ): Promise<string | null> {
     const prefs = await getDataFromDbFn({
         category: "userPreferences",

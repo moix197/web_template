@@ -159,7 +159,8 @@ describe("authMiddleware — required guard arguments (CLAUDE.md invariants)", (
     });
 
     it("forwards injected secret and models to the guard", async () => {
-        const fakeModels = { tenants: { findOne: () => null } };
+        // Forwarded by identity only: an empty registry is enough.
+        const fakeModels = {};
         const ctx = makeCtx();
         await authMiddleware.before!(ctx, {
             action: "read",

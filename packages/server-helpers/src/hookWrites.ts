@@ -10,6 +10,7 @@ import {
     updateDocument,
     isTenantScopedModel,
     type DbModel,
+    type InsertModel,
     type Models,
 } from "@moix197/db/server";
 import { isUnconstrainedFilter } from "@moix197/db";
@@ -65,14 +66,17 @@ export function buildHookWriteFilter({
     return scopeFilterToTenant(filter, tenantId);
 }
 
-/** Models a hook write reaches (`updateOne` / `schema` for hook updates). */
-export type HookWriteModels = Models<Pick<DbModel, "updateOne" | "schema">>;
+/** Models a hook update reaches (`updateOne` / `schema`). */
+export type HookUpdateModels = Models<Pick<DbModel, "updateOne" | "schema">>;
+
+/** Models a hook write reaches: inserts (`new Model(...)`) and updates (`updateOne` / `schema`). */
+export type HookWriteModels = Models<InsertModel & Pick<DbModel, "updateOne" | "schema">>;
 
 export interface HookUpdateArgs {
     category: string;
     data: Record<string, unknown>;
     /** Absent registry: the update fails with "No model found" (engine runs without models). */
-    models: HookWriteModels | undefined;
+    models: HookUpdateModels | undefined;
     filter: unknown;
     modelKey?: string;
     session?: ClientSession;

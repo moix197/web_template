@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { writeJobHistory, type WriteJobHistoryParams, type WriteJobHistoryDeps } from "../writeJobHistory";
+import type { ForwardedModel } from "@moix197/helpers";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -18,6 +19,20 @@ function makeParams(overrides?: Partial<WriteJobHistoryParams>): WriteJobHistory
     };
 }
 
+function unexpected(method: string): never {
+    throw new Error(`unexpected model.${method}() call`);
+}
+
+/** A registry model placeholder (the db functions are mocked, so it is never called). */
+function makeForwardedModel(): ForwardedModel {
+    return class {
+        save = () => unexpected("save");
+        toObject = () => unexpected("toObject");
+        static find = () => unexpected("find");
+        static findOne = () => unexpected("findOne");
+    };
+}
+
 function makeDeps(overrides?: Partial<WriteJobHistoryDeps>): WriteJobHistoryDeps {
     return {
         getDataFromDb: vi.fn().mockResolvedValue([]),
@@ -29,7 +44,7 @@ function makeDeps(overrides?: Partial<WriteJobHistoryDeps>): WriteJobHistoryDeps
         },
         validateValues: vi.fn().mockImplementation(({ values }) => values),
         models: {
-            queueJobHistory: { modelName: "QueueJobHistory" },
+            queueJobHistory: makeForwardedModel(),
         },
         configs: {
             queueJobHistory: {
@@ -253,7 +268,7 @@ describe("writeJobHistory", () => {
     });
 
     it("skips write when models.queueJobHistory is missing", async () => {
-        const deps = makeDeps({ models: { otherModel: {} } });
+        const deps = makeDeps({ models: { otherModel: makeForwardedModel() } });
         const params = makeParams();
 
         await writeJobHistory(params, deps);

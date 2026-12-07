@@ -20,6 +20,7 @@ import {
   type ClientSession,
   type Models,
   type TransactionInputOperation,
+  type VisibilityReadModels,
 } from "@moix197/db/server";
 import {
   broadcastRealtimeEvent,
@@ -161,7 +162,7 @@ async function assertFinalParentReferences(
   configs: Record<string, unknown>,
   userToken: unknown,
   userTenant: UserTenantContext | null | undefined,
-  models: unknown,
+  models: VisibilityReadModels,
 ): Promise<void> {
   if (canCreateWithoutActiveTenant(cfgForCat)) return;
   await assertParentReferencesReadable({
@@ -172,7 +173,7 @@ async function assertFinalParentReferences(
     userToken,
     models,
     strict: true,
-    getDataFromDb: (args: ParentReadArgs) => getDataFromDb(args),
+    getDataFromDb: (args: ParentReadArgs<VisibilityReadModels>) => getDataFromDb(args),
   });
 }
 
@@ -184,8 +185,11 @@ async function assertFinalParentReferences(
 export interface CreateLifecycleDeps<TConfig extends CreateLifecycleConfig = CreateLifecycleConfig> {
   /** `getConfigByCategory` from `@/data/config/configs` */
   getConfigByCategory: (industry: string | null | undefined) => CreateLifecycleConfigs<TConfig>;
-  /** `basicModels` from `@/data/models/models` */
-  basicModels: Models;
+  /**
+   * `basicModels` from `@/data/models/models`: every db helper's model surface,
+   * plus the helpers `ModelRegistry` view visibility-filtered parent reads use.
+   */
+  basicModels: Models & VisibilityReadModels;
   /**
    * `connectToDatabase` from `@moix197/db/server` — resolves to the live
    * mongoose `Connection`. The native MongoClient is read off it (`.client`)
@@ -305,7 +309,7 @@ export async function resolveContext<TConfig extends CreateLifecycleConfig>(
       userTenant,
       userToken,
       models: deps.basicModels,
-      getDataFromDb: (args: ParentReadArgs) => getDataFromDb(args),
+      getDataFromDb: (args: ParentReadArgs<VisibilityReadModels>) => getDataFromDb(args),
     });
   }
 
