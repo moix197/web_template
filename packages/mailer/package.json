@@ -8,6 +8,7 @@
     "./server": "./server.ts"
   },
   "scripts": {
+    "lint": "eslint .",
     "typecheck": "tsc --noEmit --incremental false -p .",
     "dev": "tsc --watch",
     "test": "vitest run"

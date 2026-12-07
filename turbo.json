@@ -35,6 +35,13 @@
                 "tsconfig*.json"
             ]
         },
+        "lint": {
+            "outputs": [],
+            "inputs": [
+                "$TURBO_DEFAULT$",
+                "$TURBO_ROOT$/eslint.config.mjs"
+            ]
+        },
         "dev": {
             "cache": false,
             "persistent": true
