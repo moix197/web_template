@@ -82,6 +82,7 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
                 cancelAt: null, // Clear the cancellation date
             },
             models: basicModels,
+            filterValues: { tenantId: systemTenantId },
         });
 
         // Broadcast active subscription update to tenant owner
@@ -114,6 +115,7 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
                 category: "checkoutSessions",
                 id: session._id.toString(),
                 models: basicModels,
+                filterValues: { tenantId: systemTenantId },
             });
         }
         console.log(
@@ -134,6 +136,7 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
         category: "subscriptions",
         id: subscription._id.toString(),
         models: basicModels,
+        filterValues: { tenantId: systemTenantId },
     });
 
     // 8. BROADCAST: Notify tenant owner to refresh data

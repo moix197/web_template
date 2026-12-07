@@ -126,6 +126,7 @@ async function deleteFile(): Promise<DeleteFileResponse> {
         category: "fileSystem",
         models: basicModels,
         modelKey: "fileSystems", // Model is registered as "fileSystems" (plural)
+        filterValues: { tenantId: getMembershipTenantId(userTenant) },
     });
 
     console.log(`✅ Deleted file: ${file.name}`);
