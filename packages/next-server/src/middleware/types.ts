@@ -12,24 +12,6 @@
  */
 
 /**
- * Tenant populated on the membership by `requireUserWithRole`
- * (`populate: { path: "tenantId" }`).
- */
-export interface PopulatedTenant {
-    _id?: unknown;
-    industry?: string;
-    [key: string]: unknown;
-}
-
-/** Tenant-scoped membership (`userTenants` record) attached by `authMiddleware`. */
-export interface UserTenantContext {
-    _id?: unknown;
-    userId?: unknown;
-    tenantId?: PopulatedTenant;
-    [key: string]: unknown;
-}
-
-/**
  * Per-request mutable context. Populated by middleware modules in the
  * forward pass and read by downstream modules and the route handler.
  *
@@ -59,7 +41,7 @@ export interface RequestContext {
     /** Auth token (populated by `authMiddleware` when `routeConfig.auth` is set). */
     userToken?: unknown;
     /** Tenant-scoped membership (populated by `authMiddleware`). */
-    userTenant?: UserTenantContext;
+    userTenant?: any;
     /** Tenant id as a string (populated by `authMiddleware`). */
     tenantId?: string;
     /** UserTenant id as a string (populated by `authMiddleware`). */
