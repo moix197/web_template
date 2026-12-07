@@ -1,4 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { AuthenticatedUserTenant, VerifiedSessionUser } from "@moix197/auth/src/types";
+import type { TransactionInputOperation } from "@moix197/db/server";
+import { isRecord } from "@moix197/helpers/src/configHelpers/readFormFields";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
+import type { UpdateRequestBody } from "../app/api/update/updateItem";
+import type { RunConfigActionsOptions } from "@moix197/server-helpers";
 
 // Regression tests for /api/update, /api/bulkUpdate and /api/delete:
 // - writes AND the category data scope into the item filter (M4)
@@ -9,18 +15,27 @@ const ME = "64b0000000000000000000aa";
 const ITEM_A = "64b0000000000000000000a1";
 const ITEM_B = "64b0000000000000000000a2";
 
+/** The request context fields the routes read. */
+interface TestRequestContext {
+    body: Record<string, unknown>;
+    userToken: VerifiedSessionUser;
+    userTenant: AuthenticatedUserTenant;
+}
+
 const m = vi.hoisted(() => ({
-    ctx: {} as any,
-    configs: {} as Record<string, any>,
+    ctx: undefined as TestRequestContext | undefined,
+    configs: {} as Record<string, unknown>,
     checkIfItemExistsOnDb: vi.fn(),
     getDataFromDb: vi.fn(async (): Promise<unknown[]> => []),
-    updateItemFromDb: vi.fn(async () => ({})),
+    updateItemFromDb: vi.fn<(args: { data: Record<string, unknown> }) => Promise<object>>(async () => ({})),
     addItemToDb: vi.fn(),
-    addItemsWithTransaction: vi.fn(async () => []),
+    addItemsWithTransaction: vi.fn<(args: { operations: TransactionInputOperation[] }) => Promise<unknown[]>>(
+        async () => [],
+    ),
     checkUpdatePermission: vi.fn(async () => true),
     allowedFieldsForAction: vi.fn(() => new Set(["read", "title"])),
     requireDeletePermission: vi.fn(),
-    runConfigActions: vi.fn(async ({ values }: { values: Record<string, unknown> }) => ({
+    runConfigActions: vi.fn(async ({ values }: RunConfigActionsOptions) => ({
         resultValues: values,
         sideEffects: [] as Array<{ type: string }>,
     })),
@@ -66,9 +81,15 @@ vi.mock("@moix197/web_auth/src/server/guard", () => ({
     requireDeletePermission: m.requireDeletePermission,
 }));
 vi.mock("@moix197/validation", () => ({
-    validateValuesFromDataModelAndReturnOnlyValidOnes: ({ values, validFields }: any) =>
+    validateValuesFromDataModelAndReturnOnlyValidOnes: ({
+        values,
+        validFields,
+    }: {
+        values: object;
+        validFields: readonly { name: string }[];
+    }) =>
         Object.fromEntries(
-            Object.entries(values).filter(([k]) => validFields.some((f: any) => f.name === k)),
+            Object.entries(values).filter(([k]) => validFields.some((f) => f.name === k)),
         ),
 }));
 vi.mock("@moix197/helpers/src/roleHelpers", () => ({
@@ -109,15 +130,38 @@ import { POST as updatePost } from "../app/api/update/route";
 import { POST as bulkUpdatePost } from "../app/api/bulkUpdate/route";
 import { POST as deletePost } from "../app/api/delete/route";
 
-const run = (handler: unknown) => (handler as () => Promise<any>)();
+const run = (handler: unknown) => (handler as () => Promise<unknown>)();
 
-function makeUserTenant(overrides: Record<string, unknown> = {}) {
+function makeUserTenant(overrides: Partial<AuthenticatedUserTenant> = {}): AuthenticatedUserTenant {
     return {
         _id: ME,
+        userId: "64b0000000000000000000ff",
         role: "user",
         tenantId: { _id: TENANT, industry: "weddings", status: "active" },
         ...overrides,
     };
+}
+
+function currentCtx(): TestRequestContext {
+    if (!m.ctx) throw new Error("setRequest was not called");
+    return m.ctx;
+}
+
+/** The current request body as /api/update reads it. */
+function currentUpdateBody(): UpdateRequestBody {
+    const { body } = currentCtx();
+    const { category, id, data } = body;
+    if (typeof category !== "string" || typeof id !== "string" || !isRecord(data)) {
+        throw new Error("not an update request body");
+    }
+    return { ...body, category, id, data };
+}
+
+/** updateItemForCaller with the current request, as /api/update calls it. */
+async function updateAsCaller() {
+    const { updateItemForCaller } = await import("../app/api/update/updateItem");
+    const ctx = currentCtx();
+    return updateItemForCaller(currentUpdateBody(), ctx.userToken, ctx.userTenant);
 }
 
 function makeCategoryConfig(overrides: Record<string, unknown> = {}) {
@@ -129,13 +173,13 @@ function makeCategoryConfig(overrides: Record<string, unknown> = {}) {
 }
 
 function setRequest(body: Record<string, unknown>, userTenant = makeUserTenant()) {
-    m.ctx = { body: { activeTenant: { _id: TENANT }, ...body }, userToken: { id: "u1" }, userTenant };
+    m.ctx = { body: { activeTenant: { _id: TENANT }, ...body }, userToken: { id: "u1", role: null }, userTenant };
 }
 
 beforeEach(() => {
     vi.clearAllMocks();
     m.configs = { notifications: makeCategoryConfig() };
-    m.checkIfItemExistsOnDb.mockImplementation(async ({ data }: any) => ({ ...data }));
+    m.checkIfItemExistsOnDb.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ ...data }));
     m.checkUpdatePermission.mockResolvedValue(true);
     m.runConfigActions.mockImplementation(async ({ values }) => ({ resultValues: values, sideEffects: [] }));
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -199,7 +243,6 @@ describe("/api/update reload after commit", () => {
     // Regression: a failed reload returned undefined silently and skipped
     // access mirroring without a log line.
     it("logs (ids only) and answers with the id + written values when the reload fails", async () => {
-        const { updateItemForCaller } = await import("../app/api/update/updateItem");
         const stored = { _id: ITEM_A, tenantId: TENANT, recipientId: ME, title: "secret title" };
         m.checkIfItemExistsOnDb
             .mockResolvedValueOnce(stored) // findItemOrThrow
@@ -207,7 +250,7 @@ describe("/api/update reload after commit", () => {
             .mockRejectedValueOnce(new Error("db blip")); // post-commit reload
         setRequest({ category: "notifications", id: ITEM_A, data: { read: true } });
 
-        const result = await updateItemForCaller(m.ctx.body, m.ctx.userToken, m.ctx.userTenant);
+        const result = await updateAsCaller();
 
         expect(result).toEqual(expect.objectContaining({ read: true, _id: ITEM_A }));
         expect(result).not.toHaveProperty("title");
@@ -222,10 +265,9 @@ describe("/api/update reload after commit", () => {
     });
 
     it("mirrors access with the reloaded document when the reload works", async () => {
-        const { updateItemForCaller } = await import("../app/api/update/updateItem");
         setRequest({ category: "notifications", id: ITEM_A, data: { read: true } });
 
-        const result = await updateItemForCaller(m.ctx.body, m.ctx.userToken, m.ctx.userTenant);
+        const result = await updateAsCaller();
 
         expect(result).toEqual({ _id: ITEM_A, tenantId: TENANT, recipientId: ME });
         expect(m.runAccessMirroringHook).toHaveBeenCalledTimes(1);
@@ -260,7 +302,6 @@ describe("/api/update moving an item out of the caller's scope", () => {
         ["without afterUpdate", undefined],
         ["with afterUpdate", [{ type: "notify" }]],
     ])("runs access mirroring with the server-side document %s and returns only the written values", async (_label, afterUpdate) => {
-        const { updateItemForCaller } = await import("../app/api/update/updateItem");
         vi.spyOn(console, "info").mockImplementation(() => {});
         m.configs = {
             notifications: makeCategoryConfig({ forms: { update: { values: [{ name: "recipientId" }], afterUpdate } } }),
@@ -268,7 +309,7 @@ describe("/api/update moving an item out of the caller's scope", () => {
         seedStoredItem();
         setRequest({ category: "notifications", id: ITEM_A, data: { recipientId: OTHER } });
 
-        const result = await updateItemForCaller(m.ctx.body, m.ctx.userToken, m.ctx.userTenant);
+        const result = await updateAsCaller();
 
         expect(result).toEqual({ _id: ITEM_A, tenantId: TENANT, recipientId: OTHER });
         expect(result).not.toHaveProperty("title");
@@ -291,7 +332,6 @@ describe("/api/update moving an item out of the caller's scope", () => {
     });
 
     it("runs afterUpdate hooks with the reassigned document", async () => {
-        const { updateItemForCaller } = await import("../app/api/update/updateItem");
         vi.spyOn(console, "info").mockImplementation(() => {});
         const afterUpdate = [{ type: "notify" }];
         m.configs = {
@@ -300,7 +340,7 @@ describe("/api/update moving an item out of the caller's scope", () => {
         seedStoredItem();
         setRequest({ category: "notifications", id: ITEM_A, data: { recipientId: OTHER } });
 
-        await updateItemForCaller(m.ctx.body, m.ctx.userToken, m.ctx.userTenant);
+        await updateAsCaller();
 
         expect(m.runConfigActions).toHaveBeenCalledWith(
             expect.objectContaining({ config: afterUpdate, values: expect.objectContaining({ recipientId: OTHER }) }),
@@ -357,9 +397,9 @@ describe("/api/update default (user-scoped) category", () => {
 
     // Fake DB: the item belongs to another member of the same tenant.
     function storeItemOwnedBy(owner: string) {
-        m.checkIfItemExistsOnDb.mockImplementation(async ({ data }: any) => {
-            const item = { _id: ITEM_A, tenantId: TENANT, userTenantId: owner };
-            return Object.entries(data).every(([k, v]) => (item as any)[k] === v) ? item : null;
+        m.checkIfItemExistsOnDb.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+            const item: Record<string, unknown> = { _id: ITEM_A, tenantId: TENANT, userTenantId: owner };
+            return Object.entries(data).every(([k, v]) => item[k] === v) ? item : null;
         });
     }
 
@@ -399,12 +439,17 @@ describe("/api/update on userTenants reaches the membership guard", () => {
             basicModels: null,
             basicConfigs: null,
             industryRoleRegistry: {
-                weddings: { owner: { key: "owner", rank: 100 }, admin: { key: "admin", rank: 80 } },
+                weddings: {
+                    owner: { key: "owner", rank: 100, permissions: [] },
+                    admin: { key: "admin", rank: 80, permissions: [] },
+                },
             },
             secret: "",
-        } as any);
+        });
         // Real hook engine for beforeUpdate, so the configured guard actually runs.
-        const actual = await vi.importActual<any>("@moix197/server-helpers/addValuesFromConfig");
+        const actual = await vi.importActual<typeof import("@moix197/server-helpers/addValuesFromConfig")>(
+            "@moix197/server-helpers/addValuesFromConfig",
+        );
         m.runConfigActions.mockImplementation(actual.runConfigActions);
         m.configs = {
             userTenants: makeCategoryConfig({
@@ -421,7 +466,10 @@ describe("/api/update on userTenants reaches the membership guard", () => {
     });
 
     afterEach(() => {
-        m.runConfigActions.mockImplementation(async ({ values }: any) => ({ resultValues: values, sideEffects: [] }));
+        m.runConfigActions.mockImplementation(async ({ values }: { values: Record<string, unknown> }) => ({
+            resultValues: values,
+            sideEffects: [],
+        }));
         m.allowedFieldsForAction.mockReturnValue(new Set(["read", "title"]));
     });
 
@@ -442,8 +490,8 @@ describe("/api/delete data scope", () => {
 
         await run(deletePost);
 
-        const [{ operations }] = m.addItemsWithTransaction.mock.calls[0] as any;
-        expect(operations[0].filter).toEqual({ _id: ITEM_A, tenantId: TENANT, recipientId: ME });
+        const [{ operations }] = m.addItemsWithTransaction.mock.calls[0];
+        expect(readProperty(operations[0], "filter")).toEqual({ _id: ITEM_A, tenantId: TENANT, recipientId: ME });
     });
 
     // Post-commit afterDelete hooks (e.g. disconnectRealtimeUser on userTenants) run only after commit.
@@ -486,7 +534,7 @@ describe("/api/bulkUpdate uses the /update per-item path", () => {
 
         const res = await run(bulkUpdatePost);
 
-        expect(res.modifiedCount).toBe(2);
+        expect(readProperty(res, "modifiedCount")).toBe(2);
         expect(m.updateItemFromDb).toHaveBeenCalledTimes(2);
         expect(m.updateItemFromDb).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -506,7 +554,7 @@ describe("/api/bulkUpdate uses the /update per-item path", () => {
 
         await run(bulkUpdatePost);
 
-        const [{ data }] = m.updateItemFromDb.mock.calls[0] as any;
+        const [{ data }] = m.updateItemFromDb.mock.calls[0];
         expect(data).toEqual(expect.objectContaining({ read: true }));
         expect(data).not.toHaveProperty("title");
     });
