@@ -3,7 +3,7 @@
 import React, { useMemo } from "react";
 import { useWidgetData } from "../../hooks/useWidgetData";
 import { useTenantTimezone } from "../../hooks/useTenantTimezone";
-import { SectionBorder } from "@moix197/base-ui";
+import { SectionBorder, toDateValue, toRenderableNode } from "@moix197/base-ui";
 import { Link } from "@moix197/next-ui";
 import { getByPath, slugify, formatInTenantTimezone } from "@moix197/helpers";
 import type { DashboardFilters, DashboardItem } from "../../types/dashboard.types";
@@ -56,12 +56,12 @@ export function UpcomingItemsWidget({
             .filter((item) => {
                 const dateValue = getByPath(item, dateField);
                 if (!dateValue) return false;
-                const itemDate = new Date(dateValue);
+                const itemDate = toDateValue(dateValue);
                 return itemDate >= now; // Only future dates
             })
             .sort((a, b) => {
-                const dateA = new Date(getByPath(a, dateField));
-                const dateB = new Date(getByPath(b, dateField));
+                const dateA = toDateValue(getByPath(a, dateField));
+                const dateB = toDateValue(getByPath(b, dateField));
                 return dateA.getTime() - dateB.getTime(); // Ascending (soonest first)
             })
             .slice(0, limit);
@@ -137,12 +137,12 @@ export function UpcomingItemsWidget({
                                                         raw
                                                     ) {
                                                         return formatInTenantTimezone(
-                                                            new Date(raw),
+                                                            toDateValue(raw),
                                                             tenantTz,
                                                             locale,
                                                         );
                                                     }
-                                                    return raw || "-";
+                                                    return toRenderableNode(raw) || "-";
                                                 })()}
                                             </td>
                                         ))}

@@ -10,7 +10,7 @@ import { validateAmpleText } from "@moix197/validation";
 import type { AutoSaveCallback, CalculatedValueGetter } from "../types";
 
 interface InputTextAreaProps {
-    value: string;
+    value: string | undefined;
     name: string;
     setValue: (value: string) => void;
     label?: string;

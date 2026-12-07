@@ -1296,4 +1296,4 @@ Server-side. Asks the realtime server (`POST ${REALTIME_URL}/disconnect`, `x-ws-
 - `types/authContext`: `UserTenantContext`, `SessionRoleContext` (slices of `@moix197/auth` types).
 - `propertyAccess`: `readProperty`, `readPropertyStrict`, `callToString`, `asIndexable` (direct-access semantics on untyped values).
 - `readSessionRole(userToken: unknown)`: system role from a verified session token.
-- `getByPathStrict` / `getNestedValueStrict` return `unknown`; `getByPath` / `getNestedValue` keep the loose `LoosePathValue` return until their consumers migrate.
+- `getByPath` / `getNestedValue` and their aliases `getByPathStrict` / `getNestedValueStrict` all return `unknown`: narrow the result at the call site.

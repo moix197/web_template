@@ -350,6 +350,18 @@ const groups = groupItems(tasks, "status", ["todo", "in_progress", "done"]);
 
 ---
 
+## Path value helpers
+
+`src/utils/pathValue.ts`, exported from the package root. `getByPath` / `getNestedValue` (`@moix197/helpers`) return `unknown`; these narrow such values at the render / Date boundary:
+
+- `isReactNodeValue(value): value is ReactNode`: true for primitives, `null`/`undefined`, React elements and (nested) arrays of those; false for plain objects, Dates, functions.
+- `toRenderableNode(value): ReactNode`: renderable values pass through unchanged; anything else renders nothing (instead of React's "Objects are not valid as a React child" crash).
+- `toDateValue(value): Date`: `new Date(value)` with the constructor's own coercion (strings / numbers / Dates as-is, booleans and `null`/`undefined` numerically, other values stringified).
+
+Used by `TableHover`, `StackedList`, `TimelineList`, `SelectionGrid`, and by `@moix197/forms` / `@moix197/dashboard` widgets.
+
+---
+
 ## DataFilter
 
 The `DataFilter` component (`src/components/filters/DataFilter.tsx`) renders a collapsible filter panel for dashboard category pages. It is a **manual-commit filter UI** — the user types freely into filter inputs and commits all changes at once by clicking the "Search" button or pressing Enter. The URL is updated only on commit, not on every keystroke. The component uses `useDeferredCommit` from `@moix197/dashboard` internally to buffer the in-progress draft.

@@ -9,6 +9,7 @@ import { GenericModal } from "../modals/GenericModal";
 import { ExpiryAlert } from "../alerts/ExpiryAlert";
 import { ScheduledItemAlert } from "../alerts/ScheduledItemAlert";
 import { PendingPaymentAlert } from "../alerts/PendingPaymentAlert";
+import { toRenderableNode } from "../../utils/pathValue";
 import { getByPath, MP_PENDING_APPROVAL_KEY, type MpPendingApprovalEntry } from "@moix197/helpers";
 import { computeItemState } from "./utils/computeItemState";
 import type {
@@ -36,7 +37,8 @@ const PAYMENT_STRINGS = {
 export interface SelectionGridProps {
     // Data (generic)
     items: GridItem[];
-    currentItemId?: string;
+    /** Raw `currentItemField` path value; matched by `===` against `items[]._id`. */
+    currentItemId?: unknown;
     currentItem?: CurrentGridItem;
     activeTenant?: DataRecord;
 
@@ -470,7 +472,7 @@ function SelectionGridItemCard({
                         <span className="text-4xl font-extrabold text-gray-900 dark:text-secondary">
                             {price === 0 ? "Free" : `${currency}${price}`}
                         </span>
-                        {interval && price > 0 && (
+                        {interval && Number(price) > 0 && (
                             <span className="ml-2 text-gray-500 dark:text-gray-400 text-sm font-medium">
                                 / {interval.replace("per_", "")}
                             </span>
@@ -585,10 +587,10 @@ function ExtraSelectionModal({
                         </div>
                     ) : (
                         gatewayData?.map((extra) => {
-                            const providerName = getByPath(
+                            const providerName = toRenderableNode(getByPath(
                                 extra,
                                 actionConfig.requiresExtraSelection!.displayField
-                            );
+                            ));
 
                             // MercadoPago subscriptions redirect via processSelection
                             // (prorated upgrades use the two-redirect Option B sequencing).
@@ -696,11 +698,11 @@ function ExtraSelectionModal({
                             className="w-full p-4 border-2 border-gray-200 dark:border-gray-700 rounded-lg hover:border-blue-500 transition-colors flex items-center justify-between"
                         >
                             <span className="font-medium">
-                                {getByPath(
+                                {toRenderableNode(getByPath(
                                     extra,
                                     actionConfig?.requiresExtraSelection
                                         ?.displayField || ""
-                                )}
+                                ))}
                             </span>
                             <svg
                                 className="h-5 w-5 text-gray-400"
