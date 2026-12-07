@@ -264,7 +264,7 @@ const CategoryPage = () => {
 
     // Merge sorting and field type metadata into filters for API calls
     const filtersWithSorting = useMemo(() => {
-        const merged = { ...filters };
+        const merged: Record<string, unknown> = { ...filters };
         if (sortField) {
             merged._sort = sortField;
             merged._order = sortOrder;
