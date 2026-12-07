@@ -161,6 +161,8 @@ export interface RelatedComponentProps {
     readonly parentScope?: string;
     readonly optionsCategory?: string;
     readonly extraDataCategory?: string;
+    /** Filters for the `extraDataCategory` fetch (e.g. `{ status: "connected" }`). */
+    readonly extraDataFilters?: Readonly<Record<string, string>>;
     readonly extraIdField?: string;
     readonly itemIdField?: string;
     readonly currentItemField?: string;

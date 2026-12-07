@@ -2,6 +2,15 @@
 
 import { useContext, useState, useMemo, useEffect } from "react";
 import { SelectionGrid } from "./SelectionGrid";
+import type { SelectionGridProps } from "./SelectionGrid";
+import type {
+    CheckoutSessionRecord,
+    GridItem,
+    MerchantAccountRecord,
+    PlanItem,
+    SelectionExtra,
+    SubscriptionRecord,
+} from "./types/selectionGridTypes";
 import { LoadingCont } from "../loaders/LoadingCont";
 import {
     useDashboardData,
@@ -9,6 +18,7 @@ import {
     useCategoryStatus,
 } from "@moix197/dashboard";
 import type { BulkFetchRequest } from "@moix197/dashboard";
+import type { RelatedComponentProps } from "@moix197/helpers";
 import {
     getByPath,
     groupPlansByCurrency,
@@ -20,9 +30,30 @@ import { SectionBorder } from "../borders/SectionBorder";
 import { Alert, AlertDescription } from "../ui/alert";
 import { PayPalScriptProvider } from "@paypal/react-paypal-js";
 
+/**
+ * `componentProps` of a SelectionGrid related section as the wrapper reads them.
+ * Texts are already locale-resolved strings (`resolveConfigLocales`), and the
+ * grid needs `displayConfig`, `actionConfig`, `optionsCategory` and
+ * `extraDataCategory` (a missing one is a misconfigured section).
+ */
+export interface SelectionGridComponentProps
+    extends Omit<
+        RelatedComponentProps,
+        "displayConfig" | "actionConfig" | "optionsCategory" | "extraDataCategory"
+    > {
+    readonly optionsCategory: string;
+    readonly extraDataCategory: string;
+    readonly displayConfig: SelectionGridProps["displayConfig"];
+    readonly actionConfig: Omit<
+        SelectionGridProps["actionConfig"],
+        "payload" | "onSuccess"
+    >;
+    readonly buildPayload?: SelectionGridProps["actionConfig"]["payload"];
+}
+
 interface SelectionGridRelatedWrapperProps {
-    relatedItemData: any[];
-    relatedItem: any;
+    relatedItemData: SubscriptionRecord[];
+    relatedItem: { readonly componentProps: SelectionGridComponentProps };
     activeTenantId: string;
     reloadData?: () => void;
 }
@@ -73,10 +104,12 @@ export function SelectionGridRelatedWrapper({
 
     // State for options and extra data
     const [systemMerchantAccounts, setSystemMerchantAccounts] =
-        useState<any>(null);
-    const [options, setOptions] = useState<any>(null);
-    const [extraData, setExtraData] = useState<any>(null);
-    const [checkoutSessions, setCheckoutSessions] = useState<any>(null);
+        useState<MerchantAccountRecord[] | null>(null);
+    const [options, setOptions] = useState<PlanItem[] | null>(null);
+    const [extraData, setExtraData] = useState<SelectionExtra[] | null>(null);
+    const [checkoutSessions, setCheckoutSessions] = useState<
+        CheckoutSessionRecord[] | null
+    >(null);
 
     // Filter subscriptions by status from relatedItemData
     const activeSubscription = useMemo(() => {
@@ -157,7 +190,7 @@ export function SelectionGridRelatedWrapper({
         // When checkoutSessions loads, this memo will recalculate and attach the URL
         return pending.map((sub) => {
             const matchingSession = checkoutSessions?.find?.(
-                (session: any) =>
+                (session) =>
                     session.targetId?.toString() === sub._id?.toString(),
             );
 
@@ -227,8 +260,8 @@ export function SelectionGridRelatedWrapper({
     );
 
     // Derive PayPal client ID from the eligible connected PayPal account only.
-    const eligiblePaypalAccount: any = eligibleAccounts.find(
-        (a: any) => a.provider?.toLowerCase() === "paypal" && a.credentials?.pp_client_id,
+    const eligiblePaypalAccount = eligibleAccounts.find(
+        (a) => a.provider?.toLowerCase() === "paypal" && a.credentials?.pp_client_id,
     );
     const paypalClientId: string | undefined = eligiblePaypalAccount?.credentials?.pp_client_id;
 
@@ -274,9 +307,13 @@ export function SelectionGridRelatedWrapper({
     }
 
     // Use custom payload builder if provided, otherwise use default
-    const defaultPayloadBuilder = (item: any, extra: any) => {
+    const defaultPayloadBuilder = (
+        item: GridItem | null,
+        extra?: SelectionExtra | null,
+    ) => {
         return {
-            [componentProps.itemIdField || "itemId"]: item._id,
+            // `item` is null only before a plan is picked; the grid sets it before it pays.
+            [componentProps.itemIdField || "itemId"]: item!._id,
             ...(extra
                 ? { [componentProps.extraIdField || "extraId"]: extra._id }
                 : {}),

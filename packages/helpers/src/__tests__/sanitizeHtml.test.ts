@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { sanitizeRichTextHtml, sanitizeBookHtml, extractTextFromHtml } from "../sanitizeHtml";
+import {
+    sanitizeRichTextHtml,
+    sanitizeBookHtml,
+    extractTextFromHtml,
+    MAX_EXTRACT_HTML_CHARS,
+    MAX_EXTRACT_HTML_TAGS,
+} from "../sanitizeHtml";
 
 describe("sanitizeRichTextHtml", () => {
     it("strips event handlers such as <img onerror>", () => {
@@ -110,5 +116,130 @@ describe("extractTextFromHtml", () => {
     it("returns an empty string for non-strings", () => {
         expect(extractTextFromHtml(null)).toBe("");
         expect(extractTextFromHtml(undefined)).toBe("");
+    });
+
+    it("keeps line breaks for br and closing block tags written with attributes or odd case", () => {
+        expect(extractTextFromHtml('a<BR class="x">b<br/>c<DIV id="d">d</DIV >e')).toBe("a\nb\ncd\ne");
+    });
+
+    it("does not turn escaped tag text into line breaks", () => {
+        expect(extractTextFromHtml("<p>use &lt;br&gt; and &lt;/p&gt; here</p>")).toBe("use <br> and </p> here");
+    });
+});
+
+describe("extractTextFromHtml hidden elements", () => {
+    it.each([
+        ['<p hidden>secret</p>', "hidden attribute"],
+        ['<div style="display:none">secret</div>', "display:none"],
+        ['<div style="color:red; DISPLAY : None !important">secret</div>', "display:none with case/!important"],
+        ['<span style="visibility:hidden">secret</span>', "visibility:hidden"],
+        ['<span style="font-size:0px">secret</span>', "font-size:0"],
+        ['<span style="opacity:0.0">secret</span>', "opacity:0"],
+        ['<table style="display:none"><tr><td><b>secret</b></td></tr></table>', "nested content"],
+        ['<img hidden><span hidden>secret</span>', "void hidden element"],
+    ])("drops %s (%s)", (hiddenHtml) => {
+        const out = extractTextFromHtml(`<p>Hello</p>${hiddenHtml}<p>World</p>`);
+        expect(out).toBe("Hello\nWorld");
+    });
+
+    it("keeps visible text, aria-hidden and non-zero sizes", () => {
+        const html = '<span aria-hidden="true">a</span> <span style="font-size:10px;opacity:0.5">b</span> <span style="display:block">c</span>';
+        expect(extractTextFromHtml(html)).toBe("a b c");
+    });
+
+    it("keeps MJML/hybrid columns that reset font-size inside a font-size:0 cell", () => {
+        const html =
+            '<table><tr><td style="font-size:0px"><div style="display:inline-block;font-size:14px">Your order #123 shipped. Call +1 555 867 5309.</div></td></tr></table>';
+        expect(extractTextFromHtml(html)).toBe("Your order #123 shipped. Call +1 555 867 5309.");
+    });
+
+    it("drops font-size:0 / visibility:hidden text but not descendants that re-enable it", () => {
+        const html =
+            '<div style="font-size:0">gap<span style="font-size:12pt">A<i style="font-size:0">x</i><b>B</b></span>' +
+            '<span style="font-size:2em">rel</span></div>' +
+            '<div style="visibility:hidden">h<span style="visibility:visible">C<span>D</span></span><span style="visibility:inherit">i</span></div>';
+        expect(extractTextFromHtml(html)).toBe("AB\nCD");
+    });
+
+    it("shows a hidden-attribute element whose inline display overrides it", () => {
+        expect(extractTextFromHtml('<div hidden style="display:block">shown</div>')).toBe("shown");
+        expect(extractTextFromHtml('<div hidden style="display:none">x</div><div hidden style="display:revert">y</div>')).toBe("");
+        expect(extractTextFromHtml('<div hidden style="display:bogus!">x</div>')).toBe("");
+    });
+
+    it("keeps opacity:0 as a whole-subtree drop", () => {
+        expect(extractTextFromHtml('<p>a</p><div style="opacity:0"><span style="opacity:1">x</span></div><p>b</p>')).toBe("a\nb");
+        expect(extractTextFromHtml('<span style="opacity:-1">x</span><span style="opacity:0%">y</span>z')).toBe("z");
+    });
+
+    it.each([
+        ["display:none;display:block", "T"],
+        ["display:block;display:none", ""],
+        ["display:none !IMPORTANT;display:block", ""],
+        ["display:none ! important;display:block", ""],
+        ["display:block!important;display:none", "T"],
+        ["display:/**/none", ""],
+        ["display:/* none */block", "T"],
+        ["display:none/* unterminated", ""],
+        ["display:none;/* x */display:block", "T"],
+        ["font-size:0abc", "T"],
+        ["font-size:0;font-size:0abc", ""],
+        ["font-size:0", ""],
+        ["font-size:0px", ""],
+        ["font-size:0em", ""],
+        ["font-size:0%", ""],
+        ["font-size:.0px", ""],
+        ["font-size:0.0PX", ""],
+        ["font-size:-1px", "T"],
+        ["font-size:12", "T"],
+        ["visibility:hidden;visibility:visible", "T"],
+        ["visibility:visible;visibility:collapse", ""],
+        ["opacity:0abc", "T"],
+        [`display:${"n".repeat(100)}one`, "T"],
+    ])("resolves style %j like a browser", (style, expected) => {
+        expect(extractTextFromHtml(`<span style="${style}">T</span>`)).toBe(expected);
+    });
+});
+
+describe("extractTextFromHtml adversarial input (ReDoS / parser blow-up)", () => {
+    // Before the fix `"<br ".repeat(200_000)` took ~39s and 300KB of `<div>` ~0.5s.
+    const BOUND_MS = 500;
+    const N = 1_000_000;
+    const fill = (unit: string) => unit.repeat(Math.ceil(N / unit.length)).slice(0, N);
+
+    it.each([
+        ["unclosed <br", "<br ".repeat(200_000)],
+        ["unclosed tags", fill("<p ")],
+        ["deeply nested open tags", fill("<div>")],
+        ["nested then unmatched closes", "<span>".repeat(100_000) + "x" + "</b>".repeat(100_000)],
+        ["huge attribute value", `<p title="${"a".repeat(N)}">x</p>`],
+        ["huge inline style", `<p style="${"color:red;".repeat(N / 10)}">x</p>`],
+        ["many entities", fill("&amp;&#x41;&lt;")],
+        ["many hidden elements", fill('<p hidden>x</p>y')],
+        [
+            "10k nested elements alternating font-size 0 / 14px",
+            '<span style="font-size:0">a<span style="font-size:14px">b'.repeat(MAX_EXTRACT_HTML_TAGS / 2) + "x",
+        ],
+        ["many styled siblings", fill('<span style="font-size:0;visibility:hidden;/*c*/display:block!important">t</span>')],
+        ["huge comment-laden style (within the char cap)", `<p style="${"/*a*/display:/**/none;font-size:0;".repeat(7000)}">x</p>y`],
+        ["bare < run", fill("<")],
+        ["unterminated comments", fill("<!--")],
+    ])("%s completes fast with bounded output", (_name, html) => {
+        const started = performance.now();
+        const out = extractTextFromHtml(html);
+        expect(performance.now() - started).toBeLessThan(BOUND_MS);
+        expect(out.length).toBeLessThanOrEqual(MAX_EXTRACT_HTML_CHARS);
+    });
+
+    it("ignores input past the character cap", () => {
+        const html = `<p>${"a".repeat(MAX_EXTRACT_HTML_CHARS)}</p><p>TAIL</p>`;
+        expect(extractTextFromHtml(html)).not.toContain("TAIL");
+    });
+
+    it("ignores input past the tag cap", () => {
+        const html = `${"<b>x</b>".repeat(MAX_EXTRACT_HTML_TAGS)}<p>TAIL</p>`;
+        const out = extractTextFromHtml(html);
+        expect(out).not.toContain("TAIL");
+        expect(out.startsWith("xxx")).toBe(true);
     });
 });

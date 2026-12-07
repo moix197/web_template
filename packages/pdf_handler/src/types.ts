@@ -1,3 +1,5 @@
+import type { ConfigLiteral, DataRecord } from '@moix197/helpers';
+
 /**
  * Transform types for extracted values
  */
@@ -33,7 +35,7 @@ export interface ExtractionPattern {
     transform?: TransformType;
 
     /** Optional: Default value if pattern doesn't match */
-    defaultValue?: any;
+    defaultValue?: ConfigLiteral;
 
     /** Optional: Make this field required (throw error if not found) */
     required?: boolean;
@@ -50,7 +52,8 @@ export interface ExtractedValue {
     rawValue: string | null;
 
     /** The transformed value (after transform) */
-    value: any;
+    /** A string, number, Date or the pattern's default value; null when nothing matched. */
+    value: unknown;
 
     /** Target field path */
     targetField: string;
@@ -70,10 +73,10 @@ export interface ExtractedValue {
  */
 export interface ExtractionResult {
     /** Extracted values for the main item */
-    mainItem: Record<string, any>;
+    mainItem: DataRecord;
 
     /** Extracted values grouped by related category */
-    relatedItems: Record<string, Record<string, any>>;
+    relatedItems: Record<string, DataRecord>;
 
     /** Array of all extraction details */
     extractedValues: ExtractedValue[];
@@ -106,7 +109,8 @@ export interface PDFParseResult {
     text: string;
     numpages: number;
     numrender: number;
-    info: any;
-    metadata: any;
+    /** Raw document info/metadata as returned by pdf-parse-new (untyped by the library). */
+    info: unknown;
+    metadata: unknown;
     version?: string;
 }

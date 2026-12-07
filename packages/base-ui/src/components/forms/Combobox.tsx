@@ -15,7 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 export interface ComboboxOption {
     value: string;
     label: string;
-    [key: string]: any; // Allow additional properties
+    [key: string]: unknown; // Allow additional properties
 }
 
 export interface ComboboxProps {

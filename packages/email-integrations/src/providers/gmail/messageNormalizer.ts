@@ -36,6 +36,20 @@ function getHeader(headers: gmail_v1.Schema$MessagePartHeader[], name: string): 
     );
 }
 
+/**
+ * Stored bodyText / bodyHtml are cut to this many characters (no truncation
+ * flag is stored). Generous: every reader caps further (AI prompts, HTML text
+ * extraction), this only bounds what an attacker-sized email puts in Mongo.
+ */
+export const MAX_STORED_BODY_CHARS = 500_000;
+
+function capStoredBody(body: string): string {
+    if (body.length <= MAX_STORED_BODY_CHARS) return body;
+    const code = body.charCodeAt(MAX_STORED_BODY_CHARS - 1);
+    // Never leave half of a UTF-16 surrogate pair.
+    return body.slice(0, code >= 0xd800 && code <= 0xdbff ? MAX_STORED_BODY_CHARS - 1 : MAX_STORED_BODY_CHARS);
+}
+
 function decodeBase64Url(data: string): string {
     return Buffer.from(
         data.replace(/-/g, "+").replace(/_/g, "/"),
@@ -64,7 +78,7 @@ function traversePayload(payload: gmail_v1.Schema$MessagePart | undefined): { te
     }
 
     traverse(payload);
-    return { text, html, contentTypes: [...new Set(mimeTypes)] };
+    return { text: capStoredBody(text), html: capStoredBody(html), contentTypes: [...new Set(mimeTypes)] };
 }
 
 export function normalizeMessage(message: gmail_v1.Schema$Message, historyId: string): NormalizedEmail {

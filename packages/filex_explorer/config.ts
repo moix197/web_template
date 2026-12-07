@@ -3,11 +3,20 @@ import {
 	insertDocument as defaultInsertDocument,
 } from "@moix197/db/server";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import type { FileSystemModel } from "./src/types";
 
 let supabase: SupabaseClient | null = null;
 let serviceClient: SupabaseClient | null = null;
 
-export const config: any = {
+export interface FileExplorerState {
+	findOrCreateDocument: typeof defaultFindOrCreateDocument;
+	fileSystemModel: FileSystemModel | null;
+	insertDocument: typeof defaultInsertDocument;
+	enviroment?: string;
+	bucketName?: string;
+}
+
+export const config: FileExplorerState = {
 	findOrCreateDocument: defaultFindOrCreateDocument,
 	fileSystemModel: null,
 	insertDocument: defaultInsertDocument,
@@ -15,7 +24,7 @@ export const config: any = {
 
 interface FileExplorerConfig {
 	customFindOrCreate?: typeof defaultFindOrCreateDocument;
-	customFileSystemModel?: any;
+	customFileSystemModel?: FileSystemModel;
 	customInsertDocument?: typeof defaultInsertDocument;
 	enviroment?: string;
 	bucketName?: string;
@@ -55,8 +64,8 @@ export function initSupabaseClient({
 	supabase = createClient(url, anonKey);
 }
 
-export function getFileExplorerConfig() {
-	return config as any;
+export function getFileExplorerConfig(): FileExplorerState {
+	return config;
 }
 
 export function getSupabaseClient(): SupabaseClient {

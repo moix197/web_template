@@ -18,7 +18,19 @@ import { useNotificationActions } from "@moix197/notifications";
 import { SolidButton } from "@moix197/base-ui";
 import React from "react";
 import { SimpleToggle } from "./SimpleToggle";
-import { setNestedValue, getNestedValue } from "@moix197/helpers";
+import {
+  setNestedValue,
+  getNestedValue,
+  readProperty,
+  type DataRecord,
+} from "@moix197/helpers";
+import type { ValidationRules } from "@moix197/validation";
+import type {
+  AutoSaveCallback,
+  FormSetters,
+  FormsConfigMap,
+  ResolvedFieldDef,
+} from "../types";
 import { CalculatedNumberInput } from "@moix197/base-ui";
 import { DocumentFileInput } from "./DocumentFileInput";
 import type { ExtractionResult } from "@moix197/base-ui";
@@ -32,17 +44,29 @@ const ModalFileExplorer = dynamic(
 );
 
 interface BasicFormProps {
-  formValues: any[];
+  formValues: readonly ResolvedFieldDef[] | undefined;
   title?: string;
   btnText?: string;
-  existingValues?: any;
+  existingValues?: DataRecord;
   resetFormOnSubmit?: boolean;
-  cb?: any;
+  cb?: AutoSaveCallback;
   disabled?: boolean;
   importantText?: string;
   operationType: string;
-  config?: any;
-  activeTenant?: any;
+  config?: FormsConfigMap;
+  activeTenant?: object | null;
+}
+
+/** A state value read as a list; anything that is not an array reads as empty. */
+function readStateList(state: DataRecord, name: string): string[] {
+  const value = readProperty(state, name);
+  return Array.isArray(value) ? value : [];
+}
+
+/** A state value read as text; anything that is not a string reads as unset. */
+function readStateText(state: DataRecord, name: string): string | undefined {
+  const value = readProperty(state, name);
+  return typeof value === "string" ? value : undefined;
 }
 
 function BasicForm({
@@ -59,7 +83,7 @@ function BasicForm({
   activeTenant,
 }: BasicFormProps) {
   const [isLoading, setIsLoading] = useState(false);
-  const [validationValues, setValidationValues] = useState({});
+  const [validationValues, setValidationValues] = useState<ValidationRules>({});
   const [formFields, setFormFields] = useState(formValues || []);
   const { showNotification } = useNotificationActions();
 
@@ -71,10 +95,10 @@ function BasicForm({
 
   // Move setters into useMemo
   const setters = useMemo(() => {
-    const settersObj: any = {};
+    const settersObj: FormSetters = {};
     formFields.forEach((item) => {
-      settersObj[item.name] = (value: any) =>
-        setState((prevState: any) => {
+      settersObj[item.name] = (value: unknown) =>
+        setState((prevState) => {
           const newState = { ...prevState };
           // Use setNestedValue to handle both flat and nested field names
           setNestedValue(newState, item.name, value);
@@ -94,7 +118,9 @@ function BasicForm({
       if (field.type === "calculated" && field.calculationFields) {
         // For each calculated field, map its dependencies
         Object.entries(field.calculationFields).forEach(
-          ([paramName, fieldName]: [string, any]) => {
+          ([paramName, dependency]) => {
+            // An unset optional mapping (currency, quantity) was the "undefined" key before.
+            const fieldName = String(dependency);
             // fieldName is the dependency field
             // field.name is the calculated field
             if (!dependencyMap[fieldName]) {
@@ -112,8 +138,8 @@ function BasicForm({
     return dependencyMap;
   }, [formFields]);
 
-  const [state, setState] = useState(() => {
-    const initialState: any = {};
+  const [state, setState] = useState<DataRecord>(() => {
+    const initialState: DataRecord = {};
     formFields.forEach((item) => {
       const defaultVal = item.defaultValue ? item.defaultValue : "";
       // Use setNestedValue to handle nested field names in initial state
@@ -144,7 +170,7 @@ function BasicForm({
   }, [formValues]);
 
   useEffect(() => {
-    let newTempObj: any = { ...validationValues };
+    const newTempObj: ValidationRules = { ...validationValues };
     formFields.forEach((item) => {
       if (item.defaultValue) {
         const currentValue = getNestedValue(stateRef.current, item.name);
@@ -154,9 +180,10 @@ function BasicForm({
       }
       // Build validation map in new format with required flag
       newTempObj[item.name] = {
-        validation: item.validation,
+        // A radio has no rule; "undefined" is how it was reported before.
+        validation: String(item.validation),
         required: item.required !== false, // Default to true if undefined
-        options: item.options,
+        options: "options" in item ? item.options : undefined,
         type: item.type,
       };
     });
@@ -337,7 +364,7 @@ function BasicForm({
             return (
               <SingleInputParent key={item.name}>
                 <InputSelectSearchable
-                  value={state[item.name]}
+                  value={readStateText(state, item.name)}
                   setValue={setters[item.name]}
                   name={item.name}
                   label={item.label}
@@ -363,13 +390,19 @@ function BasicForm({
               </SingleInputParent>
             );
           } else if (item.type == "multiSearchableSelect") {
+            // `liabel` is a typo of `label` that was never a field property: it always reads undefined.
+            const misspelledLabel = readProperty(item, "liabel");
             return (
               <SingleInputParent className="w-full" key={item.name}>
                 <InputMultiSelectSearchable
-                  value={state[item.name] || []}
+                  value={readStateList(state, item.name)}
                   setValue={setters[item.name]}
                   name={item.name}
-                  label={item.liabel}
+                  label={
+                    typeof misspelledLabel === "string"
+                      ? misspelledLabel
+                      : undefined
+                  }
                   placeholder={item.placeholder}
                   options={item.options}
                   disable={disabled || item.disabled}
@@ -468,7 +501,7 @@ function BasicForm({
             return (
               <SingleInputParent key={item.name}>
                 <ModalFileExplorer
-                  value={state[item.name]}
+                  value={readStateText(state, item.name)}
                   setValue={setters[item.name]}
                   showImageSet
                   imageCategory={item.imageCategory}
@@ -499,13 +532,13 @@ function BasicForm({
           } else if (item.type == "calculated") {
             // Extract field values using calculationFields mapping
             // Example: { basePrice: "priceSnapshot", tax: "taxSnapshot" }
-            const fieldValues: any = {};
+            const fieldValues: DataRecord = {};
             if (item.calculationFields) {
               Object.entries(item.calculationFields).forEach(
-                ([paramName, fieldName]: [string, any]) => {
+                ([paramName, fieldName]) => {
                   // paramName: "basePrice", "tax", "discount", etc.
-                  // fieldName: actual field name in form state
-                  fieldValues[paramName] = getNestedValue(state, fieldName);
+                  // fieldName: actual field name in form state (an unset optional mapping read the "undefined" key)
+                  fieldValues[paramName] = getNestedValue(state, String(fieldName));
                 },
               );
             }

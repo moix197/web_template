@@ -14,61 +14,15 @@ import {
   getStatusBorderColor,
 } from "../../utils/statusColorMap";
 import { uiStrings, useLocale } from "@moix197/i18n";
-import { resolveFieldDisplayValue, formatInTenantTimezone } from "@moix197/helpers";
+import { resolveFieldDisplayValue, formatInTenantTimezone, getNestedValue } from "@moix197/helpers";
+import type { ItemListProps, TableRow } from "./tableTypes";
 
-type TableValue = {
-  key: string;
-  value: string;
-  label?: string;
-  className?: string;
-  type?: string;
-};
-
-interface TableProps {
-  data: any;
-  valuesToUse: TableValue[];
-  indexValueName?: string;
-  itemUrl?: string;
-  quickMenuData?: string[];
-  itemName?: string;
-  cb?: (item: any, index: number) => void;
-  deleteItemCb?: (item: any) => void;
-  moveItemCb?: (item: any, direction: "up" | "down") => void | Promise<void>;
-  arrayListActiveItem?: any;
-  customActions?: Array<{
-    label: string;
-    title?: string;
-    icon?: React.ReactNode;
-    onClick?: (item: any, index: number) => Promise<void>;
-    hookType?: string;
-    targetCategory?: string;
-    sourceConfig?: string;
-    sourceField?: string;
-  }>;
-  sourceConfig?: string;
-  sourceField?: string;
-  category?: string;
-  isRelated: boolean;
-  config?: any;
-  existingValues?: any;
-  activeTenantId?: string;
-  relatedDataByCategory?: Record<string, any[]>;
-  // Optional sorting support
-  sortableFields?: string[]; // Field names that can be sorted
-  currentSortField?: string;
-  isLoading?: boolean;
-  useDrawerToUpdate?: boolean;
-  currentSortOrder?: "asc" | "desc";
-  onSortChange?: (field: string, order: "asc" | "desc") => void;
-  initialLimit?: number;
-  indexOffset?: number;
-  /** Tenant IANA timezone used to render date-with-time fields. Defaults to "UTC". */
-  tenantTz?: string;
-  /** Locale for date formatting. Defaults to the active UI locale from useLocale(). */
-  locale?: string;
+interface TableHoverProps<TRow extends TableRow = TableRow> extends ItemListProps<TRow> {
+  /** Field names that can be sorted. */
+  sortableFields?: string[];
 }
 
-const TableHover = ({
+const TableHover = <TRow extends TableRow = TableRow,>({
   data,
   valuesToUse,
   indexValueName,
@@ -98,7 +52,7 @@ const TableHover = ({
   indexOffset = 0,
   tenantTz = "UTC",
   locale: localeProp,
-}: TableProps) => {
+}: TableHoverProps<TRow>) => {
   const router = useRouter();
   const { locale } = useLocale();
   const [headKeys, setHeadKeys] = useState(valuesToUse);
@@ -122,17 +76,17 @@ const TableHover = ({
     return data;
   }, [data, initialLimit, showAll]);
 
-  const isTruncated = initialLimit && !showAll && data?.length > initialLimit;
-  const shouldStick = data?.length > 10;
+  const isTruncated = initialLimit && !showAll && (data?.length ?? 0) > initialLimit;
+  const shouldStick = (data?.length ?? 0) > 10;
 
   useEffect(() => {
     // Only call if we have a valid active item (prevents undefined after data updates)
-    if (cb && activeItemIndex !== null && data[activeItemIndex]) {
-      cb(data[activeItemIndex], activeItemIndex);
+    if (cb && activeItemIndex !== null && data?.[activeItemIndex]) {
+      cb(data?.[activeItemIndex], activeItemIndex);
     }
   }, [data]);
 
-  function handleRowClick(item: any, index: number) {
+  function handleRowClick(item: TRow, index: number) {
     setActiveItemIndex(index);
     setLastClickedItem;
     // Removed router.push - navigation now handled by Link in QuickMenu
@@ -179,15 +133,9 @@ const TableHover = ({
     }
   }, [indexValueName, valuesToUse]);
 
-  function getNestedValue(obj: any, path: string) {
-    if (!path || path.indexOf(".") === -1) return obj[path];
-    return path.split(".").reduce((acc, key) => acc?.[key], obj);
-  }
-
-
   return (
     <>
-      {data?.length > 0 ? (
+      {(data?.length ?? 0) > 0 ? (
         <>
         <div
           className={`w-full border border-gray-700 rounded-lg bg-primary ${shouldStick ? "max-h-[600px] overflow-y-auto" : ""}`}
@@ -196,7 +144,7 @@ const TableHover = ({
             className={`hidden sm:grid ${gridColumns} py-2 border-b border-gray-700 ${shouldStick ? "sticky top-0 z-10 bg-primary" : ""}`}
           >
             {headKeys.map((value, index) => {
-              const val = value as any;
+              const val = value;
               const fieldValue = typeof val === "object" ? val.value : val;
               const isSortable = sortableFields.includes(fieldValue);
               const label =
@@ -228,7 +176,7 @@ const TableHover = ({
           </div>
           <div className="flex flex-col  ">
             {displayedData?.length > 0 &&
-              displayedData.map((item: any, index: number) => {
+              displayedData.map((item, index) => {
                 const originalIndex = indexOffset + index;
                 const rowStatusColor =
                   statusField && getNestedValue(item, statusField)
@@ -246,7 +194,7 @@ const TableHover = ({
                     }}
                   >
                     {headKeys.map((value, i) => {
-                      const val = value as any;
+                      const val = value;
                       const isPrimary =
                         i === 0 && val?.type !== "quickMenu" && val?.type !== "indexValueName";
                       const isIndex = val?.type === "indexValueName";
@@ -287,7 +235,7 @@ const TableHover = ({
                           )}
                           {val?.type == "indexValueName"
                             ? `${val?.value || ""} ${originalIndex + 1}`
-                            : item[val]}
+                            : getNestedValue(item, String(val))}
                           {val.type == "date" && (
                             <div>
                               {getNestedValue(item, val.value)
@@ -314,7 +262,7 @@ const TableHover = ({
                               deleteItemCb={deleteItemCb || null}
                               moveItemCb={moveItemCb || null}
                               itemIndex={originalIndex}
-                              itemsLength={data.length}
+                              itemsLength={data?.length}
                               customActions={customActions}
                               sourceConfig={sourceConfig}
                               sourceField={sourceField}
@@ -342,7 +290,7 @@ const TableHover = ({
               size="sm"
               onClick={() => setShowAll(true)}
             >
-              Show all {data.length} items
+              Show all {data?.length} items
             </SolidButton>
           </div>
         )}

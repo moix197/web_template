@@ -1,14 +1,30 @@
 import { useEffect, useState } from "react";
 import { delay, LoadingCont, Switch } from "@moix197/base-ui";
 import { TrueFalseWithIcons } from "@moix197/base-ui";
+import type { DataRecord } from "@moix197/helpers";
+
+/** What a toggle callback reports back (`err` marks a failed save). */
+type ToggleResult = { err?: boolean } | null | undefined | void;
+
+/**
+ * Called with `{ [keyToToggle]: value }`, or with `(name, value)` when no
+ * `keyToToggle` is set. Method-style so callbacks typed for one call shape
+ * stay assignable (same approach as `@moix197/validation` validators).
+ */
+type ToggleCallback = {
+    bivarianceHack(
+        newItem: DataRecord | string,
+        other?: boolean,
+    ): Promise<ToggleResult>;
+}["bivarianceHack"];
 
 interface SimpleToggleProps {
-    label?: string[];
-    value?: boolean;
+    label?: readonly string[];
+    value?: unknown;
     name?: string;
     keyToToggle?: string;
-    valueToUpdate?: any;
-    cb?: (newItem: any, other?: any) => Promise<any>;
+    valueToUpdate?: unknown;
+    cb?: ToggleCallback;
 }
 
 function SimpleToggle({
@@ -22,7 +38,7 @@ function SimpleToggle({
     const [status, setStatus] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     useEffect(() => {
-        setStatus(value);
+        setStatus(Boolean(value));
     }, [value]);
 
     async function fireToggleAction(givenValue: boolean) {
@@ -36,11 +52,11 @@ function SimpleToggle({
         setIsLoading(false);
     }
 
-    async function executeCb(val: any) {
+    async function executeCb(val: boolean) {
         if (!keyToToggle) {
             return cb && (await cb(name, val));
         } else {
-            let newValue: any = {};
+            const newValue: DataRecord = {};
             newValue[keyToToggle] = val;
             return cb && (await cb(newValue));
         }

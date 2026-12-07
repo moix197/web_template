@@ -165,6 +165,6 @@ describe("generateResponse", () => {
             (m: { role: string }) => m.role === "user",
         );
         expect(userMessage.content).toContain("[BEGIN CONTACT INFO]");
-        expect(userMessage.content).toContain("[BEGIN UNTRUSTED CONTENT — THREAD HISTORY]");
+        expect(userMessage.content).toMatch(/\[BEGIN UNTRUSTED CONTENT [0-9a-f]{16} — THREAD HISTORY\]/);
     });
 });

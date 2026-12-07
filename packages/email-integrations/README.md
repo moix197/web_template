@@ -377,8 +377,8 @@ Stores normalized inbound messages. Append-only; never updated after insert exce
 | `from` | `{ email, name }` | Parsed sender |
 | `to` | `[{ email, name }]` | Parsed recipients |
 | `subject` | String | |
-| `bodyText` | String | Plain text, base64url-decoded |
-| `bodyHtml` | String | HTML, base64url-decoded |
+| `bodyText` | String | Plain text, base64url-decoded; cut to `MAX_STORED_BODY_CHARS` (500000) at ingest (no truncation flag stored) |
+| `bodyHtml` | String | HTML, base64url-decoded; cut to `MAX_STORED_BODY_CHARS` at ingest |
 | `snippet` | String | First 200 chars of Gmail snippet |
 | `receivedAt` | Date | Parsed from `Date` header |
 | `mailboxStatus` | `MailboxStatus` | `"unread"` → `"read"` → `"archived"` |

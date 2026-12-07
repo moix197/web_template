@@ -9,9 +9,16 @@ export interface CustomActionDisableCondition {
     matchFields: Record<string, string>;
 }
 
+/** `Array.isArray` that also narrows readonly arrays (config literals are readonly). */
+function isConditionList(
+    value: CustomActionDisableCondition | readonly CustomActionDisableCondition[],
+): value is readonly CustomActionDisableCondition[] {
+    return Array.isArray(value);
+}
+
 /** The custom action config fields `shouldDisableAction` reads. */
 export interface CustomActionDisableConfig {
-    disableCondition?: CustomActionDisableCondition | CustomActionDisableCondition[];
+    disableCondition?: CustomActionDisableCondition | readonly CustomActionDisableCondition[];
 }
 
 /**
@@ -32,7 +39,7 @@ export function shouldDisableAction(
     if (!action.disableCondition) return false;
 
     // Backward compatible: support single object or array of conditions
-    const conditions = Array.isArray(action.disableCondition)
+    const conditions = isConditionList(action.disableCondition)
         ? action.disableCondition
         : [action.disableCondition];
 

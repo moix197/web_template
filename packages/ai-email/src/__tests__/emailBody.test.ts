@@ -1,11 +1,15 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
+    DEFAULT_CLASSIFY_MAX_BODY_CHARS,
     DEFAULT_MAX_BODY_CHARS,
     MAX_MAX_BODY_CHARS,
     MIN_MAX_BODY_CHARS,
     prepareEmailBodyForPrompt,
     resolveEmailBodyText,
     resolveMaxBodyChars,
+    readMaxBodyCharsEnv,
+    resolveClassifyMaxBodyChars,
+    truncateBodyText,
 } from "../pipeline/emailBody";
 
 afterEach(() => vi.restoreAllMocks());
@@ -63,5 +67,51 @@ describe("prepareEmailBodyForPrompt", () => {
     it("clamps an out-of-range cap", () => {
         const out = prepareEmailBodyForPrompt({ bodyText: "y".repeat(MAX_MAX_BODY_CHARS + 10), bodyHtml: null, snippet: null }, 10 ** 9);
         expect(out.split("\n\n[")[0]).toHaveLength(MAX_MAX_BODY_CHARS);
+    });
+});
+
+describe("resolveClassifyMaxBodyChars (AI_EMAIL_CLASSIFY_MAX_BODY_CHARS)", () => {
+    it("defaults to 2000, smaller than the generation default", () => {
+        expect(resolveClassifyMaxBodyChars(undefined)).toBe(DEFAULT_CLASSIFY_MAX_BODY_CHARS);
+        expect(DEFAULT_CLASSIFY_MAX_BODY_CHARS).toBe(2000);
+        expect(DEFAULT_CLASSIFY_MAX_BODY_CHARS).toBeLessThan(DEFAULT_MAX_BODY_CHARS);
+    });
+
+    it("accepts the same range and warns on anything else", () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        expect(resolveClassifyMaxBodyChars("1500")).toBe(1500);
+        expect(resolveClassifyMaxBodyChars("100")).toBe(DEFAULT_CLASSIFY_MAX_BODY_CHARS);
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining("AI_EMAIL_CLASSIFY_MAX_BODY_CHARS"));
+    });
+});
+
+describe("readMaxBodyCharsEnv (deprecated AI_MAX_BODY_CHARS fallback)", () => {
+    it("prefers AI_EMAIL_MAX_BODY_CHARS and does not warn", () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        expect(readMaxBodyCharsEnv({ AI_EMAIL_MAX_BODY_CHARS: "9000", AI_MAX_BODY_CHARS: "3000" })).toBe("9000");
+        expect(readMaxBodyCharsEnv({})).toBeUndefined();
+        expect(warn).not.toHaveBeenCalled();
+    });
+
+    it("falls back to AI_MAX_BODY_CHARS when the new name is unset or blank, warning once", async () => {
+        vi.resetModules();
+        const fresh = await import("../pipeline/emailBody");
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+        expect(fresh.readMaxBodyCharsEnv({ AI_MAX_BODY_CHARS: "3000" })).toBe("3000");
+        expect(fresh.readMaxBodyCharsEnv({ AI_EMAIL_MAX_BODY_CHARS: " ", AI_MAX_BODY_CHARS: "4000" })).toBe("4000");
+        expect(fresh.resolveMaxBodyChars(fresh.readMaxBodyCharsEnv({ AI_MAX_BODY_CHARS: "3000" }))).toBe(3000);
+
+        const deprecations = warn.mock.calls.filter(([msg]) => String(msg).includes("AI_MAX_BODY_CHARS is deprecated"));
+        expect(deprecations).toHaveLength(1);
+    });
+});
+
+describe("truncateBodyText", () => {
+    it("can cut below the configurable minimum (prompt budget) and to nothing", () => {
+        const out = truncateBodyText("word ".repeat(100), 50);
+        expect(out.split("\n\n[")[0].length).toBeLessThanOrEqual(50);
+        expect(truncateBodyText("abc", 0)).toBe("\n\n[Message truncated: only the first 0 of 3 characters are shown.]");
+        expect(truncateBodyText("abc", 3)).toBe("abc");
     });
 });
