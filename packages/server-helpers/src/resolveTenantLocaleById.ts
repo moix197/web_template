@@ -1,7 +1,7 @@
 import { resolveTenantLanguage } from "@moix197/i18n/server";
 import type { Locale } from "@moix197/i18n";
 import type { Filter } from "@moix197/db/server";
-import { readProperty } from "@moix197/helpers";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 
 /**
  * Injected reads. `TModels` is the caller's model registry type, handed back

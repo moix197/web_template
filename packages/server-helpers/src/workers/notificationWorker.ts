@@ -1,9 +1,9 @@
 import { QueueManager } from "@moix197/queue/server";
 import type { QueueJob } from "@moix197/queue";
+import { getByPathStrict } from "@moix197/helpers/src/utils";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import {
-    getByPathStrict,
     interpolateString,
-    readProperty,
     setNestedValue,
     type DataRecord,
     type FromDbLookup,

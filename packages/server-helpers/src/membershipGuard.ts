@@ -16,7 +16,7 @@
  */
 import { getAuthConfig } from "@moix197/auth/config";
 import type { ClientSession, UpdateResult } from "@moix197/db/server";
-import { readProperty, readPropertyStrict } from "@moix197/helpers";
+import { readProperty, readPropertyStrict } from "@moix197/helpers/src/propertyAccess";
 import type { HookModelRegistry, HookUserContext } from "./hookEngineTypes";
 import type { HookRead } from "./tenantPinnedRead";
 import { assertModelMethod, readMembershipIndustry } from "./untypedAccess";
