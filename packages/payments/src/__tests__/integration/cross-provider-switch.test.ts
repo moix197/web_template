@@ -204,9 +204,9 @@ describe("Cross-provider subscription switch (integration)", () => {
         const { mpSub } = await seedPendingMpSubscription(userTenantId, merchantAccountId);
 
         // Verify initial state: PayPal active, MP pending
-        const initialPaypal = await SubscriptionModel.findById(paypalSub._id).lean() as any;
+        const initialPaypal = await SubscriptionModel.findById(paypalSub._id).lean();
         expect(initialPaypal!.status).toBe("active");
-        const initialMp = await SubscriptionModel.findById(mpSub._id).lean() as any;
+        const initialMp = await SubscriptionModel.findById(mpSub._id).lean();
         expect(initialMp!.status).toBe("payment_session_pending");
 
         // Dispatch an MP subscription.activated event for the new MP sub
@@ -224,11 +224,11 @@ describe("Cross-provider subscription switch (integration)", () => {
         expect(result.message).toBe("Subscription activated");
 
         // PayPal subscription must be cancelled
-        const cancelledPaypal = await SubscriptionModel.findById(paypalSub._id).lean() as any;
+        const cancelledPaypal = await SubscriptionModel.findById(paypalSub._id).lean();
         expect(cancelledPaypal!.status).toBe("cancelled");
 
         // MP subscription must be active
-        const activatedMp = await SubscriptionModel.findById(mpSub._id).lean() as any;
+        const activatedMp = await SubscriptionModel.findById(mpSub._id).lean();
         expect(activatedMp!.status).toBe("active");
     });
 
@@ -252,15 +252,15 @@ describe("Cross-provider subscription switch (integration)", () => {
         await dispatchWebhookEvent(event, makeDispatchDeps(), "mercadopago");
 
         // The new MP sub must be active — NOT cancelled by the sweep
-        const activatedMp = await SubscriptionModel.findById(mpSub._id).lean() as any;
+        const activatedMp = await SubscriptionModel.findById(mpSub._id).lean();
         expect(activatedMp!.status).toBe("active");
 
         // Only the old PayPal sub is cancelled — exactly one subscription cancelled
         const allSubs = await SubscriptionModel.find({
             tenantId: SYSTEM_TENANT_ID_OBJ,
-        }).lean() as any[];
+        }).lean();
 
-        const cancelledSubs = allSubs.filter((s: any) => s.status === "cancelled");
+        const cancelledSubs = allSubs.filter((s) => s.status === "cancelled");
         expect(cancelledSubs).toHaveLength(1);
         expect(cancelledSubs[0]._id.toString()).toBe(paypalSub._id.toString());
     });
@@ -322,11 +322,11 @@ describe("Cross-provider subscription switch (integration)", () => {
         await dispatchWebhookEvent(event, makeDispatchDeps(), "mercadopago");
 
         // MP sub is active
-        const activatedMp = await SubscriptionModel.findById(mpSub._id).lean() as any;
+        const activatedMp = await SubscriptionModel.findById(mpSub._id).lean();
         expect(activatedMp!.status).toBe("active");
 
         // Suspended sub with a DIFFERENT parent_id is NOT touched (different owner)
-        const stillSuspended = await SubscriptionModel.findById(suspendedPaypalSub._id).lean() as any;
+        const stillSuspended = await SubscriptionModel.findById(suspendedPaypalSub._id).lean();
         expect(stillSuspended!.status).toBe("suspended");
     });
 });

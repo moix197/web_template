@@ -46,6 +46,7 @@ import {
     type WebhookDispatchResult,
 } from "../../helpers/webhookDispatcher";
 import { useIntegrationDb } from "./setup";
+import { isRecord } from "../../documents";
 import { paymentModels, TenantModel, WebhookEventModel } from "./models";
 
 useIntegrationDb();
@@ -86,7 +87,7 @@ const MerchantAccountSchema = new Schema(
 MerchantAccountSchema.index({ tenantId: 1, provider: 1 }, { unique: true });
 
 MerchantAccountSchema.pre("save", function (next) {
-    const doc: any = this;
+    const doc = this;
     if (
         doc.credentials &&
         Object.keys(doc.credentials).length > 0 &&
@@ -102,14 +103,14 @@ MerchantAccountSchema.pre("save", function (next) {
     next();
 });
 
-MerchantAccountSchema.post(["find", "findOne"], function (docs: any) {
-    const decrypt = (doc: any) => {
-        if (doc && doc.credentials && isEncrypted(doc.credentials)) {
+MerchantAccountSchema.post(["find", "findOne"], function (docs: unknown) {
+    const decrypt = (doc: unknown) => {
+        if (isRecord(doc) && typeof doc.credentials === "string" && isEncrypted(doc.credentials)) {
             doc.credentials = decryptCredentials(
                 doc.credentials,
                 process.env.PAYMENT_ENCRYPTION_KEY!,
                 process.env.PAYMENT_ENCRYPTION_SALT!,
-                doc.tenantId.toString()
+                String(doc.tenantId)
             );
         }
     };
@@ -136,7 +137,7 @@ const models = {
 // verify), update this handler too or the test gives false confidence.
 async function handleMercadoPagoWebhook(
     headers: Record<string, string>,
-    body: any
+    body: unknown
 ): Promise<WebhookDispatchResult> {
     const providerName = "mercadopago";
 

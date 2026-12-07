@@ -15,6 +15,10 @@ import {
 } from "../helpers/webhookDispatcher";
 import type { CanonicalPaymentEvent } from "../interface";
 
+import type { WebhookEventDoc, CheckoutSessionDoc, InvoiceDoc, SubscriptionDoc, TenantDoc, TransactionDoc } from "../documents";
+import { businessCalls, categoryOf, type FixtureOverrides } from "./fakeDb";
+import type { PaymentStatus } from "@moix197/helpers";
+
 // ==================== CONSTANTS ====================
 
 const SYSTEM_TENANT_ID = "system-tenant-000";
@@ -23,16 +27,8 @@ const PROVIDER_NAME = "paypal";
 
 // ==================== HELPERS ====================
 
-function businessAddCalls(mock: { mock: { calls: any[][] } }): any[][] {
-    return mock.mock.calls.filter(
-        ([args]) => args?.category !== "webhookEvents"
-    );
-}
-function businessUpdateCalls(mock: { mock: { calls: any[][] } }): any[][] {
-    return mock.mock.calls.filter(
-        ([args]) => args?.category !== "webhookEvents"
-    );
-}
+const businessAddCalls = businessCalls;
+const businessUpdateCalls = businessCalls;
 
 /** Every write to a tenant-scoped model carries the event's (system) tenant in its filter. */
 type WriteArgs = { category?: string; filterValues?: { tenantId?: unknown } };
@@ -61,7 +57,7 @@ interface RunDispatchOptions {
     addReturn?: unknown;
     addSequence?: unknown[];
     updateReturn?: unknown;
-    mapPaymentStatus?: (s: string) => any;
+    mapPaymentStatus?: (s: string) => PaymentStatus;
 }
 
 interface RunDispatchResult {
@@ -85,8 +81,8 @@ async function runDispatch(
     const addSequenceQueue: unknown[] = options.addSequence
         ? [...options.addSequence]
         : [];
-    mocks.addItemToDb.mockImplementation(async (args: any) => {
-        if (args?.category === "webhookEvents") {
+    mocks.addItemToDb.mockImplementation(async (args: unknown) => {
+        if (categoryOf(args) === "webhookEvents") {
             return { _id: "wh-evt-stub" } as never;
         }
         if (addSequenceQueue.length > 0) {
@@ -119,7 +115,7 @@ async function runDispatch(
 
 // ==================== FIXTURES ====================
 
-function makeMockSubscription(overrides: Record<string, any> = {}) {
+function makeMockSubscription(overrides: FixtureOverrides<SubscriptionDoc> = {}) {
     return {
         _id: "sub-001",
         parent_id: "tenant-001",
@@ -132,7 +128,7 @@ function makeMockSubscription(overrides: Record<string, any> = {}) {
     };
 }
 
-function makeMockSubCheckoutSession(overrides: Record<string, any> = {}) {
+function makeMockSubCheckoutSession(overrides: FixtureOverrides<CheckoutSessionDoc> = {}) {
     return {
         _id: "cs-sub-001",
         tenantId: SYSTEM_TENANT_ID,
@@ -144,7 +140,7 @@ function makeMockSubCheckoutSession(overrides: Record<string, any> = {}) {
     };
 }
 
-function makeMockTenant(overrides: Record<string, any> = {}) {
+function makeMockTenant(overrides: FixtureOverrides<TenantDoc> = {}) {
     return {
         _id: "tenant-001",
         status: "paused",
@@ -152,7 +148,7 @@ function makeMockTenant(overrides: Record<string, any> = {}) {
     };
 }
 
-function makeMockInvoice(overrides: Record<string, any> = {}) {
+function makeMockInvoice(overrides: FixtureOverrides<InvoiceDoc> = {}) {
     return {
         _id: "inv-001",
         tenantId: SYSTEM_TENANT_ID,
@@ -164,7 +160,7 @@ function makeMockInvoice(overrides: Record<string, any> = {}) {
     };
 }
 
-function makeMockTransaction(overrides: Record<string, any> = {}) {
+function makeMockTransaction(overrides: FixtureOverrides<TransactionDoc> = {}) {
     return {
         _id: "txn-001",
         tenantId: SYSTEM_TENANT_ID,
@@ -182,10 +178,9 @@ describe("dispatchWebhookEvent — dedup (idempotency)", () => {
         const event = makeBaseEvent({ type: "ignored" });
         const mocks = makeDbMocks();
 
-        const duplicateError: any = new Error("duplicate key");
-        duplicateError.code = 11000;
-        mocks.addItemToDb.mockImplementation(async (args: any) => {
-            if (args?.category === "webhookEvents") throw duplicateError;
+        const duplicateError = Object.assign(new Error("duplicate key"), { code: 11000 });
+        mocks.addItemToDb.mockImplementation(async (args: unknown) => {
+            if (categoryOf(args) === "webhookEvents") throw duplicateError;
             return undefined as never;
         });
 
@@ -215,8 +210,8 @@ describe("dispatchWebhookEvent — dedup (idempotency)", () => {
         const mocks = makeDbMocks();
 
         const dbError = new Error("DB connection lost");
-        mocks.addItemToDb.mockImplementation(async (args: any) => {
-            if (args?.category === "webhookEvents") throw dbError;
+        mocks.addItemToDb.mockImplementation(async (args: unknown) => {
+            if (categoryOf(args) === "webhookEvents") throw dbError;
             return undefined as never;
         });
 
@@ -236,10 +231,10 @@ describe("dispatchWebhookEvent — dedup (idempotency)", () => {
     // Regression: a processing failure must not leave the dedup claim behind,
     // otherwise the provider's retry hits the unique index and is acknowledged
     // as `already_processed` — the event is silently lost.
-    function makeFailingDeps(deleteItemFromDb?: any) {
+    function makeFailingDeps(deleteItemFromDb?: WebhookDispatchDeps["deleteItemFromDb"]) {
         const mocks = makeDbMocks();
-        mocks.addItemToDb.mockImplementation(async (args: any) => {
-            if (args?.category === "webhookEvents") return { _id: "wh-evt-stub" } as never;
+        mocks.addItemToDb.mockImplementation(async (args: unknown) => {
+            if (categoryOf(args) === "webhookEvents") return { _id: "wh-evt-stub" } as never;
             return undefined as never;
         });
         // subscription lookup misses → dispatcher throws "Subscription not found"
@@ -315,7 +310,7 @@ describe("subscription.activated", () => {
 
         const event = makeBaseEvent({
             type: "subscription.activated",
-            providerSubscriptionId: cs.providerSessionId,
+            providerSubscriptionId: cs.providerSessionId ?? undefined,
         });
 
         const { result, mocks, secureBroadcast } = await runDispatch(event, {
@@ -360,15 +355,15 @@ describe("subscription.activated", () => {
 // ==================== M11: claim reclaim + activation guard ====================
 
 describe("dispatchWebhookEvent — duplicate claim handling (M11)", () => {
-    function makeDupDeps(existing: any, updateResult: any = { matchedCount: 1 }) {
+    function makeDupDeps(existing: Partial<WebhookEventDoc> | null, updateResult: unknown = { matchedCount: 1 }) {
         const mocks = makeDbMocks();
-        const dup: any = Object.assign(new Error("duplicate key"), { code: 11000 });
-        mocks.addItemToDb.mockImplementation(async (args: any) => {
-            if (args?.category === "webhookEvents") throw dup;
+        const dup = Object.assign(new Error("duplicate key"), { code: 11000 });
+        mocks.addItemToDb.mockImplementation(async (args: unknown) => {
+            if (categoryOf(args) === "webhookEvents") throw dup;
             return undefined as never;
         });
-        mocks.getDataFromDb.mockImplementation(async (args: any) =>
-            (args?.category === "webhookEvents" ? (existing ? [existing] : []) : []) as never
+        mocks.getDataFromDb.mockImplementation(async (args: unknown) =>
+            (categoryOf(args) === "webhookEvents" ? (existing ? [existing] : []) : []) as never
         );
         mocks.updateItemFromDb.mockResolvedValue(updateResult as never);
         const deps: WebhookDispatchDeps = {
@@ -381,8 +376,8 @@ describe("dispatchWebhookEvent — duplicate claim handling (M11)", () => {
         return { mocks, deps };
     }
     const ignored = makeBaseEvent({ type: "ignored" });
-    const webhookEventUpdates = (m: any) =>
-        m.mock.calls.filter(([a]: any[]) => a?.category === "webhookEvents");
+    const webhookEventUpdates = (m: DbMocks["updateItemFromDb"]) =>
+        m.mock.calls.filter(([a]) => categoryOf(a) === "webhookEvents");
 
     it("a successfully processed event is acknowledged as already_processed", async () => {
         const { mocks, deps } = makeDupDeps({
@@ -453,12 +448,12 @@ describe("dispatchWebhookEvent — duplicate claim handling (M11)", () => {
 });
 
 describe("subscription.activated — never resurrects an ended subscription (M11)", () => {
-    it.each(["cancelled", "expired"])("ignores activation of a %s subscription", async (status) => {
+    it.each<SubscriptionDoc["status"]>(["cancelled", "expired"])("ignores activation of a %s subscription", async (status) => {
         const sub = makeMockSubscription({ status });
         const cs = makeMockSubCheckoutSession();
 
         const { result, mocks, secureBroadcast } = await runDispatch(
-            makeBaseEvent({ type: "subscription.activated", providerSubscriptionId: cs.providerSessionId }),
+            makeBaseEvent({ type: "subscription.activated", providerSubscriptionId: cs.providerSessionId ?? undefined }),
             { getSequence: [[cs], [sub]] }
         );
 
@@ -484,7 +479,7 @@ describe("subscription.payment_completed", () => {
 
         const event = makeBaseEvent({
             type: "subscription.payment_completed",
-            providerSubscriptionId: cs.providerSessionId,
+            providerSubscriptionId: cs.providerSessionId ?? undefined,
             captureId: "SALE-001",
             amount: 29.99,
             currency: "USD",
@@ -524,7 +519,7 @@ describe("subscription.payment_completed", () => {
 
         const event = makeBaseEvent({
             type: "subscription.payment_completed",
-            providerSubscriptionId: cs.providerSessionId,
+            providerSubscriptionId: cs.providerSessionId ?? undefined,
             captureId: "SALE-001",
             amount: 29.99,
             currency: "USD",
@@ -709,7 +704,7 @@ describe("subscription.cancelled", () => {
 
         const event = makeBaseEvent({
             type: "subscription.cancelled",
-            providerSubscriptionId: cs.providerSessionId,
+            providerSubscriptionId: cs.providerSessionId ?? undefined,
         });
 
         const { result, mocks, secureBroadcast } = await runDispatch(event, {
@@ -746,7 +741,7 @@ describe("subscription.expired", () => {
 
         const event = makeBaseEvent({
             type: "subscription.expired",
-            providerSubscriptionId: cs.providerSessionId,
+            providerSubscriptionId: cs.providerSessionId ?? undefined,
         });
 
         const { result, mocks, secureBroadcast } = await runDispatch(event, {
@@ -783,7 +778,7 @@ describe("subscription.suspended", () => {
 
         const event = makeBaseEvent({
             type: "subscription.suspended",
-            providerSubscriptionId: cs.providerSessionId,
+            providerSubscriptionId: cs.providerSessionId ?? undefined,
         });
 
         const { result, mocks, secureBroadcast } = await runDispatch(event, {
@@ -818,7 +813,7 @@ describe("subscription.payment_failed", () => {
 
         const event = makeBaseEvent({
             type: "subscription.payment_failed",
-            providerSubscriptionId: cs.providerSessionId,
+            providerSubscriptionId: cs.providerSessionId ?? undefined,
         });
 
         const { result, mocks } = await runDispatch(event, {
@@ -882,8 +877,8 @@ describe("subscription.payment_failed", () => {
         });
 
         const mocks = makeDbMocks();
-        mocks.addItemToDb.mockImplementation(async (args: any) => {
-            if (args?.category === "webhookEvents") return { _id: "wh-evt-stub" } as never;
+        mocks.addItemToDb.mockImplementation(async (args: unknown) => {
+            if (categoryOf(args) === "webhookEvents") return { _id: "wh-evt-stub" } as never;
             return undefined as never;
         });
         mocks.getDataFromDb.mockResolvedValueOnce([] as never);

@@ -23,26 +23,43 @@ import {
     MANUAL_PAYMENT_PROVIDER,
     manualTransactionRef,
 } from "./billingAuditActions";
+import type {
+    AuditLogDoc,
+    GetDataFromDb,
+    InvoiceDoc,
+    ModelRegistry,
+    SubscriptionDoc,
+    TransactionDoc,
+} from "../documents";
+
+/** The subscription fields payment verification reads. */
+type VerifiedSubscription = Pick<SubscriptionDoc, "_id" | "parent_id" | "billingAccountCustomerId" | "price" | "currency" | "meta">;
+
+/** Invoice fields a verified transaction is matched against. */
+type VerifiedInvoice = Pick<InvoiceDoc, "_id" | "transactions" | "provider" | "amountDue" | "currency">;
+
+/** Transaction as read for verification: every field may be missing on a forged row. */
+type VerifiedTransaction = Partial<TransactionDoc>;
 
 interface VerifyPlatformPaymentParams {
-    subscription: any;
+    subscription: VerifiedSubscription;
     systemTenantId: string;
-    getDataFromDb: any;
-    models: any;
+    getDataFromDb: GetDataFromDb;
+    models: ModelRegistry;
 }
 
 const sameId = (a: unknown, b: unknown) =>
     a !== undefined && a !== null && b !== undefined && b !== null && String(a) === String(b);
 
 /** The tenant a platform subscription bills (its payer). */
-function subscriptionPayerId(subscription: any): unknown {
+function subscriptionPayerId(subscription: VerifiedSubscription): unknown {
     return subscription.billingAccountCustomerId ?? subscription.parent_id;
 }
 
 /** Paid invoices the platform (SYSTEM tenant) issued to this subscription's tenant. */
-async function findPlatformPaidInvoices(params: VerifyPlatformPaymentParams): Promise<any[]> {
+async function findPlatformPaidInvoices(params: VerifyPlatformPaymentParams): Promise<InvoiceDoc[]> {
     const { subscription, systemTenantId, getDataFromDb, models } = params;
-    const invoices = await getDataFromDb({
+    const invoices = await getDataFromDb<InvoiceDoc>({
         category: "invoices",
         data: {
             tenantId: systemTenantId,
@@ -56,7 +73,7 @@ async function findPlatformPaidInvoices(params: VerifyPlatformPaymentParams): Pr
     });
     const payerId = subscriptionPayerId(subscription);
     return (invoices ?? []).filter(
-        (invoice: any) =>
+        (invoice) =>
             sameId(invoice.tenantId, systemTenantId) &&
             sameId(invoice.payerCustomerId, payerId)
     );
@@ -70,30 +87,30 @@ async function findPlatformPaidInvoices(params: VerifyPlatformPaymentParams): Pr
  * and no role grants them, so they can't be forged through the generic routes.
  */
 export function isAuditedManualTransaction(
-    transaction: any,
-    invoice: any,
-    auditLogs: any[],
+    transaction: VerifiedTransaction | null | undefined,
+    invoice: Pick<InvoiceDoc, "_id">,
+    auditLogs: AuditLogDoc[],
     systemTenantId: string
 ): boolean {
     const auditLogId = transaction?.meta?.auditLogId;
     if (typeof auditLogId !== "string" || !auditLogId) return false;
-    if (transaction.transactionId !== manualTransactionRef(auditLogId)) return false;
+    if (transaction?.transactionId !== manualTransactionRef(auditLogId)) return false;
     return auditLogs.some(
-        (log: any) =>
+        (log) =>
             sameId(log._id, auditLogId) &&
             sameId(log.tenantId, systemTenantId) &&
             log.action === BILLING_AUDIT_ACTIONS.markInvoicePaid &&
             log.targetModel === "Invoice" &&
             sameId(log.targetId, invoice._id) &&
-            sameId(log.after?.transactionId, transaction._id)
+            sameId(log.after?.transactionId, transaction?._id)
     );
 }
 
 /** Provider transactions match the invoice provider; manual ones need their audit record. */
 function hasTrustedOrigin(
-    transaction: any,
-    invoice: any,
-    auditLogs: any[],
+    transaction: VerifiedTransaction,
+    invoice: VerifiedInvoice,
+    auditLogs: AuditLogDoc[],
     systemTenantId: string
 ): boolean {
     if (transaction.provider === MANUAL_PAYMENT_PROVIDER) {
@@ -110,13 +127,13 @@ function hasTrustedOrigin(
  * the subscription's expected charge in the right currency.
  */
 export function isVerifiedPlatformTransaction(
-    transaction: any,
-    invoice: any,
-    subscription: any,
+    transaction: VerifiedTransaction | null | undefined,
+    invoice: VerifiedInvoice,
+    subscription: Pick<SubscriptionDoc, "price" | "currency" | "meta">,
     systemTenantId: string,
-    auditLogs: any[] = []
+    auditLogs: AuditLogDoc[] = []
 ): boolean {
-    if (!sameId(transaction?.tenantId, systemTenantId)) return false;
+    if (!transaction || !sameId(transaction.tenantId, systemTenantId)) return false;
     if (!sameId(transaction.invoiceId, invoice._id)) return false;
     if (!(invoice.transactions ?? []).some((id: unknown) => sameId(id, transaction._id))) return false;
     if (transaction.status !== "paid") return false;
@@ -148,7 +165,7 @@ export async function hasVerifiedPlatformPayment(
     const invoices = await findPlatformPaidInvoices(params);
     if (invoices.length === 0) return false;
 
-    const transactions = await getDataFromDb({
+    const transactions = await getDataFromDb<TransactionDoc>({
         category: "transactions",
         data: {
             tenantId: systemTenantId,
@@ -159,7 +176,7 @@ export async function hasVerifiedPlatformPayment(
     });
     const auditLogs = await findManualPaymentAuditLogs(transactions ?? [], params);
     return invoices.some((invoice) =>
-        (transactions ?? []).some((tx: any) =>
+        (transactions ?? []).some((tx) =>
             isVerifiedPlatformTransaction(tx, invoice, subscription, systemTenantId, auditLogs)
         )
     );
@@ -167,15 +184,15 @@ export async function hasVerifiedPlatformPayment(
 
 /** SYSTEM mark-paid audit records named by manual transactions (no query when none). */
 async function findManualPaymentAuditLogs(
-    transactions: any[],
+    transactions: VerifiedTransaction[],
     params: VerifyPlatformPaymentParams
-): Promise<any[]> {
+): Promise<AuditLogDoc[]> {
     const auditLogIds = transactions
         .filter((tx) => tx?.provider === MANUAL_PAYMENT_PROVIDER)
         .map((tx) => tx.meta?.auditLogId)
         .filter((id): id is string => isObjectIdString(id));
     if (auditLogIds.length === 0) return [];
-    const logs = await params.getDataFromDb({
+    const logs = await params.getDataFromDb<AuditLogDoc>({
         category: "auditLogs",
         data: {
             tenantId: params.systemTenantId,

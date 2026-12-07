@@ -6,12 +6,52 @@
 // The generic subscription route now drives provider.createSubscriptionPlan
 // directly via the registry; getOrCreateBillingPlan remains as a DRY wrapper.
 
+import type { BillablePlan, PaymentProvider } from "../interface";
+import type { InitializeProviderParams } from "./provider";
+import {
+    isRecord,
+    readStringField,
+    type CheckoutSessionDoc,
+    type GetDataFromDb,
+    type MerchantAccountDoc,
+    type ModelRegistry,
+    type SubscriptionDoc,
+    type UpdateItemFromDb,
+} from "../documents";
+
+/** Pre-`PaymentProvider` billing-plan API, used by the legacy fallback path. */
+interface LegacyBillingPlanProvider {
+    getOrCreateProduct(params: { name: string; description: string }): Promise<string>;
+    createBillingPlan(params: {
+        productId: string | undefined;
+        name: string;
+        description: string;
+        amount: number;
+        currency: string;
+        interval: string;
+    }): Promise<string>;
+}
+
+type BillingPlanProvider = Pick<PaymentProvider, "createSubscriptionPlan"> | LegacyBillingPlanProvider;
+
+function implementsCreateSubscriptionPlan(
+    provider: BillingPlanProvider
+): provider is Pick<PaymentProvider, "createSubscriptionPlan"> {
+    return "createSubscriptionPlan" in provider && typeof provider.createSubscriptionPlan === "function";
+}
+
+/** The provider methods subscription cancellation uses. */
+export type SubscriptionCancelProvider = Pick<PaymentProvider, "cancelSubscription" | "getSubscriptionDetails">;
+
+/** Provider factory injected by callers (`initializePaymentProvider`); only cancellation is used. */
+export type InitializePaymentProvider = (params: InitializeProviderParams) => SubscriptionCancelProvider;
+
 interface GetOrCreateBillingPlanParams {
     provider: "paypal" | "mercadopago";
-    plan: any; // Plan from database
-    providerInstance: any; // PaymentProvider instance resolved from the registry
+    plan: BillablePlan; // Plan from database
+    providerInstance: BillingPlanProvider; // PaymentProvider instance resolved from the registry
     tenantId: string;
-    models: any;
+    models: ModelRegistry;
 }
 
 /**
@@ -30,8 +70,8 @@ interface GetOrCreateBillingPlanParams {
 export async function getOrCreateBillingPlan(
     params: GetOrCreateBillingPlanParams,
     deps: {
-        getDataFromDb: any;
-        updateItemFromDb: any;
+        getDataFromDb: GetDataFromDb;
+        updateItemFromDb: UpdateItemFromDb;
     }
 ): Promise<{ billingPlanId: string; productId?: string }> {
     const { provider, plan, providerInstance, tenantId, models } = params;
@@ -39,7 +79,7 @@ export async function getOrCreateBillingPlan(
 
     // Delegate to the provider interface method if it is available.
     // PayPalProvider implements this as of Phase 2.
-    if (typeof providerInstance?.createSubscriptionPlan === "function") {
+    if (implementsCreateSubscriptionPlan(providerInstance)) {
         return providerInstance.createSubscriptionPlan(plan, {
             getDataFromDb,
             updateItemFromDb,
@@ -55,8 +95,8 @@ export async function getOrCreateBillingPlan(
     // Check if billing plan already exists for this provider
     const billingPlanIdKey = `${provider}_billing_plan_id`;
     const productIdKey = `${provider}_product_id`;
-    const existingBillingPlanId = plan.meta?.[billingPlanIdKey];
-    const existingProductId = plan.meta?.[productIdKey];
+    const existingBillingPlanId = readStringField(plan.meta, billingPlanIdKey);
+    const existingProductId = readStringField(plan.meta, productIdKey);
 
     if (existingBillingPlanId) {
         console.log(
@@ -85,8 +125,8 @@ export async function getOrCreateBillingPlan(
     }
 
     // Map interval to provider-specific format
-    const intervalMapping: any = { month: "MONTH", year: "YEAR" };
-    const interval = intervalMapping[plan.interval] || "MONTH";
+    const intervalMapping: Record<string, string> = { month: "MONTH", year: "YEAR" };
+    const interval = intervalMapping[plan.interval ?? ""] || "MONTH";
 
     let billingPlanId: string = existingBillingPlanId || "";
     let productId: string | undefined;
@@ -94,7 +134,7 @@ export async function getOrCreateBillingPlan(
     try {
         if (provider === "paypal") {
             // STEP 1: Get or create product (required for billing plan)
-            productId = plan.meta?.[productIdKey];
+            productId = readStringField(plan.meta, productIdKey);
 
             if (!productId) {
                 console.log(`Creating PayPal product for plan: ${plan.name}`);
@@ -215,8 +255,13 @@ const ALREADY_ENDED_ERROR = /RESOURCE_NOT_FOUND|INVALID_RESOURCE_ID|SUBSCRIPTION
  * After a failed cancel call: true when the provider says the subscription is
  * already gone (error text) or reports it ended (status re-read).
  */
-async function isAlreadyEndedAtProvider(provider: any, providerSubscriptionId: string, error: unknown): Promise<boolean> {
-    if (ALREADY_ENDED_ERROR.test(String((error as any)?.message ?? error))) return true;
+async function isAlreadyEndedAtProvider(
+    provider: Pick<PaymentProvider, "getSubscriptionDetails">,
+    providerSubscriptionId: string,
+    error: unknown
+): Promise<boolean> {
+    const message = isRecord(error) ? error.message : undefined;
+    if (ALREADY_ENDED_ERROR.test(String(message ?? error))) return true;
     try {
         const details = await provider.getSubscriptionDetails?.(providerSubscriptionId);
         return ENDED_PROVIDER_STATUSES.includes(String(details?.status ?? "").toLowerCase());
@@ -230,7 +275,23 @@ interface CancelProviderSubscriptionParams {
     systemTenantId: string;
     reason?: string;
     updateCancelAt?: boolean; // If true, sets cancelAt on subscription
-    models: any;
+    models: ModelRegistry;
+}
+
+/** Dependencies of `cancelProviderSubscription`. */
+export interface CancelProviderSubscriptionDeps {
+    getDataFromDb: GetDataFromDb;
+    updateItemFromDb: UpdateItemFromDb;
+    initializePaymentProvider: InitializePaymentProvider;
+}
+
+/** Result of `cancelProviderSubscription`. */
+export interface CancelProviderSubscriptionResult {
+    success: boolean;
+    code?: ProviderCancelCode;
+    message?: string;
+    /** The thrown provider / db error on `provider_error`. */
+    error?: unknown;
 }
 
 /**
@@ -246,12 +307,8 @@ interface CancelProviderSubscriptionParams {
  */
 export async function cancelProviderSubscription(
     params: CancelProviderSubscriptionParams,
-    deps: {
-        getDataFromDb: any;
-        updateItemFromDb: any;
-        initializePaymentProvider: any;
-    }
-): Promise<{ success: boolean; code?: ProviderCancelCode; message?: string; error?: any }> {
+    deps: CancelProviderSubscriptionDeps
+): Promise<CancelProviderSubscriptionResult> {
     const { subscriptionId, systemTenantId, reason, updateCancelAt, models } =
         params;
     const { getDataFromDb, updateItemFromDb, initializePaymentProvider } =
@@ -259,7 +316,7 @@ export async function cancelProviderSubscription(
 
     try {
         // 1. Get subscription from DB
-        const subscriptions = await getDataFromDb({
+        const subscriptions = await getDataFromDb<SubscriptionDoc>({
             category: "subscriptions",
             data: { _id: subscriptionId, tenantId: systemTenantId },
             models,
@@ -272,7 +329,7 @@ export async function cancelProviderSubscription(
         const subscription = subscriptions[0];
 
         // 2. Find approved CheckoutSession to get provider subscription ID
-        const checkoutSessions = await getDataFromDb({
+        const checkoutSessions = await getDataFromDb<CheckoutSessionDoc>({
             category: "checkoutSessions",
             data: {
                 tenantId: systemTenantId,
@@ -283,11 +340,9 @@ export async function cancelProviderSubscription(
             models,
         });
 
-        if (
-            !checkoutSessions ||
-            checkoutSessions.length === 0 ||
-            !checkoutSessions[0].providerSessionId
-        ) {
+        const checkoutSession = checkoutSessions?.[0];
+        const providerSessionId = checkoutSession?.providerSessionId;
+        if (!checkoutSession || !providerSessionId) {
             return {
                 success: false,
                 code: "no_provider_subscription",
@@ -295,13 +350,11 @@ export async function cancelProviderSubscription(
             };
         }
 
-        const checkoutSession = checkoutSessions[0];
-
         // 3. Resolve provider from checkoutSession.provider
         const providerName: string = checkoutSession.provider ?? "paypal";
 
         // 4. Get merchant account
-        const merchantAccounts = await getDataFromDb({
+        const merchantAccounts = await getDataFromDb<MerchantAccountDoc>({
             category: "merchantAccounts",
             // Platform subscriptions are billed through the SYSTEM tenant's account.
             data: { _id: checkoutSession.merchantAccountId, tenantId: systemTenantId },
@@ -323,11 +376,11 @@ export async function cancelProviderSubscription(
         let code: ProviderCancelCode = "cancelled";
         try {
             await provider.cancelSubscription(
-                checkoutSession.providerSessionId,
+                providerSessionId,
                 reason || "Subscription cancelled"
             );
         } catch (cancelError) {
-            if (!(await isAlreadyEndedAtProvider(provider, checkoutSession.providerSessionId, cancelError))) {
+            if (!(await isAlreadyEndedAtProvider(provider, providerSessionId, cancelError))) {
                 throw cancelError;
             }
             code = "already_ended";
@@ -379,11 +432,7 @@ export async function cancelProviderSubscription(
  */
 export async function cancelPayPalSubscription(
     params: CancelProviderSubscriptionParams,
-    deps: {
-        getDataFromDb: any;
-        updateItemFromDb: any;
-        initializePaymentProvider: any;
-    }
-): Promise<{ success: boolean; code?: ProviderCancelCode; message?: string; error?: any }> {
+    deps: CancelProviderSubscriptionDeps
+): Promise<CancelProviderSubscriptionResult> {
     return cancelProviderSubscription(params, deps);
 }

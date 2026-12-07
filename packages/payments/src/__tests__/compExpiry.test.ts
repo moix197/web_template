@@ -11,6 +11,8 @@ import {
     getSubscriptionsPendingPayPalCancellationQuery,
 } from "../helpers/subscriptionQueries";
 import { paidRenewalFields } from "../helpers/periods";
+import { isRecord, type DbFilter, type SubscriptionDoc, type UpdateItemFromDb } from "../documents";
+import { mockGetDataFromDb } from "./fakeDb";
 
 vi.mock("@moix197/i18n/server", () => ({ resolveTenantLanguage: () => "en" }));
 vi.mock("@moix197/server-helpers", () => ({
@@ -21,9 +23,9 @@ vi.mock("@moix197/server-helpers", () => ({
 const SYSTEM = "64b000000000000000000009";
 const UNTIL = new Date("2027-03-01T00:00:00Z");
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
-function makeCompedSubscription(overrides: Row = {}): Row {
+function makeCompedSubscription(overrides: Partial<SubscriptionDoc> = {}): SubscriptionDoc & Row {
     return {
         _id: "64b0000000000000000000b1",
         tenantId: SYSTEM,
@@ -37,15 +39,17 @@ function makeCompedSubscription(overrides: Row = {}): Row {
     };
 }
 
-const getPath = (row: Row, path: string) => path.split(".").reduce((acc: any, k) => acc?.[k], row);
+const getPath = (row: Row, path: string) =>
+    path.split(".").reduce<unknown>((acc, k) => (isRecord(acc) ? acc[k] : undefined), row);
 
 /** Mongo-ish matcher: dotted paths, $or, $lte, $ne (incl. missing fields). */
-function matches(row: Row, filter: Row): boolean {
+function matches(row: Row, filter: DbFilter): boolean {
     return Object.entries(filter).every(([key, cond]) => {
-        if (key === "$or") return (cond as Row[]).some((f) => matches(row, f));
+        if (key === "$or") return Array.isArray(cond) && cond.some((f) => isRecord(f) && matches(row, f));
         const value = getPath(row, key);
-        if (cond && typeof cond === "object" && !(cond instanceof Date)) {
-            if ("$lte" in cond && !(value instanceof Date && value <= cond.$lte)) return false;
+        if (isRecord(cond) && !(cond instanceof Date)) {
+            const lte = cond.$lte;
+            if ("$lte" in cond && !(value instanceof Date && lte instanceof Date && value <= lte)) return false;
             if ("$ne" in cond && value === cond.$ne) return false;
             return true;
         }
@@ -55,8 +59,8 @@ function matches(row: Row, filter: Row): boolean {
 
 function runExpiryJob(rows: Row[]) {
     const deps = {
-        getDataFromDb: vi.fn(async ({ data }: any) => rows.filter((r) => matches(r, data))),
-        updateItemFromDb: vi.fn().mockResolvedValue({}),
+        getDataFromDb: mockGetDataFromDb(async ({ data }) => rows.filter((r) => matches(r, data))),
+        updateItemFromDb: vi.fn<UpdateItemFromDb>().mockResolvedValue({}),
         secureBroadcast: vi.fn().mockResolvedValue(undefined),
         initializePaymentProvider: vi.fn(),
         sendEmails: vi.fn(),
@@ -110,7 +114,7 @@ describe("comp expiry", () => {
     it("a real payment clears the marker, so the comp no longer expires the subscription", () => {
         vi.setSystemTime(new Date("2027-03-02T00:00:00Z"));
         const renewed = makeCompedSubscription();
-        renewed.meta.compedBy = paidRenewalFields(renewed, new Date()).meta.compedBy;
+        renewed.meta = { ...renewed.meta, compedBy: paidRenewalFields(renewed, new Date()).meta.compedBy };
         expect(renewed.meta.compedBy).toBeNull();
         expect(matches(renewed, getExpiredSubscriptionsQuery(SYSTEM))).toBe(false);
     });

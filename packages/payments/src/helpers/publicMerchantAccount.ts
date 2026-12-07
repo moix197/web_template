@@ -4,6 +4,8 @@
  * secrets (client secrets, access tokens, webhookSecret, meta) never leave the server.
  */
 
+import { isRecord } from "../documents";
+
 // Credential keys that are public by design (PayPal JS SDK needs the client id).
 const PUBLIC_CREDENTIAL_KEYS = ["pp_client_id"] as const;
 
@@ -27,11 +29,12 @@ function pickPublicCredentials(credentials: unknown): Record<string, unknown> {
     return out;
 }
 
-export function toPublicMerchantAccount(account: any): Record<string, unknown> {
+export function toPublicMerchantAccount(account: unknown): Record<string, unknown> {
     const out: Record<string, unknown> = {};
+    const source = isRecord(account) ? account : undefined;
     for (const field of PUBLIC_MERCHANT_ACCOUNT_FIELDS) {
-        if (account?.[field] !== undefined) out[field] = account[field];
+        if (source?.[field] !== undefined) out[field] = source[field];
     }
-    out.credentials = pickPublicCredentials(account?.credentials);
+    out.credentials = pickPublicCredentials(source?.credentials);
     return out;
 }

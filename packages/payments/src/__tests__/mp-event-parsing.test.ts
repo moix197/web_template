@@ -19,24 +19,27 @@ const mockPreApprovalGet = vi.fn();
 const mockPaymentGet = vi.fn();
 
 vi.mock("mercadopago", () => {
-    // Use function constructors (not arrow functions) so `new` works correctly.
-    function MockMercadoPagoConfig(this: any, _config: any) {
-        this.accessToken = _config?.accessToken ?? "";
+    // Constructible classes (not arrow functions) so `new` works correctly.
+    class MockMercadoPagoConfig {
+        accessToken: string;
+        constructor(_config?: { accessToken?: string }) {
+            this.accessToken = _config?.accessToken ?? "";
+        }
     }
-    function MockPreApproval(this: any, _config: any) {
-        this.get = mockPreApprovalGet;
-        this.create = vi.fn();
-        this.update = vi.fn();
+    class MockPreApproval {
+        get = mockPreApprovalGet;
+        create = vi.fn();
+        update = vi.fn();
     }
-    function MockPreApprovalPlan(this: any, _config: any) {
-        this.create = vi.fn();
-        this.get = vi.fn();
+    class MockPreApprovalPlan {
+        create = vi.fn();
+        get = vi.fn();
     }
-    function MockPayment(this: any, _config: any) {
-        this.get = mockPaymentGet;
+    class MockPayment {
+        get = mockPaymentGet;
     }
-    function MockPreference(this: any, _config: any) {
-        this.create = vi.fn();
+    class MockPreference {
+        create = vi.fn();
     }
     return {
         MercadoPagoConfig: MockMercadoPagoConfig,
@@ -470,7 +473,7 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
             };
 
             // Must throw, not return { type: "ignored" }
-            let caughtEvent: any = null;
+            let caughtEvent: unknown = null;
             try {
                 caughtEvent = await provider.parseWebhookEvent({}, body, makeDeps());
             } catch {
