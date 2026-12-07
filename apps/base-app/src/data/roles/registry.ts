@@ -68,7 +68,8 @@ export const industryRoleRegistry: Record<
       rank: 10,
       label: "user",
       permissions: [
-        "plans:*",
+        // Platform plan prices are owner-only; members may only view them.
+        "plans:read",
         "tenants:read",
         "tenants:update",
         "tenants:create",

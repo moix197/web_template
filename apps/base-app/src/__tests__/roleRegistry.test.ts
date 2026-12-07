@@ -30,6 +30,19 @@ describe("industry role registry", () => {
         );
     });
 
+    it("only the top system role can write platform plans; system user may only read them", () => {
+        const system = industryRoleRegistry.system;
+        const top = Object.values(system).reduce((a, b) => (b.rank > a.rank ? b : a));
+        const planWrites = (perms: string[]) =>
+            perms.filter((p) => /^plans:(\*|create|update|delete)$/.test(p));
+
+        expect(top.key).toBe("owner");
+        expect(system.owner.permissions).toContain("plans:*");
+        expect(planWrites(system.user.permissions)).toEqual([]);
+        expect(system.user.permissions).toContain("plans:read");
+        expect(system.user.inherits ?? []).toEqual([]);
+    });
+
     it("ranks admin below owner and powerAdmin", () => {
         expect(weddings.admin.rank).toBeLessThan(weddings.powerAdmin.rank);
         expect(weddings.powerAdmin.rank).toBeLessThan(weddings.owner.rank);
