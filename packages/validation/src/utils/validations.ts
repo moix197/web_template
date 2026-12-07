@@ -8,7 +8,17 @@ import { isObjectLike } from "./isRecord";
 import { getNestedValue, setNestedValue, zonedWallClockToUtc } from "@moix197/helpers";
 import { sanitizeRichTextHtml } from "@moix197/helpers/src/sanitizeHtml";
 
-interface validateFormAndLaunchActionsProps<TState, TResult> {
+/** What a form submit callback may report back (`err` marks a handled failure). */
+export interface FormActionResult {
+    err?: boolean;
+    message?: string;
+    title?: string;
+}
+
+interface validateFormAndLaunchActionsProps<
+    TState,
+    TResult extends FormActionResult | null | undefined,
+> {
     state: TState;
     validationValues: ValidationRules;
     successCb: (state: TState) => TResult | Promise<TResult>;
@@ -20,7 +30,10 @@ interface validateFormAndLaunchActionsProps<TState, TResult> {
     showErrorNotification?: boolean;
 }
 
-async function validateFormAndLaunchActions<TState, TResult>({
+async function validateFormAndLaunchActions<
+    TState,
+    TResult extends FormActionResult | null | undefined,
+>({
     state,
     validationValues,
     successCb,
@@ -84,7 +97,6 @@ function resolveFieldOptions(
 }
 type ArraySection = { name: string; values: FieldDef[]; hasSepareteActivationToggle?: boolean };
 type FieldListSection = { name: string; values: FieldDef[]; hasSepareteActivationToggle?: boolean };
-export type CategoryFormsConfig = { forms?: Record<string, FormsDef | undefined> };
 type FormsDef = {
     hasSepareteActivationToggle?: boolean;
     values?: FieldDef[];
@@ -176,6 +188,27 @@ function convertStringDatesToDateObjects(
     return converted;
 }
 
+function isOptionalArray(value: unknown): boolean {
+    return value === undefined || Array.isArray(value);
+}
+
+// Config registries are code-defined but heterogeneous (`forms` mixes form
+// definitions such as create/update with entries like `defaultValues`), so
+// they stay `unknown` until narrowed here.
+function readFormsDef(
+    config: unknown,
+    valueType: string,
+): FormsDef | undefined {
+    if (!isObjectLike(config) || !isObjectLike(config.forms)) return undefined;
+    const def = config.forms[valueType];
+    if (!isObjectLike(def)) return undefined;
+    const isShapeValid =
+        isOptionalArray(def.values) &&
+        isOptionalArray(def.arrayList) &&
+        isOptionalArray(def.fieldList);
+    return isShapeValid ? def : undefined;
+}
+
 function validateValuesFromDataModelAndReturnOnlyValidOnes({
     configs,
     category,
@@ -185,9 +218,9 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
     tenantTimezone,
     resolveOptions,
 }: {
-    configs: Record<string, CategoryFormsConfig | undefined>;
+    configs: Record<string, unknown>;
     category: string;
-    values: Record<string, unknown>;
+    values: object;
     validFields: FieldDef[] | undefined; // usually configs[category].forms[valueType].values
     valueType?: string;
     // Tenant IANA timezone used to re-anchor date-with-time fields at save.
@@ -201,9 +234,11 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
         throw new Error("Sorry, we cannot update this item at the time.");
     }
 
-    const formDef: FormsDef | undefined = configs[category]?.forms?.[valueType];
-    const allowIsActiveToggle =
-        !!configs[category]?.forms?.[valueType]?.hasSepareteActivationToggle;
+    // `values` is a plain request payload; widened so fields can be read by name.
+    const payload = values as Record<string, unknown>;
+
+    const formDef = readFormsDef(configs[category], valueType);
+    const allowIsActiveToggle = !!formDef?.hasSepareteActivationToggle;
     const arrayList: ArraySection[] = formDef?.arrayList || [];
     const fieldList: FieldListSection[] = formDef?.fieldList || [];
 
@@ -222,12 +257,12 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
         ...(allowIsActiveToggle ? ["isActive"] : []),
     ];
 
-    const providedTop = pickAllowed(values, topFieldNames);
+    const providedTop = pickAllowed(payload, topFieldNames);
     const topProvidedCount = Object.keys(providedTop).length;
 
     const arrayCandidates: Record<string, unknown> = {};
     let arraysProvided = false;
-    for (const [key, val] of Object.entries(values)) {
+    for (const [key, val] of Object.entries(payload)) {
         const section = sectionByName.get(key);
         if (!section) continue;
         if (val === undefined) continue;
