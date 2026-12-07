@@ -226,7 +226,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         }
       >,
     )
-      .filter(([_, value]) => !value.data.hideFromNav)
+      .filter(([, value]) => !value.data.hideFromNav)
       .map(([key, value]) => {
         return {
           href: buildCategoryHref(

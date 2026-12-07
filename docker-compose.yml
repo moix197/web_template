@@ -92,6 +92,8 @@ services:
 
       # System
       SYSTEM_TENANT_ID: ${SYSTEM_TENANT_ID}
+      # Reverse proxies in front of the app that append X-Forwarded-For (1 for one nginx); unset = per-IP limits skipped
+      RATE_LIMIT_TRUSTED_PROXY: ${RATE_LIMIT_TRUSTED_PROXY:-}
       NODE_ENV: ${NODE_ENV:-production}
       BASE_URL: ${BASE_URL}
     depends_on:

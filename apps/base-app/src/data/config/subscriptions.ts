@@ -9,23 +9,10 @@ const subscriptions = {
         values: ["name", "totalAmount"],
         indexValueName: "",
     },
-    afterNew: [
-        {
-            type: "updateItem",
-            category: "subscriptions",
-            filter: {
-                tenantId: "tenantId",
-                parent_id: "parent_id",
-                parentModel: "parentModel",
-                status: "active",
-                _id: { $ne: "_id" },
-            },
-            data: {
-                status: "canceled",
-                cancelAt: new Date(),
-            },
-        },
-    ],
+    // No afterNew: "one active subscription per tenant" is owned by
+    // @moix197/payments (dispatchSubscriptionActivated / activatePaidSubscriptions
+    // cancel the previous active one; cleanupDuplicateActiveSubscriptions sweeps)
+    // and backed by the partial unique index on Subscription { status: "active" }.
     forms: {
         create: {
             values: [],

@@ -32,6 +32,50 @@ describe("consumeMagicLinkEmailBudget", () => {
         expect(await consume("b@example.com")).toBe(true);
     });
 
+    describe("per email + IP, then per-email ceiling", () => {
+        const fromIp = (ip: string) =>
+            new Request("http://localhost/api/auth/send-magic-link", {
+                method: "POST",
+                headers: { "x-forwarded-for": ip },
+            });
+        const consumeFrom = (ip: string, email = "victim@example.com") =>
+            consumeMagicLinkEmailBudget(fromIp(ip), email, { store, logger });
+
+        beforeEach(() => {
+            vi.stubEnv("VERCEL", "");
+            vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "1");
+        });
+
+        // Regression: one attacker IP spent the victim's whole per-email allowance.
+        it("an attacker IP can't spend the victim's allowance", async () => {
+            for (let i = 0; i < 5; i++) await consumeFrom("198.51.100.66");
+            expect(await consumeFrom("203.0.113.10")).toBe(true);
+        });
+
+        it("caps one source at 3 per email (email bombing from one IP unchanged)", async () => {
+            for (let i = 0; i < 3; i++) expect(await consumeFrom("198.51.100.66")).toBe(true);
+            expect(await consumeFrom("198.51.100.66")).toBe(false);
+        });
+
+        it("caps the email at 10 across IPs; source-refused requests don't count", async () => {
+            const results: boolean[] = [];
+            for (let ip = 1; ip <= 4; ip++) {
+                // 5 tries per IP: the 4th and 5th are refused by the email+IP tier
+                for (let i = 0; i < 5; i++) results.push(await consumeFrom(`198.51.100.${ip}`));
+            }
+            expect(results.filter(Boolean)).toHaveLength(10);
+            expect(await consumeFrom("203.0.113.10")).toBe(false);
+            expect(await consumeFrom("203.0.113.10", "other@example.com")).toBe(true);
+        });
+
+        it("honours MAGIC_LINK_RATE_LIMIT_PER_EMAIL_IP", async () => {
+            vi.stubEnv("MAGIC_LINK_RATE_LIMIT_PER_EMAIL_IP", "1");
+            expect(await consumeFrom("198.51.100.66")).toBe(true);
+            expect(await consumeFrom("198.51.100.66")).toBe(false);
+            expect(await consumeFrom("198.51.100.67")).toBe(true);
+        });
+    });
+
     it("honours MAGIC_LINK_RATE_LIMIT_PER_EMAIL", async () => {
         vi.stubEnv("MAGIC_LINK_RATE_LIMIT_PER_EMAIL", "1");
         expect(await consume("c@example.com")).toBe(true);
@@ -44,7 +88,25 @@ describe("consumeMagicLinkEmailBudget", () => {
         const deps = { durableStore: { get: store.get, increment }, isRedisHealthy: async () => false, logger };
         for (let i = 0; i < 3; i++) expect(await consumeMagicLinkEmailBudget(req(), "d@example.com", deps)).toBe(true);
         expect(await consumeMagicLinkEmailBudget(req(), "d@example.com", deps)).toBe(false);
-        expect(increment).toHaveBeenCalledTimes(4);
+        // 3 allowed x (email+IP, ceiling) + the refused 4th on email+IP only
+        expect(increment).toHaveBeenCalledTimes(7);
+    });
+
+    // Pinned: a Redis flap must not move the count between stores.
+    it("counts in the durable store even while Redis is healthy", async () => {
+        const increment = vi.fn(store.increment);
+        const redis = { eval: vi.fn() };
+        const deps = {
+            durableStore: { get: store.get, increment },
+            isRedisHealthy: async () => true,
+            getRedis: () => redis as unknown as import("ioredis").Redis,
+            // Far ahead so the module's 5 s Redis health cache is re-checked
+            clock: { now: () => Date.now() + 3_600_000 },
+            logger,
+        };
+        expect(await consumeMagicLinkEmailBudget(req(), "f@example.com", deps)).toBe(true);
+        expect(increment).toHaveBeenCalledTimes(2);
+        expect(redis.eval).not.toHaveBeenCalled();
     });
 
     it("fails closed when the durable store errors", async () => {

@@ -120,7 +120,6 @@ async function runDeleteLifecycle({
     userToken,
     userTenant,
     cfgForCat,
-    activeTenantConfigs,
     itemId,
     itemFilter,
     broadcastCallback,

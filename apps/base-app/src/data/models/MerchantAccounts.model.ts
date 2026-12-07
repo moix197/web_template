@@ -48,13 +48,11 @@ MerchantAccountSchema.index({ tenantId: 1, provider: 1 }, { unique: true });
 
 // Encryption middleware for save operations
 MerchantAccountSchema.pre("save", function (next) {
-    const doc = this;
-
     // Only encrypt if credentials exist and are not already encrypted
     if (
-        doc.credentials &&
-        Object.keys(doc.credentials).length > 0 &&
-        !isEncrypted(doc.credentials)
+        this.credentials &&
+        Object.keys(this.credentials).length > 0 &&
+        !isEncrypted(this.credentials)
     ) {
         try {
             const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
@@ -67,11 +65,11 @@ MerchantAccountSchema.pre("save", function (next) {
             }
 
             // Encrypt credentials with tenant-specific key
-            doc.credentials = encryptCredentials(
-                doc.credentials,
+            this.credentials = encryptCredentials(
+                this.credentials,
                 masterKey,
                 salt,
-                doc.tenantId.toString()
+                this.tenantId.toString()
             );
         } catch (error) {
             console.error("Encryption failed:", error);

@@ -35,6 +35,7 @@ export async function consumeTenantLlmBudget(tenantId: string): Promise<boolean>
             prefix: "ai-llm-daily",
             key: String(tenantId),
             durable: true,
+            pinDurableStore: true,
         });
         return true;
     } catch (err) {

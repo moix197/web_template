@@ -3,6 +3,10 @@ import type { WebhookSource, WebhookRateLimitConfig, RateLimitPolicy, RateLimitD
 import { extractIp } from "./extractIp";
 import { rateLimit } from "./rateLimit";
 
+// Webhooks without a valid client IP share one bucket per source: provider
+// traffic is bounded and retried, unlike the per-user limits in rateLimit().
+const UNKNOWN_IP_KEY = "unknown";
+
 export const WEBHOOK_CONFIGS: Record<WebhookSource, WebhookRateLimitConfig> = {
   paypal: {
     deriveKey(req: NextRequest): string {
@@ -15,7 +19,7 @@ export const WEBHOOK_CONFIGS: Record<WebhookSource, WebhookRateLimitConfig> = {
     defaultPolicy: { strategy: "fixed-window", limit: 300, windowMs: 60_000, prefix: "webhook:paypal" },
   },
   mercadopago: {
-    deriveKey: (req: NextRequest) => extractIp(req),
+    deriveKey: (req: NextRequest) => extractIp(req) ?? UNKNOWN_IP_KEY,
     defaultPolicy: { strategy: "fixed-window", limit: 200, windowMs: 60_000, prefix: "webhook:mercadopago" },
   },
   gmail: {
@@ -23,7 +27,7 @@ export const WEBHOOK_CONFIGS: Record<WebhookSource, WebhookRateLimitConfig> = {
     defaultPolicy: { strategy: "fixed-window", limit: 60, windowMs: 60_000, prefix: "webhook:gmail" },
   },
   generic: {
-    deriveKey: (req: NextRequest) => extractIp(req),
+    deriveKey: (req: NextRequest) => extractIp(req) ?? UNKNOWN_IP_KEY,
     defaultPolicy: { strategy: "fixed-window", limit: 100, windowMs: 60_000, prefix: "webhook:generic" },
   },
 };

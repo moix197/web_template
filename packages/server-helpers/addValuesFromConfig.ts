@@ -12,7 +12,9 @@ import {
 import { runMembershipChangeGuard } from "./src/membershipGuard";
 import { resolveHookFilter } from "./src/routeHelpers";
 import { runRateLimitHook } from "./src/rateLimitHook";
-import { isObjectIdString } from "@moix197/helpers/src/objectId";
+import { runEnsureSingleDefault } from "./src/ensureSingleDefault";
+import { scopeFilterToTenant } from "@moix197/helpers/src/filterParser";
+import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
 
 // ---------- types ----------
 type Condition = {
@@ -1338,8 +1340,9 @@ async function runConfigActions(options: {
 
             const docId = resultValues._id;
 
+            // Pinned to the caller's server tenant (raw model call: no db-layer guard).
             await model.findOneAndUpdate(
-                { _id: docId },
+                scopeFilterToTenant({ _id: docId }, idToString(user?.userTenant?.tenantId)),
                 [
                     {
                         $set: {
@@ -1380,58 +1383,13 @@ async function runConfigActions(options: {
         }
 
         if (modType?.type === "ensureSingleDefault") {
-            if (!models) {
-                console.warn(
-                    "[runConfigActions] 'ensureSingleDefault' skipped: models not provided.",
-                );
-                continue;
-            }
-
-            // Only run if setting isDefault to true
-            if (resultValues.isDefault !== true) {
-                continue;
-            }
-
-            const scopeFields = modType.scopeFields || [];
-
-            // Build filter for finding existing default
-            const defaultFilter: Record<string, any> = { isDefault: true };
-            for (const field of scopeFields) {
-                const value = resultValues[field] || getByPath(user, field);
-                if (value) {
-                    defaultFilter[field] = value;
-                }
-            }
-
-            try {
-                const category = resultValues.category || modType.category;
-                const model = models[category];
-
-                if (!model) {
-                    console.warn(
-                        `[runConfigActions] 'ensureSingleDefault' skipped: model not found for category ${category}`,
-                    );
-                    continue;
-                }
-
-                // Unset existing default
-                await model.updateMany(
-                    defaultFilter,
-                    { isDefault: false },
-                    session ? { session } : undefined,
-                );
-
-                console.log(
-                    `[runConfigActions] Unset existing default for ${category} with filter:`,
-                    defaultFilter,
-                );
-            } catch (error) {
-                console.error(
-                    "[runConfigActions] Error ensuring single default:",
-                    error,
-                );
-                // Don't fail the main operation if this fails
-            }
+            await runEnsureSingleDefault({
+                hook: modType,
+                values: resultValues,
+                user,
+                models,
+                session,
+            });
             continue;
         }
 

@@ -3,8 +3,8 @@
  *
  * Verifies that:
  *   - Valid OTP matches — session token created, doc deleted
- *   - Wrong OTP increments failedOtpAttempts
- *   - 5 wrong OTPs deletes the doc
+ *   - Every attempt is counted atomically before comparing (cap 5)
+ *   - 5 wrong OTPs deletes the doc; concurrent guesses can't pass the cap
  *   - Expired token returns error without session creation
  *   - Double-use of valid OTP returns error on second use (doc deleted on first)
  *   - Second magic-link request: verify-otp picks up the newest doc
@@ -51,11 +51,34 @@ function makeDeps(overrides: Partial<VerifyOtpDeps> = {}): VerifyOtpDeps {
     return {
         findVerificationToken: vi.fn().mockResolvedValue(null),
         deleteToken: vi.fn().mockResolvedValue(undefined),
-        incrementFailedAttempts: vi.fn().mockResolvedValue(undefined),
+        consumeOtpAttempt: vi.fn().mockResolvedValue(1),
         findOrCreateUser: vi.fn().mockResolvedValue(makeUserDoc()),
         encodeSession: vi.fn().mockResolvedValue(MOCK_SESSION_TOKEN),
         ...overrides,
     };
+}
+
+/**
+ * In-memory token with the semantics of the route's DB ops: the conditional
+ * `$inc` (`failedOtpAttempts < max`) is one synchronous step, i.e. atomic.
+ */
+function makeAtomicTokenStore(doc: ReturnType<typeof makeTokenDoc>) {
+    let current: ReturnType<typeof makeTokenDoc> | null = { ...doc };
+    let granted = 0;
+    const deps: Partial<VerifyOtpDeps> = {
+        findVerificationToken: vi.fn(async () => (current ? { ...current } : null)),
+        consumeOtpAttempt: vi.fn(async (_id: string, max: number) => {
+            await Promise.resolve(); // DB round trip: concurrent calls interleave
+            if (!current || current.failedOtpAttempts >= max) return null;
+            current.failedOtpAttempts += 1;
+            granted += 1;
+            return current.failedOtpAttempts;
+        }),
+        deleteToken: vi.fn(async () => {
+            current = null;
+        }),
+    };
+    return { deps, attemptsGranted: () => granted, exists: () => current !== null };
 }
 
 // ─── Test Cases ─────────────────────────────────────────────────────────────
@@ -98,8 +121,8 @@ describe("verifyOtpCode", () => {
         }));
         expect(result.ok === false && result.key).toBe("errors.otpIncorrectCode");
 
-        // Should update the failed attempts counter
-        expect(deps.incrementFailedAttempts).toHaveBeenCalledWith("token-doc-001", 1);
+        // Should count the attempt atomically, capped at 5
+        expect(deps.consumeOtpAttempt).toHaveBeenCalledWith("token-doc-001", 5);
 
         // Should NOT delete the doc
         expect(deps.deleteToken).not.toHaveBeenCalled();
@@ -113,6 +136,7 @@ describe("verifyOtpCode", () => {
             findVerificationToken: vi.fn().mockResolvedValue(
                 makeTokenDoc({ failedOtpAttempts: 4 }), // 4 previous failures
             ),
+            consumeOtpAttempt: vi.fn().mockResolvedValue(5), // this is the 5th
         });
 
         const result = await verifyOtpCode(TEST_EMAIL, "999999", deps);
@@ -123,11 +147,40 @@ describe("verifyOtpCode", () => {
         // Should delete the doc (5th failure)
         expect(deps.deleteToken).toHaveBeenCalledWith("token-doc-001");
 
-        // Should NOT increment (doc is deleted instead)
-        expect(deps.incrementFailedAttempts).not.toHaveBeenCalled();
-
         // Should NOT encode a JWT
         expect(deps.encodeSession).not.toHaveBeenCalled();
+    });
+
+    it("refuses even the correct code once the attempt cap is reached", async () => {
+        const deps = makeDeps({
+            findVerificationToken: vi.fn().mockResolvedValue(makeTokenDoc({ failedOtpAttempts: 5 })),
+            consumeOtpAttempt: vi.fn().mockResolvedValue(null),
+        });
+
+        const result = await verifyOtpCode(TEST_EMAIL, TEST_OTP, deps);
+
+        expect(result.ok === false && result.key).toBe("errors.otpTooManyAttempts");
+        expect(deps.deleteToken).toHaveBeenCalledWith("token-doc-001");
+        expect(deps.findOrCreateUser).not.toHaveBeenCalled();
+        expect(deps.encodeSession).not.toHaveBeenCalled();
+    });
+
+    // Regression: the counter was read-then-$set, so parallel guesses that all
+    // read the same count each got a comparison, far past the 5-attempt cap.
+    it("gives concurrent guesses at most 5 comparisons per token", async () => {
+        const store = makeAtomicTokenStore(makeTokenDoc());
+        const deps = makeDeps(store.deps);
+        const guesses = Array.from({ length: 20 }, (_, i) =>
+            i === 12 ? TEST_OTP : String(900000 + i),
+        );
+
+        const results = await Promise.all(guesses.map((code) => verifyOtpCode(TEST_EMAIL, code, deps)));
+
+        expect(store.attemptsGranted()).toBe(5);
+        // The correct code arrived after the cap: no session
+        expect(results.some((r) => r.ok)).toBe(false);
+        expect(deps.encodeSession).not.toHaveBeenCalled();
+        expect(store.exists()).toBe(false);
     });
 
     it("returns error for an expired token", async () => {
@@ -223,6 +276,7 @@ describe("verifyOtpCode", () => {
             findVerificationToken: vi.fn().mockResolvedValue(
                 makeTokenDoc({ failedOtpAttempts: 2 }),
             ),
+            consumeOtpAttempt: vi.fn().mockResolvedValue(3),
         });
 
         const result = await verifyOtpCode(TEST_EMAIL, "999999", deps);

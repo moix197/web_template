@@ -43,6 +43,7 @@ export async function renewExpiringWatches(
 
         try {
             const watchResult = await renewWatch(integration.credentials);
+            // Cross-tenant sweep: the write is pinned to the integration's own tenant.
             await updateItemFromDb({
                 category: "emailIntegrations",
                 id: integration._id.toString(),
@@ -51,6 +52,7 @@ export async function renewExpiringWatches(
                     watchExpiry: watchResult.watchExpiry,
                 },
                 models,
+                filterValues: { tenantId: integration.tenantId },
             });
             console.log(
                 `[RenewExpiringWatches] Renewed watch for integration ${integration._id}, expires ${watchResult.watchExpiry.toISOString()}`

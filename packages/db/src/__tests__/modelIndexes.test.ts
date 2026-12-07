@@ -15,6 +15,7 @@ import { describe, it, expect } from "vitest";
 import Interest from "../../../../apps/base-app/src/data/models/Interest.model";
 import Invite from "../../../../apps/base-app/src/data/models/Invites.model";
 import Notification from "../../../../apps/base-app/src/data/models/Notification.model";
+import RateLimitBucket from "../../../../apps/base-app/src/data/models/RateLimitBucket.model";
 
 type DeclaredIndex = [Record<string, unknown>, Record<string, unknown>?];
 
@@ -80,5 +81,20 @@ describe("Notification model — dedup index is sparse-unique", () => {
         expect(found).toBeDefined();
         const [, options] = found!;
         expect(options).toMatchObject({ unique: true, sparse: true });
+    });
+});
+
+describe("RateLimitBucket model — own collection, unique tenantId+key", () => {
+    // Regression: the older limiter's "ratelimitbuckets" collection has a
+    // unique {tenantId, key, windowStart} index and docs that would block
+    // building the unique {tenantId, key} index (silent undercounting).
+    it("does not use the legacy ratelimitbuckets collection", () => {
+        expect(RateLimitBucket.collection.collectionName).toBe("ratelimitcounters");
+    });
+
+    it("declares { tenantId: 1, key: 1 } unique and a TTL on expiresAt", () => {
+        const declared = indexesOf(RateLimitBucket);
+        expect(findIndex(declared, { tenantId: 1, key: 1 })?.[1]).toMatchObject({ unique: true });
+        expect(findIndex(declared, { expiresAt: 1 })?.[1]).toMatchObject({ expireAfterSeconds: 0 });
     });
 });

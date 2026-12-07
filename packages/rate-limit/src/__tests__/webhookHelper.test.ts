@@ -56,10 +56,15 @@ describe("WEBHOOK_CONFIGS — key derivation", () => {
       expect(WEBHOOK_CONFIGS.mercadopago.deriveKey(req)).toBe("1.2.3.4");
     });
 
-    it("keys by x-forwarded-for first entry when RATE_LIMIT_TRUSTED_PROXY=true", () => {
+    it("keys by the proxy-appended (rightmost) x-forwarded-for entry when RATE_LIMIT_TRUSTED_PROXY=true", () => {
       vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "true");
-      const req = makeReq({ "x-forwarded-for": "203.0.113.5, 10.0.0.1" });
+      const req = makeReq({ "x-forwarded-for": "6.6.6.6, 203.0.113.5" });
       expect(WEBHOOK_CONFIGS.mercadopago.deriveKey(req)).toBe("203.0.113.5");
+    });
+
+    it("shares one 'unknown' bucket per source when there is no valid IP", () => {
+      vi.unstubAllEnvs();
+      expect(WEBHOOK_CONFIGS.mercadopago.deriveKey(makeReq({}))).toBe("unknown");
     });
   });
 

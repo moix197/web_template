@@ -38,6 +38,37 @@ export interface UseQueuePollingResult {
     refetch: () => void;
 }
 
+type PollOutcome =
+    | { kind: "data"; data: QueuePollingData }
+    | { kind: "error"; message: string };
+
+async function requestQueue(): Promise<PollOutcome> {
+    try {
+        const res = await fetch(QUEUE_ENDPOINT, {
+            method: "GET",
+            credentials: "include",
+            cache: "no-store",
+        });
+        if (!res.ok) {
+            throw new Error(`Queue request failed: ${res.status}`);
+        }
+        const json = await res.json();
+        // apiHandler envelope: { result: {...}, err?: boolean, message?: string }
+        if (json?.err) {
+            return {
+                kind: "error",
+                message: String(json.message ?? "Queue request failed"),
+            };
+        }
+        return { kind: "data", data: (json?.result ?? json) as QueuePollingData };
+    } catch (e) {
+        return {
+            kind: "error",
+            message: e instanceof Error ? e.message : String(e),
+        };
+    }
+}
+
 export function useQueuePolling(): UseQueuePollingResult {
     const [data, setData] = useState<QueuePollingData | null>(null);
     const [loading, setLoading] = useState<boolean>(true);
@@ -47,33 +78,21 @@ export function useQueuePolling(): UseQueuePollingResult {
     // re-subscribing the interval on every re-render.
     const mountedRef = useRef<boolean>(true);
 
-    const fetchOnce = useCallback(async () => {
-        try {
-            const res = await fetch(QUEUE_ENDPOINT, {
-                method: "GET",
-                credentials: "include",
-                cache: "no-store",
-            });
-            if (!res.ok) {
-                throw new Error(`Queue request failed: ${res.status}`);
-            }
-            const json = await res.json();
-            if (!mountedRef.current) return;
-            // apiHandler envelope: { result: {...}, err?: boolean, message?: string }
-            if (json?.err) {
-                setError(String(json.message ?? "Queue request failed"));
-            } else {
-                const result = (json?.result ?? json) as QueuePollingData;
-                setData(result);
-                setError(null);
-            }
-        } catch (e) {
-            if (!mountedRef.current) return;
-            setError(e instanceof Error ? e.message : String(e));
-        } finally {
-            if (mountedRef.current) setLoading(false);
+    const applyOutcome = useCallback((outcome: PollOutcome) => {
+        if (!mountedRef.current) return;
+        if (outcome.kind === "data") {
+            setData(outcome.data);
+            setError(null);
+        } else {
+            setError(outcome.message);
         }
+        setLoading(false);
     }, []);
+
+    const fetchOnce = useCallback(
+        () => requestQueue().then(applyOutcome),
+        [applyOutcome],
+    );
 
     const refetch = useCallback(() => {
         setLoading(true);

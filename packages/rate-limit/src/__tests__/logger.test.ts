@@ -273,5 +273,7 @@ describe("rateLimit — deps.logger bypasses getLogger", () => {
     expect(mockLogger.warn).toHaveBeenCalled();
     // stderr must NOT have been written (getLogger was bypassed).
     expect(stderrSpy).not.toHaveBeenCalled();
-  });
+    // Cold re-import of the rateLimit module graph after resetModules takes
+    // ~4 s when the whole monorepo suite runs in parallel.
+  }, 20_000);
 });

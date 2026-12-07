@@ -11,9 +11,9 @@
  * tokens. If the threat model changes (shared MongoDB, compliance
  * requirements), encrypt this field with NEXTAUTH_SECRET before storing.
  *
- * `tenantId` is optional — it is populated by `completeBridgeSession` once
- * the authenticated user's tenant is known. It is absent on creation
- * because this is a pre-auth primitive.
+ * No `tenantId`: this is a pre-auth, user-global primitive (nothing ever
+ * knew a tenant for it), so it is deliberately not a tenant-scoped model
+ * and its by-_id writes are outside the tenant write guard.
  */
 import mongoose, { Schema, Types } from "mongoose";
 
@@ -23,7 +23,6 @@ export interface PwaLoginSessionDoc {
     provider: string;
     status: string;
     sessionToken?: string;
-    tenantId?: string;
     expiresAt: Date;
     createdAt: Date;
     updatedAt: Date;
@@ -45,9 +44,6 @@ const PwaLoginSessionSchema = new Schema<PwaLoginSessionDoc>(
             default: "pending",
         },
         sessionToken: {
-            type: String,
-        },
-        tenantId: {
             type: String,
         },
         expiresAt: {

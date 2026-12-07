@@ -215,8 +215,9 @@ function allowedFieldsForAction(
   // Skip role validation for categories configured to allow it
   // Use case: tenant/workspace creation, user self-registration
   if (action === "create" && configForCategory?.skipRoleCheckForCreate) {
-    const formValues = configForCategory?.forms?.[action]?.values ?? [];
-    return new Set<string>(formValues.map((f: any) => f.name as string));
+    return new Set<string>(
+      getFormValues(configForCategory, action).map((f) => f.name),
+    );
   }
 
   // Check category-level permission first
@@ -224,8 +225,6 @@ function allowedFieldsForAction(
   const perms = expandPermissions(industry, tenantRoleKey);
   const hasCategoryPermission = hasAnyPerm(perms, [
     `${categoryName}:${action}`,
-    `${categoryName}:*`,
-    `*`,
   ]);
 
   // Check for scope-based field permissions before denying
@@ -246,7 +245,7 @@ function allowedFieldsForAction(
     return new Set<string>();
   }
 
-  const formValues = configForCategory?.forms?.[action]?.values ?? [];
+  const formValues = getFormValues(configForCategory, action);
   const base = new Set<string>();
 
   for (const formValue of formValues) {
@@ -261,17 +260,19 @@ function allowedFieldsForAction(
 
     const implicitPerms = [
       `${categoryName}.fields:${formValue.name}:${action}`,
-      `${categoryName}.fields:${formValue.name}:*`,
       `${categoryName}:${action}`,
-      `${categoryName}:*`,
-      `*`,
     ];
     const permPass = hasAnyPerm(
       perms,
       explicitPerms?.length ? explicitPerms : implicitPerms,
     );
+    // A registry fieldPermissions whitelist grants its own fields even
+    // without a category-level permission (the cap below still applies).
+    const fieldGrant =
+      hasScopePermissions &&
+      (scopeFieldCap.has("*") || scopeFieldCap.has(formValue.name));
 
-    if (cfgPass || permPass) base.add(formValue.name);
+    if (cfgPass || permPass || fieldGrant) base.add(formValue.name);
   }
 
   // Optional virtual toggle
@@ -287,24 +288,14 @@ function allowedFieldsForAction(
     const rolePass = roleAllowed(togRoles, roles.tenantRole);
     const permPass = hasAnyPerm(perms, [
       `${categoryName}.fields:isActive:update`,
-      `${categoryName}.fields:isActive:*`,
       `${categoryName}:${action}`,
-      `${categoryName}:*`,
-      `*`,
     ]);
     if (rolePass || permPass) base.add("isActive");
   }
 
   // --- APPLY FIELD CAP (whitelist) from registry ---
 
-  const cap = getFieldWhitelist(
-    industry,
-    tenantRoleKey,
-    categoryName,
-    action,
-    parentCategory, // ← NEW: Pass parentCategory for scope-based permissions
-  );
-
+  const cap = scopeFieldCap;
   if (!cap || cap.has("*")) return base; // no cap
 
   // intersect
@@ -312,6 +303,20 @@ function allowedFieldsForAction(
   for (const name of base) if (cap.has(name)) out.add(name);
 
   return out;
+}
+
+// A missing or malformed form grants no fields (fail closed, never throws):
+// e.g. `forms.create: []` would otherwise yield Array.prototype.values.
+type FormValue = { name: string; access?: Record<string, string[] | undefined> };
+type FormsShape = { forms?: Record<string, { values?: unknown } | undefined> };
+
+function isFormValue(value: unknown): value is FormValue {
+  return typeof (value as FormValue | null)?.name === "string";
+}
+
+function getFormValues(configForCategory: unknown, action: Action): FormValue[] {
+  const values = (configForCategory as FormsShape | undefined)?.forms?.[action]?.values;
+  return Array.isArray(values) ? values.filter(isFormValue) : [];
 }
 
 /**
@@ -333,11 +338,7 @@ function requireDeletePermission(
 
   // Check category-level delete permission
   const perms = expandPermissions(industry, tenantRoleKey);
-  const hasCategoryPermission = hasAnyPerm(perms, [
-    `${categoryName}:delete`,
-    `${categoryName}:*`,
-    `*`,
-  ]);
+  const hasCategoryPermission = hasAnyPerm(perms, [`${categoryName}:delete`]);
 
   if (!hasCategoryPermission) {
     throw new Error("You don't have permission to delete this item");

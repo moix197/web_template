@@ -36,6 +36,11 @@ function makeConfig(overrides?: { related?: any }): any {
     };
 }
 
+// Related requests carry the hovered item as their parent scope.
+function scoped<T extends object>(request: T) {
+    return { ...request, parentCategory: "projects", parentItemId: "p1" };
+}
+
 describe("prefetchItemBundle", () => {
     let bulkFetch: MockBulkFetch;
     let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
@@ -62,16 +67,42 @@ describe("prefetchItemBundle", () => {
         expect(requests).toEqual(
             expect.arrayContaining([
                 { category: "projects", filters: { _id: "p1" } },
-                {
+                scoped({
                     category: "tasks",
                     filters: { projectId: "p1" },
-                },
-                {
+                }),
+                scoped({
                     category: "assets",
                     filters: { projectId: "p1" },
-                },
+                }),
             ]),
         );
+    });
+
+    it("sends the hovered item as parent scope for parent-scoped related lists (tasks -> comments)", () => {
+        prefetchItemBundle(bulkFetch, {
+            category: "tasks",
+            item: { _id: "64b7f0c2a1b2c3d4e5f60740" },
+            config: {
+                tasks: {
+                    forms: {
+                        update: {
+                            related: [
+                                { name: "comments", relatedValue: "scopeId", passedValue: "_id", showAtMain: true },
+                            ],
+                        },
+                    },
+                },
+            },
+        });
+
+        const [requests] = bulkFetch.mock.calls[0];
+        expect(requests).toContainEqual({
+            category: "comments",
+            filters: { scopeId: "64b7f0c2a1b2c3d4e5f60740" },
+            parentCategory: "tasks",
+            parentItemId: "64b7f0c2a1b2c3d4e5f60740",
+        });
     });
 
     it("excludes related entries that have neither showAtMain nor showAtMainTop", () => {
@@ -111,13 +142,13 @@ describe("prefetchItemBundle", () => {
         const [requests] = bulkFetch.mock.calls[0];
         expect(requests).toEqual(
             expect.arrayContaining([
-                {
+                scoped({
                     category: "tasks",
                     filters: {
                         projectId: "p1",
                         status: { $ne: "archived" },
                     },
-                },
+                }),
             ]),
         );
     });
@@ -205,12 +236,12 @@ describe("prefetchItemBundle", () => {
         expect(requests).toEqual(
             expect.arrayContaining([
                 { category: "projects", filters: { _id: "p1" } },
-                { category: "tasks", filters: { projectId: "p1" } },
-                { category: "fileSystem", filters: { parentId: "p1" } },
-                {
+                scoped({ category: "tasks", filters: { projectId: "p1" } }),
+                scoped({ category: "fileSystem", filters: { parentId: "p1" } }),
+                scoped({
                     category: "ownerTasks",
                     filters: { assigneeId: "u42" },
-                },
+                }),
             ]),
         );
     });
@@ -247,7 +278,7 @@ describe("prefetchItemBundle", () => {
         expect(requests).toEqual(
             expect.arrayContaining([
                 { category: "projects", filters: { _id: "p1" } },
-                { category: "tasks", filters: { projectId: "p1" } },
+                scoped({ category: "tasks", filters: { projectId: "p1" } }),
             ]),
         );
         expect(requests).toEqual(
@@ -306,13 +337,13 @@ describe("prefetchItemBundle", () => {
         const [requests] = bulkFetch.mock.calls[0];
         expect(requests).toEqual(
             expect.arrayContaining([
-                {
+                scoped({
                     category: "ownerTasks",
                     filters: {
                         assigneeId: "u42",
                         status: { $ne: "archived" },
                     },
-                },
+                }),
             ]),
         );
     });

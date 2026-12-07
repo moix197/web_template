@@ -9,6 +9,7 @@ import {
     updateItemFromDb,
     deleteItemFromDb,
     findOneAndUpdateInDb,
+    updateManyInDb,
 } from "../../server/crud";
 import { resetTenantWriteWarnings } from "../../utils/tenantWriteGuard";
 
@@ -25,6 +26,7 @@ function makeModel({ tenantScoped = true } = {}) {
         updateOne: vi.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 }),
         deleteOne: vi.fn().mockResolvedValue({ deletedCount: 1 }),
         findOneAndUpdate: vi.fn().mockResolvedValue({ _id: ITEM }),
+        updateMany: vi.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 }),
     };
 }
 
@@ -113,5 +115,48 @@ describe("tenant-scoped write guard", () => {
         const tasks = makeModel();
         await deleteItemFromDb({ id: ITEM, category: "tasks", models: { tasks } });
         expect(tasks.deleteOne).toHaveBeenCalledWith({ _id: new ObjectId(ITEM) });
+    });
+});
+
+describe("updateManyInDb", () => {
+    afterEach(() => {
+        vi.unstubAllEnvs();
+    });
+
+    it("runs $set with the given tenant-scoped filter", async () => {
+        const presets = makeModel();
+        await updateManyInDb({
+            category: "filterPresets",
+            filter: { tenantId: TENANT, isDefault: true },
+            update: { isDefault: false },
+            models: { filterPresets: presets },
+        });
+        expect(presets.updateMany).toHaveBeenCalledWith(
+            { tenantId: TENANT, isDefault: true },
+            { $set: { isDefault: false } },
+            { runValidators: true },
+        );
+    });
+
+    it("rejects an empty filter (no match-all update)", async () => {
+        const presets = makeModel();
+        await expect(
+            updateManyInDb({ category: "filterPresets", filter: {}, update: {}, models: { filterPresets: presets } }),
+        ).rejects.toThrow(/non-empty filter/);
+        expect(presets.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("DB_STRICT_TENANT_WRITES=true throws before writing without tenantId", async () => {
+        vi.stubEnv("DB_STRICT_TENANT_WRITES", "true");
+        const presets = makeModel();
+        await expect(
+            updateManyInDb({
+                category: "filterPresets",
+                filter: { isDefault: true },
+                update: { isDefault: false },
+                models: { filterPresets: presets },
+            }),
+        ).rejects.toThrow(/without tenantId/);
+        expect(presets.updateMany).not.toHaveBeenCalled();
     });
 });

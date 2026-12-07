@@ -18,8 +18,8 @@ function OptionsPage() {
     const [existingValues, setExistingValues] = useState<any>({});
     const [mainRelatedData, setMainRelatedData] = useState<any>({});
     const [regularTabData, setRegularTabData] = useState<any>({});
-    const [isLoadingMainRelated, setIsLoadingMainRelated] = useState(false);
-    const [isLoadingRegularTab, setIsLoadingRegularTab] = useState(false);
+    const [isFetchingMainRelated, setIsFetchingMainRelated] = useState(false);
+    const [isFetchingRegularTab, setIsFetchingRegularTab] = useState(false);
     const [activeTab, setActiveTab] = useState("general");
     const { showNotification } = useNotificationActions();
     const { config, getAllItems, cacheVersion } =
@@ -64,20 +64,20 @@ function OptionsPage() {
         [relatedItems],
     );
 
+    const shouldLoadMainRelated =
+        !!existingValues?._id &&
+        showAtMainItems.length > 0 &&
+        activeTab === "general";
+    const isLoadingMainRelated = shouldLoadMainRelated && isFetchingMainRelated;
+
     // Load data for showAtMain/showAtMainTop items
     useEffect(() => {
-        if (!existingValues?._id || showAtMainItems.length === 0) {
-            setIsLoadingMainRelated(false);
-            return;
-        }
-
-        if (activeTab !== "general") {
-            setIsLoadingMainRelated(false);
+        if (!shouldLoadMainRelated) {
             return;
         }
 
         const loadMainRelatedData = async () => {
-            setIsLoadingMainRelated(true);
+            setIsFetchingMainRelated(true);
             const result: Record<string, any> = {};
 
             await Promise.all(
@@ -92,40 +92,37 @@ function OptionsPage() {
             );
 
             setMainRelatedData(result);
-            setIsLoadingMainRelated(false);
+            setIsFetchingMainRelated(false);
         };
 
         loadMainRelatedData();
     }, [
         existingValues?._id,
-        activeTab,
+        shouldLoadMainRelated,
         getAllItems,
         showAtMainItems,
         cacheVersion,
     ]);
 
-    // Load data for regular tabs (only for active tab)
-    useEffect(() => {
-        if (
+    const activeTabItem = useMemo(
+        () =>
             !existingValues?._id ||
             activeTab === "general" ||
             regularTabItems.length === 0
-        ) {
-            setIsLoadingRegularTab(false);
-            return;
-        }
+                ? undefined
+                : regularTabItems.find((item: any) => item.name === activeTab),
+        [existingValues?._id, activeTab, regularTabItems],
+    );
+    const isLoadingRegularTab = !!activeTabItem && isFetchingRegularTab;
 
-        const activeTabItem = regularTabItems.find(
-            (item: any) => item.name === activeTab,
-        );
-
+    // Load data for regular tabs (only for active tab)
+    useEffect(() => {
         if (!activeTabItem) {
-            setIsLoadingRegularTab(false);
             return;
         }
 
         const loadTabData = async () => {
-            setIsLoadingRegularTab(true);
+            setIsFetchingRegularTab(true);
             const filter = {
                 [activeTabItem.relatedValue]: existingValues._id,
                 ...(activeTabItem.relatedDataFilters || {}),
@@ -136,15 +133,14 @@ function OptionsPage() {
                 ...prev,
                 [activeTabItem.name]: data || [],
             }));
-            setIsLoadingRegularTab(false);
+            setIsFetchingRegularTab(false);
         };
 
         loadTabData();
     }, [
         existingValues?._id,
-        activeTab,
+        activeTabItem,
         getAllItems,
-        regularTabItems,
         cacheVersion,
     ]);
 

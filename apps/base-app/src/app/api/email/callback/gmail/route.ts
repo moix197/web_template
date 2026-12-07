@@ -106,6 +106,7 @@ export async function GET(req: Request): Promise<NextResponse> {
                     scopes: ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.modify"],
                 },
                 models: basicModels,
+                filterValues: { tenantId },
             });
             await secureBroadcast({ event: "category:itemUpdated", category: "emailIntegrations", itemId: existing[0]._id.toString(), tenantId }).catch(() => {});
         } else {

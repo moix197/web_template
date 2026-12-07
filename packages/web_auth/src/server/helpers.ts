@@ -122,42 +122,37 @@ function expandPermissions(
     return perms;
 }
 
-// wildcard match: "plans:*" matches "plans:read", "plans:update"
-function matches(perm: string, required: string) {
-    if (perm === "*" || required === "*") return true;
-    const [a1, a2 = ""] = perm.split(":");
-    const [b1, b2 = ""] = required.split(":");
-    return (
-        (a1 === b1 || a1 === "*" || b1 === "*") &&
-        (a2 === b2 || a2 === "*" || b2 === "*")
-    );
+// Wildcards are honored only on the HELD side: "*" matches anything and
+// "plans:*" matches "plans:read". A required "*" (or "*:read") is a literal
+// that only a held "*" satisfies, so request-derived names can't widen access.
+// Every segment is compared ("cat.fields:x:read" has three).
+function permMatches(have: string, need: string) {
+    if (have === "*") return true;
+    const h = have.split(":");
+    const n = need.split(":");
+    const len = Math.max(h.length, n.length);
+    for (let i = 0; i < len; i++) {
+        const hs = h[i] ?? "";
+        if (hs !== "*" && hs !== (n[i] ?? "")) return false;
+    }
+    return true;
+}
+
+function holds(perms: Set<string>, need: string) {
+    for (const have of perms) if (permMatches(have, need)) return true;
+    return false;
 }
 
 function hasAll(perms: Set<string>, required: string[]) {
-    return required.every((req) =>
-        Array.from(perms).some((p) => matches(p, req))
-    );
+    return required.every((req) => holds(perms, req));
 }
 
 function hasAny(perms: Set<string>, required: string[]) {
-    return required.some((req) =>
-        Array.from(perms).some((p) => matches(p, req))
-    );
+    return required.some((req) => holds(perms, req));
 }
 
-function hasAnyPerm(perms: Set<string>, candidates: string[]) {
-    const matches = (have: string, need: string) => {
-        if (have === "*" || need === "*") return true;
-        const [h1, h2 = ""] = have.split(":");
-        const [n1, n2 = ""] = need.split(":");
-        const segOk = (a: string, b: string) =>
-            a === b || a === "*";
-        return segOk(h1, n1) && segOk(h2, n2);
-    };
-    return candidates.some((need) =>
-        [...perms].some((have) => matches(have, need))
-    );
-}
+// Kept as an alias of hasAny for existing callers.
+const hasAnyPerm = hasAny;
 
 /**
  * Check all category-level CRUD permissions in a single pass
@@ -266,7 +261,7 @@ function getFieldWhitelist(
 
     if (!allFieldPerms) return null;
 
-    const fields = allFieldPerms[category]?.[action];
+    const fields = getRawFieldGrant(allFieldPerms, category, action);
     if (!fields) return null; // no cap
 
     // Check if fields is scope-based (object) or simple (array)
@@ -279,20 +274,59 @@ function getFieldWhitelist(
             return new Set([]);
         }
 
-        const scopeFields = (fields as Record<string, string[] | ["*"]>)[parentCategory];
-        if (!scopeFields) return new Set([]); // No permission for this scope
+        // parentCategory is client-supplied: own keys only, so "__proto__" /
+        // "constructor" can't resolve to an inherited non-array (500).
+        const scopeFields = Object.hasOwn(fields, parentCategory)
+            ? (fields as Record<string, unknown>)[parentCategory]
+            : undefined;
+        if (!Array.isArray(scopeFields)) return new Set([]); // No permission for this scope
         if (scopeFields.includes("*")) return new Set(["*"]); // All fields
-        return new Set(scopeFields);
+        return new Set(scopeFields as string[]);
     }
 
     // Simple array - existing behavior
-    if (fields.length === 0) return null; // no cap
-    if (fields.includes("*" as any)) return new Set(["*"]); // no cap
+    if (!isArray) return new Set([]); // malformed grant: fail closed
+    const list = fields as string[];
+    if (list.length === 0) return null; // no cap
+    if (list.includes("*")) return new Set(["*"]); // no cap
 
-    return new Set(fields as string[]);
+    return new Set(list);
+}
+
+function getRawFieldGrant(
+    allFieldPerms: Record<string, unknown>,
+    category: string,
+    action: string
+): unknown {
+    if (!Object.hasOwn(allFieldPerms, category)) return undefined;
+    const actions = allFieldPerms[category];
+    if (!actions || typeof actions !== "object") return undefined;
+    return Object.hasOwn(actions, action)
+        ? (actions as Record<string, unknown>)[action]
+        : undefined;
+}
+
+/**
+ * True when the role's registry grant for `category`/`action` is parent-scoped
+ * (`fieldPermissions[category][action]` is an object keyed by parent category,
+ * e.g. `{ tasks: ["*"] }`). Such a grant only covers children of one concrete
+ * parent item, so callers must require and verify that parent.
+ */
+function isParentScopedGrant(
+    industry: string,
+    roleKey: string | null | undefined,
+    category: string,
+    action: Action
+): boolean {
+    if (!roleKey) return false;
+    const allFieldPerms = collectInheritedFieldPermissions(industry, roleKey);
+    if (!allFieldPerms) return false;
+    const fields = getRawFieldGrant(allFieldPerms, category, action);
+    return !!fields && typeof fields === "object" && !Array.isArray(fields);
 }
 
 export {
+    isParentScopedGrant,
     pickAllowedRoles,
     resolveAllowedRolesFromConfig,
     roleAllowed,

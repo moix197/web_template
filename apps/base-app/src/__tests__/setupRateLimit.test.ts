@@ -36,4 +36,14 @@ describe("setupDurableRateLimitStore", () => {
         setupDurableRateLimitStore();
         expect(setDurableRateLimitStore).not.toHaveBeenCalled();
     });
+
+    // Regression: an invalid id registered a store that threw on every request (auth 500s).
+    it.each(["not-an-id", "64b00000000000000000000", "your-system-tenant-id"])(
+        "throws at setup for an invalid SYSTEM_TENANT_ID (%s)",
+        (value) => {
+            vi.stubEnv("SYSTEM_TENANT_ID", value);
+            expect(() => setupDurableRateLimitStore()).toThrow(/SYSTEM_TENANT_ID/);
+            expect(setDurableRateLimitStore).not.toHaveBeenCalled();
+        },
+    );
 });

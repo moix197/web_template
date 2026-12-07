@@ -219,6 +219,28 @@ describe("POST /api/payments/checkout", () => {
         );
     });
 
+    it("expires a stale pending checkout session pinned to the caller's tenant", async () => {
+        const stale = { _id: "cs-stale", tenantId: TENANT, status: "pending", expiresAt: new Date(0) };
+        routeDb({
+            plans: [plan],
+            merchantAccounts: [merchantAccount],
+            invoices: [makeInvoice()],
+            checkoutSessions: [stale],
+        });
+        payments.findOrCreatePaymentInvoice.mockResolvedValue(makeInvoice());
+
+        await post(checkoutPOST, { planId: PLAN_ID, merchantAccountId: MA_ID });
+
+        expect(db.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "checkoutSessions",
+                id: "cs-stale",
+                data: { status: "expired" },
+                filterValues: { tenantId: TENANT },
+            }),
+        );
+    });
+
     it("never creates a provider order when the invoice is already settled", async () => {
         routeDb({ plans: [plan], merchantAccounts: [merchantAccount] });
         payments.findOrCreatePaymentInvoice.mockRejectedValue(
