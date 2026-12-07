@@ -2,19 +2,47 @@
 
 import React, { useState } from "react";
 import { Button } from "./Button";
+import type { ButtonProps } from "./Button";
 import { Link } from "@moix197/next-ui";
 import { ConfirmationModal } from "../modals/ConfirmationModal";
 import { HoverTooltip } from "../popovers/HoverTooltip";
 import { LoadingCont } from "@moix197/base-ui";
+import type { LoadingContProps } from "../loaders/LoadingCont";
 import { useNavigationPrefetch, isTouchDevice } from "@moix197/helpers";
 
 interface SpinnerOpts {
     size?: "xs" | "sm" | "md" | "lg";
-    color?: string;
+    color?: LoadingContProps["color"];
     className?: string;
 }
 
-interface Props {
+/** Optional texts of the confirmation dialog shown when `checkConfirmation` is set. */
+interface ConfirmationData {
+    titleText?: string | null;
+    bodyText?: string | null;
+    confirmText?: string | null;
+    closeText?: string | null;
+    actionColor?: string | null;
+}
+
+// Props forwarded to the inner <Button> (aria-*, type, variant, ...; data-* attributes
+// are accepted by JSX on any element).
+type ForwardedButtonProps = Omit<
+    ButtonProps,
+    | "children"
+    | "className"
+    | "color"
+    | "size"
+    | "disabled"
+    | "title"
+    | "onClick"
+    | "onKeyDown"
+    | "onMouseEnter"
+    | "onTouchStart"
+    | "onTouchEnd"
+>;
+
+interface Props extends ForwardedButtonProps {
     children?: React.ReactNode;
     href?: string;
     className?: string;
@@ -25,10 +53,10 @@ interface Props {
     disabled?: boolean;
     isLoading?: boolean;
     checkConfirmation?: boolean;
-    confirmationData?: any;
+    confirmationData?: ConfirmationData;
     popoverText?: string;
     title?: string;
-    ref?: any;
+    ref?: React.Ref<HTMLButtonElement>;
     popoverPosition?: string | null;
     onClick?: (
         e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>,
@@ -41,9 +69,6 @@ interface Props {
     ) => void | Promise<void> | null;
     onTouchStart?: (e: React.TouchEvent<HTMLElement>) => void;
     onTouchEnd?: (e: React.TouchEvent<HTMLElement>) => void;
-    // Forward unknown props (e.g., aria-* and data-* injected by Radix `asChild`
-    // triggers like DropdownMenuTrigger) to the inner <Button>.
-    [key: string]: any;
 }
 
 const SolidButton = ({
@@ -149,7 +174,7 @@ const SolidButton = ({
                         <LoadingCont
                             isLoading={isLoading || isLocalLoading}
                             size={spinner?.size || "sm"}
-                            color={(spinner?.color as any) || undefined}
+                            color={spinner?.color || undefined}
                             className={` absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 bg-transparent flex justify-center items-center  ${
                                 spinner?.className || ""
                             }`}
@@ -176,7 +201,7 @@ const SolidButton = ({
                     onClose={() => {
                         setIsConfirmationModalOpen(false);
                     }}
-                    onConfirm={onClick as any}
+                    onConfirm={onClick}
                 />
             )}
             {href ? (

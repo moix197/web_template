@@ -20,7 +20,7 @@ export interface SelectProps {
     placeholder?: string;
     disabled?: boolean;
     className?: string;
-    theme?: any; // Flowbite compat (ignored)
+    theme?: unknown; // Flowbite compat (ignored)
 }
 
 export function Select({
