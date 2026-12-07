@@ -128,14 +128,16 @@ function isEmptyFormQuirk(form: CreateFormDef): form is readonly [] {
 }
 
 /**
- * `forms.create.values` (the create form's fields). On the `forms.create: []`
- * quirk the original `[].values` read was `Array.prototype.values` and its
- * `.filter` call threw: the same TypeError is kept.
+ * `forms.create.values` (the create form's fields). `forms.create: []`
+ * (invoices) means "no manual creation": the create is rejected.
  */
-function readCreateFormValues(cfgForCat: CreateLifecycleConfig | undefined): readonly ValidatedFieldDef[] {
+function readCreateFormValues(
+  cfgForCat: CreateLifecycleConfig | undefined,
+  category: string,
+): readonly ValidatedFieldDef[] {
   const createForm = cfgForCat?.forms?.create;
   if (createForm && isEmptyFormQuirk(createForm)) {
-    throw new TypeError("allFormFields.filter is not a function");
+    throw new Error(`Category "${category}" has no create form: items cannot be created through this endpoint`);
   }
   return createForm?.values ?? [];
 }
@@ -281,7 +283,7 @@ export async function resolveContext<TConfig extends CreateLifecycleConfig>(
     },
   );
 
-  const allFormFields = readCreateFormValues(cfgForCat);
+  const allFormFields = readCreateFormValues(cfgForCat, body.category);
   const filteredFormFields = allFormFields.filter((f) =>
     allowed.has(f.name),
   );
