@@ -87,7 +87,7 @@ function readStateText(state: DataRecord, name: string): string | undefined {
 }
 
 /** `readStateText` for a dotted path ("event.location.name"). */
-function readPathText(source: DataRecord, path: string): string | undefined {
+function readPathText(source: unknown, path: string): string | undefined {
   const value = getNestedValue(source, path);
   return typeof value === "string" ? value : undefined;
 }
@@ -574,9 +574,9 @@ function BasicForm({
                   label={item.label}
                   required={item.required}
                   rootName={item.rootName}
-                  parentId={readPathText(existingValues, item.parentId) ?? ""}
+                  parentId={readPathText(existingValues, item.parentId)}
                   documentFolder={item.documentFolder}
-                  tenantId={readPathText(existingValues, item.tenantId) ?? ""}
+                  tenantId={readPathText(existingValues, item.tenantId)}
                   allowedTypes={item.allowedTypes}
                   // PDF Extraction props
                   category={item?.rootName}

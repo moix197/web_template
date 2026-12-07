@@ -95,7 +95,7 @@ export interface CardStyles {
  * Button state configuration computed from state
  */
 export interface ButtonState {
-    text: string;
+    text: string | undefined;
     disabled: boolean;
     className: string;
     requiresConfirmation: boolean;
@@ -157,7 +157,7 @@ export interface ItemStateContext {
  * Action configuration for button behavior
  */
 export interface ActionConfigForState {
-    actionLabel: string;
+    actionLabel?: string;
     currentLabel?: string;
     downgradeLabel?: string;
 }
@@ -166,10 +166,10 @@ export interface ActionConfigForState {
  * Display configuration for extracting item values
  */
 export interface DisplayConfigForState {
-    titleField: string;
+    titleField?: string;
     subtitleField?: string;
     priceField?: string;
     currencyField?: string;
-    featuresField?: string | string[];
+    featuresField?: string | readonly string[];
     badgeField?: string;
 }

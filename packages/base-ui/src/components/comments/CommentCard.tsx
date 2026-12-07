@@ -16,6 +16,7 @@ import type { MentionData } from "@moix197/text-editor";
 import { useDashboardData } from "@moix197/dashboard";
 import { uiStrings, useLocale } from "@moix197/i18n";
 import { sanitizeRichTextHtml } from "@moix197/helpers/src/sanitizeHtml";
+import { toDateValue } from "../../utils/pathValue";
 import type { DataRecord } from "@moix197/helpers";
 import type {
     CommentActiveTenant,
@@ -83,9 +84,9 @@ export function CommentCard({
     );
 
     // Format timestamp as relative time
-    const getRelativeTime = (date: string | Date) => {
+    const getRelativeTime = (date: string | Date | undefined) => {
         const now = new Date();
-        const commentDate = new Date(date);
+        const commentDate = toDateValue(date);
         const diffMs = now.getTime() - commentDate.getTime();
         const diffMins = Math.floor(diffMs / 60000);
         const diffHours = Math.floor(diffMins / 60);

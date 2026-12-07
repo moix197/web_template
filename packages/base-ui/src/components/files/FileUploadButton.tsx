@@ -9,8 +9,8 @@ import type { DataRecord } from "@moix197/helpers";
 
 interface FileUploadButtonProps {
     imageCategory: string; // e.g., "projects", "tasks" (parent category)
-    parentFolderId: string; // Parent item ID
-    tenantId: string; // Active tenant ID
+    parentFolderId: string | undefined; // Parent item ID
+    tenantId: string | undefined; // Active tenant ID
     subFolder?: string; // Optional subfolder within parent (e.g., "contract", "timeline")
     onUploadComplete?: (files?: DataRecord[]) => void; // Optional callback with uploaded file data
     className?: string; // Optional button styling
@@ -87,8 +87,8 @@ export function FileUploadButton({
                 const formData = new FormData();
                 formData.append("file", file);
                 formData.append("imageCategory", imageCategory);
-                formData.append("parentFolderId", parentFolderId);
-                formData.append("tenantId", tenantId);
+                formData.append("parentFolderId", String(parentFolderId));
+                formData.append("tenantId", String(tenantId));
 
                 // Add subFolder if provided
                 if (subFolder) {

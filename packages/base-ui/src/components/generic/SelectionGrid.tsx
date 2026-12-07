@@ -49,24 +49,26 @@ export interface SelectionGridProps {
 
     // Display configuration
     displayConfig: {
-        titleField: string;
+        /** Unset in a misconfigured section (titles then read as empty). */
+        titleField?: string;
         subtitleField?: string;
         priceField?: string;
         currencyField?: string;
-        featuresField?: string | string[];
+        featuresField?: string | readonly string[];
         badgeField?: string;
         imageField?: string;
     };
 
     // Action configuration
     actionConfig: {
-        endpoint: string;
-        actionLabel: string;
+        /** Required unless `usePayPalButton`; unset, the post goes to `"undefined"`. */
+        endpoint?: string;
+        actionLabel?: string;
         currentLabel?: string;
         downgradeLabel?: string;
         payload: (item: GridItem | null, extra?: SelectionExtra | null) => DataRecord | string;
         requiresExtraSelection?: {
-            dataKey: string;
+            dataKey?: string;
             label: string;
             displayField: string;
             iconField?: string;
@@ -240,7 +242,8 @@ export function SelectionGrid({
             setShowExtraModal(false);
 
             const payload = actionConfig.payload(item, extraValue);
-            const result = await postCall(actionConfig.endpoint, payload);
+            // `String` keeps fetch's own coercion of an unset endpoint.
+            const result = await postCall(String(actionConfig.endpoint), payload);
 
             showNotification(result);
 

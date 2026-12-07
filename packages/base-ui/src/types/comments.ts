@@ -3,12 +3,12 @@ import type { MentionData } from "@moix197/text-editor";
 
 /** A `comments` document as CommentList / CommentCard read it. */
 export interface CommentRecord extends DataRecord {
-    _id: string;
+    _id?: string;
     body?: string;
     mentions?: MentionData[];
     visibility?: string;
     createdBy?: IdLike;
-    createdAt: string | Date;
+    createdAt?: string | Date;
     createdByDisplay?: { name?: string; image?: string };
 }
 
