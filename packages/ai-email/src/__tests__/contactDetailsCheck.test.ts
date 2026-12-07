@@ -1,5 +1,70 @@
 import { describe, it, expect } from "vitest";
-import { findUnverifiedContactDetails } from "../pipeline/contactDetailsCheck";
+import { createKnownPhoneMatcher, findUnverifiedContactDetails } from "../pipeline/contactDetailsCheck";
+import type { PhoneToken } from "../pipeline/contactDetailsCheck";
+
+/** Reference: the previous quadratic matcher (pairwise, regex strip per pair). Test-only. */
+function referenceIsSameNumberModuloCountryCode(a: string, b: string): boolean {
+    const x = a.replace(/^0+/, "");
+    const y = b.replace(/^0+/, "");
+    const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+    return short.length >= 7 && long.length - short.length <= 3 && long.endsWith(short);
+}
+
+function referenceIsKnownPhone(digits: string, known: PhoneToken[]): boolean {
+    return known.some((k) => k.digits === digits || (k.phoneShaped && referenceIsSameNumberModuloCountryCode(k.digits, digits)));
+}
+
+/** Deterministic PRNG (mulberry32) so the generated set is reproducible. */
+function makeRandom(seed: number): () => number {
+    let state = seed;
+    return () => {
+        state = (state + 0x6d2b79f5) | 0;
+        let t = Math.imul(state ^ (state >>> 15), 1 | state);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+function randomDigits(random: () => number, length: number, alphabet: string): string {
+    let out = "";
+    for (let i = 0; i < length; i++) out += alphabet[Math.floor(random() * alphabet.length)];
+    return out;
+}
+
+/** Variants of a number that sit right at the edges of the matching rule. */
+function phoneVariants(random: () => number, digits: string): string[] {
+    const prefix = (n: number) => randomDigits(random, n, "0123");
+    return [
+        digits,
+        prefix(1) + digits, prefix(3) + digits, prefix(4) + digits,
+        "0" + digits, "000" + digits, "0000" + prefix(3) + digits,
+        digits.slice(1), digits.slice(3), digits.slice(4), digits.slice(0, -1),
+        digits.replace(/^0+/, ""), "00" + digits.slice(2),
+    ].filter((d) => d.length >= 7 && d.length <= 15);
+}
+
+describe("createKnownPhoneMatcher", () => {
+    it("makes exactly the same decisions as the previous pairwise matcher", () => {
+        const random = makeRandom(42);
+        const known: PhoneToken[] = [];
+        for (let i = 0; i < 300; i++) {
+            const length = 7 + Math.floor(random() * 9);
+            const alphabet = i % 3 === 0 ? "0123" : "0123456789";
+            known.push({ digits: randomDigits(random, length, alphabet), phoneShaped: random() < 0.6 });
+        }
+        const queries = new Set<string>();
+        for (const k of known) for (const v of phoneVariants(random, k.digits)) queries.add(v);
+        for (let i = 0; i < 2000; i++) queries.add(randomDigits(random, 7 + Math.floor(random() * 9), "0123"));
+
+        const isKnown = createKnownPhoneMatcher(known);
+        const mismatches = [...queries].filter((q) => isKnown(q) !== referenceIsKnownPhone(q, known));
+        expect(mismatches).toEqual([]);
+        // The set exercises both outcomes, including suffix (non-exact) matches.
+        const accepted = [...queries].filter((q) => isKnown(q));
+        expect(accepted.some((q) => !known.some((k) => k.digits === q))).toBe(true);
+        expect(accepted.length).toBeLessThan(queries.size);
+    });
+});
 
 function flagged(draft: string, sources: string[]): string {
     return findUnverifiedContactDetails(draft, sources)?.message ?? "";
@@ -53,5 +118,17 @@ describe("findUnverifiedContactDetails adversarial input", () => {
         const started = performance.now();
         findUnverifiedContactDetails(text, [text]);
         expect(performance.now() - started).toBeLessThan(500);
+    });
+
+    it("is linear on many draft phones against many known phones", () => {
+        // Before: pairwise matching took ~2.6s at 44K draft vs 176K sources.
+        const phones = (count: number, area: number) =>
+            Array.from({ length: count }, (_, i) => `+${area} 555 ${String(i).padStart(7, "0")}`).join(", ");
+        const draft = phones(2700, 1).slice(0, 44_000);
+        const sources = phones(9500, 2).slice(0, 176_000);
+        const started = performance.now();
+        const result = findUnverifiedContactDetails(draft, [sources]);
+        expect(performance.now() - started).toBeLessThan(500);
+        expect(result).not.toBeNull();
     });
 });
