@@ -101,7 +101,8 @@ export function roleHasAnyGlobalVisibility(
         }
 
         // Check this role
-        return roleTemplate.globalVisibility && roleTemplate.globalVisibility.length > 0;
+        // `!!`: a role without globalVisibility must answer false, not undefined.
+        return !!roleTemplate.globalVisibility && roleTemplate.globalVisibility.length > 0;
     }
 
     return hasAnyGlobal(industry, role) ||
