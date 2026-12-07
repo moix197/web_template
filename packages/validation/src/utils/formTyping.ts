@@ -534,8 +534,15 @@ function validateBoolean(value: any) {
     return { err: true, message: "Value must be true or false" };
 }
 
-function createSelectValidator(options: Array<{ value: string; name: string }>) {
-    const allowedValues = new Set(options.map(o => o.value));
+type SelectOption = string | { value: string; name?: unknown };
+
+// Options may be plain strings or { value, name } objects.
+function toAllowedValues(options: SelectOption[]): Set<string> {
+    return new Set(options.map((o) => (typeof o === "string" ? o : o?.value)));
+}
+
+function createSelectValidator(options: SelectOption[]) {
+    const allowedValues = toAllowedValues(options);
     return function validateSelectOption(value: any) {
         if (typeof value !== "string") {
             return { err: true, message: "Invalid option selected" };
@@ -547,8 +554,8 @@ function createSelectValidator(options: Array<{ value: string; name: string }>) 
     };
 }
 
-function createMultiSelectValidator(options: Array<{ value: string; name: string }>) {
-    const allowedValues = new Set(options.map(o => o.value));
+function createMultiSelectValidator(options: SelectOption[]) {
+    const allowedValues = toAllowedValues(options);
     return function validateMultiSelectOptions(value: any) {
         if (!Array.isArray(value)) {
             return { err: true, message: "Invalid options selected" };
