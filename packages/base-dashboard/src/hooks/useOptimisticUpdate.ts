@@ -1,8 +1,11 @@
 import { useCallback, useRef } from "react";
 import { postCall } from "@moix197/base-ui";
 import { isRecord, readProperty } from "@moix197/helpers";
-import type { ClientCategoryConfigMap } from "@moix197/helpers";
-import type { DashboardItem, FrontDataWriteFn } from "../types/dashboard.types";
+import type {
+    DashboardItem,
+    FrontDataWriteFn,
+    ReceivedCategoryConfigs,
+} from "../types/dashboard.types";
 import {
     buildOptimisticPatch,
     makeVersionKey,
@@ -34,7 +37,8 @@ function defaultShowNotification(result: unknown): void {
 type UseOptimisticUpdateParams = {
     getItem: (category: string, identifier: string) => DashboardItem | undefined;
     updateFrontData: FrontDataWriteFn;
-    config: ClientCategoryConfigMap;
+    /** Client configs as received; `optimisticUpdate` is read field by field. */
+    config: ReceivedCategoryConfigs;
     showNotification?: ShowNotificationFn;
 };
 
@@ -144,9 +148,12 @@ export function useOptimisticUpdate(
             apiBody: Record<string, unknown>,
             apiUrl: string,
         ): void => {
-            const categoryConfig = configRef.current[category]?.optimisticUpdate;
+            const categoryConfig = readProperty(
+                configRef.current[category],
+                "optimisticUpdate",
+            );
 
-            if (!categoryConfig?.enabled) {
+            if (!readProperty(categoryConfig, "enabled")) {
                 pessimisticFallback(category, id, apiBody, apiUrl);
                 return;
             }
@@ -188,7 +195,11 @@ export function useOptimisticUpdate(
             }
 
             // Schedule new debounce timer
-            const debounceMs = categoryConfig.debounceMs ?? 300;
+            // A number by contract; `setTimeout` coerces any other value
+            // with the same ToNumber conversion.
+            const debounceMs = Number(
+                readProperty(categoryConfig, "debounceMs") ?? 300,
+            );
             const timer = setTimeout(async () => {
                 debounceTimerRefs.current.delete(key);
                 try {
@@ -213,7 +224,7 @@ export function useOptimisticUpdate(
                             message: readErrorMessage(result),
                         };
 
-                        if (categoryConfig.retryOnError) {
+                        if (readProperty(categoryConfig, "retryOnError")) {
                             notification.action = {
                                 label: "Retry",
                                 onClick: () =>
@@ -257,7 +268,7 @@ export function useOptimisticUpdate(
                                 : "Update failed",
                     };
 
-                    if (categoryConfig.retryOnError) {
+                    if (readProperty(categoryConfig, "retryOnError")) {
                         notification.action = {
                             label: "Retry",
                             onClick: () =>

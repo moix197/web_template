@@ -11,6 +11,7 @@ vi.mock("@moix197/base-ui", () => ({
 import { postCall } from "@moix197/base-ui";
 import { useBulkFetch } from "../hooks/useBulkFetch";
 import { buildCacheKey as buildCacheKeyPure } from "../utils/cacheKeys";
+import { readProperty } from "@moix197/helpers";
 import type { CacheManager } from "../hooks/useCacheManager";
 import type { CategoryStatusManager } from "../hooks/useCategoryStatus";
 import type { InflightManager } from "../hooks/useInflightManager";
@@ -199,7 +200,7 @@ describe("useBulkFetch", () => {
         expect(postCall).toHaveBeenCalledTimes(1);
         const body = firstPostBody();
         expect(body.requests).toHaveLength(1);
-        expect(body.requests[0].category).toBe("projects");
+        expect(readProperty(readProperty(body.requests, "0"), "category")).toBe("projects");
     });
 
     it("skips categories already in-flight (no duplicate FETCH_START dispatched)", async () => {
@@ -473,7 +474,7 @@ describe("useBulkFetch", () => {
 
         const body = firstPostBody();
         expect(body.requests).toHaveLength(1);
-        expect(body.requests[0].category).toBe("system.merchantAccounts");
+        expect(readProperty(readProperty(body.requests, "0"), "category")).toBe("system.merchantAccounts");
     });
 
     it("drops a stale bulk result when isCurrentRequest returns false (guards against single-fetch winning the race)", async () => {

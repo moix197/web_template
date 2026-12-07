@@ -62,7 +62,7 @@ export type ArrayListFormValues =
     | NonNullable<NonNullable<CategoryConfig["forms"]>["create"]>["values"];
 
 /** Per-section drawer state: the row being edited and its index. */
-type DrawerSlot = { activeItemValues?: unknown; activeItemIndex?: number };
+type DrawerSlot = { activeItemValues?: DashboardItem; activeItemIndex?: number };
 
 /**
  * `config[category]?.perm[category].create`, read exactly as before: it
@@ -102,7 +102,8 @@ function columnDef(column: ItemsTableColumn): ItemsTableColumnDef | undefined {
 interface ArrayListProps {
     items?: readonly DashboardItem[];
     arrayListItem: Partial<ArrayListSection>;
-    existingValues?: ArrayListValues;
+    /** `null` when `GeneralTab` got none (forms drawers before a row is picked). */
+    existingValues?: ArrayListValues | null;
     formValues: ArrayListFormValues;
     category: string;
     parentCategory: string;
@@ -163,7 +164,13 @@ function ArrayList({
 
     // Section key in the parent record / drawer state (`undefined` -> "undefined", as before).
     const sectionKey = String(arrayListItem.name);
+    // Forwarded to base-ui / forms props no honest type of these values
+    // satisfies (see `ForeignPropValue`).
     const tableColumns: ForeignPropValue = arrayListItem?.itemsTable?.values;
+    const foreignConfig: ForeignPropValue = config;
+    const foreignRecord: ForeignPropValue = existingValues;
+    const createFormValues: ForeignPropValue = formValues;
+    const drawerSection: ForeignPropValue = arrayListItem;
 
     const sectionTitle = requireSectionTitle(sectionTitleProp);
 
@@ -218,6 +225,7 @@ function ArrayList({
     const dataSource = readPropertyStrict(componentValues, sectionKey)
         ? readPropertyStrict(componentValues, sectionKey)
         : componentValues;
+    const tableData: ForeignPropValue = dataSource;
 
     const groupedData = useMemo(() => {
         if (!activeGroupField) return null;
@@ -328,7 +336,7 @@ function ArrayList({
         });
     }
 
-    function setActiveItemCb(item: unknown, index: number) {
+    function setActiveItemCb(item: DashboardItem, index: number) {
         // Don't update if item is undefined (prevents stale callbacks from overwriting valid data)
         if (!item) return;
 
@@ -357,6 +365,13 @@ function ArrayList({
     const groupTriggerLabel: ForeignPropValue = activeGroupField
         ? groupableFields.find((f) => f.value === activeGroupField)?.label
         : undefined;
+
+    // FormModal hands the created record over as `unknown` (forms' `cb` type).
+    const addCreatedItem: ForeignPropValue = async (newItem: DataRecord) => {
+        newItemCb
+            ? await newItemCb(newItem, category)
+            : await addNewItem(sectionKey, newItem);
+    };
 
     const formAndButton = (
         <div className="w-full flex justify-between items-center gap-2">
@@ -397,7 +412,7 @@ function ArrayList({
                 arrayListItem?.allowAddNew !== false &&
                 (!arrayListItem?.newItem ? (
                     <FormModal
-                        itemValues={formValues}
+                        itemValues={createFormValues}
                         category={category}
                         sectionTitle={sectionTitle}
                         itemName={
@@ -405,13 +420,9 @@ function ArrayList({
                                 ? arrayListItem.sectionTitleSingular
                                 : config[category]?.data?.singularName
                         }
-                        config={config}
+                        config={foreignConfig}
                         activeTenantId={activeTenantId}
-                        cb={async (newItem: DataRecord) => {
-                            newItemCb
-                                ? await newItemCb(newItem, category)
-                                : await addNewItem(sectionKey, newItem);
-                        }}
+                        cb={addCreatedItem}
                     ></FormModal>
                 ) : (
                     <SolidButton
@@ -497,8 +508,8 @@ function ArrayList({
                                             }
                                             sourceField={arrayListItem?.name}
                                             category={category}
-                                            config={config}
-                                            existingValues={existingValues}
+                                            config={foreignConfig}
+                                            existingValues={foreignRecord}
                                             activeTenantId={activeTenantId}
                                             useDrawerToUpdate={
                                                 useDrawerToUpdate
@@ -541,8 +552,8 @@ function ArrayList({
                                             }
                                             sourceField={arrayListItem?.name}
                                             category={category}
-                                            config={config}
-                                            existingValues={existingValues}
+                                            config={foreignConfig}
+                                            existingValues={foreignRecord}
                                             activeTenantId={activeTenantId}
                                             useDrawerToUpdate={
                                                 useDrawerToUpdate
@@ -589,8 +600,8 @@ function ArrayList({
                                             }
                                             sourceField={arrayListItem?.name}
                                             category={category}
-                                            config={config}
-                                            existingValues={existingValues}
+                                            config={foreignConfig}
+                                            existingValues={foreignRecord}
                                             activeTenantId={activeTenantId}
                                             useDrawerToUpdate={
                                                 useDrawerToUpdate
@@ -607,7 +618,7 @@ function ArrayList({
                     </div>
                 ) : activeDisplayMode === "list" ? (
                     <StackedList
-                        data={dataSource}
+                        data={tableData}
                         deleteItemCb={deleteItem}
                         isRelated={isRelated}
                         moveItemCb={moveItem}
@@ -626,8 +637,8 @@ function ArrayList({
                         sourceConfig={sourceConfig || category}
                         sourceField={arrayListItem?.name}
                         category={category}
-                        config={config}
-                        existingValues={existingValues}
+                        config={foreignConfig}
+                        existingValues={foreignRecord}
                         activeTenantId={activeTenantId}
                         useDrawerToUpdate={useDrawerToUpdate}
                         initialLimit={arrayListItem?.itemsTable?.initialLimit}
@@ -635,7 +646,7 @@ function ArrayList({
                     />
                 ) : activeDisplayMode === "timeline" ? (
                     <TimelineList
-                        data={dataSource}
+                        data={tableData}
                         deleteItemCb={deleteItem}
                         isRelated={isRelated}
                         moveItemCb={moveItem}
@@ -654,8 +665,8 @@ function ArrayList({
                         sourceConfig={sourceConfig || category}
                         sourceField={arrayListItem?.name}
                         category={category}
-                        config={config}
-                        existingValues={existingValues}
+                        config={foreignConfig}
+                        existingValues={foreignRecord}
                         activeTenantId={activeTenantId}
                         useDrawerToUpdate={useDrawerToUpdate}
                         initialLimit={arrayListItem?.itemsTable?.initialLimit}
@@ -666,7 +677,7 @@ function ArrayList({
                     />
                 ) : (
                     <TableHover
-                        data={dataSource}
+                        data={tableData}
                         deleteItemCb={deleteItem}
                         isRelated={isRelated}
                         moveItemCb={moveItem}
@@ -685,8 +696,8 @@ function ArrayList({
                         sourceConfig={sourceConfig || category}
                         sourceField={arrayListItem?.name}
                         category={category}
-                        config={config}
-                        existingValues={existingValues}
+                        config={foreignConfig}
+                        existingValues={foreignRecord}
                         activeTenantId={activeTenantId}
                         useDrawerToUpdate={useDrawerToUpdate}
                         initialLimit={arrayListItem?.itemsTable?.initialLimit}
@@ -695,7 +706,7 @@ function ArrayList({
 
                 {useDrawerToUpdate && (
                     <FormDrawer
-                        updateValues={arrayListItem}
+                        updateValues={drawerSection}
                         category={category}
                         activeTenantId={activeTenantId}
                         item={
