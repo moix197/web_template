@@ -352,7 +352,7 @@ Extracted from `apps/base-app/src/app/api/create/route.ts`. These five functions
 |---|---|
 | `resolveContext(body, userToken, userTenant, deps)` | Applies RBAC field filtering, strips disallowed fields via `allowedFieldsForAction`, runs `validateValues`, executes `beforeNew` field-list hooks, and resolves `webhookTenantId`. Returns `{ activeTenantConfigs, cfgForCat, validatedValues, tenantId, webhookTenantId }`. |
 | `buildHookBroadcastCallback(activeTenantConfigs, webhookTenantId)` | Returns a callback passed to `runConfigActions` for broadcasting realtime events triggered by lifecycle hook side-effects (e.g. `newItem` hooks). Uses `broadcastRealtimeEvent` when `scopeField` is set, `secureBroadcast` otherwise. |
-| `buildOperationCallback(routeSession?)` | Returns the `cb` passed to `runConfigActions`. Dispatches to `addItemToDb` (insert) or `updateItemFromDb` (update) based on `args.isUpdate`. Accepts an optional MongoDB session for transaction threading. |
+| `buildOperationCallback(routeSession?, tenantId?)` | Returns the `cb` passed to `runConfigActions`. Dispatches to `addItemToDb` (insert) or `updateItemFromHook` (update, pinned to `tenantId`) based on `args.isUpdate`. Accepts an optional MongoDB session for transaction threading. |
 | `runCreateLifecycle(params)` | Runs the full create lifecycle: `beforeNew` hooks → pre-generate `ObjectId` → `afterNew` hooks (with main insert via `addItemsWithTransaction`) → `commitTransaction` → `executeSideEffects`. Returns the inserted document. Aborts transaction and rethrows on any error. |
 
 #### `assertValidItemsArray(items)`
@@ -442,6 +442,10 @@ The bulk-create API route in `apps/base-app/src/app/api/bulkCreate/route.ts` reu
 | `broadcastItemEvent(opts)` | Emit a WebSocket event for real-time UI updates. |
 | `buildTenantItemFilter({ category, id, tenantId, userId })` | `{ _id, tenantId }` for a single-item read/write; `tenants`/`users` must be the caller's own. |
 | `buildScopedItemFilter({ category, id, cfgForCat, userTenant, userToken })` | `buildTenantItemFilter` (membership tenant) AND `buildDataScopeFilter` (category data scope). Used by `/api/update`, `/api/bulkUpdate` and `/api/delete` so user-scoped items can only be written by their owner. Throws when a scoped category has no `userTenant._id`. |
+| `resolveHookFilter(hookFilter, item)` | Resolves a config hook filter against an item: strings naming a field become its value, other strings stay literals. Returns `null` (fail closed) when an id key (`_id`, `id`, `*Id`) is unresolved, a resolved value is a `$` operator object, or nothing references the item. Adds no tenant. |
+| `buildCascadeDeleteFilter(hookFilter, item, tenantId)` | `resolveHookFilter` + `tenantId`, for afterDelete `deleteItem` cascades; `null` = skip. |
+| `buildHookWriteFilter({ filter, category, model, tenantId })` | Write filter for a hook `updateItem`: the hook's full resolved filter, plus the server `tenantId` (wins over any filter value) when the model has a `tenantId` path. Throws on an empty filter or an `undefined`/`null` value, a `system.*` category, or a tenant-scoped model without a tenant. |
+| `updateItemFromHook(args, tenantId)` | Runs one hook `updateItem` (`args` = the `runConfigActions` update cb args: `category`, `data`, `models`, `filter`, `modelKey?`, `session?`) with `buildHookWriteFilter`: by `_id` via `updateItemFromDb` (other filter keys + tenant as constraints) or, without a plain `_id`, a single-document `updateDocument` by the full filter. Used by the create, update and PDF-extraction lifecycles. `runConfigActions` throws when an `updateItem` filter can't be resolved (`resolveHookFilter` returns `null`). |
 | `shouldBroadcast(cfg)` | Pure predicate — returns `false` only when `cfg.broadcastOnUpdate === false`; all other inputs (absent, `true`, `undefined`) return `true`. |
 
 #### `broadcastOnUpdate` config flag

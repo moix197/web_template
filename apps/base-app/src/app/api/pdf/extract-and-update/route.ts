@@ -20,6 +20,7 @@ import {
     buildTenantItemFilter,
     findTenantItem,
     getMembershipTenantId,
+    updateItemFromHook,
 } from "@moix197/server-helpers";
 
 interface ExtractAndUpdateRequestBody {
@@ -233,73 +234,8 @@ async function extractAndUpdateRoute(): Promise<any> {
             // Operation callback for executing database operations in hooks
             const operationCallback = async (args: any) => {
                 if (args.isUpdate) {
-                    // For update operations, use updateItemFromDb
-                    const { category, data, models, filter } = args;
-                    const modelKey = args.modelKey || category;
-
-                    // WORKAROUND: If filter is empty, manually resolve it
-                    // The config has filter: { scopeId: "_id" } which should be resolved by runConfigActions
-                    // but it's coming through empty, so we resolve it manually
-
-                    let resolvedFilter = filter;
-
-                    if (
-                        Object.keys(filter).length === 0 &&
-                        category === "weddings"
-                    ) {
-                        resolvedFilter = { scopeId: valuesToPass._id };
-
-                        console.log(
-                            "Manually resolved filter:",
-                            resolvedFilter
-                        );
-                    }
-
-                    // Check if we have a direct _id or need to find by other fields
-                    let targetId = resolvedFilter._id;
-
-                    // If no direct _id but we have scopeId filter, find the wedding
-                    if (!targetId && resolvedFilter.scopeId) {
-                        const foundItem = await checkIfItemExistsOnDb({
-                            category,
-                            data: { scopeId: resolvedFilter.scopeId, tenantId },
-                            models,
-                            modelKey,
-                        });
-
-                        if (foundItem) {
-                            targetId = foundItem._id;
-                        } else {
-                            console.error(
-                                `No ${category} found with scopeId:`,
-                                resolvedFilter.scopeId
-                            );
-                            throw new Error(
-                                `No ${category} found with scopeId: ${resolvedFilter.scopeId}`
-                            );
-                        }
-                    }
-
-                    if (!targetId) {
-                        console.error("No target ID found for update");
-                        throw new Error(
-                            "No target ID found for update operation"
-                        );
-                    }
-
-                    return await updateItemFromDb({
-                        id: targetId.toString(),
-                        category,
-                        data,
-                        models,
-                        modelKey,
-                        filterValues: buildTenantItemFilter({
-                            category,
-                            id: targetId.toString(),
-                            tenantId,
-                            userId: userToken?.id,
-                        }),
-                    });
+                    // Hook's full filter, pinned to the caller's tenant.
+                    return await updateItemFromHook(args, tenantId);
                 } else {
                     // For insert operations, use addItemToDb
                     return await addItemToDb(args);

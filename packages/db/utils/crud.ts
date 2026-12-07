@@ -1,5 +1,6 @@
 // Existing imports and connectToDatabase function...
 
+import type { ClientSession } from "mongoose";
 import { connectToDatabase } from "./connection";
 import { flattenUpdateObject } from "@moix197/helpers";
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
@@ -89,7 +90,7 @@ async function updateDocument(
     filter: any, // Query filter for the update
     update: any, // Fields to be updated
     customUpdateField = null, // Optionally, custom update fields
-    session = null // Optional session for transactions
+    session: ClientSession | null = null // Optional session for transactions
 ) {
     try {
         let updateField;
