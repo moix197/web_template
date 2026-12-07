@@ -104,6 +104,56 @@ describe("assertMembershipChangeAllowed", () => {
         ).rejects.toThrow("Invalid caller role");
     });
 
+    it("rejects an admin managing a member whose role has no rank", async () => {
+        for (const role of ["unranked", "legacyRole"]) {
+            await expect(
+                assertMembershipChangeAllowed({
+                    caller: makeCaller("admin"),
+                    target: makeMembership({ role }),
+                    changes: { role: "editor" },
+                    operation: "update",
+                    roles: ROLES,
+                    findOtherActiveOwner: anotherOwner,
+                }),
+            ).rejects.toThrow("unknown role");
+        }
+    });
+
+    it("lets the top-ranked owner manage a member whose role has no rank", async () => {
+        await expect(
+            assertMembershipChangeAllowed({
+                caller: makeCaller("owner"),
+                target: makeMembership({ role: "legacyRole" }),
+                changes: { role: "editor" },
+                operation: "update",
+                roles: ROLES,
+                findOtherActiveOwner: anotherOwner,
+            }),
+        ).resolves.toBeUndefined();
+        await expect(
+            assertMembershipChangeAllowed({
+                caller: makeCaller("owner"),
+                target: makeMembership({ role: "unranked" }),
+                operation: "delete",
+                roles: ROLES,
+                findOtherActiveOwner: anotherOwner,
+            }),
+        ).resolves.toBeUndefined();
+    });
+
+    it("rejects an owner managing an unranked member when owner is not the top rank", async () => {
+        const roles = { ...ROLES, superadmin: { key: "superadmin", rank: 200 } };
+        await expect(
+            assertMembershipChangeAllowed({
+                caller: makeCaller("owner"),
+                target: makeMembership({ role: "unranked" }),
+                operation: "delete",
+                roles,
+                findOtherActiveOwner: anotherOwner,
+            }),
+        ).rejects.toThrow("unknown role");
+    });
+
     it("rejects when roles are not configured", async () => {
         await expect(
             assertMembershipChangeAllowed({
