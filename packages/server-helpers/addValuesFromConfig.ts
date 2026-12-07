@@ -1,12 +1,7 @@
 import dynamic from "next/dynamic";
 import {
-    asIndexable,
-    callToString,
     checkIfMongooseObjAndReturnIt,
-    isRecord,
     generateInviteToken,
-    getByPathStrict,
-    readProperty,
     setNestedValue,
     slugify,
     interpolateString,
@@ -22,6 +17,10 @@ import {
     type HookCondition,
     type HookValueBuilders,
 } from "@moix197/helpers";
+// Pure helpers by file path (not the barrel): route tests mock "@moix197/helpers".
+import { asIndexable, callToString, readProperty } from "@moix197/helpers/src/propertyAccess";
+import { isRecord } from "@moix197/helpers/src/configHelpers/readFormFields";
+import { getByPathStrict } from "@moix197/helpers/src/utils";
 import type { ClientSession, Filter, TransactionStepResult } from "@moix197/db/server";
 import { runMembershipChangeGuard } from "./src/membershipGuard";
 import { resolveHookFilter } from "./src/routeHelpers";

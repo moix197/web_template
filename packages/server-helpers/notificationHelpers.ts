@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
-import { getByPathStrict, type IdLike } from "@moix197/helpers";
+import type { IdLike } from "@moix197/helpers";
+import { getByPathStrict } from "@moix197/helpers/src/utils";
 import {
 	RecipientsConfig,
 	resolveRecipients,

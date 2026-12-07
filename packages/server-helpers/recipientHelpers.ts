@@ -1,12 +1,7 @@
 import { Types } from "mongoose";
-import {
-	getByPathStrict,
-	readProperty,
-	readPropertyStrict,
-	type HookRecipients,
-	type IdLike,
-	type MembershipModel,
-} from "@moix197/helpers";
+import type { HookRecipients, IdLike, MembershipModel } from "@moix197/helpers";
+import { getByPathStrict } from "@moix197/helpers/src/utils";
+import { readProperty, readPropertyStrict } from "@moix197/helpers/src/propertyAccess";
 import { getScopeMemberships } from "@moix197/helpers/src/membershipOperations";
 import type { HookModelRegistry } from "./src/hookEngineTypes";
 import type { HookRead } from "./src/tenantPinnedRead";
