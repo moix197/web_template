@@ -1,8 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import {
-    validateValuesFromDataModelAndReturnOnlyValidOnes,
-    type CategoryFormsConfig,
-} from "../utils/validations";
+import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "../utils/validations";
 import { createSelectValidator, createMultiSelectValidator } from "../utils/formTyping";
 
 // Mirrors the shape of apps/base-app tenants / userTenants configs.
@@ -31,14 +28,19 @@ const configs = {
     misc: { forms: { update: { values: [tagsField, sizeField, contactField] } } },
 };
 
+const formByCategory = {
+    tenants: configs.tenants.forms.create,
+    userTenants: configs.userTenants.forms.update,
+    misc: configs.misc.forms.update,
+};
+
 function validate(category: keyof typeof configs, values: Record<string, unknown>, extra: Record<string, unknown> = {}) {
     const valueType = category === "tenants" ? "create" : "update";
-    const forms: NonNullable<CategoryFormsConfig["forms"]> = configs[category].forms;
     return validateValuesFromDataModelAndReturnOnlyValidOnes({
         configs,
         category,
         values,
-        validFields: forms[valueType]?.values,
+        validFields: formByCategory[category].values,
         valueType,
         ...extra,
     });
