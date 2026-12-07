@@ -36,3 +36,16 @@ export function planAccountNormalisation(rows: AccountRow[]): AccountNormalisati
     }
     return plan;
 }
+
+/**
+ * Report lines for a plan: user ids and normalised addresses only, never the
+ * stored (raw) account values.
+ */
+export function formatAccountNormalisationPlan(plan: AccountNormalisationPlan): string[] {
+    return [
+        `Collisions (left untouched, resolve by hand): ${plan.collisions.length}`,
+        ...plan.collisions.map((c) => `  ${c.normalized}: users ${c.userIds.join(", ")}`),
+        `Non-normalised accounts without a collision: ${plan.rewrites.length}`,
+        ...plan.rewrites.map((r) => `  ${r.userId} -> "${r.to}"`),
+    ];
+}

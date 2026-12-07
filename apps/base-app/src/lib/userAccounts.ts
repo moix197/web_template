@@ -4,6 +4,7 @@ import { basicModels } from "@/data/models/models";
 import {
     findOrCreateUserByEmail,
     findUserByEmail,
+    isLegacyAccountCheckEnabled,
     type NewUserDefaults,
     type UserAccountDeps,
     type UserAccountRecord,
@@ -16,6 +17,7 @@ export const userAccountDeps: UserAccountDeps = {
     setUserAccount: async (userId, account) => {
         await updateItemFromDb({ id: userId, category: "users", data: { account }, models: basicModels });
     },
+    checkExactMatchDuplicates: () => isLegacyAccountCheckEnabled(),
 };
 
 /** Resolver handed to `createAuth` (NextAuth signIn / jwt callbacks). */

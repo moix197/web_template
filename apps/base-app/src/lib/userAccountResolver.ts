@@ -9,6 +9,13 @@
  * the normalised value (best effort); several → refuse (never guess which
  * identity to sign into); none → create with the normalised email.
  *
+ * An exact hit is also checked for case-insensitive duplicates (a legacy
+ * `Bob@X.com` beside a `bob@x.com`), else sign-in would silently land on
+ * the lowercase row. That costs one regex query per sign-in, so it can be
+ * switched off with `AUTH_LEGACY_ACCOUNT_CHECK=off` once
+ * `scripts/normalize-user-accounts.ts` reports no collisions and no
+ * rewrites: new rows are always stored normalised, so none can appear later.
+ *
  * All DB access is injected (`UserAccountDeps`), so this is unit-testable.
  */
 import { escapeRegex } from "@moix197/helpers/src/filterParser";
@@ -35,6 +42,13 @@ export interface UserAccountDeps {
     createUser: (values: Record<string, unknown>) => Promise<UserAccountRecord>;
     setUserAccount: (userId: string, account: string) => Promise<void>;
     logError?: (message: string, meta?: Record<string, unknown>) => void;
+    /** Whether an exact hit is checked for case-insensitive duplicates (default: yes). */
+    checkExactMatchDuplicates?: () => boolean;
+}
+
+/** `AUTH_LEGACY_ACCOUNT_CHECK`: anything but `off` keeps the exact-hit duplicate check (safe default). */
+export function isLegacyAccountCheckEnabled(value: string | undefined = process.env.AUTH_LEGACY_ACCOUNT_CHECK): boolean {
+    return value?.trim().toLowerCase() !== "off";
 }
 
 /** Several users match one email case-insensitively: sign-in is refused. */
@@ -98,24 +112,38 @@ async function adoptLegacyUser(
     }
 }
 
+function refuseAmbiguous(matches: UserAccountRecord[], deps: UserAccountDeps): never {
+    (deps.logError ?? console.error)(
+        "[auth] sign-in refused: several users match one email case-insensitively",
+        { userIds: matches.map(userIdOf) },
+    );
+    throw new AmbiguousAccountError();
+}
+
+/** The exact row, unless a legacy mixed-case row shares its address. */
+async function confirmExactMatch(
+    exact: UserAccountRecord,
+    normalized: string,
+    deps: UserAccountDeps,
+): Promise<UserAccountRecord> {
+    if (!(deps.checkExactMatchDuplicates?.() ?? true)) return exact;
+    const matches = await findLegacyMatches(normalized, deps);
+    if (matches.length > 1) refuseAmbiguous(matches, deps);
+    return exact;
+}
+
 /**
  * The user for `email`, or null. Throws `AmbiguousAccountError` when
- * several legacy rows match (logged at error with their ids).
+ * several rows match case-insensitively (logged at error with their ids).
  */
 export async function findUserByEmail(email: string, deps: UserAccountDeps): Promise<UserAccountRecord | null> {
     const normalized = normalizeEmail(email);
     const [exact] = await deps.findUsers({ account: normalized }, 1);
-    if (exact) return exact;
+    if (exact) return confirmExactMatch(exact, normalized, deps);
 
     const legacy = await findLegacyMatches(normalized, deps);
     if (legacy.length === 0) return null;
-    if (legacy.length > 1) {
-        (deps.logError ?? console.error)(
-            "[auth] sign-in refused: several users match one email case-insensitively",
-            { userIds: legacy.map(userIdOf) },
-        );
-        throw new AmbiguousAccountError();
-    }
+    if (legacy.length > 1) refuseAmbiguous(legacy, deps);
     return adoptLegacyUser(legacy[0], normalized, deps);
 }
 
