@@ -6,6 +6,7 @@ import { processInBatchesWithProgress } from "@moix197/helpers";
 import { logger } from "@moix197/observability/server";
 import { resolveTenantLanguage } from "@moix197/i18n/server";
 import { translateString } from "@moix197/i18n";
+import { escapeHtml } from "@moix197/helpers/src/escapeHtml";
 
 /**
  * Dependencies for scheduled jobs
@@ -228,7 +229,7 @@ export async function sendDailyNotificationDigest(
                 const locale = resolveTenantLanguage(tenant);
 
                 const userName = user.display?.name || user.display?.email?.split("@")[0];
-                const content = buildNotificationDigestContent(userName, notifications.length);
+                const content = buildNotificationDigestContent(escapeHtml(userName), notifications.length);
 
                 // Generate digest email HTML
                 const emailHtml = generateNotificationDigestEmail(user, notifications, locale);
@@ -402,7 +403,7 @@ export async function sendDailyTasksDigest(
                 const locale = resolveTenantLanguage(tenant);
 
                 const userName = user.display?.name || user.display?.email?.split("@")[0];
-                const content = buildTasksDigestContent(userName, tasks.length);
+                const content = buildTasksDigestContent(escapeHtml(userName), tasks.length);
 
                 // Generate digest email HTML
                 const emailHtml = generateTasksDigestEmail(user, tasks, locale);
@@ -470,7 +471,7 @@ function generateNotificationDigestEmail(
 ): string {
     const userName = user.display?.name || user.display?.email?.split("@")[0];
     const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
-    const content = buildNotificationDigestContent(userName, notifications.length);
+    const content = buildNotificationDigestContent(escapeHtml(userName), notifications.length);
 
     // Build notification list HTML
     const notificationListHtml = notifications
@@ -479,7 +480,7 @@ function generateNotificationDigestEmail(
             const tenantSlug = notif.tenantId?.slug || "dashboard";
             const linkHtml = notif.relatedItem?.category
                 ? `
-                <a href="${baseUrl}/dashboard/${tenantSlug}/${notif.relatedItem.category}/${notif.relatedItem.itemId}"
+                <a href="${baseUrl}/dashboard/${escapeHtml(tenantSlug)}/${escapeHtml(notif.relatedItem.category)}/${escapeHtml(notif.relatedItem.itemId)}"
                    style="color: #3b82f6; text-decoration: none; font-weight: 500;">
                     ${translateString(content.viewLabel, locale)} &rarr;
                 </a>
@@ -497,10 +498,10 @@ function generateNotificationDigestEmail(
             return `
                 <div style="padding: 12px; border-left: 3px solid ${selectedTypeColor}; background: #f9fafb; margin-bottom: 8px;">
                     <div style="font-weight: 600; color: #111827; margin-bottom: 4px;">
-                        ${notif.title || "Notification"}
+                        ${escapeHtml(notif.title || "Notification")}
                     </div>
                     <div style="color: #6b7280; font-size: 14px; margin-bottom: 8px;">
-                        ${notif.message || ""}
+                        ${escapeHtml(notif.message || "")}
                     </div>
                     ${linkHtml}
                 </div>
@@ -566,7 +567,7 @@ function generateNotificationDigestEmail(
 function generateTasksDigestEmail(user: any, tasks: any[], locale: string): string {
     const userName = user.display?.name || user.display?.email?.split("@")[0];
     const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
-    const content = buildTasksDigestContent(userName, tasks.length);
+    const content = buildTasksDigestContent(escapeHtml(userName), tasks.length);
 
     // Sort tasks by due date (soonest first)
     const sortedTasks = tasks.sort((a, b) => {
@@ -601,12 +602,12 @@ function generateTasksDigestEmail(user: any, tasks: any[], locale: string): stri
             return `
                 <div style="padding: 12px; border-left: 3px solid ${selectedPriorityColor}; background: #f9fafb; margin-bottom: 8px;">
                     <div style="font-weight: 600; color: #111827; margin-bottom: 4px;">
-                        ${task.title || "Untitled Task"}
+                        ${escapeHtml(task.title || "Untitled Task")}
                     </div>
                     <div style="color: #6b7280; font-size: 14px; margin-bottom: 8px;">
-                        ${translateString(content.dueLabel, locale)} ${dueDate} &bull; ${translateString(content.priorityLabel, locale)} ${task.priority || "normal"} &bull; ${translateString(content.statusLabel, locale)} ${task.status || "pending"}
+                        ${translateString(content.dueLabel, locale)} ${dueDate} &bull; ${translateString(content.priorityLabel, locale)} ${escapeHtml(task.priority || "normal")} &bull; ${translateString(content.statusLabel, locale)} ${escapeHtml(task.status || "pending")}
                     </div>
-                    <a href="${baseUrl}/dashboard/${tenantSlug}/tasks/${task._id}"
+                    <a href="${baseUrl}/dashboard/${escapeHtml(tenantSlug)}/tasks/${escapeHtml(task._id)}"
                        style="color: #3b82f6; text-decoration: none; font-weight: 500;">
                         ${translateString(content.viewTaskLabel, locale)} &rarr;
                     </a>

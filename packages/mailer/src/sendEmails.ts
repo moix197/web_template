@@ -2,6 +2,7 @@
 // Provides flexible email sending with auto-strategy selection
 
 import { interpolateString } from "@moix197/helpers";
+import { interpolateHtml } from "@moix197/helpers/src/interpolateHtml";
 import { logger } from "@moix197/observability/server";
 import { processInBatchesWithProgress } from "@moix197/helpers/src/batchProcessing";
 import { getUserEmail } from "@moix197/server-helpers";
@@ -199,7 +200,7 @@ export async function sendEmails(
 				throw new Error("Custom template requires 'body' field");
 			}
 
-			const interpolatedBody = interpolateString(body, itemData);
+			const interpolatedBody = interpolateHtml(body, itemData);
 
 			// Wrap with branded template (default: true)
 			const finalBody =

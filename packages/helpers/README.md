@@ -1112,6 +1112,22 @@ const baseUrl = resolvePaymentBaseUrl({
 
 ---
 
+### `escapeHtml.ts` / `interpolateHtml.ts` — HTML-safe interpolation
+
+- `escapeHtml(value)` (barrel export): escapes `& < > " '`; `null`/`undefined` → `""`.
+- `escapeHtmlUrl(url, fallback = "#")` (barrel export): escapes an href/src value; anything that is not `http(s):`, `mailto:` or a root-relative path (e.g. `javascript:`, `data:`, `//host`) becomes `fallback`.
+- `interpolateHtml(template, data)` (import by path `@moix197/helpers/src/interpolateHtml`, pulls sanitize-html): like `interpolateString` but every `{path}` value is HTML-escaped. `{html:path}` is the explicit opt-in for trusted rich text: the value goes through `sanitizeRichTextHtml`. Unresolved placeholders stay as-is.
+
+Use `interpolateHtml` for HTML (email bodies). Keep `interpolateString` for plain text (subjects, ids, job ids, category names): it does not escape, so values must never reach HTML through it.
+
+```ts
+interpolateHtml("<p>Hi {user.name}</p>", { user: { name: "<b>x</b>" } });
+// → "<p>Hi &lt;b&gt;x&lt;/b&gt;</p>"
+interpolateHtml("<div>{html:description}</div>", item); // sanitized rich text
+```
+
+---
+
 ### `aiEmailDraftHelpers.ts` — `AI_DRAFT_PIPELINE_STATUSES` + `resolveInlineDraftBranch`
 
 #### `AI_DRAFT_PIPELINE_STATUSES`
