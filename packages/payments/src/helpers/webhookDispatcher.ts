@@ -26,6 +26,7 @@ import {
     createRecurringInvoiceAndTransaction,
 } from "./webhook";
 import { updateTenantStatusFromPlan } from "./tenantStatus";
+import { assertWriteMatched } from "./assertWriteMatched";
 import { isTerminalStatus, isObjectIdString } from "@moix197/helpers";
 
 // ==================== TYPES ====================
@@ -919,13 +920,13 @@ async function handleRefund(
         };
     }
 
-    await updateItemFromDb({
+    assertWriteMatched(await updateItemFromDb({
         category: "transactions",
         id: transaction._id.toString(),
         data: { status: "refunded", meta: event.raw },
         models,
         filterValues: { tenantId },
-    });
+    }), "refund transaction");
 
     const invoices = await getDataFromDb({
         category: "invoices",
@@ -936,13 +937,13 @@ async function handleRefund(
     let invoiceStatus: "refunded" | undefined;
     if (invoices && invoices.length > 0) {
         const invoice = invoices[0];
-        await updateItemFromDb({
+        assertWriteMatched(await updateItemFromDb({
             category: "invoices",
             id: invoice._id.toString(),
             data: { status: "refunded" },
             models,
             filterValues: { tenantId },
-        });
+        }), "refund invoice");
         invoiceStatus = "refunded";
         await secureBroadcast({
             event: "category:itemUpdated",
@@ -1000,13 +1001,13 @@ async function handleReversal(
     const transaction = transactions[0];
 
     // Reversals map to "failed". Invoice status is intentionally left untouched.
-    await updateItemFromDb({
+    assertWriteMatched(await updateItemFromDb({
         category: "transactions",
         id: transaction._id.toString(),
         data: { status: "failed", meta: event.raw },
         models,
         filterValues: { tenantId },
-    });
+    }), "reversal transaction");
 
     await secureBroadcast({
         event: "category:itemUpdated",
