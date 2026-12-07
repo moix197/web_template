@@ -8,7 +8,8 @@ import { Schema, model, models, Types } from "mongoose";
 const RateLimitBucketSchema = new Schema({
     tenantId: { type: Types.ObjectId, required: true },
     key: { type: String, required: true },
-    count: { type: Number, required: true, default: 0 },
+    // No default: setDefaultsOnInsert must not add count next to the upsert's $inc
+    count: { type: Number, required: true },
     expiresAt: { type: Date, required: true },
 });
 
