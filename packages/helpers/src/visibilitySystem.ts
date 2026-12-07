@@ -239,25 +239,14 @@ export async function buildMembershipBasedVisibilityQuery(
         // If no visibility config, fall back to membership-only
         return membershipQuery;
     } catch (error) {
+        // Fail closed: a creator/owner fallback would ignore the visibility
+        // rules (e.g. show "hidden" items to their creator). Callers turn this
+        // into a generic read error.
         console.error(
             "Failed to build membership-based visibility query:",
             error
         );
-        // Fallback to basic query without membership lookup
-        return {
-            $or: [
-                { createdBy: userId },
-                { owner: userId },
-                {
-                    assignees: {
-                        $elemMatch: {
-                            subjectId: userId,
-                            subjectModel: "UserTenant",
-                        },
-                    },
-                },
-            ],
-        };
+        throw error;
     }
 }
 
