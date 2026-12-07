@@ -7,6 +7,7 @@ import {
     auditLogInsertOperation,
     buildAuditLogEntry,
     normalizeAuditReason,
+    parseAuditLogListQuery,
     writeAuditLog,
     type AuditLogInput,
 } from "../auditLog";
@@ -68,6 +69,30 @@ describe("audit log helpers", () => {
             undefined,
             "s1",
         );
+    });
+
+    it("list query is pinned to the SYSTEM tenant with capped paging", () => {
+        const q = parseAuditLogListQuery(
+            new URLSearchParams({ targetTenantId: "64b000000000000000000001", action: "billing.invoice.void", _limit: "500", _offset: "50", tenantId: "64b0000000000000000000ff" }),
+            SYSTEM,
+        );
+        expect(q).toEqual({
+            filter: { tenantId: SYSTEM, targetTenantId: "64b000000000000000000001", action: "billing.invoice.void" },
+            limit: 100,
+            skip: 50,
+        });
+    });
+
+    it.each([
+        [{ targetTenantId: "nope" }],
+        [{ targetId: '{"$ne":null}' }],
+        [{ action: "$where" }],
+        [{ from: "not-a-date" }],
+        [{ _limit: "0" }],
+        [{ _offset: "-1" }],
+        [{ _offset: "10001" }],
+    ])("list query rejects %j", (params) => {
+        expect(() => parseAuditLogListQuery(new URLSearchParams(params), SYSTEM)).toThrow();
     });
 
     it("writeAuditLog writes nothing when the reason is missing", async () => {
