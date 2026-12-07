@@ -5,6 +5,7 @@ import {
 } from "../utils/helpers";
 import { getFileExplorerConfig } from "../../config";
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
+import { isFileSystemDoc } from "../utils/fileSystemDoc";
 
 interface RenameProps {
 	newName: string;
@@ -37,7 +38,7 @@ async function rename({ newName, id, tenantId }: RenameProps): Promise<void> {
 	const { fileSystemModel, enviroment } = getFileExplorerConfig();
 
 	const item = await fileSystemModel?.findOne({ _id: id, tenantId });
-	if (!item) {
+	if (!isFileSystemDoc(item)) {
 		throw new Error(
 			"We couldn't proceed with the update, please try again later"
 		);
@@ -62,7 +63,7 @@ async function rename({ newName, id, tenantId }: RenameProps): Promise<void> {
 }
 
 /*async function rename({ newName, id }: RenameProps) {
-	const { fileSystemModel, enviroment } = getFileExplorerConfig() as any;
+	const { fileSystemModel, enviroment } = getFileExplorerConfig();
 
 	const item = await fileSystemModel?.findById(id);
 

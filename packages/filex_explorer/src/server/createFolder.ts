@@ -4,6 +4,7 @@ import fs from "fs";
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
 import { isSafeItemName } from "./rename";
 import { findTenantParentFolder } from "./tenantFolder";
+import { assertFileSystemModel } from "../utils/fileSystemDoc";
 import { assertValidFolderTarget } from "../utils/validation";
 
 interface CreateFolderProps {
@@ -63,7 +64,7 @@ async function createFolder({
 		}
 	}
 
-	const newDoc = insertDocument(fileSystemModel, {
+	const newDoc = insertDocument(assertFileSystemModel(fileSystemModel), {
 		name,
 		isDirectory: true,
 		path: itemPath,

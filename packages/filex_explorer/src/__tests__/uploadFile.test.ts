@@ -40,8 +40,11 @@ function makeFile(overrides: Record<string, unknown> = {}) {
     };
 }
 
-function makeArgs(overrides: Record<string, unknown> = {}) {
-    return { file: makeFile(), imageCategory: "books", parentFolderId: ITEM, tenantId: TENANT, ...overrides };
+function makeArgs(overrides: Record<string, unknown> = {}): Parameters<typeof uploadFile>[0] {
+    return Object.assign(
+        { file: makeFile(), imageCategory: "books", parentFolderId: ITEM, tenantId: TENANT },
+        overrides,
+    );
 }
 
 describe("uploadFile input validation", () => {
@@ -53,17 +56,17 @@ describe("uploadFile input validation", () => {
             fullItemPath: "",
             parentFolderPath: ROOT.path,
             fullParentFolderPath: "",
-        } as any);
+        });
     });
 
     it("uploads into the item folder with an allowlisted type", async () => {
-        await uploadFile(makeArgs() as any);
+        await uploadFile(makeArgs());
         expect(upload).toHaveBeenCalledWith(expect.any(String), expect.anything(), expect.objectContaining({ contentType: "application/pdf" }));
         expect(insertDocument).toHaveBeenCalledWith(fileSystemModel, expect.objectContaining({ tenantId: TENANT, mimeType: "application/pdf" }), expect.any(String));
     });
 
     it("stores non-allowlisted types as application/octet-stream", async () => {
-        await uploadFile(makeArgs({ file: makeFile({ type: "text/html" }) }) as any);
+        await uploadFile(makeArgs({ file: makeFile({ type: "text/html" }) }));
         expect(upload).toHaveBeenCalledWith(expect.any(String), expect.anything(), expect.objectContaining({ contentType: "application/octet-stream" }));
         expect(insertDocument).toHaveBeenCalledWith(fileSystemModel, expect.objectContaining({ mimeType: "application/octet-stream" }), expect.any(String));
     });
@@ -77,7 +80,7 @@ describe("uploadFile input validation", () => {
         ["missing tenant", { tenantId: undefined }],
         ["oversized file", { file: makeFile({ size: 26 * 1024 * 1024 }) }],
     ])("rejects %s before any DB or storage call", async (_label, overrides) => {
-        await expect(uploadFile(makeArgs(overrides) as any)).rejects.toThrow();
+        await expect(uploadFile(makeArgs(overrides))).rejects.toThrow();
         expect(getOrCreateParentFolder).not.toHaveBeenCalled();
         expect(getParentObjFromDb).not.toHaveBeenCalled();
         expect(upload).not.toHaveBeenCalled();
@@ -86,21 +89,21 @@ describe("uploadFile input validation", () => {
 
     it("looks up the client parentId within the caller's tenant", async () => {
         fileSystemModel.findOne.mockResolvedValue({ _id: FOLDER, isDirectory: true, path: `${ROOT.path}/sub` });
-        await uploadFile(makeArgs({ parentId: FOLDER }) as any);
+        await uploadFile(makeArgs({ parentId: FOLDER }));
         expect(fileSystemModel.findOne).toHaveBeenCalledWith({ _id: FOLDER, tenantId: TENANT, isDirectory: true });
         expect(insertDocument).toHaveBeenCalledWith(fileSystemModel, expect.objectContaining({ parentId: FOLDER }), expect.any(String));
     });
 
     it("rejects another tenant's parentId without uploading", async () => {
         fileSystemModel.findOne.mockResolvedValue(null);
-        await expect(uploadFile(makeArgs({ parentId: FOLDER }) as any)).rejects.toThrow();
+        await expect(uploadFile(makeArgs({ parentId: FOLDER }))).rejects.toThrow();
         expect(upload).not.toHaveBeenCalled();
         expect(insertDocument).not.toHaveBeenCalled();
     });
 
     it("rejects a same-tenant parentId outside the authorized item folder", async () => {
         fileSystemModel.findOne.mockResolvedValue({ _id: FOLDER, isDirectory: true, path: `${TENANT}/books/other` });
-        await expect(uploadFile(makeArgs({ parentId: FOLDER }) as any)).rejects.toThrow();
+        await expect(uploadFile(makeArgs({ parentId: FOLDER }))).rejects.toThrow();
         expect(upload).not.toHaveBeenCalled();
         expect(insertDocument).not.toHaveBeenCalled();
     });
