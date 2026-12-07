@@ -2,7 +2,7 @@ import { NotificationContainer } from "@moix197/notifications";
 import { DashboardDataContainer } from "@moix197/dashboard";
 import { TenantDataContainer } from "@moix197/workspaces";
 import { useParams, useRouter, usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useMemo, useState, useRef } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { getCall } from "@moix197/base-ui";
 import { UserSessionDataContext } from "@moix197/auth";
 import {
@@ -154,7 +154,6 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
     const [configState, setConfigState] = useState<ConfigState>({
         status: "idle",
     });
-    const requestIdRef = useRef(0);
 
     // Available tenants - list of tenants the user has access to (single source of truth)
     // Note: This is different from "userTenants" collection which stores membership records
@@ -165,22 +164,34 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
     // Priority: Global routes > skip when already resolved > resolving (fetch in Effect 1)
     const userId = session?.user?.id;
     const resolveKey = userId ? `${userId}|${tenantSlug}|${pathname}` : null;
-    const [lastResolveKey, setLastResolveKey] = useState<string | null>(null);
-    if (resolveKey !== lastResolveKey) {
-        setLastResolveKey(resolveKey);
+    // lastResolve.userId survives a logout (null key) so the next sign-in can tell
+    // whether the user changed.
+    const [lastResolve, setLastResolve] = useState<{
+        key: string | null;
+        userId: string | undefined;
+    }>({ key: null, userId: undefined });
+    if (resolveKey !== lastResolve.key) {
+        const userChanged = !!userId && userId !== lastResolve.userId;
+        setLastResolve({ key: resolveKey, userId: userId ?? lastResolve.userId });
+        if (userChanged) {
+            // Never show the previous user's tenant list to the new user
+            setAvailableTenants([]);
+        }
         if (resolveKey) {
             if (isGlobalRoute(pathname)) {
                 // Global routes (workspaces/new, acceptinvite, etc.)
                 setTenantState({ status: "global" });
             } else if (
+                userChanged ||
                 !(
                     tenantSlug &&
                     tenantState.status === "resolved" &&
                     tenantState.tenantSlug === tenantSlug
                 )
             ) {
-                // Skipped when already resolved with the correct tenant slug:
-                // prevents skeleton flash when navigating within the same tenant
+                // Skipped when the same user is already resolved with the correct
+                // tenant slug: prevents skeleton flash when navigating within the
+                // same tenant. A different user always re-validates access.
                 setTenantState({ status: "resolving" });
             }
         }
@@ -194,11 +205,16 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
             return;
         }
 
+        // Latest-wins: once the slug, user or path changes (or on unmount) this
+        // run is stale, so its response must not touch state or navigation.
+        let cancelled = false;
+
         async function resolveAndValidateTenant() {
             try {
                 const response = await getCall("/api/getData", {
                     category: "tenants",
                 });
+                if (cancelled) return;
 
                 // Detect a genuine error response BEFORE coercing tenants.
                 // A 500 / transient backend error returns { err: true, message }
@@ -279,6 +295,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                 });
                 setUserLastTenantSlug(session.user.id, firstTenant.slug);
             } catch (error) {
+                if (cancelled) return;
                 console.error("Failed to fetch workspaces:", error);
                 setTenantState({
                     status: "error",
@@ -288,6 +305,9 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
         }
 
         resolveAndValidateTenant();
+        return () => {
+            cancelled = true;
+        };
     // tenantState is intentionally omitted: the effect sets it, so depending on it would re-run/loop
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [tenantSlug, session?.user?.id, router, pathname]);
@@ -328,8 +348,8 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
             return;
         }
 
-        // Increment request ID for race condition detection
-        const currentRequestId = ++requestIdRef.current;
+        // Latest-wins: a newer tenant/user (or unmount) makes this run stale
+        let cancelled = false;
 
         // Fetch fresh configs in background
         async function fetchFilteredConfigs() {
@@ -338,10 +358,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                     tenantSlug: resolvedSlug,
                 });
 
-                // Race condition guard - ignore stale requests
-                if (currentRequestId !== requestIdRef.current) {
-                    return;
-                }
+                if (cancelled) return;
 
                 if (response?.err) {
                     console.error(
@@ -450,11 +467,6 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                     },
                 };
 
-                // Final race condition check before applying results
-                if (currentRequestId !== requestIdRef.current) {
-                    return;
-                }
-
                 setConfigState({ status: "success", data: configByTenant });
 
                 // Cache the configs for next visit
@@ -466,10 +478,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                     );
                 }
             } catch (error) {
-                // Race condition guard
-                if (currentRequestId !== requestIdRef.current) {
-                    return;
-                }
+                if (cancelled) return;
 
                 console.error("Failed to fetch configs:", error);
                 setConfigState({
@@ -483,6 +492,9 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
         }
 
         fetchFilteredConfigs();
+        return () => {
+            cancelled = true;
+        };
     }, [tenantState, session?.user?.id]);
 
     const resolvedConfigData = useMemo(() => {
