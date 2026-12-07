@@ -1,4 +1,4 @@
-import { broadcastRealtimeEvent, getByPath } from "@moix197/helpers";
+import { broadcastRealtimeEvent, buildDataScopeFilter, getByPath } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
 
@@ -42,6 +42,38 @@ export function buildTenantItemFilter({
         return { _id: id };
     }
     return { _id: id, tenantId };
+}
+
+export type ScopedItemFilter = { _id: string; tenantId?: string } & Record<string, unknown>;
+
+/**
+ * Filter for single-item writes (update, bulkUpdate, delete): the tenant pin from
+ * `buildTenantItemFilter` AND the category's data scope (`buildDataScopeFilter`,
+ * the same rule getData applies to reads), so a member can't modify items owned
+ * by another member of a user-scoped category. `tenants`/`users` are already
+ * pinned to the caller's own id and carry no scope field.
+ */
+export function buildScopedItemFilter({
+    category,
+    id,
+    cfgForCat,
+    userTenant,
+    userToken,
+}: {
+    category: string;
+    id: unknown;
+    cfgForCat: unknown;
+    userTenant: any;
+    userToken: any;
+}): ScopedItemFilter {
+    const base = buildTenantItemFilter({
+        category,
+        id,
+        tenantId: getMembershipTenantId(userTenant),
+        userId: userToken?.id,
+    });
+    if (category === "tenants" || category === "users") return base;
+    return buildDataScopeFilter(cfgForCat, userTenant, userToken, base) as ScopedItemFilter;
 }
 
 /**

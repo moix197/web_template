@@ -12,6 +12,7 @@ import {
 } from "@moix197/helpers/src/visibilitySystem";
 import {
     buildDataScopeFilter,
+    getDeclaredCategoryFields,
     parseFiltersAndSort,
     resolveUpcomingConfig,
     roleHasAnyGlobalVisibility,
@@ -66,9 +67,12 @@ function resolveContext(
         };
     }
 
+    // Filters/sorts on fields the caller can't read are dropped (no value probing).
+    // `memberId` is undeclared, so it stays available as an exact-match token.
     const { filterQuery, sortObject, limit, skip } = parseFiltersAndSort(
         filtersParam,
         resolveUpcomingConfig(cfgForCat, category),
+        { readable: readAllowed, declared: getDeclaredCategoryFields(cfgForCat) },
     );
 
     // Extract memberId from filters — handled separately as membership scope; must not

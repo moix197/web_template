@@ -572,6 +572,8 @@ const errors = {
     itemNotFound:           { en: "Item not found",                                              es: "Elemento no encontrado" },
     /** Thrown when bulkUpdate receives an empty or non-array ids field */
     bulkUpdateIdsRequired:  { en: "Invalid request: 'ids' must be a non-empty array",            es: "Solicitud inválida: 'ids' debe ser un arreglo no vacío" },
+    /** Thrown when bulkUpdate receives more ids than allowed per request. Uses {{max}}. */
+    bulkUpdateTooManyIds:   { en: "Invalid request: at most {{max}} ids per bulk update",        es: "Solicitud inválida: como máximo {{max}} ids por actualización masiva" },
     /** Thrown when the category query parameter is not in the allowed system-category list */
     invalidCategory:        { en: "Invalid category provided",                                   es: "Categoría proporcionada no válida" },
     /** Thrown when the userTenant membership is inactive in the selected workspace */
