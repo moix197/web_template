@@ -57,7 +57,7 @@ async function handleCreate(req: Request) {
 export const POST = apiHandler(
     { POST: handleCreate },
     {
-        rateLimit: durableIpRateLimit(10, {
+        rateLimit: durableIpRateLimit("auth-pwa-bridge-create", 10, {
             noIpLimit: noIpSiteWideLimit("RATE_LIMIT_NO_IP_PWA_BRIDGE_CREATE", 60),
         }),
     },

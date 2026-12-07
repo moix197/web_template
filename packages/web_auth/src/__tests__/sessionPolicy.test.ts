@@ -6,7 +6,7 @@ import {
     resolveRoleRefreshSeconds,
     resolveSessionMaxAgeSeconds,
 } from "../server/sessionPolicy";
-import { buildAuthOptions } from "../server/buildAuthOptions";
+import { buildAuthOptions, type AuthUserRecord, type UserAccountResolver } from "../server/buildAuthOptions";
 
 const NOW = 1_700_000_000_000;
 const USER_ID = "64b7f0c2a1b2c3d4e5f60720";
@@ -25,6 +25,14 @@ function makeToken(overrides: Record<string, unknown> = {}) {
 
 function makeUsersModel(user: unknown) {
     return { findOne: vi.fn(async () => user) };
+}
+
+function makeUserAccounts(user: unknown): UserAccountResolver {
+    const record = user as AuthUserRecord | null;
+    return {
+        findByEmail: vi.fn(async () => record),
+        findOrCreateByEmail: vi.fn(async () => record),
+    };
 }
 
 describe("session env parsing", () => {
@@ -99,7 +107,7 @@ describe("buildAuthOptions session policy", () => {
 
     it("sets an explicit session maxAge (default 7 days, env-overridable)", () => {
         const build = (extra = {}) =>
-            buildAuthOptions({ basicModels: {}, findOrCreateDocument: vi.fn(), env: { ...env, ...extra } });
+            buildAuthOptions({ basicModels: {}, userAccounts: makeUserAccounts(null), env: { ...env, ...extra } });
 
         expect(build().session?.maxAge).toBe(DEFAULT_SESSION_MAX_AGE_SECONDS);
         expect(build({ AUTH_SESSION_MAX_AGE_SECONDS: "86400" }).session?.maxAge).toBe(86400);
@@ -109,7 +117,7 @@ describe("buildAuthOptions session policy", () => {
         const users = makeUsersModel({ role: "banned" });
         const options = buildAuthOptions({
             basicModels: { users },
-            findOrCreateDocument: vi.fn(),
+            userAccounts: makeUserAccounts(null),
             env,
         });
 
@@ -124,7 +132,7 @@ describe("buildAuthOptions session policy", () => {
     function makeSignInOptions(dbUser: unknown) {
         return buildAuthOptions({
             basicModels: { users: makeUsersModel(dbUser) },
-            findOrCreateDocument: vi.fn(async () => dbUser),
+            userAccounts: makeUserAccounts(dbUser),
             env,
         });
     }

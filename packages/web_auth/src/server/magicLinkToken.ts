@@ -61,8 +61,26 @@ function readStringCredentials(credentials: unknown) {
 }
 
 /**
- * Verifies an email + token pair and consumes the token (single use).
- * Returns the NextAuth user object or null.
+ * After a successful sign-in, the other links / codes still pending for the
+ * email are revoked. Best effort: a failure is logged, never fails sign-in.
+ */
+async function revokeOtherTokens(
+    tokenModel: { deleteMany(filter: { identifier: string }): PromiseLike<unknown> },
+    identifier: string,
+): Promise<void> {
+    try {
+        await tokenModel.deleteMany({ identifier });
+    } catch (error) {
+        console.error("[auth] could not revoke the other pending magic-link tokens:", (error as Error)?.name);
+    }
+}
+
+/**
+ * Verifies an email + token pair and consumes the token (single use), then
+ * revokes the email's other pending tokens. Returns the NextAuth user
+ * object or null. Links mailed before emails were normalised (identifier
+ * stored with its original case) no longer match and fail like an unknown
+ * link (null: the user requests a new one).
  */
 export async function authorizeMagicLink(
     credentials: unknown,
@@ -92,5 +110,6 @@ export async function authorizeMagicLink(
         return null;
     }
 
+    await revokeOtherTokens(tokenModel, parsed.email);
     return { id: parsed.email, email: parsed.email };
 }

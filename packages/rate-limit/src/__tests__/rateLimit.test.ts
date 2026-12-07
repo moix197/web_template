@@ -531,13 +531,13 @@ describe("rateLimit — IPv6 /64 keys and no-IP fallbacks", () => {
     await expect(rateLimit(reqWith(), policy, deps)).resolves.toEqual(expect.objectContaining({ allowed: true, limit: 5 }));
   });
 
-  it("keys by the authenticated user with byUser when there is no IP", async () => {
+  it("keys by the authenticated membership (userTenantId) with byUser when there is no IP", async () => {
     vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "");
     const increment = vi.fn(async () => ({ count: 1, expiresAt: 0 }));
     const deps: RateLimitDeps = { store: { get: vi.fn(), increment }, clock: makeClock(5_000), logger: { warn: vi.fn() } };
     mockTryGetRequestContext.mockReturnValue({ userTenantId: "64b000000000000000000001" } as ReturnType<typeof tryGetRequestContext>);
     await rateLimit(reqWith(), DEFAULT_RATE_LIMIT_POLICY, deps);
-    expect(increment).toHaveBeenCalledWith(expect.stringContaining("user/64b000000000000000000001"), 60_000);
+    expect(increment).toHaveBeenCalledWith(expect.stringContaining(":userTenant/64b000000000000000000001:"), 60_000);
   });
 
   it("still skips the default policy for unauthenticated no-IP requests", async () => {
@@ -551,6 +551,17 @@ describe("rateLimit — IPv6 /64 keys and no-IP fallbacks", () => {
     vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "");
     const policy = { strategy: "token-bucket", limit: 5, windowMs: 0, burst: 5, rate: 1, keyBy: ["ip"], noIpFallback: { siteWideLimit: 10 } } as RateLimitPolicy;
     await expect(rateLimit(reqWith(), policy, quietDeps())).rejects.toBeInstanceOf(RateLimitPolicyError);
+  });
+
+  // Regression: the misconfiguration only threw for a request with no client
+  // IP, so it could ship unnoticed until the IP setup changed.
+  it("rejects siteWideLimit on a token-bucket policy for a request WITH a client IP, before counting", async () => {
+    vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "1");
+    const store: RateLimitStore = { get: vi.fn(), increment: vi.fn() };
+    const policy = { strategy: "token-bucket", limit: 5, windowMs: 0, burst: 5, rate: 1, keyBy: ["ip"], noIpFallback: { siteWideLimit: 10 } } as RateLimitPolicy;
+    await expect(rateLimit(reqWith({ "x-forwarded-for": "203.0.113.1" }), policy, { store, logger: { warn: vi.fn() } }))
+      .rejects.toBeInstanceOf(RateLimitPolicyError);
+    expect(store.increment).not.toHaveBeenCalled();
   });
 
   // Regression: a proxy that sets only X-Real-IP made everyone share the proxy's bucket silently.
