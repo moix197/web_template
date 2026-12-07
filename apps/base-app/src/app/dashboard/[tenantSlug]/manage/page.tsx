@@ -76,6 +76,10 @@ function OptionsPage() {
             return;
         }
 
+        // Latest-wins: an overlapping older fetch must not overwrite newer
+        // data or clear the loading flag early.
+        let cancelled = false;
+
         const loadMainRelatedData = async () => {
             setIsFetchingMainRelated(true);
             const result: Record<string, any> = {};
@@ -91,11 +95,15 @@ function OptionsPage() {
                 }),
             );
 
+            if (cancelled) return;
             setMainRelatedData(result);
             setIsFetchingMainRelated(false);
         };
 
         loadMainRelatedData();
+        return () => {
+            cancelled = true;
+        };
     }, [
         existingValues?._id,
         shouldLoadMainRelated,
@@ -121,6 +129,8 @@ function OptionsPage() {
             return;
         }
 
+        let cancelled = false;
+
         const loadTabData = async () => {
             setIsFetchingRegularTab(true);
             const filter = {
@@ -128,6 +138,7 @@ function OptionsPage() {
                 ...(activeTabItem.relatedDataFilters || {}),
             };
             const data = (await getAllItems(activeTabItem.name, filter))?.data;
+            if (cancelled) return;
 
             setRegularTabData((prev: Record<string, unknown>) => ({
                 ...prev,
@@ -137,6 +148,9 @@ function OptionsPage() {
         };
 
         loadTabData();
+        return () => {
+            cancelled = true;
+        };
     }, [
         existingValues?._id,
         activeTabItem,
