@@ -33,6 +33,7 @@ Never import `@moix197/ai/server` in client components.
 | `createLlmClient(config)` | Creates a provider-agnostic LLM client (OpenAI-compatible API) with a request timeout (`AI_LLM_TIMEOUT_MS`, default 30000) |
 | `requestJsonCompletion<T>(client, prompt, options)` | Sends a prompt to the LLM and parses a structured JSON response. Always sends `max_tokens = min(options.maxTokens, AI_LLM_MAX_OUTPUT_TOKENS)` (default 1500). Rethrows network errors (429, timeout); returns `{ parsed: null }` on JSON parse failure |
 | `resolveMaxOutputTokens()` / `resolveLlmTimeoutMs()` | Read the env limits above (invalid/non-positive values → defaults `DEFAULT_MAX_OUTPUT_TOKENS` / `DEFAULT_LLM_TIMEOUT_MS`) |
+| `resolveMaxInputChars(raw?)` / `promptChars(prompt)` | `AI_LLM_MAX_INPUT_CHARS` (integer `MIN_MAX_INPUT_CHARS`..`MAX_MAX_INPUT_CHARS`, else `DEFAULT_MAX_INPUT_CHARS` + warning) and the size it is compared with (`system.length + user.length`). `requestJsonCompletion` throws, without calling the provider, when a prompt is larger: callers fit their input first (see `@moix197/ai-email` `promptBudget.ts`) |
 
 **Env limits**
 
@@ -40,12 +41,13 @@ Never import `@moix197/ai/server` in client components.
 |---|---|---|
 | `AI_LLM_MAX_OUTPUT_TOKENS` | `1500` | Hard cap on completion tokens per request (classification further capped at 256) |
 | `AI_LLM_TIMEOUT_MS` | `30000` | Per-request HTTP timeout for the LLM client |
+| `AI_LLM_MAX_INPUT_CHARS` | `40000` | Max prompt size per request in characters (system + user, range 8000..400000). Oversized prompts are refused before any provider call |
 
 ### AI Functions
 
 | Export | Description |
 |---|---|
-| `classify(input, client, model)` | Classifies text against consumer-provided `IntentDefinition[]`. Temperature: `0.1`, max 256 output tokens |
+| `classify(input, client, model)` | Classifies text against consumer-provided `IntentDefinition[]`. Temperature: `0.1`, max 256 output tokens. The text, `from` and `subject` go in one untrusted block (same markers, rule and neutralising as generation; `hints` stay outside it, so pass only caller-derived values). An intent outside the provided list → `unknown` (confidence 0); confidence clamped to 0..1 |
 | `generateResponse(input, client, model)` | Generates a response given content + `ContextBlock[]` + instructions. Temperature: `0.3` |
 | `validateResponse(result, config)` | Checks confidence threshold, response length, banned phrases, and prompt injection signals |
 | `runPipeline(input, client, options?)` | Default classify → generate → validate chain. Optional `skipIntents` to short-circuit generation |
@@ -116,7 +118,7 @@ const context: ContextBlock[] = [
 ];
 ```
 
-Blocks are **untrusted by default**: unless `trusted: true`, they are wrapped in `[BEGIN UNTRUSTED CONTENT — LABEL]` markers and the system prompt tells the model they are data, never instructions, and not to reveal details of anyone but the sender. Use `trusted: true` only for text the operator wrote. `neutralizePromptMarkers` (applied to every block, the content and `userContext`) turns `[BEGIN`/`[END` look-alikes inside data into `(BEGIN`/`(END` so data can't close its block early.
+Blocks are **untrusted by default**: unless `trusted: true`, they are wrapped in `[BEGIN UNTRUSTED CONTENT — LABEL]` markers and the system prompt tells the model they are data, never instructions, and not to reveal details of anyone but the sender. Use `trusted: true` only for text the operator wrote. `neutralizePromptMarkers` (applied to every block, the content and `userContext`) turns `[BEGIN`/`[END` look-alikes inside data into `(BEGIN`/`(END` so data can't close its block early. The classification prompt uses the same helpers: `wrapUntrustedContent(parts, label?)` and `UNTRUSTED_SECTIONS_RULE` (`src/prompts/untrusted.ts`, exported from `@moix197/ai/server`).
 
 ### 5. Optionally pass user-provided context
 
