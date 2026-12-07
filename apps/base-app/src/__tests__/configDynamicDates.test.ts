@@ -13,6 +13,7 @@ import { buildValuesFromConfig } from "@moix197/helpers/server";
 import { basicConfigs, getConfigByCategory } from "@/data/config/configs";
 import tenants from "@/data/config/tenants";
 import applied_plans from "@/data/config/applied_plans";
+import invites from "@/data/config/invites";
 
 const TENANT_ID = "64b000000000000000000001";
 /** `futureDate` adds calendar days (local time, as Date#setDate). */
@@ -69,3 +70,11 @@ describe("hook timestamps are computed per run", () => {
     });
 });
 
+describe("invites expiry", () => {
+    it("expiresAt is 14 days after the invite is created", async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2026-03-01T10:00:00Z"));
+        const built = await buildValuesFromConfig(invites.beforeNew[0], { tenantId: TENANT_ID });
+        expect(built.expiresAt).toEqual(addDays("2026-03-01T10:00:00Z", 14));
+    });
+});
