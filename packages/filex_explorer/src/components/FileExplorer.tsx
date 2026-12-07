@@ -16,8 +16,8 @@ interface FileExplorerProps {
     isFormSelection?: boolean;
     setValue: (value: string) => void;
     setIsModalOpen: (isModalOpen?: boolean) => void;
-    imageCategory: string;
-    useItemIdAsImageParent: boolean;
+    imageCategory?: string;
+    useItemIdAsImageParent?: boolean;
     parentCategory?: string;
     parentItemId?: string;
     activeTenantId?: string;
