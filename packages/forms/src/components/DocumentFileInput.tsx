@@ -19,6 +19,11 @@ import {
 } from "@moix197/base-ui";
 import { FileUploadButton } from "@moix197/base-ui";
 import { useNotificationActions } from "@moix197/notifications";
+import type { DataRecord } from "@moix197/helpers";
+import type { FormSetter, ResolvedFieldDefOfType } from "../types";
+
+/** A file the upload endpoint returned (what `FileUploadButton` reports). */
+type UploadedFileRecord = DataRecord;
 
 interface DocumentFileInputProps {
     value: {
@@ -29,17 +34,17 @@ interface DocumentFileInputProps {
         size?: number;
         uploadedAt?: string;
     } | null;
-    setValue: (value: any) => void;
+    setValue: FormSetter;
     label?: string;
     required?: boolean;
     rootName: string; // e.g., "projects"
     parentId: string; // e.g., project._id
     documentFolder: string; // e.g., "contract"
     tenantId: string;
-    allowedTypes?: string[];
+    allowedTypes?: readonly string[];
     // PDF Extraction props
     category?: string;
-    fieldConfig?: any;
+    fieldConfig?: Pick<ResolvedFieldDefOfType<"file">, "enablePdfExtraction">;
 }
 
 function DocumentFileInput({
@@ -95,7 +100,7 @@ function DocumentFileInput({
     };
 
     // Handle file upload completion
-    const handleUploadComplete = (files?: any[]) => {
+    const handleUploadComplete = (files?: UploadedFileRecord[]) => {
         if (files && files.length > 0) {
             const file = files[0]; // Only take first file for single document
             setValue({
@@ -232,7 +237,7 @@ function DocumentFileInput({
                     parentFolderId={parentId}
                     subFolder={documentFolder}
                     tenantId={tenantId}
-                    allowedTypes={allowedTypes}
+                    allowedTypes={allowedTypes && [...allowedTypes]}
                     onUploadComplete={handleUploadComplete}
                     maxFiles={1}
                     className="bg-primary dark:bg-background border-1 border-third-darker text-secondary"

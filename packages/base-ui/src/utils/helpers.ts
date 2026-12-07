@@ -2,14 +2,16 @@ import { reportApiResponse } from "./sessionInvalidation";
 
 async function getCall(
 	url: string,
-	params: Record<string, any> | null = null,
+	params: Record<string, unknown> | null = null,
 	method: "GET" | "DELETE" = "GET",
 	contentType = { "Content-Type": "application/json" }
 ) {
 	let queryString = "";
 
 	if (params) {
-		queryString = new URLSearchParams(params).toString();
+		queryString = new URLSearchParams(
+			Object.entries(params).map(([key, value]) => [key, String(value)])
+		).toString();
 		queryString = `?${queryString}`;
 	}
 	try {
@@ -33,7 +35,7 @@ async function getCall(
 
 async function postCall(
 	url: string,
-	content: Record<string, any> | string,
+	content: Record<string, unknown> | string,
 	type = "json",
 	contentType = { "Content-Type": "application/json" }
 ) {
@@ -65,7 +67,7 @@ function mergeObjects<T extends object, U extends object>(
 
 	for (const key in obj1) {
 		if (!(key in obj2)) {
-			(merged as any)[key] = obj1[key as keyof T];
+			Reflect.set(merged, key, obj1[key]);
 		}
 	}
 
@@ -79,18 +81,19 @@ function delay(time: number = 0): Promise<void> {
 }
 
 function debounce(
-	valueWhenChecked: any,
-	valueNow: any,
+	valueWhenChecked: { current: unknown },
+	valueNow: string | number,
 	delay = 300,
-	cb: any,
-	prevDebounce: any
+	cb: () => void,
+	prevDebounce: { timeoutId?: ReturnType<typeof setTimeout> }
 ) {
-	prevDebounce.timeoutId = clearTimeout(prevDebounce.timeoutId);
+	clearTimeout(prevDebounce.timeoutId);
+	prevDebounce.timeoutId = undefined;
 
 	valueWhenChecked.current = valueNow;
 
 	prevDebounce.timeoutId = setTimeout(function () {
-		if (valueNow == "" || parseFloat(valueNow) == 0) return;
+		if (valueNow == "" || parseFloat(String(valueNow)) == 0) return;
 		if (valueNow == valueWhenChecked.current) {
 			cb();
 		}

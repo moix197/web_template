@@ -10,65 +10,12 @@ import {
   getStatusBadgeColor,
   getStatusBorderColor,
 } from "../../utils/statusColorMap";
-import { isActiveStatus, resolveFieldDisplayValue, formatInTenantTimezone } from "@moix197/helpers";
+import { isActiveStatus, resolveFieldDisplayValue, formatInTenantTimezone, getNestedValue } from "@moix197/helpers";
+import type { ItemListProps, TableRow, TableValue } from "./tableTypes";
 import { uiStrings, useLocale } from "@moix197/i18n";
 
-type TableValue = {
-  key: string;
-  value: string;
-  label?: string;
-  className?: string;
-  type?: string;
-  prefix?: string;
-};
-
-interface TimelineProps {
-  data: any;
-  valuesToUse: TableValue[];
-  indexValueName?: string;
-  itemUrl?: string;
-  quickMenuData?: string[];
-  itemName?: string;
-  cb?: (item: any, index: number) => void;
-  deleteItemCb?: (item: any) => void;
-  moveItemCb?: (item: any, direction: "up" | "down") => void | Promise<void>;
-  arrayListActiveItem?: any;
-  customActions?: Array<{
-    label: string;
-    title?: string;
-    icon?: React.ReactNode;
-    onClick?: (item: any, index: number) => Promise<void>;
-    hookType?: string;
-    targetCategory?: string;
-    sourceConfig?: string;
-    sourceField?: string;
-  }>;
-  sourceConfig?: string;
-  sourceField?: string;
-  category?: string;
-  isRelated: boolean;
-  config?: any;
-  existingValues?: any;
-  activeTenantId?: string;
-  relatedDataByCategory?: Record<string, any[]>;
-  sortableFields?: string[];
-  currentSortField?: string;
-  isLoading?: boolean;
-  useDrawerToUpdate?: boolean;
-  currentSortOrder?: "asc" | "desc";
-  onSortChange?: (field: string, order: "asc" | "desc") => void;
-  initialLimit?: number;
-  indexOffset?: number;
+interface TimelineProps<TRow extends TableRow = TableRow> extends ItemListProps<TRow> {
   highlight?: string[];
-  /** Tenant IANA timezone used to render date-with-time fields. Defaults to "UTC". */
-  tenantTz?: string;
-  /** Locale for date formatting. Defaults to the active UI locale from useLocale(). */
-  locale?: string;
-}
-
-function getNestedValue(obj: any, path: string) {
-  if (!path || path.indexOf(".") === -1) return obj[path];
-  return path.split(".").reduce((acc, key) => acc?.[key], obj);
 }
 
 
@@ -87,7 +34,7 @@ function getDotColor(status: string): string {
 }
 
 function isItemHighlighted(
-  item: any,
+  item: TableRow,
   index: number,
   totalItems: number,
   highlight?: string[],
@@ -109,7 +56,7 @@ function isItemHighlighted(
   return false;
 }
 
-const TimelineList = ({
+const TimelineList = <TRow extends TableRow = TableRow,>({
   data,
   valuesToUse,
   indexValueName,
@@ -136,7 +83,7 @@ const TimelineList = ({
   highlight,
   tenantTz = "UTC",
   locale: localeProp,
-}: TimelineProps) => {
+}: TimelineProps<TRow>) => {
   const [activeItemIndex, setActiveItemIndex] = useState(null as number | null);
   const [showAll, setShowAll] = useState(false);
   const { locale } = useLocale();
@@ -181,18 +128,18 @@ const TimelineList = ({
     return data;
   }, [data, initialLimit, showAll]);
 
-  const isTruncated = initialLimit && !showAll && data?.length > initialLimit;
+  const isTruncated = initialLimit && !showAll && (data?.length ?? 0) > initialLimit;
 
   const hasAnyHighlighted = useMemo(() => {
     if (!highlight?.length || !displayedData?.length) return false;
-    return displayedData.some((item: any, index: number) =>
+    return displayedData.some((item, index) =>
       isItemHighlighted(item, index, displayedData.length, highlight, statusField)
     );
   }, [displayedData, highlight, statusField]);
 
   useEffect(() => {
-    if (cb && activeItemIndex !== null && data[activeItemIndex]) {
-      cb(data[activeItemIndex], activeItemIndex);
+    if (cb && activeItemIndex !== null && data?.[activeItemIndex]) {
+      cb(data?.[activeItemIndex], activeItemIndex);
     }
   }, [data]);
 
@@ -202,12 +149,12 @@ const TimelineList = ({
     }
   }, [arrayListActiveItem]);
 
-  function handleRowClick(item: any, index: number) {
+  function handleRowClick(item: TRow, index: number) {
     setActiveItemIndex(index);
     cb && cb(item, index);
   }
 
-  function renderCellValue(field: TableValue, item: any) {
+  function renderCellValue(field: TableValue, item: TRow) {
     const prefix = field.prefix || "";
     if (!field?.type || field.type === "text") {
       return (
@@ -271,7 +218,7 @@ const TimelineList = ({
         aria-label={uiStrings.nav.timeline[locale]}
         className="relative flex flex-col w-full"
       >
-        {displayedData.map((item: any, index: number) => {
+        {displayedData.map((item, index) => {
           const originalIndex = indexOffset + index;
           const highlighted = isItemHighlighted(item, index, displayedData.length, highlight, statusField);
           const isLast = index === displayedData.length - 1;
@@ -402,8 +349,8 @@ const TimelineList = ({
                           deleteItemCb={deleteItemCb || null}
                           moveItemCb={moveItemCb || null}
                           itemIndex={originalIndex}
-                          itemsLength={data.length}
-                          customActions={customActions as any}
+                          itemsLength={data?.length}
+                          customActions={customActions}
                           sourceConfig={sourceConfig}
                           sourceField={sourceField}
                           category={category}
@@ -445,7 +392,7 @@ const TimelineList = ({
       {isTruncated && (
         <div className="flex justify-center py-3">
           <SolidButton size="sm" onClick={() => setShowAll(true)}>
-            Show all {data.length} items
+            Show all {data?.length} items
           </SolidButton>
         </div>
       )}

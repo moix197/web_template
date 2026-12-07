@@ -60,8 +60,8 @@ function NewTenantPage() {
                         operationType="create"
                         existingValues={browserDefaults}
                         config={config}
-                        cb={async (item: any) => {
-                            await createNew(item);
+                        cb={async (item) => {
+                            return await createNew(item);
                         }}
                     ></BasicForm>
                 </main>

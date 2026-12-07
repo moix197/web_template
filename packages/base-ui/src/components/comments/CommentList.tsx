@@ -7,10 +7,12 @@ import { SectionBorder } from "../borders/SectionBorder";
 import { useTenantData } from "@moix197/workspaces";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { uiStrings, useLocale } from "@moix197/i18n";
+import type { RelatedSectionDef } from "@moix197/helpers";
+import type { CommentRecord } from "../../types/comments";
 
 interface CommentListProps {
-    relatedItemData?: any[];
-    relatedItem?: any;
+    relatedItemData?: CommentRecord[];
+    relatedItem?: RelatedSectionDef;
     parentId?: string;
     parentCategory?: string;
 }

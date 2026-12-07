@@ -7,17 +7,19 @@ import {
     usePayPalScriptReducer,
 } from "@paypal/react-paypal-js";
 import { SolidButton } from "../buttons/GeneralButtons";
+import type { DataRecord } from "@moix197/helpers";
+import { thrownMessage } from "../../utils/thrownMessage";
 
 export interface PayPalButtonProps {
-    planId: string;
+    planId: string | undefined;
     merchantAccountId: string;
-    activeTenant: any; // REQUIRED: Active tenant for security/isolation
+    activeTenant: DataRecord | undefined; // REQUIRED: Active tenant for security/isolation
     mode?: "one-time" | "subscription"; // Payment mode (default: "one-time")
     contactId?: string; // Optional: B2B flow (one-time only)
     parentModel?: string; // Optional: defaults to Plan (one-time only)
     parentId?: string; // Optional: defaults to planId (one-time only)
     onSuccess: (orderId: string) => void;
-    onError: (error: any) => void;
+    onError: (error: unknown) => void;
     onCancel?: () => void;
     className?: string;
 }
@@ -140,8 +142,8 @@ export function PayPalButton({
                 }
 
                 return data.data.orderId;
-            } catch (err: any) {
-                const errorMsg = err.message || "Unexpected error occurred";
+            } catch (err) {
+                const errorMsg = thrownMessage(err) || "Unexpected error occurred";
                 setError(errorMsg);
                 onError(err);
                 throw err;
@@ -199,8 +201,8 @@ export function PayPalButton({
 
                 // Return the subscription ID - PayPal SDK will handle approval URL
                 return data.data.subscriptionId;
-            } catch (err: any) {
-                const errorMsg = err.message || "Unexpected error occurred";
+            } catch (err) {
+                const errorMsg = thrownMessage(err) || "Unexpected error occurred";
                 setError(errorMsg);
                 onError(err);
                 throw err;
@@ -239,9 +241,9 @@ export function PayPalButton({
                 // Success - call the onSuccess callback
                 onSuccess(data.orderID);
             }
-        } catch (err: any) {
+        } catch (err) {
             const errorMsg =
-                err.message ||
+                thrownMessage(err) ||
                 (mode === "subscription"
                     ? "Subscription approval failed"
                     : "Payment capture failed");

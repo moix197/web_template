@@ -6,25 +6,34 @@ import {
     SaveStatusIndicator,
     useAutoSave,
 } from "@moix197/base-ui";
-import { setNestedValue } from "@moix197/helpers";
 import InputTime from "./InputTime";
+import { toDate, toIsoString } from "../utils";
+import type {
+    AutoSaveCallback,
+    CalculatedValueGetter,
+    FormSetter,
+    ResolvedFieldDefOfType,
+} from "../types";
+
+type DateFieldProps = ResolvedFieldDefOfType<"date">;
 
 interface InputDateProps {
-    value: any;
-    setValue: (value: any) => void;
+    /** A Date or an ISO string once set; empty otherwise (filters hand any draft value). */
+    value: unknown;
+    setValue: FormSetter;
     name: string;
     label?: string;
     placeholder?: string;
     disable?: boolean;
     operationType?: string;
-    cb?: any;
-    dateView?: "full" | "month" | "year" | "month-year";
+    cb?: AutoSaveCallback;
+    dateView?: DateFieldProps["dateView"];
     minDate?: Date;
     maxDate?: Date;
     autoHide?: boolean;
     weekStart?: number;
     calculatedFieldDependencies?: string[];
-    getCalculatedFieldValue?: (fieldName: string) => any;
+    getCalculatedFieldValue?: CalculatedValueGetter;
     includeTime?: boolean; // NEW: Show time input next to date
 }
 
@@ -48,21 +57,21 @@ function InputDate({
     const [selectedDate, setSelectedDate] = useState<Date | null>();
 
     // Auto-save hook with date formatting
-    const { saveState, triggerSave, markModified } = useAutoSave({
+    const { saveState, triggerSave, markModified } = useAutoSave<unknown>({
         name,
         value,
         operationType,
         cb,
         calculatedFieldDependencies,
         getCalculatedFieldValue,
-        extractValueFn: (dateValue: Date | null) => {
+        extractValueFn: (dateValue) => {
             if (!dateValue) return null;
             if (includeTime) {
                 // Full datetime with time
-                return dateValue.toISOString();
+                return toIsoString(dateValue);
             } else {
                 // Date only (YYYY-MM-DD)
-                return dateValue.toISOString().split("T")[0];
+                return toIsoString(dateValue).split("T")[0];
             }
         },
     });
@@ -84,7 +93,8 @@ function InputDate({
                     dateValue = new Date(value);
                 }
             } else {
-                dateValue = value;
+                // Anything else that is set holds a Date; a non-date selects nothing.
+                dateValue = toDate(value) ?? new Date(NaN);
             }
 
             setSelectedDate(dateValue);
@@ -109,8 +119,7 @@ function InputDate({
 
         if (includeTime && value) {
             // Preserve the time from the existing value
-            const existingDate =
-                value instanceof Date ? value : new Date(value);
+            const existingDate = toDate(value) ?? new Date(NaN);
             finalDate = new Date(
                 date.getFullYear(),
                 date.getMonth(),

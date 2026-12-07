@@ -10,6 +10,12 @@ import { postCall } from "../../utils/helpers";
 import type { MentionData } from "@moix197/text-editor";
 import { useDashboardData } from "@moix197/dashboard";
 import { uiStrings, useLocale } from "@moix197/i18n";
+import type { DataRecord } from "@moix197/helpers";
+import type {
+    CommentActiveTenant,
+    CommentsConfigView,
+    CommentUserTenant,
+} from "../../types/comments";
 
 // Dynamic import to prevent SSR issues with Quill
 const MentionTextarea = dynamic(
@@ -26,11 +32,11 @@ const MentionTextarea = dynamic(
 );
 
 interface InlineCommentFormProps {
-    currentUserTenant: any;
+    currentUserTenant: CommentUserTenant | null | undefined;
     parentId: string;
-    parentScope: string;
-    config: any;
-    activeTenant: any;
+    parentScope: string | undefined;
+    config: CommentsConfigView | null | undefined;
+    activeTenant: CommentActiveTenant | null | undefined;
     onSuccess: () => void;
 }
 
@@ -51,11 +57,11 @@ export function InlineCommentForm({
     const { locale } = useLocale();
 
     // Fetch users for mention autocomplete
-    const [usersForMentions, setUsersForMentions] = useState<any[]>([]);
+    const [usersForMentions, setUsersForMentions] = useState<DataRecord[]>([]);
     useDashboardData("userTenants", setUsersForMentions, false);
 
     const visibilityOptions =
-        config?.forms?.new?.find((field: any) => field.name === "visibility")
+        config?.forms?.new?.find((field) => field.name === "visibility")
             ?.options || [];
 
     const handleEditorChange = (
@@ -159,7 +165,7 @@ export function InlineCommentForm({
                     <Select
                         value={visibility}
                         onChange={(e) => setVisibility(e.target.value)}
-                        options={visibilityOptions.map((opt: any) => ({
+                        options={visibilityOptions.map((opt) => ({
                             value: opt.value,
                             label: opt.name,
                         }))}

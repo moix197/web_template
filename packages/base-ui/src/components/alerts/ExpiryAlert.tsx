@@ -6,7 +6,7 @@ export interface ExpiryAlertProps {
     item:
         | {
               cancelAt?: Date | string;
-              [key: string]: any;
+              [key: string]: unknown;
           }
         | null
         | undefined;

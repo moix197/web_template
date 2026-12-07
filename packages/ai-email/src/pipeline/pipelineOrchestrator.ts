@@ -1,9 +1,10 @@
 import { QueueManager } from "@moix197/queue/server";
-import { createLlmClient, validateResponse } from "@moix197/ai/server";
+import { createLlmClient, resolveMaxInputChars, validateResponse } from "@moix197/ai/server";
 import { getAiEmailConfig } from "../config";
 import { classifyIntent } from "./intentClassifier";
 import { buildContext } from "./contextBuilder";
 import { generateDraft } from "./draftGenerator";
+import type { DraftGeneratorParams } from "./draftGenerator";
 import { preClassify } from "./preClassifier";
 import { findUnverifiedContactDetails } from "./contactDetailsCheck";
 import { consumeTenantLlmBudget, LLM_BUDGET_EXHAUSTED_MESSAGE } from "../llmBudget";
@@ -39,13 +40,22 @@ import {
 import type { AiDraftStatus, AiIntent } from "@moix197/helpers";
 import type {
     AiContext,
+    AiEmailConfig,
     AiEmailDraft,
     AiEmailPipelineConfig,
     AuditLogEntry,
+    ContextData,
     FindOneAndUpdateInDbFn,
 } from "../types";
 import { fromEmailField, senderAddressOf } from "./emailFields";
-import { prepareEmailBodyForPrompt, resolveEmailBodyText } from "./emailBody";
+import { clampMaxBodyChars, resolveEmailBodyText, truncateBodyText } from "./emailBody";
+import {
+    capPromptField,
+    fitClassifyBodyToInputBudget,
+    fitDraftParamsToInputBudget,
+    MAX_PROMPT_FROM_CHARS,
+    MAX_PROMPT_SUBJECT_CHARS,
+} from "./promptBudget";
 
 export interface OrchestratorDeps {
     getDataFromDb: GetDataFromDbFn;
@@ -173,16 +183,61 @@ function isIntentIn(intents: AiIntent[], intent: AiIntent | null): boolean {
     return intent !== null && intents.includes(intent);
 }
 
-/** Text the draft may legitimately quote contact details from (sender-scoped). */
-function collectAllowedContactSources(draft: AiEmailDraft, email: IncomingEmail | null | undefined): string[] {
-    return [
-        JSON.stringify(draft.contextSnapshot ?? {}),
-        JSON.stringify(email?.from ?? ""),
-        JSON.stringify(email?.to ?? ""),
-        email?.subject ?? "",
-        // Full body (not the prompt-truncated one): anything the sender wrote is theirs to quote.
-        resolveEmailBodyText(email),
-    ];
+/**
+ * Draft generation params exactly as the generation stage sends them: body
+ * extracted once, capped at maxBodyChars and fitted with the context into
+ * AI_LLM_MAX_INPUT_CHARS. Deterministic, so validation can recompute what the
+ * model saw. Throws when the prompt cannot fit.
+ */
+function buildFittedDraftParams(
+    email: IncomingEmail,
+    draft: AiEmailDraft,
+    contextSnapshot: ContextData,
+    tenant: TenantFields | null | undefined,
+    pipelineConfig: AiEmailPipelineConfig,
+    config: AiEmailConfig,
+): DraftGeneratorParams {
+    const industry: string = tenant?.industry ?? "";
+    // Only deduplicated MIME types are stored (no filenames / Content-Disposition), which
+    // cannot tell attachments from inline images or signature parts: none are reported.
+    const attachments: Array<{ filename?: string }> = [];
+    const base: DraftGeneratorParams = {
+        email: {
+            subject: capPromptField(email.subject ?? "", MAX_PROMPT_SUBJECT_CHARS),
+            from: capPromptField(senderAddressOf(email.from), MAX_PROMPT_FROM_CHARS),
+            body: "",
+            attachments,
+        },
+        contextData: contextSnapshot,
+        tone: pipelineConfig.toneInstructions[industry] ?? "Respond professionally and helpfully.",
+        businessName: tenant?.name ?? tenant?.businessName ?? "Our Business",
+        language: draft.detectedLanguage ?? "en",
+        userContext: contextSnapshot.aiContextContent ?? null,
+    };
+    return fitDraftParamsToInputBudget(base, resolveEmailBodyText(email), clampMaxBodyChars(config.maxBodyChars), resolveMaxInputChars());
+}
+
+/**
+ * Text the draft may legitimately quote contact details from (sender-scoped):
+ * the context and capped body the model actually saw, plus the headers.
+ */
+async function collectAllowedContactSources(
+    draft: AiEmailDraft,
+    email: IncomingEmail | null | undefined,
+    deps: Pick<OrchestratorDeps, "getDataFromDb" | "models" | "pipelineConfig"> & { tenantId: string; config: AiEmailConfig },
+): Promise<string[]> {
+    const headers = [JSON.stringify(email?.from ?? ""), JSON.stringify(email?.to ?? ""), email?.subject ?? ""];
+    if (email && draft.contextSnapshot) {
+        const tenant = await loadTenant(deps.tenantId, deps);
+        try {
+            const seen = buildFittedDraftParams(email, draft, draft.contextSnapshot, tenant, deps.pipelineConfig, deps.config);
+            return [JSON.stringify(seen.contextData), ...headers, seen.email.body];
+        } catch {
+            // The prompt could not be built (so generation failed too): fall back to the capped body.
+        }
+    }
+    const cappedBody = truncateBodyText(resolveEmailBodyText(email), clampMaxBodyChars(deps.config.maxBodyChars));
+    return [JSON.stringify(draft.contextSnapshot ?? {}), ...headers, cappedBody];
 }
 
 // ─── Classification ───────────────────────────────────────────────────────────
@@ -275,6 +330,25 @@ export async function runClassification(
         return;
     }
 
+    const hints: string[] = [];
+    if ((email.rawMetadata?.contentTypes ?? []).includes("text/calendar")) hints.push("has_calendar_attachment");
+    if (email.rawMetadata?.listUnsubscribe) hints.push("has_unsubscribe_header");
+    if (email.rawMetadata?.listId) hints.push("from_mailing_list");
+    if (/^no-?reply@|^notifications?@/i.test(fromEmailField(email.from) ?? "")) hints.push("from_noreply_address");
+
+    // Body extracted once per job, capped for classification and fitted into AI_LLM_MAX_INPUT_CHARS.
+    const promptHeaders = {
+        from: capPromptField(fromEmailField(email.from) ?? "", MAX_PROMPT_FROM_CHARS),
+        subject: capPromptField(email.subject ?? "", MAX_PROMPT_SUBJECT_CHARS),
+    };
+    const body = fitClassifyBodyToInputBudget(
+        promptHeaders,
+        hints,
+        resolveEmailBodyText(email),
+        clampMaxBodyChars(config.classifyMaxBodyChars),
+        resolveMaxInputChars(),
+    );
+
     if (!(await consumeTenantLlmBudget(tenantId))) {
         await updateDraftStatusAndLog(draftId, "skipped", { errorMessage: LLM_BUDGET_EXHAUSTED_MESSAGE }, "Skipped classification: tenant daily AI budget exhausted", { updateItemFromDb, models, tenantId });
         await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models, tenantId });
@@ -284,20 +358,10 @@ export async function runClassification(
     await updateDraftStatusAndLog(draftId, "classifying", {}, "Starting classification", { updateItemFromDb, models, tenantId });
     await syncEmailAiStatus(incomingEmailId, "classifying", { updateItemFromDb, models, tenantId });
 
-    const hints: string[] = [];
-    if ((email.rawMetadata?.contentTypes ?? []).includes("text/calendar")) hints.push("has_calendar_attachment");
-    if (email.rawMetadata?.listUnsubscribe) hints.push("has_unsubscribe_header");
-    if (email.rawMetadata?.listId) hints.push("from_mailing_list");
-    if (/^no-?reply@|^notifications?@/i.test(fromEmailField(email.from) ?? "")) hints.push("from_noreply_address");
-
     const llmClient = createLlmClient({ apiKey: config.apiKey, baseUrl: config.baseUrl });
 
     const result = await classifyIntent(
-        {
-            from: fromEmailField(email.from) ?? "",
-            subject: email.subject ?? "",
-            body: prepareEmailBodyForPrompt(email, config.maxBodyChars),
-        },
+        { ...promptHeaders, body },
         llmClient,
         config.classificationModel,
         hints,
@@ -496,9 +560,16 @@ export async function runDraftGeneration(
     }
 
     const tenant = await loadTenant(tenantId, { getDataFromDb, models });
-    const industry: string = tenant?.industry ?? "";
-    const businessName: string = tenant?.name ?? tenant?.businessName ?? "Our Business";
-    const tone: string = pipelineConfig.toneInstructions[industry] ?? "Respond professionally and helpfully.";
+
+    let draftParams: DraftGeneratorParams;
+    try {
+        draftParams = buildFittedDraftParams(email, draft, draft.contextSnapshot, tenant, pipelineConfig, config);
+    } catch (err) {
+        const message = getErrorField(err, "message") ?? "Draft prompt could not be built";
+        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: message }, `Draft generation not started: ${message}`, { updateItemFromDb, models, tenantId });
+        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models, tenantId });
+        return;
+    }
 
     // "failed" (not "skipped") so the user can regenerate once the budget resets.
     if (!(await consumeTenantLlmBudget(tenantId))) {
@@ -523,30 +594,7 @@ export async function runDraftGeneration(
 
         const llmClient = createLlmClient({ apiKey: config.apiKey, baseUrl: config.baseUrl });
 
-        const emailBody = prepareEmailBodyForPrompt(email, config.maxBodyChars);
-        // Only deduplicated MIME types are stored (no filenames / Content-Disposition), which
-        // cannot tell attachments from inline images or signature parts: none are reported.
-        const attachments: Array<{ filename?: string }> = [];
-        const contextSnapshot = draft.contextSnapshot;
-        const aiContextContent = contextSnapshot.aiContextContent ?? null;
-
-        const draftResult = await generateDraft(
-            {
-                email: {
-                    subject: email.subject ?? "",
-                    from: senderAddressOf(email.from),
-                    body: emailBody,
-                    attachments,
-                },
-                contextData: contextSnapshot,
-                tone,
-                businessName,
-                language: draft.detectedLanguage ?? "en",
-                userContext: aiContextContent,
-            },
-            llmClient,
-            config.draftModel,
-        );
+        const draftResult = await generateDraft(draftParams, llmClient, config.draftModel);
 
         if (!draftResult.draftReply) {
             await updateDraftStatusAndLog(draftId, "failed", { errorMessage: "LLM returned empty draft" }, "Draft generation returned empty content", { updateItemFromDb, models, tenantId });
@@ -618,6 +666,7 @@ export async function runValidation(
 
     const email = await loadEmail(incomingEmailId, tenantId, { getDataFromDb, models });
 
+    const allowedSources = await collectAllowedContactSources(draft, email, { getDataFromDb, models, pipelineConfig: deps.pipelineConfig, tenantId, config });
     const violations = validateResponse(
         {
             response: draft.draftReply ?? "",
@@ -628,7 +677,7 @@ export async function runValidation(
         },
         { confidenceThreshold: config.confidenceThreshold },
     );
-    const leak = findUnverifiedContactDetails(draft.draftReply ?? "", collectAllowedContactSources(draft, email));
+    const leak = findUnverifiedContactDetails(draft.draftReply ?? "", allowedSources);
     if (leak) violations.push(leak);
 
     const auditMsg = violations.length > 0

@@ -5,19 +5,47 @@ import type { IncomingEmail } from "@moix197/email-integrations";
 export const DEFAULT_MAX_BODY_CHARS = 8000;
 export const MIN_MAX_BODY_CHARS = 500;
 export const MAX_MAX_BODY_CHARS = 50_000;
+/** `AI_EMAIL_CLASSIFY_MAX_BODY_CHARS` default (same accepted range): classification needs less. */
+export const DEFAULT_CLASSIFY_MAX_BODY_CHARS = 2000;
 
-/**
- * `AI_EMAIL_MAX_BODY_CHARS`: max characters of an email body sent to the LLM.
- * Anything but an integer in [MIN, MAX] falls back to the default (warned).
- */
-export function resolveMaxBodyChars(raw: string | undefined = process.env.AI_EMAIL_MAX_BODY_CHARS): number {
-    if (raw === undefined || raw.trim() === "") return DEFAULT_MAX_BODY_CHARS;
+/** Integer env value in [MIN_MAX_BODY_CHARS, MAX_MAX_BODY_CHARS], else `fallback` (warned when set). */
+function resolveBodyCharsEnv(name: string, raw: string | undefined, fallback: number): number {
+    if (raw === undefined || raw.trim() === "") return fallback;
     const value = Number(raw.trim());
     if (Number.isInteger(value) && value >= MIN_MAX_BODY_CHARS && value <= MAX_MAX_BODY_CHARS) return value;
-    console.warn(
-        `[ai-email] AI_EMAIL_MAX_BODY_CHARS must be an integer in ${MIN_MAX_BODY_CHARS}..${MAX_MAX_BODY_CHARS}; using ${DEFAULT_MAX_BODY_CHARS}`,
-    );
-    return DEFAULT_MAX_BODY_CHARS;
+    console.warn(`[ai-email] ${name} must be an integer in ${MIN_MAX_BODY_CHARS}..${MAX_MAX_BODY_CHARS}; using ${fallback}`);
+    return fallback;
+}
+
+let warnedLegacyMaxBodyChars = false;
+
+/**
+ * `AI_EMAIL_MAX_BODY_CHARS`, or the deprecated `AI_MAX_BODY_CHARS` when only
+ * that one is set (warned once per process).
+ */
+export function readMaxBodyCharsEnv(env: NodeJS.ProcessEnv = process.env): string | undefined {
+    const current = env.AI_EMAIL_MAX_BODY_CHARS;
+    const legacy = env.AI_MAX_BODY_CHARS;
+    if ((current !== undefined && current.trim() !== "") || legacy === undefined || legacy.trim() === "") return current;
+    if (!warnedLegacyMaxBodyChars) {
+        warnedLegacyMaxBodyChars = true;
+        console.warn("[ai-email] AI_MAX_BODY_CHARS is deprecated: rename it to AI_EMAIL_MAX_BODY_CHARS");
+    }
+    return legacy;
+}
+
+/**
+ * `AI_EMAIL_MAX_BODY_CHARS`: max characters of an email body sent to the LLM
+ * for draft generation (and validation). Anything but an integer in
+ * [MIN, MAX] falls back to the default (warned).
+ */
+export function resolveMaxBodyChars(raw: string | undefined = readMaxBodyCharsEnv()): number {
+    return resolveBodyCharsEnv("AI_EMAIL_MAX_BODY_CHARS", raw, DEFAULT_MAX_BODY_CHARS);
+}
+
+/** `AI_EMAIL_CLASSIFY_MAX_BODY_CHARS`: same for classification (default 2000, same range). */
+export function resolveClassifyMaxBodyChars(raw: string | undefined = process.env.AI_EMAIL_CLASSIFY_MAX_BODY_CHARS): number {
+    return resolveBodyCharsEnv("AI_EMAIL_CLASSIFY_MAX_BODY_CHARS", raw, DEFAULT_CLASSIFY_MAX_BODY_CHARS);
 }
 
 type StoredBody = Pick<IncomingEmail, "bodyText" | "bodyHtml" | "snippet">;
@@ -49,14 +77,26 @@ function findCutIndex(text: string, maxChars: number): number {
 }
 
 /**
+ * `full` cut to at most `maxChars` (>= 0) characters on a boundary, plus a
+ * marker telling the model it saw only the beginning; unchanged when it fits.
+ */
+export function truncateBodyText(full: string, maxChars: number): string {
+    const cap = Math.max(Math.trunc(maxChars) || 0, 0);
+    if (full.length <= cap) return full;
+    const kept = cap === 0 ? "" : full.slice(0, findCutIndex(full, cap)).trimEnd();
+    return `${kept}\n\n[Message truncated: only the first ${kept.length} of ${full.length} characters are shown.]`;
+}
+
+/** `maxChars` clamped to the accepted range (non-numbers: the default). */
+export function clampMaxBodyChars(maxChars: number): number {
+    return Math.min(Math.max(Math.trunc(maxChars) || DEFAULT_MAX_BODY_CHARS, MIN_MAX_BODY_CHARS), MAX_MAX_BODY_CHARS);
+}
+
+/**
  * Body text for an LLM prompt, hard-capped at `maxChars` (clamped to the
  * accepted range). A truncated body is cut on a boundary and ends with a
  * marker telling the model it saw only the beginning.
  */
 export function prepareEmailBodyForPrompt(email: StoredBody | null | undefined, maxChars: number): string {
-    const cap = Math.min(Math.max(Math.trunc(maxChars) || DEFAULT_MAX_BODY_CHARS, MIN_MAX_BODY_CHARS), MAX_MAX_BODY_CHARS);
-    const full = resolveEmailBodyText(email);
-    if (full.length <= cap) return full;
-    const kept = full.slice(0, findCutIndex(full, cap)).trimEnd();
-    return `${kept}\n\n[Message truncated: only the first ${kept.length} of ${full.length} characters are shown.]`;
+    return truncateBodyText(resolveEmailBodyText(email), clampMaxBodyChars(maxChars));
 }

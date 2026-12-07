@@ -3,15 +3,27 @@
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Mention from "@tiptap/extension-mention";
+import type {
+    SuggestionKeyDownProps,
+    SuggestionProps,
+} from "@tiptap/suggestion";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { extractMentionsFromEditor, MentionData } from "../utils/mentionParser";
 import "./MentionTextarea.css";
+
+export interface MentionUser {
+    _id?: string;
+    display?: {
+        name?: string;
+        email?: string;
+    };
+}
 
 interface MentionTextareaProps {
     value: string;
     onChange: (text: string, mentions: MentionData[]) => void;
     placeholder?: string;
-    usersForMentions: any[];
+    usersForMentions: MentionUser[];
     activeTenantId?: string;
     className?: string;
     rows?: number;
@@ -19,7 +31,7 @@ interface MentionTextareaProps {
 }
 
 interface MentionSuggestionsProps {
-    items: any[];
+    items: MentionUser[];
     selectedIndex: number;
     onSelect: (index: number) => void;
 }
@@ -104,7 +116,7 @@ export function MentionTextarea({
 }: MentionTextareaProps) {
     const [isFocused, setIsFocused] = useState(false);
     const [suggestionState, setSuggestionState] = useState<{
-        items: any[];
+        items: MentionUser[];
         selectedIndex: number;
         isActive: boolean;
     }>({
@@ -114,7 +126,7 @@ export function MentionTextarea({
     });
 
     // Store command in ref for synchronous access (no async state updates)
-    const commandRef = useRef<any>(null);
+    const commandRef = useRef<SuggestionProps<MentionUser>["command"] | null>(null);
 
     // Handle item selection
     const handleSelectItem = useCallback(
@@ -213,7 +225,7 @@ export function MentionTextarea({
                     },
                     render: () => {
                         return {
-                            onStart: (props: any) => {
+                            onStart: (props: SuggestionProps<MentionUser>) => {
                                 // Store command in ref (synchronous, no re-render)
                                 commandRef.current = props.command;
                                 // Update UI state
@@ -223,7 +235,7 @@ export function MentionTextarea({
                                     isActive: true,
                                 });
                             },
-                            onUpdate: (props: any) => {
+                            onUpdate: (props: SuggestionProps<MentionUser>) => {
                                 // Update command ref
                                 commandRef.current = props.command;
                                 // Update UI state
@@ -236,7 +248,7 @@ export function MentionTextarea({
                                     ),
                                 }));
                             },
-                            onKeyDown: (props: any) => {
+                            onKeyDown: (props: SuggestionKeyDownProps) => {
                                 return handleKeyDown(props.event);
                             },
                             onExit: () => {

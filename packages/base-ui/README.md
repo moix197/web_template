@@ -18,13 +18,13 @@ Action menu component used in list rows and form-section headers. Renders up to 
 
 | Prop | Type | Required | Description |
 |------|------|----------|-------------|
-| `item` | `any` | Yes | The record being acted on |
-| `customActions` | `any[]` | No (default `[]`) | Action descriptors — same shape as `related[].customActions` |
+| `item` | `TItem extends ActionItem` (`DataRecord & { _id? }`) | Yes | The record being acted on (generic: callbacks receive the same type) |
+| `customActions` | `readonly QuickMenuAction[]` | No (default `[]`) | `CustomActionDef` with locale-resolved texts (`ResolvedCustomAction`), or a code action `{ onClick(item, index) }` (`CodeCustomAction`) |
 | `category` | `string` | No | Category name for the active record |
 | `activeTenantId` | `string` | No | Active tenant ID |
-| `config` | `any` | No | Full config map |
-| `existingValues` | `any` | No | Parent record values (for template rendering) |
-| `relatedDataByCategory` | `Record<string, any>` | No (default `{}`) | Related data keyed by category — tolerates `{}` without crash |
+| `config` | `QuickMenuConfig` | No | Locale-resolved category configs (reads `forms.update.values`, `customActionHooks`) |
+| `existingValues` | `DataRecord` | No | Parent record values (for template rendering) |
+| `relatedDataByCategory` | `Record<string, unknown[]>` | No (default `{}`) | Related data keyed by category — tolerates `{}` without crash |
 | `deleteItemCb` | `function` | No | Delete callback — rendered only when provided |
 | `editItemCb` | `function` | No | Edit/view callback — rendered only when provided |
 
@@ -230,9 +230,9 @@ type NavAction = {
 
 The `TableHover` component (`src/components/tables/TableHover.tsx`) renders a config-driven data grid. It is the default display mode for `ArrayList`.
 
-### Props (`TableProps`)
+### Props (`ItemListProps<TRow>`)
 
-Both `TableHover` and `StackedList` share the same `TableProps` interface:
+`TableHover`, `StackedList` and `TimelineList` share `ItemListProps<TRow>` (`src/components/tables/tableTypes.ts`; `TRow extends TableRow`, i.e. a `DataRecord` with optional `_id` / `_isPending`). `data` accepts `null`; `config` is the locale-resolved config map (`TableConfig`); `customActions` is `readonly QuickMenuAction[]`. The table below lists the props:
 
 | Prop | Type | Description |
 |------|------|-------------|
@@ -314,15 +314,15 @@ Utility function for grouping flat data arrays into labeled sections. Used by `A
 ### Signature
 
 ```typescript
-function groupItems(
-    data: any[],
+function groupItems<T = DataRecord>(
+    data: readonly T[] | null | undefined,
     groupByField: string,
-    groupOrder?: string[]
-): GroupedData[];
+    groupOrder?: readonly string[]
+): GroupedData<T>[];
 
-type GroupedData = {
+type GroupedData<T = DataRecord> = {
     groupKey: string;
-    items: any[];
+    items: T[];
     isEmpty: boolean;
 };
 ```
@@ -488,3 +488,12 @@ export function MyComponent() {
 - `useLocale()` must only be called inside Client Components (`'use client'` directive required).
 - All translatable strings are sourced from `uiStrings` — no inline `{ en, es }` literals in component files.
 - The locale context is provided by `LocaleProvider` (from `@moix197/i18n`), which is mounted in `apps/base-app/src/app/dashboard/layout.tsx`.
+
+---
+
+## Typing notes
+
+- No explicit `any` in this package. Shared shapes come from `@moix197/helpers` (`CustomActionDef`, `CommandPaletteConfigDef`, `ItemsTableColumnDef`, `DataRecord`, `ConfigIcon`, ...).
+- Components that read config texts from the dashboard context receive locale-resolved configs (`resolveConfigLocales` has turned `{ en, es }` into strings): use `ResolvedConfigTexts<T>` from helpers (e.g. `ResolvedCustomAction` in `src/types/customActions.ts`).
+- `SolidButton` forwards the standard button attributes (`ButtonProps`) to the inner `Button`; `confirmationData` is `{ titleText?, bodyText?, confirmText?, closeText?, actionColor? }`.
+- `SelectionGridRelatedWrapper` reads `SelectionGridComponentProps` (locale-resolved `componentProps` of the related section).
