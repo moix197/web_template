@@ -56,7 +56,7 @@ async function updateDataRoute(): Promise<any> {
     category: body.category,
     id: body.id,
     tenantId: getMembershipTenantId(userTenant),
-    userId: userToken?.id,
+    userId: (userToken as { id?: string } | undefined)?.id,
   });
   const {
     activeTenantConfigs,

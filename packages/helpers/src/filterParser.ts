@@ -243,14 +243,14 @@ export function parseFiltersAndSort(
         // layer's no-op guard treats the call as un-paginated.
         const limitRaw = parsedFilters._limit;
         if (limitRaw !== undefined) {
-            const parsedLimit = parseInt(limitRaw, 10);
+            const parsedLimit = parseInt(String(limitRaw), 10);
             if (!Number.isNaN(parsedLimit) && parsedLimit > 0) {
                 limit = parsedLimit;
             }
         }
         const offsetRaw = parsedFilters._offset;
         if (offsetRaw !== undefined) {
-            const parsedOffset = parseInt(offsetRaw, 10);
+            const parsedOffset = parseInt(String(offsetRaw), 10);
             if (!Number.isNaN(parsedOffset) && parsedOffset >= 0) {
                 skip = parsedOffset;
             }

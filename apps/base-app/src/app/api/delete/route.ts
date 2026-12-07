@@ -42,7 +42,7 @@ async function deleteDataRoute(): Promise<any> {
         category: body.category,
         id: itemId,
         tenantId: getMembershipTenantId(userTenant),
-        userId: userToken?.id,
+        userId: (userToken as { id?: string } | undefined)?.id,
     });
 
     const activeTenantConfigs = getConfigByCategory(userTenant?.tenantId?.industry);

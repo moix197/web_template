@@ -38,12 +38,13 @@
         "papaparse": "^5.5.3",
         "postcss": "*",
         "react": "*",
-        "react-dom": "*"
+        "react-dom": "*",
+        "socket.io-client": "^4.8.4"
     },
     "devDependencies": {
         "@types/mongoose": "^5.11.97",
-        "@types/papaparse": "^5.5.2",
         "@types/node": "^20",
+        "@types/papaparse": "^5.5.2",
         "@types/react": "*",
         "@types/react-dom": "*",
         "css-loader": "^6.10.0",

@@ -110,7 +110,9 @@ async function deleteFile(): Promise<DeleteFileResponse> {
 
         // Supabase returns data array with deleted file info on success
         // Only treat as error if deletion actually failed (no data returned)
-        if (deleteError && (!data || data.length === 0)) {
+        // (the SDK types data as null whenever error is set; read it untyped to keep that check)
+        const deletedEntries = (data as unknown[] | null)?.length ?? 0;
+        if (deleteError && deletedEntries === 0) {
             console.error("Supabase delete error:", deleteError);
             throw new UserFacingError({ key: "errors.fileStorageDeleteFailed", statusCode: 502 });
         }

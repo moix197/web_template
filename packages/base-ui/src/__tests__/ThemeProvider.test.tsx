@@ -19,7 +19,7 @@ import { ThemeProvider, useTheme } from "../providers/ThemeProvider";
 
 /** Render `useTheme` inside a `ThemeProvider` with the given props. */
 function renderWithProvider(
-    providerProps: React.ComponentProps<typeof ThemeProvider> = {},
+    providerProps: Omit<React.ComponentProps<typeof ThemeProvider>, "children"> = {},
 ) {
     return renderHook(() => useTheme(), {
         wrapper: ({ children }) => (
