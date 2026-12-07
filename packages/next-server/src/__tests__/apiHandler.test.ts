@@ -121,6 +121,20 @@ describe("apiHandler — error envelope (regression)", () => {
         expect(body).toEqual({ err: true, message: "Email is required" });
     });
 
+    // Regression: the client signs out on 401 + code "session_invalid"; the code must reach the body.
+    it("echoes a UserFacingError code in the error envelope", async () => {
+        const handler = apiHandler({
+            POST: async () => {
+                throw new UserFacingError({ key: "errors.unexpectedError", statusCode: 401, code: "session_invalid" });
+            },
+        });
+
+        const res = await handler(makeRequest("POST"));
+
+        expect(res.status).toBe(401);
+        expect(await res.json()).toEqual(expect.objectContaining({ err: true, code: "session_invalid" }));
+    });
+
     it("returns 405 for an unsupported method", async () => {
         const handler = apiHandler({
             POST: async () => ({ ok: true }),
