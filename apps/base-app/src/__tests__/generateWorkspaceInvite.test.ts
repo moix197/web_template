@@ -45,7 +45,8 @@ vi.mock("@moix197/validation", () => ({
 vi.mock("@/data/config/configs", () => ({
     getConfigByCategory: () => ({ invites: { forms: { create: { values: [] } } } }),
 }));
-vi.mock("@moix197/helpers", () => ({
+vi.mock("@moix197/helpers", async () => ({
+    ...(await import("@moix197/helpers/src/configHelpers/readFormFields")),
     generateInviteToken: () => ({ token: "raw", tokenHash: "hash" }),
     normalizeEmail: (email: string) => email.trim().toLowerCase(),
 }));

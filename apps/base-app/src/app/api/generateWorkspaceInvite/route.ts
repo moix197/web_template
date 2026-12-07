@@ -6,7 +6,7 @@ import { addItemToDb, checkIfItemExistsOnDb, getDataFromDb, findOneAndUpdateInDb
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import { buildOptionsResolver } from "@/data/roles/utils";
-import { generateInviteToken, normalizeEmail, type IdLike } from "@moix197/helpers";
+import { createFormValues, generateInviteToken, normalizeEmail, type IdLike } from "@moix197/helpers";
 import { emailEqualsIgnoringCase } from "@/lib/userAccountResolver";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions, runFieldListHooks } from "@moix197/helpers/server";
@@ -53,7 +53,7 @@ async function create(): Promise<CreateResponse> {
         configs: activeTenantConfigs,
         category: INVITES_CATEGORY,
         values: body.data,
-        validFields: categoryConfig?.forms?.create.values,
+        validFields: createFormValues(categoryConfig?.forms?.create),
         resolveOptions: buildOptionsResolver(userTenant?.tenantId?.industry),
     });
 
