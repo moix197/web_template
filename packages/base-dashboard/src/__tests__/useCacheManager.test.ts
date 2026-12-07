@@ -5,22 +5,26 @@ import { act, renderHook } from "@testing-library/react";
 // transitively imports @moix197/validation which isn't resolvable in vitest.
 // We only depend on `mergeObjects` from this package.
 vi.mock("@moix197/base-ui", () => ({
-    mergeObjects: (target: Record<string, any>, source: Record<string, any>) => ({
+    mergeObjects: (target: Record<string, unknown>, source: Record<string, unknown>) => ({
         ...target,
         ...source,
     }),
 }));
 
 import { useCacheManager } from "../hooks/useCacheManager";
-import type { DashboardCategoryEntry } from "../types/dashboard.types";
+import type {
+    DashboardCategoryEntry,
+    DashboardItem,
+} from "../types/dashboard.types";
+import { makeClientConfig } from "./testConfigs";
 
 const CATEGORIES: DashboardCategoryEntry[] = [
-    { name: "tasks", config: {} },
-    { name: "projects", config: {} },
-    { name: "users", config: {} },
+    { name: "tasks", config: makeClientConfig("tasks") },
+    { name: "projects", config: makeClientConfig("projects") },
+    { name: "users", config: makeClientConfig("users") },
 ];
 
-function makeTask(id: string, overrides: Record<string, any> = {}) {
+function makeTask(id: string, overrides: Record<string, unknown> = {}): DashboardItem {
     return { _id: id, title: `task ${id}`, status: "active", ...overrides };
 }
 
@@ -39,13 +43,16 @@ describe("useCacheManager", () => {
         });
 
         it("exposes a configObject keyed by category name", () => {
+            const tasksConfig = makeClientConfig("tasks", {
+                dataSource: { getAll: "/api/tasks" },
+            });
             const { result } = renderHook(() =>
                 useCacheManager(
-                    [{ name: "tasks", config: { foo: 1 } }],
+                    [{ name: "tasks", config: tasksConfig }],
                     "t1",
                 ),
             );
-            expect(result.current.configObject.tasks).toEqual({ foo: 1 });
+            expect(result.current.configObject.tasks).toEqual(tasksConfig);
         });
     });
 
@@ -78,8 +85,8 @@ describe("useCacheManager", () => {
             );
             act(() => result.current.setCategoryData("tasks", [makeTask("1")]));
             act(() =>
-                result.current.setCategoryData("tasks", (curr: any[]) => [
-                    ...curr,
+                result.current.setCategoryData("tasks", (curr) => [
+                    ...(curr ?? []),
                     makeTask("2"),
                 ]),
             );
@@ -172,8 +179,8 @@ describe("useCacheManager", () => {
                     false,
                 ),
             );
-            expect(result.current.dataByCategory.tasks[0].status).toBe("done");
-            expect(result.current.dataByCategory.tasks[1].status).toBe("active");
+            expect(result.current.dataByCategory.tasks?.[0]?.status).toBe("done");
+            expect(result.current.dataByCategory.tasks?.[1]?.status).toBe("active");
         });
 
         it("also patches matching items in filtered caches (by _id)", () => {
@@ -197,7 +204,7 @@ describe("useCacheManager", () => {
                 ),
             );
             expect(
-                result.current.getFilteredData(key)[0].priority,
+                result.current.getFilteredData(key)?.[0]?.priority,
             ).toBe("high");
         });
 
@@ -268,8 +275,8 @@ describe("useCacheManager", () => {
                     false,
                 ),
             );
-            expect(result.current.dataByCategory.tasks[0]._id).toBe("b");
-            expect(result.current.dataByCategory.tasks[1]._id).toBe("a");
+            expect(result.current.dataByCategory.tasks?.[0]?._id).toBe("b");
+            expect(result.current.dataByCategory.tasks?.[1]?._id).toBe("a");
         });
 
         it("clears every filtered cache entry for the category", () => {
@@ -332,7 +339,7 @@ describe("useCacheManager", () => {
             );
             act(() => result.current.removeItemFromFrontData("tasks", "1", false));
             expect(result.current.dataByCategory.tasks).toHaveLength(1);
-            expect(result.current.dataByCategory.tasks[0]._id).toBe("2");
+            expect(result.current.dataByCategory.tasks?.[0]?._id).toBe("2");
         });
 
         it("removes the item from every filtered cache where it appears", () => {
@@ -350,7 +357,7 @@ describe("useCacheManager", () => {
             );
             act(() => result.current.removeItemFromFrontData("tasks", "1", false));
             expect(result.current.getFilteredData(key)).toHaveLength(1);
-            expect(result.current.getFilteredData(key)[0]._id).toBe("2");
+            expect(result.current.getFilteredData(key)?.[0]?._id).toBe("2");
         });
 
         it("short-circuits when isError is true", () => {
@@ -436,8 +443,8 @@ describe("useCacheManager", () => {
                     priority: "high",
                 }),
             );
-            expect(result.current.getFilteredData(k1)[0].priority).toBe("high");
-            expect(result.current.getFilteredData(k2)[0].priority).toBe("high");
+            expect(result.current.getFilteredData(k1)?.[0]?.priority).toBe("high");
+            expect(result.current.getFilteredData(k2)?.[0]?.priority).toBe("high");
         });
 
         it("is a no-op for caches that do not contain the item", () => {
@@ -572,7 +579,7 @@ describe("useCacheManager", () => {
             expect(() =>
                 act(() =>
                     result.current.putItems("tasks", [
-                        { title: "no id" } as any,
+                        { title: "no id" },
                     ]),
                 ),
             ).not.toThrow();
@@ -586,7 +593,7 @@ describe("useCacheManager", () => {
             );
             expect(() => {
                 act(() => result.current.putItems("tasks", []));
-                act(() => result.current.putItems("tasks", null as any));
+                act(() => result.current.putItems("tasks", null));
                 act(() => result.current.putItems("", [makeTask("1")]));
             }).not.toThrow();
             expect(result.current.getItem("tasks", "1")).toBeUndefined();
@@ -692,7 +699,7 @@ describe("useCacheManager", () => {
                     false,
                 ),
             );
-            expect(result.current.getItem("tasks", "1").status).toBe("done");
+            expect(result.current.getItem("tasks", "1")?.status).toBe("done");
         });
 
         it("updateFrontData drops the old seqId slot when seqId changes", () => {
@@ -713,8 +720,8 @@ describe("useCacheManager", () => {
             expect(result.current.getItem("tasks", "A")).toBeUndefined();
             const byNewSeq = result.current.getItem("tasks", "B");
             expect(byNewSeq).toBeDefined();
-            expect(byNewSeq.seqId).toBe("B");
-            expect(byNewSeq._id).toBe("1");
+            expect(byNewSeq?.seqId).toBe("B");
+            expect(byNewSeq?._id).toBe("1");
         });
 
         it("updateFrontData is a no-op when isError is true", () => {
@@ -752,7 +759,7 @@ describe("useCacheManager", () => {
             const bySeq = result.current.getItem("tasks", "42");
             expect(byId).toBeDefined();
             expect(byId).toBe(bySeq);
-            expect(byId._id).toBe("abc");
+            expect(byId?._id).toBe("abc");
         });
 
         it("removeItemFromFrontData removes both _id and seqId entries", () => {

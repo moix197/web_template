@@ -28,7 +28,8 @@ export default function Dashboard({
 
     // Get home page config for this industry
     const homeConfig = getHomeConfig(industry);
-    const widgets = homeConfig?.dashboardWidgets?.[userRole] || [];
+    // String(): same key as indexing with the role (`undefined` -> "undefined").
+    const widgets = homeConfig?.dashboardWidgets?.[String(userRole)] || [];
 
     // Get full config for passing to widgets (needed for QuickMenu)
     const config = getConfigByCategory(industry);

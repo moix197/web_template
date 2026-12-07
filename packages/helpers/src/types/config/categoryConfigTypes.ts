@@ -162,6 +162,36 @@ export interface CategoryConfig {
 }
 
 // ---------------------------------------------------------------------------
+// Client (role-filtered) configs
+// ---------------------------------------------------------------------------
+
+/** CRUD flags for one permission scope (a category name). */
+export interface ScopedCrudFlags {
+    readonly create: boolean;
+    readonly read: boolean;
+    readonly update: boolean;
+    readonly delete: boolean;
+}
+
+/** Scope (category name) -> CRUD flags; a scope the role has no grant in is absent. */
+export type ScopedCategoryPermissions = Readonly<Partial<Record<string, ScopedCrudFlags>>>;
+
+/**
+ * A category config as the dashboard receives it: role-filtered by the
+ * server (`filterConfigsForUser`, `@moix197/auth`), which adds `perm`.
+ * Static configs never declare `perm`. A category the role cannot see
+ * arrives as a placeholder holding only
+ * `data: { hideFromNav: true, hasNoPermissions: true }` (no `perm`).
+ */
+export interface ClientCategoryConfig extends CategoryConfig {
+    readonly data: CategoryDataDef & { readonly hasNoPermissions?: boolean };
+    readonly perm?: ScopedCategoryPermissions;
+}
+
+/** Registry key -> role-filtered config (the dashboard context's `config`). */
+export type ClientCategoryConfigMap = Readonly<Partial<Record<string, ClientCategoryConfig>>>;
+
+// ---------------------------------------------------------------------------
 // Registry / lookup
 // ---------------------------------------------------------------------------
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useCallback } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
+import { isRecord } from "@moix197/helpers";
 import { buildUrlParamsFromStorage } from "./buildUrlParamsFromStorage";
 
 // ---------------------------------------------------------------------------
@@ -25,7 +26,7 @@ export interface UrlParamSpec<K extends UrlParamKind = UrlParamKind> {
      * For `kind: "int"` with `optional: true`, this field is ignored —
      * the hook returns `undefined` when the key is absent.
      */
-    default?: any;
+    default?: string | number;
     /** `kind: "enum"` — allowed string values. */
     values?: string[];
     /** `kind: "int"` — minimum accepted integer (inclusive). */
@@ -70,8 +71,31 @@ type ValueForSpec<S extends UrlParamSpec> =
         : S["kind"] extends "enum"
           ? string
           : S["kind"] extends "record"
-            ? Record<string, any>
+            ? Record<string, string>
             : string;
+
+/**
+ * A parsed param value (the read layer's output for any kind). `default`
+ * may be a string or a number whatever the kind, so both appear.
+ */
+type UrlParamReadValue = string | number | undefined | Record<string, string>;
+
+/**
+ * A value written to a param: a scalar (`""`, `null` and `undefined` remove
+ * the key) or, for `kind: "record"`, a map whose non-empty values become URL
+ * keys (stringified).
+ */
+export type UrlParamWriteValue =
+    | string
+    | number
+    | null
+    | undefined
+    | Readonly<Record<string, unknown>>;
+
+/** Writes keyed by spec key. */
+export type UrlParamUpdates<Spec extends UrlParamSpecMap> = Partial<
+    Record<keyof Spec & string, UrlParamWriteValue>
+>;
 
 /** Derive the full values type from a spec map. */
 export type ValuesFromSpec<Spec extends UrlParamSpecMap> = {
@@ -91,7 +115,7 @@ export interface UseUrlStateReturn<Spec extends UrlParamSpecMap> {
      * Set one named param immediately (no debounce). Applies `resetOnChange`
      * cascades declared in the spec.
      */
-    set: (key: keyof Spec, value: any) => void;
+    set: (key: keyof Spec & string, value: UrlParamWriteValue) => void;
     /**
      * Set a single filter field. Uses the debounce delay declared in the
      * spec for the `filters` (or `record`-kind) param. Applies
@@ -101,7 +125,7 @@ export interface UseUrlStateReturn<Spec extends UrlParamSpecMap> {
      * the URL entirely rather than setting it to an empty string. This is the
      * canonical way to clear an individual filter field.
      */
-    setFilter: (name: string, value: any) => void;
+    setFilter: (name: string, value: unknown) => void;
     /** Clear all record/filter params immediately. Applies `resetOnChange` cascades. */
     clearFilters: () => void;
     /**
@@ -109,7 +133,7 @@ export interface UseUrlStateReturn<Spec extends UrlParamSpecMap> {
      * pending debounced write before flushing. Applies `resetOnChange`
      * cascades for every key present in `updates`.
      */
-    applyBulk: (updates: Partial<ValuesFromSpec<Spec>>) => void;
+    applyBulk: (updates: UrlParamUpdates<Spec>) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -198,57 +222,60 @@ export function useUrlState<Spec extends UrlParamSpecMap>(
     // Read layer
     // ---------------------------------------------------------------------------
 
-    const values = useMemo(() => {
-        const result = {} as ValuesFromSpec<Spec>;
-        for (const specKey of Object.keys(spec) as Array<keyof Spec>) {
+    const parsedValues = useMemo(() => {
+        const result: Record<string, UrlParamReadValue> = {};
+        for (const specKey of Object.keys(spec)) {
             const entry = spec[specKey];
-            const urlKey = entry.urlKey ?? (specKey as string);
+            const urlKey = entry.urlKey ?? specKey;
             const raw = searchParams.get(urlKey);
 
             if (entry.kind === "string") {
-                (result as any)[specKey] =
+                result[specKey] =
                     raw !== null ? raw : entry.default ?? "";
             } else if (entry.kind === "enum") {
                 const allowed = entry.values ?? [];
-                (result as any)[specKey] =
+                result[specKey] =
                     raw !== null && allowed.includes(raw)
                         ? raw
                         : (entry.default ?? (allowed[0] ?? ""));
             } else if (entry.kind === "int") {
                 if (raw === null) {
-                    (result as any)[specKey] = entry.optional
+                    result[specKey] = entry.optional
                         ? undefined
                         : (entry.default ?? 0);
                 } else {
                     const parsed = parseInt(raw, 10);
                     if (isNaN(parsed)) {
-                        (result as any)[specKey] = entry.optional
+                        result[specKey] = entry.optional
                             ? undefined
                             : (entry.default ?? 0);
                     } else if (
                         entry.min !== undefined &&
                         parsed < entry.min
                     ) {
-                        (result as any)[specKey] = entry.optional
+                        result[specKey] = entry.optional
                             ? undefined
                             : (entry.default ?? 0);
                     } else {
-                        (result as any)[specKey] = parsed;
+                        result[specKey] = parsed;
                     }
                 }
             } else if (entry.kind === "record") {
                 const reserved = new Set(entry.reserved ?? []);
-                const record: Record<string, any> = {};
+                const record: Record<string, string> = {};
                 searchParams.forEach((value, key) => {
                     if (!reserved.has(key)) {
                         record[key] = value;
                     }
                 });
-                (result as any)[specKey] = record;
+                result[specKey] = record;
             }
         }
         return result;
     }, [searchParams, spec]);
+    // The one place the parsed map meets the spec-derived value types: the
+    // read layer above parses each key by its spec's `kind`.
+    const values = parsedValues as ValuesFromSpec<Spec>;
 
     // ---------------------------------------------------------------------------
     // hasAnyManagedParam
@@ -283,14 +310,14 @@ export function useUrlState<Spec extends UrlParamSpecMap>(
      * Also writes updated keys with `localStorage` config back to storage.
      */
     const setUrlParams = useCallback(
-        (updates: Partial<ValuesFromSpec<Spec>>) => {
+        (updates: Readonly<Record<string, UrlParamWriteValue>>) => {
             const next = new URLSearchParams(searchParams.toString());
 
             // Collect all keys being updated (for cascade resolution).
-            const updatedSpecKeys = Object.keys(updates) as Array<keyof Spec>;
+            const updatedSpecKeys = Object.keys(updates);
 
             // Collect cascade resets from all updated keys.
-            const cascadeResets: Record<string, any> = {};
+            const cascadeResets: Record<string, UrlParamWriteValue> = {};
             for (const specKey of updatedSpecKeys) {
                 const entry = spec[specKey];
                 if (entry?.resetOnChange) {
@@ -305,14 +332,14 @@ export function useUrlState<Spec extends UrlParamSpecMap>(
             }
 
             // Merge cascades into updates (updates win over cascades for same key).
-            const merged: Record<string, any> = { ...cascadeResets, ...updates };
+            const merged: Record<string, UrlParamWriteValue> = { ...cascadeResets, ...updates };
 
             // Apply merged updates to URLSearchParams.
-            for (const specKey of Object.keys(merged) as Array<keyof Spec>) {
+            for (const specKey of Object.keys(merged)) {
                 const entry = spec[specKey];
                 if (!entry) continue;
-                const urlKey = entry.urlKey ?? (specKey as string);
-                const value = merged[specKey as string];
+                const urlKey = entry.urlKey ?? specKey;
+                const value = merged[specKey];
 
                 if (entry.kind === "record") {
                     // Remove all current non-reserved keys first.
@@ -355,10 +382,10 @@ export function useUrlState<Spec extends UrlParamSpecMap>(
             );
 
             // localStorage write-back for all updated keys that have localStorage config.
-            for (const specKey of Object.keys(merged) as Array<keyof Spec>) {
+            for (const specKey of Object.keys(merged)) {
                 const entry = spec[specKey];
                 if (!entry?.localStorage) continue;
-                const value = merged[specKey as string];
+                const value = merged[specKey];
                 const serialized =
                     value === null || value === undefined
                         ? "" // clear-sentinel: "" stored → reader's raw==="" guard skips it (key treated as absent)
@@ -375,10 +402,10 @@ export function useUrlState<Spec extends UrlParamSpecMap>(
 
     /** Immediately set a named param (no debounce). */
     const set = useCallback(
-        (key: keyof Spec, value: any) => {
+        (key: keyof Spec & string, value: UrlParamWriteValue) => {
             clearTimeout(timerRef.current ?? undefined);
             timerRef.current = null;
-            setUrlParams({ [key]: value } as Partial<ValuesFromSpec<Spec>>);
+            setUrlParams({ [key]: value });
         },
         [setUrlParams],
     );
@@ -388,7 +415,7 @@ export function useUrlState<Spec extends UrlParamSpecMap>(
      * `debounce` config. An empty string value removes the key from the URL.
      */
     const setFilter = useCallback(
-        (name: string, value: any) => {
+        (name: string, value: unknown) => {
             // Find the record-kind param — there should be one debounced record param.
             const recordSpecKey = Object.keys(spec).find(
                 (k) => spec[k].kind === "record",
@@ -403,8 +430,11 @@ export function useUrlState<Spec extends UrlParamSpecMap>(
             const debounceMs = entry.debounce;
 
             // Build the updated record by merging current values with the new field.
-            const currentRecord = (values as any)[recordSpecKey] ?? {};
-            const updatedRecord: Record<string, any> = { ...currentRecord };
+            // The read layer always stores a record for `kind: "record"`.
+            const currentRecord = parsedValues[recordSpecKey] ?? {};
+            const updatedRecord: Record<string, unknown> = {
+                ...(isRecord(currentRecord) ? currentRecord : {}),
+            };
 
             if (value === "" || value === null || value === undefined) {
                 // Empty string = remove key entirely.
@@ -420,7 +450,7 @@ export function useUrlState<Spec extends UrlParamSpecMap>(
                     timerRef.current = null;
                     setUrlParams({
                         [recordSpecKey]: updatedRecord,
-                    } as Partial<ValuesFromSpec<Spec>>);
+                    });
                 }, debounceMs);
             } else {
                 // Immediate write.
@@ -428,7 +458,7 @@ export function useUrlState<Spec extends UrlParamSpecMap>(
                 timerRef.current = null;
                 setUrlParams({
                     [recordSpecKey]: updatedRecord,
-                } as Partial<ValuesFromSpec<Spec>>);
+                });
             }
         },
         [spec, values, setUrlParams],
@@ -447,7 +477,7 @@ export function useUrlState<Spec extends UrlParamSpecMap>(
 
         setUrlParams({
             [recordSpecKey]: {},
-        } as Partial<ValuesFromSpec<Spec>>);
+        });
     }, [spec, setUrlParams]);
 
     /**
@@ -455,7 +485,7 @@ export function useUrlState<Spec extends UrlParamSpecMap>(
      * debounced write before flushing.
      */
     const applyBulk = useCallback(
-        (updates: Partial<ValuesFromSpec<Spec>>) => {
+        (updates: UrlParamUpdates<Spec>) => {
             clearTimeout(timerRef.current ?? undefined);
             timerRef.current = null;
             setUrlParams(updates);
@@ -501,7 +531,7 @@ export function useUrlState<Spec extends UrlParamSpecMap>(
 
         // Convert URLSearchParams back to the spec-keyed hydration object so
         // setUrlParams can apply resetOnChange cascades and write-back as usual.
-        const hydration: Record<string, any> = {};
+        const hydration: Record<string, UrlParamWriteValue> = {};
         for (const specKey of Object.keys(spec)) {
             const entry = spec[specKey];
             if (!entry.localStorage) continue;
@@ -527,7 +557,7 @@ export function useUrlState<Spec extends UrlParamSpecMap>(
         }
 
         if (Object.keys(hydration).length > 0) {
-            setUrlParams(hydration as Partial<ValuesFromSpec<Spec>>);
+            setUrlParams(hydration);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []); // Intentionally empty deps — runs once on mount only.

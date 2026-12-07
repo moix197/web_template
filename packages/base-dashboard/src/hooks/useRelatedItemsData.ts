@@ -1,12 +1,18 @@
 import { useEffect, useState, useMemo, useContext } from "react";
-import { getByPath } from "@moix197/helpers";
+import { getByPathStrict, readPropertyStrict } from "@moix197/helpers";
+import type { RelatedSectionDef } from "@moix197/helpers";
+import type { DashboardItem } from "../types/dashboard.types";
 import { DashboardDataContext } from "../providers/DashboardDataContextProvider";
 
+/** Related category name -> its fetched rows (`FetchResult.data`). */
+export type RelatedDataByCategory = Partial<Record<string, DashboardItem[]>>;
+
 export interface UseRelatedItemsDataParams {
-    relatedItems: any[];
+    relatedItems: readonly RelatedSectionDef[];
     parentCategory: string;
     parentItemId: string | null;
-    parentItemData: any;
+    /** The parent record (server JSON) the `passedValue` filters read from. */
+    parentItemData: unknown;
     activeTab?: string;
     depth?: number;
     maxDepth?: number;
@@ -14,11 +20,11 @@ export interface UseRelatedItemsDataParams {
 }
 
 export interface UseRelatedItemsDataReturn {
-    mainRelatedData: Record<string, any[]>;
-    regularTabData: Record<string, any[]>;
+    mainRelatedData: RelatedDataByCategory;
+    regularTabData: RelatedDataByCategory;
     isLoadingMainRelated: boolean;
     isLoadingRegularTab: boolean;
-    shouldLoadNested: (item: any) => boolean;
+    shouldLoadNested: (item: RelatedSectionDef) => boolean;
     mainRelatedError: string | null;
     regularTabError: string | null;
 }
@@ -27,7 +33,7 @@ export interface UseRelatedItemsDataReturn {
  * Determines if a related item should load nested related items
  * Skip special layouts that handle their own data
  */
-function shouldSkipNestedLoading(item: any): boolean {
+function shouldSkipNestedLoading(item: RelatedSectionDef): boolean {
     // Skip if has custom component (FileListDisplay, SelectionGrid, etc.)
     if (item.customComponent) return true;
 
@@ -62,12 +68,10 @@ export function useRelatedItemsData({
 }: UseRelatedItemsDataParams): UseRelatedItemsDataReturn {
     const { getAllItems, cacheVersion } = useContext(DashboardDataContext);
 
-    const [mainRelatedData, setMainRelatedData] = useState<
-        Record<string, any[]>
-    >({});
-    const [regularTabData, setRegularTabData] = useState<Record<string, any[]>>(
-        {}
-    );
+    const [mainRelatedData, setMainRelatedData] =
+        useState<RelatedDataByCategory>({});
+    const [regularTabData, setRegularTabData] =
+        useState<RelatedDataByCategory>({});
     const [isLoadingMainRelated, setIsLoadingMainRelated] = useState(false);
     const [isLoadingRegularTab, setIsLoadingRegularTab] = useState(false);
     const [mainRelatedError, setMainRelatedError] = useState<string | null>(
@@ -79,7 +83,7 @@ export function useRelatedItemsData({
     const showAtMainItems = useMemo(
         () =>
             relatedItems.filter(
-                (item: any) => item.showAtMain || item.showAtMainTop
+                (item) => item.showAtMain || item.showAtMainTop
             ),
         [relatedItems]
     );
@@ -87,7 +91,7 @@ export function useRelatedItemsData({
     const regularTabItems = useMemo(
         () =>
             relatedItems.filter(
-                (item: any) => !item.showAtMain && !item.showAtMainTop
+                (item) => !item.showAtMain && !item.showAtMainTop
             ),
         [relatedItems]
     );
@@ -108,17 +112,23 @@ export function useRelatedItemsData({
             setIsLoadingMainRelated(true);
             setMainRelatedError(null);
             try {
-                const result: Record<string, any> = {};
+                const result: RelatedDataByCategory = {};
 
                 // One item rejection inside Promise.all fails the whole group —
                 // partial results are unreliable, so surface the group-level
                 // error instead of keeping a stale / partial mainRelatedData.
                 await Promise.all(
-                    showAtMainItems.map(async (item: any) => {
+                    showAtMainItems.map(async (item) => {
                         const filter = {
-                            [item.relatedValue]:
-                                getByPath(parentItemData, item?.passedValue) ||
-                                parentItemId,
+                            // `String(undefined)` keys mirror the computed key
+                            // a missing `relatedValue` produces.
+                            [String(item.relatedValue)]:
+                                (item?.passedValue === undefined
+                                    ? undefined
+                                    : getByPathStrict(
+                                          parentItemData,
+                                          item.passedValue,
+                                      )) || parentItemId,
                             ...(item?.aditionalDataForFetching
                                 ? item?.aditionalDataForFetching
                                 : {}),
@@ -170,7 +180,7 @@ export function useRelatedItemsData({
         }
 
         const activeTabItem = regularTabItems.find(
-            (item: any) => item.name === activeTab
+            (item) => item.name === activeTab
         );
 
         if (!activeTabItem) {
@@ -183,9 +193,11 @@ export function useRelatedItemsData({
             setRegularTabError(null);
             try {
                 const filter = {
-                    [activeTabItem.relatedValue]:
-                        parentItemData[activeTabItem?.passedValue] ||
-                        parentItemId,
+                    [String(activeTabItem.relatedValue)]:
+                        readPropertyStrict(
+                            parentItemData,
+                            String(activeTabItem?.passedValue),
+                        ) || parentItemId,
                     ...(activeTabItem?.aditionalDataForFetching
                         ? activeTabItem?.aditionalDataForFetching
                         : {}),
@@ -228,7 +240,7 @@ export function useRelatedItemsData({
      * Helper function to determine if nested items should be loaded
      * Prevents circular references and respects max depth
      */
-    const shouldLoadNested = (item: any): boolean => {
+    const shouldLoadNested = (item: RelatedSectionDef): boolean => {
         // Skip special layouts
         if (shouldSkipNestedLoading(item)) return false;
 

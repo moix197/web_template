@@ -21,6 +21,15 @@ import {
     setLocalStorage,
     getLocalStorage,
     isTerminalStatus,
+    readProperty,
+    readPropertyStrict,
+} from "@moix197/helpers";
+import type {
+    DataRecord,
+    FieldDef,
+    ItemsTableColumn,
+    ItemsTableColumnDef,
+    CategoryConfig,
 } from "@moix197/helpers";
 import FormDrawer from "@moix197/forms/src/components/FormDrawer";
 import FormModal from "@moix197/forms/src/components/FormModal";
@@ -28,18 +37,84 @@ import { DashboardDataContext } from "../../providers/DashboardDataContextProvid
 import { useTenantTimezone } from "../../hooks/useTenantTimezone";
 import { useNotificationActions } from "@moix197/notifications";
 import type { UpdateCbOptions, UpdateCbFn } from "../../types/updateCb";
+import type { DashboardItem } from "../../types/dashboard.types";
+import type {
+    ArrayListRowAction,
+    ArrayListSection,
+    ArrayListTable,
+    DashboardConfigMap,
+    ForeignPropValue,
+} from "../../types/sections.types";
+import { filterList, spreadIterable } from "../../utils/listOps";
+
+/**
+ * What the list renders from: the parent record holding the section's
+ * embedded array (`record[section.name]`), or the related rows themselves.
+ */
+export type ArrayListValues = DashboardItem | readonly DashboardItem[];
+
+/**
+ * Fields of the create form. A `forms.create: []` config (legacy quirk) makes
+ * `forms.create.values` the array's `values` method; it is forwarded as is.
+ */
+export type ArrayListFormValues =
+    | readonly FieldDef[]
+    | NonNullable<NonNullable<CategoryConfig["forms"]>["create"]>["values"];
+
+/** Per-section drawer state: the row being edited and its index. */
+type DrawerSlot = { activeItemValues?: DashboardItem; activeItemIndex?: number };
+
+/**
+ * `config[category]?.perm[category].create`, read exactly as before: it
+ * throws when the category config has no `perm` (the hidden-category
+ * placeholder) or no entry for `category`.
+ */
+function readCreatePermission(
+    config: DashboardConfigMap,
+    category: string,
+): boolean | undefined {
+    const categoryConfig = config[category];
+    if (categoryConfig === undefined || categoryConfig === null) return undefined;
+    const perm = categoryConfig.perm;
+    if (perm === undefined || perm === null) {
+        throw new TypeError(`Cannot read properties of ${perm} (reading '${category}')`);
+    }
+    const flags = perm[category];
+    if (flags === undefined || flags === null) {
+        throw new TypeError(`Cannot read properties of ${flags} (reading 'create')`);
+    }
+    return flags.create;
+}
+
+/** The section title; a missing one throws as `sectionTitle.replace(...)` did. */
+function requireSectionTitle(title: string | undefined): string {
+    if (title === undefined) {
+        throw new TypeError("Cannot read properties of undefined (reading 'replace')");
+    }
+    return title;
+}
+
+/** The column's definition; a bare-string column has none (its fields read as `undefined`). */
+function columnDef(column: ItemsTableColumn): ItemsTableColumnDef | undefined {
+    return typeof column === "string" ? undefined : column;
+}
 
 interface ArrayListProps {
-    items?: any[];
-    arrayListItem: any;
-    existingValues?: any;
-    formValues: any[];
+    items?: readonly DashboardItem[];
+    arrayListItem: Partial<ArrayListSection>;
+    /** `null` when `GeneralTab` got none (forms drawers before a row is picked). */
+    existingValues?: ArrayListValues | null;
+    formValues: ArrayListFormValues;
     category: string;
     parentCategory: string;
-    sectionTitle: string;
+    /** Required in practice: a missing title throws (as `.replace` did). */
+    sectionTitle: string | undefined;
     className?: string;
     isRelated?: boolean;
-    newItemCb?: (item: any, category: string) => void;
+    newItemCb?: (
+        item: object | undefined,
+        category: string,
+    ) => void | Promise<void>;
     updateCb: UpdateCbFn;
     itemUrl?: string;
     activeTenantId: string;
@@ -49,7 +124,7 @@ interface ArrayListProps {
     displayMode?: "table" | "list" | "timeline";
     allowDisplayModeToggle?: boolean;
     groupBy?: string;
-    groupOrder?: string[];
+    groupOrder?: ArrayListTable["groupOrder"];
     allowGroupToggle?: boolean;
 }
 
@@ -60,7 +135,7 @@ function ArrayList({
     formValues = [],
     category = "",
     parentCategory = "",
-    sectionTitle,
+    sectionTitle: sectionTitleProp,
     updateCb,
     className = "",
     isRelated = false,
@@ -79,10 +154,25 @@ function ArrayList({
     const { showNotification } = useNotificationActions();
     const tenantTz = useTenantTimezone();
     const [componentValues, setComponentValues] = useState(existingValues);
-    const [drawerValues, setDrawerValues] = useState({} as Record<string, any>);
+    const [drawerValues, setDrawerValues] = useState(
+        {} as Record<string, DrawerSlot>,
+    );
     const [isLoading, setIsLoading] = useState(false);
     //TODO REMOVE DASHBOARD DATA CONTEXT FROM HERE
-    const { config } = useContext(DashboardDataContext);
+    const { config: contextConfig } = useContext(DashboardDataContext);
+    const config: DashboardConfigMap = contextConfig;
+
+    // Section key in the parent record / drawer state (`undefined` -> "undefined", as before).
+    const sectionKey = String(arrayListItem.name);
+    // Forwarded to base-ui / forms props no honest type of these values
+    // satisfies (see `ForeignPropValue`).
+    const tableColumns: ForeignPropValue = arrayListItem?.itemsTable?.values;
+    const foreignConfig: ForeignPropValue = config;
+    const foreignRecord: ForeignPropValue = existingValues;
+    const createFormValues: ForeignPropValue = formValues;
+    const drawerSection: ForeignPropValue = arrayListItem;
+
+    const sectionTitle = requireSectionTitle(sectionTitleProp);
 
     // Display mode state with localStorage persistence
     const displayModeKey = `displayMode_${parentCategory}_${category}_${sectionTitle.replace(" ", "_")}`;
@@ -95,7 +185,9 @@ function ArrayList({
 
     // Group field state with localStorage persistence
     const groupFieldKey = `groupField_${parentCategory}_${category}_${sectionTitle.replace(" ", "_")}`;
-    const [activeGroupField, setActiveGroupField] = useState<string | null>(
+    const [activeGroupField, setActiveGroupField] = useState<
+        string | null | undefined
+    >(
         () => {
             if (allowGroupToggle) {
                 const stored = getLocalStorage<string | null>(groupFieldKey);
@@ -106,7 +198,7 @@ function ArrayList({
         },
     );
 
-    function selectGroupField(field: string | null) {
+    function selectGroupField(field: string | null | undefined) {
         setActiveGroupField(field);
         setLocalStorage(groupFieldKey, field ?? "");
     }
@@ -116,19 +208,24 @@ function ArrayList({
         const values = arrayListItem?.itemsTable?.values ?? [];
         return values
             .filter(
-                (v: any) =>
-                    v.type !== "quickMenu" && v.type !== "indexValueName",
+                (v) =>
+                    columnDef(v)?.type !== "quickMenu" &&
+                    columnDef(v)?.type !== "indexValueName",
             )
-            .map((v: any) => ({
-                label: v.label || v.key || v.value,
-                value: v.value,
+            .map((v) => ({
+                label:
+                    columnDef(v)?.label ||
+                    columnDef(v)?.key ||
+                    columnDef(v)?.value,
+                value: columnDef(v)?.value,
             }));
     }, [arrayListItem?.itemsTable?.values]);
 
     // Compute grouped data when activeGroupField is set
-    const dataSource = componentValues[arrayListItem.name]
-        ? componentValues[arrayListItem.name]
+    const dataSource = readPropertyStrict(componentValues, sectionKey)
+        ? readPropertyStrict(componentValues, sectionKey)
         : componentValues;
+    const tableData: ForeignPropValue = dataSource;
 
     const groupedData = useMemo(() => {
         if (!activeGroupField) return null;
@@ -156,18 +253,23 @@ function ArrayList({
         setComponentValues(existingValues);
     }, [existingValues]);
 
-    async function addNewItem(parentName: string, newItem: any) {
+    async function addNewItem(parentName: string, newItem: unknown) {
         setIsLoading(true);
 
         const newValue = {
             ...componentValues,
-            [parentName]: [...(componentValues[parentName] || []), newItem],
+            [parentName]: [
+                ...spreadIterable(
+                    readPropertyStrict(componentValues, parentName) || [],
+                ),
+                newItem,
+            ],
         };
 
         const postItem = {
             data: newValue,
             category,
-            id: newValue._id,
+            id: readProperty(newValue, "_id"),
             activeTenant: { _id: activeTenantId },
         };
 
@@ -181,7 +283,7 @@ function ArrayList({
 		}*/
     }
 
-    async function deleteItem(item: any) {
+    async function deleteItem(item: ArrayListRowAction) {
         if (isRelated) {
             // Related items live in their own collection — call the delete endpoint
             setIsLoading(true);
@@ -194,8 +296,9 @@ function ArrayList({
             setIsLoading(false);
         } else {
             // Embedded array items — filter from parent and update
-            const updatedItem = { ...componentValues };
-            updatedItem[item.itemName] = updatedItem[item.itemName].filter(
+            const updatedItem: DataRecord = { ...componentValues };
+            updatedItem[item.itemName] = filterList(
+                updatedItem[item.itemName],
                 (_: unknown, index: number) => index !== item.index,
             );
             await updateCb({
@@ -206,9 +309,9 @@ function ArrayList({
         }
     }
 
-    async function moveItem(item: any, direction: "up" | "down") {
-        const updatedItem = { ...componentValues };
-        const arr = [...updatedItem[item.itemName]]; // clone array to avoid mutation
+    async function moveItem(item: ArrayListRowAction, direction: "up" | "down") {
+        const updatedItem: DataRecord = { ...componentValues };
+        const arr = spreadIterable(updatedItem[item.itemName]); // clone array to avoid mutation
         const index = item.index;
 
         // Determine new index
@@ -233,15 +336,15 @@ function ArrayList({
         });
     }
 
-    function setActiveItemCb(item: any, index: number) {
+    function setActiveItemCb(item: DashboardItem, index: number) {
         // Don't update if item is undefined (prevents stale callbacks from overwriting valid data)
         if (!item) return;
 
-        let tempItem = { ...drawerValues } as Record<string, any>;
-        tempItem[arrayListItem.name] = tempItem[arrayListItem.name] ?? {}; // Ensure that arrayListItem.name exists
+        let tempItem: Record<string, DrawerSlot> = { ...drawerValues };
+        tempItem[sectionKey] = tempItem[sectionKey] ?? {}; // Ensure that arrayListItem.name exists
 
-        tempItem[arrayListItem.name].activeItemValues = item; // Set activeItemValues
-        tempItem[arrayListItem.name].activeItemIndex = index; // Set activeItemIndex
+        tempItem[sectionKey].activeItemValues = item; // Set activeItemValues
+        tempItem[sectionKey].activeItemIndex = index; // Set activeItemIndex
         setDrawerValues(tempItem);
     }
 
@@ -251,13 +354,24 @@ function ArrayList({
             onClick: () => selectGroupField(null),
         };
         const fieldOptions: DropdownAction[] = groupableFields.map(
-            (f: { label: string; value: string }) => ({
+            (f) => ({
                 label: `${f.label}${activeGroupField === f.value ? " ✓" : ""}`,
                 onClick: () => selectGroupField(f.value),
             }),
         );
         return [noneOption, ...fieldOptions];
     }, [groupableFields, activeGroupField]);
+
+    const groupTriggerLabel: ForeignPropValue = activeGroupField
+        ? groupableFields.find((f) => f.value === activeGroupField)?.label
+        : undefined;
+
+    // FormModal hands the created record over as `unknown` (forms' `cb` type).
+    const addCreatedItem: ForeignPropValue = async (newItem: DataRecord) => {
+        newItemCb
+            ? await newItemCb(newItem, category)
+            : await addNewItem(sectionKey, newItem);
+    };
 
     const formAndButton = (
         <div className="w-full flex justify-between items-center gap-2">
@@ -271,15 +385,7 @@ function ArrayList({
                                     triggerIcon={
                                         <FaLayerGroup className="w-5 h-5" />
                                     }
-                                    triggerLabel={
-                                        activeGroupField
-                                            ? groupableFields.find(
-                                                  (f: { value: string }) =>
-                                                      f.value ===
-                                                      activeGroupField,
-                                              )?.label
-                                            : undefined
-                                    }
+                                    triggerLabel={groupTriggerLabel}
                                     className="!bg-transparent !text-secondary hover:!bg-gray-700/50"
                                 />
                             </div>
@@ -302,11 +408,11 @@ function ArrayList({
                     )}
                 </div>
             )}
-            {config[category]?.perm[category].create &&
+            {readCreatePermission(config, category) &&
                 arrayListItem?.allowAddNew !== false &&
                 (!arrayListItem?.newItem ? (
                     <FormModal
-                        itemValues={formValues}
+                        itemValues={createFormValues}
                         category={category}
                         sectionTitle={sectionTitle}
                         itemName={
@@ -314,13 +420,9 @@ function ArrayList({
                                 ? arrayListItem.sectionTitleSingular
                                 : config[category]?.data?.singularName
                         }
-                        config={config}
+                        config={foreignConfig}
                         activeTenantId={activeTenantId}
-                        cb={async (newItem: any) => {
-                            newItemCb
-                                ? await newItemCb(newItem, category)
-                                : await addNewItem(arrayListItem.name, newItem);
-                        }}
+                        cb={addCreatedItem}
                     ></FormModal>
                 ) : (
                     <SolidButton
@@ -334,7 +436,7 @@ function ArrayList({
                                       category,
                                   )
                                 : await addNewItem(
-                                      arrayListItem.name,
+                                      sectionKey,
                                       arrayListItem.newItem,
                                   );
                         }}
@@ -383,7 +485,7 @@ function ArrayList({
                                             moveItemCb={moveItem}
                                             itemUrl={itemUrl}
                                             arrayListActiveItem={
-                                                drawerValues[arrayListItem.name]
+                                                drawerValues[sectionKey]
                                                     ?.activeItemValues
                                             }
                                             indexValueName={
@@ -394,10 +496,7 @@ function ArrayList({
                                                 arrayListItem?.itemsTable
                                                     ?.quickMenu
                                             }
-                                            valuesToUse={
-                                                arrayListItem?.itemsTable
-                                                    ?.values
-                                            }
+                                            valuesToUse={tableColumns}
                                             itemName={arrayListItem?.name}
                                             cb={setActiveItemCb}
                                             customActions={
@@ -409,8 +508,8 @@ function ArrayList({
                                             }
                                             sourceField={arrayListItem?.name}
                                             category={category}
-                                            config={config}
-                                            existingValues={existingValues}
+                                            config={foreignConfig}
+                                            existingValues={foreignRecord}
                                             activeTenantId={activeTenantId}
                                             useDrawerToUpdate={
                                                 useDrawerToUpdate
@@ -430,7 +529,7 @@ function ArrayList({
                                             moveItemCb={moveItem}
                                             itemUrl={itemUrl}
                                             arrayListActiveItem={
-                                                drawerValues[arrayListItem.name]
+                                                drawerValues[sectionKey]
                                                     ?.activeItemValues
                                             }
                                             indexValueName={
@@ -441,10 +540,7 @@ function ArrayList({
                                                 arrayListItem?.itemsTable
                                                     ?.quickMenu
                                             }
-                                            valuesToUse={
-                                                arrayListItem?.itemsTable
-                                                    ?.values
-                                            }
+                                            valuesToUse={tableColumns}
                                             itemName={arrayListItem?.name}
                                             cb={setActiveItemCb}
                                             customActions={
@@ -456,8 +552,8 @@ function ArrayList({
                                             }
                                             sourceField={arrayListItem?.name}
                                             category={category}
-                                            config={config}
-                                            existingValues={existingValues}
+                                            config={foreignConfig}
+                                            existingValues={foreignRecord}
                                             activeTenantId={activeTenantId}
                                             useDrawerToUpdate={
                                                 useDrawerToUpdate
@@ -481,7 +577,7 @@ function ArrayList({
                                             moveItemCb={moveItem}
                                             itemUrl={itemUrl}
                                             arrayListActiveItem={
-                                                drawerValues[arrayListItem.name]
+                                                drawerValues[sectionKey]
                                                     ?.activeItemValues
                                             }
                                             indexValueName={
@@ -492,10 +588,7 @@ function ArrayList({
                                                 arrayListItem?.itemsTable
                                                     ?.quickMenu
                                             }
-                                            valuesToUse={
-                                                arrayListItem?.itemsTable
-                                                    ?.values
-                                            }
+                                            valuesToUse={tableColumns}
                                             itemName={arrayListItem?.name}
                                             cb={setActiveItemCb}
                                             customActions={
@@ -507,8 +600,8 @@ function ArrayList({
                                             }
                                             sourceField={arrayListItem?.name}
                                             category={category}
-                                            config={config}
-                                            existingValues={existingValues}
+                                            config={foreignConfig}
+                                            existingValues={foreignRecord}
                                             activeTenantId={activeTenantId}
                                             useDrawerToUpdate={
                                                 useDrawerToUpdate
@@ -525,27 +618,27 @@ function ArrayList({
                     </div>
                 ) : activeDisplayMode === "list" ? (
                     <StackedList
-                        data={dataSource}
+                        data={tableData}
                         deleteItemCb={deleteItem}
                         isRelated={isRelated}
                         moveItemCb={moveItem}
                         itemUrl={itemUrl}
                         arrayListActiveItem={
-                            drawerValues[arrayListItem.name]?.activeItemValues
+                            drawerValues[sectionKey]?.activeItemValues
                         }
                         indexValueName={
                             arrayListItem?.itemsTable?.indexValueName
                         }
                         quickMenuData={arrayListItem?.itemsTable?.quickMenu}
-                        valuesToUse={arrayListItem?.itemsTable?.values}
+                        valuesToUse={tableColumns}
                         itemName={arrayListItem?.name}
                         cb={setActiveItemCb}
                         customActions={arrayListItem?.customActions || []}
                         sourceConfig={sourceConfig || category}
                         sourceField={arrayListItem?.name}
                         category={category}
-                        config={config}
-                        existingValues={existingValues}
+                        config={foreignConfig}
+                        existingValues={foreignRecord}
                         activeTenantId={activeTenantId}
                         useDrawerToUpdate={useDrawerToUpdate}
                         initialLimit={arrayListItem?.itemsTable?.initialLimit}
@@ -553,27 +646,27 @@ function ArrayList({
                     />
                 ) : activeDisplayMode === "timeline" ? (
                     <TimelineList
-                        data={dataSource}
+                        data={tableData}
                         deleteItemCb={deleteItem}
                         isRelated={isRelated}
                         moveItemCb={moveItem}
                         itemUrl={itemUrl}
                         arrayListActiveItem={
-                            drawerValues[arrayListItem.name]?.activeItemValues
+                            drawerValues[sectionKey]?.activeItemValues
                         }
                         indexValueName={
                             arrayListItem?.itemsTable?.indexValueName
                         }
                         quickMenuData={arrayListItem?.itemsTable?.quickMenu}
-                        valuesToUse={arrayListItem?.itemsTable?.values}
+                        valuesToUse={tableColumns}
                         itemName={arrayListItem?.name}
                         cb={setActiveItemCb}
                         customActions={arrayListItem?.customActions || []}
                         sourceConfig={sourceConfig || category}
                         sourceField={arrayListItem?.name}
                         category={category}
-                        config={config}
-                        existingValues={existingValues}
+                        config={foreignConfig}
+                        existingValues={foreignRecord}
                         activeTenantId={activeTenantId}
                         useDrawerToUpdate={useDrawerToUpdate}
                         initialLimit={arrayListItem?.itemsTable?.initialLimit}
@@ -584,27 +677,27 @@ function ArrayList({
                     />
                 ) : (
                     <TableHover
-                        data={dataSource}
+                        data={tableData}
                         deleteItemCb={deleteItem}
                         isRelated={isRelated}
                         moveItemCb={moveItem}
                         itemUrl={itemUrl}
                         arrayListActiveItem={
-                            drawerValues[arrayListItem.name]?.activeItemValues
+                            drawerValues[sectionKey]?.activeItemValues
                         }
                         indexValueName={
                             arrayListItem?.itemsTable?.indexValueName
                         }
                         quickMenuData={arrayListItem?.itemsTable?.quickMenu}
-                        valuesToUse={arrayListItem?.itemsTable?.values}
+                        valuesToUse={tableColumns}
                         itemName={arrayListItem?.name}
                         cb={setActiveItemCb}
                         customActions={arrayListItem?.customActions || []}
                         sourceConfig={sourceConfig || category}
                         sourceField={arrayListItem?.name}
                         category={category}
-                        config={config}
-                        existingValues={existingValues}
+                        config={foreignConfig}
+                        existingValues={foreignRecord}
                         activeTenantId={activeTenantId}
                         useDrawerToUpdate={useDrawerToUpdate}
                         initialLimit={arrayListItem?.itemsTable?.initialLimit}
@@ -613,24 +706,29 @@ function ArrayList({
 
                 {useDrawerToUpdate && (
                     <FormDrawer
-                        updateValues={arrayListItem}
+                        updateValues={drawerSection}
                         category={category}
                         activeTenantId={activeTenantId}
                         item={
-                            drawerValues[arrayListItem.name]?.activeItemValues
+                            drawerValues[sectionKey]?.activeItemValues
                         }
                         resetValues={() => setDrawerValues({})}
                         cb={async (options: UpdateCbOptions) => {
                             const activeIndex =
-                                drawerValues[arrayListItem.name]
-                                    .activeItemIndex;
+                                drawerValues[sectionKey].activeItemIndex;
 
                             return await updateCb({
                                 ...options,
                                 category,
                                 itemId: isRelated
-                                    ? componentValues[activeIndex]?._id
-                                    : componentValues?._id,
+                                    ? readProperty(
+                                          readPropertyStrict(
+                                              componentValues,
+                                              String(activeIndex),
+                                          ),
+                                          "_id",
+                                      )
+                                    : readProperty(componentValues, "_id"),
                                 activeIndex,
                             });
                         }}
