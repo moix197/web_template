@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { asIndexable, readProperty } from "./propertyAccess";
 
 function slugify(input: string): string {
     return input
@@ -29,11 +30,21 @@ function sanitizeFileName(fileName: string): string {
     return name + ext;
 }
 
-function getByPath(source: any, path: string) {
+/**
+ * Result type of the legacy path readers (`getByPath`, `getNestedValue`).
+ * Kept loose because ~30 consumers in base-ui, forms, base-dashboard and
+ * server-helpers assign the result straight to typed props; narrowing those
+ * belongs to the app-level wave. New code: use `getByPathStrict` /
+ * `getNestedValueStrict`, which return `unknown`.
+ */
+export type LoosePathValue = any;
+
+/** Reads `path` ("a.b", "items.*.id") from `source`; `unknown` result. */
+function getByPathStrict(source: unknown, path: string): unknown {
     if (!source || typeof path !== "string") return undefined;
 
     const keys = path.split(".");
-    let current: any = source;
+    let current: unknown = source;
 
     for (let i = 0; i < keys.length; i++) {
         const key = keys[i];
@@ -51,10 +62,10 @@ function getByPath(source: any, path: string) {
 
             // Otherwise, extract the remaining path from each array element
             const remainingPath = keys.slice(i + 1).join(".");
-            const results: any[] = [];
+            const results: unknown[] = [];
 
             for (const item of current) {
-                const value = getByPath(item, remainingPath);
+                const value = getByPathStrict(item, remainingPath);
                 if (value !== undefined) {
                     // If nested result is also an array, flatten it
                     if (Array.isArray(value)) {
@@ -72,13 +83,22 @@ function getByPath(source: any, path: string) {
         if (current == null) {
             return undefined;
         }
-        current = current[key];
+        current = readProperty(current, key);
     }
 
     return current;
 }
 
-function setNestedValue(obj: any, path: string, value: any): void {
+/** Loose-typed `getByPathStrict` (see `LoosePathValue`). */
+function getByPath(source: unknown, path: string): LoosePathValue {
+    return getByPathStrict(source, path);
+}
+
+function setNestedValue(
+    obj: object | null | undefined,
+    path: string,
+    value: unknown
+): void {
     if (!obj || typeof path !== "string") return;
 
     const keys = path.split(".");
@@ -87,24 +107,31 @@ function setNestedValue(obj: any, path: string, value: any): void {
     if (!lastKey) return;
 
     // Navigate to the parent object, creating nested objects as needed
-    let current = obj;
+    let current = asIndexable(obj);
     for (const key of keys) {
-        if (current[key] === null || typeof current[key] !== "object") {
-            current[key] = {};
+        const next = current[key];
+        if (next === null || typeof next !== "object") {
+            const created: Record<string, unknown> = {};
+            current[key] = created;
+            current = created;
+        } else {
+            current = asIndexable(next);
         }
-        current = current[key];
     }
 
     // Set the value at the final key
     current[lastKey] = value;
 }
 
-function flattenUpdateObject(obj: any, prefix = ""): Record<string, any> {
-    const flattened: Record<string, any> = {};
+function flattenUpdateObject(
+    obj: object | null | undefined,
+    prefix = ""
+): Record<string, unknown> {
+    const flattened: Record<string, unknown> = {};
 
     for (const key in obj) {
         if (obj.hasOwnProperty(key)) {
-            const value = obj[key];
+            const value = asIndexable(obj)[key];
             const newKey = prefix ? `${prefix}.${key}` : key;
 
             // If value is a plain object (not null, not array, not Date, not special objects)
@@ -127,14 +154,22 @@ function flattenUpdateObject(obj: any, prefix = ""): Record<string, any> {
     return flattened;
 }
 
-function getNestedValue(obj: any, path: string) {
-    if (!path || path.indexOf(".") === -1) return obj?.[path];
-    return path.split(".").reduce((acc, key) => acc?.[key], obj);
+/** Reads a dotted `path` (no wildcards) from `obj`; `unknown` result. */
+function getNestedValueStrict(obj: unknown, path: string): unknown {
+    if (!path || path.indexOf(".") === -1) return readProperty(obj, path);
+    return path
+        .split(".")
+        .reduce<unknown>((acc, key) => readProperty(acc, key), obj);
 }
 
-function checkIfMongooseObjAndReturnIt(values: any) {
+/** Loose-typed `getNestedValueStrict` (see `LoosePathValue`). */
+function getNestedValue(obj: unknown, path: string): LoosePathValue {
+    return getNestedValueStrict(obj, path);
+}
+
+function checkIfMongooseObjAndReturnIt<T extends object>(values: T): T {
     // heuristic: Mongoose docs have .toObject()
-    return values && typeof values.toObject === "function"
+    return values && typeof readProperty(values, "toObject") === "function"
         ? values // keep the document as-is
         : { ...values }; // safe to clone plain objects
 }
@@ -154,7 +189,7 @@ function timingSafeEqual(a: string, b: string) {
     return A.length === B.length && crypto.timingSafeEqual(A, B);
 }
 
-function isObject(objValue: any) {
+function isObject(objValue: unknown) {
     return (
         objValue &&
         typeof objValue === "object" &&
@@ -187,7 +222,7 @@ function encryptCredentials(
         // ensure Buffer key (if deriveEncryptionKey returns hex string)
         const keyBuf = Buffer.isBuffer(key)
             ? key
-            : Buffer.from(key as any, "hex");
+            : Buffer.from(String(key), "hex");
 
         const cipher = crypto.createCipheriv("aes-256-gcm", keyBuf, iv);
         cipher.setAAD(Buffer.from(tenantId || "default"));
@@ -241,7 +276,7 @@ function decryptCredentials(
     }
 }
 
-function isEncrypted(data: any): boolean {
+function isEncrypted(data: unknown): boolean {
     return (
         typeof data === "string" &&
         data.includes(":") &&
@@ -255,7 +290,7 @@ function isEncrypted(data: any): boolean {
  * @param value - The value to store (will be JSON stringified)
  * @returns boolean - true if successful, false if failed
  */
-function setLocalStorage(key: string, value: any): boolean {
+function setLocalStorage(key: string, value: unknown): boolean {
     if (typeof window === "undefined") return false;
 
     try {
@@ -274,7 +309,7 @@ function setLocalStorage(key: string, value: any): boolean {
  * @param defaultValue - Optional default value if key doesn't exist or parsing fails
  * @returns The parsed value or defaultValue
  */
-function getLocalStorage<T = any>(
+function getLocalStorage<T = unknown>(
     key: string,
     defaultValue?: T | null
 ): T | null {
@@ -361,13 +396,13 @@ function parseNumber(numStr: string): number | null {
  * @returns Interpolated string
  */
 function interpolateString(
-    template: string,
-    data: Record<string, any>
+    template: string | null | undefined,
+    data: object
 ): string {
     if (!template) return "";
 
     return template.replace(/\{([^}]+)\}/g, (match, path) => {
-        const value = getByPath(data, path.trim());
+        const value = getByPathStrict(data, path.trim());
         return value !== undefined ? String(value) : match;
     });
 }
@@ -376,7 +411,9 @@ export {
     slugify,
     sanitizeFileName,
     getByPath,
+    getByPathStrict,
     getNestedValue,
+    getNestedValueStrict,
     setNestedValue,
     flattenUpdateObject,
     checkIfMongooseObjAndReturnIt,

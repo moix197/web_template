@@ -1,6 +1,25 @@
 import { describe, it, expect } from "vitest";
 import { translateString } from "@moix197/i18n";
 import interests from "../../../../apps/base-app/src/data/config/interests";
+import { readProperty } from "../propertyAccess";
+
+type LocalizedText = { en: string; es: string };
+type EmailContent = { subject: LocalizedText; body: LocalizedText };
+
+function isLocalizedText(value: unknown): value is LocalizedText {
+  return typeof readProperty(value, "en") === "string" && typeof readProperty(value, "es") === "string";
+}
+
+/** The `{ en, es }` subject/body maps of a sendEmail hook (throws if malformed). */
+function toEmailContent(email: unknown): EmailContent {
+  const subject = readProperty(email, "subject");
+  const body = readProperty(email, "body");
+  if (!isLocalizedText(subject) || !isLocalizedText(body)) {
+    throw new Error("sendEmail hook without { en, es } subject/body maps");
+  }
+  return { subject, body };
+}
+
 
 /**
  * C03 — Localize interests accepted/declined emails.
@@ -18,18 +37,16 @@ import interests from "../../../../apps/base-app/src/data/config/interests";
  */
 
 // Pull the two sendEmail actions' email content maps out of the config.
-const afterUpdate = (interests as any).forms.update.afterUpdate as any[];
+const afterUpdate: unknown[] = interests.forms.update.afterUpdate;
 
 const findEmail = (statusEquals: string) => {
   const action = afterUpdate.find(
     (hook) =>
-      hook.type === "sendEmail" && hook.condition?.equals === statusEquals,
+      readProperty(hook, "type") === "sendEmail" &&
+      readProperty(readProperty(hook, "condition"), "equals") === statusEquals,
   );
   if (!action) throw new Error(`No sendEmail action for status=${statusEquals}`);
-  return action.email as {
-    subject: { en: string; es: string };
-    body: { en: string; es: string };
-  };
+  return toEmailContent(readProperty(action, "email"));
 };
 
 const accepted = findEmail("accepted");

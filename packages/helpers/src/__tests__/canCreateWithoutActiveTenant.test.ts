@@ -6,8 +6,8 @@ import { canCreateWithoutActiveTenant } from "../configHelpers/canCreateWithoutA
 // ---------------------------------------------------------------------------
 
 function makeCfg(
-  overrides?: { requiresActiveTenant?: boolean },
-): { tenantId: string; requiresActiveTenant?: boolean } {
+  overrides?: { requiresActiveTenant?: boolean | null },
+): { tenantId: string; requiresActiveTenant?: boolean | null } {
   return { tenantId: "tenant-001", ...overrides };
 }
 
@@ -34,7 +34,7 @@ describe("canCreateWithoutActiveTenant", () => {
 
   it("returns false for requiresActiveTenant: null (null !== false)", () => {
     // null is not === false, so the category still requires an active tenant
-    expect(canCreateWithoutActiveTenant(makeCfg({ requiresActiveTenant: null as any }))).toBe(false);
+    expect(canCreateWithoutActiveTenant(makeCfg({ requiresActiveTenant: null }))).toBe(false);
   });
 
   it("returns true for requiresActiveTenant: false (bootstrap category)", () => {

@@ -13,7 +13,8 @@ import {
     userIdRoomFor,
     userTenantRoomFor,
 } from "./security.js";
-import { createHttpApp } from "./httpApp.js";
+import { createHttpApp, type RealtimeServer } from "./httpApp.js";
+import { readField } from "./readField.js";
 import {
     createAppSessionChecker,
     createSessionRechecker,
@@ -69,7 +70,7 @@ const app = createHttpApp({
 const server = http.createServer(app);
 
 // Cap Socket.IO buffer (prevents huge messages)
-const io: IOServer = new IOServer(server, {
+const io: RealtimeServer = new IOServer(server, {
     cors: { origin: corsOrigin, credentials: true },
     // Browsers don't apply CORS to WebSocket upgrades; check Origin here too
     allowRequest: (req, callback) =>
@@ -133,13 +134,16 @@ io.use(async (socket, next) => {
             return next(new Error("Failed to fetch user tenant"));
         }
 
-        const data = await response.json();
-        if (data.err) {
-            console.error("[WS] UserTenant not found:", data.message);
+        // Untrusted JSON: reads keep direct-access semantics (null body throws → catch).
+        const data: unknown = await response.json();
+        if (readField(data, "err")) {
+            console.error("[WS] UserTenant not found:", readField(data, "message"));
             return next(new Error("User tenant not found"));
         }
 
-        const { userId, userTenantId } = data.result ?? {};
+        const result = readField(data, "result") ?? {};
+        const userId = readField(result, "userId");
+        const userTenantId = readField(result, "userTenantId");
         if (!isObjectIdString(userId) || !isObjectIdString(userTenantId)) {
             return next(new Error("User tenant not found"));
         }

@@ -3,9 +3,11 @@
  * Used by API routes to build MongoDB query and sort objects
  */
 import { buildDateWindowFilter } from "./buildDateWindowFilter";
+import { readProperty } from "./propertyAccess";
+import type { MongoFilter } from "./types/dataTypes";
 
 export interface ParsedFiltersAndSort {
-    filterQuery: Record<string, any>;
+    filterQuery: MongoFilter;
     sortObject: Record<string, 1 | -1>;
     /**
      * Page size extracted from the reserved `_limit` token.
@@ -199,13 +201,20 @@ function buildKeyAccessResolver(
  * (`values`, `fieldList`, `arrayList`). Feed to `FilterFieldAccess.declared`.
  */
 export function getDeclaredCategoryFields(cfgForCat: unknown): Set<string> {
-    const forms = (cfgForCat as { forms?: Record<string, any> } | null | undefined)?.forms;
+    const forms = readProperty(cfgForCat, "forms");
     const out = new Set<string>();
-    for (const form of Object.values(forms ?? {})) {
-        for (const list of [form?.values, form?.fieldList, form?.arrayList]) {
+    const formList: unknown[] = Object.values(forms ?? {});
+    for (const form of formList) {
+        const lists = [
+            readProperty(form, "values"),
+            readProperty(form, "fieldList"),
+            readProperty(form, "arrayList"),
+        ];
+        for (const list of lists) {
             if (!Array.isArray(list)) continue;
             for (const field of list) {
-                if (typeof field?.name === "string") out.add(rootOf(field.name));
+                const name = readProperty(field, "name");
+                if (typeof name === "string") out.add(rootOf(name));
             }
         }
     }
@@ -270,7 +279,7 @@ export function parseFiltersAndSort(
     upcomingConfig?: UpcomingConfig,
     fieldAccess?: FilterFieldAccess
 ): ParsedFiltersAndSort {
-    const filterQuery: Record<string, any> = {};
+    const filterQuery: MongoFilter = {};
     const sortObject: Record<string, 1 | -1> = {};
     let limit: number | undefined;
     let skip: number | undefined;
@@ -440,7 +449,7 @@ export function parseFiltersAndSort(
 
 /** Equality (or `$in` of primitives) only; empty strings and objects are dropped. */
 function applyExactFilter(
-    filterQuery: Record<string, any>,
+    filterQuery: MongoFilter,
     key: string,
     value: unknown,
 ): void {
@@ -469,7 +478,7 @@ function applyExactFilter(
  *   the caller has no user-supplied `_sort`/`_order`.
  */
 function applyDateFilter(
-    filterQuery: Record<string, any>,
+    filterQuery: MongoFilter,
     sortObject: Record<string, 1 | -1>,
     mode: "upcoming" | "past",
     upcomingConfig: UpcomingConfig | undefined,
@@ -507,7 +516,7 @@ function applyDateFilter(
  * Applies the server-owned tenant constraint last so nothing in `filter`
  * (client filters, raw params) can override or drop it.
  */
-export function scopeFilterToTenant<T extends Record<string, any>>(
+export function scopeFilterToTenant<T extends object>(
     filter: T,
     tenantId: unknown,
 ): T & { tenantId: string } {

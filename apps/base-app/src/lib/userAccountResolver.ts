@@ -32,8 +32,10 @@ export interface UserAccountRecord {
 
 export interface NewUserDefaults {
     accountType: "email" | "google";
-    name: string;
-    image: string;
+    /** Provider profile name (Google) or the email's local part. */
+    name?: string | null;
+    /** Provider profile picture (Google) or "". */
+    image?: unknown;
 }
 
 export interface UserAccountDeps {

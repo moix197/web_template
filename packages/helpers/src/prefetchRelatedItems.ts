@@ -1,4 +1,21 @@
-import { prefetchDashboardData } from "./prefetchDashboardData";
+import {
+    prefetchDashboardData,
+    type PrefetchGetAllItems,
+} from "./prefetchDashboardData";
+
+/** A `forms.update.related` entry, as far as prefetching reads it. */
+interface PrefetchRelatedEntry {
+    name: string;
+    relatedValue: string;
+    showAtMain?: boolean;
+    showAtMainTop?: boolean;
+    aditionalDataForFetching?: Record<string, unknown>;
+}
+
+/** Category config slice read for prefetching (trusted, static config). */
+export interface PrefetchCategoryConfig {
+    forms?: { update?: { related?: PrefetchRelatedEntry[] } };
+}
 
 /**
  * Prefetch related items that will be shown on the detail page
@@ -15,11 +32,11 @@ import { prefetchDashboardData } from "./prefetchDashboardData";
  * prefetchRelatedItems(getAllItems, "projects", "abc123", config);
  * // This will prefetch all related items with showAtMain: true or showAtMainTop: true
  */
-export function prefetchRelatedItems(
-    getAllItems: Function,
+export function prefetchRelatedItems<TData>(
+    getAllItems: PrefetchGetAllItems<TData>,
     category: string,
     itemId: string,
-    config: any
+    config: Record<string, PrefetchCategoryConfig | undefined> | null | undefined
 ): void {
     try {
         // Get related items configuration for this category
@@ -33,7 +50,7 @@ export function prefetchRelatedItems(
         // Filter for items that are shown immediately on the detail page
         // These are displayed in the main view (not in tabs)
         const showAtMainItems = relatedConfig.filter(
-            (item: any) => item.showAtMain || item.showAtMainTop
+            (item) => item.showAtMain || item.showAtMainTop
         );
 
         if (showAtMainItems.length === 0) {
@@ -42,7 +59,7 @@ export function prefetchRelatedItems(
 
         // Prefetch all related items in parallel
         // Each will be cached by DashboardDataContext
-        showAtMainItems.forEach((relatedItem: any) => {
+        showAtMainItems.forEach((relatedItem) => {
             // Build filter object matching what the detail page will request
             const filters = {
                 [relatedItem.relatedValue]: itemId,

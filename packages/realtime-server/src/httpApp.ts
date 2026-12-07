@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import type { Server as IOServer } from "socket.io";
+import { readOptionalField } from "./readField.js";
 import {
     disconnectRoomFor,
     isBroadcastAuthorized,
@@ -8,7 +9,19 @@ import {
     parseDisconnectRequest,
     tenantRoomFor,
     userTenantRoomFor,
+    type ClientToServerEvents,
+    type InterServerEvents,
+    type RealtimeSocketData,
+    type ServerToClientEvents,
 } from "./security.js";
+
+/** The realtime Socket.IO server, typed by its events and socket data. */
+export type RealtimeServer = IOServer<
+    ClientToServerEvents,
+    ServerToClientEvents,
+    InterServerEvents,
+    RealtimeSocketData
+>;
 
 /**
  * HTTP side of the realtime server: /health plus the WS_SECRET-protected
@@ -21,7 +34,7 @@ export function createHttpApp({
     corsOrigin,
     debug = false,
 }: {
-    getIo: () => IOServer;
+    getIo: () => RealtimeServer;
     wsSecret: string;
     corsOrigin: string[] | true;
     debug?: boolean;
@@ -110,8 +123,8 @@ export function createHttpApp({
     });
 
     // Malformed / oversized JSON: answer without express's default HTML page (stack trace outside production).
-    const onError: express.ErrorRequestHandler = (error, _req, res, _next) => {
-        const status: unknown = error?.status;
+    const onError: express.ErrorRequestHandler = (error: unknown, _req, res, _next) => {
+        const status: unknown = readOptionalField(error, "status");
         const isClientError = typeof status === "number" && status >= 400 && status < 500;
         res.status(isClientError ? status : 500).json({ error: isClientError ? "bad request" : "internal error" });
     };
