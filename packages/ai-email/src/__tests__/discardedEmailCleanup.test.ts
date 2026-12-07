@@ -196,7 +196,25 @@ describe("discardedEmailCleanup", () => {
         const queryArgs = (deps.getDataFromDb as any).mock.calls[0][0];
         expect(queryArgs.data.tenantId).toBeUndefined();
 
-        // Both deleted
+        // Both deleted, each pinned to its own tenant
         expect(deps.deleteItemFromDb).toHaveBeenCalledTimes(2);
+        const calls = (deps.deleteItemFromDb as any).mock.calls.map(([a]: any[]) => a);
+        expect(calls).toEqual([
+            expect.objectContaining({ id: "e1", filterValues: { tenantId: "tenant-A" } }),
+            expect.objectContaining({ id: "e2", filterValues: { tenantId: "tenant-B" } }),
+        ]);
+    });
+
+    it("pins draft deletes to the swept email's tenant", async () => {
+        const email = makeEmail({ _id: "e1", tenantId: "tenant-A" });
+        const draft = makeDraft({ _id: "d1", incomingEmailId: "e1", tenantId: "tenant-A" });
+        const getDataFromDb = vi.fn().mockResolvedValueOnce([email]).mockResolvedValueOnce([draft]);
+        const deps = makeDeps({ getDataFromDb });
+
+        await discardedEmailCleanup(deps);
+
+        expect(deps.deleteItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ id: "d1", category: "aiEmailDrafts", filterValues: { tenantId: "tenant-A" } }),
+        );
     });
 });
