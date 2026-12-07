@@ -30,6 +30,9 @@ export * from "./src/helpers/paypalWebhookHandler";
 
 // Provider-agnostic webhook dispatcher (Phase 2)
 export * from "./src/helpers/webhookDispatcher";
+// Webhook verifying-account selection + tenant authority binding
+export * from "./src/helpers/webhookAuthority";
+export * from "./src/helpers/transactionLookup";
 
 // Queue name constant
 export { SUBSCRIPTION_QUEUE } from "./src/constants";
