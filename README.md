@@ -1170,8 +1170,9 @@ These fields continue to work but new code should use the `dates` array for indu
 
 ### Built-in Security
 
--   **Authentication**: Google OAuth integration + email magic links. Magic-link tokens are stored only as SHA-256 hashes (`@moix197/auth/src/server/magicLinkToken`), are single use, expire after 24h, and a new link invalidates older ones for the same email
+-   **Authentication**: Google OAuth integration + email magic links. Magic-link tokens are stored only as SHA-256 hashes (`@moix197/auth/src/server/magicLinkToken`), are single use, expire after 30 minutes (`MAGIC_LINK_TTL_MINUTES`; the OTP code shares the same lifetime), and a new link invalidates older ones for the same email. `callbackUrl` values are accepted only as same-origin relative paths (`toSafeRelativePath` / `isSafeRelativePath` in `@moix197/helpers`): send-magic-link drops unsafe ones, the login/verify pages and the NextAuth `redirect` callback fall back to `/dashboard`. Sessions last `AUTH_SESSION_MAX_AGE_SECONDS` (default 7 days) and the `jwt` callback re-reads the user's system role every `AUTH_ROLE_REFRESH_SECONDS` (default 5 min), so bans/demotions reach the session cookie on its next refresh
 -   **Rate limiting**: `/api/auth/send-magic-link` is limited per client IP by its `routeConfig.rateLimit` (5/min, sliding window, `@moix197/rate-limit`) and to 3 requests per normalized email per 15 minutes (`MAGIC_LINK_RATE_LIMIT_PER_EMAIL`, `MAGIC_LINK_RATE_LIMIT_WINDOW_MS`; `apps/base-app/src/lib/magicLinkRateLimit.ts`). Email-limited requests get the normal success response but send no email and keep that inbox's pending link. Counters live in Redis (shared across instances) and fall back to per-process memory when Redis is unavailable, so on serverless set `REDIS_URL` (e.g. Upstash) for limits that hold across instances. Magic-link tokens are stored only as SHA-256 hashes and are single-use.
+-   **Workspace invites**: `/api/generateWorkspaceInvite` (tenant owners only, always writes to `invites`) is limited per membership (20/h, `routeConfig.rateLimit`), per tenant (100/day) and per inviting user (50/h) via `consumeWorkspaceInviteBudget` (`apps/base-app/src/lib/inviteRateLimit.ts`). `/api/acceptinvite` validates `tenantId`/`token`, refuses existing members and claims the invite with one conditional `pending -> accepted` update, so a double accept cannot create two memberships.
 -   **Authorization**: Role-based permissions per tenant. `requireUserWithRole` only looks up a `userTenants` membership with an explicit ObjectId `data.tenantId` (any call with `requiredPermissions` or tenant roles must pass the active tenant)
 -   **Data Isolation**: All data filtered by `tenantId`. Read routes apply it last via `scopeFilterToTenant()` (`@moix197/helpers`) so client filters can't override it. Client filters go through `parseFiltersAndSort()` (drops `$`-operator keys and object values, escapes and caps regex input at 100 chars) or `sanitizeEqualityFilter()` (primitive equality only, optional key allow-list)
 -   **Single-item writes**: `/api/delete` and `/api/update` require a 24-hex ObjectId string and match `{ _id, tenantId }` built by `buildTenantItemFilter()` (`@moix197/server-helpers`) from the verified membership (`getMembershipTenantId()`); `tenants` items must be the active tenant and `users` items the caller. The primary delete runs as `deleteOne` (`single: true` transaction op)
@@ -3927,6 +3928,15 @@ UPLOADS_ROOT_PATH=path_to_uploads_directory         # File upload directory
 MAGIC_LINK_RATE_LIMIT_PER_IP=10                     # Optional: magic-link requests per IP per window
 MAGIC_LINK_RATE_LIMIT_PER_EMAIL=3                   # Optional: magic-link requests per email per window
 MAGIC_LINK_RATE_LIMIT_WINDOW_MS=900000              # Optional: rate limit window (15 min)
+MAGIC_LINK_TTL_MINUTES=30                           # Optional: magic-link / OTP lifetime in minutes (default 30)
+AUTH_SESSION_MAX_AGE_SECONDS=604800                 # Optional: session lifetime (default 7 days)
+AUTH_ROLE_REFRESH_SECONDS=300                       # Optional: max age of the system role cached in the session JWT (default 5 min)
+
+# File storage
+STORAGE_ENVIROMENT=supabase                         # "supabase" or unset for local disk (local needs no Supabase keys)
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key     # Required when STORAGE_ENVIROMENT=supabase: server storage never falls back to the anon key
 
 # Optional
 NEXT_PUBLIC_APP_URL=https://your-app-url.com        # For payment redirects
@@ -4005,6 +4015,7 @@ Free-tier alternative to the Docker stack: **Vercel Hobby + MongoDB Atlas M0 + S
 | `NEXT_PUBLIC_REALTIME_DRIVER` | `none` | Browser does not open a Socket.io connection |
 | `CRON_SECRET` | long random string | Bearer token for `/api/cron/tick` (Vercel Cron sends it automatically) |
 | `STORAGE_ENVIROMENT` | `supabase` | Required on Vercel |
+| `SUPABASE_SERVICE_ROLE_KEY` | service role key | Required with `STORAGE_ENVIROMENT=supabase`; setup throws without it (no anon-key fallback) |
 | `DB_MAX_POOL_SIZE` | `5` | Keeps each function instance's pool small (M0 allows 500 connections) |
 | `DB_SERVER_SELECTION_TIMEOUT_MS` | `8000` | Fail fast instead of waiting 30s when Atlas is unreachable |
 | `CRON_TICK_WINDOW_MINUTES` | optional, default `5` | Default lookback window of the tick |

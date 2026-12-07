@@ -1,0 +1,142 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const TENANT_ID = "64b000000000000000000001";
+const INVITE_ID = "64b0000000000000000000aa";
+
+const mocks = vi.hoisted(() => ({
+    requireUserWithRole: vi.fn(),
+    checkIfItemExistsOnDb: vi.fn(),
+    findOneAndUpdateInDb: vi.fn(),
+    addItemToDb: vi.fn(),
+}));
+
+vi.mock("@/lib/customApiHandler", () => ({
+    customApiHandler: (handlers: { POST: (req: Request) => unknown }) => handlers.POST,
+}));
+vi.mock("@moix197/i18n/server", () => ({ serverT: (key: string) => key }));
+vi.mock("@moix197/next-server", () => ({
+    UserFacingError: class UserFacingError extends Error {
+        constructor(public readonly params: { key: string; statusCode?: number }) {
+            super(params.key);
+        }
+    },
+}));
+vi.mock("@/data/models/models", () => ({ basicModels: {} }));
+vi.mock("@moix197/web_auth", () => ({ requireUserWithRole: mocks.requireUserWithRole }));
+vi.mock("@moix197/db/server", () => ({
+    addItemToDb: mocks.addItemToDb,
+    checkIfItemExistsOnDb: mocks.checkIfItemExistsOnDb,
+    findOneAndUpdateInDb: mocks.findOneAndUpdateInDb,
+}));
+vi.mock("@moix197/validation", () => ({ checkDateIsAfterToday: () => true }));
+vi.mock("@moix197/helpers/src/secureBroadcast", () => ({ secureBroadcast: vi.fn() }));
+
+import { POST } from "../app/api/acceptinvite/route";
+
+const accept = (body: unknown) =>
+    (POST as unknown as (req: Request) => Promise<any>)(
+        new Request("http://localhost/api/acceptinvite", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(body),
+        }),
+    );
+
+function makeInvite(overrides: Record<string, unknown> = {}) {
+    return {
+        _id: INVITE_ID,
+        tenantId: { _id: TENANT_ID, name: "Acme", slug: "acme" },
+        account: "member@example.com",
+        role: "member",
+        status: "pending",
+        expiresAt: new Date(Date.now() + 60_000),
+        ...overrides,
+    };
+}
+
+/** checkIfItemExistsOnDb: invites lookup -> invite, userTenants lookup -> membership. */
+function mockLookups(invite: unknown, membership: unknown = null) {
+    mocks.checkIfItemExistsOnDb.mockImplementation(async ({ category }: { category: string }) =>
+        category === "invites" ? invite : membership,
+    );
+}
+
+describe("POST /api/acceptinvite", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.requireUserWithRole.mockResolvedValue({
+            userToken: { id: "user-1", account: "member@example.com", name: "Member" },
+        });
+        mockLookups(makeInvite());
+        mocks.findOneAndUpdateInDb.mockResolvedValue(makeInvite());
+        mocks.addItemToDb.mockResolvedValue({ _id: "ut-1" });
+    });
+
+    it("claims the invite atomically, then creates the membership", async () => {
+        const res = await accept({ token: "raw-token", tenantId: TENANT_ID });
+
+        expect(mocks.findOneAndUpdateInDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "invites",
+                filter: { _id: INVITE_ID, tenantId: TENANT_ID, status: "pending" },
+                update: { status: "accepted" },
+            }),
+        );
+        expect(mocks.addItemToDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "userTenants",
+                data: expect.objectContaining({ userId: "user-1", status: "active" }),
+            }),
+        );
+        expect(res.value).toEqual({ tenantSlug: "acme", tenantId: TENANT_ID });
+    });
+
+    it.each([
+        [{ token: { $ne: null }, tenantId: TENANT_ID }],
+        [{ token: "raw-token", tenantId: { $ne: null } }],
+        [{ token: "raw-token", tenantId: "not-an-id" }],
+        [{ tenantId: TENANT_ID }],
+    ])("rejects malformed input %j before auth or DB", async (body) => {
+        await expect(accept(body)).rejects.toThrow("errors.invalidId");
+        expect(mocks.requireUserWithRole).not.toHaveBeenCalled();
+        expect(mocks.checkIfItemExistsOnDb).not.toHaveBeenCalled();
+    });
+
+    it("throws a clean not-found error when the invite is missing", async () => {
+        mockLookups(null);
+        await expect(accept({ token: "raw-token", tenantId: TENANT_ID })).rejects.toThrow(
+            "errors.itemNotFound",
+        );
+        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+    });
+
+    it("refuses when the user is already a member", async () => {
+        mockLookups(makeInvite(), { _id: "ut-existing" });
+        await expect(accept({ token: "raw-token", tenantId: TENANT_ID })).rejects.toThrow(
+            "errors.alreadyWorkspaceMember",
+        );
+        expect(mocks.findOneAndUpdateInDb).not.toHaveBeenCalled();
+        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+    });
+
+    it("a concurrent second accept loses the claim and creates no membership", async () => {
+        mocks.findOneAndUpdateInDb.mockResolvedValueOnce(null);
+        await expect(accept({ token: "raw-token", tenantId: TENANT_ID })).rejects.toThrow(
+            "errors.itemNotFound",
+        );
+        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+    });
+
+    it("releases the claim when the membership insert fails", async () => {
+        mocks.addItemToDb.mockRejectedValueOnce(new Error("insert failed"));
+        await expect(accept({ token: "raw-token", tenantId: TENANT_ID })).rejects.toThrow(
+            "insert failed",
+        );
+        expect(mocks.findOneAndUpdateInDb).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                filter: { _id: INVITE_ID, tenantId: TENANT_ID, status: "accepted" },
+                update: { status: "pending" },
+            }),
+        );
+    });
+});
