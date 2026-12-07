@@ -193,6 +193,16 @@ Set at startup via `setupAiEmail()` in `apps/base-app/src/config/setupAiEmail.ts
 | `maxDraftRetries` | Retry attempts on LLM failure |
 | `rateLimitMax` / `rateLimitDuration` | Rate limiting for LLM calls |
 
+**LLM spend limits**
+
+| Limit | Where | Behaviour when hit |
+|---|---|---|
+| Max output tokens / request timeout | `@moix197/ai` (`AI_LLM_MAX_OUTPUT_TOKENS`, `AI_LLM_TIMEOUT_MS`) | Completion truncated / request fails (draft → `failed`) |
+| Per-tenant daily LLM requests | `consumeTenantLlmBudget(tenantId)` in `src/llmBudget.ts` (`AI_LLM_TENANT_DAILY_REQUESTS`, default 300 per 24h fixed window via `@moix197/rate-limit`, key `ai-llm-daily:<tenantId>`) | Checked before every LLM call. Classification: draft → `skipped`; generation: draft → `failed` (so it can be regenerated after the window resets). `errorMessage` = `LLM_BUDGET_EXHAUSTED_MESSAGE` |
+| Manual regeneration per member | `aiEmailDrafts` `beforeUpdate` `rateLimit` hook (10 per hour per `userTenant._id`) | `/api/update` returns 429; the draft is not touched |
+
+The budget shares Redis with the rest of `@moix197/rate-limit` (per-process memory fallback when Redis is unavailable, e.g. Vercel without `REDIS_URL`), and is disabled with the global `RATE_LIMIT_ENABLED=false`.
+
 **`AiEmailPipelineConfig`** — routing and tone (sourced from `aiEmailConfig.ts`):
 
 | Field | Description |

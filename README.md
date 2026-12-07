@@ -3928,6 +3928,11 @@ MAGIC_LINK_RATE_LIMIT_PER_IP=10                     # Optional: magic-link reque
 MAGIC_LINK_RATE_LIMIT_PER_EMAIL=3                   # Optional: magic-link requests per email per window
 MAGIC_LINK_RATE_LIMIT_WINDOW_MS=900000              # Optional: rate limit window (15 min)
 
+# AI email assistant (optional; see packages/ai and packages/ai-email READMEs)
+AI_LLM_MAX_OUTPUT_TOKENS=1500                       # Optional: max completion tokens per LLM request
+AI_LLM_TIMEOUT_MS=30000                             # Optional: LLM HTTP request timeout
+AI_LLM_TENANT_DAILY_REQUESTS=300                    # Optional: LLM requests per tenant per 24h (pipeline skips when exhausted)
+
 # Optional
 NEXT_PUBLIC_APP_URL=https://your-app-url.com        # For payment redirects
 ```

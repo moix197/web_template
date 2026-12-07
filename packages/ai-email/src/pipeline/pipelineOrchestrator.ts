@@ -5,6 +5,7 @@ import { classifyIntent } from "./intentClassifier";
 import { buildContext } from "./contextBuilder";
 import { generateDraft } from "./draftGenerator";
 import { preClassify } from "./preClassifier";
+import { consumeTenantLlmBudget, LLM_BUDGET_EXHAUSTED_MESSAGE } from "../llmBudget";
 import {
     enqueueAiClassify,
     enqueueAiBuildContext,
@@ -214,6 +215,12 @@ export async function runClassification(
         await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models });
         await updateItemFromDb({ id: incomingEmailId, category: "incomingEmails", data: { mailboxFolder: "discarded" }, models });
         console.log(`[PipelineOrchestrator] Draft ${draftId} pre-classified as ${preClassifyResult.intent} by rule ${preClassifyResult.rule} — LLM skipped`);
+        return;
+    }
+
+    if (!(await consumeTenantLlmBudget(tenantId))) {
+        await updateDraftStatusAndLog(draftId, "skipped", { errorMessage: LLM_BUDGET_EXHAUSTED_MESSAGE }, "Skipped classification: tenant daily AI budget exhausted", { updateItemFromDb, models });
+        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models });
         return;
     }
 
@@ -430,6 +437,13 @@ export async function runDraftGeneration(
     const industry: string = tenant?.industry ?? "";
     const businessName: string = tenant?.name ?? tenant?.businessName ?? "Our Business";
     const tone: string = pipelineConfig.toneInstructions[industry] ?? "Respond professionally and helpfully.";
+
+    // "failed" (not "skipped") so the user can regenerate once the budget resets.
+    if (!(await consumeTenantLlmBudget(tenantId))) {
+        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: LLM_BUDGET_EXHAUSTED_MESSAGE }, "Draft generation not started: tenant daily AI budget exhausted", { updateItemFromDb, models });
+        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models });
+        return;
+    }
 
     try {
         const claimed = await deps.findOneAndUpdateInDb({

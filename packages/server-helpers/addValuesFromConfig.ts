@@ -9,6 +9,7 @@ import {
     isTransitionAllowed,
     isCurrencySupportedByAccount,
 } from "@moix197/helpers";
+import { runRateLimitHook } from "./src/rateLimitHook";
 
 // ---------- types ----------
 type Condition = {
@@ -1188,6 +1189,8 @@ async function runConfigActions(options: {
             }
             continue;
         }
+
+        if (modType?.type === "rateLimit") { await runRateLimitHook(modType, user); continue; }
 
         if (modType?.type === "validateStatusTransition") {
             if (!getCb || !models) {

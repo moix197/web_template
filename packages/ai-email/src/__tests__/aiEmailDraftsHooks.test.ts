@@ -30,8 +30,26 @@ function findHooksByType(hooks: any[], type: string) {
 // ─── beforeUpdate hooks ───────────────────────────────────────────────────────
 
 describe("aiEmailDrafts beforeUpdate hooks", () => {
-    it("has exactly 3 beforeUpdate hooks", () => {
-        expect(beforeUpdateHooks).toHaveLength(3);
+    it("has exactly 4 beforeUpdate hooks", () => {
+        expect(beforeUpdateHooks).toHaveLength(4);
+    });
+
+    describe("regeneration rate limit", () => {
+        const limitHooks = findHooksByType(beforeUpdateHooks, "rateLimit");
+
+        it("limits regenerating per member, right after the transition guard", () => {
+            expect(limitHooks).toHaveLength(1);
+            expect(beforeUpdateHooks[1]).toBe(limitHooks[0]);
+            expect(limitHooks[0]).toEqual(
+                expect.objectContaining({
+                    condition: { path: "status", equals: "regenerating" },
+                    keyFrom: "userTenant._id",
+                    prefix: "ai-draft-regenerate",
+                }),
+            );
+            expect(limitHooks[0].limit).toBeGreaterThan(0);
+            expect(limitHooks[0].windowMs).toBeGreaterThan(0);
+        });
     });
 
     describe("status transition guard", () => {
@@ -88,7 +106,8 @@ describe("aiEmailDrafts beforeUpdate hooks", () => {
     });
 
     describe("regenerate hook (status === regenerating)", () => {
-        const regenHooks = findHook(beforeUpdateHooks, { path: "status", equals: "regenerating" });
+        const regenHooks = findHook(beforeUpdateHooks, { path: "status", equals: "regenerating" })
+            .filter((h: any) => h.type !== "rateLimit");
 
         it("exists and is an addValue hook", () => {
             expect(regenHooks).toHaveLength(1);
@@ -128,7 +147,7 @@ describe("aiEmailDrafts beforeUpdate hooks", () => {
         it("no value hook fires without a condition on status path", () => {
             for (const hook of beforeUpdateHooks.filter((h: any) => h.type !== "validateStatusTransition")) {
                 expect(hook.condition).toBeDefined();
-                expect(hook.condition.path).toBe("status");
+                expect(hook.condition?.path).toBe("status");
             }
         });
     });
