@@ -14,6 +14,8 @@ import { getNestedValue, broadcastRealtimeEvent } from "@moix197/helpers";
 import { runConfigActions } from "@moix197/helpers/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { getConfigByCategory } from "@/data/config/configs";
+import { getMaxUploadBytes, readStoredFile } from "@moix197/file_explorer";
+import { loadReferencedPdf } from "@/lib/loadReferencedPdf";
 import {
     buildTenantItemFilter,
     findTenantItem,
@@ -95,23 +97,26 @@ async function extractAndUpdateRoute(): Promise<any> {
         // Get file reference directly using configured field name
         const fileReference = getNestedValue(parentItem, pdfFieldName);
 
-        if (!fileReference?.url) {
+        // STEP 6: Load the PDF from storage by its tenant-scoped fileSystem record.
+        // The reference's `url` is user-settable, so it is never fetched.
+        const loaded = await loadReferencedPdf(fileReference, tenantId, {
+            getDataFromDb,
+            readStoredFile,
+            models: basicModels,
+            maxBytes: getMaxUploadBytes(),
+        });
+
+        if (!loaded.ok && loaded.reason === "not-found") {
             throw new UserFacingError({ key: "errors.pdfFileNotFound", args: { fieldName: pdfFieldName }, statusCode: 404 });
         }
-
-        // Validate it's a PDF (use fileReference directly, no DB call needed)
-        if (fileReference.mimeType !== "application/pdf") {
+        if (!loaded.ok && loaded.reason === "not-pdf") {
             throw new UserFacingError({ key: "errors.pdfInvalidMimeType", statusCode: 400 });
         }
-
-        // STEP 6: Download PDF file from URL
-        const fileResponse = await fetch(fileReference.url);
-
-        if (!fileResponse.ok) {
-            throw new UserFacingError({ key: "errors.pdfDownloadFailed", statusCode: 502 });
+        if (!loaded.ok) {
+            throw new UserFacingError({ key: "errors.pdfDownloadFailed", statusCode: 413 });
         }
 
-        const fileBuffer = Buffer.from(await fileResponse.arrayBuffer());
+        const fileBuffer = loaded.buffer;
 
         // Validate PDF magic bytes
         if (!isValidPdfBuffer(fileBuffer)) {
@@ -164,7 +169,6 @@ async function extractAndUpdateRoute(): Promise<any> {
             });
 
             // Broadcast main item update
-            const webhookTenantId = body?.activeTenant?._id || userTenant?.tenantId?._id?.toString();
             const scopeField = categoryConfig?.data?.scopeField;
 
             if (scopeField && parentItem?.[scopeField]) {
@@ -173,7 +177,7 @@ async function extractAndUpdateRoute(): Promise<any> {
                     category,
                     itemId,
                     patch: extractionResult.mainItem,
-                    tenantId: webhookTenantId || "",
+                    tenantId,
                     targetUserTenantId: parentItem[scopeField],
                 });
             } else {
@@ -181,7 +185,7 @@ async function extractAndUpdateRoute(): Promise<any> {
                     event: "category:itemUpdated",
                     category,
                     itemId,
-                    tenantId: webhookTenantId || "",
+                    tenantId,
                 });
             }
         }
@@ -196,7 +200,6 @@ async function extractAndUpdateRoute(): Promise<any> {
                 extractedData: extractionResult,
             };
 
-            const webhookTenantId = body?.activeTenant?._id || userTenant?.tenantId?._id?.toString();
 
             // Broadcast callback for hook-created/updated items
             const broadcastCallback = async (args: {
@@ -259,7 +262,7 @@ async function extractAndUpdateRoute(): Promise<any> {
                     if (!targetId && resolvedFilter.scopeId) {
                         const foundItem = await checkIfItemExistsOnDb({
                             category,
-                            data: { scopeId: resolvedFilter.scopeId },
+                            data: { scopeId: resolvedFilter.scopeId, tenantId },
                             models,
                             modelKey,
                         });
@@ -290,6 +293,12 @@ async function extractAndUpdateRoute(): Promise<any> {
                         data,
                         models,
                         modelKey,
+                        filterValues: buildTenantItemFilter({
+                            category,
+                            id: targetId.toString(),
+                            tenantId,
+                            userId: userToken?.id,
+                        }),
                     });
                 } else {
                     // For insert operations, use addItemToDb
