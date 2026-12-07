@@ -176,6 +176,7 @@ export const POST = apiHandler(
     {
         rateLimit: {
             strategy: "sliding-window",
+            prefix: "accept-invite",
             limit: 10,
             windowMs: 60_000,
             keyBy: ["ip"],

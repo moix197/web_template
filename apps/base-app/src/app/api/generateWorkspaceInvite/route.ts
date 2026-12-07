@@ -156,6 +156,7 @@ export const POST = apiHandler(
         },
         rateLimit: {
             strategy: "fixed-window",
+            prefix: "workspace-invite",
             limit: 20,
             windowMs: 3_600_000,
             keyBy: ["userTenantId"],
