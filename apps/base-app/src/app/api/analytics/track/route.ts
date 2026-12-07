@@ -2,6 +2,7 @@ import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { getRequestContext, UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { basicConfigs } from "@/data/config/configs";
+import { requireRouteUserTenant } from "@/lib/routeContext";
 import { addItemToDb, getDataFromDb } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import {
@@ -14,8 +15,11 @@ import {
  *
  * Accepts a batch of events from the `trackEvent` client utility.
  * Server always sets `source: "client"` — any client-sent value is
- * overwritten. `tenantId` and `userTenantId` are derived from the
- * authenticated context, never from the request body.
+ * overwritten. The body names the active workspace (`activeTenant._id`,
+ * like /api/create); `tenantId` / `userTenantId` / `userId` come from the
+ * caller's ACTIVE membership in it, verified by the auth middleware, never
+ * from event fields. Events are stored tenant-scoped (`tenantId` is required
+ * by the userActivity model), so a caller without that membership is rejected.
  *
  * Max 50 events per request; returns 400 if exceeded.
  */
@@ -37,12 +41,12 @@ interface ClientEvent {
 
 interface TrackRequestBody {
     events: ClientEvent[];
+    activeTenant?: { _id?: unknown };
 }
 
 async function trackRoute(): Promise<{ received: number }> {
     const ctx = getRequestContext();
     const body = ctx.body as TrackRequestBody;
-    const { userTenant } = ctx;
 
     // Validate events array
     if (!Array.isArray(body?.events)) {
@@ -61,10 +65,12 @@ async function trackRoute(): Promise<{ received: number }> {
         return { received: 0 };
     }
 
-    // Server-derived values — NEVER from request body
-    const tenantId = userTenant?.tenantId._id.toString();
-    const userTenantId = userTenant?._id.toString();
-    const userId = userTenant?.userId.toString();
+    // Server-derived values — NEVER from request body. tenantRoles ["*"]
+    // accepts any role but a missing membership too: reject that here.
+    const member = requireRouteUserTenant(ctx);
+    const tenantId = member.tenantId._id.toString();
+    const userTenantId = member._id.toString();
+    const userId = member.userId.toString();
 
     const deps = {
         getDataFromDb,
@@ -115,15 +121,26 @@ async function trackRoute(): Promise<{ received: number }> {
     return { received };
 }
 
-// TODO: Add routeConfig.rateLimit when @moix197/rate-limit package lands.
-// Planned config: { strategy: "fixed-window", limit: 200, windowMs: 60_000, keyBy: ["userTenantId"] }
 export const POST = apiHandler(
     { POST: trackRoute },
     {
         auth: {
             action: "create",
             systemRoles: ["owner", "user"],
-            // No per-category permission check — analytics writes are self-reports
+            // No per-category permission check — analytics writes are self-reports.
+            // Any role, but the membership lookup is pinned to the active tenant.
+            tenantRoles: ["*"],
+            tenantIdFrom: (ctx) => {
+                const id = (ctx.body as TrackRequestBody | null)?.activeTenant?._id;
+                return typeof id === "string" ? id : undefined;
+            },
+        },
+        rateLimit: {
+            strategy: "fixed-window",
+            prefix: "analytics-track",
+            limit: 200,
+            windowMs: 60_000,
+            keyBy: ["userTenantId"],
         },
     },
 );
