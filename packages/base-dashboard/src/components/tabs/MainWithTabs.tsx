@@ -10,28 +10,64 @@ import {
     isTouchDevice,
     prefetchDashboardData,
     prefetchRelatedItems,
+    readProperty,
+    readPropertyStrict,
 } from "@moix197/helpers";
 import { DashboardDataContext } from "../../providers/DashboardDataContextProvider";
 import { shouldSuppressWhenNested } from "./relatedItemVisibility";
+import type { ArrayListValues } from "../lists/ArrayList";
+import type { RelatedDataByCategory } from "../../hooks/useRelatedItemsData";
+import type { UpdateCbFn } from "../../types/updateCb";
+import type {
+    DashboardConfigMap,
+    DashboardFieldListSection,
+    DashboardRelatedSection,
+    RelatedItemsByPosition,
+    RelatedSectionWithValues,
+} from "../../types/sections.types";
+
+/** `relatedItemsAry` as callers pass it: the app sends `[]` when there are no related sections. */
+type RelatedItemsInput = RelatedItemsByPosition | readonly never[];
+
+function isEmptyRelatedList(
+    value: RelatedItemsInput,
+): value is readonly never[] {
+    return Array.isArray(value);
+}
+
+/**
+ * `config[name]?.perm` gates a related section: rendered only when the
+ * viewer can read it from the parent or on its own.
+ */
+function canReadRelated(
+    config: DashboardConfigMap,
+    name: string,
+    parentCategory: string,
+): boolean {
+    const perm = config[name]?.perm;
+    return Boolean(perm && (perm[parentCategory]?.read || perm[name]?.read));
+}
 
 interface MainWithTabsProps {
     children?: ReactNode;
-    variant?: any;
+    variant?: string;
     className?: string;
-    existingValues: any;
+    /** The record (or, for a nested list section, its rows). */
+    existingValues: ArrayListValues;
     category: string;
     parentCategory: string;
-    config: any;
-    updateCb: any;
-    activeTenant?: any;
+    config: DashboardConfigMap;
+    updateCb: UpdateCbFn;
+    activeTenant?: unknown;
     activeTenantId: string;
-    relatedItemsAry: any;
-    arrayListItems: any[];
-    mainRelatedData?: any;
-    regularTabData?: any;
+    relatedItemsAry: RelatedItemsInput;
+    arrayListItems: readonly DashboardFieldListSection[];
+    mainRelatedData?: RelatedDataByCategory;
+    regularTabData?: RelatedDataByCategory;
     activeTab?: string;
     tenantSlug: string;
-    itemId: string;
+    /** Id of the record (`undefined` while none is loaded). */
+    itemId: string | undefined;
     isLoadingMainRelated?: boolean;
     isLoadingRegularTab?: boolean;
     parentHasOwnTab?: boolean;
@@ -54,7 +90,7 @@ const MainWithTabs = memo(function MainWithTabs({
     activeTenant,
     activeTenantId,
     relatedItemsAry = {},
-    mainRelatedData = [],
+    mainRelatedData = {},
     regularTabData = {},
     activeTab = "general",
     arrayListItems = [],
@@ -76,14 +112,20 @@ const MainWithTabs = memo(function MainWithTabs({
     const prefetchRoute = useNavigationPrefetch();
     const isTouch = isTouchDevice();
 
+    const relatedGroups: RelatedItemsByPosition = isEmptyRelatedList(
+        relatedItemsAry,
+    )
+        ? {}
+        : relatedItemsAry;
+
     // Use seqId for URLs (canonical), keep itemId (_id) for data operations
-    const urlItemId = existingValues?.seqId || itemId;
+    const urlItemId = readProperty(existingValues, "seqId") || itemId;
 
     // Data prefetch handler for hover. Passes the full `existingValues`
     // object (not just `itemId`) so `prefetchItemBundle` can resolve any
     // `passedValue`-dependent related entries at hover time.
     const handleItemPrefetch = (category: string) => {
-        if (!category || !existingValues?._id) return;
+        if (!category || !readProperty(existingValues, "_id")) return;
         prefetchItemBundle(bulkFetch, {
             category,
             item: existingValues,
@@ -91,21 +133,21 @@ const MainWithTabs = memo(function MainWithTabs({
         });
     };
 
-    const relatedItemsDataMainTop =
-        relatedItemsAry?.showAtMainTop?.map((item: any) => ({
+    const relatedItemsDataMainTop: RelatedSectionWithValues[] =
+        relatedGroups?.showAtMainTop?.map((item) => ({
             ...item,
             values: mainRelatedData[item.name] || [],
         })) || [];
 
-    const relatedItemsDataMain =
-        relatedItemsAry?.showAtMain?.map((item: any) => ({
+    const relatedItemsDataMain: RelatedSectionWithValues[] =
+        relatedGroups?.showAtMain?.map((item) => ({
             ...item,
             values: mainRelatedData[item.name] || [],
         })) || [];
 
     // Reusable tab prefetch handler - DRY principle
     const handleTabPrefetch = useCallback(
-        async (tabHref: string, tempItem: any) => {
+        async (tabHref: string, tempItem: DashboardRelatedSection) => {
             // Prefetch Next.js route
             prefetchRoute(tabHref);
 
@@ -116,8 +158,11 @@ const MainWithTabs = memo(function MainWithTabs({
             if (isArrayList) {
                 // Array list tab - prefetch the list with filters
                 const filters = {
-                    [tempItem.relatedValue]:
-                        existingValues[tempItem?.passedValue] || itemId,
+                    [String(tempItem.relatedValue)]:
+                        readPropertyStrict(
+                            existingValues,
+                            String(tempItem?.passedValue),
+                        ) || itemId,
                     ...(tempItem?.aditionalDataForFetching || {}),
                 };
 
@@ -147,8 +192,11 @@ const MainWithTabs = memo(function MainWithTabs({
                 } else {
                     // Case 2: Data not loaded yet - fetch main item first, then related items
                     const filters = {
-                        [tempItem.relatedValue]:
-                            existingValues[tempItem?.passedValue] || itemId,
+                        [String(tempItem.relatedValue)]:
+                            readPropertyStrict(
+                                existingValues,
+                                String(tempItem?.passedValue),
+                            ) || itemId,
                         ...(tempItem?.aditionalDataForFetching || {}),
                     };
 
@@ -192,8 +240,8 @@ const MainWithTabs = memo(function MainWithTabs({
         if (!activeTab || activeTab === "general") return "0";
 
         // Check if it's a regular tab
-        const regularTabIndex = relatedItemsAry?.regular?.findIndex(
-            (item: any) => item.name === activeTab,
+        const regularTabIndex = relatedGroups?.regular?.findIndex(
+            (item) => item.name === activeTab,
         );
 
         if (regularTabIndex !== undefined && regularTabIndex >= 0) {
@@ -221,7 +269,7 @@ const MainWithTabs = memo(function MainWithTabs({
             if (tabIndex > arrayListCount) {
                 // Regular tab
                 const regularTabIndex = tabIndex - 1 - arrayListCount;
-                const regularTab = relatedItemsAry?.regular?.[regularTabIndex];
+                const regularTab = relatedGroups?.regular?.[regularTabIndex];
                 if (regularTab) {
                     newTabName = regularTab.name;
                 }
@@ -242,7 +290,7 @@ const MainWithTabs = memo(function MainWithTabs({
             aria-label="Tabs with underline"
             variant={
                 arrayListItems.length == 0 &&
-                relatedItemsAry?.regular?.length == 0
+                relatedGroups?.regular?.length == 0
                     ? "hiddenHeader"
                     : variant
             }
@@ -290,12 +338,10 @@ const MainWithTabs = memo(function MainWithTabs({
                 }
             >
                 {relatedItemsDataMainTop?.length > 0 &&
-                    relatedItemsDataMainTop.map((item: any, index: number) => {
+                    relatedItemsDataMainTop.map((item, index: number) => {
                         if (
                             shouldSuppressWhenNested(item, parentHasOwnTab) ||
-                            !config[item?.name]?.perm ||
-                            (!config[item?.name]?.perm[category]?.read &&
-                                !config[item?.name]?.perm[item?.name]?.read)
+                            !canReadRelated(config, item?.name, category)
                         )
                             return;
                         return (
@@ -359,12 +405,10 @@ const MainWithTabs = memo(function MainWithTabs({
 
                 {/* Render separate sections for showAtMain related items */}
                 {relatedItemsDataMain?.length > 0 &&
-                    relatedItemsDataMain.map((item: any, index: number) => {
+                    relatedItemsDataMain.map((item, index: number) => {
                         if (
                             shouldSuppressWhenNested(item, parentHasOwnTab) ||
-                            !config[item?.name]?.perm ||
-                            (!config[item?.name]?.perm[category]?.read &&
-                                !config[item?.name]?.perm[item?.name]?.read)
+                            !canReadRelated(config, item?.name, category)
                         )
                             return;
                         return (
@@ -429,8 +473,8 @@ const MainWithTabs = memo(function MainWithTabs({
                 );
             })}
 
-            {relatedItemsAry?.regular?.length > 0 &&
-                relatedItemsAry.regular.map((tempItem: any, index: number) => {
+            {(relatedGroups?.regular?.length ?? 0) > 0 &&
+                relatedGroups.regular?.map((tempItem, index: number) => {
                     if (
                         shouldSuppressWhenNested(tempItem, parentHasOwnTab) ||
                         config[tempItem?.name]?.data?.hasNoPermissions
@@ -438,7 +482,7 @@ const MainWithTabs = memo(function MainWithTabs({
                         return;
 
                     // Get pre-loaded data for this tab from regularTabData
-                    const item = {
+                    const item: RelatedSectionWithValues = {
                         ...tempItem,
                         values: regularTabData[tempItem.name] || [],
                     };
@@ -521,8 +565,8 @@ const MainWithTabs = memo(function MainWithTabs({
                                     itemUrl={
                                         activeTenant
                                             ? `/dashboard/${
-                                                  activeTenant?.slug &&
-                                                  "/" + activeTenant?.slug
+                                                  readProperty(activeTenant, "slug") &&
+                                                  "/" + String(readProperty(activeTenant, "slug"))
                                               }/${item?.name}/`
                                             : ""
                                     }

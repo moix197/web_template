@@ -1,6 +1,17 @@
 import { useCallback, useRef } from "react";
 import { postCall } from "@moix197/base-ui";
-import type { FetchResult } from "../types/dashboard.types";
+import type {
+    BulkFetchRequest,
+    DashboardFilters,
+    DashboardItem,
+    FetchResult,
+} from "../types/dashboard.types";
+import { readProperty } from "@moix197/helpers";
+import {
+    readResponseError,
+    readResponseResult,
+    readRows,
+} from "../utils/apiResponse";
 import type { CacheManager } from "./useCacheManager";
 import type { CategoryStatusManager } from "./useCategoryStatus";
 import type { InflightManager, InflightScope } from "./useInflightManager";
@@ -22,24 +33,13 @@ import type { InflightManager, InflightScope } from "./useInflightManager";
 // keys here always resolve to the main/filtered slot (see `planRequest`); the
 // `::assigned::` slot used by `getAssignedItems` is unreachable from bulk.
 // Callers needing assigned data must call `getAssignedItems` directly.
-export type BulkFetchRequest = {
-    category: string;
-    filters?: Record<string, any>;
-    data?: Record<string, any>;
-    parentCategory?: string;
-    parentItemId?: string;
-};
+export type { BulkFetchRequest };
 
-type BulkFetchResultEntry = {
-    value: any[];
-    allowed: boolean;
-    error?: string;
-};
-
-type BulkFetchResponse = {
-    result?: { results?: Record<string, BulkFetchResultEntry> };
-    err?: any;
-};
+/**
+ * `/api/getBulkData` response (server JSON, read with `readProperty`):
+ * `{ err, result: { results: { [category]: { value, allowed, error? } } } }`.
+ */
+type BulkFetchResponse = unknown;
 
 type UseBulkFetchParams = {
     activeTenantId: string | undefined;
@@ -192,7 +192,7 @@ function planRequest(
 function isCached(
     isSystem: boolean,
     fetchCategory: string,
-    filters: Record<string, any> | null,
+    filters: DashboardFilters | null,
     cacheManager: CacheManager,
 ): boolean {
     if (isSystem) {
@@ -239,7 +239,7 @@ async function processPlannedRequest(
         statusManager: CategoryStatusManager;
         inflightManager: InflightManager;
     },
-): Promise<FetchResult<any[]>> {
+): Promise<FetchResult> {
     let response: BulkFetchResponse;
     try {
         response = await masterPromise;
@@ -254,8 +254,8 @@ async function processPlannedRequest(
         return { data: [], metadata: { allowed: false } };
     }
 
-    if (response?.err) {
-        const message = response.err?.message || String(response.err);
+    const message = readResponseError(response);
+    if (message !== null) {
         ctx.statusManager.dispatch(planned.cacheKey, {
             type: "FETCH_ERROR",
             reqId: planned.reqId,
@@ -264,12 +264,16 @@ async function processPlannedRequest(
         return { data: [], metadata: { allowed: false } };
     }
 
-    const entry = response?.result?.results?.[planned.original.category];
-    if (!entry || entry.error) {
+    const entry = readProperty(
+        readProperty(readResponseResult(response), "results"),
+        planned.original.category,
+    );
+    const entryError = readProperty(entry, "error");
+    if (!entry || entryError) {
         ctx.statusManager.dispatch(planned.cacheKey, {
             type: "FETCH_ERROR",
             reqId: planned.reqId,
-            error: entry?.error ?? "No result for category",
+            error: entryError ? String(entryError) : "No result for category",
         });
         return { data: [], metadata: { allowed: false } };
     }
@@ -298,18 +302,19 @@ async function processPlannedRequest(
     // success: caching it would show an empty related list until refetch.
     // Leave the slot uncached so the detail page's scoped fetch runs. Unscoped
     // denials stay cached: the role simply lacks the grant.
-    if (entry.allowed === false && isParentScoped(planned.original)) {
+    const allowed = readProperty(entry, "allowed");
+    if (allowed === false && isParentScoped(planned.original)) {
         ctx.statusManager.dispatch(planned.cacheKey, { type: "INVALIDATE" });
         return { data: [], metadata: { allowed: false } };
     }
 
-    const value = entry.value ?? [];
+    const value = readRows(entry);
     writeResultToCache(planned, value, ctx.cacheManager);
     ctx.statusManager.dispatch(planned.cacheKey, {
         type: "FETCH_SUCCESS",
         reqId: planned.reqId,
     });
-    return { data: value, metadata: { allowed: !!entry.allowed } };
+    return { data: value, metadata: { allowed: !!allowed } };
 }
 
 function isParentScoped(req: BulkFetchRequest): boolean {
@@ -318,7 +323,7 @@ function isParentScoped(req: BulkFetchRequest): boolean {
 
 function writeResultToCache(
     planned: PlannedRequest,
-    value: any[],
+    value: DashboardItem[],
     cacheManager: CacheManager,
 ): void {
     if (planned.scope === "system") {

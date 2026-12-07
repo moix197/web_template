@@ -31,8 +31,8 @@ export type InflightManager = {
 // system fetch would abandon the one before it. The per-category Map used
 // here is strictly safer and still passes the existing tests.
 export function useInflightManager(): InflightManager {
-    const inflightRef = useRef<Map<string, Promise<any>>>(new Map());
-    const inflightSystemRef = useRef<Map<string, Promise<any>>>(new Map());
+    const inflightRef = useRef<Map<string, Promise<unknown>>>(new Map());
+    const inflightSystemRef = useRef<Map<string, Promise<unknown>>>(new Map());
     const lastReqIdRef = useRef<Map<string, number>>(new Map());
     const lastSystemReqIdRef = useRef<Map<string, number>>(new Map());
 

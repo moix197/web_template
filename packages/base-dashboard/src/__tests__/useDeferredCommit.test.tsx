@@ -9,7 +9,7 @@ import { useDeferredCommit } from "../hooks/useDeferredCommit";
 // Fixture factories
 // ---------------------------------------------------------------------------
 
-function makeFilters(overrides?: Record<string, any>): Record<string, any> {
+function makeFilters(overrides?: Record<string, unknown>): Record<string, unknown> {
     return { status: "active", search: "", ...overrides };
 }
 
@@ -95,7 +95,7 @@ describe("useDeferredCommit", () => {
         it("changing externalValue via rerender updates draft to the new value", () => {
             const onCommit = vi.fn();
             const { result, rerender } = renderHook(
-                ({ ext }: { ext: Record<string, any> }) =>
+                ({ ext }: { ext: Record<string, unknown> }) =>
                     useDeferredCommit(ext, onCommit),
                 { initialProps: { ext: makeFilters({ status: "active" }) } },
             );
@@ -109,7 +109,7 @@ describe("useDeferredCommit", () => {
         it("after setDraft(localOnly), a subsequent externalValue rerender overwrites draft (external wins)", () => {
             const onCommit = vi.fn();
             const { result, rerender } = renderHook(
-                ({ ext }: { ext: Record<string, any> }) =>
+                ({ ext }: { ext: Record<string, unknown> }) =>
                     useDeferredCommit(ext, onCommit),
                 { initialProps: { ext: makeFilters({ status: "active" }) } },
             );

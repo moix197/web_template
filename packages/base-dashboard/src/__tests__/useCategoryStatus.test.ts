@@ -11,7 +11,10 @@ import { act, renderHook } from "@testing-library/react";
 vi.mock("@moix197/base-ui", () => ({
     getCall: vi.fn(),
     postCall: vi.fn(),
-    mergeObjects: (a: any, b: any) => ({ ...(a || {}), ...(b || {}) }),
+    mergeObjects: (a: object | null | undefined, b: object | null | undefined) => ({
+        ...(a || {}),
+        ...(b || {}),
+    }),
 }));
 
 import {
@@ -23,6 +26,7 @@ import { DashboardDataContext } from "../providers/DashboardDataContextProvider"
 import type { DashboardContextValue } from "../providers/DashboardDataContextProvider";
 import { buildCacheKey } from "../utils/cacheKeys";
 import type { CategoryStatus } from "../types/status.types";
+import { makeContextValue } from "./testContext";
 
 describe("getNextState", () => {
     beforeEach(() => {
@@ -434,11 +438,16 @@ describe("useCategoryStatus (public consumer hook)", () => {
         // matches the fetcher's key source. `activeUserTenant` is kept on
         // the fixture so other consumers that still read it render the same
         // as in production; the status hook does NOT read it any more.
-        const value = {
+        const value = makeContextValue({
             activeTenantId: TENANT_ID,
-            activeUserTenant: { tenantId: { _id: TENANT_ID } },
+            activeUserTenant: {
+                _id: "ut1",
+                userId: "u1",
+                tenantId: TENANT_ID,
+                role: "member",
+            },
             getCategoryStatus,
-        } as unknown as DashboardContextValue;
+        });
         return function Wrapper({ children }: { children: ReactNode }) {
             return createElement(
                 DashboardDataContext.Provider,
@@ -589,11 +598,16 @@ describe("useCategoryStatus (public consumer hook)", () => {
         const success: CategoryStatus = { phase: "success", updatedAt: 2000 };
         let currentStatus: CategoryStatus = loading;
         function Wrapper({ children }: { children: ReactNode }) {
-            const value = {
+            const value = makeContextValue({
                 activeTenantId: TENANT_ID,
-                activeUserTenant: { tenantId: { _id: TENANT_ID } },
+                activeUserTenant: {
+                    _id: "ut1",
+                    userId: "u1",
+                    tenantId: TENANT_ID,
+                    role: "member",
+                },
                 getCategoryStatus: (_key: string) => currentStatus,
-            } as unknown as DashboardContextValue;
+            });
             return createElement(
                 DashboardDataContext.Provider,
                 { value },
@@ -624,11 +638,11 @@ describe("useCategoryStatus (public consumer hook)", () => {
         const getStatus = vi.fn(
             (_key: string): CategoryStatus => ({ phase: "idle" }),
         );
-        let providerValue: DashboardContextValue = {
+        let providerValue: DashboardContextValue = makeContextValue({
             activeTenantId: "t1",
             activeUserTenant: null,
             getCategoryStatus: getStatus,
-        } as unknown as DashboardContextValue;
+        });
         function Wrapper({ children }: { children: ReactNode }) {
             return createElement(
                 DashboardDataContext.Provider,
@@ -648,11 +662,11 @@ describe("useCategoryStatus (public consumer hook)", () => {
         // Scope change: activeTenantId flips to "t2"; activeUserTenant is
         // still null (stale from prior tenant / unresolved yet). The key
         // must track activeTenantId, not activeUserTenant.
-        providerValue = {
+        providerValue = makeContextValue({
             activeTenantId: "t2",
             activeUserTenant: null,
             getCategoryStatus: getStatus,
-        } as unknown as DashboardContextValue;
+        });
         rerender();
         expect(getStatus).toHaveBeenLastCalledWith(
             buildCacheKey("tasks", "t2", null),

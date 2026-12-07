@@ -8,7 +8,9 @@ vi.mock("@moix197/base-ui", () => ({
     mergeObjects: vi.fn(),
 }));
 
+import type { ClientCategoryConfigMap } from "@moix197/helpers";
 import { getDataSourceUrl } from "../hooks/useDataFetcher";
+import { makeClientConfig } from "./testConfigs";
 
 describe("getDataSourceUrl", () => {
     beforeEach(() => {
@@ -21,9 +23,7 @@ describe("getDataSourceUrl", () => {
 
     it("returns the custom URL when dataSource.getAll is present", () => {
         const configObject = {
-            queueJobHistory: {
-                dataSource: { getAll: "/api/queue-history" },
-            },
+            queueJobHistory: makeClientConfig("queueJobHistory", { dataSource: { getAll: "/api/queue-history" } }),
         };
         const result = getDataSourceUrl(configObject, "queueJobHistory", "getAll");
         expect(result).toBe("/api/queue-history");
@@ -31,23 +31,21 @@ describe("getDataSourceUrl", () => {
 
     it("returns undefined when dataSource key is absent on the category", () => {
         const configObject = {
-            tasks: { data: { name: "tasks" } },
+            tasks: makeClientConfig("tasks"),
         };
         const result = getDataSourceUrl(configObject, "tasks", "getAll");
         expect(result).toBeUndefined();
     });
 
     it("returns undefined when the category itself is absent", () => {
-        const configObject: Record<string, any> = {};
+        const configObject: ClientCategoryConfigMap = {};
         const result = getDataSourceUrl(configObject, "nonexistent", "getAll");
         expect(result).toBeUndefined();
     });
 
     it("returns undefined when the action key is missing from dataSource (no cross-action bleed)", () => {
         const configObject = {
-            tasks: {
-                dataSource: { create: "/api/create-task" },
-            },
+            tasks: makeClientConfig("tasks", { dataSource: { create: "/api/create-task" } }),
         };
         // Requesting 'getAll' but only 'create' is defined — no cross-action bleed
         const result = getDataSourceUrl(configObject, "tasks", "getAll");
@@ -56,12 +54,10 @@ describe("getDataSourceUrl", () => {
 
     it("does not bleed across action keys", () => {
         const configObject = {
-            tasks: {
-                dataSource: {
+            tasks: makeClientConfig("tasks", { dataSource: {
                     getAll: "/api/tasks-all",
                     create: "/api/tasks-create",
-                },
-            },
+                } }),
         };
         expect(getDataSourceUrl(configObject, "tasks", "getAll")).toBe("/api/tasks-all");
         expect(getDataSourceUrl(configObject, "tasks", "create")).toBe("/api/tasks-create");
@@ -71,9 +67,7 @@ describe("getDataSourceUrl", () => {
 
     it("returns undefined and logs console.error when URL does not start with /api/", () => {
         const configObject = {
-            tasks: {
-                dataSource: { getAll: "https://external.example.com/data" },
-            },
+            tasks: makeClientConfig("tasks", { dataSource: { getAll: "https://external.example.com/data" } }),
         };
         const result = getDataSourceUrl(configObject, "tasks", "getAll");
         expect(result).toBeUndefined();
@@ -85,9 +79,7 @@ describe("getDataSourceUrl", () => {
 
     it("logs console.error mentioning the category, action, and bad URL", () => {
         const configObject = {
-            contacts: {
-                dataSource: { getAll: "http://bad-url.com/contacts" },
-            },
+            contacts: makeClientConfig("contacts", { dataSource: { getAll: "http://bad-url.com/contacts" } }),
         };
         getDataSourceUrl(configObject, "contacts", "getAll");
         expect(console.error).toHaveBeenCalledWith(
@@ -97,9 +89,7 @@ describe("getDataSourceUrl", () => {
 
     it("returns the URL when it starts with /api/ and does not log any error", () => {
         const configObject = {
-            invites: {
-                dataSource: { getAll: "/api/custom-invites" },
-            },
+            invites: makeClientConfig("invites", { dataSource: { getAll: "/api/custom-invites" } }),
         };
         const result = getDataSourceUrl(configObject, "invites", "getAll");
         expect(result).toBe("/api/custom-invites");
