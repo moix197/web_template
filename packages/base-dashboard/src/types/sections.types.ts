@@ -66,10 +66,13 @@ export type ArrayListSection = (
     readonly newItem?: DataRecord;
 };
 
-/** The row a base-ui table hands to `deleteItemCb` / `moveItemCb`. */
+/**
+ * The row a base-ui table hands to `deleteItemCb` / `moveItemCb`; `itemName`
+ * is the table's `itemName` prop (the section's `name`, optional in its type).
+ */
 export type ArrayListRowAction = DashboardItem & {
     readonly index: number;
-    readonly itemName: string;
+    readonly itemName: string | undefined;
 };
 
 /** `forms.update` with its sections as the dashboard receives them. */

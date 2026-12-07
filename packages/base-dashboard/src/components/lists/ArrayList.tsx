@@ -83,6 +83,29 @@ function readCreatePermission(
     return flags.create;
 }
 
+/** `value` holds rows: a related list, or the parent record's embedded array. */
+function isRowList(value: unknown): value is readonly DashboardItem[] {
+    return Array.isArray(value);
+}
+
+const NO_ROWS: readonly DashboardItem[] = [];
+
+/**
+ * The ungrouped table's `data`: `record[section.name]` when truthy, else the
+ * list values. A non-array value (the parent record, or the `{}` default,
+ * when the section's array field is missing) has no `length`, so the tables
+ * showed it as empty, but with `initialLimit` set their `data.slice` threw.
+ * Both are kept: `[]`, or that TypeError.
+ */
+function readTableRows(
+    value: unknown,
+    initialLimit: number | undefined,
+): readonly DashboardItem[] {
+    if (isRowList(value)) return value;
+    if (initialLimit) throw new TypeError("data.slice is not a function");
+    return NO_ROWS;
+}
+
 /** The section title; a missing one throws as `sectionTitle.replace(...)` did. */
 function requireSectionTitle(title: string | undefined): string {
     if (title === undefined) {
@@ -161,8 +184,7 @@ function ArrayList({
 
     // Section key in the parent record / drawer state (`undefined` -> "undefined", as before).
     const sectionKey = String(arrayListItem.name);
-    // Forwarded to base-ui / forms props no honest type of these values
-    // satisfies (see `ForeignPropValue`).
+    // Forwarded to the base-ui tables / forms as they are.
     const tableColumns = arrayListItem?.itemsTable?.values;
     const foreignConfig = config;
     const foreignRecord = existingValues;
@@ -222,11 +244,10 @@ function ArrayList({
     const dataSource = readPropertyStrict(componentValues, sectionKey)
         ? readPropertyStrict(componentValues, sectionKey)
         : componentValues;
-    const tableData = dataSource;
 
     const groupedData = useMemo(() => {
         if (!activeGroupField) return null;
-        const items = Array.isArray(dataSource) ? dataSource : [];
+        const items = isRowList(dataSource) ? dataSource : [];
         // Only apply groupOrder when grouping by the config's default groupBy field
         const order = activeGroupField === groupBy ? groupOrder : undefined;
         const groups = groupItems(items, activeGroupField, order);
@@ -294,8 +315,8 @@ function ArrayList({
         } else {
             // Embedded array items — filter from parent and update
             const updatedItem: DataRecord = { ...componentValues };
-            updatedItem[item.itemName] = filterList(
-                updatedItem[item.itemName],
+            updatedItem[String(item.itemName)] = filterList(
+                updatedItem[String(item.itemName)],
                 (_: unknown, index: number) => index !== item.index,
             );
             await updateCb({
@@ -308,7 +329,7 @@ function ArrayList({
 
     async function moveItem(item: ArrayListRowAction, direction: "up" | "down") {
         const updatedItem: DataRecord = { ...componentValues };
-        const arr = spreadIterable(updatedItem[item.itemName]); // clone array to avoid mutation
+        const arr = spreadIterable(updatedItem[String(item.itemName)]); // clone array to avoid mutation
         const index = item.index;
 
         // Determine new index
@@ -323,7 +344,7 @@ function ArrayList({
         arr[newIndex] = temp;
 
         // Assign updated array
-        updatedItem[item.itemName] = arr;
+        updatedItem[String(item.itemName)] = arr;
 
         // Update DB
         await updateCb({
@@ -615,7 +636,10 @@ function ArrayList({
                     </div>
                 ) : activeDisplayMode === "list" ? (
                     <StackedList
-                        data={tableData}
+                        data={readTableRows(
+                            dataSource,
+                            arrayListItem?.itemsTable?.initialLimit,
+                        )}
                         deleteItemCb={deleteItem}
                         isRelated={isRelated}
                         moveItemCb={moveItem}
@@ -643,7 +667,10 @@ function ArrayList({
                     />
                 ) : activeDisplayMode === "timeline" ? (
                     <TimelineList
-                        data={tableData}
+                        data={readTableRows(
+                            dataSource,
+                            arrayListItem?.itemsTable?.initialLimit,
+                        )}
                         deleteItemCb={deleteItem}
                         isRelated={isRelated}
                         moveItemCb={moveItem}
@@ -674,7 +701,10 @@ function ArrayList({
                     />
                 ) : (
                     <TableHover
-                        data={tableData}
+                        data={readTableRows(
+                            dataSource,
+                            arrayListItem?.itemsTable?.initialLimit,
+                        )}
                         deleteItemCb={deleteItem}
                         isRelated={isRelated}
                         moveItemCb={moveItem}

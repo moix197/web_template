@@ -23,7 +23,7 @@ Action menu component used in list rows and form-section headers. Renders up to 
 | `category` | `string` | No | Category name for the active record |
 | `activeTenantId` | `string` | No | Active tenant ID |
 | `config` | `QuickMenuConfig` | No | Locale-resolved category configs (reads `forms.update.values`, `customActionHooks`) |
-| `existingValues` | `DataRecord` | No | Parent record values (for template rendering) |
+| `existingValues` | `DataRecord \| readonly DataRecord[] \| null` | No | Parent values for template rendering / `useDataFromParent`: a record, a nested list section's rows, or `null` |
 | `relatedDataByCategory` | `Record<string, unknown[]>` | No (default `{}`) | Related data keyed by category — tolerates `{}` without crash |
 | `deleteItemCb` | `function` | No | Delete callback — rendered only when provided |
 | `editItemCb` | `function` | No | Edit/view callback — rendered only when provided |
@@ -236,14 +236,14 @@ The `TableHover` component (`src/components/tables/TableHover.tsx`) renders a co
 
 | Prop | Type | Description |
 |------|------|-------------|
-| `data` | `any[]` | Array of items to display |
-| `valuesToUse` | `TableValue[]` | Column definitions with `value`, `label`, `type`, etc. |
+| `data` | `readonly TRow[] \| null \| undefined` | Rows to display |
+| `valuesToUse` | `readonly TableColumn[] \| undefined` | Columns: a `TableValue` definition (`key`, optional `value` path, `label`, `type`, ...) or a bare value path string. Only `TableHover` renders a bare path's value; its definition fields read as `undefined` (`columnDef()`). `undefined` renders no column (`TableHover` throws when `indexValueName` is set or rows exist, as before) |
 | `initialLimit` | `number` | Max items before "Show all" button appears |
 | `indexOffset` | `number` | Row index offset (default: 0). Used by ArrayList when rendering grouped data so callbacks receive the correct flat-array index |
 | `cb` | `(item, index) => void` | Row click callback |
-| `deleteItemCb` | `(item) => void` | Delete callback |
-| `moveItemCb` | `(item, direction) => void` | Move up/down callback |
-| `arrayListActiveItem` | `any` | Currently active/selected item (highlighted with ring) |
+| `deleteItemCb` | `(item: TableRowAction<TRow>) => void` | Delete callback; gets the row plus `index` and `itemName` (from the quick menu) |
+| `moveItemCb` | `(item: TableRowAction<TRow>, direction) => void \| Promise<void>` | Move up/down callback; same `item` as `deleteItemCb` |
+| `arrayListActiveItem` | `unknown` | Currently active/selected item (highlighted with ring) |
 | `itemUrl` | `string` | Optional URL for row navigation |
 | `quickMenuData` | `string[]` | Quick menu configuration |
 | `customActions` | `Array` | Custom action buttons (icon, label, onClick, hookType) |
@@ -251,6 +251,7 @@ The `TableHover` component (`src/components/tables/TableHover.tsx`) renders a co
 | `currentSortField` | `string` | Currently sorted field |
 | `currentSortOrder` | `string` | Current sort direction |
 | `onSortChange` | `(field, order) => void` | Sort change callback |
+| `existingValues` | `TableParentValues` (`DataRecord \| readonly DataRecord[] \| null`) | Parent values forwarded to `QuickMenuWithIcons` |
 | `useDrawerToUpdate` | `boolean` | Open drawer form on row click |
 | `isLoading` | `boolean` | Shows loading state |
 | `tenantTz` | `string` | IANA timezone used to render `date`-type cells (default: `"UTC"`). Date cells are formatted via `formatInTenantTimezone(date, tenantTz, locale)` from `@moix197/helpers` instead of `toLocaleDateString()`. Pass the active tenant's timezone from `useTenantTimezone()` (`@moix197/dashboard`). |

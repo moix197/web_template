@@ -12,7 +12,8 @@ import {
 } from "../../utils/statusColorMap";
 import { isActiveStatus, resolveFieldDisplayValue, formatInTenantTimezone, getNestedValue } from "@moix197/helpers";
 import { toRenderableNode, toDateValue } from "../../utils/pathValue";
-import type { ItemListProps, TableRow, TableValue } from "./tableTypes";
+import type { ItemListProps, TableColumn, TableRow } from "./tableTypes";
+import { columnDef, columnPath } from "./columnDef";
 import { uiStrings, useLocale } from "@moix197/i18n";
 
 interface TimelineProps<TRow extends TableRow = TableRow> extends ItemListProps<TRow> {
@@ -92,28 +93,29 @@ const TimelineList = <TRow extends TableRow = TableRow,>({
   const statusField = useMemo(() => {
     if (!valuesToUse) return null;
     const badgeCol = valuesToUse.find(
-      (v) => v.type === "badge" || v.type === "status",
+      (v) => columnDef(v)?.type === "badge" || columnDef(v)?.type === "status",
     );
-    return badgeCol ? badgeCol.value : null;
+    return badgeCol ? columnDef(badgeCol)?.value : null;
   }, [valuesToUse]);
 
   const { primaryField, badgeFields, metadataFields, dateFields, quickMenuField } = useMemo(() => {
     if (!valuesToUse) return { primaryField: null, badgeFields: [], metadataFields: [], dateFields: [], quickMenuField: null };
 
-    let primary: TableValue | null = null;
-    let quickMenu: TableValue | null = null;
-    const badges: TableValue[] = [];
-    const metadata: TableValue[] = [];
-    const dates: TableValue[] = [];
+    let primary: TableColumn | null = null;
+    let quickMenu: TableColumn | null = null;
+    const badges: TableColumn[] = [];
+    const metadata: TableColumn[] = [];
+    const dates: TableColumn[] = [];
 
     for (const field of valuesToUse) {
-      if (field.type === "quickMenu") {
+      const type = columnDef(field)?.type;
+      if (type === "quickMenu") {
         quickMenu = field;
-      } else if (!primary && field.type !== "indexValueName") {
+      } else if (!primary && type !== "indexValueName") {
         primary = field;
-      } else if (field.type === "badge" || field.type === "status") {
+      } else if (type === "badge" || type === "status") {
         badges.push(field);
-      } else if (field.type === "date") {
+      } else if (type === "date") {
         dates.push(field);
       } else {
         metadata.push(field);
@@ -155,28 +157,29 @@ const TimelineList = <TRow extends TableRow = TableRow,>({
     cb && cb(item, index);
   }
 
-  function renderCellValue(field: TableValue, item: TRow) {
-    const prefix = field.prefix || "";
+  function renderCellValue(column: TableColumn, item: TRow) {
+    const field = columnDef(column);
+    const prefix = field?.prefix || "";
     if (!field?.type || field.type === "text") {
       return (
         <span className="tracking-wide truncate">
-          {prefix}{toRenderableNode(resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? ""))}
+          {prefix}{toRenderableNode(resolveFieldDisplayValue(field?.value, getNestedValue(item, columnPath(field)), config, category ?? ""))}
         </span>
       );
     }
-    if (field.type === "badge") {
+    if (field?.type === "badge") {
       return (
         <StatusBadge
           size="xs"
-          status={String(getNestedValue(item, field.value) || "")}
+          status={String(getNestedValue(item, columnPath(field)) || "")}
           prefix={prefix}
         >
-          {String(resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? "") || "")}
+          {String(resolveFieldDisplayValue(field?.value, getNestedValue(item, columnPath(field)), config, category ?? "") || "")}
         </StatusBadge>
       );
     }
-    if (field.type === "date") {
-      const dateVal = getNestedValue(item, field.value);
+    if (field?.type === "date") {
+      const dateVal = getNestedValue(item, columnPath(field));
       if (!dateVal) return <span className="text-xs opacity-70"></span>;
       const d = toDateValue(dateVal);
       // Render in tenant-tz so every viewer sees the same wall-clock time regardless of browser tz.
@@ -187,15 +190,15 @@ const TimelineList = <TRow extends TableRow = TableRow,>({
         </span>
       );
     }
-    if (field.type === "isActive") {
-      return <TrueFalseWithIcons value={item[field.value]} />;
+    if (field?.type === "isActive") {
+      return <TrueFalseWithIcons value={item[columnPath(field)]} />;
     }
-    if (field.type === "indexValueName") {
+    if (field?.type === "indexValueName") {
       return <span className="text-xs opacity-70">{field.value}</span>;
     }
     return (
       <span className="tracking-wide truncate">
-        {prefix}{toRenderableNode(resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? ""))}
+        {prefix}{toRenderableNode(resolveFieldDisplayValue(field?.value, getNestedValue(item, columnPath(field)), config, category ?? ""))}
       </span>
     );
   }
@@ -272,7 +275,7 @@ const TimelineList = <TRow extends TableRow = TableRow,>({
               <article
                 aria-label={
                   primaryField
-                    ? `${getNestedValue(item, primaryField.value) || uiStrings.common.item[locale]}${
+                    ? `${getNestedValue(item, columnPath(columnDef(primaryField))) || uiStrings.common.item[locale]}${
                         statusField ? `, ${getNestedValue(item, statusField)}` : ""
                       }`
                     : uiStrings.nav.timelineItem[locale]
@@ -327,9 +330,9 @@ const TimelineList = <TRow extends TableRow = TableRow,>({
                             key={`timeline_meta_d_${index}_${i}`}
                             className={highlighted ? "text-sm truncate" : "text-xs truncate"}
                           >
-                            <span className={highlighted ? "text-secondary/50" : "text-secondary/40"}>{field.label || field.key}:</span>{" "}
+                            <span className={highlighted ? "text-secondary/50" : "text-secondary/40"}>{columnDef(field)?.label || columnDef(field)?.key}:</span>{" "}
                             <span className={highlighted ? "text-secondary" : "text-secondary"}>
-                              {field.type === "date" ? renderCellValue(field, item) : toRenderableNode(resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? ""))}
+                              {columnDef(field)?.type === "date" ? renderCellValue(field, item) : toRenderableNode(resolveFieldDisplayValue(columnDef(field)?.value, getNestedValue(item, columnPath(columnDef(field))), config, category ?? ""))}
                             </span>
                           </span>
                         ))}
@@ -375,9 +378,9 @@ const TimelineList = <TRow extends TableRow = TableRow,>({
                           key={`timeline_meta_m_${index}_${i}`}
                           className={highlighted ? "text-sm truncate" : "text-xs truncate"}
                         >
-                          <span className={highlighted ? "text-secondary/50" : "text-secondary/40"}>{field.label || field.key}:</span>{" "}
+                          <span className={highlighted ? "text-secondary/50" : "text-secondary/40"}>{columnDef(field)?.label || columnDef(field)?.key}:</span>{" "}
                           <span className={highlighted ? "text-secondary" : "text-secondary"}>
-                            {field.type === "date" ? renderCellValue(field, item) : toRenderableNode(resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? ""))}
+                            {columnDef(field)?.type === "date" ? renderCellValue(field, item) : toRenderableNode(resolveFieldDisplayValue(columnDef(field)?.value, getNestedValue(item, columnPath(columnDef(field))), config, category ?? ""))}
                           </span>
                         </span>
                       ))}
