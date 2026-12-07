@@ -25,7 +25,7 @@ export interface ProjectDoc {
     client?: Types.ObjectId; // ref Client
     clientDisplay?: { name?: string; email?: string; phone?: string };
 
-    stage: String;
+    stage: string;
     priority: ProjectPriority;
     status: "active" | "on_hold" | "cancelled" | "completed";
 

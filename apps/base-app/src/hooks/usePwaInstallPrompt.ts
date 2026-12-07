@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 type BeforeInstallPromptEvent = Event & {
 	prompt: () => Promise<void>;
@@ -29,7 +29,17 @@ function detectIos(): boolean {
 
 function detectStandalone(): boolean {
 	if (typeof window === "undefined") return false;
-	return window.matchMedia?.("(display-mode: standalone)").matches ?? false;
+	return window.matchMedia?.(STANDALONE_QUERY).matches ?? false;
+}
+
+const STANDALONE_QUERY = "(display-mode: standalone)";
+
+const subscribeNoop = () => () => {};
+
+function subscribeStandalone(onChange: () => void): () => void {
+	const mql = window.matchMedia?.(STANDALONE_QUERY);
+	mql?.addEventListener?.("change", onChange);
+	return () => mql?.removeEventListener?.("change", onChange);
 }
 
 function readDismissed(storageKey: string | null): boolean {
@@ -66,15 +76,26 @@ export function usePwaInstallPrompt(
 
 	const [deferredPrompt, setDeferredPrompt] =
 		useState<BeforeInstallPromptEvent | null>(null);
-	const [isIos, setIsIos] = useState(false);
-	const [isStandalone, setIsStandalone] = useState(false);
-	const [dismissed, setDismissed] = useState(false);
+	const [installed, setInstalled] = useState(false);
+	// Storage key the banner was dismissed for in this session (covers storage
+	// that throws, e.g. private mode, where the stored flag cannot be read back).
+	const [dismissedFor, setDismissedFor] = useState<{ key: string | null } | null>(
+		null,
+	);
 
-	useEffect(() => {
-		setIsIos(detectIos());
-		setIsStandalone(detectStandalone());
-		setDismissed(readDismissed(storageKey));
-	}, [storageKey]);
+	// Client-only reads: server/hydration snapshot is false, then the real value.
+	const isIos = useSyncExternalStore(subscribeNoop, detectIos, () => false);
+	const isStandalone =
+		useSyncExternalStore(subscribeStandalone, detectStandalone, () => false) ||
+		installed;
+	const storedDismissed = useSyncExternalStore(
+		subscribeNoop,
+		() => readDismissed(storageKey),
+		() => false,
+	);
+	const dismissed =
+		storedDismissed ||
+		(dismissedFor !== null && dismissedFor.key === storageKey);
 
 	useEffect(() => {
 		function onBeforeInstallPrompt(event: Event) {
@@ -83,7 +104,7 @@ export function usePwaInstallPrompt(
 		}
 		function onAppInstalled() {
 			setDeferredPrompt(null);
-			setIsStandalone(true);
+			setInstalled(true);
 		}
 
 		window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
@@ -108,7 +129,7 @@ export function usePwaInstallPrompt(
 
 	const dismiss = useCallback(() => {
 		writeDismissed(storageKey);
-		setDismissed(true);
+		setDismissedFor({ key: storageKey });
 	}, [storageKey]);
 
 	return {

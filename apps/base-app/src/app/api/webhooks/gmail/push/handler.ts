@@ -3,7 +3,11 @@ import { decodePubSubPayload, enqueueEmailIngest } from "@moix197/email-integrat
 import { logger, sanitizeObject } from "@moix197/observability/server";
 
 export interface HandleGmailPushDeps {
-    getDataFromDb: Function;
+    getDataFromDb: (args: {
+        category: string;
+        data: Record<string, unknown>;
+        models: unknown;
+    }) => Promise<Array<{ _id: { toString(): string } }> | null | undefined>;
     models: any;
     pubsubAudience: string;
     // Service account the Pub/Sub push subscription authenticates as

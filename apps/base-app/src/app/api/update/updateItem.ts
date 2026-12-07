@@ -362,7 +362,7 @@ async function runUpdateLifecycle({
     });
 
     let updatedDoc: any = null;
-    let allSideEffects = [...beforeUpdateSideEffects];
+    const allSideEffects = [...beforeUpdateSideEffects];
 
     if (cfgForCat?.forms?.update?.afterUpdate) {
       updatedDoc = await checkIfItemExistsOnDb({
