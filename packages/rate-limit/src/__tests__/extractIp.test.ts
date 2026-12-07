@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { extractIp } from "../extractIp";
+import { extractIp, normalizeIp, resolveTrustedProxyHops } from "../extractIp";
 
 function makeReq(headers: Record<string, string>, ip?: string) {
   return {
@@ -9,75 +9,137 @@ function makeReq(headers: Record<string, string>, ip?: string) {
 }
 
 describe("extractIp", () => {
+  beforeEach(() => {
+    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "");
+  });
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
-  describe("RATE_LIMIT_TRUSTED_PROXY=true", () => {
+  describe("RATE_LIMIT_TRUSTED_PROXY=true (one proxy hop)", () => {
     beforeEach(() => {
       vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "true");
     });
 
-    it("returns the first entry from x-forwarded-for (comma-separated)", () => {
-      const req = makeReq({ "x-forwarded-for": "203.0.113.1, 10.0.0.1" });
-      expect(extractIp(req)).toBe("203.0.113.1");
+    it("uses the rightmost x-forwarded-for entry (the one the proxy appended)", () => {
+      const req = makeReq({ "x-forwarded-for": "203.0.113.1, 198.51.100.7" });
+      expect(extractIp(req)).toBe("198.51.100.7");
     });
 
-    it("trims whitespace from the first x-forwarded-for entry", () => {
-      const req = makeReq({ "x-forwarded-for": "  203.0.113.1  , 10.0.0.1" });
-      expect(extractIp(req)).toBe("203.0.113.1");
+    // Regression: the leftmost entry is client-supplied when the proxy appends.
+    it("ignores client-spoofed leftmost entries", () => {
+      const spoofs = ["1.1.1.1", "2.2.2.2", "3.3.3.3"].map((fake) =>
+        extractIp(makeReq({ "x-forwarded-for": `${fake}, 198.51.100.7` })),
+      );
+      expect(new Set(spoofs)).toEqual(new Set(["198.51.100.7"]));
+    });
+
+    it("uses a single overwritten x-forwarded-for value", () => {
+      expect(extractIp(makeReq({ "x-forwarded-for": "  203.0.113.1  " }))).toBe("203.0.113.1");
+    });
+
+    it("returns null when the proxy-written entry is not an IP", () => {
+      expect(extractIp(makeReq({ "x-forwarded-for": "203.0.113.1, evil<script>" }))).toBeNull();
     });
 
     it("falls back to x-real-ip when x-forwarded-for is absent", () => {
-      const req = makeReq({ "x-real-ip": "198.51.100.5" });
-      expect(extractIp(req)).toBe("198.51.100.5");
+      expect(extractIp(makeReq({ "x-real-ip": "198.51.100.5" }))).toBe("198.51.100.5");
     });
 
     it("falls back to req.ip when both forwarded headers are absent", () => {
-      const req = makeReq({}, "1.2.3.4");
-      expect(extractIp(req)).toBe("1.2.3.4");
+      expect(extractIp(makeReq({}, "1.2.3.4"))).toBe("1.2.3.4");
     });
 
-    it("returns 'unknown' when all sources are absent", () => {
-      const req = makeReq({});
-      expect(extractIp(req)).toBe("unknown");
+    it("returns null when all sources are absent", () => {
+      expect(extractIp(makeReq({}))).toBeNull();
     });
   });
 
-  describe("RATE_LIMIT_TRUSTED_PROXY not set (default — skip forwarded headers)", () => {
-    beforeEach(() => {
-      vi.unstubAllEnvs(); // ensure unset
+  describe("RATE_LIMIT_TRUSTED_PROXY=2 (CDN + proxy)", () => {
+    it("uses the second entry from the right", () => {
+      vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "2");
+      const req = makeReq({ "x-forwarded-for": "6.6.6.6, 203.0.113.9, 10.0.0.2" });
+      expect(extractIp(req)).toBe("203.0.113.9");
     });
 
+    it("uses the leftmost entry when fewer entries than hops", () => {
+      vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "2");
+      expect(extractIp(makeReq({ "x-forwarded-for": "203.0.113.9" }))).toBe("203.0.113.9");
+    });
+  });
+
+  describe("RATE_LIMIT_TRUSTED_PROXY unset (default — forwarded headers ignored)", () => {
     it("does NOT use x-forwarded-for — falls through to req.ip", () => {
       const req = makeReq({ "x-forwarded-for": "203.0.113.1, 10.0.0.1" }, "192.0.2.1");
       expect(extractIp(req)).toBe("192.0.2.1");
     });
 
-    it("does NOT use x-forwarded-for — returns 'unknown' when req.ip absent", () => {
-      const req = makeReq({ "x-forwarded-for": "203.0.113.1" });
-      expect(extractIp(req)).toBe("unknown");
+    it("returns null when req.ip is absent", () => {
+      expect(extractIp(makeReq({ "x-forwarded-for": "203.0.113.1" }))).toBeNull();
     });
 
     it("does NOT use x-real-ip", () => {
-      const req = makeReq({ "x-real-ip": "198.51.100.5" }, "10.0.0.9");
-      expect(extractIp(req)).toBe("10.0.0.9");
+      expect(extractIp(makeReq({ "x-real-ip": "198.51.100.5" }, "10.0.0.9"))).toBe("10.0.0.9");
+    });
+
+    it("treats 'false' and '0' as untrusted", () => {
+      for (const value of ["false", "0"]) {
+        vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", value);
+        expect(extractIp(makeReq({ "x-forwarded-for": "203.0.113.1" }))).toBeNull();
+      }
     });
   });
 
-  describe("RATE_LIMIT_TRUSTED_PROXY='false' (explicit string false)", () => {
+  describe("VERCEL set", () => {
     beforeEach(() => {
-      vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "false");
+      vi.stubEnv("VERCEL", "1");
     });
 
-    it("does NOT use x-forwarded-for", () => {
-      const req = makeReq({ "x-forwarded-for": "203.0.113.1" }, "10.0.0.1");
-      expect(extractIp(req)).toBe("10.0.0.1");
+    it("uses Vercel's x-real-ip without RATE_LIMIT_TRUSTED_PROXY", () => {
+      const req = makeReq({ "x-real-ip": "203.0.113.4", "x-forwarded-for": "6.6.6.6" });
+      expect(extractIp(req)).toBe("203.0.113.4");
     });
 
-    it("returns 'unknown' when req.ip also absent", () => {
-      const req = makeReq({ "x-forwarded-for": "203.0.113.1" });
-      expect(extractIp(req)).toBe("unknown");
+    it("falls back to the x-forwarded-for value Vercel writes", () => {
+      expect(extractIp(makeReq({ "x-forwarded-for": "203.0.113.4" }))).toBe("203.0.113.4");
     });
+  });
+});
+
+describe("normalizeIp", () => {
+  it.each([
+    ["203.0.113.1", "203.0.113.1"],
+    ["203.0.113.1:8080", "203.0.113.1"],
+    ["2001:DB8:0:0::1", "2001:db8::1"],
+    ["[2001:db8::1]:443", "2001:db8::1"],
+    ["::ffff:203.0.113.1", "203.0.113.1"],
+    ["::FFFF:cb00:7101", "203.0.113.1"],
+    ["fe80::1%eth0", "fe80::1"],
+  ])("normalizes %s to %s", (raw, expected) => {
+    expect(normalizeIp(raw)).toBe(expected);
+  });
+
+  it.each(["", "unknown", "evil<script>", "999.1.1.1", "1.2.3", "a".repeat(5000)])(
+    "rejects %s",
+    (raw) => {
+      expect(normalizeIp(raw)).toBeNull();
+    },
+  );
+});
+
+describe("resolveTrustedProxyHops", () => {
+  it.each([
+    [undefined, 0],
+    ["", 0],
+    ["false", 0],
+    ["yes", 0],
+    ["-1", 0],
+    ["true", 1],
+    ["TRUE", 1],
+    ["1", 1],
+    ["3", 3],
+  ])("%s → %d", (raw, expected) => {
+    expect(resolveTrustedProxyHops(raw)).toBe(expected);
   });
 });

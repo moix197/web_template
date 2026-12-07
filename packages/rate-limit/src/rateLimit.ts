@@ -11,6 +11,8 @@ import { composeKey } from "./composeKey";
 import { RateLimitError } from "./errors";
 import { getRedisConnection, isRedisHealthy as defaultIsRedisHealthy } from "@moix197/queue/server";
 import { tryGetRequestContext } from "@moix197/next-server";
+import { createHash } from "node:crypto";
+import { extractIp } from "./extractIp";
 
 // Singleton fallback (memory) store — one instance per process.
 const defaultMemoryStore: RateLimitStore = createMemoryStore();
@@ -29,6 +31,23 @@ const HEALTH_CACHE_TTL_MS = 5_000;
 export function __resetHealthCache(): void {
   healthCache.healthyUntil = 0;
   healthCache.healthy = false;
+}
+
+let warnedMissingClientIp = false;
+
+/** Exported ONLY for testing — not on the server barrel. */
+export function __resetMissingIpWarning(): void {
+  warnedMissingClientIp = false;
+}
+
+// Key parts outside this shape (or longer) are hashed, so a client-supplied
+// value (header, path) can never make a bucket key attacker-sized.
+const SAFE_KEY_PART = /^[A-Za-z0-9._:\/@-]{1,128}$/;
+
+function boundKeyPart(part: string): string {
+  if (SAFE_KEY_PART.test(part)) return part;
+  // "#" is outside SAFE_KEY_PART, so a hashed part never equals a literal one.
+  return `#${createHash("sha256").update(part).digest("hex")}`;
 }
 
 function isEnabled(): boolean {
@@ -109,37 +128,60 @@ function buildResult(
   return { allowed, limit: policy.limit, remaining, resetAt, retryAfter };
 }
 
-function resolveKey(req: Request, policy: RateLimitPolicy): string {
+/** One `keyBy` part; null only for "ip" when the client IP is unknown. */
+function resolveKeyPart(req: Request, dimension: string): string | null {
+  if (dimension === "route") {
+    return new URL(req.url).pathname;
+  }
+  if (dimension === "ip") {
+    return extractIp(req);
+  }
+  if (dimension === "userTenantId") {
+    const ctx = tryGetRequestContext();
+    return ctx?.userTenant?._id?.toString() ?? "unknown";
+  }
+  if (dimension === "tenantId") {
+    const ctx = tryGetRequestContext();
+    const tid = ctx?.userTenant?.tenantId;
+    if (tid && typeof tid === "object" && "_id" in tid) return tid._id.toString();
+    return tid?.toString() ?? "unknown";
+  }
+  throw new Error(
+    `Rate limit keyBy dimension "${dimension}" is not supported. ` +
+    `Valid dimensions: "ip", "route", "userTenantId", "tenantId".`
+  );
+}
+
+/**
+ * Bucket key for the request, or null when a `keyBy: ["ip"]` policy has no
+ * valid client IP: the caller then skips the limit instead of putting every
+ * such request in one shared bucket (a site-wide DoS).
+ */
+function resolveKey(req: Request, policy: RateLimitPolicy): string | null {
   if (policy.key) {
-    return composeKey(policy, [policy.key]);
+    return composeKey(policy, [boundKeyPart(policy.key)]);
   }
   if (policy.keyBy && policy.keyBy.length > 0) {
-    const parts = policy.keyBy.map((dimension) => {
-      if (dimension === "route") {
-        return new URL(req.url).pathname;
-      }
-      if (dimension === "ip") {
-        return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-      }
-      if (dimension === "userTenantId") {
-        const ctx = tryGetRequestContext();
-        return ctx?.userTenant?._id?.toString() ?? "unknown";
-      }
-      if (dimension === "tenantId") {
-        const ctx = tryGetRequestContext();
-        const tid = ctx?.userTenant?.tenantId;
-        if (tid && typeof tid === "object" && "_id" in tid) return tid._id.toString();
-        return tid?.toString() ?? "unknown";
-      }
-      throw new Error(
-        `Rate limit keyBy dimension "${dimension}" is not supported. ` +
-        `Valid dimensions: "ip", "route", "userTenantId", "tenantId".`
-      );
-    });
-    return composeKey(policy, parts);
+    const parts = policy.keyBy.map((dimension) => resolveKeyPart(req, dimension));
+    if (parts.some((part) => part === null)) return null;
+    return composeKey(policy, parts.map((part) => boundKeyPart(part ?? "")));
   }
   // Default: single global bucket for the route (degenerate single-bucket).
-  return composeKey(policy, [new URL(req.url).pathname]);
+  return composeKey(policy, [boundKeyPart(new URL(req.url).pathname)]);
+}
+
+async function warnMissingClientIpOnce(deps?: RateLimitDeps): Promise<void> {
+  if (warnedMissingClientIp) return;
+  warnedMissingClientIp = true;
+  const logger = deps?.logger ?? await getLogger();
+  logger.warn(
+    "rate limit: no valid client IP, per-IP limits are skipped. Behind a reverse proxy set " +
+    "RATE_LIMIT_TRUSTED_PROXY to its hop count and make it append X-Forwarded-For",
+  );
+}
+
+function skippedResult(policy: RateLimitPolicy): RateLimitResult {
+  return { allowed: true, limit: policy.limit, remaining: policy.limit, resetAt: 0, retryAfter: 0 };
 }
 
 /**
@@ -157,10 +199,14 @@ export async function rateLimit(
   policy: RateLimitPolicy,
   deps?: RateLimitDeps
 ): Promise<RateLimitResult> {
-  if (!isEnabled()) return { allowed: true, limit: policy.limit, remaining: policy.limit, resetAt: 0, retryAfter: 0 };
+  if (!isEnabled()) return skippedResult(policy);
   const clock = resolveClock(deps);
   const store = await resolveStore(policy, deps);
   const key = resolveKey(req, policy);
+  if (key === null) {
+    await warnMissingClientIpOnce(deps);
+    return skippedResult(policy);
+  }
   const { count, resetAt } = await dispatchStrategy(store, policy, key, clock);
   const result = buildResult(count, policy, resetAt, clock);
   if (!result.allowed) {
