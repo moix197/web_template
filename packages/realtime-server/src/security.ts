@@ -22,6 +22,23 @@ export interface BroadcastRequest {
     targetUserTenantIds?: string[];
 }
 
+/** Server -> client events: exactly the broadcastable events, each with its payload object. */
+export type ServerToClientEvents = {
+    [E in BroadcastEvent]: (payload: Record<string, unknown>) => void;
+};
+
+/** Clients emit nothing the server listens to. */
+export type ClientToServerEvents = Record<string, never>;
+
+export type InterServerEvents = Record<string, never>;
+
+/** Identity stored on `socket.data` by the authenticated handshake. */
+export interface RealtimeSocketData {
+    userId?: string;
+    tenantId?: string;
+    userTenantId?: string;
+}
+
 const DEV_ENVS = ["development", "local", "test"];
 
 export function isDevEnv(nodeEnv: string | undefined): boolean {
