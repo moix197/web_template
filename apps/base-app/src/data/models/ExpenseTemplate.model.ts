@@ -69,7 +69,7 @@ const expenseTemplateSchema = new Schema(
     { timestamps: true }
 );
 
-expenseTemplateSchema.path("planId").validate(function (v: any) {
+expenseTemplateSchema.path("planId").validate(function (v: unknown) {
     if (this.level === "plan" && !v) return false;
     return true;
 }, "planId is required when level is 'plan'");

@@ -1,5 +1,6 @@
 // models/Expense.model.ts
 import mongoose from "mongoose";
+import type { HydratedDocument, Types as MongooseTypes } from "mongoose";
 const { Schema, model, models, Types } = mongoose;
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
@@ -95,13 +96,16 @@ expenseSchema.index({ tenantId: 1, parentModel: 1, parent_id: 1, status: 1 });
 expenseSchema.index({ tenantId: 1, category: 1, periodMonth: 1, status: 1 });
 expenseSchema.index({ tenantId: 1, seqId: 1 });
 
+/** Fields the seqId hook reads: `type: Types.ObjectId` (the bson class) defeats mongoose's path inference. */
+type ExpenseSeqIdFields = { tenantId: MongooseTypes.ObjectId; seqId?: number };
+
 // Pre-save hook to generate seqId for new documents
-expenseSchema.pre("validate", async function (next) {
+expenseSchema.pre<HydratedDocument<ExpenseSeqIdFields>>("validate", async function (next) {
     try {
         // Only generate seqId for new documents
         if (this.isNew && !this.seqId) {
             this.seqId = await getNextSeqId({
-                tenantId: this.tenantId as any,
+                tenantId: this.tenantId,
                 category: "expenses",
                 counterModel: Counter,
             });

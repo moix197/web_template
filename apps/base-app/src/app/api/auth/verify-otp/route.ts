@@ -37,6 +37,7 @@ import { durableIpRateLimit, noIpSiteWideLimit } from "@/lib/durableIpRateLimit"
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import type { Model } from "mongoose";
+import type { VerificationTokenRecord, OtpSessionPayload } from "@/lib/verifyOtp";
 import { connectToDatabase, getDataFromDb, incrementItemFieldInDb } from "@moix197/db/server";
 import { findOrCreateUserByEmail } from "@/lib/userAccountResolver";
 import { userAccountDeps } from "@/lib/userAccounts";
@@ -82,12 +83,12 @@ async function handleVerifyOtp(req: Request) {
     // Narrow to a single Model type for these raw deletes (no db helper
     // deletes by an arbitrary filter / many documents).
     const verificationTokens =
-        basicModels["verificationTokens"] as Model<any>;
+        basicModels["verificationTokens"] as Model<VerificationTokenRecord>;
 
     // Wire up dependencies for the pure verification function
     const deps: VerifyOtpDeps = {
         findVerificationToken: async (emailAddr: string) => {
-            const docs = await getDataFromDb({
+            const docs = await getDataFromDb<VerificationTokenRecord>({
                 category: "verificationTokens",
                 data: { identifier: emailAddr },
                 models: basicModels,
@@ -121,7 +122,7 @@ async function handleVerifyOtp(req: Request) {
                 { accountType: "email", name: emailAddr.split("@")[0], image: "" },
                 userAccountDeps,
             ),
-        encodeSession: async (payload: Record<string, any>) => {
+        encodeSession: async (payload: OtpSessionPayload) => {
             return encodeJwt({
                 token: payload,
                 secret,

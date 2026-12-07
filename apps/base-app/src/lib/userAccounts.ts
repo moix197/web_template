@@ -13,8 +13,9 @@ import {
 
 export const userAccountDeps: UserAccountDeps = {
     findUsers: async (filter, limit) =>
-        getDataFromDb({ category: "users", data: filter, models: basicModels, limit }),
-    createUser: async (values) => addItemToDb({ category: "users", data: values, models: basicModels }),
+        getDataFromDb<UserAccountRecord>({ category: "users", data: filter, models: basicModels, limit }),
+    createUser: async (values) =>
+        addItemToDb<UserAccountRecord>({ category: "users", data: values, models: basicModels }),
     setUserAccount: async (userId, account) => {
         await updateItemFromDb({ id: userId, category: "users", data: { account }, models: basicModels });
     },

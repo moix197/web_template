@@ -10,7 +10,7 @@ export interface DateEntry {
     label?: string; // Human-readable: "Lead created", "Wedding date", etc.
     utc: Date; // Canonical timestamp (required)
     tz?: string; // IANA timezone: "America/Chicago"
-    meta?: Record<string, any>; // Flexible metadata
+    meta?: Record<string, unknown>; // Flexible metadata
 }
 
 export interface ProjectDoc {
@@ -202,7 +202,7 @@ ProjectSchema.pre("validate", async function (next) {
         // Only generate seqId for new documents
         if (this.isNew && !this.seqId) {
             this.seqId = await getNextSeqId({
-                tenantId: this.tenantId as any,
+                tenantId: this.tenantId,
                 category: "projects",
                 counterModel: basicModels.counters,
             });

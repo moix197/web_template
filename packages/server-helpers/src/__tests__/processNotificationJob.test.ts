@@ -258,6 +258,32 @@ describe("processNotificationJob (regression after buildNotifications refactor)"
 		expect(insertedArg.data.title).toBe("New task in Q4 Launch");
 	});
 
+	it("fromDbValues enrichment: a missing dynamic value skips the lookup (no query)", async () => {
+		const config = makeConfig([{ _id: new Types.ObjectId(), display: { name: "A", email: "a@x.com" } }]);
+		config.checkIfItemExistsOnDb = vi.fn().mockResolvedValue({ _id: "proj1", title: "Wrong project" });
+		const job = makeJobData({
+			itemData: { _id: new Types.ObjectId(), tenantId: TENANT_ID },
+			hookConfig: {
+				recipients: { type: "roles", roles: ["owner"] },
+				notification: { title: "New task in {projectTitle}", message: "Task created", linkTo: { category: "tasks", itemId: "_id" } },
+				fromDbValues: [
+					{
+						name: "projects",
+						dynamicData: [{ key: "projectRef", value: "projectId" }],
+						valuesToUse: [{ key: "projectTitle", value: "title" }],
+					},
+				],
+			},
+			userContext: { senderId: new Types.ObjectId().toString(), tenantId: TENANT_ID.toString() },
+		});
+
+		await processNotificationJob(job, config);
+
+		expect(config.checkIfItemExistsOnDb).not.toHaveBeenCalled();
+		const insertedArg = getLastCallArg<{ data: { title: string } }>(config.addItemToDb);
+		expect(insertedArg.data.title).not.toContain("Wrong project");
+	});
+
 	it("sender context: senderId and senderDisplay flow through from userContext", async () => {
 		const config = makeConfig([
 			{

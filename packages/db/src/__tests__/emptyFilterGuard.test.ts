@@ -49,6 +49,7 @@ const BAD_FILTERS: Array<[string, unknown]> = [
     ["empty $and", { $and: [] }],
     ["empty $nor", { $nor: [] }],
     ["all-undefined", { _id: undefined, tenantId: undefined }],
+    ["$comment-only", { $comment: "audit" }],
 ];
 
 describe("isUnconstrainedFilter", () => {
@@ -74,6 +75,18 @@ describe("isUnconstrainedFilter", () => {
         ["$and with one constrained branch", { $and: [{}, { _id: ITEM }] }, false],
         ["empty $or next to a real key", { $or: [], tenantId: TENANT }, false],
         ["undefined key next to a real key", { _id: undefined, tenantId: TENANT }, false],
+        ["$comment alone", { $comment: "audit" }, true],
+        ["$comment next to an empty $or", { $comment: "audit", $or: [] }, true],
+        ["$comment next to a real key", { $comment: "audit", tenantId: TENANT }, false],
+        ["$expr: true", { $expr: true }, true],
+        ["$expr: 1", { $expr: 1 }, true],
+        ["$expr: true inside $or", { $or: [{ $expr: true }, { _id: ITEM }] }, true],
+        ["$expr: true next to a real key", { $expr: true, tenantId: TENANT }, false],
+        ["$expr: false", { $expr: false }, false],
+        ["$expr expression", { $expr: { $gt: ["$attempts", 3] } }, false],
+        ["$where alone", { $where: "true" }, true],
+        ["$where next to a real key", { $where: "true", tenantId: TENANT }, true],
+        ["$where inside $and", { tenantId: TENANT, $and: [{ $where: "true" }] }, true],
     ])("%s -> %s", (_label, filter, expected) => {
         expect(isUnconstrainedFilter(filter)).toBe(expected);
     });
@@ -156,6 +169,18 @@ describe("single-call write helpers filter guard", () => {
         },
     );
 
+    it.each([
+        ["top level", { $where: "true" }],
+        ["next to a real key", { tenantId: TENANT, $where: "true" }],
+        ["inside $or", { tenantId: TENANT, $or: [{ $where: "true" }] }],
+    ])("updateManyInDb refuses $where (%s)", async (_label, filter) => {
+        const tasks = makeModel();
+        await expect(
+            updateManyInDb({ category: "tasks", filter, update: { a: 1 }, models: { tasks } }),
+        ).rejects.toThrow("does not accept $where filters");
+        expect(tasks.updateMany).not.toHaveBeenCalled();
+    });
+
     it("updateManyInDb still writes with a non-empty $or", async () => {
         const tasks = makeModel();
         const filter = { tenantId: TENANT, $or: [{ _id: ITEM }, { ownerId: ITEM }] };
@@ -171,5 +196,15 @@ describe("single-call write helpers filter guard", () => {
             { $set: { a: 1 } },
             expect.objectContaining({ runValidators: true }),
         );
+    });
+});
+
+describe("always-true $expr filter", () => {
+    it("updateManyInDb refuses { $expr: true }", async () => {
+        const tasks = makeModel();
+        await expect(
+            updateManyInDb({ category: "tasks", filter: { $expr: true }, update: { a: 1 }, models: { tasks } }),
+        ).rejects.toThrow(/non-empty filter/);
+        expect(tasks.updateMany).not.toHaveBeenCalled();
     });
 });

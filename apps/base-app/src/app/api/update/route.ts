@@ -3,7 +3,7 @@ import { serverT } from "@moix197/i18n/server";
 import { getRequestContext } from "@moix197/next-server";
 import { updateItemForCaller, type UpdateRequestBody } from "./updateItem";
 
-async function updateDataRoute(): Promise<any> {
+async function updateDataRoute(): Promise<{ message: string }> {
   const ctx = getRequestContext();
   const body = ctx.body as UpdateRequestBody;
   await updateItemForCaller(body, ctx.userToken, ctx.userTenant);

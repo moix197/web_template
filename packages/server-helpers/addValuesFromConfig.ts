@@ -21,6 +21,7 @@ import {
 import { asIndexable, callToString, readProperty } from "@moix197/helpers/src/propertyAccess";
 import { isRecord } from "@moix197/helpers/src/configHelpers/readFormFields";
 import { getByPathStrict } from "@moix197/helpers/src/utils";
+import { isHookConditionMet, isHookValueEmpty } from "@moix197/helpers/src/hookCondition";
 import type { ClientSession, Filter, TransactionStepResult } from "@moix197/db/server";
 import { runMembershipChangeGuard } from "./src/membershipGuard";
 import { resolveHookFilter } from "./src/routeHelpers";
@@ -28,7 +29,8 @@ import { runRateLimitHook } from "./src/rateLimitHook";
 import { runEnsureSingleDefault } from "./src/ensureSingleDefault";
 import { scopeFilterToTenant } from "@moix197/helpers/src/filterParser";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
-import type { HookRead, HookReadArgs, HookReadInput } from "./src/tenantPinnedRead";
+import type { HookRead, HookReadInput } from "./src/tenantPinnedRead";
+import { buildLookupFilter } from "./src/lookupFilter";
 import type {
     BroadcastRefetchSideEffect,
     BroadcastSideEffect,
@@ -51,26 +53,6 @@ import {
     callToStringIfPresent,
     readMembershipIndustry,
 } from "./src/untypedAccess";
-
-// ---------- helper functions ----------
-/**
- * Checks if a value is considered "empty" for condition evaluation
- * Same logic as validation isValueEmpty() to maintain consistency
- *
- * Empty values:
- * - undefined (field not present)
- * - null (explicitly cleared)
- * - "" (empty string)
- * - [] (empty array)
- */
-function isValueEmpty(value: unknown): boolean {
-    return (
-        value === undefined ||
-        value === null ||
-        value === "" ||
-        (Array.isArray(value) && value.length === 0)
-    );
-}
 
 // ---------- rule functions (simple, pure) ----------
 type RuleFn = (args: {
@@ -182,16 +164,6 @@ function calculateEndTime(
     return new Date(start.getTime() + ms);
 }
 
-/**
- * The lookup as batchEnrichArrayField calls it. FINDING (kept, types-only
- * change): it passes the `fetchedRecords` Map as `category` instead of
- * `collectionName`, so the lookups fail (warned) and nothing is enriched.
- * Method syntax keeps the engine's `HookRead` assignable (bivariant check).
- */
-type EnrichLookup = {
-    read(args: Omit<HookReadArgs, "category"> & { category: unknown }): Promise<unknown>;
-}["read"];
-
 // Helper function to batch enrich array fields with database data
 async function batchEnrichArrayField(
     workingValues: Record<string, unknown>,
@@ -199,7 +171,7 @@ async function batchEnrichArrayField(
     matchKey: string,
     collectionName: string,
     valuesToUse: readonly ConfigKeyValuePath[],
-    getCb: EnrichLookup,
+    getCb: HookRead,
     models: HookModelRegistry | undefined,
 ): Promise<void> {
     const arrayValue = workingValues[arrayField];
@@ -226,7 +198,7 @@ async function batchEnrichArrayField(
     for (const id of uniqueIds) {
         try {
             const result = await getCb({
-                category: fetchedRecords,
+                category: collectionName,
                 data: { _id: id },
                 models,
                 skipNotFound: true,
@@ -286,6 +258,24 @@ function runModifiedValueRule(
     return computed;
 }
 
+/**
+ * Sets `path` (dot notation, e.g. `meta.trial.startDate`) on `output`,
+ * shallow-copying every object on the way: they may be `staticValues`
+ * literals shared with the config across requests.
+ */
+function setPathCopyingObjects(output: Record<string, unknown>, path: string, value: unknown): void {
+    const keys = path.split(".");
+    const lastKey = keys.pop() ?? path;
+    let parent = output;
+    for (const key of keys) {
+        const existing = parent[key];
+        const copy: Record<string, unknown> = isRecord(existing) ? { ...existing } : {};
+        parent[key] = copy;
+        parent = copy;
+    }
+    parent[lastKey] = value;
+}
+
 /** Single-record `fromDbValues` lookup: copies `valuesToUse` from the found document into `output`. */
 async function applyFromDbLookup(
     item: FromDbEntry,
@@ -294,13 +284,17 @@ async function applyFromDbLookup(
     getCb: HookRead,
     models: HookModelRegistry | undefined,
 ): Promise<void> {
-    // Copy: dynamicData must not mutate the shared config object across requests.
-    const tempData: Record<string, unknown> = { ...(item?.data || {}) };
-    if (item?.dynamicData) {
-        for (const dataitem of item.dynamicData) {
-            tempData[dataitem?.key] =
-                output[dataitem?.value] ?? workingValues[dataitem?.value];
-        }
+    // A new object: dynamicData must not mutate the shared config object across requests.
+    const { filter: tempData, missing } = buildLookupFilter(
+        item.data,
+        item.dynamicData,
+        (path) => output[path] ?? workingValues[path],
+    );
+    if (missing.length) {
+        if (item.skipNotFound) return;
+        throw new Error(
+            `[runConfigActions] fromDbValues lookup on "${item.name}" needs ${missing.map((path) => `"${path}"`).join(", ")}, which is missing or empty`,
+        );
     }
 
     // Support dynamic category names like "{scope}" using interpolateString
@@ -398,7 +392,7 @@ async function buildValuesFromConfig(
             if (!ruleFunctions[entry.rule]) continue;
             const computed = runModifiedValueRule(entry, workingValues, user);
             if (computed !== undefined) {
-                output[entry.name] = computed;
+                setPathCopyingObjects(output, entry.name, computed);
             }
         }
     }
@@ -775,7 +769,7 @@ export interface RunConfigActionsOptions<TModels extends HookModelRegistry = Hoo
     user?: HookUserContext;
     cb?: HookWrite<TModels>;
     transactionCb?: HookTransactionWrite;
-    getCb: HookRead;
+    getCb: HookReadInput;
     models?: TModels;
     mainOperation?: MainOperation;
     broadcastCb?: HookBroadcast;
@@ -784,25 +778,8 @@ export interface RunConfigActionsOptions<TModels extends HookModelRegistry = Hoo
     session?: ClientSession; // External MongoDB session for atomic transactions
 }
 
-/** A db read typed for the caller's own query shape (email-integrations' `GetDataFromDbFn`). */
-export type UntypedConfigRead = <TDoc>(query: {
-    category: string;
-    data: Record<string, unknown>;
-    models: Readonly<Record<string, unknown>>;
-}) => Promise<TDoc[] | null>;
-
 /**
- * @deprecated Callers that do not type their hook configs yet
- * (email-integrations' `afterNewHooks?: unknown[]`). Type the list as
- * `readonly HookAction[]` and pass a `HookRead` to use the typed overload.
- */
-export interface UntypedRunConfigActionsOptions extends Omit<RunConfigActionsOptions, "config" | "getCb"> {
-    config: readonly unknown[] | undefined;
-    getCb: UntypedConfigRead;
-}
-
-/**
- * What the implementation accepts (both overloads): entries are narrowed by
+ * What the implementation accepts: entries are narrowed by
  * `isHookActionEntry`; `getCb` is checked bivariantly (`HookReadInput`).
  */
 interface EngineOptions<TModels extends HookModelRegistry>
@@ -840,34 +817,6 @@ type HookActionGates = {
     readonly triggerFields?: readonly string[];
 };
 
-/** `condition` gate: resultValues first, then the user context. */
-function isConditionMet(
-    condition: HookCondition,
-    resultValues: DataRecord,
-    user: HookUserContext | undefined,
-): boolean {
-    // Check resultValues first (for data fields like "scope", "status")
-    // Then fall back to user (for user fields like "userTenant.role")
-    const actualValue =
-        getByPathStrict(resultValues, condition.path) ??
-        getByPathStrict(user, condition.path);
-
-    let conditionMet = false;
-
-    // Support different condition operators
-    if ("equals" in condition) {
-        conditionMet = actualValue === condition.equals;
-    } else if ("exists" in condition) {
-        // Check if value exists (not empty)
-        // Uses isValueEmpty to exclude undefined, null, "", and []
-        const valueExists = !isValueEmpty(actualValue);
-        conditionMet = condition.exists
-            ? valueExists
-            : !valueExists;
-    }
-    return conditionMet;
-}
-
 /** Applies the `condition` and `triggerFields` gates, in that order. */
 function passesActionGates(
     action: HookActionGates,
@@ -877,7 +826,7 @@ function passesActionGates(
 ): boolean {
     // Check condition if present (universal conditional logic)
     if (action.condition) {
-        if (!isConditionMet(action.condition, resultValues, user)) return false; // Skip this entire config block
+        if (!isHookConditionMet(action.condition, resultValues, user)) return false; // Skip this entire config block
     }
 
     // Check if this hook should run based on changed fields
@@ -1036,12 +985,16 @@ async function handleNewItemsFromArray<TModels extends HookModelRegistry>(
         return;
     }
 
-    const fetchFilter: Record<string, unknown> = {};
-    if (src.dynamicData) {
-        for (const dd of src.dynamicData) {
-            fetchFilter[dd.key] =
-                resultValues[dd.value] ?? values[dd.value];
-        }
+    const { filter: fetchFilter, missing } = buildLookupFilter(
+        undefined,
+        src.dynamicData,
+        (path) => resultValues[path] ?? values[path],
+    );
+    if (missing.length) {
+        console.warn(
+            `[runConfigActions] 'newItemsFromArray' skipped: sourceFromDb '${src.name}' needs ${missing.join(", ")}, which is missing or empty.`,
+        );
+        return;
     }
 
     const sourceDoc = await committedReadCb({
@@ -1213,6 +1166,28 @@ interface CountableModel {
     countDocuments(filter: Filter): CountQuery;
 }
 
+/**
+ * Count filter of `validateItemsLimit`: each scope field from the values (else
+ * the user context), pinned to the caller's server tenant. Fails closed: a
+ * missing scope value or tenant throws instead of widening the count.
+ */
+function buildItemsLimitFilter(
+    action: HookActionOfType<"validateItemsLimit">,
+    resultValues: DataRecord,
+    user: HookUserContext | undefined,
+): Filter {
+    const filter: Filter = {};
+    for (const field of action.scopeFields ?? []) {
+        if (field === "tenantId") continue; // always the server tenant, below
+        const value = isHookValueEmpty(resultValues[field]) ? getByPathStrict(user, field) : resultValues[field];
+        if (isHookValueEmpty(value)) {
+            throw new Error(`[runConfigActions] 'validateItemsLimit': scope field "${field}" is missing`);
+        }
+        filter[field] = value;
+    }
+    return scopeFilterToTenant(filter, idToString(user?.userTenant?.tenantId));
+}
+
 async function handleValidateItemsLimit<TModels extends HookModelRegistry>(
     action: HookActionOfType<"validateItemsLimit">,
     run: ActionRun<TModels>,
@@ -1226,27 +1201,14 @@ async function handleValidateItemsLimit<TModels extends HookModelRegistry>(
     }
 
     const maxItems = action.maxItems || 5;
-    const scopeFields = action.scopeFields || [];
-
-    // Build filter for counting existing items
-    const countFilter: Filter = {};
-    for (const field of scopeFields) {
-        const value = resultValues[field] || getByPathStrict(user, field);
-        if (value) {
-            countFilter[field] = value;
-        }
-    }
+    const countFilter = buildItemsLimitFilter(action, resultValues, user);
 
     try {
-        // Count existing documents in the category
-        const category = resultValues.category || action.category;
-        const model = models[String(category)];
-
+        // The counted model is the action's own: never an item value (`category`
+        // may be a client field, e.g. a filter preset's target category).
+        const model = models[action.category];
         if (!model) {
-            console.warn(
-                `[runConfigActions] 'validateItemsLimit' skipped: model not found for category ${category}`,
-            );
-            return;
+            throw new Error(`[runConfigActions] 'validateItemsLimit': no model for "${action.category}"`);
         }
 
         assertModelMethod<CountableModel>(model, "countDocuments", "model");
@@ -1271,6 +1233,37 @@ async function handleValidateItemsLimit<TModels extends HookModelRegistry>(
     }
 }
 
+/**
+ * Filter of `preventDuplicateCreate`. String values are paths: `user.` /
+ * `userTenant.` on the user context, others on the working values; other
+ * values are literals. Every match field is required: an absent (or empty)
+ * value throws, because dropping it or matching its path string would let a
+ * duplicate through (interests / aiContexts need scope + scopeId).
+ */
+function buildDuplicateCheckFilter(
+    category: string,
+    matchFields: Readonly<Record<string, unknown>>,
+    resultValues: DataRecord,
+    user: HookUserContext | undefined,
+): Filter {
+    const checkFilter: Filter = {};
+    for (const [dbField, valuePath] of Object.entries(matchFields)) {
+        if (typeof valuePath !== "string") {
+            checkFilter[dbField] = valuePath;
+            continue;
+        }
+        const fromUser = valuePath.startsWith("userTenant.") || valuePath.startsWith("user.");
+        const value = getByPathStrict(fromUser ? user : resultValues, valuePath);
+        if (isHookValueEmpty(value)) {
+            throw new Error(
+                `[runConfigActions] 'preventDuplicateCreate' on "${category}": match field "${dbField}" (${valuePath}) is missing`,
+            );
+        }
+        checkFilter[dbField] = value;
+    }
+    return checkFilter;
+}
+
 async function handlePreventDuplicateCreate<TModels extends HookModelRegistry>(
     action: HookActionOfType<"preventDuplicateCreate">,
     run: ActionRun<TModels>,
@@ -1288,29 +1281,7 @@ async function handlePreventDuplicateCreate<TModels extends HookModelRegistry>(
     const errorMessage =
         action.errorMessage || `A duplicate record already exists`;
 
-    // Build filter for checking existence
-    const checkFilter: Filter = {};
-    for (const [dbField, valuePath] of Object.entries(matchFields)) {
-        // Support getting values from resultValues, user context, or static values
-        let value: unknown;
-        if (typeof valuePath === "string") {
-            if (
-                valuePath.startsWith("userTenant.") ||
-                valuePath.startsWith("user.")
-            ) {
-                value = getByPathStrict(user, valuePath);
-            } else {
-                // Try resultValues first, then fall back to static value
-                value = getByPathStrict(resultValues, valuePath) ?? valuePath;
-            }
-        } else {
-            value = valuePath;
-        }
-
-        if (value !== undefined) {
-            checkFilter[dbField] = value;
-        }
-    }
+    const checkFilter = buildDuplicateCheckFilter(category, matchFields, resultValues, user);
 
     try {
         const existing = await constraintReadCb({
@@ -1335,6 +1306,35 @@ async function handlePreventDuplicateCreate<TModels extends HookModelRegistry>(
     }
 }
 
+/**
+ * Lookup filter of `validateStatusTransition` (default `{ _id }`). String
+ * values are working-values paths, else literals (invoices: `kind:
+ * "one_time"`); `literalStrings` lists the keys that fell back to a literal.
+ */
+function buildStatusLookupFilter(
+    action: HookActionOfType<"validateStatusTransition">,
+    resultValues: DataRecord,
+): { lookupFilter: Filter; literalStrings: string[] } {
+    if (!action.lookupFilter) {
+        if (isHookValueEmpty(resultValues._id)) {
+            throw new Error(`Status transition validation on "${action.category}" needs the item _id.`);
+        }
+        return { lookupFilter: { _id: resultValues._id }, literalStrings: [] };
+    }
+    const lookupFilter: Filter = {};
+    const literalStrings: string[] = [];
+    for (const [key, valuePath] of Object.entries(action.lookupFilter)) {
+        if (typeof valuePath !== "string") {
+            lookupFilter[key] = valuePath;
+            continue;
+        }
+        const resolved = getByPathStrict(resultValues, valuePath);
+        if (resolved === undefined || resolved === null) literalStrings.push(key);
+        lookupFilter[key] = resolved ?? valuePath;
+    }
+    return { lookupFilter, literalStrings };
+}
+
 async function handleValidateStatusTransition<TModels extends HookModelRegistry>(
     action: HookActionOfType<"validateStatusTransition">,
     run: ActionRun<TModels>,
@@ -1350,22 +1350,7 @@ async function handleValidateStatusTransition<TModels extends HookModelRegistry>
     const newStatus = resultValues[action.field || "status"];
     if (!newStatus) return;
 
-    // Build filter to fetch current document
-    const lookupFilter: Filter = {};
-    if (action.lookupFilter) {
-        for (const [key, valuePath] of Object.entries(
-            action.lookupFilter,
-        )) {
-            if (typeof valuePath === "string") {
-                lookupFilter[key] =
-                    getByPathStrict(resultValues, valuePath) ?? valuePath;
-            } else {
-                lookupFilter[key] = valuePath;
-            }
-        }
-    } else {
-        lookupFilter._id = resultValues._id;
-    }
+    const { lookupFilter, literalStrings } = buildStatusLookupFilter(action, resultValues);
 
     const currentDoc = await constraintReadCb({
         category: action.category,
@@ -1374,8 +1359,13 @@ async function handleValidateStatusTransition<TModels extends HookModelRegistry>
         skipNotFound: true,
     });
 
+    // Fail closed. Name the string values that were not paths in the values:
+    // a missing field (e.g. no _id) is the usual cause, not a real literal.
     if (!currentDoc) {
-        throw new Error("Document not found for status transition validation.");
+        const hint = literalStrings.length
+            ? ` (lookupFilter values not found in the item, used as literals: ${literalStrings.join(", ")})`
+            : "";
+        throw new Error(`Document not found for status transition validation on "${action.category}"${hint}.`);
     }
 
     const currentStatus = readProperty(currentDoc, action.field || "status");
@@ -1772,23 +1762,25 @@ function readInsertedData(result: TransactionStepResult): DataRecord {
     return "data" in result ? asIndexable(result.data) : {};
 }
 
-/** Replaces `{ _placeholder: "<category>Id" }` values with ids inserted in this run. */
-function resolveUpdatePlaceholders(update: DataRecord, resultMap: Map<string, unknown>): DataRecord {
-    const updateData = { ...update };
+/**
+ * Replaces `{ _placeholder: "<category>Id" }` values with ids inserted earlier
+ * in this run. Throws when one cannot be resolved: a placeholder object must
+ * never be written to the database.
+ */
+function resolveUpdatePlaceholders(operation: UpdateOperation, resultMap: Map<string, unknown>): DataRecord {
+    const updateData = { ...operation.update };
 
-    // Resolve any placeholder values from insert operation results
     Object.keys(updateData).forEach((key) => {
         const value = updateData[key];
-        if (
-            value &&
-            typeof value === "object" &&
-            "_placeholder" in value
-        ) {
-            const placeholderValue = value._placeholder;
-            if (typeof placeholderValue === "string" && resultMap.has(placeholderValue)) {
-                updateData[key] = resultMap.get(placeholderValue);
-            }
+        if (!isRecord(value) || !("_placeholder" in value)) return;
+        const placeholderValue = value._placeholder;
+        const resolved = typeof placeholderValue === "string" ? resultMap.get(placeholderValue) : undefined;
+        if (resolved === undefined || resolved === null) {
+            throw new Error(
+                `[runConfigActions] 'updateItem' on "${operation.category}": "${key}" references "${String(placeholderValue)}", which no earlier insert of this hook run produced`,
+            );
         }
+        updateData[key] = resolved;
     });
     return updateData;
 }
@@ -1822,7 +1814,7 @@ async function runTransactionalOperations<TModels extends HookModelRegistry>(
 
     // Execute update operations with resolved references
     for (const operation of updateOps) {
-        const updateData = resolveUpdatePlaceholders(operation.update, resultMap);
+        const updateData = resolveUpdatePlaceholders(operation, resultMap);
 
         // Execute the update (touch-point 2: pass session)
         await callHookWrite(cb, {
@@ -1868,6 +1860,8 @@ async function runSequentialOperations<TModels extends HookModelRegistry>(
     run: ActionRun<TModels>,
 ): Promise<void> {
     const { cb, models, session, values } = options;
+    // `<category>Id` -> id of the item inserted earlier in this loop (updateItem placeholders).
+    const resultMap = new Map<string, unknown>();
     for (const operation of dbOperations) {
         if (!cb) {
             console.error(
@@ -1882,8 +1876,11 @@ async function runSequentialOperations<TModels extends HookModelRegistry>(
                 category: operation.category,
                 data: operation.data,
                 models,
+                modelKey: operation.modelKey,
                 session,
             });
+            const insertedId = readProperty(result, "_id");
+            resultMap.set(operation.isMainOperation ? "_id" : `${operation.category}Id`, insertedId);
 
             // Defer broadcast side-effect for insert
             if (!operation.isMainOperation) {
@@ -1896,10 +1893,7 @@ async function runSequentialOperations<TModels extends HookModelRegistry>(
                 });
             }
         } else if (operation.type === "update") {
-            const updateData = { ...operation.update };
-            if ("staticValues" in operation && operation.staticValues) {
-                Object.assign(updateData, operation.staticValues);
-            }
+            const updateData = resolveUpdatePlaceholders(operation, resultMap);
 
             // Touch-point 4: pass session to single-op cb
             await cb({
@@ -1937,8 +1931,6 @@ function isHookActionEntry(entry: unknown): entry is HookAction {
 async function runConfigActions<TModels extends HookModelRegistry = HookModelRegistry>(
     options: RunConfigActionsOptions<TModels>,
 ): Promise<RunConfigActionsResult>;
-/** @deprecated See `UntypedRunConfigActionsOptions`. */
-async function runConfigActions(options: UntypedRunConfigActionsOptions): Promise<RunConfigActionsResult>;
 async function runConfigActions<TModels extends HookModelRegistry = HookModelRegistry>(
     options: EngineOptions<TModels>,
 ): Promise<RunConfigActionsResult> {
@@ -2148,4 +2140,5 @@ export {
     runFieldListHooks,
     executeSideEffects,
     interpolateString,
+    isHookActionEntry,
 };

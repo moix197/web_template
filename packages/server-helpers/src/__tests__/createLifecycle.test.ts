@@ -157,6 +157,18 @@ describe("resolveContext", () => {
     );
   });
 
+  it("rejects a category whose create form is `[]` with a plain Error, before validation or hooks", async () => {
+    const deps = makeDeps({
+      getConfigByCategory: vi.fn().mockReturnValue({ invoices: makeCfgForCat({ forms: { create: [] } }) }),
+    });
+    const body = { category: "invoices", data: { name: "x" }, activeTenant: { _id: "tenant-001" } };
+    const result = resolveContext(body, makeUserToken(), makeUserTenant(), deps);
+    await expect(result).rejects.toThrow('Category "invoices" has no create form');
+    await expect(result).rejects.not.toBeInstanceOf(TypeError);
+    expect(deps.validateValues).not.toHaveBeenCalled();
+    expect(runFieldListHooks).not.toHaveBeenCalled();
+  });
+
   it("rejects the create (no hooks run) when a parent reference isn't readable", async () => {
     vi.mocked(assertParentReferencesReadable).mockRejectedValueOnce(new Error("Parent item not found"));
     const body = { category: "contacts", data: { name: "Alice" }, activeTenant: { _id: "tenant-001" } };

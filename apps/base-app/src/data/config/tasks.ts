@@ -22,15 +22,7 @@ const tasks = {
             ],
         },
         create: {
-            values: [
-                {
-                    name: "",
-                    label: "",
-                    placeholder: "",
-                    type: "",
-                    validation: "",
-                },
-            ],
+            values: [],
         },
     },
 };

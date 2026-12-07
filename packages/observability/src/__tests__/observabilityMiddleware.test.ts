@@ -15,7 +15,7 @@ function makeCtx(overrides?: Partial<RequestContext>): RequestContext {
         body: null as unknown,
         tenantId: "tenant-abc",
         userTenantId: "ut-xyz",
-        userTenant: { userId: "user-001" },
+        userTenant: { _id: "ut-xyz", userId: "user-001", role: "member", tenantId: { _id: "tenant-abc", industry: "test" } },
         state: new Map<string, unknown>(),
         ...overrides,
     };

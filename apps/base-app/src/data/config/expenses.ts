@@ -1,6 +1,7 @@
+import { defineCategoryConfig } from "@moix197/helpers";
 import { GiPayMoney } from "@react-icons/all-files/gi/GiPayMoney";
 
-const expenses = {
+const expenses = defineCategoryConfig({
   data: {
     name: "expenses",
     singularName: { en: "expense", es: "gasto" },
@@ -201,9 +202,12 @@ const expenses = {
       ],
     },
     update: {
-      beforeNew: [
+      // Keep the derived fields in sync with their sources. Update payloads
+      // carry only the changed fields, so each recompute is gated on its source.
+      beforeUpdate: [
         {
           type: "addValue",
+          triggerFields: ["incurredAt"],
           modifiedValues: [
             {
               name: "periodMonth",
@@ -211,6 +215,20 @@ const expenses = {
               valueToUse: "incurredAt",
             },
           ],
+        },
+        {
+          // A cleared vendor (null; "" is rejected by validation) clears its display.
+          type: "addValue",
+          triggerFields: ["vendor"],
+          condition: { path: "vendor", equals: null },
+          staticValues: { vendorDisplay: null },
+        },
+        {
+          type: "addValue",
+          triggerFields: ["vendor"],
+          // changedFields are the raw payload keys: skip when the vendor did not
+          // reach the validated values (e.g. stripped by field permissions).
+          condition: { path: "vendor", exists: true },
           fromDbValues: [
             {
               name: "contacts",
@@ -328,6 +346,6 @@ const expenses = {
       ],
     },
   },
-};
+});
 
 export default expenses;

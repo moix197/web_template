@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 
 const TENANT_ID = "64b000000000000000000001";
 const INVITE_ID = "64b0000000000000000000aa";
@@ -8,10 +9,15 @@ const mocks = vi.hoisted(() => ({
     checkIfItemExistsOnDb: vi.fn(),
     findOneAndUpdateInDb: vi.fn(),
     addItemToDb: vi.fn(),
+    /** The route's POST handler, captured from the customApiHandler mock. */
+    handler: undefined as ((req: Request) => unknown) | undefined,
 }));
 
 vi.mock("@/lib/customApiHandler", () => ({
-    customApiHandler: (handlers: { POST: (req: Request) => unknown }) => handlers.POST,
+    customApiHandler: (handlers: { POST: (req: Request) => unknown }) => {
+        mocks.handler = handlers.POST;
+        return handlers.POST;
+    },
 }));
 vi.mock("@moix197/i18n/server", () => ({ serverT: (key: string) => key }));
 vi.mock("@moix197/next-server", () => ({
@@ -31,16 +37,18 @@ vi.mock("@moix197/db/server", () => ({
 vi.mock("@moix197/validation", () => ({ checkDateIsAfterToday: () => true }));
 vi.mock("@moix197/helpers/src/secureBroadcast", () => ({ secureBroadcast: vi.fn() }));
 
-import { POST } from "../app/api/acceptinvite/route";
+import "../app/api/acceptinvite/route";
 
-const accept = (body: unknown) =>
-    (POST as unknown as (req: Request) => Promise<any>)(
+const accept = async (body: unknown): Promise<unknown> => {
+    if (!mocks.handler) throw new Error("acceptinvite route did not register a POST handler");
+    return mocks.handler(
         new Request("http://localhost/api/acceptinvite", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify(body),
         }),
     );
+};
 
 function makeInvite(overrides: Record<string, unknown> = {}) {
     return {
@@ -88,7 +96,7 @@ describe("POST /api/acceptinvite", () => {
                 data: expect.objectContaining({ userId: "user-1", status: "active" }),
             }),
         );
-        expect(res.value).toEqual({ tenantSlug: "acme", tenantId: TENANT_ID });
+        expect(readProperty(res, "value")).toEqual({ tenantSlug: "acme", tenantId: TENANT_ID });
     });
 
     it.each([

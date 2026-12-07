@@ -25,6 +25,13 @@ import {
     setDatabaseConfig,
 } from "@moix197/db/server";
 import { basicModels } from "../src/data/models/models";
+import type { IdLike } from "@moix197/helpers";
+
+/** A stored row this script logs or links by `_id` (other fields only printed). */
+interface SeedRow {
+    _id: IdLike;
+    [field: string]: unknown;
+}
 
 // Required environment variables
 const REQUIRED_ENV_VARS = [
@@ -60,7 +67,7 @@ function validateEnvironment(): void {
 async function checkExistingOwner(): Promise<boolean> {
     console.log("🔍 Checking for existing owner user...");
 
-    const existingOwner = await checkIfItemExistsOnDb({
+    const existingOwner = await checkIfItemExistsOnDb<SeedRow>({
         category: "users",
         data: { role: "owner" },
         models: basicModels,
@@ -87,7 +94,7 @@ async function checkExistingOwner(): Promise<boolean> {
 async function checkExistingSystemTenant(): Promise<boolean> {
     console.log("🔍 Checking for existing system tenant...");
 
-    const existingTenant = await checkIfItemExistsOnDb({
+    const existingTenant = await checkIfItemExistsOnDb<SeedRow>({
         category: "tenants",
         data: {
             $or: [{ isSystem: true }, { slug: process.env.SYSTEM_TENANT_SLUG }],
@@ -117,7 +124,7 @@ async function checkExistingSystemTenant(): Promise<boolean> {
 async function createSystemTenant() {
     console.log("📦 Creating system tenant...");
 
-    const tenant = await addItemToDb({
+    const tenant = await addItemToDb<SeedRow>({
         category: "tenants",
         data: {
             name: process.env.SYSTEM_TENANT_NAME,
@@ -143,7 +150,7 @@ async function createSystemTenant() {
 async function createSystemOwner() {
     console.log("👤 Creating system owner user...");
 
-    const user = await addItemToDb({
+    const user = await addItemToDb<SeedRow>({
         category: "users",
         data: {
             account: process.env.SYSTEM_OWNER_EMAIL,
@@ -162,10 +169,10 @@ async function createSystemOwner() {
 /**
  * Create the UserTenant relationship
  */
-async function createUserTenantRelationship(userId: any, tenantId: any) {
+async function createUserTenantRelationship(userId: IdLike, tenantId: IdLike) {
     console.log("🔗 Creating UserTenant relationship...");
 
-    const userTenant = await addItemToDb({
+    const userTenant = await addItemToDb<SeedRow>({
         category: "userTenants",
         data: {
             userId: userId,
@@ -187,10 +194,10 @@ async function createUserTenantRelationship(userId: any, tenantId: any) {
 /**
  * Create the FREE plan
  */
-async function createFreePlan(tenantId: any) {
+async function createFreePlan(tenantId: IdLike) {
     console.log("💳 Creating FREE plan...");
 
-    const plan = await addItemToDb({
+    const plan = await addItemToDb<SeedRow>({
         category: "plans",
         data: {
             code: "FREE",
@@ -216,7 +223,7 @@ async function createFreePlan(tenantId: any) {
 /**
  * Create the PREMIUM plan
  */
-async function createPremiumPlan(tenantId: any) {
+async function createPremiumPlan(tenantId: IdLike) {
     console.log("💳 Creating PREMIUM plan...");
 
     const basePrice = 250;
@@ -224,7 +231,7 @@ async function createPremiumPlan(tenantId: any) {
     const discountAmount = basePrice * (discountPercent / 100);
     const totalPrice = basePrice - discountAmount;
 
-    const plan = await addItemToDb({
+    const plan = await addItemToDb<SeedRow>({
         category: "plans",
         data: {
             code: "PREMIUMT",

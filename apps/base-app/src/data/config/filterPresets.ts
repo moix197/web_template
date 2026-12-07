@@ -28,16 +28,8 @@ const filterPresets = defineCategoryConfig({
         // Limit to 5 presets per user per category
         {
             type: "validateItemsLimit",
-            maxItems: 5,
-            scopeFields: ["userTenantId", "tenantId", "category"],
-        },
-    ],
-
-    // Ensure only one default per user per category
-    beforeUpdate: [
-        {
-            type: "ensureSingleDefault",
             category: "filterPresets",
+            maxItems: 5,
             scopeFields: ["userTenantId", "tenantId", "category"],
         },
     ],
@@ -117,6 +109,30 @@ const filterPresets = defineCategoryConfig({
                     validation: "boolean",
                 },
             ],
+            beforeUpdate: [
+                // The update carries only the changed fields: read the edited
+                // preset's scope so ensureSingleDefault can resolve it.
+                {
+                    type: "addValue",
+                    condition: { path: "isDefault", equals: true },
+                    fromDbValues: [
+                        {
+                            name: "filterPresets",
+                            dynamicData: [{ key: "_id", value: "_id" }],
+                            valuesToUse: [
+                                { key: "userTenantId", value: "userTenantId" },
+                                { key: "category", value: "category" },
+                            ],
+                        },
+                    ],
+                },
+                // Ensure only one default per user per category
+                {
+                    type: "ensureSingleDefault",
+                    category: "filterPresets",
+                    scopeFields: ["userTenantId", "tenantId", "category"],
+                },
+            ],
         },
     },
 
@@ -131,7 +147,7 @@ const filterPresets = defineCategoryConfig({
         values: [
             { key: "Name", value: "name", label: { en: "Name", es: "Nombre" } },
             { key: "Category", value: "category", label: { en: "Category", es: "Categoría" } },
-            { key: "Default", value: "isDefault", type: "boolean", label: { en: "Default", es: "Predeterminado" } },
+            { key: "Default", value: "isDefault", label: { en: "Default", es: "Predeterminado" } },
             { key: "Created", value: "createdAt", type: "date", label: { en: "Created", es: "Creado" } },
         ],
     },

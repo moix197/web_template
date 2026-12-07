@@ -1,6 +1,25 @@
 import { FaHandPaper } from "@react-icons/all-files/fa/FaHandPaper";
 import { defineCategoryConfig } from "@moix197/helpers";
 
+/**
+ * Records who answered an application, and when. A forms.update.beforeUpdate
+ * hook, so the values are part of the update write (afterUpdate addValue
+ * output is not saved).
+ */
+function recordResponse(status: "accepted" | "declined") {
+    return {
+        type: "addValue",
+        triggerFields: ["status"],
+        condition: { path: "status", equals: status },
+        modifiedValues: [{ name: "respondedAt", rule: "now" }],
+        userValues: {
+            respondedBy: "userTenant._id",
+            "respondedByDisplay.name": "userTenant.display.name",
+            "respondedByDisplay.email": "userTenant.display.email",
+        },
+    } as const;
+}
+
 const interests = defineCategoryConfig({
     data: {
         name: "interests",
@@ -142,23 +161,8 @@ const interests = defineCategoryConfig({
                 parentIdField: "scopeId", // Field containing parent item ID
                 hookName: "onAcceptance", // Which hook to run from parent config
             },
+            beforeUpdate: [recordResponse("accepted"), recordResponse("declined")],
             afterUpdate: [
-                // When accepted/declined → add timestamp and responder info
-                {
-                    type: "addValue",
-                    condition: {
-                        path: "status",
-                        equals: "accepted",
-                    },
-                    staticValues: {
-                        respondedAt: new Date(),
-                    },
-                    userValues: {
-                        respondedBy: "userTenant._id",
-                        "respondedByDisplay.name": "userTenant.display.name",
-                        "respondedByDisplay.email": "userTenant.display.email",
-                    },
-                },
                 // Notify user when application is accepted
                 {
                     type: "sendNotification",

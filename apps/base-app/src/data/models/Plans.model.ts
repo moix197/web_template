@@ -1,5 +1,6 @@
 // models/Plan.model.ts (or .js)
 import mongoose from "mongoose";
+import type { HydratedDocument, Types as MongooseTypes } from "mongoose";
 const { Schema, model, models, Types } = mongoose;
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
@@ -110,12 +111,15 @@ planSchema.virtual("priceCents").get(function () {
 });
 
 // Pre-save hook to generate seqId for new documents
-planSchema.pre("validate", async function (next) {
+// tenantId defaults to null (system plans).
+type PlanSeqIdFields = { tenantId: MongooseTypes.ObjectId | null; seqId?: number };
+
+planSchema.pre<HydratedDocument<PlanSeqIdFields>>("validate", async function (next) {
     try {
         // Only generate seqId for new documents
         if (this.isNew && !this.seqId) {
             this.seqId = await getNextSeqId({
-                tenantId: this.tenantId as any,
+                tenantId: this.tenantId,
                 category: "plans",
                 counterModel: Counter,
             });

@@ -329,7 +329,7 @@ export async function buildAllMembershipOperations(
     config: AccessMirroringConfig,
     models: ModelRegistry,
     operation: "add" | "remove" | "update" = "update",
-    oldDoc?: MirrorableDocument,
+    oldDoc?: MirrorableDocument | null,
     changedFields?: string[]
 ): Promise<MembershipOperation[]> {
     const operations: MembershipOperation[] = [];
@@ -358,7 +358,7 @@ export async function applyMembershipOperations(
     operations: MembershipOperation[],
     models: ModelRegistry,
     tenantId: IdLike,
-    oldDoc?: MirrorableDocument
+    oldDoc?: MirrorableDocument | null
 ): Promise<void> {
     for (const operation of operations) {
         try {
@@ -376,7 +376,7 @@ async function applyMembershipOperation(
     operation: MembershipOperation,
     models: ModelRegistry,
     tenantId: IdLike,
-    oldDoc?: MirrorableDocument
+    oldDoc?: MirrorableDocument | null
 ): Promise<void> {
     const { targetCategory, targetId, operation: op, users } = operation;
 
