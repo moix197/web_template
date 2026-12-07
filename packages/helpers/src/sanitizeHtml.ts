@@ -166,8 +166,10 @@ const FONT_PREFIX_KIND_BY_KEYWORD = new Map<string, FontPrefixKind>([
 /** At most style, variant, weight and stretch (each once; `normal` may repeat) precede the size. */
 const MAX_FONT_PREFIX_TOKENS = 4;
 const FONT_WEIGHT_NUMBER = /^\d+(?:\.\d+)?$/;
-/** First font family: a quoted string or an identifier (not a number, not punctuation). */
-const FONT_FAMILY_START = /^(?:["'_a-z\u0080-￿]|-[-_a-z\u0080-￿])/;
+/** CSS identifier (lower case): starts with a letter, `_`, non-ASCII, or `-` followed by one of those. */
+const FONT_FAMILY_IDENTIFIER = new RegExp("^(?:[_a-z\u0080-\uffff]|-[-_a-z\u0080-\uffff])[-_a-z0-9\u0080-\uffff]*$");
+/** A lone unquoted family that is a CSS-wide keyword or `default` is invalid. */
+const RESERVED_FAMILY_NAMES = new Set(["inherit", "initial", "unset", "revert", "revert-layer", "default"]);
 /** Properties whose values decide visibility (exact names; vendor-prefixed / custom ones are ignored) and the field each sets. */
 const STYLE_KEY_BY_PROPERTY = new Map<string, Exclude<keyof VisibilityStyle, "forceHidden">>([
     ["display", "display"],
@@ -302,23 +304,63 @@ function isValidLineHeight(value: string): boolean {
     return unit === undefined || RELATIVE_FONT_UNITS.has(unit) || ABSOLUTE_FONT_UNITS.has(unit);
 }
 
-/** Families after the size: the first is a quoted string or an identifier, and no style/weight keyword follows. */
+/** One family item: exactly one quoted string (no identifiers around it), or identifiers that are not a lone reserved word. */
+function isValidFontFamilyItem(item: string): boolean {
+    const quote = item[0];
+    if (quote === '"' || quote === "'") return item.length >= 2 && item.indexOf(quote, 1) === item.length - 1;
+    const identifiers = item.split(" ");
+    if (identifiers.length === 1 && RESERVED_FAMILY_NAMES.has(item)) return false;
+    return identifiers.every((identifier) => FONT_FAMILY_IDENTIFIER.test(identifier));
+}
+
+/** Family items split on top-level commas (outside quotes), trimmed; null when a quote is unclosed. One pass. */
+function splitFontFamilies(text: string): string[] | null {
+    const items: string[] = [];
+    let start = 0;
+    let quote: string | null = null;
+    for (let index = 0; index < text.length; index++) {
+        const char = text[index];
+        if (quote !== null) {
+            if (char === quote) quote = null;
+        } else if (char === '"' || char === "'") {
+            quote = char;
+        } else if (char === ",") {
+            items.push(text.slice(start, index).trim());
+            start = index + 1;
+        }
+    }
+    if (quote !== null) return null;
+    items.push(text.slice(start).trim());
+    return items;
+}
+
+/** The family list after the size: every comma-separated item non-empty and valid (see isValidFontFamilyItem). */
 function hasValidFontFamilies(families: string[]): boolean {
-    if (families.length === 0 || !FONT_FAMILY_START.test(families[0])) return false;
-    return families.every((family) => fontPrefixKind(family) === null);
+    const items = splitFontFamilies(families.join(" "));
+    return items !== null && items.every((item) => item !== "" && isValidFontFamilyItem(item));
+}
+
+/** Size of an over-cap `font` value: only a valid zero size in its first MAX_FONT_SHORTHAND_CHARS hides; else inherit. */
+function overCapFontShorthand(value: string): FontSizeValue {
+    const tokens = value.slice(0, MAX_FONT_SHORTHAND_CHARS).split(" ");
+    const prefixCount = countFontPrefixTokens(tokens);
+    if (prefixCount === -1 || prefixCount >= tokens.length) return "inherit";
+    return parseFontSize(tokens[prefixCount].split("/", 1)[0]) === "zero" ? "zero" : "inherit";
 }
 
 /**
  * Size from the `font` shorthand, which browsers only accept as
  * `[style|variant|weight|stretch]{0,4} size[/line-height] family...`
  * (each longhand once; `normal` may repeat): anything else before the size
- * (quotes, a family), a bad line-height, a missing or non-identifier first
- * family, or a keyword after the size makes it invalid. Functions as for
- * font-size; system fonts are non-zero; `inherit` etc. inherit.
- * Linear (a few passes over the capped value).
+ * (quotes, a family), a bad line-height or an invalid family list makes the
+ * whole value invalid (ignored, as browsers ignore it). A style/weight
+ * keyword among the families (`14px Arial bold`) blocks only re-enabling:
+ * a zero size there still hides. Over MAX_FONT_SHORTHAND_CHARS see
+ * overCapFontShorthand. Functions as for font-size; system fonts are
+ * non-zero; `inherit` etc. inherit. Linear (a few passes over the capped value).
  */
 function parseFontShorthand(value: string): FontSizeValue | null {
-    if (value.length > MAX_FONT_SHORTHAND_CHARS) return null;
+    if (value.length > MAX_FONT_SHORTHAND_CHARS) return overCapFontShorthand(value);
     if (INHERITING_KEYWORDS.has(value)) return "inherit";
     if (value === "initial" || SYSTEM_FONT_KEYWORDS.has(value)) return "nonzero";
     if (value.includes("(")) return fontSizeFromFunctions(value);
@@ -329,7 +371,9 @@ function parseFontShorthand(value: string): FontSizeValue | null {
     const [size, lineHeight, ...extraSlashes] = (sizeAndLineHeight ?? "").split("/");
     if (size === "" || INHERITING_KEYWORDS.has(size) || size === "initial" || extraSlashes.length > 0) return null;
     if (lineHeight !== undefined && !isValidLineHeight(lineHeight)) return null;
-    return hasValidFontFamilies(families) ? parseFontSize(size) : null;
+    if (!hasValidFontFamilies(families)) return null;
+    const parsed = parseFontSize(size);
+    return parsed === "zero" || families.every((family) => fontPrefixKind(family) === null) ? parsed : null;
 }
 
 /**
