@@ -39,17 +39,8 @@ export interface ActivityFieldDef {
     options?: Array<string | { value: string; name?: unknown }> | string;
 }
 
-/** Config registry subset read here: `configs.userActivity.forms.create.values`. */
-export type ActivityConfigs = Record<
-    string,
-    | {
-          forms?: Record<
-              string,
-              { values?: ActivityFieldDef[] } | undefined
-          >;
-      }
-    | undefined
->;
+/** Config registry injected by the host app (opaque to this package). */
+export type ActivityConfigs = Record<string, unknown>;
 
 export interface ActivityDbRequest {
     category: string;
@@ -74,6 +65,22 @@ export interface WriteUserActivityDeps {
     ) => Record<string, unknown>;
     models: ActivityModels;
     configs: ActivityConfigs;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null;
+}
+
+/** `configs[category].forms.create.values` when it is an array, else `undefined`. */
+function readCreateFormFields(
+    configs: ActivityConfigs,
+    category: string,
+): ActivityFieldDef[] | undefined {
+    const config = configs[category];
+    if (!isRecord(config) || !isRecord(config.forms)) return undefined;
+    const create = config.forms.create;
+    if (!isRecord(create)) return undefined;
+    return Array.isArray(create.values) ? create.values : undefined;
 }
 
 export async function writeUserActivity(
@@ -138,7 +145,7 @@ export async function writeUserActivity(
             configs: deps.configs,
             category: "userActivity",
             values: recordValues,
-            validFields: deps.configs.userActivity?.forms?.create?.values,
+            validFields: readCreateFormFields(deps.configs, "userActivity"),
             valueType: "create",
         });
 
