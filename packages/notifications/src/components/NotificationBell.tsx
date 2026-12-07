@@ -7,7 +7,6 @@ import { cn } from "@moix197/base-ui/src/lib/utils";
 interface NotificationItem {
     _id: string;
     read: boolean;
-    [key: string]: any;
 }
 
 interface NotificationBellProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
