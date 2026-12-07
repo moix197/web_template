@@ -28,10 +28,10 @@ type MockStatusManager = CategoryStatusManager & {
 
 function makeCacheManager(overrides?: Partial<CacheManager>): MockCacheManager {
     return {
-        dataByCategory: {} as Record<string, any>,
-        systemDataByCategory: {} as Record<string, any>,
+        dataByCategory: {},
+        systemDataByCategory: {},
         cacheVersion: 0,
-        configObject: {} as Record<string, any>,
+        configObject: {},
         dataByCategoryRef: { current: {} },
         buildCacheKey: vi.fn(),
         setCategoryData: vi.fn(),

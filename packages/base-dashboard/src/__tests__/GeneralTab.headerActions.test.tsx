@@ -11,15 +11,22 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render } from "@testing-library/react";
-import React from "react";
+import React, { type ComponentProps } from "react";
+import { readProperty } from "@moix197/helpers";
+import type { CustomActionDef, UpdateFieldCustomAction } from "@moix197/helpers";
+import type { QuickMenuWithIcons as QuickMenuWithIconsComponent } from "@moix197/base-ui";
+import type { PersistentSection as PersistentSectionComponent } from "../components/PersistentSection";
+import type { DashboardConfigMap } from "../types/sections.types";
+import type { DashboardItem } from "../types/dashboard.types";
+import type { UpdateCbFn } from "../types/updateCb";
 
 // ---------------------------------------------------------------------------
 // Captured props — PersistentSection & QuickMenuWithIcons
 // ---------------------------------------------------------------------------
 
 const captured: {
-    persistentSectionProps: Record<string, any> | null;
-    quickMenuProps: Record<string, any> | null;
+    persistentSectionProps: ComponentProps<typeof PersistentSectionComponent> | null;
+    quickMenuProps: ComponentProps<typeof QuickMenuWithIconsComponent> | null;
 } = {
     persistentSectionProps: null,
     quickMenuProps: null,
@@ -27,17 +34,17 @@ const captured: {
 
 // Mock @moix197/base-ui — capture QuickMenuWithIcons + shouldShowAction + SectionBorder
 vi.mock("@moix197/base-ui", () => ({
-    SectionBorder: (props: Record<string, any>) => {
+    SectionBorder: (props: { children?: React.ReactNode }) => {
         return props.children ?? null;
     },
-    QuickMenuWithIcons: (props: Record<string, any>) => {
+    QuickMenuWithIcons: (props: ComponentProps<typeof QuickMenuWithIconsComponent>) => {
         captured.quickMenuProps = props;
         return React.createElement("div", { "data-testid": "quick-menu" });
     },
-    shouldShowAction: (item: any, action: any) => {
+    shouldShowAction: (item: unknown, action: CustomActionDef) => {
         // Default implementation: return true unless showWhen.equals mismatches
         if (!action.showWhen) return true;
-        return item?.[action.showWhen.field] === action.showWhen.equals;
+        return readProperty(item, action.showWhen.field) === action.showWhen.equals;
     },
 }));
 
@@ -48,7 +55,7 @@ vi.mock("@moix197/base-ui", () => ({
 // both children AND headerContent so that QuickMenuWithIcons (inside
 // headerContent) gets mounted and captured.
 vi.mock("../components/PersistentSection", () => ({
-    PersistentSection: (props: Record<string, any>) => {
+    PersistentSection: (props: ComponentProps<typeof PersistentSectionComponent>) => {
         captured.persistentSectionProps = props;
         return React.createElement(
             "div",
@@ -73,64 +80,71 @@ vi.mock("../components/lists/ArrayList", () => ({
 }));
 
 import { GeneralTab } from "../components/tabs/GeneralTab";
+import { makeDashboardConfig } from "./testConfigs";
 
 // ---------------------------------------------------------------------------
 // Fixture factories
 // ---------------------------------------------------------------------------
 
-function makeRecord(overrides?: Record<string, unknown>) {
+function makeRecord(overrides?: Record<string, unknown>): DashboardItem {
     return { tenantId: "tenant-001", _id: "rec-abc", name: "My Widget", ...overrides };
 }
 
 /** Generic "widgets" config — NOT aiEmailDrafts — with headerActions */
-function makeConfigWithHeaderActions(actions = [makeAction()]) {
+function makeConfigWithHeaderActions(
+    actions: readonly CustomActionDef[] = [makeAction()],
+): DashboardConfigMap {
     return {
-        widgets: {
-            data: { singularName: "Widget", pluralName: "Widgets" },
+        widgets: makeDashboardConfig("widgets", {
+            data: { name: "widgets", singularName: "Widget", pluralName: "Widgets" },
             forms: {
                 update: {
-                    values: [{ name: "name", type: "text" }],
+                    values: [{ name: "name", type: "text", validation: "text" }],
                     headerActions: actions,
                 },
             },
-        },
+        }),
     };
 }
 
 /** Generic config that declares NO headerActions (regression guard) */
-function makeConfigWithoutHeaderActions() {
+function makeConfigWithoutHeaderActions(): DashboardConfigMap {
     return {
-        contacts: {
-            data: { singularName: "Contact", pluralName: "Contacts" },
+        contacts: makeDashboardConfig("contacts", {
+            data: { name: "contacts", singularName: "Contact", pluralName: "Contacts" },
             forms: {
                 update: {
-                    values: [{ name: "email", type: "text" }],
+                    values: [{ name: "email", type: "text", validation: "text" }],
                 },
             },
-        },
+        }),
     };
 }
 
-function makeAction(overrides?: Record<string, unknown>) {
+function makeAction(
+    overrides?: Partial<UpdateFieldCustomAction>,
+): UpdateFieldCustomAction {
     return {
         actionType: "updateField",
         title: "Approve",
-        fieldToUpdate: "status",
-        newValue: "approved",
+        field: "status",
+        value: "approved",
         ...overrides,
     };
 }
 
 /** Minimal required props for GeneralTab */
-function baseProps(overrides?: Record<string, unknown>) {
+function baseProps(
+    overrides?: Partial<ComponentProps<typeof GeneralTab>>,
+): ComponentProps<typeof GeneralTab> {
     return {
         existingValues: makeRecord(),
         activationToggle: false,
         category: "widgets",
         parentCategory: "projects",
         config: makeConfigWithHeaderActions(),
-        updateCb: vi.fn(),
-        formValues: [{ name: "name", type: "text" }],
+        updateCb: vi.fn<UpdateCbFn>(),
+        formValues: [{ name: "name", type: "text", validation: "text" }],
         activationList: [],
         ...overrides,
     };
@@ -170,7 +184,7 @@ describe("GeneralTab — headerActions capability", () => {
             activeTenantId: "tenant-001",
         });
         expect(Array.isArray(captured.quickMenuProps!.customActions)).toBe(true);
-        expect(captured.quickMenuProps!.customActions.length).toBeGreaterThan(0);
+        expect(captured.quickMenuProps!.customActions?.length).toBeGreaterThan(0);
     });
 
     it("passes relatedDataByCategory={} to QuickMenuWithIcons when prop is absent", () => {

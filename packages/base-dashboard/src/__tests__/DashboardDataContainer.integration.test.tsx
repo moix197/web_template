@@ -11,7 +11,10 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 vi.mock("@moix197/base-ui", () => ({
     getCall: vi.fn(),
     postCall: vi.fn(),
-    mergeObjects: (a: any, b: any) => ({ ...(a || {}), ...(b || {}) }),
+    mergeObjects: (a: object | null | undefined, b: object | null | undefined) => ({
+        ...(a || {}),
+        ...(b || {}),
+    }),
 }));
 
 import { getCall, postCall } from "@moix197/base-ui";
@@ -21,14 +24,14 @@ import {
 } from "../providers/DashboardDataContextProvider";
 import type { DashboardContextValue } from "../providers/DashboardDataContextProvider";
 import { useDashboardData } from "../hooks/useDashboardData";
+import type { DashboardConfig, FetchResult } from "../types/dashboard.types";
+import { makeClientConfig } from "./testConfigs";
 
-const CONFIG = {
-    categories: [
-        { name: "tasks", config: { label: "Tasks" } },
-        { name: "projects", config: { label: "Projects" } },
-        { name: "users", config: { label: "Users" } },
-        { name: "tenants", config: { label: "Tenants" } },
-    ],
+const CONFIG: DashboardConfig = {
+    categories: ["tasks", "projects", "users", "tenants"].map((name) => ({
+        name,
+        config: makeClientConfig(name),
+    })),
 };
 
 type WrapperProps = {
@@ -123,7 +126,7 @@ describe("DashboardDataContainer (integration)", () => {
         const { result } = renderHook(() => useCtx(), {
             wrapper: makeWrapper(),
         });
-        let out: any;
+        let out: FetchResult | undefined;
         await act(async () => {
             out = await result.current.getAllItems("tasks");
         });
@@ -152,7 +155,7 @@ describe("DashboardDataContainer (integration)", () => {
             await result.current.getAllItems("tasks");
         });
         vi.mocked(getCall).mockClear();
-        let second: any;
+        let second: FetchResult | undefined;
         await act(async () => {
             second = await result.current.getAllItems("tasks");
         });
@@ -170,7 +173,7 @@ describe("DashboardDataContainer (integration)", () => {
         const { result } = renderHook(() => useCtx(), {
             wrapper: makeWrapper(),
         });
-        let out: any;
+        let out: FetchResult | undefined;
         await act(async () => {
             out = await result.current.getAllItems("system.plans");
         });
@@ -182,10 +185,10 @@ describe("DashboardDataContainer (integration)", () => {
     });
 
     it("getCategoryStatus('system.plans') transitions idle → loading → success across a system fetch", async () => {
-        let resolve!: (v: any) => void;
+        let resolve!: (v: unknown) => void;
         vi.mocked(getCall).mockImplementation((url: string) => {
             if (url === "/api/global/data") {
-                return new Promise((r) => {
+                return new Promise<unknown>((r) => {
                     resolve = r;
                 });
             }
@@ -197,9 +200,9 @@ describe("DashboardDataContainer (integration)", () => {
         // System status keys are unscoped — the consumer reads "system.plans".
         const systemKey = "system.plans";
         expect(result.current.getCategoryStatus(systemKey).phase).toBe("idle");
-        let pending!: Promise<any>;
+        let pending!: Promise<FetchResult | undefined>;
         await act(async () => {
-            pending = result.current.getAllItems("system.plans") as Promise<any>;
+            pending = result.current.getAllItems("system.plans");
         });
         await waitFor(() => {
             expect(result.current.getCategoryStatus(systemKey).phase).toBe(
@@ -218,10 +221,10 @@ describe("DashboardDataContainer (integration)", () => {
     });
 
     it("getCategoryStatus('system.plans') transitions idle → loading → error when getCall resolves {err}", async () => {
-        let resolve!: (v: any) => void;
+        let resolve!: (v: unknown) => void;
         vi.mocked(getCall).mockImplementation((url: string) => {
             if (url === "/api/global/data") {
-                return new Promise((r) => {
+                return new Promise<unknown>((r) => {
                     resolve = r;
                 });
             }
@@ -235,9 +238,9 @@ describe("DashboardDataContainer (integration)", () => {
         });
         const systemKey = "system.plans";
         expect(result.current.getCategoryStatus(systemKey).phase).toBe("idle");
-        let pending!: Promise<any>;
+        let pending!: Promise<FetchResult | undefined>;
         await act(async () => {
-            pending = result.current.getAllItems("system.plans") as Promise<any>;
+            pending = result.current.getAllItems("system.plans");
         });
         await waitFor(() => {
             expect(result.current.getCategoryStatus(systemKey).phase).toBe(
@@ -282,8 +285,8 @@ describe("DashboardDataContainer (integration)", () => {
                 false,
             );
         });
-        const cached = result.current.getCachedData("tasks") as any[];
-        expect(cached[0].title).toBe("A updated");
+        const cached = result.current.getCachedData("tasks");
+        expect(cached?.[0]?.title).toBe("A updated");
     });
 
     it("attachItemToFrontData prepends new item", async () => {
@@ -312,9 +315,9 @@ describe("DashboardDataContainer (integration)", () => {
                 false,
             );
         });
-        const cached = result.current.getCachedData("tasks") as any[];
-        expect(cached[0]._id).toBe("2");
-        expect(cached[1]._id).toBe("1");
+        const cached = result.current.getCachedData("tasks");
+        expect(cached?.[0]?._id).toBe("2");
+        expect(cached?.[1]?._id).toBe("1");
     });
 
     it("removeItemFromFrontData removes item from cache", async () => {
@@ -341,7 +344,7 @@ describe("DashboardDataContainer (integration)", () => {
         act(() => {
             result.current.removeItemFromFrontData("tasks", "1", false);
         });
-        const cached = result.current.getCachedData("tasks") as any[];
+        const cached = result.current.getCachedData("tasks");
         expect(cached).toEqual([{ _id: "2", title: "B" }]);
     });
 
@@ -385,10 +388,10 @@ describe("DashboardDataContainer (integration)", () => {
     });
 
     it("getCategoryStatus transitions idle → loading → success", async () => {
-        let resolve!: (v: any) => void;
+        let resolve!: (v: unknown) => void;
         vi.mocked(getCall).mockImplementation((url: string) => {
             if (url === "/api/getData") {
-                return new Promise((r) => {
+                return new Promise<unknown>((r) => {
                     resolve = r;
                 });
             }
@@ -403,9 +406,9 @@ describe("DashboardDataContainer (integration)", () => {
         // Initial: idle
         expect(result.current.getCategoryStatus(unknownKey).phase).toBe("idle");
         // Start fetch but don't resolve yet
-        let pending!: Promise<any>;
+        let pending!: Promise<FetchResult | undefined>;
         await act(async () => {
-            pending = result.current.getAllItems("tasks") as Promise<any>;
+            pending = result.current.getAllItems("tasks");
         });
         await waitFor(() => {
             expect(result.current.getCategoryStatus(unknownKey).phase).toBe(
@@ -427,16 +430,16 @@ describe("DashboardDataContainer (integration)", () => {
     });
 
     it("concurrent requests for different categories don't interfere", async () => {
-        let resolveTasks!: (v: any) => void;
-        let resolveProjects!: (v: any) => void;
-        vi.mocked(getCall).mockImplementation((url: string, params: any) => {
-            if (url === "/api/getData" && params.category === "tasks") {
-                return new Promise((r) => {
+        let resolveTasks!: (v: unknown) => void;
+        let resolveProjects!: (v: unknown) => void;
+        vi.mocked(getCall).mockImplementation((url: string, params?: Record<string, unknown> | null) => {
+            if (url === "/api/getData" && params?.category === "tasks") {
+                return new Promise<unknown>((r) => {
                     resolveTasks = r;
                 });
             }
-            if (url === "/api/getData" && params.category === "projects") {
-                return new Promise((r) => {
+            if (url === "/api/getData" && params?.category === "projects") {
+                return new Promise<unknown>((r) => {
                     resolveProjects = r;
                 });
             }
@@ -445,11 +448,11 @@ describe("DashboardDataContainer (integration)", () => {
         const { result } = renderHook(() => useCtx(), {
             wrapper: makeWrapper(),
         });
-        let p1!: Promise<any>;
-        let p2!: Promise<any>;
+        let p1!: Promise<FetchResult | undefined>;
+        let p2!: Promise<FetchResult | undefined>;
         await act(async () => {
-            p1 = result.current.getAllItems("tasks") as Promise<any>;
-            p2 = result.current.getAllItems("projects") as Promise<any>;
+            p1 = result.current.getAllItems("tasks");
+            p2 = result.current.getAllItems("projects");
         });
         await waitFor(() => {
             expect(result.current.isLoading).toBe(true);
@@ -486,13 +489,13 @@ describe("DashboardDataContainer (integration)", () => {
         // First request for scope-1 is in flight; scope switches to scope-2
         // before the response returns. The supersede check in runGetAllFetch
         // must drop the write so the new scope's cache is not polluted.
-        let resolveFirst!: (v: any) => void;
+        let resolveFirst!: (v: unknown) => void;
         let callCount = 0;
         vi.mocked(getCall).mockImplementation((url: string) => {
             if (url !== "/api/getData") return Promise.resolve({ result: { value: [] } });
             callCount += 1;
             if (callCount === 1) {
-                return new Promise((r) => {
+                return new Promise<unknown>((r) => {
                     resolveFirst = r;
                 });
             }
@@ -513,9 +516,9 @@ describe("DashboardDataContainer (integration)", () => {
                 </DashboardDataContainer>
             ),
         });
-        let pending!: Promise<any>;
+        let pending!: Promise<FetchResult | undefined>;
         await act(async () => {
-            pending = result.current.getAllItems("tasks") as Promise<any>;
+            pending = result.current.getAllItems("tasks");
         });
         // Switch scope mid-flight
         scope = "scope-2";
@@ -536,12 +539,12 @@ describe("DashboardDataContainer (integration)", () => {
     });
 
     it("clearCategoryCache empties cache and allows immediate refetch", async () => {
-        // Filter by params.category so the scope-manager's `userTenants`
+        // Filter by params?.category so the scope-manager's `userTenants`
         // fetch on mount doesn't consume one of our sequential values.
         let tasksCallCount = 0;
         vi.mocked(getCall).mockImplementation(
-            async (url: string, params: any) => {
-                if (url !== "/api/getData" || params.category !== "tasks") {
+            async (url: string, params?: Record<string, unknown> | null) => {
+                if (url !== "/api/getData" || params?.category !== "tasks") {
                     return { result: { value: [], allowed: true } };
                 }
                 tasksCallCount += 1;
@@ -564,7 +567,7 @@ describe("DashboardDataContainer (integration)", () => {
             result.current.clearCategoryCache("tasks");
         });
         expect(result.current.getCachedData("tasks")).toBeNull();
-        let out: any;
+        let out: FetchResult | undefined;
         await act(async () => {
             out = await result.current.getAllItems("tasks");
         });

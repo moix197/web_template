@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { resolveInlineDraftBranch } from "@moix197/helpers";
+import type { ClientCategoryConfig } from "@moix197/helpers";
 import { shouldSuppressWhenNested } from "../components/tabs/relatedItemVisibility";
+import type {
+    DashboardRelatedSection,
+    RelatedPosition,
+} from "../types/sections.types";
+import { makeClientConfig } from "./testConfigs";
 
 // ---------------------------------------------------------------------------
 // hideWhenNestedRelated suppression predicate
@@ -55,15 +61,14 @@ describe("hideWhenNestedRelated suppression predicate", () => {
 // Items without a surface flag land in `regular`.
 // ---------------------------------------------------------------------------
 
-function getRelatedItemsAndOrderByPosition(items: any[]): {
-    showAtMainTop: any[];
-    showAtMain: any[];
-    regular: any[];
-} {
-    const result: { showAtMainTop: any[]; showAtMain: any[]; regular: any[] } =
-        { showAtMainTop: [], showAtMain: [], regular: [] };
+type RelatedBuckets = Record<RelatedPosition, DashboardRelatedSection[]>;
 
-    items.forEach((item: any) => {
+function getRelatedItemsAndOrderByPosition(
+    items: readonly DashboardRelatedSection[],
+): RelatedBuckets {
+    const result: RelatedBuckets = { showAtMainTop: [], showAtMain: [], regular: [] };
+
+    items.forEach((item) => {
         result[
             item?.showAtMainTop
                 ? "showAtMainTop"
@@ -138,19 +143,27 @@ describe("getRelatedItemsAndOrderByPosition — bucketing", () => {
 // the URL to `postCall`.
 // ---------------------------------------------------------------------------
 
-function resolveCreateUrl(
-    config: Record<string, any>,
-    category: string,
-): string {
+// Config as the resolution expression reads it, plus the legacy `endpoints.new`
+// shape the regression guards below feed it (no longer part of the config types).
+type CreateUrlConfig = Readonly<
+    Partial<
+        Record<
+            string,
+            ClientCategoryConfig & { readonly endpoints?: { readonly new?: string } }
+        >
+    >
+>;
+
+function resolveCreateUrl(config: CreateUrlConfig, category: string): string {
     return config[category]?.dataSource?.create || "/api/create";
 }
 
 describe("RelatedItemWithList — create endpoint URL resolution", () => {
     it("returns dataSource.create URL when present", () => {
         const config = {
-            invites: {
+            invites: makeClientConfig("invites", {
                 dataSource: { create: "/api/generateWorkspaceInvite" },
-            },
+            }),
         };
         expect(resolveCreateUrl(config, "invites")).toBe(
             "/api/generateWorkspaceInvite",
@@ -159,22 +172,22 @@ describe("RelatedItemWithList — create endpoint URL resolution", () => {
 
     it("falls back to /api/create when dataSource is absent", () => {
         const config = {
-            tasks: { data: { name: "tasks" } },
+            tasks: makeClientConfig("tasks"),
         };
         expect(resolveCreateUrl(config, "tasks")).toBe("/api/create");
     });
 
     it("falls back to /api/create when dataSource has no create key", () => {
         const config = {
-            tasks: {
+            tasks: makeClientConfig("tasks", {
                 dataSource: { getAll: "/api/tasks-all" },
-            },
+            }),
         };
         expect(resolveCreateUrl(config, "tasks")).toBe("/api/create");
     });
 
     it("falls back to /api/create when category is not in config", () => {
-        const config: Record<string, any> = {};
+        const config: CreateUrlConfig = {};
         expect(resolveCreateUrl(config, "nonexistent")).toBe("/api/create");
     });
 
@@ -182,6 +195,7 @@ describe("RelatedItemWithList — create endpoint URL resolution", () => {
     it("does NOT read the old endpoints.new path (regression guard)", () => {
         const config = {
             invites: {
+                ...makeClientConfig("invites"),
                 endpoints: { new: "/api/generateWorkspaceInvite" },
                 // no dataSource — should fall back to /api/create
             },
@@ -194,8 +208,10 @@ describe("RelatedItemWithList — create endpoint URL resolution", () => {
     it("prefers dataSource.create over the old endpoints.new when both exist", () => {
         const config = {
             invites: {
+                ...makeClientConfig("invites", {
+                    dataSource: { create: "/api/new-endpoint" },
+                }),
                 endpoints: { new: "/api/old-endpoint" },
-                dataSource: { create: "/api/new-endpoint" },
             },
         };
         expect(resolveCreateUrl(config, "invites")).toBe("/api/new-endpoint");

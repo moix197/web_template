@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 
 // Mock @moix197/base-ui — same rationale as useBulkFetch.test.ts: the barrel
@@ -8,7 +8,16 @@ vi.mock("@moix197/base-ui", () => ({
 }));
 
 import { postCall } from "@moix197/base-ui";
+import type {
+    ClientCategoryConfigMap,
+    OptimisticUpdateDef,
+} from "@moix197/helpers";
 import { useOptimisticUpdate } from "../hooks/useOptimisticUpdate";
+import type { DashboardItem, FrontDataWriteFn } from "../types/dashboard.types";
+import { makeClientConfig } from "./testConfigs";
+
+type GetItemFn = (category: string, identifier: string) => DashboardItem | undefined;
+type ShowNotificationFn = (result: unknown) => void;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -16,49 +25,49 @@ import { useOptimisticUpdate } from "../hooks/useOptimisticUpdate";
 
 function makeConfig(
     category: string,
-    overrides: Record<string, unknown> = {},
-): Record<string, any> {
+    overrides: Partial<OptimisticUpdateDef> = {},
+): ClientCategoryConfigMap {
     return {
-        [category]: {
+        [category]: makeClientConfig(category, {
             optimisticUpdate: {
                 enabled: true,
                 debounceMs: 300,
                 retryOnError: false,
                 ...overrides,
             },
-        },
+        }),
     };
 }
 
-function makeDisabledConfig(category: string): Record<string, any> {
+function makeDisabledConfig(category: string): ClientCategoryConfigMap {
     return {
-        [category]: {
-            optimisticUpdate: { enabled: false },
-        },
+        [category]: makeClientConfig(category, {
+            optimisticUpdate: { enabled: false, debounceMs: 300, retryOnError: false },
+        }),
     };
 }
 
-const ITEM = { _id: "item1", name: "Original", status: "active" };
+const ITEM: DashboardItem = { _id: "item1", name: "Original", status: "active" };
 
 function mountHook(params: {
-    getItem?: ReturnType<typeof vi.fn>;
-    updateFrontData?: ReturnType<typeof vi.fn>;
-    config?: Record<string, any>;
-    showNotification?: ReturnType<typeof vi.fn>;
+    getItem?: Mock<GetItemFn>;
+    updateFrontData?: Mock<FrontDataWriteFn>;
+    config?: ClientCategoryConfigMap;
+    showNotification?: Mock<ShowNotificationFn>;
 }) {
-    const getItem = params.getItem ?? vi.fn().mockReturnValue({ ...ITEM });
-    const updateFrontData = params.updateFrontData ?? vi.fn();
+    const getItem = params.getItem ?? vi.fn<GetItemFn>().mockReturnValue({ ...ITEM });
+    const updateFrontData = params.updateFrontData ?? vi.fn<FrontDataWriteFn>();
     const config =
         params.config ?? makeConfig("filterPresets");
-    const showNotification = params.showNotification ?? vi.fn();
+    const showNotification = params.showNotification ?? vi.fn<ShowNotificationFn>();
 
     return {
         ...renderHook(() =>
             useOptimisticUpdate({
-                getItem: getItem as (category: string, identifier: string) => any | undefined,
-                updateFrontData: updateFrontData as (category: string, id: string, data: any, isError: boolean) => void,
+                getItem,
+                updateFrontData,
                 config,
-                showNotification: showNotification as (result: any) => void,
+                showNotification,
             }),
         ),
         mocks: { getItem, updateFrontData, showNotification },
@@ -132,7 +141,7 @@ describe("useOptimisticUpdate", () => {
             result: { name: "Created" },
         });
 
-        const getItem = vi.fn().mockReturnValue(null);
+        const getItem = vi.fn<GetItemFn>().mockReturnValue(undefined);
         const { result, mocks } = mountHook({ getItem });
 
         act(() => {
@@ -170,7 +179,7 @@ describe("useOptimisticUpdate", () => {
     // 3. apiUrl undefined: rolls back, postCall never called
     // -----------------------------------------------------------------------
     it("rolls back immediately and throws when apiUrl is empty", () => {
-        const updateFrontData = vi.fn();
+        const updateFrontData = vi.fn<FrontDataWriteFn>();
         const { result } = mountHook({ updateFrontData });
 
         expect(() => {
@@ -209,7 +218,7 @@ describe("useOptimisticUpdate", () => {
             result: { _id: "item1", name: "New", status: "active" },
         });
 
-        const updateFrontData = vi.fn();
+        const updateFrontData = vi.fn<FrontDataWriteFn>();
         const { result } = mountHook({ updateFrontData });
 
         act(() => {
@@ -259,8 +268,8 @@ describe("useOptimisticUpdate", () => {
             message: "Server error",
         });
 
-        const updateFrontData = vi.fn();
-        const showNotification = vi.fn();
+        const updateFrontData = vi.fn<FrontDataWriteFn>();
+        const showNotification = vi.fn<ShowNotificationFn>();
         const { result } = mountHook({ updateFrontData, showNotification });
 
         act(() => {
@@ -308,21 +317,21 @@ describe("useOptimisticUpdate", () => {
     // 6. Stale response: discarded
     // -----------------------------------------------------------------------
     it("discards a stale response when a newer version has been dispatched", async () => {
-        let resolveFirst: (v: any) => void;
-        const firstPromise = new Promise((r) => {
+        let resolveFirst: (v: unknown) => void;
+        const firstPromise = new Promise<unknown>((r) => {
             resolveFirst = r;
         });
-        let resolveSecond: (v: any) => void;
-        const secondPromise = new Promise((r) => {
+        let resolveSecond: (v: unknown) => void;
+        const secondPromise = new Promise<unknown>((r) => {
             resolveSecond = r;
         });
 
         vi.mocked(postCall)
-            .mockReturnValueOnce(firstPromise as any)
-            .mockReturnValueOnce(secondPromise as any);
+            .mockReturnValueOnce(firstPromise)
+            .mockReturnValueOnce(secondPromise);
 
-        const updateFrontData = vi.fn();
-        const getItem = vi.fn().mockReturnValue({ ...ITEM });
+        const updateFrontData = vi.fn<FrontDataWriteFn>();
+        const getItem = vi.fn<GetItemFn>().mockReturnValue({ ...ITEM });
         const { result } = mountHook({ updateFrontData, getItem });
 
         // First call
@@ -398,8 +407,8 @@ describe("useOptimisticUpdate", () => {
             result: { name: "Final" },
         });
 
-        const updateFrontData = vi.fn();
-        const getItem = vi.fn().mockReturnValue({ ...ITEM });
+        const updateFrontData = vi.fn<FrontDataWriteFn>();
+        const getItem = vi.fn<GetItemFn>().mockReturnValue({ ...ITEM });
         const { result } = mountHook({ updateFrontData, getItem });
 
         // Fire 3 rapid calls within debounce window
@@ -454,20 +463,20 @@ describe("useOptimisticUpdate", () => {
     // 8. Mid-flight new change: in-flight response discarded by version counter
     // -----------------------------------------------------------------------
     it("discards in-flight response when user edits again during API call", async () => {
-        let resolveApi: (v: any) => void;
-        const apiPromise = new Promise((r) => {
+        let resolveApi: (v: unknown) => void;
+        const apiPromise = new Promise<unknown>((r) => {
             resolveApi = r;
         });
 
         vi.mocked(postCall)
-            .mockReturnValueOnce(apiPromise as any)
+            .mockReturnValueOnce(apiPromise)
             .mockResolvedValueOnce({
                 err: false,
                 result: { name: "Second-response" },
             });
 
-        const updateFrontData = vi.fn();
-        const getItem = vi.fn().mockReturnValue({ ...ITEM });
+        const updateFrontData = vi.fn<FrontDataWriteFn>();
+        const getItem = vi.fn<GetItemFn>().mockReturnValue({ ...ITEM });
         const { result } = mountHook({ updateFrontData, getItem });
 
         // First update
@@ -570,7 +579,7 @@ describe("useOptimisticUpdate", () => {
             message: "fail",
         });
 
-        const showNotification = vi.fn();
+        const showNotification = vi.fn<ShowNotificationFn>();
         const { result } = mountHook({
             showNotification,
             config: makeConfig("filterPresets", { retryOnError: true }),
@@ -607,7 +616,7 @@ describe("useOptimisticUpdate", () => {
             message: "fail",
         });
 
-        const showNotification = vi.fn();
+        const showNotification = vi.fn<ShowNotificationFn>();
         const { result } = mountHook({
             showNotification,
             config: makeConfig("filterPresets", { retryOnError: false }),
@@ -675,7 +684,7 @@ describe("useOptimisticUpdate", () => {
             result: { name: "ok" },
         });
 
-        const updateFrontData = vi.fn();
+        const updateFrontData = vi.fn<FrontDataWriteFn>();
         const { result } = mountHook({ updateFrontData });
 
         act(() => {
