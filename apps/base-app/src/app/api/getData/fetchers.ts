@@ -7,6 +7,8 @@ import {
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
 import { getConfigByCategory } from "@/data/config/configs";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
+import { isParentScopedGrant } from "@moix197/web_auth/src/server/helpers";
+import { isObjectIdString } from "@moix197/helpers/src/objectId";
 import {
     VisibilityContext,
     prepareVisibilityContext,
@@ -145,6 +147,13 @@ export interface FetchDataParams {
     visibilityConfig: any;
     limit: number | undefined;
     skip: number | undefined;
+    /** Verified parent (parent-scoped grants only); wins over any client filter. */
+    parentScope?: ParentScope;
+}
+
+export interface ParentScope {
+    category: string;
+    itemId: string;
 }
 
 export type DataFetcher = (params: FetchDataParams) => Promise<any>;
@@ -153,6 +162,11 @@ export type DataFetcher = (params: FetchDataParams) => Promise<any>;
 // Per-category fetcher functions
 // ============================================
 
+// Readable by any member (bulk skips the field check for "roles"): role selects
+// (`options: "roles"`, e.g. the invite form of gyms admin, who holds
+// invites:create but not roles:read) need the labels. getRoleOptionsForIndustry
+// returns only `{ value, name }` of the caller's own (server-side) industry;
+// permissions and fieldPermissions never leave the server.
 function fetchRoles(params: FetchDataParams) {
     return Promise.resolve(
         getRoleOptionsForIndustry(params.userTenant?.tenantId?.industry),
@@ -235,11 +249,16 @@ async function fetchFileSystem(params: FetchDataParams) {
         params;
     const { parentCategory, parentItemId, ...otherFilters } =
         sanitizeEqualityFilter(filters);
+    // A verified request-level parent beats the legacy filter-level one.
+    const parent = params.parentScope ?? {
+        category: parentCategory,
+        itemId: parentItemId,
+    };
 
-    if (parentCategory && parentItemId) {
+    if (parent.category && parent.itemId) {
         return fetchFileSystemWithParent({
-            parentCategory: String(parentCategory),
-            parentItemId: String(parentItemId),
+            parentCategory: String(parent.category),
+            parentItemId: String(parent.itemId),
             otherFilters,
             activeTenantId,
             select,
@@ -320,8 +339,9 @@ async function fetchFileSystemWithParent({
             data: scopeFilterToTenant(
                 {
                     ...otherFilters,
+                    // Files directly under the item's folder carry its id as rootName.
                     isDirectory: false,
-                    $or: [{ name: parentItemId }, { rootName: parentItemId }],
+                    rootName: parentItemId,
                 },
                 activeTenantId,
             ),
@@ -495,10 +515,25 @@ export async function fetchCategoryData(
         ctx.readAllowed.size === 0 &&
         category !== "roles"
     ) {
-        return {
-            value: [],
-            allowed: false,
-            message: `No readable fields for ${category}`,
+        return denied(`No readable fields for ${category}`);
+    }
+
+    const parentScope = await resolveParentScope({
+        category,
+        parentCategory,
+        parentItemId,
+        activeTenantId,
+        userToken,
+        userTenant,
+    });
+    if (parentScope === PARENT_DENIED) {
+        return denied(`${category} requires a readable parent item`);
+    }
+    if (parentScope) {
+        // Server-owned child filter goes last so client filters can't widen it.
+        ctx.filterQuery = {
+            ...ctx.filterQuery,
+            ...buildParentChildFilter(parentScope),
         };
     }
 
@@ -518,6 +553,7 @@ export async function fetchCategoryData(
         visibilityConfig: ctx.visibilityConfig,
         limit: ctx.limit,
         skip: ctx.skip,
+        parentScope: parentScope ?? undefined,
     });
 
     dataFromDb = await applyArrayFiltering(
@@ -534,4 +570,94 @@ export async function fetchCategoryData(
         allowed: true,
         message: `${category} data retrieved successfully`,
     };
+}
+
+function denied(message: string): FetchCategoryDataResult {
+    return { value: [], allowed: false, message };
+}
+
+// ============================================
+// Parent-scoped grants (registry `fieldPermissions[cat].read = { tasks: [...] }`)
+// ============================================
+// Such a grant covers only the children of ONE parent item. The request must
+// name a known parent category and an ObjectId parent item the caller can read
+// through the normal read path (permissions, data scope, visibility), and the
+// child query is then pinned to that parent. Roles without a parent-scoped
+// grant are unaffected (null = no parent constraint).
+const PARENT_DENIED = Symbol("parentDenied");
+
+type CallerParams = Pick<
+    FetchCategoryDataParams,
+    "activeTenantId" | "userToken" | "userTenant"
+>;
+
+async function resolveParentScope(
+    params: CallerParams &
+        Pick<FetchCategoryDataParams, "category" | "parentCategory" | "parentItemId">,
+): Promise<ParentScope | null | typeof PARENT_DENIED> {
+    const { category, parentCategory, parentItemId, userTenant } = params;
+    const industry = userTenant?.tenantId?.industry;
+    if (!isParentScopedGrant(industry, userTenant?.role, category, "read")) {
+        return null;
+    }
+    if (
+        !isKnownParentCategory(industry, parentCategory) ||
+        !isObjectIdString(parentItemId)
+    ) {
+        return PARENT_DENIED;
+    }
+    const readable = await canReadItem({
+        ...params,
+        category: parentCategory,
+        itemId: parentItemId,
+    });
+    return readable ? { category: parentCategory, itemId: parentItemId } : PARENT_DENIED;
+}
+
+// Own config key of the tenant's industry, read through the default fetcher.
+function isKnownParentCategory(
+    industry: string,
+    parentCategory: unknown,
+): parentCategory is string {
+    return (
+        typeof parentCategory === "string" &&
+        Object.hasOwn(getConfigByCategory(industry), parentCategory) &&
+        !SKIPPED_CATEGORIES.includes(parentCategory) &&
+        !Object.hasOwn(DATA_FETCHERS, parentCategory)
+    );
+}
+
+// Same gates as GET /api/getData for one item: no readable fields, or filtered
+// out by data scope / visibility (e.g. another member's user-scoped item), or
+// absent from this tenant all read as "not readable".
+async function canReadItem(
+    params: CallerParams & { category: string; itemId: string },
+): Promise<boolean> {
+    const { category, itemId, activeTenantId, userToken, userTenant } = params;
+    const ctx = resolveContext({ category, filters: "{}" }, userTenant, userToken);
+    if (ctx.readAllowed.size === 0) return false;
+    const rows = await fetchDefault({
+        category,
+        data: JSON.stringify({ _id: itemId }),
+        activeTenantId,
+        filters: "{}",
+        userToken,
+        userTenant,
+        cfgForCat: ctx.cfgForCat,
+        select: "_id",
+        filterQuery: ctx.filterQuery,
+        sortObject: {},
+        visibilityContext: ctx.visibilityContext,
+        visibilityConfig: ctx.visibilityConfig,
+        limit: 1,
+        skip: undefined,
+    });
+    return Array.isArray(rows) && rows.length > 0;
+}
+
+// Children link to their parent through the `scope` / `scopeId` convention
+// (comments, memberships, interests). fileSystem uses its own folder link,
+// applied by fetchFileSystem from `parentScope`.
+function buildParentChildFilter(parent: ParentScope): Record<string, string> {
+    return { scope: parent.category, scopeId: parent.itemId };
 }

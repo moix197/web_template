@@ -112,19 +112,27 @@ export function resolveTenantId(
 // (e.g. "from.id": "_id"); other keys (e.g. "from.kind") may hold literals.
 const ID_KEY_PATTERN = /(^|\.)(_id|id)$|Id$/;
 
-// A plain object with a `$` key is a query operator, never a field value.
-function isOperatorObject(value: unknown): boolean {
-    if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-    return Object.keys(value).some((k) => k.startsWith("$"));
+// Hook filter values must be plain equality matches: a scalar or an ObjectId.
+// Arrays (implicit $in), operator objects, populated sub-docs, etc. are not.
+// `_bsontype` rather than instanceof so any bson copy's ObjectId is accepted.
+function isEqualityValue(value: unknown): boolean {
+    const t = typeof value;
+    if (t === "string" || t === "number" || t === "boolean") return true;
+    return (
+        value !== null &&
+        t === "object" &&
+        (value as { _bsontype?: unknown })._bsontype === "ObjectId"
+    );
 }
 
 /**
  * Resolves a config-declared hook filter against an item. String values that
  * name a field of the item are replaced by that field's value; other strings
  * are literals. Returns null (fail closed) when an id key can't be resolved,
- * a resolved value is a query operator, or nothing references the item, so a
- * missing field never turns into a broad "match every row of this kind" filter.
- * Does not add tenantId; callers pin the tenant.
+ * any value (resolved or literal) is not a scalar/ObjectId (arrays would act as
+ * $in, objects as operators or sub-document matches), or nothing references
+ * the item, so a missing field never turns into a broad "match every row of
+ * this kind" filter. Does not add tenantId; callers pin the tenant.
  */
 export function resolveHookFilter(
     hookFilter: Record<string, unknown> | undefined,
@@ -136,13 +144,14 @@ export function resolveHookFilter(
     for (const [key, value] of Object.entries(hookFilter)) {
         const resolved =
             typeof value === "string" ? getByPath(item, value) : undefined;
-        if (isOperatorObject(resolved)) return null;
         if (resolved !== undefined && resolved !== null) {
+            if (!isEqualityValue(resolved)) return null;
             filter[key] = resolved;
             references++;
         } else if (ID_KEY_PATTERN.test(key)) {
             return null;
         } else {
+            if (!isEqualityValue(value)) return null;
             filter[key] = value;
         }
     }

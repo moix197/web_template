@@ -115,6 +115,7 @@ export async function getOrCreateBillingPlan(
                     id: plan._id.toString(),
                     data: { meta: updatedMeta },
                     models: models,
+                    filterValues: { tenantId: plan.tenantId },
                 });
 
                 console.log(`Saved ${provider} product ID to Plan.meta`);
@@ -164,6 +165,7 @@ export async function getOrCreateBillingPlan(
             id: plan._id.toString(),
             data: { meta: updatedMeta },
             models: models,
+            filterValues: { tenantId: plan.tenantId },
         });
 
         console.log(`Saved ${provider} billing plan ID to Plan.meta`);
@@ -341,6 +343,7 @@ export async function cancelProviderSubscription(
                     providerCancelledAt: new Date(),
                 },
                 models,
+                filterValues: { tenantId: systemTenantId },
             });
         } else if (updateCancelAt) {
             await updateItemFromDb({
@@ -348,6 +351,7 @@ export async function cancelProviderSubscription(
                 id: subscription._id.toString(),
                 data: { providerCancelledAt: new Date() },
                 models,
+                filterValues: { tenantId: systemTenantId },
             });
         }
 

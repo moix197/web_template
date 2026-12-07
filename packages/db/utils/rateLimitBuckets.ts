@@ -23,6 +23,7 @@ export interface MongoRateLimitStore {
 }
 
 const DUPLICATE_KEY_ERROR = 11000;
+const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
 
 function isDuplicateKeyError(error: unknown): boolean {
     return (error as { code?: number } | null)?.code === DUPLICATE_KEY_ERROR;
@@ -46,14 +47,20 @@ function parseBucket(doc: unknown): { count: number; expiresAt: number } | null 
  * same new key can both try to insert; the loser gets E11000 and is retried
  * once, which then matches the winner's document. Every other error is
  * thrown: callers decide whether that fails open or closed.
+ *
+ * Throws at creation when `tenantId` is not a 24-hex ObjectId, so a bad
+ * SYSTEM_TENANT_ID fails at startup instead of on every limited request.
  */
 function createMongoRateLimitStore({
     bucketModel,
     tenantId,
     now = Date.now,
 }: CreateMongoRateLimitStoreParams): MongoRateLimitStore {
-    const toTenantObjectId = () =>
-        typeof tenantId === "string" ? new Types.ObjectId(tenantId) : tenantId;
+    if (typeof tenantId === "string" && !OBJECT_ID.test(tenantId)) {
+        throw new Error("createMongoRateLimitStore: tenantId (SYSTEM_TENANT_ID) must be a 24-hex ObjectId");
+    }
+    const tenantObjectId = typeof tenantId === "string" ? new Types.ObjectId(tenantId) : tenantId;
+    const toTenantObjectId = () => tenantObjectId;
 
     function upsertIncrement(key: string, windowMs: number, amount: number) {
         return bucketModel.findOneAndUpdate(

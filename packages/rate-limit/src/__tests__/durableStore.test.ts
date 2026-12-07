@@ -98,6 +98,53 @@ describe("rateLimit — durable policies with Redis", () => {
   });
 });
 
+describe("rateLimit — pinDurableStore (Redis flap)", () => {
+  function makeFlappingDeps(): RateLimitDeps & { redis: { eval: ReturnType<typeof vi.fn> } } {
+    let healthy = false;
+    let now = 1_000;
+    const redisStore = createMemoryStore();
+    const redis = {
+      eval: vi.fn(async (_lua: string, _n: number, key: string, windowMs: string) => {
+        const { count, expiresAt } = await redisStore.increment(key, Number(windowMs));
+        return [count, expiresAt];
+      }),
+    };
+    return {
+      redis,
+      // Each call moves past the 5 s health cache; Redis health alternates.
+      clock: { now: () => (now += 6_000) },
+      isRedisHealthy: async () => {
+        healthy = !healthy;
+        return healthy;
+      },
+      getRedis: () => redis as unknown as import("ioredis").Redis,
+    };
+  }
+
+  // Regression: alternating Redis / durable store restarted the count at 0 on each switch.
+  it("never lets a flap exceed the limit when pinned", async () => {
+    setDurableRateLimitStore(makeSpyStore());
+    const deps = makeFlappingDeps();
+    const policy = makePolicy({ limit: 2, windowMs: 3_600_000, pinDurableStore: true });
+
+    await rateLimit(req(), policy, deps);
+    await rateLimit(req(), policy, deps);
+    await expect(rateLimit(req(), policy, deps)).rejects.toBeInstanceOf(RateLimitError);
+    await expect(rateLimit(req(), policy, deps)).rejects.toBeInstanceOf(RateLimitError);
+    expect(deps.redis.eval).not.toHaveBeenCalled();
+  });
+
+  it("uses Redis for a pinned policy when no durable store is registered", async () => {
+    const redis = { eval: vi.fn().mockResolvedValue([1, 20_000]) };
+    await rateLimit(req(), makePolicy({ pinDurableStore: true }), {
+      clock,
+      isRedisHealthy: async () => true,
+      getRedis: () => redis as unknown as import("ioredis").Redis,
+    });
+    expect(redis.eval).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("setDurableRateLimitStore", () => {
   it("registers on globalThis and clears with null", () => {
     const store = makeSpyStore();

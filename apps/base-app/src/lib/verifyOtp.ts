@@ -9,14 +9,22 @@
 import { resolveMagicLinkTtlMs } from "@moix197/auth/src/server/magicLinkToken";
 import { isBannedSystemRole } from "@moix197/auth/src/server/sessionUser";
 
-/** Maximum failed OTP attempts before the doc is deleted. */
+/**
+ * Maximum OTP attempts per token (`failedOtpAttempts` counts every attempt,
+ * including a final correct one); the doc is deleted at the cap.
+ */
 export const MAX_FAILED_ATTEMPTS = 5;
 
 
 export type VerifyOtpDeps = {
     findVerificationToken: (email: string) => Promise<any | null>;
     deleteToken: (id: string) => Promise<void>;
-    incrementFailedAttempts: (id: string, newCount: number) => Promise<void>;
+    /**
+     * Atomically counts one attempt on the token if fewer than `max` were
+     * made (conditional `$inc` on `failedOtpAttempts`). Returns the new
+     * count, or null when the token is at the cap or gone.
+     */
+    consumeOtpAttempt: (id: string, max: number) => Promise<number | null>;
     findOrCreateUser: (email: string) => Promise<any | null>;
     encodeSession: (userPayload: Record<string, any>) => Promise<string>;
 };
@@ -24,6 +32,37 @@ export type VerifyOtpDeps = {
 export type VerifyOtpResult =
     | { ok: true; sessionToken: string }
     | { ok: false; key: string; args?: Record<string, unknown>; statusCode: number };
+
+const TOO_MANY_ATTEMPTS: VerifyOtpResult = { ok: false, key: "errors.otpTooManyAttempts", statusCode: 400 };
+
+/**
+ * Counts the attempt BEFORE comparing, with one atomic conditional update,
+ * so concurrent guesses get at most MAX_FAILED_ATTEMPTS comparisons per
+ * token (a read-then-write counter let parallel requests past the cap).
+ * Returns the failure result, or null when the code matches.
+ */
+async function checkOtpAttempt(
+    tokenDoc: { _id: string; otpCode?: string },
+    otpCode: string,
+    deps: VerifyOtpDeps,
+): Promise<VerifyOtpResult | null> {
+    const attempts = await deps.consumeOtpAttempt(tokenDoc._id, MAX_FAILED_ATTEMPTS);
+    if (attempts === null) {
+        await deps.deleteToken(tokenDoc._id);
+        return TOO_MANY_ATTEMPTS;
+    }
+    if (tokenDoc.otpCode === otpCode) return null;
+    if (attempts >= MAX_FAILED_ATTEMPTS) {
+        await deps.deleteToken(tokenDoc._id);
+        return TOO_MANY_ATTEMPTS;
+    }
+    return {
+        ok: false,
+        key: "errors.otpIncorrectCode",
+        args: { remaining: MAX_FAILED_ATTEMPTS - attempts },
+        statusCode: 400,
+    };
+}
 
 /**
  * Verifies a 6-digit OTP code against the most recent verificationToken
@@ -70,27 +109,8 @@ export async function verifyOtpCode(
         };
     }
 
-    // Check if the OTP code matches
-    if (tokenDoc.otpCode !== otpCode) {
-        const newAttempts = (tokenDoc.failedOtpAttempts || 0) + 1;
-
-        if (newAttempts >= MAX_FAILED_ATTEMPTS) {
-            await deps.deleteToken(tokenDoc._id);
-            return {
-                ok: false,
-                key: "errors.otpTooManyAttempts",
-                statusCode: 400,
-            };
-        }
-
-        await deps.incrementFailedAttempts(tokenDoc._id, newAttempts);
-        return {
-            ok: false,
-            key: "errors.otpIncorrectCode",
-            args: { remaining: MAX_FAILED_ATTEMPTS - newAttempts },
-            statusCode: 400,
-        };
-    }
+    const attemptFailure = await checkOtpAttempt(tokenDoc, otpCode, deps);
+    if (attemptFailure) return attemptFailure;
 
     // OTP is valid — create server-side session
 

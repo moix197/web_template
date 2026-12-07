@@ -22,6 +22,10 @@ vi.mock("@moix197/db/server", () => ({
   checkIfItemExistsOnDb: vi.fn().mockResolvedValue(null),
 }));
 
+vi.mock("../parentReferenceAccess", () => ({
+  assertParentReferencesReadable: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock("@moix197/helpers", () => ({
   broadcastRealtimeEvent: vi.fn().mockResolvedValue(undefined),
   // Default: category is tenant-scoped (needs active tenant). Override per test as needed.
@@ -53,6 +57,7 @@ vi.mock("@moix197/observability/server", () => ({
 
 import { addItemToDb, updateItemFromDb } from "@moix197/db/server";
 import { runFieldListHooks, runConfigActions, executeSideEffects } from "@moix197/helpers/server";
+import { assertParentReferencesReadable } from "../parentReferenceAccess";
 import { canCreateWithoutActiveTenant } from "@moix197/helpers";
 
 // ---------------------------------------------------------------------------
@@ -113,6 +118,31 @@ function makeDeps(overrides?: Partial<CreateLifecycleDeps>): CreateLifecycleDeps
 describe("resolveContext", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("checks client-set parent references before running beforeNew hooks", async () => {
+    const body = {
+      category: "contacts",
+      data: { name: "Alice", scope: "projects", scopeId: "64b7f0c2a1b2c3d4e5f60730" },
+      activeTenant: { _id: "tenant-001" },
+    };
+    const userTenant = makeUserTenant();
+    await resolveContext(body, makeUserToken(), userTenant, makeDeps());
+    expect(assertParentReferencesReadable).toHaveBeenCalledWith(
+      expect.objectContaining({
+        values: expect.objectContaining({ scopeId: "64b7f0c2a1b2c3d4e5f60730" }),
+        userTenant,
+      }),
+    );
+  });
+
+  it("rejects the create (no hooks run) when a parent reference isn't readable", async () => {
+    vi.mocked(assertParentReferencesReadable).mockRejectedValueOnce(new Error("Parent item not found"));
+    const body = { category: "contacts", data: { name: "Alice" }, activeTenant: { _id: "tenant-001" } };
+    await expect(resolveContext(body, makeUserToken(), makeUserTenant(), makeDeps())).rejects.toThrow(
+      "Parent item not found",
+    );
+    expect(runFieldListHooks).not.toHaveBeenCalled();
   });
 
   it("returns activeTenantConfigs, cfgForCat, validatedValues, tenantId, webhookTenantId", async () => {

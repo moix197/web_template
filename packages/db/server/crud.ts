@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import mongoose, { type ClientSession } from "mongoose";
 import {
     findDocuments,
     findSingleDocument,
@@ -295,6 +295,79 @@ async function findOneAndUpdateInDb({
     );
 }
 
+interface IncrementItemFieldInDbProps {
+    category: string;
+    filter: Record<string, unknown>;
+    field: string;
+    amount?: number;
+    models: any;
+    modelKey?: string;
+}
+
+/**
+ * One atomic `$inc` of `field` on the first document matching `filter`.
+ * Put the cap in the filter (e.g. `{ _id, attempts: { $lt: max } }`) to get
+ * a counter concurrent callers can't push past it. Returns the updated
+ * document, or null when nothing matched (missing, or already at the cap).
+ */
+async function incrementItemFieldInDb({
+    category,
+    filter,
+    field,
+    amount = 1,
+    models,
+    modelKey,
+}: IncrementItemFieldInDbProps) {
+    const actualModelKey = modelKey || category;
+    transformObjectIds(filter);
+    checkTenantScopedWrite(models[actualModelKey], filter, "incrementItemFieldInDb", category);
+    return models[actualModelKey].findOneAndUpdate(
+        filter,
+        { $inc: { [field]: amount } },
+        { new: true },
+    );
+}
+
+interface UpdateManyModel {
+    updateMany: (
+        filter: Record<string, unknown>,
+        update: Record<string, unknown>,
+        options: { session?: ClientSession; runValidators: boolean },
+    ) => Promise<unknown>;
+}
+
+interface UpdateManyInDbProps {
+    category: string;
+    filter: Record<string, unknown>;
+    update: Record<string, unknown>;
+    models: Record<string, unknown>;
+    modelKey?: string;
+    session?: ClientSession;
+}
+
+/** `$set` on every document matching `filter`; same tenant write guard as the single-document helpers. */
+async function updateManyInDb({
+    category,
+    filter,
+    update,
+    models,
+    modelKey,
+    session,
+}: UpdateManyInDbProps) {
+    const actualModelKey = modelKey || category;
+    const model = models?.[actualModelKey] as UpdateManyModel | undefined;
+    if (!model) throw new Error(`No model found for "${category}"`);
+    if (!filter || Object.keys(filter).length === 0) {
+        throw new Error(`updateManyInDb("${category}") requires a non-empty filter`);
+    }
+    checkTenantScopedWrite(model, filter, "updateManyInDb", category);
+    return model.updateMany(
+        filter,
+        { $set: update },
+        session ? { session, runValidators: true } : { runValidators: true },
+    );
+}
+
 async function checkIfItemExistsOnDb({
     category,
     data,
@@ -465,4 +538,6 @@ export {
     checkIfItemExistsOnDb,
     getTenantsForUser,
     findOneAndUpdateInDb,
+    incrementItemFieldInDb,
+    updateManyInDb,
 };

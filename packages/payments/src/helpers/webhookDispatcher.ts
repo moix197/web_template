@@ -119,6 +119,7 @@ export async function dispatchWebhookEvent(
                 id: webhookEventRecord._id.toString(),
                 data: { resultStatus },
                 models,
+                filterValues: { tenantId: event.tenantId },
             });
         } catch {
             // Best-effort bookkeeping — never block the webhook response
@@ -137,6 +138,7 @@ export async function dispatchWebhookEvent(
                     category: "webhookEvents",
                     id: webhookEventRecord._id.toString(),
                     models,
+                    filterValues: { tenantId: event.tenantId },
                 });
                 return;
             } catch {
@@ -202,6 +204,7 @@ async function reclaimWebhookEvent(
         id: existing._id.toString(),
         data: { resultStatus: "processing", processedAt: new Date() },
         filterValues: {
+            tenantId: event.tenantId,
             resultStatus: existing.resultStatus,
             processedAt: existing.processedAt,
         },
@@ -339,6 +342,7 @@ async function dispatchSubscriptionActivated(
             id: oldSub._id.toString(),
             data: { status: "cancelled", cancelAt: new Date() },
             models,
+            filterValues: { tenantId: systemTenantId },
         });
         await secureBroadcast({
             event: "category:itemUpdated",
@@ -371,6 +375,7 @@ async function dispatchSubscriptionActivated(
             id: result.subscription._id.toString(),
             data: { "meta.trial.isTrial": false },
             models,
+            filterValues: { tenantId: systemTenantId },
         });
         console.log(
             `[Webhook] Cleared trial flag for subscription ${result.subscription._id}`
@@ -440,6 +445,7 @@ async function dispatchSubscriptionCancelled(
             id: result.subscription._id.toString(),
             data: updateData,
             models,
+            filterValues: { tenantId: systemTenantId },
         });
         console.log(
             `Set cancelAt to ${updateData.cancelAt} for subscription ${result.subscription._id} - user keeps access until then`
@@ -525,6 +531,7 @@ async function dispatchSubscriptionSuspended(
             id: subscription._id.toString(),
             data: { status: "suspended" },
             models,
+            filterValues: { tenantId: systemTenantId },
         });
 
         await secureBroadcast({
@@ -638,6 +645,7 @@ async function dispatchSubscriptionPaymentCompleted(
             id: subscription._id.toString(),
             data: { status: "pending_activation" },
             models,
+            filterValues: { tenantId: systemTenantId },
         });
         await secureBroadcast({
             event: "category:itemUpdated",
@@ -883,6 +891,7 @@ async function handleRefund(
         id: transaction._id.toString(),
         data: { status: "refunded", meta: event.raw },
         models,
+        filterValues: { tenantId },
     });
 
     const invoices = await getDataFromDb({
@@ -899,6 +908,7 @@ async function handleRefund(
             id: invoice._id.toString(),
             data: { status: "refunded" },
             models,
+            filterValues: { tenantId },
         });
         invoiceStatus = "refunded";
         await secureBroadcast({
@@ -961,6 +971,7 @@ async function handleReversal(
         id: transaction._id.toString(),
         data: { status: "failed", meta: event.raw },
         models,
+        filterValues: { tenantId },
     });
 
     await secureBroadcast({
