@@ -8,7 +8,7 @@ interface CachedConfigData {
     timestamp: number;
     tenantSlug: string;
     userId: string;
-    configs: any;
+    configs: Record<string, unknown>;
 }
 
 /**
@@ -25,7 +25,7 @@ function getCacheKey(tenantSlug: string, userId: string): string {
 export function getCachedConfigs(
     tenantSlug: string,
     userId: string
-): any | null {
+): Record<string, unknown> | null {
     if (typeof window === "undefined") return null;
 
     const cacheKey = getCacheKey(tenantSlug, userId);
@@ -60,7 +60,7 @@ export function getCachedConfigs(
 export function setCachedConfigs(
     tenantSlug: string,
     userId: string,
-    configs: any
+    configs: Record<string, unknown>
 ): void {
     if (typeof window === "undefined") return;
 

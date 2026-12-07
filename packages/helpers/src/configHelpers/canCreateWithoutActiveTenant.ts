@@ -18,5 +18,5 @@
  *   requiresActiveTenant: false      → true  (can create without tenant)
  */
 export const canCreateWithoutActiveTenant = (
-  cfg?: { requiresActiveTenant?: boolean } | null,
+  cfg?: { requiresActiveTenant?: boolean | null } | null,
 ): boolean => cfg?.requiresActiveTenant === false;

@@ -5,12 +5,12 @@ vi.mock("../roleHelpers", () => ({
     roleHasAnyGlobalVisibility: vi.fn((role: string) => role === "owner"),
 }));
 
-import { buildDataScopeFilter } from "../dataScopeHelpers";
+import { buildDataScopeFilter, type DataScopeUserTenant } from "../dataScopeHelpers";
 
 const TENANT = "64b000000000000000000001";
 const ME = "64b0000000000000000000aa";
 
-function makeUserTenant(overrides: Record<string, unknown> = {}) {
+function makeUserTenant(overrides: Partial<DataScopeUserTenant> = {}): DataScopeUserTenant {
     return { _id: ME, role: "user", tenantId: { _id: TENANT, industry: "weddings" }, ...overrides };
 }
 
@@ -34,7 +34,7 @@ describe("buildDataScopeFilter", () => {
     // Regression: used to return {} (match everything) when the membership was missing.
     it("throws instead of returning an unscoped filter when userTenant._id is missing", () => {
         expect(() =>
-            buildDataScopeFilter({ data: { scope: "userOnly" } }, { role: "user" }, {}, { _id: "x" }),
+            buildDataScopeFilter({ data: { scope: "userOnly" } }, makeUserTenant({ _id: undefined }), {}, { _id: "x" }),
         ).toThrow();
         expect(() => buildDataScopeFilter({ data: {} }, null, {}, {})).toThrow();
     });

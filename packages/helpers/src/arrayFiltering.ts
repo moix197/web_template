@@ -1,4 +1,7 @@
-import { getByPath } from "./utils";
+import { getByPathStrict } from "./utils";
+import { callToString } from "./propertyAccess";
+import type { DataRecord } from "./types/dataTypes";
+import type { ModelRegistry } from "./types/modelTypes";
 
 /**
  * Configuration for filtering nested arrays in related items
@@ -62,12 +65,12 @@ export interface ArrayFilterConfig {
  * );
  * ```
  */
-export async function filterNestedArrays(
-	relatedData: any[],
+export async function filterNestedArrays<TItem extends DataRecord>(
+	relatedData: TItem[],
 	filterConfig: ArrayFilterConfig,
-	parentItem: any,
-	models: any
-): Promise<any[]> {
+	parentItem: DataRecord,
+	models: ModelRegistry | null | undefined
+): Promise<TItem[]> {
 	try {
 		// 1. Get allowed array item IDs based on strategy
 		const allowedIds = await getAllowedArrayItemIds(
@@ -84,7 +87,7 @@ export async function filterNestedArrays(
 				// Filter out all array items
 				return relatedData.map((item) => {
 					if (item[filterConfig.arrayField]) {
-						item[filterConfig.arrayField] = [];
+						setField(item, filterConfig.arrayField, []);
 					}
 					return item;
 				});
@@ -96,18 +99,25 @@ export async function filterNestedArrays(
 
 		// 3. Filter each related item's array to only include allowed IDs
 		return relatedData.map((item) => {
-			if (!item[filterConfig.arrayField]) return item;
+			const arrayValue = item[filterConfig.arrayField];
+			if (!arrayValue) return item;
+			// A truthy non-array has no .filter: fail like the direct call did.
+			if (!Array.isArray(arrayValue)) {
+				throw new TypeError(`${filterConfig.arrayField}.filter is not a function`);
+			}
 
 			// Filter array to only include items with IDs in allowedIds
-			item[filterConfig.arrayField] = item[filterConfig.arrayField].filter(
-				(arrayItem: any) => {
-					const itemId = getByPath(arrayItem, filterConfig.arrayIdField);
+			setField(
+				item,
+				filterConfig.arrayField,
+				arrayValue.filter((arrayItem: unknown) => {
+					const itemId = getByPathStrict(arrayItem, filterConfig.arrayIdField);
 					if (!itemId) return false;
 
 					// Convert both to strings for comparison (handles ObjectId)
-					const itemIdStr = itemId.toString();
+					const itemIdStr = callToString(itemId);
 					return allowedIds.includes(itemIdStr);
-				}
+				})
 			);
 
 			return item;
@@ -126,8 +136,8 @@ export async function filterNestedArrays(
  */
 async function getAllowedArrayItemIds(
 	filterConfig: ArrayFilterConfig,
-	parentItem: any,
-	models: any
+	parentItem: DataRecord,
+	models: ModelRegistry | null | undefined
 ): Promise<string[]> {
 	try {
 		switch (filterConfig.strategy) {
@@ -141,17 +151,17 @@ async function getAllowedArrayItemIds(
 					return [];
 				}
 
-				const sourceValue = getByPath(parentItem, filterConfig.sourceField);
+				const sourceValue = getByPathStrict(parentItem, filterConfig.sourceField);
 				if (!sourceValue) {
 					return [];
 				}
 
 				// Handle both single value and array of values
 				if (Array.isArray(sourceValue)) {
-					return sourceValue.map((v) => v.toString());
+					return sourceValue.map((v: unknown) => callToString(v));
 				}
 
-				return [sourceValue.toString()];
+				return [callToString(sourceValue)];
 			}
 
 			case "relationship": {
@@ -181,7 +191,7 @@ async function getAllowedArrayItemIds(
 				});
 
 				// Extract target IDs
-				return relationships.map((r: any) => r.to.id.toString());
+				return relationships.map((r) => r.to.id.toString());
 			}
 
 			default:
@@ -197,4 +207,9 @@ async function getAllowedArrayItemIds(
 		);
 		return [];
 	}
+}
+
+/** Writes a config-named field on a fetched item (in place, as before). */
+function setField(item: DataRecord, field: string, value: unknown[]): void {
+	item[field] = value;
 }

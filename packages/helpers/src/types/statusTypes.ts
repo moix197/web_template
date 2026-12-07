@@ -1,3 +1,5 @@
+import { readPropertyStrict } from "../propertyAccess";
+
 // =============================================
 // LIFECYCLE STATUS
 // For entities that can be enabled/disabled
@@ -298,15 +300,16 @@ export function isTransitionAllowed(
     return allowed.includes(newStatus);
 }
 
-export function filterOptionsByAllowedTransitions(
-    options: any[],
+/** Options are `{ value, ... }` objects or bare values. */
+export function filterOptionsByAllowedTransitions<TOption>(
+    options: TOption[],
     allowedTransitions: Record<string, string[]> | undefined,
     currentValue: string | undefined,
-): any[] {
+): TOption[] {
     if (!allowedTransitions || !currentValue) return options;
     const allowed = allowedTransitions[currentValue] ?? [];
-    return options.filter((opt: any) => {
-        const val = opt.value ?? opt;
-        return val === currentValue || allowed.includes(val);
+    return options.filter((opt) => {
+        const val = readPropertyStrict(opt, "value") ?? opt;
+        return val === currentValue || allowed.some((status) => status === val);
     });
 }

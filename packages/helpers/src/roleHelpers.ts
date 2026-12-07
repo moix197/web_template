@@ -1,4 +1,4 @@
-import { getAuthConfig } from "@moix197/auth/config";
+import { getIndustryRoleRegistry } from "@moix197/auth/config";
 
 /**
  * Check if a role has global visibility for a specific category
@@ -14,11 +14,10 @@ export function roleHasGlobalVisibilityForCategory(
     role: string | null | undefined,
     industry: string,
     category: string,
-    systemRole?: string
+    systemRole?: string | null
 ): boolean {
     if (!role) return false;
 
-    const config = getAuthConfig();
     const seen = new Set<string>();
 
     // Recursive helper to collect globalVisibility from inheritance chain
@@ -26,7 +25,7 @@ export function roleHasGlobalVisibilityForCategory(
         if (seen.has(roleKey)) return [];
         seen.add(roleKey);
 
-        const registry = config.industryRoleRegistry[industryKey];
+        const registry = getIndustryRoleRegistry()[industryKey];
         const roleTemplate = registry?.[roleKey];
 
         if (!roleTemplate) return [];
@@ -77,18 +76,17 @@ export function roleHasGlobalVisibilityForCategory(
 export function roleHasAnyGlobalVisibility(
     role: string | null | undefined,
     industry: string,
-    systemRole?: string
+    systemRole?: string | null
 ): boolean {
     if (!role) return false;
 
-    const config = getAuthConfig();
     const seen = new Set<string>();
 
     function hasAnyGlobal(industryKey: string, roleKey: string): boolean {
         if (seen.has(roleKey)) return false;
         seen.add(roleKey);
 
-        const registry = config.industryRoleRegistry[industryKey];
+        const registry = getIndustryRoleRegistry()[industryKey];
         const roleTemplate = registry?.[roleKey];
 
         if (!roleTemplate) return false;

@@ -8,6 +8,7 @@
  * rules as a getData read; otherwise it looks missing. Server-only.
  */
 import { buildDataScopeFilter } from "@moix197/helpers";
+import type { UserTenantContext } from "@moix197/helpers/src/types/authContext";
 import {
     prepareVisibilityContext,
     type VisibilityContext,
@@ -115,7 +116,7 @@ export interface ParentReadArgs {
 
 export interface ParentAccessContext {
     configs: Configs;
-    userTenant: unknown;
+    userTenant: UserTenantContext | null | undefined;
     userToken: unknown;
     models: unknown;
     getDataFromDb: (args: ParentReadArgs) => Promise<unknown>;

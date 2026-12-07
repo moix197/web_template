@@ -2,7 +2,7 @@
 export interface AutoSaveResponse {
     err: boolean;
     message?: string;
-    data?: any;
+    data?: unknown;
 }
 
 /**
