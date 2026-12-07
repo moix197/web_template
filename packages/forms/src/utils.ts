@@ -16,6 +16,19 @@ export function callFormSetter(
     setters[key](value);
 }
 
+/** A Date, or the Date a string / number timestamp denotes; anything else is not a date. */
+export function toDate(value: unknown): Date | null {
+    if (value instanceof Date) return value;
+    if (typeof value === "string" || typeof value === "number") return new Date(value);
+    return null;
+}
+
+/** `value.toISOString()` for a Date; like the direct call, anything else throws a TypeError. */
+export function toIsoString(value: unknown): string {
+    if (value instanceof Date) return value.toISOString();
+    throw new TypeError("value.toISOString is not a function");
+}
+
 /** Text and numbers render as themselves; anything else renders nothing. */
 export function toDisplayText(value: unknown): ReactNode {
     return typeof value === "string" || typeof value === "number" ? value : null;
