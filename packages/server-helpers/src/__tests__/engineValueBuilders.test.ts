@@ -41,3 +41,24 @@ describe("fromDbValues array enrichment (arrayField + matchKey)", () => {
         ]);
     });
 });
+
+describe("modifiedValues with a dot-path name", () => {
+    it("sets the nested field per run without mutating the shared staticValues literal", async () => {
+        vi.useFakeTimers();
+        try {
+            const action = {
+                staticValues: { meta: { trial: { isTrial: true } } },
+                modifiedValues: [{ name: "meta.trial.startDate", rule: "now" as const }],
+            };
+            vi.setSystemTime(new Date("2026-03-01T10:00:00Z"));
+            const first = await buildValuesFromConfig(action, { tenantId: TENANT });
+            vi.setSystemTime(new Date("2026-03-05T10:00:00Z"));
+            const second = await buildValuesFromConfig(action, { tenantId: TENANT });
+            expect(first.meta).toEqual({ trial: { isTrial: true, startDate: new Date("2026-03-01T10:00:00Z") } });
+            expect(second.meta).toEqual({ trial: { isTrial: true, startDate: new Date("2026-03-05T10:00:00Z") } });
+            expect(action.staticValues).toEqual({ meta: { trial: { isTrial: true } } });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});

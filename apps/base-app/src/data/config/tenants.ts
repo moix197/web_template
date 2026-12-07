@@ -99,20 +99,18 @@ const tenants = defineCategoryConfig({
                 meta: {
                     trial: {
                         isTrial: true,
-                        startDate: new Date(),
-                        endDate: new Date(
-                            Date.now() +
-                                parseInt(
-                                    process.env.TRIAL_DURATION_DAYS || "30",
-                                ) *
-                                    24 *
-                                    60 *
-                                    60 *
-                                    1000,
-                        ),
                     },
                 },
             },
+            // Per request (not module load): the trial starts when the tenant is created.
+            modifiedValues: [
+                { name: "meta.trial.startDate", rule: "now" },
+                {
+                    name: "meta.trial.endDate",
+                    rule: "futureDate",
+                    params: { days: parseInt(process.env.TRIAL_DURATION_DAYS || "30") },
+                },
+            ],
             fromDbValues: [
                 {
                     name: "plans",

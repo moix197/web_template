@@ -69,9 +69,9 @@ const applied_expenses = {
             },
             staticValues: {
                 status: "active",
-                appliedAt: new Date(),
                 customPricing: false,
             },
+            modifiedValues: [{ name: "appliedAt", rule: "now" }],
             fromDbValues: [
                 // Validate that the scope item exists
                 {

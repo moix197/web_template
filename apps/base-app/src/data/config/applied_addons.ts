@@ -52,8 +52,8 @@ const applied_addons = {
             },
             staticValues: {
                 status: "pending",
-                appliedAt: new Date(),
             },
+            modifiedValues: [{ name: "appliedAt", rule: "now" }],
             fromDbValues: [
                 // Validate that the scope item exists
                 {

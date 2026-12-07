@@ -56,10 +56,10 @@ const applied_deliverables = defineCategoryConfig({
       },
       staticValues: {
         status: "draft",
-        appliedAt: new Date(),
         scope: "projects",
         currentVersion: 1,
       },
+      modifiedValues: [{ name: "appliedAt", rule: "now" }],
       fromDbValues: [
         {
           name: "{scope}",

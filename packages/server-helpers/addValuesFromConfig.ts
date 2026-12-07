@@ -257,6 +257,24 @@ function runModifiedValueRule(
     return computed;
 }
 
+/**
+ * Sets `path` (dot notation, e.g. `meta.trial.startDate`) on `output`,
+ * shallow-copying every object on the way: they may be `staticValues`
+ * literals shared with the config across requests.
+ */
+function setPathCopyingObjects(output: Record<string, unknown>, path: string, value: unknown): void {
+    const keys = path.split(".");
+    const lastKey = keys.pop() ?? path;
+    let parent = output;
+    for (const key of keys) {
+        const existing = parent[key];
+        const copy: Record<string, unknown> = isRecord(existing) ? { ...existing } : {};
+        parent[key] = copy;
+        parent = copy;
+    }
+    parent[lastKey] = value;
+}
+
 /** Single-record `fromDbValues` lookup: copies `valuesToUse` from the found document into `output`. */
 async function applyFromDbLookup(
     item: FromDbEntry,
@@ -369,7 +387,7 @@ async function buildValuesFromConfig(
             if (!ruleFunctions[entry.rule]) continue;
             const computed = runModifiedValueRule(entry, workingValues, user);
             if (computed !== undefined) {
-                output[entry.name] = computed;
+                setPathCopyingObjects(output, entry.name, computed);
             }
         }
     }

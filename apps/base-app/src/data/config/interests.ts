@@ -150,9 +150,7 @@ const interests = defineCategoryConfig({
                         path: "status",
                         equals: "accepted",
                     },
-                    staticValues: {
-                        respondedAt: new Date(),
-                    },
+                    modifiedValues: [{ name: "respondedAt", rule: "now" }],
                     userValues: {
                         respondedBy: "userTenant._id",
                         "respondedByDisplay.name": "userTenant.display.name",
