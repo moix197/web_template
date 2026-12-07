@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { requireRouteUserTenant } from "@/lib/routeContext";
 import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
@@ -34,7 +35,7 @@ async function deleteFile(): Promise<DeleteFileResponse> {
     const ctx = getRequestContext();
     const body = ctx.body as DeleteFileRequest;
     const { fileId } = body;
-    const { userTenant } = ctx;
+    const userTenant = requireRouteUserTenant(ctx);
 
     if (!isObjectIdString(fileId)) {
         throw new UserFacingError({ key: "errors.fileIdRequired", statusCode: 400 });

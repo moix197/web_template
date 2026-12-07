@@ -1,3 +1,4 @@
+import type { LifecycleHookAction } from "@moix197/helpers";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { runConfigActions } from "../../addValuesFromConfig";
 
@@ -37,7 +38,7 @@ const fakeModels: Record<string, unknown> = {
 
 // --- Config snippets matching applied_deliverables.ts ---
 
-const beforeNewConfig = [
+const beforeNewConfig: LifecycleHookAction[] = [
     {
         type: "addValue",
         userValues: {
@@ -52,7 +53,7 @@ const beforeNewConfig = [
     },
 ];
 
-const validateStatusTransitionConfig = [
+const validateStatusTransitionConfig: LifecycleHookAction[] = [
     {
         type: "validateStatusTransition",
         triggerFields: ["status"],
@@ -70,7 +71,7 @@ const validateStatusTransitionConfig = [
     },
 ];
 
-const atomicVersionCreateConfig = [
+const atomicVersionCreateConfig: LifecycleHookAction[] = [
     {
         type: "atomicVersionCreate",
         triggerFields: ["status"],
@@ -81,7 +82,7 @@ const atomicVersionCreateConfig = [
     },
 ];
 
-const afterNewV1Config = [
+const afterNewV1Config: LifecycleHookAction[] = [
     {
         type: "updateItem",
         category: "applied_deliverables",

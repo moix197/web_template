@@ -1,5 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { getRequestContext } from "@moix197/next-server";
+import { requireRouteUserTenant } from "@/lib/routeContext";
 import { generateAuthUrl } from "@moix197/email-integrations/server";
 import { generateInviteToken } from "@moix197/helpers";
 import { setupEmailIntegrations } from "@/config/setupEmailIntegrations";
@@ -16,7 +17,7 @@ import {
 async function connectGmail(req: Request) {
   setupEmailIntegrations();
 
-  const { userTenant } = getRequestContext();
+  const userTenant = requireRouteUserTenant(getRequestContext());
   const tenantId = userTenant.tenantId._id.toString();
 
   const userTenantId = userTenant._id.toString();

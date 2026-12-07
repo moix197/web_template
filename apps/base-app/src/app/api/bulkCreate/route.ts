@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { requireRouteUserTenant } from "@/lib/routeContext";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { connectToDatabase } from "@moix197/db/server";
@@ -77,18 +78,21 @@ async function bulkCreate(): Promise<BulkCreateResponse> {
     throw new UserFacingError({ key: "errors.bulkCreateNotEnabled", args: { category: body.category }, statusCode: 400 });
   }
 
-  // Compute allowed fields once — same RBAC filtering as single-item create
+  // Compute allowed fields once — same RBAC filtering as single-item create.
+  // A bulk-enabled category means `<category>:create` was required, so the
+  // membership is resolved.
+  const member = requireRouteUserTenant(ctx);
   const allowed = allowedFieldsForAction(
     cfgForCat,
     "create",
     {
-      tenantRole: userTenant?.role,
+      tenantRole: member.role,
       systemRole: userToken?.role,
     },
     {
       categoryName: body.category,
-      industry: userTenant?.tenantId?.industry,
-      tenantRoleKey: userTenant?.role,
+      industry: member.tenantId.industry,
+      tenantRoleKey: member.role,
     },
   );
 
