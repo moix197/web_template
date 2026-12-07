@@ -190,7 +190,7 @@ function buildKeyAccessResolver(
 ): (key: string) => KeyAccess {
     if (!access) return () => "full";
     const readable = new Set(access.readable);
-    const declared = new Set([...access.declared].map(rootOf));
+    const declared = new Set(Array.from(access.declared, rootOf));
     return (key) => classifyKey(key, readable, declared);
 }
 
