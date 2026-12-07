@@ -21,11 +21,21 @@ import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { getDataFromDb, updateItemFromDb } from "@moix197/db/server";
-import { validateMerchantAccountCredentials } from "@moix197/payments/server";
+import {
+    validateMerchantAccountCredentials,
+    type MerchantAccountDoc,
+    type PaymentProviderName,
+} from "@moix197/payments/server";
 import { ConnectionStatusValues, applyConnectionResult } from "@moix197/helpers";
 
 // Typed constants — no raw strings
 const CONNECTED = ConnectionStatusValues[0]; // "connected"
+
+/** `merchantAccounts` row: `provider` is required and `status` has a schema default. */
+type ConnectMerchantAccountRow = MerchantAccountDoc & {
+    provider: PaymentProviderName;
+    status: string;
+};
 
 async function connectMerchantAccount(req: Request): Promise<{ err: boolean; message: string }> {
     const { searchParams } = new URL(req.url);
@@ -54,7 +64,7 @@ async function connectMerchantAccount(req: Request): Promise<{ err: boolean; mes
     });
 
     // Fetch the merchant account — always scoped to systemTenantId
-    const accounts = await getDataFromDb({
+    const accounts = await getDataFromDb<ConnectMerchantAccountRow>({
         category: "merchantAccounts",
         data: { _id: id, tenantId: systemTenantId },
         limit: 1,

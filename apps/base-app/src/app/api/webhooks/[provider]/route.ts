@@ -14,9 +14,21 @@ import {
     buildWebhookAuthority,
     WEBHOOK_RETRY_WINDOW_MS,
 } from "@moix197/payments/server";
-import type { WebhookDispatchResult } from "@moix197/payments/server";
+import type { PaymentProvider, WebhookDispatchResult } from "@moix197/payments/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
+import type { PaymentStatus } from "@moix197/helpers";
 import { logger, sanitizeWebhookPayload } from "@moix197/observability/server";
+
+/** A provider exposing its native status mapping (PayPal, MercadoPago). */
+type StatusMappingProvider = PaymentProvider & {
+    mapPaymentStatus: (status: string) => PaymentStatus;
+};
+
+/** Whether the provider has a (truthy) `mapPaymentStatus`, outside the connector contract. */
+function hasMapPaymentStatus(provider: PaymentProvider): provider is StatusMappingProvider {
+    return Boolean(readProperty(provider, "mapPaymentStatus"));
+}
 
 /**
  * Dynamic, provider-agnostic webhook route.
@@ -119,8 +131,8 @@ async function handleWebhook(
         getDataFromDb,
     });
 
-    const mapPaymentStatus = (provider as any).mapPaymentStatus
-        ? (provider as any).mapPaymentStatus.bind(provider)
+    const mapPaymentStatus = hasMapPaymentStatus(provider)
+        ? provider.mapPaymentStatus.bind(provider)
         : undefined;
 
     return await dispatchWebhookEvent(
