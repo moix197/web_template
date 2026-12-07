@@ -165,7 +165,7 @@ When `triggerAfterHooks: true`, the created items' own `afterNew` hooks fire rec
 
 **`validateItemsLimit`** — Enforce a maximum count of items in a category.
 
-**`ensureSingleDefault`** — Ensure only one item in a category has a "default" flag.
+**`ensureSingleDefault`** — When `isDefault: true` is saved, unset `isDefault` on the other items of the same scope (`src/ensureSingleDefault.ts`). Requires `category` (or `modelKey`) naming the model; `scopeFields` resolve from the item values, then the user context. Always pinned to the caller's server tenant (`userTenant.tenantId`); throws on a missing model, tenant or scope value and on write errors. Note: `/api/update` runs only `forms.update.beforeUpdate`.
 
 **`customActionNewItem`** — Create items from custom UI actions (e.g., "Show Interest" button).
 
