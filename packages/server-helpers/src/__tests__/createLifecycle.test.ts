@@ -441,8 +441,15 @@ describe("runCreateLifecycle", () => {
       sideEffects: [{ type: "sendEmail" }],
     }));
     (executeSideEffects as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("mailer down"));
-    const deps = makeDeps();
-    const session = (await deps.connectToDatabase()).client.startSession();
+    const session = {
+      startTransaction: vi.fn(),
+      commitTransaction: vi.fn().mockResolvedValue(undefined),
+      abortTransaction: vi.fn().mockResolvedValue(undefined),
+      endSession: vi.fn(),
+    };
+    const deps = makeDeps({
+      connectToDatabase: vi.fn().mockResolvedValue({ client: { startSession: () => session } }),
+    });
 
     const result = await runCreateLifecycle({
       body: {
