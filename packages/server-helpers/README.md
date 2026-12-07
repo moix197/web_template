@@ -159,7 +159,7 @@ When `triggerAfterHooks: true`, the created items' own `afterNew` hooks fire rec
 
 **`sendNotification`** — Create in-app notifications for specified recipients. The hook is collected during `runConfigActions` and deferred as a post-commit side effect; `executeSideEffects` enqueues a `SEND_NOTIFICATION` job onto the `notifications` BullMQ queue, where `processNotificationJob` resolves recipients, builds records via `buildNotifications`, and inserts them. See the `notificationWorker` section below for the idempotency contract via `deduplicationKey`.
 
-**`broadcastRefetch`** — Emit a WebSocket event to trigger client-side data refresh.
+**`broadcastRefetch`** — Post-commit `scope:refetch` WebSocket event that makes clients clear and refetch a category. Items with a `scope` and an ObjectId `userTenantId` (memberships) target only that member's sockets (`category = scope`, room `user:<userTenantId>`); otherwise the hook's `category` is refetched tenant-wide. The payload carries no item data. With neither, it is skipped with a warning.
 
 **`deleteItem`** — Delete items matching a filter (used in `afterDelete` hooks).
 
