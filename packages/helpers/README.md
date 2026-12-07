@@ -1161,6 +1161,11 @@ const baseUrl = resolvePaymentBaseUrl({
 
 Use `interpolateHtml` for HTML (email bodies). Keep `interpolateString` for plain text (subjects, ids, job ids, category names): it does not escape, so values must never reach HTML through it.
 
+### `sanitizeHtml.ts` — HTML sanitizers and text extraction (import by path `@moix197/helpers/src/sanitizeHtml`)
+
+- `sanitizeRichTextHtml(html)` / `sanitizeBookHtml(html)`: allow-list sanitizers for user HTML before storing and before `dangerouslySetInnerHTML`.
+- `extractTextFromHtml(html)`: plain text of an HTML document (tags and script/style contents dropped, block ends kept as line breaks, entities decoded, whitespace collapsed); non-strings → `""`. For text sinks only (LLM prompts, search), never for rendering as HTML. Used by `@moix197/ai-email` for HTML-only email bodies.
+
 ```ts
 interpolateHtml("<p>Hi {user.name}</p>", { user: { name: "<b>x</b>" } });
 // → "<p>Hi &lt;b&gt;x&lt;/b&gt;</p>"

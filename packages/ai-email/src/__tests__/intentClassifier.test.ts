@@ -17,7 +17,7 @@ import type { EmailInput } from "../pipeline/intentClassifier";
 const TEST_EMAIL: EmailInput = {
     subject: "Question about booking",
     from: "client@example.com",
-    snippet: "Hi, I have a question about my upcoming booking.",
+    body: "Hi, I have a question about my upcoming booking.",
 };
 
 const STUB_CLIENT = {} as OpenAI;
@@ -144,7 +144,7 @@ describe("classifyIntent", () => {
 
         expect(mockClassify).toHaveBeenCalledWith(
             expect.objectContaining({
-                text: TEST_EMAIL.snippet,
+                text: TEST_EMAIL.body,
                 from: TEST_EMAIL.from,
                 subject: TEST_EMAIL.subject,
                 intents: expect.arrayContaining([

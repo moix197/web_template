@@ -88,3 +88,41 @@ export function sanitizeBookHtml(html: unknown): string {
     if (typeof html !== "string" || html === "") return "";
     return sanitizeHtml(html, BOOK_OPTIONS);
 }
+
+const PLAIN_TEXT_OPTIONS: sanitizeHtml.IOptions = {
+    allowedTags: [],
+    allowedAttributes: {},
+    disallowedTagsMode: "discard",
+    nonTextTags: ["style", "script", "textarea", "option", "noscript", "head", "title", "template"],
+};
+
+/** Tags after which a line break is kept, so paragraphs and list items stay apart. */
+const LINE_BREAK_TAGS = /<(?:br|\/(?:p|div|li|tr|h[1-6]|blockquote|table|ul|ol))\b[^>]*>/gi;
+
+// sanitize-html re-escapes these in text; the result is plain text, never HTML.
+const ESCAPED_ENTITIES: Array<[RegExp, string]> = [
+    [/&lt;/g, "<"],
+    [/&gt;/g, ">"],
+    [/&quot;/g, '"'],
+    [/&#39;|&#x27;/g, "'"],
+    [/&amp;/g, "&"],
+];
+
+/**
+ * Plain text of an HTML document (e.g. an HTML-only email body): tags and
+ * script/style contents dropped, block ends kept as line breaks, whitespace
+ * collapsed. The output is NOT safe to render as HTML; it is for text sinks
+ * such as LLM prompts or search.
+ */
+export function extractTextFromHtml(html: unknown): string {
+    if (typeof html !== "string" || html === "") return "";
+    const escaped = sanitizeHtml(html.replace(LINE_BREAK_TAGS, "$&\n"), PLAIN_TEXT_OPTIONS);
+    const text = ESCAPED_ENTITIES.reduce((acc, [pattern, char]) => acc.replace(pattern, char), escaped);
+    return text
+        .replace(/[^\S\n]+/g, " ")
+        .split("\n")
+        .map((line) => line.trim())
+        .join("\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+}

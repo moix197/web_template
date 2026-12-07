@@ -150,6 +150,10 @@ describe("aiEmailDrafts beforeUpdate hooks", () => {
                 expect(regenHooks[0].staticValues?.[field]).toBeNull();
             }
         });
+
+        it("resets the cross-stage stalled-retry counter", () => {
+            expect(regenHooks[0].staticValues?.totalRetryCount).toBe(0);
+        });
     });
 
     describe("no-op on non-status changes", () => {

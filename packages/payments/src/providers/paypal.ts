@@ -15,6 +15,7 @@ import type {
     WebhookHeaders,
 } from "../interface";
 import { isRecord, readJsonProperty, readStringField } from "../documents";
+import { paypalPlanDescriptions } from "../helpers/paypalPlanDescriptions";
 import {
     readPayPalWebhookPayload,
     type PayPalWebhookPayload,
@@ -267,8 +268,7 @@ export class PayPalProvider implements PaymentProvider {
             console.log(`Creating PayPal product for plan: ${plan.name}`);
             productId = await this.getOrCreateProduct({
                 name: `Product: ${plan.name}`,
-                description:
-                    plan.description || `Subscription product for ${plan.name}`,
+                description: paypalPlanDescriptions(plan).product,
             });
 
             const updatedMeta = { ...plan.meta, [productIdKey]: productId };
@@ -298,7 +298,7 @@ export class PayPalProvider implements PaymentProvider {
         const billingPlanId = await this.createBillingPlan({
             productId,
             name: plan.name,
-            description: plan.description || `Subscription to ${plan.name}`,
+            description: paypalPlanDescriptions(plan).billingPlan,
             amount: plan.price,
             currency: plan.currency || "USD",
             interval,

@@ -958,6 +958,68 @@ describe("retry window for a record-not-found miss", () => {
         expect(result.status).toBe("error");
     });
 
+    const CUSTOMER_TENANT = "64b000000000000000000c01";
+    const INVOICE = "64b000000000000000000c02";
+    const webhookEventMarks = (mocks: DbMocks): unknown[] =>
+        (mocks.updateItemFromDb.mock.calls as [{ category?: string; data?: { resultStatus?: unknown } }][])
+            .filter(([a]) => a?.category === "webhookEvents")
+            .map(([a]) => a.data?.resultStatus);
+
+    // A dashboard "Resend" after the window, for an event the cutoff recorded as `failed`:
+    // the `failed` claim is taken over (not a duplicate) and the cutoff applies only
+    // while the target is still missing, so a now-recorded target is processed.
+    it("reprocesses a redelivered past-window event recorded `failed` once its target exists", async () => {
+        const mocks = makeDbMocks();
+        const failedClaim = { _id: "wh-1", resultStatus: "failed", processedAt: new Date(NOW.getTime() - 5 * 60 * 60 * 1000) };
+        mocks.addItemToDb.mockRejectedValue(Object.assign(new Error("duplicate key"), { code: 11000 }));
+        mocks.getDataFromDb.mockImplementation(async (args: unknown) => {
+            const category = categoryOf(args);
+            if (category === "webhookEvents") return [failedClaim] as never;
+            if (category === "transactions") return [makeMockTransaction({ tenantId: CUSTOMER_TENANT, invoiceId: INVOICE })] as never;
+            if (category === "invoices") return [makeMockInvoice({ _id: INVOICE, tenantId: CUSTOMER_TENANT, status: "paid" })] as never;
+            return [] as never;
+        });
+        mocks.updateItemFromDb.mockResolvedValue({ matchedCount: 1 } as never);
+        const event = makeBaseEvent({ type: "payment.refunded", captureId: "CAPTURE-001", occurredAt: hoursAgo(30) });
+
+        const result = await dispatchWebhookEvent(
+            event,
+            {
+                getDataFromDb: mocks.getDataFromDb,
+                addItemToDb: mocks.addItemToDb,
+                updateItemFromDb: mocks.updateItemFromDb,
+                secureBroadcast: vi.fn(),
+                models: MODELS,
+                authority: ownerAuthority(CUSTOMER_TENANT),
+            },
+            PROVIDER_NAME,
+        );
+
+        expect(result).toEqual(expect.objectContaining({ status: "processed", invoiceStatus: "refunded" }));
+        expect(webhookEventMarks(mocks)).toEqual(["processing", "success"]);
+        expect(console.error).not.toHaveBeenCalledWith(expect.stringContaining("past its retry window"), expect.anything());
+    });
+
+    it("a redelivered past-window event whose target is still missing stays `failed` (200, no retry loop)", async () => {
+        const mocks = makeDbMocks();
+        const failedClaim = { _id: "wh-1", resultStatus: "failed", processedAt: new Date(NOW.getTime() - 5 * 60 * 60 * 1000) };
+        mocks.addItemToDb.mockRejectedValue(Object.assign(new Error("duplicate key"), { code: 11000 }));
+        mocks.getDataFromDb.mockImplementation(async (args: unknown) =>
+            (categoryOf(args) === "webhookEvents" ? [failedClaim] : []) as never
+        );
+        mocks.updateItemFromDb.mockResolvedValue({ matchedCount: 1 } as never);
+        const event = makeBaseEvent({ type: "payment.refunded", captureId: "CAPTURE-404", occurredAt: hoursAgo(30) });
+
+        const result = await dispatchWebhookEvent(
+            event,
+            { getDataFromDb: mocks.getDataFromDb, addItemToDb: mocks.addItemToDb, updateItemFromDb: mocks.updateItemFromDb, secureBroadcast: vi.fn(), models: MODELS },
+            PROVIDER_NAME,
+        );
+
+        expect(result.status).toBe("error");
+        expect(webhookEventMarks(mocks)).toEqual(["processing", "failed"]);
+    });
+
     it("keeps retrying when the provider gave no event time", async () => {
         const event = makeBaseEvent({ type: "payment.refunded", captureId: "CAPTURE-404" });
 

@@ -65,6 +65,8 @@ const AiEmailDraftSchema = new Schema(
         retryCount: { type: Number, default: 0 },
         // Pipeline status `retryCount` counts stalled-recovery retries for.
         retryStage: { type: String, default: null },
+        // Stalled-recovery retries across all stages (capped); reset on regenerate.
+        totalRetryCount: { type: Number, default: 0 },
     },
     { timestamps: true, minimize: false }
 );
