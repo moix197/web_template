@@ -1,14 +1,25 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import { prefetchItemBundle } from "../helpers/prefetchItemBundle";
 import type { BulkFetchFn } from "../hooks/useBulkFetch";
+import type {
+    DashboardConfigMap,
+    DashboardRelatedSection,
+} from "../types/sections.types";
+import { makeDashboardConfig } from "./testConfigs";
 
-type MockBulkFetch = ReturnType<typeof vi.fn> & BulkFetchFn;
+// The source types `aditionalDataForFetching` as Record<string, string>; these
+// tests verify that Mongo-style operator values are spread through untouched.
+const NOT_ARCHIVED = { $ne: "archived" } as never;
+
+type MockBulkFetch = Mock<BulkFetchFn>;
 
 function makeBulkFetch(): MockBulkFetch {
-    return vi.fn().mockResolvedValue(undefined) as unknown as MockBulkFetch;
+    return vi.fn<BulkFetchFn>().mockResolvedValue(undefined);
 }
 
-function makeConfig(overrides?: { related?: any }): any {
+function makeConfig(overrides?: {
+    related?: readonly DashboardRelatedSection[];
+}): DashboardConfigMap {
     const related = overrides?.related ?? [
         {
             name: "tasks",
@@ -26,13 +37,9 @@ function makeConfig(overrides?: { related?: any }): any {
         },
     ];
     return {
-        projects: {
-            forms: {
-                update: {
-                    related,
-                },
-            },
-        },
+        projects: makeDashboardConfig("projects", {
+            forms: { update: { related } },
+        }),
     };
 }
 
@@ -84,7 +91,7 @@ describe("prefetchItemBundle", () => {
             category: "tasks",
             item: { _id: "64b7f0c2a1b2c3d4e5f60740" },
             config: {
-                tasks: {
+                tasks: makeDashboardConfig("tasks", {
                     forms: {
                         update: {
                             related: [
@@ -92,7 +99,7 @@ describe("prefetchItemBundle", () => {
                             ],
                         },
                     },
-                },
+                }),
             },
         });
 
@@ -115,7 +122,7 @@ describe("prefetchItemBundle", () => {
         });
 
         const [requests] = bulkFetch.mock.calls[0];
-        const categories = requests.map((r: any) => r.category);
+        const categories = requests.map((r) => r.category);
         expect(categories).not.toContain("hiddenRelated");
     });
 
@@ -127,7 +134,7 @@ describe("prefetchItemBundle", () => {
                     relatedValue: "projectId",
                     showAtMain: true,
                     aditionalDataForFetching: {
-                        status: { $ne: "archived" },
+                        status: NOT_ARCHIVED,
                     },
                 },
             ],
@@ -184,8 +191,8 @@ describe("prefetchItemBundle", () => {
     });
 
     it("fires main request alone when related is absent", () => {
-        const config = {
-            projects: { forms: { update: {} } },
+        const config: DashboardConfigMap = {
+            projects: makeDashboardConfig("projects", { forms: { update: {} } }),
         };
 
         prefetchItemBundle(bulkFetch, {
@@ -322,7 +329,7 @@ describe("prefetchItemBundle", () => {
                     showAtMain: true,
                     passedValue: "ownerId",
                     aditionalDataForFetching: {
-                        status: { $ne: "archived" },
+                        status: NOT_ARCHIVED,
                     },
                 },
             ],
@@ -349,13 +356,13 @@ describe("prefetchItemBundle", () => {
     });
 
     it("swallows a malformed config and does not call bulkFetch", () => {
-        const config = {
-            projects: {
-                get forms(): any {
-                    throw new Error("boom");
-                },
+        const throwingProject = makeDashboardConfig("projects");
+        Object.defineProperty(throwingProject, "forms", {
+            get(): never {
+                throw new Error("boom");
             },
-        };
+        });
+        const config: DashboardConfigMap = { projects: throwingProject };
 
         expect(() =>
             prefetchItemBundle(bulkFetch, {

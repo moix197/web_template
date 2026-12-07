@@ -16,19 +16,23 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render } from "@testing-library/react";
-import React from "react";
+import React, { type ComponentProps } from "react";
+import type { SectionBorder as SectionBorderComponent } from "@moix197/base-ui";
 
 // --- Captured SectionBorder props ------------------------------------------
-const captured: { props: Record<string, any> | null } = { props: null };
+const captured: {
+    props: ComponentProps<typeof SectionBorderComponent> | null;
+} = { props: null };
 
 vi.mock("@moix197/base-ui", () => ({
-    SectionBorder: (props: Record<string, any>) => {
+    SectionBorder: (props: ComponentProps<typeof SectionBorderComponent>) => {
         captured.props = props;
         return null;
     },
 }));
 
 // --- helpers: sparse box helpers -------------------------------------------
+type BoxPrefs = { boxes?: Record<string, boolean> } | undefined;
 const buildBoxPatch = vi.fn(
     (sectionId: string, closed: boolean) =>
         closed
@@ -36,14 +40,16 @@ const buildBoxPatch = vi.fn(
             : { path: `boxes.${sectionId}`, unset: true },
 );
 const getBoxState = vi.fn(
-    (prefs: any, id: string) =>
-        prefs?.boxes?.[id] === undefined ? true : prefs.boxes[id],
+    (prefs: BoxPrefs, id: string) => {
+        const stored = prefs?.boxes?.[id];
+        return stored === undefined ? true : stored;
+    },
 );
 
 vi.mock("@moix197/helpers", () => ({
     buildBoxPatch: (sectionId: string, closed: boolean) =>
         buildBoxPatch(sectionId, closed),
-    getBoxState: (prefs: any, id: string) => getBoxState(prefs, id),
+    getBoxState: (prefs: BoxPrefs, id: string) => getBoxState(prefs, id),
 }));
 
 // --- useUserPreferences ----------------------------------------------------
@@ -61,7 +67,7 @@ import { PersistentSection } from "../components/PersistentSection";
  * userTenantId per the CLAUDE.md DI-mock requirement (a real userPreferences
  * doc is always tenant-scoped).
  */
-function makeHookReturn(overrides: Record<string, any> = {}) {
+function makeHookReturn(overrides: Record<string, unknown> = {}) {
     return {
         preferences: {
             tenantId: "tenant-abc",
@@ -75,6 +81,20 @@ function makeHookReturn(overrides: Record<string, any> = {}) {
         isLoading: false,
         ...overrides,
     };
+}
+
+/** Invokes the `onPersistState` callback PersistentSection handed to SectionBorder. */
+function callOnPersistState(id: string, isOpen: boolean): void {
+    const onPersistState = captured.props?.onPersistState;
+    if (!onPersistState) throw new Error("onPersistState was not passed to SectionBorder");
+    onPersistState(id, isOpen);
+}
+
+/** Invokes the `getPersistedState` callback PersistentSection handed to SectionBorder. */
+function callGetPersistedState(id: string): boolean {
+    const getPersistedState = captured.props?.getPersistedState;
+    if (!getPersistedState) throw new Error("getPersistedState was not passed to SectionBorder");
+    return getPersistedState(id);
 }
 
 beforeEach(() => {
@@ -114,7 +134,7 @@ describe("PersistentSection — wired props", () => {
             </PersistentSection>,
         );
 
-        const result = captured.props!.getPersistedState("projects_tasks");
+        const result = callGetPersistedState("projects_tasks");
         expect(getBoxState).toHaveBeenCalledWith(
             expect.objectContaining({ boxes: { projects_tasks: false } }),
             "projects_tasks",
@@ -142,7 +162,7 @@ describe("PersistentSection — toggle persistence", () => {
         );
 
         // Simulate a collapse: handleOpenChange would call onPersistState(id, false).
-        captured.props!.onPersistState("projects_tasks", false);
+        callOnPersistState("projects_tasks", false);
 
         // closed = !isOpen = true → buildBoxPatch(id, true).
         expect(buildBoxPatch).toHaveBeenCalledWith("projects_tasks", true);
@@ -160,7 +180,7 @@ describe("PersistentSection — toggle persistence", () => {
             </PersistentSection>,
         );
 
-        captured.props!.onPersistState("projects_tasks", true);
+        callOnPersistState("projects_tasks", true);
 
         expect(buildBoxPatch).toHaveBeenCalledWith("projects_tasks", false);
         expect(updatePreference).toHaveBeenCalledWith({
@@ -180,7 +200,7 @@ describe("PersistentSection — toggle persistence", () => {
             </PersistentSection>,
         );
 
-        captured.props!.onPersistState("projects_tasks", false);
+        callOnPersistState("projects_tasks", false);
 
         expect(updatePreference).not.toHaveBeenCalled();
     });
@@ -198,7 +218,7 @@ describe("PersistentSection — StrictMode", () => {
 
         expect(updatePreference).not.toHaveBeenCalled();
 
-        captured.props!.onPersistState("strict_box", false);
+        callOnPersistState("strict_box", false);
 
         expect(updatePreference).toHaveBeenCalledTimes(1);
     });

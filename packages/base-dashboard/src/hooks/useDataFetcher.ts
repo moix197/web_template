@@ -1,11 +1,23 @@
 import { useCallback, useEffect, useRef } from "react";
 import { getCall } from "@moix197/base-ui";
+import { readProperty } from "@moix197/helpers";
 import type {
+    CacheKey,
+    DashboardFilters,
+    DashboardItem,
     DataSourceMap,
     FetchResult,
+    GetAllItemsFn,
+    GetFilteredItemsFn,
     ParentContext,
+    ReceivedCategoryConfigs,
 } from "../types/dashboard.types";
-import type { CacheManager } from "./useCacheManager";
+import {
+    readListAllowed,
+    readListValue,
+    readResponseError,
+} from "../utils/apiResponse";
+import type { CacheManager, CategoryCache } from "./useCacheManager";
 import type { InflightManager } from "./useInflightManager";
 import type { CategoryStatusManager } from "./useCategoryStatus";
 
@@ -19,21 +31,16 @@ export type UseDataFetcherParams = {
 };
 
 export type UseDataFetcherResult = {
-    getAllItems: (
-        category: string,
-        data?: any,
-        filters?: any,
-        parentContext?: ParentContext,
-    ) => Promise<FetchResult<any[]> | undefined>;
-    getSystemItems: (
-        category: string,
-        filters?: any,
-    ) => Promise<FetchResult<any[]> | undefined>;
-    getAssignedItems: (
-        category: string,
-        filters?: any,
-    ) => Promise<FetchResult<any[]> | undefined>;
+    getAllItems: GetAllItemsFn;
+    getSystemItems: GetFilteredItemsFn;
+    getAssignedItems: GetFilteredItemsFn;
 };
+
+/** Merged `data` + `filters` of a list read. */
+type QueryFilters = Record<string, unknown>;
+
+/** Query-string params of a `getCall` read (serialized by `URLSearchParams`). */
+type GetCallParams = Record<string, string | null | undefined>;
 
 // Owns the three data fetchers (`getAllItems`, `getSystemItems`,
 // `getAssignedItems`) plus the preload-system-categories effect.
@@ -84,8 +91,8 @@ export function useDataFetcher(
     const getSystemItems = useCallback(
         async (
             category: string,
-            filters?: any,
-        ): Promise<FetchResult<any[]> | undefined> => {
+            filters?: DashboardFilters | null,
+        ): Promise<FetchResult | undefined> => {
             if (!category) return;
             const cached = systemDataByCategory[category];
             if (Array.isArray(cached)) {
@@ -117,10 +124,10 @@ export function useDataFetcher(
     const getAllItems = useCallback(
         async (
             category: string,
-            data: any = null,
-            filters: any = null,
+            data: DashboardFilters | null = null,
+            filters: DashboardFilters | null = null,
             parentContext?: ParentContext,
-        ): Promise<FetchResult<any[]> | undefined> => {
+        ): Promise<FetchResult | undefined> => {
             if (
                 !category ||
                 (!preserveCategories.includes(category) && !activeTenantId)
@@ -183,13 +190,14 @@ export function useDataFetcher(
     const getAssignedItems = useCallback(
         async (
             category: string,
-            filters: any = null,
-        ): Promise<FetchResult<any[]> | undefined> => {
+            filters: DashboardFilters | null = null,
+        ): Promise<FetchResult | undefined> => {
             if (!category || !activeTenantId) return;
             const key = buildCacheKey(category, filters, "assigned");
             if (hasFilteredData(key)) {
                 return {
-                    data: getFilteredData(key),
+                    // `hasFilteredData` guarantees a stored list.
+                    data: getFilteredData(key) ?? [],
                     metadata: { allowed: true },
                 };
             }
@@ -235,22 +243,30 @@ export function useDataFetcher(
 // does not start with `/api/` (security guard — logs and falls back to default).
 // Exported for unit testing only — not part of the public hook API.
 export function getDataSourceUrl(
-    configObject: Record<string, any>,
+    configObject: ReceivedCategoryConfigs,
     category: string,
     action: keyof DataSourceMap,
 ): string | undefined {
-    const url = configObject[category]?.dataSource?.[action];
-    if (url !== undefined && !String(url).startsWith("/api/")) {
+    const url = readProperty(
+        readProperty(configObject[category], "dataSource"),
+        action,
+    );
+    if (url === undefined) return undefined;
+    if (!String(url).startsWith("/api/")) {
         console.error(
             `[dataSource] Invalid URL for ${category}.${action}: "${url}". ` +
             `Must start with /api/. Falling back to default.`,
         );
         return undefined;
     }
-    return url;
+    // A string by contract; the fetch stringifies any other value the same way.
+    return String(url);
 }
 
-function mergeDataAndFilters(data: any, filters: any): Record<string, any> {
+function mergeDataAndFilters(
+    data: DashboardFilters | null,
+    filters: DashboardFilters | null,
+): QueryFilters {
     return {
         ...(data && typeof data === "object" ? data : {}),
         ...filters,
@@ -258,9 +274,9 @@ function mergeDataAndFilters(data: any, filters: any): Record<string, any> {
 }
 
 type GetAllCacheCtx = {
-    dataByCategoryRef: { current: Record<string, any> };
-    hasFilteredData: (key: string) => boolean;
-    getFilteredData: (key: string) => any;
+    dataByCategoryRef: { current: CategoryCache };
+    hasFilteredData: (key: CacheKey) => boolean;
+    getFilteredData: (key: CacheKey) => DashboardItem[] | undefined;
 };
 
 function readGetAllCache(
@@ -268,10 +284,11 @@ function readGetAllCache(
     key: string,
     hasAnyParams: boolean,
     ctx: GetAllCacheCtx,
-): FetchResult<any[]> | null {
+): FetchResult | null {
     if (hasAnyParams && ctx.hasFilteredData(key)) {
         return {
-            data: ctx.getFilteredData(key),
+            // `hasFilteredData` guarantees a stored list.
+            data: ctx.getFilteredData(key) ?? [],
             metadata: { allowed: true },
         };
     }
@@ -299,15 +316,15 @@ type SystemFetchCtx = {
 // Exported for unit testing only — not part of the public hook API.
 export async function fetchSystemCategory(
     category: string,
-    filters: any,
+    filters: DashboardFilters | null | undefined,
     ctx: SystemFetchCtx,
-): Promise<FetchResult<any[]>> {
+): Promise<FetchResult> {
     const key = `system.${category}`;
     const currentReqId = ctx.nextRequestId(category, "system");
     const reqId = String(currentReqId);
     ctx.dispatch(key, { type: "FETCH_START", reqId });
     try {
-        const response = await getCall("/api/global/data", {
+        const response: unknown = await getCall("/api/global/data", {
             category,
             filters: filters ? JSON.stringify(filters) : undefined,
         });
@@ -334,11 +351,11 @@ export async function fetchSystemCategory(
 
 function applySystemResponse(
     category: string,
-    response: any,
+    response: unknown,
     reqId: string,
     currentReqId: number,
     ctx: SystemFetchCtx,
-): FetchResult<any[]> {
+): FetchResult {
     const key = `system.${category}`;
     // Guard 2: drop stale system response before writing to cache.
     if (!ctx.isCurrentRequest(category, currentReqId, "system")) {
@@ -349,13 +366,13 @@ function applySystemResponse(
         });
         return { data: [], metadata: { allowed: false } };
     }
-    if (response?.err) {
-        const message = response.err?.message || String(response.err);
+    const message = readResponseError(response);
+    if (message !== null) {
         console.error("Error fetching system data:", message);
         ctx.dispatch(key, { type: "FETCH_ERROR", reqId, error: message });
         return { data: [], metadata: { allowed: false } };
     }
-    const result = response?.result?.value ?? [];
+    const result = readListValue(response);
     // System data is not indexed — no tenant scoping, no identity-based navigation.
     ctx.setSystemCategoryData(category, result);
     ctx.dispatch(key, { type: "FETCH_SUCCESS", reqId });
@@ -365,7 +382,7 @@ function applySystemResponse(
 type GetAllFetchInput = {
     category: string;
     key: string;
-    mergedFilters: Record<string, any>;
+    mergedFilters: QueryFilters;
     hasAnyParams: boolean;
     parentContext: ParentContext | undefined;
     activeTenantId: string | undefined;
@@ -384,13 +401,13 @@ type GetAllFetchCtx = {
 async function runGetAllFetch(
     input: GetAllFetchInput,
     ctx: GetAllFetchCtx,
-): Promise<FetchResult<any[]>> {
+): Promise<FetchResult> {
     const { category, key } = input;
     const currentReqId = ctx.nextRequestId(category);
     const reqId = String(currentReqId);
     ctx.dispatch(key, { type: "FETCH_START", reqId });
     try {
-        const response = await getCall(
+        const response: unknown = await getCall(
             input.dataSourceUrl ?? "/api/getData",
             buildGetAllRequestParams(input),
         );
@@ -411,9 +428,9 @@ async function runGetAllFetch(
 
 function buildGetAllRequestParams(
     input: GetAllFetchInput,
-): Record<string, any> {
+): GetCallParams {
     const { category, activeTenantId, mergedFilters, parentContext } = input;
-    const params: Record<string, any> = {
+    const params: GetCallParams = {
         category,
         activeTenantId: activeTenantId ? activeTenantId : null,
     };
@@ -431,11 +448,11 @@ function buildGetAllRequestParams(
 
 function applyGetAllResponse(
     input: GetAllFetchInput,
-    response: any,
+    response: unknown,
     reqId: string,
     currentReqId: number,
     ctx: GetAllFetchCtx,
-): FetchResult<any[]> {
+): FetchResult {
     const { category, key, hasAnyParams } = input;
     // Guard 2: explicit supersede check before any cache write or SUCCESS.
     if (!ctx.isCurrentRequest(category, currentReqId)) {
@@ -446,14 +463,14 @@ function applyGetAllResponse(
         });
         return { data: [], metadata: { allowed: false } };
     }
-    if (response?.err) {
-        const message = response.err?.message || String(response.err);
+    const message = readResponseError(response);
+    if (message !== null) {
         console.error("Error fetching data:", message);
         ctx.dispatch(key, { type: "FETCH_ERROR", reqId, error: message });
         return { data: [], metadata: { allowed: false } };
     }
-    const result = response?.result?.value ?? [];
-    const allowed = response?.result?.allowed ?? true;
+    const result = readListValue(response);
+    const allowed = readListAllowed(response);
     if (!hasAnyParams) {
         ctx.setCategoryData(category, result);
     } else {
@@ -468,7 +485,7 @@ function applyGetAllResponse(
 
 type AssignedFetchInput = {
     category: string;
-    filters: any;
+    filters: DashboardFilters | null;
     key: string;
     activeTenantId: string;
 };
@@ -484,17 +501,20 @@ type AssignedFetchCtx = {
 async function runAssignedFetch(
     input: AssignedFetchInput,
     ctx: AssignedFetchCtx,
-): Promise<FetchResult<any[]>> {
+): Promise<FetchResult> {
     const { category, key, filters, activeTenantId } = input;
     const currentReqId = ctx.nextRequestId(category);
     const reqId = String(currentReqId);
     ctx.dispatch(key, { type: "FETCH_START", reqId });
     try {
-        const params: Record<string, any> = { category, activeTenantId };
+        const params: GetCallParams = { category, activeTenantId };
         if (filters && Object.keys(filters).length > 0) {
             params.filters = JSON.stringify(filters);
         }
-        const response = await getCall("/api/getAssignedItems", params);
+        const response: unknown = await getCall(
+            "/api/getAssignedItems",
+            params,
+        );
         return applyAssignedResponse(
             input,
             response,
@@ -518,11 +538,11 @@ async function runAssignedFetch(
 
 function applyAssignedResponse(
     input: AssignedFetchInput,
-    response: any,
+    response: unknown,
     reqId: string,
     currentReqId: number,
     ctx: AssignedFetchCtx,
-): FetchResult<any[]> {
+): FetchResult {
     const { category, key } = input;
     if (!ctx.isCurrentRequest(category, currentReqId)) {
         ctx.dispatch(key, {
@@ -532,14 +552,14 @@ function applyAssignedResponse(
         });
         return { data: [], metadata: { allowed: false } };
     }
-    if (response?.err) {
-        const message = response.err?.message || String(response.err);
+    const message = readResponseError(response);
+    if (message !== null) {
         console.error("Error fetching assigned items:", message);
         ctx.dispatch(key, { type: "FETCH_ERROR", reqId, error: message });
         return { data: [], metadata: { allowed: false } };
     }
-    const result = response?.result?.value ?? [];
-    const allowed = response?.result?.allowed ?? true;
+    const result = readListValue(response);
+    const allowed = readListAllowed(response);
     ctx.setFilteredData(key, result);
     if (Array.isArray(result)) {
         ctx.putItems(category, result);

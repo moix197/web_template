@@ -8,7 +8,10 @@ import { act, renderHook } from "@testing-library/react";
 vi.mock("@moix197/base-ui", () => ({
     getCall: vi.fn(),
     postCall: vi.fn(),
-    mergeObjects: (a: any, b: any) => ({ ...(a || {}), ...(b || {}) }),
+    mergeObjects: (a: object | null | undefined, b: object | null | undefined) => ({
+        ...(a || {}),
+        ...(b || {}),
+    }),
 }));
 
 import { useWidgetData } from "../hooks/useWidgetData";
@@ -16,42 +19,29 @@ import { DashboardDataContext } from "../providers/DashboardDataContextProvider"
 import type { DashboardContextValue } from "../providers/DashboardDataContextProvider";
 import type { CategoryStatus } from "../types/status.types";
 import { buildCacheKey } from "../utils/cacheKeys";
+import type { DashboardItem, GetAllItemsFn } from "../types/dashboard.types";
+import { makeContextValue } from "./testContext";
 
 const TENANT_ID = "t1";
 
-type CtxOverrides = Partial<DashboardContextValue> & {
-    [category: string]: any;
-};
+type CtxOverrides = Partial<DashboardContextValue>;
 
 function makeCtx(overrides: CtxOverrides = {}): DashboardContextValue {
-    return {
-        system: {},
-        config: {},
-        isLoading: false,
-        cacheVersion: 0,
+    return makeContextValue({
         // Phase 2 amendment: `useWidgetData` now reads `activeTenantId`
         // directly (was `activeUserTenant.tenantId._id`). Fixture keeps
         // both so other consumers rendered under the same wrapper observe
         // the same values they would in production.
         activeTenantId: TENANT_ID,
-        activeUserTenant: { tenantId: { _id: TENANT_ID } },
-        getAllItems: vi.fn().mockResolvedValue({
-            data: undefined,
-            metadata: { allowed: true },
-        }),
-        getSystemItems: vi.fn(),
-        getAssignedItems: vi.fn(),
-        getCachedData: vi.fn(),
-        updateFrontData: vi.fn(),
-        attachItemToFrontData: vi.fn(),
-        removeItemFromFrontData: vi.fn(),
-        clearCategoryCache: vi.fn(),
-        getCategoryStatus: vi.fn(
-            (_key: string): CategoryStatus => ({ phase: "idle" }),
-        ),
-        bulkFetch: vi.fn(),
+        activeUserTenant: {
+            _id: "ut1",
+            userId: "u1",
+            tenantId: TENANT_ID,
+            role: "member",
+        },
+        getAllItems: vi.fn<GetAllItemsFn>().mockResolvedValue(undefined),
         ...overrides,
-    } as unknown as DashboardContextValue;
+    });
 }
 
 function wrapperFor(ctx: DashboardContextValue) {
@@ -119,9 +109,7 @@ describe("useWidgetData", () => {
             error: "boom",
             failedAt: 2000,
         };
-        const getAllItems = vi
-            .fn()
-            .mockResolvedValue({ data: undefined, metadata: { allowed: true } });
+        const getAllItems = vi.fn<GetAllItemsFn>().mockResolvedValue(undefined);
         const ctx = makeCtx({
             // `ctx.tasks` unset — `handleData` is never invoked with data.
             getAllItems,
@@ -142,7 +130,7 @@ describe("useWidgetData", () => {
         // Then simulate a websocket reconnection by re-rendering with ctx
         // whose ctx.tasks is briefly null — handleData must preserve the
         // loaded state, not flip back to loading.
-        let tasks: any = items;
+        let tasks: DashboardItem[] | null = items;
         function Wrapper({ children }: { children: ReactNode }) {
             const ctx = makeCtx({ tasks });
             return createElement(
@@ -169,7 +157,7 @@ describe("useWidgetData", () => {
         );
         const ctx = makeCtx({ getCategoryStatus });
         const { result, rerender } = renderHook(
-            ({ filters }: { filters: Record<string, any> }) =>
+            ({ filters }: { filters: Record<string, unknown> }) =>
                 useWidgetData("tasks", filters),
             {
                 wrapper: wrapperFor(ctx),

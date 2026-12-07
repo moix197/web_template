@@ -14,26 +14,102 @@ import {
 import { SolidButton } from "@moix197/base-ui";
 import { useNotificationActions } from "@moix197/notifications";
 import { useEffect, useMemo, useCallback } from "react";
+import { readPropertyStrict } from "@moix197/helpers";
+import type { DataRecord } from "@moix197/helpers";
 import { useRelatedItemsData } from "../../hooks/useRelatedItemsData";
+import type { ArrayListValues } from "./ArrayList";
+import type { DashboardItem } from "../../types/dashboard.types";
+import type { UpdateCbFn } from "../../types/updateCb";
+import type {
+    DashboardConfigMap,
+    DashboardFieldListSection,
+    DashboardRelatedSection,
+    ForeignPropValue,
+    RelatedPosition,
+    RelatedSectionWithValues,
+} from "../../types/sections.types";
+
+/**
+ * The record `resolveInlineDraftBranch` checks: only a string `status` can
+ * match a pipeline status, so other values read as absent (same branch).
+ */
+function toDraftStatusRecord(
+    values: ArrayListValues | undefined,
+): { status?: string } | undefined {
+    if (!values) return values;
+    const status = readPropertyStrict(values, "status");
+    return { status: typeof status === "string" ? status : undefined };
+}
+
+type RenderGroup = NonNullable<RelatedSectionWithValues["renderGroup"]>;
+
+/**
+ * `RelatedListInputGroup`'s `groupConfig`: the group's lists with their full
+ * section configs. A `ForeignPropValue`: the group label is `ConfigText` and
+ * the sections' fields are typed unresolved, while forms takes resolved ones.
+ */
+function buildRenderGroupConfig(
+    renderGroup: RenderGroup,
+    allRelatedItems: readonly RelatedSectionWithValues[],
+): ForeignPropValue {
+    return {
+        name: renderGroup.id,
+        label: renderGroup.label,
+        lists: renderGroup.items.map((itemName: string) => {
+            // Find the related item config from allRelatedItems
+            const itemConfig = allRelatedItems.find(
+                (item) => item.name === itemName,
+            );
+            return {
+                name: itemName,
+                tabLabel: readPropertyStrict(renderGroup?.tabs, itemName),
+                ...itemConfig, // Spread full config (label, actions, tables, etc.)
+            };
+        }),
+    };
+}
+
+/**
+ * Rows per list of a render group. A `ForeignPropValue`: forms' rows require
+ * an `_id`, which `DashboardItem` (unsaved rows included) does not promise.
+ */
+function buildRenderGroupRows(
+    renderGroup: RenderGroup,
+    allRelatedItems: readonly RelatedSectionWithValues[],
+): ForeignPropValue {
+    return renderGroup.items.reduce(
+        (acc: Record<string, DashboardItem[]>, itemName: string) => {
+            const itemConfig = allRelatedItems.find(
+                (item) => item.name === itemName,
+            );
+            acc[itemName] = itemConfig?.values || [];
+            return acc;
+        },
+        {},
+    );
+}
 
 interface RelatedItemWithListProps {
-    existingValues: any;
+    /** The related row (or, for `showAsArrayList`, all related rows). */
+    existingValues: ArrayListValues | undefined;
     category: string;
     parentCategory: string;
     sectionTitle: string;
-    config: any;
-    updateCb: any;
-    relatedItemsAry: any[];
-    arrayListItems: any[];
-    itemId: string;
-    relatedItem: any;
-    parentId: string;
-    reloadData?: any;
+    config: DashboardConfigMap;
+    updateCb: UpdateCbFn;
+    relatedItemsAry: readonly DashboardRelatedSection[];
+    arrayListItems: readonly DashboardFieldListSection[];
+    /** Id of the related row (`undefined` when none is loaded). */
+    itemId: string | undefined;
+    relatedItem: RelatedSectionWithValues;
+    /** Id of the parent record (`undefined` while none is loaded). */
+    parentId: string | undefined;
+    reloadData?: () => void;
     activeTenantId: string;
     tenantSlug: string;
     isLoading?: boolean;
     itemUrl?: string;
-    allRelatedItems?: any[]; // For group rendering
+    allRelatedItems?: readonly RelatedSectionWithValues[]; // For group rendering
     depth?: number; // Current nesting depth
     maxDepth?: number; // Maximum allowed depth
     visitedCategories?: string[]; // Track visited categories for circular ref prevention
@@ -112,10 +188,10 @@ function RelatedItemWithList({
     });
 
     // Transform flat array to structured object for MainWithTabs
-    const getRelatedItemsAndOrderByPosition = useCallback((items: any[]) => {
-        const tempObj: { showAtMainTop: any[]; showAtMain: any[]; regular: any[] } = { showAtMainTop: [], showAtMain: [], regular: [] };
+    const getRelatedItemsAndOrderByPosition = useCallback((items: readonly DashboardRelatedSection[]) => {
+        const tempObj: Record<RelatedPosition, DashboardRelatedSection[]> = { showAtMainTop: [], showAtMain: [], regular: [] };
 
-        items.forEach((item: any) => {
+        items.forEach((item) => {
             tempObj[
                 item?.showAtMainTop
                     ? "showAtMainTop"
@@ -136,9 +212,9 @@ function RelatedItemWithList({
         [relatedItemsAry, getRelatedItemsAndOrderByPosition],
     );
 
-    async function createNew(formItem: object, category: string) {
-        let tempObj = { ...formItem } as Record<string, any>;
-        tempObj[relatedItem.relatedValue] = parentId;
+    async function createNew(formItem: object | undefined, category: string) {
+        let tempObj: DataRecord = { ...formItem };
+        tempObj[String(relatedItem.relatedValue)] = parentId;
 
         if (relatedItem?.additionalDataValues) {
             tempObj = { ...tempObj, ...relatedItem.additionalDataValues };
@@ -157,8 +233,8 @@ function RelatedItemWithList({
     }
 
     async function createRelatedItem() {
-        let tempObj = {} as Record<string, any>;
-        tempObj[relatedItem.relatedValue] = parentId;
+        let tempObj: DataRecord = {};
+        tempObj[String(relatedItem.relatedValue)] = parentId;
 
         const postItem = { data: tempObj, category };
 
@@ -172,6 +248,16 @@ function RelatedItemWithList({
         return <ListSkeleton />;
     }*/
 
+    // Forwarded to base-ui / forms props no honest type of these values
+    // satisfies (see `ForeignPropValue`): file / comment / list-input rows
+    // need fields `DashboardItem` does not promise, the section's fields are
+    // typed unresolved, and the parent id is unset while none is loaded.
+    const fileListParentId: ForeignPropValue = parentId;
+    const foreignRows: ForeignPropValue = relatedItem?.values || [];
+    const listInputRows: ForeignPropValue = relatedItem?.values;
+    const foreignSection: ForeignPropValue = relatedItem;
+    const foreignConfig: ForeignPropValue = config;
+
     // Early return if part of a group (will be rendered by group trigger)
     if (relatedItem?.partOfGroup) {
         return null;
@@ -181,7 +267,7 @@ function RelatedItemWithList({
     // Header actions (Approve/Send/Reject/Regenerate) now render inside the
     // form section header via GeneralTab's config-driven headerActions slot —
     // not as a floating row here. Only the pipeline-pending branch is handled inline.
-    const branch = resolveInlineDraftBranch(existingValues, []);
+    const branch = resolveInlineDraftBranch(toDraftStatusRecord(existingValues), []);
     const inlineEmbed = (() => {
         if (branch.kind === "pending") {
             return <DraftPendingIndicator status={branch.status} />;
@@ -217,9 +303,9 @@ function RelatedItemWithList({
 
     return relatedItem?.customComponent === "FileListDisplay" ? (
         <FileListDisplay
-            existingValues={relatedItem.values || []}
+            existingValues={foreignRows}
             rootName={relatedItem.rootName || category}
-            itemId={parentId}
+            itemId={fileListParentId}
             label={relatedItem.label || sectionTitle}
             allowUpload={relatedItem.allowUpload !== false}
             allowDelete={relatedItem.allowDelete !== false}
@@ -229,58 +315,41 @@ function RelatedItemWithList({
         />
     ) : relatedItem?.customComponent === "SelectionGrid" ? (
         <SelectionGridRelatedWrapper
-            relatedItemData={relatedItem.values || []}
-            relatedItem={relatedItem}
+            relatedItemData={foreignRows}
+            relatedItem={foreignSection}
             activeTenantId={activeTenantId}
             reloadData={reloadData}
         />
     ) : relatedItem?.customComponent === "CommentList" ? (
         <CommentList
-            relatedItemData={relatedItem.values || []}
+            relatedItemData={foreignRows}
             relatedItem={relatedItem}
             parentId={parentId}
             parentCategory={parentCategory}
         />
     ) : relatedItem?.renderGroup ? (
         <RelatedListInputGroup
-            groupConfig={{
-                name: relatedItem.renderGroup.id,
-                label: relatedItem.renderGroup.label,
-                lists: relatedItem.renderGroup.items.map((itemName: string) => {
-                    // Find the related item config from allRelatedItems
-                    const itemConfig = allRelatedItems.find(
-                        (item: any) => item.name === itemName,
-                    );
-                    return {
-                        name: itemName,
-                        tabLabel: relatedItem.renderGroup.tabs[itemName],
-                        ...itemConfig, // Spread full config (label, actions, tables, etc.)
-                    };
-                }),
-            }}
-            existingValues={relatedItem.renderGroup.items.reduce(
-                (acc: Record<string, any[]>, itemName: string) => {
-                    const itemConfig = allRelatedItems.find(
-                        (item: any) => item.name === itemName,
-                    );
-                    acc[itemName] = itemConfig?.values || [];
-                    return acc;
-                },
-                {},
+            groupConfig={buildRenderGroupConfig(
+                relatedItem.renderGroup,
+                allRelatedItems,
+            )}
+            existingValues={buildRenderGroupRows(
+                relatedItem.renderGroup,
+                allRelatedItems,
             )}
             activeTenantId={activeTenantId}
-            config={config}
+            config={foreignConfig}
             updateCb={updateCb}
             createNew={createNew}
         />
     ) : relatedItem?.showListInput ? (
         <RelatedListInput
-            existingValues={relatedItem.values}
+            existingValues={listInputRows}
             category={category}
-            relatedItem={relatedItem}
+            relatedItem={foreignSection}
             updateCb={updateCb}
             activeTenantId={activeTenantId}
-            config={config}
+            config={foreignConfig}
             parentId={parentId}
             createNew={createNew}
         />

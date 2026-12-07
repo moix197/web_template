@@ -9,41 +9,31 @@ import { renderHook, waitFor } from "@testing-library/react";
 vi.mock("@moix197/base-ui", () => ({
     getCall: vi.fn(),
     postCall: vi.fn(),
-    mergeObjects: (a: any, b: any) => ({ ...(a || {}), ...(b || {}) }),
+    mergeObjects: (a: object | null | undefined, b: object | null | undefined) => ({
+        ...(a || {}),
+        ...(b || {}),
+    }),
 }));
 
 import { useRelatedItemsData } from "../hooks/useRelatedItemsData";
 import type { UseRelatedItemsDataParams } from "../hooks/useRelatedItemsData";
 import { DashboardDataContext } from "../providers/DashboardDataContextProvider";
 import type { DashboardContextValue } from "../providers/DashboardDataContextProvider";
-import type { CategoryStatus } from "../types/status.types";
+import type { GetAllItemsFn } from "../types/dashboard.types";
+import { makeContextValue } from "./testContext";
 
 type CtxOverrides = Partial<DashboardContextValue>;
 
 function makeCtx(overrides: CtxOverrides = {}): DashboardContextValue {
-    return {
-        system: {},
-        config: {},
-        isLoading: false,
-        cacheVersion: 0,
-        activeUserTenant: { tenantId: { _id: "t1" } },
-        getAllItems: vi.fn().mockResolvedValue({
-            data: [],
-            metadata: { allowed: true },
-        }),
-        getSystemItems: vi.fn(),
-        getAssignedItems: vi.fn(),
-        getCachedData: vi.fn(),
-        updateFrontData: vi.fn(),
-        attachItemToFrontData: vi.fn(),
-        removeItemFromFrontData: vi.fn(),
-        clearCategoryCache: vi.fn(),
-        getCategoryStatus: vi.fn(
-            (_key: string): CategoryStatus => ({ phase: "idle" }),
-        ),
-        bulkFetch: vi.fn(),
+    return makeContextValue({
+        activeUserTenant: {
+            _id: "ut1",
+            userId: "u1",
+            tenantId: "t1",
+            role: "member",
+        },
         ...overrides,
-    } as unknown as DashboardContextValue;
+    });
 }
 
 function wrapperFor(ctx: DashboardContextValue) {
@@ -80,7 +70,7 @@ const defaultParams: UseRelatedItemsDataParams = {
 
 describe("useRelatedItemsData — error handling", () => {
     it("sets mainRelatedError when getAllItems rejects for a showAtMain item", async () => {
-        const getAllItems = vi.fn().mockRejectedValue(new Error("main-boom"));
+        const getAllItems = vi.fn<GetAllItemsFn>().mockRejectedValue(new Error("main-boom"));
         const ctx = makeCtx({ getAllItems });
         const { result } = renderHook(
             () => useRelatedItemsData(defaultParams),
@@ -92,7 +82,7 @@ describe("useRelatedItemsData — error handling", () => {
     });
 
     it("sets regularTabError when getAllItems rejects for the active tab item", async () => {
-        const getAllItems = vi.fn().mockRejectedValue(new Error("tab-boom"));
+        const getAllItems = vi.fn<GetAllItemsFn>().mockRejectedValue(new Error("tab-boom"));
         const ctx = makeCtx({ getAllItems });
         const { result } = renderHook(
             () =>
@@ -105,7 +95,7 @@ describe("useRelatedItemsData — error handling", () => {
     });
 
     it("sets isLoadingMainRelated false in finally block after rejection", async () => {
-        const getAllItems = vi.fn().mockRejectedValue(new Error("main-boom"));
+        const getAllItems = vi.fn<GetAllItemsFn>().mockRejectedValue(new Error("main-boom"));
         const ctx = makeCtx({ getAllItems });
         const { result } = renderHook(
             () => useRelatedItemsData(defaultParams),
@@ -118,7 +108,7 @@ describe("useRelatedItemsData — error handling", () => {
     });
 
     it("sets isLoadingRegularTab false in finally block after rejection", async () => {
-        const getAllItems = vi.fn().mockRejectedValue(new Error("tab-boom"));
+        const getAllItems = vi.fn<GetAllItemsFn>().mockRejectedValue(new Error("tab-boom"));
         const ctx = makeCtx({ getAllItems });
         const { result } = renderHook(
             () =>
@@ -135,7 +125,7 @@ describe("useRelatedItemsData — error handling", () => {
         // With activeTab === "general" the regularTab effect exits early and
         // never calls getAllItems. A rejection in the mainRelated group must
         // leave regularTabError at null — group isolation.
-        const getAllItems = vi.fn().mockRejectedValue(new Error("main-boom"));
+        const getAllItems = vi.fn<GetAllItemsFn>().mockRejectedValue(new Error("main-boom"));
         const ctx = makeCtx({ getAllItems });
         const { result } = renderHook(
             () => useRelatedItemsData(defaultParams),

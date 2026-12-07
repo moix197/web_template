@@ -1,5 +1,37 @@
-import { getByPath } from "@moix197/helpers";
+import { getByPathStrict, readProperty } from "@moix197/helpers";
+import type { RelatedSectionDef } from "@moix197/helpers";
 import type { BulkFetchFn, BulkFetchRequest } from "../hooks/useBulkFetch";
+
+/** The fields of a `forms.update.related` entry the prefetch reads. */
+type PrefetchRelatedEntry = Pick<
+    RelatedSectionDef,
+    | "name"
+    | "relatedValue"
+    | "passedValue"
+    | "showAtMain"
+    | "showAtMainTop"
+    | "aditionalDataForFetching"
+>;
+
+/**
+ * The slice of a category config the prefetch reads. Callers hand it any
+ * config map: the client config, the dashboard's `DashboardConfigMap`, or
+ * base-ui's quick-menu config (whose `update` declares only `values`, not
+ * read here; listed so that config is not rejected as sharing no field).
+ */
+type PrefetchCategoryConfig = {
+    readonly forms?: {
+        readonly update?: {
+            readonly related?: readonly PrefetchRelatedEntry[];
+            readonly values?: unknown;
+        };
+    };
+};
+
+/** Category name -> the config slice the prefetch reads. */
+type PrefetchConfigMap = Readonly<
+    Record<string, PrefetchCategoryConfig | undefined>
+>;
 
 // Collapses a hover-prefetch for one item (main item + all `showAtMain` /
 // `showAtMainTop` related items) into a single `bulkFetch` POST instead of
@@ -24,17 +56,23 @@ import type { BulkFetchFn, BulkFetchRequest } from "../hooks/useBulkFetch";
 // keys. See `buildRelatedRequests` for the projection-coupling caveat.
 export function prefetchItemBundle(
     bulkFetch: BulkFetchFn,
-    options: { category: string; item: any; config: any },
+    options: {
+        category: string;
+        /** The list row (server JSON); its `_id` and `passedValue` paths are read. */
+        item: unknown;
+        config: PrefetchConfigMap | null | undefined;
+    },
 ): void {
     const { category, item, config } = options;
 
-    if (!category || !item?._id) return;
+    const itemId = readProperty(item, "_id");
+    if (!category || !itemId) return;
 
     let mainRequest: BulkFetchRequest;
     let relatedRequests: BulkFetchRequest[];
     try {
-        mainRequest = buildMainRequest(category, item._id);
-        relatedRequests = buildRelatedRequests(category, item, config);
+        mainRequest = buildMainRequest(category, itemId);
+        relatedRequests = buildRelatedRequests(category, item, itemId, config);
     } catch (error) {
         console.error("prefetchItemBundle: failed to build requests", error);
         return;
@@ -45,7 +83,7 @@ export function prefetchItemBundle(
 
 function buildMainRequest(
     category: string,
-    itemId: string,
+    itemId: unknown,
 ): BulkFetchRequest {
     return { category, filters: { _id: itemId } };
 }
@@ -69,8 +107,9 @@ function buildMainRequest(
 // cache entry.
 function buildRelatedRequests(
     category: string,
-    item: any,
-    config: any,
+    item: unknown,
+    itemId: unknown,
+    config: PrefetchConfigMap | null | undefined,
 ): BulkFetchRequest[] {
     const related = config?.[category]?.forms?.update?.related;
     if (!Array.isArray(related)) return [];
@@ -79,12 +118,12 @@ function buildRelatedRequests(
     for (const r of related) {
         if (!r?.showAtMain && !r?.showAtMainTop) continue;
 
-        let filterValue: any;
+        let filterValue: unknown;
         if (r.passedValue) {
-            filterValue = getByPath(item, r.passedValue);
+            filterValue = getByPathStrict(item, r.passedValue);
             if (filterValue == null || filterValue === "") continue;
         } else {
-            filterValue = item._id;
+            filterValue = itemId;
         }
 
         // Same parent context the detail page sends (useRelatedItemsData), so
@@ -92,11 +131,12 @@ function buildRelatedRequests(
         requests.push({
             category: r.name,
             filters: {
-                [r.relatedValue]: filterValue,
+                // `String(undefined)` mirrors the key a missing `relatedValue` produces.
+                [String(r.relatedValue)]: filterValue,
                 ...(r.aditionalDataForFetching || {}),
             },
             parentCategory: category,
-            parentItemId: String(item._id),
+            parentItemId: String(itemId),
         });
     }
     return requests;
