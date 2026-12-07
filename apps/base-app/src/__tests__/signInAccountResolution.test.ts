@@ -32,7 +32,7 @@ function makeUnusedModels(): AuthModels {
 function makeAuth(initialUsers: Array<{ account: string }>) {
     const collection = makeFakeUsersCollection(initialUsers);
     const userAccounts: UserAccountResolver = {
-        findByEmail: (email) => findUserByEmail(email, collection.deps),
+        findByEmail: (email, options) => findUserByEmail(email, collection.deps, options),
         findOrCreateByEmail: (email, defaults) => findOrCreateUserByEmail(email, defaults, collection.deps),
     };
     const options = buildAuthOptions({ basicModels: makeUnusedModels(), userAccounts, env });
@@ -88,6 +88,37 @@ describe("magic link sign-in", () => {
 
         await expect(auth.signIn({ user, account: EMAIL_ACCOUNT })).resolves.toBe(true);
         expect(auth.users).toEqual([expect.objectContaining({ account: "new@x.com", accountType: "email" })]);
+    });
+});
+
+describe("legacy duplicate check cost", () => {
+    const regexLookups = (auth: ReturnType<typeof makeAuth>) =>
+        auth.deps.findUsers.mock.calls.filter(([filter]) => typeof filter.account !== "string").length;
+
+    // Regression: signIn (findOrCreateByEmail) and jwt (findByEmail) each ran the duplicate check.
+    it("runs one case-insensitive duplicate query per sign-in (signIn + jwt)", async () => {
+        const auth = makeAuth([{ account: "bob@x.com" }]);
+        const user = await magicLinkUser("bob@x.com");
+
+        await expect(auth.signIn({ user, account: EMAIL_ACCOUNT })).resolves.toBe(true);
+        const token = (await auth.jwt({ token: {}, user })) as { id?: string };
+
+        expect(token.id).toBe(auth.users[0]._id);
+        expect(regexLookups(auth)).toBe(1);
+    });
+
+    it("still refuses an exact row that has a mixed-case twin", async () => {
+        const auth = makeAuth([{ account: "bob@x.com" }, { account: "Bob@X.com" }]);
+        const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+        const user = await magicLinkUser("bob@x.com");
+
+        await expect(auth.signIn({ user, account: EMAIL_ACCOUNT })).resolves.toBe(false);
+        expect(auth.deps.logError).toHaveBeenCalledWith(
+            expect.stringContaining("several users match"),
+            { userIds: auth.users.map((u) => u._id) },
+        );
+        expect(auth.deps.createUser).not.toHaveBeenCalled();
+        errorSpy.mockRestore();
     });
 });
 

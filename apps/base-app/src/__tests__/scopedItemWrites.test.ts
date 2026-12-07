@@ -232,6 +232,82 @@ describe("/api/update reload after commit", () => {
     });
 });
 
+describe("/api/update moving an item out of the caller's scope", () => {
+    const OTHER = "64b0000000000000000000bb";
+
+    // In-memory item: reads match by every filter key, like the scoped Mongo query.
+    function seedStoredItem() {
+        const stored: Record<string, unknown> = { _id: ITEM_A, tenantId: TENANT, recipientId: ME, title: "private" };
+        const matches = (data: Record<string, unknown>) =>
+            Object.entries(data).every(([k, v]) => String(stored[k]) === String(v));
+        type ReadArgs = { data: Record<string, unknown>; skipNotFound?: boolean };
+        m.checkIfItemExistsOnDb.mockImplementation(async ({ data, skipNotFound }: ReadArgs) => {
+            if (matches(data)) return { ...stored };
+            if (skipNotFound) return null;
+            throw new Error("The item doesn't exists, please contact a system admin");
+        });
+        m.updateItemFromDb.mockImplementationOnce(async (...args: unknown[]) => {
+            Object.assign(stored, (args[0] as { data: Record<string, unknown> }).data);
+            return {};
+        });
+        m.allowedFieldsForAction.mockReturnValueOnce(new Set(["recipientId"]));
+    }
+
+    // Regression: the post-commit reload used the caller's scoped filter, found
+    // nothing once the item was reassigned, logged "reload after commit failed"
+    // and skipped access mirroring (with afterUpdate it aborted the update).
+    it.each([
+        ["without afterUpdate", undefined],
+        ["with afterUpdate", [{ type: "notify" }]],
+    ])("runs access mirroring with the server-side document %s and returns only the written values", async (_label, afterUpdate) => {
+        const { updateItemForCaller } = await import("../app/api/update/updateItem");
+        vi.spyOn(console, "info").mockImplementation(() => {});
+        m.configs = {
+            notifications: makeCategoryConfig({ forms: { update: { values: [{ name: "recipientId" }], afterUpdate } } }),
+        };
+        seedStoredItem();
+        setRequest({ category: "notifications", id: ITEM_A, data: { recipientId: OTHER } });
+
+        const result = await updateItemForCaller(m.ctx.body, m.ctx.userToken, m.ctx.userTenant);
+
+        expect(result).toEqual({ _id: ITEM_A, tenantId: TENANT, recipientId: OTHER });
+        expect(result).not.toHaveProperty("title");
+        expect(m.runAccessMirroringHook).toHaveBeenCalledWith(
+            "update",
+            expect.objectContaining({ _id: ITEM_A, recipientId: OTHER, title: "private" }),
+            "notifications",
+            expect.anything(),
+            expect.anything(),
+            ["recipientId"],
+            expect.objectContaining({ recipientId: ME }),
+            expect.anything(),
+        );
+        expect(m.session.abortTransaction).not.toHaveBeenCalled();
+        expect(console.error).not.toHaveBeenCalledWith(expect.stringContaining("reload after commit failed"), expect.anything());
+        expect(console.info).toHaveBeenCalledWith(
+            expect.stringContaining("no longer visible to caller"),
+            { category: "notifications", itemId: ITEM_A, tenantId: TENANT },
+        );
+    });
+
+    it("runs afterUpdate hooks with the reassigned document", async () => {
+        const { updateItemForCaller } = await import("../app/api/update/updateItem");
+        vi.spyOn(console, "info").mockImplementation(() => {});
+        const afterUpdate = [{ type: "notify" }];
+        m.configs = {
+            notifications: makeCategoryConfig({ forms: { update: { values: [{ name: "recipientId" }], afterUpdate } } }),
+        };
+        seedStoredItem();
+        setRequest({ category: "notifications", id: ITEM_A, data: { recipientId: OTHER } });
+
+        await updateItemForCaller(m.ctx.body, m.ctx.userToken, m.ctx.userTenant);
+
+        expect(m.runConfigActions).toHaveBeenCalledWith(
+            expect.objectContaining({ config: afterUpdate, values: expect.objectContaining({ recipientId: OTHER }) }),
+        );
+    });
+});
+
 describe("/api/update parent references", () => {
     const PROJECT = "64b0000000000000000000c1";
 

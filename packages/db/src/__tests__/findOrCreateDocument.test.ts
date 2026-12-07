@@ -19,12 +19,23 @@ function makeStored(): DbHydratedDocument {
     return { _id: "64b7f0c2a1b2c3d4e5f60719", save: async () => null, toObject: unusedToObject };
 }
 
-function makeModel(existing: DbHydratedDocument | null, save: () => Promise<DbHydratedDocument | null>) {
+function makeModel(
+    existing: DbHydratedDocument | null,
+    save: () => Promise<DbHydratedDocument | null>,
+    reread: DbHydratedDocument | null = existing,
+) {
     class Document implements DbHydratedDocument {
         save = save;
         toObject = unusedToObject;
     }
-    return Object.assign(Document, makeFakeModel({ findOne: vi.fn(() => makeFindOneQuery(existing)) }));
+    const findOne = vi
+        .fn(() => makeFindOneQuery(reread))
+        .mockImplementationOnce(() => makeFindOneQuery(existing));
+    return Object.assign(Document, makeFakeModel({ findOne }), { findOne });
+}
+
+function duplicateKeyError(): Error {
+    return Object.assign(new Error("E11000 duplicate key error"), { code: 11000 });
 }
 
 describe("findOrCreateDocument", () => {
@@ -48,9 +59,31 @@ describe("findOrCreateDocument", () => {
         ).resolves.toBe(stored);
     });
 
+    // Regression: two concurrent first uploads to a new folder race on { tenantId, path }.
+    it("returns the race winner when the insert hits the unique index", async () => {
+        const winner = makeStored();
+        const query = { tenantId: TENANT, path: "/docs" };
+        const model = makeModel(null, async () => {
+            throw duplicateKeyError();
+        }, winner);
+
+        await expect(findOrCreateDocument(model, query, query)).resolves.toBe(winner);
+        expect(model.findOne).toHaveBeenCalledTimes(2);
+        expect(model.findOne).toHaveBeenLastCalledWith(query);
+    });
+
+    it("rethrows the duplicate-key error when the re-read finds nothing", async () => {
+        const dup = duplicateKeyError();
+        const model = makeModel(null, async () => {
+            throw dup;
+        });
+
+        await expect(findOrCreateDocument(model, { tenantId: TENANT }, { tenantId: TENANT })).rejects.toBe(dup);
+    });
+
     // Regression: the save error used to be returned as the result.
     it("throws when the insert fails", async () => {
-        const saveError = new Error("E11000 duplicate key");
+        const saveError = new Error("connection reset");
         const model = makeModel(null, async () => {
             throw saveError;
         });
