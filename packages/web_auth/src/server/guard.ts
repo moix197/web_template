@@ -224,8 +224,6 @@ function allowedFieldsForAction(
   const perms = expandPermissions(industry, tenantRoleKey);
   const hasCategoryPermission = hasAnyPerm(perms, [
     `${categoryName}:${action}`,
-    `${categoryName}:*`,
-    `*`,
   ]);
 
   // Check for scope-based field permissions before denying
@@ -261,17 +259,19 @@ function allowedFieldsForAction(
 
     const implicitPerms = [
       `${categoryName}.fields:${formValue.name}:${action}`,
-      `${categoryName}.fields:${formValue.name}:*`,
       `${categoryName}:${action}`,
-      `${categoryName}:*`,
-      `*`,
     ];
     const permPass = hasAnyPerm(
       perms,
       explicitPerms?.length ? explicitPerms : implicitPerms,
     );
+    // A registry fieldPermissions whitelist grants its own fields even
+    // without a category-level permission (the cap below still applies).
+    const fieldGrant =
+      hasScopePermissions &&
+      (scopeFieldCap.has("*") || scopeFieldCap.has(formValue.name));
 
-    if (cfgPass || permPass) base.add(formValue.name);
+    if (cfgPass || permPass || fieldGrant) base.add(formValue.name);
   }
 
   // Optional virtual toggle
@@ -287,24 +287,14 @@ function allowedFieldsForAction(
     const rolePass = roleAllowed(togRoles, roles.tenantRole);
     const permPass = hasAnyPerm(perms, [
       `${categoryName}.fields:isActive:update`,
-      `${categoryName}.fields:isActive:*`,
       `${categoryName}:${action}`,
-      `${categoryName}:*`,
-      `*`,
     ]);
     if (rolePass || permPass) base.add("isActive");
   }
 
   // --- APPLY FIELD CAP (whitelist) from registry ---
 
-  const cap = getFieldWhitelist(
-    industry,
-    tenantRoleKey,
-    categoryName,
-    action,
-    parentCategory, // ← NEW: Pass parentCategory for scope-based permissions
-  );
-
+  const cap = scopeFieldCap;
   if (!cap || cap.has("*")) return base; // no cap
 
   // intersect
@@ -333,11 +323,7 @@ function requireDeletePermission(
 
   // Check category-level delete permission
   const perms = expandPermissions(industry, tenantRoleKey);
-  const hasCategoryPermission = hasAnyPerm(perms, [
-    `${categoryName}:delete`,
-    `${categoryName}:*`,
-    `*`,
-  ]);
+  const hasCategoryPermission = hasAnyPerm(perms, [`${categoryName}:delete`]);
 
   if (!hasCategoryPermission) {
     throw new Error("You don't have permission to delete this item");

@@ -122,42 +122,37 @@ function expandPermissions(
     return perms;
 }
 
-// wildcard match: "plans:*" matches "plans:read", "plans:update"
-function matches(perm: string, required: string) {
-    if (perm === "*" || required === "*") return true;
-    const [a1, a2 = ""] = perm.split(":");
-    const [b1, b2 = ""] = required.split(":");
-    return (
-        (a1 === b1 || a1 === "*" || b1 === "*") &&
-        (a2 === b2 || a2 === "*" || b2 === "*")
-    );
+// Wildcards are honored only on the HELD side: "*" matches anything and
+// "plans:*" matches "plans:read". A required "*" (or "*:read") is a literal
+// that only a held "*" satisfies, so request-derived names can't widen access.
+// Every segment is compared ("cat.fields:x:read" has three).
+function permMatches(have: string, need: string) {
+    if (have === "*") return true;
+    const h = have.split(":");
+    const n = need.split(":");
+    const len = Math.max(h.length, n.length);
+    for (let i = 0; i < len; i++) {
+        const hs = h[i] ?? "";
+        if (hs !== "*" && hs !== (n[i] ?? "")) return false;
+    }
+    return true;
+}
+
+function holds(perms: Set<string>, need: string) {
+    for (const have of perms) if (permMatches(have, need)) return true;
+    return false;
 }
 
 function hasAll(perms: Set<string>, required: string[]) {
-    return required.every((req) =>
-        Array.from(perms).some((p) => matches(p, req))
-    );
+    return required.every((req) => holds(perms, req));
 }
 
 function hasAny(perms: Set<string>, required: string[]) {
-    return required.some((req) =>
-        Array.from(perms).some((p) => matches(p, req))
-    );
+    return required.some((req) => holds(perms, req));
 }
 
-function hasAnyPerm(perms: Set<string>, candidates: string[]) {
-    const matches = (have: string, need: string) => {
-        if (have === "*" || need === "*") return true;
-        const [h1, h2 = ""] = have.split(":");
-        const [n1, n2 = ""] = need.split(":");
-        const segOk = (a: string, b: string) =>
-            a === b || a === "*";
-        return segOk(h1, n1) && segOk(h2, n2);
-    };
-    return candidates.some((need) =>
-        [...perms].some((have) => matches(have, need))
-    );
-}
+// Kept as an alias of hasAny for existing callers.
+const hasAnyPerm = hasAny;
 
 /**
  * Check all category-level CRUD permissions in a single pass
