@@ -300,6 +300,7 @@ export const POST = apiHandler(
         },
         rateLimit: {
             strategy: "fixed-window",
+            prefix: "pdf-extract-and-update",
             limit: 5,
             windowMs: 60_000,
             keyBy: ["userTenantId"],

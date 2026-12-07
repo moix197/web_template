@@ -321,6 +321,7 @@ export const POST = apiHandler(
         },
         rateLimit: {
             strategy: "fixed-window",
+            prefix: "payments-checkout",
             limit: 20,
             windowMs: 60_000,
             keyBy: ["userTenantId"],

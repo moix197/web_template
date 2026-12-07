@@ -152,6 +152,7 @@ export const POST = apiHandler(
         },
         rateLimit: {
             strategy: "token-bucket",
+            prefix: "payments-capture",
             limit: 30,
             windowMs: 0,
             burst: 30,
