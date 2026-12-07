@@ -868,7 +868,7 @@ describe("subscription.payment_failed", () => {
             if (args?.category === "webhookEvents") return { _id: "wh-evt-stub" } as never;
             return undefined as never;
         });
-        mocks.getDataFromDb.mockResolvedValueOnce([]);
+        mocks.getDataFromDb.mockResolvedValueOnce([] as never);
         const deps: WebhookDispatchDeps = {
             getDataFromDb: mocks.getDataFromDb,
             addItemToDb: mocks.addItemToDb,
