@@ -14,25 +14,35 @@ export interface TabItemProps {
     title: React.ReactNode;
     children: React.ReactNode;
     className?: string;
-    [key: string]: any;
+    disabled?: boolean;
+    icon?: React.FC<React.SVGProps<SVGSVGElement>>;
 }
 
-export interface TabsProps {
+export interface TabsProps
+    extends Omit<
+        React.ComponentPropsWithoutRef<typeof ShadcnTabs>,
+        "children" | "className" | "value" | "onValueChange" | "defaultValue"
+    > {
     children: React.ReactNode;
     variant?: "default" | "fullWidth" | "hiddenHeader" | string;
     className?: string;
     value?: string; // Controlled value from parent
     onValueChange?: (value: string) => void; // Change handler from parent
-    [key: string]: any;
 }
+
+// `displayName` of an element type (component function or forwardRef/memo object).
+const readDisplayName = (type: unknown): unknown =>
+    typeof type === "function" || (typeof type === "object" && type !== null)
+        ? Reflect.get(type, "displayName")
+        : undefined;
 
 // Extract TabItem children and convert to array
 const getTabItems = (children: React.ReactNode): React.ReactElement<TabItemProps>[] => {
     return React.Children.toArray(children).filter(
         (child): child is React.ReactElement<TabItemProps> =>
             React.isValidElement(child) &&
-            ((child.type as any)?.displayName === "TabItem" ||
-                (child.type as any)?.displayName === "GenericTabItem"),
+            (readDisplayName(child.type) === "TabItem" ||
+                readDisplayName(child.type) === "GenericTabItem"),
     );
 };
 

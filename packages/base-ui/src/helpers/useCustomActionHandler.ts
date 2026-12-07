@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useNotificationActions } from "@moix197/notifications";
+import type { CustomActionDef, DataRecord, IdLike } from "@moix197/helpers";
 import { postCall } from "../utils/helpers";
 
 export function useCustomActionHandler({
@@ -14,9 +15,10 @@ export function useCustomActionHandler({
     const [loadingItems, setLoadingItems] = useState<Record<string, boolean>>({});
     const { showNotification } = useNotificationActions();
 
-    async function handleAction(item: any, action: any): Promise<void> {
+    async function handleAction(item: DataRecord & { _id: IdLike }, action: CustomActionDef): Promise<void> {
         const itemId = item._id;
-        setLoadingItems(prev => ({ ...prev, [itemId]: true }));
+        const loadingKey = String(itemId);
+        setLoadingItems(prev => ({ ...prev, [loadingKey]: true }));
         try {
             let result;
             if (action.actionType === "updateField") {
@@ -43,15 +45,16 @@ export function useCustomActionHandler({
                 }
                 const response = await fetch(`${action.endpoint}?${params.toString()}`);
                 result = await response.json();
-                if (!result.err && action.responseAction === "openInNewTab" && result.data?.[action.responseField]) {
-                    window.open(result.data[action.responseField], "_blank");
+                const responseField = action.responseField;
+                if (!result.err && action.responseAction === "openInNewTab" && responseField !== undefined && result.data?.[responseField]) {
+                    window.open(result.data[responseField], "_blank");
                 }
             }
             if (result) showNotification(result);
         } catch {
             showNotification({ err: true, message: "Error performing action" });
         } finally {
-            setLoadingItems(prev => ({ ...prev, [itemId]: false }));
+            setLoadingItems(prev => ({ ...prev, [loadingKey]: false }));
         }
     }
 

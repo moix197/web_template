@@ -3,7 +3,7 @@
 import { AlertBanner } from "./AlertBanner";
 
 export interface PendingPaymentAlertProps {
-    pendingSubscriptions?: any[] | null;
+    pendingSubscriptions?: readonly unknown[] | null;
     className?: string;
 }
 

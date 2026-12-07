@@ -1,20 +1,21 @@
 import { getByPath } from "@moix197/helpers";
+import type { DataRecord } from "@moix197/helpers";
 
-type GroupedData = { groupKey: string; items: any[]; isEmpty: boolean };
+type GroupedData<T = DataRecord> = { groupKey: string; items: T[]; isEmpty: boolean };
 
 /**
  * Groups an array of items by a field path, with optional explicit ordering.
  * Items with null/undefined group values are placed in an "Other" group.
  */
-function groupItems(
-  data: any[],
+function groupItems<T = DataRecord>(
+  data: readonly T[] | null | undefined,
   groupByField: string,
-  groupOrder?: string[],
-): GroupedData[] {
+  groupOrder?: readonly string[],
+): GroupedData<T>[] {
   if (!data || data.length === 0) return [];
 
   // Collect items into groups
-  const groupMap = new Map<string, any[]>();
+  const groupMap = new Map<string, T[]>();
   for (const item of data) {
     const rawValue = getByPath(item, groupByField);
     const key =
@@ -28,7 +29,7 @@ function groupItems(
 
   if (groupOrder && groupOrder.length > 0) {
     // Build groups in explicit order, including empty groups for missing keys
-    const result: GroupedData[] = [];
+    const result: GroupedData<T>[] = [];
     const usedKeys = new Set<string>();
 
     for (const key of groupOrder) {
