@@ -8,6 +8,8 @@ import { initializeSubscriptionWorkers } from "@moix197/payments/server";
 import { initializeEmailIngestWorker } from "@moix197/email-integrations/server";
 import { initializeAiPipelineWorker } from "@moix197/ai-email/server";
 import { initializeNotificationWorker } from "@moix197/server-helpers/src/workers/notificationWorker";
+import { isHookActionEntry } from "@moix197/server-helpers";
+import type { HookAction } from "@moix197/helpers";
 import { basicModels } from "@/data/models/models";
 import { basicConfigs } from "@/data/config/configs";
 import { getDataFromDb, addItemToDb, updateItemFromDb, findOneAndUpdateInDb, deleteItemFromDb, checkIfItemExistsOnDb, claimRecurringJobRun } from "@moix197/db/server";
@@ -111,6 +113,15 @@ async function registerScheduledJobs(systemTenantId: string): Promise<void> {
 }
 
 /**
+ * incomingEmails `afterNew` as hook actions: the entries the engine would run
+ * anyway (it skips non-actions), narrowed because the config literal is untyped.
+ */
+function incomingEmailAfterNewHooks(): HookAction[] {
+    const hooks: readonly unknown[] = incomingEmailsConfig.afterNew;
+    return hooks.filter(isHookActionEntry);
+}
+
+/**
  * Register every worker/processor and the global scheduled jobs.
  * Shared by the BullMQ and inline drivers.
  */
@@ -136,7 +147,7 @@ async function initializeAllWorkers(systemTenantId: string): Promise<void> {
         addItemToDb,
         sendEmails,
         models: basicModels,
-        afterNewHooks: incomingEmailsConfig.afterNew,
+        afterNewHooks: incomingEmailAfterNewHooks(),
         ingestionFilters: emailIntegrationsConfig.ingestionFilters,
     });
 

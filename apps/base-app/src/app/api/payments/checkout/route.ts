@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { requireRouteUserTenant } from "@/lib/routeContext";
 import { getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
@@ -49,7 +50,7 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
     const ctx = getRequestContext();
     const body = ctx.body as CheckoutRequest;
     const userToken = ctx.userToken as any;
-    const { userTenant } = ctx;
+    const userTenant = requireRouteUserTenant(ctx);
 
     const tenantId = userTenant.tenantId._id.toString();
 

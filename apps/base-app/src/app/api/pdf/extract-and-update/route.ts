@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { requireRouteUserTenant } from "@/lib/routeContext";
 import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
@@ -36,12 +37,13 @@ async function extractAndUpdateRoute(): Promise<any> {
         const body = ctx.body as ExtractAndUpdateRequestBody;
         const { itemId, category } = body;
         const userToken = ctx.userToken as any;
-        const { userTenant } = ctx;
 
         // Validate required fields
         if (!itemId || !category) {
             throw new UserFacingError({ key: "errors.pdfMissingRequiredFields", statusCode: 400 });
         }
+        // `category` is set, so auth required `<category>:update`: membership resolved.
+        const userTenant = requireRouteUserTenant(ctx);
 
         // STEP 2: Get item directly using provided category
         const tenantId = getMembershipTenantId(userTenant);

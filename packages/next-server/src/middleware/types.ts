@@ -11,6 +11,9 @@
  * and the route handler.
  */
 
+// Type-only, from helpers (not `@moix197/auth`, which depends on this package).
+import type { AuthenticatedUserTenant } from "@moix197/helpers/src/types/membershipTypes";
+
 /**
  * Per-request mutable context. Populated by middleware modules in the
  * forward pass and read by downstream modules and the route handler.
@@ -40,8 +43,11 @@ export interface RequestContext {
     startedAt: number;
     /** Auth token (populated by `authMiddleware` when `routeConfig.auth` is set). */
     userToken?: unknown;
-    /** Tenant-scoped membership (populated by `authMiddleware`). */
-    userTenant?: any;
+    /**
+     * Tenant-scoped membership (populated by `authMiddleware` from
+     * `requireUserWithRole`, `tenantId` populated).
+     */
+    userTenant?: AuthenticatedUserTenant | null;
     /** Tenant id as a string (populated by `authMiddleware`). */
     tenantId?: string;
     /** UserTenant id as a string (populated by `authMiddleware`). */

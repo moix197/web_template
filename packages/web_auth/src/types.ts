@@ -5,10 +5,6 @@
  * `@moix197/helpers` can import it without pulling server code.
  */
 import type { IdLike } from "@moix197/helpers/src/types/dataTypes";
-import type {
-    LifecycleStatus,
-    MembershipStatus,
-} from "@moix197/helpers/src/types/statusTypes";
 
 // ---------------------------------------------------------------------------
 // Session / JWT
@@ -53,40 +49,12 @@ export interface SessionUser {
 // Membership (userTenants)
 // ---------------------------------------------------------------------------
 
-/**
- * `tenants` document populated into `userTenant.tenantId`. Read via
- * `.lean()`, so schema defaults are not applied: only `_id` and `industry`
- * (required in the schema) are guaranteed.
- */
-export interface PopulatedTenant {
-    _id: IdLike;
-    industry: string;
-    name?: string;
-    slug?: string;
-    status?: LifecycleStatus;
-    isSystem?: boolean;
-    language?: string | null;
-    timezone?: string;
-}
-
-/** A `userTenants` document as stored (tenantId not populated). */
-export interface UserTenantRecord {
-    _id: IdLike;
-    userId: IdLike;
-    tenantId: IdLike;
-    role: string;
-    status?: MembershipStatus;
-    display?: { name?: string; email?: string; phone?: string };
-}
-
-/**
- * The membership `requireUserWithRole` returns: always looked up with
- * `status: "active"` and (by convention) `populate: { path: "tenantId" }`,
- * so `tenantId` is the tenant document.
- */
-export interface AuthenticatedUserTenant extends Omit<UserTenantRecord, "tenantId"> {
-    tenantId: PopulatedTenant;
-}
+export type {
+    PopulatedTenant,
+    UserTenantRecord,
+    AuthenticatedUserTenant,
+} from "@moix197/helpers/src/types/membershipTypes";
+import type { AuthenticatedUserTenant } from "@moix197/helpers/src/types/membershipTypes";
 
 // ---------------------------------------------------------------------------
 // RBAC registry

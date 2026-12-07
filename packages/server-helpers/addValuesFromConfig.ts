@@ -775,7 +775,7 @@ export interface RunConfigActionsOptions<TModels extends HookModelRegistry = Hoo
     user?: HookUserContext;
     cb?: HookWrite<TModels>;
     transactionCb?: HookTransactionWrite;
-    getCb: HookRead;
+    getCb: HookReadInput;
     models?: TModels;
     mainOperation?: MainOperation;
     broadcastCb?: HookBroadcast;
@@ -784,25 +784,8 @@ export interface RunConfigActionsOptions<TModels extends HookModelRegistry = Hoo
     session?: ClientSession; // External MongoDB session for atomic transactions
 }
 
-/** A db read typed for the caller's own query shape (email-integrations' `GetDataFromDbFn`). */
-export type UntypedConfigRead = <TDoc>(query: {
-    category: string;
-    data: Record<string, unknown>;
-    models: Readonly<Record<string, unknown>>;
-}) => Promise<TDoc[] | null>;
-
 /**
- * @deprecated Callers that do not type their hook configs yet
- * (email-integrations' `afterNewHooks?: unknown[]`). Type the list as
- * `readonly HookAction[]` and pass a `HookRead` to use the typed overload.
- */
-export interface UntypedRunConfigActionsOptions extends Omit<RunConfigActionsOptions, "config" | "getCb"> {
-    config: readonly unknown[] | undefined;
-    getCb: UntypedConfigRead;
-}
-
-/**
- * What the implementation accepts (both overloads): entries are narrowed by
+ * What the implementation accepts: entries are narrowed by
  * `isHookActionEntry`; `getCb` is checked bivariantly (`HookReadInput`).
  */
 interface EngineOptions<TModels extends HookModelRegistry>
@@ -1937,8 +1920,6 @@ function isHookActionEntry(entry: unknown): entry is HookAction {
 async function runConfigActions<TModels extends HookModelRegistry = HookModelRegistry>(
     options: RunConfigActionsOptions<TModels>,
 ): Promise<RunConfigActionsResult>;
-/** @deprecated See `UntypedRunConfigActionsOptions`. */
-async function runConfigActions(options: UntypedRunConfigActionsOptions): Promise<RunConfigActionsResult>;
 async function runConfigActions<TModels extends HookModelRegistry = HookModelRegistry>(
     options: EngineOptions<TModels>,
 ): Promise<RunConfigActionsResult> {
@@ -2148,4 +2129,5 @@ export {
     runFieldListHooks,
     executeSideEffects,
     interpolateString,
+    isHookActionEntry,
 };

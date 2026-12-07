@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { requireRouteUserTenant } from "@/lib/routeContext";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import {
@@ -73,10 +74,11 @@ async function deleteDataRoute(): Promise<any> {
         throw new UserFacingError({ key: "errors.itemNotFound", statusCode: 404 });
     }
 
+    const member = requireRouteUserTenant(ctx);
     requireDeletePermission(cfgForCat, {
         categoryName: body.category,
-        industry: userTenant?.tenantId?.industry,
-        tenantRoleKey: userTenant?.role,
+        industry: member.tenantId.industry,
+        tenantRoleKey: member.role,
         parentCategory: cfgForCat?.data?.scope === "related" ? itemToDelete?.scope : undefined,
     });
 

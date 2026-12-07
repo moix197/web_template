@@ -62,9 +62,9 @@ async function trackRoute(): Promise<{ received: number }> {
     }
 
     // Server-derived values — NEVER from request body
-    const tenantId = userTenant?.tenantId?._id?.toString?.() ?? userTenant?.tenantId?._id;
-    const userTenantId = userTenant?._id?.toString?.() ?? userTenant?._id;
-    const userId = userTenant?.userId?.toString?.() ?? userTenant?.userId;
+    const tenantId = userTenant?.tenantId._id.toString();
+    const userTenantId = userTenant?._id.toString();
+    const userId = userTenant?.userId.toString();
 
     const deps = {
         getDataFromDb,

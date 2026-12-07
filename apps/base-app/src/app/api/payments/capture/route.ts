@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { requireRouteUserTenant } from "@/lib/routeContext";
 import { getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
@@ -33,7 +34,7 @@ interface CaptureResponse {
 async function captureCheckout(): Promise<CaptureResponse> {
     const ctx = getRequestContext();
     const body = ctx.body as CaptureRequest;
-    const { userTenant } = ctx;
+    const userTenant = requireRouteUserTenant(ctx);
 
     // orderId reaches a DB filter: plain string only (no query operators).
     if (typeof body.orderId !== "string" || !body.orderId) {

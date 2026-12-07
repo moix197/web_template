@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { requireRouteUserTenant } from "@/lib/routeContext";
 import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
@@ -98,7 +99,7 @@ function resolveContext(
 
 async function getAssignedItemsRoute(): Promise<any> {
     const ctx = getRequestContext();
-    const { userToken, userTenant } = ctx;
+    const { userToken } = ctx;
     const category = ctx.searchParams.get("category");
     const activeTenantId = ctx.searchParams.get("activeTenantId");
     const filtersParam = ctx.searchParams.get("filters");
@@ -106,6 +107,8 @@ async function getAssignedItemsRoute(): Promise<any> {
     if (!category || !activeTenantId) {
         throw new UserFacingError({ key: "errors.missingRequiredParams", statusCode: 400 });
     }
+    // `category` is set, so auth required `<category>:read`: membership resolved.
+    const userTenant = requireRouteUserTenant(ctx);
 
     const {
         cfgForCat,

@@ -11,6 +11,8 @@ import { composeKey } from "./composeKey";
 import { RateLimitError } from "./errors";
 import { getRedisConnection, isRedisHealthy as defaultIsRedisHealthy } from "@moix197/queue/server";
 import { tryGetRequestContext } from "@moix197/next-server";
+import type { IdLike } from "@moix197/helpers/src/types/dataTypes";
+import type { PopulatedTenant } from "@moix197/helpers/src/types/membershipTypes";
 import { createHash } from "node:crypto";
 import { extractIp, ipRateLimitKey } from "./extractIp";
 import { noteResolvedClientIp } from "./clientIpDiagnostics";
@@ -161,6 +163,10 @@ function resolveIpPart(ip: string | null, policy: RateLimitPolicy): { part: stri
   return null;
 }
 
+function isPopulatedTenant(tid: PopulatedTenant | IdLike): tid is PopulatedTenant {
+  return typeof tid === "object" && "_id" in tid;
+}
+
 /** One `keyBy` part other than "ip". */
 function resolveKeyPart(req: Request, dimension: string): string {
   if (dimension === "route") {
@@ -172,8 +178,10 @@ function resolveKeyPart(req: Request, dimension: string): string {
   }
   if (dimension === "tenantId") {
     const ctx = tryGetRequestContext();
-    const tid = ctx?.userTenant?.tenantId;
-    if (tid && typeof tid === "object" && "_id" in tid) return tid._id.toString();
+    // Typed as populated (authMiddleware's default `populate`); a route that
+    // overrides `AuthConfig.populate` leaves the raw id, so accept both.
+    const tid: PopulatedTenant | IdLike | undefined = ctx?.userTenant?.tenantId;
+    if (tid && isPopulatedTenant(tid)) return tid._id.toString();
     return tid?.toString() ?? "unknown";
   }
   throw new Error(

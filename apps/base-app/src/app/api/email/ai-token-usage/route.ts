@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { requireRouteUserTenant } from "@/lib/routeContext";
 import { getRequestContext } from "@moix197/next-server";
 import { Types } from "mongoose";
 import AiEmailDraft from "@/data/models/AiEmailDraft.model";
@@ -12,7 +13,9 @@ function buildGroupId(groupBy: GroupBy): Record<string, any> {
 }
 
 async function getAiTokenUsage(): Promise<any> {
-    const { userTenant, searchParams } = getRequestContext();
+    const ctx = getRequestContext();
+    const { searchParams } = ctx;
+    const userTenant = requireRouteUserTenant(ctx);
     const startDateParam = searchParams.get("startDate");
     const endDateParam = searchParams.get("endDate");
     const groupBy = (searchParams.get("groupBy") ?? "intent") as GroupBy;
