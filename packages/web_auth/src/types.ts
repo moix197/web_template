@@ -53,8 +53,8 @@ export type {
     PopulatedTenant,
     UserTenantRecord,
     AuthenticatedUserTenant,
-} from "@moix197/helpers/src/types/membershipTypes";
-import type { AuthenticatedUserTenant } from "@moix197/helpers/src/types/membershipTypes";
+} from "@moix197/helpers/src/types/authTypes";
+import type { AuthenticatedUserTenant } from "@moix197/helpers/src/types/authTypes";
 
 // ---------------------------------------------------------------------------
 // RBAC registry

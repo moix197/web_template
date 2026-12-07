@@ -12,7 +12,7 @@
  */
 
 // Type-only, from helpers (not `@moix197/auth`, which depends on this package).
-import type { AuthenticatedUserTenant } from "@moix197/helpers/src/types/membershipTypes";
+import type { AuthenticatedUserTenant } from "@moix197/helpers/src/types/authTypes";
 
 /**
  * Per-request mutable context. Populated by middleware modules in the

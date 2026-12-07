@@ -12,7 +12,7 @@ import { RateLimitError } from "./errors";
 import { getRedisConnection, isRedisHealthy as defaultIsRedisHealthy } from "@moix197/queue/server";
 import { tryGetRequestContext } from "@moix197/next-server";
 import type { IdLike } from "@moix197/helpers/src/types/dataTypes";
-import type { PopulatedTenant } from "@moix197/helpers/src/types/membershipTypes";
+import type { PopulatedTenant } from "@moix197/helpers/src/types/authTypes";
 import { createHash } from "node:crypto";
 import { extractIp, ipRateLimitKey } from "./extractIp";
 import { noteResolvedClientIp } from "./clientIpDiagnostics";
