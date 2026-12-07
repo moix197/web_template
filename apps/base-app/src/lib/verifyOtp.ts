@@ -7,6 +7,7 @@
  * of @moix197/db or mongoose).
  */
 import { resolveMagicLinkTtlMs } from "@moix197/auth/src/server/magicLinkToken";
+import { isBannedSystemRole } from "@moix197/auth/src/server/sessionUser";
 
 /** Maximum failed OTP attempts before the doc is deleted. */
 export const MAX_FAILED_ATTEMPTS = 5;
@@ -101,6 +102,13 @@ export async function verifyOtpCode(
             key: "errors.userCreationFailed",
             statusCode: 500,
         };
+    }
+
+    // Same rule as the NextAuth signIn callback: no new session for a banned
+    // user. The code is consumed so it cannot be retried.
+    if (isBannedSystemRole(userDbData.role)) {
+        await deps.deleteToken(tokenDoc._id);
+        return { ok: false, key: "errors.signInNotAllowed", statusCode: 403 };
     }
 
     // Build the JWT payload — same shape as the jwt callback in buildAuthOptions.ts

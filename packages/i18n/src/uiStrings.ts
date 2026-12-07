@@ -643,6 +643,8 @@ const errors = {
     otpIncorrectCode:       { en: "Incorrect verification code. {{remaining}} attempts remaining.", es: "Código de verificación incorrecto. Le quedan {{remaining}} intentos." },
     /** Thrown when findOrCreateUser returns null or a document without _id */
     userCreationFailed:     { en: "Failed to create or find user account.",                      es: "No se pudo crear ni encontrar la cuenta de usuario." },
+    /** Thrown when a banned user (users.role "banned") tries to sign in via OTP */
+    signInNotAllowed:       { en: "This account cannot sign in.",                                es: "Esta cuenta no puede iniciar sesión." },
 
     // --- Phase 5: Category B — fileSystem/delete ---
 

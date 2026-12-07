@@ -9,11 +9,12 @@ import {
 import { buildAuthOptions } from "../server/buildAuthOptions";
 
 const NOW = 1_700_000_000_000;
+const USER_ID = "64b7f0c2a1b2c3d4e5f60720";
 const REFRESH_SECONDS = 300;
 
 function makeToken(overrides: Record<string, unknown> = {}) {
     return {
-        id: "user-1",
+        id: USER_ID,
         account: "member@example.com",
         email: "member@example.com",
         role: "user",
@@ -56,7 +57,8 @@ describe("refreshTokenRole", () => {
 
         const next = await refreshTokenRole(makeToken(), users, REFRESH_SECONDS, NOW);
 
-        expect(users.findOne).toHaveBeenCalledWith({ account: "member@example.com" });
+        // Same key as the per-request guard: the immutable _id, not account.
+        expect(users.findOne).toHaveBeenCalledWith({ _id: USER_ID });
         expect(next).toEqual(expect.objectContaining({ role: "banned", roleCheckedAt: NOW }));
     });
 
@@ -74,6 +76,13 @@ describe("refreshTokenRole", () => {
     it("clears the role of a deleted user", async () => {
         const next = await refreshTokenRole(makeToken(), makeUsersModel(null), REFRESH_SECONDS, NOW);
         expect(next.role).toBeNull();
+    });
+
+    it("clears the role of a token without a valid user id, without querying", async () => {
+        const users = makeUsersModel({ role: "owner" });
+        const next = await refreshTokenRole(makeToken({ id: undefined }), users, REFRESH_SECONDS, NOW);
+        expect(next.role).toBeNull();
+        expect(users.findOne).not.toHaveBeenCalled();
     });
 
     it("keeps the token and retries later when the DB fails", async () => {
@@ -110,5 +119,28 @@ describe("buildAuthOptions session policy", () => {
 
         expect(token.role).toBe("banned");
         expect(users.findOne).toHaveBeenCalledTimes(1);
+    });
+
+    function makeSignInOptions(dbUser: unknown) {
+        return buildAuthOptions({
+            basicModels: { users: makeUsersModel(dbUser) },
+            findOrCreateDocument: vi.fn(async () => dbUser),
+            env,
+        });
+    }
+
+    const signInArgs = {
+        user: { email: "member@example.com" },
+        account: { provider: "email-login", type: "credentials" },
+    };
+
+    it("signIn refuses a banned user", async () => {
+        const options = makeSignInOptions({ _id: USER_ID, role: "banned" });
+        await expect((options.callbacks!.signIn as any)(signInArgs)).resolves.toBe(false);
+    });
+
+    it("signIn still admits a regular user", async () => {
+        const options = makeSignInOptions({ _id: USER_ID, role: "user" });
+        await expect((options.callbacks!.signIn as any)(signInArgs)).resolves.toBe(true);
     });
 });

@@ -11,6 +11,11 @@ import { resolveSessionMaxAgeSeconds } from "./sessionPolicy";
  * Edge Runtime, which may not be inlined correctly by Next.js's static analysis
  * for code inside shared packages. Providers belong only in the full config
  * (buildAuthOptions) used by the route handler.
+ *
+ * Not an authorization boundary: Edge cannot query Mongo, so `authorized`
+ * only proves the cookie decodes. A banned/deleted user still passes this
+ * redirect gate until the cookie expires; the per-request DB check lives in
+ * `requireUserWithRole` / `getVerifiedSessionUser` on every data route.
  */
 export const authConfig: NextAuthConfig = {
     // Required on non-Vercel hosts in Auth.js v5 — the edge middleware runs the
