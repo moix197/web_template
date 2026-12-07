@@ -16,7 +16,7 @@ type Roles = {
     tenantRole?: string | null; // e.g. "owner" | "admin" | "user" | "visitor"
 };
 
-type Allowed = string[] | undefined;
+type Allowed = readonly string[] | undefined;
 
 const norm = (s?: string | null) => (s ?? "").toLowerCase().trim();
 
