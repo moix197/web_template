@@ -69,7 +69,11 @@ export interface FromDbArrayEnrichment {
 
 export type FromDbValue = FromDbLookup | FromDbArrayEnrichment;
 
-/** `modifiedValues` entry: `name` <- rule result (rules without a source ignore `valueToUse`). */
+/**
+ * `modifiedValues` entry: `name` (dot paths set nested fields) <- rule result,
+ * computed per hook run. Use `now` / `futureDate` for timestamps: a `new
+ * Date()` in `staticValues` is evaluated once, at module load.
+ */
 export type ModifiedValue =
     | {
           readonly name: string;
@@ -224,7 +228,7 @@ export interface CustomActionNewItemAction extends HookGates {
     };
 }
 
-/** Post-commit email. `handleEmailHook` re-checks `condition` (equals only) and `triggerFields`. */
+/** Post-commit email. `handleEmailHook` re-checks `condition` (`isHookConditionMet`) and `triggerFields`. */
 export interface SendEmailAction extends HookGates {
     readonly type: "sendEmail";
     readonly recipients: HookRecipients;
@@ -267,21 +271,24 @@ export interface ScheduleJobAction extends HookGates {
 }
 
 /**
- * Throw when `maxItems` (default 5) items already match `scopeFields`
- * (values from the working values, else the user context). The model is
- * `models[values.category || category]`.
+ * Throw when `maxItems` (default 5) items of `category` already match
+ * `scopeFields` (values from the working values, else the user context).
+ * The count is always pinned to the caller's server tenant; a missing scope
+ * value throws.
  */
 export interface ValidateItemsLimitAction extends HookGates {
     readonly type: "validateItemsLimit";
     readonly maxItems?: number;
     readonly scopeFields?: readonly string[];
-    readonly category?: string;
+    /** Model key of the counted items (the config's own model). Never read from item values. */
+    readonly category: string;
 }
 
 /**
  * Throw `errorMessage` when an item matching `matchFields` exists. String
- * values: `user.` / `userTenant.` paths read the user context, other strings a
- * working-values path (else the literal string).
+ * values are paths: `user.` / `userTenant.` read the user context, other
+ * strings the working values; non-string values are literals. Every match
+ * field is required: an absent or empty value throws (the create is rejected).
  */
 export interface PreventDuplicateCreateAction extends HookGates {
     readonly type: "preventDuplicateCreate";

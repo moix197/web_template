@@ -22,9 +22,9 @@ const userActivity = {
                 tenantId: "userTenant.tenantId._id",
             },
             staticValues: {
-                recordedAt: new Date(),
                 source: "server",
             },
+            modifiedValues: [{ name: "recordedAt", rule: "now" }],
         },
     ],
 
