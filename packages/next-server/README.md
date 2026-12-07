@@ -77,7 +77,7 @@ Plain `Error` messages are NOT shown to the user — the user sees the translate
 
 ### Public HTTP errors — `isPublicHttpError(error)`
 
-Packages that must not import next-server at runtime (it pulls Node-only modules into client bundles) can throw any error shaped like `PublicHttpErrorLike`: `{ expose: true, statusCode: 400–599, message, code?, translationKey? }` (the `http-errors` convention). `resolveErrorStatus` returns its `statusCode`; `sanitizeDbError` returns the translated `translationKey` (else `message`) and echoes `code`, so the response is `{ err: true, message, code }`. Errors without `expose: true` are never trusted. Used by `@moix197/auth`'s `SessionRejectedError` (401, `code: "session_invalid"`).
+Packages that must not import next-server at runtime (it pulls Node-only modules into client bundles) can throw an error shaped like `PublicHttpErrorLike`: `{ [PUBLIC_HTTP_ERROR_BRAND]: true, expose: true, statusCode: 400–599, message, code?, translationKey? }`. `resolveErrorStatus` returns its `statusCode`; `sanitizeDbError` returns the translated `translationKey` (else `message`) and echoes `code`, so the response is `{ err: true, message, code }`. The brand is required: third-party errors following the `http-errors` `expose` convention are treated as internal (500, generic message), so their messages never leak. `PUBLIC_HTTP_ERROR_BRAND` is `Symbol.for(PUBLIC_HTTP_ERROR_BRAND_KEY)` (`"@moix197/next-server/publicHttpError"`), a registry symbol that matches across bundles; client-reachable producers that cannot import this package use `Symbol.for` with the same key. Used by `@moix197/auth`'s `SessionRejectedError` (401, `code: "session_invalid"`).
 
 ### `sanitizeDbError(error, locale)`
 

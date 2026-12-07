@@ -3,7 +3,9 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("next-auth/jwt", () => ({ getToken: vi.fn() }));
 
 import { getToken } from "next-auth/jwt";
+import { isPublicHttpError } from "@moix197/next-server";
 import {
+    SessionRejectedError,
     getVerifiedSessionUser,
     isBannedSystemRole,
     sessionUserFilter,
@@ -107,5 +109,12 @@ describe("isBannedSystemRole", () => {
         expect(isBannedSystemRole("banned")).toBe(true);
         expect(isBannedSystemRole("user")).toBe(false);
         expect(isBannedSystemRole(undefined)).toBe(false);
+    });
+});
+
+describe("SessionRejectedError", () => {
+    // Regression: next-server only exposes branded errors; an unbranded rejection would turn into a 500 and skip sign-out.
+    it("carries the next-server public HTTP error brand", () => {
+        expect(isPublicHttpError(new SessionRejectedError())).toBe(true);
     });
 });
