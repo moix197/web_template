@@ -27,7 +27,7 @@ function makeDeps(overrides?: Partial<WriteJobHistoryDeps>): WriteJobHistoryDeps
                 await fn();
             }),
         },
-        validateValues: vi.fn().mockImplementation(({ values }: any) => values),
+        validateValues: vi.fn().mockImplementation(({ values }) => values),
         models: {
             queueJobHistory: { modelName: "QueueJobHistory" },
         },
@@ -36,16 +36,16 @@ function makeDeps(overrides?: Partial<WriteJobHistoryDeps>): WriteJobHistoryDeps
                 forms: {
                     create: {
                         values: [
-                            { name: "tenantId" },
-                            { name: "jobId" },
-                            { name: "queueName" },
-                            { name: "status" },
-                            { name: "durationMs" },
-                            { name: "error" },
-                            { name: "requestId" },
-                            { name: "jobData" },
-                            { name: "returnValue" },
-                            { name: "completedAt" },
+                            { name: "tenantId", validation: "text" },
+                            { name: "jobId", validation: "text" },
+                            { name: "queueName", validation: "text" },
+                            { name: "status", validation: "text" },
+                            { name: "durationMs", validation: "text" },
+                            { name: "error", validation: "text" },
+                            { name: "requestId", validation: "text" },
+                            { name: "jobData", validation: "text" },
+                            { name: "returnValue", validation: "text" },
+                            { name: "completedAt", validation: "text" },
                         ],
                     },
                 },
@@ -155,13 +155,15 @@ describe("writeJobHistory", () => {
         expect(deps.addItemToDb).toHaveBeenCalled();
 
         // Inspect the values passed to validateValues — jobData should be sanitized
-        const validateCall = (deps.validateValues as any).mock.calls[0][0];
-        const jobData = validateCall.values.jobData;
-        // sanitizeObject replaces PII keys with "[REDACTED]"
-        expect(jobData.email).toBe("[REDACTED]");
-        expect(jobData.phone).toBe("[REDACTED]");
-        // Non-PII keys are preserved
-        expect(jobData.name).toBe("Test Job");
+        const validateCall = vi.mocked(deps.validateValues).mock.calls[0][0];
+        // sanitizeObject replaces PII keys with "[REDACTED]"; non-PII keys are preserved
+        expect(validateCall.values.jobData).toEqual(
+            expect.objectContaining({
+                email: "[REDACTED]",
+                phone: "[REDACTED]",
+                name: "Test Job",
+            }),
+        );
     });
 
     it("truncates error to 500 chars", async () => {
@@ -171,7 +173,7 @@ describe("writeJobHistory", () => {
 
         await writeJobHistory(params, deps);
 
-        const validateCall = (deps.validateValues as any).mock.calls[0][0];
+        const validateCall = vi.mocked(deps.validateValues).mock.calls[0][0];
         expect(validateCall.values.error).toHaveLength(500);
     });
 
@@ -226,7 +228,7 @@ describe("writeJobHistory", () => {
 
         await writeJobHistory(params, deps);
 
-        const validateCall = (deps.validateValues as any).mock.calls[0][0];
+        const validateCall = vi.mocked(deps.validateValues).mock.calls[0][0];
         expect(validateCall.values.requestId).toBe("req-uuid-123");
     });
 
@@ -236,7 +238,7 @@ describe("writeJobHistory", () => {
 
         await writeJobHistory(params, deps);
 
-        const validateCall = (deps.validateValues as any).mock.calls[0][0];
+        const validateCall = vi.mocked(deps.validateValues).mock.calls[0][0];
         expect(validateCall.values).not.toHaveProperty("requestId");
     });
 

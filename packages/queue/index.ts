@@ -27,6 +27,8 @@ export type {
     ScheduleJobHook,
     TenantFairnessConfig,
     SanitizedJobSummary,
+    QueueJob,
+    JobProcessor,
 } from "./src/types";
 
 // Client-safe queue-name allowlist (constant + type-guard are pure)

@@ -3,6 +3,12 @@ import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
 import { escapeHtml, escapeHtmlUrl } from "@moix197/helpers/src/escapeHtml";
 import { getMailConfig } from "./config";
 
+// @types/nodemailer only models the SES v1 transport options, so the SESv2
+// shape (`sesClient` + `SendEmailCommand`) is declared here.
+interface SesV2TransportOptions extends nodemailer.TransportOptions {
+    SES: { sesClient: SESv2Client; SendEmailCommand: typeof SendEmailCommand };
+}
+
 function getMailer() {
     const { awsAccessKeyId, awsSecretAccessKey, awsRegion } = getMailConfig();
 
@@ -16,9 +22,10 @@ function getMailer() {
     });
 
     // Create nodemailer transporter using AWS SES
-    const transporter = nodemailer.createTransport({
+    const transportOptions: SesV2TransportOptions = {
         SES: { sesClient: ses, SendEmailCommand },
-    } as any); // @types/nodemailer predates the SESv2 transport options
+    };
+    const transporter = nodemailer.createTransport(transportOptions);
 
     return transporter;
 }

@@ -1,3 +1,5 @@
+import { isObjectLike } from "./isRecord";
+
 //import { PublicKey } from "@solana/web3.js";
 
 function validatePlainText(value: string) {
@@ -224,7 +226,7 @@ function validateDateIsCompleted(value: string) {
     };
 }
 
-function validateDate(value: any) {
+function validateDate(value: unknown) {
     // The InputDate component passes Date objects, which Mongoose expects
 
     if (!value) {
@@ -373,7 +375,7 @@ function isAllowedFileUrl(url: unknown, prefixes: string[] = getFileStorageUrlPr
     return prefixes.some((prefix) => parsed.href.startsWith(prefix));
 }
 
-function validateFileObject(value: any) {
+function validateFileObject(value: unknown) {
     // Allow null or undefined for optional file fields
     if (value === null || value === undefined) {
         return {
@@ -382,7 +384,7 @@ function validateFileObject(value: any) {
     }
 
     // Must be an object
-    if (typeof value !== "object" || Array.isArray(value)) {
+    if (!isObjectLike(value) || Array.isArray(value)) {
         return {
             err: true,
             message: "File must be an object or null",
@@ -484,7 +486,7 @@ function validateObjectId(value: string) {
     };
 }
 
-function validateMentionsArray(value: any) {
+function validateMentionsArray(value: unknown) {
     // Allow empty array or null/undefined (no mentions is valid)
     if (!value || value === null || value === undefined) {
         return { err: false };
@@ -503,9 +505,9 @@ function validateMentionsArray(value: any) {
     }
 
     // Validate each mention object
-    for (const mention of value) {
+    for (const mention of value as unknown[]) {
         // Each mention must be an object
-        if (typeof mention !== "object" || mention === null) {
+        if (!isObjectLike(mention)) {
             return {
                 err: true,
                 message: "Each mention must be an object",
@@ -530,7 +532,7 @@ function validateMentionsArray(value: any) {
         }
 
         // Validate display object (REQUIRED)
-        if (!mention.display || typeof mention.display !== "object") {
+        if (!isObjectLike(mention.display)) {
             return {
                 err: true,
                 message: "Mention display object is required",
@@ -574,7 +576,7 @@ function validateMentionsArray(value: any) {
     return { err: false };
 }
 
-function validateBoolean(value: any) {
+function validateBoolean(value: unknown) {
     if (value === true || value === false) return { err: false };
     if (value === "true" || value === "false") return { err: false };
     return { err: true, message: "Value must be true or false" };
@@ -589,7 +591,7 @@ function toAllowedValues(options: SelectOption[]): Set<string> {
 
 function createSelectValidator(options: SelectOption[]) {
     const allowedValues = toAllowedValues(options);
-    return function validateSelectOption(value: any) {
+    return function validateSelectOption(value: unknown) {
         if (typeof value !== "string") {
             return { err: true, message: "Invalid option selected" };
         }
@@ -602,7 +604,7 @@ function createSelectValidator(options: SelectOption[]) {
 
 function createMultiSelectValidator(options: SelectOption[]) {
     const allowedValues = toAllowedValues(options);
-    return function validateMultiSelectOptions(value: any) {
+    return function validateMultiSelectOptions(value: unknown) {
         if (!Array.isArray(value)) {
             return { err: true, message: "Invalid options selected" };
         }

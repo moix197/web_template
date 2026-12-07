@@ -9,10 +9,13 @@ import {
     validateRichText,
     validateMentionsArray,
 } from "../utils/formTyping";
-import { validationsPerField } from "../utils/formSubmission";
+import { validateSafeObject } from "../utils/formSubmission";
 
-// validateSafeObject is registered in validationsPerField, extract it
-const validateSafeObject = validationsPerField.object[0];
+/** Simulates a nullish value reaching a typed validator from untyped JS. */
+function untypedInput(value: unknown): string {
+    return value as string;
+}
+
 
 // ─── validateSafeObject (Security Critical) ──────────────────────────
 
@@ -247,8 +250,8 @@ describe("validateObjectId", () => {
 
     it("accepts empty/null (MongoDB auto-generates)", () => {
         expect(validateObjectId("").err).toBe(false);
-        expect(validateObjectId(null as any).err).toBe(false);
-        expect(validateObjectId(undefined as any).err).toBe(false);
+        expect(validateObjectId(untypedInput(null)).err).toBe(false);
+        expect(validateObjectId(untypedInput(undefined)).err).toBe(false);
     });
 
     it("rejects wrong length", () => {

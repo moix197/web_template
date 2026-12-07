@@ -3,7 +3,7 @@ import { InlineQueueDriver, getLatestOccurrenceInWindow } from "../inlineDriver"
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-function makeJobData(overrides: Record<string, any> = {}) {
+function makeJobData(overrides: Record<string, unknown> = {}) {
     return { tenantId: "tenant_1", type: "TEST", ...overrides };
 }
 

@@ -1,11 +1,27 @@
-import { bulkValidate } from "./formSubmission";
+import {
+    bulkValidate,
+    type FieldValidationError,
+    type FieldValidationRule,
+    type ValidationRules,
+} from "./formSubmission";
+import { isObjectLike } from "./isRecord";
 import { getNestedValue, setNestedValue, zonedWallClockToUtc } from "@moix197/helpers";
 import { sanitizeRichTextHtml } from "@moix197/helpers/src/sanitizeHtml";
 
-interface validateFormAndLaunchActionsProps {
-    state: any;
-    validationValues: any;
-    successCb: (state: any) => any;
+/** What a form submit callback may report back (`err` marks a handled failure). */
+export interface FormActionResult {
+    err?: boolean;
+    message?: string;
+    title?: string;
+}
+
+interface validateFormAndLaunchActionsProps<
+    TState,
+    TResult extends FormActionResult | null | undefined,
+> {
+    state: TState;
+    validationValues: ValidationRules;
+    successCb: (state: TState) => TResult | Promise<TResult>;
     errorCb?: (errorObj: {
         err: boolean;
         message: string;
@@ -14,13 +30,18 @@ interface validateFormAndLaunchActionsProps {
     showErrorNotification?: boolean;
 }
 
-async function validateFormAndLaunchActions({
+async function validateFormAndLaunchActions<
+    TState,
+    TResult extends FormActionResult | null | undefined,
+>({
     state,
     validationValues,
     successCb,
     errorCb,
-}: validateFormAndLaunchActionsProps): Promise<any> {
-    const errResult: any = bulkValidate(state, validationValues);
+}: validateFormAndLaunchActionsProps<TState, TResult>): Promise<
+    TResult | { err: true; message: string; title: string }
+> {
+    const errResult = bulkValidate(state, validationValues);
 
     if (errResult?.length == 0 && successCb) {
         const response = await successCb(state);
@@ -28,7 +49,7 @@ async function validateFormAndLaunchActions({
     }
 
     const errorObj = {
-        err: true,
+        err: true as const,
         message: buildErrorMessageFromArray(errResult),
         title: "Validation Error",
     };
@@ -40,8 +61,8 @@ async function validateFormAndLaunchActions({
     return errorObj;
 }
 
-function buildErrorMessageFromArray(errResult: any[]) {
-    let messageToShow = [];
+function buildErrorMessageFromArray(errResult: FieldValidationError[]) {
+    const messageToShow: string[] = [];
 
     for (const item of errResult) {
         if (errResult[0].err) {
@@ -52,40 +73,7 @@ function buildErrorMessageFromArray(errResult: any[]) {
     return messageToShow.join("");
 }
 
-/*function validateValuesFromDataModelAndReturnOnlyValidOnes({
-	configs,
-	category,
-	values,
-	validFields,
-	//valueType,
-}) {
-	if (!configs[category])
-		throw new Error("Sorry, we cannot update this item at the time.");
-
-	console.log("values", values);
-
-	const validationValues = validFields.reduce((acc, item) => {
-		acc[item.name] = item.validation;
-		return acc;
-	}, {} as Record<string, any>);
-
-	const filteredValues = Object.keys(validationValues).reduce((acc, key) => {
-		if (Object.hasOwn(validationValues, key)) {
-			acc[key] = values[key];
-		}
-		return acc;
-	}, {} as Record<string, any>);
-
-	const errResult: any = bulkValidate(filteredValues, validationValues);
-
-	if (errResult?.length > 0) {
-		throw new Error(buildErrorMessageFromArray(errResult));
-	}
-
-	return filteredValues;
-}*/
-
-type FieldDef = {
+export type FieldDef = {
     name: string;
     validation: string;
     required?: boolean; // Optional, defaults to true when undefined
@@ -110,14 +98,15 @@ function resolveFieldOptions(
 type ArraySection = { name: string; values: FieldDef[]; hasSepareteActivationToggle?: boolean };
 type FieldListSection = { name: string; values: FieldDef[]; hasSepareteActivationToggle?: boolean };
 type FormsDef = {
+    hasSepareteActivationToggle?: boolean;
     values?: FieldDef[];
     arrayList?: ArraySection[];
     fieldList?: FieldListSection[];
 };
 
 // Small helpers
-function pickAllowed(obj: Record<string, any>, allowed: string[]) {
-    const out: Record<string, any> = {};
+function pickAllowed(obj: Record<string, unknown>, allowed: string[]) {
+    const out: Record<string, unknown> = {};
     for (const k of allowed) {
         // Handle both flat and nested field names
         // For nested fields like "event.location.name", use getNestedValue
@@ -136,9 +125,9 @@ function pickAllowed(obj: Record<string, any>, allowed: string[]) {
 
 // Run every "richText" field through the allow-list sanitizer before it is stored
 function sanitizeRichTextFields(
-    values: Record<string, any>,
+    values: Record<string, unknown>,
     fieldDefs: FieldDef[],
-): Record<string, any> {
+): Record<string, unknown> {
     const sanitized = { ...values };
     for (const field of fieldDefs) {
         if (field.validation !== "richText") continue;
@@ -152,16 +141,16 @@ function sanitizeRichTextFields(
 
 // Convert string dates back to Date objects for fields with type "date"
 function convertStringDatesToDateObjects(
-    values: Record<string, any>,
+    values: Record<string, unknown>,
     fieldDefs: FieldDef[],
     tenantTimezone?: string,
-): Record<string, any> {
+): Record<string, unknown> {
     const converted = { ...values };
 
     for (const field of fieldDefs) {
         // Check if field is a date field (either validation or type property)
         const isDateField =
-            field.validation === "date" || (field as any).type === "date";
+            field.validation === "date" || field.type === "date";
 
         if (isDateField) {
             // Use getNestedValue to handle both flat and nested field names
@@ -199,6 +188,27 @@ function convertStringDatesToDateObjects(
     return converted;
 }
 
+function isOptionalArray(value: unknown): boolean {
+    return value === undefined || Array.isArray(value);
+}
+
+// Config registries are code-defined but heterogeneous (`forms` mixes form
+// definitions such as create/update with entries like `defaultValues`), so
+// they stay `unknown` until narrowed here.
+function readFormsDef(
+    config: unknown,
+    valueType: string,
+): FormsDef | undefined {
+    if (!isObjectLike(config) || !isObjectLike(config.forms)) return undefined;
+    const def = config.forms[valueType];
+    if (!isObjectLike(def)) return undefined;
+    const isShapeValid =
+        isOptionalArray(def.values) &&
+        isOptionalArray(def.arrayList) &&
+        isOptionalArray(def.fieldList);
+    return isShapeValid ? def : undefined;
+}
+
 function validateValuesFromDataModelAndReturnOnlyValidOnes({
     configs,
     category,
@@ -208,9 +218,9 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
     tenantTimezone,
     resolveOptions,
 }: {
-    configs: Record<string, any>;
+    configs: Record<string, unknown>;
     category: string;
-    values: Record<string, any>;
+    values: object;
     validFields: FieldDef[] | undefined; // usually configs[category].forms[valueType].values
     valueType?: string;
     // Tenant IANA timezone used to re-anchor date-with-time fields at save.
@@ -224,9 +234,11 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
         throw new Error("Sorry, we cannot update this item at the time.");
     }
 
-    const formDef: FormsDef | undefined = configs[category]?.forms?.[valueType];
-    const allowIsActiveToggle =
-        !!configs[category]?.forms?.[valueType]?.hasSepareteActivationToggle;
+    // `values` is a plain request payload; widened so fields can be read by name.
+    const payload = values as Record<string, unknown>;
+
+    const formDef = readFormsDef(configs[category], valueType);
+    const allowIsActiveToggle = !!formDef?.hasSepareteActivationToggle;
     const arrayList: ArraySection[] = formDef?.arrayList || [];
     const fieldList: FieldListSection[] = formDef?.fieldList || [];
 
@@ -245,22 +257,22 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
         ...(allowIsActiveToggle ? ["isActive"] : []),
     ];
 
-    const providedTop = pickAllowed(values, topFieldNames);
+    const providedTop = pickAllowed(payload, topFieldNames);
     const topProvidedCount = Object.keys(providedTop).length;
 
-    const arrayCandidates: Record<string, any[]> = {};
+    const arrayCandidates: Record<string, unknown> = {};
     let arraysProvided = false;
-    for (const [key, val] of Object.entries(values)) {
+    for (const [key, val] of Object.entries(payload)) {
         const section = sectionByName.get(key);
         if (!section) continue;
         if (val === undefined) continue;
         if (!Array.isArray(val)) {
             // If they passed a non-array to an array section, we’ll validate and error below.
-            arrayCandidates[key] = val as any;
+            arrayCandidates[key] = val;
             arraysProvided = true;
             continue;
         }
-        arrayCandidates[key] = val as any[];
+        arrayCandidates[key] = val;
         arraysProvided = true;
     }
 
@@ -269,7 +281,7 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
     //    - allow only fields from section schema + _id + isActive
     //    - validate with section rules + objectId/boolean
     // ------------------------------------------------------------
-    const arrayResult: Record<string, any[]> = {};
+    const arrayResult: Record<string, Array<Record<string, unknown>>> = {};
     const arrayErrors: string[] = [];
 
     if (arraysProvided) {
@@ -277,15 +289,19 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
             const section = sectionByName.get(key);
             if (!section) continue; // safety
 
-            const items = Array.isArray(itemsMaybe) ? itemsMaybe : null;
+            const items: unknown[] | null = Array.isArray(itemsMaybe)
+                ? itemsMaybe
+                : null;
             if (!items) {
                 arrayErrors.push(`${key} must be an array.`);
                 continue;
             }
 
             // Build validation map from schema
-            const itemValidationMap = (section.values || []).reduce(
-                (acc: Record<string, any>, f) => {
+            const itemValidationMap = (section.values || []).reduce<
+                Record<string, FieldValidationRule>
+            >(
+                (acc, f) => {
                     acc[f.name] = {
                         validation: f.validation,
                         required: f.required !== false, // Default to true if undefined
@@ -294,7 +310,7 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
                     };
                     return acc;
                 },
-                {} as Record<string, any>,
+                {},
             );
 
             // enforce technical fields when present
@@ -310,10 +326,10 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
             }
 
             const allowedItemKeys = new Set(Object.keys(itemValidationMap));
-            const cleaned: any[] = [];
+            const cleaned: Array<Record<string, unknown>> = [];
 
-            items.forEach((raw, idx) => {
-                const it = raw ?? {};
+            items.forEach((raw) => {
+                const it = isObjectLike(raw) ? raw : {};
 
                 // validate only present keys defined in the map
                 const filteredItem = pickAllowed(
@@ -331,13 +347,7 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
                 const errs =
                     bulkValidate(convertedItem, itemValidationMap) || [];
                 if (errs.length > 0) {
-                    const msg = buildErrorMessageFromArray(
-                        errs.map((e: any) =>
-                            e?.path
-                                ? { ...e, path: `${key}[${idx}].${e.path}` }
-                                : e,
-                        ),
-                    );
+                    const msg = buildErrorMessageFromArray(errs);
                     arrayErrors.push(msg);
                 } else {
                     cleaned.push(
@@ -358,7 +368,7 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
     // ------------------------------------------------------------
     // 3) Validate top-level only if they actually sent any top fields
     // ------------------------------------------------------------
-    let topResult: Record<string, any> = {};
+    let topResult: Record<string, unknown> = {};
     let topErrors: string | null = null;
 
     if (
@@ -370,7 +380,7 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
 
         const validationMap = validFields
             .filter((f) => f.name in providedTop)
-            .reduce(
+            .reduce<Record<string, FieldValidationRule>>(
                 (acc, f) => {
                     acc[f.name] = {
                         validation: f.validation,
@@ -380,7 +390,7 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
                     };
                     return acc;
                 },
-                {} as Record<string, any>,
+                {},
             );
 
         if (allowIsActiveToggle && "isActive" in providedTop) {

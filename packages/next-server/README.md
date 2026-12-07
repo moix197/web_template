@@ -246,9 +246,9 @@ interface AuthConfig {
   permissionsFrom?: PermissionsResolver; // string shorthand or function
   tenantIdFrom?: TenantIdResolver;       // string shorthand or function
   tenantRolesFrom?: TenantRolesResolver;
-  populate?: any;       // default: { path: "tenantId" }
+  populate?: unknown;   // default: { path: "tenantId" }
   secret?: string;      // injected by caller (customApiHandler) — module never reads process.env
-  models?: any;         // injected by caller
+  models?: Record<string, unknown>; // injected by caller
 }
 
 type PermissionsResolver =

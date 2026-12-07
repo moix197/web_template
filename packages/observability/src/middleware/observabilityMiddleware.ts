@@ -28,18 +28,24 @@ import { logger } from "../logger";
  * The runner in `packages/next-server/src/middleware/runner.ts` calls
  * `after(ctx, result, cfg)` and `error(ctx, err, cfg)`.
  */
-interface RequestContext {
+export interface RequestContext {
     requestId: string;
     startedAt: number;
     body: unknown;
     tenantId?: string;
     userTenantId?: string;
-    userTenant?: any;
+    userTenant?: { userId?: unknown };
     state: Map<string, unknown>;
 }
 
 export interface ObservabilityMiddlewareDeps {
     writeActivityDeps: WriteUserActivityDeps;
+}
+
+/** Membership `userId` may be a string or an ObjectId; the record stores a string. */
+function resolveUserId(ctx: RequestContext): string | undefined {
+    const userId = ctx.userTenant?.userId;
+    return userId == null ? undefined : String(userId);
 }
 
 /**
@@ -48,8 +54,12 @@ export interface ObservabilityMiddlewareDeps {
  */
 function resolveCategory(cfg: ObservabilityConfig, ctx: RequestContext): string {
     if (cfg.category === "body.category") {
-        const body = ctx.body as Record<string, any> | null;
-        return body?.category ?? "unknown";
+        const body = ctx.body;
+        const category =
+            typeof body === "object" && body !== null && "category" in body
+                ? body.category
+                : undefined;
+        return typeof category === "string" ? category : "unknown";
     }
     return cfg.category;
 }
@@ -74,7 +84,7 @@ export function createObservabilityMiddleware(deps: ObservabilityMiddlewareDeps)
             const requestId = ctx.requestId;
             const tenantId = ctx.tenantId;
             const userTenantId = ctx.userTenantId;
-            const userId = ctx.userTenant?.userId?.toString?.() ?? ctx.userTenant?.userId;
+            const userId = resolveUserId(ctx);
             const durationMs = Date.now() - ctx.startedAt;
             const category = resolveCategory(cfg, ctx);
 
@@ -99,7 +109,7 @@ export function createObservabilityMiddleware(deps: ObservabilityMiddlewareDeps)
             const requestId = ctx.requestId;
             const tenantId = ctx.tenantId;
             const userTenantId = ctx.userTenantId;
-            const userId = ctx.userTenant?.userId?.toString?.() ?? ctx.userTenant?.userId;
+            const userId = resolveUserId(ctx);
             const durationMs = Date.now() - ctx.startedAt;
             const category = resolveCategory(cfg, ctx);
 

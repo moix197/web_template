@@ -37,9 +37,11 @@ export { MY_QUEUE } from "./src/constants";
 
 ```typescript
 import { QueueManager } from "@moix197/queue/server";
+import type { QueueJob, GenericJobData } from "@moix197/queue";
 import { MY_QUEUE } from "./constants";
 
-QueueManager.registerWorker(MY_QUEUE, async (job) => {
+// `job.data` is `unknown` by default; annotate the shape your queue carries.
+QueueManager.registerWorker(MY_QUEUE, async (job: QueueJob<GenericJobData & { type: string }>) => {
     const { type, tenantId, ...data } = job.data;
     // Process job based on type
 }, 5); // concurrency

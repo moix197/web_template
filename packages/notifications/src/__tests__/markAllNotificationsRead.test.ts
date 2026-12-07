@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, type Mock } from "vitest";
 import { markAllNotificationsRead } from "../utils/markAllNotificationsRead";
 
 const TENANT = "64b000000000000000000001";
@@ -7,8 +7,11 @@ function makeIds(count: number) {
     return Array.from({ length: count }, (_, i) => i.toString(16).padStart(24, "0"));
 }
 
-function sentBody(fetchFn: ReturnType<typeof vi.fn>, call: number): any {
-    return JSON.parse((fetchFn.mock.calls[call] as any)[1].body);
+function sentBody(
+    fetchFn: Mock<(url: string, init: { body: string }) => Promise<unknown>>,
+    call: number,
+): { ids: string[]; category: string; activeTenant: { _id: string } } {
+    return JSON.parse(fetchFn.mock.calls[call][1].body);
 }
 
 describe("markAllNotificationsRead", () => {

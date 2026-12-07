@@ -3,7 +3,7 @@ import type { MiddlewareModule, RequestContext } from "./types";
 
 export interface RunMiddlewareChainArgs {
     /** Module list in registration order (forward pass order). */
-    modules: MiddlewareModule<any>[];
+    modules: MiddlewareModule[];
     /** Per-module config keyed by `module.name`. */
     configs: Record<string, unknown>;
     /** The actual route handler. May read `ctx` via `getRequestContext()`. */
@@ -42,7 +42,7 @@ export async function runMiddlewareChain({
     const ctx = buildInitialContext(req);
 
     return runWithRequestContext(ctx, async () => {
-        const visited: MiddlewareModule<any>[] = [];
+        const visited: MiddlewareModule[] = [];
         let beforeThrew = false;
         let beforeError: unknown;
 
@@ -113,7 +113,7 @@ function buildInitialContext(req: Request): RequestContext {
  * error handlers themselves.
  */
 async function runErrorPass(
-    visited: MiddlewareModule<any>[],
+    visited: MiddlewareModule[],
     ctx: RequestContext,
     err: unknown,
     configs: Record<string, unknown>

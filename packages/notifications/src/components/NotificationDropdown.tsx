@@ -41,7 +41,9 @@ interface NotificationDropdownProps {
     onRefresh?: () => void;
 }
 
-const typeToBadgeColor: Record<string, string> = {
+type BadgeColor = NonNullable<React.ComponentProps<typeof Badge>["color"]>;
+
+const typeToBadgeColor: Record<NotificationItem["type"], BadgeColor> = {
     success: "success",
     warning: "warning",
     error: "failure",
@@ -262,9 +264,9 @@ export function NotificationDropdown({
                                         <div className="flex items-center gap-2 mt-1.5">
                                             <Badge
                                                 color={
-                                                    (typeToBadgeColor[
+                                                    typeToBadgeColor[
                                                         notification.type
-                                                    ] as any) || "info"
+                                                    ] || "info"
                                                 }
                                                 className="text-[10px] px-1.5 py-0"
                                             >

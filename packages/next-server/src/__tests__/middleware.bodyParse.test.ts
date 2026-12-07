@@ -229,20 +229,19 @@ describe("requestId builtin", () => {
 
     it("sets X-Request-Id header when handler returns a Response", async () => {
         let response: Response | undefined;
+        let capturedRequestId: string | undefined;
         await runMiddlewareChain({
             modules: [requestId],
             configs: {},
             handler: async (_req, ctx) => {
                 response = new Response("ok", { status: 200 });
                 // capture the requestId for comparison
-                (response as any).__requestId = ctx.requestId;
+                capturedRequestId = ctx.requestId;
                 return response;
             },
             req: new Request("https://example.com/api/test"),
         });
         expect(response).toBeDefined();
-        expect(response!.headers.get("x-request-id")).toBe(
-            (response as any).__requestId
-        );
+        expect(response!.headers.get("x-request-id")).toBe(capturedRequestId);
     });
 });

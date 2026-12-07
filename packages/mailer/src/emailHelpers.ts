@@ -1,6 +1,7 @@
 import { interpolateString } from "@moix197/helpers";
 import { interpolateHtml } from "@moix197/helpers/src/interpolateHtml";
 import { logger } from "@moix197/observability/server";
+import { getErrorMessage } from "./errorMessage";
 import {
 	queueWorkspaceInviteEmail,
 	queueVerificationEmail,
@@ -31,8 +32,8 @@ export interface EmailConfig {
 export async function sendEmailFromHook(
 	recipientEmail: string,
 	emailConfig: EmailConfig,
-	itemData: Record<string, any>,
-	mailerFunctions?: any // Deprecated: kept for backwards compatibility
+	itemData: Record<string, unknown>,
+	mailerFunctions?: unknown // Deprecated: kept for backwards compatibility
 ): Promise<{ success: boolean; messageId?: string; error?: string; mode?: "queue" | "sync" }> {
 	try {
 		// Interpolate subject
@@ -96,11 +97,11 @@ export async function sendEmailFromHook(
 
 			return result;
 		}
-	} catch (error: any) {
+	} catch (error) {
 		logger.error("[sendEmailFromHook] Error sending email", { error: String(error) });
 		return {
 			success: false,
-			error: error.message || "Unknown error",
+			error: getErrorMessage(error),
 		};
 	}
 }

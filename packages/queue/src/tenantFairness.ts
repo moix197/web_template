@@ -67,7 +67,7 @@ export async function acquireTenantSlot(
 ): Promise<boolean> {
     if (!redis) return true;
     const key = getTenantSlotKey(queueName, tenantId);
-    const result = await (redis as any).eval(
+    const result = await redis.eval(
         ACQUIRE_SLOT_LUA,
         1,
         key,
@@ -88,5 +88,5 @@ export async function releaseTenantSlot(
 ): Promise<void> {
     if (!redis) return;
     const key = getTenantSlotKey(queueName, tenantId);
-    await (redis as any).eval(RELEASE_SLOT_LUA, 1, key);
+    await redis.eval(RELEASE_SLOT_LUA, 1, key);
 }

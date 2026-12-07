@@ -28,13 +28,19 @@ const configs = {
     misc: { forms: { update: { values: [tagsField, sizeField, contactField] } } },
 };
 
+const formByCategory = {
+    tenants: configs.tenants.forms.create,
+    userTenants: configs.userTenants.forms.update,
+    misc: configs.misc.forms.update,
+};
+
 function validate(category: keyof typeof configs, values: Record<string, unknown>, extra: Record<string, unknown> = {}) {
     const valueType = category === "tenants" ? "create" : "update";
     return validateValuesFromDataModelAndReturnOnlyValidOnes({
         configs,
         category,
         values,
-        validFields: (configs[category].forms as any)[valueType].values,
+        validFields: formByCategory[category].values,
         valueType,
         ...extra,
     });
