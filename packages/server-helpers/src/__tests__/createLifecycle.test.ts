@@ -17,6 +17,8 @@ vi.mock("@moix197/db/server", () => ({
     { category: "contacts", id: "inserted-id-001", data: { _id: "inserted-id-001" } },
   ]),
   updateItemFromDb: vi.fn().mockResolvedValue({ _id: "updated-id-001" }),
+  updateDocument: vi.fn().mockResolvedValue({ acknowledged: true }),
+  isTenantScopedModel: vi.fn().mockReturnValue(true),
   checkIfItemExistsOnDb: vi.fn().mockResolvedValue(null),
 }));
 
@@ -49,7 +51,7 @@ vi.mock("@moix197/observability/server", () => ({
 // Re-imports after mocks
 // ---------------------------------------------------------------------------
 
-import { addItemToDb } from "@moix197/db/server";
+import { addItemToDb, updateItemFromDb } from "@moix197/db/server";
 import { runFieldListHooks, runConfigActions } from "@moix197/helpers/server";
 import { canCreateWithoutActiveTenant } from "@moix197/helpers";
 
@@ -309,6 +311,41 @@ describe("buildOperationCallback", () => {
     expect(addItemToDb).toHaveBeenCalledWith(
       expect.objectContaining({ category: "contacts", session: fakeSession }),
     );
+  });
+
+  it("hook updates keep the hook's full filter and are pinned to the tenant", async () => {
+    const TENANT = "64b7f0c2a1b2c3d4e5f60718";
+    const ITEM = "64b7f0c2a1b2c3d4e5f60719";
+    const cb = buildOperationCallback(undefined, TENANT);
+
+    await cb({
+      isUpdate: true,
+      category: "tasks",
+      data: { dueAt: 1 },
+      models: { tasks: {} },
+      filter: { _id: ITEM, kind: "edit", tenantId: "64b7f0c2a1b2c3d4e5f60799" },
+    });
+
+    expect(updateItemFromDb).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: ITEM,
+        filterValues: { kind: "edit", tenantId: TENANT },
+      }),
+    );
+  });
+
+  it("hook updates without a tenant fail closed on tenant-scoped models", async () => {
+    const cb = buildOperationCallback();
+    await expect(
+      cb({
+        isUpdate: true,
+        category: "tasks",
+        data: {},
+        models: { tasks: {} },
+        filter: { _id: "64b7f0c2a1b2c3d4e5f60719" },
+      }),
+    ).rejects.toThrow();
+    expect(updateItemFromDb).not.toHaveBeenCalled();
   });
 
   it("uses args.session over routeSession when both are provided", async () => {

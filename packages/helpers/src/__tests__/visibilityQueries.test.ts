@@ -1,8 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { Types } from "mongoose";
 import {
     buildVisibilityRulesQuery,
+    buildMembershipBasedVisibilityQuery,
+    buildRelatedItemVisibilityQuery,
     canUserAccessItem,
+    canUserAccessItemWithMembership,
     DEFAULT_VISIBILITY_CONFIG,
     mergeVisibilityConfig,
     type VisibilityContext,
@@ -263,5 +266,52 @@ describe("mergeVisibilityConfig", () => {
         expect(config.rules.custom).toBeDefined();
         // Default rules still present
         expect(config.rules.private).toBeDefined();
+    });
+});
+
+// A memberships model whose queries reject, as on a DB outage.
+function makeFailingModels() {
+    const fail = () => Promise.reject(new Error("db down"));
+    return {
+        memberships: {
+            find: () => ({ distinct: fail }),
+            findOne: fail,
+        },
+        comments: { distinct: fail },
+    };
+}
+
+describe("visibility builders fail closed on lookup errors", () => {
+    it("membership-based query rethrows instead of a creator/owner fallback", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        await expect(
+            buildMembershipBasedVisibilityQuery(
+                makeContext(),
+                "projects",
+                makeFailingModels(),
+                DEFAULT_VISIBILITY_CONFIG
+            )
+        ).rejects.toThrow("db down");
+    });
+
+    it("related-item query matches nothing", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        await expect(
+            buildRelatedItemVisibilityQuery(makeContext(), "comments", {}, makeFailingModels())
+        ).resolves.toEqual({ _id: { $in: [] } });
+    });
+
+    it("membership access check denies", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        await expect(
+            canUserAccessItemWithMembership(
+                "hidden",
+                DEFAULT_VISIBILITY_CONFIG,
+                makeContext(),
+                { _id: new Types.ObjectId(), createdBy: otherUserId },
+                "projects",
+                makeFailingModels()
+            )
+        ).resolves.toBe(false);
     });
 });

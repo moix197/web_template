@@ -5,6 +5,7 @@ import {
     getMembershipTenantId,
     findTenantItem,
     buildCascadeDeleteFilter,
+    resolveHookFilter,
 } from "../routeHelpers";
 
 const TENANT = "64b7f0c2a1b2c3d4e5f60718";
@@ -111,5 +112,27 @@ describe("buildCascadeDeleteFilter", () => {
 
     it("skips without a valid tenant", () => {
         expect(buildCascadeDeleteFilter(hook, { _id: ITEM }, "")).toBeNull();
+    });
+});
+
+describe("resolveHookFilter", () => {
+    it("resolves references, keeps literals and adds no tenant", () => {
+        expect(resolveHookFilter({ scopeId: "_id", status: "active" }, { _id: ITEM })).toEqual({
+            scopeId: ITEM,
+            status: "active",
+        });
+    });
+
+    it("fails closed when an id reference is missing", () => {
+        expect(resolveHookFilter({ _id: "linkedTaskId" }, { _id: ITEM })).toBeNull();
+    });
+
+    it("fails closed when a referenced value is a query operator", () => {
+        expect(resolveHookFilter({ _id: "incomingEmailId" }, { incomingEmailId: { $ne: null } })).toBeNull();
+    });
+
+    it("fails closed on a missing or literal-only filter", () => {
+        expect(resolveHookFilter(undefined, { _id: ITEM })).toBeNull();
+        expect(resolveHookFilter({ status: "active" }, { _id: ITEM })).toBeNull();
     });
 });
