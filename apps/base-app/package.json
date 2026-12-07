@@ -41,15 +41,11 @@
         "react-dom": "*"
     },
     "devDependencies": {
-        "@types/mongoose": "^5.11.97",
         "@types/papaparse": "^5.5.2",
         "@types/node": "^20",
         "@types/react": "*",
         "@types/react-dom": "*",
-        "css-loader": "^6.10.0",
         "eslint": "^9",
-        "postcss-loader": "^7.3.4",
-        "style-loader": "^3.3.4",
         "tailwindcss": "^4.0.0",
         "typescript": "*"
     }

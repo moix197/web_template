@@ -1,1 +1,0 @@
-{"version":3,"file":"mailer.d.ts","sourceRoot":"","sources":["../../src/mailer.ts"],"names":[],"mappings":"AAGA,iBAAS,SAAS,QAcjB;AAED,KAAK,iBAAiB,GAAG;IACrB,EAAE,EAAE,MAAM,CAAC;IACX,aAAa,EAAE,MAAM,CAAC;IACtB,UAAU,EAAE,MAAM,CAAC;CACtB,CAAC;AAEF,iBAAe,wBAAwB,CAAC,EACpC,EAAE,EACF,aAAa,EACb,UAAU,GACb,EAAE,iBAAiB;;;GA+BnB;AAiBD,OAAO,EAAE,wBAAwB,EAAE,SAAS,EAAE,CAAC"}

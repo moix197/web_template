@@ -153,7 +153,6 @@ export {
 } from "./src/components/ui/dropdown-menu";
 export { CategoryPageHeader } from "./src/components/headers/CategoryPageHeader";
 export type { CategoryPageHeaderProps } from "./src/components/headers/CategoryPageHeader";
-export { DashboardSkeleton } from "./src/components/skeletons/DashboardSkeleton";
 export { SideNavSkeleton } from "./src/components/skeletons/SideNavSkeleton";
 export { ContentAreaSkeleton } from "./src/components/skeletons/ContentAreaSkeleton";
 export { SideNav } from "./src/components/nav/SideNav";
@@ -166,12 +165,8 @@ export type {
 } from "./src/components/nav/SectionNavigator";
 export { AutoCarousel } from "./src/components/carousels/AutoCarousel";
 export { BasicButton } from "./src/components/buttons/Basic";
-export { Hero } from "./src/components/sections/Hero";
-export { PlansShowCase } from "./src/components/sections/PlansShowcase";
-export { Reviews } from "./src/components/sections/Reviews";
 export { SectionLayout } from "./src/components/sections/SectionLayout";
 export { SectionWithContent } from "./src/components/sections/SectionWithContent";
-export { VideoWithReview } from "./src/components/sections/VideoWithReview";
 export { FAQ } from "./src/components/sections/FAQ";
 export type { FAQProps, FAQItem } from "./src/components/sections/FAQ";
 export { Footer } from "./src/components/sections/Footer";
