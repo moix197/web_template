@@ -45,6 +45,7 @@ type TenantsListResponse = {
 /** `/api/getFilteredConfigs` response (server JSON): role-filtered configs by category. */
 type FilteredConfigsResponse = {
     err?: { message?: string } | true;
+    message?: string;
     value?: { configs?: Readonly<Record<string, ClientCategoryConfig>> };
 };
 
@@ -422,11 +423,11 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                     );
                     setConfigState({
                         status: "error",
-                        // `err` is `true` on apiHandler errors (its text is
-                        // `response.message`), so this falls back to the default.
+                        // `err` is `true` on apiHandler errors; its text is
+                        // `response.message`.
                         message:
                             (response.err === true
-                                ? undefined
+                                ? response.message
                                 : response.err.message) ||
                             "Failed to load configs",
                     });
