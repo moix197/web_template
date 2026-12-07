@@ -1,31 +1,19 @@
-// Row types + pure list helpers for the billing operator page. Rows are what
-// the generic read route (`getData`) returns for the `subscriptions` /
-// `invoices` configs (only their `forms.read` fields) and what the audit-log
+// Row types + pure helpers for the billing operator page. Rows are what the
+// operator read routes return (whitelisted summaries, see
+// packages/payments/src/helpers/billingAdminReads.ts) and what the audit-log
 // route returns.
-import { isObjectIdString } from "./billingActionForms";
+import type {
+    PlatformInvoiceSummary,
+    PlatformSubscriptionSummary,
+    TenantBillingOverview,
+    TenantSummary,
+} from "@moix197/payments/src/helpers/billingAdminReads";
+import type { BillingActionTarget, BillingTargetRef } from "./billingActionForms";
 
-export interface SubscriptionRow {
-    _id: string;
-    parent_id?: string;
-    planName?: string;
-    status: string;
-    price?: number;
-    currency?: string;
-    interval?: string;
-    cancelAt?: string | null;
-}
-
-export interface InvoiceRow {
-    _id: string;
-    seqId?: number | string;
-    billToName?: string;
-    billToEmail?: string;
-    amountDue?: number;
-    currency?: string;
-    status: string;
-    provider?: string;
-    createdAt?: string;
-}
+export type TenantRow = TenantSummary;
+export type SubscriptionRow = PlatformSubscriptionSummary;
+export type InvoiceRow = PlatformInvoiceSummary;
+export type TenantOverview = TenantBillingOverview;
 
 export interface AuditLogRow {
     _id: string;
@@ -36,33 +24,42 @@ export interface AuditLogRow {
     createdAt?: string;
 }
 
-/** Filter sent to `getData` for the selected tenant's platform subscriptions. */
-export const RECENT_SUBSCRIPTIONS_FILTER = { _limit: "100" } as const;
-export const RECENT_INVOICES_FILTER = { _sort: "createdAt", _order: "desc", _limit: "100" } as const;
+export const BILLING_TENANT_SEARCH_URL = "/api/admin/billing/tenants";
+export const BILLING_TENANT_OVERVIEW_URL = "/api/admin/billing/tenant-overview";
+/** Same bounds as the server (TENANT_SEARCH_MIN_LENGTH / _MAX_LENGTH). */
+export const TENANT_QUERY_MIN_LENGTH = 2;
+export const TENANT_QUERY_MAX_LENGTH = 100;
+/** Server cap on search results (TENANT_SEARCH_MAX_RESULTS). */
+export const TENANT_SEARCH_MAX_RESULTS = 20;
+export const INVOICE_PAGE_SIZE = 20;
 export const AUDIT_LOG_LIMIT = 25;
 
-export function subscriptionsFilter(tenantId: string | null) {
-    return tenantId ? { parent_id: tenantId } : { ...RECENT_SUBSCRIPTIONS_FILTER };
+/** Trimmed search text, or null when the server would reject it. */
+export function normalizeTenantQuery(value: string): string | null {
+    const q = value.trim();
+    return q.length >= TENANT_QUERY_MIN_LENGTH && q.length <= TENANT_QUERY_MAX_LENGTH ? q : null;
 }
 
-function matches(query: string, haystack: Array<string | number | undefined>): boolean {
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    return haystack.some((value) => value !== undefined && String(value).toLowerCase().includes(q));
+type Envelope = { err?: boolean; result?: unknown } | null;
+
+/** `{ result: { value: TenantRow[] } }` of the tenant search route; null on error. */
+export function parseTenantSearchResponse(res: unknown): TenantRow[] | null {
+    const body = res as Envelope;
+    const value = (body?.result as { value?: unknown } | undefined)?.value;
+    return body && !body.err && Array.isArray(value) ? (value as TenantRow[]) : null;
 }
 
-export function filterSubscriptions(rows: SubscriptionRow[], query: string): SubscriptionRow[] {
-    return rows.filter((r) => matches(query, [r.planName, r.status, r.parent_id, r.interval]));
-}
-
-export function filterInvoices(rows: InvoiceRow[], query: string): InvoiceRow[] {
-    return rows.filter((r) => matches(query, [r.seqId, r.billToName, r.billToEmail, r.status, r.provider]));
-}
-
-/** A typed tenant id is usable only when it is a 24-hex string. */
-export function parseTenantId(value: string): string | null {
-    const trimmed = value.trim();
-    return isObjectIdString(trimmed) ? trimmed : null;
+/** `{ result: TenantOverview }` of the overview route; null on error. */
+export function parseOverviewResponse(res: unknown): TenantOverview | null {
+    const body = res as Envelope;
+    const result = body?.result as Partial<TenantOverview> | undefined;
+    const ok =
+        !!body &&
+        !body.err &&
+        !!result?.tenant &&
+        Array.isArray(result.subscriptions) &&
+        Array.isArray(result.invoices?.value);
+    return ok ? (result as TenantOverview) : null;
 }
 
 /** Reads `{ result: { value, hasMore } }` of the audit-log route; null on error. */
@@ -70,4 +67,46 @@ export function parseAuditLogResponse(res: unknown): { rows: AuditLogRow[]; hasM
     const body = res as { err?: boolean; result?: { value?: unknown; hasMore?: unknown } } | null;
     if (!body || body.err || !Array.isArray(body.result?.value)) return null;
     return { rows: body.result.value as AuditLogRow[], hasMore: body.result.hasMore === true };
+}
+
+/** The loaded subscription an invoice is linked to (refund + end subscription). */
+export function findLinkedSubscription(
+    invoice: InvoiceRow | null,
+    subscriptions: SubscriptionRow[],
+): SubscriptionRow | null {
+    if (!invoice?.subscriptionId) return null;
+    return subscriptions.find((s) => s._id === invoice.subscriptionId) ?? null;
+}
+
+export interface BillingSelection {
+    subscriptionId: string | null;
+    invoiceId: string | null;
+}
+
+/**
+ * Action target built from the LOADED overview, so `expectedStatus` (and the
+ * linked subscription's status for refund + end subscription) is pre-filled
+ * from current state. The server compare-and-set stays the enforcement.
+ */
+export function buildTargetRef(
+    kind: BillingActionTarget,
+    overview: TenantOverview | null,
+    selection: BillingSelection,
+): BillingTargetRef | null {
+    if (!overview) return null;
+    if (kind === "tenant") return { id: overview.tenant._id, status: overview.tenant.status };
+    if (kind === "subscription") {
+        const sub = overview.subscriptions.find((s) => s._id === selection.subscriptionId);
+        return sub ? { id: sub._id, status: sub.status } : null;
+    }
+    const invoice = overview.invoices.value.find((i) => i._id === selection.invoiceId) ?? null;
+    if (!invoice) return null;
+    const linked = findLinkedSubscription(invoice, overview.subscriptions);
+    return {
+        id: invoice._id,
+        status: invoice.status,
+        amountDue: invoice.amountDue ?? undefined,
+        currency: invoice.currency ?? undefined,
+        linkedSubscription: linked && { id: linked._id, status: linked.status, planName: linked.planName },
+    };
 }

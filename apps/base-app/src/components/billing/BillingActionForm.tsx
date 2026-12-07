@@ -7,11 +7,9 @@ import { SolidButton } from "@moix197/base-ui";
 import { Input } from "@moix197/base-ui/src/components/ui/input";
 import { Label } from "@moix197/base-ui/src/components/ui/label";
 import { Textarea } from "@moix197/base-ui/src/components/ui/textarea";
-import { uiStrings, useLocale } from "@moix197/i18n";
+import { interpolate, uiStrings, useLocale } from "@moix197/i18n";
 import {
     BILLING_ACTIONS,
-    CANCELLABLE_SUBSCRIPTION_STATUSES,
-    REACTIVATABLE_TENANT_STATUSES,
     REASON_MAX_LENGTH,
     type BillingActionName,
     type BillingErrorKey,
@@ -25,11 +23,9 @@ interface BillingActionFormProps {
     target: BillingTargetRef | null;
     values: BillingFormValues;
     errors: BillingFormErrors;
-    tenantStatus: string;
     submitting: boolean;
     onActionChange: (action: BillingActionName) => void;
     onChange: (patch: Partial<BillingFormValues>) => void;
-    onTenantStatusChange: (status: string) => void;
     onSubmit: () => void;
 }
 
@@ -43,11 +39,25 @@ function FieldError({ id, error }: { id: string; error?: BillingErrorKey }) {
     );
 }
 
+/** The invoice's linked subscription; its loaded status is sent as expectedSubscriptionStatus. */
+function LinkedSubscription({ target }: { target: BillingTargetRef | null }) {
+    const { locale } = useLocale();
+    const t = uiStrings.billingAdmin;
+    if (!target) return null;
+    const linked = target.linkedSubscription;
+    if (!linked) return <p className="text-sm text-muted-foreground">{t.noLinkedSubscription[locale]}</p>;
+    return (
+        <p className="text-sm text-muted-foreground">
+            {interpolate(t.linkedSubscriptionLabel[locale], { plan: linked.planName ?? linked.id, status: linked.status })}
+        </p>
+    );
+}
+
 const SELECT_CLASS = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
 
 export function BillingActionForm(props: BillingActionFormProps) {
-    const { action, target, values, errors, tenantStatus, submitting } = props;
-    const { onActionChange, onChange, onTenantStatusChange, onSubmit } = props;
+    const { action, target, values, errors, submitting } = props;
+    const { onActionChange, onChange, onSubmit } = props;
     const { locale } = useLocale();
     const t = uiStrings.billingAdmin;
 
@@ -76,34 +86,16 @@ export function BillingActionForm(props: BillingActionFormProps) {
                 <p className="text-sm text-muted-foreground">{t[`help.${action}`][locale]}</p>
             </div>
 
-            {action === "reactivate-tenant" ? (
-                <div className="space-y-1">
-                    <Label htmlFor="billing-tenant-status">{t.tenantStatusLabel[locale]}</Label>
-                    <select
-                        id="billing-tenant-status"
-                        className={SELECT_CLASS}
-                        value={tenantStatus}
-                        onChange={(e) => onTenantStatusChange(e.target.value)}
-                    >
-                        {REACTIVATABLE_TENANT_STATUSES.map((s) => (
-                            <option key={s} value={s}>
-                                {s}
-                            </option>
-                        ))}
-                    </select>
-                </div>
-            ) : (
-                <div className="text-sm">
-                    <span className="text-muted-foreground">{t.targetLabel[locale]}: </span>
-                    {target ? (
-                        <>
-                            <code>{target.id}</code> ({t.expectedStatus[locale]}: {target.status})
-                        </>
-                    ) : (
-                        t.noTargetSelected[locale]
-                    )}
-                </div>
-            )}
+            <div className="text-sm">
+                <span className="text-muted-foreground">{t.targetLabel[locale]}: </span>
+                {target ? (
+                    <>
+                        <code>{target.id}</code> ({t.expectedStatus[locale]}: {target.status})
+                    </>
+                ) : (
+                    t.noTargetSelected[locale]
+                )}
+            </div>
             <FieldError id="billing-target-error" error={errors.target} />
 
             {action === "comp-subscription" && (
@@ -168,25 +160,8 @@ export function BillingActionForm(props: BillingActionFormProps) {
                         />
                         {t.endSubscriptionLabel[locale]}
                     </label>
-                    {values.endSubscription && (
-                        <div className="space-y-1">
-                            <Label htmlFor="billing-sub-status">{t.expectedSubscriptionStatusLabel[locale]}</Label>
-                            <select
-                                id="billing-sub-status"
-                                className={SELECT_CLASS}
-                                value={values.expectedSubscriptionStatus}
-                                onChange={(e) => onChange({ expectedSubscriptionStatus: e.target.value })}
-                            >
-                                <option value="" />
-                                {CANCELLABLE_SUBSCRIPTION_STATUSES.map((s) => (
-                                    <option key={s} value={s}>
-                                        {s}
-                                    </option>
-                                ))}
-                            </select>
-                            <FieldError id="billing-sub-status-error" error={errors.expectedSubscriptionStatus} />
-                        </div>
-                    )}
+                    <LinkedSubscription target={target} />
+                    <FieldError id="billing-end-subscription-error" error={errors.endSubscription} />
                 </div>
             )}
 

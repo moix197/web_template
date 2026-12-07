@@ -1,10 +1,12 @@
 "use client";
 
-// Billing operator dashboard (system owner only). Composes the tenant picker,
-// the tenant's billing state, the action form with its confirm step and the
-// audit trail. Validation lives in `@/lib/billingActionForms`, I/O in
-// `useBillingAdmin`. The routes under /api/admin/billing are the enforcement.
-import { useMemo, useState } from "react";
+// Billing operator dashboard (system owner only). Composes the tenant search
+// picker, the tenant's platform billing (status, subscriptions, invoices),
+// the action form with its confirm step and the audit trail. Targets and their
+// expected statuses come from the loaded overview (`buildTargetRef`);
+// validation lives in `@/lib/billingActionForms`, I/O in `useBillingAdmin`.
+// The routes under /api/admin/billing are the enforcement.
+import { useState } from "react";
 import { interpolate, uiStrings, useLocale } from "@moix197/i18n";
 import { useBillingAdmin } from "@/hooks/useBillingAdmin";
 import { QueueConfirmDialog } from "@/components/queue/QueueConfirmDialog";
@@ -17,13 +19,15 @@ import {
     type BillingFormValues,
     type BillingTargetRef,
 } from "@/lib/billingActionForms";
-import type { InvoiceRow, SubscriptionRow } from "@/lib/billingAdminData";
+import { INVOICE_PAGE_SIZE, buildTargetRef, type BillingSelection, type TenantRow } from "@/lib/billingAdminData";
 import { AuditLogList } from "./AuditLogList";
 import { BillingActionForm } from "./BillingActionForm";
 import { InvoiceList, SubscriptionList } from "./BillingStateLists";
 import { TenantPicker } from "./TenantPicker";
 
 type Locale = "en" | "es";
+
+const NO_SELECTION: BillingSelection = { subscriptionId: null, invoiceId: null };
 
 function describeRequest(
     action: BillingActionName,
@@ -56,46 +60,37 @@ function describeRequest(
     return text + t.confirmAudited[locale];
 }
 
+function TenantStatusLine({ status }: { status: string }) {
+    const { locale } = useLocale();
+    return (
+        <p className="text-sm">
+            <span className="text-muted-foreground">{uiStrings.billingAdmin.tenantStatusCurrent[locale]}: </span>
+            <span className="font-medium">{status}</span>
+        </p>
+    );
+}
+
 export function BillingAdminDashboard() {
     const { locale } = useLocale();
     const t = uiStrings.billingAdmin;
-    const [tenantId, setTenantId] = useState<string | null>(null);
+    const [tenant, setTenant] = useState<TenantRow | null>(null);
     const [action, setAction] = useState<BillingActionName>("comp-subscription");
-    const [subscription, setSubscription] = useState<SubscriptionRow | null>(null);
-    const [invoice, setInvoice] = useState<InvoiceRow | null>(null);
-    const [tenantStatus, setTenantStatus] = useState("paused");
+    const [selection, setSelection] = useState<BillingSelection>(NO_SELECTION);
     const [values, setValues] = useState<BillingFormValues>(EMPTY_BILLING_FORM);
     const [errors, setErrors] = useState<BillingFormErrors>({});
     const [pending, setPending] = useState<{ body: Record<string, unknown>; message: string } | null>(null);
-    const billing = useBillingAdmin(tenantId);
-    // The shared list can briefly hold the previous (unfiltered) fetch: keep only the tenant's rows.
-    const tenantSubscriptions = billing.subscriptions?.filter((s) => s.parent_id === tenantId) ?? null;
-
-    const target = useMemo<BillingTargetRef | null>(() => {
-        const kind = getBillingAction(action).target;
-        if (kind === "subscription") return subscription && { id: subscription._id, status: subscription.status };
-        if (kind === "invoice") {
-            return invoice && { id: invoice._id, status: invoice.status, amountDue: invoice.amountDue, currency: invoice.currency };
-        }
-        return tenantId ? { id: tenantId, status: tenantStatus } : null;
-    }, [action, subscription, invoice, tenantId, tenantStatus]);
+    const billing = useBillingAdmin(tenant?._id ?? null);
+    const overview = billing.overview;
+    const target = buildTargetRef(getBillingAction(action).target, overview, selection);
 
     const patchValues = (patch: Partial<BillingFormValues>) => setValues((v) => ({ ...v, ...patch }));
     const resetForm = () => {
         setValues(EMPTY_BILLING_FORM);
         setErrors({});
     };
-
-    const selectTenant = (id: string) => {
-        setTenantId(id);
-        setSubscription(null);
-        setInvoice(null);
-        resetForm();
-    };
-    const clearTenant = () => {
-        setTenantId(null);
-        setSubscription(null);
-        setInvoice(null);
+    const selectTenant = (next: TenantRow | null) => {
+        setTenant(next);
+        setSelection(NO_SELECTION);
         resetForm();
     };
     const changeAction = (next: BillingActionName) => {
@@ -126,21 +121,27 @@ export function BillingAdminDashboard() {
                 <p className="text-sm text-muted-foreground">{t.subtitle[locale]}</p>
             </header>
 
-            <TenantPicker
-                tenantId={tenantId}
-                recentSubscriptions={tenantId ? null : billing.subscriptions}
-                onSelectTenant={selectTenant}
-                onClear={clearTenant}
-            />
+            <TenantPicker tenant={tenant} onSelectTenant={selectTenant} onClear={() => selectTenant(null)} />
 
-            {tenantId && (
+            {tenant && billing.overviewError && <p className="text-sm text-red-600">{t.overviewError[locale]}</p>}
+
+            {tenant && !billing.overviewError && (
                 <>
+                    {overview && <TenantStatusLine status={overview.tenant.status} />}
                     <SubscriptionList
-                        rows={tenantSubscriptions}
-                        selectedId={subscription?._id ?? null}
-                        onSelect={setSubscription}
+                        rows={overview?.subscriptions ?? null}
+                        selectedId={selection.subscriptionId}
+                        onSelect={(row) => setSelection((s) => ({ ...s, subscriptionId: row._id }))}
                     />
-                    <InvoiceList rows={billing.invoices} selectedId={invoice?._id ?? null} onSelect={setInvoice} />
+                    <InvoiceList
+                        rows={overview?.invoices.value ?? null}
+                        selectedId={selection.invoiceId}
+                        offset={billing.invoiceOffset}
+                        pageSize={INVOICE_PAGE_SIZE}
+                        hasMore={overview?.invoices.hasMore ?? false}
+                        onSelect={(row) => setSelection((s) => ({ ...s, invoiceId: row._id }))}
+                        onPage={billing.setInvoiceOffset}
+                    />
                     <section aria-label={t.actionsTitle[locale]} className="space-y-3">
                         <h3 className="text-lg font-medium">{t.actionsTitle[locale]}</h3>
                         <BillingActionForm
@@ -148,11 +149,9 @@ export function BillingAdminDashboard() {
                             target={target}
                             values={values}
                             errors={errors}
-                            tenantStatus={tenantStatus}
                             submitting={billing.running}
                             onActionChange={changeAction}
                             onChange={patchValues}
-                            onTenantStatusChange={setTenantStatus}
                             onSubmit={review}
                         />
                     </section>
@@ -160,7 +159,7 @@ export function BillingAdminDashboard() {
             )}
 
             <AuditLogList
-                hasTenant={!!tenantId}
+                hasTenant={!!tenant}
                 rows={billing.auditRows}
                 hasMore={billing.auditHasMore}
                 loading={billing.auditLoading}

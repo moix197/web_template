@@ -62,6 +62,8 @@ export interface BillingTargetRef {
     amountDue?: number;
     /** Invoice currency, for the mark-paid sufficiency check. */
     currency?: string;
+    /** Loaded subscription the invoice is linked to (refund + end subscription). */
+    linkedSubscription?: { id: string; status: string; planName?: string | null } | null;
 }
 
 export interface BillingFormValues {
@@ -72,8 +74,6 @@ export interface BillingFormValues {
     currency: string;
     externalReference: string;
     endSubscription: boolean;
-    /** Status the linked subscription is expected to be in (refund + end subscription). */
-    expectedSubscriptionStatus: string;
 }
 
 export const EMPTY_BILLING_FORM: BillingFormValues = {
@@ -83,7 +83,6 @@ export const EMPTY_BILLING_FORM: BillingFormValues = {
     currency: "",
     externalReference: "",
     endSubscription: false,
-    expectedSubscriptionStatus: "",
 };
 
 export type BillingErrorKey =
@@ -98,7 +97,8 @@ export type BillingErrorKey =
     | "amountShort"
     | "externalReferenceRequired"
     | "externalReferenceTooLong"
-    | "subscriptionStatusRequired";
+    | "linkedSubscriptionMissing"
+    | "linkedSubscriptionEnded";
 
 export type BillingFormErrors = Partial<Record<keyof BillingFormValues | "target", BillingErrorKey>>;
 
@@ -167,11 +167,12 @@ function validateManualPayment(values: BillingFormValues, target: BillingTargetR
     return errors;
 }
 
-function validateRefund(values: BillingFormValues): BillingFormErrors {
+/** The linked subscription's loaded status is the compare-and-set expectation. */
+function validateRefund(values: BillingFormValues, target: BillingTargetRef | null): BillingFormErrors {
     if (!values.endSubscription) return {};
-    return CANCELLABLE_SUBSCRIPTION_STATUSES.includes(values.expectedSubscriptionStatus)
-        ? {}
-        : { expectedSubscriptionStatus: "subscriptionStatusRequired" };
+    const linked = target?.linkedSubscription;
+    if (!linked || !isObjectIdString(linked.id)) return { endSubscription: "linkedSubscriptionMissing" };
+    return CANCELLABLE_SUBSCRIPTION_STATUSES.includes(linked.status) ? {} : { endSubscription: "linkedSubscriptionEnded" };
 }
 
 function actionErrors(
@@ -189,7 +190,7 @@ function actionErrors(
         errors.periodEnd = "periodEndInvalid";
     }
     if (action === "mark-invoice-paid") Object.assign(errors, validateManualPayment(values, target));
-    if (action === "refund-invoice") Object.assign(errors, validateRefund(values));
+    if (action === "refund-invoice") Object.assign(errors, validateRefund(values, target));
     return errors;
 }
 
@@ -220,8 +221,8 @@ function requestBody(
         case "refund-invoice":
             return {
                 invoiceId: target.id,
-                ...(values.endSubscription
-                    ? { endSubscription: true, expectedSubscriptionStatus: values.expectedSubscriptionStatus }
+                ...(values.endSubscription && target.linkedSubscription
+                    ? { endSubscription: true, expectedSubscriptionStatus: target.linkedSubscription.status }
                     : {}),
                 ...base,
             };

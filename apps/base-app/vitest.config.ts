@@ -32,11 +32,6 @@ export default defineConfig({
                 find: /^@moix197\/auth(?=\/|$)/,
                 replacement: path.resolve(__dirname, "../../packages/web_auth"),
             },
-            // @moix197/dashboard lives in packages/base-dashboard.
-            {
-                find: /^@moix197\/dashboard(?=\/|$)/,
-                replacement: path.resolve(__dirname, "../../packages/base-dashboard"),
-            },
             // @moix197/file_explorer lives in packages/filex_explorer.
             {
                 find: /^@moix197\/file_explorer(?=\/|$)/,
