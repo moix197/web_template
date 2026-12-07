@@ -195,6 +195,43 @@ describe("/api/update post-commit side effects", () => {
     });
 });
 
+describe("/api/update reload after commit", () => {
+    // Regression: a failed reload returned undefined silently and skipped
+    // access mirroring without a log line.
+    it("logs (ids only) and answers with the id + written values when the reload fails", async () => {
+        const { updateItemForCaller } = await import("../app/api/update/updateItem");
+        const stored = { _id: ITEM_A, tenantId: TENANT, recipientId: ME, title: "secret title" };
+        m.checkIfItemExistsOnDb
+            .mockResolvedValueOnce(stored) // findItemOrThrow
+            .mockResolvedValueOnce(stored) // oldDoc
+            .mockRejectedValueOnce(new Error("db blip")); // post-commit reload
+        setRequest({ category: "notifications", id: ITEM_A, data: { read: true } });
+
+        const result = await updateItemForCaller(m.ctx.body, m.ctx.userToken, m.ctx.userTenant);
+
+        expect(result).toEqual(expect.objectContaining({ read: true, _id: ITEM_A }));
+        expect(result).not.toHaveProperty("title");
+        expect(m.session.commitTransaction).toHaveBeenCalledTimes(1);
+        expect(m.session.abortTransaction).not.toHaveBeenCalled();
+        expect(m.runAccessMirroringHook).not.toHaveBeenCalled();
+        expect(console.error).toHaveBeenCalledWith(
+            expect.stringContaining("reload after commit failed"),
+            { category: "notifications", itemId: ITEM_A, tenantId: TENANT },
+        );
+        expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("secret title");
+    });
+
+    it("mirrors access with the reloaded document when the reload works", async () => {
+        const { updateItemForCaller } = await import("../app/api/update/updateItem");
+        setRequest({ category: "notifications", id: ITEM_A, data: { read: true } });
+
+        const result = await updateItemForCaller(m.ctx.body, m.ctx.userToken, m.ctx.userTenant);
+
+        expect(result).toEqual({ _id: ITEM_A, tenantId: TENANT, recipientId: ME });
+        expect(m.runAccessMirroringHook).toHaveBeenCalledTimes(1);
+    });
+});
+
 describe("/api/update parent references", () => {
     const PROJECT = "64b0000000000000000000c1";
 
