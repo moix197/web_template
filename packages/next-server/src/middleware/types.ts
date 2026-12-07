@@ -12,6 +12,24 @@
  */
 
 /**
+ * Tenant populated on the membership by `requireUserWithRole`
+ * (`populate: { path: "tenantId" }`).
+ */
+export interface PopulatedTenant {
+    _id?: unknown;
+    industry?: string;
+    [key: string]: unknown;
+}
+
+/** Tenant-scoped membership (`userTenants` record) attached by `authMiddleware`. */
+export interface UserTenantContext {
+    _id?: unknown;
+    userId?: unknown;
+    tenantId?: PopulatedTenant;
+    [key: string]: unknown;
+}
+
+/**
  * Per-request mutable context. Populated by middleware modules in the
  * forward pass and read by downstream modules and the route handler.
  *
@@ -41,7 +59,7 @@ export interface RequestContext {
     /** Auth token (populated by `authMiddleware` when `routeConfig.auth` is set). */
     userToken?: unknown;
     /** Tenant-scoped membership (populated by `authMiddleware`). */
-    userTenant?: any;
+    userTenant?: UserTenantContext;
     /** Tenant id as a string (populated by `authMiddleware`). */
     tenantId?: string;
     /** UserTenant id as a string (populated by `authMiddleware`). */
@@ -62,6 +80,9 @@ export interface RequestContext {
  * subset of the three lifecycle hooks. Configuration is per-route and
  * arrives via the `cfg` argument; the module itself has no global state.
  */
+// Hooks use method syntax on purpose: it keeps `MiddlewareModule<AuthConfig>`
+// assignable to `MiddlewareModule` (unknown config) so heterogeneous modules
+// can share one list; the runner looks each module's config up by name.
 export interface MiddlewareModule<TConfig = unknown> {
     /** Stable identifier — used for ordering, debugging, and config lookup. */
     name: string;
@@ -71,17 +92,17 @@ export interface MiddlewareModule<TConfig = unknown> {
      * subsequent `before` hooks run, and the `error` pass fires (in
      * reverse order) on every module that has already been visited.
      */
-    before?: (ctx: RequestContext, cfg: TConfig) => Promise<void> | void;
+    before?(ctx: RequestContext, cfg: TConfig): Promise<void> | void;
     /**
      * Runs in reverse registration order after the handler returns.
      * Receives the handler's return value and may inspect/mutate it
      * (e.g. set response headers).
      */
-    after?: (
+    after?(
         ctx: RequestContext,
         result: unknown,
         cfg: TConfig
-    ) => Promise<void> | void;
+    ): Promise<void> | void;
     /**
      * Runs in reverse registration order whenever the chain throws (in
      * `before`, `handler`, or `after`). The error itself is passed in.
@@ -96,11 +117,11 @@ export interface MiddlewareModule<TConfig = unknown> {
      * Subsequent `error` hooks in the loop do NOT fire — silent
      * suppression would hide bugs in error handlers themselves.
      */
-    error?: (
+    error?(
         ctx: RequestContext,
         err: unknown,
         cfg: TConfig
-    ) => Promise<void> | void;
+    ): Promise<void> | void;
 }
 
 // ---------------------------------------------------------------------------
@@ -149,7 +170,7 @@ export interface AuthConfig {
     // TODO(phase-4): tighten to `PopulateOptions | PopulateOptions[]` once
     // the auth module imports the mongoose type without dragging it into
     // every consumer of `@moix197/next-server`.
-    populate?: any;
+    populate?: unknown;
     /**
      * Injected by the caller (e.g. `customApiHandler`). The auth module
      * never reads `process.env` directly — this keeps the package pure
@@ -159,7 +180,7 @@ export interface AuthConfig {
     /** Injected by the caller (e.g. `basicModels`). */
     // TODO(phase-4): tighten to the `basicModels` shape once `@moix197/db`
     // exports a stable type for the model registry.
-    models?: any;
+    models?: Record<string, unknown>;
 }
 
 // ---------------------------------------------------------------------------

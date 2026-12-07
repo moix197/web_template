@@ -54,7 +54,7 @@ export interface ComposeMiddlewareArgs {
      * `routeConfig` (e.g. an `authMiddleware` named `"auth"` reads its
      * config from `routeConfig.auth`).
      */
-    extraModules?: MiddlewareModule<any>[];
+    extraModules?: MiddlewareModule[];
 }
 
 /**
@@ -177,8 +177,8 @@ export function composeMiddleware({
  */
 function buildModuleList(
     routeConfig?: RouteConfig,
-    extraModules?: MiddlewareModule<any>[]
-): MiddlewareModule<any>[] {
+    extraModules?: MiddlewareModule[]
+): MiddlewareModule[] {
     if (!routeConfig) return [];
 
     const hasConfiguredModule =
