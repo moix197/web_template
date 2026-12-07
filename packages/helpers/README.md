@@ -1308,7 +1308,7 @@ Server-side. Asks the realtime server (`POST ${REALTIME_URL}/disconnect`, `x-ws-
 - `types/modelTypes`: structural Mongoose slices (no mongoose import): `CategoryModel<TDoc>`, `MembershipModel`, `MembershipDocument`, `RelationshipDocument`, `ModelRegistry` (what `basicModels` satisfies).
 - `types/authTypes`: session and membership shapes `SessionTokenClaims`, `VerifiedSessionUser<T>`, `PopulatedTenant`, `UserTenantRecord`, `AuthenticatedUserTenant` (type-only; re-exported by `@moix197/auth`, used by `@moix197/next-server`'s `RequestContext`).
 - `types/authContext`: `UserTenantContext`, `SessionRoleContext` (slices of the auth types).
-- `membershipOperations`: `MembershipSourceDocument`, `isMembershipSourceDocument(doc)` (a stored row as a membership source: checks `_id` only). Access-mirroring hooks accept `oldDoc` as `MirrorableDocument | null | undefined`.
+- `membershipOperations`: `MembershipSourceDocument`, `StoredMembershipSource` (same with optional `tenantId`), `isMembershipSourceDocument(doc)` (a stored row as a membership source: checks `_id` only, narrows to `StoredMembershipSource`), `hasMembershipTenant(doc)` (narrows to `MembershipSourceDocument`). `runAccessMirroringHook` returns without writing for a row with no `tenantId` (e.g. a `tenants` row). Access-mirroring hooks accept `oldDoc` as `MirrorableDocument | null | undefined`.
 - `propertyAccess`: `readProperty`, `readPropertyStrict`, `callToString`, `asIndexable` (direct-access semantics on untyped values).
 - `readSessionRole(userToken: unknown)`: system role from a verified session token.
 - `getByPathStrict` / `getNestedValueStrict` return `unknown`; `getByPath` / `getNestedValue` keep the loose `LoosePathValue` return until their consumers migrate.
