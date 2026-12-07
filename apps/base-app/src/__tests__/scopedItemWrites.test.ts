@@ -157,7 +157,7 @@ describe("/api/update data scope", () => {
             makeUserTenant({ _id: undefined }),
         );
 
-        await expect(run(updatePost)).rejects.toThrow();
+        await expect(run(updatePost)).rejects.toThrow("A workspace membership is required");
         expect(m.checkIfItemExistsOnDb).not.toHaveBeenCalled();
         expect(m.updateItemFromDb).not.toHaveBeenCalled();
     });
