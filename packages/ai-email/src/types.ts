@@ -46,7 +46,10 @@ export interface AiEmailConfig {
     classificationModel: string;
     draftModel: string;
     confidenceThreshold: number;
+    /** Body chars for draft generation (AI_EMAIL_MAX_BODY_CHARS). */
     maxBodyChars: number;
+    /** Body chars for classification (AI_EMAIL_CLASSIFY_MAX_BODY_CHARS). */
+    classifyMaxBodyChars: number;
     maxItemsPerCategory: number;
     maxCharsPerItem: number;
     maxDraftRetries: number;
