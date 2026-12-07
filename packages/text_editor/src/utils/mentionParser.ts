@@ -4,7 +4,7 @@
  * React-friendly: Works with editor state, not DOM
  */
 
-import type { Editor } from "@tiptap/react";
+import type { Editor, JSONContent } from "@tiptap/react";
 
 export interface MentionData {
     subjectId: string;
@@ -56,7 +56,10 @@ export function extractMentionsFromEditor(editor: Editor): MentionData[] {
  * @param node - Current node to traverse
  * @param callback - Function to call for each node
  */
-function traverseNodes(node: any, callback: (node: any) => void): void {
+function traverseNodes(
+    node: JSONContent | undefined,
+    callback: (node: JSONContent) => void,
+): void {
     if (!node) return;
 
     // Process current node
@@ -64,7 +67,7 @@ function traverseNodes(node: any, callback: (node: any) => void): void {
 
     // Recursively process children
     if (node.content && Array.isArray(node.content)) {
-        node.content.forEach((child: any) => traverseNodes(child, callback));
+        node.content.forEach((child) => traverseNodes(child, callback));
     }
 }
 
