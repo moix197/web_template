@@ -8,7 +8,7 @@ import {
     AlertBanner,
     SolidButton,
 } from "@moix197/base-ui";
-import { UserSessionDataContext, authSignOut } from "@moix197/auth";
+import { useUserSessionData, authSignOut } from "@moix197/auth";
 import { useTenantData } from "@moix197/workspaces";
 import {
     useDashboardData,
@@ -38,7 +38,7 @@ export default function TenantLayout({
 function TenantLayoutInner({ children }: { children: React.ReactNode }) {
     const router = useRouter();
     const params = useParams();
-    const { session } = useContext(UserSessionDataContext);
+    const { session } = useUserSessionData();
     const { activeTenant } = useTenantData();
     const dashboardContext = useContext(DashboardDataContext);
     // Fetch sink for the userTenants record below; the value itself is no longer
