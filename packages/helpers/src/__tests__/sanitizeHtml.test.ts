@@ -426,6 +426,11 @@ describe("extractTextFromHtml hidden elements", () => {
         "font:medium serif",
         "font:caption",
         "font:14px _custom",
+        "font:14px a b c,serif",
+        "font:14px 'Helvetica Neue', Helvetica, Arial, sans-serif",
+        'font:14px "a,b", serif',
+        "font:14px \"it's\"",
+        "font:14px Ünïcode Sans",
     ])("re-enables text under a font-size:0 cell via the valid shorthand %j", (style) => {
         expect(extractTextFromHtml(underZeroFontCell(styled(style, "VIS")))).toBe("VIS");
     });
@@ -454,9 +459,54 @@ describe("extractTextFromHtml hidden elements", () => {
         "font:14px 0",
         "font:14px ,",
         "font:14px -1x",
+        "font:14px a,1px",
+        'font:14px a, "b", 0',
+        "font:14px a,,b",
+        "font:14px a,",
+        "font:14px a , ,",
+        "font:14px a,-1x",
+        "font:14px a,#x",
+        'font:14px "a" b',
+        "font:14px a,inherit",
+        "font:14px a, default",
+        "font:14px initial",
+        'font:14px serif "x"',
+        'font:14px "a"b',
+        "font:14px a.b",
     ])("ignores the invalid font shorthand %j (text under a font-size:0 cell stays hidden)", (style) => {
         expect(extractTextFromHtml(underZeroFontCell(styled(style, "x")))).toBe("");
         expect(extractTextFromHtml(styled(`font-size:0;${style}`, "x"))).toBe("");
+    });
+
+    it.each([
+        "font:0 a,1px",
+        "font:0 a,,b",
+        'font:0 "a" b',
+        "font:0 a, default",
+        "font:0px/foo serif",
+        "font:0",
+    ])("does not hide on the invalid zero-size font shorthand %j (browsers ignore it)", (style) => {
+        expect(extractTextFromHtml(styled(style, "VIS"))).toBe("VIS");
+    });
+
+    it("still hides a zero-size font shorthand whose families hold a style/weight keyword (valid CSS)", () => {
+        expect(extractTextFromHtml(styled("font:0 Arial bold", "x"))).toBe("");
+        expect(extractTextFromHtml(underZeroFontCell(styled("font:14px Arial bold", "x")))).toBe("");
+    });
+
+    describe("font shorthand over the length cap", () => {
+        const longFamilies = Array.from({ length: 40 }, (_, index) => `Family${index}`).join(", ");
+
+        it("hides text when the size before the long family list is zero", () => {
+            expect(extractTextFromHtml(styled(`font:0 ${"a".repeat(300)}`, "X", "div"))).toBe("");
+            expect(extractTextFromHtml(styled(`font:bold 0px/1 ${longFamilies}`, "X", "div"))).toBe("");
+        });
+
+        it("never re-enables from an unvalidated long value: it inherits", () => {
+            expect(extractTextFromHtml(styled(`font:14px ${longFamilies}`, "VIS", "div"))).toBe("VIS");
+            // Documented gap: browsers would show this text.
+            expect(extractTextFromHtml(underZeroFontCell(styled(`font:14px ${longFamilies}`, "x", "div")))).toBe("");
+        });
     });
 
     it("drops text whose font shorthand size is 0 and lets inline font-size beat <font size>", () => {
