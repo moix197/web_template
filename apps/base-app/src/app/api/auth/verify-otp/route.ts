@@ -17,16 +17,19 @@
  * is below 5 (conditional `$inc`), so concurrent guesses can't exceed the cap.
  *
  * On invalid OTP:
- *   - At the 5th attempt (or when the cap is already reached), deletes the
- *     doc entirely to prevent further guessing even after the rate-limit
- *     window resets.
+ *   - At the 5th attempt (or when the cap is already reached) the OTP path
+ *     of that token is exhausted (the counter stays at the cap, so no more
+ *     guesses even after the rate-limit window resets). The doc is kept: the
+ *     emailed magic link stays valid until its normal expiry.
  *   - Throws UserFacingError (caught by apiHandler envelope).
  *
  * Rate limit: 5 req / 60 s by IP (fixed window, durable across instances),
  * via the middleware chain registered in customApiHandler's RouteConfig.
+ * With no client IP: one site-wide bucket, RATE_LIMIT_NO_IP_VERIFY_OTP
+ * (default 30) / 60 s.
  */
 import { customApiHandler } from "@/lib/customApiHandler";
-import { durableIpRateLimit } from "@/lib/durableIpRateLimit";
+import { durableIpRateLimit, noIpSiteWideLimit } from "@/lib/durableIpRateLimit";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import type { Model } from "mongoose";
@@ -159,6 +162,8 @@ async function handleVerifyOtp(req: Request) {
 export const POST = customApiHandler(
     { POST: handleVerifyOtp },
     {
-        rateLimit: durableIpRateLimit(5),
+        rateLimit: durableIpRateLimit(5, {
+            noIpLimit: noIpSiteWideLimit("RATE_LIMIT_NO_IP_VERIFY_OTP", 30),
+        }),
     },
 );

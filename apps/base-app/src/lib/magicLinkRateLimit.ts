@@ -4,29 +4,28 @@
 //
 // Two tiers, checked in order:
 //  1. per email + client IP (default 3 / window): one source can't mail an
-//     inbox more often than before, and can't spend anyone else's allowance.
-//  2. per email across all IPs (default 10 / window): ceiling on how much mail
-//     an inbox receives (and how often its pending link is replaced) however
-//     many IPs the requests come from. Only requests that pass tier 1 count.
-// Locking a victim out therefore needs ceil(10 / 3) = 4+ distinct IPs per
-// window instead of one; distributed mail to one inbox is capped at 10.
+//     inbox more often than that, and can't spend anyone else's allowance.
+//     Only when the client IP is known: without one, a shared per-email
+//     bucket would let any single client block a victim's mail.
+//  2. per email across all IPs (default 5 / window): ceiling on how much mail
+//     an inbox receives and how many links / OTP codes are issued for it,
+//     however many IPs the requests come from. Only requests that pass tier 1
+//     count.
+// Issuing a link never revokes earlier ones (they expire with their TTL), so
+// an attacker can't invalidate the link a victim already received. Aliases
+// (plus-addressing, dots) are distinct addresses with their own budgets.
 import { createHash } from "crypto";
-import { extractIp, rateLimit, RateLimitError } from "@moix197/rate-limit/server";
+import { clientIpKey, rateLimit, RateLimitError } from "@moix197/rate-limit/server";
 import type { RateLimitDeps, RateLimitPolicy } from "@moix197/rate-limit/server";
+import { normalizeEmail } from "@moix197/helpers/src/normalizeEmail";
 
 const DEFAULT_WINDOW_MS = 15 * 60 * 1000;
 const DEFAULT_EMAIL_IP_LIMIT = 3;
-const DEFAULT_EMAIL_LIMIT = 10;
-// Requests without a valid client IP share one tier-1 bucket per email.
-const NO_IP = "no-ip";
+const DEFAULT_EMAIL_LIMIT = 5;
 
 function readPositiveIntEnv(name: string, fallback: number): number {
     const parsed = parseInt(process.env[name] ?? "", 10);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-}
-
-export function normalizeEmailForRateLimit(email: string): string {
-    return email.trim().toLowerCase();
 }
 
 // Hashed so raw addresses (and IPs) never end up in Redis keys or logs.
@@ -60,22 +59,25 @@ async function consumeOrRefuse(req: Request, policy: RateLimitPolicy, deps?: Rat
 }
 
 /**
- * Consumes the email+IP allowance, then the email ceiling. Returns false when
- * either is exhausted (the caller answers normally but sends nothing, so
- * limits can't be used to enumerate addresses).
+ * Consumes the email+IP allowance (only when the client IP is known), then
+ * the email ceiling. Returns false when either is exhausted (the caller
+ * answers normally but sends nothing, so limits can't enumerate addresses).
  */
 export async function consumeMagicLinkEmailBudget(
     req: Request,
     email: string,
     deps?: RateLimitDeps,
 ): Promise<boolean> {
-    const normalized = normalizeEmailForRateLimit(email);
-    const perSource = emailPolicy(
-        "magic-link-email-ip",
-        hashKey(normalized, extractIp(req) ?? NO_IP),
-        readPositiveIntEnv("MAGIC_LINK_RATE_LIMIT_PER_EMAIL_IP", DEFAULT_EMAIL_IP_LIMIT),
-    );
-    if (!(await consumeOrRefuse(req, perSource, deps))) return false;
+    const normalized = normalizeEmail(email);
+    const ipKey = clientIpKey(req);
+    if (ipKey !== null) {
+        const perSource = emailPolicy(
+            "magic-link-email-ip",
+            hashKey(normalized, ipKey),
+            readPositiveIntEnv("MAGIC_LINK_RATE_LIMIT_PER_EMAIL_IP", DEFAULT_EMAIL_IP_LIMIT),
+        );
+        if (!(await consumeOrRefuse(req, perSource, deps))) return false;
+    }
 
     const ceiling = emailPolicy(
         "magic-link-email",
