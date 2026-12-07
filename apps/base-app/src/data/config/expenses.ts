@@ -217,8 +217,18 @@ const expenses = defineCategoryConfig({
           ],
         },
         {
+          // A cleared vendor (null; "" is rejected by validation) clears its display.
           type: "addValue",
           triggerFields: ["vendor"],
+          condition: { path: "vendor", equals: null },
+          staticValues: { vendorDisplay: null },
+        },
+        {
+          type: "addValue",
+          triggerFields: ["vendor"],
+          // changedFields are the raw payload keys: skip when the vendor did not
+          // reach the validated values (e.g. stripped by field permissions).
+          condition: { path: "vendor", exists: true },
           fromDbValues: [
             {
               name: "contacts",
