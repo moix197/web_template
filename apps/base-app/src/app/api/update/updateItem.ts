@@ -11,6 +11,7 @@ import {
   addItemsWithTransaction,
   checkIfItemExistsOnDb,
   connectToDatabase,
+  getDataFromDb,
 } from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
@@ -32,6 +33,7 @@ import {
   broadcastItemEvent,
   buildScopedItemFilter,
   updateItemFromHook,
+  assertParentReferencesReadable,
   type ScopedItemFilter,
 } from "@moix197/server-helpers";
 import { trackDuration } from "@moix197/observability/server";
@@ -166,6 +168,18 @@ async function resolveContext(
     // Re-anchor date-with-time fields to the tenant's live IANA timezone at save.
     // userTenant.tenantId is populated via requireUserWithRole's populate: { path: "tenantId" }.
     tenantTimezone: resolveTenantTimezone(userTenant?.tenantId),
+  });
+
+  // A changed parent ref (scopeId, hook target id) must be readable by the caller.
+  await assertParentReferencesReadable({
+    cfgForCat,
+    values: validated,
+    currentItem,
+    configs: activeTenantConfigs,
+    userTenant,
+    userToken,
+    models: basicModels,
+    getDataFromDb,
   });
 
   await runFieldListHooks({
