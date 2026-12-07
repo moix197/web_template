@@ -282,8 +282,9 @@ export interface ValidateItemsLimitAction extends HookGates {
 
 /**
  * Throw `errorMessage` when an item matching `matchFields` exists. String
- * values: `user.` / `userTenant.` paths read the user context, other strings a
- * working-values path (else the literal string).
+ * values are paths: `user.` / `userTenant.` read the user context, other
+ * strings the working values; non-string values are literals. Every match
+ * field is required: an absent or empty value throws (the create is rejected).
  */
 export interface PreventDuplicateCreateAction extends HookGates {
     readonly type: "preventDuplicateCreate";
