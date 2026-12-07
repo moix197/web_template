@@ -465,9 +465,11 @@ export const hookTypeEnums: HookTypeEnum[] = [
             { name: "ensureSingleDefault", count: 1, exampleConfigs: ["filterPresets"] },
             { name: "validateProviderCurrencyConstraint", count: 1, exampleConfigs: ["merchantAccount"] },
             // Valid hook type; currently only nested inside customActions (count 0 at top level).
-            { name: "validateStatusTransition", count: 0, exampleConfigs: ["applied_deliverables"] },
+            { name: "validateStatusTransition", count: 0, exampleConfigs: ["applied_deliverables", "aiEmailDrafts"] },
             // Nested in forms.update.beforeUpdate (count 0 at top level).
             { name: "validateMembershipChange", count: 0, exampleConfigs: ["userTenants"] },
+            // Nested in forms.update.beforeUpdate: per-key cap (consumeRateLimit), 429 when exceeded.
+            { name: "rateLimit", count: 0, exampleConfigs: ["aiEmailDrafts"] },
         ],
     },
     {
