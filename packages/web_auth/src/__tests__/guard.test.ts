@@ -5,29 +5,31 @@ vi.mock("next-auth/jwt", () => ({
 }));
 
 import { getToken } from "next-auth/jwt";
-import { requireUserWithRole } from "../server/guard";
-
-const TENANT = "64b7f0c2a1b2c3d4e5f60718";
-const USER = "64b7f0c2a1b2c3d4e5f60720";
-
-function makeMembership(overrides: Record<string, unknown> = {}) {
-    return { _id: "ut1", userId: USER, role: "owner", status: "active", tenantId: { _id: TENANT, industry: "system" }, ...overrides };
-}
-
-function makeUser(overrides: Record<string, unknown> = {}) {
-    return { _id: USER, account: "member@example.com", role: "owner", ...overrides };
-}
+import { requireUserWithRole, type RequireParams } from "../server/guard";
+import type { AuthenticatedUserTenant, SessionUserRecord } from "../types";
+import type { MembershipStatus } from "@moix197/helpers/src/types/statusTypes";
+import {
+    TEST_TENANT_ID as TENANT,
+    TEST_USER_ID as USER,
+    lookedUpCategories,
+    makeItemLookup,
+    makeMembership,
+    makeUser,
+} from "./lookupMocks";
 
 /** DI lookup that answers `users` and `userTenants` like the real db helper. */
-function makeLookup({ user = makeUser() as unknown, membership = makeMembership() as unknown } = {}) {
-    return vi.fn(async ({ category }: { category: string }) => {
+function makeLookup({
+    user = makeUser(),
+    membership = makeMembership(),
+}: { user?: SessionUserRecord | null; membership?: AuthenticatedUserTenant | null } = {}) {
+    return makeItemLookup(async ({ category }) => {
         if (category === "users") return user;
         if (category === "userTenants") return membership;
         throw new Error(`unexpected category ${category}`);
     });
 }
 
-function makeParams(overrides: Record<string, unknown> = {}) {
+function makeParams(overrides: Partial<RequireParams> = {}): RequireParams {
     return {
         req: new Request("http://localhost/api/x"),
         allowedSystemRoles: ["owner", "user"],
@@ -38,15 +40,11 @@ function makeParams(overrides: Record<string, unknown> = {}) {
         secret: "test",
         checkIfItemExistsOnDb: makeLookup(),
         ...overrides,
-    } as any;
-}
-
-function lookedUpCategories(lookup: ReturnType<typeof vi.fn>) {
-    return lookup.mock.calls.map(([args]: any[]) => args.category);
+    };
 }
 
 beforeEach(() => {
-    vi.mocked(getToken).mockResolvedValue({ id: USER, role: "owner", account: "member@example.com" } as any);
+    vi.mocked(getToken).mockResolvedValue({ id: USER, role: "owner", account: "member@example.com" });
 });
 
 describe("requireUserWithRole membership lookup", () => {
@@ -62,19 +60,21 @@ describe("requireUserWithRole membership lookup", () => {
     });
 
     it("looks up only an active membership by tenantId + userId", async () => {
-        const params = makeParams({ data: { tenantId: TENANT, role: "owner" } as any });
+        // Extra client keys in `data` must not reach the membership query.
+        const data = { tenantId: TENANT, role: "owner" };
+        const params = makeParams({ data });
         await requireUserWithRole(params).catch(() => undefined);
         expect(params.checkIfItemExistsOnDb).toHaveBeenCalledWith(
             expect.objectContaining({ category: "userTenants", data: { tenantId: TENANT, userId: USER, status: "active" } }),
         );
     });
 
-    it.each(["banned", "paused", "invited"])(
+    it.each<MembershipStatus>(["banned", "paused", "invited"])(
         "rejects a %s membership on the very next request",
         async (status) => {
             // The active-status filter is part of the query, so a non-active
             // membership resolves to "not found" and the real helper throws.
-            const lookup = vi.fn(async ({ category, data }: any) => {
+            const lookup = makeItemLookup(async ({ category, data }) => {
                 if (category === "users") return makeUser();
                 if (data.status !== status) throw new Error("The item doesn't exists, please contact a system admin");
                 return makeMembership({ status });
@@ -85,7 +85,7 @@ describe("requireUserWithRole membership lookup", () => {
     );
 
     it("rejects when there is no logged-in user", async () => {
-        vi.mocked(getToken).mockResolvedValue(null as any);
+        vi.mocked(getToken).mockResolvedValue(null);
         const params = makeParams({ allowedSystemRoles: [], allowedTenantRoles: ["owner"], data: { tenantId: TENANT } });
         await expect(requireUserWithRole(params)).rejects.toThrow(/logged in/);
         expect(params.checkIfItemExistsOnDb).not.toHaveBeenCalled();
@@ -151,7 +151,7 @@ describe("requireUserWithRole per-request user verification", () => {
 
     it("fails closed when the user lookup throws", async () => {
         vi.spyOn(console, "error").mockImplementation(() => {});
-        const lookup = vi.fn(async () => { throw new Error("db down"); });
+        const lookup = makeItemLookup(async () => { throw new Error("db down"); });
         const params = makeParams({ checkIfItemExistsOnDb: lookup, data: { tenantId: TENANT } });
 
         await expect(requireUserWithRole(params)).rejects.toThrow(/logged in/);
@@ -159,7 +159,7 @@ describe("requireUserWithRole per-request user verification", () => {
     });
 
     it("rejects a token without a valid user id without querying", async () => {
-        vi.mocked(getToken).mockResolvedValue({ account: "member@example.com", role: "owner" } as any);
+        vi.mocked(getToken).mockResolvedValue({ account: "member@example.com", role: "owner" });
         const params = makeParams({ data: { tenantId: TENANT } });
 
         await expect(requireUserWithRole(params)).rejects.toThrow(/logged in/);

@@ -1,7 +1,9 @@
-import type { NextAuthConfig } from "next-auth";
+import type { NextAuthConfig, Session } from "next-auth";
+import type { JWT } from "next-auth/jwt";
 import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
-import { authorizeMagicLink } from "./magicLinkToken";
+import { authorizeMagicLink, type MagicLinkTokenModel } from "./magicLinkToken";
+import type {} from "../nextAuthAugmentation";
 import { resolveAuthRedirect } from "./redirect";
 import {
     refreshTokenRole,
@@ -10,13 +12,45 @@ import {
 } from "./sessionPolicy";
 import { isBannedSystemRole } from "./sessionUser";
 
-export function buildAuthOptions({
-    basicModels,
-    findOrCreateDocument,
-    env,
-}: {
-    basicModels: any;
-    findOrCreateDocument: any;
+/** `users` fields the sign-in callbacks read (a Mongoose doc: `id` virtual). */
+export type AuthUserRecord = {
+    _id?: unknown;
+    id?: string;
+    role?: string | null;
+    account?: string;
+    name?: string | null;
+    image?: string | null;
+};
+
+/** Values `signIn` writes for a new `users` record. */
+export type NewAuthUserData = {
+    account: string;
+    accountType: "email" | "google";
+    name?: unknown;
+    image?: unknown;
+};
+
+/** `users` model slice (Mongoose queries are thenable). */
+export type AuthUsersModel = {
+    findOne(filter: Record<string, unknown>): PromiseLike<AuthUserRecord | null>;
+};
+
+/** Models auth's NextAuth callbacks use. */
+export type AuthModels = {
+    users: AuthUsersModel;
+    verificationTokens: MagicLinkTokenModel;
+};
+
+/** `@moix197/db` `findOrCreateDocument`, as the sign-in callback calls it. */
+export type FindOrCreateUser = (
+    model: AuthUsersModel,
+    query: { account: string },
+    values: NewAuthUserData,
+) => Promise<AuthUserRecord | null | undefined>;
+
+export type BuildAuthOptionsParams = {
+    basicModels: AuthModels;
+    findOrCreateDocument: FindOrCreateUser;
     env: {
         GOOGLE_CLIENT_ID: string;
         GOOGLE_CLIENT_SECRET: string;
@@ -26,7 +60,13 @@ export function buildAuthOptions({
         /** Raw `AUTH_ROLE_REFRESH_SECONDS`; default 5 minutes. */
         AUTH_ROLE_REFRESH_SECONDS?: string;
     };
-}): NextAuthConfig {
+};
+
+export function buildAuthOptions({
+    basicModels,
+    findOrCreateDocument,
+    env,
+}: BuildAuthOptionsParams): NextAuthConfig {
     const roleRefreshSeconds = resolveRoleRefreshSeconds(
         env.AUTH_ROLE_REFRESH_SECONDS,
     );
@@ -100,17 +140,19 @@ export function buildAuthOptions({
                     roleRefreshSeconds,
                 );
             },
-            async session({ session, token }: { session: any; token: any }) {
+            // JWT strategy: the jwt-variant params (session.user always set by Auth.js).
+            async session({ session, token }: { session: Session; token: JWT }) {
+                const user = requireSessionUser(session);
                 // Use token data directly (already populated in jwt callback)
-                session.user.id = token.id;
-                session.user.role = token.role;
-                session.user.account = token.account;
-                session.user.email = token.email || token.account;
-                session.user.name = token.name;
-                session.user.image = token.image;
+                user.id = token.id;
+                user.role = token.role;
+                user.account = token.account;
+                user.email = token.email || token.account;
+                user.name = token.name;
+                user.image = token.image;
                 return session;
             },
-            async signIn(params: any) {
+            async signIn(params) {
                 const { user, account, profile } = params;
 
                 // Determine provider type and email
@@ -129,7 +171,7 @@ export function buildAuthOptions({
                 }
 
                 // Create or find user in database
-                const userData: any = {
+                const userData: NewAuthUserData = {
                     account: email,
                     accountType: isEmailProvider
                         ? "email"
@@ -179,4 +221,15 @@ export function buildAuthOptions({
             },
         },
     };
+}
+
+/**
+ * `session.user`; when absent, throws the TypeError the direct
+ * `session.user.id = ...` write did.
+ */
+function requireSessionUser(session: Session): NonNullable<Session["user"]> {
+    if (!session.user) {
+        throw new TypeError("Cannot set properties of undefined (setting 'id')");
+    }
+    return session.user;
 }

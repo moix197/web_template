@@ -3,6 +3,7 @@
  * leaked verificationTokens collection can't be replayed as login links.
  * Uses Web Crypto (global in Node 18+) so this module is safe to bundle anywhere.
  */
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 
 export const DEFAULT_MAGIC_LINK_TTL_MINUTES = 30;
 
@@ -47,9 +48,23 @@ export function constantTimeEqual(a: string, b: string): boolean {
     return diff === 0;
 }
 
+/** A stored `verificationTokens` record (fields read here). */
+export type MagicLinkTokenRecord = {
+    _id?: unknown;
+    /** SHA-256 hex of the emailed token. */
+    token?: unknown;
+    createdAt?: string | number | Date;
+};
+
+/** `verificationTokens` model slice (Mongoose queries are thenable). */
+export type MagicLinkTokenModel = {
+    find(filter: { identifier: string }): PromiseLike<MagicLinkTokenRecord[] | null | undefined>;
+    deleteOne(filter: { _id: unknown }): PromiseLike<{ deletedCount?: number } | null | undefined>;
+};
+
 function readStringCredentials(credentials: unknown) {
-    const email = (credentials as any)?.email;
-    const token = (credentials as any)?.token;
+    const email = readProperty(credentials, "email");
+    const token = readProperty(credentials, "token");
     // Reject objects/arrays: they'd become Mongo operators in the lookup filter.
     if (typeof email !== "string" || typeof token !== "string") return null;
     if (!email || email.length > MAX_EMAIL_LENGTH) return null;
@@ -63,7 +78,7 @@ function readStringCredentials(credentials: unknown) {
  */
 export async function authorizeMagicLink(
     credentials: unknown,
-    tokenModel: any,
+    tokenModel: MagicLinkTokenModel,
     now: number = Date.now(),
     ttlMs: number = resolveMagicLinkTtlMs(),
 ): Promise<{ id: string; email: string } | null> {
@@ -71,7 +86,7 @@ export async function authorizeMagicLink(
     if (!parsed) return null;
 
     const tokenHash = await hashMagicLinkToken(parsed.token);
-    const records: any[] =
+    const records: MagicLinkTokenRecord[] =
         (await tokenModel.find({ identifier: parsed.email })) ?? [];
     const match = records.find(
         (r) =>
@@ -84,7 +99,8 @@ export async function authorizeMagicLink(
     const deleted = await tokenModel.deleteOne({ _id: match._id });
     if (deleted?.deletedCount !== 1) return null;
 
-    const createdAt = new Date(match.createdAt).getTime();
+    // A missing createdAt is an Invalid Date either way (rejected below).
+    const createdAt = new Date(match.createdAt ?? NaN).getTime();
     if (!Number.isFinite(createdAt) || now - createdAt > ttlMs) {
         return null;
     }

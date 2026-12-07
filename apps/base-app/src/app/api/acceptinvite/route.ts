@@ -43,7 +43,7 @@ function parseAcceptInviteBody(body: unknown): AcceptInviteBody {
     return { token, tenantId };
 }
 
-async function findPendingInvite(tokenHash: string, tenantId: string, account: string) {
+async function findPendingInvite(tokenHash: string, tenantId: string, account: string | undefined) {
     const invite = await checkIfItemExistsOnDb({
         category: "invites",
         data: { tokenHash, tenantId, account, status: "pending" },

@@ -8,24 +8,28 @@ vi.mock("@moix197/helpers/src/membershipOperations", () => ({
 }));
 
 import { checkUpdatePermission } from "../server/membershipCheck";
+import type { ModelRegistry } from "@moix197/helpers/src/types/modelTypes";
 import { hasUserMembership } from "@moix197/helpers/src/membershipOperations";
 
 const TENANT_A = "64b7f0c2a1b2c3d4e5f60718";
 const TENANT_B = "64b7f0c2a1b2c3d4e5f60799";
 const ITEM = "64b7f0c2a1b2c3d4e5f60719";
 
-function makeArgs(overrides: Record<string, unknown> = {}) {
+type CheckArgs = Parameters<typeof checkUpdatePermission>[0];
+
+function makeArgs(overrides: Partial<CheckArgs> = {}): CheckArgs {
+    const models: ModelRegistry = {};
     return {
         userId: "ut1",
         category: "tasks",
         itemId: ITEM,
         tenantId: TENANT_A,
-        models: {},
+        models,
         item: { _id: ITEM, tenantId: TENANT_A, createdBy: "someone", status: "active" },
         userRole: "owner",
         industry: "system",
         ...overrides,
-    } as any;
+    };
 }
 
 describe("checkUpdatePermission tenant match", () => {

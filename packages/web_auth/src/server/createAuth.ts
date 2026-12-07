@@ -1,21 +1,14 @@
 import NextAuth from "next-auth";
-import { buildAuthOptions } from "./buildAuthOptions";
+import {
+    buildAuthOptions,
+    type BuildAuthOptionsParams,
+} from "./buildAuthOptions";
 
 export function createAuth({
     basicModels,
     findOrCreateDocument,
     env,
-}: {
-    basicModels: any;
-    findOrCreateDocument: any;
-    env: {
-        GOOGLE_CLIENT_ID: string;
-        GOOGLE_CLIENT_SECRET: string;
-        SYSTEM_TENANT_NAME?: string;
-        AUTH_SESSION_MAX_AGE_SECONDS?: string;
-        AUTH_ROLE_REFRESH_SECONDS?: string;
-    };
-}) {
+}: BuildAuthOptionsParams) {
     const authOptions = buildAuthOptions({
         basicModels,
         findOrCreateDocument,
