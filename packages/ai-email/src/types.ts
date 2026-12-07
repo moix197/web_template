@@ -102,4 +102,28 @@ export interface AiEmailPipelineConfig {
     skipIntents: AiIntent[];
     contextCategories: Record<string, Partial<Record<AiIntent, string[]>>>;
     toneInstructions: Record<string, string>;
+    /** Per-category sender scoping; merged over DEFAULT_CONTEXT_SCOPES. */
+    contextScopes?: Record<string, ContextScopeRule>;
 }
+
+/**
+ * How a context category is narrowed to the sender. The LLM only ever sees
+ * records that belong to the sender's contact (or tenant catalog data), so a
+ * crafted inbound email cannot pull other customers' data into the draft.
+ *
+ * - `contact`: the sender's contact record itself.
+ * - `contactRef`: records whose `field` holds the sender's contact `_id`.
+ * - `senderEmail`: records whose `field` equals the sender contact's email.
+ * - `scopedTo`: records attached (`scope`/`scopeId`) to the sender's
+ *   `parentCategory` records (the parent must use a contact-based rule).
+ * - `catalog`: tenant-wide, non-customer data (plans, add-ons).
+ *
+ * Categories without a rule are never queried (fail closed). All rules except
+ * `catalog` need a known sender contact.
+ */
+export type ContextScopeRule =
+    | { kind: "contact" }
+    | { kind: "contactRef"; field: string }
+    | { kind: "senderEmail"; field: string }
+    | { kind: "scopedTo"; parentCategory: string }
+    | { kind: "catalog" };

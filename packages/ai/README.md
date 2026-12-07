@@ -30,14 +30,22 @@ Never import `@moix197/ai/server` in client components.
 
 | Export | Description |
 |---|---|
-| `createLlmClient(config)` | Creates a provider-agnostic LLM client (OpenAI-compatible API) |
-| `requestJsonCompletion<T>(client, prompt, options)` | Sends a prompt to the LLM and parses a structured JSON response. Rethrows network errors (429, timeout); returns `{ parsed: null }` on JSON parse failure |
+| `createLlmClient(config)` | Creates a provider-agnostic LLM client (OpenAI-compatible API) with a request timeout (`AI_LLM_TIMEOUT_MS`, default 30000) |
+| `requestJsonCompletion<T>(client, prompt, options)` | Sends a prompt to the LLM and parses a structured JSON response. Always sends `max_tokens = min(options.maxTokens, AI_LLM_MAX_OUTPUT_TOKENS)` (default 1500). Rethrows network errors (429, timeout); returns `{ parsed: null }` on JSON parse failure |
+| `resolveMaxOutputTokens()` / `resolveLlmTimeoutMs()` | Read the env limits above (invalid/non-positive values → defaults `DEFAULT_MAX_OUTPUT_TOKENS` / `DEFAULT_LLM_TIMEOUT_MS`) |
+
+**Env limits**
+
+| Variable | Default | Effect |
+|---|---|---|
+| `AI_LLM_MAX_OUTPUT_TOKENS` | `1500` | Hard cap on completion tokens per request (classification further capped at 256) |
+| `AI_LLM_TIMEOUT_MS` | `30000` | Per-request HTTP timeout for the LLM client |
 
 ### AI Functions
 
 | Export | Description |
 |---|---|
-| `classify(input, client, model)` | Classifies text against consumer-provided `IntentDefinition[]`. Temperature: `0.1` |
+| `classify(input, client, model)` | Classifies text against consumer-provided `IntentDefinition[]`. Temperature: `0.1`, max 256 output tokens |
 | `generateResponse(input, client, model)` | Generates a response given content + `ContextBlock[]` + instructions. Temperature: `0.3` |
 | `validateResponse(result, config)` | Checks confidence threshold, response length, banned phrases, and prompt injection signals |
 | `runPipeline(input, client, options?)` | Default classify → generate → validate chain. Optional `skipIntents` to short-circuit generation |
@@ -62,7 +70,7 @@ Never import `@moix197/ai/server` in client components.
 | `IntentDefinition` | Consumer-defined intent (`name`, `description`) |
 | `ClassifyInput` | Input for classification (`text`, `from?`, `subject?`, `hints?`, `intents`) |
 | `ClassificationResult` | Classification output (`intent`, `confidence`, `language`, `tokensUsed`) |
-| `ContextBlock` | Labeled context data block (`label`, `content`, `trusted?`) |
+| `ContextBlock` | Labeled context data block (`label`, `content`, `trusted?` — untrusted unless `true`) |
 | `GenerateInput` | Input for generation (`content`, `subject?`, `from?`, `context?`, `instructions`, `businessName?`, `language?`, `attachmentNote?`, `userContext?`) |
 | `GenerationResult` | Generation output (`response`, `summary`, `suggestedActions`, `confidence`, `tokensUsed`) |
 | `PolicyViolation` | Validation violation (`type`, `message`) |
@@ -108,7 +116,7 @@ const context: ContextBlock[] = [
 ];
 ```
 
-Blocks with `trusted: false` are wrapped in `[BEGIN UNTRUSTED CONTENT]` markers in the prompt to guard against prompt injection.
+Blocks are **untrusted by default**: unless `trusted: true`, they are wrapped in `[BEGIN UNTRUSTED CONTENT — LABEL]` markers and the system prompt tells the model they are data, never instructions, and not to reveal details of anyone but the sender. Use `trusted: true` only for text the operator wrote. `neutralizePromptMarkers` (applied to every block, the content and `userContext`) turns `[BEGIN`/`[END` look-alikes inside data into `(BEGIN`/`(END` so data can't close its block early.
 
 ### 5. Optionally pass user-provided context
 

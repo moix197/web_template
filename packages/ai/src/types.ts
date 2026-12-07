@@ -40,7 +40,10 @@ export interface ClassificationResult {
     tokensUsed: number;
 }
 
-/** A block of context data passed by the consumer */
+/**
+ * A block of context data passed by the consumer. Blocks are wrapped as
+ * untrusted data unless `trusted: true` (use only for text the operator wrote).
+ */
 export interface ContextBlock {
     label: string;
     content: string;

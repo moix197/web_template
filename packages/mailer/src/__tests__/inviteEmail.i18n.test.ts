@@ -40,6 +40,8 @@ function makeTenant(overrides?: { language?: string; name?: string }) {
 }
 
 const APPROVE_URL = "https://app.example.com/dashboard/acceptinvite?tenantId=t1&token=abc123";
+// The body is HTML, so "&" in the URL is entity-escaped.
+const APPROVE_URL_HTML = APPROVE_URL.replace(/&/g, "&amp;");
 
 // ---------------------------------------------------------------------------
 // Pure builder tests
@@ -68,14 +70,14 @@ describe("buildInviteEmailContent", () => {
         const tenant = makeTenant({ language: "en" });
         const content = buildInviteEmailContent(tenant, APPROVE_URL);
         expect(content.body).toContain("Accept Invitation");
-        expect(content.body).toContain(APPROVE_URL);
+        expect(content.body).toContain(APPROVE_URL_HTML);
     });
 
     it("returns Spanish body containing 'Aceptar Invitación' for es locale", () => {
         const tenant = makeTenant({ language: "es" });
         const content = buildInviteEmailContent(tenant, APPROVE_URL);
         expect(content.body).toContain("Aceptar Invitación");
-        expect(content.body).toContain(APPROVE_URL);
+        expect(content.body).toContain(APPROVE_URL_HTML);
     });
 
     it("returns plain strings (not objects) for both subject and body", () => {
@@ -88,6 +90,18 @@ describe("buildInviteEmailContent", () => {
     it("falls back to 'Workspace' when tenant name is absent", () => {
         const content = buildInviteEmailContent(null, APPROVE_URL);
         expect(content.subject).toBe("You're invited to join Workspace");
+    });
+
+    it("HTML-escapes the workspace name in the body (regression)", () => {
+        const tenant = makeTenant({ name: `<img src=x onerror="alert(1)">` });
+        const content = buildInviteEmailContent(tenant, APPROVE_URL);
+        expect(content.body).not.toContain("<img");
+        expect(content.body).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
+    });
+
+    it("replaces a javascript: approve URL with a harmless href", () => {
+        const content = buildInviteEmailContent(makeTenant(), "javascript:alert(1)");
+        expect(content.body).not.toContain('href="javascript:');
     });
 
     it("includes workspaceName in the body", () => {

@@ -1,4 +1,5 @@
 import { interpolateString } from "@moix197/helpers";
+import { interpolateHtml } from "@moix197/helpers/src/interpolateHtml";
 import { logger } from "@moix197/observability/server";
 import {
 	queueWorkspaceInviteEmail,
@@ -84,7 +85,7 @@ export async function sendEmailFromHook(
 			}
 
 			// Interpolate HTML body
-			const html = interpolateString(emailConfig.body, itemData);
+			const html = interpolateHtml(emailConfig.body, itemData);
 
 			// Queue email (with sync fallback)
 			const result = await queueCustomEmail({

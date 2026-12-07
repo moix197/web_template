@@ -1149,6 +1149,22 @@ const baseUrl = resolvePaymentBaseUrl({
 
 ---
 
+### `escapeHtml.ts` / `interpolateHtml.ts` — HTML-safe interpolation
+
+- `escapeHtml(value)` (barrel export): escapes `& < > " '`; `null`/`undefined` → `""`.
+- `escapeHtmlUrl(url, fallback = "#")` (barrel export): escapes an href/src value; anything that is not `http(s):`, `mailto:` or a root-relative path (e.g. `javascript:`, `data:`, `//host`) becomes `fallback`.
+- `interpolateHtml(template, data)` (import by path `@moix197/helpers/src/interpolateHtml`, pulls sanitize-html): like `interpolateString` but every `{path}` value is HTML-escaped. `{html:path}` is the explicit opt-in for trusted rich text: the value goes through `sanitizeRichTextHtml`. Unresolved placeholders stay as-is.
+
+Use `interpolateHtml` for HTML (email bodies). Keep `interpolateString` for plain text (subjects, ids, job ids, category names): it does not escape, so values must never reach HTML through it.
+
+```ts
+interpolateHtml("<p>Hi {user.name}</p>", { user: { name: "<b>x</b>" } });
+// → "<p>Hi &lt;b&gt;x&lt;/b&gt;</p>"
+interpolateHtml("<div>{html:description}</div>", item); // sanitized rich text
+```
+
+---
+
 ### `aiEmailDraftHelpers.ts` — `AI_DRAFT_PIPELINE_STATUSES` + `resolveInlineDraftBranch`
 
 #### `AI_DRAFT_PIPELINE_STATUSES`
@@ -1169,6 +1185,10 @@ export const AI_DRAFT_PIPELINE_STATUSES = [
 **Terminal / actionable statuses** (`ready`, `approved`, `rejected`, `failed`, `sent`, `skipped`) are intentionally excluded — those are the states where the draft form and action buttons render.
 
 **Note:** `classified`, `sending`, and `sending_in_progress` are also excluded — they are intermediate pipeline steps but not in the indicator's scope (the form and action bar render for those states).
+
+#### `AI_DRAFT_USER_TRANSITIONS`
+
+`Partial<Record<AiDraftStatus, AiDraftStatus[]>>` of the status changes a user may make on an AI draft through `/api/update`. Used as `allowedTransitions` by the `aiEmailDrafts` `validateStatusTransition` hook. `sending` is only reachable from `approved`; pipeline-only statuses are absent; `sending` and `regenerating` have no self-transition.
 
 #### `resolveInlineDraftBranch`
 

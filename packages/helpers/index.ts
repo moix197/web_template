@@ -1,4 +1,5 @@
 export * from "./src/utils";
+export * from "./src/escapeHtml";
 export * from "./src/realtimeBroadcast";
 export * from "./src/customActionHelpers";
 export * from "./src/dataScopeHelpers";

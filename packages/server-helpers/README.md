@@ -119,6 +119,19 @@ When `triggerAfterHooks: true`, the created items' own `afterNew` hooks fire rec
 }
 ```
 
+**`rateLimit`** — Cap how often one identity can trigger a transition (fixed window via `@moix197/rate-limit`, loaded lazily; `src/rateLimitHook.ts`). Throws `RateLimitError` (429) when exceeded; throws if `keyFrom` doesn't resolve on the user context (fail closed). Place in `beforeUpdate`/`beforeNew` with a `condition`.
+```typescript
+{
+    type: "rateLimit",
+    triggerFields: ["status"],
+    condition: { path: "status", equals: "regenerating" },
+    keyFrom: "userTenant._id",      // path on the hook's user context
+    prefix: "ai-draft-regenerate",  // bucket namespace
+    limit: 10,
+    windowMs: 60 * 60 * 1000,
+}
+```
+
 **`atomicVersionCreate`** — Increment a version counter and push a new version entry to an array. Used for deliverable versioning.
 ```typescript
 {

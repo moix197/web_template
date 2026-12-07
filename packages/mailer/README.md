@@ -29,6 +29,17 @@ await sendCustomEmail({
 
 ---
 
+### HTML escaping
+
+All HTML the package builds escapes dynamic values (`escapeHtml` / `escapeHtmlUrl` from `@moix197/helpers`):
+
+- **Custom-template emails** (`sendEmails`, `sendEmailFromHook`, `sendEmail` hooks): the `body` is interpolated with `interpolateHtml`, so `{field}` values are HTML-escaped. Use `{html:field}` only for trusted rich text; it is run through `sanitizeRichTextHtml`. Subjects use plain `interpolateString` (no escaping: they are headers, not HTML).
+- **`EmailBlocks`**: `heading`, `paragraph`, `infoBox`, `button`, `detailList` escape their text; `button` URLs must be `http(s)`/`mailto`/root-relative (else `#`). `EmailBlocks.html(html)` is the opt-in for trusted rich text (sanitized).
+- **`buildBrandedEmail`**: `appName`/`footerText` are escaped; `brandColor` must be a 6-digit hex (else the default).
+- Invite, verification and digest emails escape tenant/workspace names, notification/task titles and link values.
+
+---
+
 ### Scheduled Jobs (`src/helpers/scheduledJobs.ts`)
 
 #### `sendDailyNotificationDigest(deps, jobData?)`
@@ -98,4 +109,4 @@ npx turbo run test --filter=@moix197/mailer
 cd packages/mailer && npx vitest run
 ```
 
-Test file: `src/__tests__/scheduledJobs.i18n.test.ts` — covers locale resolution, Spanish/English subject rendering, singular/plural interpolation, and `sendCustomEmail` not-called guards.
+Test files: `src/__tests__/scheduledJobs.i18n.test.ts` — covers locale resolution, Spanish/English subject rendering, singular/plural interpolation, and `sendCustomEmail` not-called guards. `src/__tests__/emailEscaping.test.ts` — HTML-injection regressions for custom bodies, `EmailBlocks`, `QuickEmails` and branding.

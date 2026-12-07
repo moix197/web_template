@@ -3,6 +3,9 @@ import { requestJsonCompletion } from "./completion";
 import { buildClassificationPrompt } from "./prompts/classificationPrompt";
 import type { ClassifyInput, ClassificationResult } from "./types";
 
+/** Classification replies are a tiny JSON object. */
+const CLASSIFY_MAX_TOKENS = 256;
+
 const FALLBACK_RESULT: ClassificationResult = {
     intent: "unknown",
     confidence: 0,
@@ -20,7 +23,7 @@ export async function classify(
     const { parsed, tokensUsed } = await requestJsonCompletion<Record<string, unknown>>(
         client,
         prompt,
-        { model, temperature: 0.1 },
+        { model, temperature: 0.1, maxTokens: CLASSIFY_MAX_TOKENS },
     );
 
     if (

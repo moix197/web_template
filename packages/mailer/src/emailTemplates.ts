@@ -3,12 +3,26 @@
  *
  * Provides consistent email templates with branded header/footer
  * using system configuration from environment variables.
+ *
+ * Every text argument is HTML-escaped. To insert trusted rich text use
+ * `EmailBlocks.html()`, which runs it through `sanitizeRichTextHtml`.
  */
+
+import { escapeHtml, escapeHtmlUrl } from "@moix197/helpers/src/escapeHtml";
+import { sanitizeRichTextHtml } from "@moix197/helpers/src/sanitizeHtml";
+
+const DEFAULT_BRAND_COLOR = "#3b82f6";
+
+/** Only 6-digit hex colors are accepted (adjustBrightness parses them). */
+function safeBrandColor(color?: string): string {
+    return color && /^#[0-9a-f]{6}$/i.test(color) ? color : DEFAULT_BRAND_COLOR;
+}
 
 /**
  * Build a branded email with header, footer, and content
  *
- * @param content - HTML content to wrap in branded template
+ * @param content - HTML content to wrap in branded template (trusted: built by
+ *   the caller from escaped/sanitized parts)
  * @param options - Optional customization options
  * @returns Complete HTML email with branding
  *
@@ -33,10 +47,13 @@ export function buildBrandedEmail(
         footerText?: string;
     }
 ): string {
-    const appName = options?.appName || process.env.SYSTEM_TENANT_NAME || "Timioo";
-    const brandColor = options?.brandColor || "#3b82f6";
+    const rawAppName = options?.appName || process.env.SYSTEM_TENANT_NAME || "Timioo";
+    const appName = escapeHtml(rawAppName);
+    const brandColor = safeBrandColor(options?.brandColor);
     const showFooterLinks = options?.showFooterLinks ?? true;
-    const footerText = options?.footerText || `© ${new Date().getFullYear()} ${appName}. All rights reserved.`;
+    const footerText = escapeHtml(
+        options?.footerText || `© ${new Date().getFullYear()} ${rawAppName}. All rights reserved.`,
+    );
 
     return `
 <!DOCTYPE html>
@@ -140,21 +157,31 @@ export const EmailBlocks = {
      */
     heading: (title: string, subtitle?: string) => `
         <h2 style="margin: 0 0 ${subtitle ? '8px' : '24px'} 0; color: #111827; font-size: 24px; font-weight: 700; line-height: 1.3;">
-            ${title}
+            ${escapeHtml(title)}
         </h2>
         ${subtitle ? `
             <p style="margin: 0 0 24px 0; color: #6b7280; font-size: 16px;">
-                ${subtitle}
+                ${escapeHtml(subtitle)}
             </p>
         ` : ''}
     `,
 
     /**
-     * Paragraph text
+     * Paragraph text (escaped)
      */
     paragraph: (text: string) => `
         <p style="margin: 0 0 16px 0; color: #374151; font-size: 15px; line-height: 1.6;">
-            ${text}
+            ${escapeHtml(text)}
+        </p>
+    `,
+
+    /**
+     * Paragraph with trusted rich text. The HTML is sanitized with
+     * sanitizeRichTextHtml, so only the rich-text allow-list survives.
+     */
+    html: (html: string) => `
+        <p style="margin: 0 0 16px 0; color: #374151; font-size: 15px; line-height: 1.6;">
+            ${sanitizeRichTextHtml(html)}
         </p>
     `,
 
@@ -172,7 +199,7 @@ export const EmailBlocks = {
         return `
             <div style="background-color: ${color.bg}; border-left: 4px solid ${color.border}; padding: 16px; margin: 24px 0; border-radius: 6px;">
                 <p style="margin: 0; color: ${color.text}; font-size: 14px; line-height: 1.5;">
-                    ${text}
+                    ${escapeHtml(text)}
                 </p>
             </div>
         `;
@@ -182,13 +209,13 @@ export const EmailBlocks = {
      * Call-to-action button
      */
     button: (text: string, url: string, options?: { color?: string; fullWidth?: boolean }) => {
-        const color = options?.color || '#3b82f6';
+        const color = safeBrandColor(options?.color);
         const width = options?.fullWidth ? 'display: block; width: 100%;' : 'display: inline-block;';
 
         return `
             <div style="margin: 32px 0; text-align: center;">
-                <a href="${url}" style="${width} padding: 14px 32px; background-color: ${color}; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1); transition: background-color 0.2s;">
-                    ${text}
+                <a href="${escapeHtmlUrl(url)}" style="${width} padding: 14px 32px; background-color: ${color}; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1); transition: background-color 0.2s;">
+                    ${escapeHtml(text)}
                 </a>
             </div>
         `;
@@ -202,10 +229,10 @@ export const EmailBlocks = {
             ${items.map(item => `
                 <tr>
                     <td style="padding: 10px 0; border-bottom: 1px solid #f3f4f6; color: #6b7280; font-size: 14px; width: 40%;">
-                        ${item.label}
+                        ${escapeHtml(item.label)}
                     </td>
                     <td style="padding: 10px 0; border-bottom: 1px solid #f3f4f6; color: #111827; font-size: 14px; font-weight: 500;">
-                        ${item.value}
+                        ${escapeHtml(item.value)}
                     </td>
                 </tr>
             `).join('')}
@@ -251,7 +278,7 @@ export const QuickEmails = {
 
         const content = `
             ${EmailBlocks.heading('New Task Available', 'A new task has been added')}
-            ${EmailBlocks.paragraph(`<strong>${params.title}</strong>`)}
+            ${EmailBlocks.html(`<strong>${escapeHtml(params.title)}</strong>`)}
             ${params.description ? EmailBlocks.paragraph(params.description) : ''}
             ${details.length > 0 ? EmailBlocks.detailList(details) : ''}
             ${EmailBlocks.button(params.actionLabel || 'View Task', params.actionUrl)}
@@ -277,10 +304,10 @@ export const QuickEmails = {
                     ? `Your application has been approved`
                     : `Thank you for your interest`
             )}
-            ${EmailBlocks.paragraph(
+            ${EmailBlocks.html(
                 isAccepted
-                    ? `Good news! Your application to <strong>${params.itemTitle}</strong> has been accepted.`
-                    : `Your application to <strong>${params.itemTitle}</strong> was not accepted at this time.`
+                    ? `Good news! Your application to <strong>${escapeHtml(params.itemTitle)}</strong> has been accepted.`
+                    : `Your application to <strong>${escapeHtml(params.itemTitle)}</strong> was not accepted at this time.`
             )}
             ${isAccepted && params.actionUrl ? EmailBlocks.button('View Details', params.actionUrl) : ''}
             ${!isAccepted ? EmailBlocks.paragraph(`We encourage you to keep an eye out for other opportunities that match your skills.`) : ''}
