@@ -1,12 +1,16 @@
 {
     "name": "base-template",
     "packageManager": "npm@10.2.4",
+    "engines": {
+        "node": ">=22"
+    },
     "workspaces": [
         "apps/*",
         "packages/*"
     ],
     "scripts": {
         "build": "turbo run build",
+        "typecheck": "turbo run typecheck",
         "start": "npm run start --workspace=apps/base-app",
         "dev": "docker-compose -f docker-compose.dev.yml up redis -d && turbo run dev --parallel",
         "dev:app": "turbo run dev --parallel",
@@ -17,25 +21,12 @@
         "docker:pull:staging": "docker pull ghcr.io/moix197/web_template:staging && docker pull ghcr.io/moix197/web_template-realtime:staging",
         "docker:pull:production": "docker pull ghcr.io/moix197/web_template:production && docker pull ghcr.io/moix197/web_template-realtime:production",
         "test": "vitest run",
-        "test:watch": "vitest"
-    },
-    "pipeline": {
-        "build": {
-            "dependsOn": [
-                "^build"
-            ],
-            "outputs": [
-                ".next/**",
-                "dist/**"
-            ]
-        },
-        "dev": {
-            "cache": false
-        }
+        "test:watch": "vitest",
+        "lint": "npm run lint --workspace=apps/base-app"
     },
     "devDependencies": {
-        "@types/react": "^18",
-        "@types/react-dom": "^18",
+        "@types/react": "^19",
+        "@types/react-dom": "^19",
         "@vitest/coverage-v8": "^4.0.18",
         "shadcn": "^3.5.1",
         "turbo": "^2.4.4",
@@ -45,8 +36,8 @@
     "dependencies": {
         "@react-icons/all-files": "^4.1.0",
         "@tailwindcss/postcss": "^4.0.17",
-        "eslint-config-next": "^16.2.1",
-        "next": "16.2.1",
+        "eslint-config-next": "16.2.12",
+        "next": "16.2.12",
         "postcss": "^8.5.3",
         "react": "19.2.4",
         "react-dom": "19.2.4",
@@ -56,6 +47,8 @@
     "overrides": {
         "react": "19.2.4",
         "react-dom": "19.2.4",
-        "mongoose": "^8.10.1"
+        "mongoose": "^8.24.12",
+        "nodemailer": "^10.6.4",
+        "ws": "^8.23.1"
     }
 }

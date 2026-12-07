@@ -20,6 +20,7 @@ const colorMap = {
     info: "text-cyan-600",
     pink: "text-pink-600",
     purple: "text-purple-600",
+    secondary: "text-secondary",
     success: "text-green-500",
     warning: "text-yellow-400",
 };

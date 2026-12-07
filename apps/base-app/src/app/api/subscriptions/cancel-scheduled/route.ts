@@ -4,6 +4,7 @@ import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { getDataFromDb, deleteItemFromDb, updateItemFromDb } from "@moix197/db/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
+import { isObjectIdString } from "@moix197/helpers";
 
 interface CancelScheduledRequest {
     subscriptionId: string;
@@ -18,9 +19,14 @@ interface CancelScheduledResponse {
 async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
     const ctx = getRequestContext();
     const body = ctx.body as CancelScheduledRequest;
+    if (!isObjectIdString(body?.subscriptionId)) {
+        throw new UserFacingError({ key: "errors.invalidId", statusCode: 400 });
+    }
 
     const systemTenantId = process.env.SYSTEM_TENANT_ID!;
-    const userTenantId = body.activeTenant._id;
+    // Tenant of the membership the auth middleware verified (resolved from
+    // body.activeTenant._id via tenantIdFrom) — never the raw body value.
+    const userTenantId = ctx.tenantId as string;
 
     // 2. SECURITY: Verify subscription exists and belongs to this tenant
     const subscriptions = await getDataFromDb({

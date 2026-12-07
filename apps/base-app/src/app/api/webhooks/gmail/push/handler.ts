@@ -6,6 +6,8 @@ export interface HandleGmailPushDeps {
     getDataFromDb: Function;
     models: any;
     pubsubAudience: string;
+    // Service account the Pub/Sub push subscription authenticates as
+    pubsubServiceAccount: string;
 }
 
 export async function handleGmailPush(
@@ -13,9 +15,14 @@ export async function handleGmailPush(
     authHeader: string | null,
     deps: HandleGmailPushDeps
 ): Promise<{ status: number }> {
-    const { pubsubAudience, models } = deps;
+    const { pubsubAudience, pubsubServiceAccount, models } = deps;
 
-    // 1. Verify OIDC token
+    // 1. Verify OIDC token (fail closed when the expected audience/sender are not configured)
+    if (!pubsubAudience || !pubsubServiceAccount) {
+        logger.error("[GmailWebhook] GMAIL_PUBSUB_AUDIENCE or GMAIL_PUBSUB_SERVICE_ACCOUNT not configured; rejecting push");
+        return { status: 200 };
+    }
+
     if (!authHeader?.startsWith("Bearer ")) {
         logger.warn("[GmailWebhook] Missing or invalid Authorization header");
         return { status: 200 };
@@ -24,7 +31,12 @@ export async function handleGmailPush(
     const idToken = authHeader.slice("Bearer ".length);
     const authClient = new OAuth2Client();
     try {
-        await authClient.verifyIdToken({ idToken, audience: pubsubAudience });
+        const ticket = await authClient.verifyIdToken({ idToken, audience: pubsubAudience });
+        const claims = ticket?.getPayload();
+        if (claims?.email !== pubsubServiceAccount || claims?.email_verified !== true) {
+            logger.warn("[GmailWebhook] OIDC token not issued for the configured Pub/Sub service account");
+            return { status: 200 };
+        }
     } catch (err) {
         logger.warn("[GmailWebhook] OIDC verification failed", { error: String(err) });
         return { status: 200 };

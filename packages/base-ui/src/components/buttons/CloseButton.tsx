@@ -16,12 +16,14 @@ interface CloseButtonProps {
 
 // Touch-safe sizes - all meet WCAG 2.5.5 AAA (44px minimum)
 const sizes = {
+    xs: "", // default: no minimum size (previously resolved to the string "undefined")
     sm: "min-w-11 min-h-11", // 44x44px - WCAG AAA minimum
     md: "min-w-12 min-h-12", // 48x48px - Comfortable touch target
     lg: "min-w-14 min-h-14", // 56x56px - Generous touch target
 };
 
 const iconSizes = {
+    xs: "",
     sm: "w-4 h-4", // 16px icon in 44px button
     md: "w-5 h-5", // 20px icon in 48px button
     lg: "w-6 h-6", // 24px icon in 56px button

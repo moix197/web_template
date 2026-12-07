@@ -352,6 +352,7 @@ describe("applyArrayFiltering", () => {
             undefined,
             undefined,
             {},
+            "tenant1",
         );
         expect(out).toBe(input);
     });
@@ -360,7 +361,104 @@ describe("applyArrayFiltering", () => {
         const input = [{ _id: "a" }];
         const out = await applyArrayFiltering(input, "tasks", "p1", "parent", {
             parent: { forms: { update: { related: [{ name: "tasks" }] } } },
-        });
+        }, "tenant1");
         expect(out).toBe(input);
+    });
+
+    it("looks up the parent item inside the active tenant only", async () => {
+        (getDataFromDb as any).mockResolvedValueOnce([{ _id: "p1" }]);
+        await applyArrayFiltering([{ _id: "a" }], "tasks", "p1", "parent", {
+            parent: {
+                forms: {
+                    update: {
+                        related: [{ name: "tasks", arrayFilter: { field: "x" } }],
+                    },
+                },
+            },
+        }, "tenant1");
+        expect((getDataFromDb as any).mock.calls[0][0].data).toEqual({
+            _id: "p1",
+            tenantId: "tenant1",
+        });
+    });
+});
+
+// ============================================
+// Tenant isolation (regression: client params must not override tenantId)
+// ============================================
+describe("tenant isolation", () => {
+    const params = {
+        category: "tasks",
+        activeTenantId: "tenant1",
+        filters: "{}",
+        userToken: { id: "u1", role: "user" },
+        userTenant: {
+            _id: "ut1",
+            role: "member",
+            tenantId: { _id: "tenant1", industry: "weddings" },
+        },
+        cfgForCat: { data: { model: "Task" } },
+        select: "title _id",
+        filterQuery: {},
+        sortObject: {},
+        visibilityContext: undefined,
+        visibilityConfig: {},
+        limit: undefined,
+        skip: undefined,
+    };
+
+    it("fetchDefault ignores tenantId and operators smuggled in the data param", async () => {
+        await fetchDefault({
+            ...params,
+            data: JSON.stringify({
+                tenantId: "other",
+                _id: "item1",
+                $where: "1",
+                status: { $ne: null },
+            }),
+        });
+        const call = (getDataFromDb as any).mock.calls[0][0];
+        expect(call.data).toEqual({ _id: "item1", tenantId: "tenant1" });
+    });
+
+    it("fetchDefault keeps the server tenantId even if a parsed filter sets tenantId", async () => {
+        await fetchDefault({ ...params, filterQuery: { tenantId: "other" } });
+        expect((getDataFromDb as any).mock.calls[0][0].data.tenantId).toBe("tenant1");
+    });
+
+    it("subscriptions fetcher never spreads raw client filters into the query", async () => {
+        await DATA_FETCHERS.subscriptions!({
+            ...params,
+            category: "subscriptions",
+            filters: JSON.stringify({ parent_id: "tenant1", tenantId: { $ne: null } }),
+        });
+        expect((getDataFromDb as any).mock.calls[0][0].data).toEqual({
+            parent_id: "tenant1",
+        });
+    });
+
+    it("subscriptions fetcher falls back to the tenant scope for a foreign parent_id", async () => {
+        await DATA_FETCHERS.subscriptions!({
+            ...params,
+            category: "subscriptions",
+            filters: JSON.stringify({ parent_id: "other" }),
+        });
+        expect((getDataFromDb as any).mock.calls[0][0].data).toEqual({
+            tenantId: "tenant1",
+        });
+    });
+
+    it("fileSystem fetcher scopes the parent lookup to the active tenant", async () => {
+        const { checkIfItemExistsOnDb } = await import("@moix197/db/server");
+        await DATA_FETCHERS.fileSystem!({
+            ...params,
+            category: "fileSystem",
+            filters: JSON.stringify({ parentCategory: "projects", parentItemId: "p1" }),
+        });
+        expect((checkIfItemExistsOnDb as any).mock.calls[0][0].data).toEqual({
+            _id: "p1",
+            tenantId: "tenant1",
+        });
+        expect((getDataFromDb as any).mock.calls[0][0].data.tenantId).toBe("tenant1");
     });
 });

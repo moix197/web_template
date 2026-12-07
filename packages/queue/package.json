@@ -9,6 +9,7 @@
         "./server": "./server.ts"
     },
     "scripts": {
+        "typecheck": "tsc --noEmit --incremental false -p .",
         "test": "vitest run",
         "test:watch": "vitest"
     },
@@ -23,6 +24,7 @@
     "dependencies": {
         "@moix197/observability": "*",
         "bullmq": "^5.0.0",
+        "cron-parser": "^4.9.0",
         "ioredis": "^5.0.0"
     },
     "devDependencies": {

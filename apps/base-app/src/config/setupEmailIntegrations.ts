@@ -8,6 +8,7 @@ export function setupEmailIntegrations(): void {
             redirectUri: process.env.GMAIL_REDIRECT_URI ?? "",
             pubsubTopic: process.env.GMAIL_PUBSUB_TOPIC ?? "",
             pubsubAudience: process.env.GMAIL_PUBSUB_AUDIENCE ?? "",
+            pubsubServiceAccount: process.env.GMAIL_PUBSUB_SERVICE_ACCOUNT ?? "",
         },
         stateSecret: process.env.EMAIL_INTEGRATION_STATE_SECRET ?? "",
         encryptionKey: process.env.EMAIL_ENCRYPTION_KEY ?? "",

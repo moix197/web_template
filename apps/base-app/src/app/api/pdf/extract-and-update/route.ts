@@ -14,6 +14,11 @@ import { getNestedValue, broadcastRealtimeEvent } from "@moix197/helpers";
 import { runConfigActions } from "@moix197/helpers/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { getConfigByCategory } from "@/data/config/configs";
+import {
+    buildTenantItemFilter,
+    findTenantItem,
+    getMembershipTenantId,
+} from "@moix197/server-helpers";
 
 interface ExtractAndUpdateRequestBody {
     itemId: string;
@@ -35,10 +40,14 @@ async function extractAndUpdateRoute(): Promise<any> {
         }
 
         // STEP 2: Get item directly using provided category
-        const parentItem = await getDataFromDb({
+        const tenantId = getMembershipTenantId(userTenant);
+        const parentItem = await findTenantItem({
             category,
-            data: { _id: itemId },
+            id: itemId,
+            tenantId,
+            userId: userToken?.id,
             models: basicModels,
+            getDataFromDb,
         });
 
         if (!parentItem) {
@@ -59,9 +68,7 @@ async function extractAndUpdateRoute(): Promise<any> {
             userId: userTenant._id.toString(),
             category,
             itemId,
-            tenantId: userTenant.tenantId._id
-                ? userTenant.tenantId._id.toString()
-                : userTenant.tenantId.toString(),
+            tenantId,
             models: basicModels,
             item: parentItem,
             userRole: userTenant.role,
@@ -86,7 +93,7 @@ async function extractAndUpdateRoute(): Promise<any> {
         }
 
         // Get file reference directly using configured field name
-        const fileReference = getNestedValue(parentItem[0], pdfFieldName);
+        const fileReference = getNestedValue(parentItem, pdfFieldName);
 
         if (!fileReference?.url) {
             throw new UserFacingError({ key: "errors.pdfFileNotFound", args: { fieldName: pdfFieldName }, statusCode: 404 });
@@ -148,20 +155,26 @@ async function extractAndUpdateRoute(): Promise<any> {
                 category,
                 data: extractionResult.mainItem,
                 models: basicModels,
+                filterValues: buildTenantItemFilter({
+                    category,
+                    id: itemId,
+                    tenantId,
+                    userId: userToken?.id,
+                }),
             });
 
             // Broadcast main item update
             const webhookTenantId = body?.activeTenant?._id || userTenant?.tenantId?._id?.toString();
             const scopeField = categoryConfig?.data?.scopeField;
 
-            if (scopeField && parentItem[0]?.[scopeField]) {
+            if (scopeField && parentItem?.[scopeField]) {
                 await broadcastRealtimeEvent({
                     event: "category:itemUpdated",
                     category,
                     itemId,
                     patch: extractionResult.mainItem,
                     tenantId: webhookTenantId || "",
-                    targetUserTenantId: parentItem[0][scopeField],
+                    targetUserTenantId: parentItem[scopeField],
                 });
             } else {
                 await secureBroadcast({
@@ -177,8 +190,8 @@ async function extractAndUpdateRoute(): Promise<any> {
         if (categoryConfig.afterPdfExtraction) {
             // Prepare values object with proper _id
             const valuesToPass = {
-                ...parentItem[0],
-                _id: parentItem[0]._id?.toString() || parentItem[0]._id,
+                ...parentItem,
+                _id: parentItem._id?.toString() || parentItem._id,
                 ...extractionResult.mainItem,
                 extractedData: extractionResult,
             };

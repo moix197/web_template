@@ -142,6 +142,9 @@ GMAIL_REDIRECT_URI=https://your-domain.com/api/email/callback/gmail
 # Google Pub/Sub
 GMAIL_PUBSUB_TOPIC=projects/YOUR_GCP_PROJECT/topics/gmail-push
 GMAIL_PUBSUB_AUDIENCE=https://your-domain.com/api/webhooks/gmail/push
+# Service account the push subscription authenticates as (OIDC `email` claim).
+# Required: when this or the audience is empty every push is rejected.
+GMAIL_PUBSUB_SERVICE_ACCOUNT=gmail-push@YOUR_GCP_PROJECT.iam.gserviceaccount.com
 
 # State JWT for OAuth callback (prevents CSRF)
 EMAIL_INTEGRATION_STATE_SECRET=<random 32+ byte secret>
@@ -163,7 +166,7 @@ These steps are done once in the Google Cloud Console — they are not code chan
 1. Create a GCP project (or reuse the one for Google OAuth login).
 2. Enable the **Gmail API** and **Cloud Pub/Sub API**.
 3. Create a Pub/Sub topic named `gmail-push`.
-4. Create a **push subscription** on that topic targeting `GMAIL_PUBSUB_AUDIENCE` (your webhook URL).
+4. Create a **push subscription** on that topic targeting `GMAIL_PUBSUB_AUDIENCE` (your webhook URL), with **authentication enabled**: pick a service account (set it as `GMAIL_PUBSUB_SERVICE_ACCOUNT`) and set the audience to `GMAIL_PUBSUB_AUDIENCE`.
 5. Grant the service account `gmail-api-push@system.gserviceaccount.com` the **Pub/Sub Publisher** role on the topic. This allows Gmail to push to your subscription.
 
 ---
@@ -177,7 +180,7 @@ GET /api/email/connect/gmail
 ```
 
 1. Authenticates the user via `requireUserWithRole`.
-2. Signs a state JWT (`{ tenantId, userTenantId, nonce }`) with `EMAIL_INTEGRATION_STATE_SECRET`. The nonce is generated with `generateInviteToken()`.
+2. Signs a state JWT (`{ tenantId, userTenantId, nonce }`, 10 min) with `EMAIL_INTEGRATION_STATE_SECRET`. The nonce is generated with `generateInviteToken()` and also set in the `gmail_oauth_nonce` cookie (httpOnly, Secure outside development, SameSite=Lax, path `/api/email/callback/gmail`, 10 min).
 3. Returns the Google OAuth URL (offline access, `prompt: "consent"` to always get a refresh token).
 
 Multiple Gmail accounts can be connected per tenant. The unique index `{ tenantId, provider, email }` prevents duplicate integrations for the same email address while allowing different addresses.
@@ -186,7 +189,11 @@ Multiple Gmail accounts can be connected per tenant. The unique index `{ tenantI
 GET /api/email/callback/gmail?code=...&state=...
 ```
 
-1. Verifies the state JWT; rejects if tampered or expired.
+1. Verifies the state with `verifyGmailOAuthState()` (`apps/base-app/src/lib/gmailOAuthState.ts`); any failure redirects to `/dashboard?emailConnect=error`:
+   - JWT signature and expiry;
+   - state nonce equals the `gmail_oauth_nonce` cookie (constant-time), so a state can't be replayed from another browser (login CSRF / account-linking attack);
+   - the logged-in session user owns the state's `userTenantId` in its `tenantId` (`requireUserWithRole` membership lookup with `emailIntegrations:create`).
+   The nonce cookie is cleared on every outcome.
 2. Calls `exchangeCodeForTokens(code)` → `OAuthTokens`.
 3. Calls `getConnectedEmail(accessToken)` to fetch the Gmail address.
 4. **Upsert logic**: looks for an existing `{ tenantId, provider: "gmail", email }` document.
@@ -219,7 +226,7 @@ POST /api/webhooks/gmail/push
 
 The webhook route delegates to a pure `handleGmailPush(rawBody, authHeader, deps)` function (testable without HTTP).
 
-1. **OIDC verification**: verifies the Bearer token via Google's JWKS using `google-auth-library`. The `aud` claim must match `GMAIL_PUBSUB_AUDIENCE`. Non-2xx is never returned — all errors log silently and return `200` to prevent Pub/Sub retry storms.
+1. **OIDC verification**: verifies the Bearer token via Google's JWKS using `google-auth-library`. The `aud` claim must match `GMAIL_PUBSUB_AUDIENCE`, the `email` claim must equal `GMAIL_PUBSUB_SERVICE_ACCOUNT` and `email_verified` must be `true` (any Google-signed token for another account is rejected). Fails closed when either env var is empty. Non-2xx is never returned — all errors log silently and return `200` to prevent Pub/Sub retry storms.
 2. **Payload decode**: `decodePubSubPayload()` base64-decodes the Pub/Sub message and extracts `emailAddress` + `historyId`.
 3. **Tenant resolution**: queries `emailIntegrations` by `{ email: emailAddress, status: "connected" }`. If no match, logs a warning and returns `200` without enqueuing.
 4. **Enqueue**: calls `enqueueEmailIngest(integrationId, historyId)` with:
@@ -409,13 +416,13 @@ All routes are thin. Business logic lives in the package or in helpers.
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | `GET` | `/api/email/connect/gmail` | `requireUserWithRole` | Returns Google OAuth URL |
-| `GET` | `/api/email/callback/gmail` | Unauthenticated (state JWT) | Handles OAuth callback, creates/upserts integration |
+| `GET` | `/api/email/callback/gmail` | Session + state JWT + nonce cookie | Handles OAuth callback, creates/upserts integration |
 | `POST` | `/api/update` (generic) | `requireUserWithRole` | Handles disconnect via config `customAction` + `beforeUpdate` hook |
 | `POST` | `/api/webhooks/gmail/push` | OIDC Bearer (Google) | Receives Pub/Sub push, enqueues ingest job |
 
 > **Note:** Disconnect no longer has a dedicated route. It uses the platform's generic `/api/update` endpoint, driven by the `emailIntegrations` config (`customAction` with `actionType: "updateField"` + `beforeUpdate` hook). See [Disconnect (Config-Driven)](#disconnect-config-driven).
 
-**Webhook security:** the webhook verifies the Bearer token using `google-auth-library` `OAuth2Client.verifyIdToken()`. The `aud` claim must match `GMAIL_PUBSUB_AUDIENCE`. Always returns `200` to prevent Pub/Sub retry storms.
+**Webhook security:** the webhook verifies the Bearer token using `google-auth-library` `OAuth2Client.verifyIdToken()`. The `aud` claim must match `GMAIL_PUBSUB_AUDIENCE` and the `email` claim (verified) must match `GMAIL_PUBSUB_SERVICE_ACCOUNT`; both must be set. Always returns `200` to prevent Pub/Sub retry storms.
 
 ---
 
@@ -564,7 +571,7 @@ vitest run packages/email-integrations
 | `notifyDisconnected.test.ts` | Owner found → email sent; no owner → no email; `sendEmail` throws → doesn't propagate |
 | `historyFetcher.test.ts` | Single page, multi-page, empty, 404 → `needsResync`, `registerWatch` fails → `syncError` |
 | `renewExpiringWatches.test.ts` | Renews connected; skips disconnected; continues on per-integration error; no-op when none expiring |
-| `webhookHandler.test.ts` | Valid OIDC → job enqueued; invalid OIDC → no job; unknown email → no job; disconnected → no job; queue error → `200`; jobId deduplication |
+| `webhookHandler.test.ts` | Valid OIDC → job enqueued; invalid OIDC → no job; missing audience/service account config → no job; wrong service account or unverified email → no job; unknown email → no job; disconnected → no job; queue error → `200`; jobId deduplication |
 | `isAutomatedEmail.test.ts` | Pure fn: listUnsubscribe, listId, noreply sender, no-reply, do-not-reply, notifications, mailer, bounce, normal sender, missing from, priority order |
 | `emailIngestWorker.test.ts` | Happy path, historyId advance, token expiry, refresh success, permanent failure → disconnected + notify + no-retry, transient → throw, idempotency (11000 skip), watch lapse inline renew, pagination, inbound filter, Layer 1 pre-filter (automated skipped, noreply skipped, non-automated stored, mixed batch) |
 

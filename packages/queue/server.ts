@@ -18,7 +18,17 @@ export { QueueManager } from "./src/QueueManager";
 export type { QueueInitOptions } from "./src/QueueManager";
 
 // Configuration
-export { CRON_PATTERNS, getQueueConfig } from "./src/config";
+export { CRON_PATTERNS, getQueueConfig, getRedisOptionsFromEnv } from "./src/config";
+
+// Driver selection (QUEUE_DRIVER=bullmq|inline)
+export { getQueueDriver, isInlineQueueDriver } from "./src/driver";
+export type { QueueDriver } from "./src/driver";
+export type {
+    InlineDeferFn,
+    RecurringJobRunResult,
+    RecurringJobDefinition,
+    RecurringRunClaimFn,
+} from "./src/inlineDriver";
 
 // Queue-name allowlist (for admin/inspection routes)
 export {
@@ -43,6 +53,7 @@ export {
     acquireTenantSlot,
     releaseTenantSlot,
     getTenantSlotKey,
+    getTenantFairnessRedis,
 } from "./src/tenantFairness";
 export { TENANT_FAIRNESS_DEFAULTS } from "./src/config";
 

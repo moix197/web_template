@@ -1,7 +1,7 @@
 import { readFileSync } from "fs";
 import { resolve } from "path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { z } from "zod";
+import { z } from "zod/v3";
 import { getConfigs, getConfigByIndustry } from "../loaders/configLoader.js";
 import { withTrustLabel } from "../utils/trustLabel.js";
 import { getRbacRegistry } from "../resources/rbacResources.js";
@@ -124,7 +124,7 @@ function summarizeConfig(name: string, cfg: Record<string, unknown>) {
         model: (cfg.data as Record<string, unknown> | undefined)?.model ?? name,
         formCount: forms ? Object.keys(forms).length : 0,
         hookCount: hooks
-            ? Object.values(hooks).reduce(
+            ? Object.values(hooks).reduce<number>(
                   (acc, v) => acc + (Array.isArray(v) ? v.length : 0),
                   0
               )

@@ -415,10 +415,10 @@ describe("runClassification", () => {
         await runClassification(makeJobData(), deps);
 
         // mailboxFolder update should come after the aiDraftStatus sync
-        const mailboxIdx = deps.updateItemFromDb.mock.calls.findIndex(
+        const mailboxIdx = vi.mocked(deps.updateItemFromDb).mock.calls.findIndex(
             (call: any[]) => call[0]?.data?.mailboxFolder === "discarded",
         );
-        const syncIdx = deps.updateItemFromDb.mock.calls.findIndex(
+        const syncIdx = vi.mocked(deps.updateItemFromDb).mock.calls.findIndex(
             (call: any[]) => call[0]?.category === "incomingEmails" && call[0]?.data?.aiDraftStatus === "skipped",
         );
         expect(mailboxIdx).toBeGreaterThan(syncIdx);
@@ -600,7 +600,7 @@ describe("runContextBuild", () => {
 
         await runContextBuild(makeJobData({ type: "AI_BUILD_CONTEXT", draftId: DRAFT_ID }), deps);
 
-        const mailboxFolderCalls = deps.updateItemFromDb.mock.calls.filter(
+        const mailboxFolderCalls = vi.mocked(deps.updateItemFromDb).mock.calls.filter(
             (call: any[]) => call[0]?.data?.mailboxFolder === "discarded",
         );
         expect(mailboxFolderCalls).toHaveLength(0);

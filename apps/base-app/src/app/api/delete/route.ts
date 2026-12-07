@@ -3,11 +3,17 @@ import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { checkIfItemExistsOnDb, addItemsWithTransaction, connectToDatabase } from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
-import { broadcastRealtimeEvent, getByPath } from "@moix197/helpers";
+import { broadcastRealtimeEvent, isObjectIdString } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions } from "@moix197/helpers/server";
 import { requireDeletePermission } from "@moix197/web_auth/src/server/guard";
-import { resolveTenantId, broadcastItemEvent } from "@moix197/server-helpers";
+import {
+    resolveTenantId,
+    broadcastItemEvent,
+    buildTenantItemFilter,
+    buildCascadeDeleteFilter,
+    getMembershipTenantId,
+} from "@moix197/server-helpers";
 import { trackDuration } from "@moix197/observability/server";
 
 type DeleteBody = {
@@ -26,9 +32,18 @@ async function deleteDataRoute(): Promise<any> {
     // Normalize ID field - accept id, _id, or itemId
     const itemId = body.id || body._id || body.itemId;
 
-    if (!itemId) {
+    // Ids must be plain ObjectId strings: an object here would act as a query operator.
+    if (!isObjectIdString(itemId)) {
         throw new UserFacingError({ key: "errors.itemIdRequired", statusCode: 400 });
     }
+
+    // Pin the lookup and the delete to the caller's verified membership tenant.
+    const itemFilter = buildTenantItemFilter({
+        category: body.category,
+        id: itemId,
+        tenantId: getMembershipTenantId(userTenant),
+        userId: userToken?.id,
+    });
 
     const activeTenantConfigs = getConfigByCategory(userTenant?.tenantId?.industry);
     const cfgForCat = activeTenantConfigs[body.category];
@@ -39,9 +54,10 @@ async function deleteDataRoute(): Promise<any> {
 
     const itemToDelete = await checkIfItemExistsOnDb({
         category: body.category,
-        data: { _id: itemId },
+        data: { ...itemFilter },
         models: basicModels,
         modelKey,
+        skipNotFound: true,
     });
 
     if (!itemToDelete) {
@@ -57,7 +73,7 @@ async function deleteDataRoute(): Promise<any> {
 
     await runDeleteLifecycle({
         body, userToken, userTenant, cfgForCat,
-        activeTenantConfigs, itemId, broadcastCallback,
+        activeTenantConfigs, itemId, itemFilter, broadcastCallback,
         itemToDelete, webhookTenantId,
     });
 
@@ -103,6 +119,7 @@ async function runDeleteLifecycle({
     cfgForCat,
     activeTenantConfigs,
     itemId,
+    itemFilter,
     broadcastCallback,
     itemToDelete,
     webhookTenantId,
@@ -113,6 +130,7 @@ async function runDeleteLifecycle({
     cfgForCat: any;
     activeTenantConfigs: any;
     itemId: string;
+    itemFilter: { _id: string; tenantId?: string };
     broadcastCallback: any;
     itemToDelete: any;
     webhookTenantId: string;
@@ -126,27 +144,21 @@ async function runDeleteLifecycle({
         {
             type: "delete" as const,
             category: body.category,
-            filter: { _id: itemId },
+            filter: { ...itemFilter },
             modelKey: cfgForCat?.data?.model,
+            single: true,
         },
     ];
 
     if (cfgForCat?.afterDelete) {
         for (const hook of cfgForCat.afterDelete) {
             if (hook.type === "deleteItem") {
-                const filter = hook.filter
-                    ? Object.fromEntries(
-                          Object.entries(hook.filter).map(([key, value]) => {
-                              if (
-                                  typeof value === "string" &&
-                                  deletedItemData[value] !== undefined
-                              ) {
-                                  return [key, getByPath(deletedItemData, value)];
-                              }
-                              return [key, value];
-                          })
-                      )
-                    : {};
+                const filter = buildCascadeDeleteFilter(
+                    hook.filter,
+                    deletedItemData,
+                    getMembershipTenantId(userTenant),
+                );
+                if (!filter) continue;
 
                 dbOperations.push({
                     type: "delete" as const,

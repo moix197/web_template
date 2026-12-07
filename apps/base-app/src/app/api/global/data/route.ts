@@ -1,6 +1,6 @@
 // Auth not migrated to middleware — this route is intentionally
 // unauthenticated. It serves a fixed allow-list of public catalog
-// categories (plans, paymentMethods, merchantAccounts) pinned to
+// categories (plans, merchantAccounts — secrets projected out) pinned to
 // `process.env.SYSTEM_TENANT_ID`. Pre-migration there was no
 // `requireUserWithRole` call to remove; adding `routeConfig.auth` would
 // change observable behavior (anonymous reads → auth required), which
@@ -17,8 +17,7 @@ import { fetchSystemCategory } from "./systemCategories";
 
 async function getSystemData(req: Request): Promise<any> {
     const { searchParams } = new URL(req.url);
-    const paramsObject = Object.fromEntries(searchParams.entries());
-    const { category } = paramsObject;
+    const category = searchParams.get("category") ?? "";
 
     const value = await fetchSystemCategory(category);
 

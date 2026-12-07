@@ -95,7 +95,7 @@ function DocumentFileInput({
     };
 
     // Handle file upload completion
-    const handleUploadComplete = (files: any[]) => {
+    const handleUploadComplete = (files?: any[]) => {
         if (files && files.length > 0) {
             const file = files[0]; // Only take first file for single document
             setValue({

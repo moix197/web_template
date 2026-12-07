@@ -108,9 +108,9 @@ dispatchWebhookEvent(
 ): Promise<WebhookDispatchResult>
 ```
 
-It first performs **event-level dedup**: inserting a `WebhookEvent` record keyed on `(tenantId, provider, providerEventId)`. A duplicate-key error (Mongo code `11000`) short-circuits with `{ status: "already_processed" }`. The caller (the webhook route) is responsible for signature verification and parsing before calling this.
+It first performs **event-level dedup**: inserting a `WebhookEvent` record keyed on `(tenantId, provider, providerEventId)`. A duplicate-key error (Mongo code `11000`) short-circuits with `{ status: "already_processed" }`. If processing then throws, the claim is released (deleted via the optional `deleteItemFromDb` dep, else marked `failed`) and the error is re-thrown so the route answers 5xx and the provider's retry is reprocessed instead of being swallowed as a duplicate. The caller (the webhook route) is responsible for signature verification and parsing before calling this; the `[provider]` route answers 401 on an invalid signature and 404 for an unknown provider.
 
-- **`WebhookDispatchDeps`** — `{ getDataFromDb; addItemToDb; updateItemFromDb; secureBroadcast; mapPaymentStatus?; models }`. `mapPaymentStatus` maps a raw provider status string to a `PaymentStatus`; when omitted it defaults to treating unknown strings as `"pending"`.
+- **`WebhookDispatchDeps`** — `{ getDataFromDb; addItemToDb; updateItemFromDb; deleteItemFromDb?; secureBroadcast; mapPaymentStatus?; models }`. `mapPaymentStatus` maps a raw provider status string to a `PaymentStatus`; when omitted it defaults to treating unknown strings as `"pending"`.
 - **`WebhookDispatchResult`** — `{ status: "processed" | "already_processed" | "ignored" | "error"; transactionId?; invoiceStatus?; message? }`.
 
 ---
@@ -169,8 +169,8 @@ MercadoPago subscriptions use the **no-plan hosted flow** — no bound `PreAppro
 `verifyWebhookSignature` performs real HMAC-SHA256 verification using the `mp_webhook_secret` credential field:
 
 1. **Missing-secret guard** — if `mp_webhook_secret` is absent or empty, return `false`. Unsigned webhooks are **never** silently accepted.
-2. Parse `x-signature` (`ts=<epoch>,v1=<hex>`).
-3. Build the manifest `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`.
+2. Parse `x-signature` (`ts=<epoch>,v1=<hex>`). Reject a `ts` (seconds or ms) more than `MERCADOPAGO_SIGNATURE_MAX_AGE_MS` (72h) from now — replay window; replays inside it are absorbed by the dispatcher dedup.
+3. Build the manifest `id:<data.id lowercased>;request-id:<x-request-id>;ts:<ts>;`.
 4. Compute HMAC-SHA256(manifest, secret) and compare to `v1` with `crypto.timingSafeEqual` (never `===`). Length mismatch or any missing field → `false`.
 
 The secret is never logged or returned.

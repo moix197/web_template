@@ -1,4 +1,4 @@
-import { QueueManager, getRedisConnection, releaseTenantSlot } from "@moix197/queue/server";
+import { QueueManager, getTenantFairnessRedis, releaseTenantSlot } from "@moix197/queue/server";
 import { AI_PIPELINE_QUEUE } from "./constants";
 import type { AiPipelineJobData } from "./types";
 
@@ -125,6 +125,6 @@ export async function enqueueAiSendReply(params: {
  * re-enqueued job can acquire the slot without waiting for the TTL to expire.
  */
 export async function releaseAiPipelineTenantSlot(tenantId: string): Promise<void> {
-    const redis = getRedisConnection();
+    const redis = getTenantFairnessRedis();
     await releaseTenantSlot(redis, "ai_pipeline", tenantId);
 }

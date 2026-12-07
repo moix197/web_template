@@ -11,6 +11,11 @@ import {
   roleAllowed,
   Roles,
 } from "./helpers";
+import { isObjectIdString } from "@moix197/helpers/src/objectId";
+import type { MembershipStatus } from "@moix197/helpers/src/types/statusTypes";
+
+// invited/paused/banned memberships grant nothing until they are active.
+const ACTIVE_MEMBERSHIP: MembershipStatus = "active";
 
 type RequireParams = {
   req: Request;
@@ -71,27 +76,19 @@ async function requireUserWithRole({
   let userTenant: any = null;
   let tenantRole: string | null = null;
 
-  if (tenAllowed.length > 0 || requiredPermissions?.length > 0) {
-    userTenant = await checkIfItemExistsOnDb({
-      category: "userTenants",
+  // Any membership lookup must be pinned to an explicit tenant: without it the
+  // query would match whichever membership the user has first.
+  if (tenAllowed.length > 0 || (requiredPermissions?.length ?? 0) > 0) {
+    userTenant = await findMembershipForTenant({
+      tenantId: data?.tenantId,
+      userId: token?.id,
       models,
-      data: { ...data, userId: token?.id },
       populate,
+      checkIfItemExistsOnDb,
     });
   }
 
   if (tenAllowed.length > 0) {
-    const tid = data?.tenantId;
-    if (typeof tid !== "string" || !tid) {
-      throw new Error("We could not find the workspace related to this user.");
-    }
-
-    if (!checkIfItemExistsOnDb) {
-      throw new Error(
-        "Server misconfiguration: missing checkIfItemExistsOnDb.",
-      );
-    }
-
     tenantRole = userTenant?.role ?? null;
 
     if (
@@ -158,6 +155,36 @@ async function requireUserWithRole({
     roles: { systemRole, tenantRole },
     enforced: { system: sysAllowed, tenant: tenAllowed, action },
   };
+}
+
+async function findMembershipForTenant({
+  tenantId,
+  userId,
+  models,
+  populate,
+  checkIfItemExistsOnDb,
+}: {
+  tenantId: unknown;
+  userId: unknown;
+  models: any;
+  populate?: any;
+  checkIfItemExistsOnDb?: (args: any) => Promise<any>;
+}) {
+  if (!isObjectIdString(tenantId)) {
+    throw new Error("We could not find the workspace related to this user.");
+  }
+  if (typeof userId !== "string" || !userId) {
+    throw new Error("You need to be logged in to perform this action.");
+  }
+  if (!checkIfItemExistsOnDb) {
+    throw new Error("Server misconfiguration: missing checkIfItemExistsOnDb.");
+  }
+  return checkIfItemExistsOnDb({
+    category: "userTenants",
+    models,
+    data: { tenantId, userId, status: ACTIVE_MEMBERSHIP },
+    populate,
+  });
 }
 
 /**

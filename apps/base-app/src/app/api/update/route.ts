@@ -13,7 +13,12 @@ import { getConfigByCategory } from "@/data/config/configs";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
-import { broadcastRealtimeEvent, assertTenantActive, resolveTenantTimezone } from "@moix197/helpers";
+import {
+  broadcastRealtimeEvent,
+  assertTenantActive,
+  resolveTenantTimezone,
+  isObjectIdString,
+} from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions, executeSideEffects, runFieldListHooks } from "@moix197/helpers/server";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
@@ -21,6 +26,8 @@ import {
   resolveTenantId,
   buildUserContext,
   broadcastItemEvent,
+  buildTenantItemFilter,
+  getMembershipTenantId,
 } from "@moix197/server-helpers";
 import { trackDuration } from "@moix197/observability/server";
 
@@ -33,11 +40,24 @@ interface UpdateRequestBody {
 
 const SKIPPED_CATEGORIES = ["tenants", "users", "userTenants"];
 
+type ItemFilter = { _id: string; tenantId?: string };
+
 async function updateDataRoute(): Promise<any> {
   const ctx = getRequestContext();
   const body = ctx.body as UpdateRequestBody;
   const { userToken, userTenant } = ctx;
+  // Ids must be plain ObjectId strings: an object here would act as a query operator.
+  if (!isObjectIdString(body?.id)) {
+    throw new UserFacingError({ key: "errors.itemIdRequired", statusCode: 400 });
+  }
   assertTenantActive(userTenant, body.category, SKIPPED_CATEGORIES);
+  // Every read and write of the item is pinned to the caller's verified membership tenant.
+  const itemFilter = buildTenantItemFilter({
+    category: body.category,
+    id: body.id,
+    tenantId: getMembershipTenantId(userTenant),
+    userId: userToken?.id,
+  });
   const {
     activeTenantConfigs,
     cfgForCat,
@@ -46,7 +66,7 @@ async function updateDataRoute(): Promise<any> {
     currentItem,
     changedFields,
     modelKey,
-  } = await resolveContext(body, userToken, userTenant);
+  } = await resolveContext(body, userToken, userTenant, itemFilter);
   await assertMembershipPermission(cfgForCat, userTenant, body, currentItem);
   const broadcastCallback = buildHookBroadcastCallback(
     activeTenantConfigs,
@@ -61,6 +81,7 @@ async function updateDataRoute(): Promise<any> {
     validatedValues,
     changedFields,
     modelKey,
+    itemFilter,
     broadcastCallback,
   });
   await broadcastItemEvent({
@@ -79,6 +100,7 @@ async function resolveContext(
   body: UpdateRequestBody,
   userToken: any,
   userTenant: any,
+  itemFilter: ItemFilter,
 ) {
   const activeTenantConfigs = getConfigByCategory(
     userTenant?.tenantId?.industry,
@@ -96,7 +118,7 @@ async function resolveContext(
   if (needsItem) {
     currentItem = await checkIfItemExistsOnDb({
       category: body.category,
-      data: { _id: body.id },
+      data: { ...itemFilter },
       models: basicModels,
       modelKey,
     });
@@ -282,6 +304,7 @@ async function runUpdateLifecycle({
   validatedValues,
   changedFields,
   modelKey,
+  itemFilter,
   broadcastCallback,
 }: {
   body: UpdateRequestBody;
@@ -291,7 +314,8 @@ async function runUpdateLifecycle({
   activeTenantConfigs: any;
   validatedValues: any;
   changedFields: string[];
-  modelKey: string;
+  modelKey: string | undefined;
+  itemFilter: ItemFilter;
   broadcastCallback: any;
 }): Promise<any> {
   const userContext = buildUserContext(userToken, userTenant);
@@ -325,7 +349,7 @@ async function runUpdateLifecycle({
 
     const oldDoc = await checkIfItemExistsOnDb({
       category: body.category,
-      data: { _id: body.id },
+      data: { ...itemFilter },
       models: basicModels,
       modelKey,
       session,
@@ -337,6 +361,7 @@ async function runUpdateLifecycle({
       data: finalValues,
       models: basicModels,
       modelKey,
+      filterValues: { ...itemFilter },
       session,
     });
 
@@ -346,7 +371,7 @@ async function runUpdateLifecycle({
     if (cfgForCat?.forms?.update?.afterUpdate) {
       updatedDoc = await checkIfItemExistsOnDb({
         category: body.category,
-        data: { _id: body.id },
+        data: { ...itemFilter },
         models: basicModels,
         modelKey,
         session,
@@ -382,7 +407,7 @@ async function runUpdateLifecycle({
       if (!updatedDoc) {
         updatedDoc = await checkIfItemExistsOnDb({
           category: body.category,
-          data: { _id: body.id },
+          data: { ...itemFilter },
           models: basicModels,
           modelKey,
         });
@@ -399,7 +424,7 @@ async function runUpdateLifecycle({
     if (!updatedDoc) {
       updatedDoc = await checkIfItemExistsOnDb({
         category: body.category,
-        data: { _id: body.id },
+        data: { ...itemFilter },
         models: basicModels,
         modelKey,
       });

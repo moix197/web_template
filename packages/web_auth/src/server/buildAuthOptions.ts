@@ -1,6 +1,7 @@
 import type { NextAuthConfig } from "next-auth";
 import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
+import { authorizeMagicLink } from "./magicLinkToken";
 
 export function buildAuthOptions({
     basicModels,
@@ -31,51 +32,12 @@ export function buildAuthOptions({
                     token: { label: "Token", type: "text" },
                 },
                 async authorize(credentials) {
-                    // v5 types credentials values as `unknown` — narrow to strings
-                    const email =
-                        typeof credentials?.email === "string"
-                            ? credentials.email
-                            : null;
-                    const token =
-                        typeof credentials?.token === "string"
-                            ? credentials.token
-                            : null;
-
-                    if (!email || !token) {
-                        return null;
-                    }
-
-                    // Verify the token is valid
-                    const tokenRecord = await basicModels[
-                        "verificationTokens"
-                    ].findOne({
-                        identifier: email,
-                        token: token,
-                    });
-
-                    if (!tokenRecord) return null;
-
-                    // Check if token is expired (24 hours)
-                    const now = new Date();
-                    const tokenAge =
-                        now.getTime() - tokenRecord.createdAt.getTime();
-                    if (tokenAge > 24 * 60 * 60 * 1000) {
-                        // Delete expired token
-                        await basicModels["verificationTokens"].deleteOne({
-                            _id: tokenRecord._id,
-                        });
-                        return null;
-                    }
-
-                    // Token is valid, delete it and return user
-                    await basicModels["verificationTokens"].deleteOne({
-                        _id: tokenRecord._id,
-                    });
-
-                    return {
-                        id: email,
-                        email: email,
-                    };
+                    // Rejects non-string/malformed credentials, matches the
+                    // stored SHA-256 hash and consumes the token (single use).
+                    return authorizeMagicLink(
+                        credentials,
+                        basicModels["verificationTokens"],
+                    );
                 },
             }),
             Google({

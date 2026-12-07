@@ -7,7 +7,7 @@ import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/vali
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { bulkUpdateDocuments } from "@moix197/db/utils/crud";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
-import { resolveTenantId } from "@moix197/server-helpers";
+import { resolveTenantId, getMembershipTenantId } from "@moix197/server-helpers";
 
 interface BulkUpdateRequestBody {
     category: string;
@@ -65,7 +65,10 @@ function resolveContext(body: BulkUpdateRequestBody, userToken: any, userTenant:
     });
 
     const modelKey = cfgForCat?.data?.model || body.category;
-    const model = basicModels[modelKey];
+    const modelsByKey: Partial<
+        Record<string, (typeof basicModels)[keyof typeof basicModels]>
+    > = basicModels;
+    const model = modelsByKey[modelKey];
 
     if (!model) {
         throw new UserFacingError({ key: "errors.modelNotFoundForCategory", args: { category: body.category }, statusCode: 400 });
@@ -85,7 +88,12 @@ async function runBulkUpdateLifecycle({
     validatedValues: any;
     model: any;
 }) {
-    const result = await bulkUpdateDocuments(model, body.ids, validatedValues);
+    const result = await bulkUpdateDocuments(
+        model,
+        body.ids,
+        validatedValues,
+        getMembershipTenantId(userTenant),
+    );
 
     const tenantId = resolveTenantId(body.activeTenant, userTenant);
     for (const id of body.ids) {

@@ -12,7 +12,10 @@
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import crypto from "crypto";
-import { MercadoPagoProvider } from "../providers/mercadopago";
+import {
+    MercadoPagoProvider,
+    MERCADOPAGO_SIGNATURE_MAX_AGE_MS,
+} from "../providers/mercadopago";
 
 const SECRET = "test_mp_webhook_secret_abc123";
 const TENANT_ID = "65f000000000000000000001";
@@ -44,10 +47,13 @@ function makeProvider(secret?: string): MercadoPagoProvider {
     );
 }
 
-function makeValidRequest(secret = SECRET) {
-    const dataId = "123456789";
+/** Current unix time in seconds — signatures outside the replay window are rejected. */
+function nowTs(offsetMs = 0): string {
+    return String(Math.floor((Date.now() + offsetMs) / 1000));
+}
+
+function makeValidRequest(secret = SECRET, ts = nowTs(), dataId = "123456789") {
     const requestId = "req-abc-001";
-    const ts = "1700000000";
     const body = { type: "payment", data: { id: dataId } };
     const headers = {
         "x-request-id": requestId,
@@ -107,7 +113,7 @@ describe("MercadoPagoProvider.verifyWebhookSignature", () => {
     it("rejects when the v1 segment of x-signature is malformed", async () => {
         const provider = makeProvider(SECRET);
         const { headers, body } = makeValidRequest();
-        const broken = { ...headers, "x-signature": "ts=1700000000,v1=" };
+        const broken = { ...headers, "x-signature": `ts=${nowTs()},v1=` };
         await expect(
             provider.verifyWebhookSignature(broken, body)
         ).resolves.toBe(false);
@@ -142,6 +148,64 @@ describe("MercadoPagoProvider.verifyWebhookSignature", () => {
             await provider.verifyWebhookSignature(headers, body);
             expect(hmacSpy).not.toHaveBeenCalled();
         });
+    });
+
+    describe("timestamp replay window", () => {
+        it("rejects a correctly-signed webhook whose ts is older than the window", async () => {
+            const provider = makeProvider(SECRET);
+            const { headers, body } = makeValidRequest(
+                SECRET,
+                nowTs(-(MERCADOPAGO_SIGNATURE_MAX_AGE_MS + 60_000))
+            );
+            await expect(
+                provider.verifyWebhookSignature(headers, body)
+            ).resolves.toBe(false);
+        });
+
+        it("rejects a correctly-signed webhook whose ts is too far in the future", async () => {
+            const provider = makeProvider(SECRET);
+            const { headers, body } = makeValidRequest(
+                SECRET,
+                nowTs(MERCADOPAGO_SIGNATURE_MAX_AGE_MS + 60_000)
+            );
+            await expect(
+                provider.verifyWebhookSignature(headers, body)
+            ).resolves.toBe(false);
+        });
+
+        it("accepts a ts within the window (MP retries may reuse the original ts)", async () => {
+            const provider = makeProvider(SECRET);
+            const { headers, body } = makeValidRequest(SECRET, nowTs(-24 * 60 * 60 * 1000));
+            await expect(
+                provider.verifyWebhookSignature(headers, body)
+            ).resolves.toBe(true);
+        });
+
+        it("accepts a millisecond ts", async () => {
+            const provider = makeProvider(SECRET);
+            const { headers, body } = makeValidRequest(SECRET, String(Date.now()));
+            await expect(
+                provider.verifyWebhookSignature(headers, body)
+            ).resolves.toBe(true);
+        });
+
+        it("rejects a non-numeric ts", async () => {
+            const provider = makeProvider(SECRET);
+            const { headers, body } = makeValidRequest(SECRET, "not-a-ts");
+            await expect(
+                provider.verifyWebhookSignature(headers, body)
+            ).resolves.toBe(false);
+        });
+    });
+
+    it("signs alphanumeric data.id in lowercase (MP manifest rule)", async () => {
+        const provider = makeProvider(SECRET);
+        // MP signs the lowercased id; the body may carry it uppercased.
+        const { headers } = makeValidRequest(SECRET, nowTs(), "2c938084abc");
+        const body = { type: "subscription_preapproval", data: { id: "2C938084ABC" } };
+        await expect(
+            provider.verifyWebhookSignature(headers, body)
+        ).resolves.toBe(true);
     });
 
     it("uses crypto.timingSafeEqual for comparison (not string ===)", async () => {

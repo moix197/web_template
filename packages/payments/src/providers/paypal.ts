@@ -1,3 +1,4 @@
+/// <reference path="../types/paypal-checkout-server-sdk.d.ts" />
 // PayPal provider — implements the PaymentProvider interface (Phase 2).
 import paypal from "@paypal/checkout-server-sdk";
 import type { PaymentStatus } from "@moix197/helpers";

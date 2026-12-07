@@ -35,11 +35,16 @@ function validateAmpleText(value: string) {
 }
 
 function validateRichText(value: string) {
-    // Validate rich text HTML from TipTap editor
-    // Allows safe HTML tags while blocking XSS attempts
+    // Early, user-facing rejection of obvious XSS in TipTap HTML. This blocklist is
+    // NOT the security boundary: richText values are run through the allow-list
+    // sanitizer (sanitizeRichTextHtml) on write and again before rendering.
 
     if (value === "") {
         return { err: false };
+    }
+
+    if (typeof value !== "string") {
+        return { err: true, message: "Rich text must be a string" };
     }
 
     // Block dangerous HTML tags (XSS prevention)

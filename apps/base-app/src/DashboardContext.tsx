@@ -281,6 +281,8 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
         }
 
         resolveAndValidateTenant();
+    // tenantState is intentionally omitted: the effect sets it, so depending on it would re-run/loop
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [tenantSlug, session?.user?.id, router, pathname]);
 
     // Effect 2: Config Fetch - only runs when tenant is resolved

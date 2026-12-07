@@ -46,6 +46,12 @@ export interface WebhookDispatchDeps {
      * "pending" when omitted.
      */
     mapPaymentStatus?: (status: string) => PaymentStatus;
+    /**
+     * Used to release the WebhookEvent dedup claim when processing throws, so
+     * the provider's retry is re-processed instead of short-circuiting as
+     * `already_processed`. When omitted the claim is only marked `failed`.
+     */
+    deleteItemFromDb?: any;
     models: any;
 }
 
@@ -120,12 +126,32 @@ export async function dispatchWebhookEvent(
         }
     };
 
+    // Release the claim so the provider's retry (triggered by the non-2xx the
+    // re-thrown error produces) is processed again rather than being swallowed
+    // by the unique index as `already_processed`. Falls back to marking the
+    // record `failed` when no delete dep is wired or the delete itself fails.
+    const releaseWebhookEvent = async () => {
+        if (webhookEventRecord?._id && deps.deleteItemFromDb) {
+            try {
+                await deps.deleteItemFromDb({
+                    category: "webhookEvents",
+                    id: webhookEventRecord._id.toString(),
+                    models,
+                });
+                return;
+            } catch {
+                // Fall through to best-effort "failed" bookkeeping.
+            }
+        }
+        await markWebhookEvent("failed");
+    };
+
     try {
         const result = await dispatchEventInner(event, deps, providerName);
         await markWebhookEvent("success");
         return result;
     } catch (err) {
-        await markWebhookEvent("failed");
+        await releaseWebhookEvent();
         throw err;
     }
 }

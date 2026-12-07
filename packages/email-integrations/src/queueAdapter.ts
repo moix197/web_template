@@ -30,7 +30,10 @@ export async function enqueueEmailIngest(
     historyId: string
 ): Promise<void> {
     if (!isQueueAvailable()) {
-        console.warn("[EmailQueueAdapter] Queue not initialized, job not enqueued");
+        console.error(
+            `[EmailQueueAdapter] Queue not initialized, ingest job dropped (integration ${integrationId}, historyId ${historyId}). ` +
+                "Enable ENABLE_QUEUE_WORKERS or set QUEUE_DRIVER=inline."
+        );
         return;
     }
 

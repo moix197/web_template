@@ -48,6 +48,7 @@ function FileExplorer({
 
         const data = await getCall("/api/getData", {
             category: "fileSystem",
+            activeTenantId,
             data: JSON.stringify(newValObj),
         });
 
@@ -125,6 +126,7 @@ function FileExplorer({
         const result = await postCall("/api/fileSystem/renameItem", {
             newName,
             id: item?._id,
+            tenantId: activeTenantId,
         });
         showNotification(result);
     }

@@ -128,3 +128,22 @@ export async function completeBridgeSession(
 
     return updated;
 }
+
+/**
+ * True when `loginSessionId` names an unexpired, still-pending bridge session
+ * for `provider`. Used to accept OAuth callbacks that finish in the system
+ * browser (no PWA cookies there).
+ */
+export async function isPendingBridgeSession(
+    loginSessionId: string,
+    provider: AllowedProvider,
+    models: Models,
+    db: Pick<DbFunctions, "getDataFromDb"> = { getDataFromDb },
+    now: number = Date.now(),
+): Promise<boolean> {
+    const session = await getBridgeSession(loginSessionId, models, db);
+    if (!session || session.provider !== provider) return false;
+    if (session.status !== STATUS_PENDING) return false;
+    const expiresAt = new Date(session.expiresAt).getTime();
+    return Number.isFinite(expiresAt) && expiresAt > now;
+}

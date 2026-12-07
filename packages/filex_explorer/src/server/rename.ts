@@ -4,16 +4,39 @@ import {
 	updateChildrenPathRecursive,
 } from "../utils/helpers";
 import { getFileExplorerConfig } from "../../config";
+import { isObjectIdString } from "@moix197/helpers/src/objectId";
 
 interface RenameProps {
 	newName: string;
 	id: string;
+	tenantId: string;
 }
 
-async function rename({ newName, id }: RenameProps): Promise<void> {
+const MAX_NAME_LENGTH = 255;
+
+// A new name is a single path segment: no separators, traversal or control chars.
+function isSafeItemName(name: unknown): name is string {
+	return (
+		typeof name === "string" &&
+		name.trim().length > 0 &&
+		name.length <= MAX_NAME_LENGTH &&
+		name !== "." &&
+		name !== ".." &&
+		!/[\\/\x00-\x1f]/.test(name)
+	);
+}
+
+async function rename({ newName, id, tenantId }: RenameProps): Promise<void> {
+	if (!isObjectIdString(id) || !isObjectIdString(tenantId)) {
+		throw new Error("A valid item and tenant are required");
+	}
+	if (!isSafeItemName(newName)) {
+		throw new Error("Invalid name");
+	}
+
 	const { fileSystemModel, enviroment } = getFileExplorerConfig();
 
-	const item = await fileSystemModel?.findById(id);
+	const item = await fileSystemModel?.findOne({ _id: id, tenantId });
 	if (!item) {
 		throw new Error(
 			"We couldn't proceed with the update, please try again later"
@@ -75,4 +98,4 @@ async function rename({ newName, id }: RenameProps): Promise<void> {
 	}
 }*/
 
-export { rename };
+export { rename, isSafeItemName };

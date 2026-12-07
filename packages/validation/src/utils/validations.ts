@@ -1,5 +1,6 @@
 import { bulkValidate } from "./formSubmission";
 import { getNestedValue, setNestedValue, zonedWallClockToUtc } from "@moix197/helpers";
+import { sanitizeRichTextHtml } from "@moix197/helpers/src/sanitizeHtml";
 
 interface validateFormAndLaunchActionsProps {
     state: any;
@@ -116,6 +117,22 @@ function pickAllowed(obj: Record<string, any>, allowed: string[]) {
         }
     }
     return out;
+}
+
+// Run every "richText" field through the allow-list sanitizer before it is stored
+function sanitizeRichTextFields(
+    values: Record<string, any>,
+    fieldDefs: FieldDef[],
+): Record<string, any> {
+    const sanitized = { ...values };
+    for (const field of fieldDefs) {
+        if (field.validation !== "richText") continue;
+        const value = getNestedValue(values, field.name);
+        if (typeof value === "string") {
+            setNestedValue(sanitized, field.name, sanitizeRichTextHtml(value));
+        }
+    }
+    return sanitized;
 }
 
 // Convert string dates back to Date objects for fields with type "date"
@@ -304,7 +321,12 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
                     );
                     arrayErrors.push(msg);
                 } else {
-                    cleaned.push(convertedItem);
+                    cleaned.push(
+                        sanitizeRichTextFields(
+                            convertedItem,
+                            section.values || [],
+                        ),
+                    );
                 }
             });
 
@@ -365,7 +387,8 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
         if (errs.length > 0) {
             topErrors = buildErrorMessageFromArray(errs);
         } else {
-            topResult = convertedTop; // Keep the nested structure in the result
+            // Keep the nested structure in the result
+            topResult = sanitizeRichTextFields(convertedTop, validFields);
         }
     }
 

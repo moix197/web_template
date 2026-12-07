@@ -30,6 +30,9 @@ export {
 // Re-export database connection utilities
 export { connectToDatabase, disconnectDatabase } from "./utils/connection";
 
+// Recurring job run claims (inline queue driver)
+export { claimRecurringJobRun } from "./utils/recurringJobRuns";
+
 // Re-export configuration functions
 export { setDatabaseConfig, getDatabaseConfig } from "./config";
 

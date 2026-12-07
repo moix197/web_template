@@ -196,7 +196,7 @@ function ArrayList({
             // Embedded array items — filter from parent and update
             const updatedItem = { ...componentValues };
             updatedItem[item.itemName] = updatedItem[item.itemName].filter(
-                (_, index) => index !== item.index,
+                (_: unknown, index: number) => index !== item.index,
             );
             await updateCb({
                 data: updatedItem,
@@ -206,7 +206,7 @@ function ArrayList({
         }
     }
 
-    async function moveItem(item, direction: "up" | "down") {
+    async function moveItem(item: any, direction: "up" | "down") {
         const updatedItem = { ...componentValues };
         const arr = [...updatedItem[item.itemName]]; // clone array to avoid mutation
         const index = item.index;

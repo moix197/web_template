@@ -7,6 +7,9 @@ import { getDataFromDb } from "@moix197/db/server";
 import { rateLimitWebhook, RateLimitError } from "@moix197/rate-limit/server";
 import { handleGmailPush } from "./handler";
 
+// Inline queue jobs (QUEUE_DRIVER=inline) run in after() within this budget
+export const maxDuration = 60;
+
 export async function POST(req: NextRequest): Promise<NextResponse> {
     try {
         await rateLimitWebhook(req, { source: "gmail" });
@@ -29,6 +32,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         getDataFromDb,
         models: basicModels,
         pubsubAudience: cfg.gmail.pubsubAudience,
+        pubsubServiceAccount: cfg.gmail.pubsubServiceAccount,
     });
 
     return NextResponse.json({ ok: true }, { status: 200 });

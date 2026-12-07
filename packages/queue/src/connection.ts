@@ -1,6 +1,7 @@
 import Redis from "ioredis";
 import type { RedisOptions } from "ioredis";
 import { logger } from "@moix197/observability/server";
+import { getQueueConfig } from "./config";
 
 // ============================================================================
 // Redis Connection Singleton
@@ -17,9 +18,12 @@ let redisConnection: Redis | null = globalForRedis.__redisConnection ?? null;
 let isShuttingDown = globalForRedis.__redisShuttingDown ?? false;
 
 /**
- * Get or create Redis connection (singleton pattern)
+ * Get or create Redis connection (singleton pattern).
+ * Without options, uses the env-derived queue config (REDIS_URL or REDIS_HOST/PORT).
  */
-export const getRedisConnection = (options?: RedisOptions): Redis => {
+export const getRedisConnection = (
+    options: RedisOptions = getQueueConfig().redis
+): Redis => {
     redisConnection = globalForRedis.__redisConnection ?? null;
     isShuttingDown = globalForRedis.__redisShuttingDown ?? false;
 

@@ -4,10 +4,12 @@
   "description": "Server-only helper functions for lifecycle hooks, relationships, and notifications",
   "main": "index.ts",
   "exports": {
-    ".": "./index.ts"
+    ".": "./index.ts",
+    "./recipientHelpers": "./recipientHelpers.ts"
   },
   "private": true,
   "scripts": {
+    "typecheck": "tsc --noEmit --incremental false -p .",
     "build": "tsc",
     "dev": "tsc --watch",
     "test": "vitest run"
@@ -16,7 +18,7 @@
     "@moix197/helpers": "*",
     "@moix197/db": "*",
     "@moix197/mailer": "*",
-    "mongoose": "^8.8.4"
+    "mongoose": "^8.24.12"
   },
   "devDependencies": {
     "@moix197/test-utils": "*",

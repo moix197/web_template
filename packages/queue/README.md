@@ -92,7 +92,12 @@ The core class, accessed as a singleton via `import { QueueManager } from "@moix
 | `getAllQueueMetrics()` | Get metrics for all registered queues. |
 | `getWorkerStatus()` | Get running state and concurrency of all workers. |
 | `shutdown()` | Gracefully close all workers, queues, and Redis connection. |
-| `isInitialized()` | Check if the queue system has been initialized. |
+| `isInitialized()` | Check if the queue system has been initialized. Always `true` with the inline driver. |
+| `getDriver()` | Active driver from `QUEUE_DRIVER`: `"bullmq"` (default) or `"inline"`. |
+| `runDueRecurringJobs(now?, windowMinutes?)` | Inline only. For each stored recurring job, takes the latest cron occurrence in `(now - windowMinutes - 60s, now + 30s]` (default window 5). It claims that occurrence if a claim fn is set, then runs it. Returns `RecurringJobRunResult[]` (`completed` / `failed` / `skipped`, with `occurrence`). Throws in bullmq mode. Cron is evaluated in local server time (UTC on Vercel). |
+| `setRecurringRunClaim(fn \| null)` | Inline only. `fn(key, occurrence) => Promise<boolean>` atomically records the run (`key` = `queue:jobName`). A job runs only when the claim returns `true`; a claim that throws reports the job as `failed`. The app uses `claimRecurringJobRun` from `@moix197/db/server`. |
+| `setInlineDefer(fn \| null)` | Inline only. Hook that defers job execution, e.g. next/server `after()`. `fn(task)` returns `false` when it can't defer and the job then runs awaited. |
+| `getInlineRecurringJobs()` | Inline only. Stored recurring job definitions `{ queueName, jobName, data, cronPattern }`. |
 
 ### Convenience Functions
 
@@ -107,11 +112,26 @@ Exported from `@moix197/queue/server` — these use dynamic imports internally:
 | `getQueueMetrics()` | Calls `QueueManager.getAllQueueMetrics()` |
 | `getWorkerStatus()` | Calls `QueueManager.getWorkerStatus()` |
 
+### Inline Driver (`QUEUE_DRIVER=inline`)
+
+Serverless mode (e.g. Vercel) with no Redis and no persistent workers. The `QueueManager` API is unchanged:
+
+- `initialize()` opens no connection. `registerQueue()` is a no-op.
+- `registerWorker(queue, processor)` stores the processor (concurrency is ignored).
+- `addJob()` runs the processor in-process with a job-shaped object (`id`, `name`, `data`, `queueName`, `opts`, `attemptsMade: 0`, no-op `updateProgress` / `log` / `moveToDelayed`). It throws if no processor is registered for the queue. Processor errors are logged, not thrown, the same as a failed BullMQ job. A `jobId` that is already in flight in this process is skipped. `delay` is ignored, with a warning above 60s. There are no retries.
+- `addRecurringJob()` stores the definition and `removeAllRepeatingJobs()` clears a queue's definitions. Nothing runs until `runDueRecurringJobs()` is called (the app calls it from `/api/cron/tick`).
+- Tenant fairness is bypassed: `getTenantFairnessRedis()` returns `null`, and `acquireTenantSlot(null, …)` always grants.
+
+| Function | Description |
+|---|---|
+| `getQueueDriver()` / `isInlineQueueDriver()` | Read `QUEUE_DRIVER`. |
+
 ### Connection Utilities
 
 | Function | Description |
 |---|---|
-| `getRedisConnection(options?)` | Get or create Redis connection (singleton). |
+| `getRedisConnection(options?)` | Get or create Redis connection (singleton). Defaults to `getQueueConfig().redis` when no options are passed. |
+| `getRedisOptionsFromEnv()` | Redis options from `REDIS_URL` (`redis://` / `rediss://` with TLS, user, password, db) or `REDIS_HOST`/`REDIS_PORT`. |
 | `closeRedisConnection()` | Gracefully close the Redis connection. |
 | `getConnectionStatus()` | Returns current Redis connection status string. |
 | `isRedisHealthy()` | Pings Redis and returns `true` if healthy. |
@@ -122,13 +142,15 @@ Lua-based per-tenant concurrency limiting. Prevents one burst tenant from starvi
 
 | Function | Description |
 |---|---|
-| `acquireTenantSlot(redis, queueName, tenantId, max, ttl)` | Atomically acquire a processing slot. Returns `true` if acquired, `false` if at max. |
-| `releaseTenantSlot(redis, queueName, tenantId)` | Release a processing slot. Must be called in a `finally` block. |
+| `getTenantFairnessRedis()` | Shared Redis connection, or `null` with the inline driver. Pass the result to acquire/release. |
+| `acquireTenantSlot(redis, queueName, tenantId, max, ttl)` | Atomically acquire a processing slot. Returns `true` if acquired, `false` if at max. `redis = null` always returns `true`. |
+| `releaseTenantSlot(redis, queueName, tenantId)` | Release a processing slot. Must be called in a `finally` block. No-op when `redis` is `null`. |
 | `getTenantSlotKey(queueName, tenantId)` | Returns the Redis key: `${queueName}:active:${tenantId}`. |
 
 **Pattern:**
 
 ```typescript
+const redis = getTenantFairnessRedis(); // null in inline mode → always acquired
 const acquired = await acquireTenantSlot(redis, queueName, tenantId, max, ttl);
 if (!acquired) {
     // Delay and retry — tenant is at max concurrency
@@ -177,9 +199,11 @@ Exported from `@moix197/queue` (client-safe):
 
 | Variable | Default | Description |
 |---|---|---|
+| `QUEUE_DRIVER` | `bullmq` | `bullmq` (Redis + workers) or `inline` (serverless, no Redis) |
+| `REDIS_URL` | — | Full Redis URL; takes precedence over host/port. `rediss://` enables TLS (e.g. Upstash) |
 | `REDIS_HOST` | `"redis"` | Redis hostname (use `localhost` for local dev without Docker) |
 | `REDIS_PORT` | `6379` | Redis port |
-| `ENABLE_QUEUE_WORKERS` | `false` | Master switch — set to `true` to start workers |
+| `ENABLE_QUEUE_WORKERS` | `false` | Master switch — set to `true` to start workers (ignored with `QUEUE_DRIVER=inline`, where processors always register) |
 | `QUEUE_MAX_RETRIES` | `3` | Max retry attempts for failed jobs |
 | `QUEUE_BACKOFF_DELAY` | `5000` | Base retry delay in ms (exponential backoff) |
 

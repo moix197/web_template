@@ -1,3 +1,5 @@
+let warnedNotConfigured = false;
+
 export async function broadcastRealtimeEvent({
     event,
     category,
@@ -28,7 +30,11 @@ export async function broadcastRealtimeEvent({
     const WS_SECRET = process.env.WS_SECRET;
 
     if (!REALTIME_URL || !WS_SECRET) {
-        console.warn("[RT] Realtime server not configured");
+        // Expected when realtime is disabled (NEXT_PUBLIC_REALTIME_DRIVER=none); warn once otherwise
+        if (!warnedNotConfigured && process.env.NEXT_PUBLIC_REALTIME_DRIVER !== "none") {
+            console.warn("[RT] Realtime server not configured (REALTIME_URL/WS_SECRET missing); broadcasts disabled");
+            warnedNotConfigured = true;
+        }
         return;
     }
 

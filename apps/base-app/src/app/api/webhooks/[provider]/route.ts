@@ -1,9 +1,11 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
+import { NextResponse } from "next/server";
 import {
     getDataFromDb,
     addItemToDb,
     updateItemFromDb,
+    deleteItemFromDb,
 } from "@moix197/db/server";
 import {
     providerRegistry,
@@ -24,8 +26,16 @@ import { logger, sanitizeWebhookPayload } from "@moix197/observability/server";
  * NO `requireUserWithRole` / auth here: webhooks are provider-to-server calls.
  * Signature verification is the sole auth mechanism (consistent with the prior
  * PayPal webhook route).
+ *
+ * HTTP status contract (providers retry on non-2xx):
+ *   - unknown provider → 404; invalid signature → 401 (never processed).
+ *   - processing failure → the dispatcher re-throws (after releasing its dedup
+ *     claim) and `apiHandler` maps it to 5xx, so the provider retries.
+ *   - `{ status: "error" }` results are returned as 200 (acknowledged, no retry).
  */
-async function handleWebhook(req: Request): Promise<WebhookDispatchResult> {
+async function handleWebhook(
+    req: Request,
+): Promise<WebhookDispatchResult | Response> {
     // Provider is the last path segment (/api/webhooks/<provider>). Derived from
     // the URL because customApiHandler invokes handlers with (req) only — the
     // Next.js dynamic `params` object is not threaded through.
@@ -35,7 +45,10 @@ async function handleWebhook(req: Request): Promise<WebhookDispatchResult> {
 
     if (!providerRegistry.list().includes(providerName)) {
         logger.error("Webhook for unregistered provider", { providerName });
-        return { status: "error", message: "Unsupported payment provider" };
+        return NextResponse.json(
+            { err: true, status: "error", message: "Unsupported payment provider" },
+            { status: 404 },
+        );
     }
 
     const rawBody = await req.text();
@@ -94,7 +107,10 @@ async function handleWebhook(req: Request): Promise<WebhookDispatchResult> {
     const isValid = await provider.verifyWebhookSignature(headers, body);
     if (!isValid) {
         logger.error("Invalid webhook signature - rejecting", { providerName });
-        return { status: "error", message: "Invalid webhook signature" };
+        return NextResponse.json(
+            { err: true, status: "error", message: "Invalid webhook signature" },
+            { status: 401 },
+        );
     }
 
     logger.info("Webhook signature verified", {
@@ -119,6 +135,8 @@ async function handleWebhook(req: Request): Promise<WebhookDispatchResult> {
             getDataFromDb,
             addItemToDb,
             updateItemFromDb,
+            // Releases the dedup claim on processing failure so retries reprocess.
+            deleteItemFromDb,
             // The dispatcher only emits the known category:item* events;
             // adapt the wider dep signature to secureBroadcast's narrow union.
             secureBroadcast: (args) =>
