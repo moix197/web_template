@@ -56,10 +56,18 @@ describe("buildHookWriteFilter", () => {
         expect(out.tenantId).toBe(TENANT);
     });
 
-    it("does not add tenantId to a model without a tenantId path", () => {
-        expect(
+    it("fails closed for a target model without a tenantId path (unscoped write)", () => {
+        expect(() =>
             buildHookWriteFilter({ filter: { _id: ITEM }, category: "tenants", model: makeModel(false), tenantId: TENANT }),
-        ).toEqual({ _id: ITEM });
+        ).toThrow(/non-tenant category "tenants"/);
+    });
+
+    it("updateItemFromHook does not write to a non-tenant model", async () => {
+        await expect(
+            updateItemFromHook({ category: "tenants", data: { x: 1 }, models: makeModels(), filter: { _id: ITEM } }, TENANT),
+        ).rejects.toThrow(/non-tenant/);
+        expect(updateItemFromDb).not.toHaveBeenCalled();
+        expect(updateDocument).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -135,6 +143,29 @@ describe("updateItemFromHook", () => {
         ).rejects.toThrow();
         expect(updateItemFromDb).not.toHaveBeenCalled();
         expect(updateDocument).not.toHaveBeenCalled();
+    });
+
+    it("warns with category and tenant (no document contents) when nothing matched", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        vi.mocked(updateDocument).mockResolvedValueOnce({ matchedCount: 0 });
+        await updateItemFromHook(
+            { category: "weddings", data: { secret: "s3cr3t" }, models: makeModels(), filter: { scopeId: PROJECT } },
+            TENANT,
+        );
+        expect(warn).toHaveBeenCalledTimes(1);
+        const message = String(warn.mock.calls[0][0]);
+        expect(message).toContain('"weddings"');
+        expect(message).toContain(TENANT);
+        expect(message).not.toContain("s3cr3t");
+        warn.mockRestore();
+    });
+
+    it("does not warn when a document matched", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        vi.mocked(updateItemFromDb).mockResolvedValueOnce({ matchedCount: 1 });
+        await updateItemFromHook({ category: "tasks", data: {}, models: makeModels(), filter: { _id: ITEM } }, TENANT);
+        expect(warn).not.toHaveBeenCalled();
+        warn.mockRestore();
     });
 });
 
