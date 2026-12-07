@@ -9,6 +9,11 @@ type TabProps = {
     isLoadingMainRelated: boolean;
     isLoadingRegularTab: boolean;
     onTabChange: (tab: string) => void;
+    updateCb: (options: {
+        data: Record<string, unknown>;
+        category: string;
+        itemId: unknown;
+    }) => Promise<unknown>;
 };
 const tabs = vi.hoisted(() => ({ last: null as TabProps | null }));
 
@@ -57,6 +62,7 @@ vi.mock("@moix197/i18n", () => ({
 }));
 
 import { DashboardDataContext } from "@moix197/base-dashboard";
+import { postCall } from "@moix197/base-ui";
 import OptionsPage from "@/app/dashboard/[tenantSlug]/manage/page";
 
 type Deferred = { resolve: (v: unknown) => void };
@@ -146,5 +152,29 @@ describe("manage workspace page related data", () => {
         await act(async () => pending[2].resolve({ data: ["pay"] }));
         expect(tab().isLoadingRegularTab).toBe(false);
         expect(tab().regularTabData).toMatchObject({ payments: ["pay"] });
+    });
+});
+
+describe("manage workspace page update callback", () => {
+    it("posts the options object as { data, category, id }", async () => {
+        render(tree(1));
+        await waitFor(() => expect(pending.length).toBe(1));
+
+        await act(async () =>
+            tab().updateCb({
+                data: { name: "New" },
+                category: "tenants",
+                itemId: "t9",
+            }),
+        );
+
+        expect(postCall).toHaveBeenCalledWith(
+            "/api/update",
+            expect.objectContaining({
+                data: { name: "New" },
+                category: "tenants",
+                id: "t9",
+            }),
+        );
     });
 });

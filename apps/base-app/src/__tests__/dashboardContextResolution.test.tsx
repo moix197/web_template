@@ -19,6 +19,7 @@ const commits = vi.hoisted(
             status: string;
             marker: string | undefined;
             tenants: string;
+            message: string | undefined;
         }>,
 );
 
@@ -45,6 +46,7 @@ vi.mock("@moix197/workspaces", async () => {
     const { useLayoutEffect } = await import("react");
     type ProbeConfigState = {
         status: string;
+        message?: string;
         data?: {
             common?: {
                 categories?: Array<{ config?: { data?: { marker?: string } } }>;
@@ -73,6 +75,7 @@ vi.mock("@moix197/workspaces", async () => {
                 status: configState.status,
                 marker,
                 tenants,
+                message: configState.message,
             });
         });
         return React.createElement(
@@ -231,6 +234,22 @@ describe("DashboardContext tenant resolution", () => {
 
         await waitFor(() => expect(probe()).toBe("|error"));
         expect(nav.replace).not.toHaveBeenCalled();
+    });
+});
+
+describe("DashboardContext config load errors", () => {
+    it("surfaces the apiHandler message when the configs request fails", async () => {
+        nav.params = { tenantSlug: "acme" };
+        nav.pathname = "/dashboard/acme";
+        getCall.mockImplementation(async (url: string) =>
+            url === "/api/getData"
+                ? { result: { value: [{ slug: "acme" }] } }
+                : { err: true, message: "Forbidden for role" },
+        );
+        mount();
+
+        await waitFor(() => expect(probe()).toBe("acme|error"));
+        expect(commits.at(-1)?.message).toBe("Forbidden for role");
     });
 });
 

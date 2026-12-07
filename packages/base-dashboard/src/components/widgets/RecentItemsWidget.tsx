@@ -7,6 +7,7 @@ import { SectionBorder, TableHover } from "@moix197/base-ui";
 import { slugify } from "@moix197/helpers";
 import type { DashboardFilters } from "../../types/dashboard.types";
 import { WidgetSkeleton } from "./WidgetSkeleton";
+import { linkPrefixFromPattern } from "./widgetLinks";
 
 interface RecentItemsWidgetProps {
     title: string;
@@ -96,7 +97,7 @@ export function RecentItemsWidget({
             <TableHover
                 data={displayItems}
                 valuesToUse={valuesToUse}
-                itemUrl={linkPattern}
+                itemUrl={linkPrefixFromPattern(linkPattern)}
                 isRelated={false}
                 category={category}
                 config={config}

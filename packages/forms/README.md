@@ -13,7 +13,7 @@ Pure helpers for extracting field lists from form configs:
 | Function | Input | Output | Purpose |
 |---|---|---|---|
 | `requireCreateFields(values)` | `CreateFormValues \| undefined` | `readonly ResolvedFieldDef[] \| undefined` | Unwraps `forms.create.values` as a field list; throws `TypeError` for the legacy `create: []` quirk (which yields the array's `values` method) |
-| `sectionFormFields(values)` | `SectionValues \| undefined` | `CreateFormValues \| undefined` | Reads a section's own `values` as form fields; returns `undefined` for related sections (which carry stored rows) or when values are a function |
+| `sectionFormFields(values)` | `SectionValues \| undefined` | `CreateFormValues \| undefined` | Reads a section's own `values` as form fields; entries that are not field definitions (stored rows, unnamed entries) are dropped, and a non-empty list with none left reads as `undefined` |
 
 #### Related types
 

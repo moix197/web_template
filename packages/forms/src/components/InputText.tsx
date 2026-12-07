@@ -19,6 +19,7 @@ import {
 } from "@moix197/validation";
 import { Input } from "@moix197/base-ui";
 import FormLabel from "./FormLabel";
+import { appendUniqueItem } from "../multiValue";
 import {
     LoadingCont,
     SaveStatusIndicator,
@@ -248,30 +249,18 @@ function InputText({
                                 )(e.target.value).err;
 
                                 if (!error) {
-                                    if (!Array.isArray(multiValue)) {
-                                        throw new TypeError(
-                                            "multiValue must be an array",
-                                        );
-                                    }
-                                    const itemExists = multiValue.findIndex(
-                                        (item: unknown) => item === e.target.value,
+                                    const nextList = appendUniqueItem(
+                                        multiValue,
+                                        newVal,
                                     );
-                                    if (itemExists !== -1) {
+                                    if (!nextList) {
                                         handleError({
                                             message:
                                                 uiStrings.auth.alreadyAdmin[locale],
                                         });
                                         return;
                                     }
-
-                                    let valAry = multiValue;
-                                    valAry.push(newVal);
-                                    if (!setMultiValue) {
-                                        throw new TypeError(
-                                            "setMultiValue is required when isMultiValue is set",
-                                        );
-                                    }
-                                    setMultiValue(valAry);
+                                    setMultiValue?.(nextList);
                                     setValue("");
                                     return;
                                 }

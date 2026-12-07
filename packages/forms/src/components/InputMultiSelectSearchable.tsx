@@ -1,3 +1,4 @@
+import { readDisplayText } from "../multiValue";
 import { useState, useEffect } from "react";
 import InputSelectSearchable from "./InputSelectSearchable";
 import { HiXMark } from "react-icons/hi2";
@@ -96,7 +97,10 @@ function InputMultiSelectSearchable({
         if (validation && validationFuncs[validation]) {
             const errors: string[] = [];
             selected.forEach((option, index) => {
-                const displayValue = String(readProperty(option, keyToDisplay));
+                const displayValue = readDisplayText(
+                    readProperty(option, keyToDisplay),
+                );
+                if (displayValue === undefined) return;
                 const validationResult =
                     validationFuncs[validation](displayValue);
                 if (validationResult.err) {
