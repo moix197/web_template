@@ -11,37 +11,64 @@ import {
 } from "@moix197/base-ui";
 import type { ComboboxOption } from "@moix197/base-ui";
 import { HiCheck } from "react-icons/hi2";
-import { getNestedValue, setNestedValue, filterOptionsByAllowedTransitions } from "@moix197/helpers";
+import {
+    getNestedValue,
+    readProperty,
+    setNestedValue,
+    filterOptionsByAllowedTransitions,
+} from "@moix197/helpers";
+import type {
+    ConfigKeyValuePath,
+    DataRecord,
+    FieldOptionsFilter,
+    StatusTransitionMap,
+} from "@moix197/helpers";
+import type {
+    AutoSaveCallback,
+    CalculatedValueGetter,
+    FormSetter,
+    FormSetters,
+    FormsConfigMap,
+    OptionItem,
+    OptionRow,
+    SelectOptions,
+} from "../types";
+import { callFormSetter, valueIncludes } from "../utils";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import FormModal from "./FormModal";
 
+/** A combobox entry that keeps the option it was built from. */
+interface SearchableOption extends ComboboxOption {
+    _original: OptionItem;
+}
+
 interface InputSelectSearchableProps {
-    value: any;
-    setValue: (value: any) => void;
+    value: string | undefined;
+    setValue: FormSetter;
     name: string;
     label?: string;
     placeholder?: string;
     children?: React.ReactNode;
     disable?: boolean;
-    multiValue?: any;
-    setMultiValue?: (value: any) => void;
+    multiValue?: unknown[] | null;
+    setMultiValue?: FormSetter;
     isMultiValue?: boolean;
     toolTipData?: string;
-    options?: any[];
+    options?: SelectOptions;
     keyToUseAsValue?: string;
     keyToDisplay?: string;
     operationType?: string;
-    optionsFilter?: string;
-    setExtraValueFromOptions?: any;
-    setters?: any;
-    cb?: any;
+    optionsFilter?: FieldOptionsFilter;
+    setExtraValueFromOptions?: readonly ConfigKeyValuePath[];
+    setters?: FormSetters;
+    cb?: AutoSaveCallback;
     // Inline creation props
     allowAddNew?: boolean;
-    config?: any;
-    activeTenant?: any;
+    config?: FormsConfigMap;
+    activeTenant?: object | null;
     calculatedFieldDependencies?: string[];
-    getCalculatedFieldValue?: (fieldName: string) => any;
-    allowedTransitions?: Record<string, string[]>;
+    getCalculatedFieldValue?: CalculatedValueGetter;
+    allowedTransitions?: StatusTransitionMap;
 }
 
 function InputSelectSearchable({
@@ -71,15 +98,15 @@ function InputSelectSearchable({
     getCalculatedFieldValue,
     allowedTransitions,
 }: InputSelectSearchableProps) {
-    const [optionsToUse, setOptionsToUse] = useState<any[]>([]);
-    const [filteredOptions, setFilteredOptions] = useState<any[]>([]);
-    const [selectedOption, setSelectedOption] = useState<any>(null);
+    const [optionsToUse, setOptionsToUse] = useState<readonly OptionItem[]>([]);
+    const [filteredOptions, setFilteredOptions] = useState<readonly OptionItem[]>([]);
+    const [selectedOption, setSelectedOption] = useState<OptionItem | null | undefined>(null);
     const [showCreateModal, setShowCreateModal] = useState(false);
     const { locale } = useLocale();
     const resolvedPlaceholder = placeholder ?? (uiStrings.selectAnOption[locale] ?? uiStrings.selectAnOption.en);
 
     // Store label value in ref for customDataBuilder
-    const labelValueRef = useRef<any>(null);
+    const labelValueRef = useRef<unknown>(null);
 
     // Auto-save hook with custom data builder for label extraction
     const { saveState, triggerSave, markModified } = useAutoSave({
@@ -90,7 +117,7 @@ function InputSelectSearchable({
         calculatedFieldDependencies,
         getCalculatedFieldValue,
         customDataBuilder: (newValue, calculatedFields) => {
-            const tempObj: Record<string, any> = {};
+            const tempObj: DataRecord = {};
             tempObj[name] = newValue;
 
             // Set extra values from labelValueRef
@@ -112,10 +139,10 @@ function InputSelectSearchable({
     // Get category metadata for inline creation
     const categoryName = typeof options === "string" ? options : "";
     const categoryConfig = config?.[categoryName];
-    const singularName = categoryConfig?.data?.singularName || uiStrings.common.item[locale];
+    const singularName = String(categoryConfig?.data?.singularName || uiStrings.common.item[locale]);
 
     useEffect(() => {
-        if (Object.prototype.toString.call(options) === "[object Array]") {
+        if (Array.isArray(options)) {
             const filtered = filterOptionsByAllowedTransitions(options, allowedTransitions, value);
             setOptionsToUse(filtered);
             setFilteredOptions(filtered);
@@ -126,12 +153,12 @@ function InputSelectSearchable({
         // Filter options based on optionsFilter prop only
         if (!optionsToUse) return;
         const filtered = optionsToUse.filter((option) => {
-            const filter = optionsFilter as any;
+            const filter = optionsFilter;
             if (
                 filter &&
                 typeof filter === "object" &&
                 filter?.key &&
-                !option[filter?.key]?.includes(filter?.value)
+                !valueIncludes(readProperty(option, filter.key), filter.value)
             ) {
                 return false;
             }
@@ -141,8 +168,8 @@ function InputSelectSearchable({
     }, [optionsToUse, optionsFilter]);
 
     // Transform options to Combobox format
-    const comboboxOptions: ComboboxOption[] = filteredOptions.map((option) => ({
-        value: String(option[keyToUseAsValue] || option.value),
+    const comboboxOptions: SearchableOption[] = filteredOptions.map((option) => ({
+        value: String(readProperty(option, keyToUseAsValue) || readProperty(option, "value")),
         label: getNestedValue(option, keyToDisplay) || "",
         _original: option, // Store original for extra value extraction
     }));
@@ -152,15 +179,16 @@ function InputSelectSearchable({
         if (!optionsToUse) return;
         const selected = optionsToUse.find(
             (option) =>
-                option[keyToUseAsValue] === value || option.value === value,
+                readProperty(option, keyToUseAsValue) === value ||
+                readProperty(option, "value") === value,
         );
         setSelectedOption(selected);
     }, [value, optionsToUse, keyToUseAsValue]);
 
-    function setValueForExtraOptions(value: any) {
+    function setValueForExtraOptions(value: unknown) {
         if (!value) return;
         for (const item of setExtraValueFromOptions) {
-            setters[item?.key](value);
+            callFormSetter(setters, item?.key, value);
         }
     }
 
@@ -177,14 +205,17 @@ function InputSelectSearchable({
         labelValueRef.current = optionLabel;
 
         if (isMultiValue) {
+            if (!Array.isArray(multiValue)) {
+                throw new TypeError("multiValue must be an array");
+            }
             const itemExists = multiValue.findIndex(
-                (item: any) => item === selectedValue,
+                (item: unknown) => item === selectedValue,
             );
             if (itemExists !== -1) {
                 return;
             }
 
-            let valAry = multiValue;
+            const valAry = multiValue;
             valAry.push(selectedValue);
             setMultiValue && setMultiValue(valAry);
             return;
@@ -203,7 +234,7 @@ function InputSelectSearchable({
         triggerSave(selectedValue);
     }
 
-    function handleItemCreated(newItem: any) {
+    function handleItemCreated(newItem: OptionRow) {
         // Auto-select newly created item
         const newItemId = newItem[keyToUseAsValue];
         setValue(newItemId);
