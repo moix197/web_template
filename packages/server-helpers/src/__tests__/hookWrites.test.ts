@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("@moix197/db/server", async (importOriginal) => ({
-    isUnconstrainedFilter: (await importOriginal<typeof import("@moix197/db/server")>()).isUnconstrainedFilter,
+vi.mock("@moix197/db/server", () => ({
     updateItemFromDb: vi.fn().mockResolvedValue({ acknowledged: true }),
     updateDocument: vi.fn().mockResolvedValue({ acknowledged: true }),
     isTenantScopedModel: vi.fn(

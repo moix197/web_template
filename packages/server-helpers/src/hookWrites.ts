@@ -9,10 +9,10 @@ import {
     updateItemFromDb,
     updateDocument,
     isTenantScopedModel,
-    isUnconstrainedFilter,
     type DbModel,
     type Models,
 } from "@moix197/db/server";
+import { isUnconstrainedFilter } from "@moix197/db";
 import { scopeFilterToTenant } from "@moix197/helpers/src/filterParser";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
 import type { ClientSession } from "mongoose";
