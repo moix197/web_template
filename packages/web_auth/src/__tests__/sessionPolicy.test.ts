@@ -6,13 +6,22 @@ import {
     resolveRoleRefreshSeconds,
     resolveSessionMaxAgeSeconds,
 } from "../server/sessionPolicy";
-import { buildAuthOptions, type AuthUserRecord, type UserAccountResolver } from "../server/buildAuthOptions";
+import {
+    buildAuthOptions,
+    type AuthModels,
+    type AuthUserRecord,
+    type AuthUsersModel,
+    type UserAccountResolver,
+} from "../server/buildAuthOptions";
+import type { MagicLinkTokenModel } from "../server/magicLinkToken";
+import type { NextAuthConfig } from "next-auth";
+import type { JWT } from "next-auth/jwt";
 
 const NOW = 1_700_000_000_000;
 const USER_ID = "64b7f0c2a1b2c3d4e5f60720";
 const REFRESH_SECONDS = 300;
 
-function makeToken(overrides: Record<string, unknown> = {}) {
+function makeToken(overrides: Partial<JWT> = {}): JWT {
     return {
         id: USER_ID,
         account: "member@example.com",
@@ -23,15 +32,42 @@ function makeToken(overrides: Record<string, unknown> = {}) {
     };
 }
 
-function makeUsersModel(user: unknown) {
-    return { findOne: vi.fn(async () => user) };
+function makeUsersModel(user: AuthUserRecord | null) {
+    return { findOne: vi.fn<AuthUsersModel["findOne"]>(async () => user) };
 }
 
-function makeUserAccounts(user: unknown): UserAccountResolver {
-    const record = user as AuthUserRecord | null;
+function makeTokenModel(): MagicLinkTokenModel {
     return {
-        findByEmail: vi.fn(async () => record),
-        findOrCreateByEmail: vi.fn(async () => record),
+        find: vi.fn<MagicLinkTokenModel["find"]>(async () => []),
+        deleteOne: vi.fn<MagicLinkTokenModel["deleteOne"]>(async () => ({ deletedCount: 0 })),
+        deleteMany: vi.fn<MagicLinkTokenModel["deleteMany"]>(async () => ({ deletedCount: 0 })),
+    };
+}
+
+function makeAuthModels(overrides: Partial<AuthModels> = {}): AuthModels {
+    return { users: makeUsersModel(null), verificationTokens: makeTokenModel(), ...overrides };
+}
+
+type Callbacks = NonNullable<NextAuthConfig["callbacks"]>;
+
+function callbackOf<K extends "jwt" | "signIn">(options: NextAuthConfig, key: K): NonNullable<Callbacks[K]> {
+    const callback = options.callbacks?.[key];
+    if (!callback) throw new Error(`missing ${key} callback`);
+    return callback;
+}
+
+/**
+ * Auth.js calls `jwt` WITHOUT `user` after sign-in (refresh path), although
+ * its params type marks `user` required; this builds that runtime shape.
+ */
+function refreshJwtParams(token: JWT): Parameters<Callbacks["jwt"] & {}>[0] {
+    return { token } as Parameters<Callbacks["jwt"] & {}>[0];
+}
+
+function makeUserAccounts(record: AuthUserRecord | null): UserAccountResolver {
+    return {
+        findByEmail: vi.fn<UserAccountResolver["findByEmail"]>(async () => record),
+        findOrCreateByEmail: vi.fn<UserAccountResolver["findOrCreateByEmail"]>(async () => record),
     };
 }
 
@@ -95,7 +131,7 @@ describe("refreshTokenRole", () => {
 
     it("keeps the token and retries later when the DB fails", async () => {
         vi.spyOn(console, "error").mockImplementation(() => {});
-        const users = { findOne: vi.fn(async () => { throw new Error("db down"); }) };
+        const users = { findOne: vi.fn<AuthUsersModel["findOne"]>(async () => { throw new Error("db down"); }) };
         const token = makeToken();
 
         await expect(refreshTokenRole(token, users, REFRESH_SECONDS, NOW)).resolves.toBe(token);
@@ -107,7 +143,7 @@ describe("buildAuthOptions session policy", () => {
 
     it("sets an explicit session maxAge (default 7 days, env-overridable)", () => {
         const build = (extra = {}) =>
-            buildAuthOptions({ basicModels: {}, userAccounts: makeUserAccounts(null), env: { ...env, ...extra } });
+            buildAuthOptions({ basicModels: makeAuthModels(), userAccounts: makeUserAccounts(null), env: { ...env, ...extra } });
 
         expect(build().session?.maxAge).toBe(DEFAULT_SESSION_MAX_AGE_SECONDS);
         expect(build({ AUTH_SESSION_MAX_AGE_SECONDS: "86400" }).session?.maxAge).toBe(86400);
@@ -116,39 +152,37 @@ describe("buildAuthOptions session policy", () => {
     it("jwt callback re-reads a stale system role (demotion takes effect)", async () => {
         const users = makeUsersModel({ role: "banned" });
         const options = buildAuthOptions({
-            basicModels: { users },
+            basicModels: makeAuthModels({ users }),
             userAccounts: makeUserAccounts(null),
             env,
         });
 
-        const token = await (options.callbacks!.jwt as any)({
-            token: makeToken({ roleCheckedAt: 0 }),
-        });
+        const token = await callbackOf(options, "jwt")(refreshJwtParams(makeToken({ roleCheckedAt: 0 })));
 
-        expect(token.role).toBe("banned");
+        expect(token).toEqual(expect.objectContaining({ role: "banned" }));
         expect(users.findOne).toHaveBeenCalledTimes(1);
     });
 
-    function makeSignInOptions(dbUser: unknown) {
+    function makeSignInOptions(dbUser: AuthUserRecord | null) {
         return buildAuthOptions({
-            basicModels: { users: makeUsersModel(dbUser) },
+            basicModels: makeAuthModels({ users: makeUsersModel(dbUser) }),
             userAccounts: makeUserAccounts(dbUser),
             env,
         });
     }
 
-    const signInArgs = {
+    const signInArgs: Parameters<Callbacks["signIn"] & {}>[0] = {
         user: { email: "member@example.com" },
-        account: { provider: "email-login", type: "credentials" },
+        account: { provider: "email-login", type: "credentials", providerAccountId: "member@example.com" },
     };
 
     it("signIn refuses a banned user", async () => {
         const options = makeSignInOptions({ _id: USER_ID, role: "banned" });
-        await expect((options.callbacks!.signIn as any)(signInArgs)).resolves.toBe(false);
+        await expect(callbackOf(options, "signIn")(signInArgs)).resolves.toBe(false);
     });
 
     it("signIn still admits a regular user", async () => {
         const options = makeSignInOptions({ _id: USER_ID, role: "user" });
-        await expect((options.callbacks!.signIn as any)(signInArgs)).resolves.toBe(true);
+        await expect(callbackOf(options, "signIn")(signInArgs)).resolves.toBe(true);
     });
 });

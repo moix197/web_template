@@ -1,6 +1,14 @@
 import { Types } from "mongoose";
 import { getUsersWithScopeAccess } from "./membershipOperations";
 import { roleHasAnyGlobalVisibility } from "./roleHelpers";
+import type { IdLike, MongoFilter } from "./types/dataTypes";
+import type {
+    CategoryModel,
+    MembershipModel,
+    ModelRegistry,
+} from "./types/modelTypes";
+import type { UserTenantContext } from "./types/authContext";
+import { readSessionRole } from "./sessionRole";
 
 export interface VisibilityRule {
     allowedRoles?: string[]; // tenant roles that can access
@@ -17,9 +25,10 @@ export interface VisibilityConfig {
 }
 
 export interface VisibilityContext {
-    userId: string | Types.ObjectId;
+    /** userTenant._id (string or ObjectId) */
+    userId: IdLike;
     userRole: string;
-    tenantId: string | Types.ObjectId;
+    tenantId: IdLike;
     isTenantOwner: boolean;
     industry: string; // Required for registry lookups (e.g., "weddings", "gyms", "system")
 }
@@ -95,7 +104,7 @@ export function mergeVisibilityConfig(
 export function buildVisibilityRulesQuery(
     visibilityConfig: VisibilityConfig,
     context: VisibilityContext
-): any {
+): MongoFilter {
     // Tenant owner can see everything
     if (context.isTenantOwner) {
         return {};
@@ -106,13 +115,13 @@ export function buildVisibilityRulesQuery(
             ? new Types.ObjectId(context.userId)
             : context.userId;
 
-    const visibilityConditions: any[] = [];
+    const visibilityConditions: MongoFilter[] = [];
 
     // Loop through all visibility rules to find which ones the user can access
     for (const [visibilityName, rule] of Object.entries(
         visibilityConfig.rules
     )) {
-        const ruleConditions: any[] = [];
+        const ruleConditions: MongoFilter[] = [];
 
         // Check role-based access
         if (
@@ -160,7 +169,7 @@ export function buildVisibilityQuery(
     visibilityConfig: VisibilityConfig,
     context: VisibilityContext,
     category: string
-): any {
+): MongoFilter {
     // Tenant owner can see everything
     if (context.isTenantOwner) {
         return {};
@@ -196,9 +205,9 @@ export function buildVisibilityQuery(
 export async function buildMembershipBasedVisibilityQuery(
     context: VisibilityContext,
     category: string,
-    models: any,
+    models: ModelRegistry,
     visibilityConfig?: VisibilityConfig
-): Promise<any> {
+): Promise<MongoFilter> {
     // Tenant owner can see everything
     if (context.isTenantOwner) {
         return {};
@@ -211,7 +220,7 @@ export async function buildMembershipBasedVisibilityQuery(
 
     try {
         // Get all item IDs this user has membership for in this category
-        const memberships = await models.memberships
+        const memberships = await requireMembershipModel(models)
             .find({
                 userTenantId: userId,
                 scope: category,
@@ -263,9 +272,9 @@ export async function buildMembershipBasedVisibilityQuery(
 export async function buildRelatedItemVisibilityQuery(
     context: VisibilityContext,
     category: string,
-    categoryConfig: any,
-    models: any
-): Promise<any> {
+    categoryConfig: unknown,
+    models: ModelRegistry
+): Promise<MongoFilter> {
     // Owner bypass
     if (context.isTenantOwner) {
         return {};
@@ -277,7 +286,7 @@ export async function buildRelatedItemVisibilityQuery(
             : context.userId;
 
     try {
-        const Model = models[category];
+        const Model = requireModel(models, category);
 
         // Get all unique parent categories from the "scope" field (convention)
         const uniqueScopes = await Model.distinct("scope", {
@@ -288,11 +297,11 @@ export async function buildRelatedItemVisibilityQuery(
             return { _id: { $in: [] } };
         }
 
-        const orConditions = [];
+        const orConditions: MongoFilter[] = [];
 
         // For each parent category, get user's memberships
         for (const scopeValue of uniqueScopes) {
-            const parentMemberships = await models.memberships
+            const parentMemberships = await requireMembershipModel(models)
                 .find({
                     userTenantId: userId,
                     scope: scopeValue,
@@ -396,7 +405,7 @@ export async function canUserAccessItemWithMembership(
         }>;
     },
     category: string,
-    models: any
+    models: ModelRegistry
 ): Promise<boolean> {
     // First check the basic access rules
     const hasBasicAccess = canUserAccessItem(
@@ -411,7 +420,7 @@ export async function canUserAccessItemWithMembership(
 
     // Check membership-based access
     try {
-        const membership = await models.memberships.findOne({
+        const membership = await requireMembershipModel(models).findOne({
             userTenantId: context.userId,
             scope: category,
             scopeId: itemData._id,
@@ -451,10 +460,16 @@ export function getDefaultVisibility(
  * 1. visibility config (standard visibility rules)
  * 2. scope="related" (inherits from parent items)
  */
+/** Category config slice read to decide on visibility filtering. */
+export interface VisibilityCategoryConfig {
+    visibility?: Partial<VisibilityConfig> | null;
+    data?: { scope?: string; [key: string]: unknown };
+}
+
 export function prepareVisibilityContext(
-    categoryConfig: any,
-    userTenant: any,
-    userToken: any
+    categoryConfig: VisibilityCategoryConfig | null | undefined,
+    userTenant: UserTenantContext | null | undefined,
+    userToken: unknown // verified session token (SessionRoleContext)
 ): {
     visibilityContext: VisibilityContext | undefined;
     visibilityConfig: VisibilityConfig | undefined;
@@ -476,16 +491,17 @@ export function prepareVisibilityContext(
 
         // Check if user is tenant owner (using registry-based global visibility)
         const industry = userTenant?.tenantId?.industry || "system";
+        const sessionRole = readSessionRole(userToken);
         const isTenantOwner = roleHasAnyGlobalVisibility(
             userTenant?.role,
             industry,
-            userToken?.role
+            sessionRole
         );
 
         // Create context for both standard and related scope visibility
         visibilityContext = {
             userId: userTenant._id,
-            userRole: userTenant?.role || userToken?.role || "user",
+            userRole: userTenant?.role || sessionRole || "user",
             tenantId: userTenant.tenantId._id || userTenant.tenantId,
             isTenantOwner,
             industry,
@@ -493,4 +509,25 @@ export function prepareVisibilityContext(
     }
 
     return { visibilityContext, visibilityConfig };
+}
+
+/**
+ * `models.memberships`; a missing model throws the same TypeError the direct
+ * `models.memberships.find(...)` call did (each caller's catch handles it).
+ */
+function requireMembershipModel(models: ModelRegistry): MembershipModel {
+    const model = models.memberships;
+    if (!model) {
+        throw new TypeError("Cannot read properties of undefined (reading 'memberships model')");
+    }
+    return model;
+}
+
+/** `models[category]`, throwing like the direct method call on a missing model. */
+function requireModel(models: ModelRegistry, category: string): CategoryModel {
+    const model = models[category];
+    if (!model) {
+        throw new TypeError(`Cannot read properties of undefined (model "${category}")`);
+    }
+    return model;
 }

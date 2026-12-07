@@ -9,6 +9,7 @@
  * Pure + DI: the caller passes env values and the users model.
  */
 import { sessionUserFilter } from "./sessionUser";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 
 export const DEFAULT_SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 export const DEFAULT_ROLE_REFRESH_SECONDS = 5 * 60;
@@ -28,7 +29,10 @@ export function resolveRoleRefreshSeconds(raw?: string): number {
     return parsePositiveInt(raw, DEFAULT_ROLE_REFRESH_SECONDS);
 }
 
-type UsersModel = { findOne: (filter: Record<string, unknown>) => any };
+/** `users` model slice: `findOne` by `_id` (a Mongoose query is thenable). */
+export type UsersModel = {
+    findOne: (filter: Record<string, unknown>) => PromiseLike<{ role?: string | null } | null>;
+};
 
 /**
  * Re-reads `role` from the users collection when the cached value is older
@@ -36,13 +40,13 @@ type UsersModel = { findOne: (filter: Record<string, unknown>) => any };
  * system-role gate rejects. On a DB error the token is returned unchanged
  * (without bumping the timestamp) so the next request retries.
  */
-export async function refreshTokenRole<T extends Record<string, any>>(
+export async function refreshTokenRole<T extends object>(
     token: T,
     usersModel: UsersModel,
     refreshSeconds: number,
     now: number = Date.now(),
 ): Promise<T> {
-    const checkedAt = Number(token.roleCheckedAt);
+    const checkedAt = Number(readProperty(token, "roleCheckedAt"));
     if (Number.isFinite(checkedAt) && now - checkedAt < refreshSeconds * 1000) {
         return token;
     }

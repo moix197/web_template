@@ -41,15 +41,22 @@
  *   prefetchRelatedItems(getAllItems, "weddings", data[0]._id, config);
  * }
  */
-export async function prefetchDashboardData(
-    getAllItems: Function,
+/** DashboardDataContext's `getAllItems`, as far as prefetching uses it. */
+export type PrefetchGetAllItems<TData> = (
+    category: string,
+    data: null,
+    filters: Record<string, unknown>
+) => Promise<{ data?: TData } | null | undefined>;
+
+export async function prefetchDashboardData<TData>(
+    getAllItems: PrefetchGetAllItems<TData>,
     options: {
         category?: string;
         itemId?: string;
-        filters?: Record<string, any>;
+        filters?: Record<string, unknown>;
         href?: string;
     }
-): Promise<any | undefined> {
+): Promise<TData | undefined> {
     try {
         let category = options.category;
         let filters = options.filters || {};

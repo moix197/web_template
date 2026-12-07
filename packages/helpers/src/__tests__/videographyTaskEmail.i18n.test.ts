@@ -1,6 +1,25 @@
 import { describe, it, expect } from "vitest";
 import { translateString } from "@moix197/i18n";
 import wedding_videography_tasks from "../../../../apps/base-app/src/data/config/wedding_videography_tasks";
+import { readProperty } from "../propertyAccess";
+
+type LocalizedText = { en: string; es: string };
+type EmailContent = { subject: LocalizedText; body: LocalizedText };
+
+function isLocalizedText(value: unknown): value is LocalizedText {
+  return typeof readProperty(value, "en") === "string" && typeof readProperty(value, "es") === "string";
+}
+
+/** The `{ en, es }` subject/body maps of a sendEmail hook (throws if malformed). */
+function toEmailContent(email: unknown): EmailContent {
+  const subject = readProperty(email, "subject");
+  const body = readProperty(email, "body");
+  if (!isLocalizedText(subject) || !isLocalizedText(body)) {
+    throw new Error("sendEmail hook without { en, es } subject/body maps");
+  }
+  return { subject, body };
+}
+
 
 /**
  * C04 — Localize wedding videography task email.
@@ -16,12 +35,9 @@ import wedding_videography_tasks from "../../../../apps/base-app/src/data/config
  */
 
 // Pull the sendEmail action's email content maps out of the config.
-const afterNew = (wedding_videography_tasks as any).afterNew as any[];
-const sendEmailAction = afterNew.find((hook) => hook.type === "sendEmail");
-const { subject, body } = sendEmailAction.email as {
-  subject: { en: string; es: string };
-  body: { en: string; es: string };
-};
+const afterNew: unknown[] = wedding_videography_tasks.afterNew;
+const sendEmailAction = afterNew.find((hook) => readProperty(hook, "type") === "sendEmail");
+const { subject, body } = toEmailContent(readProperty(sendEmailAction, "email"));
 
 // A representative tenant-scoped fixture. tenantId is required for any record
 // that could exist in production; it is not interpolated into this email body

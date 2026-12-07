@@ -9,12 +9,81 @@ import {
     expandPermissions,
     getCategoryPermissions,
 } from "./helpers";
-import { getAuthConfig } from "../../config";
+import { getIndustryRoleRegistry } from "../../config";
+import type { IndustryRoleRegistry } from "../types";
 
 interface FilterOptions {
     userRole: string;
     industry: string;
-    registry: any; // industryRoleRegistry - server-side only
+    registry: IndustryRoleRegistry | null | undefined; // server-side only (unused: helpers read the configured registry)
+}
+
+/** A table column: a field name, or `{ key, value, name, type, ... }`. */
+type TableColumn =
+    | string
+    | { type?: unknown; value?: unknown; name?: unknown; key?: unknown; [key: string]: unknown };
+
+/** A form field definition. */
+type FormFieldConfig = { name: string; type?: string; [key: string]: unknown };
+
+type ItemsTableConfig = { values: TableColumn[]; [key: string]: unknown };
+
+type FieldListConfig = { values?: FormFieldConfig[]; [key: string]: unknown };
+
+type RelatedItemConfig = {
+    name: string;
+    itemsTable?: { values?: TableColumn[]; [key: string]: unknown };
+    [key: string]: unknown;
+};
+
+/** The parts of a category config the role filter reads and rewrites. */
+export interface FilterableCategoryConfig {
+    itemsTable?: ItemsTableConfig;
+    forms?: {
+        create?: { values?: Array<string | FormFieldConfig>; [key: string]: unknown };
+        update?: {
+            values?: FormFieldConfig[];
+            fieldList?: FieldListConfig[];
+            related?: RelatedItemConfig[];
+            [key: string]: unknown;
+        };
+        [key: string]: unknown;
+    };
+    perm?: ScopedPermissions;
+    [key: string]: unknown;
+}
+
+/** Placeholder returned for categories the role has no permission in. */
+export type HiddenCategoryConfig = {
+    data: { hideFromNav: true; hasNoPermissions: true };
+};
+
+/** `whitelist.has(name)` for config-provided names (possibly not strings). */
+function whitelistHas(whitelist: ReadonlySet<unknown>, name: unknown): boolean {
+    return whitelist.has(name);
+}
+
+/** Column name: the string itself, else `value || name || key`. */
+function tableColumnName(field: TableColumn): unknown {
+    return typeof field === "string" ? field : field.value || field.name || field.key;
+}
+
+/**
+ * A form's field list; a missing one throws the TypeError the direct
+ * `values.filter(...)` / `values.map(...)` call did.
+ */
+function requireFields(
+    fields: FormFieldConfig[] | undefined,
+    method: "filter" | "map"
+): FormFieldConfig[] {
+    if (fields == null) {
+        throw new TypeError(`Cannot read properties of ${fields} (reading '${method}')`);
+    }
+    return fields;
+}
+
+function isQuickMenuColumn(field: TableColumn): boolean {
+    return typeof field !== "string" && field.type === "quickMenu";
 }
 
 /**
@@ -59,8 +128,7 @@ function getScopeAwarePermission(
     }
 
     // 2. Check for scope-based field permissions
-    const config = getAuthConfig();
-    const tpl = config.industryRoleRegistry[industry]?.[roleKey];
+    const tpl = getIndustryRoleRegistry()[industry]?.[roleKey];
 
     if (tpl?.fieldPermissions?.[category]?.[action]) {
         const fields = tpl.fieldPermissions[category][action];
@@ -98,8 +166,7 @@ function hasRelatedItemPermission(
     industry: string,
     userRole: string
 ): boolean {
-    const config = getAuthConfig();
-    const tpl = config.industryRoleRegistry[industry]?.[userRole];
+    const tpl = getIndustryRoleRegistry()[industry]?.[userRole];
 
     if (!tpl) return false;
 
@@ -131,10 +198,10 @@ function hasRelatedItemPermission(
  */
 function filterCategoryConfig(
     categoryName: string,
-    categoryConfig: any,
+    categoryConfig: FilterableCategoryConfig,
     options: FilterOptions
-): any {
-    const { userRole, industry, registry } = options;
+): FilterableCategoryConfig | HiddenCategoryConfig {
+    const { userRole, industry } = options;
 
     // Calculate user permissions from registry (includes inherited permissions)
     const userPermissions = expandPermissions(industry, userRole);
@@ -214,21 +281,15 @@ function filterCategoryConfig(
               values:
                   registryReadFields && !registryReadFields.has("*")
                       ? categoryConfig.itemsTable.values.filter(
-                            (field: any) => {
+                            (field) => {
                                 // Auto-exclude UI-only columns (quickMenu = actions column)
-                                if (field.type === "quickMenu") return true;
+                                if (isQuickMenuColumn(field)) return true;
 
                                 // Handle different table value formats:
                                 // - String: "name"
                                 // - Object with .name: { name: "title" }
                                 // - Object with .value: { key: "name", value: "name", className: "..." }
-                                const fieldName =
-                                    typeof field === "string"
-                                        ? field
-                                        : field.value ||
-                                          field.name ||
-                                          field.key;
-                                return registryReadFields.has(fieldName);
+                                return whitelistHas(registryReadFields, tableColumnName(field));
                             }
                         )
                       : categoryConfig.itemsTable.values, // No restrictions or wildcard
@@ -244,7 +305,7 @@ function filterCategoryConfig(
               new:
                   registryCreateFields && !registryCreateFields.has("*")
                       ? categoryConfig.forms.create?.values?.filter(
-                            (field: any) => {
+                            (field) => {
                                 const fieldName =
                                     typeof field === "string"
                                         ? field
@@ -264,13 +325,13 @@ function filterCategoryConfig(
                                 registryReadFields &&
                                 !registryReadFields.has("*")
                             ) {
-                                fields = fields.filter((field: any) =>
+                                fields = requireFields(fields, "filter").filter((field) =>
                                     registryReadFields.has(field.name)
                                 );
                             }
 
                             // Step 2: ALWAYS apply read-only logic (two-level check)
-                            return fields.map((field: any) => {
+                            return requireFields(fields, "map").map((field) => {
                                 // Two-level permission check:
                                 // 1. Field-level (fieldPermissions) takes precedence if defined
                                 // 2. Fall back to category-level (permissions array)
@@ -289,7 +350,7 @@ function filterCategoryConfig(
                                             "select",
                                             "searchableSelect",
                                             "multiSearchableSelect",
-                                        ].includes(field.type)
+                                        ].includes(String(field.type))
                                             ? "text"
                                             : field.type,
                                     };
@@ -299,21 +360,21 @@ function filterCategoryConfig(
                         })(),
                         // Filter fieldList arrays (for nested field arrays)
                         fieldList: categoryConfig.forms.update.fieldList?.map(
-                            (fl: any) => {
+                            (fl) => {
                                 // Step 1: Filter by read permissions if field restrictions exist
                                 let fields = fl.values;
                                 if (
                                     registryReadFields &&
                                     !registryReadFields.has("*")
                                 ) {
-                                    fields = fields.filter((field: any) =>
+                                    fields = requireFields(fields, "filter").filter((field) =>
                                         registryReadFields.has(field.name)
                                     );
                                 }
 
                                 // Step 2: ALWAYS apply read-only logic (two-level check)
-                                const mappedFields = fields.map(
-                                    (field: any) => {
+                                const mappedFields = requireFields(fields, "map").map(
+                                    (field) => {
                                         // Two-level permission check:
                                         // 1. Field-level (fieldPermissions) takes precedence if defined
                                         // 2. Fall back to category-level (permissions array)
@@ -336,7 +397,7 @@ function filterCategoryConfig(
                                                     "select",
                                                     "searchableSelect",
                                                     "multiSearchableSelect",
-                                                ].includes(field.type)
+                                                ].includes(String(field.type))
                                                     ? "text"
                                                     : field.type,
                                             };
@@ -353,7 +414,7 @@ function filterCategoryConfig(
                         ),
                         // Filter related items based on scope permissions
                         related: categoryConfig.forms.update.related
-                            ?.filter((relatedItem: any) => {
+                            ?.filter((relatedItem) => {
                                 // Check if user has permission to READ this related category in current scope
                                 return hasRelatedItemPermission(
                                     relatedItem.name, // Related category (e.g., "comments")
@@ -363,7 +424,7 @@ function filterCategoryConfig(
                                     userRole
                                 );
                             })
-                            .map((relatedItem: any) => {
+                            .map((relatedItem) => {
                                 // If related item has an itemsTable, filter its values based on field permissions
                                 if (relatedItem.itemsTable?.values) {
                                     // Get field whitelist for the RELATED category (not parent category)
@@ -379,27 +440,18 @@ function filterCategoryConfig(
                                         relatedReadFields &&
                                         !relatedReadFields.has("*")
                                             ? relatedItem.itemsTable.values.filter(
-                                                  (field: any) => {
+                                                  (field) => {
                                                       // Auto-include UI-only columns (quickMenu = actions column)
-                                                      if (
-                                                          field.type ===
-                                                          "quickMenu"
-                                                      )
+                                                      if (isQuickMenuColumn(field))
                                                           return true;
 
                                                       // Handle different table value formats:
                                                       // - String: "name"
                                                       // - Object with .name: { name: "title" }
                                                       // - Object with .value: { key: "name", value: "name", className: "..." }
-                                                      const fieldName =
-                                                          typeof field ===
-                                                          "string"
-                                                              ? field
-                                                              : field.value ||
-                                                                field.name ||
-                                                                field.key;
-                                                      return relatedReadFields.has(
-                                                          fieldName
+                                                      return whitelistHas(
+                                                          relatedReadFields,
+                                                          tableColumnName(field)
                                                       );
                                                   }
                                               )
@@ -442,12 +494,12 @@ function filterCategoryConfig(
  * @returns Filtered configs with only allowed fields
  */
 export function filterConfigsForUser(
-    configs: Record<string, any>,
+    configs: Record<string, FilterableCategoryConfig>,
     userRole: string,
     industry: string,
-    registry: any
-): Record<string, any> {
-    const filtered: Record<string, any> = {};
+    registry: IndustryRoleRegistry | null | undefined
+): Record<string, FilterableCategoryConfig | HiddenCategoryConfig> {
+    const filtered: Record<string, FilterableCategoryConfig | HiddenCategoryConfig> = {};
 
     for (const [categoryName, categoryConfig] of Object.entries(configs)) {
         filtered[categoryName] = filterCategoryConfig(

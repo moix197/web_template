@@ -7,6 +7,7 @@ import {
     escapeRegex,
     MAX_REGEX_FILTER_LENGTH,
 } from "../filterParser";
+import { readProperty } from "../propertyAccess";
 
 describe("parseFiltersAndSort — _dateFilter token (Phase 2)", () => {
     const FIXED_NOW = new Date("2026-04-24T12:00:00.000Z");
@@ -332,13 +333,13 @@ describe("parseFiltersAndSort (security)", () => {
     it("escapes regex metacharacters in text filters", () => {
         const { filterQuery } = parseFiltersAndSort(JSON.stringify({ name: "(a+)+$" }));
         expect(filterQuery.name).toEqual({ $regex: String.raw`\(a\+\)\+\$`, $options: "i" });
-        expect(new RegExp(filterQuery.name.$regex).test("(a+)+$")).toBe(true);
+        expect(new RegExp(regexOf(filterQuery.name)).test("(a+)+$")).toBe(true);
     });
 
     it("caps regex filter length", () => {
         const long = "x".repeat(MAX_REGEX_FILTER_LENGTH + 50);
         const { filterQuery } = parseFiltersAndSort(JSON.stringify({ name: long }));
-        expect(filterQuery.name.$regex).toHaveLength(MAX_REGEX_FILTER_LENGTH);
+        expect(regexOf(filterQuery.name)).toHaveLength(MAX_REGEX_FILTER_LENGTH);
     });
 
     it("ignores $-prefixed sort fields", () => {
@@ -389,3 +390,10 @@ describe("escapeRegex", () => {
         expect(escapeRegex(meta)).toBe(expected);
     });
 });
+
+/** The `$regex` source of a text filter clause (fails the test if absent). */
+function regexOf(clause: unknown): string {
+    const source = readProperty(clause, "$regex");
+    if (typeof source !== "string") throw new Error("expected a $regex clause");
+    return source;
+}

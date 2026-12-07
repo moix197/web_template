@@ -1,4 +1,8 @@
-import { config, getAuthConfig } from "../../config";
+import {
+  config,
+  getIndustryRoleRegistry,
+  type CategoryConfigRegistry,
+} from "../../config";
 import { getVerifiedSessionUser } from "./sessionUser";
 import {
   Action,
@@ -12,12 +16,23 @@ import {
   Roles,
 } from "./helpers";
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import type { MembershipStatus } from "@moix197/helpers/src/types/statusTypes";
+import type {
+  AuthenticatedUserTenant,
+  ForwardedModels,
+  PopulateOption,
+  CategoryAccessConfig,
+  GuardFormField,
+  ItemLookup,
+  VerifiedSessionUser,
+} from "../types";
+import type { JWT } from "next-auth/jwt";
 
 // invited/paused/banned memberships grant nothing until they are active.
 const ACTIVE_MEMBERSHIP: MembershipStatus = "active";
 
-type RequireParams = {
+export type RequireParams = {
   req: Request;
 
   // OPTION A: old way (explicit arrays)
@@ -26,17 +41,42 @@ type RequireParams = {
   requiredPermissions?: string[];
 
   // OPTION B: config-driven (pass your per-category config and action)
-  configsForCategory?: any; // e.g., activeTenantConfigs[category]
+  configsForCategory?: CategoryConfigRegistry; // e.g., activeTenantConfigs
   action?: Action; // "create" | "read" | "update" | "delete"
 
   // membership lookup
   category: string; // typically "userTenants"
-  models?: any;
-  data?: { tenantId?: string }; // expect tenantId here
+  models?: ForwardedModels;
+  data?: { tenantId?: unknown }; // request-derived; validated as an ObjectId string below
   secret?: string;
-  populate?: any;
-  checkIfItemExistsOnDb?: (args: any) => Promise<any>; // injected to keep this util pure
+  populate?: PopulateOption; // always { path: "tenantId" } (see AuthenticatedUserTenant)
+  checkIfItemExistsOnDb?: ItemLookup | null; // injected to keep this util pure
 };
+
+/** What `requireUserWithRole` resolves to. */
+export type RequireUserResult = {
+  userToken: VerifiedSessionUser<JWT>;
+  /** Active membership for `data.tenantId`; null when no tenant check ran. */
+  userTenant: AuthenticatedUserTenant | null;
+  roles: { systemRole: string | null; tenantRole: string | null };
+  enforced: { system: string[]; tenant: string[]; action: Action };
+};
+
+/**
+ * `registry[category]`; a missing registry throws the TypeError the direct
+ * `configsForCategory[category]` read did.
+ */
+function categoryConfigOf(
+  registry: CategoryConfigRegistry | undefined,
+  category: string,
+): CategoryAccessConfig | undefined {
+  if (!registry) {
+    throw new TypeError(
+      `Cannot read properties of undefined (reading '${category}')`,
+    );
+  }
+  return registry[category];
+}
 
 async function requireUserWithRole({
   req,
@@ -51,10 +91,10 @@ async function requireUserWithRole({
   secret = config.secret,
   populate,
   checkIfItemExistsOnDb = config?.checkIfItemExistsOnDb, // pass your config.checkIfItemExistsOnDb here
-}: RequireParams) {
+}: RequireParams): Promise<RequireUserResult> {
   // Bans, demotions and deletions apply on this request: the token's own
   // `role` is replaced by the current `users.role` (fails closed).
-  const token: any = await getVerifiedSessionUser({
+  const token = await getVerifiedSessionUser({
     req,
     secret,
     models,
@@ -67,7 +107,7 @@ async function requireUserWithRole({
     pickAllowedRoles({
       explicitSystem: allowedSystemRoles,
       explicitTenant: allowedTenantRoles,
-      configForCategory: configsForCategory[category],
+      configForCategory: categoryConfigOf(configsForCategory, category),
       action,
     });
 
@@ -80,7 +120,7 @@ async function requireUserWithRole({
   // If tenant list is provided, we must validate tenant membership and role.
   // Look up this user's membership for the tenant
 
-  let userTenant: any = null;
+  let userTenant: AuthenticatedUserTenant | null = null;
   let tenantRole: string | null = null;
 
   // Any membership lookup must be pinned to an explicit tenant: without it the
@@ -122,9 +162,8 @@ async function requireUserWithRole({
       const category = categoryMatch?.[1];
 
       if (category) {
-        const authConfig = getAuthConfig();
         const roleTemplate =
-          authConfig.industryRoleRegistry[industry]?.[roleKey];
+          getIndustryRoleRegistry()[industry]?.[String(roleKey)];
         const fieldPermsForCategory =
           roleTemplate?.fieldPermissions?.[category]?.[action];
 
@@ -173,10 +212,10 @@ async function findMembershipForTenant({
 }: {
   tenantId: unknown;
   userId: unknown;
-  models: any;
-  populate?: any;
-  checkIfItemExistsOnDb?: (args: any) => Promise<any>;
-}) {
+  models: ForwardedModels | undefined;
+  populate?: PopulateOption;
+  checkIfItemExistsOnDb?: ItemLookup | null;
+}): Promise<AuthenticatedUserTenant | null> {
   if (!isObjectIdString(tenantId)) {
     throw new Error("We could not find the workspace related to this user.");
   }
@@ -200,7 +239,7 @@ async function findMembershipForTenant({
  */
 
 function allowedFieldsForAction(
-  configForCategory: any,
+  configForCategory: CategoryAccessConfig | null | undefined,
   action: Action,
   roles: Roles,
   opts: {
@@ -307,15 +346,15 @@ function allowedFieldsForAction(
 
 // A missing or malformed form grants no fields (fail closed, never throws):
 // e.g. `forms.create: []` would otherwise yield Array.prototype.values.
-type FormValue = { name: string; access?: Record<string, string[] | undefined> };
-type FormsShape = { forms?: Record<string, { values?: unknown } | undefined> };
+type FormValue = GuardFormField;
 
 function isFormValue(value: unknown): value is FormValue {
-  return typeof (value as FormValue | null)?.name === "string";
+  return typeof readProperty(value, "name") === "string";
 }
 
 function getFormValues(configForCategory: unknown, action: Action): FormValue[] {
-  const values = (configForCategory as FormsShape | undefined)?.forms?.[action]?.values;
+  const form = readProperty(readProperty(configForCategory, "forms"), action);
+  const values = readProperty(form, "values");
   return Array.isArray(values) ? values.filter(isFormValue) : [];
 }
 
@@ -326,7 +365,7 @@ function getFormValues(configForCategory: unknown, action: Action): FormValue[] 
  * @throws Error if user doesn't have permission to delete
  */
 function requireDeletePermission(
-  categoryConfig: any,
+  categoryConfig: CategoryAccessConfig | null | undefined,
   opts: {
     categoryName: string;
     industry: string;
