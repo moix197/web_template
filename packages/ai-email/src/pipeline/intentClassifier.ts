@@ -1,5 +1,5 @@
 import { classify } from "@moix197/ai/server";
-import type { LlmClient, IntentDefinition } from "@moix197/ai/server";
+import type { ClassifyInput, LlmClient, IntentDefinition } from "@moix197/ai/server";
 import { AiIntentValues } from "@moix197/helpers";
 import type { AiIntent } from "@moix197/helpers";
 import type { EmailClassificationResult } from "../types";
@@ -34,23 +34,24 @@ const EMAIL_INTENT_DEFINITIONS: IntentDefinition[] = [
     { name: "unknown", description: "ONLY when genuinely unclassifiable (should be rare)" },
 ];
 
+/** The generic classification input for an email: what the prompt is built from (and measured on). */
+export function buildEmailClassifyInput(email: EmailInput, hints?: string[]): ClassifyInput {
+    return {
+        text: email.body,
+        from: email.from,
+        subject: email.subject,
+        hints: hints ?? email.hints,
+        intents: EMAIL_INTENT_DEFINITIONS,
+    };
+}
+
 export async function classifyIntent(
     email: EmailInput,
     client: LlmClient,
     model: string,
     hints?: string[],
 ): Promise<EmailClassificationResult> {
-    const generic = await classify(
-        {
-            text: email.body,
-            from: email.from,
-            subject: email.subject,
-            hints: hints ?? email.hints,
-            intents: EMAIL_INTENT_DEFINITIONS,
-        },
-        client,
-        model,
-    );
+    const generic = await classify(buildEmailClassifyInput(email, hints), client, model);
 
     const isValidIntent = (AiIntentValues as readonly string[]).includes(generic.intent);
     const intent: AiIntent = isValidIntent ? (generic.intent as AiIntent) : "unknown";
