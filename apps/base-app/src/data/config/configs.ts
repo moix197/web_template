@@ -137,7 +137,7 @@ const dashboardConfig = {
 
 import type { DashboardConfigs, HomeConfig } from "@/types/configs";
 
-function getConfigByCategory(tenantIndustry: string): DashboardConfigs {
+function getConfigByCategory(tenantIndustry: string | null | undefined): DashboardConfigs {
     return {
         ...dashboardConfig.common,
         ...(tenantIndustry

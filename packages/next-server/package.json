@@ -9,6 +9,7 @@
   },
   "private": true,
   "scripts": {
+    "typecheck": "tsc --noEmit --incremental false -p .",
     "test": "vitest run"
   },
   "publishConfig": {
