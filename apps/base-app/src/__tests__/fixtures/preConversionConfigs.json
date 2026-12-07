@@ -6525,9 +6525,12 @@
      "parentIdField": "scopeId",
      "hookName": "onAcceptance"
     },
-    "afterUpdate": [
+    "beforeUpdate": [
      {
       "type": "addValue",
+      "triggerFields": [
+       "status"
+      ],
       "condition": {
        "path": "status",
        "equals": "accepted"
@@ -6544,6 +6547,29 @@
        "respondedByDisplay.email": "userTenant.display.email"
       }
      },
+     {
+      "type": "addValue",
+      "triggerFields": [
+       "status"
+      ],
+      "condition": {
+       "path": "status",
+       "equals": "declined"
+      },
+      "modifiedValues": [
+       {
+        "name": "respondedAt",
+        "rule": "now"
+       }
+      ],
+      "userValues": {
+       "respondedBy": "userTenant._id",
+       "respondedByDisplay.name": "userTenant.display.name",
+       "respondedByDisplay.email": "userTenant.display.email"
+      }
+     }
+    ],
+    "afterUpdate": [
      {
       "type": "sendNotification",
       "triggerFields": [

@@ -352,6 +352,26 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
         expect(cb).not.toHaveBeenCalled();
     });
 
+    it("skips without querying when the sourceFromDb dynamic value is missing", async () => {
+        const getCb = vi.fn<HookRead>().mockResolvedValue(makePlan());
+        const transactionCb = vi.fn<HookTransactionWrite>();
+        const cb = vi.fn<HookWrite>();
+
+        await runConfigActions({
+            config: [makeHookConfig()],
+            values: { _id: "ap_001", scopeId: "proj_001", tenantId: "tenant_abc" },
+            user: fakeUser,
+            getCb,
+            cb,
+            transactionCb,
+            models: fakeModels,
+        });
+
+        expect(getCb).not.toHaveBeenCalledWith(expect.objectContaining({ category: "plans" }));
+        expect(transactionCb).not.toHaveBeenCalled();
+        expect(cb).not.toHaveBeenCalled();
+    });
+
     // Test 6: sourceFromDb resolution — mock getCb returns plan, correct array extracted
     it("resolves sourceFromDb using dynamicData and extracts the correct array", async () => {
         const plan = makePlan({
