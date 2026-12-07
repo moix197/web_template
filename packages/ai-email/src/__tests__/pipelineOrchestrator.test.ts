@@ -98,6 +98,7 @@ const mockAiConfig = {
     draftModel: "test-draft",
     confidenceThreshold: 0.6,
     maxBodyChars: 2000,
+    classifyMaxBodyChars: 1000,
     maxItemsPerCategory: 5,
     maxCharsPerItem: 500,
     maxDraftRetries: 3,
