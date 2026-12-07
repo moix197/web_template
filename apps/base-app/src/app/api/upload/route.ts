@@ -222,6 +222,7 @@ export const POST = apiHandler(
     {
         rateLimit: {
             strategy: "token-bucket",
+            prefix: "upload",
             limit: 5,
             windowMs: 0,
             burst: 5,

@@ -162,7 +162,7 @@ async function handleVerifyOtp(req: Request) {
 export const POST = customApiHandler(
     { POST: handleVerifyOtp },
     {
-        rateLimit: durableIpRateLimit(5, {
+        rateLimit: durableIpRateLimit("auth-verify-otp", 5, {
             noIpLimit: noIpSiteWideLimit("RATE_LIMIT_NO_IP_VERIFY_OTP", 30),
         }),
     },

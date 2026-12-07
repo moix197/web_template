@@ -16,15 +16,28 @@ interface DurableIpRateLimitOptions {
  * across serverless instances (Redis, else Mongo); sliding-window has no
  * durable store, so these use fixed-window.
  *
+ * `prefix` (required, one per call site) namespaces both the per-IP and the
+ * no-IP bucket key. Without it every call site shared one key with each
+ * other and with the global default policy (`rl:v1:fixed-window:default:<ip>`),
+ * so traffic on one route spent another route's budget.
+ *
  * The IP comes from `extractIp` (`RATE_LIMIT_TRUSTED_PROXY` / `VERCEL`), IPv6
  * keyed by /64. With no valid client IP the request counts in one site-wide
- * bucket limited to `noIpLimit` (a backstop sized above normal traffic);
- * without `noIpLimit` the limit is skipped.
+ * bucket (per prefix) limited to `noIpLimit` (a backstop sized above normal
+ * traffic); without `noIpLimit` the limit is skipped.
  */
-export function durableIpRateLimit(limit: number, options: DurableIpRateLimitOptions = {}): RateLimitPolicy {
+export function durableIpRateLimit(
+    prefix: string,
+    limit: number,
+    options: DurableIpRateLimitOptions = {},
+): RateLimitPolicy {
+    if (!prefix || prefix === "default") {
+        throw new Error("durableIpRateLimit: a non-default prefix is required");
+    }
     const { windowMs = 60_000, noIpLimit } = options;
     return {
         strategy: "fixed-window",
+        prefix,
         limit,
         windowMs,
         keyBy: ["ip"],
