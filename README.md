@@ -5041,6 +5041,46 @@ const siblings = allProjects
 
 The `Notification` model declares a sparse-unique index on `{ recipientId: 1, deduplicationKey: 1 }`. When a notification insert fails with MongoDB error code **11000** on the `recipientId_1_deduplicationKey_1` index, treat it as **"already sent"** (idempotent worker retry). Do **not** surface it as an application error and do **not** page on-call — this is the expected behavior of the notification dedup guard.
 
+### Operator billing actions (fixing platform billing by hand)
+
+Platform subscriptions, invoices, checkout sessions and transactions are **not editable** through the generic CRUD routes, and a platform subscription activates only on a verified payment. Billing problems are corrected through audited operator routes instead. **Only the system owner** may call them: `users.role = "owner"` **and** an active `owner` membership of the SYSTEM tenant (`requireUserWithRole`, DB-verified per request). There is no UI yet: call the routes from an authenticated owner session (same cookies as the dashboard).
+
+Every action needs a non-empty `reason` and the target's current status as `expectedStatus`. It is a compare-and-set: if the target is no longer in that status the response is `200` with `result.applied: false` and nothing is written, so retrying or double-submitting is safe. The change and its `auditLogs` record(s) are written in one transaction. Response: `{ err: false, result: { applied, action, targetId, status, auditLogIds }, message }`; errors are `{ err: true, message }`.
+
+`POST /api/admin/billing/actions/<action>`:
+
+```jsonc
+// Comp (activate/extend without payment) until a date
+// action: comp-subscription
+{ "subscriptionId": "<24-hex>", "expectedStatus": "pending_activation", "periodEnd": "2027-03-01T00:00:00Z", "reason": "Partner deal, ticket #812" }
+
+// Offline payment (bank transfer): creates an audited "manual" transaction; activation then runs as for a provider payment
+// action: mark-invoice-paid
+{ "invoiceId": "<24-hex>", "expectedStatus": "pending", "amount": 49, "currency": "USD", "externalReference": "BANK-TRX-2026-1207-77", "reason": "Wire received 2026-12-06" }
+
+// Void an unpaid/pending/failed invoice
+// action: void-invoice
+{ "invoiceId": "<24-hex>", "expectedStatus": "pending", "reason": "Duplicate invoice" }
+
+// Cancel a subscription now (does NOT cancel it at PayPal/MercadoPago: do that in the provider dashboard)
+// action: cancel-subscription
+{ "subscriptionId": "<24-hex>", "expectedStatus": "active", "reason": "Customer requested cancellation" }
+
+// Record a refund made outside the app (no provider call); optionally end the subscription too
+// action: refund-invoice
+{ "invoiceId": "<24-hex>", "expectedStatus": "paid", "endSubscription": true, "expectedSubscriptionStatus": "active", "reason": "Refunded via PayPal dashboard, case PP-123" }
+
+// Unfreeze a tenant paused/deactivated for billing
+// action: reactivate-tenant
+{ "tenantId": "<24-hex>", "expectedStatus": "paused", "reason": "Paid offline, see invoice 1042" }
+```
+
+Example: `curl -X POST "$APP_URL/api/admin/billing/actions/void-invoice" -H "Content-Type: application/json" -b "<owner session cookie>" -d '{"invoiceId":"…","expectedStatus":"pending","reason":"Duplicate invoice"}'`.
+
+Audit trail: `GET /api/admin/billing/audit-log?targetTenantId=<id>&targetId=<id>&action=billing.invoice.void&from=<iso>&to=<iso>&_limit=25&_offset=0` (system owner only, newest first, `_limit` ≤ 100, returns `{ value, hasMore, limit, offset }`). Action keys: `billing.subscription.comp`, `billing.subscription.cancel`, `billing.invoice.mark_paid_manual`, `billing.invoice.void`, `billing.invoice.refund`, `billing.tenant.reactivate`.
+
+Notes: a comp of a non-trial subscription does not end by itself (cancel it when due); `reactivate-tenant` doesn't change the subscription, so billing jobs may pause the tenant again if its plan is still the free/default one; tenant owners can switch their workspace `active ↔ inactive` but never leave or enter `paused` (the billing freeze). Details: `packages/payments/README.md` → "Operator billing actions".
+
 ---
 
 **Built with ❤️ using Next.js, TypeScript, and MongoDB**
