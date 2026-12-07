@@ -25,6 +25,7 @@
         "@moix197/ai": "*",
         "@moix197/helpers": "*",
         "@moix197/queue": "*",
+        "@moix197/rate-limit": "*",
         "@moix197/email-integrations": "*"
     },
     "peerDependencies": {

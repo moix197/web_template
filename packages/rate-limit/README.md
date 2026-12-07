@@ -215,7 +215,7 @@ rl:v1:<strategy>:<prefix>:<parts-joined-by-":">
 
 Parts are sanitized before joining:
 
-- Any `:` character is replaced with `%3A` (URL-encoded) — prevents key-space collision attacks where a user-controlled field like `"other-user:bucket:999"` could be crafted to impersonate another bucket.
+- `%` is encoded as `%25` first, then any `:` as `%3A` (URL-encoded), so a literal `"%3A"` can't collide with an encoded colon — prevents key-space collision attacks where a user-controlled field like `"other-user:bucket:999"` could be crafted to impersonate another bucket.
 - Null bytes (`\x00`) are stripped from parts.
 - Empty parts are replaced with `_`, preserving positional meaning.
 
@@ -294,7 +294,7 @@ With `{ burst: 5, rate: 1 }`: the first 5 requests succeed immediately (consumin
 | Variable | Default | Description |
 |---|---|---|
 | `RATE_LIMIT_ENABLED` | `true` | Set to `"false"` to disable all rate-limit enforcement globally before any store access. Routes still receive `{ allowed: true }` but no counter increments occur. Useful for emergency rollback or local development. |
-| `RATE_LIMIT_TRUSTED_PROXY` | — | Set to `"true"` to trust `x-forwarded-for` headers for IP extraction (`extractIp`). Only enable when the platform sits behind a trusted reverse proxy. Introduced in Phase 6. |
+| `RATE_LIMIT_TRUSTED_PROXY` | — (0) | Number of trusted reverse proxies in front of the app that append to `X-Forwarded-For` (`"true"` = 1). Unset / `0` / `false`: forwarded headers are ignored. Not needed on Vercel (`VERCEL` set). See [IP extraction](#ip-extraction-and-the-trust-boundary). |
 
 ### Per-route policy shape
 
@@ -308,6 +308,7 @@ interface RateLimitPolicyBase {
   prefix?: string;         // optional key prefix (default: "default")
   observe?: boolean;       // log-only mode — never returns 429
   durable?: boolean;       // shared across instances, fails closed (fixed-window only; see Durable policies)
+  pinDurableStore?: boolean; // with durable: count only in the durable store even when Redis is up (no flap double counting)
 }
 ```
 
@@ -320,6 +321,8 @@ Without Redis (e.g. Vercel serverless) the memory fallback is per process, so a 
 | healthy | any | Redis; on `EVAL` failure the durable store (never memory) |
 | unhealthy / absent | yes | the durable store |
 | unhealthy / absent | no | none: `rateLimit` throws `RateLimitStoreUnavailableError` |
+
+**Redis flaps and `pinDurableStore`.** Redis and the durable store keep separate counters, so each time Redis health flips the count restarts at 0 in the other store: up to 2x the limit per flap. Rule: limits that guard **money or outgoing email** set `pinDurableStore: true` and count **only in the durable store** while one is registered, Redis or not (Redis only when no durable store exists). They are low-volume, so one Mongo write per hit is cheap. High-volume durable limits (the per-IP auth limits) stay Redis-first and accept the flap overshoot.
 
 Durable policies **fail closed**: if the store errors, the error propagates out of `rateLimit` (not a `RateLimitError`), so the caller refuses the work instead of allowing it unthrottled. Only `fixed-window` is supported (`RateLimitPolicyError` otherwise); sliding-window and token-bucket have no store abstraction.
 
@@ -334,7 +337,7 @@ setDurableRateLimitStore(createMongoRateLimitStore({ bucketModel: RateLimitBucke
 
 The registration is kept on `globalThis`, so registering from `instrumentation.ts` is visible to route bundles. base-app does this in `src/config/setupRateLimit.ts` (called from `instrumentation.ts` and `customApiHandler`). Tests can inject `deps.durableStore` instead.
 
-Durable callers in base-app: the AI email LLM budget (`@moix197/ai-email` `consumeTenantLlmBudget`), the `rateLimit` lifecycle hook (AI draft regenerate), the magic-link per-email limit, the workspace-invite tenant/user limits, and the per-IP limits on `send-magic-link`, `verify-otp` and `pwa-bridge/create` (`durableIpRateLimit`).
+Durable callers in base-app (pinned): the AI email LLM budget (`@moix197/ai-email` `consumeTenantLlmBudget`), the `rateLimit` lifecycle hook (AI draft regenerate), the magic-link per-email limits, the workspace-invite tenant/user limits. Durable, Redis-first: the per-IP limits on `send-magic-link`, `verify-otp` and `pwa-bridge/create` (`durableIpRateLimit`).
 
 ### Durable API (`@moix197/rate-limit/server`)
 
@@ -416,16 +419,17 @@ await rateLimitWebhook(req, {
 
 ### IP extraction and the trust boundary
 
-`extractIp(req)` is used by the `mercadopago` and `generic` sources. By default, `x-forwarded-for` and `x-real-ip` headers are **ignored** — a client cannot spoof a lower-rate IP by injecting these headers.
+`extractIp(req): string | null` is the single client-IP derivation: `keyBy: ["ip"]` policies (including the global default) and the `mercadopago` / `generic` webhook sources all use it. By default, `x-forwarded-for` and `x-real-ip` headers are **ignored** — a client cannot spoof a lower-rate IP by injecting these headers.
 
-Set `RATE_LIMIT_TRUSTED_PROXY=true` only when the platform is deployed behind a trusted reverse proxy (e.g. Vercel, AWS ALB, NGINX). With this opt-in:
+1. `VERCEL` set: Vercel's `x-real-ip` (Vercel overwrites it and `x-forwarded-for`), else the `x-forwarded-for` value.
+2. `RATE_LIMIT_TRUSTED_PROXY=N` (`"true"` = 1): the **N-th `x-forwarded-for` entry from the right**. Each trusted proxy appends the address it received the connection from, so entries further left are client-supplied and never used (fewer entries than N: the leftmost). If the proxy sent no `x-forwarded-for`, `x-real-ip`.
+3. Otherwise only a runtime-provided `req.ip`.
 
-1. `x-forwarded-for` first entry (leftmost, trimmed) is used.
-2. If absent, `x-real-ip` is used.
-3. If absent, `req.ip` is used.
-4. If absent, falls back to `"unknown"`.
+The result must be a syntactically valid IPv4/IPv6 address (port and IPv6 zone stripped, IPv6 canonicalised, IPv4-mapped IPv6 converted to IPv4), else `null`. Typical values: one nginx/Caddy/ALB in front → `1` (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` or `$remote_addr`); Cloudflare → nginx → app → `2`.
 
-Without `RATE_LIMIT_TRUSTED_PROXY=true`, steps 1–2 are skipped entirely.
+**No valid IP:** `keyBy: ["ip"]` policies **skip the limit** for that request (logged once per process) instead of putting every such request in one shared `"unknown"` bucket, which would let one client block the endpoint for everyone. Other limits on the same route (per email, per token) still apply. Webhook sources fall back to one `"unknown"` key per source.
+
+**Bounded keys:** every key part (explicit `key`, `keyBy` values, route path) that is longer than 128 chars or contains characters outside `[A-Za-z0-9._:/@-]` is replaced by `#<sha256>`, so a client-controlled value can never produce an attacker-sized bucket key.
 
 > **Security note for PayPal:** This rate limit guards request volume, not authenticity. A malicious client could rotate `paypal-transmission-id` values to get fresh windows. This is accepted because PayPal signature verification — performed separately in the webhook route itself — rejects any unauthenticated request regardless of the rate-limit key. The rate-limit here prevents a valid-but-misbehaving partner from flooding the route.
 

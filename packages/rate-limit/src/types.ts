@@ -26,6 +26,14 @@ export interface RateLimitPolicyBase {
    * (fail closed) instead of allowing the request.
    */
   durable?: boolean;
+  /**
+   * With `durable`: count only in the registered durable store, even while
+   * Redis is healthy (Redis only when no durable store is registered). A
+   * Redis flap then can't move the count between stores (each restarting
+   * at 0, up to 2x the limit per flap). For low-volume, money- or
+   * email-sensitive limits; every hit is a Mongo write.
+   */
+  pinDurableStore?: boolean;
 }
 
 export type RateLimitPolicy =

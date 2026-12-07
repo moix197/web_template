@@ -1,11 +1,36 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createMemoryStore, rateLimit, RateLimitError } from "@moix197/rate-limit/server";
 import { durableIpRateLimit } from "../lib/durableIpRateLimit";
 
-const req = (ip: string) =>
-    new Request("http://localhost/api/auth/verify-otp", { method: "POST", headers: { "x-forwarded-for": ip } });
+const req = (ip?: string) =>
+    new Request("http://localhost/api/auth/verify-otp", {
+        method: "POST",
+        headers: ip ? { "x-forwarded-for": ip } : {},
+    });
+
+function makeDurableDeps() {
+    const shared = createMemoryStore();
+    const increment = vi.fn(shared.increment);
+    return {
+        increment,
+        deps: {
+            durableStore: { get: shared.get, increment },
+            isRedisHealthy: async () => false,
+            logger: { warn: vi.fn() },
+        },
+    };
+}
 
 describe("durableIpRateLimit", () => {
+    beforeEach(() => {
+        // Docker behind one reverse proxy that appends X-Forwarded-For
+        vi.stubEnv("VERCEL", "");
+        vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "1");
+    });
+    afterEach(() => {
+        vi.unstubAllEnvs();
+    });
+
     it("builds a durable fixed-window per-IP policy", () => {
         expect(durableIpRateLimit(5)).toEqual({
             strategy: "fixed-window",
@@ -18,13 +43,7 @@ describe("durableIpRateLimit", () => {
 
     // Vercel case: no Redis. The per-IP counter must live in the durable store.
     it("counts per IP in the durable store when Redis is down", async () => {
-        const shared = createMemoryStore();
-        const increment = vi.fn(shared.increment);
-        const deps = {
-            durableStore: { get: shared.get, increment },
-            isRedisHealthy: async () => false,
-            logger: { warn: vi.fn() },
-        };
+        const { increment, deps } = makeDurableDeps();
         const policy = durableIpRateLimit(2);
 
         await rateLimit(req("203.0.113.1"), policy, deps);
@@ -32,5 +51,19 @@ describe("durableIpRateLimit", () => {
         await expect(rateLimit(req("203.0.113.1"), policy, deps)).rejects.toBeInstanceOf(RateLimitError);
         await expect(rateLimit(req("203.0.113.2"), policy, deps)).resolves.toEqual(expect.objectContaining({ allowed: true }));
         expect(increment).toHaveBeenCalledTimes(4);
+    });
+
+    // Regression: without a valid IP every request shared one "unknown" bucket,
+    // so 5 requests/min blocked login (send-magic-link, verify-otp) site-wide.
+    it("skips the per-IP limit instead of sharing one bucket when the client IP is unknown", async () => {
+        const { increment, deps } = makeDurableDeps();
+        const policy = durableIpRateLimit(2);
+
+        for (let i = 0; i < 10; i++) {
+            await expect(rateLimit(req(i % 2 ? "garbage" : undefined), policy, deps)).resolves.toEqual(
+                expect.objectContaining({ allowed: true }),
+            );
+        }
+        expect(increment).not.toHaveBeenCalled();
     });
 });

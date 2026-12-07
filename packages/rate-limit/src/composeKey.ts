@@ -3,12 +3,13 @@ import type { RateLimitPolicy } from "./types";
 /**
  * Sanitizes a single key part:
  * - Strips null bytes (prevents injection)
- * - URL-encodes colons to prevent key-space collisions
+ * - URL-encodes `%` and then colons, so neither a colon nor a literal "%3A"
+ *   can collide with a different multi-part combination
  * - Replaces empty strings with "_" to preserve positional meaning
  */
 function sanitizePart(part: string): string {
   const stripped = part.replace(/\x00/g, "");
-  const encoded = stripped.replace(/:/g, "%3A");
+  const encoded = stripped.replace(/%/g, "%25").replace(/:/g, "%3A");
   return encoded.length > 0 ? encoded : "_";
 }
 

@@ -295,6 +295,39 @@ async function findOneAndUpdateInDb({
     );
 }
 
+interface IncrementItemFieldInDbProps {
+    category: string;
+    filter: Record<string, unknown>;
+    field: string;
+    amount?: number;
+    models: any;
+    modelKey?: string;
+}
+
+/**
+ * One atomic `$inc` of `field` on the first document matching `filter`.
+ * Put the cap in the filter (e.g. `{ _id, attempts: { $lt: max } }`) to get
+ * a counter concurrent callers can't push past it. Returns the updated
+ * document, or null when nothing matched (missing, or already at the cap).
+ */
+async function incrementItemFieldInDb({
+    category,
+    filter,
+    field,
+    amount = 1,
+    models,
+    modelKey,
+}: IncrementItemFieldInDbProps) {
+    const actualModelKey = modelKey || category;
+    transformObjectIds(filter);
+    checkTenantScopedWrite(models[actualModelKey], filter, "incrementItemFieldInDb", category);
+    return models[actualModelKey].findOneAndUpdate(
+        filter,
+        { $inc: { [field]: amount } },
+        { new: true },
+    );
+}
+
 async function checkIfItemExistsOnDb({
     category,
     data,
@@ -465,4 +498,5 @@ export {
     checkIfItemExistsOnDb,
     getTenantsForUser,
     findOneAndUpdateInDb,
+    incrementItemFieldInDb,
 };
