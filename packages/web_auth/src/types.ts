@@ -10,30 +10,10 @@ import type { IdLike } from "@moix197/helpers/src/types/dataTypes";
 // Session / JWT
 // ---------------------------------------------------------------------------
 
-/**
- * Custom claims the `jwt` callback writes into the Auth.js token (see
- * buildAuthOptions). `id` is the `users._id`; `role` is the system role
- * (`users.role`), refreshed every AUTH_ROLE_REFRESH_SECONDS.
- */
-export interface SessionTokenClaims {
-    id?: string;
-    role?: string | null;
-    /** `users.account` as stored (a string; legacy rows are typed unknown upstream). */
-    account?: unknown;
-    email?: string | null;
-    name?: string | null;
-    image?: string | null;
-    /** ms epoch of the last `users.role` re-read. */
-    roleCheckedAt?: number;
-}
-
-/**
- * Token after `verifySessionUser`: `id` is a verified ObjectId string of an
- * existing user, and `role` is replaced by the CURRENT `users.role` (null
- * when the user has none).
- */
-export type VerifiedSessionUser<TToken extends object = SessionTokenClaims> =
-    TToken & { id: string; role: string | null };
+export type {
+    SessionTokenClaims,
+    VerifiedSessionUser,
+} from "@moix197/helpers/src/types/authTypes";
 
 /** `session.user` as exposed to the client by the `session` callback. */
 export interface SessionUser {
