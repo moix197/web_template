@@ -14,7 +14,7 @@ function DashboardContent() {
 
     // Show modal only for new users (no tenants, no invites)
     // DashboardContext handles tenant resolution and sets isNewUser flag
-    const isNewUser = configState?.isNewUser === true;
+    const isNewUser = configState?.status === "success" && configState.isNewUser === true;
     const showCreateWorkspaceModal = isNewUser && invitesData?.length === 0;
 
     return (

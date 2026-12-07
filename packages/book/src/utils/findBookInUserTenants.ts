@@ -4,7 +4,7 @@
  * each of the caller's workspaces in turn until one returns the book.
  * The server enforces membership and tenant scoping on every request.
  */
-export async function findBookInUserTenants<T = any>({
+export async function findBookInUserTenants<T = unknown>({
     tenants,
     fetchBook,
 }: {

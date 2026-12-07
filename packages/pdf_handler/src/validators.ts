@@ -8,7 +8,7 @@ import type { ExtractionResult } from './types';
  */
 export function validateExtractedData(
     result: ExtractionResult,
-    validationRules?: any
+    validationRules?: unknown
 ): boolean {
     // Basic validation: check if we have any extracted data
     const hasMainData = Object.keys(result.mainItem).length > 0;

@@ -6,8 +6,8 @@ import {
     useAutoSave,
     Textarea,
 } from "@moix197/base-ui";
-import { setNestedValue } from "@moix197/helpers";
 import { validateAmpleText } from "@moix197/validation";
+import type { AutoSaveCallback, CalculatedValueGetter } from "../types";
 
 interface InputTextAreaProps {
     value: string;
@@ -16,12 +16,12 @@ interface InputTextAreaProps {
     label?: string;
     placeholder?: string;
     operationType?: string;
-    cb?: any;
-    validation?: any;
+    cb?: AutoSaveCallback;
+    validation?: string;
     disable?: boolean;
     hasReceivedData?: boolean;
     calculatedFieldDependencies?: string[];
-    getCalculatedFieldValue?: (fieldName: string) => any;
+    getCalculatedFieldValue?: CalculatedValueGetter;
     maxLength?: number;
 }
 
@@ -68,7 +68,7 @@ function InputTextArea({
     // Merge validation and save errors
     const error = validationError || saveError;
 
-    function validate(newValue: any, validationValue = validation) {
+    function validate(newValue: string, validationValue = validation) {
         if (!validationValue) return false;
 
         let hasError = validateAmpleText(newValue);
@@ -79,9 +79,9 @@ function InputTextArea({
         return hasError.err;
     }
 
-    async function handleError(errorValue: any) {
+    async function handleError(errorValue: { message?: string }) {
         if (validationError) return;
-        setValidationError(errorValue.message);
+        setValidationError(errorValue.message ?? null);
         setTimeout(() => setValidationError(null), 3000);
     }
 

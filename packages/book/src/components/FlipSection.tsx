@@ -1,14 +1,37 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import HTMLFlipBook from "react-pageflip";
 import { BookContent } from "./BookContent";
 import { BookCover } from "./BookCover";
 import { BookActivationLayer } from "./BookActivationLayer";
 import { delay, SolidButton, SideNav } from "@moix197/base-ui";
 
+export interface BookPage {
+    type?: string;
+    title: string;
+    content?: ReactNode;
+    className?: string;
+    image?: { src?: string; alt?: string };
+}
+
+/** The slice of the react-pageflip instance API this component uses (the library types its ref as `any`). */
+interface PageFlipApi {
+    flip(pageIndex: number): void;
+    flipPrev(): void;
+    getCurrentPageIndex(): number;
+}
+
+interface FlipBookHandle {
+    pageFlip(): PageFlipApi;
+}
+
+interface FlipEvent<T> {
+    data: T;
+}
+
 interface FlipSectionProps {
-    pages: any[];
+    pages: BookPage[];
     className?: string;
     pageClassName?: string;
     bookCoverClassName?: string;
@@ -25,11 +48,11 @@ function FlipSection({
     const [activeFlipData, setActiveFlipData] = useState(0);
     const [isOpen, setIsOpen] = useState(false);
     const [dimensions, setDimensions] = useState({ width: 600, height: 700 });
-    const book = useRef(null as any);
+    const book = useRef<FlipBookHandle | null>(null);
 
     // Debounced resize handler
     useEffect(() => {
-        let timeoutId: any;
+        let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
         function updateDimensions() {
             if (window.innerWidth < 640) {
@@ -142,14 +165,14 @@ function FlipSection({
                                 ref={book}
                                 className={`${className} rounded-r-lg`}
                                 flippingTime={500}
-                                onFlip={(e) => {
+                                onFlip={(e: FlipEvent<number>) => {
                                     e.data == 0
                                         ? setIsBookCoverActive(true)
                                         : setIsBookCoverActive(false);
 
                                     setActiveFlipData(e.data);
                                 }}
-                                onChangeState={(e) => {
+                                onChangeState={(e: FlipEvent<string>) => {
                                     if (
                                         activeFlipData == 0 &&
                                         e.data == "read"

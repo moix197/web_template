@@ -5,12 +5,14 @@ import { GeneralTab } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
 import type { UpdateCbOptions, UpdateCbFn } from "@moix197/dashboard";
 import { uiStrings, useLocale } from "@moix197/i18n";
+import type { DataRecord } from "@moix197/helpers";
+import type { FormUpdateValues } from "../types";
 
 interface FormInlineProps {
-    item?: any;
+    item?: DataRecord | null;
     category?: string;
     cb?: UpdateCbFn;
-    updateValues?: any;
+    updateValues?: FormUpdateValues;
     resetValues?: () => void;
     show?: boolean;
     operationType?: "create" | "update";
@@ -31,10 +33,12 @@ function FormInline({
     if (!show) return null;
 
     // Determine which form values to use based on operationType
-    const formValues = config[updateValues?.name]
+    // An unset name looked up the literal "undefined" key before; String() keeps that.
+    const configKey = String(updateValues?.name);
+    const formValues = config[configKey]
         ? operationType === "create"
-            ? config[updateValues?.name]?.forms?.create?.values
-            : config[updateValues?.name]?.forms?.update?.values
+            ? config[configKey]?.forms?.create?.values
+            : config[configKey]?.forms?.update?.values
         : updateValues?.values;
 
     return (
@@ -42,8 +46,8 @@ function FormInline({
             <GeneralTab
                 btnText={operationType === "create" ? (uiStrings.create[locale] ?? uiStrings.create.en) : (uiStrings.save[locale] ?? uiStrings.save.en)}
                 formValues={formValues}
-                activationToggle={updateValues?.hasSepareteActivationToggle}
-                activationList={updateValues?.activationList}
+                activationToggle={Boolean(updateValues?.hasSepareteActivationToggle)}
+                activationList={updateValues?.activationList ?? []}
                 existingValues={item}
                 operationType={operationType}
                 updateCb={async (options: UpdateCbOptions) => {
