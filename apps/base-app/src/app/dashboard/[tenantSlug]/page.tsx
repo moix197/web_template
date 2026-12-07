@@ -6,7 +6,6 @@ import { DashboardDataContext, DashboardWidgets } from "@moix197/dashboard";
 import { getHomeConfig, getConfigByCategory } from "@/data/config/configs";
 import {
     TitleLg,
-    Skeleton,
     ListSkeleton,
     CategoryPageHeader,
 } from "@moix197/base-ui";

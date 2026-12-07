@@ -16,7 +16,7 @@ function Dashboard() {
     const { locale } = useLocale();
     const router = useRouter();
     const { showNotification } = useNotificationActions();
-    const { config, attachItemToFrontData } = useContext(DashboardDataContext);
+    const { config } = useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
 
     async function createNew(formItem: object) {

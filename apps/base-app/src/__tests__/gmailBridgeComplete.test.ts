@@ -11,7 +11,7 @@
  *
  * All external dependencies are mocked — no live MongoDB or HTTP required.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { RequestStatusValues, type RequestStatus } from "@moix197/helpers";
 
 // ─── Module-level mocks ───────────────────────────────────────────────────────
@@ -59,7 +59,6 @@ type MockDbFns = {
 // ─── Status constants ─────────────────────────────────────────────────────────
 const STATUS_PENDING: RequestStatus = RequestStatusValues[0];  // "pending"
 const STATUS_ACCEPTED: RequestStatus = RequestStatusValues[1]; // "accepted"
-const STATUS_REVOKED: RequestStatus = RequestStatusValues[5];  // "revoked"
 
 // ─── Fixture factories ────────────────────────────────────────────────────────
 const TENANT_ID = "tenant-abc-123";
