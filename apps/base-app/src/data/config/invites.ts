@@ -1,4 +1,6 @@
-const invites = {
+import { defineCategoryConfig } from "@moix197/helpers";
+
+const invites = defineCategoryConfig({
     data: {
         name: "invites",
         singularName: { en: "Invite", es: "Invitación" },
@@ -40,7 +42,7 @@ const invites = {
                 {
                     name: "expiresAt",
                     rule: "futureDate",
-                    days: 14,
+                    params: { days: 14 },
                 },
             ],
             userValues: {
@@ -102,6 +104,6 @@ const invites = {
             ],
         },
     },
-};
+});
 
 export default invites;
