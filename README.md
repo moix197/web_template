@@ -3991,7 +3991,7 @@ NEXT_PUBLIC_APP_URL=https://your-app-url.com        # For payment redirects
 npm install              # Install dependencies
 npm run dev              # Start development server (port 3000)
 npm run build            # Build all packages and apps
-npm run lint             # ESLint (apps/base-app)
+npm run lint             # ESLint, every workspace (turbo); no explicit `any` anywhere
 ```
 
 ### Docker (Production/Staging)
@@ -4562,7 +4562,7 @@ docker compose logs -f
 -   Runs on all pushes/PRs to `main` and `develop`
 -   Validates: lint, build, test, security audit
 -   Does NOT deploy - validation only
--   Runs typecheck, lint (`npm run lint --workspace=apps/base-app`), tests, build, Vercel-mode build and `npm audit` (informational)
+-   Runs typecheck, lint (`npm run lint`: turbo, every workspace), tests, build, Vercel-mode build and `npm audit` (informational)
 -   Reusable (`workflow_call`): `deploy-staging.yml` and `deploy-production.yml` run it first (`needs: ci`) and only deploy if it passes
 -   Node 22 (`.nvmrc`, `engines`, Dockerfiles, CI)
 
@@ -4598,7 +4598,7 @@ Containers automatically restart if health checks fail.
 ### Build Failures
 
 -   **Issue**: `npm run build` fails
--   **Fix**: Run `npm run lint` (runs `npm run lint --workspace=apps/base-app`) to identify errors
+-   **Fix**: Run `npm run lint` (turbo: `eslint .` in every workspace) to identify errors
 -   **Common causes**: TypeScript errors, missing imports, unused variables
 
 ### Missing Permissions
