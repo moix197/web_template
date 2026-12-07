@@ -49,6 +49,24 @@ function isMercadoPagoTimestampFresh(ts: string, now: number = Date.now()): bool
 }
 
 /**
+ * Dedup key for a MercadoPago resource *state*: `<id>:<status>:<lastUpdated>`.
+ *
+ * MP notifications only carry `data.id`, and the same resource is notified
+ * again on every change (authorized → cancelled, approved → refunded, …).
+ * Keying on the id alone made the dispatcher drop every later change as a
+ * duplicate. Including the fetched status and last-update timestamp makes
+ * each real state change a distinct event, while redeliveries / replays of
+ * an already-processed state still collide on the unique index.
+ */
+export function buildMercadoPagoEventId(
+    resourceId: string,
+    status: string | undefined | null,
+    lastUpdated: string | undefined | null
+): string {
+    return `${resourceId}:${(status ?? "").toLowerCase()}:${lastUpdated ?? ""}`;
+}
+
+/**
  * Parse `external_reference` in one of two formats:
  *   - Standard recurring:  `"${systemTenantId}:${subscriptionId}"`
  *   - Proration one-off:   `"${systemTenantId}:${subscriptionId}:proration"`
@@ -257,11 +275,10 @@ export class MercadoPagoProvider implements PaymentProvider {
      * If the GET fails, this method throws so the caller's apiHandler returns a
      * non-2xx status and the MP delivery service retries the webhook.
      *
-     * providerEventId stability:
-     *   - subscription_preapproval: data.id from the webhook body (the PreApproval id)
-     *   - subscription_authorized_payment: the fetched Payment's `id` field (numeric,
-     *     stringified). Using the payment id (not the webhook data.id) makes the
-     *     dedup key stable across webhook retries that may carry different request ids.
+     * providerEventId (dedup key) = `buildMercadoPagoEventId(id, status, lastUpdated)`
+     * of the FETCHED resource: PreApproval id + status + last_modified, or the
+     * Payment's own id + status + date_last_updated. Retries/replays of an
+     * already-processed state collide; a real state change gets a new key.
      *
      * Webhook-before-session race: the dispatcher's updateSubscriptionFromWebhook
      * throws "Subscription not found" if no CheckoutSession/Subscription record exists
@@ -309,7 +326,7 @@ export class MercadoPagoProvider implements PaymentProvider {
     /**
      * Parse a `subscription_preapproval` webhook event.
      *
-     * providerEventId = data.id from the webhook body (the PreApproval id).
+     * providerEventId = PreApproval id (data.id) + status + last_modified.
      * Throws if the GET to the MP API fails.
      */
     private async parsePreApprovalEvent(
@@ -331,6 +348,11 @@ export class MercadoPagoProvider implements PaymentProvider {
 
         const mpStatus = preApproval.status ?? "";
         const externalRef = preApproval.external_reference ?? "";
+        const providerEventId = buildMercadoPagoEventId(
+            preApprovalId,
+            mpStatus,
+            preApproval.last_modified
+        );
 
         const parsed = parseExternalReference(externalRef);
         // subscriptionId from external_reference (may be undefined if not set yet)
@@ -341,7 +363,7 @@ export class MercadoPagoProvider implements PaymentProvider {
         return {
             type: canonicalType,
             tenantId: systemTenantId,
-            providerEventId: preApprovalId, // stable: the PreApproval id from webhook body
+            providerEventId, // PreApproval id + status + last_modified
             providerSubscriptionId: preApprovalId, // dispatcher looks up CheckoutSession by this
             subscriptionId,
             raw: rawBody,
@@ -351,8 +373,8 @@ export class MercadoPagoProvider implements PaymentProvider {
     /**
      * Parse a `subscription_authorized_payment` webhook event.
      *
-     * providerEventId = the fetched Payment's numeric id (stringified) — stable
-     * across webhook retries because it is the payment's own id, not a request id.
+     * providerEventId = the fetched Payment's id + status + date_last_updated —
+     * stable across webhook retries (no request id involved).
      * Throws if the GET to the MP API fails.
      */
     private async parseAuthorizedPaymentEvent(
@@ -374,6 +396,11 @@ export class MercadoPagoProvider implements PaymentProvider {
 
         // payment.id is numeric; stringify for use as providerEventId
         const stablePaymentId = payment.id !== undefined ? String(payment.id) : paymentId;
+        const providerEventId = buildMercadoPagoEventId(
+            stablePaymentId,
+            payment.status,
+            payment.date_last_updated
+        );
         const amount = payment.transaction_amount ?? 0;
         const currency = payment.currency_id ?? "ARS";
         const externalRef = payment.external_reference ?? "";
@@ -394,7 +421,7 @@ export class MercadoPagoProvider implements PaymentProvider {
             return {
                 type: "subscription.payment_failed",
                 tenantId: systemTenantId,
-                providerEventId: stablePaymentId,
+                providerEventId,
                 subscriptionId,
                 amount,
                 currency,
@@ -413,7 +440,7 @@ export class MercadoPagoProvider implements PaymentProvider {
         return {
             type: "subscription.payment_completed",
             tenantId: systemTenantId,
-            providerEventId: stablePaymentId,
+            providerEventId,
             subscriptionId, // our MongoDB subscription _id (from external_reference)
             amount,
             currency,
@@ -465,6 +492,11 @@ export class MercadoPagoProvider implements PaymentProvider {
         }
 
         const stablePaymentId = payment.id !== undefined ? String(payment.id) : paymentId;
+        const providerEventId = buildMercadoPagoEventId(
+            stablePaymentId,
+            payment.status,
+            payment.date_last_updated
+        );
         const mpStatus = (payment.status ?? "").toLowerCase();
 
         // Case 2: Refund — marks original transaction + invoice refunded.
@@ -474,7 +506,7 @@ export class MercadoPagoProvider implements PaymentProvider {
             return {
                 type: "payment.refunded",
                 tenantId: systemTenantId,
-                providerEventId: stablePaymentId,
+                providerEventId,
                 captureId: stablePaymentId,
                 raw: rawBody,
             };
@@ -485,7 +517,7 @@ export class MercadoPagoProvider implements PaymentProvider {
             return {
                 type: "payment.reversed",
                 tenantId: systemTenantId,
-                providerEventId: stablePaymentId,
+                providerEventId,
                 captureId: stablePaymentId,
                 raw: rawBody,
             };
@@ -500,7 +532,7 @@ export class MercadoPagoProvider implements PaymentProvider {
             return {
                 type: "ignored",
                 tenantId: systemTenantId,
-                providerEventId: stablePaymentId,
+                providerEventId,
                 raw: rawBody,
             };
         }
@@ -514,7 +546,7 @@ export class MercadoPagoProvider implements PaymentProvider {
             return {
                 type: "subscription.payment_completed",
                 tenantId: systemTenantId,
-                providerEventId: stablePaymentId,
+                providerEventId,
                 subscriptionId,
                 amount,
                 currency,
@@ -526,7 +558,7 @@ export class MercadoPagoProvider implements PaymentProvider {
         return {
             type: "subscription.payment_failed",
             tenantId: systemTenantId,
-            providerEventId: stablePaymentId,
+            providerEventId,
             subscriptionId,
             amount,
             currency,
