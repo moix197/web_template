@@ -17,9 +17,12 @@ export class RateLimitPolicyError extends Error {
  */
 export interface NoIpFallback {
   /**
-   * Key by the authenticated user from the request context instead (set by
-   * `authMiddleware`, which runs before the rate-limit middleware), keeping
-   * the policy's own limit. Unauthenticated requests fall through.
+   * Key by the authenticated tenant membership (`userTenantId` from the
+   * request context, set by `authMiddleware`, which runs before the
+   * rate-limit middleware) instead, keeping the policy's own limit. Requests
+   * with no membership in the context fall through: unauthenticated ones,
+   * and authenticated ones without tenant context (routes with no
+   * `auth.tenantIdFrom`); with no `siteWideLimit` those are skipped.
    */
   byUser?: boolean;
   /**
@@ -102,8 +105,8 @@ export interface WebhookRateLimitConfig {
 /**
  * Canonical default rate-limit policy applied to every route that does not
  * specify its own policy. Fixed-window, 400 requests per minute, keyed by IP;
- * with no client IP, keyed by the authenticated user when `authMiddleware`
- * ran, else skipped.
+ * with no client IP, keyed by the authenticated membership (userTenantId)
+ * when `authMiddleware` resolved one, else skipped.
  */
 export const DEFAULT_RATE_LIMIT_POLICY: RateLimitPolicy = {
   strategy: "fixed-window",
