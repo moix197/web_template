@@ -82,7 +82,7 @@ describe("trackEvent", () => {
         // Get the registered visibilitychange handler
         const addEventListenerMock = document.addEventListener as ReturnType<typeof vi.fn>;
         const visibilityCall = addEventListenerMock.mock.calls.find(
-            (call: any[]) => call[0] === "visibilitychange",
+            (call: unknown[]) => call[0] === "visibilitychange",
         );
         expect(visibilityCall).toBeDefined();
 

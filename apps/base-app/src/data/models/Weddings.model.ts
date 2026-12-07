@@ -187,7 +187,7 @@ WeddingSchema.pre("validate", async function (next) {
         // Only generate seqId for new documents
         if (this.isNew && !this.seqId) {
             this.seqId = await getNextSeqId({
-                tenantId: this.tenantId as any,
+                tenantId: this.tenantId,
                 category: "weddings",
                 counterModel: basicModels.counters,
             });

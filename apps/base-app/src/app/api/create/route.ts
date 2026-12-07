@@ -1,4 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { isMembershipSourceDocument } from "@moix197/helpers/src/membershipOperations";
+import type { IdLike } from "@moix197/helpers";
 import { serverT } from "@moix197/i18n/server";
 import { basicModels } from "@/data/models/models";
 import { connectToDatabase } from "@moix197/db/server";
@@ -25,7 +27,7 @@ interface CreateResponse {
   err?: boolean;
   message: string;
   value: {
-    _id?: string;
+    _id?: IdLike;
     [key: string]: unknown;
   };
 }
@@ -72,6 +74,10 @@ async function create(): Promise<CreateResponse> {
     broadcastCallback,
     deps,
   });
+  // The committed insert always carries `_id` (unreachable throw; narrows the row).
+  if (!isMembershipSourceDocument(insertedItem)) {
+    throw new Error("The created item has no _id.");
+  }
   await runAccessMirroringHook(
     "create",
     insertedItem,

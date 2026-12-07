@@ -15,7 +15,7 @@ export interface RelationshipDoc {
     };
 
     rel: string; // Relationship type: "parent_of", "child_of", "has_data", "created_from", etc.
-    meta?: Record<string, any>; // Flexible metadata (segmentId, role, etc.)
+    meta?: Record<string, unknown>; // Flexible metadata (segmentId, role, etc.)
 
     createdAt: Date;
     updatedAt: Date;

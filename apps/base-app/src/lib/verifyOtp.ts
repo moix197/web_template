@@ -10,7 +10,8 @@ import { resolveMagicLinkTtlMs } from "@moix197/auth/src/server/magicLinkToken";
 import { isBannedSystemRole } from "@moix197/auth/src/server/sessionUser";
 import { normalizeEmail } from "@moix197/helpers/src/normalizeEmail";
 import { timingSafeEqual } from "@moix197/helpers/src/utils";
-import { AmbiguousAccountError } from "@/lib/userAccountResolver";
+import { callToString } from "@moix197/helpers/src/propertyAccess";
+import { AmbiguousAccountError, type UserAccountRecord } from "@/lib/userAccountResolver";
 
 /**
  * Maximum OTP attempts per token (`failedOtpAttempts` counts every attempt,
@@ -22,9 +23,29 @@ import { AmbiguousAccountError } from "@/lib/userAccountResolver";
 export const MAX_FAILED_ATTEMPTS = 5;
 
 
+/**
+ * The `verificationTokens` fields read here. `_id` is only handed back to
+ * the deps (`deleteToken` / `consumeOtpAttempt`), which put it in Mongo filters.
+ */
+export type VerificationTokenRecord = {
+    _id: string;
+    otpCode?: string | null;
+    createdAt: Date | string;
+};
+
+/** Session JWT claims, same shape as the jwt callback in buildAuthOptions.ts. */
+export type OtpSessionPayload = {
+    id: string | undefined;
+    role: string | undefined;
+    account: unknown;
+    email: string;
+    name: string;
+    image: string;
+};
+
 export type VerifyOtpDeps = {
     /** Newest (`createdAt` desc) verificationToken for the email, or null. */
-    findVerificationToken: (email: string) => Promise<any | null>;
+    findVerificationToken: (email: string) => Promise<VerificationTokenRecord | null>;
     deleteToken: (id: string) => Promise<void>;
     /** Deletes every remaining token (link + OTP) issued for the email. */
     deleteTokensForIdentifier: (email: string) => Promise<void>;
@@ -35,8 +56,8 @@ export type VerifyOtpDeps = {
      */
     consumeOtpAttempt: (id: string, max: number) => Promise<number | null>;
     /** Shared resolver (`findOrCreateUserByEmail`); throws `AmbiguousAccountError` on a collision. */
-    findOrCreateUser: (email: string) => Promise<any | null>;
-    encodeSession: (userPayload: Record<string, any>) => Promise<string>;
+    findOrCreateUser: (email: string) => Promise<UserAccountRecord | null>;
+    encodeSession: (userPayload: OtpSessionPayload) => Promise<string>;
 };
 
 export type VerifyOtpResult =
@@ -166,8 +187,9 @@ export async function verifyOtpCode(
     }
 
     // Build the JWT payload — same shape as the jwt callback in buildAuthOptions.ts
-    const jwtPayload = {
-        id: userDbData._id?.toString() ?? userDbData.id,
+    // `_id` is truthy here (checked above), so the optional call always ran.
+    const jwtPayload: OtpSessionPayload = {
+        id: callToString(userDbData._id),
         role: userDbData.role,
         account: userDbData.account,
         email: email,

@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { requireRouteUserTenant } from "@/lib/routeContext";
 import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
@@ -19,6 +20,15 @@ import {
 import { getMembershipTenantId } from "@moix197/server-helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { detachDocumentReference } from "@moix197/server-helpers";
+import type { FileDoc } from "@moix197/server-helpers";
+import type { DataRecord, IdLike } from "@moix197/helpers";
+
+/** A stored `fileSystems` row: the fields this route reads. */
+interface StoredFileSystemDoc extends FileDoc {
+    uploadedBy?: IdLike | null;
+    isDirectory?: boolean;
+    name?: string;
+}
 
 interface DeleteFileRequest {
     fileId: string;
@@ -34,14 +44,14 @@ async function deleteFile(): Promise<DeleteFileResponse> {
     const ctx = getRequestContext();
     const body = ctx.body as DeleteFileRequest;
     const { fileId } = body;
-    const { userTenant } = ctx;
+    const userTenant = requireRouteUserTenant(ctx);
 
     if (!isObjectIdString(fileId)) {
         throw new UserFacingError({ key: "errors.fileIdRequired", statusCode: 400 });
     }
 
     // Find the file (tenant-scoped; the ownership check below stays as a backstop)
-    const file = await checkIfItemExistsOnDb({
+    const file = await checkIfItemExistsOnDb<StoredFileSystemDoc>({
         category: "fileSystems",
         data: { _id: fileId, tenantId: getMembershipTenantId(userTenant) },
         models: basicModels,
@@ -78,7 +88,7 @@ async function deleteFile(): Promise<DeleteFileResponse> {
     // Check if it's a directory
     if (file.isDirectory) {
         // Check if directory has children
-        const children = await getDataFromDb({
+        const children = await getDataFromDb<DataRecord>({
             category: "fileSystem",
             data: { parentId: file._id },
             models: basicModels,

@@ -42,7 +42,7 @@ export interface ScheduledJob {
     /**
      * Optional: Additional data to pass to the job processor
      */
-    data?: Record<string, any>;
+    data?: Record<string, unknown>;
 
     /**
      * Optional: Environment variable to override schedule
