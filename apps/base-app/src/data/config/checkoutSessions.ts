@@ -105,19 +105,9 @@ const checkoutSessions = {
             ],
         },
         update: {
-            values: [
-                {
-                    name: "status",
-                    type: "updateToggle",
-                    statusLabels: [
-                        "pending",
-                        "approved",
-                        "canceled",
-                        "expired",
-                    ],
-                    validation: "text",
-                },
-            ],
+            // status is set by the checkout/subscription routes and provider
+            // webhooks only; it is not client-writable.
+            values: [],
         },
     },
 };

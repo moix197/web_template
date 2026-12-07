@@ -83,67 +83,10 @@ const subscriptions = {
 					},
 				],*/
 
-            values: [
-                {
-                    name: "plans",
-                    label: { en: "Plan", es: "Plan" },
-                    type: "select",
-                    validation: "text",
-                    options: "system.plans",
-                },
-                {
-                    name: "price",
-                    label: { en: "Price", es: "Precio" },
-                    placeholder: { en: "Subscription price", es: "Precio de la suscripcion" },
-                    type: "number",
-                    validation: "number",
-                },
-                {
-                    name: "currency",
-                    label: { en: "Currency", es: "Moneda" },
-                    type: "select",
-                    validation: "text",
-                    options: [
-                        { value: "usd", name: "USD" },
-                        { value: "eur", name: "EUR" },
-                        { value: "gbp", name: "GBP" },
-                        { value: "ars", name: "ARS" },
-                    ],
-                },
-
-                {
-                    name: "interval",
-                    label: { en: "Interval", es: "Intervalo" },
-                    type: "select",
-                    validation: "text",
-                    options: [
-                        { value: "day", name: { en: "day", es: "dia" } },
-                        { value: "week", name: { en: "week", es: "semana" } },
-                        { value: "month", name: { en: "month", es: "mes" } },
-                        { value: "year", name: { en: "year", es: "ano" } },
-                        { value: "unlimited", name: { en: "unlimited", es: "ilimitado" } },
-                    ],
-                },
-                {
-                    name: "status",
-                    label: { en: "Select the status", es: "Selecciona el estado" },
-                    type: "select",
-                    validation: "text",
-                    options: [
-                        { value: "active", name: { en: "Active", es: "Activa" } },
-                        { value: "paused", name: { en: "Paused", es: "Pausada" } },
-                        { value: "canceled", name: { en: "Canceled", es: "Cancelada" } },
-                    ],
-                },
-
-                /*{
-                    name: "notes",
-                    label: "Payment notes",
-                    placeholder: "Enter your payment notes here",
-                    type: "textarea",
-                    validation: "textAllowEmptyString",
-                },*/
-            ],
+            // Plan, price, currency, interval and status drive entitlement and
+            // are written only by the payment routes, webhooks and lifecycle
+            // jobs, never through the generic update routes.
+            values: [],
         },
     },
 };
