@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { Mock } from "vitest";
+import type { DbReadQuery } from "@moix197/email-integrations";
 import { buildContext, DEFAULT_CONTEXT_SCOPES } from "../pipeline/contextBuilder";
 import type { ContextBuilderParams, ContextBuilderConfig, ContextBuilderDeps } from "../pipeline/contextBuilder";
+import type { ContextCategory, ContextData } from "../types";
 
 // ─── Shared fixtures ─────────────────────────────────────────────────────────
 
@@ -46,16 +49,17 @@ function makeContact(overrides: Record<string, unknown> = {}) {
     return { _id: CONTACT_ID, name: "Alice", email: SENDER_EMAIL, phone: "555-1234", ...overrides };
 }
 
+/** Raw DB rows; thread rows are partial incomingEmails (some with a bare-string `from`). */
 type DbFixture = {
-    integration?: any[] | null;
-    contact?: any[];
-    categories?: Record<string, any[]>;
-    thread?: any[];
+    integration?: unknown[] | null;
+    contact?: unknown[];
+    categories?: Record<string, unknown[]>;
+    thread?: unknown[];
 };
 
 /** Routes getDataFromDb calls by category so tests don't depend on call order. */
-function routeDb(mock: ReturnType<typeof vi.fn>, fixture: DbFixture) {
-    mock.mockImplementation(async (args: any) => {
+function routeDb(mock: Mock, fixture: DbFixture) {
+    mock.mockImplementation(async (args: DbReadQuery) => {
         if (args.category === "emailIntegrations") return fixture.integration === undefined ? [{ _id: INTEGRATION_ID }] : fixture.integration;
         if (args.category === "contacts" && args.data?.email !== undefined) return fixture.contact ?? [];
         if (args.category === "incomingEmails") return fixture.thread ?? [];
@@ -63,19 +67,32 @@ function routeDb(mock: ReturnType<typeof vi.fn>, fixture: DbFixture) {
     });
 }
 
-function callsFor(mock: ReturnType<typeof vi.fn>, category: string) {
-    return mock.mock.calls.map(([args]) => args).filter((args: any) => args.category === category);
+function callsFor(mock: Mock, category: string): DbReadQuery[] {
+    return mock.mock.calls.map(([args]) => args).filter((args: DbReadQuery) => args.category === category);
+}
+
+/** buildContext for cases that must produce a context (a skip fails the test). */
+async function buildContextData(...args: Parameters<typeof buildContext>): Promise<ContextData> {
+    const result = await buildContext(...args);
+    if ("skipped" in result) throw new Error(`Unexpected skip: ${result.reason}`);
+    return result;
+}
+
+function itemsOf(context: ContextData, category: string): ContextCategory["items"] {
+    const found = context.categories.find((c) => c.category === category);
+    if (!found) throw new Error(`Category ${category} missing from context`);
+    return found.items;
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
 describe("buildContext", () => {
-    let mockGetDataFromDb: ReturnType<typeof vi.fn>;
+    let mockGetDataFromDb: Mock;
     let deps: ContextBuilderDeps;
 
     beforeEach(() => {
         mockGetDataFromDb = vi.fn();
-        deps = { getDataFromDb: mockGetDataFromDb as any, models: {} };
+        deps = { getDataFromDb: mockGetDataFromDb, models: {} };
     });
 
     // ── Guard ────────────────────────────────────────────────────────────────
@@ -148,7 +165,7 @@ describe("buildContext", () => {
 
         await buildContext(makeParams({ intent: "booking_request" }), makeConfig(), deps);
 
-        const contactsCategory = callsFor(mockGetDataFromDb, "contacts").filter((a: any) => a.data.email === undefined);
+        const contactsCategory = callsFor(mockGetDataFromDb, "contacts").filter((a) => a.data.email === undefined);
         expect(contactsCategory[0].data).toEqual({ _id: CONTACT_ID, tenantId: TENANT_ID });
 
         for (const args of callsFor(mockGetDataFromDb, "weddings")) {
@@ -170,17 +187,17 @@ describe("buildContext", () => {
             categories: { invoices: [{ _id: "inv1" }], plans: [{ _id: "p1", name: "Gold" }] },
         });
 
-        const result = (await buildContext(makeParams({ intent: "payment_question" }), makeConfig(), deps)) as any;
+        const result = await buildContextData(makeParams({ intent: "payment_question" }), makeConfig(), deps);
 
         expect(callsFor(mockGetDataFromDb, "invoices")[0].data).toEqual({ billToEmail: SENDER_EMAIL, tenantId: TENANT_ID });
         expect(callsFor(mockGetDataFromDb, "plans")[0].data).toEqual({ tenantId: TENANT_ID });
-        expect(result.categories.find((c: any) => c.category === "plans").items).toEqual([{ _id: "p1", name: "Gold" }]);
+        expect(itemsOf(result, "plans")).toEqual([{ _id: "p1", name: "Gold" }]);
     });
 
     it("falls back to no CRM context (catalog only) when the sender is unknown", async () => {
         routeDb(mockGetDataFromDb, { contact: [], categories: { plans: [{ _id: "p1" }], invoices: [{ _id: "leak" }] } });
 
-        const result = (await buildContext(makeParams({ intent: "payment_question" }), makeConfig(), deps)) as any;
+        const result = await buildContextData(makeParams({ intent: "payment_question" }), makeConfig(), deps);
 
         expect(result.contactInfo).toBeNull();
         const queried = mockGetDataFromDb.mock.calls.map(([a]) => a.category);
@@ -196,10 +213,10 @@ describe("buildContext", () => {
     it("skips scoped children when the sender has no parent records", async () => {
         routeDb(mockGetDataFromDb, { contact: [makeContact()], categories: { weddings: [], applied_plans: [{ _id: "leak" }] } });
 
-        const result = (await buildContext(makeParams(), makeConfig(), deps)) as any;
+        const result = await buildContextData(makeParams(), makeConfig(), deps);
 
         expect(callsFor(mockGetDataFromDb, "applied_plans")).toHaveLength(0);
-        expect(result.categories.find((c: any) => c.category === "applied_plans").items).toEqual([]);
+        expect(itemsOf(result, "applied_plans")).toEqual([]);
     });
 
     it("never queries a category without a scope rule (fail closed)", async () => {
@@ -207,7 +224,7 @@ describe("buildContext", () => {
         routeDb(mockGetDataFromDb, { contact: [makeContact()], categories: { secrets: [{ _id: "s1" }] } });
 
         const config = makeConfig({ contextCategories: { weddings: { inquiry: ["secrets"] } } });
-        const result = (await buildContext(makeParams(), config, deps)) as any;
+        const result = await buildContextData(makeParams(), config, deps);
 
         expect(callsFor(mockGetDataFromDb, "secrets")).toHaveLength(0);
         expect(result.categories).toEqual([{ category: "secrets", items: [] }]);
@@ -263,7 +280,8 @@ describe("buildContext", () => {
             ],
         });
 
-        const ctx = result as any;
+        if ("skipped" in result) throw new Error("Unexpected skip");
+        const ctx = result;
         expect(ctx.snapshotGeneratedAt).toBeInstanceOf(Date);
         expect(ctx.threadHistory).toHaveLength(1);
         expect(ctx.threadHistory[0]).toMatchObject({
@@ -277,7 +295,7 @@ describe("buildContext", () => {
 
     it("sets contactInfo to null when no contact matches sender email", async () => {
         routeDb(mockGetDataFromDb, { contact: [] });
-        const result = (await buildContext(makeParams(), makeConfig(), deps)) as any;
+        const result = await buildContextData(makeParams(), makeConfig(), deps);
         expect(result.contactInfo).toBeNull();
     });
 
@@ -285,13 +303,13 @@ describe("buildContext", () => {
         routeDb(mockGetDataFromDb, {});
         await buildContext(makeParams({ senderEmail: "vip@example.com" }), makeConfig(), deps);
 
-        const lookup = callsFor(mockGetDataFromDb, "contacts").find((a: any) => a.data.email);
-        expect(lookup.data).toMatchObject({ tenantId: TENANT_ID, email: "vip@example.com" });
+        const lookup = callsFor(mockGetDataFromDb, "contacts").find((a) => a.data.email);
+        expect(lookup?.data).toMatchObject({ tenantId: TENANT_ID, email: "vip@example.com" });
     });
 
     it("does not look up a contact when the sender email is empty", async () => {
         routeDb(mockGetDataFromDb, {});
-        const result = (await buildContext(makeParams({ senderEmail: "" }), makeConfig(), deps)) as any;
+        const result = await buildContextData(makeParams({ senderEmail: "" }), makeConfig(), deps);
         expect(callsFor(mockGetDataFromDb, "contacts")).toHaveLength(0);
         expect(result.contactInfo).toBeNull();
     });
@@ -305,7 +323,7 @@ describe("buildContext", () => {
             categories: { contacts: manyItems, weddings: manyItems, applied_plans: manyItems },
         });
 
-        const result = (await buildContext(makeParams(), makeConfig({ maxItemsPerCategory: 3 }), deps)) as any;
+        const result = await buildContextData(makeParams(), makeConfig({ maxItemsPerCategory: 3 }), deps);
 
         for (const cat of result.categories) {
             expect(cat.items.length).toBeLessThanOrEqual(3);
@@ -319,20 +337,20 @@ describe("buildContext", () => {
         const item = { _id: "x1", notes: "A".repeat(600), title: "Short" };
         routeDb(mockGetDataFromDb, { contact: [makeContact()], categories: { contacts: [item] } });
 
-        const result = (await buildContext(makeParams(), makeConfig({ maxCharsPerItem: 100 }), deps)) as any;
+        const result = await buildContextData(makeParams(), makeConfig({ maxCharsPerItem: 100 }), deps);
 
-        const contactsCategory = result.categories.find((c: any) => c.category === "contacts");
-        expect(contactsCategory.items[0].notes.length).toBe(100);
-        expect(contactsCategory.items[0].title).toBe("Short");
+        const [contactItem] = itemsOf(result, "contacts");
+        expect(contactItem.notes).toHaveLength(100);
+        expect(contactItem.title).toBe("Short");
     });
 
     it("does not truncate non-string fields", async () => {
         const item = { _id: "x1", count: 42, active: true, nested: { key: "val" } };
         routeDb(mockGetDataFromDb, { contact: [makeContact()], categories: { contacts: [item] } });
 
-        const result = (await buildContext(makeParams(), makeConfig({ maxCharsPerItem: 5 }), deps)) as any;
+        const result = await buildContextData(makeParams(), makeConfig({ maxCharsPerItem: 5 }), deps);
 
-        const fetched = result.categories.find((c: any) => c.category === "contacts").items[0];
+        const [fetched] = itemsOf(result, "contacts");
         expect(fetched.count).toBe(42);
         expect(fetched.active).toBe(true);
         expect(fetched.nested).toEqual({ key: "val" });
@@ -348,7 +366,7 @@ describe("buildContext", () => {
         ];
         routeDb(mockGetDataFromDb, { thread });
 
-        const result = (await buildContext(makeParams(), makeConfig(), deps)) as any;
+        const result = await buildContextData(makeParams(), makeConfig(), deps);
 
         expect(result.threadHistory).toHaveLength(2);
         expect(result.threadHistory[0]).toMatchObject({ subject: "First", from: SENDER_EMAIL });
@@ -364,7 +382,7 @@ describe("buildContext", () => {
         }));
         routeDb(mockGetDataFromDb, { thread });
 
-        const result = (await buildContext(makeParams(), makeConfig(), deps)) as any;
+        const result = await buildContextData(makeParams(), makeConfig(), deps);
 
         expect(result.threadHistory).toHaveLength(5);
         expect(result.threadHistory[0].subject).toBe("Email 3");
@@ -373,7 +391,7 @@ describe("buildContext", () => {
 
     it("returns empty thread history when threadId is not provided", async () => {
         routeDb(mockGetDataFromDb, {});
-        const result = (await buildContext(makeParams({ threadId: undefined }), makeConfig(), deps)) as any;
+        const result = await buildContextData(makeParams({ threadId: undefined }), makeConfig(), deps);
         expect(result.threadHistory).toEqual([]);
         expect(callsFor(mockGetDataFromDb, "incomingEmails")).toHaveLength(0);
     });
@@ -392,7 +410,7 @@ describe("buildContext", () => {
         const thread = [{ subject: "S".repeat(300), from: SENDER_EMAIL, snippet: "X".repeat(300), receivedAt: new Date() }];
         routeDb(mockGetDataFromDb, { thread });
 
-        const result = (await buildContext(makeParams(), makeConfig({ maxCharsPerItem: 100 }), deps)) as any;
+        const result = await buildContextData(makeParams(), makeConfig({ maxCharsPerItem: 100 }), deps);
 
         expect(result.threadHistory[0].subject.length).toBe(100);
         expect(result.threadHistory[0].snippet.length).toBe(100);
@@ -402,13 +420,13 @@ describe("buildContext", () => {
 
     it("returns empty categories when intent has no config mapping", async () => {
         routeDb(mockGetDataFromDb, {});
-        const result = (await buildContext(makeParams({ intent: "unknown" }), makeConfig(), deps)) as any;
+        const result = await buildContextData(makeParams({ intent: "unknown" }), makeConfig(), deps);
         expect(result.categories).toEqual([]);
     });
 
     it("returns empty categories when industry has no config mapping", async () => {
         routeDb(mockGetDataFromDb, {});
-        const result = (await buildContext(makeParams({ industry: "no_such_industry" }), makeConfig(), deps)) as any;
+        const result = await buildContextData(makeParams({ industry: "no_such_industry" }), makeConfig(), deps);
         expect(result.categories).toEqual([]);
     });
 
@@ -418,7 +436,7 @@ describe("buildContext", () => {
         const before = new Date();
         routeDb(mockGetDataFromDb, {});
 
-        const result = (await buildContext(makeParams(), makeConfig(), deps)) as any;
+        const result = await buildContextData(makeParams(), makeConfig(), deps);
 
         const after = new Date();
         expect(result.snapshotGeneratedAt).toBeInstanceOf(Date);

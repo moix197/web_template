@@ -24,24 +24,29 @@
  */
 
 import { isObjectIdString } from "@moix197/helpers";
+import type {
+    DbId,
+    GetDataFromDb,
+    MerchantAccountCredentials,
+    MerchantAccountDoc,
+    ModelRegistry,
+    PaymentProviderName,
+} from "../documents";
 
-export interface WebhookMerchantAccount {
-    _id: unknown;
-    tenantId: unknown;
-    provider: string;
-    mode?: string;
+/** A connected merchant account row (a {@link MerchantAccountDoc} with its ids present). */
+export interface WebhookMerchantAccount extends MerchantAccountDoc {
+    _id: DbId;
+    tenantId: DbId;
+    provider: PaymentProviderName;
+    mode?: "live" | "sandbox";
     status?: string;
-    credentials?: Record<string, unknown>;
+    /** Decrypted by the model hook; keys depend on the provider. */
+    credentials?: MerchantAccountCredentials;
 }
 
 type ReadDeps = {
-    getDataFromDb: (args: {
-        category: string;
-        data: Record<string, unknown>;
-        models: unknown;
-        limit?: number;
-    }) => Promise<unknown[] | null | undefined>;
-    models: unknown;
+    getDataFromDb: GetDataFromDb;
+    models: ModelRegistry;
 };
 
 export interface WebhookAuthority {
@@ -64,13 +69,13 @@ export async function findConnectedMerchantAccountById(
     deps: ReadDeps
 ): Promise<WebhookMerchantAccount | null> {
     if (!isObjectIdString(params.accountId)) return null;
-    const rows = await deps.getDataFromDb({
+    const rows = await deps.getDataFromDb<WebhookMerchantAccount>({
         category: "merchantAccounts",
         data: { _id: params.accountId, provider: params.provider, status: "connected" },
         models: deps.models,
         limit: 1,
     });
-    return (rows?.[0] as WebhookMerchantAccount | undefined) ?? null;
+    return rows?.[0] ?? null;
 }
 
 async function findConnectedTenantAccount(
@@ -78,13 +83,13 @@ async function findConnectedTenantAccount(
     provider: string,
     deps: ReadDeps
 ): Promise<WebhookMerchantAccount | null> {
-    const rows = await deps.getDataFromDb({
+    const rows = await deps.getDataFromDb<WebhookMerchantAccount>({
         category: "merchantAccounts",
         data: { tenantId, provider, status: "connected" },
         models: deps.models,
         limit: 1,
     });
-    return (rows?.[0] as WebhookMerchantAccount | undefined) ?? null;
+    return rows?.[0] ?? null;
 }
 
 /** Outcome of picking the verifying account; `reason` is safe to log. */
@@ -176,7 +181,11 @@ export function systemOnlyWebhookAuthority(provider: string, systemTenantId: str
  * still dedupe); tenant-account events are prefixed with the account id, so
  * one account's event id can never pre-claim or shadow another account's.
  */
-export function scopeWebhookEventId(providerEventId: string, authority: WebhookAuthority, systemTenantId: string): string {
+export function scopeWebhookEventId(
+    providerEventId: string | undefined,
+    authority: WebhookAuthority,
+    systemTenantId: string
+): string | undefined {
     return authority.ownerTenantId === systemTenantId
         ? providerEventId
         : `acct:${authority.merchantAccountId}:${providerEventId}`;

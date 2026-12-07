@@ -26,6 +26,7 @@ import { MercadoPagoProvider } from "../../providers/mercadopago";
 import { dispatchWebhookEvent } from "../../helpers/webhookDispatcher";
 import { calculateProratedCharge } from "../../helpers/proration";
 import type { CanonicalPaymentEvent } from "../../interface";
+import { readStringField } from "../../documents";
 import { useIntegrationDb } from "./setup";
 import {
     paymentModels,
@@ -47,24 +48,27 @@ const mockPaymentGet = vi.fn();
 const mockPreferenceCreate = vi.fn();
 
 vi.mock("mercadopago", () => {
-    // Use function constructors (not arrow functions) so `new` works correctly.
-    function MockMercadoPagoConfig(this: any, _config: any) {
-        this.accessToken = _config?.accessToken ?? "";
+    // Constructible classes (not arrow functions) so `new` works correctly.
+    class MockMercadoPagoConfig {
+        accessToken: string;
+        constructor(_config?: { accessToken?: string }) {
+            this.accessToken = _config?.accessToken ?? "";
+        }
     }
-    function MockPreApproval(this: any, _config: any) {
-        this.create = mockPreApprovalCreate;
-        this.get = mockPreApprovalGet;
-        this.update = mockPreApprovalUpdate;
+    class MockPreApproval {
+        create = mockPreApprovalCreate;
+        get = mockPreApprovalGet;
+        update = mockPreApprovalUpdate;
     }
-    function MockPreApprovalPlan(this: any, _config: any) {
-        this.create = mockPreApprovalPlanCreate;
-        this.get = vi.fn();
+    class MockPreApprovalPlan {
+        create = mockPreApprovalPlanCreate;
+        get = vi.fn();
     }
-    function MockPayment(this: any, _config: any) {
-        this.get = mockPaymentGet;
+    class MockPayment {
+        get = mockPaymentGet;
     }
-    function MockPreference(this: any, _config: any) {
-        this.create = mockPreferenceCreate;
+    class MockPreference {
+        create = mockPreferenceCreate;
     }
     return {
         MercadoPagoConfig: MockMercadoPagoConfig,
@@ -248,7 +252,7 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
             expect(mockPreApprovalPlanCreate).not.toHaveBeenCalled();
 
             const updatedPlan = await PlanModel.findById(plan._id).lean();
-            expect((updatedPlan as any)?.meta?.mercadopago_billing_plan_id).toBeUndefined();
+            expect(readStringField(updatedPlan?.meta, "mercadopago_billing_plan_id")).toBeUndefined();
         });
 
         it("no-op ignores any pre-existing plan.meta and never calls the MP API", async () => {
@@ -367,10 +371,10 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
             const result = await dispatchWebhookEvent(event, makeDispatchDeps(), "mercadopago");
             expect(result.status).toBe("processed");
 
-            const updatedSub = await SubscriptionModel.findById(seed.subscription._id).lean() as any;
+            const updatedSub = await SubscriptionModel.findById(seed.subscription._id).lean();
             expect(updatedSub!.status).toBe("active");
 
-            const updatedSession = await CheckoutSessionModel.findById(seed.checkoutSession._id).lean() as any;
+            const updatedSession = await CheckoutSessionModel.findById(seed.checkoutSession._id).lean();
             expect(updatedSession!.status).toBe("approved");
         });
 
@@ -408,11 +412,11 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
             await dispatchWebhookEvent(event, makeDispatchDeps(), "mercadopago");
 
             // New sub is active
-            const newSub = await SubscriptionModel.findById(seed.subscription._id).lean() as any;
+            const newSub = await SubscriptionModel.findById(seed.subscription._id).lean();
             expect(newSub!.status).toBe("active");
 
             // Old active sub is cancelled
-            const cancelledSub = await SubscriptionModel.findById(oldSub._id).lean() as any;
+            const cancelledSub = await SubscriptionModel.findById(oldSub._id).lean();
             expect(cancelledSub!.status).toBe("cancelled");
         });
     });
@@ -550,7 +554,7 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
             const provider = makeProvider();
             await expect(
                 provider.createSubscriptionPlan(
-                    { _id: new mongoose.Types.ObjectId(), currency: "EUR", price: 10, interval: "month", meta: {} },
+                    { _id: new mongoose.Types.ObjectId(), name: "Plan", currency: "EUR", price: 10, interval: "month", meta: {} },
                     { getDataFromDb, updateItemFromDb, models: paymentModels, backUrl: "https://example.com/payments/success" }
                 )
             ).rejects.toThrow("MercadoPago subscriptions require ARS currency");
@@ -901,7 +905,7 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
 
             const updatedSub = (await SubscriptionModel.findById(
                 seed.subscription._id
-            ).lean()) as any;
+            ).lean());
             expect(updatedSub!.status).toBe("suspended");
         });
 
@@ -1105,18 +1109,18 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
             });
 
             // Assertions: cancelAt set on active sub
-            const updatedActiveSub = await SubscriptionModel.findById(activeSub._id).lean() as any;
+            const updatedActiveSub = await SubscriptionModel.findById(activeSub._id).lean();
             expect(updatedActiveSub!.cancelAt).toBeDefined();
-            expect(new Date(updatedActiveSub!.cancelAt).getTime()).toBe(periodEnd.getTime());
+            expect(updatedActiveSub!.cancelAt?.getTime()).toBe(periodEnd.getTime());
 
             // Assertions: scheduled subscription created with correct date and status
-            const createdScheduledSub = await SubscriptionModel.findById(scheduledSub._id).lean() as any;
+            const createdScheduledSub = await SubscriptionModel.findById(scheduledSub._id).lean();
             expect(createdScheduledSub).not.toBeNull();
             expect(createdScheduledSub!.status).toBe("scheduled");
             expect(createdScheduledSub!.planId.toString()).toBe(newPlan._id.toString());
             expect(createdScheduledSub!.price).toBe(500);
             // scheduledActivationDate must equal the active subscription's periodEnd
-            expect(new Date(createdScheduledSub!.scheduledActivationDate).getTime()).toBe(
+            expect(createdScheduledSub!.scheduledActivationDate?.getTime()).toBe(
                 periodEnd.getTime()
             );
 

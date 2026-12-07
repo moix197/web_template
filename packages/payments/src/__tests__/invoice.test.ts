@@ -7,9 +7,10 @@ const db = vi.hoisted(() => ({
 vi.mock("@moix197/db/server", () => db);
 
 import { findOrCreatePaymentInvoice } from "../helpers/invoice";
+import type { InvoiceDoc } from "../documents";
 
 const TENANT = "64b000000000000000000001";
-const makeInvoice = (overrides: Record<string, any> = {}) => ({
+const makeInvoice = (overrides: Partial<InvoiceDoc> = {}) => ({
     _id: "64b0000000000000000000aa",
     tenantId: TENANT,
     kind: "one_time",
@@ -45,7 +46,7 @@ describe("findOrCreatePaymentInvoice — existing invoice (M9)", () => {
         );
     });
 
-    it.each(["paid", "void", "refunded"])(
+    it.each<InvoiceDoc["status"]>(["paid", "void", "refunded"])(
         "refuses to reuse a %s invoice for a new charge",
         async (status) => {
             db.getDataFromDb.mockResolvedValueOnce([makeInvoice({ status })]);
@@ -61,7 +62,7 @@ describe("findOrCreatePaymentInvoice — existing invoice (M9)", () => {
 describe("findOrCreatePaymentInvoice — checkout target allowlist", () => {
     beforeEach(() => vi.clearAllMocks());
 
-    it.each([
+    it.each<[string, Partial<InvoiceDoc>]>([
         ["a platform subscription invoice", { parentModel: "Subscription" }],
         ["a recurring invoice", { kind: "recurring" }],
         ["an invoice linked to a subscription", { subscriptionId: "64b0000000000000000000ee" }],

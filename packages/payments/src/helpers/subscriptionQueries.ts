@@ -1,10 +1,12 @@
 // Reusable database queries for subscription lifecycle management
 // Used by subscription workers to find subscriptions needing processing
 
+import type { GetDataFromDb, ModelRegistry, SubscriptionDoc } from "../documents";
+
 interface SubscriptionQuery {
     tenantId: string;
     status: string | { $in: string[] };
-    [key: string]: any;
+    [key: string]: unknown;
 }
 
 /**
@@ -161,12 +163,12 @@ export function getAllActiveSubscriptionsQuery(
 export async function executeSubscriptionQuery(
     queryBuilder: (systemTenantId: string) => SubscriptionQuery,
     systemTenantId: string,
-    getDataFromDb: any,
-    models: any
-): Promise<any[]> {
+    getDataFromDb: GetDataFromDb,
+    models: ModelRegistry
+): Promise<SubscriptionDoc[]> {
     const query = queryBuilder(systemTenantId);
 
-    const subscriptions = await getDataFromDb({
+    const subscriptions = await getDataFromDb<SubscriptionDoc>({
         category: "subscriptions",
         data: query,
         models,

@@ -123,7 +123,11 @@ packages/email-integrations/
 | `NormalizedEmail` | Shape stored in `incomingEmails` collection |
 | `WatchResult` | `{ historyId, watchExpiry }` returned by `registerWatch()` / `renewWatch()` |
 | `FetchHistoryResult` | `{ messageIds, watchUpdate? }` returned by `fetchHistorySince()` |
-| `EmailIngestWorkerConfig` | DI config required by `initializeEmailIngestWorker()` |
+| `EmailIngestWorkerConfig` | DI config required by `initializeEmailIngestWorker()` (typed DB/mailer functions, `models: ModelRegistry`, opaque `afterNewHooks`) |
+| `EmailIntegration` / `IncomingEmail` / `DocumentId` | Stored document shapes of `emailIntegrations` / `incomingEmails` (also exported, types only, from `@moix197/email-integrations`) |
+| `GetDataFromDbFn` / `UpdateItemFromDbFn` / `AddItemToDbFn` / `SendEmailsFn` / `ModelRegistry` | Injected dependency signatures (implemented by `@moix197/db` / `@moix197/mailer`) |
+| `EmailIngestJobData` / `GmailWatchRenewalJobData` / `EmailIngestQueueJobData` | `email_ingest` queue payloads |
+| `getErrorField()` / `isDuplicateKeyError()` | Pure guards for reading caught errors (also exported from `@moix197/email-integrations`) |
 
 ---
 

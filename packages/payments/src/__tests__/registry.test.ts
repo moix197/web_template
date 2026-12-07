@@ -12,15 +12,15 @@ function makeStubProvider(name: string): PaymentProvider {
         throw new Error(`${name}: not implemented in stub`);
     };
     return {
-        createOneTimePayment: notImplemented as any,
-        capturePayment: notImplemented as any,
-        getPaymentDetails: notImplemented as any,
-        createSubscriptionPlan: notImplemented as any,
-        createSubscription: notImplemented as any,
-        getSubscriptionDetails: notImplemented as any,
-        cancelSubscription: notImplemented as any,
-        verifyWebhookSignature: notImplemented as any,
-        parseWebhookEvent: notImplemented as any,
+        createOneTimePayment: notImplemented,
+        capturePayment: notImplemented,
+        getPaymentDetails: notImplemented,
+        createSubscriptionPlan: notImplemented,
+        createSubscription: notImplemented,
+        getSubscriptionDetails: notImplemented,
+        cancelSubscription: notImplemented,
+        verifyWebhookSignature: notImplemented,
+        parseWebhookEvent: notImplemented,
     };
 }
 
@@ -43,7 +43,7 @@ describe("ProviderRegistry", () => {
 
     it("invokes the resolved factory with merchantAccount + tenantId", () => {
         const provider = makeStubProvider("paypal");
-        const calls: Array<{ merchantAccount: any; tenantId: string }> = [];
+        const calls: Array<Parameters<ProviderFactory>[0]> = [];
         const factory: ProviderFactory = (deps) => {
             calls.push(deps);
             return provider;
@@ -51,11 +51,11 @@ describe("ProviderRegistry", () => {
         registry.register("paypal", factory);
 
         const result = registry
-            .resolve("paypal")({ merchantAccount: { id: "m1" }, tenantId: "t1" });
+            .resolve("paypal")({ merchantAccount: { _id: "m1" }, tenantId: "t1" });
 
         expect(result).toBe(provider);
         expect(calls).toEqual([
-            { merchantAccount: { id: "m1" }, tenantId: "t1" },
+            { merchantAccount: { _id: "m1" }, tenantId: "t1" },
         ]);
     });
 

@@ -17,6 +17,8 @@ import {
     type WebhookMerchantAccount,
 } from "../helpers/webhookAuthority";
 import type { MercadoPagoCredentials } from "../types";
+import type { MerchantAccountCredentials, UpdateItemFromDb } from "../documents";
+import { mockAddItemToDb, mockGetDataFromDb } from "./fakeDb";
 
 // ==================== MP SDK mock: payments per access token ====================
 
@@ -100,11 +102,11 @@ function matches(row: Row, filter: Record<string, unknown>): boolean {
 
 function makeDb(seed: Record<string, Row[]>) {
     const tables: Record<string, Row[]> = { webhookEvents: [], ...seed };
-    const getDataFromDb = vi.fn(async (args: { category: string; data: Record<string, unknown>; limit?: number }) => {
+    const getDataFromDb = mockGetDataFromDb(async (args) => {
         const rows = (tables[args.category] ?? []).filter((r) => matches(r, args.data));
         return args.limit ? rows.slice(0, args.limit) : rows;
     });
-    const addItemToDb = vi.fn(async (args: { category: string; data: Row }) => {
+    const addItemToDb = mockAddItemToDb(async (args) => {
         const table = (tables[args.category] ??= []);
         if (args.category === "webhookEvents") {
             const dup = table.some(
@@ -116,7 +118,7 @@ function makeDb(seed: Record<string, Row[]>) {
         table.push(row);
         return row;
     });
-    const updateItemFromDb = vi.fn(async (args: { category: string; id: string; data: Row; filterValues?: Row }) => {
+    const updateItemFromDb = vi.fn<UpdateItemFromDb>(async (args) => {
         const row = (tables[args.category] ?? []).find((r) => String(r._id) === args.id);
         if (row) Object.assign(row, args.data);
         return { matchedCount: row ? 1 : 0 };
@@ -158,7 +160,7 @@ async function runMpWebhook(opts: {
     );
     if (!resolution.account) return { stage: "account" };
     const account = resolution.account;
-    const provider = new MercadoPagoProvider(account.credentials as unknown as MercadoPagoCredentials, String(account.tenantId));
+    const provider = new MercadoPagoProvider(account.credentials, String(account.tenantId));
     const headers = signedHeaders(opts.body.data.id, opts.signWith);
     if (!(await provider.verifyWebhookSignature(headers, opts.body))) return { stage: "signature" };
     const event = await provider.parseWebhookEvent(headers, opts.body, {
@@ -385,7 +387,7 @@ describe("dedupe key is scoped to the verifying account", () => {
 
 describe("resolveWebhookMerchantAccount", () => {
     it("PayPal ignores ?account and always verifies with the system account", async () => {
-        const getDataFromDb = vi.fn(async () => [{ _id: "x", tenantId: SYSTEM_TENANT_ID, provider: "paypal" }]);
+        const getDataFromDb = mockGetDataFromDb(async () => [{ _id: "x", tenantId: SYSTEM_TENANT_ID, provider: "paypal" }]);
 
         await resolveWebhookMerchantAccount(
             { provider: "paypal", accountParam: TENANT_A_ACCOUNT_ID, systemTenantId: SYSTEM_TENANT_ID },
@@ -398,7 +400,7 @@ describe("resolveWebhookMerchantAccount", () => {
     });
 
     it("MercadoPago ?account is looked up by id, provider and connected status only", async () => {
-        const getDataFromDb = vi.fn(async () => [tenantAccount]);
+        const getDataFromDb = mockGetDataFromDb(async () => [tenantAccount]);
 
         const res = await resolveWebhookMerchantAccount(
             { provider: "mercadopago", accountParam: TENANT_A_ACCOUNT_ID, systemTenantId: SYSTEM_TENANT_ID },
@@ -423,9 +425,9 @@ describe("PayPal authority (platform REST app)", () => {
     const authorityWith = (tenantAccount: WebhookMerchantAccount | null) =>
         buildWebhookAuthority(
             { provider: "paypal", merchantAccount: platformPayPal },
-            { getDataFromDb: vi.fn(async () => (tenantAccount ? [tenantAccount] : [])), models: {} },
+            { getDataFromDb: mockGetDataFromDb(async () => (tenantAccount ? [tenantAccount] : [])), models: {} },
         );
-    const tenantPayPal = (credentials: Record<string, unknown>, mode = "live"): WebhookMerchantAccount => ({
+    const tenantPayPal = (credentials: MerchantAccountCredentials, mode: "live" | "sandbox" = "live"): WebhookMerchantAccount => ({
         _id: TENANT_A_ACCOUNT_ID, tenantId: TENANT_A, provider: "paypal", mode, credentials,
     });
 

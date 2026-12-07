@@ -1,7 +1,9 @@
+import type { gmail_v1 } from "googleapis";
 import { parseEmailAddress } from "../../helpers/emailAddress";
 
 export interface NormalizedEmail {
-    messageId: string;
+    /** Gmail message id, passed through as returned (always set for messages.get). */
+    messageId: string | null | undefined;
     threadId: string;
     from: { email: string; name: string };
     to: { email: string; name: string }[];
@@ -26,10 +28,10 @@ export interface NormalizedEmail {
     };
 }
 
-function getHeader(headers: any[], name: string): string {
+function getHeader(headers: gmail_v1.Schema$MessagePartHeader[], name: string): string {
     return (
         headers.find(
-            (h: any) => h.name?.toLowerCase() === name.toLowerCase()
+            (h) => h.name?.toLowerCase() === name.toLowerCase()
         )?.value ?? ""
     );
 }
@@ -41,12 +43,12 @@ function decodeBase64Url(data: string): string {
     ).toString("utf-8");
 }
 
-function traversePayload(payload: any): { text: string; html: string; contentTypes: string[] } {
+function traversePayload(payload: gmail_v1.Schema$MessagePart | undefined): { text: string; html: string; contentTypes: string[] } {
     let text = "";
     let html = "";
     const mimeTypes: string[] = [];
 
-    function traverse(part: any): void {
+    function traverse(part: gmail_v1.Schema$MessagePart | undefined): void {
         if (!part) return;
         if (part.mimeType) {
             mimeTypes.push(part.mimeType);
@@ -65,7 +67,7 @@ function traversePayload(payload: any): { text: string; html: string; contentTyp
     return { text, html, contentTypes: [...new Set(mimeTypes)] };
 }
 
-export function normalizeMessage(message: any, historyId: string): NormalizedEmail {
+export function normalizeMessage(message: gmail_v1.Schema$Message, historyId: string): NormalizedEmail {
     const headers = message.payload?.headers ?? [];
     const fromRaw = getHeader(headers, "from");
     const toRaw = getHeader(headers, "to");

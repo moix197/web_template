@@ -11,16 +11,18 @@
 import { getDataFromDb, addItemToDb } from "@moix197/db/server";
 import { assertInvoiceChargeable } from "./invoiceStatus";
 import { isCheckoutParentModel } from "./checkoutParent";
+import type { ContactDoc, InvoiceDoc, ModelRegistry, PlanDoc } from "../documents";
 
 export interface FindOrCreateInvoiceParams {
     tenantId: string;
     invoiceId?: string; // Optional: use existing invoice
     contactId: string; // Required: from Contact helper
-    plan: any; // Plan object from DB
+    /** Plan object from DB (the fields the invoice copies). */
+    plan: Pick<PlanDoc, "_id" | "price"> & Partial<Pick<PlanDoc, "totalPrice" | "discount" | "currency">>;
     parentModel?: string; // Defaults to "Plan"
     parentId?: string; // Defaults to plan._id
     provider: "paypal" | "mercadopago";
-    models: any;
+    models: ModelRegistry;
 }
 
 /**
@@ -34,7 +36,7 @@ export interface FindOrCreateInvoiceParams {
  */
 export async function findOrCreatePaymentInvoice(
     params: FindOrCreateInvoiceParams
-): Promise<any> {
+): Promise<InvoiceDoc> {
     const {
         tenantId,
         invoiceId,
@@ -48,7 +50,7 @@ export async function findOrCreatePaymentInvoice(
 
     // Use existing invoice if provided
     if (invoiceId) {
-        const existingInvoices = await getDataFromDb({
+        const existingInvoices: InvoiceDoc[] = await getDataFromDb({
             category: "invoices",
             data: {
                 _id: invoiceId,
@@ -73,7 +75,7 @@ export async function findOrCreatePaymentInvoice(
     }
 
     // Get Contact for billing info
-    const contacts = await getDataFromDb({
+    const contacts: ContactDoc[] = await getDataFromDb({
         category: "contacts",
         data: {
             _id: contactId,
@@ -89,7 +91,7 @@ export async function findOrCreatePaymentInvoice(
     const contact = contacts[0];
 
     // Create new invoice
-    const newInvoice = await addItemToDb({
+    const newInvoice: InvoiceDoc = await addItemToDb({
         category: "invoices",
         data: {
             tenantId: tenantId,
@@ -116,7 +118,9 @@ export async function findOrCreatePaymentInvoice(
  * Only one-time invoices for an allowlisted checkout parent can be charged
  * through checkout; recurring/platform (subscription) invoices never can.
  */
-function assertCheckoutInvoiceTarget(invoice: any): void {
+function assertCheckoutInvoiceTarget(
+    invoice: Pick<InvoiceDoc, "kind" | "subscriptionId" | "parentModel"> | undefined
+): void {
     if (
         invoice?.kind === "recurring" ||
         invoice?.subscriptionId ||

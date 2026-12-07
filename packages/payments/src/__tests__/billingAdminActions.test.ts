@@ -17,6 +17,15 @@ import {
 import { hasVerifiedPlatformPayment } from "../helpers/platformPaymentVerification";
 import { activatePaidSubscriptions } from "../helpers/subscriptionLifecycle";
 import type { BillingOperator } from "../helpers/billingAdminCore";
+import {
+    isRecord,
+    type AddItemsWithTransaction,
+    type DbFilter,
+    type InvoiceDoc,
+    type SubscriptionDoc,
+    type TenantDoc,
+} from "../documents";
+import { mockGetDataFromDb } from "./fakeDb";
 import { calculatePeriodEnd } from "../helpers/periods";
 
 vi.mock("@moix197/i18n/server", () => ({ resolveTenantLanguage: () => "en" }));
@@ -32,7 +41,7 @@ const INV_ID = "64b0000000000000000000c1";
 const NOW = new Date("2026-12-07T12:00:00Z");
 const FUTURE = "2027-03-01T00:00:00.000Z";
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 type Db = Record<string, Row[]>;
 
 // ---------- fixtures ----------
@@ -52,7 +61,7 @@ const systemUser = () => makeOperator({ systemRole: "user", membershipRole: "use
 const tenantOwner = () => makeOperator({ systemRole: "user", membershipRole: "owner", membershipTenantId: TENANT });
 const ownerUserInOtherTenant = () => makeOperator({ membershipTenantId: TENANT });
 
-function makeSubscription(overrides: Row = {}): Row {
+function makeSubscription(overrides: Partial<SubscriptionDoc> = {}): SubscriptionDoc & Row {
     return {
         _id: SUB_ID,
         tenantId: SYSTEM,
@@ -70,7 +79,7 @@ function makeSubscription(overrides: Row = {}): Row {
     };
 }
 
-function makeInvoice(overrides: Row = {}): Row {
+function makeInvoice(overrides: Partial<InvoiceDoc> = {}): InvoiceDoc & Row {
     return {
         _id: INV_ID,
         tenantId: SYSTEM,
@@ -89,30 +98,37 @@ function makeInvoice(overrides: Row = {}): Row {
     };
 }
 
-function makeTenant(overrides: Row = {}): Row {
+function makeTenant(overrides: Partial<TenantDoc> = {}): TenantDoc & Row {
     return { _id: TENANT, name: "Studio", industry: "weddings", status: "paused", ...overrides };
+}
+
+/** Value at a nested path of a fixture row (undefined when a segment is missing). */
+function pathOf(row: unknown, ...keys: string[]): unknown {
+    return keys.reduce<unknown>((acc, key) => (isRecord(acc) ? acc[key] : undefined), row);
 }
 
 // ---------- in-memory db ----------
 
-function matches(row: Row, filter: Row): boolean {
+function matches(row: Row, filter: DbFilter): boolean {
     return Object.entries(filter).every(([key, cond]) => {
-        if (key === "$or") return (cond as Row[]).some((f) => matches(row, f));
+        if (key === "$or") return Array.isArray(cond) && cond.some((f) => isRecord(f) && matches(row, f));
         const value = row[key];
-        if (cond && typeof cond === "object" && "$in" in cond) {
-            return (cond.$in as unknown[]).some((c) => String(c) === String(value));
+        if (isRecord(cond) && Array.isArray(cond.$in)) {
+            return cond.$in.some((c) => String(c) === String(value));
         }
-        if (cond && typeof cond === "object" && "$ne" in cond) return String(value) !== String(cond.$ne);
+        if (isRecord(cond) && "$ne" in cond) return String(value) !== String(cond.$ne);
         return value !== undefined && String(value) === String(cond);
     });
 }
 
-function applySet(row: Row, set: Row): void {
+function applySet(row: Row, set: DbFilter): void {
     for (const [key, value] of Object.entries(set)) {
-        const isPlain = value && typeof value === "object" && value.constructor === Object;
+        const isPlain = isRecord(value) && value.constructor === Object;
         if (isPlain) {
-            row[key] = row[key] ?? {};
-            applySet(row[key], value as Row);
+            const current = row[key];
+            const nested: Row = isRecord(current) ? current : {};
+            row[key] = nested;
+            applySet(nested, value);
         } else {
             row[key] = value;
         }
@@ -143,19 +159,21 @@ function withProviderSubscription(db: Db): Db {
     return db;
 }
 function makeDeps(db: Db) {
-    const getDataFromDb = vi.fn(async ({ category, data }: any) =>
+    const getDataFromDb = mockGetDataFromDb(async ({ category, data }) =>
         (db[category] ?? []).filter((row) => matches(row, data)),
     );
-    const addItemsWithTransaction = vi.fn(async ({ operations }: any) => {
-        const targets = operations.map((op: any) => {
+    const addItemsWithTransaction = vi.fn<AddItemsWithTransaction>(async ({ operations }) => {
+        const targets = operations.map((op) => {
             if (op.type !== "update") return null;
             const row = (db[op.category] ?? []).find((r) => matches(r, op.filter));
             if (!row) throw new Error(`Transaction failed: Failed to update document in ${op.category}`);
             return row;
         });
-        operations.forEach((op: any, i: number) => {
-            if (op.type === "update") applySet(targets[i], op.update);
-            else (db[op.category] = db[op.category] ?? []).push({ ...op.data });
+        operations.forEach((op, i) => {
+            const target = targets[i];
+            if (op.type === "update") {
+                if (target) applySet(target, op.update);
+            } else (db[op.category] = db[op.category] ?? []).push({ ...op.data });
         });
         return [];
     });
@@ -257,17 +275,19 @@ describe("compPlatformSubscription", () => {
         expect(result).toEqual(expect.objectContaining({ applied: true, status: "active" }));
         expect(deps.addItemsWithTransaction).toHaveBeenCalledTimes(1);
         const { operations } = deps.addItemsWithTransaction.mock.calls[0][0];
-        expect(operations.map((o: any) => `${o.type}:${o.category}`)).toEqual([
+        expect(operations.map((o) => `${o.type}:${o.category}`)).toEqual([
             "update:subscriptions",
             "insert:auditLogs",
         ]);
-        expect(operations[0].filter).toEqual({ tenantId: SYSTEM, _id: SUB_ID, status: "pending_activation" });
+        expect(operations[0]).toEqual(
+            expect.objectContaining({ filter: { tenantId: SYSTEM, _id: SUB_ID, status: "pending_activation" } }),
+        );
 
         const sub = db.subscriptions[0];
         expect(sub.status).toBe("active");
         expect(sub.currentPeriodEnd).toEqual(new Date(FUTURE));
         expect(sub.currentPeriodStart).toEqual(NOW);
-        expect(sub.meta.compedBy).toEqual(
+        expect(pathOf(sub, "meta", "compedBy")).toEqual(
             expect.objectContaining({ userId: makeOperator().userId, auditLogId: result.auditLogIds[0] }),
         );
         expect(db.auditLogs).toEqual([
@@ -296,7 +316,7 @@ describe("compPlatformSubscription", () => {
         await compPlatformSubscription({ ...input, expectedStatus: "active" }, makeOperator(), makeDeps(db));
         const sub = db.subscriptions[0];
         expect(sub.currentPeriodStart).toEqual(new Date("2026-11-01"));
-        expect(sub.meta.trial).toEqual(expect.objectContaining({ isTrial: true, endDate: new Date(FUTURE), expiredAt: null }));
+        expect(pathOf(sub, "meta", "trial")).toEqual(expect.objectContaining({ isTrial: true, endDate: new Date(FUTURE), expiredAt: null }));
     });
 
     it("is a no-op when the subscription is not in the expected status (double submit)", async () => {
@@ -356,7 +376,7 @@ describe("markPlatformInvoicePaid", () => {
 
         expect(result).toEqual(expect.objectContaining({ applied: true, status: "paid" }));
         const { operations } = deps.addItemsWithTransaction.mock.calls[0][0];
-        expect(operations.map((o: any) => `${o.type}:${o.category}`)).toEqual([
+        expect(operations.map((o) => `${o.type}:${o.category}`)).toEqual([
             "update:invoices",
             "insert:transactions",
             "insert:auditLogs",
@@ -408,8 +428,8 @@ describe("markPlatformInvoicePaid", () => {
         const deps = makeDeps(db);
         await markPlatformInvoicePaid(input, makeOperator(), deps);
         const { operations } = deps.addItemsWithTransaction.mock.calls[0][0];
-        expect(operations.some((o: any) => o.category === "subscriptions")).toBe(false);
-        expect(db.auditLogs[0].after.subscriptionPeriodAdvanced).toBe(false);
+        expect(operations.some((o) => o.category === "subscriptions")).toBe(false);
+        expect(pathOf(db.auditLogs[0], "after", "subscriptionPeriodAdvanced")).toBe(false);
     });
 
     it("manual renewal of an active subscription advances the period once, like a provider renewal", async () => {
@@ -428,19 +448,17 @@ describe("markPlatformInvoicePaid", () => {
         const expectedEnd = calculatePeriodEnd("month", 1, NOW);
         expect(deps.addItemsWithTransaction).toHaveBeenCalledTimes(1);
         const { operations } = deps.addItemsWithTransaction.mock.calls[0][0];
-        expect(operations.find((o: any) => o.category === "subscriptions").filter).toEqual({
-            tenantId: SYSTEM,
-            _id: SUB_ID,
-            status: "active",
-        });
+        expect(operations.find((o) => o.category === "subscriptions")).toEqual(
+            expect.objectContaining({ filter: { tenantId: SYSTEM, _id: SUB_ID, status: "active" } }),
+        );
         expect(db.subscriptions[0]).toEqual(
             expect.objectContaining({ currentPeriodStart: NOW, currentPeriodEnd: expectedEnd, lastBilledAt: NOW }),
         );
-        expect(db.subscriptions[0].meta.compedBy).toBeNull();
+        expect(pathOf(db.subscriptions[0], "meta", "compedBy")).toBeNull();
         const subAudit = db.auditLogs.find((a) => a.targetModel === "Subscription")!;
         expect(subAudit.before).toEqual(expect.objectContaining({ currentPeriodStart: oldStart, currentPeriodEnd: oldEnd }));
         expect(subAudit.after).toEqual(expect.objectContaining({ currentPeriodStart: NOW, currentPeriodEnd: expectedEnd }));
-        expect(db.auditLogs.find((a) => a.targetModel === "Invoice")!.after.subscriptionPeriodAdvanced).toBe(true);
+        expect(pathOf(db.auditLogs.find((a) => a.targetModel === "Invoice"), "after", "subscriptionPeriodAdvanced")).toBe(true);
 
         // Same invoice again: no second advance.
         const again = await markPlatformInvoicePaid(input, makeOperator(), deps);
@@ -655,7 +673,7 @@ describe("reactivateTenant", () => {
         const result = await reactivateTenant(input, makeOperator(), deps);
         expect(result).toEqual(expect.objectContaining({ applied: true, status: "active" }));
         const { operations } = deps.addItemsWithTransaction.mock.calls[0][0];
-        expect(operations[0].filter).toEqual({ _id: TENANT, status: "paused" });
+        expect(operations[0]).toEqual(expect.objectContaining({ filter: { _id: TENANT, status: "paused" } }));
         expect(db.tenants[0].status).toBe("active");
         expect(db.auditLogs).toEqual([
             expect.objectContaining({ action: "billing.tenant.reactivate", targetModel: "Tenant", targetTenantId: TENANT }),
