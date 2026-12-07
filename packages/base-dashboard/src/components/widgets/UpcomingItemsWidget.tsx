@@ -13,7 +13,8 @@ import { WidgetSkeleton } from "./WidgetSkeleton";
 interface UpcomingItemsWidgetProps {
     title: string;
     category: string;
-    dateField: string;
+    /** Unset in a misconfigured widget (items then have no date). */
+    dateField: string | undefined;
     limit?: number;
     filters?: DashboardFilters;
     displayFields: Array<{ key: string; label: string; type?: string }>;

@@ -28,7 +28,8 @@ interface StatsWidgetProps {
     title: string;
     category: string;
     filters?: DashboardFilters;
-    statType: "count" | "sum" | "average";
+    /** Unset in a misconfigured widget (then no stat is computed). */
+    statType?: "count" | "sum" | "average";
     field?: string; // Required for sum/average
     icon?: string; // Icon name like "FaBriefcase"
     /** Controlled persistence callbacks forwarded from useUserPreferences. */

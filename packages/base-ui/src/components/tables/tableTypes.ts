@@ -66,7 +66,7 @@ export interface ItemListProps<TRow extends TableRow = TableRow> {
     existingValues?: TableParentValues;
     activeTenantId?: string;
     relatedDataByCategory?: Readonly<Partial<Record<string, readonly unknown[]>>>;
-    sortableFields?: string[];
+    sortableFields?: readonly (string | undefined)[];
     currentSortField?: string;
     isLoading?: boolean;
     useDrawerToUpdate?: boolean;
