@@ -36,6 +36,7 @@ const filterPresets = {
     beforeUpdate: [
         {
             type: "ensureSingleDefault",
+            category: "filterPresets",
             scopeFields: ["userTenantId", "tenantId", "category"],
         },
     ],
