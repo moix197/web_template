@@ -38,5 +38,12 @@ export { tokenBucketStrategy } from "./strategies/tokenBucket";
 export { extractIp } from "./extractIp";
 export { rateLimitWebhook, WEBHOOK_CONFIGS } from "./webhookHelper";
 
+// Durable (cross-instance) store registry for `durable: true` policies
+export {
+  setDurableRateLimitStore,
+  getDurableRateLimitStore,
+  RateLimitStoreUnavailableError,
+} from "./durableStore";
+
 // Phase 7 (global-rate-limit-defaults) exports
 export { resolveRateLimitPolicy } from "./resolvePolicy";
