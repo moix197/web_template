@@ -12,7 +12,7 @@ import {
 } from "@moix197/pdf_handler";
 import type { ExtractionPattern } from "@moix197/pdf_handler";
 import { getNestedValue, broadcastRealtimeEvent, callToString, idToString, readProperty } from "@moix197/helpers";
-import type { CategoryConfig, CategoryDataDef } from "@moix197/helpers";
+import type { CategoryConfig, CategoryDataDef, DataRecord } from "@moix197/helpers";
 import { runConfigActions } from "@moix197/helpers/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { getConfigByCategory } from "@/data/config/configs";
@@ -62,7 +62,7 @@ async function extractAndUpdateRoute() {
             tenantId,
             userId: userToken?.id,
             models: basicModels,
-            getDataFromDb,
+            getDataFromDb: getDataFromDb<DataRecord>,
         });
 
         if (!parentItem) {
