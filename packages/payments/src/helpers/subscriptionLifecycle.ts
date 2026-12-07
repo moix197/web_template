@@ -84,6 +84,7 @@ export async function cancelExpiredSubscriptions(
                     id: subscription._id.toString(),
                     data: { status: "cancelled" },
                     models,
+                    filterValues: { tenantId: systemTenantId },
                 });
 
                 // Broadcast update via websocket
@@ -191,6 +192,7 @@ export async function activateScheduledSubscriptions(
                         startAt: now,
                     },
                     models,
+                    filterValues: { tenantId: systemTenantId },
                 });
 
                 // Update tenant status based on plan (paused for free, active for paid)
@@ -788,6 +790,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                         "meta.trial.expiredAt": now, // Idempotency flag + analytics
                     },
                     models,
+                    filterValues: { tenantId: systemTenantId },
                 });
                 subscriptionsCancelled++;
 
@@ -890,6 +893,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                             ],
                         },
                         models,
+                        filterValues: { tenantId: systemTenantId },
                     });
 
                     warningsSent++;
@@ -1002,6 +1006,7 @@ export async function activatePaidSubscriptions(
                         id: oldSub._id.toString(),
                         data: { status: "cancelled", cancelAt: now },
                         models,
+                        filterValues: { tenantId: systemTenantId },
                     });
 
                     await secureBroadcast({
@@ -1181,6 +1186,7 @@ export async function cleanupDuplicateActiveSubscriptions(
                         id: duplicate._id.toString(),
                         data: { status: "cancelled", cancelAt: now },
                         models,
+                        filterValues: { tenantId: systemTenantId },
                     });
 
                     // Broadcast update via websocket
