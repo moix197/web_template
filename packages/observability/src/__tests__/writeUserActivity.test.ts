@@ -38,7 +38,7 @@ function makeDeps(
         },
         validateValues: vi
             .fn()
-            .mockImplementation(({ values }: any) => values),
+            .mockImplementation(({ values }) => values),
         models: {
             userActivity: { modelName: "UserActivity" },
         },
@@ -47,16 +47,16 @@ function makeDeps(
                 forms: {
                     create: {
                         values: [
-                            { name: "tenantId" },
-                            { name: "category" },
-                            { name: "action" },
-                            { name: "source" },
-                            { name: "userId" },
-                            { name: "userTenantId" },
-                            { name: "requestId" },
-                            { name: "durationMs" },
-                            { name: "metadata" },
-                            { name: "recordedAt" },
+                            { name: "tenantId", validation: "text" },
+                            { name: "category", validation: "text" },
+                            { name: "action", validation: "text" },
+                            { name: "source", validation: "text" },
+                            { name: "userId", validation: "text" },
+                            { name: "userTenantId", validation: "text" },
+                            { name: "requestId", validation: "text" },
+                            { name: "durationMs", validation: "text" },
+                            { name: "metadata", validation: "text" },
+                            { name: "recordedAt", validation: "text" },
                         ],
                     },
                 },
@@ -145,7 +145,7 @@ describe("writeUserActivity", () => {
 
         await writeUserActivity(params, deps);
 
-        const validateCall = (deps.validateValues as any).mock.calls[0][0];
+        const validateCall = vi.mocked(deps.validateValues).mock.calls[0][0];
         expect(validateCall.values.source).toBe("client");
     });
 
@@ -155,7 +155,7 @@ describe("writeUserActivity", () => {
 
         await writeUserActivity(params, deps);
 
-        const validateCall = (deps.validateValues as any).mock.calls[0][0];
+        const validateCall = vi.mocked(deps.validateValues).mock.calls[0][0];
         expect(validateCall.values.source).toBe("server");
     });
 
@@ -214,7 +214,7 @@ describe("writeUserActivity", () => {
 
         await writeUserActivity(params, deps);
 
-        const validateCall = (deps.validateValues as any).mock.calls[0][0];
+        const validateCall = vi.mocked(deps.validateValues).mock.calls[0][0];
         expect(validateCall.values.tenantId).toBe("t-123");
         expect(validateCall.values.userTenantId).toBe("ut-456");
         expect(validateCall.values.userId).toBe("u-789");
@@ -226,7 +226,7 @@ describe("writeUserActivity", () => {
 
         await writeUserActivity(params, deps);
 
-        const validateCall = (deps.validateValues as any).mock.calls[0][0];
+        const validateCall = vi.mocked(deps.validateValues).mock.calls[0][0];
         // userTenantId should not be in the record when undefined
         expect(validateCall.values.userTenantId).toBeUndefined();
     });
