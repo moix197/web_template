@@ -58,6 +58,17 @@ client code but only exposes utilities (sequence IDs) and types.
 
 When neither `limit` nor `skip` is supplied, `findDocuments` appends no `.skip`; `getDataFromDb` appends `.limit(DB_MAX_QUERY_LIMIT + 1)`. Pagination is opt-in per category via `itemsTable.pageSize` in the category config (see `apps/base-app/README.md`); enabling it on an unindexed collection is slower than no pagination, so every paginated category must have a compound index on `tenantId` + the default sort field.
 
+### Audit log (`@moix197/db/server`)
+
+Append-only trail of privileged operator actions in the `auditLogs` category (base-app model `AuditLog.model.ts`: SYSTEM-tenant infra rows, `tenantId = SYSTEM_TENANT_ID`; fields `actorUserId`, `actorUserTenantId`, `actorRole`, `action`, `targetModel`, `targetId`, `targetTenantId`, `reason`, `before`, `after`, `createdAt`; indexes `{tenantId, createdAt}`, `{tenantId, action, createdAt}`, `{tenantId, targetId}`, `{targetTenantId, createdAt}`; update queries are rejected; no TTL). No category config or role permission exists for it, so the generic CRUD routes can't read or write it.
+
+| Export | Kind | Purpose |
+| --- | --- | --- |
+| `auditLogInsertOperation(input)` | function | `{ type: "insert", category: "auditLogs", data }` for an `addItemsWithTransaction` batch, so the audit record commits atomically with the change. Preferred. |
+| `writeAuditLog({ entry, models, session? })` | function | Inserts one record on its own (or inside `session`). |
+| `buildAuditLogEntry(input)` / `normalizeAuditReason(reason)` | function | Pure builders; throw on a missing/blank reason or one over `AUDIT_REASON_MAX_LENGTH` (1000). `input._id` may be pre-generated so other rows can link to the record. |
+| `parseAuditLogListQuery(searchParams, systemTenantId)` | function | Validated list query pinned to the SYSTEM tenant: optional `targetTenantId`/`targetId` (ObjectId), `action`, `from`/`to` (createdAt); `_limit` default 25, capped at `AUDIT_LIST_MAX_LIMIT` (100); `_offset` ≤ 10 000. |
+
 ### Low-level utilities (`@moix197/db/server`)
 
 | Export                                   | Kind     |
