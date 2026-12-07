@@ -60,6 +60,20 @@ client code but only exposes utilities (sequence IDs) and types.
 
 When neither `limit` nor `skip` is supplied, `findDocuments` appends no `.skip`; `getDataFromDb` appends `.limit(DB_MAX_QUERY_LIMIT + 1)`. Pagination is opt-in per category via `itemsTable.pageSize` in the category config (see `apps/base-app/README.md`); enabling it on an unindexed collection is slower than no pagination, so every paginated category must have a compound index on `tenantId` + the default sort field.
 
+### Types (`@moix197/db/server`)
+
+| Export | Purpose |
+| --- | --- |
+| `Models<M = DbModel>` | Model registry keyed by model name (e.g. `basicModels`). |
+| `DbModel` | The mongoose model surface the helpers call (`new`, `find`, `findOne`, `findOneAndUpdate`, `updateOne`, `updateMany`, `deleteOne`, `deleteMany`, `schema.path`). Real mongoose models satisfy it structurally; `ReadModel` / `InsertModel` are the read / insert slices. |
+| `Filter`, `UpdateSpec`, `SortSpec`, `PopulateSpec` | Mongo filter / update / sort / populate shapes (operators allowed). |
+| `ClientSession`, `UpdateResult`, `DeleteResult` | Mongoose's driver types (re-exported). |
+| `DbDocument` | `Record<string, unknown>`: a row whose shape the caller does not know. |
+| `UntypedRow`, `UntypedModels` | Transitional `any` defaults (see below). |
+| `TenantForUser`, `TransactionInputOperation`, `TransactionStepResult` | Result / input shapes of `getTenantsForUser` and `addItemsWithTransaction`. |
+
+Row types are declared by the caller and not validated (like mongoose's `lean<T>()`): `getDataFromDb<T>` → `T[]`, `checkIfItemExistsOnDb<T>` / `findOneAndUpdateInDb<T>` / `incrementItemFieldInDb<T>` → `T | null`, `addItemToDb<T>` → `T`, `findDocuments<T>`, `findSingleDocument<T>`, `insertDocument<T>`, `joinDocuments<T>`. Without `T`, the four request-path helpers return `UntypedRow` (`any`) so existing callers that read fields off rows keep compiling; pass `T` in new code. `getDataFromDb`, `checkIfItemExistsOnDb`, `addItemToDb`, `updateItemFromDb`, `updateManyInDb` and `updateDocument` also accept `models` (or the model) as `UntypedModels`, because several dependency-injection wrappers declare it `unknown`; they are typed as `Models<...>` internally. Both aliases become precise types once those callers use the db types.
+
 ### Infra claims and counters (`@moix197/db/server`)
 
 | Export | Kind | Purpose |
