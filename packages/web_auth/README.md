@@ -165,3 +165,14 @@ uiStrings.auth.logOut[locale]            // "Log out" / "Cerrar sesión"
 
 - `useLocale()` must only be called inside Client Components (`'use client'` directive required).
 - The locale context is provided by `LocaleProvider` from `@moix197/i18n`, mounted in `apps/base-app/src/app/dashboard/layout.tsx`.
+
+## Types (`src/types.ts`)
+
+- Session: `SessionTokenClaims`, `VerifiedSessionUser<T>` (verified `id`, current `role`), `SessionUser`.
+- Membership: `AuthenticatedUserTenant` (what `requireUserWithRole` returns; `tenantId` is the populated `PopulatedTenant`), `UserTenantRecord`.
+- RBAC: `RoleTemplate`, `IndustryRoles`, `IndustryRoleRegistry`, `FieldPermissions`, `CategoryAccessConfig`.
+- DI: `ItemLookup` (the injected `checkIfItemExistsOnDb`, overloaded by `users` / `userTenants`), `ForwardedModels`.
+- `requireUserWithRole` returns `RequireUserResult`; `getIndustryRoleRegistry()` (from `config.ts`) reads the configured registry.
+- `src/nextAuthAugmentation.ts` augments Auth.js `JWT` / `User` with our claims (`id`, `role`, `account`, `roleCheckedAt`).
+- `UserSessionDataContext` still has a loose value type (`LooseUserSessionContextValue`); the precise `UserSessionContextValue` is exported for the app migration.
+- Test helper: `src/__tests__/lookupMocks.ts` (`makeItemLookup`, `makeMembership`, `makeUser`).
