@@ -15,6 +15,14 @@
 // Safe: Only uses mongoose Types, no MongoDB driver dependency
 export { getNextSeqId, resetSeqIdCounter } from "./utils/seqId";
 
+// Safe: pure (audit log TTL, used by the AuditLog model)
+export {
+    AUDIT_LOG_DEFAULT_RETENTION_DAYS,
+    AUDIT_LOG_MAX_RETENTION_DAYS,
+    resolveAuditLogRetentionDays,
+    auditLogRetentionSeconds,
+} from "./utils/auditLogRetention";
+
 // Type exports (compile-time only, safe for all environments)
 export type { GetDataFromDbProps } from "./server/crud";
 

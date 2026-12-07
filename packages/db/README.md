@@ -60,14 +60,17 @@ When neither `limit` nor `skip` is supplied, `findDocuments` appends no `.skip`;
 
 ### Audit log (`@moix197/db/server`)
 
-Append-only trail of privileged operator actions in the `auditLogs` category (base-app model `AuditLog.model.ts`: SYSTEM-tenant infra rows, `tenantId = SYSTEM_TENANT_ID`; fields `actorUserId`, `actorUserTenantId`, `actorRole`, `action`, `targetModel`, `targetId`, `targetTenantId`, `reason`, `before`, `after`, `createdAt`; indexes `{tenantId, createdAt}`, `{tenantId, action, createdAt}`, `{tenantId, targetId}`, `{targetTenantId, createdAt}`; update queries are rejected; no TTL). No category config or role permission exists for it, so the generic CRUD routes can't read or write it.
+Append-only trail of privileged operator actions in the `auditLogs` category (base-app model `AuditLog.model.ts`: SYSTEM-tenant infra rows, `tenantId = SYSTEM_TENANT_ID`; fields `actorUserId`, `actorUserTenantId`, `actorRole`, `action`, `targetModel`, `targetId`, `targetTenantId`, `reason`, `before`, `after`, `createdAt`; indexes `{tenantId, createdAt}`, `{tenantId, action, createdAt}`, `{tenantId, targetId}`, `{targetTenantId, createdAt}`; update queries are rejected; TTL on `createdAt`, see below). No category config or role permission exists for it, so the generic CRUD routes can't read or write it.
 
 | Export | Kind | Purpose |
 | --- | --- | --- |
 | `auditLogInsertOperation(input)` | function | `{ type: "insert", category: "auditLogs", data }` for an `addItemsWithTransaction` batch, so the audit record commits atomically with the change. Preferred. |
 | `writeAuditLog({ entry, models, session? })` | function | Inserts one record on its own (or inside `session`). |
 | `buildAuditLogEntry(input)` / `normalizeAuditReason(reason)` | function | Pure builders; throw on a missing/blank reason or one over `AUDIT_REASON_MAX_LENGTH` (1000). `input._id` may be pre-generated so other rows can link to the record. |
+| `resolveAuditLogRetentionDays(raw, warn?)` / `auditLogRetentionSeconds(raw?)` | function | Retention from `AUDIT_LOG_RETENTION_DAYS` (also exported from the client-safe `@moix197/db` for the model). |
 | `parseAuditLogListQuery(searchParams, systemTenantId)` | function | Validated list query pinned to the SYSTEM tenant: optional `targetTenantId`/`targetId` (ObjectId), `action`, `from`/`to` (createdAt); `_limit` default 25, capped at `AUDIT_LIST_MAX_LIMIT` (100); `_offset` ≤ 10 000. |
+
+**Audit log retention.** `AUDIT_LOG_RETENTION_DAYS` (integer 1..36500, default `2555` ≈ 7 years) sets the TTL index `{ createdAt: 1 }, { expireAfterSeconds }` on `auditlogs`. "Keep forever" is not supported: `0`, negatives, non-integers or text fall back to the default with a `console.warn` at model init (unset = default, no warning). Mongoose creates the index only if it doesn't exist; it **does not change** an existing TTL, so after changing the value on a running deployment update the index once, e.g. in `mongosh`: `db.runCommand({ collMod: "auditlogs", index: { keyPattern: { createdAt: 1 }, expireAfterSeconds: <days * 86400> } })` (or `db.auditlogs.dropIndex("createdAt_1")` and restart the app so it is recreated). Note: a manual platform payment is verified through its audit record, so it stops verifying once the record expires (only relevant if activation were still pending years later).
 
 ### Low-level utilities (`@moix197/db/server`)
 
