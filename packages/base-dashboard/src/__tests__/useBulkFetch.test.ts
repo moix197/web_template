@@ -304,6 +304,62 @@ describe("useBulkFetch", () => {
         expect(managers.cacheManager.setCategoryData).not.toHaveBeenCalled();
     });
 
+    it("does not cache a denied parent-scoped entry as an empty success", async () => {
+        const managers = makeManagers();
+        vi.mocked(postCall).mockResolvedValue({
+            err: false,
+            result: { results: { comments: { value: [], allowed: false } } },
+        });
+        const { result } = mountHook(managers);
+        const filters = { scopeId: "t1" };
+
+        await act(async () => {
+            await result.current([
+                { category: "comments", filters, parentCategory: "tasks", parentItemId: "t1" },
+            ]);
+        });
+
+        expect(managers.cacheManager.setFilteredData).not.toHaveBeenCalled();
+        expect(managers.cacheManager.putItems).not.toHaveBeenCalled();
+        const key = buildCacheKeyPure("comments", TENANT, filters);
+        expect(managers.statusManager.dispatch).toHaveBeenCalledWith(key, { type: "INVALIDATE" });
+        expect(managers.statusManager.dispatch).not.toHaveBeenCalledWith(
+            key,
+            expect.objectContaining({ type: "FETCH_SUCCESS" }),
+        );
+    });
+
+    it("still caches an unscoped denied entry (the role lacks the grant)", async () => {
+        const managers = makeManagers();
+        vi.mocked(postCall).mockResolvedValue({
+            err: false,
+            result: { results: { plans: { value: [], allowed: false } } },
+        });
+        const { result } = mountHook(managers);
+
+        await act(async () => {
+            await result.current([{ category: "plans" }]);
+        });
+
+        expect(managers.cacheManager.setCategoryData).toHaveBeenCalledWith("plans", []);
+    });
+
+    it("forwards parentCategory/parentItemId in the bulk payload", async () => {
+        const managers = makeManagers();
+        const { result } = mountHook(managers);
+
+        await act(async () => {
+            await result.current([
+                { category: "comments", filters: { scopeId: "t1" }, parentCategory: "tasks", parentItemId: "t1" },
+            ]);
+        });
+
+        expect(postCall).toHaveBeenCalledWith("/api/getBulkData", {
+            activeTenantId: TENANT,
+            requests: [expect.objectContaining({ category: "comments", parentCategory: "tasks", parentItemId: "t1" })],
+        });
+    });
+
     it("dispatches FETCH_ERROR per-category for failed categories without affecting successes", async () => {
         const managers = makeManagers();
         vi.mocked(postCall).mockResolvedValue({

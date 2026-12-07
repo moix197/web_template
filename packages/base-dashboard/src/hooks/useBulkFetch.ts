@@ -294,6 +294,15 @@ async function processPlannedRequest(
         return { data: [], metadata: { allowed: false } };
     }
 
+    // A denied parent-scoped entry (e.g. tasks -> comments) is not an empty
+    // success: caching it would show an empty related list until refetch.
+    // Leave the slot uncached so the detail page's scoped fetch runs. Unscoped
+    // denials stay cached: the role simply lacks the grant.
+    if (entry.allowed === false && isParentScoped(planned.original)) {
+        ctx.statusManager.dispatch(planned.cacheKey, { type: "INVALIDATE" });
+        return { data: [], metadata: { allowed: false } };
+    }
+
     const value = entry.value ?? [];
     writeResultToCache(planned, value, ctx.cacheManager);
     ctx.statusManager.dispatch(planned.cacheKey, {
@@ -301,6 +310,10 @@ async function processPlannedRequest(
         reqId: planned.reqId,
     });
     return { data: value, metadata: { allowed: !!entry.allowed } };
+}
+
+function isParentScoped(req: BulkFetchRequest): boolean {
+    return !!req.parentCategory || !!req.parentItemId;
 }
 
 function writeResultToCache(
