@@ -9,6 +9,8 @@ import {
     providerRegistry,
     findOrCreatePaymentContact,
     findOrCreatePaymentInvoice,
+    resolveCheckoutParent,
+    type CheckoutParent,
 } from "@moix197/payments/server";
 
 // One-time plan intervals (Plan model enum) plus the legacy aliases.
@@ -75,6 +77,18 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
         return { err: true, message: "A valid plan and payment provider are required" };
     }
 
+    // SECURITY: the invoice target is allowlisted (never a platform
+    // Subscription/Tenant) and must be an ObjectId; client tenant/owner fields
+    // are never trusted.
+    const parent = resolveCheckoutParent({
+        parentModel: validatedValues.parentModel,
+        parentId: validatedValues.parentId,
+        planId: validatedValues.planId,
+    });
+    if (!parent) {
+        return { err: true, message: "This item cannot be paid through checkout" };
+    }
+
     // SECURITY: Fetch plan from database to get authoritative pricing
     const plans = await getDataFromDb({
         category: "plans",
@@ -88,6 +102,11 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
     }
 
     const plan = plans[0];
+
+    // SECURITY: a non-plan parent must be a record of the caller's own tenant.
+    if (!(await isParentInTenant(parent, tenantId))) {
+        return { err: true, message: "This item cannot be paid through checkout" };
+    }
 
     // Validate plan is for one-time payments
     if (!ONE_TIME_PLAN_INTERVALS.includes(plan.interval)) {
@@ -131,8 +150,8 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
 
     // DEDUPLICATION: Check for existing pending Invoice to prevent duplicate orders
     let invoiceIdToUse = validatedValues.invoiceId;
-    const parentModelToCheck = validatedValues.parentModel || "Plan";
-    const parentIdToCheck = validatedValues.parentId || plan._id;
+    const parentModelToCheck = parent.parentModel;
+    const parentIdToCheck = parent.parentId;
     const amountToCheck = plan.totalPrice || plan.price;
 
     if (!invoiceIdToUse) {
@@ -206,8 +225,8 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
         invoiceId: invoiceIdToUse,
         contactId: contact._id.toString(),
         plan,
-        parentModel: validatedValues.parentModel,
-        parentId: validatedValues.parentId,
+        parentModel: parent.parentModel,
+        parentId: parent.parentId,
         provider: providerName,
         models: basicModels,
     });
@@ -276,6 +295,17 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
             checkoutSessionId: checkoutSession._id?.toString(),
         },
     };
+}
+
+/** Tenant-scoped existence check for the checkout parent (plans are checked above). */
+async function isParentInTenant(parent: CheckoutParent, tenantId: string): Promise<boolean> {
+    if (parent.category === "plans") return true;
+    const items = await getDataFromDb({
+        category: parent.category,
+        data: { _id: parent.parentId, tenantId },
+        models: basicModels,
+    });
+    return Array.isArray(items) && items.length > 0;
 }
 
 export const POST = apiHandler(

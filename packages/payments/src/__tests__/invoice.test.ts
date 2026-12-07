@@ -12,6 +12,8 @@ const TENANT = "64b000000000000000000001";
 const makeInvoice = (overrides: Record<string, any> = {}) => ({
     _id: "64b0000000000000000000aa",
     tenantId: TENANT,
+    kind: "one_time",
+    parentModel: "Plan",
     status: "pending",
     amountDue: 57,
     currency: "USD",
@@ -54,4 +56,52 @@ describe("findOrCreatePaymentInvoice — existing invoice (M9)", () => {
             expect(db.addItemToDb).not.toHaveBeenCalled();
         }
     );
+});
+
+describe("findOrCreatePaymentInvoice — checkout target allowlist", () => {
+    beforeEach(() => vi.clearAllMocks());
+
+    it.each([
+        ["a platform subscription invoice", { parentModel: "Subscription" }],
+        ["a recurring invoice", { kind: "recurring" }],
+        ["an invoice linked to a subscription", { subscriptionId: "64b0000000000000000000ee" }],
+    ])("refuses to charge %s", async (_label, overrides) => {
+        db.getDataFromDb.mockResolvedValueOnce([makeInvoice(overrides)]);
+
+        await expect(findOrCreatePaymentInvoice(params)).rejects.toThrow(
+            "cannot be paid through checkout"
+        );
+    });
+
+    it("never creates an invoice for a non-allowlisted parent model", async () => {
+        await expect(
+            findOrCreatePaymentInvoice({
+                ...params,
+                invoiceId: undefined,
+                parentModel: "Subscription",
+                parentId: "64b0000000000000000000ee",
+            })
+        ).rejects.toThrow("cannot be paid through checkout");
+        expect(db.getDataFromDb).not.toHaveBeenCalled();
+        expect(db.addItemToDb).not.toHaveBeenCalled();
+    });
+
+    it("creates a pending invoice for the plan by default", async () => {
+        db.getDataFromDb.mockResolvedValueOnce([{ _id: params.contactId, displayName: "C", email: "c@x.com" }]);
+        db.addItemToDb.mockResolvedValueOnce(makeInvoice());
+
+        await findOrCreatePaymentInvoice({ ...params, invoiceId: undefined });
+
+        expect(db.addItemToDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "invoices",
+                data: expect.objectContaining({
+                    tenantId: TENANT,
+                    parentModel: "Plan",
+                    parent_id: params.plan._id,
+                    status: "pending",
+                }),
+            })
+        );
+    });
 });
