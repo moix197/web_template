@@ -1,7 +1,8 @@
+import { defineCategoryConfig } from "@moix197/helpers";
 import { FaEnvelope } from "@react-icons/all-files/fa/FaEnvelope";
 import { FaCog } from "@react-icons/all-files/fa/FaCog";
 
-const emailIntegrations = {
+const emailIntegrations = defineCategoryConfig({
   data: {
     name: "emailIntegrations",
     singularName: {
@@ -183,6 +184,6 @@ const emailIntegrations = {
       ],
     },
   },
-};
+});
 
 export default emailIntegrations;

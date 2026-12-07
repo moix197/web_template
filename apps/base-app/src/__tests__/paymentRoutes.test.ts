@@ -46,6 +46,7 @@ vi.mock("@moix197/helpers", async () => ({
     ...(await import("@moix197/helpers/src/objectId")),
     ...(await import("@moix197/helpers/src/providerCurrencyHelpers")),
     ...(await import("@moix197/helpers/src/paymentRedirectUrl")),
+    ...(await import("@moix197/helpers/src/configHelpers/defineCategoryConfig")),
 }));
 vi.mock("@moix197/helpers/src/secureBroadcast", () => ({ secureBroadcast: vi.fn() }));
 vi.mock("@/data/models/models", () => ({ basicModels: {} }));

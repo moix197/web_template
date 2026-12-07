@@ -1,4 +1,5 @@
-const comments = {
+import { defineCategoryConfig } from "@moix197/helpers";
+const comments = defineCategoryConfig({
     data: {
         name: "comments",
         singularName: { en: "Comment", es: "Comentario" },
@@ -157,6 +158,6 @@ const comments = {
             ],
         },
     },
-};
+});
 
 export default comments;

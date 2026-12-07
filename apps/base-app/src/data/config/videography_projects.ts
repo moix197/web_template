@@ -1,10 +1,9 @@
+import { defineCategoryConfig } from "@moix197/helpers";
 import { FaCamera } from "@react-icons/all-files/fa/FaCamera";
-import { VisibilityConfig } from "@moix197/helpers/src/visibilitySystem";
-import { AccessMirroringConfig } from "@moix197/helpers/src/accessMirroring";
 
 //import { FaLayerGroup } from "@react-icons/all-files/fa/FaLayerGroup";
 
-const videography_projects = {
+const videography_projects = defineCategoryConfig({
   data: {
     name: "video_projects",
     model: "projects",
@@ -857,7 +856,7 @@ const videography_projects = {
       "client_review",
     ],
     defaultVisibility: "private",
-  } as VisibilityConfig,
+  },
   accessMirroring: {
     enabled: true,
     targets: [
@@ -867,7 +866,7 @@ const videography_projects = {
         matchField: "scopeId", // The field in weddings to match
       },
     ],
-  } as AccessMirroringConfig,
+  },
 
   // PDF Extraction Configuration
   pdfExtraction: {
@@ -949,6 +948,6 @@ const videography_projects = {
       },
     },
   ],
-};
+});
 
 export default videography_projects;

@@ -1,6 +1,7 @@
+import { defineCategoryConfig } from "@moix197/helpers";
 import { FaClipboardList } from "@react-icons/all-files/fa/FaClipboardList";
 
-const userActivity = {
+const userActivity = defineCategoryConfig({
     data: {
         name: "userActivity",
         model: "userActivity",
@@ -127,6 +128,6 @@ const userActivity = {
         ],
         pageSize: 25,
     },
-};
+});
 
 export default userActivity;

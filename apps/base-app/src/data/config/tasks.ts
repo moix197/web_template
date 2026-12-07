@@ -1,4 +1,5 @@
-const tasks = {
+import { defineCategoryConfig } from "@moix197/helpers";
+const tasks = defineCategoryConfig({
     data: {
         name: "projects",
         singularName: { en: "Project", es: "Proyecto" },
@@ -25,6 +26,6 @@ const tasks = {
             values: [],
         },
     },
-};
+});
 
 export default tasks;
