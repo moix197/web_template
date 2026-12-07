@@ -20,6 +20,7 @@ const NAMESPACE_KEYS = new Set([
     "pwa",
     "import",
     "queue",
+    "billingAdmin",
     "workspace",
     "quickMenu",
     "files",
