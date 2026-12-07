@@ -35,10 +35,10 @@ client code but only exposes utilities (sequence IDs) and types.
 
 | Export                    | Kind     | Purpose                                              |
 | ------------------------- | -------- | ---------------------------------------------------- |
-| `getDataFromDb`           | function | Query documents with tenant scoping and population. Optional `limit` and `skip` arguments are forwarded to the underlying `findDocuments` chain (used by URL-driven pagination via the `_limit`/`_offset` reserved tokens). |
+| `getDataFromDb`           | function | Query documents with tenant scoping and population. Optional `limit` and `skip` arguments are forwarded to the underlying `findDocuments` chain (used by URL-driven pagination via the `_limit`/`_offset` reserved tokens). Reads are capped at `DB_MAX_QUERY_LIMIT` (see below). Visibility filters fail closed: if the visibility builder throws, the read throws instead of running unfiltered. |
 | `addItemToDb`             | function | Insert a document with validation.                   |
-| `updateItemFromDb`        | function | Update a document with validation.                   |
-| `deleteItemFromDb`        | function | Delete a document.                                   |
+| `updateItemFromDb`        | function | Update a document by `_id`; `filterValues` (e.g. `{ tenantId }`) adds constraints but never replaces `_id`. |
+| `deleteItemFromDb`        | function | Delete a document by `_id`; optional `filterValues` (e.g. `{ tenantId }`) adds constraints but never replaces `_id`. |
 | `checkIfItemExistsOnDb`   | function | Check existence without fetching the full document.  |
 | `getTenantsForUser`       | function | Get all tenants a user belongs to.                   |
 | `findOneAndUpdateInDb`    | function | Atomic find-and-update.                              |
@@ -48,10 +48,15 @@ client code but only exposes utilities (sequence IDs) and types.
 
 | Argument | Type     | Purpose                                                                                                                                                                                              |
 | -------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `limit`  | `number` | Optional. Maximum number of documents to return. Forwarded to `findDocuments` and applied as `.limit(limit)` on the Mongoose chain only when defined and `> 0`. Omit (or pass `0`) for no limit.     |
+| `limit`  | `number` | Optional. Maximum number of documents to return. A value in `1..DB_MAX_QUERY_LIMIT` is applied as-is; omitted, `0`, or larger values are clamped to `DB_MAX_QUERY_LIMIT`. |
 | `skip`   | `number` | Optional. Number of documents to skip from the start of the result set. Forwarded to `findDocuments` and applied as `.skip(skip)` on the Mongoose chain only when defined and `> 0`. `0` is a no-op. |
+| `unbounded` | `boolean` | Optional, default `false`. Skips the `DB_MAX_QUERY_LIMIT` cap. Only for internal callers that genuinely need every row (cron sweeps, cascades); never from request input. |
 
-When neither argument is supplied, the resulting Mongo query is byte-identical to the pre-pagination behavior — no `.skip(0)` or `.limit(undefined)` is appended. Pagination is opt-in per category via `itemsTable.pageSize` in the category config (see `apps/base-app/README.md`); enabling it on an unindexed collection is slower than no pagination, so every paginated category must have a compound index on `tenantId` + the default sort field.
+**Read cap.** `DB_MAX_QUERY_LIMIT` (env, positive integer, default `5000`) is a safety net against runaway reads, not a page size: most dashboard categories still load without pagination, so the default is set well above normal per-tenant list sizes. When the cap applies, one extra probe row is fetched; if it comes back, the result is truncated to the cap and a `console.warn` is logged once per category per process. `findDocuments` itself is not capped.
+
+**Tenant write guard.** `updateItemFromDb`, `deleteItemFromDb`, `findOneAndUpdateInDb` and `addItemsWithTransaction` update/delete operations check whether the target model's schema has a `tenantId` path. If so and the filter has no top-level `tenantId`, they `console.warn` once per operation+category outside production. Set `DB_STRICT_TENANT_WRITES=true` to throw instead (opt-in; several system and worker call sites still write by `_id` after a tenant-scoped read).
+
+When neither `limit` nor `skip` is supplied, `findDocuments` appends no `.skip`; `getDataFromDb` appends `.limit(DB_MAX_QUERY_LIMIT + 1)`. Pagination is opt-in per category via `itemsTable.pageSize` in the category config (see `apps/base-app/README.md`); enabling it on an unindexed collection is slower than no pagination, so every paginated category must have a compound index on `tenantId` + the default sort field.
 
 ### Low-level utilities (`@moix197/db/server`)
 
