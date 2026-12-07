@@ -13,7 +13,7 @@ interface FilePreviewModalProps {
     onClose: () => void;
     file: FileItem | null;
     onDownload: (file: FileItem) => void;
-    onDelete: (fileId: string, fileName: string) => void;
+    onDelete: (fileId: string | undefined, fileName: string | undefined) => void;
     allowDelete?: boolean;
 }
 

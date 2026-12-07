@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo } from "react";
 import type {
     DashboardContextValue,
     DashboardProps,
+    ResolvedClientConfigMap,
 } from "../types/dashboard.types";
 import { DashboardDataContext } from "./dashboardDataContext";
 import { useCacheManager } from "../hooks/useCacheManager";
@@ -12,60 +13,7 @@ import { useBulkFetch } from "../hooks/useBulkFetch";
 import { useDataFetcher } from "../hooks/useDataFetcher";
 import { useOptimisticUpdate } from "../hooks/useOptimisticUpdate";
 
-// ---------------------------------------------------------------------------
-// CONTEXT_SHAPE_SNAPSHOT (Phase 1 anchor — DO NOT remove until Phase 9)
-// Captured: 2026-04-17. Source of truth for the context value consumed by ~55
-// usages across apps/ and packages/. Every phase of the dashboard-context
-// refactor MUST preserve this exact shape. Diff this block on every phase
-// boundary; any consumer-visible change without explicit sign-off is a bug.
-//
-// DashboardDataContext value = {
-//   readonly [category: string]: unknown;     // runtime spread of dataByCategory; typed as
-//                                             // `unknown` (not `any`) so dynamic reads force
-//                                             // narrowing and the overall type no longer
-//                                             // structurally matches React's canary
-//                                             // `ServerContextJSONValue` overload
-//   system: Record<string, any>;              // system.* data (plans, merchantAccounts, ...)
-//   config: Record<string, any>;              // { [categoryName]: categoryConfig }
-//   isLoading: boolean;                       // derived from statusManager.isAnyLoading() since Phase 4
-//   cacheVersion: number;                     // bumped to force re-render on cache mutation
-//   activeTenantId: string | null;            // scope prop, normalized to null (Phase 2 amendment)
-//   activeUserTenant: any | null;             // resolved from userId + activeTenantId
-//   activeTenant: any | null;                 // resolved active tenant record (carries timezone, language)
-//   getAllItems: (
-//     category: string,
-//     data?: any,
-//     filters?: any,
-//     parentContext?: { parentCategory?: string; parentItemId?: string }
-//   ) => Promise<{ data: any[]; metadata: { allowed: boolean } } | undefined>;
-//   getSystemItems: (category: string, filters?: any) => Promise<any>;
-//   getAssignedItems: (category: string, filters?: any) => Promise<any>;
-//   getCachedData: (category: string, filter?: any) => any;
-//   getItem: (category: string, identifier: string) => any | undefined;
-//   updateFrontData: (category: string, id: string, data: any, isError: boolean) => void;
-//   attachItemToFrontData: (category: string, id: string, data: any, isError: boolean) => void;
-//   removeItemFromFrontData: (category: string, id: string, isError: boolean) => void;
-//   clearCategoryCache: (category: string) => void;
-//   getCategoryStatus: (key: string) => CategoryStatus;   // Phase 4 — additive
-//   bulkFetch: (requests: Array<{                         // Phase 7 — additive
-//     category: string;
-//     filters?: Record<string, any>;
-//     data?: Record<string, any>;
-//     parentCategory?: string;
-//     parentItemId?: string;
-//   }>) => Promise<void>;
-//   optimisticUpdate: (                                    // Phase 3 (optimistic-updates plan) — additive
-//     category: string,
-//     id: string,
-//     cachePatch: Record<string, unknown>,
-//     apiBody: Record<string, unknown>,
-//     apiUrl: string,
-//   ) => void;
-// }
-// The `any`s above record the shape as captured. The runtime shape is
-// unchanged; the current types (rows, filters, config map) live in
-// `DashboardContextValue` (types/dashboard.types.ts).
-// ---------------------------------------------------------------------------
+// The context value's type is `DashboardContextValue` (types/dashboard.types.ts).
 // The DashboardDataContext object itself is defined in ./dashboardDataContext
 // (leaf module with no provider-composition imports) so consumer hooks can
 // import it without creating an import cycle back into this file. It is
@@ -166,7 +114,11 @@ function DashboardDataContainer({
         () => ({
             ...cacheManager.dataByCategory,
             system: { ...cacheManager.systemDataByCategory },
-            config: cacheManager.configObject,
+            // The one place the received configs meet their declared type:
+            // the app hands the provider role-filtered, locale-resolved
+            // client configs (server JSON, see `DashboardCategoryEntry`);
+            // they are not validated here.
+            config: cacheManager.configObject as ResolvedClientConfigMap,
             isLoading,
             cacheVersion: cacheManager.cacheVersion,
             activeTenantId: activeTenantIdNormalized,

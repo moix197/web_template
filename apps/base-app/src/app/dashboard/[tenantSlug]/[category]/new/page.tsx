@@ -73,7 +73,7 @@ function Dashboard() {
                                 onClick: () => {}, // Just dismisses the notification
                             },
                         ],
-                    } as any);
+                    });
                 } else {
                     // Immediate redirect without toast
                     router.push(redirectUrl);
@@ -107,7 +107,7 @@ function Dashboard() {
                         formValues={config[category]?.forms["new"]}
                         title={interpolate(uiStrings.common.newPrefix[locale], { singularName: config[category]?.data?.singularName ?? "" })}
                         btnText={"Create"}
-                        cb={async (item: any) => {
+                        cb={async (item) => {
                             return await createNew(item);
                         }}
                         resetFormOnSubmit={shouldResetForm}

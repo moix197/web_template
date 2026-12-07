@@ -2,7 +2,8 @@ import { useCallback } from "react";
 
 interface DownloadOptions {
     url: string;
-    filename: string;
+    /** Unset names download as "undefined" (the DOM property stringifies it). */
+    filename: string | undefined;
 }
 
 /**
@@ -21,7 +22,7 @@ export function useFileDownload() {
         // Create temporary anchor element to force download
         const link = document.createElement("a");
         link.href = url;
-        link.download = filename; // Force download with specified filename
+        link.download = String(filename); // Force download with specified filename
         link.target = "_blank"; // Fallback: open in new tab if download fails
         link.rel = "noopener noreferrer"; // Security best practice
 

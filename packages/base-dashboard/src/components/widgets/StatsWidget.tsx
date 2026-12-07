@@ -1,34 +1,19 @@
 "use client";
 
 import { useMemo } from "react";
-import type { ComponentType } from "react";
 import { useWidgetData } from "../../hooks/useWidgetData";
 import { SectionBorder } from "@moix197/base-ui";
 import { getByPath, slugify } from "@moix197/helpers";
 import type { DashboardFilters, DashboardItem } from "../../types/dashboard.types";
 import { WidgetSkeleton } from "./WidgetSkeleton";
-import * as FaIcons from "@react-icons/all-files/";
-
-/**
- * `FaIcons[name]`. The package root re-exports only `IconBase`,
- * `IconContext` and `iconsManifest`, so `Fa*` names resolve to `undefined`
- * (see report). Non-components (the manifest) read as absent.
- */
-function readIconExport(name: string): ComponentType | undefined {
-    const iconExports: Readonly<Record<string, unknown>> = FaIcons;
-    const candidate = iconExports[name];
-    return isComponent(candidate) ? candidate : undefined;
-}
-
-function isComponent(value: unknown): value is ComponentType {
-    return typeof value === "function";
-}
+import { getWidgetIcon } from "./widgetIcons";
 
 interface StatsWidgetProps {
     title: string;
     category: string;
     filters?: DashboardFilters;
-    statType: "count" | "sum" | "average";
+    /** Unset in a misconfigured widget (then no stat is computed). */
+    statType?: "count" | "sum" | "average";
     field?: string; // Required for sum/average
     icon?: string; // Icon name like "FaBriefcase"
     /** Controlled persistence callbacks forwarded from useUserPreferences. */
@@ -80,7 +65,7 @@ export function StatsWidget({
     }, [state, statType, field]);
 
     // Get icon component
-    const IconComponent = icon ? readIconExport(icon) : null;
+    const IconComponent = getWidgetIcon(icon);
 
     const sectionBorderProps = {
         title,

@@ -894,3 +894,28 @@ All types are exported from `@moix197/dashboard` (re-exported from `src/provider
 | `StatusAction` | Action union dispatched against `CategoryStatus`: `FETCH_START \| FETCH_SUCCESS \| FETCH_ERROR \| INVALIDATE \| SCOPE_RESET`. Consumed by the pure `getNextState` reducer in `useCategoryStatus`. |
 
 The context default uses a non-null assertion (`null as unknown as DashboardContextValue`) so consumer destructuring (`const { config, getAllItems } = useContext(DashboardDataContext)`) keeps the same ergonomics it had under the prior `any` typing. Runtime behavior is unchanged — `useDashboardData` still throws when the context is missing.
+
+#### Config type changes
+
+| Type | Change | Purpose |
+|---|---|---|
+| `ResolvedClientConfigMap` | Now exported; alias for `Readonly<Partial<Record<string, ResolvedClientCategoryConfig>>>` | The context's `config` value: category name → locale-resolved client config |
+| `ResolvedClientCategoryConfig` | Now exported; type alias for `ResolvedConfigTexts<ClientCategoryConfig>` | A single category's resolved config (all `ConfigText` values are plain strings after `resolveConfigLocales`) |
+| `LooseClientConfigMap` | Removed; no longer used | Previously typed `config` loosely until migration completed |
+| `ForeignPropValue` | Removed; no longer used | Previously used by selection grid props |
+
+#### `UpdateCbFn` type change
+
+`UpdateCbFn` (the update callback passed to form tabs) now resolves with `Promise<AutoSaveResult>` (was previously `Promise<unknown>`). `AutoSaveResult` is imported from `@moix197/helpers` and represents either a standard API response shape or `undefined`.
+
+#### `MainWithTabs` prop change
+
+| Prop | Change |
+|---|---|
+| `arrayListItems` | Now optional (was always required); type remains `readonly DashboardFieldListSection[]` |
+
+#### `DashboardWidgets` rendering change
+
+Each widget type (`RecentItemsWidget`, `StatsWidget`, `UpcomingItemsWidget`) is now rendered with typed, interpolated props resolved from the config. Each switch case in `renderWidget` builds widget-specific typed props, so TypeScript catches missing or mistyped fields before runtime.
+
+`StatsWidget` resolves its `icon` name through `getWidgetIcon` (`widgets/widgetIcons.ts`, an explicit map; add a name there to use another icon). A widget `linkPattern` keeps `{_id}` through the config-level interpolation; `UpcomingItemsWidget` fills `{field}` placeholders from each row, and `RecentItemsWidget` uses the pattern minus its trailing `{_id}` as the table's id-less link prefix.

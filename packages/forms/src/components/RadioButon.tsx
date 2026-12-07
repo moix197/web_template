@@ -3,6 +3,7 @@ import InputText from "./InputText";
 import type { DataRecord } from "@moix197/helpers";
 import type {
     AutoSaveCallback,
+    FormExistingValues,
     ChildInputFieldDef,
     FormSetter,
     FormSetters,
@@ -29,7 +30,7 @@ interface RadioButtonProps {
     setters: FormSetters;
     state: DataRecord;
     hasReceivedData: boolean;
-    existingValues?: DataRecord;
+    existingValues?: FormExistingValues;
     cb?: AutoSaveCallback;
 }
 

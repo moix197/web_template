@@ -17,6 +17,7 @@ import {
     type BulkRowValidationResult,
 } from "@moix197/helpers";
 import { PreviewTable } from "./PreviewTable";
+import { requireCreateFields } from "@moix197/forms";
 import { interpolate, uiStrings, useLocale } from "@moix197/i18n";
 
 const MAX_ROWS = 100;
@@ -69,7 +70,7 @@ export function BulkCreateForm() {
     const [submitResponse, setSubmitResponse] = useState<BulkCreateResponse | null>(null);
 
     const categoryConfig = config?.[category];
-    const formFields = categoryConfig?.forms?.create?.values ?? [];
+    const formFields = requireCreateFields(categoryConfig?.forms?.create?.values) ?? [];
     const singularName = categoryConfig?.data?.singularName ?? category;
     const pluralName = categoryConfig?.data?.pluralName ?? category;
 

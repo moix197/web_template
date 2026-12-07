@@ -9,6 +9,7 @@ import type { UpdateCbOptions, UpdateCbFn } from "@moix197/dashboard";
 import { uiStrings, useLocale } from "@moix197/i18n";
 import type { DataRecord } from "@moix197/helpers";
 import type { FormUpdateValues } from "../types";
+import { sectionFormFields } from "../utils";
 
 interface FormDrawerProps {
     triggerBtnText?: string;
@@ -57,7 +58,7 @@ function FormDrawer({
         ? operationType === "create"
             ? config[configKey]?.forms?.create?.values
             : config[configKey]?.forms?.update?.values
-        : updateValues?.values;
+        : sectionFormFields(updateValues?.values);
 
     return (
         <>

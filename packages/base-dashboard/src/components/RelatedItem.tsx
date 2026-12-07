@@ -8,7 +8,7 @@ import { useNotificationActions } from "@moix197/notifications";
 import { readPropertyStrict } from "@moix197/helpers";
 import { readListValue } from "../utils/apiResponse";
 import type { DashboardItem } from "../types/dashboard.types";
-import type { DashboardConfigMap, ForeignPropValue } from "../types/sections.types";
+import type { DashboardConfigMap, DashboardUpdateForm } from "../types/sections.types";
 
 /** `response.result.value[0]`, read as before: a missing level throws. */
 function readFirstRow(response: unknown): DashboardItem | undefined {
@@ -22,17 +22,21 @@ function readFirstRow(response: unknown): DashboardItem | undefined {
 
 /**
  * `config[category].forms.update` for the drawer, read as before: a missing
- * category config throws. Its fields are typed unresolved (`FieldDef`) while
- * forms' `FormUpdateValues` takes resolved ones (see `ForeignPropValue`).
+ * category config (or its `forms`) throws.
  */
 function readUpdateForm(
     config: DashboardConfigMap,
     category: string,
-): ForeignPropValue {
-    return readPropertyStrict(
-        readPropertyStrict(config[category], "forms"),
-        "update",
-    );
+): DashboardUpdateForm | undefined {
+    const categoryConfig = config[category];
+    if (categoryConfig === undefined || categoryConfig === null) {
+        throw new TypeError(`Cannot read properties of ${categoryConfig} (reading 'forms')`);
+    }
+    const forms = categoryConfig.forms;
+    if (forms === undefined || forms === null) {
+        throw new TypeError(`Cannot read properties of ${forms} (reading 'update')`);
+    }
+    return forms.update;
 }
 
 interface RelatedItemProps {

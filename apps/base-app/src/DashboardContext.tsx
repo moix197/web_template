@@ -4,7 +4,7 @@ import { TenantDataContainer } from "@moix197/workspaces";
 import { useParams, useRouter, usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { getCall } from "@moix197/base-ui";
-import { UserSessionDataContext } from "@moix197/auth";
+import { useUserSessionData } from "@moix197/auth";
 import {
     getCachedConfigs,
     setCachedConfigs,
@@ -13,12 +13,46 @@ import {
     getUserLastTenantSlug,
     setUserLastTenantSlug,
 } from "@moix197/helpers";
+import type {
+    CategoryConfig,
+    ClientCategoryConfig,
+    ConfigIcon,
+    CustomActionDef,
+    NavParentDef,
+} from "@moix197/helpers";
 import { resolveConfigLocales, useLocale } from "@moix197/i18n";
+
+/**
+ * A `tenants` row from `/api/getData` (server JSON, not validated here): the
+ * fields the dashboard reads.
+ */
+export type AvailableTenant = {
+    _id: string;
+    slug: string;
+    name?: string;
+    status?: string;
+    industry?: string;
+};
+
+/** `/api/getData` response for the tenants list (server JSON). */
+type TenantsListResponse = {
+    err?: unknown;
+    message?: string;
+    error?: string;
+    result?: { value?: AvailableTenant[] };
+};
+
+/** `/api/getFilteredConfigs` response (server JSON): role-filtered configs by category. */
+type FilteredConfigsResponse = {
+    err?: { message?: string } | true;
+    message?: string;
+    value?: { configs?: Readonly<Record<string, ClientCategoryConfig>> };
+};
 
 // Context for user-level dashboard data (not tenant-specific)
 // This exposes the list of tenants the user has access to
 export const DashboardRootContext = createContext<{
-    availableTenants: any[];
+    availableTenants: AvailableTenant[];
 } | null>(null);
 
 // Hook to consume DashboardRootContext
@@ -65,48 +99,67 @@ import queueJobHistoryConfig from "@/data/config/queueJobHistory";
 import userActivityConfig from "@/data/config/userActivity";
 import userPreferencesConfig from "@/data/config/userPreferences";
 
+/** Non-serializable config parts the API cannot send, merged back in by category. */
+type ConfigMetadataEntry = {
+    icon?: ConfigIcon;
+    customActions?: readonly CustomActionDef[];
+    navParentDef?: NavParentDef;
+};
+
+/** A config's `data.icon` (configs not declared via `defineCategoryConfig` type `data` loosely). */
+function iconOf(cfg: {
+    readonly data: { readonly name: string; readonly icon?: ConfigIcon };
+}): ConfigIcon | undefined {
+    return cfg.data?.icon;
+}
+
+/** The `data` keys the nav-parent discovery reads. */
+type NavParentSource = {
+    readonly data: Pick<CategoryConfig["data"], "name" | "configName" | "navParentDef">;
+};
+
 // Metadata map for non-serializable properties (icons, customActions, etc.)
-const configMetadata: Record<string, any> = {
-    users: { icon: (usersConfig.data as any)?.icon },
-    tenants: { icon: (tenantsConfig.data as any)?.icon },
-    userTenants: { icon: (userTenantsConfig.data as any)?.icon },
-    invites: { icon: (invitesConfig.data as any)?.icon },
-    payments: { icon: (paymentsConfig.data as any)?.icon },
-    transactions: { icon: (transactionsConfig.data as any)?.icon },
-    contacts: { icon: (contactsConfig.data as any)?.icon },
-    plans: { icon: (plansConfig.data as any)?.icon },
-    expenses: { icon: (expensesConfig.data as any)?.icon },
-    merchantAccounts: { icon: (merchantAccountConfig.data as any)?.icon },
-    subscriptions: { icon: (subscriptionsConfig.data as any)?.icon },
-    memberships: { icon: (membershipsConfig.data as any)?.icon },
-    projects: { icon: (videography_projects.data as any)?.icon },
+const configMetadata: Record<string, ConfigMetadataEntry> = {
+    users: { icon: iconOf(usersConfig) },
+    tenants: { icon: iconOf(tenantsConfig) },
+    userTenants: { icon: iconOf(userTenantsConfig) },
+    invites: { icon: iconOf(invitesConfig) },
+    payments: { icon: iconOf(paymentsConfig) },
+    transactions: { icon: iconOf(transactionsConfig) },
+    contacts: { icon: iconOf(contactsConfig) },
+    plans: { icon: iconOf(plansConfig) },
+    expenses: { icon: iconOf(expensesConfig) },
+    merchantAccounts: { icon: iconOf(merchantAccountConfig) },
+    subscriptions: { icon: iconOf(subscriptionsConfig) },
+    memberships: { icon: iconOf(membershipsConfig) },
+    projects: { icon: iconOf(videography_projects) },
     tasks: {
-        icon: (wedding_videography_tasks.data as any)?.icon,
+        icon: iconOf(wedding_videography_tasks),
         customActions: wedding_videography_tasks.itemsTable?.customActions,
     },
-    weddings: { icon: (weddings.data as any)?.icon },
-    interests: { icon: (interestsConfig.data as any)?.icon },
-    addons: { icon: (addonsConfig.data as any)?.icon },
-    deliverables: { icon: (deliverablesConfig.data as any)?.icon },
-    notifications: { icon: (notificationsConfig.data as any)?.icon },
-    filterPresets: { icon: (filterPresetsConfig.data as any)?.icon },
-    invoices: { icon: (invoicesConfig.data as any)?.icon },
-    fileSystem: { icon: (fileSystemConfig.data as any)?.icon },
-    comments: { icon: (commentsConfig.data as any)?.icon },
-    emailIntegrations: { icon: (emailIntegrationsConfig.data as any)?.icon },
-    incomingEmails: { icon: (incomingEmailsConfig.data as any)?.icon },
-    aiEmailDrafts: { icon: (aiEmailDraftsConfig.data as any)?.icon },
-    discardedEmails: { icon: (discardedEmailsConfig.data as any)?.icon },
-    shoot_sessions: { icon: (shootSessionsConfig.data as any)?.icon },
-    queueJobHistory: { icon: (queueJobHistoryConfig.data as any)?.icon },
-    userActivity: { icon: (userActivityConfig.data as any)?.icon },
-    userPreferences: { icon: (userPreferencesConfig.data as any)?.icon },
+    weddings: { icon: iconOf(weddings) },
+    interests: { icon: iconOf(interestsConfig) },
+    addons: { icon: iconOf(addonsConfig) },
+    deliverables: { icon: iconOf(deliverablesConfig) },
+    notifications: { icon: iconOf(notificationsConfig) },
+    filterPresets: { icon: iconOf(filterPresetsConfig) },
+    invoices: { icon: iconOf(invoicesConfig) },
+    fileSystem: { icon: iconOf(fileSystemConfig) },
+    comments: { icon: iconOf(commentsConfig) },
+    emailIntegrations: { icon: iconOf(emailIntegrationsConfig) },
+    incomingEmails: { icon: iconOf(incomingEmailsConfig) },
+    aiEmailDrafts: { icon: iconOf(aiEmailDraftsConfig) },
+    discardedEmails: { icon: iconOf(discardedEmailsConfig) },
+    shoot_sessions: { icon: iconOf(shootSessionsConfig) },
+    queueJobHistory: { icon: iconOf(queueJobHistoryConfig) },
+    userActivity: { icon: iconOf(userActivityConfig) },
+    userPreferences: { icon: iconOf(userPreferencesConfig) },
 };
 
 // Auto-discover navParentDef from all imported configs and merge into configMetadata.
 // This allows any config to define a nav parent group (with icon) without manually
 // registering it here — just set navParentDef in the config's data field.
-const _allImportedConfigs = [
+const _allImportedConfigs: readonly NavParentSource[] = [
     videography_projects, wedding_videography_tasks, weddings, usersConfig, plansConfig,
     paymentsConfig, merchantAccountConfig, tenantsConfig, userTenantsConfig, invitesConfig,
     subscriptionsConfig, contactsConfig, expensesConfig, membershipsConfig, interestsConfig,
@@ -117,8 +170,8 @@ const _allImportedConfigs = [
     userPreferencesConfig,
 ];
 _allImportedConfigs.forEach((cfg) => {
-    const parentDef = (cfg.data as any)?.navParentDef;
-    const cfgKey = (cfg.data as any)?.configName || (cfg.data as any)?.name;
+    const parentDef = cfg.data?.navParentDef;
+    const cfgKey = cfg.data?.configName || cfg.data?.name;
     if (parentDef && cfgKey) {
         if (!configMetadata[cfgKey]) configMetadata[cfgKey] = {};
         configMetadata[cfgKey].navParentDef = parentDef;
@@ -140,7 +193,7 @@ function isGlobalRoute(pathname: string | null): boolean {
 
 function DashboardContext({ children }: { children: React.ReactNode }) {
     const { tenantSlug } = useParams();
-    const { session } = useContext(UserSessionDataContext);
+    const { session } = useUserSessionData();
     const router = useRouter();
     const pathname = usePathname();
     const { locale } = useLocale();
@@ -157,7 +210,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
 
     // Available tenants - list of tenants the user has access to (single source of truth)
     // Note: This is different from "userTenants" collection which stores membership records
-    const [availableTenants, setAvailableTenants] = useState<any[]>([]);
+    const [availableTenants, setAvailableTenants] = useState<AvailableTenant[]>([]);
 
     // Tenant Resolution, step 1 (synchronous transitions, adjusted during render
     // when the inputs change instead of in an effect).
@@ -201,7 +254,8 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
     // Priority: URL > localStorage > first workspace > new user
     useEffect(() => {
         // Only fetch when the render-time transition above marked us as resolving
-        if (!session?.user?.id || tenantState.status !== "resolving") {
+        const sessionUserId = session?.user?.id;
+        if (!sessionUserId || tenantState.status !== "resolving") {
             return;
         }
 
@@ -211,9 +265,10 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
 
         async function resolveAndValidateTenant() {
             try {
-                const response = await getCall("/api/getData", {
-                    category: "tenants",
-                });
+                const response: TenantsListResponse | undefined = await getCall(
+                    "/api/getData",
+                    { category: "tenants" },
+                );
                 if (cancelled) return;
 
                 // Detect a genuine error response BEFORE coercing tenants.
@@ -251,7 +306,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                 // 1. Check if URL slug is valid
                 if (tenantSlug) {
                     const validTenant = tenants.find(
-                        (t: any) => t.slug === tenantSlug,
+                        (t) => t.slug === tenantSlug,
                     );
                     if (validTenant) {
                         // URL slug is valid - use it
@@ -260,7 +315,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                             tenantSlug: validTenant.slug,
                         });
                         setUserLastTenantSlug(
-                            session.user.id,
+                            sessionUserId,
                             validTenant.slug,
                         );
                         return;
@@ -269,10 +324,10 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                 }
 
                 // 2. Check localStorage slug
-                const lastSlug = getUserLastTenantSlug(session.user.id);
+                const lastSlug = getUserLastTenantSlug(sessionUserId);
                 if (lastSlug) {
                     const validTenant = tenants.find(
-                        (t: any) => t.slug === lastSlug,
+                        (t) => t.slug === lastSlug,
                     );
                     if (validTenant) {
                         // localStorage slug is valid - redirect to it
@@ -293,7 +348,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                     status: "resolved",
                     tenantSlug: firstTenant.slug,
                 });
-                setUserLastTenantSlug(session.user.id, firstTenant.slug);
+                setUserLastTenantSlug(sessionUserId, firstTenant.slug);
             } catch (error) {
                 if (cancelled) return;
                 console.error("Failed to fetch workspaces:", error);
@@ -354,9 +409,10 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
         // Fetch fresh configs in background
         async function fetchFilteredConfigs() {
             try {
-                const response = await getCall("/api/getFilteredConfigs", {
-                    tenantSlug: resolvedSlug,
-                });
+                const response: FilteredConfigsResponse | undefined =
+                    await getCall("/api/getFilteredConfigs", {
+                        tenantSlug: resolvedSlug,
+                    });
 
                 if (cancelled) return;
 
@@ -367,8 +423,13 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                     );
                     setConfigState({
                         status: "error",
+                        // `err` is `true` on apiHandler errors; its text is
+                        // `response.message`.
                         message:
-                            response.err?.message || "Failed to load configs",
+                            (response.err === true
+                                ? response.message
+                                : response.err.message) ||
+                            "Failed to load configs",
                     });
                     return;
                 }
@@ -376,8 +437,10 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                 const configs = response?.value?.configs || {};
 
                 // Merge filtered configs with local metadata (icons, customActions, navParentDef)
-                const enrichedConfigs = Object.entries(configs).reduce(
-                    (acc: any, [name, config]: [string, any]) => {
+                const enrichedConfigs = Object.entries(configs).reduce<
+                    Record<string, ClientCategoryConfig>
+                >(
+                    (acc, [name, config]) => {
                         acc[name] = {
                             ...config,
                             data: {

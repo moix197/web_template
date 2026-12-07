@@ -64,3 +64,24 @@ describe("createFolder tenant checks", () => {
         expect(insertDocument).not.toHaveBeenCalled();
     });
 });
+
+describe("createFolder insert result", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        fileSystemModel.findOne.mockResolvedValue({ _id: PARENT, tenantId: TENANT, isDirectory: true, path: "books" });
+    });
+
+    it("propagates a failed insert instead of reporting success", async () => {
+        insertDocument.mockRejectedValueOnce(new Error("db down"));
+        await expect(
+            createFolder({ name: "new", parentId: PARENT, tenantId: TENANT }),
+        ).rejects.toThrow("db down");
+    });
+
+    it("throws when the insert returns nothing", async () => {
+        insertDocument.mockResolvedValueOnce(null);
+        await expect(
+            createFolder({ name: "new", parentId: PARENT, tenantId: TENANT }),
+        ).rejects.toThrow("We couldn't create the folder");
+    });
+});
