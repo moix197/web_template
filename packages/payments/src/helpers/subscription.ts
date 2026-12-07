@@ -37,7 +37,8 @@ type BillingPlanProvider = Pick<PaymentProvider, "createSubscriptionPlan"> | Leg
 function implementsCreateSubscriptionPlan(
     provider: BillingPlanProvider
 ): provider is Pick<PaymentProvider, "createSubscriptionPlan"> {
-    return "createSubscriptionPlan" in provider && typeof provider.createSubscriptionPlan === "function";
+    // Same check as `typeof provider?.createSubscriptionPlan === "function"`.
+    return isRecord(provider) && typeof provider.createSubscriptionPlan === "function";
 }
 
 /** The provider methods subscription cancellation uses. */
@@ -73,7 +74,7 @@ export async function getOrCreateBillingPlan(
         getDataFromDb: GetDataFromDb;
         updateItemFromDb: UpdateItemFromDb;
     }
-): Promise<{ billingPlanId: string; productId?: string }> {
+): Promise<{ billingPlanId: string | undefined; productId?: string }> {
     const { provider, plan, providerInstance, tenantId, models } = params;
     const { getDataFromDb, updateItemFromDb } = deps;
 

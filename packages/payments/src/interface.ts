@@ -136,7 +136,8 @@ export interface ParseWebhookEventDeps {
  * uniformly for all providers.
  */
 export interface CreateSubscriptionParams {
-    billingPlanId: string;
+    /** Undefined only when PayPal's create-plan response carried no id. */
+    billingPlanId: string | undefined;
     /** The provider-side product id — required by PayPal for dynamic billing plans. */
     productId?: string;
     tenantId: string;
@@ -179,8 +180,12 @@ export interface CanonicalPaymentEvent {
         | "ignored";
     /** Tenant the event belongs to (system tenant for platform billing). */
     tenantId: string;
-    /** Stable per-event id used for the `WebhookEvent` dedup unique index. */
-    providerEventId: string;
+    /**
+     * Stable per-event id used for the `WebhookEvent` dedup unique index.
+     * Undefined only when a PayPal body carries no string `id` (the claim insert
+     * then fails schema validation, as it always has).
+     */
+    providerEventId: string | undefined;
     /** Provider subscription id (PayPal subscription id / MP PreApproval id). */
     providerSubscriptionId?: string;
     /** Invoice id resolved from the event, when applicable. */
@@ -228,7 +233,7 @@ export interface PaymentProvider {
     createSubscriptionPlan(
         plan: BillablePlan,
         deps: CreateSubscriptionPlanDeps
-    ): Promise<{ billingPlanId: string; productId?: string }>;
+    ): Promise<{ billingPlanId: string | undefined; productId?: string }>;
 
     /**
      * Create a per-subscriber subscription and return its approval URL.
