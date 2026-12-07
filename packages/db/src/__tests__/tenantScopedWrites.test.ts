@@ -7,14 +7,16 @@ vi.mock("../../utils/connection", () => ({
 
 import { updateItemFromDb } from "../../server/crud";
 import { bulkUpdateDocuments } from "../../utils/crud";
+import type { DbModel } from "../../utils/types";
+import { makeUpdateResult, untrusted } from "./fakes";
 
 const TENANT = "64b7f0c2a1b2c3d4e5f60718";
 const ITEM = "64b7f0c2a1b2c3d4e5f60719";
 
 function makeModel() {
     return {
-        updateOne: vi.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 }),
-        updateMany: vi.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 }),
+        updateOne: vi.fn<DbModel["updateOne"]>(async () => makeUpdateResult()),
+        updateMany: vi.fn<DbModel["updateMany"]>(async () => makeUpdateResult()),
     };
 }
 
@@ -42,7 +44,7 @@ describe("updateItemFromDb", () => {
     ])("rejects a %s id without writing", async (_label, id) => {
         const tasks = makeModel();
         await expect(
-            updateItemFromDb({ id: id as any, category: "tasks", data: {}, models: { tasks } }),
+            updateItemFromDb({ id: untrusted<string>(id), category: "tasks", data: {}, models: { tasks } }),
         ).rejects.toThrow();
         expect(tasks.updateOne).not.toHaveBeenCalled();
     });
@@ -64,14 +66,14 @@ describe("bulkUpdateDocuments", () => {
     it("rejects non-ObjectId ids", async () => {
         const model = makeModel();
         await expect(
-            bulkUpdateDocuments(model, [{ $gt: "" }] as any, {}, TENANT),
+            bulkUpdateDocuments(model, untrusted<string[]>([{ $gt: "" }]), {}, TENANT),
         ).rejects.toThrow();
         expect(model.updateMany).not.toHaveBeenCalled();
     });
 
     it("rejects a missing tenant", async () => {
         const model = makeModel();
-        await expect(bulkUpdateDocuments(model, [ITEM], {}, undefined as any)).rejects.toThrow();
+        await expect(bulkUpdateDocuments(model, [ITEM], {}, untrusted<string>(undefined))).rejects.toThrow();
         expect(model.updateMany).not.toHaveBeenCalled();
     });
 });

@@ -25,6 +25,8 @@ export {
 
 // Type exports (compile-time only, safe for all environments)
 export type { GetDataFromDbProps } from "./server/crud";
+export type { CounterModel } from "./utils/seqId";
+export type { DbModel, Filter, Models } from "./utils/types";
 
 /**
  * NOTE: All MongoDB CRUD operations have been moved to server.ts:

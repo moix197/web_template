@@ -139,4 +139,21 @@ describe("POST /api/acceptinvite", () => {
             }),
         );
     });
+
+    // A session issued before emails were normalised may carry the account
+    // with its original case; invites are stored lowercase.
+    it("looks the invite up by the normalised session account", async () => {
+        mocks.requireUserWithRole.mockResolvedValueOnce({
+            userToken: { id: "user-1", account: " Member@Example.com", name: "Member" },
+        });
+
+        await accept({ token: "raw-token", tenantId: TENANT_ID });
+
+        expect(mocks.checkIfItemExistsOnDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "invites",
+                data: expect.objectContaining({ account: "member@example.com" }),
+            }),
+        );
+    });
 });

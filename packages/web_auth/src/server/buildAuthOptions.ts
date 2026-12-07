@@ -9,14 +9,42 @@ import {
     resolveSessionMaxAgeSeconds,
 } from "./sessionPolicy";
 import { isBannedSystemRole } from "./sessionUser";
+import { normalizeEmail } from "@moix197/helpers/src/normalizeEmail";
+
+export interface AuthUserRecord {
+    _id?: unknown;
+    id?: string;
+    role?: string;
+    account?: unknown;
+    name?: string;
+    image?: string;
+}
+
+/**
+ * How sign-in finds users by email (the app's shared resolver: normalised
+ * exact match, then a single case-insensitive legacy match; throws when
+ * several rows match).
+ */
+export interface UserAccountResolver {
+    findByEmail(email: string): Promise<AuthUserRecord | null>;
+    findOrCreateByEmail(
+        email: string,
+        defaults: { accountType: "email" | "google"; name: string; image: string },
+    ): Promise<AuthUserRecord | null>;
+}
+
+function userIdString(user: AuthUserRecord | null): string | undefined {
+    if (user?._id != null) return String(user._id);
+    return user?.id;
+}
 
 export function buildAuthOptions({
     basicModels,
-    findOrCreateDocument,
+    userAccounts,
     env,
 }: {
     basicModels: any;
-    findOrCreateDocument: any;
+    userAccounts: UserAccountResolver;
     env: {
         GOOGLE_CLIENT_ID: string;
         GOOGLE_CLIENT_SECRET: string;
@@ -80,13 +108,13 @@ export function buildAuthOptions({
             async jwt({ token, user, trigger, session }) {
                 // When user logs in
                 if (user) {
-                    const tokenUser = await basicModels["users"].findOne({
-                        account: user.email,
-                    });
-                    token.id = tokenUser?.id;
+                    const tokenUser = user.email
+                        ? await userAccounts.findByEmail(user.email)
+                        : null;
+                    token.id = userIdString(tokenUser);
                     token.role = tokenUser?.role;
                     token.account = tokenUser?.account;
-                    token.email = user.email;
+                    token.email = user.email ? normalizeEmail(user.email) : user.email;
                     token.name = tokenUser?.name || user.name;
                     token.image = tokenUser?.image || user.image;
                     token.roleCheckedAt = Date.now();
@@ -118,9 +146,10 @@ export function buildAuthOptions({
                     account?.provider === "email-login" ||
                     account?.type === "credentials";
                 const isGoogleProvider = account?.provider === "google";
-                const email = user?.email || profile?.email;
+                const rawEmail = user?.email || profile?.email;
 
-                if (!email) return false;
+                if (!rawEmail || typeof rawEmail !== "string") return false;
+                const email = normalizeEmail(rawEmail);
 
                 // For Google OAuth, check domain restriction
                 if (isGoogleProvider) {
@@ -128,9 +157,8 @@ export function buildAuthOptions({
                     if (emailDomain !== "gmail.com") return false;
                 }
 
-                // Create or find user in database
+                // Defaults for a new user (an existing one is matched by email)
                 const userData: any = {
-                    account: email,
                     accountType: isEmailProvider
                         ? "email"
                         : isGoogleProvider
@@ -157,11 +185,14 @@ export function buildAuthOptions({
                     return false;
                 }
 
-                const userDbData = await findOrCreateDocument(
-                    basicModels["users"],
-                    { account: email },
-                    userData
-                );
+                let userDbData: AuthUserRecord | null;
+                try {
+                    userDbData = await userAccounts.findOrCreateByEmail(email, userData);
+                } catch (error) {
+                    // e.g. several legacy accounts match: refuse, never guess
+                    console.error("[auth] sign-in refused: user account lookup failed:", (error as Error)?.name);
+                    return false;
+                }
 
                 // Check if user creation/lookup succeeded
                 if (!userDbData || !userDbData._id) {

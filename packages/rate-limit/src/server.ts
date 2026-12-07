@@ -10,6 +10,7 @@ export type {
   Clock,
   RateLimitLogger,
   RateLimitDeps,
+  RedisEvalClient,
   WebhookSource,
   WebhookRateLimitConfig,
   RateLimitPolicyOrOptOut,

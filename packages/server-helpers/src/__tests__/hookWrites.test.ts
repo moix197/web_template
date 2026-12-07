@@ -15,6 +15,10 @@ vi.mock("@moix197/queue/server", () => ({
 
 import { updateItemFromDb, updateDocument } from "@moix197/db/server";
 import { buildHookWriteFilter, updateItemFromHook } from "../hookWrites";
+
+function updateResult(matchedCount: number) {
+    return { acknowledged: true, matchedCount, modifiedCount: matchedCount, upsertedCount: 0, upsertedId: null };
+}
 import { runConfigActions } from "../../addValuesFromConfig";
 
 const TENANT = "64b7f0c2a1b2c3d4e5f60718";
@@ -147,7 +151,7 @@ describe("updateItemFromHook", () => {
 
     it("warns with category and tenant (no document contents) when nothing matched", async () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-        vi.mocked(updateDocument).mockResolvedValueOnce({ matchedCount: 0 });
+        vi.mocked(updateDocument).mockResolvedValueOnce(updateResult(0));
         await updateItemFromHook(
             { category: "weddings", data: { secret: "s3cr3t" }, models: makeModels(), filter: { scopeId: PROJECT } },
             TENANT,
@@ -162,7 +166,7 @@ describe("updateItemFromHook", () => {
 
     it("does not warn when a document matched", async () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-        vi.mocked(updateItemFromDb).mockResolvedValueOnce({ matchedCount: 1 });
+        vi.mocked(updateItemFromDb).mockResolvedValueOnce(updateResult(1));
         await updateItemFromHook({ category: "tasks", data: {}, models: makeModels(), filter: { _id: ITEM } }, TENANT);
         expect(warn).not.toHaveBeenCalled();
         warn.mockRestore();
