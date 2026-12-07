@@ -1,4 +1,12 @@
+import type { ReactNode } from "react";
 import { sanitizeBookHtml } from "@moix197/helpers/src/sanitizeHtml";
+
+interface BookContentProps {
+	title?: string;
+	content?: ReactNode;
+	className?: string;
+	image?: { src?: string; alt?: string };
+}
 
 function BookContent({
 	title = "",
@@ -8,7 +16,7 @@ function BookContent({
 		src: "",
 		alt: "",
 	},
-}) {
+}: BookContentProps) {
 	const borderClass = image?.src ? "" : "";
 	//: " border border-gray-800 outline outline-1 outline-offset-8";
 
