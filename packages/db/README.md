@@ -42,7 +42,7 @@ client code but only exposes utilities (sequence IDs) and types.
 | `checkIfItemExistsOnDb`   | function | Check existence without fetching the full document.  |
 | `getTenantsForUser`       | function | Get all tenants a user belongs to.                   |
 | `findOneAndUpdateInDb`    | function | Atomic find-and-update.                              |
-| `incrementItemFieldInDb`  | function | One atomic `$inc` of `field` (default `+1`) on the first doc matching `filter`; returns the updated doc or `null`. A cap in the filter (`{ _id, attempts: { $lt: max } }`) makes a race-free capped counter. |
+| `incrementItemFieldInDb`  | function | One atomic `$inc` of `field` (default `+1`) on the first doc matching `filter`; returns the updated doc or `null`. A cap in the filter (`{ _id, attempts: { $lt: max } }`) makes a race-free capped counter. Throws unless `field` is a plain dotted path (no `$`, not `_id` / `tenantId`), `amount` a safe integer and `filter` non-empty; the caller's filter is not mutated. |
 | `updateManyInDb`          | function | `$set` on all docs matching a non-empty filter; tenant write guard applies. |
 | `addItemsWithTransaction` | function | Insert multiple documents in a transaction.          |
 
@@ -67,6 +67,8 @@ When neither `limit` nor `skip` is supplied, `findDocuments` appends no `.skip`;
 | `claimRecurringJobRun({ tenantId, key, occurrence, runModel })` | function | Claims one recurring-job occurrence across serverless instances (inline queue driver). |
 | `createMongoRateLimitStore({ bucketModel, tenantId, now? })` | function | Mongo-backed `RateLimitStore` for `@moix197/rate-limit` durable policies. `increment` is one atomic `findOneAndUpdate` upsert with `$inc` (expiry set on insert); a concurrent first insert that loses the race (E11000) is retried once. Other errors are thrown, never swallowed. `get` ignores expired buckets. `bucketModel` is the app's `RateLimitBucket` model (collection `ratelimitcounters`; `{ tenantId, key, count, expiresAt }`, unique `{ tenantId, key }`, TTL on `expiresAt`); `tenantId` is `SYSTEM_TENANT_ID`. |
 | `RateLimitBucketModel`, `MongoRateLimitStore` | types | Structural model / store shapes (db keeps no workspace deps, so it does not import `@moix197/rate-limit`). |
+
+Infra models (`RecurringJobRun`, `ProcessedWebhookEvent`, `RateLimitBucket`) carry `tenantId = SYSTEM_TENANT_ID`. **Deliberate exception:** the base-app `PwaLoginSession` model (PWA OAuth bridge rendezvous) has no `tenantId` at all: it is created before any login, so no tenant exists for it; it is reached only by its unguessable `loginSessionId` and expires via a 300 s TTL. Its by-`_id` writes are therefore outside the tenant write guard on purpose.
 
 ### Audit log (`@moix197/db/server`)
 

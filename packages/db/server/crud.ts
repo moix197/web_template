@@ -304,11 +304,40 @@ interface IncrementItemFieldInDbProps {
     modelKey?: string;
 }
 
+// Plain dotted identifier path; no operators ($), no empty segments.
+const INCREMENT_FIELD_PATH = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*$/;
+const PROTECTED_INCREMENT_FIELDS = new Set(["_id", "tenantId"]);
+
+function assertValidIncrement(field: string, amount: number, filter: Record<string, unknown>): void {
+    if (typeof field !== "string" || !INCREMENT_FIELD_PATH.test(field)) {
+        throw new Error("incrementItemFieldInDb: field must be a plain field path");
+    }
+    if (PROTECTED_INCREMENT_FIELDS.has(field.split(".")[0])) {
+        throw new Error(`incrementItemFieldInDb: refusing to increment "${field}"`);
+    }
+    if (!Number.isSafeInteger(amount)) {
+        throw new Error("incrementItemFieldInDb: amount must be a finite integer");
+    }
+    if (!filter || typeof filter !== "object" || Object.keys(filter).length === 0) {
+        throw new Error("incrementItemFieldInDb: a non-empty filter is required");
+    }
+}
+
+/** Copy of plain objects / arrays (ObjectId, Date, ... kept by reference) so callers' filters aren't mutated. */
+function clonePlainFilter<T>(value: T): T {
+    if (Array.isArray(value)) return value.map(clonePlainFilter) as T;
+    if (value === null || typeof value !== "object" || Object.getPrototypeOf(value) !== Object.prototype) return value;
+    const entries = Object.entries(value).map(([key, inner]) => [key, clonePlainFilter(inner)]);
+    return Object.fromEntries(entries) as T;
+}
+
 /**
  * One atomic `$inc` of `field` on the first document matching `filter`.
  * Put the cap in the filter (e.g. `{ _id, attempts: { $lt: max } }`) to get
  * a counter concurrent callers can't push past it. Returns the updated
  * document, or null when nothing matched (missing, or already at the cap).
+ * `field` must be a plain path (not `_id` / `tenantId`), `amount` an
+ * integer and `filter` non-empty; the caller's filter is not mutated.
  */
 async function incrementItemFieldInDb({
     category,
@@ -318,11 +347,13 @@ async function incrementItemFieldInDb({
     models,
     modelKey,
 }: IncrementItemFieldInDbProps) {
+    assertValidIncrement(field, amount, filter);
     const actualModelKey = modelKey || category;
-    transformObjectIds(filter);
-    checkTenantScopedWrite(models[actualModelKey], filter, "incrementItemFieldInDb", category);
+    const query = clonePlainFilter(filter);
+    transformObjectIds(query);
+    checkTenantScopedWrite(models[actualModelKey], query, "incrementItemFieldInDb", category);
     return models[actualModelKey].findOneAndUpdate(
-        filter,
+        query,
         { $inc: { [field]: amount } },
         { new: true },
     );

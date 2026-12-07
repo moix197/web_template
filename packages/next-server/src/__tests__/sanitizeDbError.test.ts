@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { sanitizeDbError } from "../api/handlers/sanitizeDbError";
 import { UserFacingError } from "../api/handlers/UserFacingError";
+import { PUBLIC_HTTP_ERROR_BRAND } from "../api/handlers/publicHttpError";
 import { uiStrings } from "@moix197/i18n";
 
 // ---------------------------------------------------------------------------
@@ -201,6 +202,7 @@ describe("sanitizeDbError — fallback / unknown errors", () => {
 describe("sanitizeDbError — public HTTP error (expose)", () => {
     it("translates translationKey and keeps status and code", () => {
         const err = Object.assign(new Error("You need to be logged in"), {
+            [PUBLIC_HTTP_ERROR_BRAND]: true as const,
             expose: true as const,
             statusCode: 401,
             code: "session_invalid",

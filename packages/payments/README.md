@@ -135,6 +135,10 @@ What the dispatcher does with each `CanonicalPaymentEvent.type`:
 | `payment.reversed` | Mark the transaction `failed` (chargeback); the invoice is intentionally left untouched. |
 | `ignored` | No-op — returns `{ status: "ignored" }`. (Unknown types also fall through to `ignored`.) |
 
+Refunds/reversals are looked up in the tenant that owns the payment: the tenant prefix of `event.paymentReference` (PayPal `resource.custom_id` from the verified body, MercadoPago `external_reference` from the fetched Payment), which must be an ObjectId; without a reference the event's (system) tenant is used. A malformed reference is an `error` result.
+
+**Result handling.** `processed` / `already_processed` / `ignored` mark the `WebhookEvent` claim `success`. An `error` result is never marked `success`: with `retryable: true` (invoice or transaction not found yet, e.g. a refund delivered before its capture was recorded) the claim is released and `RetryableWebhookError` is thrown, so the route answers 5xx and the provider retries; other errors are marked `failed` and acknowledged (200), so a later redelivery is reprocessed. Retries end when the provider gives up or the signature check rejects the delivery as stale (PayPal transmission time, MercadoPago `ts` max age).
+
 ---
 
 ## Invoice payment integrity
@@ -177,6 +181,13 @@ SYSTEM transactions are only written by the webhook path verified against the SY
 | `reactivate-tenant` | `reactivateTenant` | `tenantId`, `expectedStatus` (`paused`/`inactive`) | Tenant `status: "active"`. The billing jobs may pause it again if its subscription still says so (`updateTenantStatusFromPlan`). |
 
 Result: `BillingActionResult = { applied, action, targetId, status, auditLogIds }`. Audit `action` keys: `BILLING_AUDIT_ACTIONS`. Routes: `POST /api/admin/billing/actions/<action>` and `GET /api/admin/billing/audit-log` (root README, "Operator billing actions").
+
+#### Operator reads (`src/helpers/billingAdminReads.ts`)
+
+Read side of the operator page (`GET /api/admin/billing/tenants`, `GET /api/admin/billing/tenant-overview`). Same `assertBillingOperator` check before any read; deps `BillingReadDeps` (`getDataFromDb`, `models`, `systemTenantId`). Reads are not audited (the audit log records changes only, like the audit-log list route).
+
+- `searchTenantsForOperator(params, operator, deps)` → `TenantSummary[]` (`_id, name, slug, status, industry, createdAt`). `q` 2–100 chars. `buildTenantSearchFilter`: name = escaped case-insensitive substring, slug = escaped prefix, id = exact (24 hex) or an `_id` range for a ≥ 4-hex prefix; RegExp objects, so a hex query is never cast to an id. Sorted by name, max `TENANT_SEARCH_MAX_RESULTS` (20).
+- `getTenantBillingOverview(params, operator, deps)` → `{ tenant, subscriptions, invoices: { value, hasMore, limit, offset } }`. `tenantId` must be an ObjectId string, `_limit` 1–50 (default 20), `_offset` 0–5000; unknown tenant → error before any billing read. Scoping: subscriptions `{ tenantId: SYSTEM, parentModel: "Tenant", parent_id }` (max 50; the rows the actions can target), invoices `{ tenantId: SYSTEM, payerCustomerId }` newest first (platform invoices billed to the tenant, never its own customer invoices). Field whitelists: subscription plan/status/price/interval/period/`cancelAt`, `comp` (`meta.compedBy.at/until`), `trialEndsAt`, `provider` + `providerSubscriptionId` (newest approved SYSTEM checkout session, as `cancelProviderSubscription` uses); invoice number/status/kind/amount/currency/period, linked `subscriptionId` (the link the refund action follows), `provider`, `paidAt` (first paid SYSTEM transaction), `refundedAt` (the refund action's audit record, the only refund path).
 
 ---
 

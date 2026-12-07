@@ -22,7 +22,8 @@
         "react-dom": "*",
         "@moix197/base-ui": "*",
         "@moix197/next-server": "*",
-        "next-auth": "5.0.0-beta.32"
+        "next-auth": "5.0.0-beta.32",
+        "@moix197/helpers": "*"
     },
     "devDependencies": {
         "vitest": "^4.0.18"

@@ -4,6 +4,7 @@
 export type {
   RateLimitPolicy,
   RateLimitPolicyBase,
+  NoIpFallback,
   RateLimitResult,
   RateLimitStore,
   Clock,
@@ -35,7 +36,8 @@ export { slidingWindowStrategy } from "./strategies/slidingWindow";
 export { tokenBucketStrategy } from "./strategies/tokenBucket";
 
 // Phase 6 exports
-export { extractIp } from "./extractIp";
+export { extractIp, clientIpKey, ipRateLimitKey } from "./extractIp";
+export { checkClientIpConfiguration, describeClientIpConfigProblem } from "./clientIpDiagnostics";
 export { rateLimitWebhook, WEBHOOK_CONFIGS } from "./webhookHelper";
 
 // Durable (cross-instance) store registry for `durable: true` policies

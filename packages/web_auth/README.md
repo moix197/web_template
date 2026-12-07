@@ -60,7 +60,7 @@ Returns:
 
 #### Per-request session verification (`src/server/sessionUser.ts`)
 The JWT only proves a past sign-in. Every server path that grants access re-reads the user from `users` **on every request** (one lookup by `_id` = `token.id`, default unique index; no cache), so bans, demotions and deletions apply on the next request:
-- `verifySessionUser({ token, models?, checkIfItemExistsOnDb? })` — rejects (generic `"You need to be logged in to perform this action."`) when there is no token / no ObjectId `token.id`, the user no longer exists, `users.role === "banned"`, or the lookup throws (fail closed). Returns the token with `role` replaced by the **current** `users.role`. The no-token / deleted / banned cases throw `SessionRejectedError` (a next-server public HTTP error: `expose`, `statusCode: 401`, `code: "session_invalid"`, `translationKey: "errors.sessionInvalid"`), which `apiHandler` answers as **401 `{ err: true, message, code: "session_invalid" }`** so the client signs out. A lookup failure throws a plain `Error` (500, no code) so a DB outage never signs users out.
+- `verifySessionUser({ token, models?, checkIfItemExistsOnDb? })` — rejects (generic `"You need to be logged in to perform this action."`) when there is no token / no ObjectId `token.id`, the user no longer exists, `users.role === "banned"`, or the lookup throws (fail closed). Returns the token with `role` replaced by the **current** `users.role`. The no-token / deleted / banned cases throw `SessionRejectedError` (a branded next-server public HTTP error: `Symbol.for("@moix197/next-server/publicHttpError")`, `expose`, `statusCode: 401`, `code: "session_invalid"`, `translationKey: "errors.sessionInvalid"`), which `apiHandler` answers as **401 `{ err: true, message, code: "session_invalid" }`** so the client signs out. A lookup failure throws a plain `Error` (500, no code) so a DB outage never signs users out.
 - `getVerifiedSessionUser({ req, secret?, models?, checkIfItemExistsOnDb? })` — `getAuthToken` + `verifySessionUser`. Use it (or `requireUserWithRole`) wherever a route trusts the session identity; never `getAuthToken` alone. Defaults come from `setAuthConfig`.
 - `isBannedSystemRole(role)` — the single ban rule, also used by the `signIn` callback and `/api/auth/verify-otp` so banned users cannot mint a new session.
 
@@ -75,6 +75,12 @@ Shared NextAuth `redirect` callback (route handler + edge config): safe relative
 
 #### `resolveMagicLinkTtlMs(raw?)` (`src/server/magicLinkToken.ts`)
 Magic-link lifetime from `MAGIC_LINK_TTL_MINUTES` (default 30 min). `authorizeMagicLink(credentials, model, now?, ttlMs?)` uses it by default.
+
+#### Realtime session re-check (`src/server/realtimeSessions.ts`, deep import)
+Backs `POST /api/realtime/sessions` (base-app), called by the realtime server's periodic re-check (Docker mode).
+- `isRealtimeServerAuthorized(header, secret)` — constant-time `x-ws-secret` check; `false` when `WS_SECRET` is unset or shorter than 32 chars.
+- `parseRealtimeSessionBatch(body)` — `{ sessions: [{ userId, userTenantId, tenantId }] }`, 1..`MAX_REALTIME_SESSION_BATCH` (100) entries, every id an ObjectId string; else `null`.
+- `findInvalidRealtimeSessions(sessions, { models, getDataFromDb })` — the `userTenantId`s to disconnect: user missing or `banned`, no `active` membership with that `_id` + `userId` + `tenantId` (query always filtered by `tenantId` and `status`), or tenant missing. 3 batched `$in` queries; throws on DB failure (route answers 503 = no verdict).
 
 #### `requireUserWithRole(params)`
 Canonical auth guard used by API routes. On every request: decodes the JWT and verifies the user against `users` (`getVerifiedSessionUser`: exists, not banned, fail closed), gates `allowedSystemRoles` on the **current** `users.role` (also returned as `userToken.role` / `roles.systemRole`), looks up the membership (`userTenants` with `tenantId` + `userId` + `status: "active"`, so paused/banned memberships stop working immediately), checks `requiredPermissions`, and returns `{ userToken, userTenant, roles, enforced }`. Throws on any failure. DB cost: 1 `users` lookup by `_id` always, plus 1 `userTenants` lookup when tenant roles or permissions are checked.
@@ -129,7 +135,10 @@ Google OAuth sign-in wrapper.
 Sign-out wrapper.
 
 #### `signOutToLogin()`
-Signs out with `redirectTo: "/login"`; falls back to `window.location.assign("/login")` if the sign-out request fails.
+Signs out with `redirectTo: buildLoginUrl(current path + query)`, i.e. `/login?callbackUrl=<current page>` so the user returns there after signing in; falls back to `window.location.assign(<same URL>)` if the sign-out request fails.
+
+#### `buildLoginUrl(currentPath)`
+`/login?callbackUrl=<encoded path>` when `currentPath` passes `isSafeRelativePath` (`@moix197/helpers`: one leading `/`, no `//`, backslash or control characters) and is not the login page itself; plain `/login` otherwise. The login page re-validates `callbackUrl` with `toSafeRelativePath`, so no open redirect.
 
 #### `<SessionInvalidationListener onSessionInvalid? />`
 Client component; mount once inside an authenticated layout (base-app: `app/dashboard/layout.tsx`). While mounted it registers `onSessionInvalid` (default `signOutToLogin`) with `setSessionInvalidHandler` (`@moix197/base-ui`), so any 401 `session_invalid` response seen by `getCall` / `postCall` (hence `useDashboardData`) signs the user out once per page load. Renders nothing.

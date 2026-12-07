@@ -93,18 +93,29 @@ export function parseBroadcastRequest(body: unknown): BroadcastRequest | null {
 /**
  * POST /disconnect body: exactly one target. `userId` drops every socket of
  * that user (ban / deletion); `userTenantId` drops the sockets of one tenant
- * membership (removed, deactivated or role changed).
+ * membership (removed, deactivated or role changed); `tenantId` drops every
+ * socket of a tenant (tenant deleted).
  */
-export type DisconnectRequest = { userId: string } | { userTenantId: string };
+export type DisconnectRequest = { userId: string } | { userTenantId: string } | { tenantId: string };
+
+const DISCONNECT_TARGET_KEYS = ["userId", "userTenantId", "tenantId"] as const;
 
 /** Validates a POST /disconnect body; returns null unless exactly one ObjectId target is given. */
 export function parseDisconnectRequest(body: unknown): DisconnectRequest | null {
     if (!isPlainObject(body)) return null;
-    const { userId, userTenantId } = body;
-    if (userId != null && userTenantId != null) return null;
-    if (isObjectIdString(userId)) return { userId };
-    if (isObjectIdString(userTenantId)) return { userTenantId };
-    return null;
+    const present = DISCONNECT_TARGET_KEYS.filter((key) => body[key] != null);
+    if (present.length !== 1) return null;
+    const [key] = present;
+    const id = body[key];
+    if (!isObjectIdString(id)) return null;
+    if (key === "userId") return { userId: id };
+    if (key === "userTenantId") return { userTenantId: id };
+    return { tenantId: id };
+}
+
+/** Socket.IO room holding every socket connected to one tenant. */
+export function tenantRoomFor(tenantId: string): string {
+    return `tenant:${tenantId}`;
 }
 
 /** Socket.IO room holding every socket of one user (all tenants). */
@@ -119,9 +130,9 @@ export function userTenantRoomFor(userTenantId: string): string {
 
 /** Room to disconnect for a validated /disconnect request. */
 export function disconnectRoomFor(request: DisconnectRequest): string {
-    return "userId" in request
-        ? userIdRoomFor(request.userId)
-        : userTenantRoomFor(request.userTenantId);
+    if ("userId" in request) return userIdRoomFor(request.userId);
+    if ("userTenantId" in request) return userTenantRoomFor(request.userTenantId);
+    return tenantRoomFor(request.tenantId);
 }
 
 function toOrigin(url: string): string | null {

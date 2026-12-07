@@ -29,6 +29,8 @@ const tenants = {
     },
     skipRoleCheckForCreate: true, // Anyone authenticated can create workspace
     requiresActiveTenant: false, // Bootstrap category — can be created with no active tenant
+    // Post-commit: drop every live socket in the deleted tenant's room.
+    afterDelete: [{ type: "disconnectRealtimeUser", by: "tenantId", field: "_id" }],
     /*access: { you can handle access from here if needed
         system: {
             create: [],

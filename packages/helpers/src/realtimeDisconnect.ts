@@ -1,7 +1,7 @@
 import { isObjectIdString } from "./objectId";
 
-/** Exactly one target: a user (all tenants, e.g. ban) or one tenant membership. */
-export type RealtimeDisconnectTarget = { userId: string } | { userTenantId: string };
+/** Exactly one target: a user (all tenants, e.g. ban), one tenant membership, or a whole tenant (deleted). */
+export type RealtimeDisconnectTarget = { userId: string } | { userTenantId: string } | { tenantId: string };
 
 const DISCONNECT_TIMEOUT_MS = 3000;
 
@@ -18,12 +18,13 @@ function toValidTarget(target: RealtimeDisconnectTarget): RealtimeDisconnectTarg
     if ("userTenantId" in target) {
         return isObjectIdString(target.userTenantId) ? { userTenantId: target.userTenantId } : null;
     }
+    if ("tenantId" in target) return isObjectIdString(target.tenantId) ? { tenantId: target.tenantId } : null;
     return null;
 }
 
 /**
  * Asks the realtime server (POST /disconnect, WS_SECRET auth) to drop the live
- * sockets of a banned user or a changed membership. Best effort: never throws,
+ * sockets of a banned user, a changed membership or a deleted tenant. Best effort: never throws,
  * and a clean no-op when realtime is disabled (NEXT_PUBLIC_REALTIME_DRIVER=none
  * or REALTIME_URL/WS_SECRET unset). Returns true only when the server accepted it.
  */

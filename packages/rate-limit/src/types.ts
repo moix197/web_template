@@ -11,6 +11,28 @@ export class RateLimitPolicyError extends Error {
   }
 }
 
+/**
+ * What a `keyBy: ["ip"]` policy does when no client IP is known (no
+ * `VERCEL`, no `RATE_LIMIT_TRUSTED_PROXY`). Without it the limit is skipped.
+ */
+export interface NoIpFallback {
+  /**
+   * Key by the authenticated user from the request context instead (set by
+   * `authMiddleware`, which runs before the rate-limit middleware), keeping
+   * the policy's own limit. Unauthenticated requests fall through.
+   */
+  byUser?: boolean;
+  /**
+   * Count every remaining no-IP request in ONE site-wide bucket with this
+   * limit per window. For unauthenticated endpoints that send email or
+   * write: bounds abuse when per-IP limits can't work. Size it well above
+   * the per-IP limit so normal traffic of a small deployment is unaffected
+   * (one client can exhaust it for everyone, so it is a backstop, not a
+   * per-client limit). Not supported for token-bucket policies.
+   */
+  siteWideLimit?: number;
+}
+
 export interface RateLimitPolicyBase {
   limit: number;
   windowMs: number;
@@ -34,6 +56,8 @@ export interface RateLimitPolicyBase {
    * email-sensitive limits; every hit is a Mongo write.
    */
   pinDurableStore?: boolean;
+  /** No-client-IP behaviour for `keyBy: ["ip"]` policies; see `NoIpFallback`. */
+  noIpFallback?: NoIpFallback;
 }
 
 export type RateLimitPolicy =
@@ -77,13 +101,16 @@ export interface WebhookRateLimitConfig {
 
 /**
  * Canonical default rate-limit policy applied to every route that does not
- * specify its own policy. Fixed-window, 400 requests per minute, keyed by IP.
+ * specify its own policy. Fixed-window, 400 requests per minute, keyed by IP;
+ * with no client IP, keyed by the authenticated user when `authMiddleware`
+ * ran, else skipped.
  */
 export const DEFAULT_RATE_LIMIT_POLICY: RateLimitPolicy = {
   strategy: "fixed-window",
   limit: 400,
   windowMs: 60_000,
   keyBy: ["ip"],
+  noIpFallback: { byUser: true },
 } as const;
 
 /**
