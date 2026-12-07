@@ -1,5 +1,5 @@
 import { config, getAuthConfig } from "../../config";
-import { getAuthToken } from "./token";
+import { getVerifiedSessionUser } from "./sessionUser";
 import {
   Action,
   canDoCategory,
@@ -52,8 +52,15 @@ async function requireUserWithRole({
   populate,
   checkIfItemExistsOnDb = config?.checkIfItemExistsOnDb, // pass your config.checkIfItemExistsOnDb here
 }: RequireParams) {
-  const token: any = await getAuthToken({ req, secret });
-  const systemRole = token?.role ?? null;
+  // Bans, demotions and deletions apply on this request: the token's own
+  // `role` is replaced by the current `users.role` (fails closed).
+  const token: any = await getVerifiedSessionUser({
+    req,
+    secret,
+    models,
+    checkIfItemExistsOnDb,
+  });
+  const systemRole = token.role ?? null;
 
   // Decide allow-lists (explicit wins; else config; else empty)
   const { allowedSystemRoles: sysAllowed, allowedTenantRoles: tenAllowed } =
