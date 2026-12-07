@@ -1,23 +1,69 @@
 /**
- * Batch session re-validation for the realtime server's periodic re-check
- * (`POST /api/realtime/sessions`, WS_SECRET-protected). Each entry is the
- * identity a socket proved at handshake; it stays valid only while the user
- * exists and is not banned, the membership is `active` in that tenant, and the
- * tenant still exists. Server-only.
+ * Realtime session admission, shared by the socket handshake
+ * (`/api/getUserTenantForSocket`) and the realtime server's periodic batch
+ * re-check (`POST /api/realtime/sessions`, WS_SECRET-protected). Both apply
+ * `isRealtimeSessionAdmissible`, so a session the handshake would refuse is
+ * also reported invalid by the re-check. Server-only.
  */
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
 import { timingSafeEqual } from "@moix197/helpers/src/utils";
+import type { MembershipStatus } from "@moix197/helpers/src/types/statusTypes";
 import { isBannedSystemRole } from "./sessionUser";
+import { roleAllowed } from "./helpers";
 
 /** Max sessions per request; the realtime server batches at or below this. */
 export const MAX_REALTIME_SESSION_BATCH = 100;
 const MIN_WS_SECRET_LENGTH = 32;
-const ACTIVE_MEMBERSHIP = "active";
+const ACTIVE_MEMBERSHIP: MembershipStatus = "active";
+
+/** `users.role` values admitted to the realtime server (handshake auth + re-check). */
+export const REALTIME_SYSTEM_ROLES: readonly string[] = ["owner", "user", "viewer"];
+/** `userTenants.role` values admitted to the realtime server (handshake auth + re-check). */
+export const REALTIME_TENANT_ROLES: readonly string[] = ["owner", "videographer"];
 
 export interface RealtimeSession {
     userId: string;
     userTenantId: string;
     tenantId: string;
+}
+
+/** What admission depends on; null user/membership = not found. */
+export interface RealtimeAdmissionFacts {
+    user: { role?: unknown } | null;
+    membership: { status?: unknown; role?: unknown } | null;
+    tenantExists: boolean;
+}
+
+const roleOf = (role: unknown): string | null => (typeof role === "string" ? role : null);
+
+/**
+ * The one realtime admission rule: the user exists and is not banned, its
+ * system role and the membership's tenant role are admitted, the membership
+ * is `active` and the tenant still exists.
+ */
+export function isRealtimeSessionAdmissible({ user, membership, tenantExists }: RealtimeAdmissionFacts): boolean {
+    if (!user || isBannedSystemRole(user.role) || !tenantExists) return false;
+    if (!membership || membership.status !== ACTIVE_MEMBERSHIP) return false;
+    return (
+        roleAllowed([...REALTIME_SYSTEM_ROLES], roleOf(user.role)) &&
+        roleAllowed([...REALTIME_TENANT_ROLES], roleOf(membership.role))
+    );
+}
+
+/** Admission facts from a resolved handshake auth (`requireUserWithRole` result, tenantId populated). */
+export function realtimeAdmissionFromAuth({
+    userToken,
+    userTenant,
+}: {
+    userToken: unknown;
+    userTenant: { status?: unknown; role?: unknown; tenantId?: { _id?: unknown } | null } | null | undefined;
+}): RealtimeAdmissionFacts {
+    const role = (userToken as { role?: unknown } | null | undefined)?.role;
+    return {
+        user: userToken ? { role } : null,
+        membership: userTenant ?? null,
+        tenantExists: userTenant?.tenantId?._id != null,
+    };
 }
 
 type DbDoc = Record<string, unknown>;
@@ -56,7 +102,7 @@ export function parseRealtimeSessionBatch(body: unknown): RealtimeSession[] | nu
 const idOf = (value: unknown): string => String(value ?? "");
 const unique = (ids: string[]): string[] => [...new Set(ids)];
 
-async function findActiveUserIds(userIds: string[], models: unknown, getDataFromDb: GetDataFromDb) {
+async function findUsersById(userIds: string[], models: unknown, getDataFromDb: GetDataFromDb) {
     const users = await getDataFromDb({
         category: "users",
         data: { _id: { $in: userIds } },
@@ -64,7 +110,7 @@ async function findActiveUserIds(userIds: string[], models: unknown, getDataFrom
         select: "_id role",
         limit: userIds.length,
     });
-    return new Set(users.filter((u) => !isBannedSystemRole(u.role)).map((u) => idOf(u._id)));
+    return new Map(users.map((u) => [idOf(u._id), u]));
 }
 
 /** Active memberships keyed by id, always filtered by tenantId + status. */
@@ -77,7 +123,7 @@ async function findActiveMemberships(sessions: RealtimeSession[], models: unknow
             status: ACTIVE_MEMBERSHIP,
         },
         models,
-        select: "_id userId tenantId",
+        select: "_id userId tenantId role status",
         limit: sessions.length,
     });
     return new Map(memberships.map((m) => [idOf(m._id), m]));
@@ -102,18 +148,22 @@ export async function findInvalidRealtimeSessions(
     sessions: RealtimeSession[],
     { models, getDataFromDb }: { models: unknown; getDataFromDb: GetDataFromDb },
 ): Promise<string[]> {
-    const [activeUsers, memberships, tenants] = await Promise.all([
-        findActiveUserIds(unique(sessions.map((s) => s.userId)), models, getDataFromDb),
+    const [users, memberships, tenants] = await Promise.all([
+        findUsersById(unique(sessions.map((s) => s.userId)), models, getDataFromDb),
         findActiveMemberships(sessions, models, getDataFromDb),
         findExistingTenantIds(unique(sessions.map((s) => s.tenantId)), models, getDataFromDb),
     ]);
     const isValid = (s: RealtimeSession) => {
         const membership = memberships.get(s.userTenantId);
+        // The membership must still be this session's identity before the shared rule applies.
+        const ownsMembership = idOf(membership?.userId) === s.userId && idOf(membership?.tenantId) === s.tenantId;
         return (
-            activeUsers.has(s.userId) &&
-            tenants.has(s.tenantId) &&
-            idOf(membership?.userId) === s.userId &&
-            idOf(membership?.tenantId) === s.tenantId
+            ownsMembership &&
+            isRealtimeSessionAdmissible({
+                user: users.get(s.userId) ?? null,
+                membership: membership ?? null,
+                tenantExists: tenants.has(s.tenantId),
+            })
         );
     };
     return unique(sessions.filter((s) => !isValid(s)).map((s) => s.userTenantId));
