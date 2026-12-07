@@ -12,3 +12,7 @@ export { default as InputText } from "./src/components/InputText";
 // Auto-Save Status Provider and Hooks
 export { AutoSaveStatusProvider } from "./src/providers/AutoSaveStatusProvider";
 export * from "./src/hooks";
+
+// Config field-list helpers
+export { requireCreateFields, sectionFormFields } from "./src/utils";
+export type { CreateFormValues, SectionValues, FormExistingValues } from "./src/types";

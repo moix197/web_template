@@ -17,7 +17,7 @@ export interface FormActionResult {
 
 interface validateFormAndLaunchActionsProps<
     TState,
-    TResult extends FormActionResult | null | undefined,
+    TResult extends FormActionResult | null | undefined | void,
 > {
     state: TState;
     validationValues: ValidationRules;
@@ -32,7 +32,7 @@ interface validateFormAndLaunchActionsProps<
 
 async function validateFormAndLaunchActions<
     TState,
-    TResult extends FormActionResult | null | undefined,
+    TResult extends FormActionResult | null | undefined | void,
 >({
     state,
     validationValues,

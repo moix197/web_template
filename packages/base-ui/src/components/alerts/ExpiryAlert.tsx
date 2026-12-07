@@ -10,7 +10,7 @@ export interface ExpiryAlertProps {
           }
         | null
         | undefined;
-    itemNameField: string;
+    itemNameField: string | undefined;
     labels?: {
         prefix?: string;
         suffix?: string;
@@ -33,7 +33,7 @@ export function ExpiryAlert({
     const { prefix = "Your", suffix = "will expire on" } = labels;
 
     // Get item name from the specified field
-    const itemName = item[itemNameField] || "Item";
+    const itemName = item[String(itemNameField)] || "Item";
 
     // Format cancelAt date
     const expiryDate = new Date(item.cancelAt);

@@ -11,7 +11,7 @@ export interface ScheduledItemAlertProps<TSession = unknown> {
           }
         | null
         | undefined;
-    itemNameField: string;
+    itemNameField: string | undefined;
     priceField?: string;
     checkoutSession?: TSession;
     onCompletePayment?: (session: TSession) => void;
@@ -46,7 +46,7 @@ export function ScheduledItemAlert<TSession = unknown>({
     } = labels;
 
     // Get item name from the specified field
-    const itemName = item[itemNameField] || "Item";
+    const itemName = item[String(itemNameField)] || "Item";
 
     // Format scheduled date
     const activationDate = new Date(item.scheduledActivationDate);

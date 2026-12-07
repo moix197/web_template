@@ -13,7 +13,7 @@ import { thrownMessage } from "../../utils/thrownMessage";
 export interface PayPalButtonProps {
     planId: string | undefined;
     merchantAccountId: string;
-    activeTenant: DataRecord | undefined; // REQUIRED: Active tenant for security/isolation
+    activeTenant: DataRecord | null | undefined; // REQUIRED (null until the tenant loads): Active tenant for security/isolation
     mode?: "one-time" | "subscription"; // Payment mode (default: "one-time")
     contactId?: string; // Optional: B2B flow (one-time only)
     parentModel?: string; // Optional: defaults to Plan (one-time only)

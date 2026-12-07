@@ -31,7 +31,7 @@ export interface BulkRowValidationResult {
  */
 export function validateBulkRow(
     row: Record<string, unknown>,
-    dataModel: DataModelField[],
+    dataModel: readonly DataModelField[],
     rowIndex?: number,
 ): BulkRowValidationResult {
     if (typeof rowIndex === "number" && rowIndex >= 100) {

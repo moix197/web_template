@@ -4,8 +4,8 @@ import { Badge } from "../badges/Badge";
 import { Separator } from "../ui/separator";
 
 interface CategoryPageHeaderProps {
-    icon?: React.ComponentType<{ size?: number; className?: string }>;
-    title: string;
+    icon?: React.ComponentType<{ size?: number | string; className?: string }>;
+    title?: string;
     itemCount?: number | null;
     action?: React.ReactNode;
     className?: string;

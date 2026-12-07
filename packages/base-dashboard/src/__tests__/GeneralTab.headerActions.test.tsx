@@ -13,7 +13,14 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render } from "@testing-library/react";
 import React, { type ComponentProps } from "react";
 import { readProperty } from "@moix197/helpers";
-import type { CustomActionDef, UpdateFieldCustomAction } from "@moix197/helpers";
+import type {
+    CustomActionDef,
+    ResolvedConfigTexts,
+    UpdateFieldCustomAction,
+} from "@moix197/helpers";
+
+/** Config actions as the dashboard context holds them (texts resolved). */
+type ResolvedUpdateFieldAction = ResolvedConfigTexts<UpdateFieldCustomAction>;
 import type { QuickMenuWithIcons as QuickMenuWithIconsComponent } from "@moix197/base-ui";
 import type { PersistentSection as PersistentSectionComponent } from "../components/PersistentSection";
 import type { DashboardConfigMap } from "../types/sections.types";
@@ -92,7 +99,7 @@ function makeRecord(overrides?: Record<string, unknown>): DashboardItem {
 
 /** Generic "widgets" config — NOT aiEmailDrafts — with headerActions */
 function makeConfigWithHeaderActions(
-    actions: readonly CustomActionDef[] = [makeAction()],
+    actions: readonly ResolvedConfigTexts<CustomActionDef>[] = [makeAction()],
 ): DashboardConfigMap {
     return {
         widgets: makeDashboardConfig("widgets", {
@@ -122,8 +129,8 @@ function makeConfigWithoutHeaderActions(): DashboardConfigMap {
 }
 
 function makeAction(
-    overrides?: Partial<UpdateFieldCustomAction>,
-): UpdateFieldCustomAction {
+    overrides?: Partial<ResolvedUpdateFieldAction>,
+): ResolvedUpdateFieldAction {
     return {
         actionType: "updateField",
         title: "Approve",

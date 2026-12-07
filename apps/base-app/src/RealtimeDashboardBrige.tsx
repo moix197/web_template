@@ -2,6 +2,7 @@
 import { useContext, useEffect } from "react";
 import { DashboardDataContext } from "@moix197/base-dashboard";
 import { getClientSocket, shouldReconnectAfterDisconnect } from "./utils/getClientSocket";
+import type { RealtimeListenEvents } from "./utils/getClientSocket";
 
 type Props = { tenantId?: string | null };
 export default function RealtimeDashboardBridge({ tenantId }: Props) {
@@ -30,7 +31,7 @@ export default function RealtimeDashboardBridge({ tenantId }: Props) {
 
         // connect logs (fine, just once per mount)
         const onConnect = () => console.log("[WS] connected:", socket.id);
-        const onConnErr = (e: any) =>
+        const onConnErr = (e: Error) =>
             console.warn("[WS] connect_error:", e?.message || e);
         const onDisconnect = (reason: string) => {
             console.log("[WS] disconnected:", reason);
@@ -48,7 +49,7 @@ export default function RealtimeDashboardBridge({ tenantId }: Props) {
         // Rooms are automatically joined via server authentication middleware
         console.log("[WS] Authenticated connection for tenant:", tenantId);
 
-        const onUpdated = (p: any) => {
+        const onUpdated: RealtimeListenEvents["category:itemUpdated"] = (p) => {
             console.log("[WS] category:itemUpdated:", p);
             const { category, id, patch } = p;
 
@@ -58,7 +59,7 @@ export default function RealtimeDashboardBridge({ tenantId }: Props) {
             updateFrontData(category, id, patch, false);
         };
 
-        const onCreated = (p: any) => {
+        const onCreated: RealtimeListenEvents["category:itemCreated"] = (p) => {
             console.log("[WS] category:itemCreated:", p);
             const { category, id, item } = p;
 
@@ -66,7 +67,7 @@ export default function RealtimeDashboardBridge({ tenantId }: Props) {
             attachItemToFrontData(category, id, item, false);
         };
 
-        const onDeleted = (p: any) => {
+        const onDeleted: RealtimeListenEvents["category:itemDeleted"] = (p) => {
             console.log("[WS] category:itemDeleted:", p);
             const { category, id } = p;
 
@@ -74,7 +75,7 @@ export default function RealtimeDashboardBridge({ tenantId }: Props) {
             removeItemFromFrontData(category, id, false);
         };
 
-        const onScopeRefetch = (p: any) => {
+        const onScopeRefetch: RealtimeListenEvents["scope:refetch"] = (p) => {
             console.log("[WS] scope:refetch:", p);
             const { scope } = p;
 
@@ -86,7 +87,7 @@ export default function RealtimeDashboardBridge({ tenantId }: Props) {
         };
 
         // NEW: Handle notification-based broadcasts (secure, no data leak)
-        const onItemChanged = (p: any) => {
+        const onItemChanged: RealtimeListenEvents["category:itemChanged"] = (p) => {
             console.log("[WS] category:itemChanged:", p);
             const { category, id: itemId, changeType } = p;
 

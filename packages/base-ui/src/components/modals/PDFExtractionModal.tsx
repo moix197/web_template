@@ -13,7 +13,7 @@ interface PDFExtractionModalProps {
     onClose: () => void;
     itemId: string;
     category: string;
-    tenantId: string;
+    tenantId: string | undefined;
     onSuccess: () => void;
 }
 

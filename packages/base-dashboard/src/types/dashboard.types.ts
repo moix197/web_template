@@ -1,5 +1,9 @@
 import type { ReactNode } from "react";
-import type { DataRecord } from "@moix197/helpers";
+import type {
+    ClientCategoryConfig,
+    DataRecord,
+    ResolvedConfigTexts,
+} from "@moix197/helpers";
 import type { CategoryStatus } from "./status.types";
 
 // Cache keys are deterministic strings produced by `buildCacheKey` (Phase 3).
@@ -41,17 +45,16 @@ export type UserTenantRow = DashboardItem & {
 };
 
 /**
- * The context's `config` as app code reads it today. At runtime it is a
- * `ClientCategoryConfigMap` (role-filtered configs keyed by category); code in
- * this package reads it through that type (`const config:
- * ClientCategoryConfigMap = ctx.config`). Kept loose for the app wave: typing
- * it strictly (even as `DashboardConfigMap`) breaks ~32 reads in apps/base-app
- * that treat `ConfigText` labels as strings and readonly config arrays as
- * mutable; forms' `FormDrawer` / `FormInline` also forward its field lists to
- * `GeneralTab` untyped. Migrate those, then
- * replace this alias with `ClientCategoryConfigMap`.
+ * A category config as the dashboard context exposes it: the role-filtered
+ * client config (`ClientCategoryConfig`) after the app's
+ * `resolveConfigLocales` pass, so every `ConfigText` is a plain string.
  */
-export type LooseClientConfigMap = any;
+export type ResolvedClientCategoryConfig = ResolvedConfigTexts<ClientCategoryConfig>;
+
+/** Category name -> `ResolvedClientCategoryConfig` (the context's `config`). */
+export type ResolvedClientConfigMap = Readonly<
+    Partial<Record<string, ResolvedClientCategoryConfig>>
+>;
 
 // Standard shape returned by every fetcher in the context. The `metadata.allowed`
 // flag is set from the backend's permission resolution.
@@ -163,7 +166,7 @@ export type DashboardContextValue = {
     readonly [category: string]: unknown;
     /** `system.*` data (plans, merchantAccounts, ...) keyed by category, as fetched. */
     system: Partial<Record<string, CachedCategoryValue>>;
-    config: LooseClientConfigMap;
+    config: ResolvedClientConfigMap;
     isLoading: boolean;
     cacheVersion: number;
     // Scope identifier — the tenant prop passed to the provider, normalized
