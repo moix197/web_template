@@ -65,10 +65,14 @@ export function buildHookWriteFilter({
     return scopeFilterToTenant(filter, tenantId);
 }
 
+/** Models a hook write reaches (`updateOne` / `schema` for hook updates). */
+export type HookWriteModels = Models<Pick<DbModel, "updateOne" | "schema">>;
+
 export interface HookUpdateArgs {
     category: string;
     data: Record<string, unknown>;
-    models: Models<Pick<DbModel, "updateOne" | "schema">>;
+    /** Absent registry: the update fails with "No model found" (engine runs without models). */
+    models: HookWriteModels | undefined;
     filter: unknown;
     modelKey?: string;
     session?: ClientSession;

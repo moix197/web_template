@@ -1,14 +1,25 @@
-import { broadcastRealtimeEvent, buildDataScopeFilter, getByPath } from "@moix197/helpers";
+import {
+    broadcastRealtimeEvent,
+    buildDataScopeFilter,
+    type DataRecord,
+    type DataScopeUserTenant,
+} from "@moix197/helpers";
+import { getByPathStrict } from "@moix197/helpers/src/utils";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
+import { isRecord } from "@moix197/helpers/src/configHelpers/readFormFields";
+import type { Filter } from "@moix197/db/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
 import { runPostCommit } from "./postCommit";
+import type { HookModelRegistry, HookUserContext, HookUserTenant } from "./hookEngineTypes";
+import { callOptionalToString } from "./untypedAccess";
 
 /**
  * Tenant id from the membership returned by requireUserWithRole (populated or not).
  * Prefer this over client-sent activeTenant for DB filters.
  */
-export function getMembershipTenantId(userTenant: any): string {
-    const tenantId = idToString(userTenant?.tenantId);
+export function getMembershipTenantId(userTenant: unknown): string {
+    const tenantId = idToString(readProperty(userTenant, "tenantId"));
     if (!isObjectIdString(tenantId)) {
         throw new Error("We could not find the workspace related to this user.");
     }
@@ -64,14 +75,14 @@ export function buildScopedItemFilter({
     category: string;
     id: unknown;
     cfgForCat: unknown;
-    userTenant: any;
-    userToken: any;
+    userTenant: DataScopeUserTenant | null | undefined;
+    userToken: unknown;
 }): ScopedItemFilter {
     const base = buildTenantItemFilter({
         category,
         id,
         tenantId: getMembershipTenantId(userTenant),
-        userId: userToken?.id,
+        userId: readProperty(userToken, "id"),
     });
     if (category === "tenants" || category === "users") return base;
     return buildDataScopeFilter(cfgForCat, userTenant, userToken, base) as ScopedItemFilter;
@@ -82,7 +93,7 @@ export function buildScopedItemFilter({
  * Absent, undefined, or true all preserve the default broadcast behaviour.
  */
 export function shouldBroadcast(cfg: unknown): boolean {
-    return (cfg as any)?.broadcastOnUpdate !== false;
+    return readProperty(cfg, "broadcastOnUpdate") !== false;
 }
 
 /**
@@ -92,13 +103,13 @@ export function shouldBroadcast(cfg: unknown): boolean {
  */
 export function resolveTenantId(
     activeTenant: { _id?: string } | undefined,
-    userTenant: { tenantId?: { _id?: string } | string } | null,
+    userTenant: { tenantId?: unknown } | null | undefined,
     fallback?: string,
 ): string {
     const resolved =
         activeTenant?._id ||
         (userTenant?.tenantId as { _id?: string } | undefined)?._id ||
-        (userTenant?.tenantId as any)?.toString?.() ||
+        callOptionalToString(userTenant?.tenantId) ||
         fallback;
 
     if (!resolved) {
@@ -136,14 +147,14 @@ function isEqualityValue(value: unknown): boolean {
  */
 export function resolveHookFilter(
     hookFilter: Record<string, unknown> | undefined,
-    item: any,
+    item: unknown,
 ): Record<string, unknown> | null {
     if (!hookFilter || typeof hookFilter !== "object") return null;
     const filter: Record<string, unknown> = {};
     let references = 0;
     for (const [key, value] of Object.entries(hookFilter)) {
         const resolved =
-            typeof value === "string" ? getByPath(item, value) : undefined;
+            typeof value === "string" ? getByPathStrict(item, value) : undefined;
         if (resolved !== undefined && resolved !== null) {
             if (!isEqualityValue(resolved)) return null;
             filter[key] = resolved;
@@ -166,7 +177,7 @@ export function resolveHookFilter(
  */
 export function buildCascadeDeleteFilter(
     hookFilter: Record<string, unknown> | undefined,
-    item: any,
+    item: unknown,
     tenantId: string,
 ): Record<string, unknown> | null {
     if (!isObjectIdString(tenantId)) return null;
@@ -179,7 +190,19 @@ export function buildCascadeDeleteFilter(
  * Loads one item pinned to the caller's tenant (see buildTenantItemFilter).
  * Returns the document (not an array) or null. getDataFromDb is injected.
  */
-export async function findTenantItem({
+/** `getDataFromDb` as findTenantItem calls it; `TDoc` is the stored row shape. */
+export type TenantItemRead<TDoc> = (args: {
+    category: string;
+    data: Filter;
+    models: HookModelRegistry;
+    modelKey?: string;
+}) => Promise<readonly TDoc[] | TDoc | null>;
+
+function isRowList<TDoc>(rows: readonly TDoc[] | TDoc | null): rows is readonly TDoc[] {
+    return Array.isArray(rows);
+}
+
+export async function findTenantItem<TDoc = DataRecord>({
     category,
     id,
     tenantId,
@@ -192,13 +215,13 @@ export async function findTenantItem({
     id: unknown;
     tenantId: string;
     userId?: unknown;
-    models: any;
+    models: HookModelRegistry;
     modelKey?: string;
-    getDataFromDb: (args: any) => Promise<any>;
-}): Promise<any | null> {
+    getDataFromDb: TenantItemRead<TDoc>;
+}): Promise<TDoc | null> {
     const filter = buildTenantItemFilter({ category, id, tenantId, userId });
     const rows = await getDataFromDb({ category, data: { ...filter }, models, modelKey });
-    return (Array.isArray(rows) ? rows[0] : rows) ?? null;
+    return (isRowList(rows) ? rows[0] : rows) ?? null;
 }
 
 /**
@@ -208,11 +231,12 @@ export async function findTenantItem({
  * which appears 9× across create and update.
  */
 export function buildUserContext(
-    userToken: any,
-    userTenant: any | null,
-): any {
+    userToken: unknown,
+    userTenant: HookUserTenant | null | undefined,
+): HookUserContext {
     return {
-        ...userToken,
+        // The verified session token (an object); its claims become the context's fields.
+        ...(isRecord(userToken) ? userToken : undefined),
         userTenant: { ...((userTenant && userTenant) || {}) },
     };
 }
@@ -237,9 +261,16 @@ export async function broadcastItemEvent(opts: {
     category: string;
     itemId: string;
     tenantId: string;
-    cfgForCat: any;
-    item: any;
-    patch?: any;
+    /** The category config (`broadcastOnUpdate`, `data.scopeField` are read). */
+    cfgForCat:
+        | {
+              readonly broadcastOnUpdate?: boolean;
+              readonly data?: { readonly scopeField?: string; readonly [key: string]: unknown };
+          }
+        | null
+        | undefined;
+    item: unknown;
+    patch?: unknown;
 }): Promise<void> {
     const { event, category, itemId, tenantId, cfgForCat, item, patch } = opts;
 
@@ -249,7 +280,8 @@ export async function broadcastItemEvent(opts: {
 
     // Runs after the write committed: a down realtime server must not fail the request.
     await runPostCommit(`broadcast ${event}`, async () => {
-        if (scopeField && item?.[scopeField]) {
+        const scopeOwner = scopeField ? readProperty(item, scopeField) : undefined;
+        if (scopeField && scopeOwner) {
             await broadcastRealtimeEvent({
                 event,
                 category,
@@ -257,7 +289,8 @@ export async function broadcastItemEvent(opts: {
                 item,
                 tenantId,
                 patch,
-                targetUserTenantId: item[scopeField],
+                // Sent as JSON: an ObjectId owner serializes to the same id string.
+                targetUserTenantId: callOptionalToString(scopeOwner),
             });
         } else {
             await secureBroadcast({

@@ -1,9 +1,21 @@
 import { resolveTenantLanguage } from "@moix197/i18n/server";
 import type { Locale } from "@moix197/i18n";
+import type { Filter } from "@moix197/db/server";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 
-export interface ResolveTenantLocaleByIdDeps {
-    getDataFromDb: Function;
-    models: any;
+/**
+ * Injected reads. `TModels` is the caller's model registry type, handed back
+ * to its own `getDataFromDb` unchanged.
+ */
+export interface ResolveTenantLocaleByIdDeps<TModels = unknown> {
+    getDataFromDb: (args: { category: string; data: Filter; models: TModels }) => Promise<unknown>;
+    models: TModels;
+}
+
+/** The tenant row's `language` as `resolveTenantLanguage` reads it (non-strings never match a locale). */
+function readTenantLanguage(tenant: unknown): { language?: string } {
+    const language = readProperty(tenant, "language");
+    return typeof language === "string" ? { language } : {};
 }
 
 /**
@@ -15,9 +27,9 @@ export interface ResolveTenantLocaleByIdDeps {
  *
  * Backend-only — never import in a client component.
  */
-export async function resolveTenantLocaleById(
+export async function resolveTenantLocaleById<TModels>(
     tenantId: string,
-    deps: ResolveTenantLocaleByIdDeps,
+    deps: ResolveTenantLocaleByIdDeps<TModels>,
 ): Promise<Locale> {
     const { getDataFromDb, models } = deps;
     try {
@@ -26,8 +38,8 @@ export async function resolveTenantLocaleById(
             data: { _id: tenantId },
             models,
         });
-        const tenant = Array.isArray(tenants) ? tenants[0] : tenants ?? null;
-        return resolveTenantLanguage(tenant);
+        const tenant: unknown = Array.isArray(tenants) ? tenants[0] : tenants ?? null;
+        return resolveTenantLanguage(readTenantLanguage(tenant));
     } catch {
         return resolveTenantLanguage(null);
     }

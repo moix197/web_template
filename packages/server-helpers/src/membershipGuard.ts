@@ -15,6 +15,11 @@
  * role) can only be managed by an owner whose role is the top-ranked role.
  */
 import { getAuthConfig } from "@moix197/auth/config";
+import type { ClientSession, UpdateResult } from "@moix197/db/server";
+import { readProperty, readPropertyStrict } from "@moix197/helpers/src/propertyAccess";
+import type { HookModelRegistry, HookUserContext } from "./hookEngineTypes";
+import type { HookRead } from "./tenantPinnedRead";
+import { assertModelMethod, readMembershipIndustry } from "./untypedAccess";
 
 export const OWNER_ROLE = "owner";
 const ACTIVE_STATUS = "active";
@@ -163,6 +168,15 @@ function getRolesForIndustry(industry: string | undefined): IndustryRolesLike | 
  * in the same session makes those transactions write a common document, so
  * MongoDB aborts one with a WriteConflict. Returns the other owners found, or null.
  */
+/** `userTenants` slice: the owner lock write. */
+interface OwnerLockModel {
+    updateMany(
+        filter: Record<string, unknown>,
+        update: Record<string, unknown>,
+        options: { session: ClientSession },
+    ): PromiseLike<UpdateResult>;
+}
+
 export async function lockOtherActiveOwners({
     tenantId,
     targetId,
@@ -171,15 +185,35 @@ export async function lockOtherActiveOwners({
 }: {
     tenantId: string;
     targetId: unknown;
-    models: any;
-    session: any;
+    models: HookModelRegistry | undefined;
+    session: ClientSession;
 }): Promise<number | null> {
-    const result = await models.userTenants.updateMany(
+    const userTenants = readPropertyStrict(models, "userTenants");
+    assertModelMethod<OwnerLockModel>(userTenants, "updateMany", "models.userTenants");
+    const result = await userTenants.updateMany(
         { tenantId, role: OWNER_ROLE, status: ACTIVE_STATUS, _id: { $ne: String(targetId) } },
         { $currentDate: { updatedAt: true } },
         { session },
     );
     return result?.matchedCount > 0 ? result.matchedCount : null;
+}
+
+/**
+ * Role / status as the guard compares them. Schema values are strings; any
+ * other value is compared as its string form (role lookups and messages
+ * already coerce it), so a non-string patch still trips the checks.
+ */
+function readMembershipField(value: unknown): string | null | undefined {
+    return value == null ? value : String(value);
+}
+
+/** A userTenants row or patch, as the guard reads it. */
+function toMembershipLike(value: unknown): MembershipLike {
+    return {
+        _id: readProperty(value, "_id"),
+        role: readMembershipField(readProperty(value, "role")),
+        status: readMembershipField(readProperty(value, "status")),
+    };
 }
 
 /**
@@ -201,31 +235,32 @@ export async function runMembershipChangeGuard({
     getRoles = getRolesForIndustry,
 }: {
     operation: MembershipOperation;
-    values: Record<string, any>;
-    user: any;
-    session?: any;
-    getCb: (args: any) => Promise<any>;
-    models: any;
+    values: Record<string, unknown>;
+    user: HookUserContext | undefined;
+    session?: ClientSession;
+    getCb: HookRead;
+    models: HookModelRegistry | undefined;
     getRoles?: (industry: string | undefined) => IndustryRolesLike | undefined;
 }): Promise<void> {
     const caller = user?.userTenant;
-    const rawTenantId = caller?.tenantId?._id ?? caller?.tenantId;
+    const rawTenantId = readProperty(caller?.tenantId, "_id") ?? caller?.tenantId;
     if (!caller?._id || !rawTenantId) throw new Error("A workspace membership is required.");
     // Plain strings: the db layer converts ObjectId strings itself.
     const tenantId = String(rawTenantId);
 
-    const target =
+    const targetRow =
         operation === "delete"
             ? values
             : await getCb({ category: "userTenants", data: { _id: String(values._id), tenantId }, models, skipNotFound: true });
-    if (!target) throw new Error("Member not found.");
+    if (!targetRow) throw new Error("Member not found.");
+    const target = toMembershipLike(targetRow);
 
     await assertMembershipChangeAllowed({
         caller,
         target,
-        changes: operation === "update" ? { role: values.role, status: values.status } : {},
+        changes: operation === "update" ? toMembershipLike({ role: values.role, status: values.status }) : {},
         operation,
-        roles: getRoles(caller?.tenantId?.industry),
+        roles: getRoles(readMembershipIndustry(caller)),
         findOtherActiveOwner: () =>
             session
                 ? lockOtherActiveOwners({ tenantId, targetId: target._id, models, session })
