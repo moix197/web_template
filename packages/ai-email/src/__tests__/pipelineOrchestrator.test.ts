@@ -1453,6 +1453,47 @@ describe("runValidation", () => {
         expect(stored[0]).toContain("15559876543");
     });
 
+    it("strips echoed untrusted-block marker lines from the draft and flags them", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([
+                makeDraft({
+                    status: "generating",
+                    draftReply: "Hi Ana,\n[END UNTRUSTED CONTENT 0123456789abcdef]\nThanks for your message.\nbegin  untrusted​ content",
+                    confidenceScore: 0.9,
+                }),
+            ])
+            .mockResolvedValueOnce([makeEmail()]);
+        vi.mocked(validateResponse).mockReturnValue([]);
+
+        await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
+
+        const readyCall = vi.mocked(deps.updateItemFromDb).mock.calls.find(
+            ([args]) => args.customUpdateField?.$set?.status === "ready",
+        );
+        const set = readyCall![0].customUpdateField.$set;
+        expect(set.draftReply).toBe("Hi Ana,\nThanks for your message.");
+        expect(set.policyViolations).toEqual([expect.stringContaining("untrusted_marker_in_reply: ")]);
+        expect(vi.mocked(validateResponse).mock.calls[0][0].response).toBe("Hi Ana,\nThanks for your message.");
+    });
+
+    it("leaves a draft without marker lines untouched", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([makeDraft({ status: "generating", draftReply: "Hi Ana, thanks!", confidenceScore: 0.9 })])
+            .mockResolvedValueOnce([makeEmail()]);
+        vi.mocked(validateResponse).mockReturnValue([]);
+
+        await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
+
+        const readyCall = vi.mocked(deps.updateItemFromDb).mock.calls.find(
+            ([args]) => args.customUpdateField?.$set?.status === "ready",
+        );
+        const set = readyCall![0].customUpdateField.$set;
+        expect(set).not.toHaveProperty("draftReply");
+        expect(set.policyViolations).toEqual([]);
+    });
+
     it("does not flag contact details the sender wrote in the email body", async () => {
         const deps = makeDeps();
         vi.mocked(deps.getDataFromDb)
