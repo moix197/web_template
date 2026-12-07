@@ -1,6 +1,7 @@
 "use client";
 import { useNotificationActions } from "@moix197/notifications";
 import { MainWithTabs } from "@moix197/dashboard";
+import type { DashboardRelatedSection } from "@moix197/dashboard";
 import {
     AlertBanner,
     CategoryPageHeader,
@@ -126,7 +127,7 @@ function CategoryTabs() {
         }: {
             data: any;
             category: string;
-            itemId: string;
+            itemId: unknown;
             arrayContext?: { arrayName: string; index: number };
             parentValues?: any;
         }) => {
@@ -177,11 +178,11 @@ function CategoryTabs() {
     );
 
     const getRelatedItemsAndOrderByPosition = useCallback((
-        relatedItems: Array<{ showAtMainTop?: boolean; showAtMain?: boolean }>,
+        relatedItems: readonly DashboardRelatedSection[],
     ) => {
         const tempObj: Record<
             "showAtMainTop" | "showAtMain" | "regular",
-            typeof relatedItems
+            DashboardRelatedSection[]
         > = { showAtMainTop: [], showAtMain: [], regular: [] };
 
         relatedItems.forEach((item) => {

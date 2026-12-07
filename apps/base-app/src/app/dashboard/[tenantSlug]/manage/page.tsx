@@ -4,6 +4,7 @@ import {
     useDashboardData,
 } from "@moix197/base-dashboard";
 import { MainWithTabs } from "@moix197/dashboard";
+import type { DashboardRelatedSection } from "@moix197/dashboard";
 import { postCall, TitleXl } from "@moix197/base-ui";
 import { useNotificationActions } from "@moix197/notifications";
 import { useTenantData } from "@moix197/workspaces";
@@ -159,7 +160,9 @@ function OptionsPage() {
     ]);
 
     const update = useCallback(
-        async (formItem: object, cat: string, item_id: string) => {
+        // Called as `updateCb({ data, category, itemId })`: only `formItem`
+        // is ever passed (see the base-dashboard any-removal report).
+        async (formItem: object, cat?: string, item_id?: string) => {
             const postItem = {
                 data: formItem,
                 category: cat,
@@ -174,11 +177,11 @@ function OptionsPage() {
     );
 
     const getRelatedItemsAndOrderByPosition = useCallback((
-        relatedItems: Array<{ showAtMainTop?: boolean; showAtMain?: boolean }>,
+        relatedItems: readonly DashboardRelatedSection[],
     ) => {
         const tempObj: Record<
             "showAtMainTop" | "showAtMain" | "regular",
-            typeof relatedItems
+            DashboardRelatedSection[]
         > = { showAtMainTop: [], showAtMain: [], regular: [] };
 
         relatedItems.forEach((item) => {
