@@ -30,6 +30,7 @@ import { runEnsureSingleDefault } from "./src/ensureSingleDefault";
 import { scopeFilterToTenant } from "@moix197/helpers/src/filterParser";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
 import type { HookRead, HookReadInput } from "./src/tenantPinnedRead";
+import { buildLookupFilter } from "./src/lookupFilter";
 import type {
     BroadcastRefetchSideEffect,
     BroadcastSideEffect,
@@ -283,13 +284,17 @@ async function applyFromDbLookup(
     getCb: HookRead,
     models: HookModelRegistry | undefined,
 ): Promise<void> {
-    // Copy: dynamicData must not mutate the shared config object across requests.
-    const tempData: Record<string, unknown> = { ...(item?.data || {}) };
-    if (item?.dynamicData) {
-        for (const dataitem of item.dynamicData) {
-            tempData[dataitem?.key] =
-                output[dataitem?.value] ?? workingValues[dataitem?.value];
-        }
+    // A new object: dynamicData must not mutate the shared config object across requests.
+    const { filter: tempData, missing } = buildLookupFilter(
+        item.data,
+        item.dynamicData,
+        (path) => output[path] ?? workingValues[path],
+    );
+    if (missing.length) {
+        if (item.skipNotFound) return;
+        throw new Error(
+            `[runConfigActions] fromDbValues lookup on "${item.name}" needs ${missing.map((path) => `"${path}"`).join(", ")}, which is missing or empty`,
+        );
     }
 
     // Support dynamic category names like "{scope}" using interpolateString
@@ -997,12 +1002,16 @@ async function handleNewItemsFromArray<TModels extends HookModelRegistry>(
         return;
     }
 
-    const fetchFilter: Record<string, unknown> = {};
-    if (src.dynamicData) {
-        for (const dd of src.dynamicData) {
-            fetchFilter[dd.key] =
-                resultValues[dd.value] ?? values[dd.value];
-        }
+    const { filter: fetchFilter, missing } = buildLookupFilter(
+        undefined,
+        src.dynamicData,
+        (path) => resultValues[path] ?? values[path],
+    );
+    if (missing.length) {
+        console.warn(
+            `[runConfigActions] 'newItemsFromArray' skipped: sourceFromDb '${src.name}' needs ${missing.join(", ")}, which is missing or empty.`,
+        );
+        return;
     }
 
     const sourceDoc = await committedReadCb({

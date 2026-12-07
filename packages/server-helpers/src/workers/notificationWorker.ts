@@ -18,6 +18,7 @@ import {
     getUserDisplay,
 } from "../../notificationHelpers";
 import { localizeFieldsForTenant } from "../localizeFieldsForTenant";
+import { buildLookupFilter } from "../lookupFilter";
 
 export const NOTIFICATION_QUEUE = "notifications";
 
@@ -78,12 +79,9 @@ async function enrichItemDataFromDb(
     const enriched: DataRecord = { ...itemData };
 
     for (const item of fromDbValues) {
-        const filter: Record<string, unknown> = {};
-        if (item.dynamicData) {
-            for (const dd of item.dynamicData) {
-                filter[dd.key] = enriched[dd.value];
-            }
-        }
+        const { filter, missing } = buildLookupFilter(undefined, item.dynamicData, (path) => enriched[path]);
+        // Optional enrichment (skipNotFound): a missing key skips the lookup.
+        if (missing.length) continue;
         const categoryName = item.name.includes("{")
             ? interpolateString(item.name, enriched)
             : item.name;

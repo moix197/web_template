@@ -62,3 +62,38 @@ describe("modifiedValues with a dot-path name", () => {
         }
     });
 });
+
+describe("fromDbValues single lookup with a missing dynamic value", () => {
+    const lookup = (skipNotFound?: boolean) => ({
+        fromDbValues: [
+            {
+                name: "contacts",
+                skipNotFound,
+                dynamicData: [{ key: "_id", value: "vendor" }],
+                valuesToUse: [{ key: "vendorDisplay.name", value: "displayName" }],
+            },
+        ],
+    });
+
+    it.each([undefined, null, ""])("throws before querying when the value is %p and skipNotFound is off", async (vendor) => {
+        const getCb = vi.fn<HookRead>().mockResolvedValue({ displayName: "Any" });
+        await expect(
+            buildValuesFromConfig(lookup(), { tenantId: TENANT, vendor }, undefined, getCb, {}),
+        ).rejects.toThrow('fromDbValues lookup on "contacts" needs "vendor", which is missing or empty');
+        expect(getCb).not.toHaveBeenCalled();
+    });
+
+    it("skips the lookup (no query, nothing set) when skipNotFound is on", async () => {
+        const getCb = vi.fn<HookRead>().mockResolvedValue({ displayName: "Any" });
+        const output = await buildValuesFromConfig(lookup(true), { tenantId: TENANT }, undefined, getCb, {});
+        expect(getCb).not.toHaveBeenCalled();
+        expect(output).toEqual({});
+    });
+
+    it("still queries with the resolved value", async () => {
+        const getCb = vi.fn<HookRead>().mockResolvedValue({ displayName: "Acme" });
+        const output = await buildValuesFromConfig(lookup(), { tenantId: TENANT, vendor: MEMBER_A }, undefined, getCb, {});
+        expect(getCb).toHaveBeenCalledWith(expect.objectContaining({ category: "contacts", data: { _id: MEMBER_A } }));
+        expect(output).toEqual({ vendorDisplay: { name: "Acme" } });
+    });
+});
