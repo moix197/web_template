@@ -170,7 +170,10 @@ export interface SubscriptionDoc extends TenantScopedDoc {
     status: SubscriptionStatus;
     startAt?: DbDate;
     cancelAt?: DbDate | null;
+    /** When the provider subscription was cancelled (any provider; legacy name). */
     paypalCancelledAt?: DbDate | null;
+    /** Start of the last paid billing period (renewal webhook / manual mark-paid). */
+    lastBilledAt?: DbDate | null;
     currentPeriodStart?: DbDate;
     currentPeriodEnd?: DbDate;
     scheduledActivationDate?: DbDate | null;

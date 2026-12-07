@@ -368,6 +368,14 @@ export async function cancelPayPalSubscriptionsBeforeExpiry(
                 );
 
                 if (cancelResult.success) {
+                    // Marks it done: the pending-cancellation query skips rows with paypalCancelledAt.
+                    await updateItemFromDb({
+                        category: "subscriptions",
+                        id: subscription._id.toString(),
+                        data: { paypalCancelledAt: new Date() },
+                        models,
+                        filterValues: { tenantId: systemTenantId },
+                    });
                     console.log(
                         `[cancelPayPalSubscriptionsBeforeExpiry] Cancelled PayPal subscription: ${subscription._id}`,
                     );
