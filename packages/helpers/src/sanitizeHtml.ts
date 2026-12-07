@@ -121,14 +121,15 @@ const MAX_FONT_SHORTHAND_CHARS = 256;
 const CSS_NUMBER = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)([a-z]+|%)?$/;
 /** Single-keyword `display` values (legacy and one-keyword forms). */
 const DISPLAY_SINGLE_KEYWORDS = new Set([
-    "block", "inline", "run-in", "flow", "flow-root", "table", "flex", "grid", "ruby", "list-item", "contents",
+    "block", "inline", "flow", "flow-root", "table", "flex", "grid", "ruby", "list-item", "contents",
     "inline-block", "inline-flex", "inline-grid", "inline-table",
-    "table-row", "table-cell", "table-row-group", "table-header-group", "table-footer-group",
-    "table-column", "table-column-group", "table-caption",
-    "ruby-base", "ruby-text", "ruby-base-container", "ruby-text-container",
+    "table-row", "table-cell", "table-row-group", "table-header-group", "table-footer-group", "table-caption",
+    "ruby-base", "ruby-text",
     "initial", "unset", "inherit",
 ]);
-const DISPLAY_OUTSIDE = new Set(["block", "inline", "run-in"]);
+/** Table columns render none of their content: same effect as display:none. */
+const DISPLAY_CHILDLESS = new Set(["table-column", "table-column-group"]);
+const DISPLAY_OUTSIDE = new Set(["block", "inline"]);
 const DISPLAY_INSIDE = new Set(["flow", "flow-root", "table", "flex", "grid", "ruby"]);
 const VISIBILITY_SHOWN = new Set(["visible", "initial", "unset", "inherit", "revert", "revert-layer"]);
 /** Units relative to the parent's font size: zero times anything stays zero. */
@@ -142,24 +143,77 @@ const SYSTEM_FONT_KEYWORDS = new Set(["caption", "icon", "menu", "message-box", 
 const INHERITING_KEYWORDS = new Set(["inherit", "unset", "revert", "revert-layer"]);
 
 /**
- * A value we cannot evaluate statically (calc(), var(), env(), CSS escapes):
+ * A value we cannot evaluate statically (calc(), var(), env(); a backslash left after decoding):
  * plausible CSS whose result is unknown. See the per-property rules below.
  */
 function isNotUnderstood(value: string): boolean {
     return value.includes("(") || value.includes("\\");
 }
 
-/** CSS without comments; an unterminated comment runs to the end (as in CSS). Linear. */
-function stripCssComments(css: string): string {
-    let out = "";
-    let from = 0;
-    for (let open = css.indexOf("/*"); open !== -1; open = css.indexOf("/*", from)) {
-        out += css.slice(from, open);
-        const close = css.indexOf("*/", open + 2);
-        if (close === -1) return out;
-        from = close + 2;
+/**
+ * Declarations of an inline style, split on `;` only outside strings,
+ * parentheses (`url(...)`, functions) and backslash escapes, with comments
+ * outside strings removed. An unterminated string, parenthesis or comment
+ * runs to the end of the attribute (as in CSS). One linear pass.
+ */
+function splitDeclarations(css: string): string[] {
+    const declarations: string[] = [];
+    let current = "";
+    let quote = "";
+    let depth = 0;
+    for (let i = 0; i < css.length; i++) {
+        const ch = css[i];
+        if (ch === "\\") {
+            current += css.slice(i, i + 2);
+            i++;
+        } else if (quote) {
+            current += ch;
+            if (ch === quote) quote = "";
+        } else if (ch === "/" && css[i + 1] === "*") {
+            const close = css.indexOf("*/", i + 2);
+            if (close === -1) break;
+            i = close + 1;
+        } else if (ch === ";" && depth === 0) {
+            declarations.push(current);
+            current = "";
+        } else {
+            if (ch === '"' || ch === "'") quote = ch;
+            else if (ch === "(") depth++;
+            else if (ch === ")" && depth > 0) depth--;
+            current += ch;
+        }
     }
-    return out + css.slice(from);
+    declarations.push(current);
+    return declarations;
+}
+
+const CSS_HEX_ESCAPE = /^[0-9a-f]{1,6}/i;
+
+/**
+ * `value` with CSS escapes decoded: `\` + 1-6 hex digits (+ one optional
+ * whitespace) is that code point (invalid ones become U+FFFD), `\` + any
+ * other character is that character; a trailing `\` is kept. Linear.
+ */
+function decodeCssEscapes(value: string): string {
+    if (!value.includes("\\")) return value;
+    let out = "";
+    for (let i = 0; i < value.length; i++) {
+        if (value[i] !== "\\" || i === value.length - 1) {
+            out += value[i];
+            continue;
+        }
+        const hex = CSS_HEX_ESCAPE.exec(value.slice(i + 1, i + 7));
+        if (!hex) {
+            out += value[i + 1];
+            i++;
+            continue;
+        }
+        const codePoint = Number.parseInt(hex[0], 16);
+        out += codePoint === 0 || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff) ? "�" : String.fromCodePoint(codePoint);
+        i += hex[0].length;
+        if (/\s/.test(value[i + 1] ?? "")) i++;
+    }
+    return out;
 }
 
 /** Multi-keyword `display` (`inline flex`, `block flow-root`, `list-item block flow`, ...): at most one of each kind. */
@@ -182,7 +236,7 @@ function isMultiKeywordDisplay(tokens: string[]): boolean {
  * evaluate (var(), escapes), is ignored, so it never cancels an earlier `none`.
  */
 function parseDisplay(value: string): DisplayValue | null {
-    if (value === "none") return "none";
+    if (value === "none" || DISPLAY_CHILDLESS.has(value)) return "none";
     if (value === "revert" || value === "revert-layer") return "revert";
     if (DISPLAY_SINGLE_KEYWORDS.has(value)) return "shown";
     const tokens = value.split(/\s+/);
@@ -191,28 +245,29 @@ function parseDisplay(value: string): DisplayValue | null {
 
 /**
  * visibility: hidden|collapse hide, the other keywords show (inherit /
- * unset / revert inherit); a value we cannot evaluate counts as visible (it
- * only hides text, and dropping visible text is the worse error); anything
- * else is ignored.
+ * unset / revert inherit); a value we cannot evaluate inherits the parent's
+ * state (what an undefined var() does: unset, and visibility inherits);
+ * anything else is ignored.
  */
 function parseVisibility(value: string): VisibilityValue | null {
     if (value === "hidden" || value === "collapse") return "hidden";
     if (value === "visible" || value === "initial") return "visible";
     if (VISIBILITY_SHOWN.has(value)) return "inherit";
-    return isNotUnderstood(value) ? "visible" : null;
+    return isNotUnderstood(value) ? "inherit" : null;
 }
 
 /**
  * font-size: zero (any valid unit) / non-zero absolute / relative to the
- * parent (inherit its zero-ness); a value we cannot evaluate counts as
- * non-zero (visible); negative and other invalid values are ignored.
+ * parent (inherit its zero-ness); a value we cannot evaluate inherits the
+ * parent's state (as an undefined var() does; `calc(0px)` is a known gap);
+ * negative and other invalid values are ignored.
  */
 function parseFontSize(value: string): FontSizeValue | null {
     if (FONT_SIZE_KEYWORDS.has(value)) return "nonzero";
     if (INHERITING_KEYWORDS.has(value) || value === "larger" || value === "smaller") return "inherit";
     if (value.length > MAX_STYLE_VALUE_CHARS) return null;
     const match = CSS_NUMBER.exec(value);
-    if (!match) return isNotUnderstood(value) ? "nonzero" : null;
+    if (!match) return isNotUnderstood(value) ? "inherit" : null;
     const amount = Number(match[1]);
     const unit = match[2];
     if (!(amount >= 0)) return null;
@@ -225,7 +280,7 @@ function parseFontSize(value: string): FontSizeValue | null {
  * Size from the `font` shorthand: the first token that is a font-size
  * (optionally `size/line-height`), after any style/weight tokens; system
  * fonts are non-zero; `inherit` etc. inherit. No size token: not-understood
- * values count as non-zero, otherwise ignored. Linear (one pass over tokens).
+ * values inherit, otherwise ignored. Linear (one pass over tokens).
  */
 function parseFontShorthand(value: string): FontSizeValue | null {
     if (value.length > MAX_FONT_SHORTHAND_CHARS) return null;
@@ -238,7 +293,7 @@ function parseFontShorthand(value: string): FontSizeValue | null {
         const parsed = parseFontSize(size);
         if (parsed !== null) return parsed;
     }
-    return isNotUnderstood(value) ? "nonzero" : null;
+    return isNotUnderstood(value) ? "inherit" : null;
 }
 
 /**
@@ -256,9 +311,14 @@ function parseOpacityZero(value: string): boolean | null {
     return Number.isNaN(amount) ? null : amount <= 0;
 }
 
-/** `value` without a trailing `!important` (any case, `! important` too), and whether it had one. */
+/**
+ * `value` (CSS escapes decoded when within MAX_FONT_SHORTHAND_CHARS, lower
+ * case) without a trailing `!important` (any case, `! important` too), and
+ * whether it had one.
+ */
 function splitImportant(rawValue: string): { value: string; important: boolean } {
-    const value = rawValue.trim().toLowerCase();
+    const trimmed = rawValue.trim();
+    const value = (trimmed.length <= MAX_FONT_SHORTHAND_CHARS ? decodeCssEscapes(trimmed) : trimmed).trim().toLowerCase();
     if (!value.endsWith("important")) return { value, important: false };
     const head = value.slice(0, -"important".length).trimEnd();
     return head.endsWith("!") ? { value: head.slice(0, -1).trim(), important: true } : { value, important: false };
@@ -312,7 +372,7 @@ function applyDeclaration(style: VisibilityStyle, property: string, value: strin
 function parseVisibilityStyle(style: string): VisibilityStyle {
     const result: VisibilityStyle = {};
     const important = new Set<StyleKey>();
-    for (const declaration of stripCssComments(style).split(";")) {
+    for (const declaration of splitDeclarations(style)) {
         const colon = declaration.indexOf(":");
         if (colon === -1) continue;
         const property = declaration.slice(0, colon).trim().toLowerCase();
@@ -435,9 +495,9 @@ function capHtmlForExtraction(html: string): string {
  * their whole content; text whose inherited `font-size` is 0 or `visibility`
  * is hidden/collapse, unless a descendant sets its own non-zero size (also
  * via the `font` shorthand or `<font size>`) / `visibility:visible`. Only
- * valid values count; values that cannot be evaluated (calc(), var(), CSS
- * escapes) count as visible for font-size / font / opacity / visibility and
- * are ignored for display. Hiding via classes or stylesheets is not detected.
+ * valid values count (CSS escapes decoded); values that cannot be evaluated
+ * (calc(), var()) inherit for font-size / font / visibility, count as
+ * visible for opacity and are ignored for display. Hiding via classes or stylesheets is not detected.
  * Input past MAX_EXTRACT_HTML_CHARS / MAX_EXTRACT_HTML_TAGS is ignored, so
  * the cost is linear and the output length is bounded.
  * The output is NOT safe to render as HTML; it is for text sinks such as LLM
