@@ -3,12 +3,24 @@
 // file must live in the item's own folder: the reference's `fileId` is user-settable,
 // so without this a member could extract another item's file.
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import { findTenantItem } from "@moix197/server-helpers/src/routeHelpers";
+import type { TenantItemRead } from "@moix197/server-helpers/src/routeHelpers";
+import type { HookModelRegistry } from "@moix197/server-helpers/src/hookEngineTypes";
+
+/** A stored `fileSystems` row: the fields read here (shape not validated by the db layer). */
+export interface StoredFileRecord {
+    path?: unknown;
+    isDirectory?: unknown;
+    mimeType?: unknown;
+    size?: unknown;
+    [field: string]: unknown;
+}
 
 export interface LoadReferencedPdfDeps {
-    getDataFromDb: (args: any) => Promise<any>;
+    getDataFromDb: TenantItemRead<StoredFileRecord>;
     readStoredFile: (filePath: string, maxBytes: number) => Promise<Buffer>;
-    models: any;
+    models: HookModelRegistry;
     maxBytes: number;
 }
 
@@ -28,7 +40,10 @@ export interface PdfOwner {
  * form's `rootName` (e.g. "projects"), which can differ from the config key, so only
  * the tenant and item id segments are compared.
  */
-export function isFileInItemFolder(file: { path?: unknown }, owner: PdfOwner): boolean {
+export function isFileInItemFolder<TFile extends { path?: unknown }>(
+    file: TFile,
+    owner: PdfOwner,
+): file is TFile & { path: string } {
     if (typeof file.path !== "string") return false;
     const [tenantSegment, , itemSegment, ...rest] = file.path.split("/");
     return tenantSegment === owner.tenantId && itemSegment === owner.itemId && rest.length > 0;
@@ -36,11 +51,11 @@ export function isFileInItemFolder(file: { path?: unknown }, owner: PdfOwner): b
 
 /** Tenant-scoped fileSystem record for `fileReference.fileId` inside the owner item's folder, or null. */
 export async function findReferencedFile(
-    fileReference: any,
+    fileReference: unknown,
     owner: PdfOwner,
     deps: Pick<LoadReferencedPdfDeps, "getDataFromDb" | "models">,
-): Promise<any | null> {
-    const fileId = fileReference?.fileId;
+): Promise<(StoredFileRecord & { path: string }) | null> {
+    const fileId = readProperty(fileReference, "fileId");
     if (!isObjectIdString(fileId)) return null;
     const file = await findTenantItem({
         category: "fileSystem",
@@ -56,7 +71,7 @@ export async function findReferencedFile(
 
 /** Reads the referenced PDF from storage, checking the stored record's type and size first. */
 export async function loadReferencedPdf(
-    fileReference: any,
+    fileReference: unknown,
     owner: PdfOwner,
     deps: LoadReferencedPdfDeps,
 ): Promise<LoadReferencedPdfResult> {
