@@ -31,6 +31,12 @@ export function MyButton() {
 
 ---
 
+## Mark all read
+
+`NotificationDropdown` marks unread items read through `markAllNotificationsRead({ ids, activeTenantId, fetchFn? })` (`src/utils/markAllNotificationsRead.ts`): it posts to `/api/bulkUpdate` in sequential chunks of `MAX_BULK_UPDATE_IDS` (100, from `@moix197/helpers/src/batchProcessing`, the route's per-request cap) and throws on the first failed chunk. The dropdown shows `uiStrings.notifications.markAllReadFailed` through `useNotificationActions()` on failure and refreshes either way, since earlier chunks stay read.
+
+---
+
 ## i18n / Localization
 
 `@moix197/notifications` depends on `@moix197/i18n`. The `NotificationDropdown` component uses the `useLocale()` hook to render chrome strings ("Notifications", "Mark all read", etc.) in the active locale, and uses `Intl.RelativeTimeFormat(locale, { numeric: "auto" })` for relative timestamps — no static per-unit string keys.

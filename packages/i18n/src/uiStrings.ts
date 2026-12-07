@@ -249,6 +249,7 @@ const notifications = {
      */
     deleteNotificationLabel: { en: "Delete notification: {{title}}", es: "Eliminar notificación: {{title}}" },
     markAllRead:             { en: "Mark all read",                  es: "Marcar todo como leído" },
+    markAllReadFailed:       { en: "Could not mark all notifications as read", es: "No se pudieron marcar todas las notificaciones como leídas" },
     nNew:                    { en: "new",                            es: "nuevas" },
     noNotificationsYet:      { en: "No notifications yet",           es: "Sin notificaciones aún" },
     notifications:           { en: "Notifications",                  es: "Notificaciones" },
