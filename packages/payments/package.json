@@ -24,6 +24,10 @@
     },
     "dependencies": {
         "@moix197/helpers": "*",
+        "@moix197/i18n": "*",
+        "@moix197/mailer": "*",
+        "@moix197/queue": "*",
+        "@moix197/server-helpers": "*",
         "@paypal/checkout-server-sdk": "^1.0.3",
         "mercadopago": "^2.9.0",
         "react": "*",
