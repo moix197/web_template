@@ -79,6 +79,8 @@ export type FieldDef = {
     required?: boolean; // Optional, defaults to true when undefined
     type?: string;
     options?: Array<string | { value: string; name?: unknown }> | string;
+    maxDepth?: number; // `object` fields only, see FieldValidationRule
+    allowArrays?: boolean; // `object` fields only, see FieldValidationRule
 };
 
 // Resolves a dynamic options source (e.g. "roles") to its allowed options.
@@ -307,6 +309,8 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
                         required: f.required !== false, // Default to true if undefined
                         options: resolveFieldOptions(f.options, resolveOptions),
                         type: f.type,
+                        maxDepth: f.maxDepth,
+                        allowArrays: f.allowArrays,
                     };
                     return acc;
                 },
@@ -387,6 +391,8 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
                         required: f.required !== false, // Default to true if undefined
                         options: resolveFieldOptions(f.options, resolveOptions),
                         type: f.type,
+                        maxDepth: f.maxDepth,
+                        allowArrays: f.allowArrays,
                     };
                     return acc;
                 },
