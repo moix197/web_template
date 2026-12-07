@@ -1,15 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { refreshAccessToken } from "../providers/gmail/oauth";
 
-// Mock the client builder so no real OAuth2Client or config is needed
+// Mock the client builder so no real OAuth2Client or config is needed.
+// Untyped on purpose: it returns a partial OAuth2Client fake.
+const mockBuildGmailOAuth2Client = vi.hoisted(() => vi.fn());
 vi.mock("../providers/gmail/client", () => ({
-    buildGmailOAuth2Client: vi.fn(),
+    buildGmailOAuth2Client: mockBuildGmailOAuth2Client,
 }));
 
-import { buildGmailOAuth2Client } from "../providers/gmail/client";
-
 function makeMockOAuth2Client(overrides: {
-    refreshAccessToken?: () => Promise<any>;
+    refreshAccessToken?: () => Promise<unknown>;
 } = {}) {
     return {
         setCredentials: vi.fn(),
@@ -41,7 +41,7 @@ describe("refreshAccessToken", () => {
                 },
             }),
         });
-        vi.mocked(buildGmailOAuth2Client).mockReturnValue(mockClient as any);
+        mockBuildGmailOAuth2Client.mockReturnValue(mockClient);
 
         const result = await refreshAccessToken("old_refresh");
 
@@ -66,7 +66,7 @@ describe("refreshAccessToken", () => {
                 },
             }),
         });
-        vi.mocked(buildGmailOAuth2Client).mockReturnValue(mockClient as any);
+        mockBuildGmailOAuth2Client.mockReturnValue(mockClient);
 
         const result = await refreshAccessToken("original_refresh");
 
@@ -83,7 +83,7 @@ describe("refreshAccessToken", () => {
                 message: "Token has been expired or revoked.",
             }),
         });
-        vi.mocked(buildGmailOAuth2Client).mockReturnValue(mockClient as any);
+        mockBuildGmailOAuth2Client.mockReturnValue(mockClient);
 
         const result = await refreshAccessToken("bad_refresh");
 
@@ -101,7 +101,7 @@ describe("refreshAccessToken", () => {
                 message: "Invalid client",
             }),
         });
-        vi.mocked(buildGmailOAuth2Client).mockReturnValue(mockClient as any);
+        mockBuildGmailOAuth2Client.mockReturnValue(mockClient);
 
         const result = await refreshAccessToken("r");
 
@@ -118,7 +118,7 @@ describe("refreshAccessToken", () => {
                 message: "Service Unavailable",
             }),
         });
-        vi.mocked(buildGmailOAuth2Client).mockReturnValue(mockClient as any);
+        mockBuildGmailOAuth2Client.mockReturnValue(mockClient);
 
         const result = await refreshAccessToken("r");
 
@@ -132,7 +132,7 @@ describe("refreshAccessToken", () => {
         const mockClient = makeMockOAuth2Client({
             refreshAccessToken: vi.fn().mockRejectedValue(new Error("ECONNREFUSED")),
         });
-        vi.mocked(buildGmailOAuth2Client).mockReturnValue(mockClient as any);
+        mockBuildGmailOAuth2Client.mockReturnValue(mockClient);
 
         const result = await refreshAccessToken("r");
 
@@ -149,7 +149,7 @@ describe("refreshAccessToken", () => {
                 credentials: { access_token: null, refresh_token: "r", expiry_date: 0 },
             }),
         });
-        vi.mocked(buildGmailOAuth2Client).mockReturnValue(mockClient as any);
+        mockBuildGmailOAuth2Client.mockReturnValue(mockClient);
 
         const result = await refreshAccessToken("r");
 

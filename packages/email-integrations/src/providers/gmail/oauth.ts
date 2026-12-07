@@ -3,6 +3,14 @@ import type { OAuthTokens, TokenRefreshResult } from "../../config";
 import { getEmailIntegrationsConfig } from "../../config";
 import { buildGmailOAuth2Client } from "./client";
 import { isPermanentOAuthError } from "../../helpers/token";
+import { getErrorField } from "../../helpers/errorFields";
+
+/** Google's OAuth error code (`response.data.error`), else the error message. */
+function readOAuthErrorMessage(err: unknown): string {
+    const oauthError = getErrorField(getErrorField(getErrorField(err, "response"), "data"), "error");
+    const message = oauthError ?? getErrorField(err, "message") ?? String(err);
+    return typeof message === "string" ? message : String(message);
+}
 
 const GMAIL_SCOPES = [
     "https://www.googleapis.com/auth/gmail.readonly",
@@ -48,8 +56,8 @@ export async function refreshAccessToken(refreshToken: string): Promise<TokenRef
                 tokenExpiry: credentials.expiry_date ?? Date.now() + 3600 * 1000,
             },
         };
-    } catch (err: any) {
-        const message = err?.response?.data?.error ?? err?.message ?? String(err);
+    } catch (err) {
+        const message = readOAuthErrorMessage(err);
         const permanent = isPermanentOAuthError(message);
         return { ok: false, permanent, error: message };
     }

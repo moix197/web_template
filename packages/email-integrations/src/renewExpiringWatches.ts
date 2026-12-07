@@ -1,11 +1,11 @@
 import { isConnected } from "@moix197/helpers";
-import type { ConnectionStatus } from "@moix197/helpers";
 import { renewWatch } from "./providers/gmail/watchManager";
+import type { EmailIntegration, GetDataFromDbFn, ModelRegistry, UpdateItemFromDbFn } from "./types";
 
 export interface RenewExpiringWatchesConfig {
-    getDataFromDb: Function;
-    updateItemFromDb: Function;
-    models: any;
+    getDataFromDb: GetDataFromDbFn;
+    updateItemFromDb: UpdateItemFromDbFn;
+    models: ModelRegistry;
 }
 
 /**
@@ -21,7 +21,7 @@ export async function renewExpiringWatches(
 
     const cutoff = new Date(Date.now() + 24 * 60 * 60 * 1000); // now + 24h
 
-    const integrations = await getDataFromDb({
+    const integrations = await getDataFromDb<EmailIntegration>({
         category: "emailIntegrations",
         data: { watchExpiry: { $lt: cutoff } },
         models,
@@ -34,7 +34,7 @@ export async function renewExpiringWatches(
     }
 
     for (const integration of integrations) {
-        if (!isConnected(integration.status as ConnectionStatus)) {
+        if (!isConnected(integration.status)) {
             console.log(
                 `[RenewExpiringWatches] Skipping disconnected integration ${integration._id}`
             );
