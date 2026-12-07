@@ -8,6 +8,7 @@ import type {
     DashboardItem,
     DashboardRelatedSection,
     RelatedDataByCategory,
+    UpdateCbOptions,
 } from "@moix197/dashboard";
 import { getByPath } from "@moix197/helpers";
 import { postCall, TitleXl } from "@moix197/base-ui";
@@ -168,11 +169,9 @@ function OptionsPage() {
     ]);
 
     const update = useCallback(
-        // Called as `updateCb({ data, category, itemId })`: only `formItem`
-        // is ever passed (see the base-dashboard any-removal report).
-        async (formItem: object, cat?: string, item_id?: string) => {
+        async ({ data, category: cat, itemId: item_id }: UpdateCbOptions) => {
             const postItem = {
-                data: formItem,
+                data,
                 category: cat,
                 activeTenant: activeTenant || null,
                 id: item_id || existingValues?._id,
