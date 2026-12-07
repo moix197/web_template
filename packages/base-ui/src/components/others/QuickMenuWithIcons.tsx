@@ -2,6 +2,7 @@
 
 import { SolidButton } from "../buttons/GeneralButtons";
 import { useContext, useState } from "react";
+import type { ComponentType } from "react";
 import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 import { IoChevronUpOutline } from "@react-icons/all-files/io5/IoChevronUpOutline";
 import { IoChevronDownOutline } from "@react-icons/all-files/io5/IoChevronDownOutline";
@@ -17,7 +18,7 @@ import { FaExternalLinkAlt } from "@react-icons/all-files/fa/FaExternalLinkAlt";
 import { FaUnlink } from "@react-icons/all-files/fa/FaUnlink";
 import { HiDotsVertical } from "@react-icons/all-files/hi/HiDotsVertical";
 
-const iconMap: Record<string, any> = {
+const iconMap: Record<string, ComponentType<{ className?: string }>> = {
     FaTasks,
     FaCheck,
     FaTimes,
@@ -31,7 +32,15 @@ import { useNotificationActions } from "@moix197/notifications";
 import {
     shouldDisableAction,
     isTouchDevice,
+    isRecord,
+    readProperty,
 } from "@moix197/helpers";
+import type { CustomActionValueMappingDef, DataRecord } from "@moix197/helpers";
+import type {
+    ActionItem,
+    QuickMenuAction,
+    QuickMenuConfig,
+} from "../../types/customActions";
 import { DashboardDataContext, prefetchItemBundle } from "@moix197/dashboard";
 import { shouldShowAction } from "../../helpers/shouldShowAction";
 import { useCustomActionHandler } from "../../helpers/useCustomActionHandler";
@@ -40,42 +49,40 @@ import {
     type DropdownAction,
 } from "../dropdowns/DropdownButton";
 
-type ItemRecord = Record<string, any>;
+type ItemRecord = DataRecord;
 
-interface FieldMapping {
-    keyForNewItem: string;
-    staticValue?: unknown;
-    dynamicVariablesValue?: string;
-    keyToGetValueFrom?: string;
-    useDataFromParent?: boolean;
-}
+// Config mappings are readonly in the config types, but `transformSegmentToTaskData`
+// writes the rendered template into `staticValue` of the live mapping object.
+type FieldMapping = {
+    -readonly [K in keyof CustomActionValueMappingDef]: CustomActionValueMappingDef[K];
+};
 
 interface HookConfig {
-    valuesToUseForNewItem?: FieldMapping[];
+    readonly valuesToUseForNewItem?: readonly FieldMapping[];
 }
 
-interface QuickMenuWithIconsProps {
-    item: any;
+interface QuickMenuWithIconsProps<TItem extends ActionItem = ActionItem> {
+    item: TItem;
     category?: string;
     activeTenantId?: string;
-    config: any;
-    existingValues?: any;
-    relatedDataByCategory?: Record<string, any>;
-    customActions?: any[];
+    config: QuickMenuConfig | null | undefined;
+    existingValues?: DataRecord;
+    relatedDataByCategory?: Record<string, unknown[]>;
+    customActions?: readonly QuickMenuAction[];
     // Optional built-in action callbacks — callers may pass null or undefined
-    deleteItemCb?: ((item: any) => void | Promise<void>) | null;
-    editItemCb?: ((e?: any) => void) | null;
-    moveItemCb?: ((item: any, direction: "up" | "down") => void | Promise<void>) | null;
+    deleteItemCb?: ((item: TItem) => void | Promise<void>) | null;
+    editItemCb?: ((e?: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>) => void) | null;
+    moveItemCb?: ((item: TItem, direction: "up" | "down") => void | Promise<void>) | null;
     itemsLength?: number;
     itemIndex?: number;
-    sourceConfig?: any;
-    sourceField?: any;
+    sourceConfig?: string;
+    sourceField?: string;
     useDrawerToUpdate?: boolean;
-    display?: { moveItem?: boolean; [key: string]: any } | null;
+    display?: { moveItem?: boolean; [key: string]: unknown } | null;
     itemUrl?: string | null;
 }
 
-function QuickMenuWithIcons({
+function QuickMenuWithIcons<TItem extends ActionItem = ActionItem>({
     item,
     deleteItemCb,
     editItemCb,
@@ -94,7 +101,7 @@ function QuickMenuWithIcons({
     useDrawerToUpdate = false,
     display,
     itemUrl,
-}: QuickMenuWithIconsProps) {
+}: QuickMenuWithIconsProps<TItem>) {
     const [delLoading, setdelLoading] = useState(false);
     const [moveLoading, setMoveLoading] = useState(false);
     const [customLoading, setCustomLoading] = useState<Record<number, boolean>>({});
@@ -169,9 +176,11 @@ function QuickMenuWithIcons({
     }
 
     // Helper to get nested values (e.g., location.name)
-    function getNestedValue(obj: ItemRecord | undefined, path?: string) {
+    function getNestedValue(obj: ItemRecord | undefined, path?: string): unknown {
         if (!path || !obj) return undefined;
-        return path.split(".").reduce<any>((current, key) => current?.[key], obj);
+        return path
+            .split(".")
+            .reduce<unknown>((current, key) => readProperty(current, key), obj);
     }
 
     // Helper to set nested values
@@ -182,7 +191,12 @@ function QuickMenuWithIcons({
         if (!lastKey) return;
         const target = keys.reduce<ItemRecord>((current, key) => {
             if (!(key in current)) current[key] = {};
-            return current[key];
+            const next = current[key];
+            // A non-object intermediate made the old write throw a TypeError as well.
+            if (!isRecord(next)) {
+                throw new TypeError(`Cannot set "${path}": "${key}" is not an object`);
+            }
+            return next;
         }, obj);
         target[lastKey] = value;
     }
@@ -190,7 +204,7 @@ function QuickMenuWithIcons({
     // Check if user has any editable fields (not disabled/readOnly)
     const canEdit =
         config?.[category!]?.forms?.update?.values?.some(
-            (field: any) => !field.disabled && !field.readOnly
+            (field) => !field.disabled && !field.readOnly
         ) ?? true; // Default to true if config not available
 
     // Prefetch handler for edit button (main item + related items).
@@ -310,7 +324,7 @@ function QuickMenuWithIcons({
                         : (typeof action.icon === "function" ? action.icon : FaTasks),
                 label: displayConfig.title || displayConfig.label || uiStrings.quickMenu.action[locale],
                 loading: (action.actionType === "updateField" || action.actionType === "delete" || action.actionType === "backendAction")
-                    ? customActionLoadingItems[item._id] || false
+                    ? customActionLoadingItems[String(item._id)] || false
                     : customLoading[actionIndex] || false,
                 disabled: isDisabled,
                 onClick: async (e) => {
@@ -320,7 +334,7 @@ function QuickMenuWithIcons({
                     try {
                         if (action.actionType === "updateField" || action.actionType === "delete" || action.actionType === "backendAction") {
                             await handleCustomAction(item, action);
-                        } else if (action.hookType) {
+                        } else if ("hookType" in action && action.hookType) {
                             setCustomLoading((prev) => ({
                                 ...prev,
                                 [actionIndex]: true,
@@ -363,7 +377,7 @@ function QuickMenuWithIcons({
                                 ...prev,
                                 [actionIndex]: false,
                             }));
-                        } else if (action.onClick) {
+                        } else if ("onClick" in action && action.onClick) {
                             await action.onClick(item, itemIndex);
                         }
                     } catch (error) {

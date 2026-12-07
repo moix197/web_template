@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useNotificationActions } from "@moix197/notifications";
 import type { CustomActionDef, DataRecord, IdLike } from "@moix197/helpers";
+import type { ResolvedCustomAction } from "../types/customActions";
 import { postCall } from "../utils/helpers";
 
 export function useCustomActionHandler({
@@ -15,7 +16,7 @@ export function useCustomActionHandler({
     const [loadingItems, setLoadingItems] = useState<Record<string, boolean>>({});
     const { showNotification } = useNotificationActions();
 
-    async function handleAction(item: DataRecord & { _id: IdLike }, action: CustomActionDef): Promise<void> {
+    async function handleAction(item: DataRecord & { _id?: IdLike }, action: CustomActionDef | ResolvedCustomAction): Promise<void> {
         const itemId = item._id;
         const loadingKey = String(itemId);
         setLoadingItems(prev => ({ ...prev, [loadingKey]: true }));
