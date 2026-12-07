@@ -41,6 +41,16 @@ describe("notifyDisconnected", () => {
         );
     });
 
+    it("HTML-escapes the account address in the body", async () => {
+        const deps = makeDeps();
+
+        await notifyDisconnected("tenant1", `<script>x</script>"a"&b@gmail.com`, deps);
+
+        const { body } = deps.sendEmails.mock.calls[0][0];
+        expect(body).toContain("&lt;script&gt;x&lt;/script&gt;&quot;a&quot;&amp;b@gmail.com");
+        expect(body).not.toContain("<script>");
+    });
+
     it("does not send email when no owner exists", async () => {
         const deps = makeDeps({ owners: [] });
 

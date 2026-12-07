@@ -207,3 +207,43 @@ describe("buildTrialWarningContent", () => {
         expect(content.body).not.toContain("Expires Soon");
     });
 });
+
+// ---------------------------------------------------------------------------
+// HTML escaping of user-controlled names
+// ---------------------------------------------------------------------------
+
+describe("trial emails escape user-controlled values in the HTML body", () => {
+    const EVIL_TENANT = `<script>alert(1)</script> "Bob" & Co`;
+    const EVIL_BILL_TO = `<img src=x onerror=alert(1)> "Ann" & Sons`;
+    const ESCAPED_TENANT = "&lt;script&gt;alert(1)&lt;/script&gt; &quot;Bob&quot; &amp; Co";
+    const ESCAPED_BILL_TO = "&lt;img src=x onerror=alert(1)&gt; &quot;Ann&quot; &amp; Sons";
+
+    const builders = {
+        expired: (tenant: ReturnType<typeof makeTenant>) =>
+            buildTrialExpiredContent(EVIL_TENANT, TENANT_SLUG, TENANT_ID, EVIL_BILL_TO, tenant),
+        warning: (tenant: ReturnType<typeof makeTenant>) =>
+            buildTrialWarningContent(EVIL_TENANT, TENANT_SLUG, TENANT_ID, EVIL_BILL_TO, DAYS_REMAINING, EXPIRY_DATE, tenant),
+    };
+
+    describe.each(Object.entries(builders))("%s", (_name, build) => {
+        it.each(["en", "es"])("escapes tenant and bill-to names (%s)", (language) => {
+            const content = build(makeTenant({ language }));
+            expect(content.body).toContain(ESCAPED_TENANT);
+            expect(content.body).toContain(ESCAPED_BILL_TO);
+            expect(content.body).not.toContain("<script>");
+            expect(content.body).not.toContain("<img");
+        });
+
+        it("keeps the subject free of HTML entities and line breaks", () => {
+            const { subject } = build(makeTenant({ language: "en" }));
+            expect(subject).not.toMatch(/&(amp|lt|gt|quot|#39);/);
+            expect(subject).not.toMatch(/[\r\n]/);
+        });
+    });
+
+    it("escapes the tenant slug inside the upgrade link", () => {
+        const content = buildTrialExpiredContent(TENANT_NAME, `a"><b`, TENANT_ID, RECIPIENT_NAME, makeTenant());
+        expect(content.body).toContain("/dashboard/a&quot;&gt;&lt;b/tenants/");
+        expect(content.body).not.toContain(`a"><b`);
+    });
+});

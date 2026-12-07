@@ -14,7 +14,7 @@ import {
 import { cancelProviderSubscription } from "./subscription";
 import { updateTenantStatusFromPlan } from "./tenantStatus";
 import { hasVerifiedPlatformPayment } from "./platformPaymentVerification";
-import { checkDateNotification } from "@moix197/helpers";
+import { checkDateNotification, escapeHtml } from "@moix197/helpers";
 import { resolveTenantLanguage } from "@moix197/i18n/server";
 import { translateString } from "@moix197/i18n";
 
@@ -504,6 +504,8 @@ export function buildTrialExpiredContent(
     tenant: { language?: string | null } | null | undefined,
 ) {
     const locale = resolveTenantLanguage(tenant);
+    // Tenant and bill-to names are user-controlled: escape for the HTML body only.
+    const html = [escapeHtml(tenantName), escapeHtml(tenantSlug), escapeHtml(tenantId), escapeHtml(recipientName)] as const;
     return {
         subject: translateString(
             {
@@ -514,8 +516,8 @@ export function buildTrialExpiredContent(
         ),
         body: translateString(
             {
-                en: generateTrialExpiredEmailBody(tenantName, tenantSlug, tenantId, recipientName),
-                es: generateTrialExpiredEmailBodyEs(tenantName, tenantSlug, tenantId, recipientName),
+                en: generateTrialExpiredEmailBody(...html),
+                es: generateTrialExpiredEmailBodyEs(...html),
             },
             locale,
         ),
@@ -541,6 +543,15 @@ export function buildTrialWarningContent(
     tenant: { language?: string | null } | null | undefined,
 ) {
     const locale = resolveTenantLanguage(tenant);
+    // Tenant and bill-to names are user-controlled: escape for the HTML body only.
+    const html = [
+        escapeHtml(tenantName),
+        escapeHtml(tenantSlug),
+        escapeHtml(tenantId),
+        escapeHtml(recipientName),
+        daysRemaining,
+        escapeHtml(expiryDate),
+    ] as const;
     return {
         subject: translateString(
             {
@@ -551,8 +562,8 @@ export function buildTrialWarningContent(
         ),
         body: translateString(
             {
-                en: generateTrialWarningEmailBody(tenantName, tenantSlug, tenantId, recipientName, daysRemaining, expiryDate),
-                es: generateTrialWarningEmailBodyEs(tenantName, tenantSlug, tenantId, recipientName, daysRemaining, expiryDate),
+                en: generateTrialWarningEmailBody(...html),
+                es: generateTrialWarningEmailBodyEs(...html),
             },
             locale,
         ),
