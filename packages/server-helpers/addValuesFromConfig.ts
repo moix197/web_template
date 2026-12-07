@@ -10,6 +10,7 @@ import {
     isCurrencySupportedByAccount,
 } from "@moix197/helpers";
 import { runMembershipChangeGuard } from "./src/membershipGuard";
+import { resolveHookFilter } from "./src/routeHelpers";
 import { runRateLimitHook } from "./src/rateLimitHook";
 
 // ---------- types ----------
@@ -967,34 +968,21 @@ async function runConfigActions(options: {
                 );
             }
 
-            const esto = modType.filter
-                ? Object.fromEntries(
-                      Object.entries(modType.filter).map(([key, value]) => [
-                          key,
-                          typeof value === "string"
-                              ? getByPath(resultValues, value)
-                              : value,
-                      ]),
-                  )
-                : modType.itemId === "_id"
-                  ? { _id: resultValues._id }
-                  : { _id: modType.itemId };
+            // Fail closed: an unresolvable filter must never become a broad write.
+            const updateFilter = resolveHookFilter(
+                modType.filter ?? { _id: modType.itemId },
+                resultValues,
+            );
+            if (!updateFilter) {
+                throw new Error(
+                    `[runConfigActions] 'updateItem' on "${modType.category}" has an unresolved filter`,
+                );
+            }
 
             dbOperations.push({
                 type: "update",
                 category: modType.category,
-                filter: modType.filter
-                    ? Object.fromEntries(
-                          Object.entries(modType.filter).map(([key, value]) => [
-                              key,
-                              typeof value === "string"
-                                  ? getByPath(resultValues, value)
-                                  : value,
-                          ]),
-                      )
-                    : modType.itemId === "_id"
-                      ? { _id: resultValues._id }
-                      : { _id: modType.itemId },
+                filter: updateFilter,
                 update: updateData,
                 modelKey: modType.modelKey,
                 originalConfig: modType,
@@ -1590,6 +1578,7 @@ async function runConfigActions(options: {
                 models,
                 isUpdate: true,
                 filter: operation.filter,
+                modelKey: operation.modelKey,
                 session,
             });
         }
@@ -1657,6 +1646,7 @@ async function runConfigActions(options: {
                     models,
                     isUpdate: true,
                     filter: operation.filter,
+                    modelKey: operation.modelKey,
                     session,
                 });
 

@@ -21,6 +21,7 @@ import {
   assertTenantActive,
   resolveTenantTimezone,
   isObjectIdString,
+  idToString,
 } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions, executeSideEffects, runFieldListHooks } from "@moix197/helpers/server";
@@ -30,6 +31,7 @@ import {
   buildUserContext,
   broadcastItemEvent,
   buildScopedItemFilter,
+  updateItemFromHook,
   type ScopedItemFilter,
 } from "@moix197/server-helpers";
 import { trackDuration } from "@moix197/observability/server";
@@ -241,22 +243,13 @@ function buildHookBroadcastCallback(
   };
 }
 
-// Handles insert/update dispatch for afterUpdate hooks
-function buildUpdateOperationCallback(routeSession?: any) {
+// Handles insert/update dispatch for afterUpdate hooks. Hook updates run with
+// the hook's full filter, pinned to the caller's tenant (updateItemFromHook).
+function buildUpdateOperationCallback(tenantId: string | undefined, routeSession?: any) {
   return async (args: any) => {
     const session = args.session ?? routeSession;
     if (args.isUpdate) {
-      const { category, data, models, filter } = args;
-      const modelKey = args.modelKey || category;
-      const itemId = filter._id;
-      return await updateItemFromDb({
-        id: itemId.toString(),
-        category,
-        data,
-        models,
-        modelKey,
-        session,
-      });
+      return await updateItemFromHook({ ...args, session }, tenantId);
     } else {
       return await addItemToDb({ ...args, session });
     }
@@ -264,21 +257,15 @@ function buildUpdateOperationCallback(routeSession?: any) {
 }
 
 // Handles insert/update dispatch for triggerParentHooks — also runs access mirroring for created items
-function buildParentHookOperationCallback(activeTenantConfigs: any, routeSession?: any) {
+function buildParentHookOperationCallback(
+  activeTenantConfigs: any,
+  tenantId: string | undefined,
+  routeSession?: any,
+) {
   return async (args: any) => {
     const session = args.session ?? routeSession;
     if (args.isUpdate) {
-      const { category, data, models, filter } = args;
-      const modelKey = args.modelKey || category;
-      const itemId = filter._id;
-      return await updateItemFromDb({
-        id: itemId.toString(),
-        category,
-        data,
-        models,
-        modelKey,
-        session,
-      });
+      return await updateItemFromHook({ ...args, session }, tenantId);
     } else {
       const inserted = await addItemToDb({ ...args, session });
       const hookCategoryConfig = activeTenantConfigs[args.category];
@@ -387,7 +374,10 @@ async function runUpdateLifecycle({
       });
 
       if (updatedDoc) {
-        const operationCallback = buildUpdateOperationCallback(session);
+        const operationCallback = buildUpdateOperationCallback(
+          idToString(userTenant?.tenantId),
+          session,
+        );
         const afterUpdateResult = await trackDuration(
           "runConfigActions:afterUpdate",
           () => runConfigActions({
@@ -514,8 +504,10 @@ async function runTriggerParentHooks({
   const hookToRun = relatedConfig?.[triggerConfig.hookName];
   if (!hookToRun?.hooks) return;
 
-  const operationCallback =
-    buildParentHookOperationCallback(activeTenantConfigs);
+  const operationCallback = buildParentHookOperationCallback(
+    activeTenantConfigs,
+    idToString(userContext?.userTenant?.tenantId),
+  );
   const parentHooksResult = await runConfigActions({
     config: hookToRun.hooks,
     values: updatedDoc,

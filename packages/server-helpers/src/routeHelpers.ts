@@ -111,25 +111,31 @@ export function resolveTenantId(
 // (e.g. "from.id": "_id"); other keys (e.g. "from.kind") may hold literals.
 const ID_KEY_PATTERN = /(^|\.)(_id|id)$|Id$/;
 
+// A plain object with a `$` key is a query operator, never a field value.
+function isOperatorObject(value: unknown): boolean {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+    return Object.keys(value).some((k) => k.startsWith("$"));
+}
+
 /**
- * Builds the filter for an afterDelete `deleteItem` cascade. String values that
- * name a field of the deleted item are replaced by that field's value; other
- * strings are literals. Returns null (skip the cascade) when an id key can't be
- * resolved or nothing references the item, so a missing field never turns
- * into a broad "delete every relationship of this kind" filter.
- * tenantId is always added last.
+ * Resolves a config-declared hook filter against an item. String values that
+ * name a field of the item are replaced by that field's value; other strings
+ * are literals. Returns null (fail closed) when an id key can't be resolved,
+ * a resolved value is a query operator, or nothing references the item, so a
+ * missing field never turns into a broad "match every row of this kind" filter.
+ * Does not add tenantId; callers pin the tenant.
  */
-export function buildCascadeDeleteFilter(
+export function resolveHookFilter(
     hookFilter: Record<string, unknown> | undefined,
     item: any,
-    tenantId: string,
 ): Record<string, unknown> | null {
-    if (!hookFilter || !isObjectIdString(tenantId)) return null;
+    if (!hookFilter || typeof hookFilter !== "object") return null;
     const filter: Record<string, unknown> = {};
     let references = 0;
     for (const [key, value] of Object.entries(hookFilter)) {
         const resolved =
             typeof value === "string" ? getByPath(item, value) : undefined;
+        if (isOperatorObject(resolved)) return null;
         if (resolved !== undefined && resolved !== null) {
             filter[key] = resolved;
             references++;
@@ -140,6 +146,22 @@ export function buildCascadeDeleteFilter(
         }
     }
     if (references === 0) return null;
+    return filter;
+}
+
+/**
+ * Builds the filter for an afterDelete `deleteItem` cascade (see
+ * resolveHookFilter). Returns null to skip the cascade. tenantId is always
+ * added last.
+ */
+export function buildCascadeDeleteFilter(
+    hookFilter: Record<string, unknown> | undefined,
+    item: any,
+    tenantId: string,
+): Record<string, unknown> | null {
+    if (!isObjectIdString(tenantId)) return null;
+    const filter = resolveHookFilter(hookFilter, item);
+    if (!filter) return null;
     return { ...filter, tenantId };
 }
 
