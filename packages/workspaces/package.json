@@ -19,6 +19,7 @@
     "dependencies": {
         "react": "*",
         "react-dom": "*",
-        "@moix197/base-ui": "*"
+        "@moix197/base-ui": "*",
+        "@moix197/helpers": "*"
     }
 }

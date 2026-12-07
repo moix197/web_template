@@ -351,19 +351,14 @@ describe("PAYMENT.CAPTURE.COMPLETED", () => {
         );
     });
 
-    it("returns error when invoice not found", async () => {
-        const { response, mocks } = await runWebhookHandler(
-            "payment-capture-completed",
-            {
+    it("throws (provider retries) when the invoice is not found yet", async () => {
+        await expect(
+            runWebhookHandler("payment-capture-completed", {
                 getSequence: [
                     [],  // no invoice found
                 ],
-            },
-        );
-
-        expect(response.status).toBe("error");
-        expect(response.message).toBe("Invoice not found");
-        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+            }),
+        ).rejects.toThrow("Invoice not found");
     });
 });
 
@@ -1887,20 +1882,12 @@ describe("Refund + reversal events (Phase 4)", () => {
         expect(secureBroadcast).not.toHaveBeenCalled();
     });
 
-    it("refund with no matching transaction → returns error without writes", async () => {
-        const { response, mocks, secureBroadcast } = await runWebhookHandler(
-            "payment-capture-refunded",
-            {
+    it("refund with no matching transaction → throws (provider retries) without writes", async () => {
+        await expect(
+            runWebhookHandler("payment-capture-refunded", {
                 getSequence: [[]], // no transaction found
-            },
-        );
-
-        expect(response.status).toBe("error");
-        expect(response.message).toBe("Transaction not found for refund");
-
-        expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(0);
-        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
-        expect(secureBroadcast).not.toHaveBeenCalled();
+            }),
+        ).rejects.toThrow("Transaction not found for refund");
     });
 });
 

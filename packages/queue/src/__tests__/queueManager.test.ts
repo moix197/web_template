@@ -120,3 +120,33 @@ describe("QueueManager — registerQueue & lazy registration", () => {
         );
     });
 });
+
+// ─── readJobField ────────────────────────────────────────────────────────────
+
+import { readJobField } from "../QueueManager";
+
+describe("readJobField", () => {
+    const hex = "507f1f77bcf86cd799439011";
+    const objectIdLike = { toString: () => hex };
+
+    it("passes string values through", () => {
+        expect(readJobField({ tenantId: "t1" }, "tenantId")).toBe("t1");
+    });
+
+    it("converts ObjectId-like values to their string form", () => {
+        expect(readJobField({ tenantId: objectIdLike }, "tenantId")).toBe(hex);
+    });
+
+    it("converts a populated doc via its _id", () => {
+        expect(readJobField({ tenantId: { _id: objectIdLike } }, "tenantId")).toBe(hex);
+    });
+
+    it("drops values that do not convert to a valid ObjectId string", () => {
+        expect(readJobField({ tenantId: 42 }, "tenantId")).toBeUndefined();
+        expect(readJobField({ tenantId: {} }, "tenantId")).toBeUndefined();
+        expect(readJobField({ tenantId: { toString: () => "nope" } }, "tenantId")).toBeUndefined();
+        expect(readJobField({ tenantId: null }, "tenantId")).toBeUndefined();
+        expect(readJobField({}, "tenantId")).toBeUndefined();
+        expect(readJobField("not-a-record", "tenantId")).toBeUndefined();
+    });
+});
