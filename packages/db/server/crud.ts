@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import mongoose, { type ClientSession } from "mongoose";
 import {
     findDocuments,
     findSingleDocument,
@@ -328,6 +328,46 @@ async function incrementItemFieldInDb({
     );
 }
 
+interface UpdateManyModel {
+    updateMany: (
+        filter: Record<string, unknown>,
+        update: Record<string, unknown>,
+        options: { session?: ClientSession; runValidators: boolean },
+    ) => Promise<unknown>;
+}
+
+interface UpdateManyInDbProps {
+    category: string;
+    filter: Record<string, unknown>;
+    update: Record<string, unknown>;
+    models: Record<string, unknown>;
+    modelKey?: string;
+    session?: ClientSession;
+}
+
+/** `$set` on every document matching `filter`; same tenant write guard as the single-document helpers. */
+async function updateManyInDb({
+    category,
+    filter,
+    update,
+    models,
+    modelKey,
+    session,
+}: UpdateManyInDbProps) {
+    const actualModelKey = modelKey || category;
+    const model = models?.[actualModelKey] as UpdateManyModel | undefined;
+    if (!model) throw new Error(`No model found for "${category}"`);
+    if (!filter || Object.keys(filter).length === 0) {
+        throw new Error(`updateManyInDb("${category}") requires a non-empty filter`);
+    }
+    checkTenantScopedWrite(model, filter, "updateManyInDb", category);
+    return model.updateMany(
+        filter,
+        { $set: update },
+        session ? { session, runValidators: true } : { runValidators: true },
+    );
+}
+
 async function checkIfItemExistsOnDb({
     category,
     data,
@@ -499,4 +539,5 @@ export {
     getTenantsForUser,
     findOneAndUpdateInDb,
     incrementItemFieldInDb,
+    updateManyInDb,
 };

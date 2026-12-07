@@ -444,6 +444,7 @@ export async function updateSubscriptionFromWebhook(
         id: subscription._id.toString(),
         data: subscriptionData,
         models: models,
+        filterValues: { tenantId },
     });
 
     // 3. Optionally update CheckoutSession status
@@ -453,6 +454,7 @@ export async function updateSubscriptionFromWebhook(
             id: checkoutSession._id.toString(),
             data: { status: "approved" },
             models: models,
+            filterValues: { tenantId },
         });
     }
 
@@ -586,6 +588,7 @@ export async function createRecurringInvoiceAndTransaction(
             transactions: [transaction._id],
         },
         models: models,
+        filterValues: { tenantId },
     });
 
     // 5. Advance the billing period only for a charge that covers it.
@@ -597,6 +600,7 @@ export async function createRecurringInvoiceAndTransaction(
         id: subscription._id.toString(),
         data: renewal,
         models: models,
+        filterValues: { tenantId },
     });
 
     return { invoice, transaction };

@@ -259,6 +259,7 @@ export class PayPalProvider implements PaymentProvider {
                 id: plan._id.toString(),
                 data: { meta: updatedMeta },
                 models,
+                filterValues: { tenantId: plan.tenantId },
             });
             console.log(`Saved PayPal product ID to Plan.meta`);
         } else {
@@ -291,6 +292,7 @@ export class PayPalProvider implements PaymentProvider {
             id: plan._id.toString(),
             data: { meta: updatedMeta },
             models,
+            filterValues: { tenantId: plan.tenantId },
         });
         console.log(`Saved PayPal billing plan ID to Plan.meta`);
 

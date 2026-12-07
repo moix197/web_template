@@ -63,6 +63,7 @@ async function processEmailIngest(
                 id: integrationId,
                 data: { historyId: watchResult.historyId, watchExpiry: watchResult.watchExpiry },
                 models,
+                filterValues: { tenantId },
             });
             integration.historyId = watchResult.historyId;
         } catch (err) {
@@ -80,6 +81,7 @@ async function processEmailIngest(
                     id: integrationId,
                     data: { status: "disconnected", disconnectReason: "token_revoked" },
                     models,
+                    filterValues: { tenantId },
                 });
                 await notifyDisconnected(tenantId, integration.email, {
                     getDataFromDb,
@@ -96,6 +98,7 @@ async function processEmailIngest(
             id: integrationId,
             data: { credentials },
             models,
+            filterValues: { tenantId },
         });
     }
 
@@ -113,6 +116,7 @@ async function processEmailIngest(
                 syncStatus: historyResult.watchUpdate.syncStatus,
             },
             models,
+            filterValues: { tenantId },
         });
         if (historyResult.watchUpdate.syncStatus === "syncError") {
             throw new Error(`[EmailIngestWorker] Watch sync error for ${integrationId}`);
@@ -190,6 +194,7 @@ async function processEmailIngest(
         id: integrationId,
         data: { historyId: pushHistoryId, syncStatus: "ok" },
         models,
+        filterValues: { tenantId },
     });
 }
 

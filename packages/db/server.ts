@@ -25,6 +25,7 @@ export {
     getTenantsForUser,
     findOneAndUpdateInDb,
     incrementItemFieldInDb,
+    updateManyInDb,
     type GetDataFromDbProps,
 } from "./server/crud";
 

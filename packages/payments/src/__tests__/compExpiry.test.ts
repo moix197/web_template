@@ -85,7 +85,11 @@ describe("comp expiry", () => {
         vi.setSystemTime(new Date("2027-03-01T00:01:00Z"));
         const deps = await runExpiryJob([makeCompedSubscription()]);
         expect(deps.updateItemFromDb).toHaveBeenCalledWith(
-            expect.objectContaining({ category: "subscriptions", data: { status: "cancelled" } }),
+            expect.objectContaining({
+                category: "subscriptions",
+                data: { status: "cancelled" },
+                filterValues: { tenantId: SYSTEM }, // cross-tenant sweep: each write pinned
+            }),
         );
     });
 

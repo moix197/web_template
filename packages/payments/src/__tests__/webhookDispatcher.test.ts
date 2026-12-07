@@ -34,6 +34,16 @@ function businessUpdateCalls(mock: { mock: { calls: any[][] } }): any[][] {
     );
 }
 
+/** Every write to a tenant-scoped model carries the event's (system) tenant in its filter. */
+type WriteArgs = { category?: string; filterValues?: { tenantId?: unknown } };
+function expectWritesPinnedToTenant(mocks: { updateItemFromDb: { mock: { calls: unknown[][] } } }) {
+    const scoped = (mocks.updateItemFromDb.mock.calls as [WriteArgs][]).filter(([a]) => a?.category !== "tenants");
+    expect(scoped.length).toBeGreaterThan(0);
+    for (const [args] of scoped) {
+        expect(args.filterValues?.tenantId, `${args.category} write`).toBe(SYSTEM_TENANT_ID);
+    }
+}
+
 function makeBaseEvent(
     overrides: Partial<CanonicalPaymentEvent> = {}
 ): CanonicalPaymentEvent {
@@ -343,6 +353,7 @@ describe("subscription.activated", () => {
         );
         expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
         expect(secureBroadcast).toHaveBeenCalledTimes(3);
+        expectWritesPinnedToTenant(mocks);
     });
 });
 
@@ -396,7 +407,7 @@ describe("dispatchWebhookEvent — duplicate claim handling (M11)", () => {
                 category: "webhookEvents",
                 id: "wh-1",
                 data: expect.objectContaining({ resultStatus: "processing" }),
-                filterValues: { resultStatus: "failed", processedAt },
+                filterValues: { tenantId: SYSTEM_TENANT_ID, resultStatus: "failed", processedAt },
             })
         );
         expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
@@ -502,6 +513,7 @@ describe("subscription.payment_completed", () => {
         expect(secureBroadcast).toHaveBeenCalledWith(
             expect.objectContaining({ category: "subscriptions", itemId: "sub-001" })
         );
+        expectWritesPinnedToTenant(mocks);
     });
 
     it("is idempotent — existing transaction returns existing records, no creates", async () => {
@@ -589,6 +601,7 @@ describe("payment.refunded", () => {
             expect.objectContaining({ category: "invoices", itemId: "inv-ref-001" })
         );
         expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+        expectWritesPinnedToTenant(mocks);
     });
 
     it("idempotent — already-refunded transaction short-circuits with no writes", async () => {
@@ -663,6 +676,7 @@ describe("payment.reversed", () => {
         expect(secureBroadcast).not.toHaveBeenCalledWith(
             expect.objectContaining({ category: "invoices" })
         );
+        expectWritesPinnedToTenant(mocks);
     });
 });
 
@@ -716,6 +730,7 @@ describe("subscription.cancelled", () => {
             expect.objectContaining({ category: "subscriptions", itemId: "sub-001" })
         );
         expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+        expectWritesPinnedToTenant(mocks);
     });
 });
 
@@ -752,6 +767,7 @@ describe("subscription.expired", () => {
             expect.objectContaining({ category: "subscriptions", itemId: "sub-001" })
         );
         expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+        expectWritesPinnedToTenant(mocks);
     });
 });
 
@@ -786,6 +802,7 @@ describe("subscription.suspended", () => {
             expect.objectContaining({ category: "subscriptions", itemId: "sub-001" })
         );
         expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+        expectWritesPinnedToTenant(mocks);
     });
 });
 
@@ -854,6 +871,7 @@ describe("subscription.payment_failed", () => {
         );
 
         expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+        expectWritesPinnedToTenant(mocks);
     });
 
     it("throws when subscriptionId not found (MP path — webhook-before-session race)", async () => {

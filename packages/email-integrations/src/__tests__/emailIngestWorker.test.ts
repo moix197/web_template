@@ -186,6 +186,10 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
             (c: any[]) => c[0]?.data?.historyId === HISTORY_ID && c[0]?.data?.syncStatus === "ok"
         );
         expect(finalUpdate).toBeDefined();
+        // Every integration write is pinned to the loaded integration's tenant.
+        for (const [args] of config.updateItemFromDb.mock.calls) {
+            expect(args.filterValues).toEqual({ tenantId: TENANT_ID });
+        }
     });
 
     it("returns early when integration is not found or disconnected", async () => {

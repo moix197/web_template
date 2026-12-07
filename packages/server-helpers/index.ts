@@ -18,6 +18,7 @@ export * from "./src/shootSessionHelpers";
 export * from "./src/documentReferenceHelpers";
 export * from "./src/createLifecycle";
 export * from "./src/hookWrites";
+export * from "./src/parentReferenceAccess";
 export * from "./src/resolveTenantLocaleById";
 export * from "./src/localizeFieldsForTenant";
 export * from "./src/membershipGuard";
