@@ -37,4 +37,22 @@ describe("consumeMagicLinkEmailBudget", () => {
         expect(await consume("c@example.com")).toBe(true);
         expect(await consume("c@example.com")).toBe(false);
     });
+
+    // Vercel case: no Redis. The budget must live in the durable store, not per-process memory.
+    it("counts in the durable store when Redis is down", async () => {
+        const increment = vi.fn(store.increment);
+        const deps = { durableStore: { get: store.get, increment }, isRedisHealthy: async () => false, logger };
+        for (let i = 0; i < 3; i++) expect(await consumeMagicLinkEmailBudget(req(), "d@example.com", deps)).toBe(true);
+        expect(await consumeMagicLinkEmailBudget(req(), "d@example.com", deps)).toBe(false);
+        expect(increment).toHaveBeenCalledTimes(4);
+    });
+
+    it("fails closed when the durable store errors", async () => {
+        const deps = {
+            durableStore: { get: vi.fn(), increment: vi.fn().mockRejectedValue(new Error("mongo down")) },
+            isRedisHealthy: async () => false,
+            logger,
+        };
+        await expect(consumeMagicLinkEmailBudget(req(), "e@example.com", deps)).rejects.toThrow("mongo down");
+    });
 });

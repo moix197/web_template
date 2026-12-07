@@ -1,6 +1,7 @@
 // Abuse limits for /api/generateWorkspaceInvite (each call sends an email).
 // The route's routeConfig.rateLimit bounds one membership; these bound a whole
-// tenant (many owners) and one user across all tenants they own.
+// tenant (many owners) and one user across all tenants they own. Both are
+// durable (shared across serverless instances; fail closed on store errors).
 import { rateLimit } from "@moix197/rate-limit/server";
 import type { RateLimitDeps } from "@moix197/rate-limit/server";
 
@@ -24,6 +25,7 @@ export async function consumeWorkspaceInviteBudget(
             key: tenantId,
             limit: INVITES_PER_TENANT_PER_DAY,
             windowMs: DAY_MS,
+            durable: true,
         },
         deps,
     );
@@ -35,6 +37,7 @@ export async function consumeWorkspaceInviteBudget(
             key: userId,
             limit: INVITES_PER_USER_PER_HOUR,
             windowMs: HOUR_MS,
+            durable: true,
         },
         deps,
     );
