@@ -232,7 +232,7 @@ describe("POST /api/getBulkData (runBulkData orchestrator)", () => {
                 VALID_USER_TOKEN,
                 VALID_USER_TENANT,
             ),
-        ).rejects.toThrow("Forbidden");
+        ).rejects.toMatchObject({ translationKey: "errors.forbidden", statusCode: 403 });
         expect(fetchCategoryData).not.toHaveBeenCalled();
     });
 
@@ -247,7 +247,11 @@ describe("POST /api/getBulkData (runBulkData orchestrator)", () => {
                 VALID_USER_TOKEN,
                 VALID_USER_TENANT,
             ),
-        ).rejects.toThrow(/maximum of 20/);
+        ).rejects.toMatchObject({
+            translationKey: "errors.bulkRequestsTooMany",
+            translationArgs: { max: 20 },
+            statusCode: 400,
+        });
         expect(fetchCategoryData).not.toHaveBeenCalled();
     });
 
@@ -282,7 +286,7 @@ describe("POST /api/getBulkData (runBulkData orchestrator)", () => {
                 VALID_USER_TOKEN,
                 VALID_USER_TENANT,
             ),
-        ).rejects.toThrow(/non-empty/);
+        ).rejects.toMatchObject({ translationKey: "errors.bulkRequestsRequired", statusCode: 400 });
     });
 
     it("rejects request missing activeTenantId", async () => {
@@ -292,6 +296,6 @@ describe("POST /api/getBulkData (runBulkData orchestrator)", () => {
                 VALID_USER_TOKEN,
                 VALID_USER_TENANT,
             ),
-        ).rejects.toThrow(/activeTenantId/);
+        ).rejects.toMatchObject({ translationKey: "errors.activeTenantIdRequired", statusCode: 400 });
     });
 });
