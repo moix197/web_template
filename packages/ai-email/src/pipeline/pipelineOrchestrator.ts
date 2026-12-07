@@ -45,6 +45,7 @@ import type {
     FindOneAndUpdateInDbFn,
 } from "../types";
 import { fromEmailField, senderAddressOf } from "./emailFields";
+import { prepareEmailBodyForPrompt, resolveEmailBodyText } from "./emailBody";
 
 export interface OrchestratorDeps {
     getDataFromDb: GetDataFromDbFn;
@@ -179,9 +180,8 @@ function collectAllowedContactSources(draft: AiEmailDraft, email: IncomingEmail 
         JSON.stringify(email?.from ?? ""),
         JSON.stringify(email?.to ?? ""),
         email?.subject ?? "",
-        // Known bug (reported): incomingEmails has no `body` field, so bodyText is never a source.
-        "",
-        email?.snippet ?? "",
+        // Full body (not the prompt-truncated one): anything the sender wrote is theirs to quote.
+        resolveEmailBodyText(email),
     ];
 }
 
@@ -293,7 +293,11 @@ export async function runClassification(
     const llmClient = createLlmClient({ apiKey: config.apiKey, baseUrl: config.baseUrl });
 
     const result = await classifyIntent(
-        { from: fromEmailField(email.from) ?? "", subject: email.subject ?? "", snippet: email.snippet ?? "" },
+        {
+            from: fromEmailField(email.from) ?? "",
+            subject: email.subject ?? "",
+            body: prepareEmailBodyForPrompt(email, config.maxBodyChars),
+        },
         llmClient,
         config.classificationModel,
         hints,
@@ -519,9 +523,9 @@ export async function runDraftGeneration(
 
         const llmClient = createLlmClient({ apiKey: config.apiKey, baseUrl: config.baseUrl });
 
-        // Known bugs (reported): incomingEmails has no `body` (bodyText is never sent, only the
-        // snippet) and stores no MIME parts (attachments are never detected).
-        const emailBody = (email.snippet ?? "").slice(0, config.maxBodyChars);
+        const emailBody = prepareEmailBodyForPrompt(email, config.maxBodyChars);
+        // Only deduplicated MIME types are stored (no filenames / Content-Disposition), which
+        // cannot tell attachments from inline images or signature parts: none are reported.
         const attachments: Array<{ filename?: string }> = [];
         const contextSnapshot = draft.contextSnapshot;
         const aiContextContent = contextSnapshot.aiContextContent ?? null;
