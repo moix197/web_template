@@ -6527,6 +6527,25 @@
     },
     "beforeUpdate": [
      {
+      "type": "validateStatusTransition",
+      "triggerFields": [
+       "status"
+      ],
+      "category": "interests",
+      "field": "status",
+      "lookupFilter": {
+       "_id": "_id",
+       "tenantId": "tenantId"
+      },
+      "allowedTransitions": {
+       "pending": [
+        "accepted",
+        "declined"
+       ]
+      },
+      "errorMessage": "This application status change is not allowed."
+     },
+     {
       "type": "addValue",
       "triggerFields": [
        "status"
@@ -6690,8 +6709,30 @@
     "values": [
      {
       "name": "status",
-      "type": "hidden",
-      "validation": "textAllowEmptyString"
+      "type": "select",
+      "validation": "text",
+      "allowedTransitions": {
+       "pending": [
+        "accepted",
+        "declined"
+       ]
+      },
+      "options": [
+       {
+        "value": "accepted",
+        "name": {
+         "en": "Accepted",
+         "es": "Aceptada"
+        }
+       },
+       {
+        "value": "declined",
+        "name": {
+         "en": "Declined",
+         "es": "Rechazada"
+        }
+       }
+      ]
      }
     ]
    }
