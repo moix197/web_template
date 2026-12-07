@@ -215,7 +215,7 @@ rl:v1:<strategy>:<prefix>:<parts-joined-by-":">
 
 Parts are sanitized before joining:
 
-- Any `:` character is replaced with `%3A` (URL-encoded) — prevents key-space collision attacks where a user-controlled field like `"other-user:bucket:999"` could be crafted to impersonate another bucket.
+- `%` is encoded as `%25` first, then any `:` as `%3A` (URL-encoded), so a literal `"%3A"` can't collide with an encoded colon — prevents key-space collision attacks where a user-controlled field like `"other-user:bucket:999"` could be crafted to impersonate another bucket.
 - Null bytes (`\x00`) are stripped from parts.
 - Empty parts are replaced with `_`, preserving positional meaning.
 
