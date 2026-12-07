@@ -7,7 +7,7 @@ import type { TransformType } from './types';
  * @param transform - Transform type to apply
  * @returns Transformed value
  */
-export function transformValue(value: string, transform: TransformType): any {
+export function transformValue(value: string, transform: TransformType): string | number | Date | null {
     if (!value) return null;
 
     switch (transform) {

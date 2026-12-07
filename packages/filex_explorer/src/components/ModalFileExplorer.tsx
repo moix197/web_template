@@ -10,10 +10,10 @@ interface ModalFileExplorerProps {
 	value?: string;
 	setValue: (value: string) => void;
 	showImageSet?: boolean;
-	isOpenModal: boolean;
+	isOpenModal?: boolean;
 	setIsOpenModal?: (isOpenModal: boolean) => void;
-	imageCategory: string;
-	useItemIdAsImageParent: boolean;
+	imageCategory?: string;
+	useItemIdAsImageParent?: boolean;
 	parentCategory?: string;
 	parentItemId?: string;
 	activeTenantId?: string;

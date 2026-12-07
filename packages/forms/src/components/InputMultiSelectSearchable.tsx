@@ -11,25 +11,40 @@ import {
     validateAmpleText,
     validateEmail,
 } from "@moix197/validation";
+import { readProperty } from "@moix197/helpers";
+import { toDisplayText } from "../utils";
+import type {
+    ConfigKeyValuePath,
+    DataRecord,
+    StatusTransitionMap,
+} from "@moix197/helpers";
+import type {
+    AutoSaveCallback,
+    FieldValidatorFn,
+    FormSetter,
+    FormSetters,
+    OptionItem,
+    SelectOptions,
+} from "../types";
 
 interface InputMultiSelectSearchableProps {
-    value: any[]; // Array of selected values
-    setValue: (value: any[]) => void;
+    value: string[]; // Array of selected values
+    setValue: FormSetter;
     name: string;
     label?: string;
     placeholder?: string;
     children?: React.ReactNode;
     disable?: boolean;
     toolTipData?: string;
-    options?: any[];
+    options?: SelectOptions;
     keyToUseAsValue?: string;
     keyToDisplay?: string;
     operationType?: string;
-    setExtraValueFromOptions?: any;
-    setters?: any;
-    cb?: any;
+    setExtraValueFromOptions?: readonly ConfigKeyValuePath[];
+    setters?: FormSetters;
+    cb?: AutoSaveCallback;
     validation?: string;
-    allowedTransitions?: Record<string, string[]>;
+    allowedTransitions?: StatusTransitionMap;
 }
 
 function InputMultiSelectSearchable({
@@ -51,11 +66,11 @@ function InputMultiSelectSearchable({
     validation,
     allowedTransitions,
 }: InputMultiSelectSearchableProps) {
-    const [selectedOptions, setSelectedOptions] = useState<any[]>([]);
+    const [selectedOptions, setSelectedOptions] = useState<OptionItem[]>([]);
     const [validationErrors, setValidationErrors] = useState<string[]>([]);
 
     // Reuse existing validation functions
-    const validationFuncs: any = {
+    const validationFuncs: Record<string, FieldValidatorFn> = {
         text: validatePlainText,
         number: validateNumbers,
         alphanumeric: validatePlainTextNumber,
@@ -67,19 +82,21 @@ function InputMultiSelectSearchable({
     };
 
     // Update selected options and validate
-    const updateSelectedOptions = (currentValues: any[]) => {
+    const updateSelectedOptions = (currentValues: string[]) => {
         if (!options || !Array.isArray(options)) return;
 
-        const selected = options.filter((option) =>
-            currentValues.includes(option[keyToUseAsValue] || option.value)
-        );
+        const selected = options.filter((option) => {
+            const optionValue =
+                readProperty(option, keyToUseAsValue) || readProperty(option, "value");
+            return currentValues.some((current) => current === optionValue);
+        });
         setSelectedOptions(selected);
 
         // Validate each selected value if validation is specified
         if (validation && validationFuncs[validation]) {
             const errors: string[] = [];
             selected.forEach((option, index) => {
-                const displayValue = option[keyToDisplay];
+                const displayValue = String(readProperty(option, keyToDisplay));
                 const validationResult =
                     validationFuncs[validation](displayValue);
                 if (validationResult.err) {
@@ -98,7 +115,7 @@ function InputMultiSelectSearchable({
     }, [value, options]);
 
     // Enhanced setValue that handles multi-select logic
-    const handleMultiSetValue = (newSingleValue: any) => {
+    const handleMultiSetValue = (newSingleValue: string) => {
         if (!newSingleValue || newSingleValue === "default" || !value) return;
 
         // Check if already selected
@@ -132,26 +149,32 @@ function InputMultiSelectSearchable({
     };
 
     // Database update function for multi-select arrays
-    const updateDatabase = async (newValue: any[]) => {
-        const tempObj: Record<string, any> = {};
+    const updateDatabase = async (newValue: string[]) => {
+        const tempObj: DataRecord = {};
         tempObj[name] = newValue;
 
         if (setExtraValueFromOptions) {
             for (const item of setExtraValueFromOptions) {
                 // For multi-select, we need to handle the labelValue differently
-                const labelValues = newValue.map(val => {
-                    const opt = options.find(o => (o[keyToUseAsValue] || o.value) === val);
-                    return opt ? opt[keyToDisplay] : val;
+                if (!Array.isArray(options)) {
+                    throw new TypeError("options.find is not a function");
+                }
+                const labelValues = newValue.map((val) => {
+                    const opt = options.find(
+                        (o) =>
+                            (readProperty(o, keyToUseAsValue) || readProperty(o, "value")) === val,
+                    );
+                    return opt ? readProperty(opt, keyToDisplay) : val;
                 });
                 tempObj[item?.key] = labelValues;
             }
         }
 
-        await cb(tempObj);
+        await cb?.(tempObj);
     };
 
     // Remove selected option
-    const removeSelectedOption = (optionValue: any) => {
+    const removeSelectedOption = (optionValue: unknown) => {
         const newValue = value.filter((val) => val !== optionValue);
 
         // Prevent empty array in update mode
@@ -197,12 +220,12 @@ function InputMultiSelectSearchable({
                 <div className="mb-2 flex flex-wrap gap-2">
                     {selectedOptions.map((option, index) => {
                         const optionValue =
-                            option[keyToUseAsValue] || option.value;
+                            readProperty(option, keyToUseAsValue) || readProperty(option, "value");
                         const hasError = validationErrors[index];
 
                         return (
                             <div
-                                key={optionValue}
+                                key={String(optionValue)}
                                 className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium ${
                                     hasError
                                         ? "bg-red-100 text-red-800 border border-red-300"
@@ -211,7 +234,7 @@ function InputMultiSelectSearchable({
                                 title={hasError}
                             >
                                 <span className="uppercase">
-                                    {option[keyToDisplay]}
+                                    {toDisplayText(readProperty(option, keyToDisplay))}
                                 </span>
                                 <button
                                     type="button"
