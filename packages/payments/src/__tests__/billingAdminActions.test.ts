@@ -1,0 +1,599 @@
+/**
+ * Audited operator billing actions (SYSTEM owner only). DI mocks over a tiny
+ * in-memory store: `addItemsWithTransaction` applies every operation or none,
+ * and an update whose compare-and-set filter matches nothing aborts the batch
+ * (like the real transaction helper).
+ */
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import {
+    compPlatformSubscription,
+    cancelPlatformSubscription,
+    markPlatformInvoicePaid,
+    voidPlatformInvoice,
+    refundPlatformInvoice,
+    reactivateTenant,
+    runBillingAdminAction,
+} from "../helpers/billingAdminActions";
+import { hasVerifiedPlatformPayment } from "../helpers/platformPaymentVerification";
+import { activatePaidSubscriptions } from "../helpers/subscriptionLifecycle";
+import type { BillingOperator } from "../helpers/billingAdminCore";
+
+vi.mock("@moix197/i18n/server", () => ({ resolveTenantLanguage: () => "en" }));
+vi.mock("@moix197/server-helpers", () => ({
+    resolveRecipients: vi.fn().mockResolvedValue([]),
+    getUserDisplay: vi.fn().mockResolvedValue({ name: "T", email: "t@t.com" }),
+}));
+
+const SYSTEM = "64b000000000000000000009";
+const TENANT = "64b0000000000000000000aa";
+const SUB_ID = "64b0000000000000000000b1";
+const INV_ID = "64b0000000000000000000c1";
+const NOW = new Date("2026-12-07T12:00:00Z");
+const FUTURE = "2027-03-01T00:00:00.000Z";
+
+type Row = Record<string, any>;
+type Db = Record<string, Row[]>;
+
+// ---------- fixtures ----------
+
+function makeOperator(overrides: Partial<BillingOperator> = {}): BillingOperator {
+    return {
+        userId: "64b0000000000000000000e1",
+        userTenantId: "64b0000000000000000000e2",
+        systemRole: "owner",
+        membershipRole: "owner",
+        membershipTenantId: SYSTEM,
+        ...overrides,
+    };
+}
+
+const systemUser = () => makeOperator({ systemRole: "user", membershipRole: "user" });
+const tenantOwner = () => makeOperator({ systemRole: "user", membershipRole: "owner", membershipTenantId: TENANT });
+const ownerUserInOtherTenant = () => makeOperator({ membershipTenantId: TENANT });
+
+function makeSubscription(overrides: Row = {}): Row {
+    return {
+        _id: SUB_ID,
+        tenantId: SYSTEM,
+        parentModel: "Tenant",
+        parent_id: TENANT,
+        billingAccountCustomerId: TENANT,
+        planId: "64b0000000000000000000f1",
+        price: 20,
+        currency: "USD",
+        interval: "month",
+        intervalCount: 1,
+        status: "pending_activation",
+        meta: {},
+        ...overrides,
+    };
+}
+
+function makeInvoice(overrides: Row = {}): Row {
+    return {
+        _id: INV_ID,
+        tenantId: SYSTEM,
+        kind: "recurring",
+        parentModel: "Subscription",
+        parent_id: SUB_ID,
+        subscriptionId: SUB_ID,
+        payerCustomerId: TENANT,
+        billToEmail: "billing@tenant.test",
+        amountDue: 20,
+        currency: "USD",
+        provider: "paypal",
+        status: "pending",
+        transactions: [],
+        ...overrides,
+    };
+}
+
+function makeTenant(overrides: Row = {}): Row {
+    return { _id: TENANT, name: "Studio", industry: "weddings", status: "paused", ...overrides };
+}
+
+// ---------- in-memory db ----------
+
+function matches(row: Row, filter: Row): boolean {
+    return Object.entries(filter).every(([key, cond]) => {
+        if (key === "$or") return (cond as Row[]).some((f) => matches(row, f));
+        const value = row[key];
+        if (cond && typeof cond === "object" && "$in" in cond) {
+            return (cond.$in as unknown[]).some((c) => String(c) === String(value));
+        }
+        if (cond && typeof cond === "object" && "$ne" in cond) return String(value) !== String(cond.$ne);
+        return value !== undefined && String(value) === String(cond);
+    });
+}
+
+function applySet(row: Row, set: Row): void {
+    for (const [key, value] of Object.entries(set)) {
+        const isPlain = value && typeof value === "object" && value.constructor === Object;
+        if (isPlain) {
+            row[key] = row[key] ?? {};
+            applySet(row[key], value as Row);
+        } else {
+            row[key] = value;
+        }
+    }
+}
+
+let idCounter = 0;
+function makeDeps(db: Db) {
+    const getDataFromDb = vi.fn(async ({ category, data }: any) =>
+        (db[category] ?? []).filter((row) => matches(row, data)),
+    );
+    const addItemsWithTransaction = vi.fn(async ({ operations }: any) => {
+        const targets = operations.map((op: any) => {
+            if (op.type !== "update") return null;
+            const row = (db[op.category] ?? []).find((r) => matches(r, op.filter));
+            if (!row) throw new Error(`Transaction failed: Failed to update document in ${op.category}`);
+            return row;
+        });
+        operations.forEach((op: any, i: number) => {
+            if (op.type === "update") applySet(targets[i], op.update);
+            else (db[op.category] = db[op.category] ?? []).push({ ...op.data });
+        });
+        return [];
+    });
+    return {
+        getDataFromDb,
+        addItemsWithTransaction,
+        generateId: () => (++idCounter).toString(16).padStart(24, "0"),
+        models: {},
+        systemTenantId: SYSTEM,
+        now: () => NOW,
+    };
+}
+
+function seed(): Db {
+    return {
+        subscriptions: [makeSubscription()],
+        invoices: [makeInvoice()],
+        tenants: [makeTenant()],
+        transactions: [],
+        auditLogs: [],
+    };
+}
+
+const REASON = "Customer paid by bank transfer, ticket #123";
+
+beforeEach(() => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+});
+
+// ---------- authorization / input (shared across actions) ----------
+
+const ACTION_CASES: Array<[string, Row]> = [
+    ["comp-subscription", { subscriptionId: SUB_ID, expectedStatus: "pending_activation", periodEnd: FUTURE }],
+    ["cancel-subscription", { subscriptionId: SUB_ID, expectedStatus: "pending_activation" }],
+    ["mark-invoice-paid", { invoiceId: INV_ID, expectedStatus: "pending", amount: 20, currency: "USD", externalReference: "BANK-1" }],
+    ["void-invoice", { invoiceId: INV_ID, expectedStatus: "pending" }],
+    ["refund-invoice", { invoiceId: INV_ID, expectedStatus: "paid" }],
+    ["reactivate-tenant", { tenantId: TENANT, expectedStatus: "paused" }],
+];
+
+describe.each(ACTION_CASES)("%s: guards", (action, input) => {
+    it.each([
+        ["a non-owner system user", systemUser()],
+        ["the owner of a normal tenant", tenantOwner()],
+        ["a users-level owner without a SYSTEM membership", ownerUserInOtherTenant()],
+        ["no operator", undefined as unknown as BillingOperator],
+    ])("rejects %s without reading or writing", async (_label, operator) => {
+        const deps = makeDeps(seed());
+        await expect(runBillingAdminAction(action, { ...input, reason: REASON }, operator, deps)).rejects.toThrow(
+            "Only a system owner can run billing actions.",
+        );
+        expect(deps.getDataFromDb).not.toHaveBeenCalled();
+        expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
+    });
+
+    it.each([undefined, "", "   "])("rejects reason %j with no write and no audit", async (reason) => {
+        const db = seed();
+        const deps = makeDeps(db);
+        await expect(runBillingAdminAction(action, { ...input, reason }, makeOperator(), deps)).rejects.toThrow(/reason/);
+        expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
+        expect(db.auditLogs).toEqual([]);
+    });
+
+    it("rejects a non-ObjectId target id", async () => {
+        const deps = makeDeps(seed());
+        const bad = Object.fromEntries(
+            Object.entries(input).map(([k, v]) => [k, /Id$/.test(k) ? { $ne: null } : v]),
+        );
+        await expect(runBillingAdminAction(action, { ...bad, reason: REASON }, makeOperator(), deps)).rejects.toThrow(
+            /valid id/,
+        );
+        expect(deps.getDataFromDb).not.toHaveBeenCalled();
+    });
+});
+
+describe("runBillingAdminAction", () => {
+    it("rejects an unknown action", async () => {
+        const deps = makeDeps(seed());
+        await expect(runBillingAdminAction("__proto__", { reason: REASON }, makeOperator(), deps)).rejects.toThrow(
+            "Unknown billing action.",
+        );
+    });
+});
+
+// ---------- 1. comp ----------
+
+describe("compPlatformSubscription", () => {
+    const input = { subscriptionId: SUB_ID, expectedStatus: "pending_activation", periodEnd: FUTURE, reason: REASON };
+
+    it("activates the subscription and writes the audit in the same transaction", async () => {
+        const db = seed();
+        const deps = makeDeps(db);
+        const result = await compPlatformSubscription(input, makeOperator(), deps);
+
+        expect(result).toEqual(expect.objectContaining({ applied: true, status: "active" }));
+        expect(deps.addItemsWithTransaction).toHaveBeenCalledTimes(1);
+        const { operations } = deps.addItemsWithTransaction.mock.calls[0][0];
+        expect(operations.map((o: any) => `${o.type}:${o.category}`)).toEqual([
+            "update:subscriptions",
+            "insert:auditLogs",
+        ]);
+        expect(operations[0].filter).toEqual({ tenantId: SYSTEM, _id: SUB_ID, status: "pending_activation" });
+
+        const sub = db.subscriptions[0];
+        expect(sub.status).toBe("active");
+        expect(sub.currentPeriodEnd).toEqual(new Date(FUTURE));
+        expect(sub.currentPeriodStart).toEqual(NOW);
+        expect(sub.meta.compedBy).toEqual(
+            expect.objectContaining({ userId: makeOperator().userId, auditLogId: result.auditLogIds[0] }),
+        );
+        expect(db.auditLogs).toEqual([
+            expect.objectContaining({
+                _id: result.auditLogIds[0],
+                tenantId: SYSTEM,
+                action: "billing.subscription.comp",
+                targetModel: "Subscription",
+                targetId: SUB_ID,
+                targetTenantId: TENANT,
+                actorRole: "owner",
+                reason: REASON,
+                before: expect.objectContaining({ status: "pending_activation" }),
+                after: expect.objectContaining({ status: "active" }),
+            }),
+        ]);
+    });
+
+    it("extends an active trial and moves its trial end to the comp end", async () => {
+        const db = seed();
+        db.subscriptions[0] = makeSubscription({
+            status: "active",
+            currentPeriodStart: new Date("2026-11-01"),
+            meta: { trial: { isTrial: true, endDate: new Date("2026-12-01") } },
+        });
+        await compPlatformSubscription({ ...input, expectedStatus: "active" }, makeOperator(), makeDeps(db));
+        const sub = db.subscriptions[0];
+        expect(sub.currentPeriodStart).toEqual(new Date("2026-11-01"));
+        expect(sub.meta.trial).toEqual(expect.objectContaining({ isTrial: true, endDate: new Date(FUTURE), expiredAt: null }));
+    });
+
+    it("is a no-op when the subscription is not in the expected status (double submit)", async () => {
+        const db = seed();
+        const deps = makeDeps(db);
+        await compPlatformSubscription(input, makeOperator(), deps);
+        const second = await compPlatformSubscription(input, makeOperator(), deps);
+        expect(second).toEqual(expect.objectContaining({ applied: false, status: "active", auditLogIds: [] }));
+        expect(deps.addItemsWithTransaction).toHaveBeenCalledTimes(1);
+        expect(db.auditLogs).toHaveLength(1);
+    });
+
+    it("rejects a past period end", async () => {
+        const deps = makeDeps(seed());
+        await expect(
+            compPlatformSubscription({ ...input, periodEnd: "2020-01-01" }, makeOperator(), deps),
+        ).rejects.toThrow(/future/);
+        expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
+    });
+
+    it("only finds subscriptions pinned to the SYSTEM tenant", async () => {
+        const db = seed();
+        db.subscriptions[0] = makeSubscription({ tenantId: TENANT });
+        const deps = makeDeps(db);
+        await expect(compPlatformSubscription(input, makeOperator(), deps)).rejects.toThrow(/not found/);
+        expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
+    });
+
+    it("writes nothing (no audit) when the compare-and-set loses a race", async () => {
+        const db = seed();
+        const deps = makeDeps(db);
+        // Read sees the expected status, but the row changes before the write.
+        deps.getDataFromDb.mockImplementationOnce(async () => [makeSubscription()]);
+        db.subscriptions[0].status = "cancelled";
+        await expect(compPlatformSubscription(input, makeOperator(), deps)).rejects.toThrow(/Transaction failed/);
+        expect(db.subscriptions[0].status).toBe("cancelled");
+        expect(db.auditLogs).toEqual([]);
+    });
+});
+
+// ---------- 2. manual mark-paid + activation ----------
+
+describe("markPlatformInvoicePaid", () => {
+    const input = {
+        invoiceId: INV_ID,
+        expectedStatus: "pending",
+        amount: 20,
+        currency: "usd",
+        externalReference: "BANK-REF-77",
+        reason: REASON,
+    };
+
+    it("marks the invoice paid and records an audited manual transaction atomically", async () => {
+        const db = seed();
+        const deps = makeDeps(db);
+        const result = await markPlatformInvoicePaid(input, makeOperator(), deps);
+
+        expect(result).toEqual(expect.objectContaining({ applied: true, status: "paid" }));
+        const { operations } = deps.addItemsWithTransaction.mock.calls[0][0];
+        expect(operations.map((o: any) => `${o.type}:${o.category}`)).toEqual([
+            "update:invoices",
+            "insert:transactions",
+            "insert:auditLogs",
+        ]);
+        const [tx] = db.transactions;
+        const [audit] = db.auditLogs;
+        expect(tx).toEqual(
+            expect.objectContaining({
+                tenantId: SYSTEM,
+                provider: "manual",
+                status: "paid",
+                amount: 20,
+                currency: "USD",
+                invoiceId: INV_ID,
+                transactionId: `manual:${audit._id}`,
+                meta: expect.objectContaining({ auditLogId: audit._id, externalReference: "BANK-REF-77" }),
+            }),
+        );
+        expect(audit.after).toEqual(expect.objectContaining({ status: "paid", transactionId: tx._id }));
+        expect(db.invoices[0]).toEqual(expect.objectContaining({ status: "paid", transactions: [tx._id] }));
+    });
+
+    it("is accepted by activation: the pending subscription activates", async () => {
+        const db = seed();
+        const deps = makeDeps(db);
+        await markPlatformInvoicePaid(input, makeOperator(), deps);
+
+        const lifecycleDeps = {
+            getDataFromDb: deps.getDataFromDb,
+            updateItemFromDb: vi.fn().mockResolvedValue({}),
+            secureBroadcast: vi.fn().mockResolvedValue(undefined),
+            initializePaymentProvider: vi.fn(),
+            sendEmails: vi.fn(),
+            models: {},
+            systemTenantId: SYSTEM,
+        };
+        await activatePaidSubscriptions(lifecycleDeps);
+        expect(lifecycleDeps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                id: SUB_ID,
+                data: expect.objectContaining({ status: "active" }),
+            }),
+        );
+    });
+
+    it("rejects an amount that doesn't cover the invoice, writing nothing", async () => {
+        const db = seed();
+        const deps = makeDeps(db);
+        await expect(markPlatformInvoicePaid({ ...input, amount: 5 }, makeOperator(), deps)).rejects.toThrow(
+            /does not cover/,
+        );
+        expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["amount", { amount: "20" }],
+        ["currency", { currency: "dollars" }],
+        ["externalReference", { externalReference: " " }],
+    ])("rejects an invalid %s", async (_field, overrides) => {
+        const deps = makeDeps(seed());
+        await expect(markPlatformInvoicePaid({ ...input, ...overrides }, makeOperator(), deps)).rejects.toThrow();
+        expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
+    });
+
+    it("is a no-op on an already-paid invoice (double submit)", async () => {
+        const db = seed();
+        const deps = makeDeps(db);
+        await markPlatformInvoicePaid(input, makeOperator(), deps);
+        const second = await markPlatformInvoicePaid(input, makeOperator(), deps);
+        expect(second.applied).toBe(false);
+        expect(db.transactions).toHaveLength(1);
+        expect(db.auditLogs).toHaveLength(1);
+    });
+});
+
+describe("hasVerifiedPlatformPayment with manual transactions", () => {
+    async function verify(db: Db) {
+        const deps = makeDeps(db);
+        return hasVerifiedPlatformPayment({
+            subscription: makeSubscription(),
+            systemTenantId: SYSTEM,
+            getDataFromDb: deps.getDataFromDb,
+            models: {},
+        });
+    }
+
+    async function paidManually(): Promise<Db> {
+        const db = seed();
+        await markPlatformInvoicePaid(
+            { invoiceId: INV_ID, expectedStatus: "pending", amount: 20, currency: "USD", externalReference: "R", reason: REASON },
+            makeOperator(),
+            makeDeps(db),
+        );
+        return db;
+    }
+
+    it("accepts a manual transaction created by the audited action", async () => {
+        expect(await verify(await paidManually())).toBe(true);
+    });
+
+    it("rejects a hand-made manual transaction without an audit record", async () => {
+        const db = await paidManually();
+        db.auditLogs = [];
+        expect(await verify(db)).toBe(false);
+    });
+
+    it("rejects a manual transaction pointing at an audit for another action or invoice", async () => {
+        for (const tamper of [{ action: "billing.invoice.void" }, { targetId: "64b0000000000000000000c9" }, { tenantId: TENANT }]) {
+            const db = await paidManually();
+            Object.assign(db.auditLogs[0], tamper);
+            expect(await verify(db), JSON.stringify(tamper)).toBe(false);
+        }
+    });
+
+    it("rejects a manual transaction whose transactionId is not bound to its audit", async () => {
+        const db = await paidManually();
+        db.transactions[0].transactionId = "manual:forged";
+        expect(await verify(db)).toBe(false);
+    });
+});
+
+// ---------- 3. void / cancel ----------
+
+describe("voidPlatformInvoice", () => {
+    const input = { invoiceId: INV_ID, expectedStatus: "pending", reason: REASON };
+
+    it("voids the invoice with an audit record", async () => {
+        const db = seed();
+        const result = await voidPlatformInvoice(input, makeOperator(), makeDeps(db));
+        expect(result).toEqual(expect.objectContaining({ applied: true, status: "void" }));
+        expect(db.invoices[0].status).toBe("void");
+        expect(db.auditLogs).toEqual([
+            expect.objectContaining({ action: "billing.invoice.void", before: { status: "pending" }, after: { status: "void" } }),
+        ]);
+    });
+
+    it("is a no-op when the invoice status differs", async () => {
+        const db = seed();
+        const deps = makeDeps(db);
+        const result = await voidPlatformInvoice({ ...input, expectedStatus: "unpaid" }, makeOperator(), deps);
+        expect(result.applied).toBe(false);
+        expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
+    });
+
+    it("refuses to void a paid invoice", async () => {
+        const deps = makeDeps(seed());
+        await expect(voidPlatformInvoice({ ...input, expectedStatus: "paid" }, makeOperator(), deps)).rejects.toThrow(
+            /expectedStatus/,
+        );
+    });
+});
+
+describe("cancelPlatformSubscription", () => {
+    const input = { subscriptionId: SUB_ID, expectedStatus: "active", reason: REASON };
+
+    it("cancels with cancelAt now and an audit record", async () => {
+        const db = seed();
+        db.subscriptions[0].status = "active";
+        await cancelPlatformSubscription(input, makeOperator(), makeDeps(db));
+        expect(db.subscriptions[0]).toEqual(expect.objectContaining({ status: "cancelled", cancelAt: NOW }));
+        expect(db.auditLogs).toEqual([expect.objectContaining({ action: "billing.subscription.cancel" })]);
+    });
+
+    it("is a no-op on a wrong expected status", async () => {
+        const db = seed();
+        const deps = makeDeps(db);
+        const result = await cancelPlatformSubscription(input, makeOperator(), deps);
+        expect(result.applied).toBe(false);
+        expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
+    });
+});
+
+// ---------- 4. tenant re-activation ----------
+
+describe("reactivateTenant", () => {
+    const input = { tenantId: TENANT, expectedStatus: "paused", reason: REASON };
+
+    it("moves a paused tenant to active with an audit record", async () => {
+        const db = seed();
+        const deps = makeDeps(db);
+        const result = await reactivateTenant(input, makeOperator(), deps);
+        expect(result).toEqual(expect.objectContaining({ applied: true, status: "active" }));
+        const { operations } = deps.addItemsWithTransaction.mock.calls[0][0];
+        expect(operations[0].filter).toEqual({ _id: TENANT, status: "paused" });
+        expect(db.tenants[0].status).toBe("active");
+        expect(db.auditLogs).toEqual([
+            expect.objectContaining({ action: "billing.tenant.reactivate", targetModel: "Tenant", targetTenantId: TENANT }),
+        ]);
+    });
+
+    it("is a no-op when the tenant is already active", async () => {
+        const db = seed();
+        db.tenants[0].status = "active";
+        const deps = makeDeps(db);
+        expect((await reactivateTenant(input, makeOperator(), deps)).applied).toBe(false);
+        expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
+    });
+});
+
+// ---------- 5. refund ----------
+
+describe("refundPlatformInvoice", () => {
+    const input = { invoiceId: INV_ID, expectedStatus: "paid", reason: REASON };
+
+    function paidSeed(): Db {
+        const db = seed();
+        db.invoices[0].status = "paid";
+        db.subscriptions[0].status = "active";
+        return db;
+    }
+
+    it("marks the invoice refunded without touching the subscription", async () => {
+        const db = paidSeed();
+        const result = await refundPlatformInvoice(input, makeOperator(), makeDeps(db));
+        expect(result).toEqual(expect.objectContaining({ applied: true, status: "refunded" }));
+        expect(db.invoices[0].status).toBe("refunded");
+        expect(db.subscriptions[0].status).toBe("active");
+        expect(db.auditLogs).toHaveLength(1);
+    });
+
+    it("optionally ends the subscription in the same transaction, one audit per target", async () => {
+        const db = paidSeed();
+        const deps = makeDeps(db);
+        await refundPlatformInvoice(
+            { ...input, endSubscription: true, expectedSubscriptionStatus: "active" },
+            makeOperator(),
+            deps,
+        );
+        expect(deps.addItemsWithTransaction).toHaveBeenCalledTimes(1);
+        expect(db.subscriptions[0]).toEqual(expect.objectContaining({ status: "cancelled", cancelAt: NOW }));
+        expect(db.auditLogs.map((a) => a.targetModel)).toEqual(["Invoice", "Subscription"]);
+        expect(
+            await hasVerifiedPlatformPayment({
+                subscription: makeSubscription(),
+                systemTenantId: SYSTEM,
+                getDataFromDb: deps.getDataFromDb,
+                models: {},
+            }),
+        ).toBe(false);
+    });
+
+    it("writes nothing when the subscription is not in its expected status", async () => {
+        const db = paidSeed();
+        const deps = makeDeps(db);
+        await expect(
+            refundPlatformInvoice({ ...input, endSubscription: true, expectedSubscriptionStatus: "paused" }, makeOperator(), deps),
+        ).rejects.toThrow(/subscription status changed/);
+        expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
+        expect(db.invoices[0].status).toBe("paid");
+    });
+
+    it("is a no-op on a second submit", async () => {
+        const db = paidSeed();
+        const deps = makeDeps(db);
+        await refundPlatformInvoice(input, makeOperator(), deps);
+        expect((await refundPlatformInvoice(input, makeOperator(), deps)).applied).toBe(false);
+        expect(db.auditLogs).toHaveLength(1);
+    });
+
+    it("only refunds from paid", async () => {
+        const deps = makeDeps(seed());
+        await expect(refundPlatformInvoice({ ...input, expectedStatus: "pending" }, makeOperator(), deps)).rejects.toThrow(
+            /expectedStatus/,
+        );
+    });
+});
