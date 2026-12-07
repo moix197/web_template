@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
     BROADCAST_EVENTS,
+    disconnectRoomFor,
     isBroadcastAuthorized,
     isObjectIdString,
     isOriginAllowed,
     parseBroadcastRequest,
+    parseDisconnectRequest,
     requireWsSecret,
     resolveAllowedOrigins,
     safeEqual,
@@ -154,5 +156,33 @@ describe("isOriginAllowed", () => {
 
     it("allows anything when the allowlist is null (dev)", () => {
         expect(isOriginAllowed("https://evil.example.com", null)).toBe(true);
+    });
+});
+
+describe("parseDisconnectRequest", () => {
+    const USER_ID = "64b7f0c2a1b2c3d4e5f6071a";
+
+    it("accepts a single userId or userTenantId target", () => {
+        expect(parseDisconnectRequest({ userId: USER_ID })).toEqual({ userId: USER_ID });
+        expect(parseDisconnectRequest({ userTenantId: USER_TENANT_ID })).toEqual({
+            userTenantId: USER_TENANT_ID,
+        });
+    });
+
+    it.each([
+        null,
+        [],
+        {},
+        { userId: "not-an-id" },
+        { userTenantId: { $ne: null } },
+        { userId: USER_ID, userTenantId: USER_TENANT_ID },
+        { tenantId: TENANT_ID },
+    ])("rejects malformed or ambiguous body %j", (body) => {
+        expect(parseDisconnectRequest(body)).toBeNull();
+    });
+
+    it("maps a ban to the user room and a membership change to the membership room", () => {
+        expect(disconnectRoomFor({ userId: USER_ID })).toBe(`uid:${USER_ID}`);
+        expect(disconnectRoomFor({ userTenantId: USER_TENANT_ID })).toBe(`user:${USER_TENANT_ID}`);
     });
 });
