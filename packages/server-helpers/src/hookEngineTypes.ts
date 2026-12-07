@@ -113,7 +113,7 @@ export interface DisconnectRealtimeUserSideEffect {
 
 export interface BroadcastRefetchSideEffect {
     type: "broadcastRefetch";
-    category: string | undefined;
+    category?: string;
 }
 
 /** Realtime event for an item a hook inserted. */
