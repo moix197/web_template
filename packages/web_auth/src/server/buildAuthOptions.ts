@@ -8,6 +8,7 @@ import {
     resolveRoleRefreshSeconds,
     resolveSessionMaxAgeSeconds,
 } from "./sessionPolicy";
+import { isBannedSystemRole } from "./sessionUser";
 
 export function buildAuthOptions({
     basicModels,
@@ -172,7 +173,9 @@ export function buildAuthOptions({
                     return false; // Block login if user doesn't exist in DB
                 }
 
-                return true;
+                // A banned user gets no new session (existing ones are
+                // rejected per request by the guard).
+                return !isBannedSystemRole(userDbData.role);
             },
         },
     };
