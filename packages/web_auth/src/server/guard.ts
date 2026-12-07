@@ -215,8 +215,9 @@ function allowedFieldsForAction(
   // Skip role validation for categories configured to allow it
   // Use case: tenant/workspace creation, user self-registration
   if (action === "create" && configForCategory?.skipRoleCheckForCreate) {
-    const formValues = configForCategory?.forms?.[action]?.values ?? [];
-    return new Set<string>(formValues.map((f: any) => f.name as string));
+    return new Set<string>(
+      getFormValues(configForCategory, action).map((f) => f.name),
+    );
   }
 
   // Check category-level permission first
@@ -244,7 +245,7 @@ function allowedFieldsForAction(
     return new Set<string>();
   }
 
-  const formValues = configForCategory?.forms?.[action]?.values ?? [];
+  const formValues = getFormValues(configForCategory, action);
   const base = new Set<string>();
 
   for (const formValue of formValues) {
@@ -302,6 +303,20 @@ function allowedFieldsForAction(
   for (const name of base) if (cap.has(name)) out.add(name);
 
   return out;
+}
+
+// A missing or malformed form grants no fields (fail closed, never throws):
+// e.g. `forms.create: []` would otherwise yield Array.prototype.values.
+type FormValue = { name: string; access?: Record<string, string[] | undefined> };
+type FormsShape = { forms?: Record<string, { values?: unknown } | undefined> };
+
+function isFormValue(value: unknown): value is FormValue {
+  return typeof (value as FormValue | null)?.name === "string";
+}
+
+function getFormValues(configForCategory: unknown, action: Action): FormValue[] {
+  const values = (configForCategory as FormsShape | undefined)?.forms?.[action]?.values;
+  return Array.isArray(values) ? values.filter(isFormValue) : [];
 }
 
 /**

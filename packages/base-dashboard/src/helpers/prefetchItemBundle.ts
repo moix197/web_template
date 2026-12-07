@@ -87,12 +87,16 @@ function buildRelatedRequests(
             filterValue = item._id;
         }
 
+        // Same parent context the detail page sends (useRelatedItemsData), so
+        // parent-scoped grants (e.g. tasks -> comments) resolve on prefetch.
         requests.push({
             category: r.name,
             filters: {
                 [r.relatedValue]: filterValue,
                 ...(r.aditionalDataForFetching || {}),
             },
+            parentCategory: category,
+            parentItemId: String(item._id),
         });
     }
     return requests;
