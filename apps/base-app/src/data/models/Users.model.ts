@@ -10,6 +10,13 @@ const userSchema = new mongoose.Schema(
             type: String,
             required: true,
             unique: true, // Ensures email is unique
+            // New writes are stored normalised (same as normalizeEmail).
+            // Setters run on writes and on string query values, never on
+            // reads of stored docs, so legacy mixed-case rows still load; they
+            // are matched via a $regex filter (setters skip regexes), see
+            // lib/userAccountResolver.ts.
+            lowercase: true,
+            trim: true,
             /*match: [/.+@.+\..+/, "Please enter a valid email address"],*/ // Email format validation
         },
         accountType: {

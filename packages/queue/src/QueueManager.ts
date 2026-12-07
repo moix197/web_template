@@ -1,6 +1,7 @@
 import { Queue, Worker } from "bullmq";
 import { logger } from "@moix197/observability/server";
 import { sanitizeObject } from "@moix197/observability";
+import { idToString, isObjectIdString } from "@moix197/helpers";
 import { getRedisConnection, closeRedisConnection } from "./connection";
 import { getQueueConfig, DEFAULT_JOB_OPTIONS } from "./config";
 import { isValidQueueName } from "./queueNames";
@@ -40,10 +41,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null;
 }
 
-/** Reads a string field from untyped job data; anything else is `undefined`. */
-function readJobField(data: unknown, field: string): string | undefined {
+/**
+ * Reads an id-like field from untyped job data. Strings pass through; an
+ * ObjectId (or populated doc) is converted and kept only if it yields a valid
+ * ObjectId string. Anything else is `undefined`.
+ */
+export function readJobField(data: unknown, field: string): string | undefined {
     const value = isRecord(data) ? data[field] : undefined;
-    return typeof value === "string" ? value : undefined;
+    if (typeof value === "string") return value;
+    const asString = idToString(value);
+    return isObjectIdString(asString) ? asString : undefined;
 }
 
 function asRecord(data: unknown): Record<string, unknown> | undefined {

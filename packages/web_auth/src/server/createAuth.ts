@@ -6,12 +6,12 @@ import {
 
 export function createAuth({
     basicModels,
-    findOrCreateDocument,
+    userAccounts,
     env,
 }: BuildAuthOptionsParams) {
     const authOptions = buildAuthOptions({
         basicModels,
-        findOrCreateDocument,
+        userAccounts,
         env,
     });
     const nextAuth = NextAuth(authOptions);

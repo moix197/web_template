@@ -19,6 +19,7 @@ import { checkDateIsAfterToday } from "@moix197/validation";
 import { hashToken } from "@moix197/helpers/src/utils";
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
+import { normalizeEmail } from "@moix197/helpers/src/normalizeEmail";
 
 interface AcceptInviteBody {
     token: string;
@@ -43,7 +44,7 @@ function parseAcceptInviteBody(body: unknown): AcceptInviteBody {
     return { token, tenantId };
 }
 
-async function findPendingInvite(tokenHash: string, tenantId: string, account: string | undefined) {
+async function findPendingInvite(tokenHash: string, tenantId: string, account: unknown) {
     const invite = await checkIfItemExistsOnDb({
         category: "invites",
         data: { tokenHash, tenantId, account, status: "pending" },
@@ -126,10 +127,12 @@ async function accepInvite(req: Request): Promise<CreateResponse> {
         data: { tenantId: tenantId },
     });
 
+    // Invites are stored normalised; a pre-normalisation session may carry
+    // the account with its original case.
     const inviteItem = await findPendingInvite(
         hashToken(token),
         tenantId,
-        userToken.account,
+        typeof userToken.account === "string" ? normalizeEmail(userToken.account) : userToken.account,
     );
 
     if (!checkDateIsAfterToday(inviteItem.expiresAt)) {
@@ -176,6 +179,7 @@ export const POST = apiHandler(
     {
         rateLimit: {
             strategy: "sliding-window",
+            prefix: "accept-invite",
             limit: 10,
             windowMs: 60_000,
             keyBy: ["ip"],

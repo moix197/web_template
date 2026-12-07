@@ -10,27 +10,36 @@
  * On valid OTP:
  *   - Creates a server-side JWT session (same shape as the NextAuth
  *     jwt callback) and sets it as a session cookie.
- *   - Deletes the verificationTokens doc (single-use).
+ *   - Deletes the verificationTokens doc (single-use), then every other
+ *     pending token (link / code) for the email (best effort).
+ *   - The user is resolved like every other sign-in path
+ *     (`findOrCreateUserByEmail`): a legacy mixed-case account is reused;
+ *     several matching accounts refuse the sign-in (403).
  *   - Returns a NextResponse with { ok: true } and Set-Cookie header.
  *
  * Every attempt first atomically increments `failedOtpAttempts` while it
  * is below 5 (conditional `$inc`), so concurrent guesses can't exceed the cap.
  *
  * On invalid OTP:
- *   - At the 5th attempt (or when the cap is already reached), deletes the
- *     doc entirely to prevent further guessing even after the rate-limit
- *     window resets.
+ *   - At the 5th attempt (or when the cap is already reached) the OTP path
+ *     of that token is exhausted (the counter stays at the cap, so no more
+ *     guesses even after the rate-limit window resets). The doc is kept: the
+ *     emailed magic link stays valid until its normal expiry.
  *   - Throws UserFacingError (caught by apiHandler envelope).
  *
  * Rate limit: 5 req / 60 s by IP (fixed window, durable across instances),
  * via the middleware chain registered in customApiHandler's RouteConfig.
+ * With no client IP: one site-wide bucket, RATE_LIMIT_NO_IP_VERIFY_OTP
+ * (default 30) / 60 s.
  */
 import { customApiHandler } from "@/lib/customApiHandler";
-import { durableIpRateLimit } from "@/lib/durableIpRateLimit";
+import { durableIpRateLimit, noIpSiteWideLimit } from "@/lib/durableIpRateLimit";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import type { Model } from "mongoose";
-import { connectToDatabase, findOrCreateDocument, getDataFromDb, incrementItemFieldInDb } from "@moix197/db/server";
+import { connectToDatabase, getDataFromDb, incrementItemFieldInDb } from "@moix197/db/server";
+import { findOrCreateUserByEmail } from "@/lib/userAccountResolver";
+import { userAccountDeps } from "@/lib/userAccounts";
 import { verifyOtpCode, type VerifyOtpDeps, type VerifyOtpResult } from "@/lib/verifyOtp";
 import { encode as encodeJwt } from "next-auth/jwt";
 import { NextResponse } from "next/server";
@@ -68,6 +77,13 @@ async function handleVerifyOtp(req: Request) {
         throw new UserFacingError({ key: "errors.serverConfigError", statusCode: 500 });
     }
 
+    // basicModels values form a union of heterogeneous Model types,
+    // so indexing widens method overloads into an incompatible union.
+    // Narrow to a single Model type for these raw deletes (no db helper
+    // deletes by an arbitrary filter / many documents).
+    const verificationTokens =
+        basicModels["verificationTokens"] as Model<any>;
+
     // Wire up dependencies for the pure verification function
     const deps: VerifyOtpDeps = {
         findVerificationToken: async (emailAddr: string) => {
@@ -81,12 +97,10 @@ async function handleVerifyOtp(req: Request) {
             return docs[0] ?? null;
         },
         deleteToken: async (id: string) => {
-            // basicModels values form a union of heterogeneous Model types,
-            // so indexing widens method overloads into an incompatible union.
-            // Narrow to a single Model type for these raw write helpers.
-            const verificationTokens =
-                basicModels["verificationTokens"] as Model<any>;
             await verificationTokens.deleteOne({ _id: id });
+        },
+        deleteTokensForIdentifier: async (emailAddr: string) => {
+            await verificationTokens.deleteMany({ identifier: emailAddr });
         },
         consumeOtpAttempt: async (id: string, max: number) => {
             const updated = await incrementItemFieldInDb({
@@ -101,18 +115,12 @@ async function handleVerifyOtp(req: Request) {
             });
             return updated ? (updated.failedOtpAttempts as number) : null;
         },
-        findOrCreateUser: async (emailAddr: string) => {
-            return findOrCreateDocument(
-                basicModels["users"],
-                { account: emailAddr },
-                {
-                    account: emailAddr,
-                    accountType: "email",
-                    name: emailAddr.split("@")[0],
-                    image: "",
-                },
-            );
-        },
+        findOrCreateUser: async (emailAddr: string) =>
+            findOrCreateUserByEmail(
+                emailAddr,
+                { accountType: "email", name: emailAddr.split("@")[0], image: "" },
+                userAccountDeps,
+            ),
         encodeSession: async (payload: Record<string, any>) => {
             return encodeJwt({
                 token: payload,
@@ -159,6 +167,8 @@ async function handleVerifyOtp(req: Request) {
 export const POST = customApiHandler(
     { POST: handleVerifyOtp },
     {
-        rateLimit: durableIpRateLimit(5),
+        rateLimit: durableIpRateLimit("auth-verify-otp", 5, {
+            noIpLimit: noIpSiteWideLimit("RATE_LIMIT_NO_IP_VERIFY_OTP", 30),
+        }),
     },
 );

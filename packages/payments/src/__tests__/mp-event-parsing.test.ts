@@ -304,6 +304,8 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
             const event = await provider.parseWebhookEvent({}, body, makeDeps());
 
             expect(event.type).toBe("payment.refunded");
+            // The fetched Payment's reference names the owning tenant for the dispatcher.
+            expect(event.paymentReference).toBe(`${SYSTEM_TENANT_ID}:some-sub-id`);
         });
     });
 
@@ -330,6 +332,7 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
 
             expect(event.type).toBe("payment.reversed");
             expect(event.tenantId).toBe(SYSTEM_TENANT_ID);
+            expect(event.paymentReference).toBe(EXTERNAL_REFERENCE);
             expect(event.providerEventId.startsWith(`${CB_PAYMENT_ID_STR}:`)).toBe(true);
             expect(event.captureId).toBe(CB_PAYMENT_ID_STR);
             // No subscriptionId — dispatcher resolves from transaction

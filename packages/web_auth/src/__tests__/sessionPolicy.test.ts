@@ -11,7 +11,7 @@ import {
     type AuthModels,
     type AuthUserRecord,
     type AuthUsersModel,
-    type FindOrCreateUser,
+    type UserAccountResolver,
 } from "../server/buildAuthOptions";
 import type { MagicLinkTokenModel } from "../server/magicLinkToken";
 import type { NextAuthConfig } from "next-auth";
@@ -40,6 +40,7 @@ function makeTokenModel(): MagicLinkTokenModel {
     return {
         find: vi.fn<MagicLinkTokenModel["find"]>(async () => []),
         deleteOne: vi.fn<MagicLinkTokenModel["deleteOne"]>(async () => ({ deletedCount: 0 })),
+        deleteMany: vi.fn<MagicLinkTokenModel["deleteMany"]>(async () => ({ deletedCount: 0 })),
     };
 }
 
@@ -61,6 +62,13 @@ function callbackOf<K extends "jwt" | "signIn">(options: NextAuthConfig, key: K)
  */
 function refreshJwtParams(token: JWT): Parameters<Callbacks["jwt"] & {}>[0] {
     return { token } as Parameters<Callbacks["jwt"] & {}>[0];
+}
+
+function makeUserAccounts(record: AuthUserRecord | null): UserAccountResolver {
+    return {
+        findByEmail: vi.fn<UserAccountResolver["findByEmail"]>(async () => record),
+        findOrCreateByEmail: vi.fn<UserAccountResolver["findOrCreateByEmail"]>(async () => record),
+    };
 }
 
 describe("session env parsing", () => {
@@ -135,7 +143,7 @@ describe("buildAuthOptions session policy", () => {
 
     it("sets an explicit session maxAge (default 7 days, env-overridable)", () => {
         const build = (extra = {}) =>
-            buildAuthOptions({ basicModels: makeAuthModels(), findOrCreateDocument: vi.fn<FindOrCreateUser>(), env: { ...env, ...extra } });
+            buildAuthOptions({ basicModels: makeAuthModels(), userAccounts: makeUserAccounts(null), env: { ...env, ...extra } });
 
         expect(build().session?.maxAge).toBe(DEFAULT_SESSION_MAX_AGE_SECONDS);
         expect(build({ AUTH_SESSION_MAX_AGE_SECONDS: "86400" }).session?.maxAge).toBe(86400);
@@ -145,7 +153,7 @@ describe("buildAuthOptions session policy", () => {
         const users = makeUsersModel({ role: "banned" });
         const options = buildAuthOptions({
             basicModels: makeAuthModels({ users }),
-            findOrCreateDocument: vi.fn<FindOrCreateUser>(),
+            userAccounts: makeUserAccounts(null),
             env,
         });
 
@@ -158,7 +166,7 @@ describe("buildAuthOptions session policy", () => {
     function makeSignInOptions(dbUser: AuthUserRecord | null) {
         return buildAuthOptions({
             basicModels: makeAuthModels({ users: makeUsersModel(dbUser) }),
-            findOrCreateDocument: vi.fn<FindOrCreateUser>(async () => dbUser),
+            userAccounts: makeUserAccounts(dbUser),
             env,
         });
     }

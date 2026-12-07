@@ -6,11 +6,13 @@ import { addItemToDb, checkIfItemExistsOnDb, getDataFromDb, findOneAndUpdateInDb
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import { buildOptionsResolver } from "@/data/roles/utils";
-import { generateInviteToken } from "@moix197/helpers";
+import { generateInviteToken, normalizeEmail } from "@moix197/helpers";
+import { emailEqualsIgnoringCase } from "@/lib/userAccountResolver";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions, runFieldListHooks } from "@moix197/helpers/server";
 import { sendWorkspaceInviteEmail, buildInviteEmailContent } from "@moix197/mailer";
 import { consumeWorkspaceInviteBudget } from "@/lib/inviteRateLimit";
+import { buildTenantPinnedRead, getMembershipTenantId } from "@moix197/server-helpers";
 
 // Always insert into the invites category; never trust a client-sent category.
 const INVITES_CATEGORY = "invites";
@@ -42,6 +44,7 @@ async function create(): Promise<CreateResponse> {
     );
 
     const categoryConfig = activeTenantConfigs[INVITES_CATEGORY];
+    const hookRead = buildTenantPinnedRead(checkIfItemExistsOnDb, getMembershipTenantId(userTenant));
 
     const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
         configs: activeTenantConfigs,
@@ -57,7 +60,7 @@ async function create(): Promise<CreateResponse> {
         formName: "create",
         hookName: "beforeNew",
         tenantId: userTenant?.tenantId?._id,
-        getCb: checkIfItemExistsOnDb as any,
+        getCb: hookRead,
         models: basicModels,
     });
 
@@ -68,16 +71,26 @@ async function create(): Promise<CreateResponse> {
             ...userToken,
             userTenant: { ...((userTenant && userTenant) || {}) },
         },
-        getCb: checkIfItemExistsOnDb as any,
+        getCb: hookRead,
         models: basicModels,
     });
 
     const finalValues = result.resultValues;
+    // Same canonical form as sign-in (the invites schema also lowercases)
+    if (typeof finalValues.account === "string") {
+        finalValues.account = normalizeEmail(finalValues.account);
+    }
 
     // Guard 1: Check if invited user is already a tenant member
+    // (display.email of older memberships may be mixed-case)
     const existingMember = await getDataFromDb({
         category: "userTenants",
-        data: { tenantId: finalValues.tenantId, "display.email": finalValues.account },
+        data: {
+            tenantId: finalValues.tenantId,
+            "display.email": typeof finalValues.account === "string"
+                ? emailEqualsIgnoringCase(finalValues.account)
+                : finalValues.account,
+        },
         models: basicModels,
     });
     if (existingMember?.length > 0) {
@@ -156,6 +169,7 @@ export const POST = apiHandler(
         },
         rateLimit: {
             strategy: "fixed-window",
+            prefix: "workspace-invite",
             limit: 20,
             windowMs: 3_600_000,
             keyBy: ["userTenantId"],

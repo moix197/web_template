@@ -10,6 +10,7 @@
  * (e.g. @moix197/validation, @moix197/web_auth — both lack proper exports fields).
  */
 
+import type { UserTenantContext } from "@moix197/helpers/src/types/authContext";
 import {
   addItemToDb,
   addItemsWithTransaction,
@@ -25,10 +26,11 @@ import {
 } from "@moix197/helpers/server";
 import { ObjectId } from "mongodb";
 import type { Connection as MongooseConnection } from "mongoose";
-import { resolveTenantId, buildUserContext } from "./routeHelpers";
+import { resolveTenantId, buildUserContext, getMembershipTenantId } from "./routeHelpers";
 import { updateItemFromHook } from "./hookWrites";
 import { runPostCommit } from "./postCommit";
 import { assertParentReferencesReadable, type ParentReadArgs } from "./parentReferenceAccess";
+import { buildTenantPinnedRead, type HookRead } from "./tenantPinnedRead";
 import { idToString } from "@moix197/helpers/src/objectId";
 import { trackDuration } from "@moix197/observability/server";
 
@@ -72,6 +74,42 @@ export function assertValidItemsArray(
       );
     }
   }
+}
+
+type CfgWithTenantFlag = Parameters<typeof canCreateWithoutActiveTenant>[0];
+
+/**
+ * The hook engine's lookup (`getCb`): pinned to the caller's membership tenant,
+ * except for bootstrap categories (no tenant exists yet).
+ */
+function buildHookRead(cfgForCat: CfgWithTenantFlag, userTenant: unknown): HookRead {
+  if (canCreateWithoutActiveTenant(cfgForCat)) {
+    return checkIfItemExistsOnDb as unknown as HookRead;
+  }
+  // Tenant resolved per read: a membership without a valid tenant fails the lookup, not the setup.
+  return (args) => buildTenantPinnedRead(checkIfItemExistsOnDb, getMembershipTenantId(userTenant))(args);
+}
+
+/** Parent refs in the final (hook-enriched) values, failing closed on an unresolvable scope. */
+async function assertFinalParentReferences(
+  cfgForCat: CfgWithTenantFlag,
+  values: Record<string, unknown>,
+  configs: Record<string, unknown>,
+  userToken: unknown,
+  userTenant: UserTenantContext | null | undefined,
+  models: unknown,
+): Promise<void> {
+  if (canCreateWithoutActiveTenant(cfgForCat)) return;
+  await assertParentReferencesReadable({
+    cfgForCat,
+    values,
+    configs,
+    userTenant,
+    userToken,
+    models,
+    strict: true,
+    getDataFromDb: (args: ParentReadArgs) => getDataFromDb(args),
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -191,6 +229,7 @@ export async function resolveContext(
   });
 
   // Client-set parent refs (scopeId, hook target ids) must be readable by the caller.
+  // Early check before any hook reads; runCreateLifecycle re-checks the final values.
   if (!canCreateWithoutActiveTenant(cfgForCat)) {
     await assertParentReferencesReadable({
       cfgForCat,
@@ -209,7 +248,7 @@ export async function resolveContext(
     formName: "create",
     hookName: "beforeNew",
     tenantId: tenantIdObj?.tenantId || userTenant?.tenantId?._id,
-    getCb: checkIfItemExistsOnDb as any,
+    getCb: buildHookRead(cfgForCat, userTenant),
     models: deps.basicModels,
   });
 
@@ -336,6 +375,7 @@ export async function runCreateLifecycle({
   const { getConfigByCategory, basicModels, connectToDatabase } = deps;
 
   const userContext = buildUserContext(userToken, userTenant);
+  const hookRead = buildHookRead(cfgForCat, userTenant);
   const getConfigByCategoryCb = (category: string, industry?: string) => {
     const configs = getConfigByCategory(
       industry || userTenant?.tenantId?.industry,
@@ -360,7 +400,7 @@ export async function runCreateLifecycle({
           config: cfgForCat?.beforeNew,
           values: { ...validatedValues, ...tenantId },
           user: userContext,
-          getCb: checkIfItemExistsOnDb as any,
+          getCb: hookRead,
           models: basicModels,
           broadcastCb: broadcastCallback,
           getConfigByCategoryCb,
@@ -370,6 +410,16 @@ export async function runCreateLifecycle({
     );
     const finalValues = beforeNewResult.resultValues;
     const beforeNewSideEffects = beforeNewResult.sideEffects;
+
+    // beforeNew may set scope/scopeId (e.g. addValue scope: "projects"): check what gets written.
+    await assertFinalParentReferences(
+      cfgForCat,
+      finalValues,
+      getConfigByCategory(userTenant?.tenantId?.industry || null),
+      userToken,
+      userTenant,
+      basicModels,
+    );
 
     const modelKey = cfgForCat?.data?.model;
     const preGeneratedId = new ObjectId();
@@ -393,7 +443,7 @@ export async function runCreateLifecycle({
               models: basicModels,
               session: sess ?? session,
             }),
-          getCb: checkIfItemExistsOnDb as any,
+          getCb: hookRead,
           models: basicModels,
           mainOperation: {
             type: "insert",

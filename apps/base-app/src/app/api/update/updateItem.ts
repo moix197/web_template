@@ -35,6 +35,9 @@ import {
   updateItemFromHook,
   runPostCommit,
   assertParentReferencesReadable,
+  buildTenantPinnedRead,
+  getMembershipTenantId,
+  type HookRead,
   type ScopedItemFilter,
 } from "@moix197/server-helpers";
 import { trackDuration } from "@moix197/observability/server";
@@ -49,6 +52,11 @@ export interface UpdateRequestBody {
 const SKIPPED_CATEGORIES = ["tenants", "users", "userTenants"];
 
 type ItemFilter = ScopedItemFilter;
+
+/** Hook lookups (fromDbValues, guards) by ids from item values stay in the caller's tenant. */
+function buildHookRead(userTenant: unknown): HookRead {
+  return buildTenantPinnedRead(checkIfItemExistsOnDb, getMembershipTenantId(userTenant));
+}
 
 /** Updates one item as the caller; returns the updated document. */
 export async function updateItemForCaller(
@@ -94,6 +102,7 @@ export async function updateItemForCaller(
     changedFields,
     modelKey,
     itemFilter,
+    currentItem,
     broadcastCallback,
   });
   await broadcastItemEvent({
@@ -189,7 +198,7 @@ async function resolveContext(
     formName: "update",
     hookName: "beforeUpdate",
     tenantId: userTenant?.tenantId?._id,
-    getCb: checkIfItemExistsOnDb as any,
+    getCb: buildHookRead(userTenant),
     models: basicModels,
   });
 
@@ -314,6 +323,7 @@ async function runUpdateLifecycle({
   changedFields,
   modelKey,
   itemFilter,
+  currentItem,
   broadcastCallback,
 }: {
   body: UpdateRequestBody;
@@ -325,6 +335,7 @@ async function runUpdateLifecycle({
   changedFields: string[];
   modelKey: string | undefined;
   itemFilter: ItemFilter;
+  currentItem: Record<string, unknown>;
   broadcastCallback: any;
 }): Promise<any> {
   const userContext = buildUserContext(userToken, userTenant);
@@ -346,7 +357,7 @@ async function runUpdateLifecycle({
         values: { ...validatedValues, _id: body.id, tenantId: userTenant?.tenantId?._id },
         changedFields,
         user: userContext,
-        getCb: checkIfItemExistsOnDb as any,
+        getCb: buildHookRead(userTenant),
         models: basicModels,
         broadcastCb: broadcastCallback,
         // In the transaction: validation reads see it and race-sensitive guards
@@ -357,6 +368,19 @@ async function runUpdateLifecycle({
     );
     const finalValues = beforeUpdateResult.resultValues;
     const beforeUpdateSideEffects = beforeUpdateResult.sideEffects;
+
+    // beforeUpdate may set scope/scopeId: check what gets written, failing closed.
+    await assertParentReferencesReadable({
+      cfgForCat,
+      values: finalValues,
+      currentItem,
+      configs: activeTenantConfigs,
+      userTenant,
+      userToken,
+      models: basicModels,
+      getDataFromDb,
+      strict: true,
+    });
 
     const oldDoc = await checkIfItemExistsOnDb({
       category: body.category,
@@ -403,7 +427,7 @@ async function runUpdateLifecycle({
             cb: operationCallback,
             transactionCb: (operations: any, sess?: any) =>
               addItemsWithTransaction({ operations, models: basicModels, session: sess ?? session }),
-            getCb: checkIfItemExistsOnDb as any,
+            getCb: buildHookRead(userTenant),
             models: basicModels,
             broadcastCb: broadcastCallback,
             session,
@@ -526,7 +550,7 @@ async function runTriggerParentHooks({
     values: updatedDoc,
     user: userContext,
     cb: operationCallback,
-    getCb: checkIfItemExistsOnDb as any,
+    getCb: buildHookRead(userContext?.userTenant),
     models: basicModels,
     broadcastCb: broadcastCallback,
   });
