@@ -47,7 +47,10 @@ const TOO_MANY_ATTEMPTS: VerifyOtpResult = { ok: false, key: "errors.otpTooManyA
 const SIGN_IN_NOT_ALLOWED: VerifyOtpResult = { ok: false, key: "errors.signInNotAllowed", statusCode: 403 };
 
 /** The user for the email, or SIGN_IN_NOT_ALLOWED when several legacy accounts match. */
-async function resolveUser(email: string, deps: VerifyOtpDeps): Promise<{ user: any | null } | VerifyOtpResult> {
+async function resolveUser(
+    email: string,
+    deps: VerifyOtpDeps,
+): Promise<{ user: Awaited<ReturnType<VerifyOtpDeps["findOrCreateUser"]>> } | VerifyOtpResult> {
     try {
         return { user: await deps.findOrCreateUser(email) };
     } catch (error) {
