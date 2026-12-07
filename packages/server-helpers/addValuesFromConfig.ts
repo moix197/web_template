@@ -13,6 +13,8 @@ import { runMembershipChangeGuard } from "./src/membershipGuard";
 import { resolveHookFilter } from "./src/routeHelpers";
 import { runRateLimitHook } from "./src/rateLimitHook";
 import { runEnsureSingleDefault } from "./src/ensureSingleDefault";
+import { scopeFilterToTenant } from "@moix197/helpers/src/filterParser";
+import { idToString } from "@moix197/helpers/src/objectId";
 
 // ---------- types ----------
 type Condition = {
@@ -1302,8 +1304,9 @@ async function runConfigActions(options: {
 
             const docId = resultValues._id;
 
+            // Pinned to the caller's server tenant (raw model call: no db-layer guard).
             await model.findOneAndUpdate(
-                { _id: docId },
+                scopeFilterToTenant({ _id: docId }, idToString(user?.userTenant?.tenantId)),
                 [
                     {
                         $set: {
