@@ -10,6 +10,7 @@ import {
     initializePaymentProvider,
     type BillingActionDeps,
     type BillingOperator,
+    type BillingReadDeps,
 } from "@moix197/payments/server";
 import { basicModels } from "@/data/models/models";
 
@@ -42,6 +43,11 @@ export async function requireBillingOperator(req: Request): Promise<BillingOpera
         membershipRole: userTenant?.role ?? null,
         membershipTenantId: idToString(userTenant?.tenantId) ?? "",
     };
+}
+
+/** Deps for the operator read routes (billingAdminReads). */
+export function billingReadDeps(): BillingReadDeps {
+    return { getDataFromDb, models: basicModels, systemTenantId: requireSystemTenantId() };
 }
 
 export function billingActionDeps(): BillingActionDeps {

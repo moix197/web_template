@@ -16,6 +16,7 @@ const EXPECTED_NAMESPACES = [
     "preferences",
     "pwa",
     "queue",
+    "billingAdmin",
     "workspace",
     "quickMenu",
     "files",
