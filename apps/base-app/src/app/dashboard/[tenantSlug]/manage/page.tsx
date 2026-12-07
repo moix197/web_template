@@ -218,7 +218,7 @@ function OptionsPage() {
                         updateCb={update}
                         config={config}
                         activeTenant={activeTenant}
-                        activeTenantId={activeTenant?._id}
+                        activeTenantId={activeTenant?._id as string} /* MainWithTabs types it `string`; undefined until the tenant loads (app wave) */
                         relatedItemsAry={relatedItemsAry}
                         arrayListItems={
                             config["tenants"]?.forms?.update?.arrayList

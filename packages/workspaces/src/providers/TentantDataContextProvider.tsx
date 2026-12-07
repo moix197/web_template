@@ -1,9 +1,63 @@
 /// <reference path="../types/hostApp.d.ts" />
 import RealtimeDashboardBridge from "@/RealtimeDashboardBrige";
-import { createContext, useCallback, useEffect, useMemo, useState } from "react";
-import { setUserLastTenantSlug, ConfigState } from "@moix197/helpers";
+import {
+    createContext,
+    useCallback,
+    useEffect,
+    useMemo,
+    useState,
+    type ComponentType,
+    type Dispatch,
+    type ReactNode,
+    type SetStateAction,
+} from "react";
+import { setUserLastTenantSlug, isRecord, type ConfigState } from "@moix197/helpers";
 
-const TenantDataContext = createContext<any>(null);
+/** A workspace (tenant) as the dashboard hands it to this package. */
+export interface WorkspaceTenant {
+    _id: string;
+    slug: string;
+    status?: string;
+    industry?: string;
+}
+
+/** One category entry inside a tenant config bundle. */
+export interface TenantConfigCategory {
+    name: string;
+    config: unknown;
+}
+
+/** `common`, `system` and one key per industry; opaque until `readCategories` narrows an entry. */
+export type TenantConfigBundle = Readonly<Record<string, unknown>>;
+
+function isCategoryEntry(value: unknown): value is TenantConfigCategory {
+    return isRecord(value) && typeof value.name === "string";
+}
+
+function readCategories(entry: unknown): TenantConfigCategory[] {
+    if (!isRecord(entry) || !Array.isArray(entry.categories)) return [];
+    return entry.categories.filter(isCategoryEntry);
+}
+
+export interface TenantDataContextValue {
+    activeTenantIndustry: string;
+    setActiveTenantIndustry: Dispatch<SetStateAction<string>>;
+    activeTenant: WorkspaceTenant | null;
+    activeTenantSlug: string;
+    configState: ConfigState;
+}
+
+const TenantDataContext = createContext<TenantDataContextValue | null>(null);
+
+interface TenantDataHandlerProps {
+    config: { categories: TenantConfigCategory[] };
+    children: ReactNode;
+    scopeKey?: string;
+    activeTenantId?: string;
+    activeTenant?: WorkspaceTenant | null;
+    userId?: string;
+    onTenantsReady?: (tenants: unknown, scopeKey?: string) => void;
+}
 
 function TenantDataContainer({
     children,
@@ -14,28 +68,20 @@ function TenantDataContainer({
     configState = { status: "idle" },
     userTenants = [], // Tenants from DashboardContext (single source of truth)
 }: {
-    children: React.ReactNode;
-    configByTenant: Record<string, any>;
+    children: ReactNode;
+    configByTenant: TenantConfigBundle;
     activeTenantSlug: string;
     userId?: string;
     configState?: ConfigState;
-    userTenants?: any[];
-    DataHandlerContainer: React.ComponentType<{
-        config: any;
-        children: React.ReactNode;
-        scopeKey?: string;
-        activeTenantId?: string;
-        activeTenant?: any;
-        userId?: string;
-        onTenantsReady?: (tenants: any, scopeKey?: string) => void;
-    }>;
+    userTenants?: readonly WorkspaceTenant[];
+    DataHandlerContainer: ComponentType<TenantDataHandlerProps>;
 }) {
     // Start empty; will be populated once tenants arrive from Dashboard
     const [activeTenantIndustry, setActiveTenantIndustry] =
         useState<string>("");
-    const [activeTenant, setActiveTenant] = useState<any>(null);
+    const [activeTenant, setActiveTenant] = useState<WorkspaceTenant | null>(null);
     // Store tenants list for immediate lookups on tenant switch
-    const [tenantsList, setTenantsList] = useState<any[]>([]);
+    const [tenantsList, setTenantsList] = useState<readonly WorkspaceTenant[]>([]);
 
     // Effect: Use userTenants from DashboardContext (single source of truth)
     // This runs when DashboardContext passes fresh tenant data
@@ -43,7 +89,7 @@ function TenantDataContainer({
         if (!activeTenantSlug || userTenants.length === 0) return;
 
         const match = userTenants.find(
-            (t: any) => String(t?.slug) === String(activeTenantSlug),
+            (t) => String(t?.slug) === String(activeTenantSlug),
         );
 
         // Set activeTenant if:
@@ -66,14 +112,14 @@ function TenantDataContainer({
 
     // Receive tenants list ONCE per scopeKey from Dashboard and resolve industry via slug
     const handleTenantsReady = useCallback(
-        (tenants: any[]) => {
+        (tenants: unknown) => {
             if (!Array.isArray(tenants)) return;
 
             // Store tenants list for later lookups (tenant switching)
             setTenantsList(tenants);
 
             const matchBySlug = tenants.find(
-                (t: any) => String(t?.slug) === String(activeTenantSlug),
+                (t) => String(t?.slug) === String(activeTenantSlug),
             );
             setActiveTenant(matchBySlug || null);
             const nextIndustry: string = matchBySlug?.industry || "";
@@ -99,7 +145,7 @@ function TenantDataContainer({
         // If current activeTenant doesn't match, look up the correct one
         if (!activeTenant || activeTenant.slug !== activeTenantSlug) {
             const matchBySlug = tenantsList.find(
-                (t: any) => String(t?.slug) === String(activeTenantSlug),
+                (t) => String(t?.slug) === String(activeTenantSlug),
             );
             if (matchBySlug) {
                 setActiveTenant(matchBySlug);
@@ -117,12 +163,10 @@ function TenantDataContainer({
     }, [activeTenantSlug, tenantsList, activeTenant, activeTenantIndustry, userId]);
 
     const selectedConfig = useMemo(() => {
-        const common = configByTenant?.common?.categories || [];
-        const byIndustry =
-            activeTenantIndustry &&
-            configByTenant[activeTenantIndustry]?.categories
-                ? configByTenant[activeTenantIndustry].categories
-                : [];
+        const common = readCategories(configByTenant?.common);
+        const byIndustry = activeTenantIndustry
+            ? readCategories(configByTenant[activeTenantIndustry])
+            : [];
         return { categories: [...common, ...byIndustry] };
     }, [configByTenant, activeTenantIndustry]);
 
