@@ -40,6 +40,20 @@ import {
     type DropdownAction,
 } from "../dropdowns/DropdownButton";
 
+type ItemRecord = Record<string, any>;
+
+interface FieldMapping {
+    keyForNewItem: string;
+    staticValue?: unknown;
+    dynamicVariablesValue?: string;
+    keyToGetValueFrom?: string;
+    useDataFromParent?: boolean;
+}
+
+interface HookConfig {
+    valuesToUseForNewItem?: FieldMapping[];
+}
+
 interface QuickMenuWithIconsProps {
     item: any;
     category?: string;
@@ -51,7 +65,7 @@ interface QuickMenuWithIconsProps {
     // Optional built-in action callbacks — callers may pass null or undefined
     deleteItemCb?: ((item: any) => void | Promise<void>) | null;
     editItemCb?: ((e?: any) => void) | null;
-    moveItemCb?: ((item: any, direction?: "up" | "down") => void | Promise<void>) | null;
+    moveItemCb?: ((item: any, direction: "up" | "down") => void | Promise<void>) | null;
     itemsLength?: number;
     itemIndex?: number;
     sourceConfig?: any;
@@ -83,7 +97,7 @@ function QuickMenuWithIcons({
 }: QuickMenuWithIconsProps) {
     const [delLoading, setdelLoading] = useState(false);
     const [moveLoading, setMoveLoading] = useState(false);
-    const [customLoading, setCustomLoading] = useState({});
+    const [customLoading, setCustomLoading] = useState<Record<number, boolean>>({});
     const { locale } = useLocale();
     const { showNotification } = useNotificationActions();
     const { handleAction: handleCustomAction, loadingItems: customActionLoadingItems } = useCustomActionHandler({

@@ -77,6 +77,7 @@ import {
     DATA_FETCHERS,
     SKIPPED_CATEGORIES,
     fetchDefault,
+    type FetchDataParams,
 } from "../app/api/getData/fetchers";
 
 import { getDataFromDb } from "@moix197/db/server";
@@ -410,8 +411,9 @@ describe("applyArrayFiltering", () => {
 // Tenant isolation (regression: client params must not override tenantId)
 // ============================================
 describe("tenant isolation", () => {
-    const params = {
+    const params: FetchDataParams = {
         category: "tasks",
+        data: undefined,
         activeTenantId: "tenant1",
         filters: "{}",
         userToken: { id: "u1", role: "user" },

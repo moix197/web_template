@@ -81,7 +81,7 @@ function InputSelect({
     getCalculatedFieldValue,
     hasReceivedData,
     customDataBuilder: (newValue, calculatedFields) => {
-      const tempObj = {};
+      const tempObj: Record<string, unknown> = {};
       tempObj[name] = newValue;
 
       // Extract extra values from the selected option
@@ -116,7 +116,7 @@ function InputSelect({
     }
   }, [options, allowedTransitions, value]);
 
-  function setValueForExtraOptions(selectedOption) {
+  function setValueForExtraOptions(selectedOption: Record<string, unknown> & { innerHTML?: string }) {
     for (const item of setExtraValueFromOptions) {
       // Extract value from selected option using nested path if specified
       const valueToSet = item?.value
