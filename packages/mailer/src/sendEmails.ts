@@ -9,6 +9,7 @@ import { getUserEmail } from "@moix197/server-helpers";
 import { queueEmail, queueCustomEmail, queueWorkspaceInviteEmail, queueVerificationEmail } from "./queueAdapter";
 import type { EmailJobData } from "./workers/emailWorker";
 import { buildBrandedEmail } from "./emailTemplates";
+import { getErrorMessage } from "./errorMessage";
 
 /**
  * Email sending strategy
@@ -36,16 +37,16 @@ export interface SendEmailsOptions {
 	template?: "custom" | "workspaceInvite" | "verification";
 
 	/** Template data for predefined templates */
-	templateData?: Record<string, any>;
+	templateData?: Record<string, string>;
 
 	/** Sending strategy (default: "auto") */
 	strategy?: EmailSendingStrategy;
 
 	/** Item data for string interpolation */
-	itemData?: Record<string, any>;
+	itemData?: Record<string, unknown>;
 
 	/** Models for recipient ID → email resolution */
-	models?: any;
+	models?: Record<string, unknown>;
 
 	/** Batch size for batch/parallel sending (default: 50) */
 	batchSize?: number;
@@ -238,7 +239,7 @@ export async function sendEmails(
  */
 async function resolveRecipientEmails(
 	recipients: string[],
-	models?: any
+	models?: Record<string, unknown>
 ): Promise<Array<{ recipient: string; email: string | null }>> {
 	const resolved: Array<{ recipient: string; email: string | null }> = [];
 
@@ -308,11 +309,11 @@ async function sendSequential(
 					error: sendResult.error || "Unknown error",
 				});
 			}
-		} catch (error: any) {
+		} catch (error) {
 			result.failed++;
 			result.errors.push({
 				recipient: email,
-				error: error.message || "Unknown error",
+				error: getErrorMessage(error),
 			});
 			logger.error(`[sendEmails] Failed to send email`, { to: "[REDACTED]", error: String(error) });
 		}
@@ -382,11 +383,11 @@ async function sendBatch(
 					});
 					return { success: false, recipient: email };
 				}
-			} catch (error: any) {
+			} catch (error) {
 				result.failed++;
 				result.errors.push({
 					recipient: email!,
-					error: error.message || "Unknown error",
+					error: getErrorMessage(error),
 				});
 				return { success: false, recipient: email };
 			}
@@ -455,11 +456,11 @@ async function sendQueue(
 					error: queueResult.error || "Failed to queue",
 				});
 			}
-		} catch (error: any) {
+		} catch (error) {
 			result.failed++;
 			result.errors.push({
 				recipient: email,
-				error: error.message || "Unknown error",
+				error: getErrorMessage(error),
 			});
 		}
 	}

@@ -2,6 +2,7 @@
 // Handles global recurring jobs (daily digests, cleanup tasks, etc.)
 
 import { QueueManager } from "@moix197/queue/server";
+import type { QueueJob } from "@moix197/queue";
 import { logger } from "@moix197/observability/server";
 import { SCHEDULED_QUEUE } from "../constants";
 import {
@@ -11,9 +12,9 @@ import {
 import type { ScheduledJobDependencies } from "../helpers/scheduledJobs";
 
 interface ScheduledJobWorkerConfig {
-    models: any;
+    models: ScheduledJobDependencies["models"];
     systemTenantId: string;
-    getDataFromDb: any;
+    getDataFromDb: ScheduledJobDependencies["getDataFromDb"];
 }
 
 /**
@@ -22,7 +23,7 @@ interface ScheduledJobWorkerConfig {
 export interface ScheduledEmailJobData {
     jobType: string; // Type of job to process
     jobName: string; // Unique job identifier
-    data?: Record<string, any>; // Optional job-specific data
+    data?: Record<string, unknown>; // Optional job-specific data
 }
 
 /**
@@ -34,11 +35,11 @@ export interface ScheduledEmailJobData {
  * - generate-metrics: Generate system metrics (future)
  */
 async function scheduledJobProcessor(
-    job: any,
+    job: QueueJob<ScheduledEmailJobData>,
     config: ScheduledJobWorkerConfig
-): Promise<any> {
+): Promise<{ success: boolean; emailsSent: number; emailsFailed: number; duration: number; message: string }> {
     const { models, systemTenantId, getDataFromDb } = config;
-    const jobData: ScheduledEmailJobData = job.data;
+    const jobData = job.data;
 
     logger.info(`[ScheduledJobWorker] Processing job: ${job.id}`, {
         jobId: job.id,
@@ -107,7 +108,7 @@ export async function initializeScheduledJobWorkers(
         // Concurrency set to 1 to prevent duplicate digest emails and ensure sequential processing
         QueueManager.registerWorker(
             SCHEDULED_QUEUE,
-            (job) => scheduledJobProcessor(job, config),
+            (job: QueueJob<ScheduledEmailJobData>) => scheduledJobProcessor(job, config),
             parseInt(process.env.QUEUE_CONCURRENCY_SCHEDULED || "1")
         );
 

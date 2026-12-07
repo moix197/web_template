@@ -11,8 +11,10 @@ import {
 } from "./mailer";
 
 // Lazy import to avoid circular dependencies and allow runtime checks
-let addJobFunction: any = null;
-let QueueManagerInstance: any = null;
+type QueueModule = typeof import("@moix197/queue/server");
+
+let addJobFunction: QueueModule["addJob"] | null = null;
+let QueueManagerInstance: QueueModule["QueueManager"] | null = null;
 
 /**
  * Initialize queue imports (lazy loading)
@@ -22,7 +24,7 @@ function initializeQueueImports() {
     if (addJobFunction) return true;
 
     try {
-        const queueModule = require("@moix197/queue/server");
+        const queueModule: QueueModule = require("@moix197/queue/server");
         addJobFunction = queueModule.addJob;
         QueueManagerInstance = queueModule.QueueManager;
         return true;
@@ -55,7 +57,7 @@ export async function queueEmail(
     emailData: EmailJobData
 ): Promise<{ success: boolean; messageId?: string; error?: string; mode: "queue" | "sync" }> {
     // Try queue first
-    if (isQueueAvailable()) {
+    if (isQueueAvailable() && addJobFunction) {
         try {
             await addJobFunction(
                 EMAIL_QUEUE,
@@ -122,10 +124,13 @@ export async function queueEmail(
                 });
                 break;
 
-            default:
+            default: {
+                // `emailData` is `never` here; the value is untyped runtime data.
+                const unexpected: { jobType?: unknown } = emailData;
                 throw new Error(
-                    `Unknown email job type: ${(emailData as any).jobType}`
+                    `Unknown email job type: ${String(unexpected.jobType)}`
                 );
+            }
         }
 
         return {

@@ -75,7 +75,10 @@ function makeUser(overrides?: { email?: string; name?: string }) {
     };
 }
 
-function makeNotification(overrides?: { tenantId?: any; recipientId?: any }) {
+function makeNotification(overrides?: {
+    tenantId?: ReturnType<typeof makeTenant>;
+    recipientId?: ReturnType<typeof makeUser>;
+}) {
     const tenant = overrides?.tenantId ?? makeTenant();
     const user = overrides?.recipientId ?? makeUser();
     return {
@@ -89,7 +92,7 @@ function makeNotification(overrides?: { tenantId?: any; recipientId?: any }) {
     };
 }
 
-function makeTask(overrides?: { tenantId?: any; assigneeId?: string }) {
+function makeTask(overrides?: { tenantId?: ReturnType<typeof makeTenant>; assigneeId?: string }) {
     const tenant = overrides?.tenantId ?? makeTenant();
     const assigneeId = overrides?.assigneeId ?? "user-1";
     return {
@@ -113,7 +116,7 @@ function makeTask(overrides?: { tenantId?: any; assigneeId?: string }) {
     };
 }
 
-function makeDeps(getDataFromDbImpl: () => any): ScheduledJobDependencies {
+function makeDeps(getDataFromDbImpl: () => Promise<unknown[] | null>): ScheduledJobDependencies {
     return {
         getDataFromDb: vi.fn().mockImplementation(getDataFromDbImpl),
         models: {},
@@ -252,7 +255,7 @@ describe("sendDailyNotificationDigest", () => {
         );
         // All same recipient
         notifications.forEach((n) => {
-            (n.recipientId as any)._id = { toString: () => "user-1" };
+            n.recipientId._id = { toString: () => "user-1" };
         });
 
         const deps = makeDeps(() => Promise.resolve(notifications));

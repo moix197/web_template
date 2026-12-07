@@ -8,8 +8,8 @@ const queueCustomEmail = vi.fn().mockResolvedValue({ success: true, mode: "queue
 const queueEmail = vi.fn().mockResolvedValue({ success: true, mode: "queue" });
 
 vi.mock("../queueAdapter", () => ({
-    queueEmail: (...args: any[]) => queueEmail(...args),
-    queueCustomEmail: (...args: any[]) => queueCustomEmail(...args),
+    queueEmail: (...args: unknown[]) => queueEmail(...args),
+    queueCustomEmail: (...args: unknown[]) => queueCustomEmail(...args),
     queueWorkspaceInviteEmail: vi.fn(),
     queueVerificationEmail: vi.fn(),
 }));
