@@ -356,6 +356,8 @@ const aiEmailDrafts = {
             errorMessage: null,
             // Re-arms the one-shot send claim for the regenerated draft
             sendClaimedAt: null,
+            // A user regenerate starts a fresh stalled-retry budget
+            totalRetryCount: 0,
           },
         },
       ],
@@ -472,6 +474,12 @@ const aiEmailDrafts = {
           label: { en: "Retry Stage", es: "Etapa de Reintentos" },
           type: "text",
           validation: "textAllowEmptyString",
+        },
+        {
+          name: "totalRetryCount",
+          label: { en: "Total Retry Count", es: "Total de Reintentos" },
+          type: "number",
+          validation: "number",
         },
         {
           name: "preClassified",
