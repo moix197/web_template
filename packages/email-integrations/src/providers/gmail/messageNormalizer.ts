@@ -2,7 +2,8 @@ import type { gmail_v1 } from "googleapis";
 import { parseEmailAddress } from "../../helpers/emailAddress";
 
 export interface NormalizedEmail {
-    messageId: string;
+    /** Gmail message id, passed through as returned (always set for messages.get). */
+    messageId: string | null | undefined;
     threadId: string;
     from: { email: string; name: string };
     to: { email: string; name: string }[];
@@ -88,8 +89,7 @@ export function normalizeMessage(message: gmail_v1.Schema$Message, historyId: st
     const receivedAt = dateRaw ? new Date(dateRaw) : new Date();
 
     return {
-        // Gmail always returns an id for messages.get; "" fails the model's required check like a missing id would.
-        messageId: message.id ?? "",
+        messageId: message.id,
         threadId: message.threadId ?? "",
         from,
         to,
