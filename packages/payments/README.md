@@ -144,6 +144,8 @@ What the dispatcher does with each `CanonicalPaymentEvent.type`:
 - **`isInvoiceChargeable(status)` / `assertInvoiceChargeable(invoice)`** — `paid` or any `isTerminalStatus()` status (`void`, `refunded`, `failed`) can't be charged. `findOrCreatePaymentInvoice` throws for such an existing invoice; the capture route refuses before calling the provider.
 - `processPaymentWebhook` links the transaction with `$addToSet` and writes the status compare-and-set; a transaction insert that loses the `(tenantId, transactionId)` unique-index race reuses the existing row. Result includes `paymentSufficient`. The invoice's pending `CheckoutSession`s are set `approved` only for a `paid` capture that is also sufficient, as a tenant-scoped compare-and-set (`{ tenantId, status: "pending" }`); a short or mismatched capture leaves them `pending`.
 
+- **Manual edits** — clients can never reach provider-driven statuses: the base-app `invoices` config guards `status` with a `beforeUpdate` `validateStatusTransition` hook using `INVOICE_USER_TRANSITIONS` (`@moix197/helpers`) and a lookup that only matches tenant-issued one-time customer invoices (`kind: "one_time"`, no `subscriptionId`, parent not `Subscription`/`Tenant`). Platform/subscription invoice statuses are not editable by hand, and `paid` never goes back to `pending`.
+
 ### Platform subscription activation (`activate-paid` job)
 
 `activatePaidSubscriptions` (webhook fallback) activates a SYSTEM `pending_activation` subscription only when **`hasVerifiedPlatformPayment({ subscription, systemTenantId, getDataFromDb, models })`** (`src/helpers/platformPaymentVerification.ts`) is true:

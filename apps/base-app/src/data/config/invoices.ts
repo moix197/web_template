@@ -1,4 +1,5 @@
 import { FaFileInvoiceDollar } from "@react-icons/all-files/fa/FaFileInvoiceDollar";
+import { INVOICE_USER_TRANSITIONS } from "@moix197/helpers";
 
 const invoices = {
     data: {
@@ -76,6 +77,7 @@ const invoices = {
                     label: { en: "Invoice Status", es: "Estado de la factura" },
                     type: "select",
                     validation: "text",
+                    allowedTransitions: INVOICE_USER_TRANSITIONS,
                     options: [
                         { value: "pending", name: { en: "Pending", es: "Pendiente" } },
                         { value: "paid", name: { en: "Paid", es: "Pagada" } },
@@ -91,6 +93,29 @@ const invoices = {
                     placeholder: { en: "Add notes about this invoice", es: "Anade notas sobre esta factura" },
                     type: "textarea",
                     validation: "textAllowEmptyString",
+                },
+            ],
+            beforeUpdate: [
+                // Payment-integrity gate (single + bulk update both run it via
+                // updateItemForCaller). Only tenant-issued one-time customer
+                // invoices match the lookup, so platform/subscription invoices
+                // (and anything linked to a subscription) can't change status by
+                // hand at all; for the rest only INVOICE_USER_TRANSITIONS apply.
+                // Must stay first so no other hook runs for an illegal change.
+                {
+                    type: "validateStatusTransition",
+                    triggerFields: ["status"],
+                    category: "invoices",
+                    field: "status",
+                    lookupFilter: {
+                        _id: "_id",
+                        tenantId: "tenantId",
+                        kind: "one_time",
+                        subscriptionId: null,
+                        parentModel: { $nin: ["Subscription", "Tenant"] },
+                    },
+                    allowedTransitions: INVOICE_USER_TRANSITIONS,
+                    errorMessage: "This invoice status change is not allowed.",
                 },
             ],
             related: [
