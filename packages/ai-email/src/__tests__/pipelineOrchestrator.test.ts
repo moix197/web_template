@@ -58,6 +58,11 @@ vi.mock("@moix197/queue/server", () => ({
     },
 }));
 
+vi.mock("../llmBudget", () => ({
+    consumeTenantLlmBudget: vi.fn(),
+    LLM_BUDGET_EXHAUSTED_MESSAGE: "budget exhausted",
+}));
+
 import { classifyIntent } from "../pipeline/intentClassifier";
 import { buildContext } from "../pipeline/contextBuilder";
 import { generateDraft } from "../pipeline/draftGenerator";
@@ -73,6 +78,7 @@ import {
 } from "../queueAdapter";
 import { sendGmailReply, needsRefresh, refreshAccessToken } from "@moix197/email-integrations/server";
 import { QueueManager } from "@moix197/queue/server";
+import { consumeTenantLlmBudget } from "../llmBudget";
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -200,6 +206,74 @@ function makeDeps(overrides: Partial<OrchestratorDeps> = {}): OrchestratorDeps {
 beforeEach(() => {
     vi.clearAllMocks();
     setAiEmailConfig(mockAiConfig);
+    vi.mocked(consumeTenantLlmBudget).mockResolvedValue(true);
+});
+
+// ─── Tenant daily LLM budget (M18) ────────────────────────────────────────────
+
+describe("tenant daily LLM budget", () => {
+    it("runClassification skips without calling the LLM when the budget is exhausted", async () => {
+        const deps = makeDeps();
+        vi.mocked(consumeTenantLlmBudget).mockResolvedValue(false);
+        vi.mocked(deps.addItemToDb).mockResolvedValue(makeDraft());
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([{ _id: INTEGRATION_ID, status: "connected" }])
+            .mockResolvedValueOnce(makeEmail());
+
+        await runClassification(makeJobData(), deps);
+
+        expect(consumeTenantLlmBudget).toHaveBeenCalledWith(TENANT_ID);
+        expect(classifyIntent).not.toHaveBeenCalled();
+        expect(enqueueAiBuildContext).not.toHaveBeenCalled();
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({ status: "skipped", errorMessage: "budget exhausted" }),
+                }),
+            }),
+        );
+    });
+
+    it("runDraftGeneration marks the draft failed (regenerable) without calling the LLM when exhausted", async () => {
+        const deps = makeDeps();
+        vi.mocked(consumeTenantLlmBudget).mockResolvedValue(false);
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([makeDraft({ status: "regenerating", contextSnapshot: makeContextData() })])
+            .mockResolvedValueOnce(makeEmail())
+            .mockResolvedValueOnce([makeTenant()]);
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        expect(generateDraft).not.toHaveBeenCalled();
+        expect(deps.findOneAndUpdateInDb).not.toHaveBeenCalled();
+        expect(enqueueAiValidate).not.toHaveBeenCalled();
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({ status: "failed", errorMessage: "budget exhausted" }),
+                }),
+            }),
+        );
+    });
+
+    it("consumes budget once per LLM call on the happy path", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([makeDraft({ status: "building_context", contextSnapshot: makeContextData() })])
+            .mockResolvedValueOnce(makeEmail())
+            .mockResolvedValueOnce([makeTenant()]);
+        vi.mocked(generateDraft).mockResolvedValue({
+            draftReply: "Thanks for reaching out.",
+            summary: "s",
+            suggestedActions: [],
+            confidenceScore: 0.9,
+        });
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        expect(consumeTenantLlmBudget).toHaveBeenCalledTimes(1);
+        expect(generateDraft).toHaveBeenCalled();
+    });
 });
 
 // ─── runClassification ────────────────────────────────────────────────────────
@@ -1147,10 +1221,63 @@ describe("runValidation", () => {
         expect(deps.updateItemFromDb).toHaveBeenCalledWith(
             expect.objectContaining({
                 customUpdateField: expect.objectContaining({
-                    $set: expect.objectContaining({ status: "ready", policyViolations: violations }),
+                    $set: expect.objectContaining({
+                        status: "ready",
+                        // stored as strings: the model field is [String] (objects fail the cast)
+                        policyViolations: ["low_confidence: Confidence below threshold"],
+                    }),
                 }),
             }),
         );
+    });
+
+    it("flags (does not block) drafts with contact details absent from the sender-scoped context and thread (M16)", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([
+                makeDraft({
+                    status: "generating",
+                    draftReply: "Hi! You can also reach Bob at bob@other-customer.com or +1 (555) 987-6543.",
+                    confidenceScore: 0.9,
+                    contextSnapshot: { ...makeContextData(), contactInfo: { email: "client@example.com", phone: "555-1234" } },
+                }),
+            ])
+            .mockResolvedValueOnce([makeEmail()]);
+        vi.mocked(validateResponse).mockReturnValue([]);
+
+        await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
+
+        const readyCall = vi.mocked(deps.updateItemFromDb).mock.calls.find(
+            ([args]) => args.customUpdateField?.$set?.status === "ready",
+        );
+        expect(readyCall).toBeDefined();
+        const stored: string[] = readyCall![0].customUpdateField.$set.policyViolations;
+        expect(stored).toHaveLength(1);
+        expect(stored[0]).toContain("unverified_contact_details");
+        expect(stored[0]).toContain("bob@other-customer.com");
+        expect(stored[0]).toContain("15559876543");
+    });
+
+    it("does not flag contact details that come from the sender's own records or email", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([
+                makeDraft({
+                    status: "generating",
+                    draftReply: "We will email you at client@example.com or call 555-1234.",
+                    confidenceScore: 0.9,
+                    contextSnapshot: { ...makeContextData(), contactInfo: { email: "client@example.com", phone: "555-1234" } },
+                }),
+            ])
+            .mockResolvedValueOnce([makeEmail()]);
+        vi.mocked(validateResponse).mockReturnValue([]);
+
+        await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
+
+        const readyCall = vi.mocked(deps.updateItemFromDb).mock.calls.find(
+            ([args]) => args.customUpdateField?.$set?.status === "ready",
+        );
+        expect(readyCall![0].customUpdateField.$set.policyViolations).toEqual([]);
     });
 
     it("skips when draft is already ready or skipped (idempotency)", async () => {
@@ -1930,7 +2057,7 @@ describe("runSendReply", () => {
 
     // ─── Bug 0A: claim guard uses sentMessageId: null, not invalid status ─
 
-    it("claim guard filters by sentMessageId: null and valid sending status", async () => {
+    it("claim guard is one-shot: filters by tenant, sending status, sentMessageId and sendClaimedAt null", async () => {
         const deps = makeDeps();
         const draft = makeDraft({ status: "sending", draftReply: "Reply" });
 
@@ -1946,10 +2073,24 @@ describe("runSendReply", () => {
 
         expect(deps.findOneAndUpdateInDb).toHaveBeenCalledWith(
             expect.objectContaining({
-                filter: { _id: DRAFT_ID, status: "sending", sentMessageId: null },
-                update: { status: "sending_in_progress" },
+                filter: { _id: DRAFT_ID, tenantId: TENANT_ID, status: "sending", sentMessageId: null, sendClaimedAt: null },
+                update: { status: "sending_in_progress", sendClaimedAt: expect.any(Date) },
             }),
         );
+    });
+
+    it("does not send again when a stale update put an already-claimed draft back to sending", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([
+            makeDraft({ status: "sending", draftReply: "Reply", sendClaimedAt: new Date() }),
+        ]);
+        // DB rejects the claim because sendClaimedAt is already set
+        vi.mocked(deps.findOneAndUpdateInDb).mockResolvedValueOnce(null);
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        expect(sendGmailReply).not.toHaveBeenCalled();
+        expect(deps.updateItemFromDb).not.toHaveBeenCalled();
     });
 });
 

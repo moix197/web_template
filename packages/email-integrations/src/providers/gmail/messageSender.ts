@@ -16,6 +16,17 @@ export interface SendGmailReplyResult {
     messageId: string;
 }
 
+/** Bounded so a hung Gmail call can't hold the send claim / worker slot indefinitely. */
+const GMAIL_SEND_TIMEOUT_MS = 30_000;
+
+/**
+ * Header values come from the inbound email (sender, subject, Message-ID).
+ * Strip CR/LF so a crafted value can't inject extra headers (e.g. Bcc).
+ */
+function toHeaderValue(value: string): string {
+    return value.replace(/[\r\n]+/g, " ").trim();
+}
+
 function buildRfc2822Message(params: {
     to: string;
     subject: string;
@@ -23,12 +34,13 @@ function buildRfc2822Message(params: {
     inReplyTo: string;
     references: string;
 }): string {
-    const subject = params.subject.startsWith("Re:") ? params.subject : `Re: ${params.subject}`;
+    const cleanSubject = toHeaderValue(params.subject);
+    const subject = cleanSubject.startsWith("Re:") ? cleanSubject : `Re: ${cleanSubject}`;
     const lines = [
-        `To: ${params.to}`,
+        `To: ${toHeaderValue(params.to)}`,
         `Subject: ${subject}`,
-        `In-Reply-To: ${params.inReplyTo}`,
-        `References: ${params.references}`,
+        `In-Reply-To: ${toHeaderValue(params.inReplyTo)}`,
+        `References: ${toHeaderValue(params.references)}`,
         "MIME-Version: 1.0",
         "Content-Type: text/plain; charset=UTF-8",
         "",
@@ -54,13 +66,16 @@ export async function sendGmailReply(params: SendGmailReplyParams): Promise<Send
     const raw = buildRfc2822Message({ to, subject, body, inReplyTo, references });
     const encodedMessage = encodeBase64Url(raw);
 
-    const response = await gmail.users.messages.send({
-        userId: "me",
-        requestBody: {
-            raw: encodedMessage,
-            threadId,
+    const response = await gmail.users.messages.send(
+        {
+            userId: "me",
+            requestBody: {
+                raw: encodedMessage,
+                threadId,
+            },
         },
-    });
+        { timeout: GMAIL_SEND_TIMEOUT_MS },
+    );
 
     const messageId = response.data.id;
     if (!messageId) {

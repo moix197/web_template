@@ -1,4 +1,5 @@
 import { FaRobot } from "@react-icons/all-files/fa/FaRobot";
+import { AI_DRAFT_USER_TRANSITIONS } from "@moix197/helpers";
 
 const intentOptions = [
   { value: "inquiry", name: { en: "Inquiry", es: "Consulta" } },
@@ -209,7 +210,8 @@ const aiEmailDrafts = {
           options: statusOptions,
           disabled: true,
         },
-        // status is read-only here — changed only via action buttons
+        // status is read-only here — changed only via action buttons.
+        // The server enforces AI_DRAFT_USER_TRANSITIONS in beforeUpdate.
       ],
       headerActions: [
         {
@@ -307,6 +309,28 @@ const aiEmailDrafts = {
         },
       ],
       beforeUpdate: [
+        // Approval gate: reject any status change outside the user transition
+        // table (e.g. ready -> sending, failed -> sending, sending -> sending).
+        // Must stay first so no other hook runs for an illegal transition.
+        {
+          type: "validateStatusTransition",
+          triggerFields: ["status"],
+          category: "aiEmailDrafts",
+          field: "status",
+          lookupFilter: { _id: "_id", tenantId: "tenantId" },
+          allowedTransitions: AI_DRAFT_USER_TRANSITIONS,
+          errorMessage: "This draft status change is not allowed.",
+        },
+        // Each regeneration is a paid LLM call: cap it per member (429 when exceeded).
+        {
+          type: "rateLimit",
+          triggerFields: ["status"],
+          condition: { path: "status", equals: "regenerating" },
+          keyFrom: "userTenant._id",
+          prefix: "ai-draft-regenerate",
+          limit: 10,
+          windowMs: 60 * 60 * 1000,
+        },
         // On approve: set approvedBy + approvedAt
         {
           type: "addValue",
@@ -330,6 +354,8 @@ const aiEmailDrafts = {
             approvedBy: null,
             approvedAt: null,
             errorMessage: null,
+            // Re-arms the one-shot send claim for the regenerated draft
+            sendClaimedAt: null,
           },
         },
       ],

@@ -5,6 +5,8 @@ import { classifyIntent } from "./intentClassifier";
 import { buildContext } from "./contextBuilder";
 import { generateDraft } from "./draftGenerator";
 import { preClassify } from "./preClassifier";
+import { findUnverifiedContactDetails } from "./contactDetailsCheck";
+import { consumeTenantLlmBudget, LLM_BUDGET_EXHAUSTED_MESSAGE } from "../llmBudget";
 import {
     enqueueAiClassify,
     enqueueAiBuildContext,
@@ -127,6 +129,22 @@ async function loadIntegration(
     return Array.isArray(result) ? result[0] : result;
 }
 
+function formatPolicyViolation(v: { type: string; message: string }): string {
+    return `${v.type}: ${v.message}`;
+}
+
+/** Text the draft may legitimately quote contact details from (sender-scoped). */
+function collectAllowedContactSources(draft: any, email: any): string[] {
+    return [
+        JSON.stringify(draft.contextSnapshot ?? {}),
+        JSON.stringify(email?.from ?? ""),
+        JSON.stringify(email?.to ?? ""),
+        email?.subject ?? "",
+        email?.body ?? "",
+        email?.snippet ?? "",
+    ];
+}
+
 // ─── Classification ───────────────────────────────────────────────────────────
 
 export async function runClassification(
@@ -214,6 +232,12 @@ export async function runClassification(
         await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models });
         await updateItemFromDb({ id: incomingEmailId, category: "incomingEmails", data: { mailboxFolder: "discarded" }, models });
         console.log(`[PipelineOrchestrator] Draft ${draftId} pre-classified as ${preClassifyResult.intent} by rule ${preClassifyResult.rule} — LLM skipped`);
+        return;
+    }
+
+    if (!(await consumeTenantLlmBudget(tenantId))) {
+        await updateDraftStatusAndLog(draftId, "skipped", { errorMessage: LLM_BUDGET_EXHAUSTED_MESSAGE }, "Skipped classification: tenant daily AI budget exhausted", { updateItemFromDb, models });
+        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models });
         return;
     }
 
@@ -326,6 +350,7 @@ export async function runContextBuild(
         },
         {
             contextCategories: pipelineConfig.contextCategories,
+            contextScopes: pipelineConfig.contextScopes,
             maxItemsPerCategory: config.maxItemsPerCategory,
             maxCharsPerItem: config.maxCharsPerItem,
         },
@@ -430,6 +455,13 @@ export async function runDraftGeneration(
     const industry: string = tenant?.industry ?? "";
     const businessName: string = tenant?.name ?? tenant?.businessName ?? "Our Business";
     const tone: string = pipelineConfig.toneInstructions[industry] ?? "Respond professionally and helpfully.";
+
+    // "failed" (not "skipped") so the user can regenerate once the budget resets.
+    if (!(await consumeTenantLlmBudget(tenantId))) {
+        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: LLM_BUDGET_EXHAUSTED_MESSAGE }, "Draft generation not started: tenant daily AI budget exhausted", { updateItemFromDb, models });
+        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models });
+        return;
+    }
 
     try {
         const claimed = await deps.findOneAndUpdateInDb({
@@ -537,6 +569,8 @@ export async function runValidation(
     await updateDraftStatusAndLog(draftId, "validating", {}, "Starting validation", { updateItemFromDb, models });
     await syncEmailAiStatus(incomingEmailId, "validating", { updateItemFromDb, models });
 
+    const email = await loadEmail(incomingEmailId, tenantId, { getDataFromDb, models });
+
     const violations = validateResponse(
         {
             response: draft.draftReply ?? "",
@@ -547,6 +581,8 @@ export async function runValidation(
         },
         { confidenceThreshold: config.confidenceThreshold },
     );
+    const leak = findUnverifiedContactDetails(draft.draftReply ?? "", collectAllowedContactSources(draft, email));
+    if (leak) violations.push(leak);
 
     const auditMsg = violations.length > 0
         ? `Validation complete with ${violations.length} violation(s)`
@@ -555,7 +591,8 @@ export async function runValidation(
     await updateDraftStatusAndLog(
         draftId,
         "ready",
-        { policyViolations: violations },
+        // policyViolations is [String] in the model; objects fail the cast
+        { policyViolations: violations.map(formatPolicyViolation) },
         auditMsg,
         { updateItemFromDb, models },
     );
@@ -569,7 +606,6 @@ export async function runValidation(
     // runValidation, the unique index on (recipientId, deduplicationKey)
     // silently skips the duplicate.
     try {
-        const email = await loadEmail(incomingEmailId, tenantId, { getDataFromDb, models });
         if (!email) {
             console.warn(
                 `[PipelineOrchestrator] Draft ${draftId} ready but incoming email not found for notification`,
@@ -633,12 +669,14 @@ export async function runSendReply(
 
     const draftId = draft._id.toString();
 
-    // Atomic claim: transition to sending_in_progress to prevent duplicate sends.
-    // sentMessageId: null ensures a completed send can never be re-claimed.
+    // Atomic one-shot claim: transition to sending_in_progress to prevent duplicate sends.
+    // sentMessageId: null ensures a completed send can never be re-claimed; sendClaimedAt: null
+    // ensures a draft whose status was set back to "sending" by a stale concurrent update
+    // cannot be claimed (and sent) a second time. Only regenerating clears sendClaimedAt.
     const claimed = await deps.findOneAndUpdateInDb({
         category: "aiEmailDrafts",
-        filter: { _id: draftId, status: "sending", sentMessageId: null },
-        update: { status: "sending_in_progress" },
+        filter: { _id: draftId, tenantId, status: "sending", sentMessageId: null, sendClaimedAt: null },
+        update: { status: "sending_in_progress", sendClaimedAt: new Date() },
         models: deps.models,
     });
     if (!claimed) {

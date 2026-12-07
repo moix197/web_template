@@ -3962,6 +3962,11 @@ NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 SUPABASE_SERVICE_ROLE_KEY=your-service-role-key     # Required when STORAGE_ENVIROMENT=supabase: server storage never falls back to the anon key
 
+# AI email assistant (optional; see packages/ai and packages/ai-email READMEs)
+AI_LLM_MAX_OUTPUT_TOKENS=1500                       # Optional: max completion tokens per LLM request
+AI_LLM_TIMEOUT_MS=30000                             # Optional: LLM HTTP request timeout
+AI_LLM_TENANT_DAILY_REQUESTS=300                    # Optional: LLM requests per tenant per 24h (pipeline skips when exhausted)
+
 # Optional
 NEXT_PUBLIC_APP_URL=https://your-app-url.com        # For payment redirects
 ```

@@ -1,10 +1,11 @@
 import type { LlmClient } from "./client";
 import type { LlmPrompt, LlmJsonResult } from "./types";
+import { resolveMaxOutputTokens } from "./limits";
 
 export async function requestJsonCompletion<T = unknown>(
     client: LlmClient,
     prompt: LlmPrompt,
-    options: { model: string; temperature?: number },
+    options: { model: string; temperature?: number; maxTokens?: number },
 ): Promise<LlmJsonResult<T>> {
     const completion = await client.chat.completions.create({
         model: options.model,
@@ -14,6 +15,8 @@ export async function requestJsonCompletion<T = unknown>(
         ],
         response_format: { type: "json_object" },
         temperature: options.temperature,
+        // Always bounded: an unbounded completion is an unbounded bill.
+        max_tokens: Math.min(options.maxTokens ?? Infinity, resolveMaxOutputTokens()),
     });
 
     const raw = completion.choices[0]?.message?.content ?? "";

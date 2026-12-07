@@ -30,8 +30,52 @@ function findHooksByType(hooks: any[], type: string) {
 // ─── beforeUpdate hooks ───────────────────────────────────────────────────────
 
 describe("aiEmailDrafts beforeUpdate hooks", () => {
-    it("has exactly 2 beforeUpdate hooks", () => {
-        expect(beforeUpdateHooks).toHaveLength(2);
+    it("has exactly 4 beforeUpdate hooks", () => {
+        expect(beforeUpdateHooks).toHaveLength(4);
+    });
+
+    describe("regeneration rate limit", () => {
+        const limitHooks = findHooksByType(beforeUpdateHooks, "rateLimit");
+
+        it("limits regenerating per member, right after the transition guard", () => {
+            expect(limitHooks).toHaveLength(1);
+            expect(beforeUpdateHooks[1]).toBe(limitHooks[0]);
+            expect(limitHooks[0]).toEqual(
+                expect.objectContaining({
+                    condition: { path: "status", equals: "regenerating" },
+                    keyFrom: "userTenant._id",
+                    prefix: "ai-draft-regenerate",
+                }),
+            );
+            expect(limitHooks[0].limit).toBeGreaterThan(0);
+            expect(limitHooks[0].windowMs).toBeGreaterThan(0);
+        });
+    });
+
+    describe("status transition guard", () => {
+        const guard = beforeUpdateHooks[0] as any;
+
+        it("is the first beforeUpdate hook and validates status transitions", () => {
+            expect(guard.type).toBe("validateStatusTransition");
+            expect(guard.triggerFields).toEqual(["status"]);
+            expect(guard.field).toBe("status");
+        });
+
+        it("looks up the draft by _id and tenantId", () => {
+            expect(guard.lookupFilter).toEqual({ _id: "_id", tenantId: "tenantId" });
+        });
+
+        it("only allows sending from approved", () => {
+            const fromStates = Object.entries(guard.allowedTransitions)
+                .filter(([, to]) => (to as string[]).includes("sending"))
+                .map(([from]) => from);
+            expect(fromStates).toEqual(["approved"]);
+        });
+
+        it("never allows sending or regenerating as a self-transition", () => {
+            expect(guard.allowedTransitions.sending).toBeUndefined();
+            expect(guard.allowedTransitions.regenerating).toBeUndefined();
+        });
     });
 
     describe("approve hook (status === approved)", () => {
@@ -62,7 +106,8 @@ describe("aiEmailDrafts beforeUpdate hooks", () => {
     });
 
     describe("regenerate hook (status === regenerating)", () => {
-        const regenHooks = findHook(beforeUpdateHooks, { path: "status", equals: "regenerating" });
+        const regenHooks = findHook(beforeUpdateHooks, { path: "status", equals: "regenerating" })
+            .filter((h: any) => h.type !== "rateLimit");
 
         it("exists and is an addValue hook", () => {
             expect(regenHooks).toHaveLength(1);
@@ -84,6 +129,7 @@ describe("aiEmailDrafts beforeUpdate hooks", () => {
                 "approvedBy",
                 "approvedAt",
                 "errorMessage",
+                "sendClaimedAt",
             ];
             for (const field of nullFields) {
                 expect(regenHooks[0].staticValues[field]).toBeNull();
@@ -98,10 +144,10 @@ describe("aiEmailDrafts beforeUpdate hooks", () => {
             }
         });
 
-        it("no hook fires without a condition on status path", () => {
-            for (const hook of beforeUpdateHooks) {
+        it("no value hook fires without a condition on status path", () => {
+            for (const hook of beforeUpdateHooks.filter((h: any) => h.type !== "validateStatusTransition")) {
                 expect(hook.condition).toBeDefined();
-                expect(hook.condition.path).toBe("status");
+                expect(hook.condition?.path).toBe("status");
             }
         });
     });
