@@ -199,13 +199,6 @@ export const PACKAGE_REGISTRY: PackageEntry[] = [
         description: "Config-driven form builder components.",
     },
     {
-        name: "@moix197/scroll-animation",
-        shortName: "scroll-animation",
-        barrelPath: barrel("scroll-animation"),
-        category: "ui",
-        description: "Scroll-based animation utilities and components.",
-    },
-    {
         name: "@moix197/book",
         shortName: "book",
         barrelPath: barrel("book"),

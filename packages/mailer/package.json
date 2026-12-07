@@ -9,7 +9,6 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit --incremental false -p .",
-    "build": "tsc",
     "dev": "tsc --watch",
     "test": "vitest run"
   },

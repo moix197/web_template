@@ -62,4 +62,4 @@ scripts/server/
 plans/.research/
 
 # Build output (rebuilt by Dockerfile.realtime)
-packages/realtime-server/dist/
+dist/

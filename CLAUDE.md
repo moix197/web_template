@@ -73,7 +73,7 @@ Config-driven Next.js 16 / React 19 monorepo (Turborepo, npm workspaces: `apps/b
 | Recurring-run claims (`claimRecurringJobRun`) | `@moix197/db/server` |
 | Test fixtures/helpers | `@moix197/test-utils` |
 
-Others: `ai`, `book`, `file_explorer` (`packages/filex_explorer`), `next-ui`, `pdf_handler`, `scroll-animation`, `text-editor`, `workspaces`. DRY lookup order: `@moix197/helpers` → `@moix197/server-helpers` → `@moix197/base-ui` → shadcn → new code.
+Others: `ai`, `book`, `file_explorer` (`packages/filex_explorer`), `next-ui`, `pdf_handler`, `text-editor`, `workspaces`. DRY lookup order: `@moix197/helpers` → `@moix197/server-helpers` → `@moix197/base-ui` → shadcn → new code.
 
 ### Naming
 
