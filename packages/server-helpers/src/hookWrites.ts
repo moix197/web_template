@@ -9,6 +9,8 @@ import {
     updateItemFromDb,
     updateDocument,
     isTenantScopedModel,
+    type DbModel,
+    type Models,
 } from "@moix197/db/server";
 import { scopeFilterToTenant } from "@moix197/helpers/src/filterParser";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
@@ -63,7 +65,7 @@ export function buildHookWriteFilter({
 export interface HookUpdateArgs {
     category: string;
     data: Record<string, unknown>;
-    models: Record<string, unknown>;
+    models: Models<Pick<DbModel, "updateOne" | "schema">>;
     filter: unknown;
     modelKey?: string;
     session?: ClientSession;
