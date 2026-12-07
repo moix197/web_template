@@ -1,0 +1,118 @@
+import crypto from "crypto";
+
+export const MIN_WS_SECRET_LENGTH = 32;
+
+/** Events the app emits via `broadcastRealtimeEvent` (@moix197/helpers); anything else is rejected. */
+export const BROADCAST_EVENTS = [
+    "category:itemCreated",
+    "category:itemUpdated",
+    "category:itemDeleted",
+    "category:itemChanged",
+    "scope:refetch",
+] as const;
+
+export type BroadcastEvent = (typeof BROADCAST_EVENTS)[number];
+
+export interface BroadcastRequest {
+    tenantId: string;
+    event: BroadcastEvent;
+    payload: Record<string, unknown>;
+    excludeSocketId?: string;
+    targetUserTenantId?: string;
+    targetUserTenantIds?: string[];
+}
+
+const DEV_ENVS = ["development", "local", "test"];
+
+export function isDevEnv(nodeEnv: string | undefined): boolean {
+    return DEV_ENVS.includes(nodeEnv || "development");
+}
+
+/** Returns the trimmed secret or throws: the server must not boot with a weak or missing WS_SECRET. */
+export function requireWsSecret(raw: string | undefined): string {
+    const secret = (raw || "").trim();
+    if (secret.length < MIN_WS_SECRET_LENGTH) {
+        throw new Error(
+            `WS_SECRET must be set and at least ${MIN_WS_SECRET_LENGTH} characters (e.g. \`openssl rand -hex 32\`)`
+        );
+    }
+    return secret;
+}
+
+// Same semantics as `timingSafeEqual` in @moix197/helpers (utils.ts); copied because
+// realtime-server builds standalone (rootDir: src) and cannot import workspace packages.
+export function safeEqual(a: string, b: string): boolean {
+    const A = Buffer.from(a);
+    const B = Buffer.from(b);
+    return A.length === B.length && crypto.timingSafeEqual(A, B);
+}
+
+export function isBroadcastAuthorized(header: string | undefined, secret: string): boolean {
+    if (!secret || !header) return false;
+    return safeEqual(header.trim(), secret);
+}
+
+export function isObjectIdString(value: unknown): value is string {
+    return typeof value === "string" && /^[a-f0-9]{24}$/i.test(value);
+}
+
+function isBroadcastEvent(value: unknown): value is BroadcastEvent {
+    return typeof value === "string" && (BROADCAST_EVENTS as readonly string[]).includes(value);
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isOptionalString(value: unknown): boolean {
+    return value == null || typeof value === "string";
+}
+
+function isOptionalObjectIdList(value: unknown): boolean {
+    return value == null || (Array.isArray(value) && value.every(isObjectIdString));
+}
+
+/** Validates a POST /broadcast body; returns null when anything is malformed or not allowlisted. */
+export function parseBroadcastRequest(body: unknown): BroadcastRequest | null {
+    if (!isPlainObject(body)) return null;
+    const { tenantId, event, payload, excludeSocketId, targetUserTenantId, targetUserTenantIds } = body;
+    if (!isObjectIdString(tenantId) || !isBroadcastEvent(event) || !isPlainObject(payload)) return null;
+    if (!isOptionalString(excludeSocketId)) return null;
+    if (targetUserTenantId != null && !isObjectIdString(targetUserTenantId)) return null;
+    if (!isOptionalObjectIdList(targetUserTenantIds)) return null;
+    return {
+        tenantId,
+        event,
+        payload,
+        excludeSocketId: (excludeSocketId as string | null | undefined) || undefined,
+        targetUserTenantId: (targetUserTenantId as string | null | undefined) || undefined,
+        targetUserTenantIds: (targetUserTenantIds as string[] | null | undefined) || undefined,
+    };
+}
+
+function toOrigin(url: string): string | null {
+    try {
+        return new URL(url.trim()).origin;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Browser origins allowed to connect with credentials: REALTIME_ALLOWED_ORIGINS (comma list),
+ * else NEXTAUTH_URL / AUTH_URL. Returns null (any origin) only in dev; throws in production when empty.
+ */
+export function resolveAllowedOrigins(env: Record<string, string | undefined>): string[] | null {
+    const explicit = (env.REALTIME_ALLOWED_ORIGINS || "").split(",").filter((s) => s.trim());
+    const sources = explicit.length ? explicit : [env.NEXTAUTH_URL, env.AUTH_URL].filter((s): s is string => !!s);
+    const origins = [...new Set(sources.map(toOrigin).filter((o): o is string => !!o))];
+    if (origins.length) return origins;
+    if (isDevEnv(env.NODE_ENV)) return null;
+    throw new Error("No allowed origins: set REALTIME_ALLOWED_ORIGINS or NEXTAUTH_URL for the realtime server");
+}
+
+/** Requests without an Origin header (server-to-server, health checks) are not browser CSRF vectors. */
+export function isOriginAllowed(origin: string | undefined, allowed: string[] | null): boolean {
+    if (!origin || allowed === null) return true;
+    return allowed.includes(origin);
+}
