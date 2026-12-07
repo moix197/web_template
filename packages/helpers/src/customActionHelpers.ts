@@ -139,7 +139,7 @@ export interface CustomActionValueMapping {
  * ```
  */
 export function convertCustomActionConfig(
-    valuesToUseForNewItem: CustomActionValueMapping[],
+    valuesToUseForNewItem: readonly CustomActionValueMapping[],
     parentData: unknown,
     itemData: unknown,
 ): {

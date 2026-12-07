@@ -26,7 +26,7 @@ vi.mock("@moix197/helpers", async (importOriginal) => {
 
 const makeTenantId = () => "tenant_" + Math.random().toString(36).slice(2, 8);
 
-const fakeModels: Record<string, any> = {
+const fakeModels: Record<string, unknown> = {
     applied_deliverables: {
         findOneAndUpdate: vi.fn().mockResolvedValue(null),
     },

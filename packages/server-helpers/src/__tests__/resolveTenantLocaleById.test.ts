@@ -1,5 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { resolveTenantLocaleById } from "../resolveTenantLocaleById";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
+import { resolveTenantLocaleById, type ResolveTenantLocaleByIdDeps } from "../resolveTenantLocaleById";
+
+type TestModels = { tenants: Record<string, unknown> };
+type GetDataFromDb = ResolveTenantLocaleByIdDeps<TestModels>["getDataFromDb"];
 
 // --- Fixture factory ---
 function makeTenantDoc(overrides: Record<string, unknown> = {}) {
@@ -11,7 +14,7 @@ function makeTenantDoc(overrides: Record<string, unknown> = {}) {
     };
 }
 
-function makeDeps(getDataFromDb: ReturnType<typeof vi.fn>) {
+function makeDeps(getDataFromDb: Mock<GetDataFromDb>): ResolveTenantLocaleByIdDeps<TestModels> {
     return {
         getDataFromDb,
         models: { tenants: {} },
@@ -19,10 +22,10 @@ function makeDeps(getDataFromDb: ReturnType<typeof vi.fn>) {
 }
 
 describe("resolveTenantLocaleById", () => {
-    let getDataFromDb: ReturnType<typeof vi.fn>;
+    let getDataFromDb: Mock<GetDataFromDb>;
 
     beforeEach(() => {
-        getDataFromDb = vi.fn();
+        getDataFromDb = vi.fn<GetDataFromDb>();
     });
 
     it('returns "es" when tenant doc has language "es"', async () => {
@@ -67,7 +70,7 @@ describe("resolveTenantLocaleById", () => {
 
     it("calls getDataFromDb with category tenants and _id filter", async () => {
         getDataFromDb.mockResolvedValue([makeTenantDoc({ language: "es" })]);
-        const models = { tenants: {} };
+        const models: TestModels = { tenants: {} };
 
         await resolveTenantLocaleById("tenant_abc", { getDataFromDb, models });
 

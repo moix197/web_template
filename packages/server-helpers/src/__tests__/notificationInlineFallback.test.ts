@@ -1,13 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Types } from "mongoose";
 import { executeSideEffects } from "../../addValuesFromConfig";
+import type { processNotificationJob as processNotificationJobFn } from "../workers/notificationWorker";
+
+type ProcessNotificationJob = typeof processNotificationJobFn;
 
 // Queue not initialized (dev without Redis): the notification runs inline.
 vi.mock("@moix197/queue/server", async () => ({
     QueueManager: { isInitialized: () => false, addJob: vi.fn() },
     toSerializedJobData: (data: unknown) => JSON.parse(JSON.stringify(data ?? {})),
 }));
-const processNotificationJob = vi.hoisted(() => vi.fn());
+const processNotificationJob = vi.hoisted(() => vi.fn<ProcessNotificationJob>());
 vi.mock("../workers/notificationWorker", () => ({ processNotificationJob }));
 vi.mock("@moix197/db/server", () => ({ checkIfItemExistsOnDb: vi.fn(), addItemToDb: vi.fn() }));
 
@@ -20,7 +23,14 @@ describe("sendNotification inline fallback", () => {
         const itemData = { _id: new Types.ObjectId("64b0000000000000000000a1"), tenantId, createdAt, skip: undefined };
 
         await executeSideEffects(
-            [{ type: "sendNotification", recipients: [], notification: { title: "t" }, fromDbValues: {} }],
+            [
+                {
+                    type: "sendNotification",
+                    recipients: { type: "self" },
+                    notification: { title: "t", message: "m", linkTo: { category: "tasks", itemId: "_id" } },
+                    fromDbValues: [],
+                },
+            ],
             { itemData, models: {} },
         );
 

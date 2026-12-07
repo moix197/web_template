@@ -1,6 +1,7 @@
 import type { IdLike, MongoFilter } from "./types/dataTypes";
 import type {
     MembershipDocument,
+    MembershipModel,
     MembershipUserDisplay,
     ModelRegistry,
 } from "./types/modelTypes";
@@ -251,13 +252,14 @@ export async function getUserMemberships(
 }
 
 /**
- * Get all memberships for a specific scope (e.g., all users with access to a project)
+ * Get all memberships for a specific scope (e.g., all users with access to a project).
+ * `scope` / `scopeId` / `tenantId` are filter values (item fields, cast by Mongo).
  */
 export async function getScopeMemberships(
-    scope: string,
-    scopeId: IdLike,
-    tenantId: IdLike,
-    models: ModelRegistry
+    scope: unknown,
+    scopeId: unknown,
+    tenantId: unknown,
+    models: { memberships?: Pick<MembershipModel, "find"> }
 ): Promise<MembershipDocument[]> {
     const MembershipModel = models.memberships;
     if (!MembershipModel) {

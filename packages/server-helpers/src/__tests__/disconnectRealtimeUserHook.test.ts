@@ -8,7 +8,11 @@ vi.mock("@moix197/helpers", async (importOriginal) => ({
 }));
 
 import { runConfigActions, executeSideEffects } from "../../addValuesFromConfig";
-import { runAfterDeleteHooks, getPostCommitAfterDeleteHooks } from "../afterDeleteHooks";
+import type { HookActionOfType } from "@moix197/helpers";
+import type { HookSideEffect, HookUserTenant } from "../hookEngineTypes";
+import type { HookRead } from "../tenantPinnedRead";
+import { untrusted } from "./testFakes";
+import { runAfterDeleteHooks, getPostCommitAfterDeleteHooks, type AfterDeleteHooksConfig } from "../afterDeleteHooks";
 
 const TENANT_ID = "64b000000000000000000001";
 const USER_ID = "64b0000000000000000000a1";
@@ -18,7 +22,11 @@ function makeMembership(overrides: Record<string, unknown> = {}) {
     return { _id: MEMBER_ID, tenantId: TENANT_ID, userId: USER_ID, role: "editor", status: "active", ...overrides };
 }
 
-const MEMBER_HOOK = { type: "disconnectRealtimeUser", by: "userTenantId", field: "_id", triggerFields: ["role", "status"] };
+function makeActor(): HookUserTenant {
+    return { _id: "64b0000000000000000000c1", tenantId: TENANT_ID, userId: USER_ID, role: "owner", status: "active" };
+}
+
+const MEMBER_HOOK: HookActionOfType<"disconnectRealtimeUser"> = { type: "disconnectRealtimeUser", by: "userTenantId", field: "_id", triggerFields: ["role", "status"] };
 
 describe("disconnectRealtimeUser hook", () => {
     beforeEach(() => vi.clearAllMocks());
@@ -28,7 +36,7 @@ describe("disconnectRealtimeUser hook", () => {
             config: [MEMBER_HOOK],
             values: makeMembership({ status: "banned" }),
             changedFields: ["status"],
-            getCb: vi.fn(),
+            getCb: vi.fn<HookRead>(),
         });
 
         expect(m.disconnectRealtimeUser).not.toHaveBeenCalled();
@@ -40,7 +48,7 @@ describe("disconnectRealtimeUser hook", () => {
             config: [MEMBER_HOOK],
             values: makeMembership(),
             changedFields: ["display"],
-            getCb: vi.fn(),
+            getCb: vi.fn<HookRead>(),
         });
         expect(sideEffects).toEqual([]);
     });
@@ -61,7 +69,9 @@ describe("disconnectRealtimeUser hook", () => {
 
     it("ignores an unknown target kind", async () => {
         vi.spyOn(console, "warn").mockImplementation(() => {});
-        await executeSideEffects([{ type: "disconnectRealtimeUser", by: "account", field: "_id" }], {
+        // Deliberately invalid target kind: exercises the runtime guard.
+        const unknownTarget = untrusted<HookSideEffect>({ type: "disconnectRealtimeUser", by: "account", field: "_id" });
+        await executeSideEffects([unknownTarget], {
             itemData: makeMembership(),
         });
         expect(m.disconnectRealtimeUser).not.toHaveBeenCalled();
@@ -80,7 +90,7 @@ describe("runAfterDeleteHooks", () => {
     beforeEach(() => vi.clearAllMocks());
 
     it("leaves in-transaction deleteItem hooks out of the post-commit pass", () => {
-        const cfg = { afterDelete: [{ type: "deleteItem", category: "x" }, { type: "disconnectRealtimeUser", by: "userTenantId" }] };
+        const cfg: AfterDeleteHooksConfig = { afterDelete: [{ type: "deleteItem", category: "x", filter: {} }, { type: "disconnectRealtimeUser", by: "userTenantId" }] };
         expect(getPostCommitAfterDeleteHooks(cfg)).toEqual([{ type: "disconnectRealtimeUser", by: "userTenantId" }]);
         expect(getPostCommitAfterDeleteHooks({})).toEqual([]);
     });
@@ -90,7 +100,7 @@ describe("runAfterDeleteHooks", () => {
             cfgForCat: { afterDelete: [{ type: "disconnectRealtimeUser", by: "userTenantId", field: "_id" }] },
             item: makeMembership(),
             userToken: { id: USER_ID },
-            userTenant: makeMembership({ _id: "64b0000000000000000000c1", role: "owner" }),
+            userTenant: makeActor(),
             models: {},
         });
         expect(m.disconnectRealtimeUser).toHaveBeenCalledWith({ userTenantId: MEMBER_ID });
@@ -98,7 +108,7 @@ describe("runAfterDeleteHooks", () => {
 
     it("does nothing for configs with only cascade deletes", async () => {
         await runAfterDeleteHooks({
-            cfgForCat: { afterDelete: [{ type: "deleteItem", category: "relationships" }] },
+            cfgForCat: { afterDelete: [{ type: "deleteItem", category: "relationships", filter: {} }] },
             item: makeMembership(),
             userToken: {},
             userTenant: null,
