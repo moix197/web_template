@@ -27,6 +27,7 @@ import {
 import type { ValidationRules } from "@moix197/validation";
 import type {
   AutoSaveCallback,
+  FormExistingValues,
   FormSetters,
   FormsConfigMap,
   ResolvedFieldDef,
@@ -47,7 +48,7 @@ interface BasicFormProps {
   formValues: readonly ResolvedFieldDef[] | undefined;
   title?: string;
   btnText?: string;
-  existingValues?: DataRecord;
+  existingValues?: FormExistingValues;
   resetFormOnSubmit?: boolean;
   cb?: AutoSaveCallback;
   disabled?: boolean;
@@ -55,6 +56,14 @@ interface BasicFormProps {
   operationType: string;
   config?: FormsConfigMap;
   activeTenant?: object | null;
+}
+
+/** `Object.keys(value)`, with the direct call's TypeError on `null`. */
+function keysOrThrow(value: object | null): string[] {
+  if (value === null) {
+    throw new TypeError("Cannot convert undefined or null to object");
+  }
+  return Object.keys(value);
 }
 
 /** A state value read as a list; anything that is not an array reads as empty. */
@@ -193,7 +202,7 @@ function BasicForm({
   useEffect(() => {
     // Mark data as received when existingValues has content in update mode
     if (operationType === "update" && !hasReceivedData) {
-      const hasData = Object.keys(existingValues).length > 0;
+      const hasData = keysOrThrow(existingValues).length > 0;
       if (hasData) {
         setHasReceivedData(true);
       }

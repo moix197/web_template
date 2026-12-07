@@ -27,7 +27,7 @@ import FormDrawer from "./FormDrawer";
 import FormInline from "./FormInline";
 
 interface RelatedListInputProps {
-    existingValues: RelatedItemRow[];
+    existingValues: readonly RelatedItemRow[];
     category: string;
     relatedItem: RelatedListSection;
     updateCb: UpdateCbFn;
@@ -62,7 +62,7 @@ function RelatedListInput({
     const [openModal, setOpenModal] = useState(false);
     const [newItemTrigger, setNewItemTrigger] = useState<DataRecord | null>(null);
     const [showInlineForm, setShowInlineForm] = useState(false);
-    const [editingItemId, setEditingItemId] = useState<string | null>(null);
+    const [editingItemId, setEditingItemId] = useState<string | null | undefined>(null);
     const { showNotification } = useNotificationActions();
     const { locale } = useLocale();
     const { handleAction: handleActionFromHook, loadingItems } = useCustomActionHandler({
@@ -274,7 +274,7 @@ function RelatedListInput({
                                                             }
                                                             isLoading={
                                                                 loadingItems[
-                                                                    item._id
+                                                                    String(item._id)
                                                                 ]
                                                             }
                                                             checkConfirmation={

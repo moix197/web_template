@@ -15,7 +15,7 @@ import type { ItemListProps, TableRow, TableValue } from "./tableTypes";
 import { uiStrings, useLocale } from "@moix197/i18n";
 
 interface TimelineProps<TRow extends TableRow = TableRow> extends ItemListProps<TRow> {
-  highlight?: string[];
+  highlight?: readonly string[];
 }
 
 
@@ -37,7 +37,7 @@ function isItemHighlighted(
   item: TableRow,
   index: number,
   totalItems: number,
-  highlight?: string[],
+  highlight?: readonly string[],
   statusField?: string | null,
 ): boolean {
   if (!highlight?.length) return false;

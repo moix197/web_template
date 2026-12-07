@@ -15,17 +15,25 @@ import { useNotificationActions } from "@moix197/notifications";
 import type { DataRecord } from "@moix197/helpers";
 import { readProperty } from "@moix197/helpers";
 import type { UpdateCbOptions } from "@moix197/dashboard";
-import type { FormsConfigMap, OptionRow, ResolvedFieldDef } from "../types";
+import type {
+    FormsConfigMap,
+    LegacyEmptyCreateForm,
+    OptionRow,
+    ResolvedFieldDef,
+} from "../types";
 
 /**
- * The field list of a create form. `hasSepareteActivationToggle` and
- * `activationList` are read off it as properties but never exist on a plain
- * field array (always undefined at runtime).
+ * The field list of a create form (a category's `forms.create.values`, see
+ * `CreateFormValues`). `hasSepareteActivationToggle` and `activationList`
+ * are read off it as properties but never exist on a plain field array
+ * (always undefined at runtime).
  */
-type FormModalItemValues = readonly ResolvedFieldDef[] & {
-    readonly hasSepareteActivationToggle?: boolean;
-    readonly activationList?: unknown[];
-};
+type FormModalItemValues =
+    | (readonly ResolvedFieldDef[] & {
+          readonly hasSepareteActivationToggle?: boolean;
+          readonly activationList?: unknown[];
+      })
+    | LegacyEmptyCreateForm["values"];
 
 interface FormModalProps {
     itemValues: FormModalItemValues | undefined;
@@ -75,6 +83,8 @@ function FormModal({
     const [internalShow, setInternalShow] = useState(false);
     const [isCreating, setIsCreating] = useState(false);
     const { locale } = useLocale();
+    // The quirk's array method has neither property (both read `undefined`).
+    const fieldListProps = typeof itemValues === "function" ? undefined : itemValues;
 
     // Controlled mode: use external show prop
     // Uncontrolled mode: use internal state
@@ -178,10 +188,10 @@ function FormModal({
                             formValues={itemValues}
                             resetFormOnSubmit={true}
                             activationToggle={Boolean(
-                                itemValues?.hasSepareteActivationToggle,
+                                fieldListProps?.hasSepareteActivationToggle,
                             )}
                             isCollapsible={false}
-                            activationList={itemValues?.activationList ?? []}
+                            activationList={fieldListProps?.activationList ?? []}
                             category={category}
                             btnText={autoCreate ? uiStrings.creation.create[locale] : uiStrings.common.add[locale]}
                             operationType="create"

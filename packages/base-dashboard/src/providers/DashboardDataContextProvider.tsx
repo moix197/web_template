@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo } from "react";
 import type {
     DashboardContextValue,
     DashboardProps,
+    ResolvedClientConfigMap,
 } from "../types/dashboard.types";
 import { DashboardDataContext } from "./dashboardDataContext";
 import { useCacheManager } from "../hooks/useCacheManager";
@@ -166,7 +167,11 @@ function DashboardDataContainer({
         () => ({
             ...cacheManager.dataByCategory,
             system: { ...cacheManager.systemDataByCategory },
-            config: cacheManager.configObject,
+            // The one place the received configs meet their declared type:
+            // the app hands the provider role-filtered, locale-resolved
+            // client configs (server JSON, see `DashboardCategoryEntry`);
+            // they are not validated here.
+            config: cacheManager.configObject as ResolvedClientConfigMap,
             isLoading,
             cacheVersion: cacheManager.cacheVersion,
             activeTenantId: activeTenantIdNormalized,
