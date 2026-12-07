@@ -20,11 +20,11 @@ import {
   type ClientSession,
   type Models,
   type TransactionInputOperation,
-  type UntypedRow,
 } from "@moix197/db/server";
 import {
   broadcastRealtimeEvent,
   canCreateWithoutActiveTenant,
+  type DataRecord,
   type FieldListSection,
   type LifecycleHookAction,
   type ValidatedFieldDef,
@@ -128,14 +128,16 @@ function isEmptyFormQuirk(form: CreateFormDef): form is readonly [] {
 }
 
 /**
- * `forms.create.values` (the create form's fields). On the `forms.create: []`
- * quirk the original `[].values` read was `Array.prototype.values` and its
- * `.filter` call threw: the same TypeError is kept.
+ * `forms.create.values` (the create form's fields). `forms.create: []`
+ * (invoices) means "no manual creation": the create is rejected.
  */
-function readCreateFormValues(cfgForCat: CreateLifecycleConfig | undefined): readonly ValidatedFieldDef[] {
+function readCreateFormValues(
+  cfgForCat: CreateLifecycleConfig | undefined,
+  category: string,
+): readonly ValidatedFieldDef[] {
   const createForm = cfgForCat?.forms?.create;
   if (createForm && isEmptyFormQuirk(createForm)) {
-    throw new TypeError("allFormFields.filter is not a function");
+    throw new Error(`Category "${category}" has no create form: items cannot be created through this endpoint`);
   }
   return createForm?.values ?? [];
 }
@@ -281,7 +283,7 @@ export async function resolveContext<TConfig extends CreateLifecycleConfig>(
     },
   );
 
-  const allFormFields = readCreateFormValues(cfgForCat);
+  const allFormFields = readCreateFormValues(cfgForCat, body.category);
   const filteredFormFields = allFormFields.filter((f) =>
     allowed.has(f.name),
   );
@@ -424,8 +426,7 @@ export interface RunCreateLifecycleParams<TConfig extends CreateLifecycleConfig 
  *   3. Transaction commit
  *   4. Post-commit side-effects (emails, broadcasts, notifications)
  *
- * Returns the inserted document. Typed as db's transitional `UntypedRow`
- * (like `addItemToDb`'s default) until the create routes read it typed.
+ * Returns the inserted document (the `afterNew` run's `resultValues`).
  *
  * Extracted verbatim from `create/route.ts`; DI replaces `@/` imports.
  */
@@ -438,7 +439,7 @@ export async function runCreateLifecycle<TConfig extends CreateLifecycleConfig>(
   tenantId,
   broadcastCallback,
   deps,
-}: RunCreateLifecycleParams<TConfig>): Promise<UntypedRow> {
+}: RunCreateLifecycleParams<TConfig>): Promise<DataRecord> {
   const { getConfigByCategory, basicModels, connectToDatabase } = deps;
 
   const userContext = buildUserContext(userToken, userTenant);

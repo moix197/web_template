@@ -25,7 +25,9 @@ vi.mock("@/lib/customApiHandler", async () => {
     // Import the handler module directly: the next-server barrel drags in
     // role helpers that need app-only aliases.
     const { apiHandler } = await import("@moix197/next-server/src/api/handlers/handler");
-    return { customApiHandler: (handlers: any) => apiHandler(handlers) };
+    return {
+        customApiHandler: (handlers: Parameters<typeof apiHandler>[0]) => apiHandler(handlers),
+    };
 });
 // The `@moix197/helpers` barrel pulls roleHelpers → `@moix197/auth/config`,
 // which the test alias cannot resolve. i18n only needs the `utils` surface.

@@ -1,25 +1,49 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { requireRouteUserTenant } from "@/lib/routeContext";
 import { getRequestContext } from "@moix197/next-server";
 import { Types } from "mongoose";
 import AiEmailDraft from "@/data/models/AiEmailDraft.model";
 
 type GroupBy = "intent" | "model" | "day";
 
-function buildGroupId(groupBy: GroupBy): Record<string, any> {
+/** `$match` stage: tenant plus an optional `createdAt` range. */
+interface TokenUsageMatch {
+    tenantId: Types.ObjectId;
+    createdAt?: { $gte?: Date; $lte?: Date };
+}
+
+/** One `$group` output row of the pipeline below. */
+interface TokenUsageGroupRow {
+    _id: string;
+    totalTokens: number;
+    classificationTokens: number;
+    draftTokens: number;
+    count: number;
+}
+
+interface TokenUsageResponse {
+    groupBy: GroupBy;
+    tenantId: string;
+    rows: Array<Omit<TokenUsageGroupRow, "_id"> & { group: string }>;
+}
+
+function buildGroupId(groupBy: GroupBy): Record<string, unknown> {
     if (groupBy === "model") return { $ifNull: ["$llmModel", "unknown"] };
     if (groupBy === "day") return { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } };
     return { $ifNull: ["$intent", "unknown"] };
 }
 
-async function getAiTokenUsage(): Promise<any> {
-    const { userTenant, searchParams } = getRequestContext();
+async function getAiTokenUsage(): Promise<TokenUsageResponse> {
+    const ctx = getRequestContext();
+    const { searchParams } = ctx;
+    const userTenant = requireRouteUserTenant(ctx);
     const startDateParam = searchParams.get("startDate");
     const endDateParam = searchParams.get("endDate");
     const groupBy = (searchParams.get("groupBy") ?? "intent") as GroupBy;
 
     const tenantId = userTenant.tenantId._id.toString();
 
-    const matchStage: Record<string, any> = {
+    const matchStage: TokenUsageMatch = {
         tenantId: new Types.ObjectId(tenantId),
     };
     if (startDateParam) matchStage.createdAt = { ...matchStage.createdAt, $gte: new Date(startDateParam) };
@@ -39,13 +63,13 @@ async function getAiTokenUsage(): Promise<any> {
         { $sort: { totalTokens: -1 as const } },
     ];
 
-    const results = await AiEmailDraft.aggregate(pipeline);
+    const results = await AiEmailDraft.aggregate<TokenUsageGroupRow>(pipeline);
 
     return {
         groupBy,
         tenantId,
         // UTC day grouping — timezone-aware grouping is deferred
-        rows: results.map((r: any) => ({
+        rows: results.map((r) => ({
             group: r._id,
             totalTokens: r.totalTokens,
             classificationTokens: r.classificationTokens,

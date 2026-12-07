@@ -37,7 +37,7 @@ const CONFIGS_FILE = resolve(CONFIG_DIR, "configs.ts");
  * legitimately part of the contract, so the key-union equality assertion treats
  * them as expected even though they will not appear in the empirical union.
  */
-const KNOWN_TOP_LEVEL_ZERO_USE = new Set<string>(["afterUpdate"]);
+const KNOWN_TOP_LEVEL_ZERO_USE = new Set<string>(["afterUpdate", "beforeUpdate"]);
 
 /**
  * Find the object-literal initializer of `const <declName> = { ... }` in a parsed

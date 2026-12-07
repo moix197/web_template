@@ -102,7 +102,7 @@ async function handlePoll(req: Request) {
         // Mark the doc as consumed so a second poll returns 404.
         // This closes the replay window between two racing tab polls.
         await updateItemFromDb({
-            id: doc._id,
+            id: doc._id.toString(),
             category: "pwaLoginSessions",
             data: { status: STATUS_REVOKED },
             models: basicModels,

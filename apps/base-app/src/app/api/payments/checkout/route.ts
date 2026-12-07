@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { requireRouteUserTenant } from "@/lib/routeContext";
 import { getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
@@ -11,6 +12,13 @@ import {
     findOrCreatePaymentInvoice,
     resolveCheckoutParent,
     type CheckoutParent,
+    type CheckoutSessionDoc,
+    type DbDate,
+    type DbId,
+    type InvoiceDoc,
+    type MerchantAccountDoc,
+    type PaymentProviderName,
+    type PlanDoc,
 } from "@moix197/payments/server";
 
 // One-time plan intervals (Plan model enum) plus the legacy aliases.
@@ -29,12 +37,25 @@ interface CheckoutRequest {
     activeTenant?: { _id?: string };
 }
 
+/** `plans` row as stored (`interval` has a schema default). */
+type CheckoutPlanRow = PlanDoc & { interval: string };
+
+/** Connected `merchantAccounts` row (`provider` is required by the schema). */
+type CheckoutMerchantAccountRow = MerchantAccountDoc & {
+    _id: DbId;
+    provider: PaymentProviderName;
+};
+
+/** `checkoutSessions` row, including its expiry. */
+type CheckoutSessionRow = CheckoutSessionDoc & { expiresAt?: DbDate | null };
+
 interface CheckoutResponse {
     err?: boolean;
     message: string;
     data?: {
-        orderId: string;
-        approvalUrl: string;
+        /** A reused session's stored provider id (nullable in the schema). */
+        orderId: string | null | undefined;
+        approvalUrl: string | null | undefined;
         checkoutSessionId?: string;
     };
 }
@@ -48,8 +69,8 @@ interface CheckoutResponse {
 async function createCheckout(req: Request): Promise<CheckoutResponse> {
     const ctx = getRequestContext();
     const body = ctx.body as CheckoutRequest;
-    const userToken = ctx.userToken as any;
-    const { userTenant } = ctx;
+    const userToken = ctx.userToken;
+    const userTenant = requireRouteUserTenant(ctx);
 
     const tenantId = userTenant.tenantId._id.toString();
 
@@ -90,7 +111,7 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
     }
 
     // SECURITY: Fetch plan from database to get authoritative pricing
-    const plans = await getDataFromDb({
+    const plans = await getDataFromDb<CheckoutPlanRow>({
         category: "plans",
         // Only active plans can be purchased.
         data: { _id: validatedValues.planId, tenantId: tenantId, status: "active" },
@@ -119,7 +140,7 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
 
     // SECURITY: Fetch merchant account and validate ownership.
     // Provider is resolved FROM the merchant account, not hardwired.
-    const merchantAccounts = await getDataFromDb({
+    const merchantAccounts = await getDataFromDb<CheckoutMerchantAccountRow>({
         category: "merchantAccounts",
         data: {
             _id: validatedValues.merchantAccountId,
@@ -155,7 +176,7 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
     const amountToCheck = plan.totalPrice || plan.price;
 
     if (!invoiceIdToUse) {
-        const existingInvoices = await getDataFromDb({
+        const existingInvoices = await getDataFromDb<InvoiceDoc>({
             category: "invoices",
             data: {
                 tenantId: tenantId,
@@ -172,7 +193,7 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
         if (existingInvoices && existingInvoices.length > 0) {
             const existingInvoice = existingInvoices[0];
 
-            const existingCheckoutSessions = await getDataFromDb({
+            const existingCheckoutSessions = await getDataFromDb<CheckoutSessionRow>({
                 category: "checkoutSessions",
                 data: {
                     tenantId: tenantId,
@@ -267,7 +288,7 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
     });
 
     // Create CheckoutSession record in DB (following existing checkout pattern)
-    const checkoutSession = await addItemToDb({
+    const checkoutSession = await addItemToDb<CheckoutSessionDoc>({
         category: "checkoutSessions",
         data: {
             tenantId: tenantId,

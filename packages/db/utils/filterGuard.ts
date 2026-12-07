@@ -20,17 +20,40 @@ function isUnconstrainedLogical(operator: string, branches: unknown): boolean {
 
 const LOGICAL_OPERATORS: ReadonlySet<string> = new Set(["$or", "$and", "$nor"]);
 
+/** Top-level keys that never restrict which documents match (`$comment` only annotates). */
+const NON_CONSTRAINING_KEYS: ReadonlySet<string> = new Set(["$comment"]);
+
+/** `$expr` with a literal that is always true (`true`, a non-zero number): matches every document. */
+function isAlwaysTrueExpr(key: string, value: unknown): boolean {
+    return key === "$expr" && (value === true || (typeof value === "number" && value !== 0));
+}
+
 /**
- * True when `filter` would match the whole collection: not a plain object, no
- * keys, every key `undefined` (dropped on serialization), or only logical
- * operators that are themselves unconstrained (recursive). `{ tenantId }` alone
- * is a constraint and passes.
+ * True when `filter` would (or may) match the whole collection: not a plain
+ * object, no keys, every key `undefined` (dropped on serialization),
+ * `$comment` or an always-true `$expr` literal, only logical operators that
+ * are themselves unconstrained (recursive), or any `$where` (server-side JS,
+ * can return true for every document). `{ tenantId }` alone is a constraint
+ * and passes. Every write helper refuses a filter this returns true for.
  */
 export function isUnconstrainedFilter(filter: unknown): boolean {
     if (!isPlainObject(filter)) return true;
-    const defined = Object.entries(filter).filter(([, value]) => value !== undefined);
+    if (containsWhere(filter)) return true;
+    const defined = Object.entries(filter).filter(
+        ([key, value]) => value !== undefined && !NON_CONSTRAINING_KEYS.has(key) && !isAlwaysTrueExpr(key, value),
+    );
     return defined.every(
         ([key, value]) => LOGICAL_OPERATORS.has(key) && isUnconstrainedLogical(key, value),
+    );
+}
+
+/** Whether `filter` uses `$where` (server-side JS), at the top level or inside $or / $and / $nor. */
+function containsWhere(filter: unknown): boolean {
+    if (!isPlainObject(filter)) return false;
+    return Object.entries(filter).some(
+        ([key, value]) =>
+            key === "$where" ||
+            (LOGICAL_OPERATORS.has(key) && Array.isArray(value) && value.some(containsWhere)),
     );
 }
 
@@ -38,9 +61,13 @@ export function isUnconstrainedFilter(filter: unknown): boolean {
  * Throws unless `filter` constrains the query (see isUnconstrainedFilter). An
  * empty, missing or effectively match-all filter on an update/delete would hit
  * the whole collection (or an arbitrary first document), so write helpers
- * refuse it outright.
+ * refuse it outright. `$where` is refused too: no caller uses it, and a
+ * `$where` that always returns true is a match-all.
  */
 export function assertNonEmptyFilter(filter: unknown, label: string): asserts filter is Filter {
+    if (containsWhere(filter)) {
+        throw new Error(`${label} does not accept $where filters`);
+    }
     if (isUnconstrainedFilter(filter)) {
         throw new Error(`${label} requires a non-empty filter`);
     }

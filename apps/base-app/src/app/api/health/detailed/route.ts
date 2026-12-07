@@ -12,11 +12,24 @@ import { rejectUnauthorizedHealthRequest } from "@/lib/healthAuth";
  */
 export const dynamic = "force-dynamic";
 
+type HealthStatus = "healthy" | "unhealthy";
+
+interface HealthChecks {
+    timestamp: string;
+    service: string;
+    status: "healthy" | "degraded";
+    mongodb?: { status: HealthStatus; readyState?: number; readyStateLabel?: string };
+    redis?:
+        | { status: HealthStatus; ping?: string }
+        | { status: "skipped"; driver: "inline" };
+    realtime?: { driver: string };
+}
+
 export async function GET(req: Request) {
     const unauthorized = rejectUnauthorizedHealthRequest(req);
     if (unauthorized) return unauthorized;
 
-    const checks: Record<string, any> = {
+    const checks: HealthChecks = {
         timestamp: new Date().toISOString(),
         service: "base-app",
         status: "healthy",
@@ -47,7 +60,7 @@ export async function GET(req: Request) {
         if (readyState !== 1) {
             overallHealthy = false;
         }
-    } catch (error: any) {
+    } catch (error) {
         console.error("[HealthCheck] MongoDB check failed:", error);
         checks.mongodb = { status: "unhealthy" };
         overallHealthy = false;
@@ -79,7 +92,7 @@ export async function GET(req: Request) {
             }
 
             await redisClient.quit();
-        } catch (error: any) {
+        } catch (error) {
             console.error("[HealthCheck] Redis check failed:", error);
             checks.redis = { status: "unhealthy" };
             overallHealthy = false;

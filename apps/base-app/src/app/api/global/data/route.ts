@@ -14,8 +14,11 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { serverT } from "@moix197/i18n/server";
 import { fetchSystemCategory } from "./systemCategories";
+import type { DbDocument } from "@moix197/db/server";
 
-async function getSystemData(req: Request): Promise<any> {
+async function getSystemData(
+    req: Request,
+): Promise<{ result: { message: string; value: DbDocument[] } }> {
     const { searchParams } = new URL(req.url);
     const category = searchParams.get("category") ?? "";
 

@@ -1455,12 +1455,23 @@
      "planId": "[undefined]",
      "meta": {
       "trial": {
-       "isTrial": true,
-       "startDate": "[Date]",
-       "endDate": "[Date]"
+       "isTrial": true
       }
      }
     },
+    "modifiedValues": [
+     {
+      "name": "meta.trial.startDate",
+      "rule": "now"
+     },
+     {
+      "name": "meta.trial.endDate",
+      "rule": "futureDate",
+      "params": {
+       "days": 30
+      }
+     }
+    ],
     "fromDbValues": [
      {
       "name": "plans",
@@ -3765,9 +3776,14 @@
      "tenantId": "userTenant.tenantId._id"
     },
     "staticValues": {
-     "completedAt": "[Date]",
      "source": "server"
-    }
+    },
+    "modifiedValues": [
+     {
+      "name": "completedAt",
+      "rule": "now"
+     }
+    ]
    }
   ],
   "forms": {
@@ -4371,10 +4387,15 @@
     },
     "staticValues": {
      "status": "active",
-     "appliedAt": "[Date]",
      "customPricing": false,
      "depositReceived": false
     },
+    "modifiedValues": [
+     {
+      "name": "appliedAt",
+      "rule": "now"
+     }
+    ],
     "fromDbValues": [
      {
       "name": "projects",
@@ -4917,10 +4938,15 @@
     },
     "staticValues": {
      "status": "draft",
-     "appliedAt": "[Date]",
      "scope": "projects",
      "currentVersion": 1
     },
+    "modifiedValues": [
+     {
+      "name": "appliedAt",
+      "rule": "now"
+     }
+    ],
     "fromDbValues": [
      {
       "name": "{scope}",
@@ -5548,18 +5574,8 @@
    },
    {
     "type": "validateItemsLimit",
-    "maxItems": 5,
-    "scopeFields": [
-     "userTenantId",
-     "tenantId",
-     "category"
-    ]
-   }
-  ],
-  "beforeUpdate": [
-   {
-    "type": "ensureSingleDefault",
     "category": "filterPresets",
+    "maxItems": 5,
     "scopeFields": [
      "userTenantId",
      "tenantId",
@@ -5681,6 +5697,45 @@
       "type": "checkbox",
       "validation": "boolean"
      }
+    ],
+    "beforeUpdate": [
+     {
+      "type": "addValue",
+      "condition": {
+       "path": "isDefault",
+       "equals": true
+      },
+      "fromDbValues": [
+       {
+        "name": "filterPresets",
+        "dynamicData": [
+         {
+          "key": "_id",
+          "value": "_id"
+         }
+        ],
+        "valuesToUse": [
+         {
+          "key": "userTenantId",
+          "value": "userTenantId"
+         },
+         {
+          "key": "category",
+          "value": "category"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "ensureSingleDefault",
+      "category": "filterPresets",
+      "scopeFields": [
+       "userTenantId",
+       "tenantId",
+       "category"
+      ]
+     }
     ]
    }
   },
@@ -5710,7 +5765,6 @@
     {
      "key": "Default",
      "value": "isDefault",
-     "type": "boolean",
      "label": {
       "en": "Default",
       "es": "Predeterminado"
@@ -5868,11 +5922,6 @@
    "icon": "[Function FaMoneyCheckAlt]"
   },
   "beforeNew": [
-   {
-    "type": "validateProviderCurrencyConstraint"
-   }
-  ],
-  "beforeUpdate": [
    {
     "type": "validateProviderCurrencyConstraint"
    }
@@ -6290,6 +6339,35 @@
        }
       ]
      }
+    ],
+    "beforeUpdate": [
+     {
+      "type": "addValue",
+      "condition": {
+       "path": "provider",
+       "exists": false
+      },
+      "fromDbValues": [
+       {
+        "name": "merchantAccounts",
+        "dynamicData": [
+         {
+          "key": "_id",
+          "value": "_id"
+         }
+        ],
+        "valuesToUse": [
+         {
+          "key": "provider",
+          "value": "provider"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "validateProviderCurrencyConstraint"
+     }
     ]
    }
   }
@@ -6447,22 +6525,51 @@
      "parentIdField": "scopeId",
      "hookName": "onAcceptance"
     },
-    "afterUpdate": [
+    "beforeUpdate": [
      {
       "type": "addValue",
+      "triggerFields": [
+       "status"
+      ],
       "condition": {
        "path": "status",
        "equals": "accepted"
       },
-      "staticValues": {
-       "respondedAt": "[Date]"
-      },
+      "modifiedValues": [
+       {
+        "name": "respondedAt",
+        "rule": "now"
+       }
+      ],
       "userValues": {
        "respondedBy": "userTenant._id",
        "respondedByDisplay.name": "userTenant.display.name",
        "respondedByDisplay.email": "userTenant.display.email"
       }
      },
+     {
+      "type": "addValue",
+      "triggerFields": [
+       "status"
+      ],
+      "condition": {
+       "path": "status",
+       "equals": "declined"
+      },
+      "modifiedValues": [
+       {
+        "name": "respondedAt",
+        "rule": "now"
+       }
+      ],
+      "userValues": {
+       "respondedBy": "userTenant._id",
+       "respondedByDisplay.name": "userTenant.display.name",
+       "respondedByDisplay.email": "userTenant.display.email"
+      }
+     }
+    ],
+    "afterUpdate": [
      {
       "type": "sendNotification",
       "triggerFields": [

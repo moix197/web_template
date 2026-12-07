@@ -34,6 +34,7 @@ export * from "./src/types/dataTypes";
 export * from "./src/types/config";
 export * from "./src/configHelpers/defineCategoryConfig";
 export * from "./src/configHelpers/readFormFields";
+export * from "./src/hookCondition";
 export * from "./src/dashboardLoadingState";
 export * from "./src/bulkCreateValidation";
 export * from "./src/csvToRows";

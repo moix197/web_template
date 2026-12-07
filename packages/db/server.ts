@@ -49,7 +49,6 @@ export type {
     PopulateSpec,
     SortSpec,
     UntypedModels,
-    UntypedRow,
     UpdateResult,
     UpdateSpec,
 } from "./utils/types";

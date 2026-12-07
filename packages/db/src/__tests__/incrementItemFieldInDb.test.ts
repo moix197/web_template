@@ -78,7 +78,15 @@ describe("incrementItemFieldInDb input validation", () => {
         expect(models.verificationTokens.findOneAndUpdate).not.toHaveBeenCalled();
     });
 
-    it.each([{ $or: [] }, { $and: [] }, { _id: undefined }])("requires a constrained filter: %o", async (filter) => {
+    it.each([
+        { $or: [] },
+        { $and: [] },
+        { _id: undefined },
+        { $expr: true },
+        { $where: "true" },
+        { _id: ITEM, $where: "true" },
+        { _id: ITEM, $or: [{ $where: "true" }] },
+    ])("requires a constrained filter: %o", async (filter) => {
         const models = makeModels();
         await expect(call({ filter }, models)).rejects.toThrow("non-empty filter");
         expect(models.verificationTokens.findOneAndUpdate).not.toHaveBeenCalled();

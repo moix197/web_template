@@ -25,6 +25,7 @@ import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { attachDocumentReference } from "@moix197/server-helpers";
 import { getConfigByCategory } from "@/data/config/configs";
 import { assertParentItemUpdateAccess } from "@/lib/fileSystemParentAccess";
+import type { DataRecord } from "@moix197/helpers";
 
 // Room for multipart boundaries and the small text fields next to the file.
 const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
@@ -35,7 +36,7 @@ function isDeclaredBodyTooLarge(req: Request): boolean {
     return Number.isFinite(declared) && declared > getMaxUploadBytes() + MULTIPART_OVERHEAD_BYTES;
 }
 
-async function uploadFileRoute(req: Request): Promise<any> {
+async function uploadFileRoute(req: Request) {
     if (isDeclaredBodyTooLarge(req)) {
         return { err: true, message: "File is too large" };
     }
@@ -89,11 +90,11 @@ async function uploadFileRoute(req: Request): Promise<any> {
                 category: imageCategory,
                 itemId: parentFolderId,
                 userTenant,
-                userId: (userToken as any)?.id,
+                userId: userToken?.id,
             },
             {
                 getConfigs: getConfigByCategory,
-                getDataFromDb,
+                getDataFromDb: getDataFromDb<DataRecord>,
                 checkUpdatePermission,
                 models: basicModels,
             },

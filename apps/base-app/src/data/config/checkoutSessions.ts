@@ -9,23 +9,6 @@ const checkoutSessions = {
         values: ["provider", "amount", "currency", "status", "createdAt"],
         indexValueName: "",
     },
-    beforeNew: [
-        {
-            type: "addValue",
-            modifiedValues: [
-                {
-                    name: "successUrl",
-                    rule: "static",
-                    valueToUse: `${process.env.NEXT_PUBLIC_APP_URL}/payments/success`,
-                },
-                {
-                    name: "cancelUrl",
-                    rule: "static",
-                    valueToUse: `${process.env.NEXT_PUBLIC_APP_URL}/payments/cancel`,
-                },
-            ],
-        },
-    ],
     forms: {
         read: {
             values: [
