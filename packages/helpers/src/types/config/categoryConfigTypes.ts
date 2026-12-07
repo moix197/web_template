@@ -35,7 +35,7 @@ import type {
 /** How list reads are scoped: `related` inherits access from the parent item (`scope` / `scopeId`). */
 export type CategoryDataScope = "all" | "related" | "userOnly";
 
-export interface CategoryDataDef {
+export type CategoryDataDef = {
     /** Category key used by routes, permissions and the model registry. */
     readonly name: string;
     readonly singularName: ConfigText;
@@ -56,7 +56,7 @@ export interface CategoryDataDef {
     readonly scope?: CategoryDataScope;
     /** Field holding the owning id for user-scoped reads (`notifications` -> `recipientId`). */
     readonly scopeField?: string;
-}
+};
 
 /**
  * Category-level role allow-lists, checked by the guards (`CategoryAccessConfig`).
@@ -68,15 +68,15 @@ export type CategoryAccessDef = {
 };
 
 /** Fields of a create / update form plus repeated sub-document sections. */
-export interface FormFieldsDef {
+export type FormFieldsDef = {
     readonly values?: readonly FieldDef[];
     readonly fieldList?: readonly FieldListSection[];
     readonly arrayList?: readonly FieldListSection[];
-}
+};
 
-export interface CreateFormDef extends FormFieldsDef {}
+export type CreateFormDef = FormFieldsDef;
 
-export interface UpdateFormDef extends FormFieldsDef {
+export type UpdateFormDef = FormFieldsDef & {
     /** Run by the update route before the write (`changedFields` gate `triggerFields`). */
     readonly beforeUpdate?: readonly LifecycleHookAction[];
     /** Run by the update route after the write. */
@@ -89,13 +89,13 @@ export interface UpdateFormDef extends FormFieldsDef {
     /** Lets `isActive` through validation (separate activation toggle). */
     readonly hasSepareteActivationToggle?: boolean;
     readonly activationAccess?: { readonly update?: readonly string[] };
-}
+};
 
-export interface ReadFormDef {
+export type ReadFormDef = {
     readonly values: readonly ReadFieldDef[];
-}
+};
 
-export interface CategoryFormsDef {
+export type CategoryFormsDef = {
     readonly create?:
         | CreateFormDef
         | LegacyConfigQuirk<readonly [], "forms.create: [] (invoices): consumers read forms.create.values, so it behaves as 'no create form'">;
@@ -110,10 +110,13 @@ export interface CategoryFormsDef {
     readonly new?: readonly FieldDef[];
     /** Values a new item starts with. */
     readonly defaultValues?: ConfigLiteralMap;
-}
+};
 
-/** A category config. */
-export interface CategoryConfig {
+/**
+ * A category config. The config types are aliases, not interfaces, so they
+ * stay assignable to the indexed slices consumers declare (`CategoryAccessConfig`).
+ */
+export type CategoryConfig = {
     readonly data: CategoryDataDef;
     readonly forms?: CategoryFormsDef;
     readonly itemsTable?: ItemsTableConfig;
@@ -156,7 +159,7 @@ export interface CategoryConfig {
     readonly skipRoleCheckForCreate?: boolean;
     /** false: creatable without an active tenant (bootstrap categories only). */
     readonly requiresActiveTenant?: boolean;
-}
+};
 
 // ---------------------------------------------------------------------------
 // Client (role-filtered) configs
@@ -180,10 +183,10 @@ export type ScopedCategoryPermissions = Readonly<Partial<Record<string, ScopedCr
  * arrives as a placeholder holding only
  * `data: { hideFromNav: true, hasNoPermissions: true }` (no `perm`).
  */
-export interface ClientCategoryConfig extends CategoryConfig {
+export type ClientCategoryConfig = Omit<CategoryConfig, "data"> & {
     readonly data: CategoryDataDef & { readonly hasNoPermissions?: boolean };
     readonly perm?: ScopedCategoryPermissions;
-}
+};
 
 /** Registry key -> role-filtered config (the dashboard context's `config`). */
 export type ClientCategoryConfigMap = Readonly<Partial<Record<string, ClientCategoryConfig>>>;

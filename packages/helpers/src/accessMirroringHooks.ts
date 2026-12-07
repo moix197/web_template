@@ -170,7 +170,7 @@ export async function runAccessMirroringHook(
     models: ModelRegistry,
     changedFields?: string[],
     oldDoc?: MirrorableDocument | null,
-    allConfigs?: Record<string, MirroringScopeConfig | undefined> | null
+    allConfigs?: Readonly<Record<string, MirroringScopeConfig | undefined>> | null
 ): Promise<void> {
     // Special handling for memberships - they trigger mirroring based on their scope
     if (category === "memberships") {

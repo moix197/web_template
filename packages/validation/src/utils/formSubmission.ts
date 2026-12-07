@@ -48,7 +48,8 @@ type SelectOption = ValidatedFieldOption;
 
 /** Per-field validation rule. A bare string is the legacy (always required) format. */
 export interface FieldValidationRule {
-    validation: string;
+    /** Absent on a radio (fixed in the update form): reported as missing rules. */
+    validation?: string;
     required?: boolean;
     type?: string;
     options?: readonly SelectOption[] | string;
@@ -255,9 +256,9 @@ function validate(
         validationFunctions = [multiSelectValidator];
     } else if ((SINGLE_SELECT_TYPES.has(fieldType) || MULTI_SELECT_TYPES.has(fieldType)) && !hasStaticOptions) {
         // String options (DB references like "contacts") — skip select validation, fall through to text
-        validationFunctions = validationsPerField[validationType] || [];
+        validationFunctions = validationsPerField[String(validationType)] || [];
     } else {
-        validationFunctions = validationsPerField[validationType] || [];
+        validationFunctions = validationsPerField[String(validationType)] || [];
     }
 
     if (validationFunctions.length === 0) {

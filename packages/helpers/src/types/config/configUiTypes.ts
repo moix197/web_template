@@ -11,7 +11,12 @@ import type {
     ConfigText,
     LegacyConfigQuirk,
 } from "./configCommonTypes";
-import type { CustomActionValueMappingDef, LifecycleHookAction } from "./configHookTypes";
+import type {
+    CustomActionValueMappingDef,
+    LifecycleHookAction,
+    NewItemAction,
+    SendNotificationAction,
+} from "./configHookTypes";
 
 // ---------------------------------------------------------------------------
 // Tables
@@ -151,7 +156,7 @@ export type CustomActionDef =
  * `valuesToUseForNewItem` and POSTs the result to /api/create.
  */
 export type CustomActionHookDef = LegacyConfigQuirk<
-    Partial<LifecycleHookAction>,
+    NewItemAction | SendNotificationAction,
     "customActionHooks entries carry hook-action keys (type, category, staticValues, recipients ...) that nothing executes"
 > & {
     readonly valuesToUseForNewItem?: readonly CustomActionValueMappingDef[];
