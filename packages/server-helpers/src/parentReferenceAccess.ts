@@ -152,11 +152,15 @@ export function collectParentReferences({
     });
 }
 
-/** The read assertParentReferenceReadable issues (a subset of getDataFromDb's props). */
-export interface ParentReadArgs {
+/**
+ * The read assertParentReferenceReadable issues (a subset of getDataFromDb's
+ * props). `TModels`: the caller's model registry, handed back to its own
+ * `getDataFromDb` unchanged.
+ */
+export interface ParentReadArgs<TModels = unknown> {
     category: string;
     data: Record<string, unknown>;
-    models: unknown;
+    models: TModels;
     modelKey?: string;
     visibilityContext?: VisibilityContext;
     visibilityConfig?: VisibilityConfig;
@@ -165,18 +169,18 @@ export interface ParentReadArgs {
     limit?: number;
 }
 
-export interface ParentAccessContext {
+export interface ParentAccessContext<TModels = unknown> {
     configs: Configs;
     userTenant: UserTenantContext | null | undefined;
     userToken: unknown;
-    models: unknown;
-    getDataFromDb: (args: ParentReadArgs) => Promise<unknown>;
+    models: TModels;
+    getDataFromDb: (args: ParentReadArgs<TModels>) => Promise<unknown>;
 }
 
 /** Throws "Parent item not found" unless the caller can read the referenced item in its tenant. */
-export async function assertParentReferenceReadable(
+export async function assertParentReferenceReadable<TModels>(
     ref: ParentReference,
-    { configs, userTenant, userToken, models, getDataFromDb }: ParentAccessContext,
+    { configs, userTenant, userToken, models, getDataFromDb }: ParentAccessContext<TModels>,
 ): Promise<void> {
     const id = plainIdString(ref.id);
     if (!isConfigKey(ref.category, configs) || !isObjectIdString(id)) {
@@ -203,14 +207,14 @@ export async function assertParentReferenceReadable(
 }
 
 /** Collects and checks every parent reference in `values`. */
-export async function assertParentReferencesReadable(
+export async function assertParentReferencesReadable<TModels>(
     args: {
         cfgForCat: unknown;
         values: Record<string, unknown>;
         currentItem?: Record<string, unknown> | null;
         /** Fail closed on an unresolvable `scope` (use on final, hook-enriched values). */
         strict?: boolean;
-    } & ParentAccessContext,
+    } & ParentAccessContext<TModels>,
 ): Promise<void> {
     const refs = collectParentReferences(args);
     for (const ref of refs) {

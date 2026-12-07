@@ -2,7 +2,8 @@
 // fileSystem write (createFolder, upload): known config key, ObjectId, tenant-scoped
 // item lookup and the same per-item update check /api/update uses.
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
-import type { DataRecord, ModelRegistry } from "@moix197/helpers";
+import type { DataRecord } from "@moix197/helpers";
+import type { VisibilityReadModels } from "@moix197/db/server";
 import type { AuthenticatedUserTenant } from "@moix197/auth/src/types";
 import {
     findTenantItem,
@@ -23,7 +24,8 @@ export interface ParentAccessDeps {
     getConfigs: (industry: string) => ParentCategoryConfigMap;
     getDataFromDb: TenantItemRead<DataRecord>;
     checkUpdatePermission: typeof checkUpdatePermission;
-    models: ModelRegistry;
+    /** Read by the item lookup and by the membership-based update check. */
+    models: VisibilityReadModels;
 }
 
 /** Throws unless `category` is an own key of `configs`. */

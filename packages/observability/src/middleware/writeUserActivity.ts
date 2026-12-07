@@ -16,6 +16,7 @@
 import { logger } from "../logger";
 import { readCreateFormFields } from "@moix197/helpers/src/configHelpers/readFormFields";
 import type { ValidatedFieldDef } from "@moix197/helpers/src/types/config/configFieldTypes";
+import type { ForwardedModels } from "@moix197/helpers/src/types/modelTypes";
 
 export interface WriteUserActivityParams {
     requestId?: string;
@@ -29,8 +30,11 @@ export interface WriteUserActivityParams {
     metadata?: Record<string, unknown>;
 }
 
-/** Model registry injected by the host app (opaque to this package). */
-export type ActivityModels = Record<string, unknown>;
+/**
+ * Model registry injected by the host app (`basicModels`), only forwarded to
+ * the injected `getDataFromDb` / `addItemToDb`.
+ */
+export type ActivityModels = ForwardedModels;
 
 /** Form field definition read by `@moix197/validation` (shared config type). */
 export type ActivityFieldDef = ValidatedFieldDef;

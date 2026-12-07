@@ -11,7 +11,7 @@ import type { ClientSession } from "@moix197/db/server";
 import type { DataRecord } from "@moix197/helpers";
 import type { HookModelRegistry, HookWrite } from "../hookEngineTypes";
 import type { HookRead } from "../tenantPinnedRead";
-import { makeFakeSession } from "./testFakes";
+import { makeFakeModel, makeFakeSession } from "./testFakes";
 import { runConfigActions } from "../../addValuesFromConfig";
 
 const TENANT_ID = "64b000000000000000000001";
@@ -337,9 +337,15 @@ describe("last active owner check inside a transaction", () => {
             const written = writesBySession.get(opts.session) ?? new Set<string>();
             matched.forEach((m) => written.add(m._id));
             writesBySession.set(opts.session, written);
-            return { matchedCount: matched.length, modifiedCount: matched.length };
+            return {
+                acknowledged: true,
+                matchedCount: matched.length,
+                modifiedCount: matched.length,
+                upsertedCount: 0,
+                upsertedId: null,
+            };
         });
-        return { models: { userTenants: { updateMany } }, updateMany, writesBySession };
+        return { models: { userTenants: makeFakeModel({ updateMany }) }, updateMany, writesBySession };
     }
 
     function demote(target: Membership, session: ClientSession, models: HookModelRegistry) {

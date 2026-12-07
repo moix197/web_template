@@ -1,4 +1,6 @@
 import type { LifecycleHookAction } from "@moix197/helpers";
+import type { HookDbModels } from "../hookEngineTypes";
+import { makeFakeModel } from "./testFakes";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { runConfigActions } from "../../addValuesFromConfig";
 
@@ -27,13 +29,13 @@ vi.mock("@moix197/helpers", async (importOriginal) => {
 
 const makeTenantId = () => "tenant_" + Math.random().toString(36).slice(2, 8);
 
-const fakeModels: Record<string, unknown> = {
-    applied_deliverables: {
+const fakeModels: HookDbModels = {
+    applied_deliverables: makeFakeModel({
         findOneAndUpdate: vi.fn().mockResolvedValue(null),
-    },
-    contacts: {},
-    tasks: {},
-    relationships: {},
+    }),
+    contacts: makeFakeModel(),
+    tasks: makeFakeModel(),
+    relationships: makeFakeModel(),
 };
 
 // --- Config snippets matching applied_deliverables.ts ---
@@ -278,9 +280,9 @@ describe("deliverable versioning — atomic version creation", () => {
         const mockFindOneAndUpdate = vi.fn().mockResolvedValue(null);
         const models = {
             ...fakeModels,
-            applied_deliverables: {
+            applied_deliverables: makeFakeModel({
                 findOneAndUpdate: mockFindOneAndUpdate,
-            },
+            }),
         };
 
         const tenantId = makeTenantId();
@@ -334,9 +336,9 @@ describe("deliverable versioning — atomic version creation", () => {
         const mockFindOneAndUpdate = vi.fn();
         const models = {
             ...fakeModels,
-            applied_deliverables: {
+            applied_deliverables: makeFakeModel({
                 findOneAndUpdate: mockFindOneAndUpdate,
-            },
+            }),
         };
 
         const values = {
@@ -361,9 +363,9 @@ describe("deliverable versioning — atomic version creation", () => {
         const mockFindOneAndUpdate = vi.fn();
         const models = {
             ...fakeModels,
-            applied_deliverables: {
+            applied_deliverables: makeFakeModel({
                 findOneAndUpdate: mockFindOneAndUpdate,
-            },
+            }),
         };
 
         const values = {
@@ -389,7 +391,7 @@ describe("deliverable versioning — atomic version creation", () => {
 
     it("fails closed without a server tenant (no unscoped raw write)", async () => {
         const mockFindOneAndUpdate = vi.fn();
-        const models = { ...fakeModels, applied_deliverables: { findOneAndUpdate: mockFindOneAndUpdate } };
+        const models = { ...fakeModels, applied_deliverables: makeFakeModel({ findOneAndUpdate: mockFindOneAndUpdate }) };
 
         await expect(
             runConfigActions({

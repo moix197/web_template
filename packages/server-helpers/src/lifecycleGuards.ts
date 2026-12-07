@@ -5,7 +5,7 @@ import type { ClientSession } from "@moix197/db/server";
 import type { DataRecord, HookAction } from "@moix197/helpers";
 import { runConfigActions } from "../addValuesFromConfig";
 import { buildUserContext } from "./routeHelpers";
-import type { HookModelRegistry, HookUserTenant } from "./hookEngineTypes";
+import type { HookDbModels, HookUserTenant } from "./hookEngineTypes";
 import type { HookRead } from "./tenantPinnedRead";
 
 /** The category config's `beforeDelete` hooks (other config fields are not read). */
@@ -33,7 +33,7 @@ export async function runBeforeDeleteHooks({
     userToken: unknown;
     userTenant: HookUserTenant | null | undefined;
     getCb: HookRead;
-    models: HookModelRegistry | undefined;
+    models: HookDbModels;
     session?: ClientSession;
 }): Promise<void> {
     const hooks = cfgForCat?.beforeDelete;

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { makeForwardedModel } from "./forwardedModelFake";
 import {
     createObservabilityMiddleware,
     type ObservabilityMiddlewareDeps,
@@ -40,7 +41,7 @@ function makeDeps(overrides?: Partial<ObservabilityMiddlewareDeps["writeActivity
                 }),
             },
             validateValues: vi.fn().mockImplementation(({ values }) => values),
-            models: { userActivity: { modelName: "UserActivity" } },
+            models: { userActivity: makeForwardedModel() },
             configs: {
                 userActivity: {
                     forms: {

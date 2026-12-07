@@ -5,7 +5,7 @@
  * model or a scope value is missing (a dropped scope field would widen the
  * update to every default in the tenant). Server-only.
  */
-import { updateManyInDb } from "@moix197/db/server";
+import { updateManyInDb, type DbModel, type Models } from "@moix197/db/server";
 import { getByPath } from "@moix197/helpers";
 import { scopeFilterToTenant } from "@moix197/helpers/src/filterParser";
 import { idToString } from "@moix197/helpers/src/objectId";
@@ -61,7 +61,7 @@ export async function runEnsureSingleDefault({
     hook: EnsureSingleDefaultHook;
     values: Record<string, unknown>;
     user: UserContextLike | undefined;
-    models: Record<string, unknown> | undefined;
+    models: Models<Pick<DbModel, "updateMany" | "schema">>;
     session?: ClientSession;
 }): Promise<void> {
     if (values.isDefault !== true) return;

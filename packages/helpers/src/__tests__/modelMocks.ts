@@ -4,6 +4,7 @@ import type {
     CategoryModel,
     ConfigDocument,
     DistinctableQuery,
+    LeanFindOneQuery,
     MembershipDocument,
     MembershipModel,
     NewMembershipRecord,
@@ -71,4 +72,21 @@ export function makeQuery<TResult>(
         then: (onFulfilled, onRejected) => Promise.resolve(result).then(onFulfilled, onRejected),
         distinct: vi.fn(async () => distinct),
     };
+}
+
+/** A `findOne()` query awaited directly; modifiers chain, `lean()` throws. */
+export function makeFindOneQuery<TDoc>(
+    settle: () => Promise<TDoc | null>,
+): LeanFindOneQuery & PromiseLike<TDoc | null> {
+    const query: LeanFindOneQuery & PromiseLike<TDoc | null> = {
+        then: (onFulfilled, onRejected) => settle().then(onFulfilled, onRejected),
+        sort: () => query,
+        select: () => query,
+        populate: () => query,
+        skip: () => query,
+        limit: () => query,
+        session: () => query,
+        lean: () => unexpected("lean"),
+    };
+    return query;
 }

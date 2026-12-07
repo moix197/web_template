@@ -10,8 +10,7 @@ import {
     type HookNotification,
     type HookRecipients,
 } from "@moix197/helpers";
-import type { ReadFilterInput } from "@moix197/db/server";
-import type { HookModelRegistry } from "../hookEngineTypes";
+import type { DbModel, InsertModel, Models, ReadFilterInput } from "@moix197/db/server";
 import type { HookRead } from "../tenantPinnedRead";
 import {
     buildNotifications,
@@ -44,23 +43,26 @@ export interface NotificationJobData {
     deduplicationKey?: string;
 }
 
+/** Models the worker reaches: inserts (`notifications`) and single-document lookups. */
+export type NotificationModels = Models<InsertModel & Pick<DbModel, "findOne">>;
+
 /** `addItemToDb` as the worker calls it (one notification record). */
 export type NotificationInsert = (args: {
     category: string;
     data: object;
-    models: HookModelRegistry | undefined;
+    models: NotificationModels;
 }) => Promise<unknown>;
 
 /** `checkIfItemExistsOnDb` as the worker calls it (lookups by filter, not found -> null). */
 export type NotificationLookup = (args: {
     category: string;
     data: ReadFilterInput;
-    models: HookModelRegistry | undefined;
+    models: NotificationModels;
     skipNotFound: boolean;
 }) => Promise<unknown>;
 
 export interface NotificationWorkerConfig {
-    models: HookModelRegistry | undefined;
+    models: NotificationModels;
     addItemToDb: NotificationInsert;
     checkIfItemExistsOnDb: NotificationLookup;
 }
@@ -74,7 +76,7 @@ async function enrichItemDataFromDb(
     itemData: DataRecord,
     fromDbValues: NonNullable<NotificationJobData["hookConfig"]["fromDbValues"]>,
     checkIfItemExistsOnDb: NotificationWorkerConfig["checkIfItemExistsOnDb"],
-    models: HookModelRegistry | undefined,
+    models: NotificationModels,
 ): Promise<DataRecord> {
     const enriched: DataRecord = { ...itemData };
 
@@ -113,7 +115,7 @@ async function enrichItemDataFromDb(
  */
 async function resolveJobSender(
     userContext: NotificationJobData["userContext"],
-    models: HookModelRegistry | undefined,
+    models: NotificationModels,
 ): Promise<{
     id: string | null;
     display: { name?: string; email?: string } | null;

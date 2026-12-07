@@ -14,7 +14,7 @@ import {
 import { readProperty } from "../propertyAccess";
 import type { MongoFilter } from "../types/dataTypes";
 import type { ModelRegistry } from "../types/modelTypes";
-import { makeCategoryModel, makeMembershipModel } from "./modelMocks";
+import { makeCategoryModel, makeFindOneQuery, makeMembershipModel } from "./modelMocks";
 
 /** Top-level clauses of a visibility query (`$or` list, or the query itself). */
 function clausesOf(query: MongoFilter): unknown[] {
@@ -293,7 +293,7 @@ function makeFailingModels(): ModelRegistry {
     return {
         memberships: makeMembershipModel({
             find: () => ({ then: (_ok, onRejected) => fail().then(undefined, onRejected), distinct: fail }),
-            findOne: fail,
+            findOne: () => makeFindOneQuery(fail),
         }),
         comments: makeCategoryModel({ distinct: fail }),
     };

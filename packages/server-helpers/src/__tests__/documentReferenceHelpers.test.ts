@@ -4,11 +4,12 @@ import {
     attachDocumentReference,
 } from "../documentReferenceHelpers";
 import type { DetachDeps, FileDoc, FileMetadata } from "../documentReferenceHelpers";
+import type { Models } from "@moix197/db/server";
 
 // DI mocks — injected so tests can assert call/no-call behaviour without vi.mock.
 const mockUpdateItemFromDb = vi.fn<DetachDeps["updateItemFromDb"]>();
 const mockGetDataFromDb = vi.fn<DetachDeps["getDataFromDb"]>();
-const mockModels: Record<string, unknown> = {};
+const mockModels: Models = {};
 
 const mockDeps = {
     getDataFromDb: mockGetDataFromDb,

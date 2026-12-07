@@ -16,6 +16,8 @@ vi.mock("@moix197/db/server", async (importOriginal) => ({
 
 import { runConfigActions } from "@moix197/helpers/server";
 import filterPresets from "@/data/config/filterPresets";
+import type { Models } from "@moix197/db/server";
+import { makeFakeModel } from "../../../../packages/db/src/__tests__/fakes";
 
 const TENANT_ID = "64b000000000000000000001";
 const MEMBER_ID = "64b0000000000000000000a1";
@@ -27,10 +29,10 @@ function makeCountingModel(count: number) {
         session: () => query,
         then: (resolve: (n: number) => unknown) => Promise.resolve(count).then(resolve),
     };
-    return { countDocuments: vi.fn(() => query) };
+    return Object.assign(makeFakeModel(), { countDocuments: vi.fn(() => query) });
 }
 
-function createPreset(models: Record<string, unknown>) {
+function createPreset(models: Models) {
     return runConfigActions({
         config: filterPresets.beforeNew,
         values: { name: "Mine", category: "tasks", filters: {}, tenantId: TENANT_ID },
@@ -77,7 +79,7 @@ describe("filterPresets forms.update.beforeUpdate: one default per member per ca
             changedFields: Object.keys(data),
             user,
             getCb,
-            models: { filterPresets: {} },
+            models: { filterPresets: makeFakeModel() },
         });
         return { getCb, result };
     }

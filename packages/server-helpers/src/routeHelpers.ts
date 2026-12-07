@@ -7,7 +7,7 @@ import {
 import { getByPathStrict } from "@moix197/helpers/src/utils";
 import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import { isRecord } from "@moix197/helpers/src/configHelpers/readFormFields";
-import type { Filter } from "@moix197/db/server";
+import type { Filter, Models, ReadModel } from "@moix197/db/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
 import { runPostCommit } from "./postCommit";
@@ -194,7 +194,7 @@ export function buildCascadeDeleteFilter(
 export type TenantItemRead<TDoc> = (args: {
     category: string;
     data: Filter;
-    models: HookModelRegistry;
+    models: Models<ReadModel>;
     modelKey?: string;
 }) => Promise<readonly TDoc[] | TDoc | null>;
 
@@ -215,7 +215,7 @@ export async function findTenantItem<TDoc = DataRecord>({
     id: unknown;
     tenantId: string;
     userId?: unknown;
-    models: HookModelRegistry;
+    models: Models<ReadModel>;
     modelKey?: string;
     getDataFromDb: TenantItemRead<TDoc>;
 }): Promise<TDoc | null> {

@@ -1,9 +1,9 @@
 import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import { callToStringIfPresent } from "./untypedAccess";
+import type { DbModel, Models, ReadModel } from "@moix197/db/server";
 
-// `@moix197/db` types `models` as `any` throughout (see packages/db/server/crud.ts);
-// mirror that here rather than inventing a stricter type that would diverge.
-type BasicModels = Record<string, unknown>;
+/** Models the injected reads / updates reach (`find` / `findOne`, `updateOne` / `schema`). */
+type BasicModels = Models<ReadModel & Pick<DbModel, "updateOne" | "schema">>;
 
 export type DetachReason =
     | "no-reference"

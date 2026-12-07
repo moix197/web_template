@@ -4,7 +4,7 @@ import { getByPathStrict, type DataRecord, type HookAction, type HookActionOfTyp
 import { runConfigActions } from "../../addValuesFromConfig";
 import type { HookConfigLookup, HookWriteArgs, HookTransactionWrite, HookUserContext, HookWrite } from "../hookEngineTypes";
 import type { HookRead } from "../tenantPinnedRead";
-import { makeFakeSession } from "./testFakes";
+import { makeFakeSession, makeFakeModel } from "./testFakes";
 
 type NewItemsFromArrayHook = HookActionOfType<"newItemsFromArray">;
 type TransactionInputOperation = Parameters<HookTransactionWrite>[0][number];
@@ -65,10 +65,10 @@ vi.mock("@moix197/db/server", () => ({
 }));
 
 const fakeModels = {
-    plans: {},
-    shoot_sessions: {},
-    applied_deliverables: {},
-    tasks: {},
+    plans: makeFakeModel(),
+    shoot_sessions: makeFakeModel(),
+    applied_deliverables: makeFakeModel(),
+    tasks: makeFakeModel(),
 };
 
 const fakeUser: HookUserContext = {

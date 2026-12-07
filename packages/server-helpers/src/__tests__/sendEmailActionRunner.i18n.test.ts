@@ -9,6 +9,7 @@
  * DI-mock pattern consistent with existing tests in this package.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { makeFakeModel } from "./testFakes";
 import { readProperty, type HookEmail } from "@moix197/helpers";
 import { executeSideEffects } from "../../addValuesFromConfig";
 import type { SendEmailSideEffect } from "../hookEngineTypes";
@@ -76,7 +77,7 @@ function makeContext(itemDataOverrides: Record<string, unknown> = {}) {
         },
         changedFields: [],
         user: undefined,
-        models: { tenants: {} },
+        models: { tenants: makeFakeModel() },
     };
 }
 
@@ -235,7 +236,7 @@ describe("executeSideEffects — sendEmail locale resolution", () => {
                     },
                 },
             },
-            models: { tenants: {} },
+            models: { tenants: makeFakeModel() },
         };
 
         await executeSideEffects([sideEffect], context);
@@ -265,7 +266,7 @@ describe("executeSideEffects — sendEmail locale resolution", () => {
             itemData: {}, // no tenantId
             changedFields: [],
             user: undefined,
-            models: { tenants: {} },
+            models: { tenants: makeFakeModel() },
         };
 
         await executeSideEffects([sideEffect], context);

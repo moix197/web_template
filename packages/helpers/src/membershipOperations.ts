@@ -77,10 +77,16 @@ async function fetchUserDisplay(
 ): Promise<MembershipUserDisplay | undefined> {
     const { checkIfItemExistsOnDb } = await import("@moix197/db/server");
 
+    // Narrowed to the one model the lookup reads; a missing model throws the
+    // TypeError the lookup's own `model.findOne(...)` call did.
+    const userTenants = models.userTenants;
+    if (!userTenants) {
+        throw new TypeError("Cannot read properties of undefined (reading 'findOne')");
+    }
     const userTenant = await checkIfItemExistsOnDb<Pick<UserTenantRecord, "display">>({
         category: "userTenants",
         data: { _id: userTenantId },
-        models,
+        models: { userTenants },
         skipNotFound: true,
     });
 

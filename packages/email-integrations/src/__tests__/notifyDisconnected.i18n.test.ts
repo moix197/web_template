@@ -29,7 +29,7 @@ function makeDeps(overrides: {
             overrides.sendEmailsImpl != null
                 ? vi.fn().mockImplementation(overrides.sendEmailsImpl)
                 : vi.fn().mockResolvedValue(undefined),
-        models: { tenants: {}, userTenants: {} },
+        models: {},
         resolveTenantLocaleById:
             overrides.resolveLocaleImpl != null
                 ? vi.fn().mockImplementation(overrides.resolveLocaleImpl)

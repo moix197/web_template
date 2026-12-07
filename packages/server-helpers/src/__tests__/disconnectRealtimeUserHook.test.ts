@@ -37,6 +37,7 @@ describe("disconnectRealtimeUser hook", () => {
             values: makeMembership({ status: "banned" }),
             changedFields: ["status"],
             getCb: vi.fn<HookRead>(),
+            models: {},
         });
 
         expect(m.disconnectRealtimeUser).not.toHaveBeenCalled();
@@ -49,6 +50,7 @@ describe("disconnectRealtimeUser hook", () => {
             values: makeMembership(),
             changedFields: ["display"],
             getCb: vi.fn<HookRead>(),
+            models: {},
         });
         expect(sideEffects).toEqual([]);
     });
@@ -56,6 +58,7 @@ describe("disconnectRealtimeUser hook", () => {
     it("disconnects the membership's sockets after commit", async () => {
         await executeSideEffects([{ type: "disconnectRealtimeUser", by: "userTenantId", field: "_id" }], {
             itemData: makeMembership({ role: "viewer" }),
+            models: {},
         });
         expect(m.disconnectRealtimeUser).toHaveBeenCalledWith({ userTenantId: MEMBER_ID });
     });
@@ -63,6 +66,7 @@ describe("disconnectRealtimeUser hook", () => {
     it("disconnects every socket of a banned user by userId", async () => {
         await executeSideEffects([{ type: "disconnectRealtimeUser", by: "userId", field: "_id" }], {
             itemData: { _id: USER_ID, role: "banned" },
+            models: {},
         });
         expect(m.disconnectRealtimeUser).toHaveBeenCalledWith({ userId: USER_ID });
     });
@@ -73,6 +77,7 @@ describe("disconnectRealtimeUser hook", () => {
         const unknownTarget = untrusted<HookSideEffect>({ type: "disconnectRealtimeUser", by: "account", field: "_id" });
         await executeSideEffects([unknownTarget], {
             itemData: makeMembership(),
+            models: {},
         });
         expect(m.disconnectRealtimeUser).not.toHaveBeenCalled();
     });
@@ -81,6 +86,7 @@ describe("disconnectRealtimeUser hook", () => {
     it("disconnects every socket of a deleted tenant by tenantId", async () => {
         await executeSideEffects([{ type: "disconnectRealtimeUser", by: "tenantId", field: "_id" }], {
             itemData: { _id: TENANT_ID, name: "Acme", status: "active" },
+            models: {},
         });
         expect(m.disconnectRealtimeUser).toHaveBeenCalledWith({ tenantId: TENANT_ID });
     });

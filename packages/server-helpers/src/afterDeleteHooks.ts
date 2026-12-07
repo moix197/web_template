@@ -9,7 +9,7 @@ import type { DataRecord, HookAction } from "@moix197/helpers";
 import { runConfigActions, executeSideEffects } from "../addValuesFromConfig";
 import { buildUserContext } from "./routeHelpers";
 import { runPostCommit } from "./postCommit";
-import type { HookBroadcast, HookModelRegistry, HookUserTenant } from "./hookEngineTypes";
+import type { HookBroadcast, HookDbModels, HookUserTenant } from "./hookEngineTypes";
 
 const IN_TRANSACTION_HOOKS: readonly string[] = ["deleteItem"];
 
@@ -40,7 +40,7 @@ export async function runAfterDeleteHooks({
     item: DataRecord;
     userToken: unknown;
     userTenant: HookUserTenant | null | undefined;
-    models: HookModelRegistry | undefined;
+    models: HookDbModels;
     broadcastCb?: HookBroadcast;
 }): Promise<void> {
     const hooks = getPostCommitAfterDeleteHooks(cfgForCat);
@@ -62,7 +62,7 @@ async function runPostCommitHooks({
     item: DataRecord;
     userToken: unknown;
     userTenant: HookUserTenant | null | undefined;
-    models: HookModelRegistry | undefined;
+    models: HookDbModels;
     broadcastCb?: HookBroadcast;
 }): Promise<void> {
     const user = buildUserContext(userToken, userTenant);
