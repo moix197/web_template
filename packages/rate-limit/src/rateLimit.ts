@@ -71,6 +71,7 @@ async function resolveStore(policy: RateLimitPolicy, deps?: RateLimitDeps): Prom
   // 1. Caller-injected store wins (preserves existing DI path).
   if (deps?.store) return deps.store;
   const fallback = resolveFallbackStore(policy, deps);
+  if (policy.durable && policy.pinDurableStore && fallback !== unavailableDurableStore) return fallback;
 
   // 2. Resolve health-check dependencies (injectable for tests).
   const getRedis = deps?.getRedis ?? getRedisConnection;

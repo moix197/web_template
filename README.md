@@ -4067,12 +4067,14 @@ The tick returns `401` without the bearer, `409` if `QUEUE_DRIVER` is not `inlin
 
 `@moix197/rate-limit` counts in Redis when healthy and otherwise in per-process memory, which on Vercel means a limit is not enforced across instances. Limits that guard money or unauthenticated email/writes are declared `durable: true` and, without Redis, are counted in Mongo instead (collection `ratelimitbuckets`: `tenantId = SYSTEM_TENANT_ID`, one doc per `key` + fixed-window start, unique `{ tenantId, key }`, TTL on `expiresAt`). The store is registered by `apps/base-app/src/config/setupRateLimit.ts` and needs `SYSTEM_TENANT_ID`; no new env vars.
 
-| Durable limit | Where |
-|---|---|
-| Tenant daily LLM budget (`AI_LLM_TENANT_DAILY_REQUESTS`) | `@moix197/ai-email` `consumeTenantLlmBudget` |
-| AI draft regenerate (10/h per member) | `rateLimit` lifecycle hook (`@moix197/server-helpers`) |
-| Magic link per email, workspace invites per tenant / user | `apps/base-app/src/lib/magicLinkRateLimit.ts`, `inviteRateLimit.ts` |
-| Per-IP: `send-magic-link` (5/min), `verify-otp` (5/min), `pwa-bridge/create` (10/min) | `durableIpRateLimit` route policies |
+| Durable limit | Where | Store |
+|---|---|---|
+| Tenant daily LLM budget (`AI_LLM_TENANT_DAILY_REQUESTS`) | `@moix197/ai-email` `consumeTenantLlmBudget` | pinned |
+| AI draft regenerate (10/h per member) | `rateLimit` lifecycle hook (`@moix197/server-helpers`) | pinned |
+| Magic link per email+IP and per email, workspace invites per tenant / user | `apps/base-app/src/lib/magicLinkRateLimit.ts`, `inviteRateLimit.ts` | pinned |
+| Per-IP: `send-magic-link` (5/min), `verify-otp` (5/min), `pwa-bridge/create` (10/min) | `durableIpRateLimit` route policies | Redis-first |
+
+**Pinned** (`pinDurableStore: true`): money/email limits count only in Mongo whenever the store is registered, even with Redis up, so a Redis flap can't restart their count (switching stores would allow up to 2x per flap). **Redis-first**: Redis when healthy, Mongo otherwise; a flap can overshoot these high-volume per-IP limits briefly.
 
 Durable limits **fail closed**: if the counter cannot be read or written, the call throws (the LLM is not called, no email is sent) instead of running unthrottled. All other route limits (the 400/min default, sliding-window and token-bucket policies, webhook limits) stay per-process on Vercel.
 

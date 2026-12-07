@@ -308,6 +308,7 @@ interface RateLimitPolicyBase {
   prefix?: string;         // optional key prefix (default: "default")
   observe?: boolean;       // log-only mode — never returns 429
   durable?: boolean;       // shared across instances, fails closed (fixed-window only; see Durable policies)
+  pinDurableStore?: boolean; // with durable: count only in the durable store even when Redis is up (no flap double counting)
 }
 ```
 
@@ -320,6 +321,8 @@ Without Redis (e.g. Vercel serverless) the memory fallback is per process, so a 
 | healthy | any | Redis; on `EVAL` failure the durable store (never memory) |
 | unhealthy / absent | yes | the durable store |
 | unhealthy / absent | no | none: `rateLimit` throws `RateLimitStoreUnavailableError` |
+
+**Redis flaps and `pinDurableStore`.** Redis and the durable store keep separate counters, so each time Redis health flips the count restarts at 0 in the other store: up to 2x the limit per flap. Rule: limits that guard **money or outgoing email** set `pinDurableStore: true` and count **only in the durable store** while one is registered, Redis or not (Redis only when no durable store exists). They are low-volume, so one Mongo write per hit is cheap. High-volume durable limits (the per-IP auth limits) stay Redis-first and accept the flap overshoot.
 
 Durable policies **fail closed**: if the store errors, the error propagates out of `rateLimit` (not a `RateLimitError`), so the caller refuses the work instead of allowing it unthrottled. Only `fixed-window` is supported (`RateLimitPolicyError` otherwise); sliding-window and token-bucket have no store abstraction.
 
@@ -334,7 +337,7 @@ setDurableRateLimitStore(createMongoRateLimitStore({ bucketModel: RateLimitBucke
 
 The registration is kept on `globalThis`, so registering from `instrumentation.ts` is visible to route bundles. base-app does this in `src/config/setupRateLimit.ts` (called from `instrumentation.ts` and `customApiHandler`). Tests can inject `deps.durableStore` instead.
 
-Durable callers in base-app: the AI email LLM budget (`@moix197/ai-email` `consumeTenantLlmBudget`), the `rateLimit` lifecycle hook (AI draft regenerate), the magic-link per-email limit, the workspace-invite tenant/user limits, and the per-IP limits on `send-magic-link`, `verify-otp` and `pwa-bridge/create` (`durableIpRateLimit`).
+Durable callers in base-app (pinned): the AI email LLM budget (`@moix197/ai-email` `consumeTenantLlmBudget`), the `rateLimit` lifecycle hook (AI draft regenerate), the magic-link per-email limits, the workspace-invite tenant/user limits. Durable, Redis-first: the per-IP limits on `send-magic-link`, `verify-otp` and `pwa-bridge/create` (`durableIpRateLimit`).
 
 ### Durable API (`@moix197/rate-limit/server`)
 
