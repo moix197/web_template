@@ -3,6 +3,24 @@ import type { OAuthTokens, TokenRefreshResult } from "../../config";
 import { getEmailIntegrationsConfig } from "../../config";
 import { buildGmailOAuth2Client } from "./client";
 import { isPermanentOAuthError } from "../../helpers/token";
+import { getErrorField } from "../../helpers/errorFields";
+
+/** Google's OAuth error code (`response.data.error`), else the error message (strings in practice). */
+function readOAuthErrorMessage(err: unknown): unknown {
+    const oauthError = getErrorField(getErrorField(getErrorField(err, "response"), "data"), "error");
+    return oauthError ?? getErrorField(err, "message") ?? String(err);
+}
+
+/**
+ * Same `.includes` lookup the untyped code did: a value without an `includes`
+ * method throws the TypeError it always threw.
+ */
+function toSearchable(value: unknown): { includes(code: string): unknown } {
+    if (typeof value === "string") return value;
+    const includes: unknown = value == null ? undefined : Reflect.get(Object(value), "includes");
+    if (typeof includes !== "function") throw new TypeError("error.includes is not a function");
+    return { includes: (code: string) => Reflect.apply(includes, value, [code]) };
+}
 
 const GMAIL_SCOPES = [
     "https://www.googleapis.com/auth/gmail.readonly",
@@ -48,9 +66,9 @@ export async function refreshAccessToken(refreshToken: string): Promise<TokenRef
                 tokenExpiry: credentials.expiry_date ?? Date.now() + 3600 * 1000,
             },
         };
-    } catch (err: any) {
-        const message = err?.response?.data?.error ?? err?.message ?? String(err);
-        const permanent = isPermanentOAuthError(message);
+    } catch (err) {
+        const message = readOAuthErrorMessage(err);
+        const permanent = isPermanentOAuthError(toSearchable(message));
         return { ok: false, permanent, error: message };
     }
 }

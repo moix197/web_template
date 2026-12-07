@@ -14,10 +14,10 @@ import { notifyDisconnected } from "../providers/gmail/notifyDisconnected";
  */
 
 function makeDeps(overrides: {
-    owners?: any[];
+    owners?: Array<{ _id: { toString(): string } }>;
     locale?: string;
     resolveLocaleImpl?: () => Promise<string>;
-    sendEmailsImpl?: () => Promise<any>;
+    sendEmailsImpl?: () => Promise<unknown>;
 } = {}) {
     const owners = overrides.owners ?? [{ _id: { toString: () => "ut1" } }];
     const locale = overrides.locale ?? "en";

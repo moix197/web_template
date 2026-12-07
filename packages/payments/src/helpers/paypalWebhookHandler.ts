@@ -24,6 +24,13 @@ import {
     type WebhookDispatchDeps,
     type WebhookDispatchResult,
 } from "./webhookDispatcher";
+import type {
+    AddItemToDb,
+    GetDataFromDb,
+    ModelRegistry,
+    SecureBroadcast,
+    UpdateItemFromDb,
+} from "../documents";
 import type { WebhookAuthority } from "./webhookAuthority";
 
 // ==================== TYPES ====================
@@ -41,6 +48,8 @@ export interface PayPalWebhookEvent {
         };
         custom_id?: string;
         billing_agreement_id?: string;
+        /** Refund / reversal events: the capture being refunded. */
+        capture_id?: string;
         purchase_units?: Array<{
             payments?: {
                 captures?: Array<{
@@ -67,19 +76,14 @@ export interface PaypalWebhookHandlerResponse {
 export interface PaypalWebhookHandlerParams {
     event: PayPalWebhookEvent;
     systemTenantId: string;
-    models: any;
+    models: ModelRegistry;
 }
 
 export interface PaypalWebhookHandlerDeps {
-    getDataFromDb: any;
-    addItemToDb: any;
-    updateItemFromDb: any;
-    secureBroadcast: (args: {
-        event: string;
-        category: string;
-        itemId: string;
-        tenantId: string;
-    }) => Promise<unknown> | unknown;
+    getDataFromDb: GetDataFromDb;
+    addItemToDb: AddItemToDb;
+    updateItemFromDb: UpdateItemFromDb;
+    secureBroadcast: SecureBroadcast;
     mapPaymentStatus: (paypalStatus: string) => PaymentStatus;
     /** Forwarded to the dispatcher; omitted = system tenant only. */
     authority?: WebhookAuthority;
@@ -114,7 +118,7 @@ export async function processPaypalWebhookEvent(
     // No real credentials are needed: parseWebhookEvent is a pure mapping that
     // makes no PayPal API calls.
     const provider = new PayPalProvider(
-        { pp_client_id: "", pp_client_secret: "" } as any,
+        { pp_client_id: "", pp_client_secret: "" },
         systemTenantId
     );
     const canonicalEvent = await provider.parseWebhookEvent(
@@ -141,5 +145,5 @@ export async function processPaypalWebhookEvent(
 
     // Map WebhookDispatchResult back to PaypalWebhookHandlerResponse so the
     // route (and existing test assertions) continue to work unmodified.
-    return result as PaypalWebhookHandlerResponse;
+    return result;
 }

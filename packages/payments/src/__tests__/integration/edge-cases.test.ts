@@ -349,7 +349,7 @@ describe("Phase 7: PayPal PAYMENT.CAPTURE.REFUNDED routing (integration)", () =>
             resource: {
                 ...baseFixture.resource,
                 capture_id: PAYPAL_CAPTURE_ID,
-            } as any,
+            },
         };
 
         function mapStatus(paypalStatus: string): PaymentStatus {
@@ -373,11 +373,11 @@ describe("Phase 7: PayPal PAYMENT.CAPTURE.REFUNDED routing (integration)", () =>
         expect(result.invoiceStatus).toBe("refunded");
 
         // Transaction must be refunded
-        const updatedTxn = await TransactionModel.findById(transaction._id).lean() as any;
+        const updatedTxn = await TransactionModel.findById(transaction._id).lean();
         expect(updatedTxn!.status).toBe("refunded");
 
         // Invoice must be refunded
-        const updatedInvoice = await InvoiceModel.findById(invoice._id).lean() as any;
+        const updatedInvoice = await InvoiceModel.findById(invoice._id).lean();
         expect(updatedInvoice!.status).toBe("refunded");
     });
 });
@@ -408,11 +408,11 @@ describe("Phase 7: MP payment.refunded routing (integration)", () => {
         expect(result.invoiceStatus).toBe("refunded");
 
         // Transaction must be refunded
-        const updatedTxn = await TransactionModel.findById(transaction._id).lean() as any;
+        const updatedTxn = await TransactionModel.findById(transaction._id).lean();
         expect(updatedTxn!.status).toBe("refunded");
 
         // Invoice must be refunded
-        const updatedInvoice = await InvoiceModel.findById(invoice._id).lean() as any;
+        const updatedInvoice = await InvoiceModel.findById(invoice._id).lean();
         expect(updatedInvoice!.status).toBe("refunded");
     });
 
@@ -490,11 +490,11 @@ describe("Phase 7: MP payment.refunded routing (integration)", () => {
         expect(result.invoiceStatus).toBe("refunded");
 
         // Transaction must be refunded
-        const updatedTxn = await TransactionModel.findById(transaction._id).lean() as any;
+        const updatedTxn = await TransactionModel.findById(transaction._id).lean();
         expect(updatedTxn!.status).toBe("refunded");
 
         // Invoice must be refunded (even though it has a subscriptionId)
-        const updatedInvoice = await InvoiceModel.findById(invoice._id).lean() as any;
+        const updatedInvoice = await InvoiceModel.findById(invoice._id).lean();
         expect(updatedInvoice!.status).toBe("refunded");
     });
 

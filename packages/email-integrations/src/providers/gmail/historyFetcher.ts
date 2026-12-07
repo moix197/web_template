@@ -2,6 +2,7 @@ import { google } from "googleapis";
 import { buildGmailOAuth2Client } from "./client";
 import { registerWatch } from "./watchManager";
 import type { OAuthTokens } from "../../config";
+import { getErrorField } from "../../helpers/errorFields";
 
 function shouldIngestMessage(labelIds: string[], excludedLabels: string[]): boolean {
     return (
@@ -58,8 +59,8 @@ export async function fetchHistorySince(
         } while (pageToken);
 
         return { messageIds };
-    } catch (err: any) {
-        const statusCode = err?.response?.status ?? err?.code;
+    } catch (err) {
+        const statusCode = getErrorField(getErrorField(err, "response"), "status") ?? getErrorField(err, "code");
         if (statusCode === 404) {
             try {
                 const watchResult = await registerWatch(tokens);

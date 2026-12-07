@@ -23,12 +23,12 @@ describe("roleHasAnyGlobalVisibility", () => {
         expect(roleHasAnyGlobalVisibility("owner", "system")).toBe(true);
     });
 
-    // Regression: a role without `globalVisibility` returned `undefined`
-    // (declared boolean), which leaked into VisibilityContext.isTenantOwner.
     it("is strictly false for a role without globalVisibility", () => {
         expect(roleHasAnyGlobalVisibility("videographer", "weddings")).toBe(false);
     });
 
+    // Regression: a role without `globalVisibility` returned `undefined`
+    // (declared boolean), which leaked into VisibilityContext.isTenantOwner.
     it("is strictly false when the tenant role lacks it and the system role does too", () => {
         expect(roleHasAnyGlobalVisibility("videographer", "weddings", "user")).toBe(false);
     });

@@ -7,6 +7,8 @@ import {
     invoiceStatusesAllowedToReach,
 } from "../helpers/invoiceStatus";
 import { createRecurringInvoiceAndTransaction } from "../helpers/webhook";
+import type { SubscriptionDoc, UpdateItemFromDb } from "../documents";
+import { mockAddItemToDb, mockGetDataFromDb } from "./fakeDb";
 
 describe("evaluatePaymentSufficiency", () => {
     const due = { amountDue: 57, dueCurrency: "USD" };
@@ -98,9 +100,12 @@ describe("isInvoiceChargeable / assertInvoiceChargeable", () => {
 });
 
 describe("createRecurringInvoiceAndTransaction — sufficiency (M8)", () => {
-    const makeSubscription = (overrides: Record<string, any> = {}) => ({
+    const makeSubscription = (overrides: Partial<SubscriptionDoc> = {}): SubscriptionDoc => ({
         _id: "sub-1",
         tenantId: "sys-tenant",
+        parentModel: "Tenant",
+        parent_id: "tenant-1",
+        status: "active",
         price: 250,
         currency: "USD",
         interval: "month",
@@ -112,12 +117,11 @@ describe("createRecurringInvoiceAndTransaction — sufficiency (M8)", () => {
 
     const run = (amount: number, currency: string, sub = makeSubscription()) => {
         const deps = {
-            getDataFromDb: vi.fn().mockResolvedValue([]),
-            addItemToDb: vi
-                .fn()
+            getDataFromDb: mockGetDataFromDb().mockResolvedValue([]),
+            addItemToDb: mockAddItemToDb()
                 .mockResolvedValueOnce({ _id: "inv-1" })
                 .mockResolvedValueOnce({ _id: "txn-1" }),
-            updateItemFromDb: vi.fn().mockResolvedValue({}),
+            updateItemFromDb: vi.fn<UpdateItemFromDb>().mockResolvedValue({}),
         };
         const promise = createRecurringInvoiceAndTransaction(
             {
@@ -135,10 +139,11 @@ describe("createRecurringInvoiceAndTransaction — sufficiency (M8)", () => {
         return { deps, promise };
     };
 
-    const invoiceInsert = (deps: any) =>
-        deps.addItemToDb.mock.calls.find((c: any[]) => c[0].category === "invoices")[0].data;
-    const periodAdvanced = (deps: any) =>
-        deps.updateItemFromDb.mock.calls.some((c: any[]) => c[0].category === "subscriptions");
+    type RunDeps = ReturnType<typeof run>["deps"];
+    const invoiceInsert = (deps: RunDeps) =>
+        deps.addItemToDb.mock.calls.find(([query]) => query.category === "invoices")?.[0].data;
+    const periodAdvanced = (deps: RunDeps) =>
+        deps.updateItemFromDb.mock.calls.some(([query]) => query.category === "subscriptions");
 
     it("marks the invoice paid and advances the period when the charge covers the price", async () => {
         const { deps, promise } = run(250, "USD");
@@ -177,7 +182,7 @@ describe("createRecurringInvoiceAndTransaction — sufficiency (M8)", () => {
         const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
         const { deps, promise } = run(250, "ARS");
         await promise;
-        expect(invoiceInsert(deps).status).toBe("pending");
+        expect(invoiceInsert(deps)?.status).toBe("pending");
         expect(periodAdvanced(deps)).toBe(false);
         errSpy.mockRestore();
     });

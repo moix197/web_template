@@ -10,10 +10,11 @@
 
 import type { PaymentProvider } from "../interface";
 import { providerRegistry } from "../registry";
+import type { MerchantAccountDoc } from "../documents";
 
 export interface InitializeProviderParams {
     provider: string;
-    merchantAccount: any; // From DB (credentials auto-decrypted)
+    merchantAccount: MerchantAccountDoc; // From DB (credentials auto-decrypted)
     tenantId: string;
 }
 

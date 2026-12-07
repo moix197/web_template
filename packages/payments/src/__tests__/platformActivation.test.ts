@@ -7,6 +7,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { activatePaidSubscriptions } from "../helpers/subscriptionLifecycle";
 import { hasVerifiedPlatformPayment } from "../helpers/platformPaymentVerification";
+import {
+    isRecord,
+    type DbFilter,
+    type InvoiceDoc,
+    type SubscriptionDoc,
+    type TransactionDoc,
+    type UpdateItemFromDb,
+} from "../documents";
+import { mockGetDataFromDb } from "./fakeDb";
 
 vi.mock("@moix197/i18n/server", () => ({ resolveTenantLanguage: () => "en" }));
 vi.mock("@moix197/server-helpers", () => ({
@@ -20,9 +29,9 @@ const SUB_ID = "0000000000000000000000b1";
 const INV_ID = "0000000000000000000000c1";
 const TX_ID = "0000000000000000000000d1";
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
-function makeSubscription(overrides: Row = {}): Row {
+function makeSubscription(overrides: Partial<SubscriptionDoc> = {}): SubscriptionDoc & Row {
     return {
         _id: SUB_ID,
         tenantId: SYSTEM,
@@ -39,7 +48,7 @@ function makeSubscription(overrides: Row = {}): Row {
     };
 }
 
-function makePlatformInvoice(overrides: Row = {}): Row {
+function makePlatformInvoice(overrides: Partial<InvoiceDoc> = {}): Partial<InvoiceDoc> & Row {
     return {
         _id: INV_ID,
         tenantId: SYSTEM,
@@ -57,7 +66,7 @@ function makePlatformInvoice(overrides: Row = {}): Row {
     };
 }
 
-function makeTransaction(overrides: Row = {}): Row {
+function makeTransaction(overrides: Partial<TransactionDoc> = {}): Partial<TransactionDoc> & Row {
     return {
         _id: TX_ID,
         tenantId: SYSTEM,
@@ -72,14 +81,14 @@ function makeTransaction(overrides: Row = {}): Row {
 }
 
 /** Minimal Mongo-ish matcher: equality, $in, $ne, $or (ids compared as strings). */
-function matches(row: Row, filter: Row): boolean {
+function matches(row: Row, filter: DbFilter): boolean {
     return Object.entries(filter).every(([key, cond]) => {
-        if (key === "$or") return (cond as Row[]).some((f) => matches(row, f));
+        if (key === "$or") return Array.isArray(cond) && cond.some((f) => isRecord(f) && matches(row, f));
         const value = row[key];
-        if (cond && typeof cond === "object" && "$in" in cond) {
-            return (cond.$in as unknown[]).some((c) => String(c) === String(value));
+        if (isRecord(cond) && Array.isArray(cond.$in)) {
+            return cond.$in.some((c) => String(c) === String(value));
         }
-        if (cond && typeof cond === "object" && "$ne" in cond) {
+        if (isRecord(cond) && "$ne" in cond) {
             return String(value) !== String(cond.$ne);
         }
         return value !== undefined && String(value) === String(cond);
@@ -87,12 +96,12 @@ function matches(row: Row, filter: Row): boolean {
 }
 
 function makeDeps(db: Record<string, Row[]>) {
-    const getDataFromDb = vi.fn(async ({ category, data }: any) =>
+    const getDataFromDb = mockGetDataFromDb(async ({ category, data }) =>
         (db[category] ?? []).filter((row) => matches(row, data)),
     );
     return {
         getDataFromDb,
-        updateItemFromDb: vi.fn().mockResolvedValue({}),
+        updateItemFromDb: vi.fn<UpdateItemFromDb>().mockResolvedValue({}),
         secureBroadcast: vi.fn().mockResolvedValue(undefined),
         initializePaymentProvider: vi.fn(),
         sendEmails: vi.fn(),
@@ -103,7 +112,7 @@ function makeDeps(db: Record<string, Row[]>) {
 
 function subscriptionWrites(deps: ReturnType<typeof makeDeps>) {
     return deps.updateItemFromDb.mock.calls.filter(
-        ([arg]: any[]) => arg.category === "subscriptions",
+        ([arg]) => arg.category === "subscriptions",
     );
 }
 

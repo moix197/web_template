@@ -1,5 +1,11 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
+import {
+    REALTIME_SYSTEM_ROLES,
+    REALTIME_TENANT_ROLES,
+    isRealtimeSessionAdmissible,
+    realtimeAdmissionFromAuth,
+} from "@moix197/web_auth/src/server/realtimeSessions";
 
 async function getUserTenantRoute(): Promise<any> {
     const { userToken, userTenant, searchParams } = getRequestContext();
@@ -8,6 +14,10 @@ async function getUserTenantRoute(): Promise<any> {
     // realtime server's session re-check would disconnect it in a loop.
     if (!userTenant?.tenantId?._id) {
         throw new UserFacingError({ key: "errors.tenantNotFound", statusCode: 404 });
+    }
+    // The same rule the session re-check applies, so the two cannot drift.
+    if (!isRealtimeSessionAdmissible(realtimeAdmissionFromAuth({ userToken, userTenant }))) {
+        throw new UserFacingError({ key: "errors.forbidden", statusCode: 403 });
     }
 
     return {
@@ -24,8 +34,8 @@ export const GET = apiHandler(
     {
         auth: {
             action: "read",
-            systemRoles: ["owner", "user", "viewer"],
-            tenantRoles: ["owner", "videographer"],
+            systemRoles: [...REALTIME_SYSTEM_ROLES],
+            tenantRoles: [...REALTIME_TENANT_ROLES],
             tenantIdFrom: (ctx) => {
                 const t = ctx.searchParams.get("tenantId");
                 if (!t) throw new UserFacingError({ key: "errors.tenantIdRequired", statusCode: 400 });

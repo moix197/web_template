@@ -17,21 +17,78 @@ import { hasVerifiedPlatformPayment } from "./platformPaymentVerification";
 import { checkDateNotification, escapeHtml } from "@moix197/helpers";
 import { resolveTenantLanguage } from "@moix197/i18n/server";
 import { translateString } from "@moix197/i18n";
+import type { InitializePaymentProvider } from "./subscription";
+import {
+    toDate,
+    type DbId,
+    type GetDataFromDb,
+    type ModelRegistry,
+    type SecureBroadcast,
+    type SubscriptionDoc,
+    type UpdateItemFromDb,
+} from "../documents";
+
+/** The `sendEmails` call the trial emails make (`@moix197/mailer/server`). */
+export type SendLifecycleEmails = (options: {
+    recipients: string[];
+    subject: string;
+    body: string;
+    template: "custom";
+    strategy: "sequential";
+    models: ModelRegistry;
+}) => Promise<unknown>;
 
 interface LifecycleDependencies {
-    getDataFromDb: any;
-    updateItemFromDb: any;
-    initializePaymentProvider: any;
-    secureBroadcast: any;
-    sendEmails: any; // from @moix197/mailer/server
-    models: any;
+    getDataFromDb: GetDataFromDb;
+    updateItemFromDb: UpdateItemFromDb;
+    initializePaymentProvider: InitializePaymentProvider;
+    secureBroadcast: SecureBroadcast;
+    sendEmails: SendLifecycleEmails; // from @moix197/mailer/server
+    models: ModelRegistry;
     systemTenantId: string;
 }
 
 interface LifecycleResult {
     processed: number;
     failed: number;
-    errors: any[];
+    errors: Array<{ subscriptionId: DbId; error: string }>;
+}
+
+/** The populated tenant (`populate: { path: "parent_id" }`) of a trial subscription. */
+interface TrialTenant {
+    _id: DbId;
+    name: string;
+    slug: string;
+    language?: string | null;
+}
+
+/** A trial subscription read with its tenant populated. */
+type TrialSubscription = Omit<SubscriptionDoc, "parent_id"> & { parent_id: TrialTenant };
+
+/** A notifications model: only `create` is used. */
+interface NotificationModelLike {
+    create(doc: Record<string, unknown>): Promise<unknown>;
+}
+
+function isNotificationModel(value: unknown): value is NotificationModelLike {
+    return (
+        (typeof value === "function" || (typeof value === "object" && value !== null)) &&
+        "create" in value &&
+        typeof value.create === "function"
+    );
+}
+
+/**
+ * `subscription.billToDisplay[key]`, throwing the same TypeError the property
+ * read throws when the subscription has no bill-to (the caller's catch then
+ * skips the emails for it).
+ */
+function trialBillTo(subscription: TrialSubscription, key: "name" | "email"): string {
+    const billTo = subscription.billToDisplay;
+    if (billTo === null || billTo === undefined) {
+        throw new TypeError(`Cannot read properties of ${billTo} (reading '${key}')`);
+    }
+    return billTo[key];
 }
 
 /**
@@ -580,10 +637,10 @@ export function buildTrialWarningContent(
  * @param models - Database models
  */
 async function createTrialNotification(
-    subscription: any,
+    subscription: TrialSubscription,
     notificationType: "warning" | "expired",
     daysRemaining: number | null,
-    models: any,
+    models: ModelRegistry,
 ): Promise<void> {
     try {
         const { resolveRecipients, getUserDisplay } =
@@ -646,6 +703,11 @@ async function createTrialNotification(
 
         for (const recipientId of recipientIds) {
             const recipientDisplay = await getUserDisplay(recipientId, models);
+
+            if (!isNotificationModel(NotificationModel)) {
+                // The same failure calling a missing `create` raises.
+                throw new TypeError("NotificationModel.create is not a function");
+            }
 
             await NotificationModel.create({
                 tenantId: tenantId,
@@ -724,7 +786,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
         );
 
         // Find all active trial subscriptions using helper pattern
-        const trialSubscriptions = await getDataFromDb({
+        const trialSubscriptions = await getDataFromDb<TrialSubscription>({
             category: "subscriptions",
             data: getTrialSubscriptionsQuery(systemTenantId),
             models,
@@ -741,7 +803,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
         let tenantsFrozen = 0;
 
         for (const subscription of trialSubscriptions) {
-            const trialEndDate = new Date(subscription.meta?.trial?.endDate);
+            const trialEndDate = toDate(subscription.meta?.trial?.endDate);
             const sentWarningDays =
                 subscription.meta?.trial?.warningsSent || [];
 
@@ -813,12 +875,12 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                         subscription.parent_id.name,
                         subscription.parent_id.slug,
                         subscription.parent_id._id.toString(),
-                        subscription.billToDisplay.name,
+                        trialBillTo(subscription, "name"),
                         subscription.parent_id,
                     );
 
                     await sendEmails({
-                        recipients: [subscription.billToDisplay.email],
+                        recipients: [trialBillTo(subscription, "email")],
                         subject: expiredContent.subject,
                         body: expiredContent.body,
                         template: "custom",
@@ -859,14 +921,14 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                         subscription.parent_id.name,
                         subscription.parent_id.slug,
                         subscription.parent_id._id.toString(),
-                        subscription.billToDisplay.name,
+                        trialBillTo(subscription, "name"),
                         daysRemaining,
                         trialEndDate.toLocaleDateString(),
                         subscription.parent_id,
                     );
 
                     await sendEmails({
-                        recipients: [subscription.billToDisplay.email],
+                        recipients: [trialBillTo(subscription, "email")],
                         subject: warningContent.subject,
                         body: warningContent.body,
                         template: "custom",
@@ -987,7 +1049,7 @@ export async function activatePaidSubscriptions(
                 const now = new Date();
 
                 // Cancel old active subscription for this tenant (only 1 active per tenant)
-                const oldSubscriptions = await getDataFromDb({
+                const oldSubscriptions = await getDataFromDb<SubscriptionDoc>({
                     category: "subscriptions",
                     data: {
                         tenantId: systemTenantId,
@@ -1135,7 +1197,7 @@ export async function cleanupDuplicateActiveSubscriptions(
         }
 
         // Group subscriptions by parent_id
-        const groupedByParent: Map<string, any[]> = new Map();
+        const groupedByParent: Map<string, SubscriptionDoc[]> = new Map();
         for (const subscription of subscriptions) {
             const parentId = subscription.parent_id?.toString();
             if (!parentId) continue;
@@ -1163,9 +1225,7 @@ export async function cleanupDuplicateActiveSubscriptions(
 
             // Sort by createdAt descending (most recent first)
             parentSubscriptions.sort(
-                (a, b) =>
-                    new Date(b.createdAt).getTime() -
-                    new Date(a.createdAt).getTime(),
+                (a, b) => toDate(b.createdAt).getTime() - toDate(a.createdAt).getTime(),
             );
 
             // Keep the first one (most recent), cancel the rest

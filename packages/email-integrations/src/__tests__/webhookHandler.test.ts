@@ -8,7 +8,7 @@ const mockEnqueueEmailIngest = vi.hoisted(() => vi.fn());
 
 // OAuth2Client must be a real constructable function — arrow functions can't be used with `new`
 const MockOAuth2Client = vi.hoisted(() =>
-    vi.fn(function (this: any) {
+    vi.fn(function (this: { verifyIdToken?: unknown }) {
         this.verifyIdToken = mockVerifyIdToken;
     })
 );
@@ -44,7 +44,7 @@ function makeIntegration(id = "int1") {
 }
 
 function makeDeps(overrides: {
-    integrations?: any[];
+    integrations?: Array<ReturnType<typeof makeIntegration>>;
     getDataFromDbError?: Error;
     pubsubAudience?: string;
     pubsubServiceAccount?: string;

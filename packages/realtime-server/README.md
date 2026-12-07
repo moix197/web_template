@@ -25,7 +25,8 @@ Standalone Socket.io + Express process for live dashboard updates (Docker mode o
 - `parseRecheckIntervalMs(raw)`: validates `REALTIME_SESSION_RECHECK_MS`.
 - `toTrackedSession(socket.data)`: the handshake identity, or `null` unless all three ids are ObjectIds.
 - `createAppSessionChecker({ apiUrl, wsSecret, fetchImpl? })`: POSTs one batch to the app's `/api/realtime/sessions` (5s timeout); never throws, any non-200 / malformed answer is `{ ok: false }` (no verdict).
-- `createSessionRechecker({ intervalMs, listSessions, checkSessions, disconnectMembership, random?, logger? })`: `start()` / `stop()`, `recheckSoon(session)` (batched post-connect check), `recheckAll()`. Dedupes by membership, batches of `RECHECK_BATCH_SIZE` (100) with `RECHECK_CONCURRENCY` (2), jittered interval, never overlapping passes; disconnects only memberships the app reported invalid.
+- `createSessionRechecker({ intervalMs, listSessions, checkSessions, disconnectMembership, random?, now?, logger? })`: `start()` / `stop()`, `recheckSoon(session)` (records the connect time, batched post-connect check), `recheckAll()`. Dedupes by membership, batches of `RECHECK_BATCH_SIZE` (100) with `RECHECK_CONCURRENCY` (2), jittered interval. One runner: periodic passes and connect-time flushes never overlap (a flush due during a pass runs right after it). Disconnects only memberships the app reported invalid, and skips (re-queues) a verdict requested before one of the membership's sockets connected. App outage: one warn per pass with counts (batches failed, memberships kept, last error class), repeated once per `OUTAGE_LOG_EVERY_PASSES` (10) failing passes, plus one recovery line.
+- The app answers with the same admission rule the handshake applies (`isRealtimeSessionAdmissible`, `@moix197/auth` `realtimeSessions.ts`): banned/deleted user, non-active membership, deleted tenant, or a system/tenant role outside `REALTIME_SYSTEM_ROLES` / `REALTIME_TENANT_ROLES` is invalid.
 
 ## Tests
 

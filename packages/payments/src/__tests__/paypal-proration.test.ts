@@ -16,6 +16,14 @@ import { PayPalProvider } from "../providers/paypal";
 
 // ==================== PayPal SDK / fetch Mocks ====================
 
+/** A billing cycle of the PayPal create-plan request body. */
+interface BillingCycleBody {
+    tenure_type: string;
+    total_cycles: number;
+    pricing_scheme: { fixed_price: { value: string } };
+    frequency: { interval_unit: string; interval_count: number };
+}
+
 // Mock fetch globally — PayPal provider uses raw fetch for subscription + billing plan calls
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
@@ -32,14 +40,14 @@ function mockAccessTokenResponse(): void {
     mockFetch.mockResolvedValueOnce({
         ok: true,
         json: async () => ({ access_token: "test-access-token" }),
-    } as any);
+    });
 }
 
 function mockCreateBillingPlanResponse(planId: string): void {
     mockFetch.mockResolvedValueOnce({
         ok: true,
         json: async () => ({ id: planId }),
-    } as any);
+    });
 }
 
 function mockCreateSubscriptionResponse(subId: string, approvalUrl: string): void {
@@ -49,7 +57,7 @@ function mockCreateSubscriptionResponse(subId: string, approvalUrl: string): voi
             id: subId,
             links: [{ rel: "approve", href: approvalUrl }],
         }),
-    } as any);
+    });
 }
 
 // ==================== Tests ====================
@@ -110,21 +118,21 @@ describe("PayPalProvider.createSubscription — proration (Phase 6)", () => {
         expect(billingPlanCall).toBeDefined();
 
         const planBody = JSON.parse(billingPlanCall![1].body);
-        const cycles = planBody.billing_cycles;
+        const cycles: BillingCycleBody[] = planBody.billing_cycles;
 
         // TRIAL cycle: charges proratedAmount for daysRemaining days
-        const trialCycle = cycles.find((c: any) => c.tenure_type === "TRIAL");
+        const trialCycle = cycles.find((c) => c.tenure_type === "TRIAL");
         expect(trialCycle).toBeDefined();
-        expect(trialCycle.total_cycles).toBe(1);
-        expect(trialCycle.pricing_scheme.fixed_price.value).toBe("50.00"); // proratedAmount
-        expect(trialCycle.frequency.interval_unit).toBe("DAY");
-        expect(trialCycle.frequency.interval_count).toBe(15); // daysRemaining
+        expect(trialCycle?.total_cycles).toBe(1);
+        expect(trialCycle?.pricing_scheme.fixed_price.value).toBe("50.00"); // proratedAmount
+        expect(trialCycle?.frequency.interval_unit).toBe("DAY");
+        expect(trialCycle?.frequency.interval_count).toBe(15); // daysRemaining
 
         // REGULAR cycle: perpetual (total_cycles: 0), charges FULL plan price
-        const regularCycle = cycles.find((c: any) => c.tenure_type === "REGULAR");
+        const regularCycle = cycles.find((c) => c.tenure_type === "REGULAR");
         expect(regularCycle).toBeDefined();
-        expect(regularCycle.total_cycles).toBe(0); // infinite
-        expect(regularCycle.pricing_scheme.fixed_price.value).toBe("200.00"); // full price
+        expect(regularCycle?.total_cycles).toBe(0); // infinite
+        expect(regularCycle?.pricing_scheme.fixed_price.value).toBe("200.00"); // full price
 
         // Verify the subscription was created against the DYNAMIC plan (not the base plan)
         const subscriptionCall = mockFetch.mock.calls.find(
