@@ -254,3 +254,7 @@ import { JobStatus, JobStatusValues } from "@moix197/helpers";
 ```
 
 See `packages/helpers/src/types/statusTypes.ts` for the full set of status enums and helper functions (`isTerminalStatus()`, `isActiveStatus()`, etc.).
+
+## Client event ingestion (`/api/analytics/track`)
+
+The app route stores client events with `writeUserActivity`. The body must carry `activeTenant._id`; tenant / membership / user ids come from the caller's verified membership, and it is rate limited (200 requests/min per membership). There is no client helper: the unused `apps/base-app/src/lib/trackEvent.ts` (it sent only `{ events }`) was removed. A new caller posts `{ activeTenant: { _id }, events }`.

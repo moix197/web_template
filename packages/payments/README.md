@@ -183,6 +183,7 @@ SYSTEM transactions are only written by the webhook path verified against the SY
 ### Subscription bookkeeping fields
 
 - `paypalCancelledAt` (legacy name, any provider): set when the provider subscription is cancelled: by `cancelProviderSubscription({ updateCancelAt: true })`, by the 48h pre-expiry job `cancelPayPalSubscriptionsBeforeExpiry` after each successful cancel (its query `getSubscriptionsPendingPayPalCancellationQuery` skips rows where it is set, so a cancelled subscription is not cancelled again every run), and by the operator `cancel-subscription` action.
+- `assertWriteMatched(result, what)` (`@moix197/payments/server`): throws when an `updateItemFromDb` UpdateResult matched no document; the subscription route uses it to refuse reusing a scheduled row that was activated or cancelled in between.
 - `lastBilledAt`: start of the last paid period (renewal webhook and manual mark-paid, `paidRenewalFields`). Unlike `currentPeriodStart` it is not moved by comps or operator activations.
 
 ### Operator billing actions (audited, SYSTEM owner only)
