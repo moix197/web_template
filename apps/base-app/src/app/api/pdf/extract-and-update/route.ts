@@ -99,7 +99,7 @@ async function extractAndUpdateRoute(): Promise<any> {
 
         // STEP 6: Load the PDF from storage by its tenant-scoped fileSystem record.
         // The reference's `url` is user-settable, so it is never fetched.
-        const loaded = await loadReferencedPdf(fileReference, tenantId, {
+        const loaded = await loadReferencedPdf(fileReference, { tenantId, itemId }, {
             getDataFromDb,
             readStoredFile,
             models: basicModels,
