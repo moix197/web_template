@@ -51,6 +51,9 @@ import {
 
 type ItemRecord = DataRecord;
 
+/** The parent values (a record, a nested list section's rows, or `null`); read only through `getNestedValue`. */
+type ParentValues = DataRecord | readonly DataRecord[] | null;
+
 // Config mappings are readonly in the config types, but `transformSegmentToTaskData`
 // writes the rendered template into `staticValue` of the live mapping object.
 type FieldMapping = {
@@ -66,7 +69,7 @@ interface QuickMenuWithIconsProps<TItem extends ActionItem = ActionItem> {
     category?: string;
     activeTenantId?: string;
     config: QuickMenuConfig | null | undefined;
-    existingValues?: DataRecord;
+    existingValues?: ParentValues;
     relatedDataByCategory?: Readonly<Partial<Record<string, readonly unknown[]>>>;
     customActions?: readonly QuickMenuAction[];
     // Optional built-in action callbacks — callers may pass null or undefined
@@ -164,7 +167,7 @@ function QuickMenuWithIcons<TItem extends ActionItem = ActionItem>({
 
     function renderTemplate(
         template: string,
-        sources: (ItemRecord | undefined)[]
+        sources: (ItemRecord | ParentValues | undefined)[]
     ): string {
         return template.replace(/\{([^}]+)\}/g, (_, path) => {
             for (const src of sources) {
@@ -176,7 +179,7 @@ function QuickMenuWithIcons<TItem extends ActionItem = ActionItem>({
     }
 
     // Helper to get nested values (e.g., location.name)
-    function getNestedValue(obj: ItemRecord | undefined, path?: string): unknown {
+    function getNestedValue(obj: ItemRecord | ParentValues | undefined, path?: string): unknown {
         if (!path || !obj) return undefined;
         return path
             .split(".")

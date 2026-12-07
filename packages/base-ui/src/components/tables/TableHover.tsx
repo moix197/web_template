@@ -17,6 +17,7 @@ import { uiStrings, useLocale } from "@moix197/i18n";
 import { resolveFieldDisplayValue, formatInTenantTimezone, getNestedValue } from "@moix197/helpers";
 import { toRenderableNode, toDateValue } from "../../utils/pathValue";
 import type { ItemListProps, TableRow } from "./tableTypes";
+import { columnDef, columnPath, requireColumns } from "./columnDef";
 
 interface TableHoverProps<TRow extends TableRow = TableRow> extends ItemListProps<TRow> {
   /** Field names that can be sorted. */
@@ -65,9 +66,9 @@ const TableHover = <TRow extends TableRow = TableRow,>({
   const statusField = useMemo(() => {
     if (!headKeys) return null;
     const badgeCol = headKeys.find(
-      (v) => v.type === "badge" || v.type === "status",
+      (v) => columnDef(v)?.type === "badge" || columnDef(v)?.type === "status",
     );
-    return badgeCol ? badgeCol.value : null;
+    return badgeCol ? columnDef(badgeCol)?.value : null;
   }, [headKeys]);
 
   // Truncation
@@ -129,7 +130,7 @@ const TableHover = <TRow extends TableRow = TableRow,>({
           value: indexValueName,
           type: "indexValueName",
         },
-        ...valuesToUse,
+        ...requireColumns(valuesToUse, "valuesToUse is not iterable"),
       ]);
     }
   }, [indexValueName, valuesToUse]);
@@ -144,10 +145,12 @@ const TableHover = <TRow extends TableRow = TableRow,>({
           <div
             className={`hidden sm:grid ${gridColumns} py-2 border-b border-gray-700 ${shouldStick ? "sticky top-0 z-10 bg-primary" : ""}`}
           >
-            {headKeys.map((value, index) => {
+            {requireColumns(headKeys, "Cannot read properties of undefined (reading 'map')").map((value, index) => {
               const val = value;
               const fieldValue = typeof val === "object" ? val.value : val;
-              const isSortable = sortableFields.includes(fieldValue);
+              // `includes(undefined)` was false: a column without a value path is never sortable.
+              const isSortable =
+                fieldValue !== undefined && sortableFields.includes(fieldValue);
               const label =
                 typeof val === "object" && val ? val?.label || val?.key : val;
 
@@ -194,12 +197,13 @@ const TableHover = <TRow extends TableRow = TableRow,>({
                       //handleRowClick(item, originalIndex);
                     }}
                   >
-                    {headKeys.map((value, i) => {
+                    {requireColumns(headKeys, "Cannot read properties of undefined (reading 'map')").map((value, i) => {
                       const val = value;
+                      const def = columnDef(val);
                       const isPrimary =
-                        i === 0 && val?.type !== "quickMenu" && val?.type !== "indexValueName";
-                      const isIndex = val?.type === "indexValueName";
-                      const isAction = val?.type === "quickMenu";
+                        i === 0 && def?.type !== "quickMenu" && def?.type !== "indexValueName";
+                      const isIndex = def?.type === "indexValueName";
+                      const isAction = def?.type === "quickMenu";
                       return (
                         <div
                           key={`table_items_inner_${index}_${i}`}
@@ -211,46 +215,46 @@ const TableHover = <TRow extends TableRow = TableRow,>({
                                                              : isAction || isIndex
                                                                ? "text-xs"
                                                                : "text-xs opacity-70"
-                                                         } ${val?.className || ""}`}
+                                                         } ${def?.className || ""}`}
                         >
                           <div className="flex sm:hidden items-center  opacity-70">
-                            {val?.label ? val?.label : val?.key}
+                            {def?.label ? def?.label : def?.key}
                           </div>
-                          {(!val?.type || val?.type == "text") && (
+                          {(!def?.type || def?.type == "text") && (
                             <span className="tracking-wide max-w-full overflow-hidden overflow-ellipsis flex items-center gap-1">
-                              {toRenderableNode(resolveFieldDisplayValue(val.value, getNestedValue(item, val.value), config, category ?? ""))}
+                              {toRenderableNode(resolveFieldDisplayValue(def?.value, getNestedValue(item, columnPath(def)), config, category ?? ""))}
                               {isPending && isPrimary && (
                                 <Spinner className="h-3 w-3 shrink-0 opacity-60" aria-label={uiStrings.common.saving[locale]} />
                               )}
                             </span>
                           )}
-                          {val?.type == "badge" && (
+                          {def?.type == "badge" && (
                             <div className="w-full flex justify-center">
                               <StatusBadge
                                 size="xs"
-                                status={String(getNestedValue(item, val.value) || "")}
+                                status={String(getNestedValue(item, columnPath(def)) || "")}
                               >
-                                {String(resolveFieldDisplayValue(val.value, getNestedValue(item, val.value), config, category ?? "") || "")}
+                                {String(resolveFieldDisplayValue(def?.value, getNestedValue(item, columnPath(def)), config, category ?? "") || "")}
                               </StatusBadge>
                             </div>
                           )}
-                          {val?.type == "indexValueName"
-                            ? `${val?.value || ""} ${originalIndex + 1}`
+                          {def?.type == "indexValueName"
+                            ? `${def?.value || ""} ${originalIndex + 1}`
                             : toRenderableNode(getNestedValue(item, String(val)))}
-                          {val.type == "date" && (
+                          {def?.type == "date" && (
                             <div>
-                              {getNestedValue(item, val.value)
-                                ? formatInTenantTimezone(toDateValue(getNestedValue(item, val.value)), tenantTz, localeProp ?? locale)
+                              {getNestedValue(item, columnPath(def))
+                                ? formatInTenantTimezone(toDateValue(getNestedValue(item, columnPath(def))), tenantTz, localeProp ?? locale)
                                 : ""}
                             </div>
                           )}
-                          {val?.type == "isActive" && (
+                          {def?.type == "isActive" && (
                             <TrueFalseWithIcons
-                              value={item[val?.value]}
+                              value={item[columnPath(def)]}
                             ></TrueFalseWithIcons>
                           )}
 
-                          {val?.type == "quickMenu" && (
+                          {def?.type == "quickMenu" && (
                             <QuickMenuWithIcons
                               item={{
                                 ...item,
