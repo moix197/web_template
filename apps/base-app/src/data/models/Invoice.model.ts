@@ -1,4 +1,5 @@
 import mongoose, { Schema, Types } from "mongoose";
+import type { HydratedDocument } from "mongoose";
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
 import { PaymentStatusValues } from "@moix197/helpers";
@@ -98,13 +99,16 @@ invoiceSchema.index(
 // Per-tenant seqId uniqueness
 invoiceSchema.index({ tenantId: 1, seqId: 1 }, { unique: true });
 
+/** Fields the seqId hook reads: `type: Types.ObjectId` (the bson class) defeats mongoose's path inference. */
+type InvoiceSeqIdFields = { tenantId: Types.ObjectId; seqId?: number };
+
 // Pre-save hook to generate seqId for new documents
-invoiceSchema.pre("validate", async function (next) {
+invoiceSchema.pre<HydratedDocument<InvoiceSeqIdFields>>("validate", async function (next) {
     try {
         // Only generate seqId for new documents
         if (this.isNew && !this.seqId) {
             this.seqId = await getNextSeqId({
-                tenantId: this.tenantId as any,
+                tenantId: this.tenantId,
                 category: "invoices",
                 counterModel: Counter,
             });

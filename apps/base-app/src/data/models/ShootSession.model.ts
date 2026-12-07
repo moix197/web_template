@@ -173,7 +173,7 @@ ShootSessionSchema.pre("validate", async function (next) {
     try {
         if (this.isNew && !this.seqId) {
             this.seqId = await getNextSeqId({
-                tenantId: this.tenantId as any,
+                tenantId: this.tenantId,
                 category: "shoot_sessions",
                 counterModel: basicModels.counters,
             });

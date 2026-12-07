@@ -5,7 +5,10 @@ import {
     isEncrypted,
     ConnectionStatusValues,
     IntegrationSyncStatusValues,
+    callToString,
+    isRecord,
 } from "@moix197/helpers";
+import { readUpdateSet, toCallbackError, toCredentialsObject } from "../../lib/mongooseCredentialHooks";
 
 const EmailIntegrationSchema = new Schema(
     {
@@ -73,7 +76,7 @@ EmailIntegrationSchema.pre("save", function (next) {
             );
         } catch (error) {
             console.error("Encryption failed:", error);
-            return next(error as any);
+            return next(toCallbackError(error));
         }
     }
 
@@ -84,10 +87,12 @@ EmailIntegrationSchema.pre("save", function (next) {
 EmailIntegrationSchema.pre(
     ["updateOne", "findOneAndUpdate", "updateMany"],
     async function (next) {
-        const update = this.getUpdate() as any;
+        // No update.$set: nothing below applies.
+        const $set = readUpdateSet(this.getUpdate());
+        if (!$set) return next();
 
-        if (update && update.$set && update.$set.credentials) {
-            const credentials = update.$set.credentials;
+        if ($set.credentials) {
+            const credentials = $set.credentials;
             if (
                 credentials &&
                 Object.keys(credentials).length > 0 &&
@@ -102,8 +107,8 @@ EmailIntegrationSchema.pre(
                     }
 
                     let tenantId: string;
-                    if (update.$set.tenantId) {
-                        tenantId = update.$set.tenantId.toString();
+                    if ($set.tenantId) {
+                        tenantId = callToString($set.tenantId);
                     } else {
                         const filter = this.getFilter();
                         const existingDoc = await this.model
@@ -118,26 +123,26 @@ EmailIntegrationSchema.pre(
                         tenantId = existingDoc.tenantId.toString();
                     }
 
-                    update.$set.credentials = encryptCredentials(
-                        credentials,
+                    $set.credentials = encryptCredentials(
+                        toCredentialsObject(credentials),
                         masterKey,
                         salt,
                         tenantId
                     );
                 } catch (error) {
                     console.error("Encryption failed during update:", error);
-                    return next(error as any);
+                    return next(toCallbackError(error));
                 }
             }
         }
 
         // Case 2: Flattened credentials (e.g. "credentials.accessToken")
-        const flattenedCreds: Record<string, any> = {};
+        const flattenedCreds: Record<string, unknown> = {};
         let hasAnyCredField = false;
 
-        for (const key in (update?.$set ?? {})) {
+        for (const key in $set) {
             if (key.startsWith("credentials.")) {
-                flattenedCreds[key.replace("credentials.", "")] = update.$set[key];
+                flattenedCreds[key.replace("credentials.", "")] = $set[key];
                 hasAnyCredField = true;
             }
         }
@@ -157,16 +162,17 @@ EmailIntegrationSchema.pre(
                 }
                 const merged = { ...(typeof existingCreds === "object" ? existingCreds : {}), ...flattenedCreds };
 
-                for (const key in (update.$set ?? {})) {
-                    if (key.startsWith("credentials.")) delete update.$set[key];
+                for (const key in $set) {
+                    if (key.startsWith("credentials.")) delete $set[key];
                 }
 
                 const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
                 const salt = process.env.PAYMENT_ENCRYPTION_SALT;
                 if (!masterKey || !salt) throw new Error("Missing encryption keys in environment variables");
-                const tenantId = (existingDoc.tenantId ?? update.$set?.tenantId)?.toString();
+                const tenantSource: unknown = existingDoc.tenantId ?? $set.tenantId;
+                const tenantId = tenantSource == null ? undefined : callToString(tenantSource);
                 if (!tenantId) throw new Error("Could not find tenantId for credential encryption");
-                update.$set.credentials = encryptCredentials(merged, masterKey, salt, tenantId);
+                $set.credentials = encryptCredentials(merged, masterKey, salt, tenantId);
             }
         }
 
@@ -178,8 +184,12 @@ EmailIntegrationSchema.pre(
 EmailIntegrationSchema.post(
     ["find", "findOne", "findOneAndUpdate"],
     function (docs) {
-        const decrypt = (doc: any) => {
-            if (doc && doc.credentials && isEncrypted(doc.credentials)) {
+        const decrypt = (doc: unknown) => {
+            if (
+                isRecord(doc) &&
+                typeof doc.credentials === "string" &&
+                isEncrypted(doc.credentials)
+            ) {
                 try {
                     const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
                     const salt = process.env.PAYMENT_ENCRYPTION_SALT;
@@ -189,7 +199,7 @@ EmailIntegrationSchema.post(
                             doc.credentials,
                             masterKey,
                             salt,
-                            doc.tenantId.toString()
+                            callToString(doc.tenantId)
                         );
                     }
                 } catch (error) {

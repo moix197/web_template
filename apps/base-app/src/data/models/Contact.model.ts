@@ -1,5 +1,6 @@
 // models/Contact.model.ts
 import mongoose from "mongoose";
+import type { HydratedDocument, Types as MongooseTypes } from "mongoose";
 const { Schema, model, models, Types } = mongoose;
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
@@ -162,13 +163,16 @@ contactSchema.index({
     "phones.number": "text",
 });
 
+/** Fields the seqId hook reads: `type: Types.ObjectId` (the bson class) defeats mongoose's path inference. */
+type ContactSeqIdFields = { tenantId: MongooseTypes.ObjectId; seqId?: number };
+
 // Pre-save hook to generate seqId for new documents
-contactSchema.pre("validate", async function (next) {
+contactSchema.pre<HydratedDocument<ContactSeqIdFields>>("validate", async function (next) {
     try {
         // Only generate seqId for new documents
         if (this.isNew && !this.seqId) {
             this.seqId = await getNextSeqId({
-                tenantId: this.tenantId as any,
+                tenantId: this.tenantId,
                 category: "contacts",
                 counterModel: Counter,
             });
