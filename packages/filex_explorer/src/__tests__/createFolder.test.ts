@@ -15,7 +15,7 @@ vi.mock("../server/rename", () => ({
 }));
 
 import { createFolder } from "../server/createFolder";
-import { getRelatedPaths } from "../utils/helpers";
+import { getOrCreateParentFolder, getRelatedPaths } from "../utils/helpers";
 
 const TENANT = "64b7f0c2a1b2c3d4e5f60718";
 const PARENT = "64b7f0c2a1b2c3d4e5f60719";
@@ -41,8 +41,21 @@ describe("createFolder tenant checks", () => {
         ["missing tenant", { name: "new", tenantId: "" }],
         ["traversal name", { name: "../x", tenantId: TENANT }],
         ["operator parentId", { name: "new", parentId: { $ne: null }, tenantId: TENANT }],
+        ["traversal parentCategory", { name: "new", parentCategory: "../other", tenantId: TENANT }],
+        ["dotted parentCategory", { name: "new", parentCategory: "a.b", tenantId: TENANT }],
+        ["$ parentCategory", { name: "new", parentCategory: "$where", tenantId: TENANT }],
+        ["non-ObjectId parentFolderId", { name: "new", parentCategory: "books", parentFolderId: "../x", tenantId: TENANT }],
     ])("rejects %s", async (_label, args) => {
         await expect(createFolder(args as any)).rejects.toThrow();
+        expect(getOrCreateParentFolder).not.toHaveBeenCalled();
+        expect(insertDocument).not.toHaveBeenCalled();
+    });
+
+    it("rejects a same-tenant parentId outside the authorized item folder", async () => {
+        fileSystemModel.findOne.mockResolvedValue({ _id: PARENT, tenantId: TENANT, isDirectory: true, path: "other/folder" });
+        await expect(
+            createFolder({ name: "new", parentId: PARENT, parentCategory: "books", tenantId: TENANT }),
+        ).rejects.toThrow();
         expect(insertDocument).not.toHaveBeenCalled();
     });
 });

@@ -3,6 +3,14 @@ import { serverT } from "@moix197/i18n/server";
 import { createFolder } from "@moix197/file_explorer";
 import { getRequestContext } from "@moix197/next-server";
 import { getMembershipTenantId } from "@moix197/server-helpers";
+import { getDataFromDb } from "@moix197/db/server";
+import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
+import { basicModels } from "@/data/models/models";
+import { getConfigByCategory } from "@/data/config/configs";
+import {
+	assertParentItemUpdateAccess,
+	getParentCategoryConfig,
+} from "@/lib/fileSystemParentAccess";
 
 interface CreateFolderRequestBody {
 	name: string;
@@ -18,6 +26,8 @@ async function createFolderRoute(): Promise<any> {
 	const { name, parentId, parentCategory, parentFolderId } = body;
 	const { userTenant } = ctx;
 
+	await authorizeFolderTarget(parentCategory, parentFolderId, userTenant, ctx.userToken);
+
 	await createFolder({
 		name,
 		parentId,
@@ -30,6 +40,24 @@ async function createFolderRoute(): Promise<any> {
 	return {
 		message: serverT("success.folderCreated"),
 	};
+}
+
+// Client parentCategory/parentFolderId become the stored path: validate and
+// authorize them before createFolder touches the DB or storage.
+async function authorizeFolderTarget(
+	parentCategory: unknown,
+	parentFolderId: unknown,
+	userTenant: any,
+	userToken: any,
+): Promise<void> {
+	if (parentFolderId) {
+		await assertParentItemUpdateAccess(
+			{ category: parentCategory, itemId: parentFolderId, userTenant, userId: userToken?.id },
+			{ getConfigs: getConfigByCategory, getDataFromDb, checkUpdatePermission, models: basicModels },
+		);
+	} else if (parentCategory) {
+		getParentCategoryConfig(parentCategory, getConfigByCategory(userTenant?.tenantId?.industry));
+	}
 }
 
 export const POST = apiHandler(
