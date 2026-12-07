@@ -27,6 +27,7 @@ import { ObjectId } from "mongodb";
 import type { Connection as MongooseConnection } from "mongoose";
 import { resolveTenantId, buildUserContext } from "./routeHelpers";
 import { updateItemFromHook } from "./hookWrites";
+import { runPostCommit } from "./postCommit";
 import { assertParentReferencesReadable, type ParentReadArgs } from "./parentReferenceAccess";
 import { idToString } from "@moix197/helpers/src/objectId";
 import { trackDuration } from "@moix197/observability/server";
@@ -411,15 +412,18 @@ export async function runCreateLifecycle({
 
     await session.commitTransaction();
 
-    // Side-effects execute AFTER commit (broadcasts, emails, jobs)
+    // Side-effects execute AFTER commit (broadcasts, emails, jobs); a failure
+    // must neither abort the committed transaction nor fail the request.
     const allSideEffects = [...beforeNewSideEffects, ...afterNewSideEffects];
     if (allSideEffects.length > 0) {
-      await executeSideEffects(allSideEffects, {
-        itemData: insertedItem,
-        user: userContext,
-        models: basicModels,
-        broadcastCb: broadcastCallback,
-      });
+      await runPostCommit("afterNew side effects", () =>
+        executeSideEffects(allSideEffects, {
+          itemData: insertedItem,
+          user: userContext,
+          models: basicModels,
+          broadcastCb: broadcastCallback,
+        }),
+      );
     }
 
     return insertedItem;

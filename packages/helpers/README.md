@@ -1228,11 +1228,11 @@ Server-side builders for per-item read access (`getDataFromDb` applies them via 
 ### `realtimeDisconnect.ts` — `disconnectRealtimeUser`
 
 ```ts
-type RealtimeDisconnectTarget = { userId: string } | { userTenantId: string };
+type RealtimeDisconnectTarget = { userId: string } | { userTenantId: string } | { tenantId: string };
 function disconnectRealtimeUser(target: RealtimeDisconnectTarget): Promise<boolean>;
 ```
 
-Server-side. Asks the realtime server (`POST ${REALTIME_URL}/disconnect`, `x-ws-secret: WS_SECRET`, 3s timeout) to drop the live sockets of a user (all tenants: ban / deletion) or of one membership. Validates the id as an ObjectId first. Best effort: never throws, returns `true` only when the server accepted. Clean no-op (`false`) when `NEXT_PUBLIC_REALTIME_DRIVER=none` or `REALTIME_URL` / `WS_SECRET` are unset. Triggered by the `disconnectRealtimeUser` lifecycle hook (`@moix197/server-helpers`).
+Server-side. Asks the realtime server (`POST ${REALTIME_URL}/disconnect`, `x-ws-secret: WS_SECRET`, 3s timeout) to drop the live sockets of a user (all tenants: ban / deletion), of one membership, or of a whole tenant (deleted tenant: room `tenant:<id>`). Validates the id as an ObjectId first. Best effort: never throws, returns `true` only when the server accepted. Clean no-op (`false`) when `NEXT_PUBLIC_REALTIME_DRIVER=none` or `REALTIME_URL` / `WS_SECRET` are unset. Triggered by the `disconnectRealtimeUser` lifecycle hook (`@moix197/server-helpers`).
 
 ### `sessionInvalid.ts` — invalidated-session response contract
 

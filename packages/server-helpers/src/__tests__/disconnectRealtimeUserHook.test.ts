@@ -61,10 +61,18 @@ describe("disconnectRealtimeUser hook", () => {
 
     it("ignores an unknown target kind", async () => {
         vi.spyOn(console, "warn").mockImplementation(() => {});
-        await executeSideEffects([{ type: "disconnectRealtimeUser", by: "tenantId", field: "_id" }], {
+        await executeSideEffects([{ type: "disconnectRealtimeUser", by: "account", field: "_id" }], {
             itemData: makeMembership(),
         });
         expect(m.disconnectRealtimeUser).not.toHaveBeenCalled();
+    });
+
+    // Finding: a deleted tenant's members kept receiving tenant:<id> broadcasts.
+    it("disconnects every socket of a deleted tenant by tenantId", async () => {
+        await executeSideEffects([{ type: "disconnectRealtimeUser", by: "tenantId", field: "_id" }], {
+            itemData: { _id: TENANT_ID, name: "Acme", status: "active" },
+        });
+        expect(m.disconnectRealtimeUser).toHaveBeenCalledWith({ tenantId: TENANT_ID });
     });
 });
 

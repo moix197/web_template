@@ -4,6 +4,7 @@ import { isSessionInvalidResponse, SESSION_INVALID_CODE } from "../sessionInvali
 
 const USER_ID = "64b7f0c2a1b2c3d4e5f6071a";
 const USER_TENANT_ID = "64b7f0c2a1b2c3d4e5f60719";
+const TENANT_ID = "64b7f0c2a1b2c3d4e5f60718";
 const SECRET = "s".repeat(32);
 
 describe("disconnectRealtimeUser", () => {
@@ -41,6 +42,11 @@ describe("disconnectRealtimeUser", () => {
     it("posts only the membership id for a userTenant target", async () => {
         await disconnectRealtimeUser({ userTenantId: USER_TENANT_ID });
         expect(fetchSpy.mock.calls[0][1].body).toBe(JSON.stringify({ userTenantId: USER_TENANT_ID }));
+    });
+
+    it("posts only the tenant id for a deleted-tenant target", async () => {
+        await expect(disconnectRealtimeUser({ tenantId: TENANT_ID })).resolves.toBe(true);
+        expect(fetchSpy.mock.calls[0][1].body).toBe(JSON.stringify({ tenantId: TENANT_ID }));
     });
 
     it("is a no-op when realtime is disabled (Vercel mode)", async () => {

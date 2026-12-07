@@ -2,7 +2,7 @@ export { apiHandler } from "./src/api/handlers/handler";
 export { UserFacingError } from "./src/api/handlers/UserFacingError";
 export { sanitizeDbError } from "./src/api/handlers/sanitizeDbError";
 export { resolveErrorStatus } from "./src/api/handlers/resolveErrorStatus";
-export { isPublicHttpError } from "./src/api/handlers/publicHttpError";
+export { isPublicHttpError, PUBLIC_HTTP_ERROR_BRAND, PUBLIC_HTTP_ERROR_BRAND_KEY } from "./src/api/handlers/publicHttpError";
 export type { PublicHttpErrorLike } from "./src/api/handlers/publicHttpError";
 export { refreshLocaleFromUserPreferences } from "./src/api/handlers/refreshLocaleFromUserPreferences";
 

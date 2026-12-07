@@ -12,17 +12,23 @@ import { isObjectIdString } from "@moix197/helpers/src/objectId";
 import { SESSION_INVALID_CODE, SESSION_INVALID_STATUS } from "@moix197/helpers/src/sessionInvalid";
 import { getAuthToken } from "./token";
 
+// next-server's PUBLIC_HTTP_ERROR_BRAND (registry symbol, same key): this
+// client-reachable module must not import the next-server entry point.
+const PUBLIC_HTTP_ERROR_BRAND = Symbol.for("@moix197/next-server/publicHttpError");
+
 /** Generic rejection for every session failure, so callers can't probe why. */
 export const SESSION_REJECTED_MESSAGE =
     "You need to be logged in to perform this action.";
 
 /**
- * Every session rejection. A next-server "public HTTP error" (duck-typed, so
- * this client-reachable module never imports next-server): answered as HTTP
- * 401 `{ err, message, code: "session_invalid" }` and the client fetch layer
- * signs the user out. A permission denial never carries this code.
+ * Every session rejection. A branded next-server "public HTTP error" (this
+ * client-reachable module never imports the next-server entry point):
+ * answered as HTTP 401 `{ err, message, code: "session_invalid" }` and the
+ * client fetch layer signs the user out. A permission denial never carries
+ * this code.
  */
 export class SessionRejectedError extends Error {
+    readonly [PUBLIC_HTTP_ERROR_BRAND] = true as const;
     readonly expose = true;
     readonly statusCode = SESSION_INVALID_STATUS;
     readonly code = SESSION_INVALID_CODE;
