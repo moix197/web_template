@@ -11,6 +11,7 @@ import { sendVerificationEmail } from "@moix197/mailer";
 import { basicModels } from "@/data/models/models";
 import { connectToDatabase, addItemToDb } from "@moix197/db/server";
 import crypto from "crypto";
+import { isSafeRelativePath } from "@moix197/helpers";
 import {
     generateMagicLinkToken,
     hashMagicLinkToken,
@@ -79,9 +80,12 @@ async function sendMagicLink(req: Request) {
     const baseUrl =
         process.env.NEXTAUTH_URL ||
         `http://localhost:${process.env.PORT || 3000}`;
+    // Unsafe (absolute / protocol-relative) callbacks are dropped so the
+    // emailed link can't be used as an open redirect; verify falls back to /dashboard.
+    const safeCallbackUrl = isSafeRelativePath(callbackUrl) ? callbackUrl : "";
     const magicLink = `${baseUrl}/auth/verify?email=${encodeURIComponent(
         email
-    )}&token=${token}${callbackUrl ? `&callbackUrl=${encodeURIComponent(callbackUrl)}` : ""}`;
+    )}&token=${token}${safeCallbackUrl ? `&callbackUrl=${encodeURIComponent(safeCallbackUrl)}` : ""}`;
 
     // Send email with magic link and OTP code
     await sendVerificationEmail({

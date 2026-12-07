@@ -4,6 +4,13 @@ Shared, mostly-pure utility helpers for the config-driven platform. This package
 
 ## API / Available Methods & Components
 
+### `safeRelativePath.ts` — `isSafeRelativePath` / `toSafeRelativePath`
+
+Guards client-supplied redirect targets (`callbackUrl`, ...) against open redirects. Frontend-safe.
+
+- `isSafeRelativePath(url: unknown): url is string` — `true` only for a string that starts with exactly one `/` and contains no backslash or control character. Rejects `//host`, `/\host`, absolute URLs and schemes (`javascript:`, `data:`), non-strings.
+- `toSafeRelativePath(url: unknown, fallback: string): string` — `url` when safe, else `fallback` (e.g. `"/dashboard"`).
+
 ### `formHeaderActions.ts` — `shouldRenderFormHeaderActions`
 
 Pure predicate that returns `true` when a config category declares a non-empty `forms.update.headerActions` array AND the record has an `_id` (i.e., it exists in the DB). Used by `GeneralTab` to decide whether to build the `headerContent` slot for `PersistentSection`/`SectionBorder`.
