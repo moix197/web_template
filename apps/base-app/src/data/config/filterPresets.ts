@@ -147,7 +147,7 @@ const filterPresets = defineCategoryConfig({
         values: [
             { key: "Name", value: "name", label: { en: "Name", es: "Nombre" } },
             { key: "Category", value: "category", label: { en: "Category", es: "Categoría" } },
-            { key: "Default", value: "isDefault", type: "boolean", label: { en: "Default", es: "Predeterminado" } },
+            { key: "Default", value: "isDefault", label: { en: "Default", es: "Predeterminado" } },
             { key: "Created", value: "createdAt", type: "date", label: { en: "Created", es: "Creado" } },
         ],
     },
