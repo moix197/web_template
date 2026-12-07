@@ -5,7 +5,8 @@
  * that scope by a prior tenant-filtered read keep working).
  */
 
-function isTenantScopedModel(model: any): boolean {
+/** True when the model's schema has a `tenantId` path (its rows belong to a tenant). */
+export function isTenantScopedModel(model: any): boolean {
     return typeof model?.schema?.path === "function"
         ? Boolean(model.schema.path("tenantId"))
         : false;

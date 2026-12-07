@@ -1212,3 +1212,15 @@ function resolveInlineDraftBranch(
 - `existingValues` is nullish → `{ kind: "pending", status: null }`
 - `existingValues.status` is in `AI_DRAFT_PIPELINE_STATUSES` → `{ kind: "pending", status: string }`
 - otherwise → `{ kind: "form", showActions: customActions.length > 0 }`
+
+### `visibilitySystem.ts` — Read visibility builders
+
+Server-side builders for per-item read access (`getDataFromDb` applies them via `visibilityContext`). All fail closed when a lookup errors:
+
+| Function | On a DB/lookup error |
+|---|---|
+| `buildMembershipBasedVisibilityQuery(context, category, models, visibilityConfig?)` | Rethrows (`getDataFromDb` turns it into a generic read error). It no longer falls back to a creator/owner/assignee filter, which ignored the visibility rules. |
+| `buildRelatedItemVisibilityQuery(context, category, categoryConfig, models)` | Returns the match-nothing filter `{ _id: { $in: [] } }`. |
+| `canUserAccessItemWithMembership(...)` | Returns `false`. |
+
+`buildVisibilityRulesQuery` returns `{ visibility: { $in: [] } }` when no rule grants access; tenant owners (global visibility) get `{}`.

@@ -13,7 +13,6 @@
 import {
   addItemToDb,
   addItemsWithTransaction,
-  updateItemFromDb,
   checkIfItemExistsOnDb,
 } from "@moix197/db/server";
 import { broadcastRealtimeEvent, canCreateWithoutActiveTenant } from "@moix197/helpers";
@@ -26,6 +25,8 @@ import {
 import { ObjectId } from "mongodb";
 import type { Connection as MongooseConnection } from "mongoose";
 import { resolveTenantId, buildUserContext } from "./routeHelpers";
+import { updateItemFromHook } from "./hookWrites";
+import { idToString } from "@moix197/helpers/src/objectId";
 import { trackDuration } from "@moix197/observability/server";
 
 // ---------------------------------------------------------------------------
@@ -262,28 +263,18 @@ export function buildHookBroadcastCallback(
 
 /**
  * Returns the `cb` passed to `runConfigActions`. Dispatches to
- * `addItemToDb` or `updateItemFromDb` based on `args.isUpdate`.
+ * `addItemToDb` or `updateItemFromHook` based on `args.isUpdate`. Hook
+ * updates use the hook's full filter pinned to `tenantId` (the caller's
+ * membership tenant) for tenant-scoped models.
  *
  * Accepts an optional MongoDB session so all writes inside a lifecycle
  * run within the same transaction.
- *
- * Extracted verbatim from `create/route.ts`.
  */
-export function buildOperationCallback(routeSession?: any) {
+export function buildOperationCallback(routeSession?: any, tenantId?: string) {
   return async (args: any) => {
     const session = args.session ?? routeSession;
     if (args.isUpdate) {
-      const { category, data, models, filter } = args;
-      const modelKey = args.modelKey || category;
-      const itemId = filter._id;
-      return await updateItemFromDb({
-        id: itemId.toString(),
-        category,
-        data,
-        models,
-        modelKey,
-        session,
-      });
+      return await updateItemFromHook({ ...args, session }, tenantId);
     } else {
       return await addItemToDb({ ...args, session });
     }
@@ -367,7 +358,10 @@ export async function runCreateLifecycle({
     const modelKey = cfgForCat?.data?.model;
     const preGeneratedId = new ObjectId();
     const finalValuesWithId = { ...finalValues, _id: preGeneratedId };
-    const operationCallback = buildOperationCallback(session);
+    const operationCallback = buildOperationCallback(
+      session,
+      idToString(userTenant?.tenantId),
+    );
 
     const afterNewResult = await trackDuration(
       "runConfigActions:afterNew",

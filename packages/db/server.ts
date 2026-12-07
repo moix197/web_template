@@ -30,6 +30,9 @@ export {
 // Re-export database connection utilities
 export { connectToDatabase, disconnectDatabase } from "./utils/connection";
 
+// Tenant-scoped model detection (same rule the tenant write guard uses)
+export { isTenantScopedModel } from "./utils/tenantWriteGuard";
+
 // Recurring job run claims (inline queue driver)
 export { claimRecurringJobRun } from "./utils/recurringJobRuns";
 
