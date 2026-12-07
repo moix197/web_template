@@ -4067,7 +4067,7 @@ The tick returns `401` without the bearer, `409` if `QUEUE_DRIVER` is not `inlin
 
 ### Durable rate limits
 
-`@moix197/rate-limit` counts in Redis when healthy and otherwise in per-process memory, which on Vercel means a limit is not enforced across instances. Limits that guard money or unauthenticated email/writes are declared `durable: true` and, without Redis, are counted in Mongo instead (collection `ratelimitcounters`: `tenantId = SYSTEM_TENANT_ID`, one doc per `key` + fixed-window start, unique `{ tenantId, key }`, TTL on `expiresAt`). The store is registered by `apps/base-app/src/config/setupRateLimit.ts` and needs `SYSTEM_TENANT_ID`; no new env vars.
+`@moix197/rate-limit` counts in Redis when healthy and otherwise in per-process memory, which on Vercel means a limit is not enforced across instances. Limits that guard money or unauthenticated email/writes are declared `durable: true` and, without Redis, are counted in Mongo instead (collection `ratelimitcounters`: `tenantId = SYSTEM_TENANT_ID`, one doc per `key` + fixed-window start, unique `{ tenantId, key }`, TTL on `expiresAt`). The store is registered by `apps/base-app/src/config/setupRateLimit.ts` and needs `SYSTEM_TENANT_ID`; a value that is not a 24-hex ObjectId throws at startup (instrumentation) instead of failing every rate-limited request.
 
 | Durable limit | Where | Store |
 |---|---|---|
