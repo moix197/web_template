@@ -1,5 +1,6 @@
 "use client";
 
+import { readCommentOptions } from "./readCommentOptions";
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { Select } from "../forms/Select";
@@ -60,9 +61,9 @@ export function InlineCommentForm({
     const [usersForMentions, setUsersForMentions] = useState<DataRecord[]>([]);
     useDashboardData("userTenants", setUsersForMentions, false);
 
-    const visibilityOptions =
-        config?.forms?.new?.find((field) => field.name === "visibility")
-            ?.options || [];
+    const visibilityOptions = readCommentOptions(
+        config?.forms?.new?.find((field) => field.name === "visibility"),
+    );
 
     const handleEditorChange = (
         html: string,

@@ -61,7 +61,7 @@ interface MainWithTabsProps {
     activeTenant?: unknown;
     activeTenantId: string;
     relatedItemsAry: RelatedItemsInput;
-    arrayListItems: readonly DashboardFieldListSection[];
+    arrayListItems?: readonly DashboardFieldListSection[];
     mainRelatedData?: RelatedDataByCategory;
     regularTabData?: RelatedDataByCategory;
     activeTab?: string;

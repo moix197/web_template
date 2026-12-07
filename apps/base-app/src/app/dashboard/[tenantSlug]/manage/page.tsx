@@ -4,7 +4,12 @@ import {
     useDashboardData,
 } from "@moix197/base-dashboard";
 import { MainWithTabs } from "@moix197/dashboard";
-import type { DashboardRelatedSection } from "@moix197/dashboard";
+import type {
+    DashboardItem,
+    DashboardRelatedSection,
+    RelatedDataByCategory,
+} from "@moix197/dashboard";
+import { getByPath } from "@moix197/helpers";
 import { postCall, TitleXl } from "@moix197/base-ui";
 import { useNotificationActions } from "@moix197/notifications";
 import { useTenantData } from "@moix197/workspaces";
@@ -16,9 +21,9 @@ import { uiStrings, useLocale } from "@moix197/i18n";
 function OptionsPage() {
     const { tenantSlug } = useParams() as { tenantSlug: string };
     const { locale } = useLocale();
-    const [existingValues, setExistingValues] = useState<any>({});
-    const [mainRelatedData, setMainRelatedData] = useState<any>({});
-    const [regularTabData, setRegularTabData] = useState<any>({});
+    const [existingValues, setExistingValues] = useState<DashboardItem | null>({});
+    const [mainRelatedData, setMainRelatedData] = useState<RelatedDataByCategory>({});
+    const [regularTabData, setRegularTabData] = useState<RelatedDataByCategory>({});
     const [isFetchingMainRelated, setIsFetchingMainRelated] = useState(false);
     const [isFetchingRegularTab, setIsFetchingRegularTab] = useState(false);
     const [activeTab, setActiveTab] = useState("general");
@@ -27,7 +32,7 @@ function OptionsPage() {
         useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
     const [systemMerchantAccounts, setSystemMerchantAccounts] =
-        useState<any>(null);
+        useState<readonly DashboardItem[] | null>(null);
 
     useDashboardData("tenants", setExistingValues, { slug: tenantSlug });
 
@@ -40,8 +45,10 @@ function OptionsPage() {
     );
 
     // Get PayPal client ID from first connected merchant account
-    const paypalClientId =
-        systemMerchantAccounts?.[0]?.credentials?.pp_client_id;
+    const paypalClientId = getByPath(
+        systemMerchantAccounts,
+        "0.credentials.pp_client_id",
+    );
 
     // Get related items configuration
     const relatedItems = useMemo(
@@ -52,7 +59,7 @@ function OptionsPage() {
     const showAtMainItems = useMemo(
         () =>
             relatedItems.filter(
-                (item: any) => item.showAtMain || item.showAtMainTop,
+                (item) => item.showAtMain || item.showAtMainTop,
             ),
         [relatedItems],
     );
@@ -60,7 +67,7 @@ function OptionsPage() {
     const regularTabItems = useMemo(
         () =>
             relatedItems.filter(
-                (item: any) => !item.showAtMain && !item.showAtMainTop,
+                (item) => !item.showAtMain && !item.showAtMainTop,
             ),
         [relatedItems],
     );
@@ -83,12 +90,13 @@ function OptionsPage() {
 
         const loadMainRelatedData = async () => {
             setIsFetchingMainRelated(true);
-            const result: Record<string, any> = {};
+            const result: RelatedDataByCategory = {};
 
             await Promise.all(
-                showAtMainItems.map(async (item: any) => {
+                showAtMainItems.map(async (item) => {
+                    // An unset relatedValue keys "undefined", as before.
                     const filter = {
-                        [item.relatedValue]: existingValues._id,
+                        [String(item.relatedValue)]: existingValues?._id,
                         ...(item.relatedDataFilters || {}),
                     };
                     const data = (await getAllItems(item.name, filter))?.data;
@@ -119,7 +127,7 @@ function OptionsPage() {
             activeTab === "general" ||
             regularTabItems.length === 0
                 ? undefined
-                : regularTabItems.find((item: any) => item.name === activeTab),
+                : regularTabItems.find((item) => item.name === activeTab),
         [existingValues?._id, activeTab, regularTabItems],
     );
     const isLoadingRegularTab = !!activeTabItem && isFetchingRegularTab;
@@ -135,13 +143,13 @@ function OptionsPage() {
         const loadTabData = async () => {
             setIsFetchingRegularTab(true);
             const filter = {
-                [activeTabItem.relatedValue]: existingValues._id,
+                [String(activeTabItem.relatedValue)]: existingValues?._id,
                 ...(activeTabItem.relatedDataFilters || {}),
             };
             const data = (await getAllItems(activeTabItem.name, filter))?.data;
             if (cancelled) return;
 
-            setRegularTabData((prev: Record<string, unknown>) => ({
+            setRegularTabData((prev) => ({
                 ...prev,
                 [activeTabItem.name]: data || [],
             }));
@@ -221,7 +229,8 @@ function OptionsPage() {
                         updateCb={update}
                         config={config}
                         activeTenant={activeTenant}
-                        activeTenantId={activeTenant?._id as string} /* MainWithTabs types it `string`; undefined until the tenant loads (app wave) */
+                        // "" before the tenant loads, as the tenant container passes it.
+                        activeTenantId={activeTenant?._id ?? ""}
                         relatedItemsAry={relatedItemsAry}
                         arrayListItems={
                             config["tenants"]?.forms?.update?.arrayList
@@ -244,7 +253,7 @@ function OptionsPage() {
         return (
             <PayPalScriptProvider
                 options={{
-                    clientId: paypalClientId,
+                    clientId: String(paypalClientId),
                     currency: "USD",
                     vault: true,
                     components: "buttons",

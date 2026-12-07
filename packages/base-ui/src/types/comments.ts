@@ -3,12 +3,12 @@ import type { MentionData } from "@moix197/text-editor";
 
 /** A `comments` document as CommentList / CommentCard read it. */
 export interface CommentRecord extends DataRecord {
-    _id: string;
+    _id?: string;
     body?: string;
     mentions?: MentionData[];
     visibility?: string;
     createdBy?: IdLike;
-    createdAt: string | Date;
+    createdAt?: string | Date;
     createdByDisplay?: { name?: string; image?: string };
 }
 
@@ -34,7 +34,17 @@ export interface ResolvedCommentOption {
 
 export interface ResolvedCommentField {
     readonly name: string;
-    readonly options?: readonly ResolvedCommentOption[];
+    /**
+     * As a select field declares them: static rows (bare values or
+     * `{ value, name }`), or a category name resolved at runtime.
+     */
+    readonly options?: string | readonly (string | ResolvedConfigOptionRow)[];
+}
+
+/** A static `{ value, name }` select option of a resolved config. */
+export interface ResolvedConfigOptionRow {
+    readonly value: string | boolean;
+    readonly name: string;
 }
 
 /** The slice of the (locale-resolved) `comments` config the comment form and card read. */

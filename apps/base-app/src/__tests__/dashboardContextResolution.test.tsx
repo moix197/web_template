@@ -29,8 +29,12 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@moix197/base-ui", () => ({ getCall }));
 vi.mock("@moix197/auth", async () => {
-    const { createContext } = await import("react");
-    return { UserSessionDataContext: createContext({ session: null }) };
+    const { createContext, useContext } = await import("react");
+    const UserSessionDataContext = createContext({ session: null });
+    return {
+        UserSessionDataContext,
+        useUserSessionData: () => useContext(UserSessionDataContext),
+    };
 });
 vi.mock("@moix197/notifications", () => ({
     NotificationContainer: ({ children }: { children: React.ReactNode }) =>

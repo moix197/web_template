@@ -1,25 +1,37 @@
 "use client";
 import React from "react";
 import { useSession } from "next-auth/react";
-import { createContext, ReactNode } from "react";
+import { createContext, useContext, ReactNode } from "react";
 import type {} from "../nextAuthAugmentation";
+import type { SessionUser } from "../types";
+
+type AuthJsSession = NonNullable<ReturnType<typeof useSession>["data"]>;
+
+/** The client session: `user` carries what the `session` callback copies from the JWT (incl. `role`). */
+export type ClientSession = Omit<AuthJsSession, "user"> & { user?: SessionUser };
 
 /** What `UserSessionDataContainer` provides (null outside the container). */
 export interface UserSessionContextValue {
-    session: ReturnType<typeof useSession>["data"];
+    session: ClientSession | null;
     isLoading: boolean;
     update: ReturnType<typeof useSession>["update"];
 }
 
-/**
- * LOOSE on purpose (app wave): app consumers destructure it without a null
- * check and pass `session.user` fields to props typed as non-null strings
- * (SideNav, TopBar). Migrate them to `UserSessionContextValue | null`, then
- * drop this alias.
- */
-export type LooseUserSessionContextValue = any;
+const UserSessionDataContext = createContext<UserSessionContextValue | null>(null);
 
-const UserSessionDataContext = createContext<LooseUserSessionContextValue>(null);
+/**
+ * The session context value; throws outside `UserSessionDataContainer`
+ * (destructuring the `null` default threw there too).
+ */
+function useUserSessionData(): UserSessionContextValue {
+    const value = useContext(UserSessionDataContext);
+    if (!value) {
+        throw new Error(
+            "useUserSessionData must be used within UserSessionDataContainer",
+        );
+    }
+    return value;
+}
 
 export default function UserSessionDataContainer({
     children,
@@ -49,4 +61,4 @@ export default function UserSessionDataContainer({
     );
 }
 
-export { UserSessionDataContainer, UserSessionDataContext };
+export { UserSessionDataContainer, UserSessionDataContext, useUserSessionData };

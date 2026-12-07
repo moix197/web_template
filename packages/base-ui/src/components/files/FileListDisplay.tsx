@@ -22,7 +22,7 @@ import type { FileItem } from "../../types/files";
 
 interface FileListDisplayProps {
     rootName: string; // e.g., "projects" (parent category)
-    itemId: string; // e.g., project._id (parent item ID)
+    itemId: string | undefined; // e.g., project._id (parent item ID)
     label?: string;
     allowUpload?: boolean;
     allowDelete?: boolean;
@@ -63,7 +63,7 @@ function FileListDisplay({
     };
 
     // Delete file - parent component will auto-refresh the list
-    const handleDelete = async (fileId: string, fileName: string) => {
+    const handleDelete = async (fileId: string | undefined, fileName: string | undefined) => {
         setIsLoading(true);
         try {
             const response = await postCall("/api/fileSystem/delete", {

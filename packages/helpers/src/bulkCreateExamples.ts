@@ -73,7 +73,7 @@ function exampleValueForField(
  * Rows cycle through available option values so each row differs.
  */
 export function generateExampleRows(
-    fields: DataModelField[],
+    fields: readonly DataModelField[],
     count = 2,
 ): Record<string, unknown>[] {
     const userFields = fields.filter((f) => f.type !== "calculated");
@@ -94,7 +94,7 @@ export function generateExampleRows(
  * and the available values for select/multi-select fields.
  * Not valid JSON — intended only as a placeholder hint.
  */
-export function generateJsonSkeleton(fields: DataModelField[]): string {
+export function generateJsonSkeleton(fields: readonly DataModelField[]): string {
     const userFields = fields.filter((f) => f.type !== "calculated");
     if (userFields.length === 0) return "[]";
 
@@ -156,7 +156,7 @@ function escapeCsvCell(value: unknown): string {
  * Rows cycle through available option values.
  */
 export function generateCsvTemplate(
-    fields: DataModelField[],
+    fields: readonly DataModelField[],
     count = 2,
 ): string {
     const userFields = fields.filter((f) => f.type !== "calculated");
