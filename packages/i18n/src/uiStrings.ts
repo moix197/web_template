@@ -221,6 +221,7 @@ const nav = {
     noWorkspaceWelcome:      { en: "Welcome to your dashboard, we've noticed that you don't have any workspace, do you want to create one?", es: "Bienvenido a tu panel de control. Notamos que no tienes ningún espacio de trabajo, ¿quieres crear uno?" },
     openQuickNavigation:     { en: "Open quick navigation",    es: "Abrir navegación rápida" },
     parentOf:                { en: "Parent",                   es: "Padre" },
+    billingAdmin:            { en: "Billing operations",       es: "Operaciones de facturación" },
     queueManagement:         { en: "Queue management",         es: "Gestión de cola" },
     relatedTo:               { en: "Related to",               es: "Relacionado con" },
     selectOptionFromSidebar: { en: "Select an option from the sidebar to get started", es: "Selecciona una opción del menú lateral para comenzar" },
@@ -407,6 +408,113 @@ const queueNs = {
     retryJob:                { en: "Retry",                                    es: "Reintentar" },
     state:                   { en: "State",                                    es: "Estado" },
     systemWorkspaceOnly:     { en: "Queue management is only available in the system workspace.", es: "La gestión de cola solo está disponible en el espacio del sistema." },
+};
+
+// ---------------------------------------------------------------------------
+// Namespace: billingAdmin — system-owner billing operator page
+// ---------------------------------------------------------------------------
+const billingAdmin = {
+    title:                { en: "Billing operations", es: "Operaciones de facturación" },
+    subtitle:             { en: "Audited manual actions on platform billing. Every action needs a reason and is recorded in the audit log.", es: "Acciones manuales auditadas sobre la facturación de la plataforma. Cada acción requiere un motivo y queda registrada en el registro de auditoría." },
+    systemWorkspaceOnly:  { en: "Billing operations are only available in the system workspace.", es: "Las operaciones de facturación solo están disponibles en el espacio del sistema." },
+    // Tenant picker
+    tenantSectionTitle:   { en: "Tenant", es: "Espacio" },
+    tenantIdLabel:        { en: "Tenant id", es: "ID del espacio" },
+    tenantIdPlaceholder:  { en: "24-character tenant id", es: "ID del espacio (24 caracteres)" },
+    tenantIdInvalid:      { en: "Enter a valid 24-character tenant id.", es: "Ingresa un ID de espacio válido de 24 caracteres." },
+    selectTenant:         { en: "Select tenant", es: "Seleccionar espacio" },
+    changeTenant:         { en: "Change tenant", es: "Cambiar espacio" },
+    searchSubscriptions:  { en: "Filter recent subscriptions by plan, status or tenant id", es: "Filtrar suscripciones recientes por plan, estado o ID de espacio" },
+    recentSubscriptions:  { en: "Recent platform subscriptions", es: "Suscripciones recientes de la plataforma" },
+    pickTenantHint:       { en: "Pick a subscription below or paste a tenant id to start.", es: "Elige una suscripción abajo o pega un ID de espacio para comenzar." },
+    // State tables
+    subscriptionsTitle:   { en: "Subscriptions", es: "Suscripciones" },
+    invoicesTitle:        { en: "Platform invoices", es: "Facturas de la plataforma" },
+    invoicesHint:         { en: "Newest 100 platform invoices. Invoices cannot be filtered by tenant yet, so match by customer name or email.", es: "Las 100 facturas más recientes de la plataforma. Aún no se pueden filtrar por espacio; identifícalas por nombre o correo del cliente." },
+    filterInvoices:       { en: "Filter invoices by number, customer, email or status", es: "Filtrar facturas por número, cliente, correo o estado" },
+    loadingData:          { en: "Loading billing data...", es: "Cargando datos de facturación..." },
+    noSubscriptions:      { en: "No subscriptions found.", es: "No se encontraron suscripciones." },
+    noInvoices:           { en: "No invoices found.", es: "No se encontraron facturas." },
+    colPlan:              { en: "Plan", es: "Plan" },
+    colTenant:            { en: "Tenant", es: "Espacio" },
+    colStatus:            { en: "Status", es: "Estado" },
+    colPrice:             { en: "Price", es: "Precio" },
+    colInterval:          { en: "Interval", es: "Intervalo" },
+    colCancelAt:          { en: "Cancels at", es: "Se cancela el" },
+    colInvoice:           { en: "Invoice", es: "Factura" },
+    colCustomer:          { en: "Customer", es: "Cliente" },
+    colAmount:            { en: "Amount due", es: "Monto" },
+    colProvider:          { en: "Provider", es: "Proveedor" },
+    colCreated:           { en: "Created", es: "Creada" },
+    selected:             { en: "Selected", es: "Seleccionado" },
+    select:               { en: "Select", es: "Seleccionar" },
+    // Actions
+    actionsTitle:         { en: "Operator action", es: "Acción del operador" },
+    actionLabel:          { en: "Action", es: "Acción" },
+    targetLabel:          { en: "Target", es: "Objetivo" },
+    noTargetSelected:     { en: "Nothing selected. Pick one from the lists above.", es: "Nada seleccionado. Elige uno de las listas de arriba." },
+    targetSubscription:   { en: "Subscription", es: "Suscripción" },
+    targetInvoice:        { en: "Invoice", es: "Factura" },
+    targetTenant:         { en: "Tenant", es: "Espacio" },
+    expectedStatus:       { en: "Expected status", es: "Estado esperado" },
+    tenantStatusLabel:    { en: "Tenant current status", es: "Estado actual del espacio" },
+    reasonLabel:          { en: "Reason (recorded in the audit log)", es: "Motivo (queda en el registro de auditoría)" },
+    periodEndLabel:       { en: "Comp until", es: "Cortesía hasta" },
+    periodEndHint:        { en: "The comp ends by itself at this date. A later real payment or a new comp replaces it.", es: "La cortesía termina sola en esta fecha. Un pago real posterior o una nueva cortesía la reemplaza." },
+    amountLabel:          { en: "Amount received", es: "Monto recibido" },
+    currencyLabel:        { en: "Currency (ISO code)", es: "Moneda (código ISO)" },
+    externalReferenceLabel: { en: "Payment reference (bank transfer id, receipt...)", es: "Referencia del pago (id de transferencia, recibo...)" },
+    endSubscriptionLabel: { en: "Also cancel the linked subscription", es: "Cancelar también la suscripción vinculada" },
+    expectedSubscriptionStatusLabel: { en: "Linked subscription current status", es: "Estado actual de la suscripción vinculada" },
+    reviewAction:         { en: "Review and run", es: "Revisar y ejecutar" },
+    // Action names + descriptions
+    "action.comp-subscription":   { en: "Comp / extend subscription", es: "Cortesía / extender suscripción" },
+    "action.cancel-subscription": { en: "Cancel subscription", es: "Cancelar suscripción" },
+    "action.mark-invoice-paid":   { en: "Mark invoice paid (offline payment)", es: "Marcar factura pagada (pago offline)" },
+    "action.void-invoice":        { en: "Void invoice", es: "Anular factura" },
+    "action.refund-invoice":      { en: "Mark invoice refunded", es: "Marcar factura reembolsada" },
+    "action.reactivate-tenant":   { en: "Reactivate tenant", es: "Reactivar espacio" },
+    "help.comp-subscription":     { en: "Activates or extends the subscription without payment until the chosen date.", es: "Activa o extiende la suscripción sin pago hasta la fecha elegida." },
+    "help.cancel-subscription":   { en: "Cancels at the payment provider first; if the provider fails nothing changes.", es: "Cancela primero en el proveedor de pagos; si el proveedor falla no cambia nada." },
+    "help.mark-invoice-paid":     { en: "Records an offline payment. An active subscription advances its period by one interval.", es: "Registra un pago offline. Una suscripción activa avanza su período un intervalo." },
+    "help.void-invoice":          { en: "Voids an unpaid, pending or failed invoice.", es: "Anula una factura sin pagar, pendiente o fallida." },
+    "help.refund-invoice":        { en: "Bookkeeping only: no money moves at the provider. Optionally ends the subscription too.", es: "Solo registro contable: no mueve dinero en el proveedor. Opcionalmente termina también la suscripción." },
+    "help.reactivate-tenant":     { en: "Unfreezes a paused or inactive tenant. Billing jobs may pause it again if its plan is still the free one.", es: "Descongela un espacio pausado o inactivo. Los trabajos de facturación pueden volver a pausarlo si su plan sigue siendo el gratuito." },
+    // Confirm
+    confirmTitle:         { en: "Confirm billing action", es: "Confirmar acción de facturación" },
+    confirmSummary:       { en: "{{action}} on {{target}} (status: {{status}}). Reason: {{reason}}", es: "{{action}} sobre {{target}} (estado: {{status}}). Motivo: {{reason}}" },
+    confirmComp:          { en: " Active until {{date}}.", es: " Activa hasta {{date}}." },
+    confirmPaid:          { en: " Records a payment of {{amount}} {{currency}} (ref. {{reference}}).", es: " Registra un pago de {{amount}} {{currency}} (ref. {{reference}})." },
+    confirmCancel:        { en: " The subscription is cancelled at the provider first.", es: " La suscripción se cancela primero en el proveedor." },
+    confirmRefundEnds:    { en: " The linked subscription is cancelled too.", es: " La suscripción vinculada también se cancela." },
+    confirmAudited:       { en: " This is recorded in the audit log.", es: " Queda registrado en el registro de auditoría." },
+    // Results
+    resultNotApplied:     { en: "No change: the target is no longer in the expected status (now: {{status}}). Reload and retry.", es: "Sin cambios: el objetivo ya no está en el estado esperado (ahora: {{status}}). Recarga e intenta de nuevo." },
+    actionFailed:         { en: "The action could not be completed.", es: "No se pudo completar la acción." },
+    // Audit
+    auditTitle:           { en: "Recent audit log", es: "Registro de auditoría reciente" },
+    auditNoTenant:        { en: "Select a tenant to see its audit log.", es: "Selecciona un espacio para ver su registro de auditoría." },
+    auditEmpty:           { en: "No audit records for this tenant.", es: "No hay registros de auditoría para este espacio." },
+    auditError:           { en: "Could not load the audit log.", es: "No se pudo cargar el registro de auditoría." },
+    auditMore:            { en: "Older records exist beyond the latest 25.", es: "Existen registros más antiguos además de los últimos 25." },
+    refresh:              { en: "Refresh", es: "Actualizar" },
+    colWhen:              { en: "When", es: "Cuándo" },
+    colAction:            { en: "Action", es: "Acción" },
+    colTarget:            { en: "Target", es: "Objetivo" },
+    colReason:            { en: "Reason", es: "Motivo" },
+    // Validation errors
+    "error.targetRequired":            { en: "Select a target first.", es: "Selecciona primero un objetivo." },
+    "error.targetStatusNotAllowed":    { en: "This action cannot run on a target in its current status.", es: "Esta acción no puede ejecutarse sobre un objetivo en su estado actual." },
+    "error.reasonRequired":            { en: "A reason is required.", es: "El motivo es obligatorio." },
+    "error.reasonTooLong":             { en: "The reason must be at most 1000 characters.", es: "El motivo debe tener como máximo 1000 caracteres." },
+    "error.periodEndInvalid":          { en: "Choose a valid future date.", es: "Elige una fecha futura válida." },
+    "error.amountInvalid":             { en: "Enter a positive amount.", es: "Ingresa un monto positivo." },
+    "error.currencyInvalid":           { en: "Use a 3-letter ISO currency code.", es: "Usa un código de moneda ISO de 3 letras." },
+    "error.currencyMismatch":          { en: "The currency must match the invoice currency.", es: "La moneda debe coincidir con la de la factura." },
+    "error.amountShort":               { en: "The amount does not cover the invoice.", es: "El monto no cubre la factura." },
+    "error.externalReferenceRequired": { en: "A payment reference is required.", es: "La referencia del pago es obligatoria." },
+    "error.externalReferenceTooLong":  { en: "The reference must be at most 200 characters.", es: "La referencia debe tener como máximo 200 caracteres." },
+    "error.subscriptionStatusRequired":{ en: "Choose the linked subscription's current status.", es: "Elige el estado actual de la suscripción vinculada." },
 };
 
 // ---------------------------------------------------------------------------
@@ -801,6 +909,8 @@ type UiStrings = {
     pwa: typeof pwa;
     /** Queue management dashboard strings */
     queue: typeof queueNs;
+    /** System-owner billing operator page strings */
+    billingAdmin: typeof billingAdmin;
     workspace: typeof workspace;
     quickMenu: typeof quickMenu;
     files: typeof files;
@@ -859,6 +969,7 @@ export const uiStrings: UiStrings = {
     preferences,
     pwa,
     queue: queueNs,
+    billingAdmin,
     workspace,
     quickMenu,
     files,
