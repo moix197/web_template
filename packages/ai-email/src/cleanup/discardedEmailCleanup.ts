@@ -44,7 +44,7 @@ export async function discardedEmailCleanup(deps: DiscardedEmailCleanupDeps): Pr
             let allDraftsDeleted = true;
             for (const draft of drafts) {
                 try {
-                    await deps.deleteItemFromDb({ id: draft._id.toString(), category: "aiEmailDrafts", models: deps.models });
+                    await deps.deleteItemFromDb({ id: draft._id.toString(), category: "aiEmailDrafts", models: deps.models, filterValues: { tenantId: email.tenantId } });
                 } catch (draftErr: any) {
                     console.warn(`[DiscardedEmailCleanup] Failed to delete draft ${draft._id} for email ${emailId}: ${draftErr?.message}`);
                     allDraftsDeleted = false;
@@ -53,7 +53,8 @@ export async function discardedEmailCleanup(deps: DiscardedEmailCleanupDeps): Pr
 
             // Only delete parent email if ALL child drafts were deleted (M5 — no orphaned refs)
             if (allDraftsDeleted) {
-                await deps.deleteItemFromDb({ id: emailId, category: "incomingEmails", models: deps.models });
+                // Cross-tenant sweep: each delete is pinned to the swept document's own tenant.
+                await deps.deleteItemFromDb({ id: emailId, category: "incomingEmails", models: deps.models, filterValues: { tenantId: email.tenantId } });
             } else {
                 console.warn(`[DiscardedEmailCleanup] Skipping email ${emailId} deletion — some drafts failed to delete`);
             }
