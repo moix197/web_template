@@ -1180,7 +1180,7 @@ These fields continue to work but new code should use the `dates` array for indu
 -   **Input Validation**: Config-driven validation rules. User HTML (`richText` fields, comment bodies, book pages) goes through the allow-list sanitizer `sanitizeRichTextHtml()` (`@moix197/helpers/src/sanitizeHtml`, built on `sanitize-html`) on write in `validateValuesFromDataModelAndReturnOnlyValidOnes` and again before any `dangerouslySetInnerHTML`; never render user HTML without it. Book pages render with `sanitizeBookHtml()`, which additionally allows a few inline styles (color, background-color, text-align, font-weight, font-style, text-decoration) and https iframes from YouTube / youtube-nocookie / player.vimeo.com; comments keep the strict profile
 -   **Select options**: `select` / `searchableSelect` / `multiSearchableSelect` fields with static `options` (string arrays or `{ value, name }` objects) reject values outside the list (e.g. `tenants.industry` only accepts the industries listed in its create form). String option sources are only enforced when the caller injects `resolveOptions` into `validateValuesFromDataModelAndReturnOnlyValidOnes`; `buildOptionsResolver(industry)` (`apps/base-app/src/data/roles/utils.ts`) resolves `"roles"` to the tenant industry's role keys (wired in `/api/generateWorkspaceInvite`). Other DB-backed sources (`"contacts"`, `"userTenants"`, ...) are not resolved
 -   **Membership hierarchy**: every role in `roles/registry.ts` has a numeric `rank` (owner highest). `userTenants` runs the `validateMembershipChange` hook (`@moix197/server-helpers`) on update and delete: members can only manage and assign roles ranked at or below their own, cannot change their own role or status, and the last active owner cannot be demoted, deactivated or deleted (checked inside the write transaction, race-safe against concurrent demotions). `userTenants` also sets `disableBulkUpdate: true` so memberships are only changed one at a time
--   **Payment Security**: Auto-encrypted merchant credentials (MerchantAccounts / EmailIntegration hooks encrypt `credentials` in `$set`, top-level operator-less updates and dotted `credentials.x` keys; `apps/base-app/src/lib/mongooseCredentialHooks.ts`)
+-   **Payment Security**: Auto-encrypted merchant credentials (MerchantAccounts / EmailIntegration hooks encrypt `credentials` in `$set`, top-level operator-less updates and dotted `credentials.x` keys and `$setOnInsert.credentials`; pipeline (array) updates touching credentials are refused; `apps/base-app/src/lib/mongooseCredentialHooks.ts`)
 
 ### Security Headers & CI Hardening
 
@@ -1564,6 +1564,8 @@ Three automated workers manage subscription state transitions:
 **Action:** Sets `status="active"`, calculates `currentPeriodStart` and `currentPeriodEnd`
 
 **Why:** Downgrades are scheduled for the next billing cycle. This worker activates them at the right time.
+
+**One scheduled row per tenant:** `POST /api/payments/subscription` reuses the tenant's `scheduled` row on a repeated downgrade, and the Subscription model's partial unique index `{ tenantId, parent_id }` (`status: "scheduled"`) makes a concurrent second insert fail (the route then updates the winner). The index cannot build while legacy duplicates exist: list them with `npm run subscriptions:find-duplicate-scheduled -w web_template` (report only, never deletes) and resolve them by hand.
 
 #### 3. Cancel PayPal Subscriptions (48-Hour Grace Period)
 

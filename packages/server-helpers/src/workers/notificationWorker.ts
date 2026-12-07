@@ -71,7 +71,9 @@ export interface NotificationWorkerConfig {
  * (both server-set when the job was queued). Throws when neither is a valid id.
  */
 function requireJobTenantId(data: NotificationJobData): string {
-    const tenantId = idToString(data.itemData.tenantId) ?? data.userContext.tenantId;
+    // An empty / malformed item tenantId falls back to the enqueuing user's.
+    const itemTenantId = idToString(data.itemData.tenantId);
+    const tenantId = isObjectIdString(itemTenantId) ? itemTenantId : data.userContext.tenantId;
     if (!isObjectIdString(tenantId)) {
         throw new Error("[NotificationWorker] Job has no tenantId: fromDbValues lookups cannot be tenant-pinned.");
     }

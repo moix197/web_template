@@ -26,14 +26,28 @@ const NON_CONSTRAINING_KEYS: ReadonlySet<string> = new Set(["$comment"]);
 /**
  * `$expr` with a literal that is always truthy, so it matches every document.
  * Aggregation truthiness: only `false`, `0`, `null` and missing are falsy, so
- * `true`, a non-zero number, an array and any string that is not a `$field`
- * path (including `""` and `$$` variables such as `$$ROOT`) all match-all.
+ * `true`, a non-zero number, an array, any string that is not a `$field`
+ * path (including `""` and `$$` variables such as `$$ROOT`), an empty object
+ * and `{ $literal: <truthy> }` all match-all.
  */
 function isAlwaysTrueExpr(key: string, value: unknown): boolean {
-    if (key !== "$expr") return false;
+    return key === "$expr" && isAlwaysTruthyExpression(value);
+}
+
+function isAlwaysTruthyExpression(value: unknown): boolean {
     if (value === true || Array.isArray(value)) return true;
     if (typeof value === "number") return value !== 0;
-    return typeof value === "string" && !/^\$[^$]/.test(value);
+    if (typeof value === "string") return !/^\$[^$]/.test(value);
+    if (!isPlainObject(value)) return false;
+    const keys = Object.keys(value);
+    // `{}` is an (empty, truthy) object literal; `{ $literal: v }` is v unparsed.
+    if (keys.length === 0) return true;
+    return keys.length === 1 && keys[0] === "$literal" && isTruthyLiteral(value.$literal);
+}
+
+/** Aggregation truthiness of an unparsed literal: only false / 0 / null / missing are falsy. */
+function isTruthyLiteral(value: unknown): boolean {
+    return value !== false && value !== 0 && value !== null && value !== undefined;
 }
 
 /**
