@@ -104,8 +104,8 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
 
             expect(event.type).toBe("subscription.activated");
             expect(event.tenantId).toBe(SYSTEM_TENANT_ID);
-            // providerEventId must be stable: uses data.id from webhook body
-            expect(event.providerEventId).toBe(PREAPPROVAL_ID);
+            // providerEventId is keyed on data.id (+ fetched status / last update)
+            expect(event.providerEventId.startsWith(`${PREAPPROVAL_ID}:`)).toBe(true);
             expect(event.providerSubscriptionId).toBe(PREAPPROVAL_ID);
             expect(event.subscriptionId).toBe(SUBSCRIPTION_MONGO_ID);
             expect(event.raw).toBe(body);
@@ -132,8 +132,8 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
             const body = { type: "subscription_preapproval", data: { id: PREAPPROVAL_ID } };
             const event = await provider.parseWebhookEvent({}, body, deps);
 
-            // providerEventId must come from body.data.id, NOT from the fetched preapproval.id
-            expect(event.providerEventId).toBe(PREAPPROVAL_ID);
+            // providerEventId is keyed on body.data.id, NOT on the fetched preapproval.id
+            expect(event.providerEventId.startsWith(`${PREAPPROVAL_ID}:`)).toBe(true);
         });
     });
 
@@ -155,7 +155,7 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
 
             const event = await provider.parseWebhookEvent({}, body, makeDeps());
             expect(event.type).toBe("subscription.cancelled");
-            expect(event.providerEventId).toBe("2c938084726fca480172750000000002");
+            expect(event.providerEventId.startsWith(`${"2c938084726fca480172750000000002"}:`)).toBe(true);
         });
     });
 
@@ -204,7 +204,7 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
             expect(event.type).toBe("subscription.payment_completed");
             expect(event.tenantId).toBe(SYSTEM_TENANT_ID);
             // providerEventId = payment's id (stringified) — stable across retries
-            expect(event.providerEventId).toBe(PAYMENT_ID_STR);
+            expect(event.providerEventId.startsWith(`${PAYMENT_ID_STR}:`)).toBe(true);
             expect(event.captureId).toBe(PAYMENT_ID_STR);
             expect(event.amount).toBe(1500.0);
             expect(event.currency).toBe("ARS");
@@ -240,7 +240,7 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
             expect(event.tenantId).toBe(SYSTEM_TENANT_ID);
             expect(event.subscriptionId).toBe(SUBSCRIPTION_MONGO_ID);
             // providerEventId = payment's id (stringified) — stable across retries
-            expect(event.providerEventId).toBe(PAYMENT_ID_STR);
+            expect(event.providerEventId.startsWith(`${PAYMENT_ID_STR}:`)).toBe(true);
             // No providerSubscriptionId on the proration one-off path — the
             // dispatcher resolves the subscription by our MongoDB _id.
             expect(event.providerSubscriptionId).toBeUndefined();
@@ -277,7 +277,7 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
 
             expect(event.type).toBe("payment.refunded");
             expect(event.tenantId).toBe(SYSTEM_TENANT_ID);
-            expect(event.providerEventId).toBe(REFUND_PAYMENT_ID_STR);
+            expect(event.providerEventId.startsWith(`${REFUND_PAYMENT_ID_STR}:`)).toBe(true);
             expect(event.captureId).toBe(REFUND_PAYMENT_ID_STR);
             // No subscriptionId on refund events — dispatcher resolves from transaction
             expect(event.subscriptionId).toBeUndefined();
@@ -330,7 +330,7 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
 
             expect(event.type).toBe("payment.reversed");
             expect(event.tenantId).toBe(SYSTEM_TENANT_ID);
-            expect(event.providerEventId).toBe(CB_PAYMENT_ID_STR);
+            expect(event.providerEventId.startsWith(`${CB_PAYMENT_ID_STR}:`)).toBe(true);
             expect(event.captureId).toBe(CB_PAYMENT_ID_STR);
             // No subscriptionId — dispatcher resolves from transaction
             expect(event.subscriptionId).toBeUndefined();
@@ -365,7 +365,7 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
 
             expect(event.type).toBe("subscription.payment_failed");
             expect(event.tenantId).toBe(SYSTEM_TENANT_ID);
-            expect(event.providerEventId).toBe(FAILED_PAYMENT_ID_STR);
+            expect(event.providerEventId.startsWith(`${FAILED_PAYMENT_ID_STR}:`)).toBe(true);
             expect(event.subscriptionId).toBe(SUBSCRIPTION_MONGO_ID);
             expect(event.amount).toBe(1500.0);
             expect(event.currency).toBe("ARS");
@@ -478,5 +478,77 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
             }
             expect(caughtEvent).toBeNull();
         });
+    });
+});
+
+// ---- M11 regression: the dedup key must distinguish real state changes ----
+
+describe("MercadoPago providerEventId — state-aware dedup key", () => {
+    beforeEach(() => vi.clearAllMocks());
+
+    const preapprovalBody = { type: "subscription_preapproval", data: { id: PREAPPROVAL_ID } };
+    const paymentBody = { type: "payment", data: { id: PAYMENT_ID_STR } };
+
+    const preapproval = (status: string, last_modified: string) => ({
+        id: PREAPPROVAL_ID,
+        status,
+        last_modified,
+        external_reference: EXTERNAL_REFERENCE,
+    });
+
+    it("authorized → cancelled on the same PreApproval yields two distinct keys", async () => {
+        const provider = makeProvider();
+        mockPreApprovalGet
+            .mockResolvedValueOnce(preapproval("authorized", "2026-01-01T00:00:00.000-03:00"))
+            .mockResolvedValueOnce(preapproval("cancelled", "2026-02-01T00:00:00.000-03:00"));
+
+        const first = await provider.parseWebhookEvent({}, preapprovalBody, makeDeps());
+        const second = await provider.parseWebhookEvent({}, preapprovalBody, makeDeps());
+
+        expect(first.type).toBe("subscription.activated");
+        expect(second.type).toBe("subscription.cancelled");
+        expect(second.providerEventId).not.toBe(first.providerEventId);
+    });
+
+    it("a redelivery of the same state yields the same key (replay still deduped)", async () => {
+        const provider = makeProvider();
+        const state = preapproval("authorized", "2026-01-01T00:00:00.000-03:00");
+        mockPreApprovalGet.mockResolvedValueOnce(state).mockResolvedValueOnce(state);
+
+        const first = await provider.parseWebhookEvent({}, preapprovalBody, makeDeps());
+        const replay = await provider.parseWebhookEvent({}, preapprovalBody, makeDeps());
+
+        expect(replay.providerEventId).toBe(first.providerEventId);
+        expect(first.providerEventId).toBe(
+            `${PREAPPROVAL_ID}:authorized:2026-01-01T00:00:00.000-03:00`
+        );
+    });
+
+    it("approved → refunded on the same payment yields two distinct keys", async () => {
+        const provider = makeProvider();
+        mockPaymentGet
+            .mockResolvedValueOnce({
+                id: PAYMENT_ID_NUM,
+                status: "approved",
+                date_last_updated: "2026-01-01T00:00:00.000-03:00",
+                transaction_amount: 100,
+                currency_id: "ARS",
+                external_reference: `${EXTERNAL_REFERENCE}:proration`,
+            })
+            .mockResolvedValueOnce({
+                id: PAYMENT_ID_NUM,
+                status: "refunded",
+                date_last_updated: "2026-01-05T00:00:00.000-03:00",
+                external_reference: `${EXTERNAL_REFERENCE}:proration`,
+            });
+
+        const approved = await provider.parseWebhookEvent({}, paymentBody, makeDeps());
+        const refunded = await provider.parseWebhookEvent({}, paymentBody, makeDeps());
+
+        expect(approved.type).toBe("subscription.payment_completed");
+        expect(refunded.type).toBe("payment.refunded");
+        expect(refunded.providerEventId).not.toBe(approved.providerEventId);
+        // captureId stays the bare payment id (transaction lookup key)
+        expect(refunded.captureId).toBe(PAYMENT_ID_STR);
     });
 });

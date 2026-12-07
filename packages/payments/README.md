@@ -108,7 +108,7 @@ dispatchWebhookEvent(
 ): Promise<WebhookDispatchResult>
 ```
 
-It first performs **event-level dedup**: inserting a `WebhookEvent` record keyed on `(tenantId, provider, providerEventId)`. A duplicate-key error (Mongo code `11000`) short-circuits with `{ status: "already_processed" }`. If processing then throws, the claim is released (deleted via the optional `deleteItemFromDb` dep, else marked `failed`) and the error is re-thrown so the route answers 5xx and the provider's retry is reprocessed instead of being swallowed as a duplicate. The caller (the webhook route) is responsible for signature verification and parsing before calling this; the `[provider]` route answers 401 on an invalid signature and 404 for an unknown provider.
+It first performs **event-level dedup**: inserting a `WebhookEvent` record keyed on `(tenantId, provider, providerEventId)`. On a duplicate-key error (Mongo code `11000`) the existing claim decides: `success` (or gone) → `{ status: "already_processed" }`; `processing` younger than `WEBHOOK_CLAIM_STALE_MS` (10 min) → throws (5xx, the provider retries later); `failed`, or `processing` older than that (a crashed/timed-out attempt) → taken over with a compare-and-set on `(resultStatus, processedAt)` and reprocessed. If processing throws, the claim is released (deleted via the optional `deleteItemFromDb` dep, else marked `failed`) and the error is re-thrown so the route answers 5xx and the provider's retry is reprocessed instead of being swallowed as a duplicate. The caller (the webhook route) is responsible for signature verification and parsing before calling this; the `[provider]` route answers 401 on an invalid signature and 404 for an unknown provider.
 
 - **`WebhookDispatchDeps`** — `{ getDataFromDb; addItemToDb; updateItemFromDb; deleteItemFromDb?; secureBroadcast; mapPaymentStatus?; models }`. `mapPaymentStatus` maps a raw provider status string to a `PaymentStatus`; when omitted it defaults to treating unknown strings as `"pending"`.
 - **`WebhookDispatchResult`** — `{ status: "processed" | "already_processed" | "ignored" | "error"; transactionId?; invoiceStatus?; message? }`.
@@ -121,17 +121,28 @@ What the dispatcher does with each `CanonicalPaymentEvent.type`:
 
 | `type` | Dispatcher action |
 |---|---|
-| `subscription.activated` | Cancel any other active subs for the tenant, **activate** this subscription, clear any mid-trial flag, and sync tenant status from the plan. |
+| `subscription.activated` | Cancel any other active subs for the tenant, **activate** this subscription, clear any mid-trial flag, and sync tenant status from the plan. A locally `cancelled`/`expired` subscription is never re-activated (returns `ignored`). |
 | `subscription.cancelled` | Set `cancelAt` to the current period end — subscription **remains active until end of billing period**. |
 | `subscription.expired` | Set subscription status to `expired` with `cancelAt = now`. |
 | `subscription.suspended` | **Suspend** the subscription. Supports lookup by `providerSubscriptionId` OR directly by our `subscriptionId` (used for MercadoPago proration payment_failed events). |
 | `subscription.payment_failed` | Same suspend path as `subscription.suspended` (a failed recurring charge suspends the subscription). |
-| `subscription.payment_completed` | Move a `payment_session_pending` subscription to `pending_activation` (first payment), then create a recurring invoice + transaction. |
-| `payment.completed` | Resolve the invoice from the raw payload `custom_id`, then record a **one-time payment** transaction via `processPaymentWebhook`. |
+| `subscription.payment_completed` | Move a `payment_session_pending` subscription to `pending_activation` (first payment), then create a recurring invoice + transaction. The invoice is `paid` (and the billing period advanced) only when the charge covers the subscription `price` — or the recorded `meta.proratedAmount` for an upgrade — in the subscription currency; otherwise it is created `pending`, the period is **not** advanced and the mismatch is logged. |
+| `payment.completed` | Resolve the invoice from the raw payload `custom_id`, then record a **one-time payment** transaction via `processPaymentWebhook` (see "Invoice payment integrity"). |
 | `payment.failed` | Same one-time-payment path, recording a failed/denied transaction. |
 | `payment.refunded` | Look up the original transaction by `captureId`, mark it **and** its invoice `refunded` (idempotent — already-refunded short-circuits). |
 | `payment.reversed` | Mark the transaction `failed` (chargeback); the invoice is intentionally left untouched. |
 | `ignored` | No-op — returns `{ status: "ignored" }`. (Unknown types also fall through to `ignored`.) |
+
+---
+
+## Invoice payment integrity
+
+`src/helpers/invoiceStatus.ts` (pure) + `processPaymentWebhook` (`src/helpers/webhook.ts`), shared by the capture route and the webhook dispatcher:
+
+- **`evaluatePaymentSufficiency({ paidAmount, paidCurrency, amountDue, dueCurrency })`** → `{ sufficient, reason? }` (`"currency_mismatch" | "amount_short" | "invalid_amount"`). Same currency (case-insensitive) and paid ≥ due after rounding both to the currency's minor unit (JPY/CLP… 0, KWD/BHD… 3, default 2). A `paid` capture that fails this check leaves the invoice `pending` and logs `[payments] Captured payment does not cover invoice` with both amounts.
+- **`INVOICE_STATUS_TRANSITIONS`** — allowed invoice moves: `unpaid → pending|paid|failed|void`, `pending → unpaid|paid|failed|void|refunded`, `failed → paid|void`, `void → paid`, `paid → refunded`, `refunded →` (final). `paid` is sticky: later pending/failed events never regress it. Helpers: `isInvoiceTransitionAllowed(from, to)`, `resolveInvoiceStatus(current, proposed)` (proposed if allowed, else current), `invoiceStatusesAllowedToReach(to)` (the compare-and-set filter used when writing the status).
+- **`isInvoiceChargeable(status)` / `assertInvoiceChargeable(invoice)`** — `paid` or any `isTerminalStatus()` status (`void`, `refunded`, `failed`) can't be charged. `findOrCreatePaymentInvoice` throws for such an existing invoice; the capture route refuses before calling the provider.
+- `processPaymentWebhook` links the transaction with `$addToSet` and writes the status compare-and-set; a transaction insert that loses the `(tenantId, transactionId)` unique-index race reuses the existing row. Result includes `paymentSufficient`.
 
 ---
 
@@ -141,10 +152,20 @@ All routes live under `apps/base-app/src/app/api/`. The payment routes resolve t
 
 | Route | Method | Purpose | Auth model |
 |---|---|---|---|
-| `/api/payments/checkout` | POST | Create a one-time checkout session (`createOneTimePayment`). | `customApiHandler` auth — `checkoutSessions:create`, system roles `owner`/`user`. (`requireUserWithRole` category is always `"userTenants"`.) |
-| `/api/payments/capture` | POST | Capture an authorized one-time payment (`capturePayment`); writes transaction + invoice status idempotently. | `customApiHandler` auth — `checkoutSessions:read`. |
-| `/api/payments/subscription` | POST | Create / upgrade / downgrade a platform subscription. Proration is computed once and passed to `createSubscription`; downgrades are fully provider-agnostic (schedule a future subscription, no provider API call). | `customApiHandler` auth — `subscriptions:update`, system role `owner`. SYSTEM-tenant scoped. |
+| `/api/payments/checkout` | POST | Create a one-time checkout session (`createOneTimePayment`). Only `status: "active"` plans with a one-time interval (`once`/`unit`/`hour`); the charged amount/currency are the invoice's `amountDue`/`currency`; settled invoices are rejected. | `customApiHandler` auth — `checkoutSessions:create`, system roles `owner`/`user`. (`requireUserWithRole` category is always `"userTenants"`.) |
+| `/api/payments/capture` | POST | Capture an authorized one-time payment (`capturePayment`) and record it via `processPaymentWebhook` (sufficiency gate, sticky `paid`, idempotent transaction). Settled invoices are rejected before the provider call. | `customApiHandler` auth — `checkoutSessions:read`. |
+| `/api/payments/subscription` | POST | Create / upgrade / downgrade a platform subscription. Only SYSTEM-tenant plans with `ownerType: "system"` and `status: "active"`. Proration is computed once and passed to `createSubscription`; downgrades are fully provider-agnostic (schedule a future subscription, no provider API call). | `customApiHandler` auth — `subscriptions:update`, system role `owner`. SYSTEM-tenant scoped. |
 | `/api/webhooks/[provider]` | POST | Provider-to-server webhook: resolve provider from the `[provider]` path segment → fetch connected merchant account → `verifyWebhookSignature` → `parseWebhookEvent` → `dispatchWebhookEvent`. | **NO user auth.** `verifyWebhookSignature` is the sole gate — an unregistered provider, a missing merchant account, or a failed signature check all reject before any DB write. |
+
+---
+
+## PayPal
+
+`src/providers/paypal.ts`.
+
+- **Webhook pre-validation** — `hasPlausiblePayPalTransmission(headers, now?)` runs before the OAuth + `verify-webhook-signature` round trip: all five `paypal-*` transmission headers present, `paypal-cert-url` is `https://` on `paypal.com`/`*.paypal.com`, and `paypal-transmission-time` within `PAYPAL_WEBHOOK_MAX_AGE_MS` (72h, PayPal's retry window). Failing any check returns `false` (route answers 401) with no outbound call. `PAYPAL_WEBHOOK_ID` unset still returns `false`.
+- **Timeouts** — every outbound REST `fetch` uses `AbortSignal.timeout(PAYPAL_FETCH_TIMEOUT_MS)` (15s). Calls through the PayPal SDK client (`orders` create/capture/get) use the SDK's own HTTP client.
+- `PAYMENT.SALE.COMPLETED` sales use the v1 amount shape (`amount.total` / `amount.currency`); the parser reads it, falling back to `value` / `currency_code`.
 
 ---
 
@@ -170,6 +191,7 @@ MercadoPago subscriptions use the **no-plan hosted flow** — no bound `PreAppro
 
 1. **Missing-secret guard** — if `mp_webhook_secret` is absent or empty, return `false`. Unsigned webhooks are **never** silently accepted.
 2. Parse `x-signature` (`ts=<epoch>,v1=<hex>`). Reject a `ts` (seconds or ms) more than `MERCADOPAGO_SIGNATURE_MAX_AGE_MS` (72h) from now — replay window; replays inside it are absorbed by the dispatcher dedup.
+   The dedup key (`providerEventId`) is `buildMercadoPagoEventId(id, status, lastUpdated)` of the **fetched** resource (PreApproval `last_modified` / Payment `date_last_updated`), so each real state change (authorized → cancelled, approved → refunded) is processed while redeliveries of an already-processed state are not.
 3. Build the manifest `id:<data.id lowercased>;request-id:<x-request-id>;ts:<ts>;`.
 4. Compute HMAC-SHA256(manifest, secret) and compare to `v1` with `crypto.timingSafeEqual` (never `===`). Length mismatch or any missing field → `false`.
 

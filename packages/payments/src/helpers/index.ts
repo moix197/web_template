@@ -2,6 +2,7 @@
 export * from "./contact";
 export * from "./deduplication";
 export * from "./invoice";
+export * from "./invoiceStatus";
 export * from "./periods";
 export * from "./proration";
 export * from "./provider";

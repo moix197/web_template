@@ -166,6 +166,10 @@ describe("processPaymentWebhook", () => {
 
     const fakeInvoice = {
         _id: "inv1",
+        tenantId: "t1",
+        status: "pending",
+        amountDue: 50,
+        currency: "USD",
         transactions: [],
     };
 
@@ -223,17 +227,139 @@ describe("processPaymentWebhook", () => {
 
         await processPaymentWebhook(baseParams, mockDeps);
 
-        // Invoice should be updated with status and transaction array
+        // Transaction linked atomically ($addToSet), tenant-scoped
         expect(mockDeps.updateItemFromDb).toHaveBeenCalledWith(
             expect.objectContaining({
                 category: "invoices",
                 id: "inv1",
-                data: expect.objectContaining({
-                    status: "paid",
-                    transactions: expect.arrayContaining(["txn1"]),
-                }),
+                filterValues: { tenantId: "t1" },
+                customUpdateField: { $addToSet: { transactions: "txn1" } },
             })
         );
+        // Status written as compare-and-set: only from states that may reach paid
+        expect(mockDeps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "invoices",
+                id: "inv1",
+                data: { status: "paid" },
+                filterValues: {
+                    tenantId: "t1",
+                    status: { $in: expect.not.arrayContaining(["refunded"]) },
+                },
+            })
+        );
+    });
+
+    // ---- M8 regression: amount / currency sufficiency ----
+
+    const invoiceStatusWrites = () =>
+        mockDeps.updateItemFromDb.mock.calls.filter(
+            (c: any[]) => c[0].category === "invoices" && c[0].data?.status
+        );
+
+    it("does NOT mark the invoice paid when the captured amount is short", async () => {
+        const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+        mockDeps.getDataFromDb
+            .mockResolvedValueOnce([fakeInvoice])
+            .mockResolvedValueOnce([])
+            .mockResolvedValueOnce([]);
+        mockDeps.addItemToDb.mockResolvedValue(fakeTransaction);
+
+        const result = await processPaymentWebhook(
+            { ...baseParams, amount: 49.99 },
+            mockDeps
+        );
+
+        expect(result.invoiceStatus).toBe("pending");
+        expect(result.paymentSufficient).toBe(false);
+        expect(invoiceStatusWrites()).toHaveLength(0);
+        expect(errSpy).toHaveBeenCalledWith(
+            expect.stringContaining("does not cover invoice"),
+            expect.objectContaining({ reason: "amount_short" })
+        );
+        errSpy.mockRestore();
+    });
+
+    it("does NOT mark the invoice paid on a currency mismatch", async () => {
+        const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+        mockDeps.getDataFromDb
+            .mockResolvedValueOnce([fakeInvoice])
+            .mockResolvedValueOnce([])
+            .mockResolvedValueOnce([]);
+        mockDeps.addItemToDb.mockResolvedValue(fakeTransaction);
+
+        const result = await processPaymentWebhook(
+            { ...baseParams, amount: 5000, currency: "ARS" },
+            mockDeps
+        );
+
+        expect(result.invoiceStatus).toBe("pending");
+        expect(invoiceStatusWrites()).toHaveLength(0);
+        errSpy.mockRestore();
+    });
+
+    // ---- M9 regression: paid is sticky ----
+
+    it("never flips a paid invoice back to pending on a later event", async () => {
+        mockDeps.getDataFromDb
+            .mockResolvedValueOnce([{ ...fakeInvoice, status: "paid" }])
+            .mockResolvedValueOnce([]);
+        mockDeps.addItemToDb.mockResolvedValue(fakeTransaction);
+
+        const result = await processPaymentWebhook(
+            { ...baseParams, captureId: "cap2", status: "pending" as any },
+            mockDeps
+        );
+
+        expect(result.invoiceStatus).toBe("paid");
+        expect(invoiceStatusWrites()).toHaveLength(0);
+    });
+
+    it("never voids a paid invoice on a later failed capture", async () => {
+        mockDeps.getDataFromDb
+            .mockResolvedValueOnce([{ ...fakeInvoice, status: "paid" }])
+            .mockResolvedValueOnce([]) // no existing transaction
+            .mockResolvedValueOnce([]); // determineInvoiceStatus: no other txns
+        mockDeps.addItemToDb.mockResolvedValue(fakeTransaction);
+
+        const result = await processPaymentWebhook(
+            { ...baseParams, captureId: "cap2", status: "failed" as any },
+            mockDeps
+        );
+
+        expect(result.invoiceStatus).toBe("paid");
+        expect(invoiceStatusWrites()).toHaveLength(0);
+    });
+
+    // ---- M11: idempotent transaction creation under a race ----
+
+    it("reuses the existing transaction when a concurrent insert wins the unique index", async () => {
+        mockDeps.getDataFromDb
+            .mockResolvedValueOnce([fakeInvoice])
+            .mockResolvedValueOnce([]) // not there yet
+            .mockResolvedValueOnce([{ _id: "txn-race" }]) // re-read after 11000
+            .mockResolvedValueOnce([]); // checkout sessions
+        mockDeps.addItemToDb.mockRejectedValue(Object.assign(new Error("dup"), { code: 11000 }));
+
+        const result = await processPaymentWebhook(baseParams, mockDeps);
+
+        expect(result.isNewTransaction).toBe(false);
+        expect(result.transaction._id).toBe("txn-race");
+        expect(mockDeps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: { $addToSet: { transactions: "txn-race" } },
+            })
+        );
+    });
+
+    it("rethrows non-duplicate insert errors without touching the invoice", async () => {
+        mockDeps.getDataFromDb
+            .mockResolvedValueOnce([fakeInvoice])
+            .mockResolvedValueOnce([]);
+        mockDeps.addItemToDb.mockRejectedValue(new Error("db down"));
+
+        await expect(processPaymentWebhook(baseParams, mockDeps)).rejects.toThrow("db down");
+        expect(mockDeps.updateItemFromDb).not.toHaveBeenCalled();
     });
 
     it("does not create duplicate when transaction already exists", async () => {
