@@ -45,6 +45,7 @@ export default defineConfig({
             "packages/mailer",
             "packages/next-server",
             "packages/next-ui",
+            "packages/notifications",
             "packages/observability",
             "packages/payments",
             "packages/queue",

@@ -208,3 +208,6 @@ export function chunkArray<T>(array: T[], chunkSize: number): T[][] {
     }
     return chunks;
 }
+
+/** Max ids accepted by one /api/bulkUpdate request; clients send larger sets in chunks. */
+export const MAX_BULK_UPDATE_IDS = 100;

@@ -673,6 +673,14 @@ const showPagerControls = shouldShowPagerControls(
 
 ---
 
+### `batchProcessing.ts` — `processInBatches` / `chunkArray` / `MAX_BULK_UPDATE_IDS`
+
+- `processInBatches(items, processor, batchSize = 50)`: runs `processor` over `items` in parallel batches.
+- `chunkArray(array, chunkSize)`: splits an array into chunks.
+- `MAX_BULK_UPDATE_IDS` (100): ids accepted per `/api/bulkUpdate` request. Shared by the route and clients that send larger sets in chunks (`@moix197/notifications` mark-all-read).
+
+---
+
 ### Bulk Create Helpers
 
 Pure, client-safe utilities for the bulk-create feature. None of these import backend-only packages.

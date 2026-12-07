@@ -3,6 +3,7 @@ import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { getConfigByCategory } from "@/data/config/configs";
 import { assertBulkUpdateAllowed } from "@moix197/server-helpers";
+import { MAX_BULK_UPDATE_IDS } from "@moix197/helpers/src/batchProcessing";
 import { updateItemForCaller } from "../update/updateItem";
 
 interface BulkUpdateRequestBody {
@@ -12,16 +13,14 @@ interface BulkUpdateRequestBody {
     activeTenant?: { _id?: string };
 }
 
-const MAX_BULK_UPDATE_ITEMS = 100;
-
 function assertValidIds(ids: unknown): asserts ids is string[] {
     if (!Array.isArray(ids) || ids.length === 0) {
         throw new UserFacingError({ key: "errors.bulkUpdateIdsRequired", statusCode: 400 });
     }
-    if (ids.length > MAX_BULK_UPDATE_ITEMS) {
+    if (ids.length > MAX_BULK_UPDATE_IDS) {
         throw new UserFacingError({
             key: "errors.bulkUpdateTooManyIds",
-            args: { max: MAX_BULK_UPDATE_ITEMS },
+            args: { max: MAX_BULK_UPDATE_IDS },
             statusCode: 400,
         });
     }

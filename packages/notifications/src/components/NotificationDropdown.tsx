@@ -12,6 +12,8 @@ import {
 } from "@moix197/base-ui";
 import { FaBell } from "@react-icons/all-files/fa/FaBell";
 import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
+import { useNotificationActions } from "../providers/NotificationContextProvider";
+import { markAllNotificationsRead } from "../utils/markAllNotificationsRead";
 
 interface NotificationItem {
     _id: string;
@@ -68,6 +70,7 @@ export function NotificationDropdown({
     const [isLoading, setIsLoading] = useState(false);
     const router = useRouter();
     const { locale } = useLocale();
+    const { showNotification } = useNotificationActions();
 
     const markAsRead = async (notificationId: string) => {
         try {
@@ -102,26 +105,16 @@ export function NotificationDropdown({
 
         setIsLoading(true);
         try {
-            const response = await fetch("/api/bulkUpdate", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    category: "notifications",
-                    ids: unreadIds,
-                    data: {
-                        read: true,
-                        readAt: new Date().toISOString(),
-                    },
-                    activeTenant: { _id: activeTenantId },
-                }),
-            });
-
-            if (response.ok) {
-                onRefresh?.();
-            }
+            await markAllNotificationsRead({ ids: unreadIds, activeTenantId });
         } catch (error) {
             console.error("Error marking all notifications as read:", error);
+            showNotification({
+                err: true,
+                message: uiStrings.notifications.markAllReadFailed[locale],
+            });
         }
+        // Refresh either way: chunks sent before a failure stay marked read.
+        onRefresh?.();
         setIsLoading(false);
     };
 
