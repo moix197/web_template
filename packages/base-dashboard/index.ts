@@ -22,6 +22,8 @@ export type {
     DashboardFilters,
     FetchResult,
     UserTenantRow,
+    ResolvedClientCategoryConfig,
+    ResolvedClientConfigMap,
 } from "./src/types/dashboard.types";
 export type {
     ArrayListSection,

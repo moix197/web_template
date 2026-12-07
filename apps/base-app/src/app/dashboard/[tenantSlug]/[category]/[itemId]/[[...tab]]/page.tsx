@@ -23,6 +23,53 @@ import {
 import { DashboardDataContext } from "@moix197/dashboard";
 import { useTenantData } from "@moix197/workspaces";
 import { useRouter } from "next/navigation";
+import { isRecord, readProperty } from "@moix197/helpers";
+import type { DataRecord } from "@moix197/helpers";
+import type { DashboardItem, UpdateCbOptions } from "@moix197/dashboard";
+
+/**
+ * A copy of an embedded array's entries. Stored arrays are JSON (arrays, or
+ * unset -> `[]`); a string spreads into characters as before, and any other
+ * value throws as spreading a non-iterable did.
+ */
+function copyEntries(value: unknown): unknown[] {
+    if (Array.isArray(value)) return [...value];
+    if (typeof value === "string") return [...value];
+    throw new TypeError("existingArray is not iterable");
+}
+
+/**
+ * `{ [arrayName]: entries }` with `data` merged into entry `index` of
+ * `parentValues[arrayName]`; plain-object fields merge one level deep.
+ */
+function buildArrayEntryUpdate(
+    data: DataRecord,
+    parentValues: unknown,
+    { arrayName, index }: NonNullable<UpdateCbOptions["arrayContext"]>,
+): DataRecord {
+    const existingArray = readProperty(parentValues, arrayName) || [];
+    const existingItem = readProperty(existingArray, String(index)) || {};
+    // `Object.assign` copies own enumerable properties as the spreads did.
+    const updatedItem: DataRecord = Object.assign<DataRecord, unknown, DataRecord>(
+        {},
+        existingItem,
+        data,
+    );
+
+    for (const [key, value] of Object.entries(data)) {
+        if (isRecord(value) && !Array.isArray(value)) {
+            updatedItem[key] = Object.assign<DataRecord, unknown, DataRecord>(
+                {},
+                readProperty(existingItem, key),
+                value,
+            );
+        }
+    }
+
+    const newArray = copyEntries(existingArray);
+    newArray[index] = updatedItem;
+    return { [arrayName]: newArray };
+}
 
 function CategoryTabs() {
     const { category, itemId, tab, tenantSlug } = useParams() as {
@@ -32,7 +79,8 @@ function CategoryTabs() {
         tenantSlug: string;
     };
 
-    const [existingValues, setExistingValues] = useState<any>({});
+    // The loaded item; `null` once the fetch finds none (access removed).
+    const [existingValues, setExistingValues] = useState<DashboardItem | null>({});
     const { showNotification } = useNotificationActions();
     const { config } = useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
@@ -124,40 +172,11 @@ function CategoryTabs() {
             itemId: item_id,
             arrayContext,
             parentValues,
-        }: {
-            data: any;
-            category: string;
-            itemId: unknown;
-            arrayContext?: { arrayName: string; index: number };
-            parentValues?: any;
-        }) => {
-            let processedData = data;
-
-            if (arrayContext && parentValues) {
-                const { arrayName, index } = arrayContext;
-                const existingArray = parentValues[arrayName] || [];
-                const existingItem = existingArray[index] || {};
-                const updatedItem = { ...existingItem, ...data };
-
-                for (const [key, value] of Object.entries(
-                    data as Record<string, any>,
-                )) {
-                    if (
-                        typeof value === "object" &&
-                        value !== null &&
-                        !Array.isArray(value)
-                    ) {
-                        updatedItem[key] = {
-                            ...existingItem[key],
-                            ...value,
-                        };
-                    }
-                }
-
-                const newArray = [...existingArray];
-                newArray[index] = updatedItem;
-                processedData = { [arrayName]: newArray };
-            }
+        }: UpdateCbOptions) => {
+            const processedData =
+                arrayContext && parentValues
+                    ? buildArrayEntryUpdate(data, parentValues, arrayContext)
+                    : data;
 
             const postItem = {
                 data: processedData,
@@ -246,7 +265,8 @@ function CategoryTabs() {
                         updateCb={update}
                         config={config}
                         activeTenant={activeTenant}
-                        activeTenantId={activeTenant?._id as string} /* MainWithTabs types it `string`; undefined until the tenant loads (app wave) */
+                        // "" before the tenant loads, as the tenant container passes it.
+                        activeTenantId={activeTenant?._id ?? ""}
                         relatedItemsAry={relatedItemsAry}
                         arrayListItems={
                             config[category]?.forms?.update?.arrayList

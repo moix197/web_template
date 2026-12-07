@@ -75,3 +75,17 @@ function isFieldDefList(
 ): entries is readonly ResolvedFieldDef[] {
     return entries.every(isFieldDef);
 }
+
+/**
+ * `forms.create.values` as a field list for a form that lists its fields. A
+ * `create: []` config (legacy quirk) yields the array's `values` method, and
+ * listing it threw a TypeError; this throws the same one up front.
+ */
+export function requireCreateFields(
+    values: CreateFormValues | undefined,
+): readonly ResolvedFieldDef[] | undefined {
+    if (typeof values === "function") {
+        throw new TypeError("formFields.map is not a function");
+    }
+    return values;
+}

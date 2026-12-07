@@ -10,7 +10,7 @@ import { useDashboardData } from "@moix197/dashboard";
 import { useTenantTimezone } from "@moix197/dashboard";
 import { useUrlState } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
-import type { BulkFetchRequest } from "@moix197/dashboard";
+import type { BulkFetchRequest, ResolvedClientCategoryConfig } from "@moix197/dashboard";
 import InputSelectSearchable from "@moix197/forms/src/components/InputSelectSearchable";
 import { CategoryPageHeader, DataFilter } from "@moix197/base-ui";
 import { SolidButton } from "@moix197/base-ui";
@@ -33,17 +33,36 @@ import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 
 type DateFilter = "all" | "upcoming" | "past";
 
+type CreateAction = NonNullable<ResolvedClientCategoryConfig["createAction"]>;
+
+/** The create-action endpoint's JSON (an `apiHandler` envelope). */
+interface CreateActionResponse {
+    err?: boolean;
+    message?: string;
+    data?: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * `categoryConfig.perm[category].create`. The server adds `perm` to every
+ * config it lets the role see; like the direct read, a config without it throws.
+ */
+function readCreatePermission(
+    categoryConfig: ResolvedClientCategoryConfig,
+    category: string,
+): boolean | undefined {
+    const perm = categoryConfig.perm;
+    if (perm === undefined) {
+        throw new TypeError(`Cannot read properties of undefined (reading '${category}')`);
+    }
+    return perm[category]?.create;
+}
+
 function CreateActionButton({
     createAction,
     activeTenantId,
     singularName,
 }: {
-    createAction: {
-        label: string;
-        endpoint: string;
-        responseAction: string;
-        responseField: string;
-    };
+    createAction: CreateAction;
     activeTenantId?: string;
     singularName?: string;
 }) {
@@ -59,15 +78,17 @@ function CreateActionButton({
             const response = await fetch(
                 `${createAction.endpoint}?${params.toString()}`,
             );
-            const result = await response.json();
+            const result: CreateActionResponse = await response.json();
+            // An unset field reads the "undefined" key, as the bracket read did.
+            const responseField = String(createAction.responseField);
             if (result.err) {
                 showNotification(result);
             } else if (
                 createAction.responseAction === "openInNewTab" &&
-                result.data?.[createAction.responseField]
+                result.data?.[responseField]
             ) {
                 window.open(
-                    result.data[createAction.responseField],
+                    String(result.data[responseField]),
                     "_blank",
                 );
             }
@@ -547,15 +568,15 @@ const CategoryPage = () => {
                     }
                     itemCount={displayData?.length}
                     action={
-                        config[category]?.createAction ? (
+                        categoryConfig.createAction ? (
                             <CreateActionButton
-                                createAction={config[category].createAction}
+                                createAction={categoryConfig.createAction}
                                 activeTenantId={activeTenant?._id}
                                 singularName={config[category]?.data?.singularName}
                             />
                         ) : category !== "usersData" &&
-                        config[category]?.forms?.create?.values?.length > 0 &&
-                        config[category]?.perm[category]?.create &&
+                        (categoryConfig.forms?.create?.values?.length ?? 0) > 0 &&
+                        readCreatePermission(categoryConfig, category) &&
                         !config[category]?.preventNewItemFromCategoryPage ? (
                             config[category]?.allowCreateInBulk ? (
                                 <DropdownMenu>
@@ -825,7 +846,8 @@ const CategoryPage = () => {
                     the next render. Render is gated on `showPagerControls`
                     so single-page categories don't show two greyed-out
                     buttons. */}
-                {showPagerControls ? (
+                {/* showPagerControls implies a truthy pageSize; the check narrows it. */}
+                {showPagerControls && pageSize ? (
                     <div className="flex justify-center gap-2 mt-4">
                         <SolidButton
                             className="w-auto"
