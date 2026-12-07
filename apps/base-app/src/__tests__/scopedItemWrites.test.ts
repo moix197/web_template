@@ -13,6 +13,7 @@ const m = vi.hoisted(() => ({
     ctx: {} as any,
     configs: {} as Record<string, any>,
     checkIfItemExistsOnDb: vi.fn(),
+    getDataFromDb: vi.fn(async (): Promise<unknown[]> => []),
     updateItemFromDb: vi.fn(async () => ({})),
     addItemToDb: vi.fn(),
     addItemsWithTransaction: vi.fn(async () => []),
@@ -45,6 +46,7 @@ vi.mock("@/data/models/models", () => ({ basicModels: {} }));
 vi.mock("@/data/config/configs", () => ({ getConfigByCategory: () => m.configs }));
 vi.mock("@moix197/db/server", () => ({
     checkIfItemExistsOnDb: m.checkIfItemExistsOnDb,
+    getDataFromDb: m.getDataFromDb,
     updateItemFromDb: m.updateItemFromDb,
     addItemToDb: m.addItemToDb,
     addItemsWithTransaction: m.addItemsWithTransaction,
@@ -90,6 +92,7 @@ vi.mock("@moix197/observability/server", () => ({
 vi.mock("@moix197/server-helpers", async () => ({
     ...(await import("@moix197/server-helpers/src/routeHelpers")),
     ...(await import("@moix197/server-helpers/src/lifecycleGuards")),
+    ...(await import("@moix197/server-helpers/src/parentReferenceAccess")),
     broadcastItemEvent: vi.fn(),
 }));
 
@@ -161,6 +164,50 @@ describe("/api/update data scope", () => {
         await expect(run(updatePost)).rejects.toThrow("A workspace membership is required");
         expect(m.checkIfItemExistsOnDb).not.toHaveBeenCalled();
         expect(m.updateItemFromDb).not.toHaveBeenCalled();
+    });
+});
+
+describe("/api/update parent references", () => {
+    const PROJECT = "64b0000000000000000000c1";
+
+    beforeEach(() => {
+        // weddings-like: scopeId → projects, and an afterUpdate hook that writes projects by scopeId.
+        m.configs = {
+            weddings: makeCategoryConfig({
+                data: { model: "weddings", scope: "all" },
+                forms: {
+                    update: {
+                        values: [{ name: "title" }, { name: "scopeId" }],
+                        afterUpdate: [{ type: "updateItem", category: "projects", filter: { _id: "scopeId" } }],
+                    },
+                },
+            }),
+            projects: { data: { model: "projects" } },
+        };
+        m.allowedFieldsForAction.mockReturnValue(new Set(["title", "scopeId"]));
+    });
+
+    it("rejects pointing an item at a project the caller can't read, without writing", async () => {
+        m.getDataFromDb.mockResolvedValue([]);
+        setRequest({ category: "weddings", id: ITEM_A, data: { scopeId: PROJECT } });
+
+        await expect(run(updatePost)).rejects.toThrow(/Parent item not found/);
+        expect(m.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "projects",
+                data: { _id: PROJECT, tenantId: TENANT, userTenantId: ME },
+            }),
+        );
+        expect(m.updateItemFromDb).not.toHaveBeenCalled();
+        expect(m.runConfigActions).not.toHaveBeenCalled();
+    });
+
+    it("allows a readable project", async () => {
+        m.getDataFromDb.mockResolvedValue([{ _id: PROJECT }]);
+        setRequest({ category: "weddings", id: ITEM_A, data: { scopeId: PROJECT } });
+
+        await run(updatePost);
+        expect(m.updateItemFromDb).toHaveBeenCalled();
     });
 });
 
