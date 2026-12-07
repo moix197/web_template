@@ -18,6 +18,7 @@ import { FaFileExcel } from "@react-icons/all-files/fa/FaFileExcel";
 import { useNotificationActions } from "@moix197/notifications";
 import { FileUploadButton } from "./FileUploadButton";
 import FilePreviewModal from "./FilePreviewModal";
+import type { FileItem } from "../../types/files";
 
 interface FileListDisplayProps {
     rootName: string; // e.g., "projects" (parent category)
@@ -28,22 +29,7 @@ interface FileListDisplayProps {
     category?: string;
     parentCategory?: string;
     activeTenantId: string;
-    existingValues: any[];
-}
-
-interface FileItem {
-    _id: string;
-    name: string;
-    path: string;
-    url?: string; // Signed URL from database
-    size?: number;
-    mimeType?: string;
-    uploadedBy?: string;
-    uploadedByDisplay?: {
-        name?: string;
-        email?: string;
-    };
-    createdAt?: string;
+    existingValues: FileItem[];
 }
 
 function FileListDisplay({

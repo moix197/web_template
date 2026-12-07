@@ -1,6 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
-import { RelatedItem } from "../types/navigation";
+import { isRecord } from "@moix197/helpers";
+import type { DataRecord } from "@moix197/helpers";
+import type { PaletteDashboardContext, RelatedItem } from "../types/navigation";
+import { pickText } from "../utils/pickText";
 
 /**
  * Hook to detect and fetch related items based on explicit config relationships
@@ -14,9 +17,9 @@ import { RelatedItem } from "../types/navigation";
  */
 export function useRelatedItems(
     currentCategory: string,
-    currentItem: any,
+    currentItem: DataRecord | null | undefined,
     tenantSlug: string,
-    context: any
+    context: PaletteDashboardContext | null | undefined
 ): { items: RelatedItem[]; isLoading: boolean } {
     const [relatedItems, setRelatedItems] = useState<RelatedItem[]>([]);
     const [isLoading, setIsLoading] = useState(false);
@@ -70,7 +73,9 @@ export function useRelatedItems(
                     // Handle both object references and string IDs
                     const parentId =
                         typeof foreignKeyValue === "object"
-                            ? foreignKeyValue?._id
+                            ? isRecord(foreignKeyValue)
+                                ? foreignKeyValue._id
+                                : undefined
                             : foreignKeyValue;
 
                     if (!parentId) {
@@ -83,25 +88,26 @@ export function useRelatedItems(
                     // Fetch parent item
                     if (paletteConfig.showParent) {
                         const parentKey = parentRel.parentKey || "_id";
-                        const { data } = await context.getAllItems(
+                        const parentResult = await context.getAllItems(
                             parentRel.category,
                             { [parentKey]: parentId }
                         );
 
-                        const parentItem = data?.[0];
+                        const parentItem = parentResult?.data?.[0];
 
                         if (parentItem) {
                             const parentConfig =
                                 context.config[parentRel.category];
                             items.push({
-                                id: parentItem._id,
+                                id: String(parentItem._id),
                                 title:
-                                    parentItem[
-                                        parentConfig?.data?.titleField ||
-                                            "title"
-                                    ] ||
-                                    parentItem.name ||
-                                    "Untitled",
+                                    pickText(
+                                        parentItem[
+                                            parentConfig?.data?.titleField ||
+                                                "title"
+                                        ],
+                                        parentItem.name,
+                                    ) ?? "Untitled",
                                 category: parentRel.category,
                                 path: `/dashboard/${tenantSlug}/${parentRel.category}/${parentItem.seqId ?? parentItem._id}`,
                                 icon: parentConfig?.data?.icon,
@@ -115,40 +121,44 @@ export function useRelatedItems(
 
                             // Fetch siblings (other items with same parent)
                             if (paletteConfig.showSiblings) {
-                                const { data } = await context.getAllItems(
+                                const siblingsResult = await context.getAllItems(
                                     currentCategory,
                                     { [parentRel.foreignKey]: parentId }
                                 );
+                                const data = siblingsResult?.data;
 
                                 const maxSiblings =
                                     paletteConfig.maxSiblings || 5;
                                 const filteredSiblings = (data || [])
                                     .filter(
-                                        (item: any) =>
+                                        (item) =>
                                             item._id !== currentItem._id
                                     )
                                     .slice(0, maxSiblings);
 
-                                filteredSiblings.forEach((sibling: any) => {
+                                filteredSiblings.forEach((sibling) => {
                                     items.push({
-                                        id: sibling._id,
+                                        id: String(sibling._id),
                                         title:
-                                            sibling[
-                                                categoryConfig?.data
-                                                    ?.titleField || "title"
-                                            ] ||
-                                            sibling.name ||
-                                            "Untitled",
+                                            pickText(
+                                                sibling[
+                                                    categoryConfig?.data
+                                                        ?.titleField || "title"
+                                                ],
+                                                sibling.name,
+                                            ) ?? "Untitled",
                                         category: currentCategory,
                                         path: `/dashboard/${tenantSlug}/${currentCategory}/${sibling.seqId ?? sibling._id}`,
                                         icon: categoryConfig?.data?.icon,
                                         relationshipType: "sibling",
                                         metadata: {
-                                            parentTitle:
+                                            parentTitle: pickText(
                                                 parentItem[
                                                     parentConfig?.data
                                                         ?.titleField || "title"
-                                                ] || parentItem.name,
+                                                ],
+                                                parentItem.name,
+                                            ),
                                         },
                                     });
                                 });
@@ -159,22 +169,24 @@ export function useRelatedItems(
                 // SCENARIO 2: Item has NO parent (e.g., Project) - show all siblings
                 else if (paletteConfig.showSiblings) {
                     // Fetch all items in the same category (siblings)
-                    const { data } = await context.getAllItems(currentCategory);
+                    const allResult = await context.getAllItems(currentCategory);
+                    const data = allResult?.data;
 
                     const maxSiblings = paletteConfig.maxSiblings || 5;
                     const filteredSiblings = (data || [])
-                        .filter((item: any) => item._id !== currentItem._id)
+                        .filter((item) => item._id !== currentItem._id)
                         .slice(0, maxSiblings);
 
-                    filteredSiblings.forEach((sibling: any) => {
+                    filteredSiblings.forEach((sibling) => {
                         items.push({
-                            id: sibling._id,
+                            id: String(sibling._id),
                             title:
-                                sibling[
-                                    categoryConfig?.data?.titleField || "title"
-                                ] ||
-                                sibling.name ||
-                                "Untitled",
+                                pickText(
+                                    sibling[
+                                        categoryConfig?.data?.titleField || "title"
+                                    ],
+                                    sibling.name,
+                                ) ?? "Untitled",
                             category: currentCategory,
                             path: `/dashboard/${tenantSlug}/${currentCategory}/${sibling.seqId ?? sibling._id}`,
                             icon: categoryConfig?.data?.icon,
