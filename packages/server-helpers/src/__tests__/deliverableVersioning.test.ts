@@ -282,17 +282,20 @@ describe("deliverable versioning — atomic version creation", () => {
             },
         };
 
+        const tenantId = makeTenantId();
         const values = {
             _id: "del_atomic_1",
             status: "revision",
             currentVersion: 1,
-            tenantId: makeTenantId(),
+            // a tenantId in the item values never wins over the caller's tenant
+            tenantId: "tenant_other",
         };
 
         await runConfigActions({
             config: atomicVersionCreateConfig,
             values,
             changedFields: ["status"],
+            user: { userTenant: { _id: "ut_001", tenantId: { _id: tenantId } } },
             getCb: vi.fn(),
             models,
         });
@@ -300,7 +303,7 @@ describe("deliverable versioning — atomic version creation", () => {
         expect(mockFindOneAndUpdate).toHaveBeenCalledTimes(1);
 
         const [filter, pipeline] = mockFindOneAndUpdate.mock.calls[0];
-        expect(filter).toEqual({ _id: "del_atomic_1" });
+        expect(filter).toEqual({ _id: "del_atomic_1", tenantId });
 
         // Verify pipeline shape — $add for currentVersion, $concatArrays for versions
         expect(pipeline).toHaveLength(2);
@@ -380,6 +383,22 @@ describe("deliverable versioning — atomic version creation", () => {
         ).rejects.toThrow("Maximum of 20 versions reached");
 
         // Should not have called findOneAndUpdate
+        expect(mockFindOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it("fails closed without a server tenant (no unscoped raw write)", async () => {
+        const mockFindOneAndUpdate = vi.fn();
+        const models = { ...fakeModels, applied_deliverables: { findOneAndUpdate: mockFindOneAndUpdate } };
+
+        await expect(
+            runConfigActions({
+                config: atomicVersionCreateConfig,
+                values: { _id: "del_x", status: "revision", currentVersion: 1, tenantId: makeTenantId() },
+                changedFields: ["status"],
+                getCb: vi.fn(),
+                models,
+            }),
+        ).rejects.toThrow(/tenant is required/);
         expect(mockFindOneAndUpdate).not.toHaveBeenCalled();
     });
 });
