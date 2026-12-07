@@ -5,6 +5,16 @@ type GetDataFromDb = (params: {
     skipNotFound?: boolean;
 }) => Promise<unknown>;
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null;
+}
+
+function readStoredLocale(prefs: unknown): string | undefined {
+    if (!isRecord(prefs) || !isRecord(prefs.preferences)) return undefined;
+    const { locale } = prefs.preferences;
+    return typeof locale === "string" ? locale : undefined;
+}
+
 /**
  * Resolves the user's stored locale preference from `userPreferences` and
  * returns it. Returns `null` if no preference record is found (new user,
@@ -46,8 +56,5 @@ export async function refreshLocaleFromUserPreferences(
         skipNotFound: true,
     });
 
-    const locale: string | undefined =
-        (prefs as any)?.preferences?.locale;
-
-    return locale ?? null;
+    return readStoredLocale(prefs) ?? null;
 }
