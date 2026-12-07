@@ -12,6 +12,18 @@ import { defineConfig } from "vitest/config";
 // `npm run test:integration` inside the package.
 export default defineConfig({
     test: {
+        // `npm run test:coverage`. Report only, no thresholds yet.
+        coverage: {
+            provider: "v8",
+            reporter: ["text-summary", "lcov"],
+            include: ["apps/*/src/**", "packages/*/src/**", "packages/*/utils/**"],
+            exclude: [
+                "**/__tests__/**",
+                "**/*.test.*",
+                "**/*.d.ts",
+                "**/node_modules/**",
+            ],
+        },
         // Packages without their own `vitest.config.ts` (ai, ai-email, base-ui,
         // next-ui, mcp-server) still get picked up via the directory entry —
         // Vitest falls back to a default project config there, which is fine
