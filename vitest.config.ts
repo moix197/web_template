@@ -15,6 +15,7 @@ export default defineConfig({
         // `npm run test:coverage`. Report only, no thresholds yet.
         coverage: {
             provider: "v8",
+            reportOnFailure: true,
             reporter: ["text-summary", "lcov"],
             include: ["apps/*/src/**", "packages/*/src/**", "packages/*/utils/**"],
             exclude: [
