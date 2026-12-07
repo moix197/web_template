@@ -56,6 +56,8 @@ client code but only exposes utilities (sequence IDs) and types.
 
 **Read cap.** `DB_MAX_QUERY_LIMIT` (env, positive integer, default `5000`) is a safety net against runaway reads, not a page size: most dashboard categories still load without pagination, so the default is set well above normal per-tenant list sizes. When the cap applies, one extra probe row is fetched; if it comes back, the result is truncated to the cap and a `console.warn` is logged once per category per process. `findDocuments` itself is not capped.
 
+**Empty-filter guard.** Update / delete writes refuse a missing, empty or non-plain-object filter (it would hit the whole collection or an arbitrary first document) and throw `... requires a non-empty filter`: every `update` / `delete` step of `addItemsWithTransaction` (all steps are checked before the transaction starts, so nothing partial runs; `filter` is required in `TransactionInputOperation` for both), `updateDocument` (so `updateItemFromDb` and hook writes too), `updateManyInDb` and `findOneAndUpdateInDb`. `deleteItemFromDb` and `bulkUpdateDocuments` always filter by `_id`. `findOrCreateDocument` rethrows a failed save.
+
 **Tenant write guard.** `updateItemFromDb`, `deleteItemFromDb`, `findOneAndUpdateInDb` and `addItemsWithTransaction` update/delete operations check whether the target model's schema has a `tenantId` path. If so and the filter has no top-level `tenantId`, they `console.warn` once per operation+category outside production. Set `DB_STRICT_TENANT_WRITES=true` to throw instead (opt-in; several system and worker call sites still write by `_id` after a tenant-scoped read). `isTenantScopedModel(model)` (exported from `@moix197/db/server`) is the same schema check, for callers that need to decide whether to pin a filter to a tenant.
 
 When neither `limit` nor `skip` is supplied, `findDocuments` appends no `.skip`; `getDataFromDb` appends `.limit(DB_MAX_QUERY_LIMIT + 1)`. Pagination is opt-in per category via `itemsTable.pageSize` in the category config (see `apps/base-app/README.md`); enabling it on an unindexed collection is slower than no pagination, so every paginated category must have a compound index on `tenantId` + the default sort field.
@@ -109,7 +111,6 @@ Append-only trail of privileged operator actions in the `auditLogs` category (ba
 | `joinDocuments`                          | function |
 | `updateDocument`                         | function |
 | `bulkUpdateDocuments`                    | function |
-| `deleteDocument`                         | function |
 | `updateDocumentWithTransaction`          | function |
 | `insertMultipleDocumentsWithTransaction` | function |
 
