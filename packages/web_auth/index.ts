@@ -13,6 +13,12 @@ export { authMiddleware } from "./src/server/middleware/authMiddleware";
 
 // v5 decoupling wrappers — consumers must use these instead of importing from next-auth/* directly
 export { getAuthToken } from "./src/server/token";
+// DB-verified session (ban/demotion/deletion enforced per request).
+export {
+    getVerifiedSessionUser,
+    verifySessionUser,
+    isBannedSystemRole,
+} from "./src/server/sessionUser";
 export {
     credentialSignIn,
     googleSignIn,
