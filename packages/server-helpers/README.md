@@ -163,6 +163,11 @@ When `triggerAfterHooks: true`, the created items' own `afterNew` hooks fire rec
 
 **`deleteItem`** — Delete items matching a filter (used in `afterDelete` hooks).
 
+**`disconnectRealtimeUser`** — Post-commit side effect that drops live Socket.io connections through `disconnectRealtimeUser` (`@moix197/helpers`, realtime server `POST /disconnect`). `by: "userId"` drops every socket of the user, `by: "userTenantId"` the sockets of one membership; the id is read from the committed item at `field` (default `_id`). Combine with `triggerFields`. Used by `users` (`forms.update.afterUpdate` on `role`, `afterDelete`) and `userTenants` (`afterUpdate` on `role`/`status`, `afterDelete`). No-op when realtime is disabled.
+```typescript
+{ type: "disconnectRealtimeUser", by: "userTenantId", field: "_id", triggerFields: ["role", "status"] }
+```
+
 **`validateItemsLimit`** — Enforce a maximum count of items in a category.
 
 **`ensureSingleDefault`** — Ensure only one item in a category has a "default" flag.
@@ -466,6 +471,13 @@ Set `broadcastOnUpdate: false` on any category config to suppress all `category:
 |---|---|
 | `runBeforeDeleteHooks({ cfgForCat, item, userToken, userTenant, getCb, models })` | Runs the category's top-level `beforeDelete` hooks (validation only) against the tenant-scoped item before `/api/delete` deletes it. No-op when the config has none. |
 | `assertBulkUpdateAllowed(cfgForCat, category)` | Throws when the config sets `disableBulkUpdate: true`, for categories that must only be changed one item at a time (e.g. `userTenants`). |
+
+### `src/afterDeleteHooks.ts` — Post-commit afterDelete Hooks
+
+| Function | Purpose |
+|---|---|
+| `getPostCommitAfterDeleteHooks(cfgForCat)` | The category's `afterDelete` hooks except `deleteItem` (cascades run inside the delete transaction). |
+| `runAfterDeleteHooks({ cfgForCat, item, userToken, userTenant, models, broadcastCb? })` | Called by `/api/delete` after commit: runs those hooks against the deleted item and executes their side effects (`broadcastRefetch`, `disconnectRealtimeUser`, ...). No-op when there are none. |
 
 ---
 

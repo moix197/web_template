@@ -49,6 +49,32 @@ describe("verifySessionUser", () => {
         ).rejects.toThrow(/logged in/);
     });
 
+    // Regression: the client signs out only on 401 + code "session_invalid".
+    it.each([
+        ["banned", { _id: USER, role: "banned" }],
+        ["deleted", null],
+    ])("rejects a %s user with a 401 session_invalid error", async (_label, user) => {
+        await expect(
+            verifySessionUser({ token: makeToken(), models: {}, checkIfItemExistsOnDb: makeLookup(user) }),
+        ).rejects.toMatchObject({
+            expose: true,
+            statusCode: 401,
+            code: "session_invalid",
+            translationKey: "errors.sessionInvalid",
+        });
+    });
+
+    it("answers a DB outage without the session_invalid code (no mass sign-out)", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const lookup = vi.fn(async () => { throw new Error("db down"); });
+        const error = await verifySessionUser({ token: makeToken(), models: {}, checkIfItemExistsOnDb: lookup }).catch(
+            (e: unknown) => e,
+        );
+        expect(error).toBeInstanceOf(Error);
+        expect((error as { code?: string }).code).toBeUndefined();
+        expect((error as { statusCode?: number }).statusCode).toBeUndefined();
+    });
+
     it("fails closed when the lookup throws", async () => {
         vi.spyOn(console, "error").mockImplementation(() => {});
         const lookup = vi.fn(async () => { throw new Error("db down"); });

@@ -60,11 +60,11 @@ Returns:
 
 #### Per-request session verification (`src/server/sessionUser.ts`)
 The JWT only proves a past sign-in. Every server path that grants access re-reads the user from `users` **on every request** (one lookup by `_id` = `token.id`, default unique index; no cache), so bans, demotions and deletions apply on the next request:
-- `verifySessionUser({ token, models?, checkIfItemExistsOnDb? })` — rejects (generic `"You need to be logged in to perform this action."`) when there is no token / no ObjectId `token.id`, the user no longer exists, `users.role === "banned"`, or the lookup throws (fail closed). Returns the token with `role` replaced by the **current** `users.role`.
+- `verifySessionUser({ token, models?, checkIfItemExistsOnDb? })` — rejects (generic `"You need to be logged in to perform this action."`) when there is no token / no ObjectId `token.id`, the user no longer exists, `users.role === "banned"`, or the lookup throws (fail closed). Returns the token with `role` replaced by the **current** `users.role`. The no-token / deleted / banned cases throw `SessionRejectedError` (a next-server public HTTP error: `expose`, `statusCode: 401`, `code: "session_invalid"`, `translationKey: "errors.sessionInvalid"`), which `apiHandler` answers as **401 `{ err: true, message, code: "session_invalid" }`** so the client signs out. A lookup failure throws a plain `Error` (500, no code) so a DB outage never signs users out.
 - `getVerifiedSessionUser({ req, secret?, models?, checkIfItemExistsOnDb? })` — `getAuthToken` + `verifySessionUser`. Use it (or `requireUserWithRole`) wherever a route trusts the session identity; never `getAuthToken` alone. Defaults come from `setAuthConfig`.
 - `isBannedSystemRole(role)` — the single ban rule, also used by the `signIn` callback and `/api/auth/verify-otp` so banned users cannot mint a new session.
 
-Call-site rules: API routes use `routeConfig.auth` / `requireUserWithRole` (which calls `getVerifiedSessionUser`); non-guard routes (e.g. `/api/auth/pwa-bridge/complete`) call `getVerifiedSessionUser` directly. The edge middleware (`authorized` callback, base-app `proxy.ts`) cannot query Mongo and is only a coarse redirect gate; it returns no data. Open Socket.io connections are authorized once at handshake (via the guarded `/api/getUserTenantForSocket`).
+Call-site rules: API routes use `routeConfig.auth` / `requireUserWithRole` (which calls `getVerifiedSessionUser`); non-guard routes (e.g. `/api/auth/pwa-bridge/complete`) call `getVerifiedSessionUser` directly. The edge middleware (`authorized` callback, base-app `proxy.ts`) cannot query Mongo and is only a coarse redirect gate; it returns no data. Open Socket.io connections are authorized at handshake (via the guarded `/api/getUserTenantForSocket`) and are dropped on ban / membership change by the `disconnectRealtimeUser` hook (realtime server `POST /disconnect`).
 
 #### Session policy (`src/server/sessionPolicy.ts`)
 - `resolveSessionMaxAgeSeconds(raw?)` / `resolveRoleRefreshSeconds(raw?)` — parse the env values above (positive integers, else defaults).
@@ -124,6 +124,12 @@ Google OAuth sign-in wrapper.
 
 #### `authSignOut()`
 Sign-out wrapper.
+
+#### `signOutToLogin()`
+Signs out with `redirectTo: "/login"`; falls back to `window.location.assign("/login")` if the sign-out request fails.
+
+#### `<SessionInvalidationListener onSessionInvalid? />`
+Client component; mount once inside an authenticated layout (base-app: `app/dashboard/layout.tsx`). While mounted it registers `onSessionInvalid` (default `signOutToLogin`) with `setSessionInvalidHandler` (`@moix197/base-ui`), so any 401 `session_invalid` response seen by `getCall` / `postCall` (hence `useDashboardData`) signs the user out once per page load. Renders nothing.
 
 ### Middleware
 

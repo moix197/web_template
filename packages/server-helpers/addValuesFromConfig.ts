@@ -372,6 +372,26 @@ async function buildValuesFromConfig(
 }
 
 /**
+ * `disconnectRealtimeUser` hook: `by: "userId"` drops every socket of the user
+ * (ban / deletion), `by: "userTenantId"` the sockets of one membership. The id
+ * is read from the committed item at `field` (default `_id`).
+ */
+async function runDisconnectRealtimeUserSideEffect(
+    sideEffect: { by?: unknown; field: string },
+    itemData: Record<string, any> | null | undefined,
+): Promise<void> {
+    const id: string = getByPath(itemData ?? {}, sideEffect.field)?.toString?.() ?? "";
+    const { disconnectRealtimeUser } = await import("@moix197/helpers");
+    if (sideEffect.by === "userId") {
+        await disconnectRealtimeUser({ userId: id });
+    } else if (sideEffect.by === "userTenantId") {
+        await disconnectRealtimeUser({ userTenantId: id });
+    } else {
+        console.warn("[executeSideEffects] 'disconnectRealtimeUser' skipped: unknown 'by'");
+    }
+}
+
+/**
  * Execute collected side effects after successful database transaction
  * Side effects include emails, notifications (via broadcast), and websocket refetch broadcasts
  *
@@ -519,6 +539,8 @@ async function executeSideEffects(
                         });
                     }
                 }
+            } else if (sideEffect.type === "disconnectRealtimeUser") {
+                await runDisconnectRealtimeUserSideEffect(sideEffect, itemData);
             } else if (sideEffect.type === "scheduleJob") {
                 const { QueueManager } = await import("@moix197/queue/server");
 
@@ -739,6 +761,16 @@ async function runConfigActions(options: {
                 recipients: modType.recipients,
                 notification: modType.notification,
                 fromDbValues: modType.fromDbValues,
+            });
+            continue;
+        }
+
+        // Post-commit only: sockets must not drop for a write that rolls back.
+        if (modType?.type === "disconnectRealtimeUser") {
+            sideEffects.push({
+                type: "disconnectRealtimeUser",
+                by: modType.by,
+                field: modType.field ?? "_id",
             });
             continue;
         }

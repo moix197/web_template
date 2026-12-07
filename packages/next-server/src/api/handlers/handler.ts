@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { parseAcceptLanguage, runWithLocale, getRequestLocale, serverT } from "@moix197/i18n/server";
 import { sanitizeDbError } from "./sanitizeDbError";
 import { resolveErrorStatus } from "./resolveErrorStatus";
+import { toErrorBody } from "./toErrorBody";
 
 type HandlerFunction = (req: Request) => Promise<any>;
 
@@ -75,7 +76,7 @@ function apiHandler(handlers: Handlers) {
                 const requestLocale = getRequestLocale();
                 const sanitized = sanitizeDbError(error, requestLocale);
                 return NextResponse.json(
-                    { err: true, message: sanitized.message },
+                    { err: true, ...toErrorBody(sanitized) },
                     { status: resolveErrorStatus(error) },
                 );
             }

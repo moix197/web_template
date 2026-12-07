@@ -645,6 +645,8 @@ const errors = {
     userCreationFailed:     { en: "Failed to create or find user account.",                      es: "No se pudo crear ni encontrar la cuenta de usuario." },
     /** Thrown when a banned user (users.role "banned") tries to sign in via OTP */
     signInNotAllowed:       { en: "This account cannot sign in.",                                es: "Esta cuenta no puede iniciar sesión." },
+    /** 401 `session_invalid`: no session, or the user was banned/deleted (verifySessionUser); the client signs out */
+    sessionInvalid:         { en: "You need to be logged in to perform this action.",            es: "Debes iniciar sesión para realizar esta acción." },
 
     // --- Phase 5: Category B — fileSystem/delete ---
 

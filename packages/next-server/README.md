@@ -75,6 +75,10 @@ The legacy variant continues to work for the migration period. `sanitizeDbError`
 
 Plain `Error` messages are NOT shown to the user — the user sees the translated `errors.unexpectedError` fallback.
 
+### Public HTTP errors — `isPublicHttpError(error)`
+
+Packages that must not import next-server at runtime (it pulls Node-only modules into client bundles) can throw any error shaped like `PublicHttpErrorLike`: `{ expose: true, statusCode: 400–599, message, code?, translationKey? }` (the `http-errors` convention). `resolveErrorStatus` returns its `statusCode`; `sanitizeDbError` returns the translated `translationKey` (else `message`) and echoes `code`, so the response is `{ err: true, message, code }`. Errors without `expose: true` are never trusted. Used by `@moix197/auth`'s `SessionRejectedError` (401, `code: "session_invalid"`).
+
 ### `sanitizeDbError(error, locale)`
 
 ```typescript
