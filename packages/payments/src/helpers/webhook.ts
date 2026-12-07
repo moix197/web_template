@@ -119,8 +119,9 @@ export async function processPaymentWebhook(
         });
     }
 
-    // 5. The provider order was captured: close its pending CheckoutSessions
-    if (status === "paid") {
+    // 5. The provider order was captured AND covered the invoice: close its
+    //    pending CheckoutSessions. A short/mismatched capture leaves them open.
+    if (status === "paid" && paymentSufficient) {
         await approvePendingInvoiceCheckoutSessions(tenantId, invoice._id, models, deps);
     }
 
@@ -236,6 +237,8 @@ async function approvePendingInvoiceCheckoutSessions(
             category: "checkoutSessions",
             id: session._id.toString(),
             data: { status: "approved" },
+            // Tenant-scoped compare-and-set: only this tenant's still-pending session.
+            filterValues: { tenantId, status: "pending" },
             models: models,
         });
     }
