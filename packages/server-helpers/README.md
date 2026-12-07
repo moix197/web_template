@@ -39,6 +39,11 @@ Each hook in a config array has a `type` field that determines its behavior:
 }
 ```
 
+**`validateMembershipChange`** — Membership (`userTenants`) guard; throws to abort. Use `operation: "update"` in `forms.update.beforeUpdate` and `operation: "delete"` in the top-level `beforeDelete` array. Enforces: caller may only manage members ranked at or below their own role and only assign roles at or below it (ranks = `rank` on each role in the industry role registry, read via `getAuthConfig()`; unknown/unranked roles fail closed); no changing your own role or status; the last active `owner` of a tenant cannot be demoted, deactivated or deleted. Pure logic lives in `src/membershipGuard.ts` (`assertMembershipChangeAllowed`, `getRoleRank`, `runMembershipChangeGuard`).
+```typescript
+{ type: "validateMembershipChange", operation: "update" }
+```
+
 **`newItem`** — Create a single related item in another category.
 ```typescript
 {
@@ -435,6 +440,13 @@ Set `broadcastOnUpdate: false` on any category config to suppress all `category:
 **What NOT to use it for:** shared categories where partial-field updates need to notify other connected clients (e.g., status changes on tasks or projects). The flag is a blunt per-category opt-out — it suppresses all broadcasts for every event type on that category.
 
 **Predicate location:** `shouldBroadcast` is exported from `routeHelpers.ts` as a named export for unit testing in isolation. The guard in `broadcastItemEvent` calls it immediately after destructuring `cfgForCat`, before the `scopeField` branch — so a `false` flag produces an early return with no socket call at all.
+
+### `src/lifecycleGuards.ts` — Pre-write Guards
+
+| Function | Purpose |
+|---|---|
+| `runBeforeDeleteHooks({ cfgForCat, item, userToken, userTenant, getCb, models })` | Runs the category's top-level `beforeDelete` hooks (validation only) against the tenant-scoped item before `/api/delete` deletes it. No-op when the config has none. |
+| `assertBulkUpdateAllowed(cfgForCat, category)` | Throws when the config sets `disableBulkUpdate: true`. `/api/bulkUpdate` skips lifecycle hooks, so categories guarded by hooks (e.g. `userTenants`) must opt out. |
 
 ---
 
