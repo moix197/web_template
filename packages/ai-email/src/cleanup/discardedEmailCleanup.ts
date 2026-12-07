@@ -1,7 +1,11 @@
+import type { GetDataFromDbFn, IncomingEmail, ModelRegistry } from "@moix197/email-integrations";
+import { getErrorField } from "@moix197/email-integrations";
+import type { AiEmailDraft, DeleteItemFromDbFn } from "../types";
+
 export interface DiscardedEmailCleanupDeps {
-    getDataFromDb: (args: any) => Promise<any>;
-    deleteItemFromDb: (args: any) => Promise<any>;
-    models: any;
+    getDataFromDb: GetDataFromDbFn;
+    deleteItemFromDb: DeleteItemFromDbFn;
+    models: ModelRegistry;
 }
 
 export async function discardedEmailCleanup(deps: DiscardedEmailCleanupDeps): Promise<void> {
@@ -12,7 +16,7 @@ export async function discardedEmailCleanup(deps: DiscardedEmailCleanupDeps): Pr
     // Cross-tenant query — intentional for system-level cleanup.
     // Uses dedicated index: { mailboxFolder: 1, aiDraftStatus: 1, receivedAt: 1 }
     // Only deletes emails with terminal aiDraftStatus to avoid race with active pipeline (H4).
-    const oldEmails: any[] = (await deps.getDataFromDb({
+    const oldEmails = (await deps.getDataFromDb<IncomingEmail>({
         category: "incomingEmails",
         data: {
             mailboxFolder: "discarded",
@@ -35,7 +39,7 @@ export async function discardedEmailCleanup(deps: DiscardedEmailCleanupDeps): Pr
         const emailId = email._id.toString();
         try {
             // Delete child drafts first
-            const drafts: any[] = (await deps.getDataFromDb({
+            const drafts = (await deps.getDataFromDb<AiEmailDraft>({
                 category: "aiEmailDrafts",
                 data: { incomingEmailId: emailId, tenantId: email.tenantId },
                 models: deps.models,
@@ -45,8 +49,8 @@ export async function discardedEmailCleanup(deps: DiscardedEmailCleanupDeps): Pr
             for (const draft of drafts) {
                 try {
                     await deps.deleteItemFromDb({ id: draft._id.toString(), category: "aiEmailDrafts", models: deps.models, filterValues: { tenantId: email.tenantId } });
-                } catch (draftErr: any) {
-                    console.warn(`[DiscardedEmailCleanup] Failed to delete draft ${draft._id} for email ${emailId}: ${draftErr?.message}`);
+                } catch (draftErr) {
+                    console.warn(`[DiscardedEmailCleanup] Failed to delete draft ${draft._id} for email ${emailId}: ${getErrorField(draftErr, "message")}`);
                     allDraftsDeleted = false;
                 }
             }
@@ -58,8 +62,8 @@ export async function discardedEmailCleanup(deps: DiscardedEmailCleanupDeps): Pr
             } else {
                 console.warn(`[DiscardedEmailCleanup] Skipping email ${emailId} deletion — some drafts failed to delete`);
             }
-        } catch (err: any) {
-            console.warn(`[DiscardedEmailCleanup] Cleanup failed for email ${emailId}: ${err?.message}`);
+        } catch (err) {
+            console.warn(`[DiscardedEmailCleanup] Cleanup failed for email ${emailId}: ${getErrorField(err, "message")}`);
         }
     }
 }

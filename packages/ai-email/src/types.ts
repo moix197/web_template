@@ -1,17 +1,39 @@
-import type { AiDraftStatus, AiIntent } from "@moix197/helpers";
-import type { BaseJobData } from "@moix197/queue";
+import type { AiDraftStatus, AiIntent, LifecycleStatus } from "@moix197/helpers";
+import type { DocumentId, ModelRegistry } from "@moix197/email-integrations";
 
 // ============================================================================
 // AI Pipeline Job Data — domain type owned by ai-email package
 // ============================================================================
 
+export type AiPipelineStepType =
+    | "AI_CLASSIFY"
+    | "AI_BUILD_CONTEXT"
+    | "AI_GENERATE_DRAFT"
+    | "AI_VALIDATE"
+    | "AI_SEND_REPLY";
+
+/** Per-email pipeline step payload (JSON-plain: ids are strings). */
 export interface AiPipelineJobData {
-    type: "AI_CLASSIFY" | "AI_BUILD_CONTEXT" | "AI_GENERATE_DRAFT" | "AI_VALIDATE" | "AI_SEND_REPLY";
+    type: AiPipelineStepType;
     incomingEmailId: string;
     tenantId: string;
     integrationId: string;
     draftId?: string;
 }
+
+/** System-level scheduled job payload (stalled recovery, cleanup). */
+export interface AiScheduledJobData {
+    type?: undefined;
+    jobType: "ai-stalled-recovery" | "ai-email-cleanup";
+    jobName: string;
+    tenantId: string;
+    data?: Record<string, unknown>;
+    incomingEmailId?: undefined;
+    draftId?: undefined;
+}
+
+/** Every payload the ai_pipeline queue carries. */
+export type AiPipelineWorkerJobData = AiPipelineJobData | AiScheduledJobData;
 
 // ============================================================================
 // AiEmailConfig — singleton config set at startup via setupAiEmail()
@@ -50,7 +72,7 @@ export interface EmailClassificationResult {
 
 export interface ContextCategory {
     category: string;
-    items: Array<Record<string, any>>;
+    items: Array<Record<string, unknown>>;
 }
 
 export interface ContextData {
@@ -62,7 +84,7 @@ export interface ContextData {
         snippet: string;
         receivedAt: Date;
     }>;
-    contactInfo: Record<string, any> | null;
+    contactInfo: Record<string, unknown> | null;
     categories: ContextCategory[];
     snapshotGeneratedAt: Date;
     aiContextContent?: string | null;
@@ -127,3 +149,81 @@ export type ContextScopeRule =
     | { kind: "senderEmail"; field: string }
     | { kind: "scopedTo"; parentCategory: string }
     | { kind: "catalog" };
+
+// ============================================================================
+// Stored documents (shape of the base-app Mongoose models, read via lean())
+// ============================================================================
+
+/** `aiEmailDrafts` document. */
+export type AiEmailDraft = {
+    _id: DocumentId;
+    tenantId: DocumentId;
+    incomingEmailId: DocumentId;
+    integrationId: DocumentId;
+    threadId: string | null;
+    intent: AiIntent | null;
+    intentConfidence: number | null;
+    detectedLanguage: string | null;
+    contextSnapshot: ContextData | null;
+    snapshotGeneratedAt: Date | null;
+    draftReply: string | null;
+    summary: string | null;
+    confidenceScore: number | null;
+    suggestedActions: string[];
+    status: AiDraftStatus;
+    policyViolations: string[];
+    auditLog: AuditLogEntry[];
+    llmProvider: string | null;
+    llmModel: string | null;
+    llmTokensUsed: number | null;
+    llmClassificationTokens: number;
+    llmDraftTokens: number;
+    approvedBy: DocumentId | null;
+    approvedAt: Date | null;
+    sentAt: Date | null;
+    sentMessageId: string | null;
+    sendClaimedAt: Date | null;
+    editedReply: string | null;
+    preClassified: boolean;
+    preClassifyRule: string | null;
+    errorMessage: string | null;
+    retryCount: number;
+    createdAt?: Date;
+    updatedAt?: Date;
+};
+
+/** `aiContexts` document: owner-written context for one scoped record. */
+export type AiContext = {
+    _id: DocumentId;
+    tenantId: DocumentId;
+    scope: string;
+    scopeId: DocumentId;
+    content: string;
+    status: LifecycleStatus;
+    createdBy?: DocumentId;
+    createdAt?: Date;
+    updatedAt?: Date;
+};
+
+// ============================================================================
+// Injected DB functions beyond the ones shared with email-integrations
+// ============================================================================
+
+export interface DbFindOneAndUpdateArgs {
+    category: string;
+    filter: Record<string, unknown>;
+    /** Applied with $set; resolves to the pre-update document or null. */
+    update: Record<string, unknown>;
+    models: ModelRegistry;
+}
+
+export type FindOneAndUpdateInDbFn = (args: DbFindOneAndUpdateArgs) => Promise<unknown>;
+
+export interface DbDeleteArgs {
+    id: string;
+    category: string;
+    models: ModelRegistry;
+    filterValues?: Record<string, unknown>;
+}
+
+export type DeleteItemFromDbFn = (args: DbDeleteArgs) => Promise<unknown>;

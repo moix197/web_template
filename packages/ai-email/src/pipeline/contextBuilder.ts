@@ -1,5 +1,7 @@
 import type { AiIntent } from "@moix197/helpers";
+import type { GetDataFromDbFn, IncomingEmail, ModelRegistry } from "@moix197/email-integrations";
 import type { ContextData, ContextScopeRule } from "../types";
+import { fromEmailField, senderAddressOf } from "./emailFields";
 
 export type { ContextScopeRule };
 
@@ -7,10 +9,11 @@ export interface ContextBuilderParams {
     incomingEmailId: string;
     tenantId: string;
     integrationId: string;
-    intent: AiIntent;
+    /** Null until classified; maps to no context categories. */
+    intent: AiIntent | null;
     industry: string;
     senderEmail: string;
-    threadId?: string;
+    threadId?: string | null;
 }
 
 export const DEFAULT_CONTEXT_SCOPES: Record<string, ContextScopeRule> = {
@@ -32,15 +35,18 @@ export interface ContextBuilderConfig {
 }
 
 export interface ContextBuilderDeps {
-    getDataFromDb: (args: any) => Promise<any[]>;
-    models: any;
+    getDataFromDb: GetDataFromDbFn;
+    models: ModelRegistry;
 }
+
+/** A record of any context category; its shape is tenant data, opaque here. */
+type ContextItem = Record<string, unknown>;
 
 export type ContextBuilderResult = ContextData | { skipped: true; reason: string };
 
 interface SenderScope {
     tenantId: string;
-    contact: Record<string, any> | null;
+    contact: ContextItem | null;
     rules: Record<string, ContextScopeRule>;
     limit: number;
     deps: ContextBuilderDeps;
@@ -58,7 +64,7 @@ export async function buildContext(
         throw new Error("contextBuilder requires tenantId");
     }
 
-    const integrations = await deps.getDataFromDb({
+    const integrations = await deps.getDataFromDb<{ _id: unknown }>({
         category: "emailIntegrations",
         data: { _id: integrationId, tenantId, status: "connected" },
         models: deps.models,
@@ -76,7 +82,7 @@ export async function buildContext(
         deps,
     };
 
-    const categoryNames = contextCategories[industry]?.[intent] ?? [];
+    const categoryNames = (intent === null ? undefined : contextCategories[industry]?.[intent]) ?? [];
     const categories = await Promise.all(
         categoryNames.map(async (category) => ({
             category,
@@ -105,9 +111,9 @@ async function findSenderContact(
     tenantId: string,
     senderEmail: string,
     deps: ContextBuilderDeps,
-): Promise<Record<string, any> | null> {
+): Promise<ContextItem | null> {
     if (!senderEmail) return null;
-    const contacts = await deps.getDataFromDb({
+    const contacts = await deps.getDataFromDb<ContextItem>({
         category: "contacts",
         data: { tenantId, email: senderEmail },
         limit: 1,
@@ -146,7 +152,7 @@ async function resolveSenderFilter(
     return { scope: rule.parentCategory, scopeId: { $in: parentIds } };
 }
 
-async function fetchSenderScopedItems(category: string, scope: SenderScope): Promise<Array<Record<string, any>>> {
+async function fetchSenderScopedItems(category: string, scope: SenderScope): Promise<ContextItem[]> {
     const filter = await resolveSenderFilter(category, scope);
     if (!filter) return [];
     return queryTenantItems(category, filter, scope);
@@ -156,8 +162,8 @@ async function queryTenantItems(
     category: string,
     filter: Record<string, unknown>,
     scope: SenderScope,
-): Promise<Array<Record<string, any>>> {
-    const items = await scope.deps.getDataFromDb({
+): Promise<ContextItem[]> {
+    const items = await scope.deps.getDataFromDb<ContextItem>({
         category,
         // tenantId last so a rule can never override it
         data: { ...filter, tenantId: scope.tenantId },
@@ -167,36 +173,36 @@ async function queryTenantItems(
     return (items ?? []).slice(0, scope.limit);
 }
 
-function senderOf(email: any): string {
-    return String(email?.from?.email ?? email?.from ?? "").toLowerCase();
+function senderOf(email: IncomingEmail): string {
+    return String(fromEmailField(email?.from) ?? email?.from ?? "").toLowerCase();
 }
 
 /** Last 5 messages of this mailbox thread that came from the same sender. */
 async function buildThreadHistory(
-    args: { tenantId: string; integrationId: string; threadId?: string; senderEmail: string; maxChars: number },
+    args: { tenantId: string; integrationId: string; threadId?: string | null; senderEmail: string; maxChars: number },
     deps: ContextBuilderDeps,
 ): Promise<ContextData["threadHistory"]> {
     const { tenantId, integrationId, threadId, senderEmail, maxChars } = args;
     if (!threadId) return [];
-    const threadEmails = await deps.getDataFromDb({
+    const threadEmails = await deps.getDataFromDb<IncomingEmail>({
         category: "incomingEmails",
         data: { tenantId, integrationId, threadId },
         models: deps.models,
     });
     const sender = senderEmail.toLowerCase();
     return (threadEmails ?? [])
-        .filter((e: any) => senderOf(e) === sender)
+        .filter((e) => senderOf(e) === sender)
         .slice(-5)
-        .map((e: any) => ({
+        .map((e) => ({
             subject: (e.subject ?? "").slice(0, maxChars),
-            from: e.from?.email ?? e.from ?? "",
+            from: senderAddressOf(e.from),
             snippet: (e.snippet ?? "").slice(0, maxChars),
             receivedAt: e.receivedAt ?? e.createdAt ?? new Date(),
         }));
 }
 
-function truncateItemStrings(item: Record<string, any>, maxChars: number): Record<string, any> {
-    const result: Record<string, any> = {};
+function truncateItemStrings(item: ContextItem, maxChars: number): ContextItem {
+    const result: ContextItem = {};
     for (const [key, value] of Object.entries(item)) {
         result[key] = typeof value === "string" && value.length > maxChars ? value.slice(0, maxChars) : value;
     }
