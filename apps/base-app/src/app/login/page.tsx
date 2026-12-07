@@ -67,7 +67,7 @@ function LoginContent() {
                     message: data.message || "Failed to send magic link",
                 });
             }
-        } catch (error) {
+        } catch {
             showNotification({
                 type: "error",
                 message: "Failed to send magic link. Please try again.",
@@ -104,7 +104,7 @@ function LoginContent() {
                 });
                 setOtpValue("");
             }
-        } catch (error) {
+        } catch {
             showNotification({
                 type: "error",
                 message: "Failed to verify code. Please try again.",

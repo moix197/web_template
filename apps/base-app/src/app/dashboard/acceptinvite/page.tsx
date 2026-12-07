@@ -1,12 +1,10 @@
 "use client";
-import { postCall, getCall } from "@moix197/base-ui";
+import { postCall } from "@moix197/base-ui";
 import { uiStrings, useLocale } from "@moix197/i18n";
 import { ConfirmationModal } from "@moix197/base-ui/src/components/modals/ConfirmationModal";
 import { useNotificationActions } from "@moix197/notifications";
 import { useSearchParams } from "next/navigation";
-import { useContext, useState, Suspense } from "react";
-import { useRouter } from "next/navigation";
-import { DashboardDataContext } from "@moix197/base-dashboard";
+import { useState, Suspense } from "react";
 import { getClientSocket } from "@/utils/getClientSocket";
 
 function AcceptInviteContent() {
@@ -16,8 +14,6 @@ function AcceptInviteContent() {
     const token = searchParams.get("token");
     const tenantId = searchParams.get("tenantId");
     const { showNotification } = useNotificationActions();
-    const router = useRouter();
-    const ctx = useContext(DashboardDataContext);
 
     //TODO ADD OPTION TO REJECT THE WORKSPACE INVITATION
     async function fireAcceptToken() {
@@ -29,7 +25,11 @@ function AcceptInviteContent() {
             getClientSocket()?.emit("join-tenant", { tenantId: result.value.tenantId });
 
             // 2. Force page reload to get fresh data
-            window.location.href = `/dashboard/${result?.value?.tenantSlug}`;
+            const tenantUrl = new URL(
+                `/dashboard/${result?.value?.tenantSlug}`,
+                window.location.origin,
+            );
+            window.location.assign(tenantUrl);
         } else {
             setIsLoading(false);
         }

@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 const { Schema, model, models, Types } = mongoose;
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
-import { LifecycleStatus, LifecycleStatusValues } from "@moix197/helpers";
+import { LifecycleStatusValues } from "@moix197/helpers";
 
 /**
  * One model for both:

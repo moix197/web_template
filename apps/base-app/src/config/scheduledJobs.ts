@@ -4,7 +4,6 @@
 import { CRON_PATTERNS } from "@moix197/queue/server";
 import { EMAIL_INGEST_QUEUE } from "@moix197/email-integrations/server";
 import { AI_PIPELINE_QUEUE } from "@moix197/ai-email/server";
-import { SCHEDULED_QUEUE } from "@moix197/mailer/server";
 
 /**
  * Global Scheduled Job Definition

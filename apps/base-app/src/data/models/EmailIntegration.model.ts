@@ -52,12 +52,10 @@ EmailIntegrationSchema.index({ tenantId: 1, status: 1 });
 
 // Encryption middleware for save operations
 EmailIntegrationSchema.pre("save", function (next) {
-    const doc = this;
-
     if (
-        doc.credentials &&
-        Object.keys(doc.credentials).length > 0 &&
-        !isEncrypted(doc.credentials)
+        this.credentials &&
+        Object.keys(this.credentials).length > 0 &&
+        !isEncrypted(this.credentials)
     ) {
         try {
             const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
@@ -67,11 +65,11 @@ EmailIntegrationSchema.pre("save", function (next) {
                 throw new Error("Missing encryption keys in environment variables");
             }
 
-            doc.credentials = encryptCredentials(
-                doc.credentials,
+            this.credentials = encryptCredentials(
+                this.credentials,
                 masterKey,
                 salt,
-                doc.tenantId.toString()
+                this.tenantId.toString()
             );
         } catch (error) {
             console.error("Encryption failed:", error);
