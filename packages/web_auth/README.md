@@ -31,7 +31,7 @@ Everything else in the monorepo must import from `@moix197/auth` (never from `ne
 - `NEXTAUTH_URL` — required in production. Auth.js v5 reads this as fallback for `AUTH_URL`.
 - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — required for Google OAuth.
 - `AUTH_SESSION_MAX_AGE_SECONDS` — optional, default `604800` (7 days). Session/JWT lifetime; also used by the edge middleware config and `/api/auth/verify-otp`.
-- `AUTH_ROLE_REFRESH_SECONDS` — optional, default `300`. The `jwt` callback re-reads `users.role` once the cached role is older than this (`token.roleCheckedAt`), so bans/demotions reach the cookie on the next session refresh without a DB hit per request. API routes decode the cookie directly (`getAuthToken`), so a client that never refreshes its session keeps the old role until `AUTH_SESSION_MAX_AGE_SECONDS`.
+- `AUTH_ROLE_REFRESH_SECONDS` — optional, default `300`. Only affects the client-visible session: the `jwt` callback re-reads `users.role` once the cached role is older than this (`token.roleCheckedAt`), so UI that reads `session.user.role` catches up. Authorization never uses the cached role: see "Per-request session verification" below.
 - `MAGIC_LINK_TTL_MINUTES` — optional, default `30`. Magic-link (and OTP) lifetime.
 
 ## Cookie names
@@ -58,9 +58,17 @@ Returns:
 }
 ```
 
+#### Per-request session verification (`src/server/sessionUser.ts`)
+The JWT only proves a past sign-in. Every server path that grants access re-reads the user from `users` **on every request** (one lookup by `_id` = `token.id`, default unique index; no cache), so bans, demotions and deletions apply on the next request:
+- `verifySessionUser({ token, models?, checkIfItemExistsOnDb? })` — rejects (generic `"You need to be logged in to perform this action."`) when there is no token / no ObjectId `token.id`, the user no longer exists, `users.role === "banned"`, or the lookup throws (fail closed). Returns the token with `role` replaced by the **current** `users.role`.
+- `getVerifiedSessionUser({ req, secret?, models?, checkIfItemExistsOnDb? })` — `getAuthToken` + `verifySessionUser`. Use it (or `requireUserWithRole`) wherever a route trusts the session identity; never `getAuthToken` alone. Defaults come from `setAuthConfig`.
+- `isBannedSystemRole(role)` — the single ban rule, also used by the `signIn` callback and `/api/auth/verify-otp` so banned users cannot mint a new session.
+
+Call-site rules: API routes use `routeConfig.auth` / `requireUserWithRole` (which calls `getVerifiedSessionUser`); non-guard routes (e.g. `/api/auth/pwa-bridge/complete`) call `getVerifiedSessionUser` directly. The edge middleware (`authorized` callback, base-app `proxy.ts`) cannot query Mongo and is only a coarse redirect gate; it returns no data. Open Socket.io connections are authorized once at handshake (via the guarded `/api/getUserTenantForSocket`).
+
 #### Session policy (`src/server/sessionPolicy.ts`)
 - `resolveSessionMaxAgeSeconds(raw?)` / `resolveRoleRefreshSeconds(raw?)` — parse the env values above (positive integers, else defaults).
-- `refreshTokenRole(token, usersModel, refreshSeconds, now?)` — returns the token unchanged while fresh; otherwise re-reads `role` by `account` (deleted user → `role: null`). On a DB error it keeps the token and retries next time.
+- `refreshTokenRole(token, usersModel, refreshSeconds, now?)` — keeps `session.user.role` (UI only) in sync: returns the token unchanged while fresh; otherwise re-reads `role` from the same `users` record the guard reads (by `_id` = `token.id`; deleted user or id-less token → `role: null`). On a DB error it keeps the token and retries next time.
 
 #### `resolveAuthRedirect(url, baseUrl)` (`src/server/redirect.ts`)
 Shared NextAuth `redirect` callback (route handler + edge config): safe relative paths (`isSafeRelativePath`) and same-origin absolute URLs pass, everything else goes to `/dashboard`.
@@ -69,7 +77,7 @@ Shared NextAuth `redirect` callback (route handler + edge config): safe relative
 Magic-link lifetime from `MAGIC_LINK_TTL_MINUTES` (default 30 min). `authorizeMagicLink(credentials, model, now?, ttlMs?)` uses it by default.
 
 #### `requireUserWithRole(params)`
-Canonical auth guard used by API routes. Validates the JWT, resolves system + tenant roles, checks `requiredPermissions`, and returns `{ userToken, userTenant, roles, enforced }`. Throws on any failure.
+Canonical auth guard used by API routes. On every request: decodes the JWT and verifies the user against `users` (`getVerifiedSessionUser`: exists, not banned, fail closed), gates `allowedSystemRoles` on the **current** `users.role` (also returned as `userToken.role` / `roles.systemRole`), looks up the membership (`userTenants` with `tenantId` + `userId` + `status: "active"`, so paused/banned memberships stop working immediately), checks `requiredPermissions`, and returns `{ userToken, userTenant, roles, enforced }`. Throws on any failure. DB cost: 1 `users` lookup by `_id` always, plus 1 `userTenants` lookup when tenant roles or permissions are checked.
 
 Key params:
 - `req: Request`
@@ -89,7 +97,7 @@ Internal wrapper around `next-auth/jwt.getToken`. Automatically:
 - falls back to `AUTH_SECRET` / `NEXTAUTH_SECRET`
 - picks the correct cookie-name salt based on HTTP vs HTTPS
 
-Use this anywhere you would have called `getToken` from `next-auth/jwt` directly.
+Use this anywhere you would have called `getToken` from `next-auth/jwt` directly. It only decodes the cookie: it does **not** check bans, deletions or the current role, so never authorize on it alone; use `getVerifiedSessionUser`.
 
 #### `filterConfigsForUser(configs, { userTenant, industry })`
 Filters the tenant config tree down to the categories the user's role is allowed to see.
@@ -121,7 +129,7 @@ Sign-out wrapper.
 
 `packages/web_auth/src/middleware.ts` exports the v5 `auth` middleware built from the edge-safe `authConfig`. `apps/base-app/src/middleware.ts` re-exports it and sets the matcher (`/dashboard/:path*`).
 
-The `authorized` callback simply checks `!!auth?.user` — unauthenticated requests to matched routes are redirected to `/login`.
+The `authorized` callback simply checks `!!auth?.user` — unauthenticated requests to matched routes are redirected to `/login`. It cannot query Mongo (Edge), so a banned user with an unexpired cookie still passes this redirect gate; every data-returning handler behind it is DB-verified per request.
 
 ---
 

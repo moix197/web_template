@@ -1,0 +1,85 @@
+import { describe, it, expect, vi } from "vitest";
+
+vi.mock("next-auth/jwt", () => ({ getToken: vi.fn() }));
+
+import { getToken } from "next-auth/jwt";
+import {
+    getVerifiedSessionUser,
+    isBannedSystemRole,
+    sessionUserFilter,
+    verifySessionUser,
+} from "../server/sessionUser";
+
+const USER = "64b7f0c2a1b2c3d4e5f60720";
+
+function makeToken(overrides: Record<string, unknown> = {}) {
+    return { id: USER, account: "member@example.com", role: "owner", ...overrides };
+}
+
+function makeLookup(user: unknown) {
+    return vi.fn(async () => user);
+}
+
+describe("sessionUserFilter", () => {
+    it("keys on the token's ObjectId only", () => {
+        expect(sessionUserFilter(makeToken())).toEqual({ _id: USER });
+        expect(sessionUserFilter(makeToken({ id: { $ne: null } }))).toBeNull();
+        expect(sessionUserFilter(makeToken({ id: undefined }))).toBeNull();
+        expect(sessionUserFilter(null)).toBeNull();
+    });
+});
+
+describe("verifySessionUser", () => {
+    it("replaces the token role with the current DB role", async () => {
+        const lookup = makeLookup({ _id: USER, role: "user" });
+        const verified = await verifySessionUser({ token: makeToken(), models: {}, checkIfItemExistsOnDb: lookup });
+
+        expect(verified).toEqual(expect.objectContaining({ id: USER, account: "member@example.com", role: "user" }));
+        expect(lookup).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "users", data: { _id: USER }, skipNotFound: true }),
+        );
+    });
+
+    it.each([
+        ["banned", { _id: USER, role: "banned" }],
+        ["deleted", null],
+    ])("rejects a %s user", async (_label, user) => {
+        await expect(
+            verifySessionUser({ token: makeToken(), models: {}, checkIfItemExistsOnDb: makeLookup(user) }),
+        ).rejects.toThrow(/logged in/);
+    });
+
+    it("fails closed when the lookup throws", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const lookup = vi.fn(async () => { throw new Error("db down"); });
+        await expect(
+            verifySessionUser({ token: makeToken(), models: {}, checkIfItemExistsOnDb: lookup }),
+        ).rejects.toThrow(/logged in/);
+    });
+
+    it("fails closed without a lookup function", async () => {
+        await expect(
+            verifySessionUser({ token: makeToken(), models: {}, checkIfItemExistsOnDb: undefined }),
+        ).rejects.toThrow(/misconfiguration/);
+    });
+});
+
+describe("getVerifiedSessionUser", () => {
+    it("rejects requests without a session cookie without querying", async () => {
+        vi.mocked(getToken).mockResolvedValue(null as any);
+        const lookup = makeLookup({ _id: USER, role: "owner" });
+
+        await expect(
+            getVerifiedSessionUser({ req: new Request("http://x"), secret: "s", models: {}, checkIfItemExistsOnDb: lookup }),
+        ).rejects.toThrow(/logged in/);
+        expect(lookup).not.toHaveBeenCalled();
+    });
+});
+
+describe("isBannedSystemRole", () => {
+    it("only matches the banned role", () => {
+        expect(isBannedSystemRole("banned")).toBe(true);
+        expect(isBannedSystemRole("user")).toBe(false);
+        expect(isBannedSystemRole(undefined)).toBe(false);
+    });
+});
