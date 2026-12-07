@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { vi } from "vitest";
+import { ObjectId } from "mongodb";
 import {
     buildTenantItemFilter,
     getMembershipTenantId,
@@ -133,6 +134,22 @@ describe("resolveHookFilter", () => {
 
     it("fails closed on a missing or literal-only filter", () => {
         expect(resolveHookFilter(undefined, { _id: ITEM })).toBeNull();
+    });
+
+    it("rejects a resolved array (would act as $in) and other non-scalar values", () => {
+        expect(resolveHookFilter({ scopeId: "relatedIds" }, { relatedIds: [ITEM, USER] })).toBeNull();
+        expect(resolveHookFilter({ scopeId: "parent" }, { parent: { _id: ITEM } })).toBeNull();
+        expect(resolveHookFilter({ scopeId: "at" }, { at: new Date() })).toBeNull();
+    });
+
+    it("rejects a non-scalar literal and keeps scalar literals and ObjectIds", () => {
+        expect(resolveHookFilter({ scopeId: "_id", status: ["a", "b"] }, { _id: ITEM })).toBeNull();
+        const oid = new ObjectId(ITEM);
+        expect(resolveHookFilter({ scopeId: "_id", kind: "edit", n: 1 }, { _id: oid })).toEqual({
+            scopeId: oid,
+            kind: "edit",
+            n: 1,
+        });
         expect(resolveHookFilter({ status: "active" }, { _id: ITEM })).toBeNull();
     });
 });
