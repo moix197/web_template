@@ -12,15 +12,24 @@ vi.mock("@moix197/base-ui", () => ({
 }));
 
 // Mock @moix197/helpers to provide DEFAULT_PREFERENCES in the test environment
-vi.mock("@moix197/helpers", () => ({
-    DEFAULT_PREFERENCES: {
-        theme: "system",
-        locale: "",
-        boxes: {},
-        activeFilterPresets: {},
-    },
-    hasActiveFilters: (f: any) => f && Object.keys(f).length > 0,
-}));
+vi.mock("@moix197/helpers", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@moix197/helpers")>();
+    return {
+        // Pure property readers the dashboard hooks use on server JSON.
+        readProperty: actual.readProperty,
+        readPropertyStrict: actual.readPropertyStrict,
+        isRecord: actual.isRecord,
+        getByPathStrict: actual.getByPathStrict,
+        DEFAULT_PREFERENCES: {
+            theme: "system",
+            locale: "",
+            boxes: {},
+            activeFilterPresets: {},
+        },
+        hasActiveFilters: (f: Record<string, unknown> | null | undefined) =>
+            f && Object.keys(f).length > 0,
+    };
+});
 
 import { postCall } from "@moix197/base-ui";
 import { useUserPreferences, applyDotPath } from "../hooks/useUserPreferences";
