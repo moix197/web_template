@@ -17,6 +17,7 @@ import type {
 } from "./types";
 import { flattenUpdateObject } from "@moix197/helpers";
 import { assertNonEmptyFilter } from "./filterGuard";
+import { isDuplicateKeyError } from "./mongoErrors";
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
 
 const MAX_BULK_UPDATE_IDS = 1000;
@@ -54,11 +55,31 @@ async function findOrCreateDocument(
     const existing = await model.findOne(query);
     if (isHydratedDocument(existing)) return existing;
 
-    const saved = await new model(values).save();
+    const saved = await saveOrFindRaceWinner(model, query, values);
     if (!saved) {
         throw new Error("We couldn't create the new entry on the DB, please try again later");
     }
     return saved;
+}
+
+/**
+ * Two concurrent first calls (e.g. uploads to a new folder) both miss the
+ * lookup and race on the unique index: the loser gets E11000 and returns the
+ * winner's document instead. Rethrows when the re-read finds nothing.
+ */
+async function saveOrFindRaceWinner(
+    model: InsertModel & Pick<DbModel, "findOne">,
+    query: Filter,
+    values: object
+): Promise<DbHydratedDocument | null | undefined> {
+    try {
+        return await new model(values).save();
+    } catch (error) {
+        if (!isDuplicateKeyError(error)) throw error;
+        const winner = await model.findOne(query);
+        if (isHydratedDocument(winner)) return winner;
+        throw error;
+    }
 }
 
 function isHydratedDocument(value: unknown): value is DbHydratedDocument {

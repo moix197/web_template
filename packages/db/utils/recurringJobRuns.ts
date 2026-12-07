@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { connectToDatabase } from "./connection";
+import { isDuplicateKeyError } from "./mongoErrors";
 import type { Filter, FindOneAndUpdateOptions, UpdateSpec } from "./types";
 
 /** Minimal surface of the RecurringJobRun mongoose model. */
@@ -13,8 +14,6 @@ interface ClaimRecurringJobRunParams {
     occurrence: Date;
     runModel: RecurringJobRunModel; // RecurringJobRun model ({ tenantId, key, lastRunAt }, unique on tenantId+key)
 }
-
-const DUPLICATE_KEY_ERROR = 11000;
 
 /**
  * Atomically claims one occurrence of a recurring job across serverless
@@ -48,7 +47,7 @@ async function claimRecurringJobRun({
         return true;
     } catch (error) {
         // Filter didn't match an existing doc (already ran) → upsert collides
-        if ((error as { code?: number })?.code === DUPLICATE_KEY_ERROR) return false;
+        if (isDuplicateKeyError(error)) return false;
         throw error;
     }
 }
