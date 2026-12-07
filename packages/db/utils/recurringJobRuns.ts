@@ -1,11 +1,17 @@
 import { Types } from "mongoose";
 import { connectToDatabase } from "./connection";
+import type { Filter, FindOneAndUpdateOptions, UpdateSpec } from "./types";
+
+/** Minimal surface of the RecurringJobRun mongoose model. */
+export interface RecurringJobRunModel {
+    findOneAndUpdate(filter: Filter, update: UpdateSpec, options: FindOneAndUpdateOptions): PromiseLike<unknown>;
+}
 
 interface ClaimRecurringJobRunParams {
     tenantId: Types.ObjectId | string;
     key: string; // `${queueName}:${jobName}`
     occurrence: Date;
-    runModel: any; // RecurringJobRun model ({ tenantId, key, lastRunAt }, unique on tenantId+key)
+    runModel: RecurringJobRunModel; // RecurringJobRun model ({ tenantId, key, lastRunAt }, unique on tenantId+key)
 }
 
 const DUPLICATE_KEY_ERROR = 11000;

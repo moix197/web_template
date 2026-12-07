@@ -390,7 +390,7 @@ Add it to your package's `peerDependencies`:
 }
 ```
 
-The rate-limit package imports `getRedisConnection` and `isRedisHealthy` from `@moix197/queue/server` automatically. No extra wiring is required unless you want to inject a custom Redis client via `deps.getRedis` in tests.
+The rate-limit package imports `getRedisConnection` and `isRedisHealthy` from `@moix197/queue/server` automatically. No extra wiring is required unless you want to inject a custom Redis client via `deps.getRedis` in tests. `deps.getRedis` returns a `RedisEvalClient` (`Pick<Redis, "eval">`, exported from `@moix197/rate-limit/server`): the store only calls `eval`, so a full ioredis client or a `{ eval }` stub both fit.
 
 ## Webhook Integration
 
