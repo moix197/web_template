@@ -10,7 +10,12 @@ import { FaTrash } from "@react-icons/all-files/fa/FaTrash";
 import { FaUserMinus } from "@react-icons/all-files/fa/FaUserMinus";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { FaEdit } from "@react-icons/all-files/fa/FaEdit";
-import { postCall, shouldShowAction, useCustomActionHandler } from "@moix197/base-ui";
+import {
+    postCall,
+    shouldShowAction,
+    toRenderableNode,
+    useCustomActionHandler,
+} from "@moix197/base-ui";
 import { useNotificationActions } from "@moix197/notifications";
 import { getNestedValue, readProperty } from "@moix197/helpers";
 import type { DataRecord } from "@moix197/helpers";
@@ -223,15 +228,15 @@ function RelatedListInput({
                                                     "status" ? (
                                                         <Badge
                                                             color={getStatusVariant(
-                                                                value,
+                                                                String(value),
                                                             )}
                                                             className="text-xs"
                                                         >
-                                                            {value}
+                                                            {toRenderableNode(value)}
                                                         </Badge>
                                                     ) : (
                                                         <span className="text-secondary text-sm">
-                                                            {value || "-"}
+                                                            {toRenderableNode(value) || "-"}
                                                         </span>
                                                     )}
                                                 </div>
