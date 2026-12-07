@@ -1,4 +1,6 @@
 import type { NextAuthConfig } from "next-auth";
+import { resolveAuthRedirect } from "./redirect";
+import { resolveSessionMaxAgeSeconds } from "./sessionPolicy";
 
 /**
  * Edge-safe auth config used by middleware.
@@ -14,6 +16,13 @@ export const authConfig: NextAuthConfig = {
     // Required on non-Vercel hosts in Auth.js v5 — the edge middleware runs the
     // same host check as the route handler, so both configs need this.
     trustHost: true,
+    // Must match buildAuthOptions: middleware re-issues the session cookie.
+    session: {
+        strategy: "jwt",
+        maxAge: resolveSessionMaxAgeSeconds(
+            process.env.AUTH_SESSION_MAX_AGE_SECONDS,
+        ),
+    },
     providers: [], // providers live in buildAuthOptions (route handler only)
     pages: {
         signIn: "/login",
@@ -24,13 +33,7 @@ export const authConfig: NextAuthConfig = {
             return !!auth?.user;
         },
         redirect({ url, baseUrl }) {
-            if (url.startsWith("/")) return `${baseUrl}${url}`;
-            try {
-                if (new URL(url).origin === new URL(baseUrl).origin) return url;
-            } catch {
-                // invalid URL -> fall through
-            }
-            return `${baseUrl}/dashboard`;
+            return resolveAuthRedirect(url, baseUrl);
         },
     },
 };

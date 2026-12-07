@@ -6,12 +6,11 @@
  * All DB access is through injected model methods (no direct imports
  * of @moix197/db or mongoose).
  */
+import { resolveMagicLinkTtlMs } from "@moix197/auth/src/server/magicLinkToken";
 
 /** Maximum failed OTP attempts before the doc is deleted. */
 export const MAX_FAILED_ATTEMPTS = 5;
 
-/** 24 hours in milliseconds — same expiry as the magic link. */
-export const TOKEN_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 export type VerifyOtpDeps = {
     findVerificationToken: (email: string) => Promise<any | null>;
@@ -59,9 +58,9 @@ export async function verifyOtpCode(
         };
     }
 
-    // Check if token is expired (24 hours)
+    // Same lifetime as the magic link (MAGIC_LINK_TTL_MINUTES, default 30 min)
     const tokenAge = Date.now() - new Date(tokenDoc.createdAt).getTime();
-    if (tokenAge > TOKEN_MAX_AGE_MS) {
+    if (!(tokenAge <= resolveMagicLinkTtlMs())) {
         await deps.deleteToken(tokenDoc._id);
         return {
             ok: false,

@@ -30,6 +30,7 @@ import { connectToDatabase, findOrCreateDocument, getDataFromDb } from "@moix197
 import { verifyOtpCode, type VerifyOtpDeps, type VerifyOtpResult } from "@/lib/verifyOtp";
 import { encode as encodeJwt } from "next-auth/jwt";
 import { NextResponse } from "next/server";
+import { resolveSessionMaxAgeSeconds } from "@moix197/auth/src/server/sessionPolicy";
 
 /**
  * Determine the correct session cookie name for the current environment.
@@ -53,6 +54,9 @@ async function handleVerifyOtp(req: Request) {
     await connectToDatabase();
 
     const cookieName = getSessionCookieName();
+    const sessionMaxAge = resolveSessionMaxAgeSeconds(
+        process.env.AUTH_SESSION_MAX_AGE_SECONDS,
+    );
     const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
 
     if (!secret) {
@@ -105,6 +109,7 @@ async function handleVerifyOtp(req: Request) {
                 token: payload,
                 secret,
                 salt: cookieName,
+                maxAge: sessionMaxAge,
             });
         },
     };
@@ -117,21 +122,20 @@ async function handleVerifyOtp(req: Request) {
     }
 
     // Build response with session cookie.
-    // Max-Age matches NextAuth's default session.maxAge (30 days) so the
-    // cookie persists across PWA restarts instead of being a session cookie.
+    // Max-Age matches the NextAuth session.maxAge (AUTH_SESSION_MAX_AGE_SECONDS,
+    // default 7 days) so the cookie persists across PWA restarts.
     // This handler returns a NextResponse directly — apiHandler passes it
     // through unchanged so Set-Cookie and other headers survive the chain.
     // See: packages/next-server/src/api/handlers/handler.ts (instanceof Response branch).
     // Also see: packages/next-server/src/middleware/builtin/requestId.ts for the
     // documented precedent of handlers returning a Response directly.
-    const SESSION_MAX_AGE = 30 * 24 * 60 * 60; // 2592000 seconds
     const isSecure = cookieName.startsWith("__Secure-");
     const cookieParts = [
         `${cookieName}=${result.sessionToken}`,
         "Path=/",
         "HttpOnly",
         "SameSite=Lax",
-        `Max-Age=${SESSION_MAX_AGE}`,
+        `Max-Age=${sessionMaxAge}`,
     ];
     if (isSecure) {
         cookieParts.push("Secure");

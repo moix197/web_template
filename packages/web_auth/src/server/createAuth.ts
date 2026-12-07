@@ -12,6 +12,8 @@ export function createAuth({
         GOOGLE_CLIENT_ID: string;
         GOOGLE_CLIENT_SECRET: string;
         SYSTEM_TENANT_NAME?: string;
+        AUTH_SESSION_MAX_AGE_SECONDS?: string;
+        AUTH_ROLE_REFRESH_SECONDS?: string;
     };
 }) {
     const authOptions = buildAuthOptions({

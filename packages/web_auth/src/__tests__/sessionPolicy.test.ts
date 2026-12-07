@@ -1,0 +1,114 @@
+import { describe, it, expect, vi } from "vitest";
+import {
+    DEFAULT_ROLE_REFRESH_SECONDS,
+    DEFAULT_SESSION_MAX_AGE_SECONDS,
+    refreshTokenRole,
+    resolveRoleRefreshSeconds,
+    resolveSessionMaxAgeSeconds,
+} from "../server/sessionPolicy";
+import { buildAuthOptions } from "../server/buildAuthOptions";
+
+const NOW = 1_700_000_000_000;
+const REFRESH_SECONDS = 300;
+
+function makeToken(overrides: Record<string, unknown> = {}) {
+    return {
+        id: "user-1",
+        account: "member@example.com",
+        email: "member@example.com",
+        role: "user",
+        roleCheckedAt: NOW - REFRESH_SECONDS * 1000 - 1,
+        ...overrides,
+    };
+}
+
+function makeUsersModel(user: unknown) {
+    return { findOne: vi.fn(async () => user) };
+}
+
+describe("session env parsing", () => {
+    it("defaults to 7 days / 5 minutes", () => {
+        expect(resolveSessionMaxAgeSeconds()).toBe(7 * 24 * 60 * 60);
+        expect(DEFAULT_SESSION_MAX_AGE_SECONDS).toBe(604_800);
+        expect(resolveRoleRefreshSeconds()).toBe(DEFAULT_ROLE_REFRESH_SECONDS);
+    });
+
+    it("accepts positive integers and ignores garbage", () => {
+        expect(resolveSessionMaxAgeSeconds("3600")).toBe(3600);
+        expect(resolveSessionMaxAgeSeconds("0")).toBe(DEFAULT_SESSION_MAX_AGE_SECONDS);
+        expect(resolveSessionMaxAgeSeconds("-5")).toBe(DEFAULT_SESSION_MAX_AGE_SECONDS);
+        expect(resolveSessionMaxAgeSeconds("1.5")).toBe(DEFAULT_SESSION_MAX_AGE_SECONDS);
+        expect(resolveRoleRefreshSeconds("abc")).toBe(DEFAULT_ROLE_REFRESH_SECONDS);
+    });
+});
+
+describe("refreshTokenRole", () => {
+    it("skips the DB while the cached role is fresh", async () => {
+        const users = makeUsersModel({ role: "banned" });
+        const token = makeToken({ roleCheckedAt: NOW - 1000 });
+
+        await expect(refreshTokenRole(token, users, REFRESH_SECONDS, NOW)).resolves.toBe(token);
+        expect(users.findOne).not.toHaveBeenCalled();
+    });
+
+    it("picks up a ban once the cached role is stale", async () => {
+        const users = makeUsersModel({ role: "banned" });
+
+        const next = await refreshTokenRole(makeToken(), users, REFRESH_SECONDS, NOW);
+
+        expect(users.findOne).toHaveBeenCalledWith({ account: "member@example.com" });
+        expect(next).toEqual(expect.objectContaining({ role: "banned", roleCheckedAt: NOW }));
+    });
+
+    it("refreshes legacy tokens without a timestamp", async () => {
+        const users = makeUsersModel({ role: "owner" });
+        const next = await refreshTokenRole(
+            makeToken({ roleCheckedAt: undefined }),
+            users,
+            REFRESH_SECONDS,
+            NOW,
+        );
+        expect(next.role).toBe("owner");
+    });
+
+    it("clears the role of a deleted user", async () => {
+        const next = await refreshTokenRole(makeToken(), makeUsersModel(null), REFRESH_SECONDS, NOW);
+        expect(next.role).toBeNull();
+    });
+
+    it("keeps the token and retries later when the DB fails", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const users = { findOne: vi.fn(async () => { throw new Error("db down"); }) };
+        const token = makeToken();
+
+        await expect(refreshTokenRole(token, users, REFRESH_SECONDS, NOW)).resolves.toBe(token);
+    });
+});
+
+describe("buildAuthOptions session policy", () => {
+    const env = { GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" };
+
+    it("sets an explicit session maxAge (default 7 days, env-overridable)", () => {
+        const build = (extra = {}) =>
+            buildAuthOptions({ basicModels: {}, findOrCreateDocument: vi.fn(), env: { ...env, ...extra } });
+
+        expect(build().session?.maxAge).toBe(DEFAULT_SESSION_MAX_AGE_SECONDS);
+        expect(build({ AUTH_SESSION_MAX_AGE_SECONDS: "86400" }).session?.maxAge).toBe(86400);
+    });
+
+    it("jwt callback re-reads a stale system role (demotion takes effect)", async () => {
+        const users = makeUsersModel({ role: "banned" });
+        const options = buildAuthOptions({
+            basicModels: { users },
+            findOrCreateDocument: vi.fn(),
+            env,
+        });
+
+        const token = await (options.callbacks!.jwt as any)({
+            token: makeToken({ roleCheckedAt: 0 }),
+        });
+
+        expect(token.role).toBe("banned");
+        expect(users.findOne).toHaveBeenCalledTimes(1);
+    });
+});
