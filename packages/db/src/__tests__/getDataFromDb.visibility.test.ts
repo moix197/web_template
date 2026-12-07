@@ -15,6 +15,8 @@ vi.mock("@moix197/helpers/src/visibilitySystem", () => ({
     buildRelatedItemVisibilityQuery: (...args: any[]) => buildRelated(...args),
     buildMembershipBasedVisibilityQuery: (...args: any[]) =>
         buildMembership(...args),
+    // The old code fell back to this looser query; it must not be used.
+    buildVisibilityQuery: vi.fn(() => ({ $or: [{ createdBy: "x" }] })),
 }));
 
 import { getDataFromDb } from "../../server/crud";
