@@ -27,13 +27,53 @@ export interface WriteUserActivityParams {
     metadata?: Record<string, unknown>;
 }
 
+/** Model registry injected by the host app (opaque to this package). */
+export type ActivityModels = Record<string, unknown>;
+
+/** Form field definition, structurally compatible with `@moix197/validation`. */
+export interface ActivityFieldDef {
+    name: string;
+    validation: string;
+    required?: boolean;
+    type?: string;
+    options?: Array<string | { value: string; name?: unknown }> | string;
+}
+
+/** Config registry subset read here: `configs.userActivity.forms.create.values`. */
+export type ActivityConfigs = Record<
+    string,
+    | {
+          forms?: Record<
+              string,
+              { values?: ActivityFieldDef[] } | undefined
+          >;
+      }
+    | undefined
+>;
+
+export interface ActivityDbRequest {
+    category: string;
+    models: ActivityModels;
+    data: Record<string, unknown>;
+}
+
+export interface ActivityValidationRequest {
+    configs: ActivityConfigs;
+    category: string;
+    values: Record<string, unknown>;
+    validFields: ActivityFieldDef[] | undefined;
+    valueType: string;
+}
+
 export interface WriteUserActivityDeps {
-    getDataFromDb: (params: any) => Promise<any>;
-    addItemToDb: (params: any) => Promise<any>;
+    getDataFromDb: (params: ActivityDbRequest) => Promise<unknown>;
+    addItemToDb: (params: ActivityDbRequest) => Promise<unknown>;
     circuitBreaker: { execute: (fn: () => Promise<void>) => Promise<void> };
-    validateValues: (params: any) => any;
-    models: Record<string, any>;
-    configs: Record<string, any>;
+    validateValues: (
+        params: ActivityValidationRequest,
+    ) => Record<string, unknown>;
+    models: ActivityModels;
+    configs: ActivityConfigs;
 }
 
 export async function writeUserActivity(
@@ -78,7 +118,7 @@ export async function writeUserActivity(
             }
         }
 
-        const recordValues: Record<string, any> = {
+        const recordValues: Record<string, unknown> = {
             category: params.category,
             action: params.action,
             source: params.source ?? "server",
