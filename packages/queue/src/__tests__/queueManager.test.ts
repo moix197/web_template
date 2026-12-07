@@ -1,22 +1,29 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 
 // ─── Hoisted mocks ──────────────────────────────────────────────────────────
 
+interface MockQueueInstance {
+    name: string;
+    opts: unknown;
+    add: Mock;
+    close: Mock;
+}
+
 const { mockQueueAdd, mockQueueInstances, mockRedisConnection } = vi.hoisted(() => {
     const mockQueueAdd = vi.fn().mockResolvedValue({});
-    const mockQueueInstances: any[] = [];
+    const mockQueueInstances: MockQueueInstance[] = [];
     const mockRedisConnection = {};
     return { mockQueueAdd, mockQueueInstances, mockRedisConnection };
 });
 
 vi.mock("bullmq", () => {
     // Use a real function so `new Queue(...)` works
-    function MockQueue(name: string, opts: any) {
+    function MockQueue(name: string, opts: unknown) {
         const instance = { name, opts, add: mockQueueAdd, close: vi.fn().mockResolvedValue(undefined) };
         mockQueueInstances.push(instance);
         return instance;
     }
-    function MockWorker(_name: string, _processor: any, _opts: any) {
+    function MockWorker(_name: string, _processor: unknown, _opts: unknown) {
         return {
             on: vi.fn(),
             close: vi.fn().mockResolvedValue(undefined),

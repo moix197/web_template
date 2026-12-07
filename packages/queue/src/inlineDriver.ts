@@ -1,5 +1,5 @@
 import cronParser from "cron-parser";
-import type { AddJobOptions } from "./types";
+import type { AddJobOptions, JobProcessor, QueueJob } from "./types";
 
 // ============================================================================
 // Inline Queue Driver (QUEUE_DRIVER=inline)
@@ -11,8 +11,6 @@ import type { AddJobOptions } from "./types";
 // - Recurring jobs are only stored; runDueRecurringJobs() executes the ones
 //   whose cron schedule fired inside a time window (called by a cron route).
 // Trade-offs: no retries, no delays, no cross-instance dedupe.
-
-export type JobProcessor = (job: any, token?: string) => Promise<any>;
 
 /**
  * Schedules a task to run later (e.g. after the HTTP response is sent).
@@ -43,17 +41,16 @@ export interface RecurringJobRunResult {
     error?: string;
 }
 
-export interface InlineJob {
+export interface InlineJob extends QueueJob {
     id: string;
     name: string;
-    data: any;
+    data: unknown;
     queueName: string;
     opts: AddJobOptions;
     attemptsMade: number;
     timestamp: number;
     updateProgress: (progress: unknown) => Promise<void>;
     log: (row: string) => Promise<number>;
-    moveToDelayed: (timestamp: number, token?: string) => Promise<void>;
 }
 
 const LARGE_DELAY_WARN_MS = 60_000;
@@ -67,7 +64,7 @@ const WINDOW_LOOKBACK_SLACK_MS = 60_000;
 function createInlineJob(
     queueName: string,
     name: string,
-    data: any,
+    data: unknown,
     opts: AddJobOptions,
     id: string
 ): InlineJob {

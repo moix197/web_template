@@ -5,7 +5,11 @@ import { getRedisConnection, closeRedisConnection } from "./connection";
 import { getQueueConfig, DEFAULT_JOB_OPTIONS } from "./config";
 import { isValidQueueName } from "./queueNames";
 import { writeJobHistory } from "./writeJobHistory";
-import type { WriteJobHistoryDeps } from "./writeJobHistory";
+import type {
+    JobHistoryConfigs,
+    JobHistoryModels,
+    WriteJobHistoryDeps,
+} from "./writeJobHistory";
 import { getQueueDriver, type QueueDriver } from "./driver";
 import {
     InlineQueueDriver,
@@ -22,6 +26,7 @@ import type {
     AllQueueMetrics,
     WorkerStatus,
     SanitizedJobSummary,
+    JobProcessor,
 } from "./types";
 
 // Max characters retained for `failedReason` — keeps API responses bounded
@@ -31,6 +36,20 @@ const FAILED_REASON_MAX_LEN = 500;
 // dashboard fetches from pulling thousands of records.
 const JOB_LIST_LIMIT = 50;
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null;
+}
+
+/** Reads a string field from untyped job data; anything else is `undefined`. */
+function readJobField(data: unknown, field: string): string | undefined {
+    const value = isRecord(data) ? data[field] : undefined;
+    return typeof value === "string" ? value : undefined;
+}
+
+function asRecord(data: unknown): Record<string, unknown> | undefined {
+    return isRecord(data) ? data : undefined;
+}
+
 // ============================================================================
 // Queue Manager Class
 // ============================================================================
@@ -38,8 +57,8 @@ const JOB_LIST_LIMIT = 50;
 /** Options for initialize() — models/configs/deps enable job history writes. */
 export interface QueueInitOptions {
     customConfig?: Partial<QueueConfig>;
-    models?: Record<string, any>;
-    configs?: Record<string, any>;
+    models?: JobHistoryModels;
+    configs?: JobHistoryConfigs;
     jobHistoryDeps?: Pick<WriteJobHistoryDeps, "getDataFromDb" | "addItemToDb" | "circuitBreaker" | "validateValues">;
 }
 
@@ -143,7 +162,7 @@ class QueueManagerClass {
      */
     registerWorker(
         queueName: string,
-        processor: (job: any, token?: string) => Promise<any>,
+        processor: JobProcessor,
         concurrency?: number
     ): void {
         if (this.isInline()) {
@@ -164,7 +183,7 @@ class QueueManagerClass {
 
         // Worker event handlers
         this.workers[queueName].on("completed", (job) => {
-            const requestId = (job.data as any)?.requestId;
+            const requestId = readJobField(job.data, "requestId");
             const durationMs = job.finishedOn && job.processedOn
                 ? job.finishedOn - job.processedOn
                 : undefined;
@@ -181,10 +200,10 @@ class QueueManagerClass {
                         jobId: String(job.id ?? ""),
                         queueName,
                         status: "completed",
-                        tenantId: (job.data as any)?.tenantId,
+                        tenantId: readJobField(job.data, "tenantId"),
                         requestId,
                         durationMs,
-                        jobData: job.data as Record<string, any>,
+                        jobData: asRecord(job.data),
                         returnValue: job.returnvalue,
                     },
                     this._jobHistoryDeps,
@@ -193,7 +212,7 @@ class QueueManagerClass {
         });
 
         this.workers[queueName].on("failed", (job, err) => {
-            const requestId = (job?.data as any)?.requestId;
+            const requestId = readJobField(job?.data, "requestId");
             const durationMs = job?.finishedOn && job?.processedOn
                 ? job.finishedOn - job.processedOn
                 : undefined;
@@ -212,11 +231,11 @@ class QueueManagerClass {
                         jobId: String(job.id ?? ""),
                         queueName,
                         status: "failed",
-                        tenantId: (job.data as any)?.tenantId,
+                        tenantId: readJobField(job.data, "tenantId"),
                         requestId,
                         durationMs,
                         error: err.message,
-                        jobData: job.data as Record<string, any>,
+                        jobData: asRecord(job.data),
                     },
                     this._jobHistoryDeps,
                 );
