@@ -12,7 +12,10 @@
  */
 
 // Type-only, from helpers (not `@moix197/auth`, which depends on this package).
-import type { AuthenticatedUserTenant } from "@moix197/helpers/src/types/authTypes";
+import type {
+    AuthenticatedUserTenant,
+    VerifiedSessionUser,
+} from "@moix197/helpers/src/types/authTypes";
 
 /**
  * Per-request mutable context. Populated by middleware modules in the
@@ -41,8 +44,8 @@ export interface RequestContext {
     searchParams: URLSearchParams;
     /** Wall-clock start time (ms since epoch). */
     startedAt: number;
-    /** Auth token (populated by `authMiddleware` when `routeConfig.auth` is set). */
-    userToken?: unknown;
+    /** Verified session token (populated by `authMiddleware` when `routeConfig.auth` is set). */
+    userToken?: VerifiedSessionUser;
     /**
      * Tenant-scoped membership (populated by `authMiddleware` from
      * `requireUserWithRole`, `tenantId` populated).

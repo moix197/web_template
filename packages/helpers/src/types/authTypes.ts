@@ -1,13 +1,39 @@
 /**
- * Membership (`userTenants`) shapes. Type-only module (no runtime imports).
+ * Session token and membership (`userTenants`) shapes. Type-only module (no
+ * runtime imports).
  *
  * Owned here rather than in `@moix197/auth` so lower-level packages (e.g.
  * `@moix197/next-server`, which `@moix197/auth` depends on) can type the
- * authenticated membership without a package cycle. `@moix197/auth`
+ * authenticated request without a package cycle. `@moix197/auth`
  * re-exports them from `src/types.ts`.
  */
 import type { IdLike } from "./dataTypes";
 import type { LifecycleStatus, MembershipStatus } from "./statusTypes";
+
+/**
+ * Custom claims the `jwt` callback writes into the Auth.js token (see
+ * buildAuthOptions). `id` is the `users._id`; `role` is the system role
+ * (`users.role`), refreshed every AUTH_ROLE_REFRESH_SECONDS.
+ */
+export interface SessionTokenClaims {
+    id?: string;
+    role?: string | null;
+    /** `users.account` as stored (a string; legacy rows are typed unknown upstream). */
+    account?: unknown;
+    email?: string | null;
+    name?: string | null;
+    image?: string | null;
+    /** ms epoch of the last `users.role` re-read. */
+    roleCheckedAt?: number;
+}
+
+/**
+ * Token after `verifySessionUser`: `id` is a verified ObjectId string of an
+ * existing user, and `role` is replaced by the CURRENT `users.role` (null
+ * when the user has none).
+ */
+export type VerifiedSessionUser<TToken extends object = SessionTokenClaims> =
+    TToken & { id: string; role: string | null };
 
 /**
  * `tenants` document populated into `userTenant.tenantId`. Read via
