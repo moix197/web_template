@@ -159,6 +159,13 @@ export const POST = apiHandler(
             action: "delete",
             systemRoles: ["owner"],
             requiredPermissions: ["subscriptions:delete"],
+            // Membership is checked against the workspace the request acts on
+            // (same source as /api/payments/subscription); the handler reads ctx.tenantId.
+            tenantIdFrom: (ctx) => {
+                const id = (ctx.body as { activeTenant?: { _id?: unknown } } | null)
+                    ?.activeTenant?._id;
+                return typeof id === "string" ? id : undefined;
+            },
         },
     },
 );
