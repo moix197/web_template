@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 
 // Payment-integrity contract of the checkout / capture / subscription routes:
 // charge amounts come from the server-side invoice, settled invoices are never
@@ -426,7 +427,8 @@ describe("POST /api/payments/subscription upgrade", () => {
 
         expect(json.err).toBeFalsy();
         const metaCall = db.updateItemFromDb.mock.calls.findIndex(
-            ([arg]: [{ id: string; data: { meta?: unknown } }]) => arg.id === NEW_SUB && arg.data.meta,
+            ([arg]: unknown[]) =>
+                readProperty(arg, "id") === NEW_SUB && readProperty(readProperty(arg, "data"), "meta") !== undefined,
         );
         expect(metaCall).toBeGreaterThanOrEqual(0);
         expect(db.updateItemFromDb.mock.invocationCallOrder[metaCall]).toBeLessThan(
