@@ -67,7 +67,7 @@ interface QuickMenuWithIconsProps<TItem extends ActionItem = ActionItem> {
     activeTenantId?: string;
     config: QuickMenuConfig | null | undefined;
     existingValues?: DataRecord;
-    relatedDataByCategory?: Record<string, unknown[]>;
+    relatedDataByCategory?: Readonly<Partial<Record<string, readonly unknown[]>>>;
     customActions?: readonly QuickMenuAction[];
     // Optional built-in action callbacks — callers may pass null or undefined
     deleteItemCb?: ((item: TItem) => void | Promise<void>) | null;

@@ -24,7 +24,6 @@ import type {
     DashboardConfigMap,
     DashboardFieldListSection,
     DashboardRelatedSection,
-    ForeignPropValue,
     RelatedPosition,
     RelatedSectionWithValues,
 } from "../../types/sections.types";
@@ -252,11 +251,11 @@ function RelatedItemWithList({
     // satisfies (see `ForeignPropValue`): file / comment / list-input rows
     // need fields `DashboardItem` does not promise, the section's fields are
     // typed unresolved, and the parent id is unset while none is loaded.
-    const fileListParentId: ForeignPropValue = parentId;
-    const foreignRows: ForeignPropValue = relatedItem?.values || [];
-    const listInputRows: ForeignPropValue = relatedItem?.values;
-    const foreignSection: ForeignPropValue = relatedItem;
-    const foreignConfig: ForeignPropValue = config;
+    const fileListParentId = parentId;
+    const foreignRows = relatedItem?.values || [];
+    const listInputRows = relatedItem?.values;
+    const foreignSection = relatedItem;
+    const foreignConfig = config;
 
     // Early return if part of a group (will be rendered by group trigger)
     if (relatedItem?.partOfGroup) {

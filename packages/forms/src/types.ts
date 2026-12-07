@@ -1,5 +1,5 @@
 import type {
-    AutoSaveResponse,
+    AutoSaveResult,
     ConfigText,
     DataRecord,
     FieldDef,
@@ -14,6 +14,13 @@ import type {
 export type FormValues = DataRecord;
 
 /**
+ * The record a form is filled from. Dashboard callers may also hand over a
+ * nested section's rows, or `null` before a row is picked (fields then read
+ * as `undefined`).
+ */
+export type FormExistingValues = DataRecord | readonly DataRecord[] | null;
+
+/**
  * Sets one field of the form state. Method-style so setters typed for one
  * value (`Dispatch<SetStateAction<string>>`, `(value: string) => void`) stay
  * assignable, as in `@moix197/validation`'s validators.
@@ -24,7 +31,7 @@ export type FormSetter = { bivarianceHack(value: unknown): void }["bivarianceHac
 export type FormSetters = Record<string, FormSetter>;
 
 /** Submit / auto-save callback the form owner provides. */
-export type AutoSaveCallback = (data: DataRecord) => Promise<AutoSaveResponse>;
+export type AutoSaveCallback = (data: DataRecord) => Promise<AutoSaveResult>;
 
 /** Reads the current value of another form field (calculated-field dependencies). */
 export type CalculatedValueGetter = (fieldName: string) => unknown;
@@ -81,13 +88,25 @@ export type OptionItem = string | OptionRow;
 export type SelectOptions = readonly OptionItem[] | string;
 
 /**
+ * `forms.create` of a `forms.create: []` config (legacy quirk, invoices):
+ * reading `.values` off it gives the array's `values` method.
+ */
+export type LegacyEmptyCreateForm = readonly never[];
+
+/** What `forms.create.values` reads as: the create fields, or the quirk's array method. */
+export type CreateFormValues = readonly ResolvedFieldDef[] | LegacyEmptyCreateForm["values"];
+
+/** A section's `values`: its fields, or a related section's rows. */
+export type SectionValues = CreateFormValues | readonly DataRecord[];
+
+/**
  * The slice of a category config the forms read (resolved: texts are plain
- * strings). `Record<string, any>` registries from the dashboard assign to it.
+ * strings). The dashboard context's config map assigns to it.
  */
 export interface FormsCategoryConfig {
     readonly data?: { readonly singularName?: ConfigText; readonly pluralName?: ConfigText };
     readonly forms?: {
-        readonly create?: { readonly values?: readonly ResolvedFieldDef[] };
+        readonly create?: { readonly values?: readonly ResolvedFieldDef[] } | LegacyEmptyCreateForm;
         readonly update?: {
             readonly values?: readonly ResolvedFieldDef[];
             readonly fieldList?: readonly unknown[];
@@ -101,7 +120,12 @@ export type FormsConfigMap = Readonly<Partial<Record<string, FormsCategoryConfig
 /** The form description a drawer / inline form receives (a category's `update` form or a section). */
 export interface FormUpdateValues {
     readonly name?: string;
-    readonly values?: readonly ResolvedFieldDef[];
+    /**
+     * The section's fields, a category's `forms.create.values` (see
+     * `CreateFormValues`), or, for a related section listed by `ArrayList`,
+     * its rows (read with `sectionFormFields`).
+     */
+    readonly values?: SectionValues;
     readonly hasSepareteActivationToggle?: boolean;
     readonly activationList?: unknown[];
 }
@@ -124,7 +148,7 @@ export interface RelatedListGroup {
 /** A related-list action button (texts resolved). */
 export type RelatedListAction = Resolved<CustomActionDef>;
 
-/** One row of a related list. */
+/** One row of a related list (`_id` is the serialized id; unset on unsaved rows). */
 export interface RelatedItemRow extends DataRecord {
-    _id: string;
+    _id?: string;
 }

@@ -26,11 +26,11 @@ import {
 } from "@moix197/helpers";
 import type {
     DataRecord,
-    FieldDef,
     ItemsTableColumn,
     ItemsTableColumnDef,
-    CategoryConfig,
+    ResolvedConfigTexts,
 } from "@moix197/helpers";
+import type { CreateFormValues, FormUpdateValues } from "@moix197/forms/src/types";
 import FormDrawer from "@moix197/forms/src/components/FormDrawer";
 import FormModal from "@moix197/forms/src/components/FormModal";
 import { DashboardDataContext } from "../../providers/DashboardDataContextProvider";
@@ -43,7 +43,6 @@ import type {
     ArrayListSection,
     ArrayListTable,
     DashboardConfigMap,
-    ForeignPropValue,
 } from "../../types/sections.types";
 import { filterList, spreadIterable } from "../../utils/listOps";
 
@@ -57,9 +56,7 @@ export type ArrayListValues = DashboardItem | readonly DashboardItem[];
  * Fields of the create form. A `forms.create: []` config (legacy quirk) makes
  * `forms.create.values` the array's `values` method; it is forwarded as is.
  */
-export type ArrayListFormValues =
-    | readonly FieldDef[]
-    | NonNullable<NonNullable<CategoryConfig["forms"]>["create"]>["values"];
+export type ArrayListFormValues = CreateFormValues;
 
 /** Per-section drawer state: the row being edited and its index. */
 type DrawerSlot = { activeItemValues?: DashboardItem; activeItemIndex?: number };
@@ -95,7 +92,9 @@ function requireSectionTitle(title: string | undefined): string {
 }
 
 /** The column's definition; a bare-string column has none (its fields read as `undefined`). */
-function columnDef(column: ItemsTableColumn): ItemsTableColumnDef | undefined {
+function columnDef(
+    column: ResolvedConfigTexts<ItemsTableColumn>,
+): ResolvedConfigTexts<ItemsTableColumnDef> | undefined {
     return typeof column === "string" ? undefined : column;
 }
 
@@ -111,10 +110,8 @@ interface ArrayListProps {
     sectionTitle: string | undefined;
     className?: string;
     isRelated?: boolean;
-    newItemCb?: (
-        item: object | undefined,
-        category: string,
-    ) => void | Promise<void>;
+    /** Gets the created item (forms hand it over as `unknown`) or the section's `newItem`. */
+    newItemCb?: (item: unknown, category: string) => void | Promise<void>;
     updateCb: UpdateCbFn;
     itemUrl?: string;
     activeTenantId: string;
@@ -166,11 +163,11 @@ function ArrayList({
     const sectionKey = String(arrayListItem.name);
     // Forwarded to base-ui / forms props no honest type of these values
     // satisfies (see `ForeignPropValue`).
-    const tableColumns: ForeignPropValue = arrayListItem?.itemsTable?.values;
-    const foreignConfig: ForeignPropValue = config;
-    const foreignRecord: ForeignPropValue = existingValues;
-    const createFormValues: ForeignPropValue = formValues;
-    const drawerSection: ForeignPropValue = arrayListItem;
+    const tableColumns = arrayListItem?.itemsTable?.values;
+    const foreignConfig = config;
+    const foreignRecord = existingValues;
+    const createFormValues = formValues;
+    const drawerSection = arrayListItem;
 
     const sectionTitle = requireSectionTitle(sectionTitleProp);
 
@@ -225,7 +222,7 @@ function ArrayList({
     const dataSource = readPropertyStrict(componentValues, sectionKey)
         ? readPropertyStrict(componentValues, sectionKey)
         : componentValues;
-    const tableData: ForeignPropValue = dataSource;
+    const tableData = dataSource;
 
     const groupedData = useMemo(() => {
         if (!activeGroupField) return null;
@@ -362,12 +359,12 @@ function ArrayList({
         return [noneOption, ...fieldOptions];
     }, [groupableFields, activeGroupField]);
 
-    const groupTriggerLabel: ForeignPropValue = activeGroupField
+    const groupTriggerLabel = activeGroupField
         ? groupableFields.find((f) => f.value === activeGroupField)?.label
         : undefined;
 
     // FormModal hands the created record over as `unknown` (forms' `cb` type).
-    const addCreatedItem: ForeignPropValue = async (newItem: DataRecord) => {
+    const addCreatedItem = async (newItem: unknown) => {
         newItemCb
             ? await newItemCb(newItem, category)
             : await addNewItem(sectionKey, newItem);

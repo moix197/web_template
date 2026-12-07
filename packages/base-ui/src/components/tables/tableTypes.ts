@@ -34,7 +34,7 @@ export interface ItemListProps<TRow extends TableRow = TableRow> {
     valuesToUse: TableValue[];
     indexValueName?: string;
     itemUrl?: string;
-    quickMenuData?: string[];
+    quickMenuData?: readonly string[];
     itemName?: string;
     cb?: (item: TRow, index: number) => void;
     deleteItemCb?: (item: TRow) => void;
@@ -48,7 +48,7 @@ export interface ItemListProps<TRow extends TableRow = TableRow> {
     config?: TableConfig;
     existingValues?: DataRecord;
     activeTenantId?: string;
-    relatedDataByCategory?: Record<string, unknown[]>;
+    relatedDataByCategory?: Readonly<Partial<Record<string, readonly unknown[]>>>;
     sortableFields?: string[];
     currentSortField?: string;
     isLoading?: boolean;

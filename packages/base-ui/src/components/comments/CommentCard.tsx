@@ -1,5 +1,6 @@
 "use client";
 
+import { readCommentOptions } from "./readCommentOptions";
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { Card } from "../ui/card";
@@ -75,10 +76,11 @@ export function CommentCard({
         currentUserTenant._id.toString() === comment.createdBy.toString(),
     );
 
-    const visibilityOptions =
+    const visibilityOptions = readCommentOptions(
         config?.forms?.update?.values?.find(
             (field) => field.name === "visibility",
-        )?.options || [];
+        ),
+    );
 
     // Format timestamp as relative time
     const getRelativeTime = (date: string | Date) => {

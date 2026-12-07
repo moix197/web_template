@@ -33,7 +33,7 @@ export interface CustomActionDisableConfig {
 export function shouldDisableAction(
     action: CustomActionDisableConfig,
     currentItem: unknown,
-    relatedDataByCategory: Record<string, unknown[]>,
+    relatedDataByCategory: Readonly<Partial<Record<string, readonly unknown[]>>>,
     userTenant: UserTenantContext | null | undefined,
 ): boolean {
     if (!action.disableCondition) return false;
