@@ -1,6 +1,7 @@
 import { FaFilter } from "@react-icons/all-files/fa/FaFilter";
+import { defineCategoryConfig } from "@moix197/helpers";
 
-const filterPresets = {
+const filterPresets = defineCategoryConfig({
     data: {
         name: "filterPresets",
         model: "filterPresets",
@@ -134,6 +135,6 @@ const filterPresets = {
             { key: "Created", value: "createdAt", type: "date", label: { en: "Created", es: "Creado" } },
         ],
     },
-};
+});
 
 export default filterPresets;

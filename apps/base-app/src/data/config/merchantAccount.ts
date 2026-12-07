@@ -1,4 +1,5 @@
 import { FaMoneyCheckAlt } from "@react-icons/all-files/fa/FaMoneyCheckAlt";
+import { defineCategoryConfig } from "@moix197/helpers";
 
 const CURRENCY_OPTIONS = [
     { value: "ARS", name: { en: "ARS", es: "ARS" } },
@@ -7,7 +8,7 @@ const CURRENCY_OPTIONS = [
     { value: "GBP", name: { en: "GBP", es: "GBP" } },
 ];
 
-const merchantAccount = {
+const merchantAccount = defineCategoryConfig({
     data: {
         name: "merchantAccounts",
         singularName: { en: "Payment Provider", es: "Proveedor de pago" },
@@ -265,6 +266,6 @@ const merchantAccount = {
             ],
         },
     },
-};
+});
 
 export default merchantAccount;
