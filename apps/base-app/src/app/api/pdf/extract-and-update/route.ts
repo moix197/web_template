@@ -11,12 +11,14 @@ import {
     isValidPdfBuffer,
 } from "@moix197/pdf_handler";
 import type { ExtractionPattern } from "@moix197/pdf_handler";
-import { getNestedValue, broadcastRealtimeEvent } from "@moix197/helpers";
+import { getNestedValue, broadcastRealtimeEvent, callToString, idToString, readProperty } from "@moix197/helpers";
+import type { CategoryConfig, CategoryDataDef, DataRecord } from "@moix197/helpers";
 import { runConfigActions } from "@moix197/helpers/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { getConfigByCategory } from "@/data/config/configs";
 import { getMaxUploadBytes, readStoredFile } from "@moix197/file_explorer";
 import { loadReferencedPdf } from "@/lib/loadReferencedPdf";
+import type { StoredFileRecord } from "@/lib/loadReferencedPdf";
 import {
     buildTenantItemFilter,
     findTenantItem,
@@ -24,6 +26,13 @@ import {
     updateItemFromHook,
     buildTenantPinnedRead,
 } from "@moix197/server-helpers";
+import type { HookWriteModels } from "@moix197/server-helpers";
+import type { HookBroadcastArgs, HookWrite } from "@moix197/server-helpers/src/hookEngineTypes";
+
+/** The slice of a category config this route reads. */
+type PdfRouteCategoryConfig = Pick<CategoryConfig, "pdfExtraction" | "afterPdfExtraction"> & {
+    readonly data?: Pick<CategoryDataDef, "scopeField"> & Readonly<Record<string, unknown>>;
+};
 
 interface ExtractAndUpdateRequestBody {
     itemId: string;
@@ -31,12 +40,12 @@ interface ExtractAndUpdateRequestBody {
     activeTenant?: { _id?: string };
 }
 
-async function extractAndUpdateRoute(): Promise<any> {
+async function extractAndUpdateRoute() {
     try {
         const ctx = getRequestContext();
         const body = ctx.body as ExtractAndUpdateRequestBody;
         const { itemId, category } = body;
-        const userToken = ctx.userToken as any;
+        const userToken = ctx.userToken;
 
         // Validate required fields
         if (!itemId || !category) {
@@ -53,7 +62,7 @@ async function extractAndUpdateRoute(): Promise<any> {
             tenantId,
             userId: userToken?.id,
             models: basicModels,
-            getDataFromDb,
+            getDataFromDb: getDataFromDb<DataRecord>,
         });
 
         if (!parentItem) {
@@ -62,7 +71,8 @@ async function extractAndUpdateRoute(): Promise<any> {
 
         // STEP 3: Get config for this category
         const tenantIndustry = userTenant.tenantId?.industry || null;
-        const allConfigs = getConfigByCategory(tenantIndustry);
+        const allConfigs: Readonly<Partial<Record<string, PdfRouteCategoryConfig>>> =
+            getConfigByCategory(tenantIndustry);
         const categoryConfig = allConfigs[category];
 
         if (!categoryConfig) {
@@ -104,7 +114,7 @@ async function extractAndUpdateRoute(): Promise<any> {
         // STEP 6: Load the PDF from storage by its tenant-scoped fileSystem record.
         // The reference's `url` is user-settable, so it is never fetched.
         const loaded = await loadReferencedPdf(fileReference, { tenantId, itemId }, {
-            getDataFromDb,
+            getDataFromDb: getDataFromDb<StoredFileRecord>,
             readStoredFile,
             models: basicModels,
             maxBytes: getMaxUploadBytes(),
@@ -144,7 +154,7 @@ async function extractAndUpdateRoute(): Promise<any> {
         }
 
         // STEP 9: Apply extraction patterns
-        const extractionPatterns: ExtractionPattern[] =
+        const extractionPatterns: readonly ExtractionPattern[] =
             categoryConfig.pdfExtraction.patterns;
 
         const extractionResult = applyExtractionPatterns(
@@ -182,7 +192,7 @@ async function extractAndUpdateRoute(): Promise<any> {
                     itemId,
                     patch: extractionResult.mainItem,
                     tenantId,
-                    targetUserTenantId: parentItem[scopeField],
+                    targetUserTenantId: idToString(parentItem[scopeField]),
                 });
             } else {
                 await secureBroadcast({
@@ -199,30 +209,26 @@ async function extractAndUpdateRoute(): Promise<any> {
             // Prepare values object with proper _id
             const valuesToPass = {
                 ...parentItem,
-                _id: parentItem._id?.toString() || parentItem._id,
+                _id: (parentItem._id == null ? undefined : callToString(parentItem._id)) || parentItem._id,
                 ...extractionResult.mainItem,
                 extractedData: extractionResult,
             };
 
 
             // Broadcast callback for hook-created/updated items
-            const broadcastCallback = async (args: {
-                category: string;
-                itemId: string;
-                item: any;
-                tenantId: string;
-            }) => {
+            const broadcastCallback = async (args: HookBroadcastArgs) => {
                 const hookCategoryConfig = allConfigs[args.category];
                 const scopeField = hookCategoryConfig?.data?.scopeField;
+                const scopeValue = scopeField ? readProperty(args.item, scopeField) : undefined;
 
-                if (scopeField && args.item?.[scopeField]) {
+                if (scopeField && scopeValue) {
                     await broadcastRealtimeEvent({
                         event: "category:itemUpdated",
                         category: args.category,
                         itemId: args.itemId,
                         patch: args.item,
                         tenantId: args.tenantId,
-                        targetUserTenantId: args.item[scopeField],
+                        targetUserTenantId: idToString(scopeValue),
                     });
                 } else {
                     await secureBroadcast({
@@ -235,7 +241,7 @@ async function extractAndUpdateRoute(): Promise<any> {
             };
 
             // Operation callback for executing database operations in hooks
-            const operationCallback = async (args: any) => {
+            const operationCallback: HookWrite<HookWriteModels> = async (args) => {
                 if (args.isUpdate) {
                     // Hook's full filter, pinned to the caller's tenant.
                     return await updateItemFromHook(args, tenantId);

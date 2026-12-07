@@ -20,6 +20,15 @@ import {
 import { getMembershipTenantId } from "@moix197/server-helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { detachDocumentReference } from "@moix197/server-helpers";
+import type { FileDoc } from "@moix197/server-helpers";
+import type { DataRecord, IdLike } from "@moix197/helpers";
+
+/** A stored `fileSystems` row: the fields this route reads. */
+interface StoredFileSystemDoc extends FileDoc {
+    uploadedBy?: IdLike | null;
+    isDirectory?: boolean;
+    name?: string;
+}
 
 interface DeleteFileRequest {
     fileId: string;
@@ -42,7 +51,7 @@ async function deleteFile(): Promise<DeleteFileResponse> {
     }
 
     // Find the file (tenant-scoped; the ownership check below stays as a backstop)
-    const file = await checkIfItemExistsOnDb({
+    const file = await checkIfItemExistsOnDb<StoredFileSystemDoc>({
         category: "fileSystems",
         data: { _id: fileId, tenantId: getMembershipTenantId(userTenant) },
         models: basicModels,
@@ -79,7 +88,7 @@ async function deleteFile(): Promise<DeleteFileResponse> {
     // Check if it's a directory
     if (file.isDirectory) {
         // Check if directory has children
-        const children = await getDataFromDb({
+        const children = await getDataFromDb<DataRecord>({
             category: "fileSystem",
             data: { parentId: file._id },
             models: basicModels,

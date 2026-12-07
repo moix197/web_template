@@ -10,7 +10,7 @@ interface RenameItemRequestBody {
 	tenantId?: string;
 }
 
-async function renameItem(): Promise<any> {
+async function renameItem(): Promise<{ message: string }> {
 	const ctx = getRequestContext();
 	const body = ctx.body as RenameItemRequestBody;
 	const { id, newName } = body;

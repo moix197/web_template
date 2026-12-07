@@ -10,7 +10,7 @@ export interface UserActivityDoc {
     source: "server" | "client";
     requestId?: string;
     durationMs?: number;
-    metadata?: Record<string, any>;
+    metadata?: Record<string, unknown>;
     recordedAt: Date;
     createdAt: Date;
     updatedAt: Date;

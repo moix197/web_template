@@ -9,8 +9,8 @@ export interface QueueJobHistoryDoc {
     requestId?: string;
     durationMs?: number;
     error?: string;
-    jobData?: Record<string, any>;
-    returnValue?: Record<string, any>;
+    jobData?: Record<string, unknown>;
+    returnValue?: Record<string, unknown>;
     completedAt: Date;
     createdAt: Date;
     updatedAt: Date;

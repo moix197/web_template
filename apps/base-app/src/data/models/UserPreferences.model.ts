@@ -4,7 +4,7 @@ import { getNextSeqId } from "@moix197/db";
 
 export interface UserPreferencesDoc {
     _id: Types.ObjectId;
-    preferences: Record<string, any>;
+    preferences: Record<string, unknown>;
     userTenantId: Types.ObjectId;
     tenantId: Types.ObjectId;
     seqId: number;
@@ -40,7 +40,7 @@ UserPreferencesSchema.index({ tenantId: 1, seqId: 1 });
 UserPreferencesSchema.pre("validate", async function (next) {
     if (this.isNew && !this.seqId) {
         this.seqId = await getNextSeqId({
-            tenantId: this.tenantId as any,
+            tenantId: this.tenantId,
             category: "userPreferences",
             counterModel: Counter,
         });

@@ -29,6 +29,7 @@ import {
     formatAccountNormalisationPlan,
     planAccountNormalisation,
     type AccountNormalisationPlan,
+    type AccountRow,
 } from "../src/lib/accountNormalisationPlan";
 
 const APPLY = process.argv.includes("--apply");
@@ -57,7 +58,7 @@ async function main(): Promise<void> {
     setDatabaseConfig(dbName);
     await connectToDatabase();
 
-    const rows = await getDataFromDb({
+    const rows = await getDataFromDb<AccountRow>({
         category: "users",
         data: {},
         models: basicModels,
