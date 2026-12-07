@@ -11,7 +11,8 @@ export interface CounterModel {
 }
 
 interface GetNextSeqIdParams {
-    tenantId: Types.ObjectId | string;
+    /** null/undefined (e.g. a tenant-less plan) key one shared counter per category. */
+    tenantId: Types.ObjectId | string | null | undefined;
     category: string;
     counterModel: CounterModel; // Counter model instance
 }
