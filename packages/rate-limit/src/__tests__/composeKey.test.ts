@@ -45,6 +45,13 @@ describe("composeKey", () => {
     expect(key2).toBe("rl:v1:fixed-window:default:a:b%3Ac");
   });
 
+  it("a literal '%3A' in a part does NOT collide with an encoded colon", () => {
+    const encoded = composeKey(fixedPolicy, ["a:b"]);
+    const literal = composeKey(fixedPolicy, ["a%3Ab"]);
+    expect(literal).not.toBe(encoded);
+    expect(literal).toBe("rl:v1:fixed-window:default:a%253Ab");
+  });
+
   it("works with sliding-window strategy name", () => {
     const key = composeKey(slidingPolicy, ["t1"]);
     expect(key).toBe("rl:v1:sliding-window:default:t1");

@@ -27,6 +27,7 @@
         "@moix197/next-ui": "*",
         "@moix197/notifications": "*",
         "@moix197/payments": "*",
+        "@moix197/rate-limit": "*",
         "@moix197/text-editor": "*",
         "@moix197/validation": "*",
         "@moix197/workspaces": "*",

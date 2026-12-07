@@ -26,6 +26,7 @@ export async function consumeWorkspaceInviteBudget(
             limit: INVITES_PER_TENANT_PER_DAY,
             windowMs: DAY_MS,
             durable: true,
+            pinDurableStore: true,
         },
         deps,
     );
@@ -38,6 +39,7 @@ export async function consumeWorkspaceInviteBudget(
             limit: INVITES_PER_USER_PER_HOUR,
             windowMs: HOUR_MS,
             durable: true,
+            pinDurableStore: true,
         },
         deps,
     );

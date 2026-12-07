@@ -35,6 +35,7 @@ describe("consumeTenantLlmBudget", () => {
                 prefix: "ai-llm-daily",
                 key: "tenant_1",
                 durable: true,
+                pinDurableStore: true,
             }),
         );
     });

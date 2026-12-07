@@ -13,10 +13,13 @@
  *   - Deletes the verificationTokens doc (single-use).
  *   - Returns a NextResponse with { ok: true } and Set-Cookie header.
  *
+ * Every attempt first atomically increments `failedOtpAttempts` while it
+ * is below 5 (conditional `$inc`), so concurrent guesses can't exceed the cap.
+ *
  * On invalid OTP:
- *   - Increments `failedOtpAttempts` on the doc.
- *   - After 5 failed attempts, deletes the doc entirely to prevent
- *     further guessing even after the rate-limit window resets.
+ *   - At the 5th attempt (or when the cap is already reached), deletes the
+ *     doc entirely to prevent further guessing even after the rate-limit
+ *     window resets.
  *   - Throws UserFacingError (caught by apiHandler envelope).
  *
  * Rate limit: 5 req / 60 s by IP (fixed window, durable across instances),
@@ -27,7 +30,7 @@ import { durableIpRateLimit } from "@/lib/durableIpRateLimit";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import type { Model } from "mongoose";
-import { connectToDatabase, findOrCreateDocument, getDataFromDb } from "@moix197/db/server";
+import { connectToDatabase, findOrCreateDocument, getDataFromDb, incrementItemFieldInDb } from "@moix197/db/server";
 import { verifyOtpCode, type VerifyOtpDeps, type VerifyOtpResult } from "@/lib/verifyOtp";
 import { encode as encodeJwt } from "next-auth/jwt";
 import { NextResponse } from "next/server";
@@ -85,13 +88,18 @@ async function handleVerifyOtp(req: Request) {
                 basicModels["verificationTokens"] as Model<any>;
             await verificationTokens.deleteOne({ _id: id });
         },
-        incrementFailedAttempts: async (id: string, newCount: number) => {
-            const verificationTokens =
-                basicModels["verificationTokens"] as Model<any>;
-            await verificationTokens.updateOne(
-                { _id: id },
-                { $set: { failedOtpAttempts: newCount } },
-            );
+        consumeOtpAttempt: async (id: string, max: number) => {
+            const updated = await incrementItemFieldInDb({
+                category: "verificationTokens",
+                // null also matches docs created without the field
+                filter: {
+                    _id: String(id),
+                    $or: [{ failedOtpAttempts: { $lt: max } }, { failedOtpAttempts: null }],
+                },
+                field: "failedOtpAttempts",
+                models: basicModels,
+            });
+            return updated ? (updated.failedOtpAttempts as number) : null;
         },
         findOrCreateUser: async (emailAddr: string) => {
             return findOrCreateDocument(

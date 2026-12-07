@@ -72,6 +72,15 @@ describe("createMongoRateLimitStore.increment", () => {
     });
 });
 
+describe("createMongoRateLimitStore creation", () => {
+    // Regression: an invalid tenant id only failed later, on every increment.
+    it("throws at creation for a non-ObjectId tenantId, without touching the model", () => {
+        const bucketModel = makeBucketModel();
+        expect(() => createMongoRateLimitStore({ bucketModel, tenantId: "not-an-id" })).toThrow(/SYSTEM_TENANT_ID/);
+        expect(bucketModel.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+});
+
 describe("createMongoRateLimitStore.get", () => {
     it("reads only unexpired buckets for the tenant", async () => {
         const bucketModel = makeBucketModel();
