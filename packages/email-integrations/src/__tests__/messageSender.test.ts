@@ -59,7 +59,7 @@ describe("sendGmailReply", () => {
                     threadId: "thread_abc",
                     raw: expect.any(String),
                 }),
-            }),
+            }),            expect.anything(),
         );
     });
 
@@ -158,6 +158,31 @@ describe("sendGmailReply", () => {
                     threadId: "thread_xyz",
                 }),
             }),
+            expect.anything(),
         );
+    });
+
+    // ─── Header injection / timeout ──────────────────────────────────────────
+
+    it("strips CR/LF from inbound-derived header values (no header injection)", async () => {
+        await sendGmailReply(
+            makeParams({
+                subject: "Hi\r\nBcc: attacker@evil.com",
+                to: "client@example.com\nBcc: attacker@evil.com",
+                inReplyTo: "<m@x>\r\nBcc: attacker@evil.com",
+                references: "<m@x>\nX-Evil: 1",
+            }),
+        );
+
+        const rawDecoded = Buffer.from(mockSend.mock.calls[0][0].requestBody.raw, "base64").toString("utf-8");
+        const headerLines = rawDecoded.split("\r\n\r\n")[0].split("\r\n");
+        expect(headerLines.some((l) => /^Bcc:/i.test(l))).toBe(false);
+        expect(headerLines.some((l) => /^X-Evil:/i.test(l))).toBe(false);
+        expect(headerLines).toContain("Subject: Re: Hi Bcc: attacker@evil.com");
+    });
+
+    it("bounds the Gmail send call with a request timeout", async () => {
+        await sendGmailReply(makeParams());
+        expect(mockSend.mock.calls[0][1]).toEqual({ timeout: 30_000 });
     });
 });
