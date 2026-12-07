@@ -5,11 +5,14 @@
  * hook engine (runConfigActions) the same way /api/update does. The DB read used
  * by validateStatusTransition is a DI mock returning the current draft.
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@moix197/queue/server", () => ({
     QueueManager: { addJob: vi.fn().mockResolvedValue(undefined) },
 }));
+
+const rateLimit = vi.hoisted(() => vi.fn());
+vi.mock("@moix197/rate-limit/server", () => ({ rateLimit }));
 
 import { runConfigActions } from "@moix197/helpers/server";
 import aiEmailDrafts from "@/data/config/aiEmailDrafts";
@@ -47,6 +50,11 @@ async function updateDraftStatus(currentStatus: string, newStatus: string) {
     });
     return { before, after, getCb };
 }
+
+beforeEach(() => {
+    rateLimit.mockReset();
+    rateLimit.mockResolvedValue({ allowed: true });
+});
 
 const sendJobs = (sideEffects: any[]) =>
     sideEffects.filter((e) => e.type === "scheduleJob" && e.jobName === "AI_SEND_REPLY");
@@ -121,5 +129,47 @@ describe("aiEmailDrafts status transition guard", () => {
             models: {},
         });
         expect(getCb).not.toHaveBeenCalled();
+    });
+});
+
+describe("aiEmailDrafts regeneration rate limit (M18)", () => {
+    it("consumes the caller's per-member regenerate bucket", async () => {
+        await updateDraftStatus("ready", "regenerating");
+        expect(rateLimit).toHaveBeenCalledTimes(1);
+        expect(rateLimit).toHaveBeenCalledWith(
+            expect.any(Request),
+            expect.objectContaining({ prefix: "ai-draft-regenerate", key: user.userTenant._id, limit: 10 }),
+        );
+    });
+
+    it("blocks the regeneration (and its side effects) when the limit is hit", async () => {
+        rateLimit.mockRejectedValue(new Error("Rate limit exceeded. Retry after 60s."));
+        const getCb = vi.fn().mockResolvedValue(makeDraft({ status: "ready" }));
+        await expect(
+            runConfigActions({
+                config: aiEmailDrafts.forms.update.beforeUpdate,
+                values: { status: "regenerating", _id: DRAFT_ID, tenantId: TENANT_ID },
+                changedFields: ["status"],
+                user,
+                getCb,
+                models: {},
+            }),
+        ).rejects.toThrow("Rate limit exceeded");
+    });
+
+    it("does not consume the bucket for other transitions or illegal regenerations", async () => {
+        await updateDraftStatus("ready", "approved");
+        const getCb = vi.fn().mockResolvedValue(makeDraft({ status: "regenerating" }));
+        await expect(
+            runConfigActions({
+                config: aiEmailDrafts.forms.update.beforeUpdate,
+                values: { status: "regenerating", _id: DRAFT_ID, tenantId: TENANT_ID },
+                changedFields: ["status"],
+                user,
+                getCb,
+                models: {},
+            }),
+        ).rejects.toThrow("not allowed");
+        expect(rateLimit).not.toHaveBeenCalled();
     });
 });

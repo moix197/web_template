@@ -4,6 +4,12 @@ export { setAiConfig, getAiConfig } from "./src/config";
 export { createLlmClient } from "./src/client";
 export type { LlmClient } from "./src/client";
 export { requestJsonCompletion } from "./src/completion";
+export {
+    resolveMaxOutputTokens,
+    resolveLlmTimeoutMs,
+    DEFAULT_MAX_OUTPUT_TOKENS,
+    DEFAULT_LLM_TIMEOUT_MS,
+} from "./src/limits";
 export { classify } from "./src/classify";
 export { generateResponse } from "./src/generate";
 export { validateResponse } from "./src/validate";

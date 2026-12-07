@@ -30,14 +30,22 @@ Never import `@moix197/ai/server` in client components.
 
 | Export | Description |
 |---|---|
-| `createLlmClient(config)` | Creates a provider-agnostic LLM client (OpenAI-compatible API) |
-| `requestJsonCompletion<T>(client, prompt, options)` | Sends a prompt to the LLM and parses a structured JSON response. Rethrows network errors (429, timeout); returns `{ parsed: null }` on JSON parse failure |
+| `createLlmClient(config)` | Creates a provider-agnostic LLM client (OpenAI-compatible API) with a request timeout (`AI_LLM_TIMEOUT_MS`, default 30000) |
+| `requestJsonCompletion<T>(client, prompt, options)` | Sends a prompt to the LLM and parses a structured JSON response. Always sends `max_tokens = min(options.maxTokens, AI_LLM_MAX_OUTPUT_TOKENS)` (default 1500). Rethrows network errors (429, timeout); returns `{ parsed: null }` on JSON parse failure |
+| `resolveMaxOutputTokens()` / `resolveLlmTimeoutMs()` | Read the env limits above (invalid/non-positive values → defaults `DEFAULT_MAX_OUTPUT_TOKENS` / `DEFAULT_LLM_TIMEOUT_MS`) |
+
+**Env limits**
+
+| Variable | Default | Effect |
+|---|---|---|
+| `AI_LLM_MAX_OUTPUT_TOKENS` | `1500` | Hard cap on completion tokens per request (classification further capped at 256) |
+| `AI_LLM_TIMEOUT_MS` | `30000` | Per-request HTTP timeout for the LLM client |
 
 ### AI Functions
 
 | Export | Description |
 |---|---|
-| `classify(input, client, model)` | Classifies text against consumer-provided `IntentDefinition[]`. Temperature: `0.1` |
+| `classify(input, client, model)` | Classifies text against consumer-provided `IntentDefinition[]`. Temperature: `0.1`, max 256 output tokens |
 | `generateResponse(input, client, model)` | Generates a response given content + `ContextBlock[]` + instructions. Temperature: `0.3` |
 | `validateResponse(result, config)` | Checks confidence threshold, response length, banned phrases, and prompt injection signals |
 | `runPipeline(input, client, options?)` | Default classify → generate → validate chain. Optional `skipIntents` to short-circuit generation |
