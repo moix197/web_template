@@ -5062,7 +5062,7 @@ Every action needs a non-empty `reason` and the target's current status as `expe
 // action: void-invoice
 { "invoiceId": "<24-hex>", "expectedStatus": "pending", "reason": "Duplicate invoice" }
 
-// Cancel a subscription now (does NOT cancel it at PayPal/MercadoPago: do that in the provider dashboard)
+// Cancel a subscription now: cancels at PayPal/MercadoPago first (provider failure = nothing changed; no provider subscription = skipped)
 // action: cancel-subscription
 { "subscriptionId": "<24-hex>", "expectedStatus": "active", "reason": "Customer requested cancellation" }
 
@@ -5077,9 +5077,11 @@ Every action needs a non-empty `reason` and the target's current status as `expe
 
 Example: `curl -X POST "$APP_URL/api/admin/billing/actions/void-invoice" -H "Content-Type: application/json" -b "<owner session cookie>" -d '{"invoiceId":"…","expectedStatus":"pending","reason":"Duplicate invoice"}'`.
 
+Audit retention: `AUDIT_LOG_RETENTION_DAYS` (default 2555 ≈ 7 years, TTL index; invalid values fall back to the default with a warning). Changing it on an existing deployment requires updating the TTL index: see `packages/db/README.md` → "Audit log retention".
+
 Audit trail: `GET /api/admin/billing/audit-log?targetTenantId=<id>&targetId=<id>&action=billing.invoice.void&from=<iso>&to=<iso>&_limit=25&_offset=0` (system owner only, newest first, `_limit` ≤ 100, returns `{ value, hasMore, limit, offset }`). Action keys: `billing.subscription.comp`, `billing.subscription.cancel`, `billing.invoice.mark_paid_manual`, `billing.invoice.void`, `billing.invoice.refund`, `billing.tenant.reactivate`.
 
-Notes: a comp of a non-trial subscription does not end by itself (cancel it when due); `reactivate-tenant` doesn't change the subscription, so billing jobs may pause the tenant again if its plan is still the free/default one; tenant owners can switch their workspace `active ↔ inactive` but never leave or enter `paused` (the billing freeze). Details: `packages/payments/README.md` → "Operator billing actions".
+Notes: a comp ends by itself at `periodEnd` (cancel-expired job; a later real payment or a new comp replaces it); marking a renewal invoice of an active subscription paid advances its period by one interval; refunds never move money at the provider; `reactivate-tenant` doesn't change the subscription, so billing jobs may pause the tenant again if its plan is still the free/default one; tenant owners can switch their workspace `active ↔ inactive` but never leave or enter `paused` (the billing freeze). Details: `packages/payments/README.md` → "Operator billing actions".
 
 ---
 

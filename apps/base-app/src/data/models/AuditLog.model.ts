@@ -5,6 +5,7 @@
 // `writeAuditLog` (@moix197/db/server) in the same transaction as the change.
 // No category config exists, so the generic CRUD routes can't touch it.
 import { Schema, model, models, Types } from "mongoose";
+import { auditLogRetentionSeconds } from "@moix197/db";
 
 const AuditLogSchema = new Schema(
     {
@@ -31,6 +32,10 @@ AuditLogSchema.index({ tenantId: 1, action: 1, createdAt: -1 });
 AuditLogSchema.index({ tenantId: 1, targetId: 1 });
 // History of one affected tenant
 AuditLogSchema.index({ targetTenantId: 1, createdAt: -1 });
+// Retention: TTL from AUDIT_LOG_RETENTION_DAYS (default 2555 ≈ 7 years;
+// invalid values fall back to the default with a warning). Changing it on an
+// existing deployment needs the index updated (README: "Audit log retention").
+AuditLogSchema.index({ createdAt: 1 }, { expireAfterSeconds: auditLogRetentionSeconds() });
 
 // Append-only: audit rows are never edited in place
 async function rejectAuditLogUpdate() {
