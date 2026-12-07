@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { getCall } from "@moix197/base-ui";
-import type { ClientCategoryConfigMap } from "@moix197/helpers";
+import { readProperty } from "@moix197/helpers";
 import type {
     CacheKey,
     DashboardFilters,
@@ -10,6 +10,7 @@ import type {
     GetAllItemsFn,
     GetFilteredItemsFn,
     ParentContext,
+    ReceivedCategoryConfigs,
 } from "../types/dashboard.types";
 import {
     readListAllowed,
@@ -242,19 +243,24 @@ export function useDataFetcher(
 // does not start with `/api/` (security guard — logs and falls back to default).
 // Exported for unit testing only — not part of the public hook API.
 export function getDataSourceUrl(
-    configObject: ClientCategoryConfigMap,
+    configObject: ReceivedCategoryConfigs,
     category: string,
     action: keyof DataSourceMap,
 ): string | undefined {
-    const url = configObject[category]?.dataSource?.[action];
-    if (url !== undefined && !String(url).startsWith("/api/")) {
+    const url = readProperty(
+        readProperty(configObject[category], "dataSource"),
+        action,
+    );
+    if (url === undefined) return undefined;
+    if (!String(url).startsWith("/api/")) {
         console.error(
             `[dataSource] Invalid URL for ${category}.${action}: "${url}". ` +
             `Must start with /api/. Falling back to default.`,
         );
         return undefined;
     }
-    return url;
+    // A string by contract; the fetch stringifies any other value the same way.
+    return String(url);
 }
 
 function mergeDataAndFilters(

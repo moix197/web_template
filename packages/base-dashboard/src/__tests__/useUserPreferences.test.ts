@@ -44,6 +44,7 @@ import type {
 } from "../types/dashboard.types";
 import { makeContextValue } from "./testContext";
 import type { BoxPatch } from "@moix197/helpers";
+import { isRecord, readProperty } from "@moix197/helpers";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -476,7 +477,13 @@ describe("useUserPreferences — Phase 3: skip-while-loading + sparse semantics"
         if (typeof callArgs !== "object" || callArgs === null) {
             throw new Error("expected postCall to be called with a JSON body");
         }
-        const createdBoxes = callArgs.data.preferences.boxes;
+        const createdBoxes = readProperty(
+            readProperty(callArgs.data, "preferences"),
+            "boxes",
+        );
+        if (!isRecord(createdBoxes)) {
+            throw new Error("expected the created doc to carry a boxes object");
+        }
         expect(Object.keys(createdBoxes)).toEqual(["statsPanel"]);
         expect(createdBoxes.statsPanel).toBe(false);
     });

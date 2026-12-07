@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { mergeObjects } from "@moix197/base-ui";
-import type { ClientCategoryConfigMap } from "@moix197/helpers";
 import type {
     CacheKey,
     CachedCategoryValue,
     DashboardCategoryEntry,
     DashboardFilters,
     DashboardItem,
+    ReceivedCategoryConfigs,
 } from "../types/dashboard.types";
 import { buildCacheKey as buildCacheKeyPure } from "../utils/cacheKeys";
 
@@ -86,12 +86,10 @@ export function useCacheManager(
 
     const configObject = useMemo(
         () =>
-            categories.reduce<
-                Record<string, DashboardCategoryEntry["config"]>
-            >((acc, cat) => {
+            categories.reduce<Record<string, unknown>>((acc, cat) => {
                 acc[cat.name] = cat.config;
                 return acc;
-            }, {}) satisfies ClientCategoryConfigMap,
+            }, {}) satisfies ReceivedCategoryConfigs,
         [categories],
     );
 

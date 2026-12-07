@@ -34,20 +34,36 @@ export type ArrayListTable = ItemsTableConfig & {
 
 /**
  * A value the dashboard forwards to a base-ui / forms prop whose type no
- * honest type of that value satisfies (each use is a local `const x:
- * ForeignPropValue = ...` next to the JSX that forwards it):
+ * honest type of that value satisfies. Each use is a local `const x:
+ * ForeignPropValue = ...` (or a builder returning it) next to the JSX that
+ * forwards it, so the evaluation order is unchanged. The mismatches:
+ * - config maps (`FormsConfigMap`, the tables' / quick menu's config):
+ *   `DashboardCategoryConfig` types form fields, sections and custom actions
+ *   unresolved (`ConfigText`) and keeps the `forms.create: []` legacy quirk,
+ *   while forms / base-ui take resolved (`string`) texts and base-ui's
+ *   `ResolverCategoryConfig` takes mutable arrays. The same holds for the
+ *   field lists (`BasicForm.formValues`, `FormModal.itemValues`), sections
+ *   (`FormDrawer.updateValues`, `RelatedListInput.relatedItem`,
+ *   `RelatedListInputGroup.groupConfig`, `SelectionGridRelatedWrapper`) and
+ *   actions (`QuickMenuWithIcons.customActions`);
+ * - rows: forms' `RelatedItemRow` / base-ui's `FileItem` / `CommentRecord`
+ *   require fields (`_id`, `name`, `path`, `createdAt`) `DashboardItem` does
+ *   not promise; the tables take mutable `TRow[]` and a single parent
+ *   record, while the list's source is read off the record (`unknown`) and
+ *   the parent may be the related rows array or `null`;
+ *   `SimpleToggleList.existingValues` (`unknown[]`) gets a record field read
+ *   as `unknown`;
+ * - callbacks: forms' `SimpleToggle.cb` / `BasicForm.cb` must resolve with
+ *   a save result and `FormModal.cb` hands over `unknown`, while `updateCb`
+ *   resolves with `unknown` and `ArrayList.newItemCb` takes a record;
  * - base-ui tables' `valuesToUse` (required `TableValue[]` of object
- *   columns): sections without an `itemsTable` forward `undefined`
- *   (StackedList and TimelineList handle it); columns may be bare strings;
+ *   columns): sections without an `itemsTable` forward `undefined`;
  * - `DropdownButton.triggerLabel` (`string`): a column label is `ConfigText`;
- * - `FileListDisplay.itemId` (`string`): the parent id is `undefined` while
- *   no parent row is loaded;
- * - forms `BasicForm.formValues`, `RelatedListInput.existingValues`,
- *   `SimpleToggleList.existingValues` (mutable `any[]`): config field lists
- *   are readonly, and record fields are `unknown`;
- * - forms `SimpleToggle.value` (`boolean`): the record's `isActive` is
- *   `unknown`.
- * Remove once base-ui / forms widen those props.
+ * - `FileListDisplay.itemId` (`string`): unset while no parent row is loaded;
+ * - `QuickMenuWithIcons.relatedDataByCategory` (`Record<string, unknown[]>`):
+ *   the loaded related rows map is partial.
+ * Narrow each use once base-ui / forms widen those props, or once
+ * `DashboardCategoryConfig` models the locale-resolved config.
  */
 export type ForeignPropValue = any;
 

@@ -7,24 +7,49 @@ import {
     readProperty,
     readPropertyStrict,
 } from "@moix197/helpers";
-import type { DataRecord, FieldDef } from "@moix197/helpers";
+import type { ConfigText, CustomActionDef, DataRecord, FieldDef } from "@moix197/helpers";
 import { ArrayList } from "../lists/ArrayList";
 import type { ArrayListValues } from "../lists/ArrayList";
 import { PersistentSection } from "../PersistentSection";
 import type { UpdateCbOptions, UpdateCbFn } from "../../types/updateCb";
 import type { RelatedDataByCategory } from "../../hooks/useRelatedItemsData";
 import type {
-    DashboardConfigMap,
     DashboardFieldListSection,
     DashboardRelatedSection,
     ForeignPropValue,
 } from "../../types/sections.types";
 
+/**
+ * The slice of a category config `GeneralTab` reads. Callers pass the
+ * dashboard's `DashboardConfigMap` or forms' `FormsConfigMap` (`FormModal`);
+ * `values` (the update form fields) is not read here, it is listed so a
+ * forms config whose `update` declares only `values` / `fieldList` is not
+ * rejected as sharing no field.
+ */
+type GeneralTabCategoryConfig = {
+    readonly data?: {
+        readonly singularName?: ConfigText;
+        readonly pluralName?: ConfigText;
+    };
+    readonly forms?: {
+        readonly update?: {
+            readonly headerActions?: readonly CustomActionDef[];
+            readonly hideForm?: boolean;
+            readonly values?: unknown;
+        };
+    };
+};
+
+/** Category name -> the config slice `GeneralTab` reads. */
+type GeneralTabConfigMap = Readonly<
+    Record<string, GeneralTabCategoryConfig | undefined>
+>;
+
 /** `config` where it was indexed without `?.`: a missing map throws as before. */
 function requireConfig(
-    config: DashboardConfigMap | undefined,
+    config: GeneralTabConfigMap | undefined,
     key: string,
-): DashboardConfigMap {
+): GeneralTabConfigMap {
     if (config === undefined) {
         throw new TypeError(`Cannot read properties of undefined (reading '${key}')`);
     }
@@ -32,17 +57,23 @@ function requireConfig(
 }
 
 interface GeneralTabProps {
-    /** The record (or, for a nested list section, its rows). */
-    existingValues?: ArrayListValues;
+    /**
+     * The record (or, for a nested list section, its rows). The forms
+     * drawers pass `null` before a row is picked.
+     */
+    existingValues?: ArrayListValues | null;
     activationToggle?: boolean;
     category?: string;
     parentCategory?: string;
-    config?: DashboardConfigMap;
+    config?: GeneralTabConfigMap;
     updateCb: UpdateCbFn;
     resetFormOnSubmit?: boolean;
     formValues: readonly FieldDef[];
-    /** Categories with a toggle list (`forms.update.activationLists`). */
-    activationList?: readonly string[];
+    /**
+     * Categories with a toggle list (`forms.update.activationLists`). Category
+     * names by contract; forms passes its untyped `activationList` through.
+     */
+    activationList?: readonly unknown[];
     btnText?: string;
     operationType?: string;
     listInput?: DashboardRelatedSection | Record<string, never>;
@@ -89,20 +120,34 @@ function GeneralTab({
     const categoryConfig = config?.[category];
     const headerActions = categoryConfig?.forms?.update?.headerActions ?? [];
     const visibleActions = headerActions.filter((a) => shouldShowAction(existingValues, a));
-    const isActiveValue: ForeignPropValue = readProperty(existingValues, "isActive");
-    const listInputValues: ForeignPropValue = existingValues;
+    // Forwarded to base-ui / forms props no honest type of these values
+    // satisfies (see `ForeignPropValue`): the record may be rows or `null`,
+    // config field defs and actions are typed unresolved (`ConfigText`), the
+    // related rows map is partial, and `updateCb` resolves with `unknown`.
+    const foreignRecord: ForeignPropValue = existingValues;
+    const foreignConfig: ForeignPropValue = config;
+    const foreignActions: ForeignPropValue = visibleActions;
+    const foreignListInput: ForeignPropValue = listInput;
+    const foreignRelatedData: ForeignPropValue = relatedDataByCategory ?? {};
     const basicFormValues: ForeignPropValue = formValues;
+    const saveRecord: ForeignPropValue = async (item: DataRecord) => {
+        return await updateCb({
+            data: item,
+            category,
+            itemId: readProperty(existingValues, "_id"),
+        });
+    };
     const headerContent =
         shouldRenderFormHeaderActions(categoryConfig, existingValues) && visibleActions.length > 0
             ? (
                 <QuickMenuWithIcons
-                    item={existingValues}
-                    customActions={visibleActions}
+                    item={foreignRecord}
+                    customActions={foreignActions}
                     category={category}
                     activeTenantId={activeTenantId}
-                    config={config}
-                    existingValues={existingValues}
-                    relatedDataByCategory={relatedDataByCategory ?? {}}
+                    config={foreignConfig}
+                    existingValues={foreignRecord}
+                    relatedDataByCategory={foreignRelatedData}
                 />
             )
             : undefined;
@@ -111,15 +156,9 @@ function GeneralTab({
             {activationToggle && (
                 <SectionBorder className="w-full">
                     <SimpleToggle
-                        value={isActiveValue}
+                        value={readProperty(existingValues, "isActive")}
                         keyToToggle={"isActive"}
-                        cb={async (item) => {
-                            return await updateCb({
-                                data: item,
-                                category,
-                                itemId: readProperty(existingValues, "_id"),
-                            });
-                        }}
+                        cb={saveRecord}
                     ></SimpleToggle>
                 </SectionBorder>
             )}
@@ -128,12 +167,12 @@ function GeneralTab({
                 Number(readPropertyStrict(existingValues, "length")) > 0 && (
                 <SectionBorder className="flex-auto">
                     <RelatedListInput
-                        existingValues={listInputValues}
+                        existingValues={foreignRecord}
                         category={category}
                         activeTenantId={activeTenantId}
                         updateCb={updateCb}
-                        relatedItem={listInput}
-                        config={config}
+                        relatedItem={foreignListInput}
+                        config={foreignConfig}
                     ></RelatedListInput>
                 </SectionBorder>
             )}
@@ -155,18 +194,12 @@ function GeneralTab({
                             <BasicForm
                                 formValues={basicFormValues}
                                 resetFormOnSubmit={resetFormOnSubmit}
-                                existingValues={existingValues}
+                                existingValues={foreignRecord}
                                 btnText={btnText}
                                 operationType={operationType}
-                                config={config}
+                                config={foreignConfig}
                                 activeTenant={{ _id: activeTenantId }}
-                                cb={async (item: DataRecord) => {
-                                    return await updateCb({
-                                        data: item,
-                                        category,
-                                        itemId: readProperty(existingValues, "_id"),
-                                    });
-                                }}
+                                cb={saveRecord}
                             ></BasicForm>
                         }
                     </PersistentSection>
@@ -210,14 +243,17 @@ function GeneralTab({
 
             {(activationList?.length ?? 0) > 0 &&
                 activationList?.map((item, index) => {
+                    // Category names by contract; `String` keeps any other
+                    // value's property-key coercion.
+                    const listCategory = String(item);
                     const toggleValues: ForeignPropValue = readPropertyStrict(
                         existingValues,
-                        item,
+                        listCategory,
                     );
                     return (
                         <SimpleToggleList
                             key={`${item}_List_${index}`}
-                            categoryName={item}
+                            categoryName={listCategory}
                             className="flex-1"
                             cb={async (item: DataRecord) => {
                                 return await updateCb({
@@ -226,7 +262,7 @@ function GeneralTab({
                                     itemId: readProperty(existingValues, "_id"),
                                 });
                             }}
-                            title={`Update ${requireConfig(config, item)[item]?.data?.pluralName} for  ${readPropertyStrict(existingValues, "name")} ${requireConfig(config, category)[category]?.data?.singularName}`}
+                            title={`Update ${requireConfig(config, listCategory)[listCategory]?.data?.pluralName} for  ${readPropertyStrict(existingValues, "name")} ${requireConfig(config, category)[category]?.data?.singularName}`}
                             existingValues={
                                 toggleValues?.length > 0
                                     ? toggleValues

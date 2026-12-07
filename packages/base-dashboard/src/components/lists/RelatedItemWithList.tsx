@@ -41,6 +41,54 @@ function toDraftStatusRecord(
     return { status: typeof status === "string" ? status : undefined };
 }
 
+type RenderGroup = NonNullable<RelatedSectionWithValues["renderGroup"]>;
+
+/**
+ * `RelatedListInputGroup`'s `groupConfig`: the group's lists with their full
+ * section configs. A `ForeignPropValue`: the group label is `ConfigText` and
+ * the sections' fields are typed unresolved, while forms takes resolved ones.
+ */
+function buildRenderGroupConfig(
+    renderGroup: RenderGroup,
+    allRelatedItems: readonly RelatedSectionWithValues[],
+): ForeignPropValue {
+    return {
+        name: renderGroup.id,
+        label: renderGroup.label,
+        lists: renderGroup.items.map((itemName: string) => {
+            // Find the related item config from allRelatedItems
+            const itemConfig = allRelatedItems.find(
+                (item) => item.name === itemName,
+            );
+            return {
+                name: itemName,
+                tabLabel: readPropertyStrict(renderGroup?.tabs, itemName),
+                ...itemConfig, // Spread full config (label, actions, tables, etc.)
+            };
+        }),
+    };
+}
+
+/**
+ * Rows per list of a render group. A `ForeignPropValue`: forms' rows require
+ * an `_id`, which `DashboardItem` (unsaved rows included) does not promise.
+ */
+function buildRenderGroupRows(
+    renderGroup: RenderGroup,
+    allRelatedItems: readonly RelatedSectionWithValues[],
+): ForeignPropValue {
+    return renderGroup.items.reduce(
+        (acc: Record<string, DashboardItem[]>, itemName: string) => {
+            const itemConfig = allRelatedItems.find(
+                (item) => item.name === itemName,
+            );
+            acc[itemName] = itemConfig?.values || [];
+            return acc;
+        },
+        {},
+    );
+}
+
 interface RelatedItemWithListProps {
     /** The related row (or, for `showAsArrayList`, all related rows). */
     existingValues: ArrayListValues | undefined;
@@ -200,7 +248,15 @@ function RelatedItemWithList({
         return <ListSkeleton />;
     }*/
 
+    // Forwarded to base-ui / forms props no honest type of these values
+    // satisfies (see `ForeignPropValue`): file / comment / list-input rows
+    // need fields `DashboardItem` does not promise, the section's fields are
+    // typed unresolved, and the parent id is unset while none is loaded.
     const fileListParentId: ForeignPropValue = parentId;
+    const foreignRows: ForeignPropValue = relatedItem?.values || [];
+    const listInputRows: ForeignPropValue = relatedItem?.values;
+    const foreignSection: ForeignPropValue = relatedItem;
+    const foreignConfig: ForeignPropValue = config;
 
     // Early return if part of a group (will be rendered by group trigger)
     if (relatedItem?.partOfGroup) {
@@ -247,7 +303,7 @@ function RelatedItemWithList({
 
     return relatedItem?.customComponent === "FileListDisplay" ? (
         <FileListDisplay
-            existingValues={relatedItem.values || []}
+            existingValues={foreignRows}
             rootName={relatedItem.rootName || category}
             itemId={fileListParentId}
             label={relatedItem.label || sectionTitle}
@@ -259,58 +315,41 @@ function RelatedItemWithList({
         />
     ) : relatedItem?.customComponent === "SelectionGrid" ? (
         <SelectionGridRelatedWrapper
-            relatedItemData={relatedItem.values || []}
-            relatedItem={relatedItem}
+            relatedItemData={foreignRows}
+            relatedItem={foreignSection}
             activeTenantId={activeTenantId}
             reloadData={reloadData}
         />
     ) : relatedItem?.customComponent === "CommentList" ? (
         <CommentList
-            relatedItemData={relatedItem.values || []}
+            relatedItemData={foreignRows}
             relatedItem={relatedItem}
             parentId={parentId}
             parentCategory={parentCategory}
         />
     ) : relatedItem?.renderGroup ? (
         <RelatedListInputGroup
-            groupConfig={{
-                name: relatedItem.renderGroup.id,
-                label: relatedItem.renderGroup.label,
-                lists: relatedItem.renderGroup.items.map((itemName: string) => {
-                    // Find the related item config from allRelatedItems
-                    const itemConfig = allRelatedItems.find(
-                        (item) => item.name === itemName,
-                    );
-                    return {
-                        name: itemName,
-                        tabLabel: readPropertyStrict(relatedItem.renderGroup?.tabs, itemName),
-                        ...itemConfig, // Spread full config (label, actions, tables, etc.)
-                    };
-                }),
-            }}
-            existingValues={relatedItem.renderGroup.items.reduce(
-                (acc: Record<string, DashboardItem[]>, itemName: string) => {
-                    const itemConfig = allRelatedItems.find(
-                        (item) => item.name === itemName,
-                    );
-                    acc[itemName] = itemConfig?.values || [];
-                    return acc;
-                },
-                {},
+            groupConfig={buildRenderGroupConfig(
+                relatedItem.renderGroup,
+                allRelatedItems,
+            )}
+            existingValues={buildRenderGroupRows(
+                relatedItem.renderGroup,
+                allRelatedItems,
             )}
             activeTenantId={activeTenantId}
-            config={config}
+            config={foreignConfig}
             updateCb={updateCb}
             createNew={createNew}
         />
     ) : relatedItem?.showListInput ? (
         <RelatedListInput
-            existingValues={relatedItem.values}
+            existingValues={listInputRows}
             category={category}
-            relatedItem={relatedItem}
+            relatedItem={foreignSection}
             updateCb={updateCb}
             activeTenantId={activeTenantId}
-            config={config}
+            config={foreignConfig}
             parentId={parentId}
             createNew={createNew}
         />

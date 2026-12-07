@@ -2,6 +2,7 @@
 
 import { useWidgetData } from "../../hooks/useWidgetData";
 import { useTenantTimezone } from "../../hooks/useTenantTimezone";
+import type { ComponentProps } from "react";
 import { SectionBorder, TableHover } from "@moix197/base-ui";
 import { slugify } from "@moix197/helpers";
 import type { DashboardFilters } from "../../types/dashboard.types";
@@ -14,8 +15,8 @@ interface RecentItemsWidgetProps {
     filters?: DashboardFilters;
     displayFields: Array<{ key: string; label: string }>;
     linkPattern?: string;
-    /** Category configs (any config map shape), forwarded to the table's quick menu. */
-    config?: unknown;
+    /** Category configs (locale-resolved), forwarded to the table's quick menu. */
+    config?: ComponentProps<typeof TableHover>["config"];
     /** Controlled persistence callbacks forwarded from useUserPreferences. */
     getPersistedState?: (sectionId: string) => boolean;
     onPersistState?: (sectionId: string, isOpen: boolean) => void;

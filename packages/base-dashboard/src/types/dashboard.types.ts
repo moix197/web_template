@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { ClientCategoryConfig, DataRecord } from "@moix197/helpers";
+import type { DataRecord } from "@moix197/helpers";
 import type { CategoryStatus } from "./status.types";
 
 // Cache keys are deterministic strings produced by `buildCacheKey` (Phase 3).
@@ -45,8 +45,10 @@ export type UserTenantRow = DashboardItem & {
  * `ClientCategoryConfigMap` (role-filtered configs keyed by category); code in
  * this package reads it through that type (`const config:
  * ClientCategoryConfigMap = ctx.config`). Kept loose for the app wave: typing
- * it strictly breaks ~35 reads in apps/base-app that treat `ConfigText` labels
- * as strings and readonly config arrays as mutable. Migrate those, then
+ * it strictly (even as `DashboardConfigMap`) breaks ~32 reads in apps/base-app
+ * that treat `ConfigText` labels as strings and readonly config arrays as
+ * mutable; forms' `FormDrawer` / `FormInline` also forward its field lists to
+ * `GeneralTab` untyped. Migrate those, then
  * replace this alias with `ClientCategoryConfigMap`.
  */
 export type LooseClientConfigMap = any;
@@ -76,11 +78,17 @@ export type DataSourceMap = {
 };
 
 // Shape of a single category entry in `DashboardConfig.categories`: the
-// role-filtered config the server sent for the category.
+// role-filtered client config the server sent for the category
+// (`ClientCategoryConfig` by contract). It is server JSON forwarded by
+// `@moix197/workspaces`, which types it `unknown`; the provider reads the
+// fields it needs one by one (`getDataSourceUrl`, `useOptimisticUpdate`).
 export type DashboardCategoryEntry = {
     name: string;
-    config: ClientCategoryConfig;
+    config: unknown;
 };
+
+/** Category name -> its client config as received (see `DashboardCategoryEntry`). */
+export type ReceivedCategoryConfigs = Readonly<Record<string, unknown>>;
 
 export type DashboardConfig = {
     categories: DashboardCategoryEntry[];
