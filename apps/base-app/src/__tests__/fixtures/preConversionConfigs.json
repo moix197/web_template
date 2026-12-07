@@ -5765,7 +5765,6 @@
     {
      "key": "Default",
      "value": "isDefault",
-     "type": "boolean",
      "label": {
       "en": "Default",
       "es": "Predeterminado"
