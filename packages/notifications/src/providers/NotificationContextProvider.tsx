@@ -16,12 +16,29 @@ interface NotificationAction {
     primary?: boolean;
 }
 
+// Fields callers may pass to `showNotification`; the rest are derived.
+interface NotificationInput {
+    err?: boolean;
+    title?: string;
+    message?: string;
+    type?: string;
+    autoHideDuration?: number;
+    actions?: NotificationAction[];
+    countdown?: number;
+    onCountdownComplete?: () => void;
+}
+
+interface NotificationActions {
+    showNotification: (result: NotificationInput) => void;
+    dismissNotification: (id: number) => void;
+}
+
 // Define the shape of each notification
 interface Notification {
     id: number;
     err?: boolean;
     title: string;
-    message: string;
+    message?: string;
     visible: boolean;
     type: string;
     autoHideDuration: number;
@@ -33,7 +50,7 @@ interface Notification {
 
 // Split contexts for better performance
 const NotificationStateContext = createContext<Notification[]>([]);
-const NotificationActionsContext = createContext<any>(null);
+const NotificationActionsContext = createContext<NotificationActions | null>(null);
 
 export default function NotificationContainer({
     children,
@@ -45,7 +62,7 @@ export default function NotificationContainer({
 
     // Function to show a new notification
     const showNotification = useCallback(
-        (result: Notification) => {
+        (result: NotificationInput) => {
             const {
                 err,
                 title,
