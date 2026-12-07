@@ -312,6 +312,106 @@ describe("runMembershipChangeGuard", () => {
     });
 });
 
+describe("last active owner check inside a transaction", () => {
+    const getRoles = () => ROLES;
+
+    // In-memory userTenants model: updateMany records which docs each session wrote.
+    function makeOwnersModel(members: ReturnType<typeof makeMembership>[]) {
+        const writesBySession = new Map<unknown, Set<string>>();
+        const updateMany = vi.fn(async (filter: any, _update: any, opts: any) => {
+            const matched = members.filter(
+                (m) =>
+                    m.tenantId === filter.tenantId &&
+                    m.role === filter.role &&
+                    m.status === filter.status &&
+                    m._id !== filter._id.$ne,
+            );
+            const written = writesBySession.get(opts.session) ?? new Set<string>();
+            matched.forEach((m) => written.add(m._id));
+            writesBySession.set(opts.session, written);
+            return { matchedCount: matched.length, modifiedCount: matched.length };
+        });
+        return { models: { userTenants: { updateMany } }, updateMany, writesBySession };
+    }
+
+    function demote(target: any, session: object, models: any) {
+        return runMembershipChangeGuard({
+            operation: "update",
+            values: { _id: target._id, tenantId: TENANT_ID, role: "admin" },
+            user: { userTenant: makeCaller("owner") },
+            getCb: vi.fn().mockResolvedValue(target),
+            models,
+            session,
+            getRoles,
+        });
+    }
+
+    it("locks the other active owners in the write session instead of a plain read", async () => {
+        const ownerA = makeMembership({ role: "owner" });
+        const ownerB = makeMembership({ role: "owner" });
+        const { models, updateMany } = makeOwnersModel([ownerA, ownerB]);
+        const session = {};
+
+        await demote(ownerA, session, models);
+
+        expect(updateMany).toHaveBeenCalledWith(
+            { tenantId: TENANT_ID, role: "owner", status: "active", _id: { $ne: ownerA._id } },
+            { $currentDate: { updatedAt: true } },
+            { session },
+        );
+    });
+
+    it("rejects demoting the last active owner inside the transaction", async () => {
+        const ownerA = makeMembership({ role: "owner" });
+        const { models } = makeOwnersModel([ownerA, makeMembership({ role: "admin" })]);
+
+        await expect(demote(ownerA, {}, models)).rejects.toThrow("at least one active owner");
+    });
+
+    it("makes two concurrent demotions of different owners write a common document", async () => {
+        const ownerA = makeMembership({ role: "owner" });
+        const ownerB = makeMembership({ role: "owner" });
+        const { models, writesBySession } = makeOwnersModel([ownerA, ownerB]);
+        const sessionDemotingA = {};
+        const sessionDemotingB = {};
+
+        // Both snapshots still see the other owner as active, so both guards pass...
+        await Promise.all([demote(ownerA, sessionDemotingA, models), demote(ownerB, sessionDemotingB, models)]);
+
+        // ...but each transaction now also writes the document the other one changes
+        // (its target), so MongoDB aborts one of them with a WriteConflict.
+        const docsA = new Set([ownerA._id, ...writesBySession.get(sessionDemotingA)!]);
+        const docsB = new Set([ownerB._id, ...writesBySession.get(sessionDemotingB)!]);
+        expect([...docsA].filter((id) => docsB.has(id)).sort()).toEqual([ownerA._id, ownerB._id].sort());
+    });
+
+    it("runBeforeDeleteHooks passes the delete session to the guard", async () => {
+        setAuthConfig({
+            checkIfItemExistsOnDb: null,
+            basicModels: null,
+            basicConfigs: null,
+            industryRoleRegistry: { weddings: ROLES },
+            secret: "",
+        });
+        const ownerA = makeMembership({ role: "owner" });
+        const { models, updateMany } = makeOwnersModel([ownerA]);
+        const session = {};
+
+        await expect(
+            runBeforeDeleteHooks({
+                cfgForCat: { beforeDelete: [{ type: "validateMembershipChange", operation: "delete" }] },
+                item: ownerA,
+                userToken: { id: "u1" },
+                userTenant: makeCaller("owner"),
+                getCb: vi.fn(),
+                models,
+                session,
+            }),
+        ).rejects.toThrow("at least one active owner");
+        expect(updateMany).toHaveBeenCalledWith(expect.anything(), expect.anything(), { session });
+    });
+});
+
 describe("validateMembershipChange hook via runConfigActions", () => {
     beforeEach(() => {
         setAuthConfig({

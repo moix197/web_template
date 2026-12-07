@@ -1248,6 +1248,7 @@ async function runConfigActions(options: {
                 user,
                 getCb: constraintReadCb,
                 models,
+                session,
             });
             continue;
         }
