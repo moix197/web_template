@@ -126,7 +126,10 @@ Google OAuth sign-in wrapper.
 Sign-out wrapper.
 
 #### `signOutToLogin()`
-Signs out with `redirectTo: "/login"`; falls back to `window.location.assign("/login")` if the sign-out request fails.
+Signs out with `redirectTo: buildLoginUrl(current path + query)`, i.e. `/login?callbackUrl=<current page>` so the user returns there after signing in; falls back to `window.location.assign(<same URL>)` if the sign-out request fails.
+
+#### `buildLoginUrl(currentPath)`
+`/login?callbackUrl=<encoded path>` when `currentPath` passes `isSafeRelativePath` (`@moix197/helpers`: one leading `/`, no `//`, backslash or control characters) and is not the login page itself; plain `/login` otherwise. The login page re-validates `callbackUrl` with `toSafeRelativePath`, so no open redirect.
 
 #### `<SessionInvalidationListener onSessionInvalid? />`
 Client component; mount once inside an authenticated layout (base-app: `app/dashboard/layout.tsx`). While mounted it registers `onSessionInvalid` (default `signOutToLogin`) with `setSessionInvalidHandler` (`@moix197/base-ui`), so any 401 `session_invalid` response seen by `getCall` / `postCall` (hence `useDashboardData`) signs the user out once per page load. Renders nothing.
