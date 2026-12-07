@@ -140,7 +140,12 @@ services:
       - "${WS_HOST_PORT:-4001}:4001"
     environment:
       WS_PORT: 4001
-      WS_SECRET: ${WS_SECRET}
+      WS_SECRET: ${WS_SECRET:?WS_SECRET is required (min 32 chars, e.g. openssl rand -hex 32)}
+
+      # Browser origins allowed to open sockets (comma list); falls back to NEXTAUTH_URL.
+      # The server refuses to start in production when neither is set.
+      REALTIME_ALLOWED_ORIGINS: ${REALTIME_ALLOWED_ORIGINS:-}
+      NEXTAUTH_URL: ${NEXTAUTH_URL:-}
 
       # Internal API URL (use app service name)
       NEXT_PUBLIC_API_URL: http://app:3000
