@@ -149,6 +149,70 @@ export function sanitizeEqualityFilter(
 }
 
 /**
+ * Field-level read access of the caller, used to stop filters and sorts from
+ * probing values the caller can't read.
+ * - `readable`: fields the caller may read (`allowedFieldsForAction(..., "read")`).
+ * - `declared`: every field the category declares in its forms
+ *   (`getDeclaredCategoryFields`). A declared field missing from `readable` is
+ *   role-restricted: filtering or sorting on it is dropped.
+ * Keys that are neither (structural references such as `scopeId`, `userId`,
+ * `assignees.subjectId`, `memberId`) only get exact equality / `$in`, never a
+ * regex or range, so they can't be used to extract a value character by character.
+ */
+export interface FilterFieldAccess {
+    readable: Iterable<string>;
+    declared: Iterable<string>;
+}
+
+/** Always filterable and sortable: identity and timestamps. */
+const SYSTEM_FILTER_KEYS = new Set(["_id", "tenantId", "createdAt", "updatedAt"]);
+
+type KeyAccess = "full" | "exactOnly" | "denied";
+
+function rootOf(key: string): string {
+    return key.split(".")[0];
+}
+
+function classifyKey(
+    key: string,
+    readable: Set<string>,
+    declared: Set<string>,
+): KeyAccess {
+    const root = rootOf(key);
+    if (SYSTEM_FILTER_KEYS.has(root) || readable.has(key) || readable.has(root)) {
+        return "full";
+    }
+    return declared.has(root) ? "denied" : "exactOnly";
+}
+
+function buildKeyAccessResolver(
+    access: FilterFieldAccess | undefined,
+): (key: string) => KeyAccess {
+    if (!access) return () => "full";
+    const readable = new Set(access.readable);
+    const declared = new Set([...access.declared].map(rootOf));
+    return (key) => classifyKey(key, readable, declared);
+}
+
+/**
+ * Root names of every field a category declares in any form
+ * (`values`, `fieldList`, `arrayList`). Feed to `FilterFieldAccess.declared`.
+ */
+export function getDeclaredCategoryFields(cfgForCat: unknown): Set<string> {
+    const forms = (cfgForCat as { forms?: Record<string, any> } | null | undefined)?.forms;
+    const out = new Set<string>();
+    for (const form of Object.values(forms ?? {})) {
+        for (const list of [form?.values, form?.fieldList, form?.arrayList]) {
+            if (!Array.isArray(list)) continue;
+            for (const field of list) {
+                if (typeof field?.name === "string") out.add(rootOf(field.name));
+            }
+        }
+    }
+    return out;
+}
+
+/**
  * Centralized filter and sort parsing for API routes
  *
  * Supports type-aware filtering via optional `_fieldTypes` metadata:
@@ -174,6 +238,9 @@ export function sanitizeEqualityFilter(
  *                         `_dateFilter`, a date-window clause is `$and`-merged
  *                         into `filterQuery` and (unless the user supplied
  *                         their own sort) a default sort is injected.
+ * @param fieldAccess - Optional caller read access (see `FilterFieldAccess`).
+ *                      Read routes must pass it so restricted roles can't filter
+ *                      or sort on fields they can't read.
  * @returns Object with MongoDB filterQuery and sortObject
  *
  * @example
@@ -200,12 +267,14 @@ export function sanitizeEqualityFilter(
  */
 export function parseFiltersAndSort(
     filtersParam: string | undefined | null,
-    upcomingConfig?: UpcomingConfig
+    upcomingConfig?: UpcomingConfig,
+    fieldAccess?: FilterFieldAccess
 ): ParsedFiltersAndSort {
     const filterQuery: Record<string, any> = {};
     const sortObject: Record<string, 1 | -1> = {};
     let limit: number | undefined;
     let skip: number | undefined;
+    const accessOf = buildKeyAccessResolver(fieldAccess);
 
     if (!filtersParam) {
         return { filterQuery, sortObject };
@@ -230,7 +299,8 @@ export function parseFiltersAndSort(
         const hasUserSort =
             typeof sortField === "string" &&
             sortField.length > 0 &&
-            isSafeFilterKey(sortField);
+            isSafeFilterKey(sortField) &&
+            accessOf(sortField) === "full";
 
         if (hasUserSort) {
             // Build MongoDB sort object: { field: 1 } for asc, { field: -1 } for desc
@@ -278,7 +348,14 @@ export function parseFiltersAndSort(
             )
                 return;
 
+            const keyAccess = accessOf(key);
+            if (keyAccess === "denied") return;
+
             const filterValue = parsedFilters[key];
+            if (keyAccess === "exactOnly") {
+                applyExactFilter(filterQuery, key, filterValue);
+                return;
+            }
             const fieldType = fieldTypes[key];
 
             // Handle arrays - convert to MongoDB $in query (for multiple values)
@@ -359,6 +436,23 @@ export function parseFiltersAndSort(
     }
 
     return { filterQuery, sortObject, limit, skip };
+}
+
+/** Equality (or `$in` of primitives) only; empty strings and objects are dropped. */
+function applyExactFilter(
+    filterQuery: Record<string, any>,
+    key: string,
+    value: unknown,
+): void {
+    if (Array.isArray(value)) {
+        if (value.length > 0 && value.every(isPrimitive)) {
+            filterQuery[key] = { $in: value };
+        }
+        return;
+    }
+    if (typeof value === "string" ? value.trim() !== "" : isPrimitive(value)) {
+        filterQuery[key] = value;
+    }
 }
 
 /**
