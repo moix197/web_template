@@ -16,6 +16,8 @@ import {
   addItemsWithTransaction,
   checkIfItemExistsOnDb,
   getDataFromDb,
+  type ClientSession,
+  type TransactionInputOperation,
 } from "@moix197/db/server";
 import { broadcastRealtimeEvent, canCreateWithoutActiveTenant } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
@@ -437,7 +439,7 @@ export async function runCreateLifecycle({
           values: finalValuesWithId,
           user: userContext,
           cb: operationCallback,
-          transactionCb: (operations: any, sess?: any) =>
+          transactionCb: (operations: TransactionInputOperation[], sess?: ClientSession | null) =>
             addItemsWithTransaction({
               operations,
               models: basicModels,

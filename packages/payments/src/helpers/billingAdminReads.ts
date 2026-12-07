@@ -99,7 +99,9 @@ const TENANT_SELECT = "_id name slug status industry createdAt";
 const SUBSCRIPTION_SELECT =
     "_id planName status price currency interval intervalCount currentPeriodStart currentPeriodEnd cancelAt meta.compedBy meta.trial createdAt";
 const INVOICE_SELECT =
-    "_id seqId status kind amountDue currency periodStart periodEnd subscriptionId parentModel parent_id provider createdAt";
+    "_id seqId status kind amountDue currency periodStart periodEnd subscriptionId parentModel parent_id provider createdAt updatedAt";
+/** Transactions read per invoice (oldest first): the first paid one is always among them. */
+const TRANSACTIONS_PER_INVOICE = 10;
 
 // ==================== SMALL CONVERTERS ====================
 
@@ -235,21 +237,26 @@ function toSubscriptionSummary(row: Row, session: Row | undefined): PlatformSubs
 /**
  * Newest approved checkout session per subscription: where
  * `cancelProviderSubscription` finds the provider + provider subscription id.
+ * One `limit: 1` query per subscription (the page holds at most
+ * OVERVIEW_SUBSCRIPTIONS_MAX), so one subscription with many sessions can't
+ * crowd the others out of a shared limit.
  */
 async function providerSessionsBySubscription(ids: string[], deps: BillingReadDeps): Promise<Map<string, Row>> {
+    const latest = await Promise.all(
+        ids.map((id) =>
+            readRows(deps, {
+                category: "checkoutSessions",
+                data: { tenantId: deps.systemTenantId, targetModel: "Subscription", targetId: id, status: "approved" },
+                select: "targetId provider providerSessionId createdAt",
+                sort: { createdAt: -1 },
+                limit: 1,
+            }),
+        ),
+    );
     const byId = new Map<string, Row>();
-    if (ids.length === 0) return byId;
-    const rows = await readRows(deps, {
-        category: "checkoutSessions",
-        data: { tenantId: deps.systemTenantId, targetModel: "Subscription", targetId: { $in: ids }, status: "approved" },
-        select: "targetId provider providerSessionId createdAt",
-        sort: { createdAt: -1 },
-        limit: ids.length * 5,
+    ids.forEach((id, index) => {
+        if (latest[index][0]) byId.set(id, latest[index][0]);
     });
-    for (const row of rows) {
-        const key = idToString(row.targetId);
-        if (key && !byId.has(key)) byId.set(key, row);
-    }
     return byId;
 }
 
@@ -304,26 +311,61 @@ function firstTimestampBy(rows: Row[], keyField: string): Map<string, string> {
     return out;
 }
 
-/** Paid = first paid transaction; refunded = the refund action's audit record (the only refund path). */
-async function invoiceTimestamps(ids: string[], deps: BillingReadDeps) {
-    if (ids.length === 0) return { paidAt: new Map<string, string>(), refundedAt: new Map<string, string>() };
-    const [transactions, refunds] = await Promise.all([
-        readRows(deps, {
-            category: "transactions",
-            data: { tenantId: deps.systemTenantId, invoiceId: { $in: ids }, status: "paid" },
-            select: "invoiceId createdAt",
-            sort: { createdAt: 1 },
-            limit: ids.length * 5,
-        }),
+interface InvoiceTransactionTimes {
+    /** createdAt of the first paid (or since refunded) transaction. */
+    paidAt: string | null;
+    /** updatedAt of a transaction a provider refund webhook marked refunded. */
+    refundedAt: string | null;
+}
+
+/**
+ * Per-invoice transaction lookup, bounded per invoice (at most
+ * OVERVIEW_INVOICES_MAX_LIMIT invoices per page). A refunded transaction
+ * still counts as paid: the refund webhook flips the paid row in place.
+ */
+async function transactionTimes(id: string, deps: BillingReadDeps): Promise<InvoiceTransactionTimes> {
+    const rows = await readRows(deps, {
+        category: "transactions",
+        data: { tenantId: deps.systemTenantId, invoiceId: id, status: { $in: ["paid", "refunded"] } },
+        select: "invoiceId status createdAt updatedAt",
+        sort: { createdAt: 1 },
+        limit: TRANSACTIONS_PER_INVOICE,
+    });
+    const refunded = rows.find((row) => row.status === "refunded");
+    return { paidAt: iso(rows[0]?.createdAt), refundedAt: refunded ? iso(refunded.updatedAt) : null };
+}
+
+/**
+ * Paid = first paid transaction. Refunded = the operator refund action's
+ * audit record; else (provider refund webhook: no audit record) the refunded
+ * transaction's updatedAt; else the refunded invoice's own updatedAt.
+ */
+async function invoiceTimestamps(invoices: Row[], deps: BillingReadDeps) {
+    const ids = invoices.map((row) => idToString(row._id) ?? "");
+    const paidAt = new Map<string, string>();
+    const refundedAt = new Map<string, string>();
+    if (ids.length === 0) return { paidAt, refundedAt };
+    const [perInvoice, refunds] = await Promise.all([
+        Promise.all(ids.map((id) => transactionTimes(id, deps))),
         readRows(deps, {
             category: "auditLogs",
             data: { tenantId: deps.systemTenantId, action: BILLING_AUDIT_ACTIONS.refundInvoice, targetId: { $in: ids } },
             select: "targetId createdAt",
             sort: { createdAt: 1 },
+            // paid -> refunded is final, so at most one refund record per invoice
             limit: ids.length,
         }),
     ]);
-    return { paidAt: firstTimestampBy(transactions, "invoiceId"), refundedAt: firstTimestampBy(refunds, "targetId") };
+    const audited = firstTimestampBy(refunds, "targetId");
+    invoices.forEach((invoice, index) => {
+        const id = ids[index];
+        const times = perInvoice[index];
+        if (times.paidAt) paidAt.set(id, times.paidAt);
+        const invoiceRefundedAt = invoice.status === "refunded" ? iso(invoice.updatedAt) : null;
+        const refunded = audited.get(id) ?? times.refundedAt ?? invoiceRefundedAt;
+        if (refunded) refundedAt.set(id, refunded);
+    });
+    return { paidAt, refundedAt };
 }
 
 async function listPlatformInvoices(tenantId: string, limit: number, skip: number, deps: BillingReadDeps) {
@@ -336,7 +378,7 @@ async function listPlatformInvoices(tenantId: string, limit: number, skip: numbe
         skip,
     });
     const page = rows.slice(0, limit);
-    const { paidAt, refundedAt } = await invoiceTimestamps(page.map((r) => idToString(r._id) ?? ""), deps);
+    const { paidAt, refundedAt } = await invoiceTimestamps(page, deps);
     return {
         value: page.map((row) => toInvoiceSummary(row, paidAt, refundedAt)),
         hasMore: rows.length > limit,
