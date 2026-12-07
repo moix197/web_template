@@ -7,6 +7,7 @@ import { generateDraft } from "./draftGenerator";
 import type { DraftGeneratorParams } from "./draftGenerator";
 import { preClassify } from "./preClassifier";
 import { findUnverifiedContactDetails } from "./contactDetailsCheck";
+import { stripUntrustedMarkerLines } from "./markerEchoCheck";
 import { consumeTenantLlmBudget, LLM_BUDGET_EXHAUSTED_MESSAGE } from "../llmBudget";
 import {
     enqueueAiClassify,
@@ -667,9 +668,11 @@ export async function runValidation(
     const email = await loadEmail(incomingEmailId, tenantId, { getDataFromDb, models });
 
     const allowedSources = await collectAllowedContactSources(draft, email, { getDataFromDb, models, pipelineConfig: deps.pipelineConfig, tenantId, config });
+    const markerCheck = stripUntrustedMarkerLines(draft.draftReply ?? "");
+    const draftReply = markerCheck.reply;
     const violations = validateResponse(
         {
-            response: draft.draftReply ?? "",
+            response: draftReply,
             summary: draft.summary ?? "",
             suggestedActions: draft.suggestedActions ?? [],
             confidence: draft.confidenceScore ?? 0,
@@ -677,7 +680,8 @@ export async function runValidation(
         },
         { confidenceThreshold: config.confidenceThreshold },
     );
-    const leak = findUnverifiedContactDetails(draft.draftReply ?? "", allowedSources);
+    if (markerCheck.violation) violations.push(markerCheck.violation);
+    const leak = findUnverifiedContactDetails(draftReply, allowedSources);
     if (leak) violations.push(leak);
 
     const auditMsg = violations.length > 0
@@ -688,7 +692,10 @@ export async function runValidation(
         draftId,
         "ready",
         // policyViolations is [String] in the model; objects fail the cast
-        { policyViolations: violations.map(formatPolicyViolation) },
+        {
+            policyViolations: violations.map(formatPolicyViolation),
+            ...(markerCheck.violation ? { draftReply } : {}),
+        },
         auditMsg,
         { updateItemFromDb, models, tenantId },
     );
