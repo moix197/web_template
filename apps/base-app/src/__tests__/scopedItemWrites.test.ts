@@ -19,7 +19,10 @@ const m = vi.hoisted(() => ({
     checkUpdatePermission: vi.fn(async () => true),
     allowedFieldsForAction: vi.fn(() => new Set(["read", "title"])),
     requireDeletePermission: vi.fn(),
-    runConfigActions: vi.fn(async ({ values }: any) => ({ resultValues: values, sideEffects: [] })),
+    runConfigActions: vi.fn(async ({ values }: { values: Record<string, unknown> }) => ({
+        resultValues: values,
+        sideEffects: [] as Array<{ type: string }>,
+    })),
     runAccessMirroringHook: vi.fn(async () => undefined),
     runAfterDeleteHooks: vi.fn(async () => undefined),
     executeSideEffects: vi.fn(async () => undefined),
@@ -129,7 +132,7 @@ beforeEach(() => {
     m.configs = { notifications: makeCategoryConfig() };
     m.checkIfItemExistsOnDb.mockImplementation(async ({ data }: any) => ({ ...data }));
     m.checkUpdatePermission.mockResolvedValue(true);
-    m.runConfigActions.mockImplementation(async ({ values }: any) => ({ resultValues: values, sideEffects: [] }));
+    m.runConfigActions.mockImplementation(async ({ values }) => ({ resultValues: values, sideEffects: [] }));
     vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -172,7 +175,7 @@ describe("/api/update data scope", () => {
 describe("/api/update post-commit side effects", () => {
     // Regression: a side-effect failure after commit used to hit abortTransaction and turn the committed update into a 500.
     it("answers success and does not abort when a post-commit side effect throws", async () => {
-        m.runConfigActions.mockImplementation(async ({ values }: any) => ({
+        m.runConfigActions.mockImplementation(async ({ values }) => ({
             resultValues: values,
             sideEffects: [{ type: "sendEmail" }],
         }));
