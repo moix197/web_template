@@ -22,6 +22,25 @@ export const PaymentStatusValues = [
 ] as const;
 export type PaymentStatus = (typeof PaymentStatusValues)[number];
 
+/**
+ * Invoice status changes a tenant user may make by hand through the generic
+ * update routes (enforced by the invoices `beforeUpdate`
+ * `validateStatusTransition` hook, which also only matches tenant-issued
+ * one-time customer invoices, never platform/subscription invoices).
+ * Provider-derived moves are absent: users never set `failed`/`refunded`,
+ * never leave `paid` (so never paid -> pending), and `paid` is reachable only
+ * from `pending`/`unpaid` (an offline payment). Self-transitions are listed
+ * because the form re-submits the current status on every save.
+ */
+export const INVOICE_USER_TRANSITIONS: Readonly<Record<PaymentStatus, readonly PaymentStatus[]>> = {
+    pending: ["pending", "unpaid", "paid", "void"],
+    unpaid: ["unpaid", "pending", "paid", "void"],
+    failed: ["failed", "void"],
+    void: ["void"],
+    paid: ["paid"],
+    refunded: ["refunded"],
+};
+
 // =============================================
 // REQUEST STATUS (Consolidated Approval + Invite)
 // For invites, interests, any approval/request workflow
