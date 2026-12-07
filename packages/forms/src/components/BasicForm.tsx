@@ -445,19 +445,13 @@ function BasicForm({
               </SingleInputParent>
             );
           } else if (item.type == "multiSearchableSelect") {
-            // `liabel` is a typo of `label` that was never a field property: it always reads undefined.
-            const misspelledLabel = readProperty(item, "liabel");
             return (
               <SingleInputParent className="w-full" key={item.name}>
                 <InputMultiSelectSearchable
                   value={readStateList(state, item.name)}
                   setValue={setters[item.name]}
                   name={item.name}
-                  label={
-                    typeof misspelledLabel === "string"
-                      ? misspelledLabel
-                      : undefined
-                  }
+                  label={item.label}
                   placeholder={item.placeholder}
                   options={item.options}
                   disable={disabled || item.disabled}

@@ -40,6 +40,7 @@ export default defineConfig({
             "packages/db",
             "packages/email-integrations",
             "packages/filex_explorer",
+            "packages/forms",
             "packages/helpers",
             "packages/i18n",
             "packages/mailer",
