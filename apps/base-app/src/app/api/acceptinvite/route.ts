@@ -20,6 +20,8 @@ import { hashToken } from "@moix197/helpers/src/utils";
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { normalizeEmail } from "@moix197/helpers/src/normalizeEmail";
+import type { IdLike } from "@moix197/helpers";
+import type { PopulatedTenant, VerifiedSessionUser } from "@moix197/auth/src/types";
 
 interface AcceptInviteBody {
     token: string;
@@ -35,6 +37,19 @@ interface CreateResponse {
     };
 }
 
+/** A pending `invites` row with `tenantId` populated (read defensively: the ref may dangle). */
+interface PendingInviteRow {
+    _id: IdLike;
+    tenantId?: Pick<PopulatedTenant, "_id" | "name" | "slug"> | null;
+    role: string;
+    account?: string;
+    /**
+     * Stored as a `Date`; typed as `checkDateIsAfterToday`'s (too narrow)
+     * `string` parameter, which passes it straight to `new Date(...)`.
+     */
+    expiresAt: Parameters<typeof checkDateIsAfterToday>[0];
+}
+
 /** Rejects non-string / malformed input before it reaches a Mongo filter. */
 function parseAcceptInviteBody(body: unknown): AcceptInviteBody {
     const { token, tenantId } = (body ?? {}) as Record<string, unknown>;
@@ -45,7 +60,7 @@ function parseAcceptInviteBody(body: unknown): AcceptInviteBody {
 }
 
 async function findPendingInvite(tokenHash: string, tenantId: string, account: unknown) {
-    const invite = await checkIfItemExistsOnDb({
+    const invite = await checkIfItemExistsOnDb<PendingInviteRow>({
         category: "invites",
         data: { tokenHash, tenantId, account, status: "pending" },
         models: basicModels,
@@ -88,9 +103,12 @@ async function claimInvite(inviteId: unknown, tenantId: string) {
 }
 
 /** If the membership insert fails, put the claimed invite back to pending. */
-async function createMembershipOrReleaseInvite(inviteItem: any, userToken: any) {
+async function createMembershipOrReleaseInvite(
+    inviteItem: PendingInviteRow,
+    userToken: Pick<VerifiedSessionUser, "id" | "name">,
+) {
     try {
-        return await addItemToDb({
+        return await addItemToDb<{ _id?: IdLike }>({
             category: "userTenants",
             data: {
                 userId: userToken.id,

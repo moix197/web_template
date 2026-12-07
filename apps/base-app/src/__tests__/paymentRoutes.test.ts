@@ -11,7 +11,7 @@ const MA_ID = "64b0000000000000000000b1";
 const INVOICE_ID = "64b0000000000000000000c1";
 const CONTACT_ID = "64b0000000000000000000d1";
 
-const ctx = vi.hoisted(() => ({ current: {} as any }));
+const ctx = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 const db = vi.hoisted(() => ({
     getDataFromDb: vi.fn(),
     addItemToDb: vi.fn(),
@@ -35,7 +35,9 @@ const payments = vi.hoisted(() => ({
 
 vi.mock("@/lib/customApiHandler", async () => {
     const { apiHandler } = await import("@moix197/next-server/src/api/handlers/handler");
-    return { customApiHandler: (handlers: any) => apiHandler(handlers) };
+    return {
+        customApiHandler: (handlers: Parameters<typeof apiHandler>[0]) => apiHandler(handlers),
+    };
 });
 vi.mock("@moix197/next-server", () => ({ getRequestContext: () => ctx.current }));
 vi.mock("@moix197/helpers", async () => ({
@@ -83,10 +85,12 @@ const post = (handler: (req: Request) => Promise<Response>, body: unknown) => {
 };
 
 /** Route getDataFromDb calls by category. */
-const routeDb = (byCategory: Record<string, any[]>) =>
-    db.getDataFromDb.mockImplementation(async ({ category }: any) => byCategory[category] ?? []);
+const routeDb = (byCategory: Record<string, unknown[]>) =>
+    db.getDataFromDb.mockImplementation(
+        async ({ category }: { category: string }) => byCategory[category] ?? [],
+    );
 
-const makeInvoice = (overrides: Record<string, any> = {}) => ({
+const makeInvoice = (overrides: Record<string, unknown> = {}) => ({
     _id: INVOICE_ID,
     tenantId: TENANT,
     status: "pending",

@@ -13,6 +13,12 @@ interface BulkUpdateRequestBody {
     activeTenant?: { _id?: string };
 }
 
+interface BulkUpdateResponse {
+    message: string;
+    modifiedCount: number;
+    matchedCount: number;
+}
+
 function assertValidIds(ids: unknown): asserts ids is string[] {
     if (!Array.isArray(ids) || ids.length === 0) {
         throw new UserFacingError({ key: "errors.bulkUpdateIdsRequired", statusCode: 400 });
@@ -29,7 +35,7 @@ function assertValidIds(ids: unknown): asserts ids is string[] {
 // Each id runs the exact /api/update path (scope, field + membership permissions,
 // hooks, access mirroring). Sequential and fail-fast: items before a failing one
 // stay updated, each in its own transaction.
-async function bulkUpdateDataRoute(): Promise<any> {
+async function bulkUpdateDataRoute(): Promise<BulkUpdateResponse> {
     const ctx = getRequestContext();
     const body = ctx.body as BulkUpdateRequestBody;
     assertValidIds(body?.ids);

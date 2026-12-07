@@ -7,7 +7,11 @@ import {
     realtimeAdmissionFromAuth,
 } from "@moix197/web_auth/src/server/realtimeSessions";
 
-async function getUserTenantRoute(): Promise<any> {
+interface SocketUserTenantResponse {
+    result: { userTenantId: string; userId: string; tenantId: string | null };
+}
+
+async function getUserTenantRoute(): Promise<SocketUserTenantResponse> {
     const { userToken, userTenant, searchParams } = getRequestContext();
     const tenantId = searchParams.get("tenantId");
     // Membership of a deleted tenant (populate yields null): refuse, or the
@@ -16,14 +20,18 @@ async function getUserTenantRoute(): Promise<any> {
         throw new UserFacingError({ key: "errors.tenantNotFound", statusCode: 404 });
     }
     // The same rule the session re-check applies, so the two cannot drift.
-    if (!isRealtimeSessionAdmissible(realtimeAdmissionFromAuth({ userToken, userTenant }))) {
+    // (A missing token is never admissible; the explicit check narrows it.)
+    if (
+        !userToken ||
+        !isRealtimeSessionAdmissible(realtimeAdmissionFromAuth({ userToken, userTenant }))
+    ) {
         throw new UserFacingError({ key: "errors.forbidden", statusCode: 403 });
     }
 
     return {
         result: {
             userTenantId: userTenant._id.toString(),
-            userId: (userToken as any).id,
+            userId: userToken.id,
             tenantId: tenantId,
         },
     };

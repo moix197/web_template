@@ -27,7 +27,7 @@ const MOCK_SESSION_TOKEN = "mock-jwt-session-token";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
-function makeTokenDoc(overrides: Record<string, any> = {}) {
+function makeTokenDoc(overrides: Record<string, unknown> = {}) {
     return {
         _id: "token-doc-001",
         identifier: TEST_EMAIL,
@@ -39,7 +39,7 @@ function makeTokenDoc(overrides: Record<string, any> = {}) {
     };
 }
 
-function makeUserDoc(overrides: Record<string, any> = {}) {
+function makeUserDoc(overrides: Record<string, unknown> = {}) {
     return {
         _id: "user-id-001",
         account: TEST_EMAIL,

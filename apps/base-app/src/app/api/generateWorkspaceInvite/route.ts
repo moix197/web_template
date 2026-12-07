@@ -6,7 +6,7 @@ import { addItemToDb, checkIfItemExistsOnDb, getDataFromDb, findOneAndUpdateInDb
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import { buildOptionsResolver } from "@/data/roles/utils";
-import { generateInviteToken, normalizeEmail } from "@moix197/helpers";
+import { generateInviteToken, normalizeEmail, type IdLike } from "@moix197/helpers";
 import { emailEqualsIgnoringCase } from "@/lib/userAccountResolver";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions, runFieldListHooks } from "@moix197/helpers/server";
@@ -22,19 +22,22 @@ interface CreateRequestBody {
     activeTenant?: { _id?: string };
 }
 
+/** The inserted `invites` document, returned to the client as-is. */
+interface InsertedInvite {
+    _id?: IdLike;
+    [key: string]: unknown;
+}
+
 interface CreateResponse {
     err?: boolean;
     message: string;
-    value: {
-        _id?: string;
-        [key: string]: unknown;
-    };
+    value: InsertedInvite;
 }
 
 async function create(): Promise<CreateResponse> {
     const ctx = getRequestContext();
     const body = ctx.body as CreateRequestBody;
-    const userToken = ctx.userToken as any;
+    const userToken = ctx.userToken;
     const { userTenant } = ctx;
     // Server-resolved tenant (membership checked by the auth middleware).
     const tenantId = { tenantId: ctx.tenantId as string };
@@ -132,7 +135,7 @@ async function create(): Promise<CreateResponse> {
     if (!email?.messageId)
         throw new UserFacingError({ key: "errors.invitationSendFailed", statusCode: 502 });
 
-    const insertedItem = await addItemToDb({
+    const insertedItem = await addItemToDb<InsertedInvite>({
         category: INVITES_CATEGORY,
         data: finalValues,
         models: basicModels,

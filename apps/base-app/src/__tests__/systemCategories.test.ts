@@ -53,7 +53,7 @@ describe("fetchSystemCategory", () => {
     });
 
     it("strips secrets from merchant accounts", async () => {
-        (getDataFromDb as any).mockResolvedValueOnce([makeMerchantAccount()]);
+        vi.mocked(getDataFromDb).mockResolvedValueOnce([makeMerchantAccount()]);
 
         const [account] = await fetchSystemCategory("merchantAccounts");
 
@@ -66,9 +66,9 @@ describe("fetchSystemCategory", () => {
     });
 
     it("pins reads to the system tenant", async () => {
-        (getDataFromDb as any).mockResolvedValueOnce([]);
+        vi.mocked(getDataFromDb).mockResolvedValueOnce([]);
         await fetchSystemCategory("plans");
-        expect((getDataFromDb as any).mock.calls[0][0].data).toEqual({
+        expect(vi.mocked(getDataFromDb).mock.calls[0][0].data).toEqual({
             tenantId: SYSTEM_TENANT_ID,
         });
     });

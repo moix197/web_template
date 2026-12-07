@@ -26,6 +26,7 @@ import { setupFileExplorer } from "@/config/setupFileExplorer";
 import { setupMailer } from "@/config/setupMailer";
 import { setupDurableRateLimitStore } from "@/config/setupRateLimit";
 import { setRequestLocale } from "@moix197/i18n/server";
+import { isRecord } from "@moix197/helpers";
 
 /**
  * Route handlers may declare either signature:
@@ -46,7 +47,20 @@ import { setRequestLocale } from "@moix197/i18n/server";
 type HandlerFunction = (
     req: Request,
     ctx?: RequestContext
-) => Promise<any>;
+) => Promise<unknown>;
+
+/** What `apiHandler` (next-server) accepts back from a handler. */
+type DispatchResult = Response | Record<string, unknown> | undefined;
+type DispatchHandler = (req: Request) => Promise<DispatchResult>;
+
+/**
+ * `apiHandler` passes a `Response` through and spreads any other object
+ * (`typeof result === "object"`); everything else becomes `{}`. Mapping
+ * non-objects to `undefined` here gives the same response.
+ */
+function toDispatchResult(result: unknown): DispatchResult {
+    return isRecord(result) ? result : undefined;
+}
 
 interface Handlers {
     GET?: HandlerFunction;
@@ -105,23 +119,23 @@ async function maybeRefreshLocale(ctx: RequestContext | undefined): Promise<void
  * `RequestContext` from ALS. One-parameter handlers are passed through
  * unchanged. Before invoking the user handler, refreshes the ALS locale
  * from the user's stored preference (best-effort; no regression on failure).
- * The wrapped shape stays `(req) => any`, which is what `apiHandler`
+ * The wrapped shape stays `(req) => DispatchResult`, which is what `apiHandler`
  * expects — keeping `apiHandler` untouched.
  */
 function withCtxArity(handlers: Handlers): {
-    GET?: (req: Request) => Promise<any>;
-    POST?: (req: Request) => Promise<any>;
-    PUT?: (req: Request) => Promise<any>;
-    DELETE?: (req: Request) => Promise<any>;
+    GET?: DispatchHandler;
+    POST?: DispatchHandler;
+    PUT?: DispatchHandler;
+    DELETE?: DispatchHandler;
 } {
-    const wrapped: Record<string, (req: Request) => Promise<any>> = {};
+    const wrapped: Record<string, DispatchHandler> = {};
     for (const method of HTTP_METHODS) {
         const fn = handlers[method];
         if (!fn) continue;
         wrapped[method] = async (req: Request) => {
             const ctx = tryGetRequestContext();
             await maybeRefreshLocale(ctx);
-            return fn.length >= 2 ? fn(req, ctx) : fn(req);
+            return toDispatchResult(await (fn.length >= 2 ? fn(req, ctx) : fn(req)));
         };
     }
     return wrapped;
@@ -199,10 +213,10 @@ function withAuthDefaults(auth: AuthConfig): AuthConfig {
  * false` to its `routeConfig` and extend this comment accordingly.
  */
 function buildExtraModules(routeConfig?: RouteConfig): {
-    extraModules: MiddlewareModule<any>[];
+    extraModules: MiddlewareModule[];
     augmentedConfig: RouteConfig | undefined;
 } {
-    const extraModules: MiddlewareModule<any>[] = [];
+    const extraModules: MiddlewareModule[] = [];
 
     // When routeConfig is absent entirely, construct a minimal config so
     // rateLimitMiddleware has a policy to read. All other modules are skipped

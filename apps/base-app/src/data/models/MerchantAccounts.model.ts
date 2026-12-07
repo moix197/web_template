@@ -5,7 +5,10 @@ import {
     decryptCredentials,
     isEncrypted,
     ConnectionStatusValues,
+    callToString,
+    isRecord,
 } from "@moix197/helpers";
+import { readUpdateSet, toCallbackError, toCredentialsObject } from "../../lib/mongooseCredentialHooks";
 
 const MerchantAccountSchema = new Schema(
     {
@@ -73,7 +76,7 @@ MerchantAccountSchema.pre("save", function (next) {
             );
         } catch (error) {
             console.error("Encryption failed:", error);
-            return next(error as any);
+            return next(toCallbackError(error));
         }
     }
 
@@ -84,34 +87,36 @@ MerchantAccountSchema.pre("save", function (next) {
 MerchantAccountSchema.pre(
     ["updateOne", "findOneAndUpdate", "updateMany"],
     async function (next) {
-        const update = this.getUpdate() as any;
+        // No update.$set: nothing below applies.
+        const $set = readUpdateSet(this.getUpdate());
+        if (!$set) return next();
 
         // Check for EITHER full credentials object OR flattened credential fields
         let hasCredentialUpdate = false;
-        let credentialsToEncrypt: any = {};
+        let credentialsToEncrypt: object = {};
 
         // Case 1: Full credentials object (update.$set.credentials)
-        if (update && update.$set && update.$set.credentials) {
-            const credentials = update.$set.credentials;
+        if ($set.credentials) {
+            const credentials = $set.credentials;
             if (
                 credentials &&
                 Object.keys(credentials).length > 0 &&
                 !isEncrypted(credentials)
             ) {
                 hasCredentialUpdate = true;
-                credentialsToEncrypt = credentials;
+                credentialsToEncrypt = toCredentialsObject(credentials);
             }
         }
 
         // Case 2: Flattened credentials (update.$set["credentials.pp_client_id"])
-        if (!hasCredentialUpdate && update && update.$set) {
-            const flattenedCreds: any = {};
+        if (!hasCredentialUpdate) {
+            const flattenedCreds: Record<string, unknown> = {};
             let hasAnyCredField = false;
 
-            for (const key in update.$set) {
+            for (const key in $set) {
                 if (key.startsWith("credentials.")) {
                     const credKey = key.replace("credentials.", "");
-                    flattenedCreds[credKey] = update.$set[key];
+                    flattenedCreds[credKey] = $set[key];
                     hasAnyCredField = true;
                 }
             }
@@ -152,9 +157,9 @@ MerchantAccountSchema.pre(
                     hasCredentialUpdate = true;
 
                     // Remove flattened keys from update
-                    for (const key in update.$set) {
+                    for (const key in $set) {
                         if (key.startsWith("credentials.")) {
-                            delete update.$set[key];
+                            delete $set[key];
                         }
                     }
                 }
@@ -175,8 +180,8 @@ MerchantAccountSchema.pre(
 
                 // Get tenantId
                 let tenantId: string;
-                if (update.$set && update.$set.tenantId) {
-                    tenantId = update.$set.tenantId.toString();
+                if ($set.tenantId) {
+                    tenantId = callToString($set.tenantId);
                 } else {
                     const filter = this.getFilter();
                     const existingDoc = await this.model
@@ -200,10 +205,10 @@ MerchantAccountSchema.pre(
                 );
 
                 // Set encrypted value (replaces all credential fields)
-                update.$set.credentials = encrypted;
+                $set.credentials = encrypted;
             } catch (error) {
                 console.error("Encryption failed during update:", error);
-                return next(error as any);
+                return next(toCallbackError(error));
             }
         }
 
@@ -215,8 +220,12 @@ MerchantAccountSchema.pre(
 MerchantAccountSchema.post(
     ["find", "findOne", "findOneAndUpdate"],
     function (docs) {
-        const decrypt = (doc: any) => {
-            if (doc && doc.credentials && isEncrypted(doc.credentials)) {
+        const decrypt = (doc: unknown) => {
+            if (
+                isRecord(doc) &&
+                typeof doc.credentials === "string" &&
+                isEncrypted(doc.credentials)
+            ) {
                 try {
                     const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
                     const salt = process.env.PAYMENT_ENCRYPTION_SALT;
@@ -226,7 +235,7 @@ MerchantAccountSchema.post(
                             doc.credentials,
                             masterKey,
                             salt,
-                            doc.tenantId.toString()
+                            callToString(doc.tenantId)
                         );
                     }
                 } catch (error) {

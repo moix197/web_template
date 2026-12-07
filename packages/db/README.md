@@ -71,10 +71,10 @@ When neither `limit` nor `skip` is supplied, `findDocuments` appends no `.skip`;
 | `Filter`, `UpdateSpec`, `SortSpec`, `PopulateSpec` | Mongo filter / update / sort / populate shapes (operators allowed). |
 | `ClientSession`, `UpdateResult`, `DeleteResult` | Mongoose's driver types (re-exported). |
 | `DbDocument` | `Record<string, unknown>`: a row whose shape the caller does not know. |
-| `UntypedRow`, `UntypedModels` | Transitional `any` defaults (see below). |
+| `UntypedModels` | Transitional `any` for the `models` argument (see below). |
 | `TenantForUser`, `TransactionInputOperation`, `TransactionStepResult` | Result / input shapes of `getTenantsForUser` and `addItemsWithTransaction`. |
 
-Row types are declared by the caller and not validated (like mongoose's `lean<T>()`): `getDataFromDb<T>` → `T[]`, `checkIfItemExistsOnDb<T>` / `findOneAndUpdateInDb<T>` / `incrementItemFieldInDb<T>` → `T | null`, `addItemToDb<T>` → `T`, `findDocuments<T>`, `findSingleDocument<T>`, `insertDocument<T>`, `joinDocuments<T>`. Without `T`, the four request-path helpers return `UntypedRow` (`any`) so existing callers that read fields off rows keep compiling; pass `T` in new code. `getDataFromDb`, `checkIfItemExistsOnDb`, `addItemToDb`, `updateItemFromDb`, `updateManyInDb` and `updateDocument` also accept `models` (or the model) as `UntypedModels`, because several dependency-injection wrappers declare it `unknown`; they are typed as `Models<...>` internally. Both aliases become precise types once those callers use the db types.
+Row types are declared by the caller and not validated (like mongoose's `lean<T>()`): `getDataFromDb<T>` → `T[]`, `checkIfItemExistsOnDb<T>` / `findOneAndUpdateInDb<T>` / `incrementItemFieldInDb<T>` → `T | null`, `addItemToDb<T>` → `T`, `findDocuments<T>`, `findSingleDocument<T>`, `insertDocument<T>`, `joinDocuments<T>`. Without `T`, rows are `DbDocument` (`Record<string, unknown>`): pass `T` to read fields. `getDataFromDb`, `checkIfItemExistsOnDb`, `addItemToDb`, `updateItemFromDb`, `updateManyInDb` and `updateDocument` also accept `models` (or the model) as `UntypedModels`, because several dependency-injection wrappers declare it `unknown`; they are typed as `Models<...>` internally. It becomes a precise type once those callers use the db types.
 
 ### Infra claims and counters (`@moix197/db/server`)
 

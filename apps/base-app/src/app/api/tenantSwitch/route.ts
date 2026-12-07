@@ -14,9 +14,15 @@ import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { UserFacingError } from "@moix197/next-server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { requireUserWithRole } from "@moix197/web_auth";
+import type { UserTenantRecord } from "@moix197/auth/src/types";
 
-async function switchTenantFunc(req: Request): Promise<any> {
-	const body = await req.json();
+interface TenantSwitchResponse {
+	message: string;
+	value: unknown;
+}
+
+async function switchTenantFunc(req: Request): Promise<TenantSwitchResponse | undefined> {
+	const body: { _id?: unknown } = await req.json();
 
 	return;
 	const user = await requireUserWithRole({
@@ -35,7 +41,7 @@ async function switchTenantFunc(req: Request): Promise<any> {
 		validFields: [{ name: "tenantId", validation: "text" }],
 	});
 
-	const itemExists = await checkIfItemExistsOnDb({
+	const itemExists = await checkIfItemExistsOnDb<Pick<UserTenantRecord, "status">>({
 		category: "userTenants",
 		data: { ...validatedValues, userId: user.userToken.id },
 		models: basicModels,
