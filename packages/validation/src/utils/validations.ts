@@ -4,8 +4,8 @@ import {
     type FieldValidationRule,
     type ValidationRules,
 } from "./formSubmission";
-import { isObjectLike } from "./isRecord";
-import { getNestedValue, setNestedValue, zonedWallClockToUtc } from "@moix197/helpers";
+import { isRecord as isObjectLike } from "@moix197/helpers/src/configHelpers/readFormFields";
+import { getNestedValue, setNestedValue, zonedWallClockToUtc, type ValidatedFieldDef } from "@moix197/helpers";
 import { sanitizeRichTextHtml } from "@moix197/helpers/src/sanitizeHtml";
 
 /** What a form submit callback may report back (`err` marks a handled failure). */
@@ -73,15 +73,8 @@ function buildErrorMessageFromArray(errResult: FieldValidationError[]) {
     return messageToShow.join("");
 }
 
-export type FieldDef = {
-    name: string;
-    validation: string;
-    required?: boolean; // Optional, defaults to true when undefined
-    type?: string;
-    options?: Array<string | { value: string; name?: unknown }> | string;
-    maxDepth?: number; // `object` fields only, see FieldValidationRule
-    allowArrays?: boolean; // `object` fields only, see FieldValidationRule
-};
+/** The field slice validation reads (shared config type; `required` defaults to true). */
+export type FieldDef = ValidatedFieldDef;
 
 // Resolves a dynamic options source (e.g. "roles") to its allowed options.
 // Return undefined when the source cannot be resolved: the field then keeps
@@ -93,17 +86,17 @@ export type OptionsResolver = (
 function resolveFieldOptions(
     options: FieldDef["options"],
     resolveOptions?: OptionsResolver,
-): FieldDef["options"] {
+): FieldValidationRule["options"] {
     if (typeof options !== "string" || !resolveOptions) return options;
     return resolveOptions(options) ?? options;
 }
-type ArraySection = { name: string; values: FieldDef[]; hasSepareteActivationToggle?: boolean };
-type FieldListSection = { name: string; values: FieldDef[]; hasSepareteActivationToggle?: boolean };
+type ArraySection = { name: string; values: readonly FieldDef[]; hasSepareteActivationToggle?: boolean };
+type FieldListSection = { name: string; values: readonly FieldDef[]; hasSepareteActivationToggle?: boolean };
 type FormsDef = {
     hasSepareteActivationToggle?: boolean;
-    values?: FieldDef[];
-    arrayList?: ArraySection[];
-    fieldList?: FieldListSection[];
+    values?: readonly FieldDef[];
+    arrayList?: readonly ArraySection[];
+    fieldList?: readonly FieldListSection[];
 };
 
 // Small helpers
@@ -128,7 +121,7 @@ function pickAllowed(obj: Record<string, unknown>, allowed: string[]) {
 // Run every "richText" field through the allow-list sanitizer before it is stored
 function sanitizeRichTextFields(
     values: Record<string, unknown>,
-    fieldDefs: FieldDef[],
+    fieldDefs: readonly FieldDef[],
 ): Record<string, unknown> {
     const sanitized = { ...values };
     for (const field of fieldDefs) {
@@ -144,7 +137,7 @@ function sanitizeRichTextFields(
 // Convert string dates back to Date objects for fields with type "date"
 function convertStringDatesToDateObjects(
     values: Record<string, unknown>,
-    fieldDefs: FieldDef[],
+    fieldDefs: readonly FieldDef[],
     tenantTimezone?: string,
 ): Record<string, unknown> {
     const converted = { ...values };
@@ -223,7 +216,7 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
     configs: Record<string, unknown>;
     category: string;
     values: object;
-    validFields: FieldDef[] | undefined; // usually configs[category].forms[valueType].values
+    validFields: readonly FieldDef[] | undefined; // usually configs[category].forms[valueType].values
     valueType?: string;
     // Tenant IANA timezone used to re-anchor date-with-time fields at save.
     // Optional: callers without date-with-time fields can omit it (falls back to UTC).
@@ -241,8 +234,8 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
 
     const formDef = readFormsDef(configs[category], valueType);
     const allowIsActiveToggle = !!formDef?.hasSepareteActivationToggle;
-    const arrayList: ArraySection[] = formDef?.arrayList || [];
-    const fieldList: FieldListSection[] = formDef?.fieldList || [];
+    const arrayList: readonly ArraySection[] = formDef?.arrayList || [];
+    const fieldList: readonly FieldListSection[] = formDef?.fieldList || [];
 
     // Combine arrayList and fieldList for unified processing
     const allArraySections = [...arrayList, ...fieldList];

@@ -2,6 +2,45 @@
 
 Shared, mostly-pure utility helpers for the config-driven platform. This package is safe to import from both server and client code — backend-only utilities live in `@moix197/server-helpers` instead.
 
+## Config types
+
+Runtime-free types for category configs (`apps/base-app/src/data/config`). All are exported from the package root (`import type { CategoryConfig } from "@moix197/helpers"`).
+
+| File (`src/types/config/`) | Exports |
+|---|---|
+| `categoryConfigTypes.ts` | `CategoryConfig`, `CategoryDataDef`, `CategoryAccessDef`, `CategoryFormsDef`, `CreateFormDef`, `UpdateFormDef`, `ReadFormDef`, `FormFieldsDef`, `CategoryDataScope`; registry: `CategoryConfigMap`, `IndustryConfigRegistry`, `ResolveIndustryConfigs`, `GetCategoryConfig`; literals: `ConfigFieldName<C>`; exactness: `ExtraKeyPaths`, `RejectExtraKeys` |
+| `configFieldTypes.ts` | `FieldDef` (union on `type`, one `XxxFieldDef` per member), `FieldType`, `FieldDefOfType<T>`, `isFieldOfType`, `ValidationRuleName` / `VALIDATION_RULE_NAMES`, `FieldAccess`, `FieldOption(s)`, `FieldListSection`, `ReadFieldDef`, `ValidatedFieldDef` / `ValidatedFieldOption` (what `@moix197/validation` accepts) |
+| `configHookTypes.ts` | `HookAction` (union on `type`, one `XxxAction` per engine action), `HookActionType`, `HookActionOfType<T>`, `LifecycleHookAction` (all but `deleteItem`), `assertNeverHookAction`, `HookCondition`, `HookValueBuilders`, `ModifiedValue`, `FromDbValue`, `HookRecipients`, `HookEmail`, `HookNotification` |
+| `configUiTypes.ts` | `ItemsTableConfig` / `ItemsTableColumn`, `CustomActionDef` (union on `type`), `CustomActionHookDef`, `RelatedSectionDef`, `VisibilityConfigDef`, `AccessMirroringConfigDef`, `PdfExtractionDef`, `CommandPaletteConfigDef`, ... |
+| `configCommonTypes.ts` | `ConfigText`, `LocalizedText`, `ConfigIcon`, `ConfigLiteral(Map)`, `ConfigPathMap`, `RoleAllowLists`, `StatusTransitionMap`, `ConfigColor`, `LegacyConfigQuirk` |
+
+Runtime helpers: `configHelpers/defineCategoryConfig.ts` (`defineCategoryConfig`) and `configHelpers/readFormFields.ts` (`isRecord`, `readCreateFormFields` for registries received as `unknown`).
+
+### Declaring a config
+
+```ts
+const invoices = defineCategoryConfig({
+    data: { name: "invoices", singularName: "Invoice", pluralName: "Invoices" },
+    forms: { create: { values: [{ name: "amount", type: "number", validation: "amount" }] } },
+});
+```
+
+`defineCategoryConfig` returns its argument unchanged. The literal is checked against `CategoryConfig` at every depth: an unknown or misplaced key fails with the offending paths (`unknownConfigKeys: ".itemsTable.values[4].clasName"`). Literals are kept (`ConfigFieldName<typeof invoices>` is `"amount"`), and arrays become readonly.
+
+### Typing functions that receive config parts
+
+- A whole config: `config: CategoryConfig` (or `CategoryConfig | undefined` from a `CategoryConfigMap` lookup). Generic `<C extends CategoryConfig>` only when the result depends on the literals (`ConfigFieldName<C>`).
+- A field: `field: FieldDef`; one kind: `FieldDefOfType<"select">`. Validation-only consumers take `ValidatedFieldDef`.
+- A hook list: `readonly HookAction[]` (`readonly LifecycleHookAction[]` outside afterDelete). Always accept `readonly` arrays: config literals are readonly.
+- Narrow with `switch (action.type)` / `switch (field.type)`. End hook switches with `default: return assertNeverHookAction(action)` so a new member is a compile error. `isFieldOfType(field, "date")` narrows a single field.
+
+### Rules
+
+- No `any`, no `as unknown as`, no `@ts-ignore` / `@ts-expect-error` in configs or their consumers.
+- Do not redeclare a config shape locally (`FieldDef`, `isRecord`, `readCreateFormFields` copies): import these. Packages that cannot take a value dependency use `import type`.
+- `unknown` only at trust boundaries (request bodies, DB rows, registries passed opaquely such as `deps.configs`); parse once there with `isRecord` / `readCreateFormFields`, then pass typed values inward.
+- A live config that is wrong is not loosened: its property is typed `LegacyConfigQuirk<WrongShape, "what the engine really does">` at that one key, until the config is fixed on purpose (then delete the quirk).
+
 ## API / Available Methods & Components
 
 ### `safeRelativePath.ts` — `isSafeRelativePath` / `toSafeRelativePath`

@@ -1,3 +1,4 @@
+import type { ValidatedFieldOption, ValidationRuleName } from "@moix197/helpers";
 import {
     //validateWalletAddress,
     //validateMultiWalletAddress,
@@ -43,14 +44,14 @@ type FieldValidator = {
     bivarianceHack(value: unknown, ...context: unknown[]): ValidationResponse;
 }["bivarianceHack"];
 
-type SelectOption = string | { value: string; name?: unknown };
+type SelectOption = ValidatedFieldOption;
 
 /** Per-field validation rule. A bare string is the legacy (always required) format. */
 export interface FieldValidationRule {
     validation: string;
     required?: boolean;
     type?: string;
-    options?: SelectOption[] | string;
+    options?: readonly SelectOption[] | string;
     /** `object` rules only: max nesting depth below the root (default 3). */
     maxDepth?: number;
     /** `object` rules only: allow arrays of safe values (default false). */
@@ -66,6 +67,7 @@ export interface FieldValidationError {
     result: ValidationResponse[];
 }
 
+// Keys must be exactly the shared `ValidationRuleName`s (configs are typed against them).
 const validationsPerField: Record<string, FieldValidator[]> = {
     name: [validateEmptyString, validateName],
     logo: [validateEmptyString, validateAmpleText],
@@ -119,7 +121,7 @@ const validationsPerField: Record<string, FieldValidator[]> = {
     apiCredential: [validateEmptyString, validateApiCredential], // Validates API keys/secrets with printable ASCII characters
     fileObject: [validateFileObject], // Validates file metadata objects (allows null for optional files)
     mentionsArray: [validateMentionsArray], // Validates mention arrays from rich text editor (allows empty/null)
-};
+} satisfies Record<ValidationRuleName, FieldValidator[]>;
 
 /**
  * Checks if a value is considered "empty" for optional field validation

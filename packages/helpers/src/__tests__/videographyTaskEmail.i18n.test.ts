@@ -35,7 +35,7 @@ function toEmailContent(email: unknown): EmailContent {
  */
 
 // Pull the sendEmail action's email content maps out of the config.
-const afterNew: unknown[] = wedding_videography_tasks.afterNew;
+const afterNew: readonly unknown[] = wedding_videography_tasks.afterNew;
 const sendEmailAction = afterNew.find((hook) => readProperty(hook, "type") === "sendEmail");
 const { subject, body } = toEmailContent(readProperty(sendEmailAction, "email"));
 

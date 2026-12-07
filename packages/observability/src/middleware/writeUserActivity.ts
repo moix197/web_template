@@ -14,6 +14,8 @@
  */
 
 import { logger } from "../logger";
+import { readCreateFormFields } from "@moix197/helpers/src/configHelpers/readFormFields";
+import type { ValidatedFieldDef } from "@moix197/helpers/src/types/config/configFieldTypes";
 
 export interface WriteUserActivityParams {
     requestId?: string;
@@ -30,14 +32,8 @@ export interface WriteUserActivityParams {
 /** Model registry injected by the host app (opaque to this package). */
 export type ActivityModels = Record<string, unknown>;
 
-/** Form field definition, structurally compatible with `@moix197/validation`. */
-export interface ActivityFieldDef {
-    name: string;
-    validation: string;
-    required?: boolean;
-    type?: string;
-    options?: Array<string | { value: string; name?: unknown }> | string;
-}
+/** Form field definition read by `@moix197/validation` (shared config type). */
+export type ActivityFieldDef = ValidatedFieldDef;
 
 /** Config registry injected by the host app (opaque to this package). */
 export type ActivityConfigs = Record<string, unknown>;
@@ -52,7 +48,7 @@ export interface ActivityValidationRequest {
     configs: ActivityConfigs;
     category: string;
     values: Record<string, unknown>;
-    validFields: ActivityFieldDef[] | undefined;
+    validFields: readonly ActivityFieldDef[] | undefined;
     valueType: string;
 }
 
@@ -65,22 +61,6 @@ export interface WriteUserActivityDeps {
     ) => Record<string, unknown>;
     models: ActivityModels;
     configs: ActivityConfigs;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null;
-}
-
-/** `configs[category].forms.create.values` when it is an array, else `undefined`. */
-function readCreateFormFields(
-    configs: ActivityConfigs,
-    category: string,
-): ActivityFieldDef[] | undefined {
-    const config = configs[category];
-    if (!isRecord(config) || !isRecord(config.forms)) return undefined;
-    const create = config.forms.create;
-    if (!isRecord(create)) return undefined;
-    return Array.isArray(create.values) ? create.values : undefined;
 }
 
 export async function writeUserActivity(

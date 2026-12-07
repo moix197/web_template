@@ -119,6 +119,21 @@ function enumeratedConfigModules(): string[] {
     return [...modules].sort();
 }
 
+/** The config object literal, unwrapping `defineCategoryConfig({...})` (type-only identity helper). */
+function configObjectLiteral(expr: ts.Expression): ts.ObjectLiteralExpression | null {
+    if (ts.isObjectLiteralExpression(expr)) return expr;
+    if (
+        ts.isCallExpression(expr) &&
+        ts.isIdentifier(expr.expression) &&
+        expr.expression.text === "defineCategoryConfig" &&
+        expr.arguments.length === 1 &&
+        ts.isObjectLiteralExpression(expr.arguments[0])
+    ) {
+        return expr.arguments[0];
+    }
+    return null;
+}
+
 /** Find the object literal a config module exports as `export default`. */
 function defaultExportObject(sf: ts.SourceFile): ts.ObjectLiteralExpression | null {
     let inlineObj: ts.ObjectLiteralExpression | null = null;
@@ -127,18 +142,14 @@ function defaultExportObject(sf: ts.SourceFile): ts.ObjectLiteralExpression | nu
 
     sf.forEachChild((node) => {
         if (ts.isExportAssignment(node) && !node.isExportEquals) {
-            if (ts.isObjectLiteralExpression(node.expression)) inlineObj = node.expression;
+            const inline = configObjectLiteral(node.expression);
+            if (inline) inlineObj = inline;
             else if (ts.isIdentifier(node.expression)) exportedName = node.expression.text;
         }
         if (ts.isVariableStatement(node)) {
             for (const decl of node.declarationList.declarations) {
-                if (
-                    ts.isIdentifier(decl.name) &&
-                    decl.initializer &&
-                    ts.isObjectLiteralExpression(decl.initializer)
-                ) {
-                    varInits.set(decl.name.text, decl.initializer);
-                }
+                const init = decl.initializer && configObjectLiteral(decl.initializer);
+                if (ts.isIdentifier(decl.name) && init) varInits.set(decl.name.text, init);
             }
         }
     });

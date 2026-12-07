@@ -1,6 +1,7 @@
 import { FaUsers } from "@react-icons/all-files/fa/FaUsers";
+import { defineCategoryConfig } from "@moix197/helpers";
 
-const memberships = {
+const memberships = defineCategoryConfig({
     data: {
         name: "memberships",
         singularName: { en: "Access", es: "Acceso" },
@@ -227,6 +228,6 @@ const memberships = {
             ],
         },
     },
-};
+});
 
 export default memberships;

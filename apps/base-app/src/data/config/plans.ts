@@ -1,7 +1,8 @@
 import { FaArchive } from "@react-icons/all-files/fa/FaArchive";
 import { ImBooks } from "@react-icons/all-files/im/ImBooks";
+import { defineCategoryConfig } from "@moix197/helpers";
 
-const plans = {
+const plans = defineCategoryConfig({
   data: {
     name: "plans",
     singularName: { en: "Plan", es: "Plan" },
@@ -458,6 +459,6 @@ const plans = {
       ],
     },
   },
-};
+});
 
 export default plans;

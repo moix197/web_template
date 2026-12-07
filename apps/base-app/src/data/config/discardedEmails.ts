@@ -1,6 +1,7 @@
 import { FaTrashAlt } from "@react-icons/all-files/fa/FaTrashAlt";
+import { defineCategoryConfig } from "@moix197/helpers";
 
-const discardedEmails = {
+const discardedEmails = defineCategoryConfig({
   data: {
     name: "incomingEmails",
     model: "incomingEmails",
@@ -112,6 +113,6 @@ const discardedEmails = {
       ],
     },
   },
-};
+});
 
 export default discardedEmails;
