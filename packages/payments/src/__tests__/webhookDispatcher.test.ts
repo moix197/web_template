@@ -15,6 +15,7 @@ import {
     type WebhookDispatchResult,
 } from "../helpers/webhookDispatcher";
 import type { CanonicalPaymentEvent } from "../interface";
+import type { WebhookAuthority } from "../helpers/webhookAuthority";
 
 import type { WebhookEventDoc, CheckoutSessionDoc, InvoiceDoc, SubscriptionDoc, TenantDoc, TransactionDoc } from "../documents";
 import { businessCalls, categoryOf, type FixtureOverrides } from "./fakeDb";
@@ -59,6 +60,18 @@ interface RunDispatchOptions {
     addSequence?: unknown[];
     updateReturn?: unknown;
     mapPaymentStatus?: (s: string) => PaymentStatus;
+    authority?: WebhookAuthority;
+    retryWindowMs?: number;
+}
+
+/** Authority of a verifying account owned by `ownerTenantId` (that tenant only). */
+function ownerAuthority(ownerTenantId: string, merchantAccountId = "ma-001"): WebhookAuthority {
+    return {
+        provider: PROVIDER_NAME,
+        merchantAccountId,
+        ownerTenantId,
+        canAffectTenant: async (tenantId) => tenantId === ownerTenantId,
+    };
 }
 
 interface RunDispatchResult {
@@ -108,6 +121,8 @@ async function runDispatch(
         secureBroadcast,
         mapPaymentStatus: options.mapPaymentStatus,
         models: MODELS,
+        authority: options.authority,
+        retryWindowMs: options.retryWindowMs,
     };
 
     const result = await dispatchWebhookEvent(event, deps, PROVIDER_NAME);
@@ -694,7 +709,7 @@ describe("refund / reversal of a customer-tenant payment", () => {
     it.each([
         ["payment.refunded", "refunded"],
         ["payment.reversed", "failed"],
-    ] as const)("%s reads and writes the transaction in the tenant from the payment reference", async (type, txStatus) => {
+    ] as const)("%s resolves the owner from the stored transaction and writes only in that tenant", async (type, txStatus) => {
         const transaction = makeMockTransaction({ tenantId: CUSTOMER_TENANT, invoiceId: INVOICE });
         const event = makeBaseEvent({
             type,
@@ -704,13 +719,15 @@ describe("refund / reversal of a customer-tenant payment", () => {
 
         const { result, mocks } = await runDispatch(event, {
             getSequence: [[transaction], [makeMockInvoice({ _id: INVOICE, tenantId: CUSTOMER_TENANT, status: "paid" })]],
+            authority: ownerAuthority(CUSTOMER_TENANT),
         });
 
         expect(result.status).toBe("processed");
+        // Cross-tenant lookup by provider + provider payment id only.
         expect(mocks.getDataFromDb).toHaveBeenCalledWith(
             expect.objectContaining({
                 category: "transactions",
-                data: { tenantId: CUSTOMER_TENANT, transactionId: "CAPTURE-001" },
+                data: { provider: PROVIDER_NAME, transactionId: "CAPTURE-001" },
             }),
         );
         expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
@@ -732,23 +749,114 @@ describe("refund / reversal of a customer-tenant payment", () => {
         });
 
         await expect(
-            runDispatch(event, { getSequence: [[transaction]], updateReturn: { matchedCount: 0 } }),
+            runDispatch(event, {
+                getSequence: [[transaction]],
+                updateReturn: { matchedCount: 0 },
+                authority: ownerAuthority(CUSTOMER_TENANT),
+            }),
         ).rejects.toThrow("refund transaction update matched no document");
     });
 
-    it("acknowledges a malformed payment reference without reading or marking it success", async () => {
+    it("works without any payment reference (PayPal dashboard refund: no custom_id)", async () => {
+        const transaction = makeMockTransaction({ tenantId: CUSTOMER_TENANT, invoiceId: INVOICE });
+        const event = makeBaseEvent({ type: "payment.refunded", captureId: "CAPTURE-001" });
+
+        const { result, mocks } = await runDispatch(event, {
+            getSequence: [[transaction], [makeMockInvoice({ _id: INVOICE, tenantId: CUSTOMER_TENANT, status: "paid" })]],
+            authority: ownerAuthority(CUSTOMER_TENANT),
+        });
+
+        expect(result).toEqual(expect.objectContaining({ status: "processed", invoiceStatus: "refunded" }));
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "invoices", filterValues: { tenantId: CUSTOMER_TENANT } }),
+        );
+    });
+
+    it("ignores a reference that is not ours (merchant-chosen refund custom_id)", async () => {
+        const transaction = makeMockTransaction({ tenantId: CUSTOMER_TENANT, invoiceId: INVOICE });
         const event = makeBaseEvent({
             type: "payment.refunded",
             captureId: "CAPTURE-001",
-            paymentReference: "not-a-tenant:inv",
+            paymentReference: "RefundCustom-14_10_2024",
         });
 
-        const { result, mocks } = await runDispatch(event);
+        const { result } = await runDispatch(event, {
+            getSequence: [[transaction], [makeMockInvoice({ _id: INVOICE, tenantId: CUSTOMER_TENANT, status: "paid" })]],
+            authority: ownerAuthority(CUSTOMER_TENANT),
+        });
 
-        expect(result.status).toBe("error");
-        expect(mocks.getDataFromDb).not.toHaveBeenCalled();
+        expect(result.status).toBe("processed");
+    });
+
+    it.each([
+        ["a reference naming another tenant than the stored owner", "64b000000000000000000c09", CUSTOMER_TENANT],
+        ["a stored owner the verifying account may not affect", CUSTOMER_TENANT, "64b000000000000000000c09"],
+    ])("rejects %s: no business writes, not marked success", async (_label, refTenant, accountOwner) => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const transaction = makeMockTransaction({ tenantId: CUSTOMER_TENANT, invoiceId: INVOICE });
+        const event = makeBaseEvent({
+            type: "payment.refunded",
+            captureId: "CAPTURE-001",
+            paymentReference: `${refTenant}:${INVOICE}`,
+        });
+
+        const { result, mocks, secureBroadcast } = await runDispatch(event, {
+            getSequence: [[transaction]],
+            authority: ownerAuthority(accountOwner),
+        });
+
+        expect(result).toEqual(expect.objectContaining({ status: "error", message: expect.stringContaining("not authorized") }));
         expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(0);
+        expect(secureBroadcast).not.toHaveBeenCalled();
         expect(webhookEventMarks(mocks)).toEqual(["failed"]);
+        expect(console.error).toHaveBeenCalledWith(
+            expect.stringContaining("authority mismatch"),
+            expect.objectContaining({ merchantAccountId: "ma-001", accountOwnerTenantId: accountOwner }),
+        );
+    });
+
+    it("rejects a provider payment id stored in two tenants as ambiguous, without writes", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const event = makeBaseEvent({ type: "payment.refunded", captureId: "CAPTURE-001" });
+
+        const { result, mocks } = await runDispatch(event, {
+            getSequence: [[
+                makeMockTransaction({ tenantId: CUSTOMER_TENANT }),
+                makeMockTransaction({ _id: "txn-002", tenantId: "64b000000000000000000c09" }),
+            ]],
+            authority: ownerAuthority(CUSTOMER_TENANT),
+        });
+
+        expect(result).toEqual(expect.objectContaining({ status: "error", message: "Ambiguous transaction for refund" }));
+        expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(0);
+    });
+
+    it("a retry after the invoice write failed finishes the invoice (transaction already refunded)", async () => {
+        const transaction = makeMockTransaction({ tenantId: CUSTOMER_TENANT, invoiceId: INVOICE, status: "refunded" });
+        const event = makeBaseEvent({ type: "payment.refunded", captureId: "CAPTURE-001" });
+
+        const { result, mocks } = await runDispatch(event, {
+            getSequence: [[transaction], [makeMockInvoice({ _id: INVOICE, tenantId: CUSTOMER_TENANT, status: "paid" })]],
+            authority: ownerAuthority(CUSTOMER_TENANT),
+        });
+
+        expect(result).toEqual(expect.objectContaining({ status: "processed", invoiceStatus: "refunded" }));
+        const writes = businessUpdateCalls(mocks.updateItemFromDb).map(([a]) => categoryOf(a));
+        expect(writes).toEqual(["invoices"]);
+    });
+
+    it("a replay with transaction and invoice both refunded is already_processed with no writes", async () => {
+        const transaction = makeMockTransaction({ tenantId: CUSTOMER_TENANT, invoiceId: INVOICE, status: "refunded" });
+        const event = makeBaseEvent({ type: "payment.refunded", captureId: "CAPTURE-001" });
+
+        const { result, mocks, secureBroadcast } = await runDispatch(event, {
+            getSequence: [[transaction], [makeMockInvoice({ _id: INVOICE, tenantId: CUSTOMER_TENANT, status: "refunded" })]],
+            authority: ownerAuthority(CUSTOMER_TENANT),
+        });
+
+        expect(result.status).toBe("already_processed");
+        expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(0);
+        expect(secureBroadcast).not.toHaveBeenCalled();
     });
 
     it("throws for a not-yet-recorded transaction and releases the claim so the provider's retry reprocesses", async () => {
@@ -781,6 +889,79 @@ describe("refund / reversal of a customer-tenant payment", () => {
             expect.objectContaining({ category: "webhookEvents", id: "wh-evt-stub" }),
         );
         expect(webhookEventMarks(mocks)).not.toContain("success");
+    });
+});
+
+// ==================== retry window for permanent misses ====================
+
+describe("retry window for a record-not-found miss", () => {
+    const NOW = new Date("2026-06-01T12:00:00Z");
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(NOW);
+        vi.spyOn(console, "error").mockImplementation(() => {});
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    function hoursAgo(hours: number): string {
+        return new Date(NOW.getTime() - hours * 60 * 60 * 1000).toISOString();
+    }
+    const missEvents = (occurredAt: string): CanonicalPaymentEvent[] => [
+        makeBaseEvent({ type: "payment.refunded", captureId: "CAPTURE-404", occurredAt }),
+        makeBaseEvent({ type: "payment.reversed", captureId: "CAPTURE-404", occurredAt }),
+        makeBaseEvent({
+            type: "payment.completed",
+            captureId: "CAPTURE-404",
+            paymentReference: `${SYSTEM_TENANT_ID}:inv-404`,
+            occurredAt,
+        }),
+        makeBaseEvent({
+            type: "payment.failed",
+            captureId: "CAPTURE-404",
+            paymentReference: `${SYSTEM_TENANT_ID}:inv-404`,
+            occurredAt,
+        }),
+    ];
+
+    it.each(missEvents(hoursAgo(7)).map((e) => [e.type, e] as const))(
+        "%s older than the default 6h window: marked failed, answered (no throw), logged",
+        async (_type, event) => {
+            const { result, mocks } = await runDispatch(event, { getSequence: [[]] });
+
+            expect(result.status).toBe("error");
+            const marks = (mocks.updateItemFromDb.mock.calls as [{ category?: string; data?: { resultStatus?: unknown } }][])
+                .filter(([a]) => a?.category === "webhookEvents")
+                .map(([a]) => a.data?.resultStatus);
+            expect(marks).toEqual(["failed"]);
+            expect(console.error).toHaveBeenCalledWith(
+                expect.stringContaining("past its retry window"),
+                expect.objectContaining({ occurredAt: event.occurredAt }),
+            );
+        },
+    );
+
+    it.each(missEvents(hoursAgo(1)).map((e) => [e.type, e] as const))(
+        "%s inside the window still throws so the provider retries",
+        async (_type, event) => {
+            await expect(runDispatch(event, { getSequence: [[]] })).rejects.toThrow(RetryableWebhookError);
+        },
+    );
+
+    it("honours a configured window", async () => {
+        const event = makeBaseEvent({ type: "payment.refunded", captureId: "CAPTURE-404", occurredAt: hoursAgo(2) });
+
+        const { result } = await runDispatch(event, { getSequence: [[]], retryWindowMs: 60 * 60 * 1000 });
+
+        expect(result.status).toBe("error");
+    });
+
+    it("keeps retrying when the provider gave no event time", async () => {
+        const event = makeBaseEvent({ type: "payment.refunded", captureId: "CAPTURE-404" });
+
+        await expect(runDispatch(event, { getSequence: [[]] })).rejects.toThrow(RetryableWebhookError);
     });
 });
 

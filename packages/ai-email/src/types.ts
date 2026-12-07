@@ -189,6 +189,8 @@ export type AiEmailDraft = {
     preClassifyRule: string | null;
     errorMessage: string | null;
     retryCount: number;
+    /** Pipeline status that `retryCount` counts stalled-recovery retries for. */
+    retryStage: AiDraftStatus | null;
     createdAt?: Date;
     updatedAt?: Date;
 };

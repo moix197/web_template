@@ -519,7 +519,8 @@ export async function createRecurringInvoiceAndTransaction(
     });
 
     if (existingTransactions && existingTransactions.length > 0) {
-        // Transaction already processed - return existing records
+        // Transaction already recorded: finish any step a failed attempt left
+        // undone (invoice link, period advance) instead of returning early.
         const transaction = existingTransactions[0];
         const invoices = await getDataFromDb<InvoiceDoc>({
             category: "invoices",
@@ -529,7 +530,11 @@ export async function createRecurringInvoiceAndTransaction(
             },
             models: models,
         });
-        return { invoice: invoices[0], transaction };
+        const invoice = invoices?.[0];
+        if (invoice) {
+            await completeRecurringPaymentSteps({ subscription, invoice, transaction, tenantId, models }, { updateItemFromDb });
+        }
+        return { invoice, transaction };
     }
 
     // Sufficiency gate: the charge must cover the subscription price (or the
@@ -618,6 +623,60 @@ export async function createRecurringInvoiceAndTransaction(
     }), "subscription renewal");
 
     return { invoice, transaction };
+}
+
+/**
+ * Idempotent tail of `createRecurringInvoiceAndTransaction` for a redelivery:
+ * each step checks its own state. Links the transaction if the invoice lacks
+ * it, and advances the billing period to the invoice's period when the
+ * invoice is `paid` (covered) and the subscription has not reached it yet.
+ */
+async function completeRecurringPaymentSteps(
+    params: {
+        subscription: { _id: { toString(): string }; currentPeriodEnd?: unknown };
+        invoice: { _id: { toString(): string }; status?: string; transactions?: unknown[]; periodStart?: unknown; periodEnd?: unknown };
+        transaction: { _id: { toString(): string } };
+        tenantId: string;
+        models: ModelRegistry;
+    },
+    deps: { updateItemFromDb: UpdateItemFromDb }
+): Promise<void> {
+    const { subscription, invoice, transaction, tenantId, models } = params;
+    const transactionId = transaction._id.toString();
+    const isLinked = (invoice.transactions ?? []).some((id) => String(id) === transactionId);
+    if (!isLinked) {
+        assertWriteMatched(await deps.updateItemFromDb({
+            category: "invoices",
+            id: invoice._id.toString(),
+            data: {},
+            customUpdateField: { $addToSet: { transactions: transaction._id } },
+            models,
+            filterValues: { tenantId },
+        }), "recurring invoice transaction link");
+    }
+
+    const periodEndMs = toTimeMs(invoice.periodEnd);
+    const currentEndMs = toTimeMs(subscription.currentPeriodEnd);
+    const isPeriodAdvanced = currentEndMs !== null && periodEndMs !== null && currentEndMs >= periodEndMs;
+    if (invoice.status !== "paid" || periodEndMs === null || isPeriodAdvanced) return;
+    assertWriteMatched(await deps.updateItemFromDb({
+        category: "subscriptions",
+        id: subscription._id.toString(),
+        data: {
+            lastBilledAt: invoice.periodStart,
+            currentPeriodStart: invoice.periodStart,
+            currentPeriodEnd: invoice.periodEnd,
+            meta: { compedBy: null },
+        },
+        models,
+        filterValues: { tenantId },
+    }), "subscription renewal");
+}
+
+function toTimeMs(value: unknown): number | null {
+    if (!(value instanceof Date) && typeof value !== "string" && typeof value !== "number") return null;
+    const ms = new Date(value).getTime();
+    return Number.isFinite(ms) ? ms : null;
 }
 
 /**

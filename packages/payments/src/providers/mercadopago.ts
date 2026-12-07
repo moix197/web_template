@@ -397,6 +397,8 @@ export class MercadoPagoProvider implements PaymentProvider {
             providerEventId, // PreApproval id + status + last_modified
             providerSubscriptionId: preApprovalId, // dispatcher looks up CheckoutSession by this
             subscriptionId,
+            referenceTenantId: parsed?.systemTenantId,
+            occurredAt: preApproval.last_modified ?? undefined,
             raw: rawBody,
         };
     }
@@ -439,6 +441,11 @@ export class MercadoPagoProvider implements PaymentProvider {
         const parsed = parseExternalReference(externalRef);
         const subscriptionId = parsed?.subscriptionId;
         const mpStatus = (payment.status ?? "").toLowerCase();
+        // Claims from the verified account's own API: checked by the dispatcher.
+        const claims = {
+            referenceTenantId: parsed?.systemTenantId,
+            occurredAt: payment.date_last_updated ?? undefined,
+        };
 
         // A recurring charge that did not succeed → subscription.payment_failed → dispatcher
         // suspends the subscription. This covers rejected and cancelled charges, and also a
@@ -456,6 +463,7 @@ export class MercadoPagoProvider implements PaymentProvider {
                 subscriptionId,
                 amount,
                 currency,
+                ...claims,
                 raw: rawBody,
             };
         }
@@ -476,6 +484,7 @@ export class MercadoPagoProvider implements PaymentProvider {
             amount,
             currency,
             captureId: stablePaymentId, // used for idempotency in createRecurringInvoiceAndTransaction
+            ...claims,
             raw: rawBody,
         };
     }
@@ -529,6 +538,7 @@ export class MercadoPagoProvider implements PaymentProvider {
             payment.date_last_updated
         );
         const mpStatus = (payment.status ?? "").toLowerCase();
+        const occurredAt = payment.date_last_updated ?? undefined;
 
         // Case 2: Refund — marks original transaction + invoice refunded.
         // captureId = stablePaymentId because MP uses the original payment id
@@ -541,6 +551,7 @@ export class MercadoPagoProvider implements PaymentProvider {
                 captureId: stablePaymentId,
                 // From the MP API, not the webhook body: "<tenantId>:<id>[:proration]".
                 paymentReference: payment.external_reference ?? undefined,
+                occurredAt,
                 raw: rawBody,
             };
         }
@@ -553,6 +564,7 @@ export class MercadoPagoProvider implements PaymentProvider {
                 providerEventId,
                 captureId: stablePaymentId,
                 paymentReference: payment.external_reference ?? undefined,
+                occurredAt,
                 raw: rawBody,
             };
         }
@@ -572,6 +584,7 @@ export class MercadoPagoProvider implements PaymentProvider {
         }
 
         const { subscriptionId } = parsed;
+        const referenceTenantId = parsed.systemTenantId;
         const amount = payment.transaction_amount ?? 0;
         const currency = payment.currency_id ?? "ARS";
 
@@ -585,6 +598,8 @@ export class MercadoPagoProvider implements PaymentProvider {
                 amount,
                 currency,
                 captureId: stablePaymentId,
+                referenceTenantId,
+                occurredAt,
                 raw: rawBody,
             };
         }
@@ -596,6 +611,8 @@ export class MercadoPagoProvider implements PaymentProvider {
             subscriptionId,
             amount,
             currency,
+            referenceTenantId,
+            occurredAt,
             raw: rawBody,
         };
     }
