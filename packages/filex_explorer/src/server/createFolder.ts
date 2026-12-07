@@ -3,6 +3,8 @@ import { getFileExplorerConfig } from "../../config";
 import fs from "fs";
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
 import { isSafeItemName } from "./rename";
+import { findTenantParentFolder } from "./tenantFolder";
+import { assertValidFolderTarget } from "../utils/validation";
 
 interface CreateFolderProps {
 	name: string;
@@ -10,14 +12,6 @@ interface CreateFolderProps {
 	parentCategory?: string;
 	parentFolderId?: string;
 	tenantId: string;
-}
-
-// parentId comes from the client: it must be a folder of the caller's tenant.
-async function findTenantParentFolder(fileSystemModel: any, parentId: unknown, tenantId: string) {
-	if (!isObjectIdString(parentId)) throw new Error("Invalid parent folder");
-	const parent = await fileSystemModel?.findOne({ _id: parentId, tenantId, isDirectory: true });
-	if (!parent) throw new Error("Parent folder not found");
-	return parent;
 }
 
 async function createFolder({
@@ -33,17 +27,23 @@ async function createFolder({
 	if (!isSafeItemName(name)) {
 		throw new Error("Invalid folder name");
 	}
+	if (parentId && !isObjectIdString(parentId)) {
+		throw new Error("Invalid parent folder");
+	}
+	assertValidFolderTarget(parentCategory, parentFolderId);
 	const { fileSystemModel, insertDocument, enviroment } =
 		getFileExplorerConfig();
-	const parentFolder = parentId
-		? await findTenantParentFolder(fileSystemModel, parentId, tenantId)
-		: null;
 
 	const rootParent = await getOrCreateParentFolder(
 		parentCategory,
 		parentFolderId,
 		tenantId
 	);
+	// parentId comes from the client: it must be a folder of the caller's tenant
+	// inside the item folder the route authorized.
+	const parentFolder = parentId
+		? await findTenantParentFolder(fileSystemModel, parentId, tenantId, rootParent?.path)
+		: null;
 
 	if (!parentId && !rootParent) {
 		throw new Error("We couldn't create the folder, please try again later");

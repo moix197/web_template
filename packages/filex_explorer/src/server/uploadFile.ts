@@ -4,6 +4,13 @@ import { sanitizeFileName } from "@moix197/helpers";
 import { getOrCreateParentFolder, getRelatedPaths, getParentObjFromDb } from "../utils/helpers";
 import { getFileExplorerConfig, isPrivateBucketMode } from "../../config";
 import { getStorageClient } from "../../config";
+import { findTenantParentFolder } from "./tenantFolder";
+import {
+    assertValidFolderTarget,
+    getMaxUploadBytes,
+    getStoredMimeType,
+    isSafeStorageSegment,
+} from "../utils/validation";
 //import { insertDocument, fileSystemModel } from "../../index";
 
 interface UploadFileProps {
@@ -30,11 +37,10 @@ async function uploadFile({
     uploadedByDisplay,
     tenantId,
 }: UploadFileProps) {
-    if (!file) {
-        throw new Error("Couldn't upload the file");
-    }
+    assertValidUploadInput({ file, imageCategory, parentFolderId, subFolder, tenantId });
 
     const sanitizedFileName = sanitizeFileName(file.name);
+    const mimeType = getStoredMimeType(file.type);
 
     const { enviroment, fileSystemModel, insertDocument } =
         getFileExplorerConfig();
@@ -45,8 +51,15 @@ async function uploadFile({
         tenantId
     );
 
+    // parentId comes from the client: only a folder of this tenant inside the
+    // authorized item folder (never a bare findById on the client value).
+    const parentFolder = parentId
+        ? await findTenantParentFolder(fileSystemModel, parentId, tenantId as string, rootParent?.path)
+        : null;
+
     // If subFolder is provided, create/get subfolder within parent
-    let actualParentId = parentId || rootParent?._id;
+    let actualParentId = parentFolder?._id || rootParent?._id;
+    let actualParent = parentFolder || rootParent;
 
     if (subFolder && rootParent) {
         const subFolderDoc = await getParentObjFromDb(
@@ -57,20 +70,17 @@ async function uploadFile({
             tenantId
         );
         actualParentId = subFolderDoc._id;
+        actualParent = subFolderDoc;
     }
 
     const { itemPath, fullItemPath, parentFolderPath, fullParentFolderPath } =
-        await getRelatedPaths(
-            actualParentId,
-            sanitizedFileName,
-            actualParentId === rootParent?._id ? rootParent : null
-        );
+        await getRelatedPaths(actualParentId, sanitizedFileName, actualParent);
 
     // STEP 1: Upload to storage FIRST (if this fails, no DB record is created)
     let fileUrl: string | null = null;
 
     if (enviroment == "supabase") {
-        await uploadFileToSupabase({ filePath: itemPath, file });
+        await uploadFileToSupabase({ filePath: itemPath, file, contentType: mimeType });
 
         // STEP 1.5: Generate long-lived signed URL (30 years)
         // Use same path that was used for upload
@@ -98,7 +108,7 @@ async function uploadFile({
             // Use subfolder name as rootName if in subfolder (hides from main file list)
             // Otherwise use parent item ID (shows in main file list)
             rootName: subFolder || rootParent.name,
-            mimeType: file.type,
+            mimeType,
             uploadedBy,
             uploadedByDisplay,
             tenantId,
@@ -111,12 +121,36 @@ async function uploadFile({
     return fileDoc;
 }
 
+// Rejects client input before any DB or storage side effect.
+function assertValidUploadInput({
+    file,
+    imageCategory,
+    parentFolderId,
+    subFolder,
+    tenantId,
+}: Pick<UploadFileProps, "file" | "imageCategory" | "parentFolderId" | "subFolder" | "tenantId">) {
+    if (!file) {
+        throw new Error("Couldn't upload the file");
+    }
+    if (typeof file.size !== "number" || file.size > getMaxUploadBytes()) {
+        throw new Error("File is too large");
+    }
+    if (!tenantId) {
+        throw new Error("A tenant is required to upload a file");
+    }
+    assertValidFolderTarget(imageCategory, parentFolderId);
+    if (subFolder !== undefined && subFolder !== "" && !isSafeStorageSegment(subFolder)) {
+        throw new Error("Invalid sub folder");
+    }
+}
+
 interface uploadFileToSupabase {
     file: any;
     filePath: string;
+    contentType: string;
 }
 
-async function uploadFileToSupabase({ filePath, file }: uploadFileToSupabase) {
+async function uploadFileToSupabase({ filePath, file, contentType }: uploadFileToSupabase) {
     const supabase = getStorageClient();
     const config = getFileExplorerConfig();
     const bucketName = config.bucketName || "files";
@@ -125,7 +159,7 @@ async function uploadFileToSupabase({ filePath, file }: uploadFileToSupabase) {
     const { error: uploadError } = await supabase.storage
         .from(bucketName)
         .upload(filePath, buffer, {
-            contentType: file.type,
+            contentType,
             upsert: false, // prevent overwrite
         });
 
