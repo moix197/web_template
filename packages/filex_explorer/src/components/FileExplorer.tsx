@@ -4,6 +4,13 @@ import { getCall, postCall } from "@moix197/base-ui";
 import { usePathname } from "@moix197/next-ui";
 import React from "react";
 
+interface FileEntry {
+    _id?: string;
+    name?: string;
+    isDirectory?: boolean;
+    path?: string;
+}
+
 interface FileExplorerProps {
     initialPath?: string;
     isFormSelection?: boolean;
@@ -30,7 +37,7 @@ function FileExplorer({
     const [isLoading, setIsLoading] = useState(false);
     const [layout, setLayout] = useState("grid");
     const { showNotification } = useNotificationActions();
-    const [files, setFiles] = useState([]);
+    const [files, setFiles] = useState<FileEntry[]>([]);
     const path = usePathname();
     //useDashboardData("fileSystem", setFiles, null, null);
 
@@ -80,7 +87,7 @@ function FileExplorer({
         return parentFolderId[parentFolderId?.length - 1];
     }
 
-    const handleFileUploading = (file: any, parentFolder: any) => {
+    const handleFileUploading = (file: File, parentFolder?: FileEntry | null) => {
         // Use parentItemId from props if available, otherwise fallback to URL
         const parentFolderId = parentItemId || getParentFolderIdFromURL();
         return {
@@ -93,7 +100,7 @@ function FileExplorer({
         };
     };
 
-    const handleCreateFolder = async (name: any, parentFolder: any) => {
+    const handleCreateFolder = async (name: string, parentFolder?: FileEntry | null) => {
         setIsLoading(true);
         // Use parentItemId from props if available, otherwise fallback to URL
         const parentFolderId = parentItemId || getParentFolderIdFromURL();
@@ -116,13 +123,13 @@ function FileExplorer({
         setLayout(layout == "grid" ? "list" : "grid");
     }
 
-    async function handleFileUploaded(response: any) {
+    async function handleFileUploaded(response: string) {
         const result = JSON.parse(response);
         showNotification(result);
         loadContentData();
     }
 
-    async function handleRename(item: any, newName: any) {
+    async function handleRename(item: FileEntry | undefined, newName: string) {
         const result = await postCall("/api/fileSystem/renameItem", {
             newName,
             id: item?._id,
@@ -131,7 +138,7 @@ function FileExplorer({
         showNotification(result);
     }
 
-    function confirmSelectionAndReturnValue(selectedValue: any) {
+    function confirmSelectionAndReturnValue(selectedValue: FileEntry[]) {
         if (selectedValue[0].isDirectory) return;
         if (confirm("Do you want to use this image?")) {
             setValue(
