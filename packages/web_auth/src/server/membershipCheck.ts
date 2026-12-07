@@ -1,9 +1,21 @@
 import { roleHasAnyGlobalVisibility } from "@moix197/helpers";
 import { hasUserMembership } from "@moix197/helpers/src/membershipOperations";
 import { idToString } from "@moix197/helpers/src/objectId";
+import type { ModelRegistry } from "@moix197/helpers/src/types/modelTypes";
+
+/** The stored item being updated (fields this check reads). */
+export type MembershipCheckItem = {
+    _id?: unknown;
+    tenantId?: unknown;
+    createdBy?: unknown;
+    [field: string]: unknown;
+};
 
 /** Tenant that owns `item`; a `tenants` doc is owned by itself. */
-function getItemTenantId(item: any, category: string): string | undefined {
+function getItemTenantId(
+    item: MembershipCheckItem | null | undefined,
+    category: string,
+): string | undefined {
     return idToString(category === "tenants" ? item?._id : item?.tenantId);
 }
 
@@ -44,8 +56,8 @@ export async function checkUpdatePermission({
     category: string;
     itemId: string;
     tenantId: string;
-    models: any;
-    item: any;
+    models: ModelRegistry;
+    item: MembershipCheckItem | null | undefined;
     userRole: string | null | undefined;
     industry: string;
 }): Promise<boolean> {
