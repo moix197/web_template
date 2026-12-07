@@ -362,3 +362,85 @@ describe("POST /api/payments/subscription (M10)", () => {
         expect(provider.createSubscription).not.toHaveBeenCalled();
     });
 });
+
+describe("POST /api/payments/subscription downgrade", () => {
+    const CURRENT_ID = "64b0000000000000000000f1";
+    const SCHEDULED_ID = "64b0000000000000000000f2";
+    const periodEnd = new Date("2030-06-01T00:00:00Z");
+    const cheapPlan = { _id: PLAN_ID, name: "Basic", price: 5, currency: "USD", interval: "month" };
+    const makeActiveSubscription = (overrides: Record<string, unknown> = {}) => ({
+        _id: CURRENT_ID,
+        tenantId: SYSTEM_TENANT,
+        parent_id: TENANT,
+        status: "active",
+        price: 20,
+        currentPeriodStart: new Date("2030-05-01T00:00:00Z"),
+        currentPeriodEnd: periodEnd,
+        ...overrides,
+    });
+    const body = { newPlanId: PLAN_ID, activeTenant: { _id: TENANT } };
+
+    /** Subscriptions queries are told apart by the status filter. */
+    const routeSubscriptions = (active: unknown[], scheduled: unknown[]) =>
+        db.getDataFromDb.mockImplementation(
+            async ({ category, data }: { category: string; data: { status?: unknown } }) => {
+                if (category === "tenants") return [{ _id: TENANT }];
+                if (category === "plans") return [cheapPlan];
+                if (category !== "subscriptions") return [];
+                if (data.status === "active") return active;
+                if (data.status === "scheduled") return scheduled;
+                return [];
+            },
+        );
+
+    it("rejects before any write when the active subscription has no currentPeriodEnd", async () => {
+        routeSubscriptions([makeActiveSubscription({ currentPeriodEnd: undefined })], []);
+
+        const json = await (await post(subscriptionPOST, body)).json();
+
+        expect(json).toEqual(
+            expect.objectContaining({ err: true, message: expect.stringContaining("no billing period end date") }),
+        );
+        expect(db.updateItemFromDb).not.toHaveBeenCalled();
+        expect(db.addItemToDb).not.toHaveBeenCalled();
+    });
+
+    it("inserts one scheduled subscription activating at the period end", async () => {
+        routeSubscriptions([makeActiveSubscription()], []);
+        db.addItemToDb.mockResolvedValue({ _id: SCHEDULED_ID });
+
+        const json = await (await post(subscriptionPOST, body)).json();
+
+        expect(json.err).toBeFalsy();
+        expect(json.data.subscriptionId).toBe(SCHEDULED_ID);
+        expect(db.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ id: CURRENT_ID, data: { cancelAt: periodEnd } }),
+        );
+        expect(db.addItemToDb).toHaveBeenCalledTimes(1);
+        expect(db.addItemToDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                data: expect.objectContaining({ status: "scheduled", scheduledActivationDate: periodEnd }),
+            }),
+        );
+    });
+
+    it("a retry reuses the existing scheduled downgrade instead of inserting another", async () => {
+        routeSubscriptions(
+            [makeActiveSubscription()],
+            [{ _id: SCHEDULED_ID, tenantId: SYSTEM_TENANT, status: "scheduled", planName: "Basic" }],
+        );
+
+        const json = await (await post(subscriptionPOST, body)).json();
+
+        expect(json.err).toBeFalsy();
+        expect(json.data.subscriptionId).toBe(SCHEDULED_ID);
+        expect(db.addItemToDb).not.toHaveBeenCalled();
+        expect(db.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                id: SCHEDULED_ID,
+                data: expect.objectContaining({ planId: PLAN_ID, scheduledActivationDate: periodEnd }),
+                filterValues: { tenantId: SYSTEM_TENANT, status: "scheduled" },
+            }),
+        );
+    });
+});

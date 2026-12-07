@@ -61,14 +61,20 @@ type SubscriptionPlanRow = PlanDoc & {
 
 /**
  * Active `subscriptions` row (lean, so dates are `Date`): `price` is
- * required, `currentPeriodStart` has a schema default, and every active
- * subscription carries the `currentPeriodEnd` set when it was created.
+ * required and `currentPeriodStart` has a schema default. `currentPeriodEnd`
+ * keeps its real optional type: legacy / manually created rows may lack it.
  */
 type ActiveSubscriptionRow = SubscriptionDoc & {
     price: number;
     currentPeriodStart: Date;
-    currentPeriodEnd: Date;
 };
+
+/** A stored date as a valid `Date`, or null when missing / unparsable. */
+function toValidDate(value: SubscriptionDoc["currentPeriodEnd"] | null): Date | null {
+    if (value === undefined || value === null) return null;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+}
 
 /** Connected `merchantAccounts` row (`provider` is required by the schema). */
 type MerchantAccountRow = MerchantAccountDoc & { _id: DbId; provider: PaymentProviderName };
@@ -215,6 +221,17 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
 
     // SCENARIO 3: Downgrade — schedule a future subscription (provider-agnostic)
     if (isDowngrade) {
+        // VALIDATE before any write: the downgrade activates when the current
+        // period ends, so without that date nothing can be scheduled.
+        const periodEnd = toValidDate(currentSubscription.currentPeriodEnd);
+        if (!periodEnd) {
+            return {
+                err: true,
+                message:
+                    "Your current subscription has no billing period end date, so a downgrade cannot be scheduled. Please contact support.",
+            };
+        }
+
         // VALIDATION: Check for pending subscriptions before downgrade
         const pendingSubscriptions = await getDataFromDb({
             category: "subscriptions",
@@ -244,54 +261,73 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
             category: "subscriptions",
             id: currentSubscription._id.toString(),
             data: {
-                cancelAt: currentSubscription.currentPeriodEnd,
+                cancelAt: periodEnd,
             },
             models: basicModels,
             filterValues: { tenantId: systemTenantId },
         });
 
-        // Create scheduled subscription for the new plan
-        const scheduledSubscription = await addItemToDb<SubscriptionDoc>({
-            category: "subscriptions",
-            data: {
-                tenantId: systemTenantId,
-                parentModel: "Tenant",
-                parent_id: userTenantId,
-                planId: plan._id,
-                planName: plan.name,
-                price: plan.price,
-                currency: plan.currency || "USD",
-                interval: plan.interval,
-                intervalCount: plan.intervalCount || 1,
-                appliedEntitlements: plan.entitlements || [],
-                appliedLimits: plan.limits || {},
-                billingAccountCustomerId: userTenantId,
-                billToDisplay: {
-                    name: userToken.name,
-                    email: userToken.email,
-                },
-                status: "scheduled",
-                scheduledActivationDate: currentSubscription.currentPeriodEnd,
-                ownerType: "tenant",
+        const scheduledData = {
+            planId: plan._id,
+            planName: plan.name,
+            price: plan.price,
+            currency: plan.currency || "USD",
+            interval: plan.interval,
+            intervalCount: plan.intervalCount || 1,
+            appliedEntitlements: plan.entitlements || [],
+            appliedLimits: plan.limits || {},
+            billToDisplay: {
+                name: userToken.name,
+                email: userToken.email,
             },
-            models: basicModels,
-        });
+            scheduledActivationDate: periodEnd,
+        };
+
+        // IDEMPOTENCY: a retry (or a changed choice) reuses the tenant's
+        // existing scheduled downgrade instead of inserting a second one.
+        const existingScheduled = scheduledSubscriptions?.[0];
+        let scheduledId: string;
+        if (existingScheduled) {
+            scheduledId = existingScheduled._id.toString();
+            await updateItemFromDb({
+                category: "subscriptions",
+                id: scheduledId,
+                data: scheduledData,
+                models: basicModels,
+                filterValues: { tenantId: systemTenantId, status: "scheduled" },
+            });
+        } else {
+            const scheduledSubscription = await addItemToDb<SubscriptionDoc>({
+                category: "subscriptions",
+                data: {
+                    ...scheduledData,
+                    tenantId: systemTenantId,
+                    parentModel: "Tenant",
+                    parent_id: userTenantId,
+                    billingAccountCustomerId: userTenantId,
+                    status: "scheduled",
+                    ownerType: "tenant",
+                },
+                models: basicModels,
+            });
+            scheduledId = scheduledSubscription._id.toString();
+        }
 
         await secureBroadcast({
-            event: "category:itemCreated",
+            event: existingScheduled ? "category:itemUpdated" : "category:itemCreated",
             category: "subscriptions",
-            itemId: scheduledSubscription._id.toString(),
+            itemId: scheduledId,
             tenantId: userTenantId,
         });
 
         return {
-            message: `Downgrade scheduled. Your current plan will remain active until ${currentSubscription.currentPeriodEnd.toLocaleDateString()}, then you'll be switched to ${
+            message: `Downgrade scheduled. Your current plan will remain active until ${periodEnd.toLocaleDateString()}, then you'll be switched to ${
                 plan.name
             }.`,
             data: {
-                subscriptionId: scheduledSubscription._id.toString(),
-                scheduledDate: currentSubscription.currentPeriodEnd,
-                cancelAt: currentSubscription.currentPeriodEnd,
+                subscriptionId: scheduledId,
+                scheduledDate: periodEnd,
+                cancelAt: periodEnd,
             },
         };
     }
@@ -459,11 +495,12 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         // No provider branching here — this call is uniform for all providers.
         let proration: ReturnType<typeof calculateProratedCharge> | null = null;
 
-        if (
-            isUpgrade &&
-            currentSubscription &&
-            currentSubscription.currentPeriodEnd
-        ) {
+        const upgradePeriodEnd =
+            isUpgrade && currentSubscription
+                ? toValidDate(currentSubscription.currentPeriodEnd)
+                : null;
+
+        if (isUpgrade && currentSubscription && upgradePeriodEnd) {
             // Single shared proration calculation — same formula for ALL providers.
             proration = calculateProratedCharge({
                 oldPlanPrice: currentSubscription.price,
@@ -471,7 +508,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
                 interval: plan.interval,
                 intervalCount: plan.intervalCount || 1,
                 currentPeriodStart: currentSubscription.currentPeriodStart,
-                currentPeriodEnd: currentSubscription.currentPeriodEnd,
+                currentPeriodEnd: upgradePeriodEnd,
             });
 
             // SCENARIO 2: Upgrade — prorated two-cycle subscription via provider interface.
