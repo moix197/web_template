@@ -1,13 +1,13 @@
 import NextAuth from "next-auth";
-import { buildAuthOptions } from "./buildAuthOptions";
+import { buildAuthOptions, type UserAccountResolver } from "./buildAuthOptions";
 
 export function createAuth({
     basicModels,
-    findOrCreateDocument,
+    userAccounts,
     env,
 }: {
     basicModels: any;
-    findOrCreateDocument: any;
+    userAccounts: UserAccountResolver;
     env: {
         GOOGLE_CLIENT_ID: string;
         GOOGLE_CLIENT_SECRET: string;
@@ -18,7 +18,7 @@ export function createAuth({
 }) {
     const authOptions = buildAuthOptions({
         basicModels,
-        findOrCreateDocument,
+        userAccounts,
         env,
     });
     const nextAuth = NextAuth(authOptions);

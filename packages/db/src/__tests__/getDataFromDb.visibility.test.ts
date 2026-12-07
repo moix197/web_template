@@ -12,39 +12,32 @@ vi.mock("../../utils/connection", () => ({
 const buildRelated = vi.fn();
 const buildMembership = vi.fn();
 vi.mock("@moix197/helpers/src/visibilitySystem", () => ({
-    buildRelatedItemVisibilityQuery: (...args: any[]) => buildRelated(...args),
-    buildMembershipBasedVisibilityQuery: (...args: any[]) =>
+    buildRelatedItemVisibilityQuery: (...args: unknown[]) => buildRelated(...args),
+    buildMembershipBasedVisibilityQuery: (...args: unknown[]) =>
         buildMembership(...args),
     // The old code fell back to this looser query; it must not be used.
     buildVisibilityQuery: vi.fn(() => ({ $or: [{ createdBy: "x" }] })),
 }));
 
 import { getDataFromDb } from "../../server/crud";
+import type { VisibilityConfig, VisibilityContext } from "@moix197/helpers/src/visibilitySystem";
+import { makeFindModel as makeModel } from "./fakes";
 
 const TENANT = "64b7f0c2a1b2c3d4e5f60718";
 const USER_TENANT = "64b7f0c2a1b2c3d4e5f60719";
 
-function makeContext() {
+function makeContext(overrides: Partial<VisibilityContext> = {}): VisibilityContext {
     return {
         userId: USER_TENANT,
         tenantId: TENANT,
         userRole: "member",
         isTenantOwner: false,
-    } as any;
+        industry: "weddings",
+        ...overrides,
+    };
 }
 
-function makeModel() {
-    const chain: any = {};
-    chain.sort = vi.fn(() => chain);
-    chain.select = vi.fn(() => chain);
-    chain.populate = vi.fn(() => chain);
-    chain.skip = vi.fn(() => chain);
-    chain.limit = vi.fn(() => chain);
-    chain.lean = vi.fn().mockResolvedValue([]);
-    return { find: vi.fn(() => chain), chain };
-}
-
-const visibilityConfig = { rules: {} } as any;
+const visibilityConfig: VisibilityConfig = { rules: {}, availableOptions: [] };
 
 describe("getDataFromDb visibility fails closed", () => {
     beforeEach(() => {

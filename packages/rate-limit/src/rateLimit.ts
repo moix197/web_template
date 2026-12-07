@@ -14,6 +14,7 @@ import { tryGetRequestContext } from "@moix197/next-server";
 import { createHash } from "node:crypto";
 import { extractIp, ipRateLimitKey } from "./extractIp";
 import { noteResolvedClientIp } from "./clientIpDiagnostics";
+import { assertValidRateLimitPolicy } from "./validatePolicy";
 
 // Singleton fallback (memory) store — one instance per process.
 const defaultMemoryStore: RateLimitStore = createMemoryStore();
@@ -132,10 +133,15 @@ function buildResult(
 
 // Literal parts for no-IP fallbacks; neither can equal an IP limiter key.
 const NO_IP_SHARED_PART = "no-ip";
-const USER_PART_PREFIX = "user/";
+// `byUser` keys by the tenant membership (userTenantId), not the global user.
+const USER_TENANT_PART_PREFIX = "userTenant/";
 
-/** Authenticated user id from the request context (set by `authMiddleware`), if any. */
-function authenticatedUserId(): string | null {
+/**
+ * Authenticated membership id (userTenantId) from the request context (set
+ * by `authMiddleware`), if any. Null for unauthenticated requests and for
+ * authenticated ones without tenant context.
+ */
+function authenticatedUserTenantId(): string | null {
   const ctx = tryGetRequestContext();
   const id = ctx?.userTenantId ?? ctx?.userTenant?._id?.toString();
   return typeof id === "string" && id.length > 0 ? id : null;
@@ -143,14 +149,14 @@ function authenticatedUserId(): string | null {
 
 /**
  * The "ip" key part: the client's limiter key (IPv6 by /64), else the
- * policy's `noIpFallback` (authenticated user, then the site-wide bucket),
+ * policy's `noIpFallback` (authenticated membership, then the site-wide bucket),
  * else null (skip).
  */
 function resolveIpPart(ip: string | null, policy: RateLimitPolicy): { part: string; shared: boolean } | null {
   if (ip !== null) return { part: ipRateLimitKey(ip), shared: false };
   const fallback = policy.noIpFallback;
-  const userId = fallback?.byUser ? authenticatedUserId() : null;
-  if (userId) return { part: `${USER_PART_PREFIX}${userId}`, shared: false };
+  const userTenantId = fallback?.byUser ? authenticatedUserTenantId() : null;
+  if (userTenantId) return { part: `${USER_TENANT_PART_PREFIX}${userTenantId}`, shared: false };
   if (fallback?.siteWideLimit) return { part: NO_IP_SHARED_PART, shared: true };
   return null;
 }
@@ -186,10 +192,8 @@ interface ResolvedBucket {
   missingIp: boolean;
 }
 
+// Token-bucket + siteWideLimit is rejected up front by assertValidRateLimitPolicy.
 function sharedNoIpPolicy(policy: RateLimitPolicy): RateLimitPolicy {
-  if (policy.strategy === "token-bucket") {
-    throw new RateLimitPolicyError("noIpFallback.siteWideLimit is not supported for token-bucket policies");
-  }
   return { ...policy, limit: policy.noIpFallback?.siteWideLimit ?? policy.limit };
 }
 
@@ -259,6 +263,7 @@ export async function rateLimit(
   deps?: RateLimitDeps
 ): Promise<RateLimitResult> {
   if (!isEnabled()) return skippedResult(policy);
+  assertValidRateLimitPolicy(policy);
   const clock = resolveClock(deps);
   const store = await resolveStore(policy, deps);
   const bucket = resolveBucket(req, policy);

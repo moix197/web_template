@@ -19,7 +19,8 @@ const connected = () => ({ connection: { ...mockConnection, readyState: 1 } });
 
 import { connectToDatabase } from "../connection";
 
-const globalForMongo = globalThis as any;
+// Same view of globalThis as connection.ts uses for its cached connect promise
+const globalForMongo = globalThis as typeof globalThis & { __mongoConnectPromise?: unknown };
 
 describe("connectToDatabase", () => {
     beforeEach(() => {
