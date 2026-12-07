@@ -13,6 +13,7 @@ import {
 } from "./subscriptionQueries";
 import { cancelProviderSubscription } from "./subscription";
 import { updateTenantStatusFromPlan } from "./tenantStatus";
+import { hasVerifiedPlatformPayment } from "./platformPaymentVerification";
 import { checkDateNotification } from "@moix197/helpers";
 import { resolveTenantLanguage } from "@moix197/i18n/server";
 import { translateString } from "@moix197/i18n";
@@ -953,26 +954,17 @@ export async function activatePaidSubscriptions(
         // Process each subscription
         for (const subscription of subscriptions) {
             try {
-                // Check for paid invoice matching this subscription
-                const paidInvoices = await getDataFromDb({
-                    category: "invoices",
-                    data: {
-                        $or: [
-                            { subscriptionId: subscription._id },
-                            {
-                                parent_id: subscription._id,
-                                parentModel: "Subscription",
-                            },
-                        ],
-                        status: "paid",
-                    },
+                // SECURITY: only a platform-issued (SYSTEM tenant) invoice backed by
+                // a verified provider payment activates; a status edit never does.
+                const paid = await hasVerifiedPlatformPayment({
+                    subscription,
+                    systemTenantId,
+                    getDataFromDb,
                     models,
                 });
-
-                // Skip if no paid invoice found
-                if (!paidInvoices || paidInvoices.length === 0) {
+                if (!paid) {
                     console.log(
-                        `[activatePaidSubscriptions] No paid invoice for subscription ${subscription._id}, skipping`,
+                        `[activatePaidSubscriptions] No verified platform payment for subscription ${subscription._id}, skipping`,
                     );
                     continue;
                 }
@@ -1030,6 +1022,11 @@ export async function activatePaidSubscriptions(
                         currentPeriodStart,
                         currentPeriodEnd,
                         startAt: now,
+                    },
+                    // Compare-and-set: only a still-pending SYSTEM subscription.
+                    filterValues: {
+                        tenantId: systemTenantId,
+                        status: "pending_activation",
                     },
                     models,
                 });

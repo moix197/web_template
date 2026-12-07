@@ -4,6 +4,7 @@ export * from "./deduplication";
 export * from "./invoice";
 export * from "./invoiceStatus";
 export * from "./periods";
+export * from "./platformPaymentVerification";
 export * from "./proration";
 export * from "./provider";
 export * from "./subscription";
