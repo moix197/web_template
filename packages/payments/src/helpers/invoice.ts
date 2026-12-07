@@ -9,6 +9,7 @@
  */
 
 import { getDataFromDb, addItemToDb } from "@moix197/db/server";
+import { assertInvoiceChargeable } from "./invoiceStatus";
 
 export interface FindOrCreateInvoiceParams {
     tenantId: string;
@@ -25,7 +26,8 @@ export interface FindOrCreateInvoiceParams {
  * Find or create an Invoice record for payment processing
  *
  * Flow:
- * 1. If invoiceId provided → fetch and validate
+ * 1. If invoiceId provided → fetch and validate (throws when the invoice is
+ *    paid / void / refunded / failed: settled invoices are never re-charged)
  * 2. Else → create new Invoice with dynamic parent
  * 3. Return Invoice object
  */
@@ -58,6 +60,7 @@ export async function findOrCreatePaymentInvoice(
             throw new Error("Specified invoice not found or not accessible");
         }
 
+        assertInvoiceChargeable(existingInvoices[0]);
         return existingInvoices[0];
     }
 

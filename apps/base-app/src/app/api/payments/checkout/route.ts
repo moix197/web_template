@@ -4,11 +4,18 @@ import { basicModels } from "@/data/models/models";
 import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
+import { isObjectIdString } from "@moix197/helpers";
 import {
     providerRegistry,
     findOrCreatePaymentContact,
     findOrCreatePaymentInvoice,
 } from "@moix197/payments/server";
+
+// One-time plan intervals (Plan model enum) plus the legacy aliases.
+const ONE_TIME_PLAN_INTERVALS = ["once", "unit", "hour", "one_time", "per_unit", "per_hour"];
+
+/** Optional ids must be absent/empty or a plain ObjectId string. */
+const isOptionalObjectId = (v: unknown) => v === undefined || v === "" || isObjectIdString(v);
 
 interface CheckoutRequest {
     planId: string;
@@ -54,13 +61,25 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
         configs: activeTenantConfigs,
         category: "checkoutSessions",
         values: body,
-        validFields: activeTenantConfigs["checkoutSessions"]?.forms?.["new"],
+        valueType: "create",
+        validFields: activeTenantConfigs["checkoutSessions"]?.forms?.create?.values,
     });
+
+    // Ids reach DB filters: reject anything that isn't a plain ObjectId string.
+    if (
+        !isObjectIdString(validatedValues.planId) ||
+        !isObjectIdString(validatedValues.merchantAccountId) ||
+        !isOptionalObjectId(validatedValues.invoiceId) ||
+        !isOptionalObjectId(validatedValues.contactId)
+    ) {
+        return { err: true, message: "A valid plan and payment provider are required" };
+    }
 
     // SECURITY: Fetch plan from database to get authoritative pricing
     const plans = await getDataFromDb({
         category: "plans",
-        data: { _id: validatedValues.planId, tenantId: tenantId },
+        // Only active plans can be purchased.
+        data: { _id: validatedValues.planId, tenantId: tenantId, status: "active" },
         models: basicModels,
     });
 
@@ -71,11 +90,7 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
     const plan = plans[0];
 
     // Validate plan is for one-time payments
-    if (
-        plan.interval !== "one_time" &&
-        plan.interval !== "per_unit" &&
-        plan.interval !== "per_hour"
-    ) {
+    if (!ONE_TIME_PLAN_INTERVALS.includes(plan.interval)) {
         return {
             err: true,
             message:
@@ -197,6 +212,13 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
         models: basicModels,
     });
 
+    // SECURITY: charge exactly what the server-side invoice says is due.
+    const chargeAmount = Number(invoice.amountDue);
+    const chargeCurrency = String(invoice.currency || "USD").toUpperCase();
+    if (!Number.isFinite(chargeAmount) || chargeAmount <= 0) {
+        return { err: true, message: "This invoice has no amount due" };
+    }
+
     // Resolve provider from the registry (provider-agnostic)
     const provider = providerRegistry.resolve(providerName)({
         merchantAccount,
@@ -211,11 +233,11 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
             "host"
         )}`;
 
-    // Create order using authoritative data from database
+    // Create order using authoritative data from the invoice
     const orderData = await provider.createOneTimePayment({
         tenantId,
-        amount: plan.totalPrice || plan.price,
-        currency: plan.currency || "USD",
+        amount: chargeAmount,
+        currency: chargeCurrency,
         invoiceId: invoice._id.toString(),
         kind: "one_time",
         successUrl: `${baseUrl}/payments/success`,
@@ -234,8 +256,8 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
             targetId: invoice._id,
             provider: providerName,
             merchantAccountId: merchantAccount._id,
-            amount: plan.totalPrice || plan.price,
-            currency: plan.currency || "USD",
+            amount: chargeAmount,
+            currency: chargeCurrency,
             providerSessionId: orderData.providerSessionId,
             approvalUrl: orderData.approvalUrl,
             status: "pending",

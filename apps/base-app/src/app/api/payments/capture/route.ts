@@ -2,7 +2,11 @@ import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
-import { providerRegistry } from "@moix197/payments/server";
+import {
+    providerRegistry,
+    processPaymentWebhook,
+    assertInvoiceChargeable,
+} from "@moix197/payments/server";
 
 interface CaptureRequest {
     orderId: string;
@@ -23,14 +27,16 @@ interface CaptureResponse {
  * Generic, provider-agnostic capture route.
  *
  * Resolves the provider from the CheckoutSession (no PayPal hardwiring), then
- * drives the normalized `PaymentProvider.capturePayment` contract.
+ * drives the normalized `PaymentProvider.capturePayment` contract. Invoice and
+ * transaction bookkeeping is delegated to `processPaymentWebhook`.
  */
 async function captureCheckout(): Promise<CaptureResponse> {
     const ctx = getRequestContext();
     const body = ctx.body as CaptureRequest;
     const { userTenant } = ctx;
 
-    if (!body.orderId) {
+    // orderId reaches a DB filter: plain string only (no query operators).
+    if (typeof body.orderId !== "string" || !body.orderId) {
         return { err: true, message: "orderId is required" };
     }
 
@@ -93,6 +99,9 @@ async function captureCheckout(): Promise<CaptureResponse> {
 
     const merchantAccount = merchantAccounts[0];
 
+    // A settled invoice is never captured again (no double charge).
+    assertInvoiceChargeable(invoice);
+
     // Resolve provider from the registry (provider-agnostic)
     const provider = providerRegistry.resolve(providerName)({
         merchantAccount,
@@ -102,112 +111,31 @@ async function captureCheckout(): Promise<CaptureResponse> {
     // Capture the order — provider returns a normalized CaptureResponse
     const capture = await provider.capturePayment(body.orderId);
 
-    const captureId = capture.captureId;
-    const transactionStatus = capture.status;
-    const captureAmount = capture.amount;
-    const captureCurrency = capture.currency;
-
-    // Check if transaction already exists (IDEMPOTENT)
-    const existingTransactions = await getDataFromDb({
-        category: "transactions",
-        data: {
-            tenantId: tenantId,
-            transactionId: captureId,
+    // Shared with the webhook path: idempotent transaction, amount/currency
+    // sufficiency gate, sticky `paid`, CheckoutSession approval.
+    const result = await processPaymentWebhook(
+        {
+            tenantId,
+            invoiceId: invoice._id.toString(),
+            captureId: capture.captureId,
+            amount: capture.amount,
+            currency: capture.currency,
+            status: capture.status,
+            provider: providerName,
+            payerCustomerId: invoice.payerCustomerId?.toString(),
+            payerEmail: invoice.billToEmail,
+            meta: { source: "capture", orderId: body.orderId },
+            models: basicModels,
         },
-        models: basicModels,
-    });
-
-    let transaction;
-    if (existingTransactions && existingTransactions.length > 0) {
-        // Transaction already exists - update it
-        transaction = existingTransactions[0];
-        await updateItemFromDb({
-            category: "transactions",
-            id: transaction._id.toString(),
-            data: {
-                status: transactionStatus,
-                amount: captureAmount,
-                currency: captureCurrency,
-            },
-            models: basicModels,
-        });
-    } else {
-        // Create new transaction
-        transaction = await addItemToDb({
-            category: "transactions",
-            data: {
-                tenantId: tenantId,
-                status: transactionStatus,
-                transactionId: captureId,
-                amount: captureAmount,
-                currency: captureCurrency,
-                invoiceId: invoice._id,
-                provider: providerName,
-                payerCustomerId: invoice.payerCustomerId,
-                payerEmail: invoice.billToEmail,
-            },
-            models: basicModels,
-        });
-    }
-
-    // Determine invoice status based on transaction status
-    let newInvoiceStatus: "pending" | "paid" | "void";
-
-    if (transactionStatus === "paid") {
-        newInvoiceStatus = "paid";
-    } else if (transactionStatus === "failed") {
-        // Check if there are other successful transactions
-        const otherTransactions = await getDataFromDb({
-            category: "transactions",
-            data: {
-                tenantId: tenantId,
-                invoiceId: invoice._id,
-                status: { $in: ["paid", "pending"] },
-            },
-            models: basicModels,
-        });
-
-        newInvoiceStatus = otherTransactions.length > 0 ? "pending" : "void";
-    } else {
-        newInvoiceStatus = "pending";
-    }
-
-    // Update Invoice - add transaction to array if not already there
-    const transactionIds = invoice.transactions || [];
-    if (
-        !transactionIds.some(
-            (id: any) => id.toString() === transaction._id.toString()
-        )
-    ) {
-        transactionIds.push(transaction._id);
-    }
-
-    await updateItemFromDb({
-        category: "invoices",
-        id: invoice._id.toString(),
-        data: {
-            status: newInvoiceStatus,
-            transactions: transactionIds,
-        },
-        models: basicModels,
-    });
-
-    // Update CheckoutSession status
-    if (transactionStatus === "paid") {
-        await updateItemFromDb({
-            category: "checkoutSessions",
-            id: checkoutSession._id.toString(),
-            data: { status: "approved" },
-            models: basicModels,
-        });
-    }
+        { getDataFromDb, addItemToDb, updateItemFromDb },
+    );
 
     return {
         message: "Payment captured successfully",
         data: {
-            transactionId: transaction._id.toString(),
-            invoiceStatus: newInvoiceStatus,
-            captureId: captureId,
+            transactionId: result.transaction._id.toString(),
+            invoiceStatus: result.invoiceStatus,
+            captureId: capture.captureId,
         },
     };
 }
