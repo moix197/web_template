@@ -1,5 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { extractIp, normalizeIp, resolveTrustedProxyHops } from "../extractIp";
+import {
+  clientIpKey,
+  extractIp,
+  ipRateLimitKey,
+  isPrivateOrLoopbackIp,
+  normalizeIp,
+  resolveTrustedProxyHops,
+} from "../extractIp";
 
 function makeReq(headers: Record<string, string>, ip?: string) {
   return {
@@ -63,9 +70,10 @@ describe("extractIp", () => {
       expect(extractIp(req)).toBe("203.0.113.9");
     });
 
-    it("uses the leftmost entry when fewer entries than hops", () => {
+    // Regression: fewer entries than hops used to fall back to the leftmost, client-supplied entry.
+    it("returns null (no trusted IP) when there are fewer entries than hops", () => {
       vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "2");
-      expect(extractIp(makeReq({ "x-forwarded-for": "203.0.113.9" }))).toBe("203.0.113.9");
+      expect(extractIp(makeReq({ "x-forwarded-for": "203.0.113.9" }))).toBeNull();
     });
   });
 
@@ -142,4 +150,38 @@ describe("resolveTrustedProxyHops", () => {
   ])("%s → %d", (raw, expected) => {
     expect(resolveTrustedProxyHops(raw)).toBe(expected);
   });
+});
+
+describe("ipRateLimitKey / clientIpKey", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("keeps IPv4 addresses as is", () => {
+    expect(ipRateLimitKey("203.0.113.7")).toBe("203.0.113.7");
+  });
+
+  // Regression: IPv6 clients were keyed per /128, so one /64 had 2^64 buckets.
+  it("keys IPv6 by its /64 prefix", () => {
+    expect(ipRateLimitKey("2001:db8:1:2:aaaa:bbbb:cccc:dddd")).toBe("2001:db8:1:2::/64");
+    expect(ipRateLimitKey("2001:db8:1:2::1")).toBe("2001:db8:1:2::/64");
+    expect(ipRateLimitKey("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(ipRateLimitKey("::1")).toBe("0:0:0:0::/64");
+  });
+
+  it("clientIpKey reduces the extracted IPv6 to /64 while extractIp keeps the full address", () => {
+    vi.stubEnv("VERCEL", "1");
+    const req = makeReq({ "x-real-ip": "2001:DB8:1:2:0:0:0:9" });
+    expect(extractIp(req)).toBe("2001:db8:1:2::9");
+    expect(clientIpKey(req)).toBe("2001:db8:1:2::/64");
+    expect(clientIpKey(makeReq({}))).toBeNull();
+  });
+});
+
+describe("isPrivateOrLoopbackIp", () => {
+  it.each(["127.0.0.1", "10.1.2.3", "172.20.0.5", "192.168.1.1", "::1", "fd00::1", "fe80::1"])(
+    "flags %s", (ip) => expect(isPrivateOrLoopbackIp(ip)).toBe(true));
+
+  it.each(["203.0.113.7", "8.8.8.8", "2001:db8::1", "not-an-ip"])(
+    "does not flag %s", (ip) => expect(isPrivateOrLoopbackIp(ip)).toBe(false));
 });
