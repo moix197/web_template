@@ -1,11 +1,14 @@
 /**
  * Session lifetime and system-role freshness policy.
  *
- * The system role is cached in the JWT. To make bans/demotions take effect
- * without a DB hit per request, the `jwt` callback re-reads the user at most
- * once per refresh interval (timestamp stored in `token.roleCheckedAt`).
+ * Authorization never trusts the JWT role: `requireUserWithRole` /
+ * `getVerifiedSessionUser` re-read `users` on every request. The role cached
+ * in the JWT only feeds the client session (UI display); the `jwt` callback
+ * re-reads it from the same record at most once per refresh interval
+ * (timestamp stored in `token.roleCheckedAt`).
  * Pure + DI: the caller passes env values and the users model.
  */
+import { sessionUserFilter } from "./sessionUser";
 
 export const DEFAULT_SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 export const DEFAULT_ROLE_REFRESH_SECONDS = 5 * 60;
@@ -43,12 +46,13 @@ export async function refreshTokenRole<T extends Record<string, any>>(
     if (Number.isFinite(checkedAt) && now - checkedAt < refreshSeconds * 1000) {
         return token;
     }
-    const account = token.account ?? token.email;
-    if (typeof account !== "string" || !account) {
+    // Same `users` record (by _id) the per-request guard reads.
+    const filter = sessionUserFilter(token);
+    if (!filter) {
         return { ...token, role: null, roleCheckedAt: now };
     }
     try {
-        const user = await usersModel.findOne({ account });
+        const user = await usersModel.findOne(filter);
         return { ...token, role: user?.role ?? null, roleCheckedAt: now };
     } catch (error) {
         console.error("[auth] Failed to refresh system role:", error);
