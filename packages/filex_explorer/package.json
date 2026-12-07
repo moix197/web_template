@@ -21,6 +21,9 @@
         "@moix197/next-ui": "*",
         "react": "*",
         "react-dom": "*",
-        "@supabase/supabase-js": "^2.52.0"
+        "@supabase/supabase-js": "^2.52.0",
+        "@moix197/db": "*",
+        "@moix197/notifications": "*",
+        "@moix197/helpers": "*"
     }
 }
