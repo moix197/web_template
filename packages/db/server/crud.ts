@@ -10,8 +10,8 @@ import {
 import { transformObjectIds } from "../utils/helpers";
 import { ObjectId } from "mongodb";
 import {
-    buildVisibilityQuery,
     buildMembershipBasedVisibilityQuery,
+    buildRelatedItemVisibilityQuery,
     VisibilityContext,
     VisibilityConfig,
 } from "@moix197/helpers/src/visibilitySystem";
@@ -53,70 +53,18 @@ async function getDataFromDb({
         transformObjectIds(filter);
     }
 
-    const dataScope = categoryConfig?.data?.scope;
-
-    // Handle scope: "related" - inherit access from parent items
-    if (dataScope === "related" && visibilityContext) {
-        try {
-            const { buildRelatedItemVisibilityQuery } =
-                await import("@moix197/helpers/src/visibilitySystem");
-
-            const relatedVisibilityQuery =
-                await buildRelatedItemVisibilityQuery(
-                    visibilityContext,
-                    category,
-                    categoryConfig,
-                    models,
-                );
-
-            if (Object.keys(relatedVisibilityQuery).length > 0) {
-                filter =
-                    Object.keys(filter).length > 0
-                        ? { $and: [filter, relatedVisibilityQuery] }
-                        : relatedVisibilityQuery;
-            }
-        } catch (error) {
-            console.error("Failed to apply related item visibility:", error);
-        }
-    }
-    // Apply standard visibility filtering if context and config are provided
-    else if (visibilityContext && visibilityConfig) {
-        try {
-            // Use membership-based visibility query for better performance
-            const visibilityQuery = await buildMembershipBasedVisibilityQuery(
-                visibilityContext,
-                category,
-                models,
-                visibilityConfig,
-            );
-
-            // Merge visibility query with existing filter
-            if (Object.keys(visibilityQuery).length > 0) {
-                if (Object.keys(filter).length > 0) {
-                    filter = { $and: [filter, visibilityQuery] };
-                } else {
-                    filter = visibilityQuery;
-                }
-            }
-        } catch (error) {
-            console.error(
-                "Failed to apply membership-based visibility:",
-                error,
-            );
-            // Fallback to basic visibility query
-            const visibilityQuery = buildVisibilityQuery(
-                visibilityConfig,
-                visibilityContext,
-                category,
-            );
-            if (Object.keys(visibilityQuery).length > 0) {
-                if (Object.keys(filter).length > 0) {
-                    filter = { $and: [filter, visibilityQuery] };
-                } else {
-                    filter = visibilityQuery;
-                }
-            }
-        }
+    const visibilityQuery = await buildReadVisibilityFilter({
+        category,
+        models,
+        visibilityContext,
+        visibilityConfig,
+        categoryConfig,
+    });
+    if (visibilityQuery && Object.keys(visibilityQuery).length > 0) {
+        filter =
+            Object.keys(filter).length > 0
+                ? { $and: [filter, visibilityQuery] }
+                : visibilityQuery;
     }
 
     const actualModelKey = modelKey || category;
@@ -136,6 +84,45 @@ async function getDataFromDb({
     }
 
     return dataFromDb;
+}
+
+/**
+ * Visibility filter for a read (scope "related" or membership-based).
+ * Fails closed: if the builder throws, the read is aborted rather than run
+ * without the filter (which would widen the result set).
+ */
+async function buildReadVisibilityFilter({
+    category,
+    models,
+    visibilityContext,
+    visibilityConfig,
+    categoryConfig,
+}: Pick<
+    GetDataFromDbProps,
+    "category" | "models" | "visibilityContext" | "visibilityConfig" | "categoryConfig"
+>): Promise<Record<string, any> | null> {
+    if (!visibilityContext) return null;
+    const isRelatedScope = categoryConfig?.data?.scope === "related";
+    if (!isRelatedScope && !visibilityConfig) return null;
+
+    try {
+        return isRelatedScope
+            ? await buildRelatedItemVisibilityQuery(
+                  visibilityContext,
+                  category,
+                  categoryConfig,
+                  models,
+              )
+            : await buildMembershipBasedVisibilityQuery(
+                  visibilityContext,
+                  category,
+                  models,
+                  visibilityConfig,
+              );
+    } catch (error) {
+        console.error(`[db] Failed to build visibility filter for "${category}":`, error);
+        throw new Error("We couldn't get the data, please try again later");
+    }
 }
 
 interface UpdateItemFromDbProps {
