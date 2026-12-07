@@ -9,6 +9,7 @@ import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { getUserMemberships } from "@moix197/helpers/src/membershipOperations";
 import {
     mergeVisibilityConfig,
+    VisibilityConfig,
     VisibilityContext,
 } from "@moix197/helpers/src/visibilitySystem";
 import {
@@ -19,11 +20,22 @@ import {
     roleHasAnyGlobalVisibility,
     scopeFilterToTenant,
 } from "@moix197/helpers";
+import type { IdLike } from "@moix197/helpers";
+import type { DbDocument } from "@moix197/db/server";
+import type {
+    AuthenticatedUserTenant,
+    UserTenantRecord,
+    VerifiedSessionUser,
+} from "@moix197/auth/src/types";
+
+interface AssignedItemsResponse {
+    result: { message: string; value: DbDocument[]; allowed?: boolean };
+}
 
 function resolveContext(
     params: { category: string; filtersParam: string | null },
-    userTenant: any,
-    userToken: any,
+    userTenant: AuthenticatedUserTenant,
+    userToken: VerifiedSessionUser | undefined,
 ) {
     const { category, filtersParam } = params;
 
@@ -47,7 +59,7 @@ function resolveContext(
     const select = [...readAllowed, "_id"].join(" ");
 
     let visibilityContext: VisibilityContext | undefined;
-    let visibilityConfig = undefined;
+    let visibilityConfig: VisibilityConfig | undefined = undefined;
 
     if (cfgForCat?.visibility && userTenant?.tenantId) {
         visibilityConfig = mergeVisibilityConfig(cfgForCat.visibility);
@@ -97,7 +109,7 @@ function resolveContext(
     };
 }
 
-async function getAssignedItemsRoute(): Promise<any> {
+async function getAssignedItemsRoute(): Promise<AssignedItemsResponse> {
     const ctx = getRequestContext();
     const { userToken } = ctx;
     const category = ctx.searchParams.get("category");
@@ -134,10 +146,12 @@ async function getAssignedItemsRoute(): Promise<any> {
     }
 
     // Determine target user for membership query
-    let targetUserId = userTenant._id;
+    let targetUserId: IdLike = userTenant._id;
 
     if (memberId && memberId !== userTenant._id.toString()) {
-        const targetMember = await checkIfItemExistsOnDb({
+        const targetMember = await checkIfItemExistsOnDb<
+            Pick<UserTenantRecord, "_id">
+        >({
             category: "userTenants",
             data: {
                 _id: memberId,
@@ -186,7 +200,7 @@ async function getAssignedItemsRoute(): Promise<any> {
     );
 
     const modelKey = cfgForCat?.data?.model;
-    const dataFromDb = await getDataFromDb({
+    const dataFromDb = await getDataFromDb<DbDocument>({
         category,
         data: scopeFilterToTenant(queryFilter, activeTenantId),
         models: basicModels,

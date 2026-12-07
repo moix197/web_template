@@ -6,13 +6,23 @@ import { getConfigByCategory } from "@/data/config/configs";
 import { filterConfigsForUser } from "@moix197/web_auth";
 import { industryRoleRegistry } from "@/data/roles/registry";
 import { checkIfItemExistsOnDb } from "@moix197/db/server/crud";
+import type { PopulatedTenant } from "@moix197/auth/src/types";
+
+interface FilteredConfigsResponse {
+    message: string;
+    value: {
+        configs: ReturnType<typeof filterConfigsForUser>;
+        userRole: string;
+        industry: string;
+    };
+}
 
 /**
  * API endpoint to fetch filtered configs based on user's role
  * Returns only the fields and actions the user is allowed to see/perform
  * Registry stays server-side only - never exposed to client
  */
-async function getFilteredConfigs(): Promise<any> {
+async function getFilteredConfigs(): Promise<FilteredConfigsResponse> {
     const ctx = getRequestContext();
     const { userTenant } = ctx;
 
@@ -69,7 +79,7 @@ export const GET = apiHandler(
                 if (!tenantSlug) {
                     throw new UserFacingError({ key: "errors.tenantSlugRequired", statusCode: 400 });
                 }
-                const tenant = await checkIfItemExistsOnDb({
+                const tenant = await checkIfItemExistsOnDb<Pick<PopulatedTenant, "_id">>({
                     category: "tenants",
                     data: { slug: tenantSlug },
                     models: basicModels,
