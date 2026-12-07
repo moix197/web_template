@@ -38,13 +38,10 @@ function isDowngrade(
 }
 
 /**
- * `a < b` for untyped values: same-type strings/numbers compare directly,
- * anything else compares numerically (the operator's own coercion for
- * primitives).
+ * `a < b` compared numerically (prices may arrive as strings, where `"9" < "10"`
+ * would be false alphabetically). A non-numeric value never compares as lower.
  */
 function isLessThan(a: unknown, b: unknown): boolean {
-    if (typeof a === "string" && typeof b === "string") return a < b;
-    if (typeof a === "number" && typeof b === "number") return a < b;
     return Number(a) < Number(b);
 }
 
@@ -161,10 +158,10 @@ function extractDisplayValues(
         ? toRenderableNode(getByPath(item, displayConfig.subtitleField))
         : null;
     const price = displayConfig.priceField
-        ? getByPath(item, displayConfig.priceField)
+        ? (getByPath(item, displayConfig.priceField) ?? null)
         : null;
     const currency = displayConfig.currencyField
-        ? getByPath(item, displayConfig.currencyField)
+        ? (getByPath(item, displayConfig.currencyField) ?? "")
         : "$";
     const badge = displayConfig.badgeField
         ? toRenderableNode(getByPath(item, displayConfig.badgeField))
@@ -393,4 +390,4 @@ export function computeItemState(
 }
 
 // Re-export for convenience
-export { getPendingSubscriptionByPlanId };
+export { getPendingSubscriptionByPlanId, isDowngrade, extractDisplayValues };

@@ -10,7 +10,8 @@ import { Label } from "../forms/Label";
 import { Input } from "../forms/Input";
 import { Checkbox } from "../forms/Checkbox";
 import { GenericDropdown } from "../dropdowns/GenericDropdown";
-import { postCall, getCall } from "../../utils/helpers";
+import { postCall } from "../../utils/helpers";
+import { buildDeletePresetBody } from "./presetRequests";
 import { useDashboardData } from "@moix197/dashboard";
 import { useNotificationActions } from "@moix197/notifications";
 import { SolidButton } from "../buttons/GeneralButtons";
@@ -171,14 +172,9 @@ function PresetManager({
 
     const handleDeletePreset = async (presetId: string) => {
         try {
-            const result = await getCall(
+            const result = await postCall(
                 "/api/delete",
-                {
-                    category: "filterPresets",
-                    id: presetId,
-                    activeTenant: activeTenant || null,
-                },
-                "DELETE"
+                buildDeletePresetBody(presetId, activeTenant),
             );
 
             showNotification(result);

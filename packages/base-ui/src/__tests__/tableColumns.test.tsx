@@ -38,13 +38,13 @@ describe("TableHover", () => {
 
     it("does not crash without columns", () => {
         expect(() =>
-            render(<TableHover data={data} valuesToUse={undefined} />),
+            render(<TableHover isRelated={false} data={data} valuesToUse={undefined} />),
         ).not.toThrow();
     });
 
     it("renders each object column once and a bare-path column's value", () => {
         render(
-            <TableHover
+            <TableHover isRelated={false}
                 data={data}
                 valuesToUse={[{ key: "n", value: "name" }, "owner.name"]}
             />,
@@ -55,7 +55,7 @@ describe("TableHover", () => {
 
     it("with indexValueName and no columns renders the index cell", () => {
         render(
-            <TableHover data={data} valuesToUse={undefined} indexValueName="Row" />,
+            <TableHover isRelated={false} data={data} valuesToUse={undefined} indexValueName="Row" />,
         );
         expect(screen.getByText("Row 1")).toBeTruthy();
     });
