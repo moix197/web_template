@@ -10,8 +10,11 @@ import {
     syncDirectMemberships,
     removeDirectMemberships,
     createMirroredMembershipsForScope,
-    removeMirroredMembershipsForScope
+    removeMirroredMembershipsForScope,
+    MirrorSourceMembership,
+    MirroringScopeConfig,
 } from "./membershipOperations";
+import type { ModelRegistry } from "./types/modelTypes";
 
 /**
  * Hook to execute after document creation - creates memberships for targets
@@ -20,7 +23,7 @@ export async function afterCreateMirroringHook(
     doc: MirrorableDocument,
     category: string,
     config: AccessMirroringConfig,
-    models: any
+    models: ModelRegistry
 ): Promise<void> {
     if (!config.enabled) return;
 
@@ -39,7 +42,7 @@ export async function afterUpdateMirroringHook(
     doc: MirrorableDocument,
     category: string,
     config: AccessMirroringConfig,
-    models: any,
+    models: ModelRegistry,
     changedFields?: string[],
     oldDoc?: MirrorableDocument
 ): Promise<void> {
@@ -68,7 +71,7 @@ export async function afterDeleteMirroringHook(
     doc: MirrorableDocument,
     category: string,
     config: AccessMirroringConfig,
-    models: any
+    models: ModelRegistry
 ): Promise<void> {
     if (!config.enabled) return;
 
@@ -82,14 +85,23 @@ export async function afterDeleteMirroringHook(
 /**
  * Check if a config has access mirroring enabled
  */
-export function hasAccessMirroring(config: any): config is { accessMirroring: AccessMirroringConfig } {
+/** Category config slice read for access mirroring. */
+export interface AccessMirroringCategoryConfig {
+    accessMirroring?: Partial<AccessMirroringConfig> | null;
+}
+
+export function hasAccessMirroring(
+    config: AccessMirroringCategoryConfig | null | undefined
+): config is { accessMirroring: AccessMirroringConfig } {
     return config?.accessMirroring?.enabled === true;
 }
 
 /**
  * Get the access mirroring config from a category config
  */
-export function getAccessMirroringConfig(config: any): AccessMirroringConfig | null {
+export function getAccessMirroringConfig(
+    config: AccessMirroringCategoryConfig | null | undefined
+): AccessMirroringConfig | null {
     if (!hasAccessMirroring(config)) {
         return null;
     }
@@ -103,7 +115,7 @@ export async function runDirectMembershipHook(
     operation: "create" | "update" | "delete",
     doc: MirrorableDocument,
     category: string,
-    models: any,
+    models: ModelRegistry,
     changedFields?: string[],
     oldDoc?: MirrorableDocument,
     triggerFields: string[] = ["assignees", "owner", "createdBy"]
@@ -154,16 +166,16 @@ export async function runAccessMirroringHook(
     operation: "create" | "update" | "delete",
     doc: MirrorableDocument,
     category: string,
-    categoryConfig: any,
-    models: any,
+    categoryConfig: AccessMirroringCategoryConfig | null | undefined,
+    models: ModelRegistry,
     changedFields?: string[],
     oldDoc?: MirrorableDocument,
-    allConfigs?: any
+    allConfigs?: Record<string, MirroringScopeConfig | undefined> | null
 ): Promise<void> {
     // Special handling for memberships - they trigger mirroring based on their scope
     if (category === "memberships") {
-        const membership = doc as any;
-        if (!membership.scope || !allConfigs) {
+        const membership = doc;
+        if (!isMirrorSourceMembership(membership) || !allConfigs) {
             return;
         }
 
@@ -203,4 +215,16 @@ export async function runAccessMirroringHook(
             await afterDeleteMirroringHook(doc, category, mirroringConfig, models);
             break;
     }
+}
+
+/**
+ * A `memberships` document (category "memberships"): its `scope` names the
+ * category whose mirroring config applies. The schema requires `scope`
+ * (String), `scopeId`, `userTenantId` and `tenantId`, so for stored
+ * memberships this is the same test as the previous `!membership.scope`.
+ */
+function isMirrorSourceMembership(
+    doc: MirrorableDocument
+): doc is MirrorableDocument & MirrorSourceMembership {
+    return typeof doc.scope === "string" && doc.scope !== "";
 }

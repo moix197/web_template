@@ -1,5 +1,54 @@
 let warnedNotConfigured = false;
 
+/** Events the realtime server accepts on POST /broadcast (its own allowlist mirrors this). */
+export type RealtimeBroadcastEvent =
+    | "category:itemCreated"
+    | "category:itemUpdated"
+    | "category:itemDeleted"
+    | "category:itemChanged" // New unified event for notifications
+    | "scope:refetch";
+
+type RealtimePayloadBase = { tenantId: string; category: string; id?: string };
+
+/**
+ * Message a client receives (`socket.on(event, payload)`) when the broadcast
+ * has no custom payload, discriminated by event name.
+ */
+export type RealtimeEventMessage =
+    | { event: "category:itemCreated"; payload: RealtimePayloadBase & { item: unknown; createdAt: string } }
+    | { event: "category:itemUpdated"; payload: RealtimePayloadBase & { patch: unknown; updatedAt: string } }
+    | { event: "category:itemDeleted"; payload: RealtimePayloadBase & { deletedAt: string } }
+    | { event: "scope:refetch"; payload: RealtimePayloadBase & { scope: string } }
+    | { event: "category:itemChanged"; payload: RealtimePayloadBase };
+
+/** JSON object sent as the socket event payload (the server rejects non-objects). */
+export type RealtimePayload = Record<string, unknown>;
+
+function buildDefaultMessage(
+    event: RealtimeBroadcastEvent,
+    base: RealtimePayloadBase,
+    item: unknown,
+    patch: unknown
+): RealtimeEventMessage {
+    switch (event) {
+        case "category:itemCreated":
+            return { event, payload: { ...base, item, createdAt: new Date().toISOString() } };
+        case "category:itemUpdated":
+            return { event, payload: { ...base, patch, updatedAt: new Date().toISOString() } };
+        case "category:itemDeleted":
+            return { event, payload: { ...base, deletedAt: new Date().toISOString() } };
+        case "scope:refetch":
+            // For refetch, category is the scope to refetch
+            return { event, payload: { ...base, scope: base.category } };
+        case "category:itemChanged":
+            return { event, payload: base };
+        default: {
+            const unhandled: never = event;
+            return unhandled;
+        }
+    }
+}
+
 export async function broadcastRealtimeEvent({
     event,
     category,
@@ -11,20 +60,15 @@ export async function broadcastRealtimeEvent({
     targetUserTenantIds,
     payload: customPayload,
 }: {
-    event:
-        | "category:itemCreated"
-        | "category:itemUpdated"
-        | "category:itemDeleted"
-        | "category:itemChanged" // New unified event for notifications
-        | "scope:refetch";
+    event: RealtimeBroadcastEvent;
     category: string;
     itemId?: string;
-    item?: any;
+    item?: unknown;
     tenantId: string;
-    patch?: any;
+    patch?: unknown;
     targetUserTenantId?: string;
     targetUserTenantIds?: string[]; // Batch broadcast to multiple users (SECURE)
-    payload?: any; // Custom payload for notification-based broadcasts
+    payload?: RealtimePayload; // Custom payload for notification-based broadcasts
 }): Promise<void> {
     const REALTIME_URL = process.env.REALTIME_URL;
     const WS_SECRET = process.env.WS_SECRET;
@@ -39,26 +83,9 @@ export async function broadcastRealtimeEvent({
     }
 
     // Use custom payload if provided, otherwise build from item/patch
-    const payload: any = customPayload || {
-        tenantId,
-        category,
-        id: itemId,
-    };
-
-    // Only add item/patch data if not using custom payload
-    if (!customPayload) {
-        if (event === "category:itemCreated") {
-            payload.item = item;
-            payload.createdAt = new Date().toISOString();
-        } else if (event === "category:itemUpdated") {
-            payload.patch = patch;
-            payload.updatedAt = new Date().toISOString();
-        } else if (event === "category:itemDeleted") {
-            payload.deletedAt = new Date().toISOString();
-        } else if (event === "scope:refetch") {
-            payload.scope = category; // For refetch, category is the scope to refetch
-        }
-    }
+    const payload: RealtimePayload =
+        customPayload ||
+        buildDefaultMessage(event, { tenantId, category, id: itemId }, item, patch).payload;
 
     const resp = await fetch(`${REALTIME_URL}/broadcast`, {
         method: "POST",

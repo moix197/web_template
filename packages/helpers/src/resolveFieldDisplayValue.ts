@@ -2,10 +2,13 @@
  * A single select option as it appears in a config form field's `options` array.
  * `name` is polymorphic: a plain string label, or an i18n map (e.g. `{ en, es }`).
  */
-interface ResolverOption {
+export interface ResolverOption {
     value: unknown;
-    name?: string | Record<string, unknown>;
+    name?: string | Record<string, string>;
 }
+
+/** An `options` entry: usually `{ value, name }`, occasionally a bare string. */
+export type ResolverOptionEntry = ResolverOption | string;
 
 /**
  * A pragmatic shape of a config form field, intentionally loose.
@@ -15,9 +18,17 @@ interface ResolverOption {
  * meaning "populate this select dynamically from that category". The runtime
  * config is the source of truth — we do not depend on a strict shared interface.
  */
-interface ResolverField {
+export interface ResolverField {
     name: string;
-    options?: ResolverOption[] | string | null;
+    options?: ResolverOptionEntry[] | string | null;
+}
+
+/** The category config slice the resolver reads (create/update form fields). */
+export interface ResolverCategoryConfig {
+    forms?: {
+        create?: { values?: ResolverField[] };
+        update?: { values?: ResolverField[] };
+    };
 }
 
 /**
@@ -59,32 +70,33 @@ interface ResolverField {
  * // String-ref options (e.g. options: "roles") → returns raw value, no throw
  * resolveFieldDisplayValue("role", "admin", config, "invites"); // "admin"
  */
-function resolveFieldDisplayValue(
+function resolveFieldDisplayValue<TValue>(
     fieldPath: string,
-    rawValue: any,
-    config: any,
+    rawValue: TValue,
+    config: Record<string, ResolverCategoryConfig | undefined> | null | undefined,
     category: string
-): any {
+): TValue | string {
     if (rawValue == null || !config || !category) return rawValue;
     const catConfig = config[category];
     const formFields =
         catConfig?.forms?.create?.values || catConfig?.forms?.update?.values;
     if (!formFields) return rawValue;
-    const field = formFields.find((f: ResolverField) => f.name === fieldPath);
+    const field = formFields.find((f) => f.name === fieldPath);
     if (!field) return rawValue;
     // The only behavioral change vs. the prior local resolvers: a plain
     // null/undefined guard (`if (!field?.options)`) is widened to an array
     // guard so a string-ref `options` (e.g. "roles") no longer crashes on
     // `.find` — it returns the raw value, exactly like an array-miss.
     if (!Array.isArray(field.options)) return rawValue;
+    // A bare-string entry has no `value`/`name` (as the property read gave).
     const option = field.options.find(
-        (o: ResolverOption) => o.value === rawValue
+        (o) => (typeof o === "string" ? undefined : o.value) === rawValue
     );
     if (!option) return rawValue;
-    const name = option.name;
+    const name = typeof option === "string" ? undefined : option.name;
     if (typeof name === "string") return name;
     if (name && typeof name === "object")
-        return (name as any).en ?? Object.values(name)[0] ?? rawValue;
+        return name.en ?? Object.values(name)[0] ?? rawValue;
     return rawValue;
 }
 
