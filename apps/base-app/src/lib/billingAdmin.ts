@@ -1,0 +1,54 @@
+// Auth + dependency wiring for the operator billing routes
+// (/api/admin/billing/*). Logic lives in @moix197/payments
+// (billingAdminActions); this file only resolves the caller and the db deps.
+import { Types } from "mongoose";
+import { requireUserWithRole } from "@moix197/web_auth";
+import { addItemsWithTransaction, getDataFromDb } from "@moix197/db/server";
+import { idToString, isObjectIdString } from "@moix197/helpers";
+import {
+    BILLING_OPERATOR_ROLES,
+    type BillingActionDeps,
+    type BillingOperator,
+} from "@moix197/payments/server";
+import { basicModels } from "@/data/models/models";
+
+export function requireSystemTenantId(): string {
+    const id = process.env.SYSTEM_TENANT_ID;
+    if (!isObjectIdString(id)) throw new Error("Server misconfiguration: SYSTEM_TENANT_ID.");
+    return id;
+}
+
+/**
+ * Caller must hold the top system role both as `users.role` and as an active
+ * membership of the SYSTEM tenant (the guard DB-verifies both per request).
+ */
+export async function requireBillingOperator(req: Request): Promise<BillingOperator> {
+    const systemTenantId = requireSystemTenantId();
+    const { userToken, userTenant, roles } = await requireUserWithRole({
+        req,
+        allowedSystemRoles: [...BILLING_OPERATOR_ROLES],
+        allowedTenantRoles: [...BILLING_OPERATOR_ROLES],
+        secret: process.env.NEXTAUTH_SECRET!,
+        category: "userTenants",
+        models: basicModels,
+        data: { tenantId: systemTenantId },
+        populate: { path: "tenantId" },
+    });
+    return {
+        userId: idToString(userToken?.id) ?? "",
+        userTenantId: idToString(userTenant?._id) ?? "",
+        systemRole: roles?.systemRole ?? null,
+        membershipRole: userTenant?.role ?? null,
+        membershipTenantId: idToString(userTenant?.tenantId) ?? "",
+    };
+}
+
+export function billingActionDeps(): BillingActionDeps {
+    return {
+        getDataFromDb,
+        addItemsWithTransaction,
+        generateId: () => new Types.ObjectId().toHexString(),
+        models: basicModels,
+        systemTenantId: requireSystemTenantId(),
+    };
+}

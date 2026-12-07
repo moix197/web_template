@@ -41,6 +41,8 @@ export {
     buildAuditLogEntry,
     auditLogInsertOperation,
     writeAuditLog,
+    parseAuditLogListQuery,
+    AUDIT_LIST_MAX_LIMIT,
     type AuditLogInput,
     type AuditLogEntry,
 } from "./utils/auditLog";

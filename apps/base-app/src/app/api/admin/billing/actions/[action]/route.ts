@@ -1,0 +1,31 @@
+// Audited operator billing actions (platform billing, SYSTEM owner only).
+//
+// POST /api/admin/billing/actions/<action>
+//   action: comp-subscription | cancel-subscription | mark-invoice-paid |
+//           void-invoice | refund-invoice | reactivate-tenant
+// Body: target id(s), `expectedStatus` (compare-and-set) and a non-empty
+// `reason`; see packages/payments/README.md "Operator billing actions".
+// A stale/double submit returns 200 with `result.applied: false`.
+
+import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { runBillingAdminAction } from "@moix197/payments/server";
+import { billingActionDeps, requireBillingOperator } from "@/lib/billingAdmin";
+
+function actionFromUrl(url: string): string {
+    const segments = new URL(url).pathname.split("/").filter(Boolean);
+    return segments[segments.length - 1] ?? "";
+}
+
+async function runAction(req: Request) {
+    const operator = await requireBillingOperator(req);
+    const body = await req.json().catch(() => ({}));
+    const result = await runBillingAdminAction(actionFromUrl(req.url), body, operator, billingActionDeps());
+    return {
+        result,
+        message: result.applied
+            ? "Billing action applied."
+            : "No change: the target is not in the expected status.",
+    };
+}
+
+export const POST = apiHandler({ POST: runAction });

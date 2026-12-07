@@ -18,6 +18,11 @@ describe("billing configs: client-writable update fields", () => {
         expect(updateFields(transactions)).toEqual(["paymentMethod"]);
     });
 
+    it("transactions: nothing is client-creatable (manual payments only via the audited operator action)", () => {
+        const createFields = (transactions as any).forms?.create?.values ?? (transactions as any).forms?.create ?? [];
+        expect(createFields).toEqual([]);
+    });
+
     it("subscriptions: nothing is writable", () => {
         expect(updateFields(subscriptions)).toEqual([]);
     });
