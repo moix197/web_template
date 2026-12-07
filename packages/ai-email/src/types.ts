@@ -1,5 +1,5 @@
 import type { AiDraftStatus, AiIntent, LifecycleStatus } from "@moix197/helpers";
-import type { DocumentId, ModelRegistry } from "@moix197/email-integrations";
+import type { DocumentId, IncomingEmail, ModelRegistry } from "@moix197/email-integrations";
 
 // ============================================================================
 // AI Pipeline Job Data — domain type owned by ai-email package
@@ -80,7 +80,8 @@ export interface ContextData {
     incomingEmailId: string;
     threadHistory: Array<{
         subject: string;
-        from: string;
+        /** Sender address; the stored `from` object when it has no `email`. */
+        from: string | IncomingEmail["from"];
         snippet: string;
         receivedAt: Date;
     }>;

@@ -1,7 +1,7 @@
 import type { AiIntent } from "@moix197/helpers";
 import type { GetDataFromDbFn, IncomingEmail, ModelRegistry } from "@moix197/email-integrations";
 import type { ContextData, ContextScopeRule } from "../types";
-import { fromEmailField, senderAddressOf } from "./emailFields";
+import { fromEmailField } from "./emailFields";
 
 export type { ContextScopeRule };
 
@@ -195,7 +195,7 @@ async function buildThreadHistory(
         .slice(-5)
         .map((e) => ({
             subject: (e.subject ?? "").slice(0, maxChars),
-            from: senderAddressOf(e.from),
+            from: fromEmailField(e.from) ?? e.from ?? "",
             snippet: (e.snippet ?? "").slice(0, maxChars),
             receivedAt: e.receivedAt ?? e.createdAt ?? new Date(),
         }));
