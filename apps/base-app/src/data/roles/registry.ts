@@ -25,6 +25,10 @@ export type RoleTemplate = {
   permissions: Permission[];
   fieldPermissions?: FieldPermissions;
   globalVisibility?: string[]; // categories where role sees ALL items (["*"] = all categories)
+  // Hierarchy rank (higher = more privileged). A member may only manage
+  // memberships and assign roles ranked at or below their own (see
+  // server-helpers membershipGuard). Roles without a rank cannot manage members.
+  rank: number;
 };
 
 export type IndustryRoles = Record<string, RoleTemplate>; // key -> template
@@ -36,6 +40,7 @@ export const industryRoleRegistry: Record<
   system: {
     owner: {
       key: "owner",
+      rank: 100,
       label: "owner",
       permissions: [
         "plans:*",
@@ -60,6 +65,7 @@ export const industryRoleRegistry: Record<
     },
     user: {
       key: "user",
+      rank: 10,
       label: "user",
       permissions: [
         "plans:*",
@@ -76,6 +82,7 @@ export const industryRoleRegistry: Record<
   weddings: {
     owner: {
       key: "owner",
+      rank: 100,
       label: "Owner",
       permissions: [
         "plans:*",
@@ -110,6 +117,7 @@ export const industryRoleRegistry: Record<
         "userTenants:create",
         "userTenants:read",
         "userTenants:update",
+        "userTenants:delete",
         "emailIntegrations:*",
         "incomingEmails:read",
         "incomingEmails:update",
@@ -130,6 +138,7 @@ export const industryRoleRegistry: Record<
     },
     powerAdmin: {
       key: "powerAdmin",
+      rank: 90,
       label: "power admin",
       inherits: ["owner"],
       globalVisibility: ["projects", "tasks"], // Owner sees all items in all categories
@@ -137,11 +146,18 @@ export const industryRoleRegistry: Record<
     },
     admin: {
       key: "admin",
+      rank: 80,
       label: "Admin",
       globalVisibility: ["projects", "tasks"], // Owner sees all items in all categories
       permissions: [
-        "userTenants:*",
-        "tenants:*",
+        // Member management only; tenant deletion is owner-only and the
+        // membership guard stops admins from touching higher-ranked members.
+        "userTenants:create",
+        "userTenants:read",
+        "userTenants:update",
+        "userTenants:delete",
+        "tenants:read",
+        "tenants:update",
         "projects:*",
         "tasks:*",
         "weddings:*",
@@ -177,6 +193,7 @@ export const industryRoleRegistry: Record<
     },
     projectDirector: {
       key: "projectDirector",
+      rank: 60,
       label: "project director",
       permissions: [
         "tasks:*",
@@ -208,6 +225,7 @@ export const industryRoleRegistry: Record<
     },
     projectLead: {
       key: "projectLead",
+      rank: 50,
       label: "peroject lead",
       permissions: [
         "tasks:*",
@@ -241,6 +259,7 @@ export const industryRoleRegistry: Record<
     },
     videographer: {
       key: "videographer",
+      rank: 30,
       label: "Videographer",
       permissions: [
         "tenants:read",
@@ -347,11 +366,12 @@ export const industryRoleRegistry: Record<
     },
     editor: {
       key: "editor",
+      rank: 30,
       label: "Editor",
       permissions: [
         "tasks:read",
-        "tenants:*",
-        "userTenants:*",
+        "tenants:read",
+        "userTenants:read",
         "projects:read",
         "weddings:read",
         "shoot_sessions:read",
@@ -442,6 +462,7 @@ export const industryRoleRegistry: Record<
     },
     guest: {
       key: "guest",
+      rank: 0,
       label: "guest",
       permissions: [],
     },
@@ -449,6 +470,7 @@ export const industryRoleRegistry: Record<
   gyms: {
     owner: {
       key: "owner",
+      rank: 100,
       label: "Owner",
       permissions: [
         "*",
@@ -471,6 +493,7 @@ export const industryRoleRegistry: Record<
     },
     admin: {
       key: "admin",
+      rank: 80,
       label: "Admin",
       permissions: [
         "members:*",
@@ -486,16 +509,19 @@ export const industryRoleRegistry: Record<
     },
     trainer: {
       key: "trainer",
+      rank: 50,
       label: "Trainer",
       permissions: ["members:read", "sessions:update", "userPreferences:*"],
     },
     subscriber: {
       key: "subscriber",
+      rank: 10,
       label: "Subscriber",
       permissions: ["plans:read", "userPreferences:*"],
     },
     viewer: {
       key: "viewer",
+      rank: 10,
       label: "Viewer",
       permissions: ["tenants:read", "plans:read", "userPreferences:*"],
     },

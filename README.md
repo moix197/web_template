@@ -1176,6 +1176,8 @@ These fields continue to work but new code should use the `dates` array for indu
 -   **Data Isolation**: All data filtered by `tenantId`. Read routes apply it last via `scopeFilterToTenant()` (`@moix197/helpers`) so client filters can't override it. Client filters go through `parseFiltersAndSort()` (drops `$`-operator keys and object values, escapes and caps regex input at 100 chars) or `sanitizeEqualityFilter()` (primitive equality only, optional key allow-list)
 -   **Single-item writes**: `/api/delete` and `/api/update` require a 24-hex ObjectId string and match `{ _id, tenantId }` built by `buildTenantItemFilter()` (`@moix197/server-helpers`) from the verified membership (`getMembershipTenantId()`); `tenants` items must be the active tenant and `users` items the caller. The primary delete runs as `deleteOne` (`single: true` transaction op)
 -   **Input Validation**: Config-driven validation rules. User HTML (`richText` fields, comment bodies, book pages) goes through the allow-list sanitizer `sanitizeRichTextHtml()` (`@moix197/helpers/src/sanitizeHtml`, built on `sanitize-html`) on write in `validateValuesFromDataModelAndReturnOnlyValidOnes` and again before any `dangerouslySetInnerHTML`; never render user HTML without it. Book pages render with `sanitizeBookHtml()`, which additionally allows a few inline styles (color, background-color, text-align, font-weight, font-style, text-decoration) and https iframes from YouTube / youtube-nocookie / player.vimeo.com; comments keep the strict profile
+-   **Select options**: `select` / `searchableSelect` / `multiSearchableSelect` fields with static `options` (string arrays or `{ value, name }` objects) reject values outside the list (e.g. `tenants.industry` only accepts the industries listed in its create form). String option sources are only enforced when the caller injects `resolveOptions` into `validateValuesFromDataModelAndReturnOnlyValidOnes`; `buildOptionsResolver(industry)` (`apps/base-app/src/data/roles/utils.ts`) resolves `"roles"` to the tenant industry's role keys (wired in `/api/generateWorkspaceInvite`). Other DB-backed sources (`"contacts"`, `"userTenants"`, ...) are not resolved
+-   **Membership hierarchy**: every role in `roles/registry.ts` has a numeric `rank` (owner highest). `userTenants` runs the `validateMembershipChange` hook (`@moix197/server-helpers`) on update and delete: members can only manage and assign roles ranked at or below their own, cannot change their own role or status, and the last active owner cannot be demoted, deactivated or deleted. `userTenants` sets `disableBulkUpdate: true` because `/api/bulkUpdate` skips hooks
 -   **Payment Security**: Auto-encrypted merchant credentials
 
 ### Permission System
@@ -3441,6 +3443,7 @@ await fetch("/api/bulkUpdate", {
 -   Requires `{category}:update` permission
 -   Validates tenant ownership of all items
 -   Uses same field validation as single update
+-   Does NOT run lifecycle hooks: categories with `disableBulkUpdate: true` (e.g. `userTenants`) are rejected
 -   Backend helper: `bulkUpdateDocuments()` in `@moix197/db`
 
 ### Authentication Context

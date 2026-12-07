@@ -7,7 +7,7 @@ import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/vali
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { bulkUpdateDocuments } from "@moix197/db/utils/crud";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
-import { resolveTenantId, getMembershipTenantId } from "@moix197/server-helpers";
+import { resolveTenantId, getMembershipTenantId, assertBulkUpdateAllowed } from "@moix197/server-helpers";
 
 interface BulkUpdateRequestBody {
     category: string;
@@ -38,6 +38,7 @@ async function bulkUpdateDataRoute(): Promise<any> {
 function resolveContext(body: BulkUpdateRequestBody, userToken: any, userTenant: any) {
     const activeTenantConfigs = getConfigByCategory(userTenant?.tenantId?.industry);
     const cfgForCat = activeTenantConfigs[body.category];
+    assertBulkUpdateAllowed(cfgForCat, body.category);
 
     const allowed = allowedFieldsForAction(
         cfgForCat,

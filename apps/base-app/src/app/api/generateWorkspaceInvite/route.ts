@@ -5,6 +5,7 @@ import { basicModels } from "@/data/models/models";
 import { addItemToDb, checkIfItemExistsOnDb, getDataFromDb, findOneAndUpdateInDb } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
+import { buildOptionsResolver } from "@/data/roles/utils";
 import { generateInviteToken } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions, runFieldListHooks } from "@moix197/helpers/server";
@@ -50,6 +51,7 @@ async function create(): Promise<CreateResponse> {
         category: body.category,
         values: body.data,
         validFields: categoryConfig?.forms?.create.values,
+        resolveOptions: buildOptionsResolver(userTenant?.tenantId?.industry),
     });
 
     await runFieldListHooks({
