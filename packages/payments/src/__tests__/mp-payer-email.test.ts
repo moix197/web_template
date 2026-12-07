@@ -138,6 +138,15 @@ describe("MercadoPagoProvider.createSubscription — no-plan inline auto_recurri
         expect(result.subscriptionId).toBe(PREAPPROVAL_ID);
     });
 
+    it("passes an absent plan currency through to PreApproval.create unchanged (no early throw)", async () => {
+        const provider = makeProvider();
+        await provider.createSubscription(makeParams({ plan: makePlan({ currency: undefined }) }));
+
+        expect(mockPreApprovalCreate).toHaveBeenCalledOnce();
+        const body = mockPreApprovalCreate.mock.calls[0][0].body;
+        expect(body.auto_recurring).toHaveProperty("currency_id", undefined);
+    });
+
     it("does NOT send preapproval_plan_id in the PreApproval.create body", async () => {
         const provider = makeProvider();
         await provider.createSubscription(makeParams());

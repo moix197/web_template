@@ -4,7 +4,9 @@
  * The body is untrusted JSON (`unknown`). It is read once here into the
  * documented PayPal shape: every field is optional and keeps only values of
  * the documented type, so callers can use optional chaining without casts.
- * The original body is still what gets stored (`CanonicalPaymentEvent.raw`).
+ * Money amounts keep their string form so `parseFloat` sees exactly what it
+ * saw on the raw body. The original body is still what gets stored
+ * (`CanonicalPaymentEvent.raw`).
  *
  * @package @moix197/payments
  */
@@ -66,11 +68,19 @@ function readArray<T>(value: unknown, readItem: (item: unknown) => T): T[] | und
     return Array.isArray(value) ? value.map(readItem) : undefined;
 }
 
+/**
+ * An amount leaf as the string `parseFloat` converts it to: `parseFloat(x)`
+ * and `parseFloat(String(x))` are identical for every JSON value.
+ */
+function readNumericString(value: unknown): string | undefined {
+    return value === null || value === undefined ? undefined : String(value);
+}
+
 function readAmount(value: unknown): PayPalWebhookAmount | undefined {
     if (!isRecord(value)) return undefined;
     return {
-        total: readString(value.total),
-        value: readString(value.value),
+        total: readNumericString(value.total),
+        value: readNumericString(value.value),
         currency: readString(value.currency),
         currency_code: readString(value.currency_code),
     };
@@ -120,11 +130,15 @@ export function readPayPalWebhookResource(payload: unknown): PayPalWebhookResour
     return isRecord(payload) ? readResource(payload.resource) : undefined;
 }
 
-/** Reads a PayPal webhook body. Throws when the body is not a JSON object. */
+/**
+ * Reads a PayPal webhook body. A null / undefined body throws the TypeError a
+ * property read on it throws; any other non-object body reads as empty.
+ */
 export function readPayPalWebhookPayload(body: unknown): PayPalWebhookPayload {
-    if (!isRecord(body)) {
-        throw new TypeError("PayPal webhook body must be a JSON object");
+    if (body === null || body === undefined) {
+        throw new TypeError(`Cannot read properties of ${body} (reading 'id')`);
     }
+    if (!isRecord(body)) return {};
     return {
         id: readString(body.id),
         event_type: readString(body.event_type),

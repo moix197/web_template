@@ -14,10 +14,9 @@ import type {
     BillablePlan,
     WebhookHeaders,
 } from "../interface";
-import { isRecord, readStringField } from "../documents";
+import { isRecord, readJsonProperty, readStringField } from "../documents";
 import {
     readPayPalWebhookPayload,
-    type PayPalWebhookLink,
     type PayPalWebhookPayload,
 } from "../helpers/paypalPayload";
 import type {
@@ -70,31 +69,10 @@ export function hasPlausiblePayPalTransmission(
     return Number.isFinite(sentAt) && Math.abs(now - sentAt) <= PAYPAL_WEBHOOK_MAX_AGE_MS;
 }
 
-/** Fields read from PayPal REST responses (untrusted JSON; absent when not a string). */
-interface PayPalRestResponse {
-    id?: string;
-    status?: string;
-    plan_id?: string;
-    verification_status?: string;
-    access_token?: string;
-    links?: PayPalWebhookLink[];
-}
-
-function readPayPalRestResponse(json: unknown): PayPalRestResponse {
-    if (!isRecord(json)) return {};
-    const text = (value: unknown) => (typeof value === "string" ? value : undefined);
-    return {
-        id: text(json.id),
-        status: text(json.status),
-        plan_id: text(json.plan_id),
-        verification_status: text(json.verification_status),
-        access_token: text(json.access_token),
-        links: Array.isArray(json.links)
-            ? json.links.map((link: unknown) =>
-                  isRecord(link) ? { rel: text(link.rel), href: text(link.href) } : {}
-              )
-            : undefined,
-    };
+/** A provider-assigned id from a PayPal REST response (undefined when absent / not a string). */
+function readPayPalId(json: unknown): string | undefined {
+    const id = readJsonProperty(json, "id");
+    return typeof id === "string" ? id : undefined;
 }
 
 export class PayPalProvider implements PaymentProvider {
@@ -269,7 +247,7 @@ export class PayPalProvider implements PaymentProvider {
     async createSubscriptionPlan(
         plan: BillablePlan,
         deps: CreateSubscriptionPlanDeps
-    ): Promise<{ billingPlanId: string; productId?: string }> {
+    ): Promise<{ billingPlanId: string | undefined; productId?: string }> {
         const { updateItemFromDb, models } = deps;
         const billingPlanIdKey = "paypal_billing_plan_id";
         const productIdKey = "paypal_product_id";
@@ -284,7 +262,7 @@ export class PayPalProvider implements PaymentProvider {
         }
 
         // STEP 1: Get or create PayPal product (required for billing plan)
-        let productId: string = existingProductId || "";
+        let productId: string | undefined = existingProductId || "";
         if (!productId) {
             console.log(`Creating PayPal product for plan: ${plan.name}`);
             productId = await this.getOrCreateProduct({
@@ -439,18 +417,34 @@ export class PayPalProvider implements PaymentProvider {
                 );
             }
 
-            const result = readPayPalRestResponse(await response.json());
-            if (!result.id || !result.links) {
-                throw new Error("PayPal subscription response has no id/links");
+            const result: unknown = await response.json();
+            const links = readJsonProperty(result, "links");
+            if (!Array.isArray(links)) {
+                // The same failure the untyped `result.links.find(...)` call raised.
+                throw new TypeError(
+                    links === null || links === undefined
+                        ? `Cannot read properties of ${links} (reading 'find')`
+                        : "result.links.find is not a function"
+                );
             }
 
             // Find approval URL
-            const approvalUrl =
-                result.links.find((link) => link.rel === "approve")
-                    ?.href || "";
+            const approvalLink: unknown = links.find(
+                (link: unknown) => readJsonProperty(link, "rel") === "approve"
+            );
+            const approvalHref =
+                approvalLink === undefined ? undefined : readJsonProperty(approvalLink, "href");
+            const approvalUrl = typeof approvalHref === "string" ? approvalHref || "" : "";
+
+            // `subscriptionId` is typed `string` by the PaymentProvider contract
+            // and the subscription route; a response without one cannot satisfy it.
+            const subscriptionId = readPayPalId(result);
+            if (subscriptionId === undefined) {
+                throw new Error("PayPal subscription response has no id");
+            }
 
             return {
-                subscriptionId: result.id,
+                subscriptionId,
                 approvalUrl,
                 // PayPal handles proration natively via a two-billing-cycle plan
                 // (TRIAL cycle for proratedAmount + REGULAR cycle for full price).
@@ -492,11 +486,14 @@ export class PayPalProvider implements PaymentProvider {
                 throw new Error(`Failed to get subscription details: ${error}`);
             }
 
-            const data = readPayPalRestResponse(await response.json());
+            const data: unknown = await response.json();
+            const id = readJsonProperty(data, "id");
+            const status = readJsonProperty(data, "status");
+            const planId = readJsonProperty(data, "plan_id");
             return {
-                providerSubscriptionId: data.id ?? providerSubscriptionId,
-                status: data.status ?? "UNKNOWN",
-                billingPlanId: data.plan_id,
+                providerSubscriptionId: typeof id === "string" ? id : providerSubscriptionId,
+                status: typeof status === "string" ? status : "UNKNOWN",
+                billingPlanId: typeof planId === "string" ? planId : undefined,
             };
         } catch (error) {
             console.error("PayPal getSubscriptionDetails error:", error);
@@ -595,8 +592,8 @@ export class PayPalProvider implements PaymentProvider {
                 }
             );
 
-            const result = readPayPalRestResponse(await response.json());
-            return result.verification_status === "SUCCESS";
+            const result: unknown = await response.json();
+            return readJsonProperty(result, "verification_status") === "SUCCESS";
         } catch (error) {
             console.error("PayPal webhook verification error:", error);
             return false;
@@ -619,7 +616,7 @@ export class PayPalProvider implements PaymentProvider {
 
         const base = {
             tenantId: systemTenantId,
-            providerEventId: event.id ?? "",
+            providerEventId: event.id,
             raw: body,
         };
 
@@ -798,7 +795,7 @@ export class PayPalProvider implements PaymentProvider {
         productId?: string;
         name: string;
         description: string;
-    }): Promise<string> {
+    }): Promise<string | undefined> {
         try {
             const accessToken = await this.getAccessToken();
 
@@ -854,9 +851,7 @@ export class PayPalProvider implements PaymentProvider {
                 throw new Error(`PayPal product creation failed: ${error}`);
             }
 
-            const result = readPayPalRestResponse(await response.json());
-            if (!result.id) throw new Error("PayPal product response has no id");
-            return result.id;
+            return readPayPalId(await response.json());
         } catch (error) {
             console.error("PayPal getOrCreateProduct error:", error);
             throw new Error(`Failed to get/create PayPal product: ${error}`);
@@ -867,13 +862,13 @@ export class PayPalProvider implements PaymentProvider {
      * Create a billing plan for subscriptions.
      */
     async createBillingPlan(params: {
-        productId: string;
+        productId: string | undefined;
         name: string;
         description: string;
         amount: number;
         currency: string;
         interval: "MONTH" | "YEAR";
-    }): Promise<string> {
+    }): Promise<string | undefined> {
         try {
             const accessToken = await this.getAccessToken();
 
@@ -928,9 +923,7 @@ export class PayPalProvider implements PaymentProvider {
                 );
             }
 
-            const result = readPayPalRestResponse(await response.json());
-            if (!result.id) throw new Error("PayPal billing plan response has no id");
-            return result.id;
+            return readPayPalId(await response.json());
         } catch (error) {
             console.error("PayPal createBillingPlan error:", error);
             throw new Error(`Failed to create PayPal billing plan: ${error}`);
@@ -960,7 +953,7 @@ export class PayPalProvider implements PaymentProvider {
                 };
             };
         }>;
-    }): Promise<string> {
+    }): Promise<string | undefined> {
         try {
             const accessToken = await this.getAccessToken();
 
@@ -1008,10 +1001,9 @@ export class PayPalProvider implements PaymentProvider {
                 );
             }
 
-            const result = readPayPalRestResponse(await response.json());
-            console.log("Created dynamic PayPal billing plan:", result.id);
-            if (!result.id) throw new Error("PayPal billing plan response has no id");
-            return result.id;
+            const result: unknown = await response.json();
+            console.log("Created dynamic PayPal billing plan:", readJsonProperty(result, "id"));
+            return readPayPalId(result);
         } catch (error) {
             console.error("PayPal createDynamicBillingPlan error:", error);
             throw new Error(
@@ -1090,7 +1082,7 @@ export class PayPalProvider implements PaymentProvider {
             }
         );
 
-        const data = readPayPalRestResponse(await response.json());
-        return `Bearer ${data.access_token}`;
+        const data: unknown = await response.json();
+        return `Bearer ${readJsonProperty(data, "access_token")}`;
     }
 }

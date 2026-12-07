@@ -18,13 +18,14 @@ import { checkDateNotification, escapeHtml } from "@moix197/helpers";
 import { resolveTenantLanguage } from "@moix197/i18n/server";
 import { translateString } from "@moix197/i18n";
 import type { InitializePaymentProvider } from "./subscription";
-import type {
-    DbId,
-    GetDataFromDb,
-    ModelRegistry,
-    SecureBroadcast,
-    SubscriptionDoc,
-    UpdateItemFromDb,
+import {
+    toDate,
+    type DbId,
+    type GetDataFromDb,
+    type ModelRegistry,
+    type SecureBroadcast,
+    type SubscriptionDoc,
+    type UpdateItemFromDb,
 } from "../documents";
 
 /** The `sendEmails` call the trial emails make (`@moix197/mailer/server`). */
@@ -78,14 +79,16 @@ function isNotificationModel(value: unknown): value is NotificationModelLike {
 }
 
 /**
- * The bill-to contact of a trial subscription. Throws (like the property read
- * it replaces) when the subscription has none, so the caller's catch skips the
- * emails for it.
+ * `subscription.billToDisplay[key]`, throwing the same TypeError the property
+ * read throws when the subscription has no bill-to (the caller's catch then
+ * skips the emails for it).
  */
-function trialBillTo(subscription: TrialSubscription): { name: string; email: string } {
+function trialBillTo(subscription: TrialSubscription, key: "name" | "email"): string {
     const billTo = subscription.billToDisplay;
-    if (!billTo) throw new TypeError("Trial subscription has no billToDisplay");
-    return billTo;
+    if (billTo === null || billTo === undefined) {
+        throw new TypeError(`Cannot read properties of ${billTo} (reading '${key}')`);
+    }
+    return billTo[key];
 }
 
 /**
@@ -693,13 +696,18 @@ async function createTrialNotification(
 
         // Create notification for each owner
         const NotificationModel = models.notifications;
-        if (!isNotificationModel(NotificationModel)) {
+        if (!NotificationModel) {
             console.error("[TrialExpiry] Notification model not found");
             return;
         }
 
         for (const recipientId of recipientIds) {
             const recipientDisplay = await getUserDisplay(recipientId, models);
+
+            if (!isNotificationModel(NotificationModel)) {
+                // The same failure calling a missing `create` raises.
+                throw new TypeError("NotificationModel.create is not a function");
+            }
 
             await NotificationModel.create({
                 tenantId: tenantId,
@@ -795,8 +803,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
         let tenantsFrozen = 0;
 
         for (const subscription of trialSubscriptions) {
-            // A missing endDate gives an Invalid Date (never expired / warned).
-            const trialEndDate = new Date(subscription.meta?.trial?.endDate ?? Number.NaN);
+            const trialEndDate = toDate(subscription.meta?.trial?.endDate);
             const sentWarningDays =
                 subscription.meta?.trial?.warningsSent || [];
 
@@ -868,12 +875,12 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                         subscription.parent_id.name,
                         subscription.parent_id.slug,
                         subscription.parent_id._id.toString(),
-                        trialBillTo(subscription).name,
+                        trialBillTo(subscription, "name"),
                         subscription.parent_id,
                     );
 
                     await sendEmails({
-                        recipients: [trialBillTo(subscription).email],
+                        recipients: [trialBillTo(subscription, "email")],
                         subject: expiredContent.subject,
                         body: expiredContent.body,
                         template: "custom",
@@ -914,14 +921,14 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                         subscription.parent_id.name,
                         subscription.parent_id.slug,
                         subscription.parent_id._id.toString(),
-                        trialBillTo(subscription).name,
+                        trialBillTo(subscription, "name"),
                         daysRemaining,
                         trialEndDate.toLocaleDateString(),
                         subscription.parent_id,
                     );
 
                     await sendEmails({
-                        recipients: [trialBillTo(subscription).email],
+                        recipients: [trialBillTo(subscription, "email")],
                         subject: warningContent.subject,
                         body: warningContent.body,
                         template: "custom",
@@ -1217,11 +1224,8 @@ export async function cleanupDuplicateActiveSubscriptions(
             );
 
             // Sort by createdAt descending (most recent first)
-            // A missing createdAt is an Invalid Date (NaN), as before.
             parentSubscriptions.sort(
-                (a, b) =>
-                    new Date(b.createdAt ?? Number.NaN).getTime() -
-                    new Date(a.createdAt ?? Number.NaN).getTime(),
+                (a, b) => toDate(b.createdAt).getTime() - toDate(a.createdAt).getTime(),
             );
 
             // Keep the first one (most recent), cancel the rest

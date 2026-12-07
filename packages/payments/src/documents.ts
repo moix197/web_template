@@ -292,6 +292,29 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null;
 }
 
+/**
+ * `value[key]` with plain JavaScript property-read semantics, for untrusted
+ * JSON read exactly as untyped code read it: throws the engine's TypeError for
+ * null / undefined, and yields undefined for other primitives (none of the keys
+ * read through it exist on primitive prototypes).
+ */
+export function readJsonProperty(value: unknown, key: string): unknown {
+    if (value === null || value === undefined) {
+        throw new TypeError(`Cannot read properties of ${value} (reading '${key}')`);
+    }
+    return isRecord(value) ? value[key] : undefined;
+}
+
+/**
+ * `new Date(value)` for a possibly-absent date, with the JavaScript results:
+ * undefined → Invalid Date, null → the epoch.
+ */
+export function toDate(value: DbDate | null | undefined): Date {
+    if (value === undefined) return new Date(Number.NaN);
+    if (value === null) return new Date(0);
+    return new Date(value);
+}
+
 /** `record[key]` when it is a string (e.g. a provider id cached in `Plan.meta`). */
 export function readStringField(
     record: Record<string, unknown> | null | undefined,

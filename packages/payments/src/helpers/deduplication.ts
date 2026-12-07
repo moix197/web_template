@@ -1,11 +1,12 @@
 import { getDataFromDb } from "@moix197/db/server";
-import type {
-    CheckoutSessionDoc,
-    DbId,
-    InvoiceDoc,
-    ModelRegistry,
-    SubscriptionDoc,
-    UpdateItemFromDb,
+import {
+    toDate,
+    type CheckoutSessionDoc,
+    type DbId,
+    type InvoiceDoc,
+    type ModelRegistry,
+    type SubscriptionDoc,
+    type UpdateItemFromDb,
 } from "../documents";
 
 /**
@@ -103,8 +104,7 @@ export async function findOrReturnExistingPaymentSession(
         const session = existingCheckoutSessions[0];
 
         // Check if session is expired
-        // No createdAt → Invalid Date → NaN age → never treated as expired.
-        const sessionAge = Date.now() - new Date(session.createdAt ?? Number.NaN).getTime();
+        const sessionAge = Date.now() - toDate(session.createdAt).getTime();
         const isExpired = sessionAge > SESSION_EXPIRY_MINUTES * 60 * 1000;
 
         if (isExpired) {

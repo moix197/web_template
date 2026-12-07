@@ -167,8 +167,9 @@ export class MercadoPagoProvider implements PaymentProvider {
     /** Build a MercadoPagoConfig from stored credentials. */
     private buildConfig(): MercadoPagoConfig {
         return new MercadoPagoConfig({
-            // A missing token is rejected by MercadoPago on the first API call.
-            accessToken: this.credentials.mp_access_token ?? "",
+            // Passed through as-is (possibly undefined: a merchant account mid-setup);
+            // MercadoPago rejects the first API call. The SDK types it `string`.
+            accessToken: this.credentials.mp_access_token as string,
         });
     }
 
@@ -758,13 +759,6 @@ export class MercadoPagoProvider implements PaymentProvider {
         const config = this.buildConfig();
         const preApprovalClient = new PreApproval(config);
 
-        // auto_recurring needs the plan currency (MercadoPago rejects a
-        // PreApproval without it); the subscription route always passes the plan.
-        const currencyId = plan?.currency;
-        if (!currencyId) {
-            throw new Error("MercadoPago: createSubscription requires plan.currency");
-        }
-
         const result = await preApprovalClient.create({
             body: {
                 // Inline auto_recurring (no bound plan). When prorated, defer the
@@ -774,7 +768,9 @@ export class MercadoPagoProvider implements PaymentProvider {
                     frequency: plan?.intervalCount ?? 1,
                     frequency_type: intervalMap[plan?.interval ?? ""] ?? "months",
                     transaction_amount: plan?.price,
-                    currency_id: currencyId,
+                    // Passed through as-is: an absent currency is left out of the
+                    // request JSON and MercadoPago rejects it. The SDK types it `string`.
+                    currency_id: plan?.currency as string,
                     ...(isProrated
                         ? {
                               free_trial: {

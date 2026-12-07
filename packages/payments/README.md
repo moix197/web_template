@@ -42,7 +42,7 @@ The contract every provider implements (`src/interface.ts`). All methods are asy
 | `createOneTimePayment` | `(params: CreateCheckoutSessionParams) => Promise<CheckoutSessionResponse>` | Create a one-time checkout session and return its approval URL. |
 | `capturePayment` | `(orderId: string) => Promise<CaptureResponse>` | Capture a previously authorized one-time payment. |
 | `getPaymentDetails` | `(paymentId: string) => Promise<PaymentDetails>` | Fetch the current status of a one-time payment. |
-| `createSubscriptionPlan` | `(plan: BillablePlan, deps: CreateSubscriptionPlanDeps) => Promise<{ billingPlanId: string; productId?: string }>` | Idempotently create or retrieve the provider-side billing plan for a `Plan`, caching its id in `Plan.meta`. |
+| `createSubscriptionPlan` | `(plan: BillablePlan, deps: CreateSubscriptionPlanDeps) => Promise<{ billingPlanId: string | undefined; productId?: string }>` | Idempotently create or retrieve the provider-side billing plan for a `Plan`, caching its id in `Plan.meta`. |
 | `createSubscription` | `(params: CreateSubscriptionParams) => Promise<{ subscriptionId: string; approvalUrl: string; prorationChargeUrl?: string }>` | Create a per-subscriber subscription and return its approval URL. `prorationChargeUrl` is populated only for MercadoPago prorated upgrades. |
 | `getSubscriptionDetails` | `(providerSubscriptionId: string) => Promise<SubscriptionDetails>` | Fetch normalized details for a provider subscription. |
 | `cancelSubscription` | `(providerSubscriptionId: string, reason?: string) => Promise<void>` | Cancel a provider subscription. |
@@ -72,7 +72,7 @@ The normalized, provider-agnostic webhook event the dispatcher acts on. Its `typ
 | "subscription.payment_failed" | "ignored"
 ```
 
-Other fields: `tenantId` (required), `providerEventId` (required, used for the dedup unique index), `providerSubscriptionId?`, `invoiceId?`, `subscriptionId?` (OUR MongoDB `_id`), `amount?`, `currency?`, `captureId?`, and `raw: unknown` (the untouched provider payload for auditing).
+Other fields: `tenantId` (required), `providerEventId` (`string | undefined`, used for the dedup unique index; undefined only for a PayPal body without a string `id`, which then fails the claim insert), `providerSubscriptionId?`, `invoiceId?`, `subscriptionId?` (OUR MongoDB `_id`), `amount?`, `currency?`, `captureId?`, and `raw: unknown` (the untouched provider payload for auditing).
 
 ### `providerRegistry` / `ProviderRegistry`
 
