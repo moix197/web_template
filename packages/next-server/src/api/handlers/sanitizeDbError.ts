@@ -24,13 +24,14 @@ const CONNECTION_PATTERNS = /ECONNREFUSED|ETIMEDOUT|topology/i;
 export function sanitizeDbError(
     error: unknown,
     locale: string,
-): { err: true; message: string; statusCode: number } {
+): { err: true; message: string; statusCode: number; code?: string } {
     if (error instanceof UserFacingError) {
         if (error.translationKey) {
             return {
                 err: true,
                 message: serverT(error.translationKey, error.translationArgs, locale),
                 statusCode: error.statusCode,
+                ...(error.code ? { code: error.code } : {}),
             };
         }
         // Legacy string variant — pass through the English message unchanged
@@ -38,6 +39,7 @@ export function sanitizeDbError(
             err: true,
             message: error.message,
             statusCode: error.statusCode,
+            ...(error.code ? { code: error.code } : {}),
         };
     }
 

@@ -5,6 +5,12 @@ interface UserFacingErrorOptions {
     args?: Record<string, unknown>;
     /** HTTP status code to return (defaults to 400) */
     statusCode?: number;
+    /**
+     * Optional stable machine-readable code, echoed as `code` in the
+     * `{ err: true, message, code }` response so clients can branch on it
+     * (e.g. `"session_invalid"` → sign out).
+     */
+    code?: string;
 }
 
 /**
@@ -35,6 +41,8 @@ export class UserFacingError extends Error {
     translationKey?: string;
     /** Interpolation variables for the translation key, if any. */
     translationArgs?: Record<string, unknown>;
+    /** Stable machine-readable code echoed in the error response, if any. */
+    code?: string;
 
     constructor(options: UserFacingErrorOptions);
     /** @deprecated Use the `{ key, statusCode? }` object variant instead. */
@@ -49,6 +57,7 @@ export class UserFacingError extends Error {
             this.translationKey = optionsOrMessage.key;
             this.translationArgs = optionsOrMessage.args;
             this.statusCode = optionsOrMessage.statusCode ?? 400;
+            this.code = optionsOrMessage.code;
         } else {
             // Legacy string variant
             super(optionsOrMessage);
