@@ -1247,6 +1247,8 @@ weddings: {
 
 **Format:** `fieldPermissions.{category}.{action}.{parentCategory}: string[]`
 
+**Reads under a parent-scoped grant** (`/api/getData`, `/api/getBulkData`, via `fetchCategoryData`): the request must send `parentCategory` (an own config key of the tenant's industry) and `parentItemId` (ObjectId); the caller must be able to read that parent through the normal read path (permissions, data scope, visibility; otherwise `allowed: false`, same as not found); the child query is then pinned server-side to `{ scope: parentCategory, scopeId: parentItemId }` (fileSystem: files whose `rootName` is the parent id). A `parentCategory` without `parentItemId` reads nothing. Roles without a parent-scoped grant are unaffected.
+
 **Field Arrays:**
 
 -   `["*"]` - All fields (full access)

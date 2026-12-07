@@ -22,6 +22,11 @@ vi.mock("@moix197/web_auth/src/server/guard", () => ({
     allowedFieldsForAction: vi.fn(() => new Set(["title", "status"])),
 }));
 
+// Parent-scoped grants are covered by parentScopedReads.test.ts.
+vi.mock("@moix197/web_auth/src/server/helpers", () => ({
+    isParentScopedGrant: vi.fn(() => false),
+}));
+
 vi.mock("@moix197/helpers/src/visibilitySystem", () => ({
     prepareVisibilityContext: vi.fn(() => ({
         visibilityContext: undefined,
