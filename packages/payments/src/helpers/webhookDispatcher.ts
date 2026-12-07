@@ -26,6 +26,7 @@ import {
     createRecurringInvoiceAndTransaction,
 } from "./webhook";
 import { updateTenantStatusFromPlan } from "./tenantStatus";
+import { isTerminalStatus } from "@moix197/helpers";
 
 // ==================== TYPES ====================
 
@@ -89,7 +90,7 @@ export async function dispatchWebhookEvent(
     const { addItemToDb, updateItemFromDb, models } = deps;
 
     // Event-level dedup: insert a WebhookEvent record. Duplicate-key (11000)
-    // means this event was already processed — short-circuit.
+    // means the event was seen before — see `reclaimWebhookEvent`.
     let webhookEventRecord: any;
     try {
         webhookEventRecord = await addItemToDb({
@@ -105,10 +106,9 @@ export async function dispatchWebhookEvent(
             models,
         });
     } catch (err: any) {
-        if (err?.code === 11000) {
-            return { status: "already_processed" };
-        }
-        throw err;
+        if (err?.code !== 11000) throw err;
+        webhookEventRecord = await reclaimWebhookEvent(event, deps, providerName);
+        if (!webhookEventRecord) return { status: "already_processed" };
     }
 
     const markWebhookEvent = async (resultStatus: "success" | "failed") => {
@@ -154,6 +154,64 @@ export async function dispatchWebhookEvent(
         await releaseWebhookEvent();
         throw err;
     }
+}
+
+/**
+ * A claim older than this while still `processing` belongs to an attempt that
+ * died without releasing it (function timeout / crash).
+ */
+export const WEBHOOK_CLAIM_STALE_MS = 10 * 60 * 1000;
+
+/**
+ * Resolve a duplicate-key collision on the WebhookEvent claim.
+ *
+ * - `success` (or record gone) → null: a true replay, acknowledge it.
+ * - `processing`, fresh → throw: another attempt is in flight; a non-2xx makes
+ *   the provider retry later instead of the event being dropped if that
+ *   attempt dies.
+ * - `failed`, or `processing` but stale → take the claim over with a
+ *   compare-and-set on (resultStatus, processedAt) and reprocess, so a
+ *   consumed-but-unfinished claim never blocks the provider's retry.
+ */
+async function reclaimWebhookEvent(
+    event: CanonicalPaymentEvent,
+    deps: WebhookDispatchDeps,
+    providerName: string
+): Promise<any | null> {
+    const existing = (
+        await deps.getDataFromDb({
+            category: "webhookEvents",
+            data: {
+                tenantId: event.tenantId,
+                provider: providerName,
+                providerEventId: event.providerEventId,
+            },
+            models: deps.models,
+        })
+    )?.[0];
+    if (!existing || existing.resultStatus === "success") return null;
+
+    const ageMs = Date.now() - new Date(existing.processedAt ?? 0).getTime();
+    const isStale = !(ageMs < WEBHOOK_CLAIM_STALE_MS);
+    if (existing.resultStatus === "processing" && !isStale) {
+        throw new Error("Webhook event is already being processed; retry later");
+    }
+
+    const res = await deps.updateItemFromDb({
+        category: "webhookEvents",
+        id: existing._id.toString(),
+        data: { resultStatus: "processing", processedAt: new Date() },
+        filterValues: {
+            resultStatus: existing.resultStatus,
+            processedAt: existing.processedAt,
+        },
+        models: deps.models,
+    });
+    // Lost the takeover race to a concurrent retry.
+    if (typeof res?.matchedCount === "number" && res.matchedCount === 0) {
+        throw new Error("Webhook event is already being processed; retry later");
+    }
+    return existing;
 }
 
 // ==================== INNER DISPATCH (no dedup) ====================
@@ -250,6 +308,17 @@ async function dispatchSubscriptionActivated(
         },
         { getDataFromDb, updateItemFromDb }
     );
+
+    // A locally cancelled/expired subscription is never resurrected: the
+    // dedup key is state-aware, so a re-notified `authorized` PreApproval
+    // (e.g. metadata change before the provider-side cancel lands) must not
+    // re-activate it and cancel the subscription that replaced it.
+    if (isEndedSubscriptionStatus(resolved.subscription.status)) {
+        return {
+            status: "ignored",
+            message: `Subscription already ${resolved.subscription.status}; activation ignored`,
+        };
+    }
 
     // Step 2: Cancel any other active subs for this tenant BEFORE activating.
     const oldSubscriptions = await getDataFromDb({
@@ -909,6 +978,11 @@ async function handleReversal(
 }
 
 // ==================== DEFAULTS ====================
+
+/** Subscription states that never transition back to `active`. */
+function isEndedSubscriptionStatus(status: string | undefined): boolean {
+    return status === "cancelled" || (!!status && isTerminalStatus(status));
+}
 
 function defaultMapStatus(status: string): PaymentStatus {
     switch (status.toUpperCase()) {

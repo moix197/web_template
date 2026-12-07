@@ -219,6 +219,8 @@ function makeMockInvoice(overrides: Record<string, any> = {}) {
         transactions: [],
         payerCustomerId: "cust-001",
         billToEmail: "buyer@example.com",
+        amountDue: 57,
+        currency: "USD",
         ...overrides,
     };
 }
@@ -496,6 +498,8 @@ function makeMockSubscription(overrides: Record<string, any> = {}) {
         parent_id: "tenant-001",
         status: "payment_session_pending",
         planId: "plan-paid-001",
+        price: 250,
+        currency: "USD",
         interval: "month",
         intervalCount: 1,
         billingAccountCustomerId: "cust-001",
@@ -965,12 +969,9 @@ describe("PAYMENT.SALE.COMPLETED", () => {
     //    4d. updateItemFromDb invoice (add transaction ref)
     //    4e. updateItemFromDb subscription (billing period dates)
     //
-    // NOTE: The PAYMENT.SALE.COMPLETED fixture uses PayPal v1 format where
-    // amount is at resource.amount.total (not resource.amount.value) and
-    // currency is at resource.amount.currency (not currency_code).
-    // The handler reads .value/.currency_code, so amount resolves to 0
-    // and currency to "USD" (fallback). This is a known format mismatch
-    // that documents current behavior.
+    // NOTE: The PAYMENT.SALE.COMPLETED fixture uses the PayPal v1 sale shape
+    // (resource.amount.total / resource.amount.currency = "250.00" / "USD").
+    // The parser reads it (regression: it used to read .value → amount 0).
 
     const mockRecurringInvoice = {
         _id: "inv-recurring-001",
@@ -1035,8 +1036,7 @@ describe("PAYMENT.SALE.COMPLETED", () => {
                     parentModel: "Subscription",
                     parent_id: "sub-001",
                     status: "paid",
-                    // amount is 0 due to v1 format mismatch (resource.amount.total vs .value)
-                    amountDue: 0,
+                    amountDue: 250,
                     currency: "USD",
                 }),
             }),
@@ -1049,7 +1049,7 @@ describe("PAYMENT.SALE.COMPLETED", () => {
                 data: expect.objectContaining({
                     status: "paid",
                     transactionId: "6MG62750M0483321B",
-                    amount: 0, // v1 format: amount.total not amount.value
+                    amount: 250, // v1 sale shape: amount.total
                     provider: "paypal",
                 }),
             }),
@@ -1946,7 +1946,11 @@ describe("WebhookEvent dedup (Phase 1.1)", () => {
         expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
         expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(0);
         expect(secureBroadcast).not.toHaveBeenCalled();
-        expect(mocks.getDataFromDb).not.toHaveBeenCalled();
+        // Only the claim-status lookup (no business reads).
+        expect(mocks.getDataFromDb).toHaveBeenCalledTimes(1);
+        expect(mocks.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "webhookEvents" }),
+        );
     });
 });
 

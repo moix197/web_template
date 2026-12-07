@@ -346,6 +346,117 @@ describe("subscription.activated", () => {
     });
 });
 
+// ==================== M11: claim reclaim + activation guard ====================
+
+describe("dispatchWebhookEvent — duplicate claim handling (M11)", () => {
+    function makeDupDeps(existing: any, updateResult: any = { matchedCount: 1 }) {
+        const mocks = makeDbMocks();
+        const dup: any = Object.assign(new Error("duplicate key"), { code: 11000 });
+        mocks.addItemToDb.mockImplementation(async (args: any) => {
+            if (args?.category === "webhookEvents") throw dup;
+            return undefined as never;
+        });
+        mocks.getDataFromDb.mockImplementation(async (args: any) =>
+            (args?.category === "webhookEvents" ? (existing ? [existing] : []) : []) as never
+        );
+        mocks.updateItemFromDb.mockResolvedValue(updateResult as never);
+        const deps: WebhookDispatchDeps = {
+            getDataFromDb: mocks.getDataFromDb,
+            addItemToDb: mocks.addItemToDb,
+            updateItemFromDb: mocks.updateItemFromDb,
+            secureBroadcast: vi.fn(),
+            models: MODELS,
+        };
+        return { mocks, deps };
+    }
+    const ignored = makeBaseEvent({ type: "ignored" });
+    const webhookEventUpdates = (m: any) =>
+        m.mock.calls.filter(([a]: any[]) => a?.category === "webhookEvents");
+
+    it("a successfully processed event is acknowledged as already_processed", async () => {
+        const { mocks, deps } = makeDupDeps({
+            _id: "wh-1", resultStatus: "success", processedAt: new Date(),
+        });
+
+        const result = await dispatchWebhookEvent(ignored, deps, PROVIDER_NAME);
+
+        expect(result.status).toBe("already_processed");
+        expect(webhookEventUpdates(mocks.updateItemFromDb)).toHaveLength(0);
+    });
+
+    it("a claim left `failed` is taken over (CAS) and the event reprocessed", async () => {
+        const processedAt = new Date("2026-01-01T00:00:00Z");
+        const { mocks, deps } = makeDupDeps({ _id: "wh-1", resultStatus: "failed", processedAt });
+
+        const result = await dispatchWebhookEvent(ignored, deps, PROVIDER_NAME);
+
+        expect(result.status).toBe("ignored"); // processed by the inner dispatcher
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "webhookEvents",
+                id: "wh-1",
+                data: expect.objectContaining({ resultStatus: "processing" }),
+                filterValues: { resultStatus: "failed", processedAt },
+            })
+        );
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "webhookEvents", data: { resultStatus: "success" } })
+        );
+    });
+
+    it("a stale `processing` claim (crashed attempt) is taken over", async () => {
+        const { mocks, deps } = makeDupDeps({
+            _id: "wh-1",
+            resultStatus: "processing",
+            processedAt: new Date(Date.now() - 60 * 60 * 1000),
+        });
+
+        const result = await dispatchWebhookEvent(ignored, deps, PROVIDER_NAME);
+
+        expect(result.status).toBe("ignored");
+        expect(webhookEventUpdates(mocks.updateItemFromDb).length).toBeGreaterThan(0);
+    });
+
+    it("a fresh in-flight claim throws (non-2xx → provider retries) without business writes", async () => {
+        const { mocks, deps } = makeDupDeps({
+            _id: "wh-1", resultStatus: "processing", processedAt: new Date(),
+        });
+
+        await expect(dispatchWebhookEvent(ignored, deps, PROVIDER_NAME)).rejects.toThrow(
+            /already being processed/
+        );
+        expect(mocks.updateItemFromDb).not.toHaveBeenCalled();
+    });
+
+    it("losing the takeover race throws instead of double-processing", async () => {
+        const { mocks, deps } = makeDupDeps(
+            { _id: "wh-1", resultStatus: "failed", processedAt: new Date(0) },
+            { matchedCount: 0 }
+        );
+
+        await expect(dispatchWebhookEvent(ignored, deps, PROVIDER_NAME)).rejects.toThrow(
+            /already being processed/
+        );
+        expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(0);
+    });
+});
+
+describe("subscription.activated — never resurrects an ended subscription (M11)", () => {
+    it.each(["cancelled", "expired"])("ignores activation of a %s subscription", async (status) => {
+        const sub = makeMockSubscription({ status });
+        const cs = makeMockSubCheckoutSession();
+
+        const { result, mocks, secureBroadcast } = await runDispatch(
+            makeBaseEvent({ type: "subscription.activated", providerSubscriptionId: cs.providerSessionId }),
+            { getSequence: [[cs], [sub]] }
+        );
+
+        expect(result.status).toBe("ignored");
+        expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(0);
+        expect(secureBroadcast).not.toHaveBeenCalled();
+    });
+});
+
 // ==================== subscription.payment_completed ====================
 
 describe("subscription.payment_completed", () => {

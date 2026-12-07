@@ -3,6 +3,11 @@
 
 import type { PaymentStatus } from "@moix197/helpers";
 import { calculatePeriodEnd } from "./periods";
+import {
+    evaluatePaymentSufficiency,
+    invoiceStatusesAllowedToReach,
+    resolveInvoiceStatus,
+} from "./invoiceStatus";
 
 interface ProcessPaymentWebhookParams {
     tenantId: string;
@@ -21,13 +26,29 @@ interface ProcessPaymentWebhookParams {
 interface ProcessPaymentWebhookResult {
     transaction: any;
     invoice: any;
-    invoiceStatus: "pending" | "paid" | "void" | "refunded";
+    invoiceStatus: PaymentStatus;
     isNewTransaction: boolean;
+    /** False when a `paid` capture did not cover the invoice (amount/currency). */
+    paymentSufficient: boolean;
+}
+
+/** Mongo duplicate-key error (unique index race). */
+function isDuplicateKeyError(err: any): boolean {
+    return err?.code === 11000;
 }
 
 /**
- * Process payment webhook - shared logic for all providers
- * Handles idempotent Transaction creation, Invoice updates, and CheckoutSession updates
+ * Process a payment capture/webhook for a one-time invoice — shared by the
+ * capture route and the webhook dispatcher for all providers.
+ *
+ * - Transaction upsert is idempotent on (tenantId, transactionId) (unique
+ *   index; a concurrent insert falls back to the existing row).
+ * - A `paid` capture marks the invoice `paid` only when it covers
+ *   `amountDue` in the invoice currency (see `evaluatePaymentSufficiency`);
+ *   otherwise the invoice stays non-paid and the mismatch is logged.
+ * - Invoice status follows `INVOICE_STATUS_TRANSITIONS` (paid is sticky),
+ *   written as a compare-and-set so concurrent events can't regress it.
+ * - The transaction id is linked with `$addToSet` (atomic, no lost update).
  */
 export async function processPaymentWebhook(
     params: ProcessPaymentWebhookParams,
@@ -37,21 +58,8 @@ export async function processPaymentWebhook(
         updateItemFromDb: any;
     }
 ): Promise<ProcessPaymentWebhookResult> {
-    const {
-        tenantId,
-        invoiceId,
-        captureId,
-        amount,
-        currency,
-        status,
-        provider,
-        payerCustomerId,
-        payerEmail,
-        meta,
-        models,
-    } = params;
-
-    const { getDataFromDb, addItemToDb, updateItemFromDb } = deps;
+    const { tenantId, invoiceId, captureId, status, models } = params;
+    const { getDataFromDb, updateItemFromDb } = deps;
 
     // 1. Fetch Invoice to validate it exists and belongs to tenant
     const invoices = await getDataFromDb({
@@ -69,108 +77,51 @@ export async function processPaymentWebhook(
 
     const invoice = invoices[0];
 
-    // 2. Check if transaction already exists (IDEMPOTENT)
-    const existingTransactions = await getDataFromDb({
-        category: "transactions",
-        data: {
-            tenantId: tenantId,
-            transactionId: captureId,
-        },
-        models: models,
-    });
+    // 2. Idempotent transaction upsert
+    const { transaction, isNewTransaction } = await upsertPaymentTransaction(
+        params,
+        invoice,
+        deps
+    );
 
-    let transaction;
-    let isNewTransaction = false;
-
-    if (existingTransactions && existingTransactions.length > 0) {
-        // Transaction already exists - update it
-        transaction = existingTransactions[0];
-        await updateItemFromDb({
-            category: "transactions",
-            id: transaction._id.toString(),
-            data: {
-                status: status,
-                amount: amount,
-                currency: currency,
-                meta: meta,
-            },
-            models: models,
-        });
-    } else {
-        // Create new transaction
-        transaction = await addItemToDb({
-            category: "transactions",
-            data: {
-                tenantId: tenantId,
-                status: status,
-                transactionId: captureId,
-                amount: amount,
-                currency: currency,
-                invoiceId: invoice._id,
-                provider: provider,
-                payerCustomerId: payerCustomerId,
-                payerEmail: payerEmail,
-                meta: meta,
-            },
-            models: models,
-        });
-        isNewTransaction = true;
-    }
-
-    // 3. Determine invoice status based on transaction status
-    const invoiceStatus = await determineInvoiceStatus({
+    // 3. Decide the invoice status: sufficiency gate, then state machine
+    const paymentSufficient = isCaptureSufficientForInvoice(params, invoice);
+    let proposed = await determineInvoiceStatus({
         transactionStatus: status,
         invoiceId: invoice._id,
         tenantId,
         models,
         getDataFromDb,
     });
+    if (proposed === "paid" && !paymentSufficient) proposed = "pending";
+    const invoiceStatus = resolveInvoiceStatus(invoice.status, proposed);
 
-    // 4. Update Invoice - add transaction to array if not already there
-    // TODO: Replace this read-check-write with MongoDB $addToSet for atomic dedup.
-    // Under concurrency (capture route + webhook), both can read a stale transactions[]
-    // and last-write-wins could lose a transaction ID. $addToSet would prevent this atomically.
-    const transactionIds = invoice.transactions || [];
-    if (
-        isNewTransaction &&
-        !transactionIds.some(
-            (id: any) => id.toString() === transaction._id.toString()
-        )
-    ) {
-        transactionIds.push(transaction._id);
-    }
-
+    // 4. Link the transaction atomically, then compare-and-set the status
     await updateItemFromDb({
         category: "invoices",
         id: invoice._id.toString(),
-        data: {
-            status: invoiceStatus,
-            transactions: transactionIds,
-        },
+        data: {},
+        filterValues: { tenantId },
+        customUpdateField: { $addToSet: { transactions: transaction._id } },
         models: models,
     });
 
-    // 5. Update CheckoutSession status if transaction is paid
-    if (status === "paid") {
-        const checkoutSessions = await getDataFromDb({
-            category: "checkoutSessions",
-            data: {
-                tenantId: tenantId,
-                targetModel: "Invoice",
-                targetId: invoice._id,
-                status: "pending",
+    if (invoiceStatus !== (invoice.status || "pending")) {
+        await updateItemFromDb({
+            category: "invoices",
+            id: invoice._id.toString(),
+            data: { status: invoiceStatus },
+            filterValues: {
+                tenantId,
+                status: { $in: invoiceStatusesAllowedToReach(invoiceStatus) },
             },
             models: models,
         });
+    }
 
-        for (const session of checkoutSessions) {
-            await updateItemFromDb({
-                category: "checkoutSessions",
-                id: session._id.toString(),
-                data: { status: "approved" },
-                models: models,
-            });
-        }
+    // 5. The provider order was captured: close its pending CheckoutSessions
+    if (status === "paid") {
+        await approvePendingInvoiceCheckoutSessions(tenantId, invoice._id, models, deps);
     }
 
     return {
@@ -178,7 +129,116 @@ export async function processPaymentWebhook(
         invoice,
         invoiceStatus,
         isNewTransaction,
+        paymentSufficient,
     };
+}
+
+/** Sufficiency check for a `paid` capture; logs the mismatch when it fails. */
+function isCaptureSufficientForInvoice(
+    params: ProcessPaymentWebhookParams,
+    invoice: any
+): boolean {
+    if (params.status !== "paid") return true;
+    const check = evaluatePaymentSufficiency({
+        paidAmount: params.amount,
+        paidCurrency: params.currency,
+        amountDue: invoice.amountDue,
+        dueCurrency: invoice.currency || "USD",
+    });
+    if (!check.sufficient) {
+        console.error("[payments] Captured payment does not cover invoice", {
+            reason: check.reason,
+            tenantId: params.tenantId,
+            invoiceId: String(invoice._id),
+            captureId: params.captureId,
+            provider: params.provider,
+            paidAmount: params.amount,
+            paidCurrency: params.currency,
+            amountDue: invoice.amountDue,
+            dueCurrency: invoice.currency,
+        });
+    }
+    return check.sufficient;
+}
+
+async function upsertPaymentTransaction(
+    params: ProcessPaymentWebhookParams,
+    invoice: any,
+    deps: { getDataFromDb: any; addItemToDb: any; updateItemFromDb: any }
+): Promise<{ transaction: any; isNewTransaction: boolean }> {
+    const { tenantId, captureId, amount, currency, status, provider, models } = params;
+    const { getDataFromDb, addItemToDb, updateItemFromDb } = deps;
+
+    const findExisting = async () =>
+        (await getDataFromDb({
+            category: "transactions",
+            data: { tenantId, transactionId: captureId },
+            models,
+        }))?.[0];
+
+    let transaction = await findExisting();
+    if (!transaction) {
+        try {
+            transaction = await addItemToDb({
+                category: "transactions",
+                data: {
+                    tenantId,
+                    status,
+                    transactionId: captureId,
+                    amount,
+                    currency,
+                    invoiceId: invoice._id,
+                    provider,
+                    payerCustomerId: params.payerCustomerId,
+                    payerEmail: params.payerEmail,
+                    meta: params.meta,
+                },
+                models,
+            });
+            return { transaction, isNewTransaction: true };
+        } catch (err) {
+            // Lost an insert race to a concurrent capture/webhook: reuse its row.
+            if (!isDuplicateKeyError(err)) throw err;
+            transaction = await findExisting();
+            if (!transaction) throw err;
+        }
+    }
+
+    await updateItemFromDb({
+        category: "transactions",
+        id: transaction._id.toString(),
+        data: { status, amount, currency, meta: params.meta },
+        filterValues: { tenantId },
+        models,
+    });
+    return { transaction, isNewTransaction: false };
+}
+
+async function approvePendingInvoiceCheckoutSessions(
+    tenantId: string,
+    invoiceId: any,
+    models: any,
+    deps: { getDataFromDb: any; updateItemFromDb: any }
+): Promise<void> {
+    const checkoutSessions = await deps.getDataFromDb({
+        category: "checkoutSessions",
+        data: {
+            tenantId: tenantId,
+            targetModel: "Invoice",
+            targetId: invoiceId,
+            status: "pending",
+        },
+        models: models,
+    });
+
+    for (const session of checkoutSessions ?? []) {
+        await deps.updateItemFromDb({
+            category: "checkoutSessions",
+            id: session._id.toString(),
+            data: { status: "approved" },
+            models: models,
+        });
+    }
 }
 
 interface DetermineInvoiceStatusParams {
@@ -190,11 +250,13 @@ interface DetermineInvoiceStatusParams {
 }
 
 /**
- * Determine invoice status based on transaction status and other transactions
+ * Propose an invoice status from a transaction status (and, for failures,
+ * the invoice's other transactions). Callers must still pass the proposal
+ * through `resolveInvoiceStatus` so `paid` stays sticky.
  */
 export async function determineInvoiceStatus(
     params: DetermineInvoiceStatusParams
-): Promise<"pending" | "paid" | "void" | "refunded"> {
+): Promise<PaymentStatus> {
     const { transactionStatus, invoiceId, tenantId, models, getDataFromDb } =
         params;
 
@@ -444,11 +506,29 @@ export async function createRecurringInvoiceAndTransaction(
             category: "invoices",
             data: {
                 _id: transaction.invoiceId,
+                tenantId: tenantId,
             },
             models: models,
         });
         return { invoice: invoices[0], transaction };
     }
+
+    // Sufficiency gate: the charge must cover the subscription price (or the
+    // prorated upgrade amount) in the subscription currency.
+    const expectation = resolveRecurringChargeExpectation(subscription, amount, currency);
+    if (!expectation.sufficient) {
+        console.error("[payments] Recurring charge does not cover subscription", {
+            tenantId,
+            subscriptionId: String(subscription._id),
+            saleId,
+            provider,
+            paidAmount: amount,
+            paidCurrency: currency,
+            expectedAmount: expectation.amountDue,
+            expectedCurrency: subscription.currency,
+        });
+    }
+    const invoiceStatus: PaymentStatus = expectation.sufficient ? "paid" : "pending";
 
     // 2. Create Invoice for this billing cycle
     const periodStart = new Date();
@@ -469,9 +549,9 @@ export async function createRecurringInvoiceAndTransaction(
             payerCustomerId: subscription.billingAccountCustomerId,
             billToName: subscription.billToDisplay?.name || "Unknown", // Required field
             billToEmail: subscription.billToDisplay?.email || "",
-            amountDue: amount, // Required: total amount for this billing period
+            amountDue: expectation.amountDue, // expected charge for this billing period
             currency: currency,
-            status: "paid", // Recurring payments are already completed by PayPal
+            status: invoiceStatus, // "paid" only when the charge covers amountDue
             provider: provider,
             periodStart: periodStart, // Billing period start
             periodEnd: periodEnd, // Billing period end
@@ -508,7 +588,10 @@ export async function createRecurringInvoiceAndTransaction(
         models: models,
     });
 
-    // 5. Update subscription billing period and lastBilledAt
+    // 5. Advance the billing period only for a charge that covers it.
+    if (!expectation.sufficient) {
+        return { invoice, transaction };
+    }
     await updateItemFromDb({
         category: "subscriptions",
         id: subscription._id.toString(),
@@ -521,4 +604,31 @@ export async function createRecurringInvoiceAndTransaction(
     });
 
     return { invoice, transaction };
+}
+
+/**
+ * Expected amount for a recurring charge: the subscription price, or the
+ * prorated upgrade amount (`meta.proratedAmount`) when one is recorded — the
+ * first cycle of an upgrade charges only the proration.
+ */
+function resolveRecurringChargeExpectation(
+    subscription: any,
+    amount: number,
+    currency: string
+): { sufficient: boolean; amountDue: number } {
+    const dueCurrency = subscription.currency || currency;
+    const candidates = [subscription.price, subscription.meta?.proratedAmount]
+        .filter((v) => typeof v === "number" && Number.isFinite(v));
+    if (candidates.length === 0) return { sufficient: false, amountDue: 0 };
+
+    for (const amountDue of candidates) {
+        const check = evaluatePaymentSufficiency({
+            paidAmount: amount,
+            paidCurrency: currency,
+            amountDue,
+            dueCurrency,
+        });
+        if (check.sufficient) return { sufficient: true, amountDue };
+    }
+    return { sufficient: false, amountDue: candidates[0] };
 }

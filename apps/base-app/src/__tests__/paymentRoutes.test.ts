@@ -1,0 +1,267 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+// Payment-integrity contract of the checkout / capture / subscription routes:
+// charge amounts come from the server-side invoice, settled invoices are never
+// charged again, and only active (system) plans can be bought.
+
+const TENANT = "64b000000000000000000001";
+const SYSTEM_TENANT = "64b000000000000000000009";
+const PLAN_ID = "64b0000000000000000000a1";
+const MA_ID = "64b0000000000000000000b1";
+const INVOICE_ID = "64b0000000000000000000c1";
+const CONTACT_ID = "64b0000000000000000000d1";
+
+const ctx = vi.hoisted(() => ({ current: {} as any }));
+const db = vi.hoisted(() => ({
+    getDataFromDb: vi.fn(),
+    addItemToDb: vi.fn(),
+    updateItemFromDb: vi.fn(),
+    deleteItemFromDb: vi.fn(),
+}));
+const provider = vi.hoisted(() => ({
+    capturePayment: vi.fn(),
+    createOneTimePayment: vi.fn(),
+    createSubscriptionPlan: vi.fn(),
+    createSubscription: vi.fn(),
+}));
+const payments = vi.hoisted(() => ({
+    processPaymentWebhook: vi.fn(),
+    findOrCreatePaymentContact: vi.fn(),
+    findOrCreatePaymentInvoice: vi.fn(),
+    findOrReturnExistingPaymentSession: vi.fn(),
+    calculateProratedCharge: vi.fn(),
+    calculatePeriodEnd: vi.fn(() => new Date("2030-01-01")),
+}));
+
+vi.mock("@/lib/customApiHandler", async () => {
+    const { apiHandler } = await import("@moix197/next-server/src/api/handlers/handler");
+    return { customApiHandler: (handlers: any) => apiHandler(handlers) };
+});
+vi.mock("@moix197/next-server", () => ({ getRequestContext: () => ctx.current }));
+vi.mock("@moix197/helpers", async () => ({
+    ...(await import("@moix197/helpers/src/utils")),
+    ...(await import("@moix197/helpers/src/types/statusTypes")),
+    ...(await import("@moix197/helpers/src/objectId")),
+    ...(await import("@moix197/helpers/src/providerCurrencyHelpers")),
+    ...(await import("@moix197/helpers/src/paymentRedirectUrl")),
+}));
+vi.mock("@moix197/helpers/src/secureBroadcast", () => ({ secureBroadcast: vi.fn() }));
+vi.mock("@/data/models/models", () => ({ basicModels: {} }));
+vi.mock("@/data/config/configs", async () => {
+    const checkoutSessions = (await import("@/data/config/checkoutSessions")).default;
+    return { getConfigByCategory: () => ({ checkoutSessions }) };
+});
+vi.mock("@moix197/db/server", () => db);
+vi.mock("@moix197/payments/server", async () => {
+    const status = await import("@moix197/payments/src/helpers/invoiceStatus");
+    return {
+        ...payments,
+        assertInvoiceChargeable: status.assertInvoiceChargeable,
+        providerRegistry: { resolve: () => () => provider },
+    };
+});
+
+import { POST as capturePOST } from "../app/api/payments/capture/route";
+import { POST as checkoutPOST } from "../app/api/payments/checkout/route";
+import { POST as subscriptionPOST } from "../app/api/payments/subscription/route";
+
+const post = (handler: (req: Request) => Promise<Response>, body: unknown) => {
+    ctx.current = {
+        body,
+        userTenant: { tenantId: { _id: TENANT, industry: null } },
+        userToken: { name: "U", email: "u@example.com" },
+        tenantId: TENANT,
+    };
+    return handler(
+        new Request("http://localhost/api/payments/x", {
+            method: "POST",
+            body: JSON.stringify(body),
+        }),
+    );
+};
+
+/** Route getDataFromDb calls by category. */
+const routeDb = (byCategory: Record<string, any[]>) =>
+    db.getDataFromDb.mockImplementation(async ({ category }: any) => byCategory[category] ?? []);
+
+const makeInvoice = (overrides: Record<string, any> = {}) => ({
+    _id: INVOICE_ID,
+    tenantId: TENANT,
+    status: "pending",
+    amountDue: 57,
+    currency: "USD",
+    payerCustomerId: CONTACT_ID,
+    billToEmail: "u@example.com",
+    ...overrides,
+});
+const merchantAccount = { _id: MA_ID, provider: "paypal", status: "connected" };
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv("SYSTEM_TENANT_ID", SYSTEM_TENANT);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+});
+
+describe("POST /api/payments/capture", () => {
+    const session = { _id: "s1", provider: "paypal", targetId: INVOICE_ID, merchantAccountId: MA_ID };
+
+    it.each(["paid", "void", "refunded"])(
+        "refuses to capture for a %s invoice and never calls the provider",
+        async (status) => {
+            routeDb({
+                checkoutSessions: [session],
+                invoices: [makeInvoice({ status })],
+                merchantAccounts: [merchantAccount],
+            });
+
+            const res = await post(capturePOST, { orderId: "ORDER-1" });
+
+            expect((await res.json()).err).toBe(true);
+            expect(provider.capturePayment).not.toHaveBeenCalled();
+            expect(payments.processPaymentWebhook).not.toHaveBeenCalled();
+        },
+    );
+
+    it("delegates bookkeeping (sufficiency + sticky paid) to processPaymentWebhook", async () => {
+        routeDb({
+            checkoutSessions: [session],
+            invoices: [makeInvoice()],
+            merchantAccounts: [merchantAccount],
+        });
+        provider.capturePayment.mockResolvedValue({
+            captureId: "CAP-1",
+            status: "paid",
+            amount: 57,
+            currency: "USD",
+        });
+        payments.processPaymentWebhook.mockResolvedValue({
+            transaction: { _id: "txn1" },
+            invoiceStatus: "paid",
+        });
+
+        const res = await post(capturePOST, { orderId: "ORDER-1" });
+        const json = await res.json();
+
+        expect(json.data).toEqual({ transactionId: "txn1", invoiceStatus: "paid", captureId: "CAP-1" });
+        expect(payments.processPaymentWebhook).toHaveBeenCalledWith(
+            expect.objectContaining({
+                tenantId: TENANT,
+                invoiceId: INVOICE_ID,
+                captureId: "CAP-1",
+                amount: 57,
+                currency: "USD",
+                status: "paid",
+            }),
+            expect.anything(),
+        );
+        // No direct invoice writes from the route
+        expect(db.updateItemFromDb).not.toHaveBeenCalled();
+    });
+
+    it("rejects a non-string orderId before any DB read", async () => {
+        const res = await post(capturePOST, { orderId: { $ne: null } });
+
+        expect((await res.json()).err).toBe(true);
+        expect(db.getDataFromDb).not.toHaveBeenCalled();
+    });
+});
+
+describe("POST /api/payments/checkout", () => {
+    const plan = { _id: PLAN_ID, name: "Pack", price: 10, totalPrice: 10, currency: "USD", interval: "once" };
+    const body = { planId: PLAN_ID, merchantAccountId: MA_ID, invoiceId: INVOICE_ID };
+
+    beforeEach(() => {
+        payments.findOrCreatePaymentContact.mockResolvedValue({ _id: CONTACT_ID, email: "u@example.com" });
+        provider.createOneTimePayment.mockResolvedValue({
+            sessionId: "ORDER-9",
+            providerSessionId: "ORDER-9",
+            approvalUrl: "https://paypal.test/approve",
+        });
+        db.addItemToDb.mockResolvedValue({ _id: "cs1" });
+    });
+
+    it("charges the server-side invoice amount, not the plan price", async () => {
+        routeDb({ plans: [plan], merchantAccounts: [merchantAccount] });
+        payments.findOrCreatePaymentInvoice.mockResolvedValue(makeInvoice({ amountDue: 57, currency: "usd" }));
+
+        const res = await post(checkoutPOST, body);
+
+        expect((await res.json()).err).toBeFalsy();
+        expect(provider.createOneTimePayment).toHaveBeenCalledWith(
+            expect.objectContaining({ amount: 57, currency: "USD", invoiceId: INVOICE_ID }),
+        );
+        expect(db.addItemToDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "checkoutSessions",
+                data: expect.objectContaining({ amount: 57, currency: "USD" }),
+            }),
+        );
+    });
+
+    it("only looks up active plans (validated planId reaches the query)", async () => {
+        routeDb({ plans: [plan], merchantAccounts: [merchantAccount] });
+        payments.findOrCreatePaymentInvoice.mockResolvedValue(makeInvoice());
+
+        await post(checkoutPOST, body);
+
+        expect(db.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "plans",
+                data: { _id: PLAN_ID, tenantId: TENANT, status: "active" },
+            }),
+        );
+    });
+
+    it("never creates a provider order when the invoice is already settled", async () => {
+        routeDb({ plans: [plan], merchantAccounts: [merchantAccount] });
+        payments.findOrCreatePaymentInvoice.mockRejectedValue(
+            new Error("This invoice is already settled and cannot be charged"),
+        );
+
+        const res = await post(checkoutPOST, body);
+
+        expect((await res.json()).err).toBe(true);
+        expect(provider.createOneTimePayment).not.toHaveBeenCalled();
+    });
+
+    it("rejects non-ObjectId ids before any DB read", async () => {
+        const res = await post(checkoutPOST, { ...body, invoiceId: "not-an-id" });
+
+        expect((await res.json()).err).toBe(true);
+        expect(db.getDataFromDb).not.toHaveBeenCalled();
+    });
+});
+
+describe("POST /api/payments/subscription (M10)", () => {
+    it("only accepts active system plans", async () => {
+        routeDb({ tenants: [{ _id: TENANT }], plans: [] });
+
+        const res = await post(subscriptionPOST, {
+            newPlanId: PLAN_ID,
+            merchantAccountId: MA_ID,
+            activeTenant: { _id: TENANT },
+        });
+
+        expect(await res.json()).toEqual(
+            expect.objectContaining({ err: true, message: "Plan not found in system" }),
+        );
+        expect(db.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "plans",
+                data: {
+                    _id: PLAN_ID,
+                    tenantId: SYSTEM_TENANT,
+                    ownerType: "system",
+                    status: "active",
+                },
+            }),
+        );
+        expect(db.addItemToDb).not.toHaveBeenCalled();
+        expect(provider.createSubscription).not.toHaveBeenCalled();
+    });
+});

@@ -72,6 +72,19 @@ export { findOrCreatePaymentContact } from "./helpers/contact";
 export type { FindOrCreateContactParams } from "./helpers/contact";
 export { findOrCreatePaymentInvoice } from "./helpers/invoice";
 export type { FindOrCreateInvoiceParams } from "./helpers/invoice";
+export {
+    evaluatePaymentSufficiency,
+    INVOICE_STATUS_TRANSITIONS,
+    isInvoiceTransitionAllowed,
+    invoiceStatusesAllowedToReach,
+    resolveInvoiceStatus,
+    isInvoiceChargeable,
+    assertInvoiceChargeable,
+} from "./helpers/invoiceStatus";
+export type {
+    PaymentSufficiencyResult,
+    PaymentSufficiencyReason,
+} from "./helpers/invoiceStatus";
 export { initializePaymentProvider } from "./helpers/provider";
 export type { InitializeProviderParams } from "./helpers/provider";
 
