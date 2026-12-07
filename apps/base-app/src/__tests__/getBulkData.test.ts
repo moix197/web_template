@@ -60,11 +60,13 @@ vi.mock("@/lib/customApiHandler", () => ({
 import { fetchCategoryData } from "../app/api/getData/fetchers";
 import { fetchSystemCategory } from "../app/api/global/data/systemCategories";
 import { runBulkData } from "../app/api/getBulkData/route";
+import type { AuthenticatedUserTenant } from "@moix197/web_auth/src/types";
 
 const VALID_TENANT_ID = "tenant1";
 
-const VALID_USER_TENANT = {
+const VALID_USER_TENANT: AuthenticatedUserTenant = {
     _id: "ut1",
+    userId: "u1",
     role: "member",
     tenantId: { _id: { toString: () => VALID_TENANT_ID }, industry: "weddings" },
 };
@@ -73,7 +75,7 @@ const VALID_USER_TOKEN = { id: "u1", role: "user" };
 
 beforeEach(() => {
     vi.clearAllMocks();
-    (fetchCategoryData as any).mockImplementation(async ({ category }: any) => ({
+    vi.mocked(fetchCategoryData).mockImplementation(async ({ category }) => ({
         value: [{ _id: `${category}-1` }],
         allowed: true,
         message: `${category} ok`,
@@ -101,8 +103,8 @@ describe("POST /api/getBulkData (runBulkData orchestrator)", () => {
     });
 
     it("per-category failure does not block other categories (Promise.allSettled)", async () => {
-        (fetchCategoryData as any).mockImplementation(
-            async ({ category }: any) => {
+        vi.mocked(fetchCategoryData).mockImplementation(
+            async ({ category }) => {
                 if (category === "tasks") throw new Error("boom");
                 return {
                     value: [{ _id: `${category}-1` }],
@@ -160,12 +162,12 @@ describe("POST /api/getBulkData (runBulkData orchestrator)", () => {
         expect(fetchSystemCategory).toHaveBeenCalledTimes(1);
         expect(fetchSystemCategory).toHaveBeenCalledWith("plans");
         expect(fetchCategoryData).toHaveBeenCalledTimes(1);
-        const tenantCall = (fetchCategoryData as any).mock.calls[0][0];
+        const tenantCall = vi.mocked(fetchCategoryData).mock.calls[0][0];
         expect(tenantCall.category).toBe("tasks");
     });
 
     it("propagates fetchSystemCategory rejection as a per-category error (allow-list enforced downstream)", async () => {
-        (fetchSystemCategory as any).mockRejectedValueOnce(
+        vi.mocked(fetchSystemCategory).mockRejectedValueOnce(
             new Error("Invalid category provided"),
         );
 
@@ -205,7 +207,7 @@ describe("POST /api/getBulkData (runBulkData orchestrator)", () => {
         // before issuing a DB query. This simulates that branch — exercised
         // directly in `getData-fetchers.test.ts` — from the bulk route's
         // perspective so the end-to-end behavior is pinned here too.
-        (fetchCategoryData as any).mockImplementationOnce(async () => ({
+        vi.mocked(fetchCategoryData).mockImplementationOnce(async () => ({
             value: [],
             allowed: false,
             message: "No readable fields for tasks",
@@ -256,8 +258,8 @@ describe("POST /api/getBulkData (runBulkData orchestrator)", () => {
     });
 
     it("normalizes permission-flavored errors to 'Not authorized' in the response", async () => {
-        (fetchCategoryData as any).mockImplementation(
-            async ({ category }: any) => {
+        vi.mocked(fetchCategoryData).mockImplementation(
+            async ({ category }) => {
                 if (category === "tasks") {
                     throw new Error("Missing permission: tasks:read");
                 }
@@ -292,7 +294,7 @@ describe("POST /api/getBulkData (runBulkData orchestrator)", () => {
     it("rejects request missing activeTenantId", async () => {
         await expect(
             runBulkData(
-                { requests: [{ category: "tasks" }] } as any,
+                { requests: [{ category: "tasks" }] },
                 VALID_USER_TOKEN,
                 VALID_USER_TENANT,
             ),

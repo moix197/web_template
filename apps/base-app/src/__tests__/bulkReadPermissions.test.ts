@@ -31,6 +31,7 @@ import { setAuthConfig } from "@moix197/auth/config";
 import { getDataFromDb } from "@moix197/db/server";
 import { industryRoleRegistry } from "@/data/roles/registry";
 import { runBulkData } from "../app/api/getBulkData/route";
+import type { AuthenticatedUserTenant } from "@moix197/web_auth/src/types";
 
 setAuthConfig({
     checkIfItemExistsOnDb: null,
@@ -42,8 +43,8 @@ setAuthConfig({
 
 const TENANT = "64b7f0c2a1b2c3d4e5f60718";
 
-function makeUserTenant(role: string, industry = "weddings") {
-    return { _id: "64b7f0c2a1b2c3d4e5f60730", role, tenantId: { _id: TENANT, industry } };
+function makeUserTenant(role: string, industry = "weddings"): AuthenticatedUserTenant {
+    return { _id: "64b7f0c2a1b2c3d4e5f60730", userId: "64b7f0c2a1b2c3d4e5f60731", role, tenantId: { _id: TENANT, industry } };
 }
 
 async function bulkRead(role: string, categories: string[], industry = "weddings") {
