@@ -158,6 +158,7 @@ export type { CategoryPageHeaderProps } from "./src/components/headers/CategoryP
 export { SideNavSkeleton } from "./src/components/skeletons/SideNavSkeleton";
 export { ContentAreaSkeleton } from "./src/components/skeletons/ContentAreaSkeleton";
 export { SideNav } from "./src/components/nav/SideNav";
+export type { NavItem, NavAction } from "./src/components/nav/SideNav";
 export { TopBar } from "./src/components/nav/TopBar";
 export { UserMenu } from "./src/components/nav/UserMenu";
 export { SectionNavigator } from "./src/components/nav/SectionNavigator";
@@ -238,3 +239,5 @@ export type {
     ExtractedValue,
     TransformType,
 } from "./src/types/pdfExtraction";
+
+export { columnDef } from "./src/components/tables/columnDef";

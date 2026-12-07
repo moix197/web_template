@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, type ComponentProps, type ReactNode } from "react";
+import type { DashboardFilters } from "../types/dashboard.types";
 import { RecentItemsWidget } from "./widgets/RecentItemsWidget";
 import { StatsWidget } from "./widgets/StatsWidget";
 import { UpcomingItemsWidget } from "./widgets/UpcomingItemsWidget";
@@ -19,13 +20,89 @@ type WidgetContext = Readonly<Record<string, string | undefined>>;
 type WidgetLayout = { className?: string };
 
 /**
- * A widget's props after `{placeholder}` interpolation, spread onto the
- * component picked by `type` at runtime. One value cannot satisfy the three
- * widget prop types at once and interpolation rewrites values by content,
- * so the spread value is untyped. The home config (`DashboardWidgetDef.props`)
- * is the typed input; each widget declares its own props.
+ * `{name}` (the whole value) reads `context[name]`; other `{name}`s inside
+ * the string are replaced (unset -> ""). Numbers and other scalars pass
+ * through; arrays and objects are interpolated recursively.
  */
-type InterpolatedWidgetProps = any;
+function interpolateValue(value: unknown, context: WidgetContext): unknown {
+    if (typeof value === "string") return interpolateText(value, context);
+    if (typeof value === "object" && value !== null) {
+        if (Array.isArray(value)) {
+            return value.map((item) => interpolateValue(item, context));
+        }
+        return interpolateRecord(value, context);
+    }
+    return value;
+}
+
+/** A string prop interpolated (see `interpolateValue`); a whole `{name}` may be unset. */
+function interpolateText(value: string, context: WidgetContext): string | undefined {
+    if (value.startsWith("{") && value.endsWith("}")) {
+        const varName = value.slice(1, -1); // Remove { and }
+        return context[varName];
+    }
+    // Replace {placeholder} in strings like URLs
+    return value.replace(/\{(\w+)\}/g, (_, key) => context[key] || "");
+}
+
+function interpolateRecord(value: object, context: WidgetContext): Record<string, unknown> {
+    const result: Record<string, unknown> = {};
+    Object.keys(value).forEach((key) => {
+        result[key] = interpolateValue(readProperty(value, key), context);
+    });
+    return result;
+}
+
+/** An optional string prop interpolated. */
+function interpolateOptional(
+    value: string | undefined,
+    context: WidgetContext,
+): string | undefined {
+    return value === undefined ? undefined : interpolateText(value, context);
+}
+
+/**
+ * A required text prop interpolated. Only a whole `{name}` naming an unset
+ * context value yields nothing (no home config does that); the widgets need
+ * the text, so that misconfiguration throws here.
+ */
+function requireWidgetText(value: string, context: WidgetContext, prop: string): string {
+    const text = interpolateText(value, context);
+    if (text === undefined) {
+        throw new TypeError(`Dashboard widget "${prop}" interpolated to undefined ("${value}")`);
+    }
+    return text;
+}
+
+type WidgetInputProps = DashboardWidgetDef["props"];
+type DisplayFieldDef = NonNullable<WidgetInputProps["displayFields"]>[number];
+
+/**
+ * `displayFields` interpolated. The recent / upcoming widgets map over it,
+ * so a missing list throws as that `.map` did.
+ */
+function requireDisplayFields(
+    fields: WidgetInputProps["displayFields"],
+    context: WidgetContext,
+): { key: string; label: string; type?: string }[] {
+    if (fields === undefined) {
+        throw new TypeError("Cannot read properties of undefined (reading 'map')");
+    }
+    return fields.map((field: DisplayFieldDef) => ({
+        ...field,
+        key: requireWidgetText(field.key, context, "displayFields.key"),
+        label: requireWidgetText(field.label, context, "displayFields.label"),
+        type: interpolateOptional(field.type, context),
+    }));
+}
+
+/** `filters` interpolated (whole-value placeholders such as `"{userTenantId}"` are common here). */
+function interpolateFilters(
+    filters: WidgetInputProps["filters"],
+    context: WidgetContext,
+): DashboardFilters | undefined {
+    return filters === undefined ? undefined : interpolateRecord(filters, context);
+}
 
 /** A widget entry of the home config (`dashboardWidgets[role]`). */
 export interface DashboardWidgetDef {
@@ -49,8 +126,8 @@ interface DashboardWidgetsProps {
     widgets: readonly DashboardWidgetDef[];
     userTenantId?: string;
     tenantSlug: string;
-    /** Category configs (any config map shape), forwarded to the widgets' quick menus. */
-    config?: unknown;
+    /** Category configs (locale-resolved), forwarded to the recent widget's quick menu. */
+    config?: ComponentProps<typeof RecentItemsWidget>["config"];
 }
 
 export function DashboardWidgets({
@@ -78,36 +155,61 @@ export function DashboardWidgets({
         [updatePreference],
     );
 
-    const widgetComponents = {
-        recent: RecentItemsWidget,
-        stats: StatsWidget,
-        upcoming: UpcomingItemsWidget,
-    };
-
-    // Interpolate dynamic values in props
-    const interpolateValue = (value: unknown, context: WidgetContext): unknown => {
-        if (typeof value === "string") {
-            if (value.startsWith("{") && value.endsWith("}")) {
-                const varName = value.slice(1, -1); // Remove { and }
-                return context[varName];
-            }
-            // Replace {placeholder} in strings like URLs
-            return value.replace(/\{(\w+)\}/g, (_, key) => context[key] || "");
-        }
-        if (typeof value === "object" && value !== null) {
-            if (Array.isArray(value)) {
-                return value.map((item) => interpolateValue(item, context));
-            }
-            const result: Record<string, unknown> = {};
-            Object.keys(value).forEach((key) => {
-                result[key] = interpolateValue(readProperty(value, key), context);
-            });
-            return result;
-        }
-        return value;
-    };
-
     const context: WidgetContext = { userTenantId, tenantSlug };
+
+    /**
+     * The widget for `widget.type` with its props interpolated. Each widget
+     * reads only its own props; `statType` and `limit` are typed literals /
+     * numbers, which interpolation leaves as they are.
+     */
+    const renderWidget = (widget: DashboardWidgetDef): ReactNode => {
+        const { props } = widget;
+        // Read per known type, so an unknown type stays a no-op.
+        const shared = () => ({
+            title: requireWidgetText(props.title, context, "title"),
+            category: requireWidgetText(props.category, context, "category"),
+            filters: interpolateFilters(props.filters, context),
+            getPersistedState,
+            onPersistState,
+        });
+        switch (widget.type) {
+            case "recent":
+                return (
+                    <RecentItemsWidget
+                        {...shared()}
+                        limit={props.limit}
+                        displayFields={requireDisplayFields(props.displayFields, context)}
+                        linkPattern={interpolateOptional(props.linkPattern, context)}
+                        config={config}
+                    />
+                );
+            case "stats":
+                return (
+                    <StatsWidget
+                        {...shared()}
+                        statType={props.statType}
+                        field={interpolateOptional(props.field, context)}
+                        icon={interpolateOptional(props.icon, context)}
+                    />
+                );
+            case "upcoming":
+                return (
+                    <UpcomingItemsWidget
+                        {...shared()}
+                        dateField={interpolateOptional(props.dateField, context)}
+                        limit={props.limit}
+                        displayFields={requireDisplayFields(props.displayFields, context)}
+                        linkPattern={interpolateOptional(props.linkPattern, context)}
+                    />
+                );
+            default: {
+                // An unknown type (untyped config) renders nothing, as before.
+                const unknownType: never = widget.type;
+                void unknownType;
+                return null;
+            }
+        }
+    };
 
     // Get className directly from layout config
     // Tailwind can detect classes in config files, so pass full class strings
@@ -118,14 +220,8 @@ export function DashboardWidgets({
     return (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {widgets.map((widget, index) => {
-                const WidgetComponent = widgetComponents[widget.type];
-                if (!WidgetComponent) return null;
-
-                // Interpolate all props recursively
-                const interpolatedProps: InterpolatedWidgetProps = interpolateValue(
-                    widget.props,
-                    context,
-                );
+                const widgetNode = renderWidget(widget);
+                if (!widgetNode) return null;
 
                 // Get col-span classes for responsive layout
                 const colSpanClass = getColSpanClass(widget.layout);
@@ -135,12 +231,7 @@ export function DashboardWidgets({
                         key={index}
                         className={`text-secondary ${colSpanClass || ""}`}
                     >
-                        <WidgetComponent
-                            {...interpolatedProps}
-                            config={config}
-                            getPersistedState={getPersistedState}
-                            onPersistState={onPersistState}
-                        />
+                        {widgetNode}
                     </div>
                 );
             })}

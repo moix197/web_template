@@ -10,9 +10,14 @@ import { useDashboardData } from "@moix197/dashboard";
 import { useTenantTimezone } from "@moix197/dashboard";
 import { useUrlState } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
-import type { BulkFetchRequest, ResolvedClientCategoryConfig } from "@moix197/dashboard";
+import type {
+    BulkFetchRequest,
+    DashboardItem,
+    ResolvedClientCategoryConfig,
+} from "@moix197/dashboard";
 import InputSelectSearchable from "@moix197/forms/src/components/InputSelectSearchable";
-import { CategoryPageHeader, DataFilter } from "@moix197/base-ui";
+import { CategoryPageHeader, DataFilter, columnDef } from "@moix197/base-ui";
+import type { FilterPreset } from "@moix197/base-ui/src/components/filters/PresetManager";
 import { SolidButton } from "@moix197/base-ui";
 import { TableHover } from "@moix197/base-ui";
 import {
@@ -32,6 +37,9 @@ import { useNotificationActions } from "@moix197/notifications";
 import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 
 type DateFilter = "all" | "upcoming" | "past";
+
+/** A preset cached in localStorage by the preset manager (read back as stored). */
+type StoredPreset = Partial<Pick<FilterPreset, "filters" | "sortField" | "sortOrder">>;
 
 type CreateAction = NonNullable<ResolvedClientCategoryConfig["createAction"]>;
 
@@ -202,9 +210,9 @@ const CategoryPage = () => {
     const { set: setUrlParam, applyBulk: applyUrlBulk } = url;
 
     // State for server-fetched data (not URL-derived)
-    const [data, setData] = useState<any[] | null>(null);
-    const [assignedData, setAssignedData] = useState<any[] | null>(null);
-    const [teamMembers, setTeamMembers] = useState<any[]>([]);
+    const [data, setData] = useState<DashboardItem[] | null>(null);
+    const [assignedData, setAssignedData] = useState<DashboardItem[] | null>(null);
+    const [teamMembers, setTeamMembers] = useState<DashboardItem[]>([]);
 
     // Load default preset on mount if no URL-managed params are present.
     // Uses `hasAnyManagedParam` from `useUrlState` so that ANY managed param
@@ -218,7 +226,7 @@ const CategoryPage = () => {
         if (!defaultPresetId) return;
 
         const cachedPresetKey = `tenant_${activeTenant?._id}_user_${userTenantId}_category_${category}_preset_${defaultPresetId}`;
-        const cachedPreset = getLocalStorage<any>(cachedPresetKey, null);
+        const cachedPreset = getLocalStorage<StoredPreset>(cachedPresetKey, null);
 
         if (cachedPreset) {
             url.applyBulk({
@@ -235,8 +243,8 @@ const CategoryPage = () => {
     const filterFields = useMemo<
         Array<{
             name: string;
-            label: string;
-            type: "text" | "date" | "select";
+            label: string | undefined;
+            type: string;
             validation: string;
             placeholder: string;
         }>
@@ -244,16 +252,18 @@ const CategoryPage = () => {
         if (!categoryConfig?.itemsTable?.values) return [];
 
         return categoryConfig.itemsTable.values
+            .map(columnDef)
             .filter(
-                (field: any) =>
-                    field.type !== "isActive" && field.type !== "quickMenu",
+                (field) =>
+                    field?.type !== "isActive" && field?.type !== "quickMenu",
             )
-            .map((field: any) => ({
-                name: field.value,
-                label: field.label || field.key || field.value,
-                type: field.type || "text",
+            .map((field) => ({
+                // A bare-path column has no `value`; the filter keys "undefined" either way.
+                name: String(field?.value),
+                label: field?.label || field?.key || field?.value,
+                type: field?.type || "text",
                 validation: "text",
-                placeholder: `${uiStrings.filterBy[locale] ?? uiStrings.filterBy.en} ${field.key || field.value}...`,
+                placeholder: `${uiStrings.filterBy[locale] ?? uiStrings.filterBy.en} ${field?.key || field?.value}...`,
             }));
     }, [categoryConfig, locale]);
 
@@ -262,8 +272,9 @@ const CategoryPage = () => {
         if (!categoryConfig?.itemsTable?.values) return [];
 
         return categoryConfig.itemsTable.values
-            .filter((field: any) => field.type !== "quickMenu")
-            .map((field: any) => field.value);
+            .map(columnDef)
+            .filter((field) => field?.type !== "quickMenu")
+            .map((field) => field?.value);
     }, [categoryConfig]);
 
     // Build field types map for non-text fields (used by backend for type-aware filtering)
@@ -324,13 +335,13 @@ const CategoryPage = () => {
         if (!categoryConfig?.itemsTable?.customActions) return [];
 
         const categories = new Set<string>();
-        categoryConfig.itemsTable.customActions.forEach((action: any) => {
+        categoryConfig.itemsTable.customActions.forEach((action) => {
             if (action.disableCondition) {
                 // Support both single object and array of conditions
                 const conditions = Array.isArray(action.disableCondition)
                     ? action.disableCondition
                     : [action.disableCondition];
-                conditions.forEach((condition: any) => {
+                conditions.forEach((condition) => {
                     if (condition?.category) {
                         categories.add(condition.category);
                     }
@@ -348,9 +359,9 @@ const CategoryPage = () => {
     const cat1 = categoriesToLoad[1] || null;
     const cat2 = categoriesToLoad[2] || null;
 
-    const [data0, setData0] = useState<any[] | null>(null);
-    const [data1, setData1] = useState<any[] | null>(null);
-    const [data2, setData2] = useState<any[] | null>(null);
+    const [data0, setData0] = useState<DashboardItem[] | null>(null);
+    const [data1, setData1] = useState<DashboardItem[] | null>(null);
+    const [data2, setData2] = useState<DashboardItem[] | null>(null);
 
     const allowMemberFilter =
         categoryConfig?.filters?.allowFilterByMember === true;
@@ -413,7 +424,7 @@ const CategoryPage = () => {
 
     // Combine into object format for shouldDisableAction helper
     const relatedDataByCategory = useMemo(() => {
-        const result: Record<string, any[]> = {};
+        const result: Record<string, DashboardItem[]> = {};
         if (cat0) result[cat0] = data0 || [];
         if (cat1) result[cat1] = data1 || [];
         if (cat2) result[cat2] = data2 || [];
@@ -421,14 +432,14 @@ const CategoryPage = () => {
     }, [cat0, cat1, cat2, data0, data1, data2]);
 
     // Simple data setter - accepts all updates (filtered or realtime)
-    const handleSetData = useCallback((newData: any) => {
+    const handleSetData = useCallback((newData: DashboardItem[] | null) => {
         setData(newData);
     }, []);
 
     // Handle preset loading — delegates URL writes to url.applyBulk so
     // the single router.replace authority invariant is preserved.
     const handleLoadPreset = useCallback(
-        (preset: any) => {
+        (preset: FilterPreset) => {
             if (preset.isDefault) {
                 setLocalStorage(defaultPresetKey, preset._id);
             }

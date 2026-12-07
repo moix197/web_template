@@ -32,7 +32,7 @@ import { useContext, useMemo } from "react";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { IoIosSettings } from "@react-icons/all-files/io/IoIosSettings";
 import { RiCheckboxMultipleBlankFill } from "@react-icons/all-files/ri/RiCheckboxMultipleBlankFill";
-import type { FC, SVGProps } from "react";
+import type { ComponentType } from "react";
 import { useRouter, useParams, usePathname } from "next/navigation";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { prefetchDashboardData, isTouchDevice } from "@moix197/helpers";
@@ -40,16 +40,19 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { uiStrings, useLocale } from "@moix197/i18n";
 
-type NavAction = {
-  icon?: FC<SVGProps<SVGSVGElement>>;
+/** A nav icon: any component taking a `className` (react-icons, SVG components). */
+type NavIcon = ComponentType<{ className?: string }>;
+
+export type NavAction = {
+  icon?: NavIcon;
   href?: string;
   onClick?: () => void;
 };
 
-type NavItem = {
+export type NavItem = {
   href?: string;
   label: string;
-  icon?: FC<SVGProps<SVGSVGElement>>;
+  icon?: NavIcon;
   onClick?: () => void;
   navParent?: string;
   navOrder?: number;
@@ -58,7 +61,8 @@ type NavItem = {
   actions?: NavAction[];
 };
 
-type WorkspaceItem = { _id: string; label: string; url: string; slug: string };
+/** `label` is unset for a tenant without a name (renders empty, as before). */
+type WorkspaceItem = { _id: string; label?: string; url: string; slug: string };
 
 type SideNavProps = {
   navItems: NavItem[];

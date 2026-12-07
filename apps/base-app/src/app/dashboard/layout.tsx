@@ -1,5 +1,5 @@
 "use client";
-import React, { FC, SVGProps, useContext, useState } from "react";
+import React, { useContext, useState } from "react";
 import {
   SideNav,
   SidebarProvider,
@@ -29,6 +29,13 @@ import {
   setUserLastTenantSlug,
   shouldShowDashboardSkeleton,
 } from "@moix197/helpers";
+import type { ConfigIconRef, DataRecord } from "@moix197/helpers";
+import type { NavItem } from "@moix197/base-ui";
+import type {
+  DashboardItem,
+  ResolvedClientCategoryConfig,
+  ResolvedClientConfigMap,
+} from "@moix197/dashboard";
 import {
   buildUrlParamsFromStorage,
   type UrlParamSpecMap,
@@ -36,6 +43,36 @@ import {
 import { WorkspaceLoadErrorAlert } from "@/components/WorkspaceLoadErrorAlert";
 import { ThemeSyncer } from "@/components/ThemeSyncer";
 import { DashboardLocaleBridge } from "@/components/DashboardLocaleBridge";
+
+/** A filter preset as the preset manager caches it in localStorage (read back as stored). */
+type StoredPreset = {
+  filters?: DataRecord;
+  sortField?: string;
+  sortOrder?: string;
+};
+
+/** A side-nav entry plus the `menuPosition` it is sorted by. */
+type LayoutNavItem = NavItem & { menuPosition: string | number };
+
+/** The config entries; like the direct `value.data` reads, a missing config throws. */
+function requireConfigEntries(
+  config: ResolvedClientConfigMap,
+): [string, ResolvedClientCategoryConfig][] {
+  return Object.entries(config).map(([key, value]) => {
+    if (value === undefined) {
+      throw new TypeError("Cannot read properties of undefined (reading 'data')");
+    }
+    return [key, value];
+  });
+}
+
+/**
+ * A nav parent's icon. Configs give a component or `""` (no icon); a named
+ * icon (string) is not resolved for the nav, so it renders none (as `""`).
+ */
+function navParentIcon(icon: ConfigIconRef | undefined): NavItem["icon"] {
+  return typeof icon === "string" ? undefined : icon;
+}
 
 // Helper function to build category href with saved filters and sorting
 function buildCategoryHref(
@@ -67,14 +104,15 @@ function buildCategoryHref(
   if (defaultPresetId && userTenantId) {
     // Load default preset from cache
     const cachedPresetKey = `tenant_${tenantId}_user_${userTenantId}_category_${category}_preset_${defaultPresetId}`;
-    const cachedPreset = getLocalStorage<any>(cachedPresetKey, null);
+    const cachedPreset = getLocalStorage<StoredPreset>(cachedPresetKey, null);
 
     if (cachedPreset) {
       // Use default preset's filters and sorting
       Object.keys(cachedPreset.filters || {}).forEach((key) => {
-        const value = cachedPreset.filters[key];
-        if (value && value.toString().trim() !== "") {
-          params.set(key, value);
+        const value = cachedPreset.filters?.[key];
+        // Stored filter values are JSON scalars; String() reads them as toString() / set() did.
+        if (value && String(value).trim() !== "") {
+          params.set(key, String(value));
         }
       });
 
@@ -141,7 +179,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const { config } = useContext(DashboardDataContext);
   const { session } = useUserSessionData();
   const { availableTenants } = useDashboardRoot(); // Get tenant list from DashboardContext (single source of truth)
-  const [currentUserTenant, setCurrentUserTenant] = useState<any>(null);
+  const [currentUserTenant, setCurrentUserTenant] = useState<DashboardItem[] | null>(null);
   const router = useRouter();
   const { activeTenant, configState } = useTenantData();
   const { locale } = useLocale();
@@ -194,7 +232,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const navItems = [
+  const navItems: LayoutNavItem[] = [
     {
       href: `/dashboard/${activeTenant?.slug}`,
       label: uiStrings.nav.home[locale],
@@ -204,28 +242,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       routeCategory: "home",
       navOrder: 1,
     },
-    ...Object.entries(
-      config as Record<
-        string,
-        {
-          data: {
-            name?: string;
-            hideFromNav?: boolean;
-            pluralName?: string;
-            menuPosition?: string;
-            icon?: FC<SVGProps<SVGSVGElement>>;
-            navParent?: string;
-            navOrder?: number;
-            navParentDef?: {
-              key: string;
-              label: string;
-              icon?: FC<SVGProps<SVGSVGElement>>;
-              navOrder?: number;
-            };
-          };
-        }
-      >,
-    )
+    ...requireConfigEntries(config)
       .filter(([, value]) => !value.data.hideFromNav)
       .map(([key, value]) => {
         return {
@@ -286,16 +303,15 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   // Auto-inject parent stub nav items for any navParentDef key not already present
   const existingCategoryKeys = new Set(navItems.map((i) => i.categoryKey).filter(Boolean));
-  type NavAction = { icon?: FC<SVGProps<SVGSVGElement>>; href?: string };
-  const parentStubs = new Map<string, { label: string; categoryKey: string; icon?: FC<SVGProps<SVGSVGElement>>; navOrder?: number; menuPosition: string; actions?: NavAction[] }>();
-  Object.values(config as Record<string, { data: { navParentDef?: { key: string; label: string; icon?: FC<SVGProps<SVGSVGElement>>; navOrder?: number; actions?: NavAction[] } } }>).forEach(
-    (value) => {
+  const parentStubs = new Map<string, LayoutNavItem & { categoryKey: string }>();
+  requireConfigEntries(config).forEach(
+    ([, value]) => {
       const def = value.data?.navParentDef;
       if (def && !existingCategoryKeys.has(def.key) && !parentStubs.has(def.key)) {
         parentStubs.set(def.key, {
           label: def.label,
           categoryKey: def.key,
-          icon: def.icon,
+          icon: navParentIcon(def.icon),
           navOrder: def.navOrder,
           menuPosition: "",
           actions: def.actions?.map((action) => ({
@@ -308,7 +324,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       }
     },
   );
-  (navItems as any[]).push(...parentStubs.values());
+  navItems.push(...parentStubs.values());
 
   const sortedNavItems = [...navItems].sort((a, b) => {
     const getOrder = (pos?: string | number) =>
@@ -339,7 +355,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           }
           workspaceData={{
             items:
-              availableTenants?.map((item: any) => ({
+              availableTenants?.map((item) => ({
                 _id: item?._id,
                 label: item?.name,
                 url: `/dashboard/${item?.slug}`,

@@ -1,13 +1,14 @@
 "use client";
 import { ConfirmationModal } from "@moix197/base-ui/src/components/modals/ConfirmationModal";
 import { useDashboardData } from "@moix197/dashboard";
+import type { DashboardItem } from "@moix197/dashboard";
 import { useState } from "react";
 import { useTenantData } from "@moix197/workspaces";
 import { uiStrings, useLocale } from "@moix197/i18n";
 
 function DashboardContent() {
     const { locale } = useLocale();
-    const [invitesData, setInvitesData] = useState<any[] | null>(null);
+    const [invitesData, setInvitesData] = useState<DashboardItem[] | null>(null);
     const { configState } = useTenantData();
 
     useDashboardData("invites", setInvitesData, false, null);

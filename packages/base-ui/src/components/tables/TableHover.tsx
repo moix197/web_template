@@ -21,7 +21,8 @@ import { columnDef, columnPath, requireColumns } from "./columnDef";
 
 interface TableHoverProps<TRow extends TableRow = TableRow> extends ItemListProps<TRow> {
   /** Field names that can be sorted. */
-  sortableFields?: string[];
+  /** Value paths of the sortable columns (`undefined` for a bare-path column). */
+  sortableFields?: readonly (string | undefined)[];
 }
 
 const TableHover = <TRow extends TableRow = TableRow,>({
