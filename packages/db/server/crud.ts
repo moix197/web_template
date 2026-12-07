@@ -10,7 +10,7 @@ import {
 import { readProperty, transformObjectIds } from "../utils/helpers";
 import { resolveQueryLimit, warnQueryTruncated } from "../utils/queryGuards";
 import { checkTenantScopedWrite } from "../utils/tenantWriteGuard";
-import { assertNonEmptyFilter } from "../utils/filterGuard";
+import { assertNonEmptyFilter, isUnconstrainedFilter } from "../utils/filterGuard";
 import type {
     ClientSession,
     DbDocument,
@@ -372,7 +372,7 @@ function assertValidIncrement(field: string, amount: number, filter: Record<stri
     if (!Number.isSafeInteger(amount)) {
         throw new Error("incrementItemFieldInDb: amount must be a finite integer");
     }
-    if (!filter || typeof filter !== "object" || Object.keys(filter).length === 0) {
+    if (isUnconstrainedFilter(filter)) {
         throw new Error("incrementItemFieldInDb: a non-empty filter is required");
     }
 }

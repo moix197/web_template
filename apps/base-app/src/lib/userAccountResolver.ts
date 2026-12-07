@@ -11,7 +11,8 @@
  *
  * An exact hit is also checked for case-insensitive duplicates (a legacy
  * `Bob@X.com` beside a `bob@x.com`), else sign-in would silently land on
- * the lowercase row. That costs one regex query per sign-in, so it can be
+ * the lowercase row. That costs one regex query per sign-in (the `jwt`
+ * callback's lookup right after `signIn` skips it), so it can be
  * switched off with `AUTH_LEGACY_ACCOUNT_CHECK=off` once
  * `scripts/normalize-user-accounts.ts` reports no collisions and no
  * rewrites: new rows are always stored normalised, so none can appear later.
@@ -51,6 +52,15 @@ export interface UserAccountDeps {
 /** `AUTH_LEGACY_ACCOUNT_CHECK`: anything but `off` keeps the exact-hit duplicate check (safe default). */
 export function isLegacyAccountCheckEnabled(value: string | undefined = process.env.AUTH_LEGACY_ACCOUNT_CHECK): boolean {
     return value?.trim().toLowerCase() !== "off";
+}
+
+export interface FindUserByEmailOptions {
+    /**
+     * Run the exact-hit duplicate check (default: yes, when enabled in deps).
+     * Only the NextAuth `jwt` callback passes false: it runs right after the
+     * `signIn` callback already resolved (and checked) the same email.
+     */
+    checkDuplicates?: boolean;
 }
 
 /** Several users match one email case-insensitively: sign-in is refused. */
@@ -127,8 +137,9 @@ async function confirmExactMatch(
     exact: UserAccountRecord,
     normalized: string,
     deps: UserAccountDeps,
+    checkDuplicates: boolean,
 ): Promise<UserAccountRecord> {
-    if (!(deps.checkExactMatchDuplicates?.() ?? true)) return exact;
+    if (!checkDuplicates || !(deps.checkExactMatchDuplicates?.() ?? true)) return exact;
     const matches = await findLegacyMatches(normalized, deps);
     if (matches.length > 1) refuseAmbiguous(matches, deps);
     return exact;
@@ -138,10 +149,14 @@ async function confirmExactMatch(
  * The user for `email`, or null. Throws `AmbiguousAccountError` when
  * several rows match case-insensitively (logged at error with their ids).
  */
-export async function findUserByEmail(email: string, deps: UserAccountDeps): Promise<UserAccountRecord | null> {
+export async function findUserByEmail(
+    email: string,
+    deps: UserAccountDeps,
+    { checkDuplicates = true }: FindUserByEmailOptions = {},
+): Promise<UserAccountRecord | null> {
     const normalized = normalizeEmail(email);
     const [exact] = await deps.findUsers({ account: normalized }, 1);
-    if (exact) return confirmExactMatch(exact, normalized, deps);
+    if (exact) return confirmExactMatch(exact, normalized, deps, checkDuplicates);
 
     const legacy = await findLegacyMatches(normalized, deps);
     if (legacy.length === 0) return null;

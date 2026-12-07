@@ -34,6 +34,7 @@ import {
   buildUserContext,
   broadcastItemEvent,
   buildScopedItemFilter,
+  buildTenantItemFilter,
   updateItemFromHook,
   runPostCommit,
   assertParentReferencesReadable,
@@ -82,6 +83,14 @@ export async function updateItemForCaller(
     userTenant,
     userToken,
   });
+  // Server-side effects (hooks, access mirroring, events) follow the item even
+  // when the update moves it out of the caller's data scope.
+  const trustedFilter = buildTenantItemFilter({
+    category: body.category,
+    id: body.id,
+    tenantId: getMembershipTenantId(userTenant),
+    userId: userToken?.id,
+  });
   const currentItem = await findItemOrThrow(body.category, itemFilter, modelKey);
   const { validatedValues, webhookTenantId, changedFields } = await resolveContext(
     body,
@@ -94,7 +103,7 @@ export async function updateItemForCaller(
     activeTenantConfigs,
     webhookTenantId,
   );
-  const updatedDoc = await runUpdateLifecycle({
+  const { serverDoc, callerDoc } = await runUpdateLifecycle({
     body,
     userToken,
     userTenant,
@@ -104,6 +113,7 @@ export async function updateItemForCaller(
     changedFields,
     modelKey,
     itemFilter,
+    trustedFilter,
     currentItem,
     broadcastCallback,
   });
@@ -113,10 +123,10 @@ export async function updateItemForCaller(
     itemId: body.id,
     tenantId: webhookTenantId,
     cfgForCat,
-    item: updatedDoc,
+    item: serverDoc ?? callerDoc,
     patch: validatedValues,
   });
-  return updatedDoc;
+  return callerDoc;
 }
 
 // Out-of-tenant and out-of-scope items look the same as missing ones.
@@ -325,6 +335,7 @@ async function runUpdateLifecycle({
   changedFields,
   modelKey,
   itemFilter,
+  trustedFilter,
   currentItem,
   broadcastCallback,
 }: {
@@ -337,9 +348,10 @@ async function runUpdateLifecycle({
   changedFields: string[];
   modelKey: string | undefined;
   itemFilter: ItemFilter;
+  trustedFilter: TrustedItemFilter;
   currentItem: Record<string, unknown>;
   broadcastCallback: any;
-}): Promise<any> {
+}): Promise<UpdatedDocs> {
   const userContext = buildUserContext(userToken, userTenant);
 
   // Create a single session for the entire update lifecycle (atomic transaction)
@@ -408,7 +420,7 @@ async function runUpdateLifecycle({
     if (cfgForCat?.forms?.update?.afterUpdate) {
       updatedDoc = await checkIfItemExistsOnDb({
         category: body.category,
-        data: { ...itemFilter },
+        data: { ...trustedFilter },
         models: basicModels,
         modelKey,
         session,
@@ -447,7 +459,7 @@ async function runUpdateLifecycle({
     const reloadUpdatedDoc = () =>
       checkIfItemExistsOnDb({
         category: body.category,
-        data: { ...itemFilter },
+        data: { ...trustedFilter },
         models: basicModels,
         modelKey,
       });
@@ -469,7 +481,7 @@ async function runUpdateLifecycle({
     }
     if (!updatedDoc) {
       logReloadAfterCommitFailed(body, getMembershipTenantId(userTenant));
-      return committedItemFallback(body.id, finalValues);
+      return { serverDoc: null, callerDoc: committedItemFallback(body.id, finalValues) };
     }
 
     await runAccessMirroringHook(
@@ -500,13 +512,74 @@ async function runUpdateLifecycle({
       console.error(`Failed to run parent hooks for ${body.category}:`, err),
     );
 
-    return updatedDoc;
+    const callerDoc = await resolveCallerDoc({
+      body,
+      itemFilter,
+      trustedFilter,
+      serverDoc: updatedDoc,
+      modelKey,
+      writtenValues: finalValues,
+      tenantId: getMembershipTenantId(userTenant),
+    });
+    return { serverDoc: updatedDoc, callerDoc };
   } catch (error) {
     await session.abortTransaction();
     throw error;
   } finally {
     session.endSession();
   }
+}
+
+type TrustedItemFilter = ReturnType<typeof buildTenantItemFilter>;
+
+/** serverDoc feeds server-side effects; callerDoc is what the caller may see. */
+interface UpdatedDocs {
+  serverDoc: Record<string, unknown> | null;
+  callerDoc: Record<string, unknown>;
+}
+
+/**
+ * The document returned to the caller stays within their data scope: when the
+ * update moved the item out of it (e.g. reassigned to another member), the
+ * caller gets only the id + the values they wrote, never the full document.
+ */
+async function resolveCallerDoc({
+  body,
+  itemFilter,
+  trustedFilter,
+  serverDoc,
+  modelKey,
+  writtenValues,
+  tenantId,
+}: {
+  body: UpdateRequestBody;
+  itemFilter: ItemFilter;
+  trustedFilter: TrustedItemFilter;
+  serverDoc: Record<string, unknown>;
+  modelKey: string | undefined;
+  writtenValues: Record<string, unknown>;
+  tenantId: string;
+}): Promise<Record<string, unknown>> {
+  const hasScopeConstraint = Object.keys(itemFilter).some((key) => !(key in trustedFilter));
+  if (!hasScopeConstraint) return serverDoc;
+  // null = out of the caller's scope now; undefined = the read failed (runPostCommit logged it).
+  const visible = await runPostCommit("reload updated item in caller scope", () =>
+    checkIfItemExistsOnDb({
+      category: body.category,
+      data: { ...itemFilter },
+      models: basicModels,
+      modelKey,
+      skipNotFound: true,
+    }),
+  );
+  if (visible) return visible;
+  if (visible === null) {
+    console.info(
+      "[update] item no longer visible to caller after update; side effects ran, returning written values",
+      { category: body.category, itemId: body.id, tenantId },
+    );
+  }
+  return committedItemFallback(body.id, writtenValues);
 }
 
 /** The update committed but its reload failed: post-commit hooks that need the document are skipped. */
