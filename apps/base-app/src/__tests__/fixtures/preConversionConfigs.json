@@ -5557,17 +5557,6 @@
     ]
    }
   ],
-  "beforeUpdate": [
-   {
-    "type": "ensureSingleDefault",
-    "category": "filterPresets",
-    "scopeFields": [
-     "userTenantId",
-     "tenantId",
-     "category"
-    ]
-   }
-  ],
   "forms": {
    "read": {
     "values": [
@@ -5681,6 +5670,45 @@
       },
       "type": "checkbox",
       "validation": "boolean"
+     }
+    ],
+    "beforeUpdate": [
+     {
+      "type": "addValue",
+      "condition": {
+       "path": "isDefault",
+       "equals": true
+      },
+      "fromDbValues": [
+       {
+        "name": "filterPresets",
+        "dynamicData": [
+         {
+          "key": "_id",
+          "value": "_id"
+         }
+        ],
+        "valuesToUse": [
+         {
+          "key": "userTenantId",
+          "value": "userTenantId"
+         },
+         {
+          "key": "category",
+          "value": "category"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "ensureSingleDefault",
+      "category": "filterPresets",
+      "scopeFields": [
+       "userTenantId",
+       "tenantId",
+       "category"
+      ]
      }
     ]
    }
@@ -5869,11 +5897,6 @@
    "icon": "[Function FaMoneyCheckAlt]"
   },
   "beforeNew": [
-   {
-    "type": "validateProviderCurrencyConstraint"
-   }
-  ],
-  "beforeUpdate": [
    {
     "type": "validateProviderCurrencyConstraint"
    }
@@ -6290,6 +6313,35 @@
         ]
        }
       ]
+     }
+    ],
+    "beforeUpdate": [
+     {
+      "type": "addValue",
+      "condition": {
+       "path": "provider",
+       "exists": false
+      },
+      "fromDbValues": [
+       {
+        "name": "merchantAccounts",
+        "dynamicData": [
+         {
+          "key": "_id",
+          "value": "_id"
+         }
+        ],
+        "valuesToUse": [
+         {
+          "key": "provider",
+          "value": "provider"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "validateProviderCurrencyConstraint"
      }
     ]
    }
