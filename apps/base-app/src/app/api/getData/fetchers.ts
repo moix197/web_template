@@ -4,12 +4,16 @@ import {
     checkIfItemExistsOnDb,
     getTenantsForUser,
 } from "@moix197/db/server";
-import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
+import {
+    checkUpdatePermission,
+    type MembershipCheckItem,
+} from "@moix197/web_auth/src/server/membershipCheck";
 import { getConfigByCategory } from "@/data/config/configs";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { isParentScopedGrant } from "@moix197/web_auth/src/server/helpers";
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
 import {
+    VisibilityConfig,
     VisibilityContext,
     prepareVisibilityContext,
 } from "@moix197/helpers/src/visibilitySystem";
@@ -23,10 +27,55 @@ import {
 } from "@moix197/helpers";
 import { getRoleOptionsForIndustry } from "@/data/roles/utils";
 import { filterNestedArrays } from "@moix197/helpers/src/arrayFiltering";
+import type {
+    DataRecord,
+    MongoFilter,
+    RelatedSectionDef,
+} from "@moix197/helpers";
+import type { DbDocument } from "@moix197/db/server";
+import type {
+    AuthenticatedUserTenant,
+    VerifiedSessionUser,
+} from "@moix197/auth/src/types";
 
 // Keys clients legitimately send in the raw `data` param (books page: _id,
 // FileExplorer: rootName). Everything else is dropped.
 const DATA_PARAM_KEYS = ["_id", "rootName"] as const;
+
+/** Configs of the caller's industry, as `getConfigByCategory` returns them. */
+type CategoryConfigs = ReturnType<typeof getConfigByCategory>;
+/** One category's config (the app's config type). */
+type ReadCategoryConfig = CategoryConfigs[string];
+/** `ctx.userTenant`: null on system-only routes and tenant-less reads. */
+type ReadUserTenant = AuthenticatedUserTenant | null | undefined;
+type ReadUserToken = VerifiedSessionUser | undefined;
+
+/**
+ * The auth guards as this module calls them: with the membership's industry,
+ * `undefined` for tenant-less reads (registry lookups then miss, so nothing is
+ * granted). Method syntax: checked bivariantly against the guards'
+ * `industry: string`.
+ */
+interface ReadGuards {
+    allowedFieldsForAction(
+        cfgForCat: ReadCategoryConfig | undefined,
+        action: "read",
+        roles: { tenantRole?: string; systemRole?: string | null },
+        opts: {
+            categoryName: string;
+            industry: string | undefined;
+            tenantRoleKey?: string | null;
+            parentCategory?: string;
+        },
+    ): Set<string>;
+    isParentScopedGrant(
+        industry: string | undefined,
+        roleKey: string | null | undefined,
+        category: string,
+        action: "read",
+    ): boolean;
+}
+const readGuards: ReadGuards = { allowedFieldsForAction, isParentScopedGrant };
 
 export const SKIPPED_CATEGORIES = [
     "tenants",
@@ -43,31 +92,32 @@ export const SKIPPED_CATEGORIES = [
 // tightly coupled and share bound variables; splitting would just route the
 // same inputs through another signature without improving readability.
 export interface ResolvedContext {
-    activeTenantConfigs: any;
-    cfgForCat: any;
-    readAllowed: Set<string> | any;
+    activeTenantConfigs: CategoryConfigs;
+    cfgForCat: ReadCategoryConfig | undefined;
+    readAllowed: Set<string>;
     select: string;
     visibilityContext: VisibilityContext | undefined;
-    visibilityConfig: any;
-    filterQuery: Record<string, any>;
-    sortObject: Record<string, any>;
+    visibilityConfig: VisibilityConfig | undefined;
+    filterQuery: MongoFilter;
+    sortObject: Record<string, 1 | -1>;
     limit: number | undefined;
     skip: number | undefined;
 }
 
 export function resolveContext(
     params: Record<string, string>,
-    userTenant: any,
-    userToken: any,
+    userTenant: ReadUserTenant,
+    userToken: ReadUserToken,
 ): ResolvedContext {
     const { category, filters, parentCategory } = params;
 
     const activeTenantConfigs = getConfigByCategory(
         userTenant?.tenantId?.industry,
     );
-    const cfgForCat = activeTenantConfigs[category];
+    const cfgForCat: ReadCategoryConfig | undefined =
+        activeTenantConfigs[category];
 
-    const readAllowed = allowedFieldsForAction(
+    const readAllowed = readGuards.allowedFieldsForAction(
         cfgForCat,
         "read",
         {
@@ -137,14 +187,14 @@ export interface FetchDataParams {
     data: string | undefined;
     activeTenantId: string;
     filters: string;
-    userToken: any;
-    userTenant: any;
-    cfgForCat: any;
+    userToken: ReadUserToken;
+    userTenant: ReadUserTenant;
+    cfgForCat: ReadCategoryConfig | undefined;
     select: string;
-    filterQuery: Record<string, any>;
-    sortObject: Record<string, any>;
+    filterQuery: MongoFilter;
+    sortObject: Record<string, 1 | -1>;
     visibilityContext: VisibilityContext | undefined;
-    visibilityConfig: any;
+    visibilityConfig: VisibilityConfig | undefined;
     limit: number | undefined;
     skip: number | undefined;
     /** Verified parent (parent-scoped grants only); wins over any client filter. */
@@ -156,7 +206,7 @@ export interface ParentScope {
     itemId: string;
 }
 
-export type DataFetcher = (params: FetchDataParams) => Promise<any>;
+export type DataFetcher = (params: FetchDataParams) => Promise<DataRecord[]>;
 
 // ============================================
 // Per-category fetcher functions
@@ -168,13 +218,21 @@ export type DataFetcher = (params: FetchDataParams) => Promise<any>;
 // returns only `{ value, name }` of the caller's own (server-side) industry;
 // permissions and fieldPermissions never leave the server.
 function fetchRoles(params: FetchDataParams) {
+    // String(): the registry index coerces a missing industry to "undefined" too.
     return Promise.resolve(
-        getRoleOptionsForIndustry(params.userTenant?.tenantId?.industry),
+        getRoleOptionsForIndustry(String(params.userTenant?.tenantId?.industry)),
     );
 }
 
 async function fetchTenants(params: FetchDataParams) {
-    return getTenantsForUser(params.userToken.id);
+    const { userToken } = params;
+    if (!userToken) throw missingPropertyError(userToken, "id");
+    return getTenantsForUser(userToken.id);
+}
+
+/** The TypeError a direct `value.key` read throws on null/undefined. */
+function missingPropertyError(value: null | undefined, key: string): TypeError {
+    return new TypeError(`Cannot read properties of ${value} (reading '${key}')`);
 }
 
 async function fetchSubscriptions(params: FetchDataParams) {
@@ -198,7 +256,7 @@ async function fetchSubscriptions(params: FetchDataParams) {
         sanitizeEqualityFilter(filters).parent_id === activeTenantId
             ? { parent_id: activeTenantId }
             : { tenantId: activeTenantId };
-    return getDataFromDb({
+    return getDataFromDb<DbDocument>({
         category,
         data: { ...filterQuery, ...ownerScope },
         models: basicModels,
@@ -230,7 +288,7 @@ async function fetchCheckoutSessions(params: FetchDataParams) {
         sanitizeEqualityFilter(filters).billToId === activeTenantId
             ? { billToId: activeTenantId }
             : { tenantId: activeTenantId };
-    return getDataFromDb({
+    return getDataFromDb<DbDocument>({
         category,
         data: { ...filterQuery, ...ownerScope },
         models: basicModels,
@@ -268,7 +326,7 @@ async function fetchFileSystem(params: FetchDataParams) {
         });
     }
 
-    return getDataFromDb({
+    return getDataFromDb<DbDocument>({
         category: "fileSystem",
         data: scopeFilterToTenant(
             {
@@ -303,13 +361,13 @@ async function fetchFileSystemWithParent({
     otherFilters: Record<string, string | number | boolean>;
     activeTenantId: string;
     select: string;
-    userTenant: any;
+    userTenant: ReadUserTenant;
     limit: number | undefined;
     skip: number | undefined;
-}) {
+}): Promise<DbDocument[]> {
     try {
         // Step 1: Check if parent item exists
-        const parentItem = await checkIfItemExistsOnDb({
+        const parentItem = await checkIfItemExistsOnDb<MembershipCheckItem>({
             category: parentCategory,
             data: { _id: parentItemId, tenantId: activeTenantId },
             models: basicModels,
@@ -317,6 +375,7 @@ async function fetchFileSystemWithParent({
         });
 
         // Step 2: Check if user has access to parent item
+        if (!userTenant) throw missingPropertyError(userTenant, "_id");
         const hasAccess = await checkUpdatePermission({
             userId: userTenant._id.toString(),
             category: parentCategory,
@@ -334,7 +393,7 @@ async function fetchFileSystemWithParent({
             return [];
         }
 
-        return getDataFromDb({
+        return getDataFromDb<DbDocument>({
             category: "fileSystems",
             data: scopeFilterToTenant(
                 {
@@ -382,13 +441,14 @@ async function fetchDefault(params: FetchDataParams) {
     // $and on `filterQuery`, so a config-level `defaultFilters` clause and a client-
     // sent `_dateFilter` clause on the same field are additive (intersected), not
     // conflicting — the more restrictive view wins, which is the intended posture.
-    const defaultFilters = cfgForCat?.defaultFilters ?? {};
+    const defaultFilters: Readonly<Record<string, unknown>> =
+        cfgForCat?.defaultFilters ?? {};
     const hasDefaults = Object.keys(defaultFilters).length > 0;
     const finalFilter = hasDefaults
         ? { $and: [defaultFilters, baseFilter] }
         : baseFilter;
 
-    return getDataFromDb({
+    return getDataFromDb<DbDocument>({
         category,
         data: finalFilter,
         models: basicModels,
@@ -419,28 +479,29 @@ export { fetchDefault };
 // ============================================
 // Post-fetch array filtering
 // ============================================
-export async function applyArrayFiltering(
-    dataFromDb: any,
+export async function applyArrayFiltering<TItem extends DataRecord>(
+    dataFromDb: TItem[],
     category: string,
     parentItemId: string | undefined,
     parentCategory: string | undefined,
-    activeTenantConfigs: any,
+    activeTenantConfigs: CategoryConfigs,
     activeTenantId: string,
-): Promise<any> {
+): Promise<TItem[]> {
     if (!parentItemId || !parentCategory || !dataFromDb) return dataFromDb;
 
     try {
-        const parentCategoryConfig = activeTenantConfigs[parentCategory];
+        const parentCategoryConfig: ReadCategoryConfig | undefined =
+            activeTenantConfigs[parentCategory];
+        const related: readonly RelatedSectionDef[] | undefined =
+            parentCategoryConfig?.forms?.update?.related;
 
-        if (!parentCategoryConfig?.forms?.update?.related) return dataFromDb;
+        if (!related) return dataFromDb;
 
-        const relatedConfig = parentCategoryConfig.forms.update.related.find(
-            (rel: any) => rel.name === category,
-        );
+        const relatedConfig = related.find((rel) => rel.name === category);
 
         if (!relatedConfig?.arrayFilter) return dataFromDb;
 
-        const parentItem = await getDataFromDb({
+        const parentItem = await getDataFromDb<DbDocument>({
             category: parentCategory,
             data: { _id: parentItemId, tenantId: activeTenantId },
             models: basicModels,
@@ -480,12 +541,12 @@ export interface FetchCategoryDataParams {
     filters: string;
     parentItemId?: string;
     parentCategory?: string;
-    userToken: any;
-    userTenant: any;
+    userToken: ReadUserToken;
+    userTenant: ReadUserTenant;
 }
 
 export interface FetchCategoryDataResult {
-    value: any;
+    value: DataRecord[];
     allowed: boolean;
     message: string;
 }
@@ -597,7 +658,7 @@ async function resolveParentScope(
 ): Promise<ParentScope | null | typeof PARENT_DENIED> {
     const { category, parentCategory, parentItemId, userTenant } = params;
     const industry = userTenant?.tenantId?.industry;
-    if (!isParentScopedGrant(industry, userTenant?.role, category, "read")) {
+    if (!readGuards.isParentScopedGrant(industry, userTenant?.role, category, "read")) {
         return null;
     }
     if (
@@ -616,7 +677,7 @@ async function resolveParentScope(
 
 // Own config key of the tenant's industry, read through the default fetcher.
 function isKnownParentCategory(
-    industry: string,
+    industry: string | undefined,
     parentCategory: unknown,
 ): parentCategory is string {
     return (

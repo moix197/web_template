@@ -9,10 +9,11 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
 import { requireUserWithRole } from "@moix197/web_auth";
-import { getDataFromDb } from "@moix197/db/server";
+import { getDataFromDb, type DbDocument } from "@moix197/db/server";
+import type { MongoFilter } from "@moix197/helpers";
 
 async function listQueueHistory(req: Request): Promise<{
-    result: { value: any[]; total?: number };
+    result: { value: DbDocument[]; total?: number };
 }> {
     await requireUserWithRole({
         req,
@@ -33,7 +34,7 @@ async function listQueueHistory(req: Request): Promise<{
     // the same pattern as the /api/admin/queue route which reads
     // cross-tenant state from Redis. An optional tenantId query param
     // lets the admin narrow results to a single tenant.
-    const filter: Record<string, any> = {};
+    const filter: MongoFilter = {};
 
     const tenantId = searchParams.get("tenantId");
     if (tenantId) filter.tenantId = tenantId;
@@ -48,9 +49,10 @@ async function listQueueHistory(req: Request): Promise<{
     const from = searchParams.get("from");
     const to = searchParams.get("to");
     if (from || to) {
-        filter.completedAt = {};
-        if (from) filter.completedAt.$gte = new Date(from);
-        if (to) filter.completedAt.$lte = new Date(to);
+        const completedAt: { $gte?: Date; $lte?: Date } = {};
+        filter.completedAt = completedAt;
+        if (from) completedAt.$gte = new Date(from);
+        if (to) completedAt.$lte = new Date(to);
     }
 
     // Pagination
@@ -60,7 +62,7 @@ async function listQueueHistory(req: Request): Promise<{
     );
     const offset = parseInt(searchParams.get("_offset") || "0", 10);
 
-    const records = await getDataFromDb({
+    const records = await getDataFromDb<DbDocument>({
         models: basicModels,
         category: "queueJobHistory",
         data: filter,
