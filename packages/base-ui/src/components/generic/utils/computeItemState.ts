@@ -1,4 +1,5 @@
 import { getByPath } from "@moix197/helpers";
+import type { IdLike } from "@moix197/helpers";
 import type {
     SelectionGridItemStateType,
     SelectionGridItemUIState,
@@ -8,14 +9,24 @@ import type {
     CardStyles,
     ButtonState,
     BadgeType,
+    CurrentGridItem,
+    GridItem,
+    PlanRef,
+    SubscriptionRecord,
 } from "../types/selectionGridTypes";
 
 /**
  * Determines if selecting an item would be a downgrade (lower price)
  */
+/** Id of a subscription's plan reference (the populated plan's `_id`, else the reference itself). */
+function planRefId(ref: PlanRef | undefined): IdLike | undefined {
+    if (typeof ref === "string") return ref;
+    return ref?._id || ref;
+}
+
 function isDowngrade(
-    item: any,
-    resolvedCurrentItem: any,
+    item: GridItem,
+    resolvedCurrentItem: CurrentGridItem | undefined,
     priceField?: string
 ): boolean {
     if (!resolvedCurrentItem || !priceField) return false;
@@ -29,13 +40,13 @@ function isDowngrade(
  */
 function getPendingSubscriptionByPlanId(
     planId: string,
-    pendingSubscriptions?: any[]
-): any | null {
+    pendingSubscriptions?: SubscriptionRecord[]
+): SubscriptionRecord | null | undefined {
     if (!pendingSubscriptions || !Array.isArray(pendingSubscriptions)) {
         return null;
     }
-    return pendingSubscriptions.find((sub: any) => {
-        const subPlanId = sub.planId?._id || sub.planId;
+    return pendingSubscriptions.find((sub) => {
+        const subPlanId = planRefId(sub.planId);
         return (
             subPlanId &&
             (subPlanId === planId ||
@@ -48,7 +59,7 @@ function getPendingSubscriptionByPlanId(
  * Determines the core state type for an item
  */
 function determineItemState(
-    item: any,
+    item: GridItem,
     context: ItemStateContext
 ): SelectionGridItemStateType {
     const {
@@ -66,8 +77,7 @@ function determineItemState(
     }
 
     // Check if this is scheduled
-    const scheduledPlanId =
-        scheduledSubscription?.planId?._id || scheduledSubscription?.planId;
+    const scheduledPlanId = planRefId(scheduledSubscription?.planId);
     const isScheduled =
         scheduledPlanId &&
         (scheduledPlanId === item._id ||
@@ -122,7 +132,7 @@ function determineItemState(
  * Extracts display values from an item based on display config
  */
 function extractDisplayValues(
-    item: any,
+    item: GridItem,
     displayConfig: DisplayConfigForState
 ): {
     title: string;
@@ -219,7 +229,7 @@ function getButtonState(
     title: string,
     actionConfig: ActionConfigForState,
     context: {
-        scheduledSubscription?: any;
+        scheduledSubscription?: SubscriptionRecord | null;
         hasScheduledChange: boolean;
     }
 ): ButtonState {
@@ -318,7 +328,7 @@ function getButtonState(
  * Call this once per item in the map loop, then render from the result.
  */
 export function computeItemState(
-    item: any,
+    item: GridItem,
     displayConfig: DisplayConfigForState,
     actionConfig: ActionConfigForState,
     context: ItemStateContext

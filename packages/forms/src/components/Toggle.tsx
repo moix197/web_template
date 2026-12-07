@@ -3,12 +3,23 @@
 import { Switch } from "@moix197/base-ui";
 import InputText from "./InputText";
 import { uiStrings, useLocale } from "@moix197/i18n";
+import type { DataRecord } from "@moix197/helpers";
+import type { ChildInputFieldDef, FormSetter } from "../types";
+
+interface ToggleValue extends DataRecord {
+    value?: boolean;
+}
+
+interface ToggleChildren {
+    launchValue: unknown;
+    values: readonly ChildInputFieldDef[];
+}
 
 interface ToggleProps {
-    value: any;
-    setValue: (value: any) => void;
+    value: ToggleValue;
+    setValue: FormSetter;
     label: string;
-    children?: any;
+    children?: ToggleChildren | null;
     disable?: boolean;
     toolTipData?: string;
 }
@@ -50,7 +61,7 @@ function Toggle({
                         </label>
                     </div>
                     {children?.launchValue == value?.value &&
-                        children?.values.map((childItem: any) => {
+                        children?.values.map((childItem) => {
                             return (
                                 <InputText
                                     key={`${childItem.name}_child_val`}

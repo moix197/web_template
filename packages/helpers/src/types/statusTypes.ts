@@ -302,10 +302,10 @@ export function isTransitionAllowed(
 
 /** Options are `{ value, ... }` objects or bare values. */
 export function filterOptionsByAllowedTransitions<TOption>(
-    options: TOption[],
-    allowedTransitions: Record<string, string[]> | undefined,
+    options: readonly TOption[],
+    allowedTransitions: Readonly<Partial<Record<string, readonly string[]>>> | undefined,
     currentValue: string | undefined,
-): TOption[] {
+): readonly TOption[] {
     if (!allowedTransitions || !currentValue) return options;
     const allowed = allowedTransitions[currentValue] ?? [];
     return options.filter((opt) => {

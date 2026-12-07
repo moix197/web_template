@@ -15,6 +15,13 @@ import type { MentionData } from "@moix197/text-editor";
 import { useDashboardData } from "@moix197/dashboard";
 import { uiStrings, useLocale } from "@moix197/i18n";
 import { sanitizeRichTextHtml } from "@moix197/helpers/src/sanitizeHtml";
+import type { DataRecord } from "@moix197/helpers";
+import type {
+    CommentActiveTenant,
+    CommentRecord,
+    CommentsConfigView,
+    CommentUserTenant,
+} from "../../types/comments";
 
 // Dynamic import to prevent SSR issues with Quill
 const MentionTextarea = dynamic(
@@ -31,10 +38,10 @@ const MentionTextarea = dynamic(
 );
 
 interface CommentCardProps {
-    comment: any;
-    currentUserTenant: any;
-    config: any;
-    activeTenant: any;
+    comment: CommentRecord;
+    currentUserTenant: CommentUserTenant | null | undefined;
+    config: CommentsConfigView | null | undefined;
+    activeTenant: CommentActiveTenant | null | undefined;
     onReload: () => void;
 }
 
@@ -58,7 +65,7 @@ export function CommentCard({
     const { locale } = useLocale();
 
     // Fetch users for mention autocomplete
-    const [usersForMentions, setUsersForMentions] = useState<any[]>([]);
+    const [usersForMentions, setUsersForMentions] = useState<DataRecord[]>([]);
     useDashboardData("userTenants", setUsersForMentions, false);
 
     // Check if current user is the comment owner (with explicit null checks)
@@ -70,7 +77,7 @@ export function CommentCard({
 
     const visibilityOptions =
         config?.forms?.update?.values?.find(
-            (field: any) => field.name === "visibility",
+            (field) => field.name === "visibility",
         )?.options || [];
 
     // Format timestamp as relative time
@@ -153,7 +160,7 @@ export function CommentCard({
         }
     };
 
-    const getVisibilityColor = (visibility: string) => {
+    const getVisibilityColor = (visibility: string | undefined) => {
         switch (visibility) {
             case "internal":
                 return "failure";
@@ -266,7 +273,7 @@ export function CommentCard({
                                             setEditVisibility(e.target.value)
                                         }
                                         options={visibilityOptions.map(
-                                            (opt: any) => ({
+                                            (opt) => ({
                                                 value: opt.value,
                                                 label: opt.name,
                                             }),

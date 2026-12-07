@@ -8,7 +8,12 @@
 export { AI_PIPELINE_QUEUE } from "./src/constants";
 export { setAiEmailConfig, getAiEmailConfig } from "./src/config";
 export { classifyIntent } from "./src/pipeline/intentClassifier";
-export { resolveMaxBodyChars, DEFAULT_MAX_BODY_CHARS } from "./src/pipeline/emailBody";
+export {
+    resolveMaxBodyChars,
+    resolveClassifyMaxBodyChars,
+    DEFAULT_MAX_BODY_CHARS,
+    DEFAULT_CLASSIFY_MAX_BODY_CHARS,
+} from "./src/pipeline/emailBody";
 export { DEFAULT_CONTEXT_SCOPES } from "./src/pipeline/contextBuilder";
 export {
     runClassification,

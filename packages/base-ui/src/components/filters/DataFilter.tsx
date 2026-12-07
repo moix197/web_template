@@ -9,6 +9,8 @@ import InputText from "@moix197/forms/src/components/InputText";
 import InputDate from "@moix197/forms/src/components/InputDate";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { PresetManager } from "./PresetManager";
+import type { CurrentFilters, FilterPreset } from "./PresetManager";
+import type { DataRecord } from "@moix197/helpers";
 import { useDeferredCommit } from "@moix197/dashboard";
 import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 
@@ -18,16 +20,16 @@ interface FilterField {
     type?: "text" | "select" | "date";
     placeholder?: string;
     validation?: string;
-    children?: any;
+    children?: React.ReactNode;
 }
 
 interface PresetManagerConfig {
     category: string;
-    currentFilters: Record<string, any>;
+    currentFilters: CurrentFilters;
     currentSort: { field: string; order: "asc" | "desc" };
-    onLoadPreset: (preset: any) => void;
+    onLoadPreset: (preset: FilterPreset) => void;
     userTenantId?: string;
-    activeTenant?: any;
+    activeTenant?: DataRecord | null;
 }
 
 interface DataFilterProps {
@@ -37,14 +39,14 @@ interface DataFilterProps {
      * Used for the active-filter count badge and preset indicators.
      * Inputs read from the local draft buffer, not this prop directly.
      */
-    filters: Record<string, any>;
+    filters: DataRecord;
     /**
      * Called with the full draft filters when the user clicks "Search" or
      * presses Enter while focused in a text input.  The parent is responsible
      * for writing this value to the URL (e.g. via `url.applyBulk`).
      * Replaces the old per-keystroke `onFilterChange` callback.
      */
-    onApply: (filters: Record<string, any>) => void;
+    onApply: (filters: DataRecord) => void;
     onClearFilters: () => void;
     /**
      * Optional. When true, the Search button shows a spinner and is disabled.
@@ -57,8 +59,8 @@ interface DataFilterProps {
     children?: React.ReactNode;
     presetManager?: PresetManagerConfig;
     renderCustomFilters?: (
-        handleFilterChange: (name: string, value: any) => void,
-        filters: Record<string, any>
+        handleFilterChange: (name: string, value: unknown) => void,
+        filters: DataRecord
     ) => React.ReactNode;
 }
 
@@ -85,7 +87,7 @@ function DataFilter({
         );
     }, [filters]);
 
-    const handleFilterChange = (fieldName: string, value: any) => {
+    const handleFilterChange = (fieldName: string, value: unknown) => {
         setDraft({ ...draft, [fieldName]: value });
     };
 
@@ -197,7 +199,7 @@ function DataFilter({
                                             value={
                                                 draft[field.name] || null
                                             }
-                                            setValue={(value: any) =>
+                                            setValue={(value: unknown) =>
                                                 handleFilterChange(
                                                     field.name,
                                                     value
@@ -215,7 +217,7 @@ function DataFilter({
                                             value={
                                                 draft[field.name] || ""
                                             }
-                                            setValue={(value: any) =>
+                                            setValue={(value: unknown) =>
                                                 handleFilterChange(
                                                     field.name,
                                                     value

@@ -1,3 +1,4 @@
+import type { DataRecord } from '@moix197/helpers';
 import type { ExtractionPattern, ExtractedValue, ExtractionResult, ExtractionOptions } from './types';
 import { transformValue } from './transformers';
 import { setNestedValue } from '@moix197/helpers';
@@ -11,12 +12,12 @@ import { setNestedValue } from '@moix197/helpers';
  */
 export function applyExtractionPatterns(
     text: string,
-    patterns: ExtractionPattern[],
+    patterns: readonly ExtractionPattern[],
     options: ExtractionOptions = {}
 ): ExtractionResult {
     const extractedValues: ExtractedValue[] = [];
-    const mainItem: Record<string, any> = {};
-    const relatedItems: Record<string, Record<string, any>> = {};
+    const mainItem: DataRecord = {};
+    const relatedItems: Record<string, DataRecord> = {};
     const errors: string[] = [];
 
     // Enforce max text length to prevent memory issues
@@ -84,7 +85,7 @@ function extractValueWithPattern(text: string, pattern: ExtractionPattern): Extr
     const matched = rawValue !== null;
 
     // Apply transform or use default
-    let value: any = null;
+    let value: unknown = null;
     if (matched && rawValue) {
         value = transformValue(rawValue, pattern.transform || 'trim');
     } else if (pattern.defaultValue !== undefined) {

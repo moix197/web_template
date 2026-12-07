@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
 import FormLabel from "./FormLabel";
+import type { AutoSaveCallback } from "../types";
+import { toDate, toIsoString } from "../utils";
 import {
     LoadingCont,
     SaveStatusIndicator,
@@ -8,14 +10,14 @@ import {
 } from "@moix197/base-ui";
 
 interface InputTimeProps {
-    value: Date | null; // Full datetime value
+    value: unknown; // Full datetime value (Date, ISO string or empty)
     setValue: (value: Date | null) => void;
     name: string;
     label?: string;
     placeholder?: string;
     disable?: boolean;
     operationType?: string;
-    cb?: any;
+    cb?: AutoSaveCallback;
     timeFormat?: "12" | "24"; // For future enhancement
     step?: number; // Seconds for time increment (default: 300 = 5 min)
 }
@@ -35,13 +37,13 @@ function InputTime({
     const [timeValue, setTimeValue] = useState<string>("");
 
     // Auto-save hook
-    const { saveState, triggerSave } = useAutoSave({
+    const { saveState, triggerSave } = useAutoSave<unknown>({
         name,
         value,
         operationType,
         cb,
-        extractValueFn: (dateTimeValue: Date | null) => {
-            return dateTimeValue ? dateTimeValue.toISOString() : null;
+        extractValueFn: (dateTimeValue) => {
+            return dateTimeValue ? toIsoString(dateTimeValue) : null;
         },
     });
 
@@ -52,7 +54,7 @@ function InputTime({
     // Extract time from datetime value
     useEffect(() => {
         if (value) {
-            const dateObj = value instanceof Date ? value : new Date(value);
+            const dateObj = toDate(value) ?? new Date(NaN);
             const hours = dateObj.getHours().toString().padStart(2, "0");
             const minutes = dateObj.getMinutes().toString().padStart(2, "0");
             setTimeValue(`${hours}:${minutes}`);
@@ -71,7 +73,7 @@ function InputTime({
         }
 
         const [hours, minutes] = newTimeValue.split(":").map(Number);
-        const existingDate = value ? new Date(value) : new Date();
+        const existingDate = value ? (toDate(value) ?? new Date(NaN)) : new Date();
 
         const newDateTime = new Date(
             existingDate.getFullYear(),

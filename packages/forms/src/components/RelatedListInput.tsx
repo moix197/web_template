@@ -12,24 +12,34 @@ import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { FaEdit } from "@react-icons/all-files/fa/FaEdit";
 import { postCall, shouldShowAction, useCustomActionHandler } from "@moix197/base-ui";
 import { useNotificationActions } from "@moix197/notifications";
-import { getNestedValue } from "@moix197/helpers";
+import { getNestedValue, readProperty } from "@moix197/helpers";
+import type { DataRecord } from "@moix197/helpers";
+import type { ComponentType } from "react";
+import type { UpdateCbFn, UpdateCbOptions } from "@moix197/dashboard";
+import type {
+    FormsConfigMap,
+    RelatedItemRow,
+    RelatedListAction,
+    RelatedListSection,
+} from "../types";
+import { toDisplayText } from "../utils";
 import FormDrawer from "./FormDrawer";
 import FormInline from "./FormInline";
 
 interface RelatedListInputProps {
-    existingValues: any[];
+    existingValues: RelatedItemRow[];
     category: string;
-    relatedItem: any;
-    updateCb: any;
+    relatedItem: RelatedListSection;
+    updateCb: UpdateCbFn;
     activeTenantId: string;
-    config: any;
+    config: FormsConfigMap;
     parentId?: string;
     createNew?: (formItem: object, category: string) => Promise<void>;
     renderMode?: "standalone" | "embedded"; // For use within tabbed modals
 }
 
 // Icon mapping for dynamic action buttons
-const iconMap: Record<string, any> = {
+const iconMap: Record<string, ComponentType<{ className?: string }>> = {
     FaCheck,
     FaTimes,
     FaTrash,
@@ -50,7 +60,7 @@ function RelatedListInput({
     renderMode = "standalone",
 }: RelatedListInputProps) {
     const [openModal, setOpenModal] = useState(false);
-    const [newItemTrigger, setNewItemTrigger] = useState<any>(null);
+    const [newItemTrigger, setNewItemTrigger] = useState<DataRecord | null>(null);
     const [showInlineForm, setShowInlineForm] = useState(false);
     const [editingItemId, setEditingItemId] = useState<string | null>(null);
     const { showNotification } = useNotificationActions();
@@ -68,7 +78,10 @@ function RelatedListInput({
     const pluralName =
         config?.[category]?.data?.pluralName || `${singularName}s`;
 
-    async function handleAction(item: any, action: any): Promise<void> {
+    async function handleAction(
+        item: RelatedItemRow,
+        action: RelatedListAction,
+    ): Promise<void> {
         // Edit action - toggle inline form open/closed, no API call
         if (action.actionType === "edit") {
             setEditingItemId(editingItemId === item._id ? null : item._id);
@@ -115,14 +128,14 @@ function RelatedListInput({
     }
 
     // Get button color class
-    function getButtonColor(color: string): string {
+    function getButtonColor(color: string | undefined): string {
         const colorMap: Record<string, string> = {
             green: "bg-green-700 hover:bg-green-600",
             red: "bg-red-700 hover:bg-red-600",
             blue: "bg-blue-700 hover:bg-blue-600",
             yellow: "bg-yellow-700 hover:bg-yellow-600",
         };
-        return colorMap[color] || "bg-gray-700 hover:bg-gray-600";
+        return colorMap[String(color)] || "bg-gray-700 hover:bg-gray-600";
     }
 
     // Render list content (used in both standalone and embedded modes)
@@ -143,7 +156,7 @@ function RelatedListInput({
                     >
                         <span className="flex items-center justify-center gap-2">
                             <FaPlus className="h-4 w-4" />
-                            <span>{uiStrings.common.add[locale]} {typeof singularName === "object" ? (singularName as any)[locale] : singularName}</span>
+                            <span>{uiStrings.common.add[locale]} {typeof singularName === "object" ? singularName[locale] : singularName}</span>
                         </span>
                     </SolidButton>
                 </div>
@@ -162,7 +175,7 @@ function RelatedListInput({
                         show={showInlineForm}
                         operationType="create"
                         resetValues={() => setShowInlineForm(false)}
-                        cb={async (newItem: any) => {
+                        cb={async (newItem: UpdateCbOptions) => {
                             await createNew(newItem, relatedItem.name);
                             setShowInlineForm(false);
                         }}
@@ -183,17 +196,19 @@ function RelatedListInput({
                             <div className="w-full flex items-center justify-between">
                                 <div className="flex-1 space-y-2">
                                     {relatedItem?.itemsTable?.values?.map(
-                                        (field: any, fieldIndex: number) => {
+                                        (field, fieldIndex) => {
+                                            // Columns may be bare value paths (strings): their props read as undefined.
+                                            const fieldValue = readProperty(field, "value");
                                             if (
-                                                field.value === "actions" ||
-                                                field.type === "quickMenu"
+                                                fieldValue === "actions" ||
+                                                readProperty(field, "type") === "quickMenu"
                                             ) {
                                                 return null;
                                             }
 
                                             const value = getNestedValue(
                                                 item,
-                                                field.value,
+                                                String(fieldValue),
                                             );
 
                                             return (
@@ -202,9 +217,9 @@ function RelatedListInput({
                                                     className="flex flex-col sm:flex-row justify-start sm:items-center gap-1 sm:gap-2"
                                                 >
                                                     <span className="text-secondary text-sm">
-                                                        {field.key}:
+                                                        {toDisplayText(readProperty(field, "key"))}:
                                                     </span>
-                                                    {field.value ===
+                                                    {fieldValue ===
                                                     "status" ? (
                                                         <Badge
                                                             color={getStatusVariant(
@@ -229,13 +244,13 @@ function RelatedListInput({
                                 {relatedItem?.customActions && (
                                     <div className="flex flex-col sm:flex-row gap-2 ml-4">
                                         {relatedItem.customActions
-                                            .filter((action: any) =>
+                                            .filter((action) =>
                                                 shouldShowAction(item, action),
                                             )
                                             .map(
                                                 (
-                                                    action: any,
-                                                    actionIndex: number,
+                                                    action,
+                                                    actionIndex,
                                                 ) => {
                                                     const IconComponent =
                                                         typeof action.icon === "string"
@@ -315,7 +330,7 @@ function RelatedListInput({
                                         resetValues={() =>
                                             setEditingItemId(null)
                                         }
-                                        cb={async (updatedItem: any) => {
+                                        cb={async (updatedItem: UpdateCbOptions) => {
                                             const result = await postCall(
                                                 "/api/update",
                                                 {
@@ -362,7 +377,7 @@ function RelatedListInput({
                             item={newItemTrigger}
                             operationType="create"
                             resetValues={() => setNewItemTrigger(null)}
-                            cb={async (newItem: any) => {
+                            cb={async (newItem: UpdateCbOptions) => {
                                 await createNew(newItem, relatedItem.name);
                                 setNewItemTrigger(null);
                             }}
@@ -383,7 +398,7 @@ function RelatedListInput({
                     <span className="flex justify-between items-center w-full text-secondary hover:text-primary dark:hover:text-secondary">
                         <span>
                             <span className="text-[10px] ">review </span>
-                            {relatedItem?.label}
+                            {toDisplayText(relatedItem?.label)}
                         </span>
                         <Badge className="ml-2 text-md">{itemCount}</Badge>
                     </span>
@@ -397,7 +412,7 @@ function RelatedListInput({
             >
                 <ModalHeader className="uppercase">
                     <span className="flex items-center gap-3">
-                        <span>{relatedItem?.label}</span>
+                        <span>{toDisplayText(relatedItem?.label)}</span>
                         <Badge className="text-sm normal-case">
                             {itemCount}
                         </Badge>
@@ -420,7 +435,7 @@ function RelatedListInput({
                         item={newItemTrigger}
                         operationType="create"
                         resetValues={() => setNewItemTrigger(null)}
-                        cb={async (newItem: any) => {
+                        cb={async (newItem: UpdateCbOptions) => {
                             await createNew(newItem, relatedItem.name);
                             setNewItemTrigger(null);
                         }}

@@ -7,13 +7,15 @@ import { GeneralTab } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
 import type { UpdateCbOptions, UpdateCbFn } from "@moix197/dashboard";
 import { uiStrings, useLocale } from "@moix197/i18n";
+import type { DataRecord } from "@moix197/helpers";
+import type { FormUpdateValues } from "../types";
 
 interface FormDrawerProps {
     triggerBtnText?: string;
-    item?: any;
+    item?: DataRecord | null;
     category?: string;
     cb?: UpdateCbFn;
-    updateValues?: any;
+    updateValues?: FormUpdateValues;
     resetValues?: () => void;
     title?: string;
     operationType?: "create" | "update";
@@ -32,9 +34,11 @@ function FormDrawer({
     activeTenantId = "",
 }: FormDrawerProps) {
     const [openDrawer, setOpenDrawer] = useState(false);
-    const [drawerItem, setDrawerItem] = useState<any>(null);
+    const [drawerItem, setDrawerItem] = useState<DataRecord | null>(null);
     const { config } = useContext(DashboardDataContext);
-    const isEmbeddedArrayItem = !config[updateValues?.name];
+    // An unset name looked up the literal "undefined" key before; String() keeps that.
+    const configKey = String(updateValues?.name);
+    const isEmbeddedArrayItem = !config[configKey];
     const { locale } = useLocale();
 
     useEffect(() => {
@@ -49,10 +53,10 @@ function FormDrawer({
     }, [item, triggerBtnText, openDrawer]);
 
     // Determine which form values to use based on operationType
-    const formValues = config[updateValues?.name]
+    const formValues = config[configKey]
         ? operationType === "create"
-            ? config[updateValues?.name]?.forms?.create?.values
-            : config[updateValues?.name]?.forms?.update?.values
+            ? config[configKey]?.forms?.create?.values
+            : config[configKey]?.forms?.update?.values
         : updateValues?.values;
 
     return (
@@ -81,8 +85,8 @@ function FormDrawer({
                     }
                     category={category}
                     activeTenantId={activeTenantId}
-                    activationToggle={updateValues?.hasSepareteActivationToggle}
-                    activationList={updateValues?.activationList}
+                    activationToggle={Boolean(updateValues?.hasSepareteActivationToggle)}
+                    activationList={updateValues?.activationList ?? []}
                     existingValues={drawerItem}
                     operationType={operationType}
                     isCollapsible={false}

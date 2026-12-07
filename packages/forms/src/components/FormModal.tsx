@@ -12,19 +12,33 @@ import { uiStrings, useLocale } from "@moix197/i18n";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { GeneralTab } from "@moix197/dashboard";
 import { useNotificationActions } from "@moix197/notifications";
+import type { DataRecord } from "@moix197/helpers";
+import { readProperty } from "@moix197/helpers";
+import type { UpdateCbOptions } from "@moix197/dashboard";
+import type { FormsConfigMap, OptionRow, ResolvedFieldDef } from "../types";
+
+/**
+ * The field list of a create form. `hasSepareteActivationToggle` and
+ * `activationList` are read off it as properties but never exist on a plain
+ * field array (always undefined at runtime).
+ */
+type FormModalItemValues = readonly ResolvedFieldDef[] & {
+    readonly hasSepareteActivationToggle?: boolean;
+    readonly activationList?: unknown[];
+};
 
 interface FormModalProps {
-    itemValues: any;
+    itemValues: FormModalItemValues | undefined;
     category?: string;
     sectionTitle?: string;
-    cb?: (newItem: any) => void;
+    cb?: (newItem: unknown) => unknown;
     itemName?: string;
     // NEW: Controlled mode props
     show?: boolean;
     onClose?: () => void;
-    activeTenant?: any;
+    activeTenant?: object | null;
     autoCreate?: boolean;
-    onItemCreated?: (item: any) => void;
+    onItemCreated?: (item: OptionRow) => void;
     size?:
         | "sm"
         | "md"
@@ -37,7 +51,7 @@ interface FormModalProps {
         | "6xl"
         | "7xl";
     hideHeader?: boolean;
-    config?: any;
+    config?: FormsConfigMap;
     activeTenantId?: string;
 }
 
@@ -80,9 +94,9 @@ function FormModal({
         }
     };
 
-    async function handleFormSubmit(formData: any) {
+    async function handleFormSubmit(formData: UpdateCbOptions | DataRecord) {
         // GeneralTab wraps form fields in UpdateCbOptions { data, category, itemId } — unwrap here
-        const rawData = formData?.data ?? formData;
+        const rawData = readProperty(formData, "data") ?? formData;
 
         // If autoCreate enabled, call /api/create
         if (autoCreate && category && activeTenant) {
@@ -163,11 +177,11 @@ function FormModal({
                         <GeneralTab
                             formValues={itemValues}
                             resetFormOnSubmit={true}
-                            activationToggle={
-                                itemValues?.hasSepareteActivationToggle
-                            }
+                            activationToggle={Boolean(
+                                itemValues?.hasSepareteActivationToggle,
+                            )}
                             isCollapsible={false}
-                            activationList={itemValues?.activationList}
+                            activationList={itemValues?.activationList ?? []}
                             category={category}
                             btnText={autoCreate ? uiStrings.creation.create[locale] : uiStrings.common.add[locale]}
                             operationType="create"

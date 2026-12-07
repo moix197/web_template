@@ -12,7 +12,7 @@ Runtime-free types for category configs (`apps/base-app/src/data/config`). All a
 | `configFieldTypes.ts` | `FieldDef` (union on `type`, one `XxxFieldDef` per member), `FieldType`, `FieldDefOfType<T>`, `isFieldOfType`, `ValidationRuleName` / `VALIDATION_RULE_NAMES`, `FieldAccess`, `FieldOption(s)`, `FieldListSection`, `ReadFieldDef`, `ValidatedFieldDef` / `ValidatedFieldOption` (what `@moix197/validation` accepts) |
 | `configHookTypes.ts` | `HookAction` (union on `type`, one `XxxAction` per engine action), `HookActionType`, `HookActionOfType<T>`, `LifecycleHookAction` (all but `deleteItem`), `assertNeverHookAction`, `HookCondition`, `HookValueBuilders`, `ModifiedValue`, `FromDbValue`, `HookRecipients`, `HookEmail`, `HookNotification` |
 | `configUiTypes.ts` | `ItemsTableConfig` / `ItemsTableColumn`, `CustomActionDef` (union on `type`), `CustomActionHookDef`, `RelatedSectionDef`, `VisibilityConfigDef`, `AccessMirroringConfigDef`, `PdfExtractionDef`, `CommandPaletteConfigDef`, ... |
-| `configCommonTypes.ts` | `ConfigText`, `LocalizedText`, `ConfigIcon`, `ConfigLiteral(Map)`, `ConfigPathMap`, `RoleAllowLists`, `StatusTransitionMap`, `ConfigColor`, `LegacyConfigQuirk` |
+| `configCommonTypes.ts` | `ResolvedConfigTexts<T>` (a config after `resolveConfigLocales`: every `{ en, es }` is a string), `ConfigText`, `LocalizedText`, `ConfigIcon`, `ConfigLiteral(Map)`, `ConfigPathMap`, `RoleAllowLists`, `StatusTransitionMap`, `ConfigColor`, `LegacyConfigQuirk` |
 
 Runtime helpers: `configHelpers/defineCategoryConfig.ts` (`defineCategoryConfig`) and `configHelpers/readFormFields.ts` (`isRecord`, `readCreateFormFields` for registries received as `unknown`).
 
@@ -842,10 +842,10 @@ Pure, frontend-safe helpers for grouping a flat list of plan documents into per-
 #### `groupPlansByCurrency(plans, priceField)`
 
 ```ts
-export function groupPlansByCurrency(
-    plans: PlanRecord[],
+export function groupPlansByCurrency<T extends PlanRecord = PlanRecord>(
+    plans: T[],
     priceField: string,
-): Record<string, PlanRecord[]>;
+): Record<string, T[]>;
 ```
 
 Groups plans by their normalized (uppercase) currency code. Free plans (`plan[priceField] === 0`) appear in every currency group so they remain visible on all tabs. Plans with `null`/`undefined` currency are excluded from the key list; if they are also free they still appear in every group.
@@ -1204,6 +1204,8 @@ Use `interpolateHtml` for HTML (email bodies). Keep `interpolateString` for plai
 
 - `sanitizeRichTextHtml(html)` / `sanitizeBookHtml(html)`: allow-list sanitizers for user HTML before storing and before `dangerouslySetInnerHTML`.
 - `extractTextFromHtml(html)`: plain text of an HTML document (tags and script/style contents dropped, block ends kept as line breaks, entities decoded, whitespace collapsed); non-strings → `""`. For text sinks only (LLM prompts, search), never for rendering as HTML. Used by `@moix197/ai-email` for HTML-only email bodies.
+  - Safe on attacker-sized input: only the first `MAX_EXTRACT_HTML_CHARS` (300000) characters and `MAX_EXTRACT_HTML_TAGS` (10000) tags are read (the HTML parser's cost grows with nesting depth squared), and no regex scans the raw HTML, so cost is linear and output is at most 300000 chars.
+  - Hidden content is dropped as a browser hides it, from the `hidden` attribute and inline `style` only. Whole subtrees: `display:none`, `opacity:0` (descendants cannot undo either), and `hidden` unless an inline `display` other than `none`/`revert` overrides it. Text only: text whose inherited `font-size` is 0 or `visibility` is `hidden|collapse`; a descendant's own non-zero absolute `font-size` (`14px`, `1rem`, `small`, ...) or `visibility:visible` shows its text again (MJML/hybrid layouts set `font-size:0` on cells and reset it on columns). Relative sizes (`em`, `%`, `larger`) of 0 stay 0. Declarations resolve like CSS: comments stripped, last valid declaration wins, `!important` (any case) beats later normal ones, invalid values (`font-size:0abc`) ignored. Hiding through classes or `<style>` sheets, the `font` shorthand, `calc()` (and `aria-hidden`, which is not visual) is not detected. The inherited state is a stack kept in sanitize-html's `onOpenTag`/`onCloseTag` hooks (one push/pop per tag), so cost stays linear.
 
 ```ts
 interpolateHtml("<p>Hi {user.name}</p>", { user: { name: "<b>x</b>" } });

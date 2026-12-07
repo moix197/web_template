@@ -1,17 +1,17 @@
 "use client";
 import { useState, useCallback, useRef, useEffect } from "react";
 import { setNestedValue } from "@moix197/helpers";
-import type { AutoSaveState, AutoSaveResponse } from "@moix197/helpers";
+import type { AutoSaveState, AutoSaveResponse, DataRecord } from "@moix197/helpers";
 
 /**
  * Options for the useAutoSave hook
  */
-export interface UseAutoSaveOptions {
+export interface UseAutoSaveOptions<TValue = unknown> {
     /** Field name (supports nested paths like "event.location.name") */
     name: string;
 
     /** Current field value */
-    value: any;
+    value: TValue;
 
     /** Operation type - only "update" triggers auto-save */
     operationType?: string;
@@ -19,20 +19,20 @@ export interface UseAutoSaveOptions {
     hasReceivedData?: boolean;
 
     /** Callback function to save data */
-    cb?: (data: any) => Promise<AutoSaveResponse>;
+    cb?: (data: DataRecord) => Promise<AutoSaveResponse>;
 
     /** Array of calculated field names that depend on this field */
     calculatedFieldDependencies?: string[];
 
     /** Function to get calculated field values */
-    getCalculatedFieldValue?: (fieldName: string) => any;
+    getCalculatedFieldValue?: (fieldName: string) => unknown;
 
     /**
      * Optional function to extract/transform value before saving
      * Useful for complex inputs like InputSelect that need to extract
      * multiple values from a selected option
      */
-    extractValueFn?: (value: any) => any;
+    extractValueFn?: (value: TValue) => unknown;
 
     /**
      * Optional function to build the entire data object for saving
@@ -43,9 +43,9 @@ export interface UseAutoSaveOptions {
      * @returns The complete data object to send to the save callback
      */
     customDataBuilder?: (
-        value: any,
-        calculatedFields: Record<string, any>,
-    ) => any;
+        value: TValue,
+        calculatedFields: Record<string, unknown>,
+    ) => DataRecord;
 
     /** Optional callback on successful save */
     onSuccess?: (response: AutoSaveResponse) => void;
@@ -57,7 +57,7 @@ export interface UseAutoSaveOptions {
 /**
  * Return value from useAutoSave hook
  */
-export interface UseAutoSaveReturn {
+export interface UseAutoSaveReturn<TValue = unknown> {
     /** Current state of the auto-save pipeline (discriminated union) */
     saveState: AutoSaveState;
 
@@ -65,13 +65,13 @@ export interface UseAutoSaveReturn {
     hasChanges: boolean;
 
     /** Trigger save manually (optionally with custom value) */
-    triggerSave: (customValue?: any) => Promise<void>;
+    triggerSave: (customValue?: TValue) => Promise<void>;
 
     /** Reset to initial state */
     reset: () => void;
 
     /** Last successfully saved value */
-    latestValue: any;
+    latestValue: TValue;
 
     /**
      * Mark the field as modified by the user.
@@ -96,7 +96,9 @@ export interface UseAutoSaveReturn {
  * This follows industry standard patterns (React Hook Form, Formik) where only user
  * interaction triggers dirty/modified state, not external value updates (websocket, etc.)
  */
-export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
+export function useAutoSave<TValue = unknown>(
+    options: UseAutoSaveOptions<TValue>,
+): UseAutoSaveReturn<TValue> {
     const {
         name,
         value,
@@ -208,7 +210,7 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
      * Trigger save operation
      */
     const triggerSave = useCallback(
-        async (customValue?: any) => {
+        async (customValue?: TValue) => {
             const valueToSave = customValue ?? value;
 
             // Don't save if no changes or not in update mode
@@ -242,12 +244,12 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
             setSaveState({ status: "saving" });
 
             try {
-                let dataToSave;
+                let dataToSave: DataRecord;
 
                 // Use custom data builder if provided (for complex inputs like InputSelect)
                 if (customDataBuilder) {
                     // Build calculated fields object
-                    const calculatedFields: Record<string, any> = {};
+                    const calculatedFields: Record<string, unknown> = {};
                     if (
                         calculatedFieldDependencies &&
                         getCalculatedFieldValue
@@ -268,7 +270,7 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
                     );
                 } else {
                     // Default data building logic
-                    const tempObj = {};
+                    const tempObj: DataRecord = {};
 
                     // Extract value (allow custom extraction for complex inputs)
                     const extractedValue = extractValueFn

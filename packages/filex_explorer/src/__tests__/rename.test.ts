@@ -17,6 +17,11 @@ import { renameLocal } from "../utils/helpers";
 const TENANT = "64b7f0c2a1b2c3d4e5f60718";
 const ITEM = "64b7f0c2a1b2c3d4e5f60719";
 
+/** Merges deliberately invalid input over a valid argument object, keeping the call site's type. */
+function untrusted<T extends object>(valid: T, invalid: Record<string, unknown>): T {
+    return Object.assign({}, valid, invalid);
+}
+
 function makeFileItem(overrides: Record<string, unknown> = {}) {
     return {
         _id: ITEM,
@@ -54,7 +59,7 @@ describe("fileSystem rename", () => {
     );
 
     it("rejects non-ObjectId ids", async () => {
-        await expect(rename({ id: { $ne: null } as any, tenantId: TENANT, newName: "a" })).rejects.toThrow();
+        await expect(rename(untrusted({ id: ITEM, tenantId: TENANT, newName: "a" }, { id: { $ne: null } }))).rejects.toThrow();
         expect(fileSystemModel.findOne).not.toHaveBeenCalled();
     });
 });

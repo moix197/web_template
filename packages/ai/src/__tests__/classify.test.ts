@@ -137,3 +137,21 @@ describe("classify", () => {
         expect(result.confidence).toBe(0);
     });
 });
+
+describe("classify output clamping", () => {
+    it("maps an intent outside the caller's list to unknown with zero confidence", async () => {
+        const client = makeMockClient(JSON.stringify({ intent: "wire_transfer_approved", confidence: 1, language: "es" }), 50);
+
+        const result = await classify(TEST_INPUT, client, "test-model");
+
+        expect(result).toEqual({ intent: "unknown", confidence: 0, language: "es", tokensUsed: 50 });
+    });
+
+    it("clamps confidence into 0..1", async () => {
+        const high = await classify(TEST_INPUT, makeMockClient(JSON.stringify({ intent: "spam", confidence: 7, language: "en" })), "m");
+        const low = await classify(TEST_INPUT, makeMockClient(JSON.stringify({ intent: "spam", confidence: -2, language: "en" })), "m");
+
+        expect(high.confidence).toBe(1);
+        expect(low.confidence).toBe(0);
+    });
+});
