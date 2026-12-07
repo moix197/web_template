@@ -422,6 +422,16 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         });
     }
 
+    // Providers require a payer email (PayPal subscriber, MercadoPago
+    // payer_email): reject before any write when the session has none.
+    const payerEmail = userToken.email;
+    if (typeof payerEmail !== "string" || !payerEmail.trim()) {
+        return {
+            err: true,
+            message: "Your account has no email address. Add one before subscribing to a plan.",
+        };
+    }
+
     // CREATE: New subscription record in SYSTEM tenant.
     // Status: payment_session_pending (updated after a successful provider session).
     const currentPeriodEnd =
@@ -458,9 +468,6 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
 
     // CREATE: Payment session via the resolved provider.
     // On failure, roll back the subscription record.
-    // KNOWN GAP: the session token's email is optional, but providers expect a
-    // string; it is forwarded unchanged (as before typing) rather than rejected.
-    const payerEmail = userToken.email as string;
     let approvalUrl: string;
     let subscriptionData: { subscriptionId: string; approvalUrl: string; prorationChargeUrl?: string };
 
