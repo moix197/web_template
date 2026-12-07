@@ -9,8 +9,10 @@ import {
 } from "@moix197/db/server";
 import {
     providerRegistry,
-    parsePaymentReference,
     dispatchWebhookEvent,
+    resolveWebhookMerchantAccount,
+    buildWebhookAuthority,
+    WEBHOOK_RETRY_WINDOW_MS,
 } from "@moix197/payments/server";
 import type { WebhookDispatchResult } from "@moix197/payments/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
@@ -19,9 +21,11 @@ import { logger, sanitizeWebhookPayload } from "@moix197/observability/server";
 /**
  * Dynamic, provider-agnostic webhook route.
  *
- * Flow: resolve provider from the `[provider]` route param → fetch the connected
- * merchant account → `verifyWebhookSignature` → `parseWebhookEvent` →
- * `dispatchWebhookEvent`.
+ * Flow: resolve provider from the `[provider]` route param → pick the verifying
+ * merchant account (never from the body: MercadoPago `?account=<id>`, else the
+ * system account; see webhookAuthority.ts) → `verifyWebhookSignature` →
+ * `parseWebhookEvent` → `dispatchWebhookEvent`, which only lets the event
+ * touch tenants that account may affect.
  *
  * NO `requireUserWithRole` / auth here: webhooks are provider-to-server calls.
  * Signature verification is the sole auth mechanism (consistent with the prior
@@ -64,43 +68,29 @@ async function handleWebhook(
         headers[key] = value;
     });
 
-    // Resolve the tenant whose merchant account verifies this webhook.
-    // One-time payment events embed the tenant in `custom_id`; everything else
-    // (subscriptions / platform billing) uses the SYSTEM tenant.
-    let verificationTenantId = systemTenantId;
-    const customId =
-        body?.resource?.custom_id ||
-        body?.resource?.purchase_units?.[0]?.custom_id ||
-        "";
-    if (customId) {
-        const referenceData = parsePaymentReference({
-            referenceString: customId,
-            provider: providerName as "paypal" | "mercadopago",
-        });
-        if (referenceData?.tenantId) {
-            verificationTenantId = referenceData.tenantId;
-        }
-    }
-
-    const merchantAccounts = await getDataFromDb({
-        category: "merchantAccounts",
-        data: {
-            tenantId: verificationTenantId,
-            provider: providerName,
-            status: "connected",
-        },
-        models: basicModels,
-    });
-
-    if (!merchantAccounts || merchantAccounts.length === 0) {
+    // The verifying account comes from the URL, never the (unsigned) body.
+    const accountParam = new URL(req.url).searchParams.get("account");
+    const readDeps = { getDataFromDb, models: basicModels };
+    const resolution = await resolveWebhookMerchantAccount(
+        { provider: providerName, accountParam, systemTenantId },
+        readDeps,
+    );
+    if (!resolution.account) {
         logger.error("No connected merchant account for webhook", {
             providerName,
-            verificationTenantId,
+            reason: resolution.reason,
         });
+        if (accountParam !== null) {
+            return NextResponse.json(
+                { err: true, status: "error", message: "Unknown merchant account" },
+                { status: 404 },
+            );
+        }
         return { status: "error", message: "Payment provider not configured" };
     }
 
-    const merchantAccount = merchantAccounts[0];
+    const merchantAccount = resolution.account;
+    const verificationTenantId = String(merchantAccount.tenantId);
     const provider = providerRegistry.resolve(providerName)({
         merchantAccount,
         tenantId: verificationTenantId,
@@ -119,6 +109,7 @@ async function handleWebhook(
     logger.info("Webhook signature verified", {
         providerName,
         verificationTenantId,
+        merchantAccountId: String(merchantAccount._id),
         payload: sanitizeWebhookPayload(body),
     });
 
@@ -148,9 +139,20 @@ async function handleWebhook(
                 ),
             mapPaymentStatus,
             models: basicModels,
+            authority: buildWebhookAuthority(
+                { provider: providerName, merchantAccount },
+                readDeps,
+            ),
+            retryWindowMs: readRetryWindowMs(),
         },
         providerName,
     );
+}
+
+/** `PAYMENT_WEBHOOK_RETRY_WINDOW_HOURS` (positive number), else the 6h default. */
+function readRetryWindowMs(): number {
+    const hours = Number(process.env.PAYMENT_WEBHOOK_RETRY_WINDOW_HOURS);
+    return Number.isFinite(hours) && hours > 0 ? hours * 60 * 60 * 1000 : WEBHOOK_RETRY_WINDOW_MS;
 }
 
 export const POST = apiHandler(
