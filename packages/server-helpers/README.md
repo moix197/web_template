@@ -119,7 +119,7 @@ When `triggerAfterHooks: true`, the created items' own `afterNew` hooks fire rec
 }
 ```
 
-**`rateLimit`** — Cap how often one identity can trigger a transition (fixed window via `@moix197/rate-limit`, loaded lazily; `src/rateLimitHook.ts`). Throws `RateLimitError` (429) when exceeded; throws if `keyFrom` doesn't resolve on the user context (fail closed). Place in `beforeUpdate`/`beforeNew` with a `condition`.
+**`rateLimit`** — Cap how often one identity can trigger a transition (durable fixed window via `@moix197/rate-limit`: Redis, else the registered Mongo store, so it holds across serverless instances; loaded lazily; `src/rateLimitHook.ts`). Throws `RateLimitError` (429) when exceeded; throws if `keyFrom` doesn't resolve on the user context or the counter store is unavailable (fail closed). Place in `beforeUpdate`/`beforeNew` with a `condition`.
 ```typescript
 {
     type: "rateLimit",

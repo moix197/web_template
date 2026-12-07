@@ -28,6 +28,10 @@ export async function register() {
         const { setupAiEmail } = await import("./config/setupAiEmail");
         setupAiEmail();
 
+        // Durable rate-limit store BEFORE workers start (AI pipeline consumes the LLM budget)
+        const { setupDurableRateLimitStore } = await import("./config/setupRateLimit");
+        setupDurableRateLimitStore();
+
         const { setupWorkers, setupGracefulShutdown, ensureWorkersReady } =
             await import("./config/setupWorkers");
         const { isInlineQueueDriver } = await import("@moix197/queue/server");

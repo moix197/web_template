@@ -33,6 +33,13 @@ export { connectToDatabase, disconnectDatabase } from "./utils/connection";
 // Recurring job run claims (inline queue driver)
 export { claimRecurringJobRun } from "./utils/recurringJobRuns";
 
+// Cross-instance rate-limit counters (durable store for @moix197/rate-limit)
+export {
+    createMongoRateLimitStore,
+    type RateLimitBucketModel,
+    type MongoRateLimitStore,
+} from "./utils/rateLimitBuckets";
+
 // Audit trail for privileged operator actions
 export {
     AUDIT_LOG_CATEGORY,

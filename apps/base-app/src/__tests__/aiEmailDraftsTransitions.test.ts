@@ -138,7 +138,7 @@ describe("aiEmailDrafts regeneration rate limit (M18)", () => {
         expect(rateLimit).toHaveBeenCalledTimes(1);
         expect(rateLimit).toHaveBeenCalledWith(
             expect.any(Request),
-            expect.objectContaining({ prefix: "ai-draft-regenerate", key: user.userTenant._id, limit: 10 }),
+            expect.objectContaining({ prefix: "ai-draft-regenerate", key: user.userTenant._id, limit: 10, durable: true }),
         );
     });
 

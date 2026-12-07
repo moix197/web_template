@@ -18,8 +18,13 @@ const INTERNAL_REQUEST_URL = "http://internal/ai-email/llm-budget";
 
 /**
  * Consumes one LLM request from the tenant's daily budget (fixed 24h window,
- * shared via Redis when available, per-process memory otherwise).
- * Returns false when the budget is exhausted; other errors propagate.
+ * `durable`: shared via Redis, or the registered Mongo store when Redis is
+ * absent, never per-process memory).
+ * Returns false when the budget is exhausted.
+ *
+ * FAILS CLOSED: if the counter cannot be read or written (store error, no
+ * durable store registered) the error propagates, the pipeline step fails
+ * and no LLM call is made: we never spend LLM money on an unknown budget.
  */
 export async function consumeTenantLlmBudget(tenantId: string): Promise<boolean> {
     try {
@@ -29,6 +34,7 @@ export async function consumeTenantLlmBudget(tenantId: string): Promise<boolean>
             windowMs: DAY_MS,
             prefix: "ai-llm-daily",
             key: String(tenantId),
+            durable: true,
         });
         return true;
     } catch (err) {
