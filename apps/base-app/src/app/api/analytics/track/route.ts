@@ -13,7 +13,9 @@ import {
 /**
  * Client-side event ingestion endpoint.
  *
- * Accepts a batch of events from the `trackEvent` client utility.
+ * Accepts a batch of `{ events }` (no client helper exists yet; the old
+ * unused `trackEvent` utility was removed because it never sent
+ * `activeTenant._id`).
  * Server always sets `source: "client"` — any client-sent value is
  * overwritten. The body names the active workspace (`activeTenant._id`,
  * like /api/create); `tenantId` / `userTenantId` / `userId` come from the
