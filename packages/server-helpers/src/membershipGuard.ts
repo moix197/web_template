@@ -157,10 +157,39 @@ function getRolesForIndustry(industry: string | undefined): IndustryRolesLike | 
 }
 
 /**
+ * Last-owner check inside the write's transaction. Two transactions that each
+ * demote a different owner write disjoint documents, so a plain read would let
+ * both commit (write skew) and leave no owner. Touching every other active owner
+ * in the same session makes those transactions write a common document, so
+ * MongoDB aborts one with a WriteConflict. Returns the other owners found, or null.
+ */
+export async function lockOtherActiveOwners({
+    tenantId,
+    targetId,
+    models,
+    session,
+}: {
+    tenantId: string;
+    targetId: unknown;
+    models: any;
+    session: any;
+}): Promise<number | null> {
+    const result = await models.userTenants.updateMany(
+        { tenantId, role: OWNER_ROLE, status: ACTIVE_STATUS, _id: { $ne: String(targetId) } },
+        { $currentDate: { updatedAt: true } },
+        { session },
+    );
+    return result?.matchedCount > 0 ? result.matchedCount : null;
+}
+
+/**
  * Hook adapter for the `validateMembershipChange` hook type.
  * - update: `values` holds the validated patch plus `_id` and the server `tenantId`;
  *   the current membership is loaded tenant-scoped through `getCb`.
  * - delete: `values` is the (already tenant-scoped) membership being deleted.
+ * - With a `session` (the route's write transaction) the last-owner check locks the
+ *   other active owners (`lockOtherActiveOwners`) so concurrent demotions cannot
+ *   both commit; without one it falls back to a plain read.
  */
 export async function runMembershipChangeGuard({
     operation,
@@ -168,11 +197,13 @@ export async function runMembershipChangeGuard({
     user,
     getCb,
     models,
+    session,
     getRoles = getRolesForIndustry,
 }: {
     operation: MembershipOperation;
     values: Record<string, any>;
     user: any;
+    session?: any;
     getCb: (args: any) => Promise<any>;
     models: any;
     getRoles?: (industry: string | undefined) => IndustryRolesLike | undefined;
@@ -196,11 +227,13 @@ export async function runMembershipChangeGuard({
         operation,
         roles: getRoles(caller?.tenantId?.industry),
         findOtherActiveOwner: () =>
-            getCb({
-                category: "userTenants",
-                data: { tenantId, role: OWNER_ROLE, status: ACTIVE_STATUS, _id: { $ne: String(target._id) } },
-                models,
-                skipNotFound: true,
-            }),
+            session
+                ? lockOtherActiveOwners({ tenantId, targetId: target._id, models, session })
+                : getCb({
+                      category: "userTenants",
+                      data: { tenantId, role: OWNER_ROLE, status: ACTIVE_STATUS, _id: { $ne: String(target._id) } },
+                      models,
+                      skipNotFound: true,
+                  }),
     });
 }

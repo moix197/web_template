@@ -5,8 +5,9 @@ import { runConfigActions } from "../addValuesFromConfig";
 import { buildUserContext } from "./routeHelpers";
 
 /**
- * Runs the category's `beforeDelete` hooks (validation only, no writes) against
- * the tenant-scoped item about to be deleted. Throws to abort the delete.
+ * Runs the category's `beforeDelete` hooks against the tenant-scoped item about to
+ * be deleted. Throws to abort the delete. Pass the delete's transaction `session`
+ * so guards that must be race-safe (last active owner) run inside it.
  */
 export async function runBeforeDeleteHooks({
     cfgForCat,
@@ -15,6 +16,7 @@ export async function runBeforeDeleteHooks({
     userTenant,
     getCb,
     models,
+    session,
 }: {
     cfgForCat: any;
     item: any;
@@ -22,6 +24,7 @@ export async function runBeforeDeleteHooks({
     userTenant: any;
     getCb: (args: any) => Promise<any>;
     models: any;
+    session?: any;
 }): Promise<void> {
     const hooks = cfgForCat?.beforeDelete;
     if (!Array.isArray(hooks) || hooks.length === 0) return;
@@ -31,6 +34,7 @@ export async function runBeforeDeleteHooks({
         user: buildUserContext(userToken, userTenant),
         getCb,
         models,
+        session,
     });
 }
 

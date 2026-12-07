@@ -74,8 +74,6 @@ async function deleteDataRoute(): Promise<any> {
         parentCategory: cfgForCat?.data?.scope === "related" ? itemToDelete?.scope : undefined,
     });
 
-    await runBeforeDeleteHooks({ cfgForCat, item: itemToDelete, userToken, userTenant, getCb: checkIfItemExistsOnDb as any, models: basicModels });
-
     await runDeleteLifecycle({
         body, userToken, userTenant, cfgForCat,
         activeTenantConfigs, itemId, itemFilter, broadcastCallback,
@@ -183,6 +181,12 @@ async function runDeleteLifecycle({
         session.startTransaction({
             readConcern: { level: "snapshot" },
             writeConcern: { w: "majority" },
+        });
+
+        // Inside the transaction so race-sensitive guards (last active owner) see and lock it.
+        await runBeforeDeleteHooks({
+            cfgForCat, item: itemToDelete, userToken, userTenant,
+            getCb: checkIfItemExistsOnDb as any, models: basicModels, session,
         });
 
         await addItemsWithTransaction({ operations: dbOperations, models: basicModels, session });

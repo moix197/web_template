@@ -347,7 +347,9 @@ async function runUpdateLifecycle({
         getCb: checkIfItemExistsOnDb as any,
         models: basicModels,
         broadcastCb: broadcastCallback,
-        // No session — beforeUpdate is read-only (validation + value enrichment)
+        // In the transaction: validation reads see it and race-sensitive guards
+        // (last active owner) lock the documents they depend on.
+        session,
       }),
       { meta: { category: body.category, hookType: "beforeUpdate" } },
     );
