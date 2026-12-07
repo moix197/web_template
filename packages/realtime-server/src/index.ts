@@ -6,6 +6,14 @@ import express from "express";
 import cors from "cors";
 import { Server as IOServer } from "socket.io";
 import * as cookie from "cookie";
+import {
+    isBroadcastAuthorized,
+    isObjectIdString,
+    isOriginAllowed,
+    parseBroadcastRequest,
+    requireWsSecret,
+    resolveAllowedOrigins,
+} from "./security.js";
 
 // ES module equivalent of __dirname
 const __filename = fileURLToPath(import.meta.url);
@@ -24,11 +32,27 @@ if (NODE_ENV === 'development' || NODE_ENV === 'local') {
 }
 
 const WS_PORT = Number(process.env.WS_PORT || 4001);
-const WS_SECRET = (process.env.WS_SECRET || "").trim(); // trim once
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+const AUTH_FETCH_TIMEOUT_MS = 5000;
+
+// Fail closed: refuse to boot with a weak secret or (in production) no origin allowlist
+let WS_SECRET: string;
+let ALLOWED_ORIGINS: string[] | null;
+try {
+    WS_SECRET = requireWsSecret(process.env.WS_SECRET);
+    ALLOWED_ORIGINS = resolveAllowedOrigins(process.env);
+} catch (e) {
+    console.error("[WS] Refusing to start:", (e as Error).message);
+    process.exit(1);
+}
+if (ALLOWED_ORIGINS === null) {
+    console.warn("[WS] No REALTIME_ALLOWED_ORIGINS/NEXTAUTH_URL set; accepting any origin (dev only)");
+}
+
+const corsOrigin = ALLOWED_ORIGINS ?? true;
 
 const app = express();
-app.use(cors({ origin: true, credentials: true }));
+app.use(cors({ origin: corsOrigin, credentials: true }));
 
 // LIMIT body size a bit to avoid accidental big posts
 app.use(express.json({ limit: "64kb" }));
@@ -47,12 +71,6 @@ app.use((req, _res, next) => {
     }
     next();
 });
-
-console.log("[WS] boot. secret length:", WS_SECRET.length);
-
-app.get("/whoami", (_req, res) =>
-    res.json({ pid: process.pid, wsSecretLen: WS_SECRET.length })
-);
 
 app.get("/health", (_req, res) => {
     // Phase 2: Enhanced health check with metrics
@@ -77,11 +95,11 @@ app.get("/health", (_req, res) => {
 });
 
 app.post("/broadcast", (req, res) => {
-    const secret = (req.header("x-ws-secret") || "").trim();
-
-    // do not log the secret values; just compare
-    if (secret !== WS_SECRET)
+    if (!isBroadcastAuthorized(req.header("x-ws-secret"), WS_SECRET))
         return res.status(401).json({ error: "unauthorized" });
+
+    const parsed = parseBroadcastRequest(req.body);
+    if (!parsed) return res.status(400).json({ error: "bad request" });
 
     const {
         tenantId,
@@ -90,20 +108,10 @@ app.post("/broadcast", (req, res) => {
         excludeSocketId,
         targetUserTenantId,
         targetUserTenantIds,
-    } = req.body as {
-        tenantId: string;
-        event: string;
-        payload: any;
-        excludeSocketId?: string | null;
-        targetUserTenantId?: string | null;
-        targetUserTenantIds?: string[] | null;
-    };
-
-    if (!tenantId || !event || !payload)
-        return res.status(400).json({ error: "bad request" });
+    } = parsed;
 
     // Priority 1: Batch broadcast to multiple users (SECURE)
-    if (targetUserTenantIds && Array.isArray(targetUserTenantIds)) {
+    if (targetUserTenantIds) {
         targetUserTenantIds.forEach((userId) => {
             const room = userRoomFor(userId);
             (excludeSocketId
@@ -146,7 +154,10 @@ const server = http.createServer(app);
 
 // Cap Socket.IO buffer (prevents huge messages)
 const io: IOServer = new IOServer(server, {
-    cors: { origin: true, credentials: true },
+    cors: { origin: corsOrigin, credentials: true },
+    // Browsers don't apply CORS to WebSocket upgrades; check Origin here too
+    allowRequest: (req, callback) =>
+        callback(null, isOriginAllowed(req.headers.origin, ALLOWED_ORIGINS)),
     path: "/socket.io",
     maxHttpBufferSize: 1e5, // ~100 KB
 });
@@ -177,9 +188,9 @@ io.use(async (socket, next) => {
         }
 
         // Get tenantId from query params (passed by client)
-        const tenantId = socket.handshake.query.tenantId as string;
-        if (!tenantId) {
-            return next(new Error("No tenantId provided"));
+        const tenantId = socket.handshake.query.tenantId;
+        if (!isObjectIdString(tenantId)) {
+            return next(new Error("Invalid tenantId"));
         }
 
         // Validate session and fetch userTenantId from API
@@ -194,6 +205,7 @@ io.use(async (socket, next) => {
                     // forward cookies exactly as we received them from the client handshake
                     cookie: cookieHeader,
                 },
+                signal: AbortSignal.timeout(AUTH_FETCH_TIMEOUT_MS),
             }
         );
 

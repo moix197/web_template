@@ -36,6 +36,7 @@ export default defineConfig({
             "packages/payments",
             "packages/queue",
             "packages/rate-limit",
+            "packages/realtime-server",
             "packages/server-helpers",
             "packages/test-utils",
             "packages/validation",
