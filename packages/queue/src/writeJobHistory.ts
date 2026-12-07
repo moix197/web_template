@@ -44,17 +44,8 @@ export interface JobHistoryFieldDef {
     options?: Array<string | { value: string; name?: unknown }> | string;
 }
 
-/** Config registry subset read here: `configs.queueJobHistory.forms.create.values`. */
-export type JobHistoryConfigs = Record<
-    string,
-    | {
-          forms?: Record<
-              string,
-              { values?: JobHistoryFieldDef[] } | undefined
-          >;
-      }
-    | undefined
->;
+/** Config registry injected by the host app (opaque to this package). */
+export type JobHistoryConfigs = Record<string, unknown>;
 
 export interface JobHistoryDbRequest {
     category: string;
@@ -79,6 +70,22 @@ export interface WriteJobHistoryDeps {
     ) => Record<string, unknown>;
     models: JobHistoryModels;
     configs: JobHistoryConfigs;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null;
+}
+
+/** `configs[category].forms.create.values` when it is an array, else `undefined`. */
+function readCreateFormFields(
+    configs: JobHistoryConfigs,
+    category: string,
+): JobHistoryFieldDef[] | undefined {
+    const config = configs[category];
+    if (!isRecord(config) || !isRecord(config.forms)) return undefined;
+    const create = config.forms.create;
+    if (!isRecord(create)) return undefined;
+    return Array.isArray(create.values) ? create.values : undefined;
 }
 
 export async function writeJobHistory(
@@ -144,7 +151,7 @@ export async function writeJobHistory(
             configs: deps.configs,
             category: "queueJobHistory",
             values: recordValues,
-            validFields: deps.configs.queueJobHistory?.forms?.create?.values,
+            validFields: readCreateFormFields(deps.configs, "queueJobHistory"),
             valueType: "create",
         });
 
