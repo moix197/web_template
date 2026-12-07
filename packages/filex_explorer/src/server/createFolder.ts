@@ -64,7 +64,7 @@ async function createFolder({
 		}
 	}
 
-	const newDoc = insertDocument(assertFileSystemModel(fileSystemModel), {
+	const newDoc = await insertDocument(assertFileSystemModel(fileSystemModel), {
 		name,
 		isDirectory: true,
 		path: itemPath,
