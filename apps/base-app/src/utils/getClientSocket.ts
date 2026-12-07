@@ -1,6 +1,34 @@
 import { io, Socket } from "socket.io-client";
+import type { DashboardItem } from "@moix197/dashboard";
 
-let socket: Socket | null = null;
+/** Base of the item events: `secureBroadcast` / `broadcastRealtimeEvent` always send the item id. */
+type RealtimeItemPayload = { tenantId?: string; category: string; id: string };
+
+/**
+ * Events the realtime server emits to dashboard clients (payloads as the
+ * broadcast helpers in `@moix197/helpers` build them). This is the socket's
+ * trust boundary: payloads are server JSON, declared here, not validated
+ * (validating would change which events update the cache).
+ */
+export type RealtimeListenEvents = {
+    "category:itemCreated": (payload: RealtimeItemPayload & { item: DashboardItem }) => void;
+    "category:itemUpdated": (payload: RealtimeItemPayload & { patch: DashboardItem }) => void;
+    "category:itemDeleted": (payload: RealtimeItemPayload) => void;
+    "scope:refetch": (payload: { tenantId?: string; scope?: string }) => void;
+    "category:itemChanged": (
+        payload: RealtimeItemPayload & {
+            changeType: "created" | "updated" | "deleted";
+            timestamp?: string;
+        },
+    ) => void;
+}
+
+/** Emits stay open (any event, any payload), as with socket.io's default map. */
+type RealtimeEmitEvents = Record<string, (...args: unknown[]) => void>;
+
+export type RealtimeSocket = Socket<RealtimeListenEvents, RealtimeEmitEvents>;
+
+let socket: RealtimeSocket | null = null;
 
 /**
  * The realtime server drops sockets on ban / membership change (POST
@@ -18,7 +46,7 @@ export function shouldReconnectAfterDisconnect(reason: string): boolean {
  * (e.g. serverless deploys without the realtime server). Callers must
  * handle null by skipping live updates.
  */
-export function getClientSocket(tenantId?: string): Socket | null {
+export function getClientSocket(tenantId?: string): RealtimeSocket | null {
     if (process.env.NEXT_PUBLIC_REALTIME_DRIVER === "none") return null;
     if (socket) return socket;
     const url =
