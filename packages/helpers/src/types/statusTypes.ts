@@ -59,6 +59,23 @@ export const INVOICE_USER_TRANSITIONS: Readonly<Record<PaymentStatus, readonly P
 };
 
 // =============================================
+// SUBSCRIPTION STATUS
+// Models: Subscription (keep in sync with its `status` enum)
+// =============================================
+export const SubscriptionStatusValues = [
+    "active",
+    "pending",
+    "payment_session_pending",
+    "pending_activation",
+    "paused",
+    "suspended",
+    "cancelled",
+    "scheduled",
+    "expired",
+] as const;
+export type SubscriptionStatus = (typeof SubscriptionStatusValues)[number];
+
+// =============================================
 // REQUEST STATUS (Consolidated Approval + Invite)
 // For invites, interests, any approval/request workflow
 // Models: Invite, Interest

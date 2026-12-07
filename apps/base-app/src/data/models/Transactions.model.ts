@@ -34,9 +34,11 @@ const TransactionSchema = new Schema(
             index: true,
         }, // rename from paymentId -> invoiceId
 
+        // "manual" = offline payment recorded by the audited operator
+        // mark-paid action (transactionId "manual:<auditLogId>", meta.auditLogId)
         provider: {
             type: String,
-            enum: ["mercadopago", "paypal"],
+            enum: ["mercadopago", "paypal", "manual"],
             required: true,
             index: true,
         },

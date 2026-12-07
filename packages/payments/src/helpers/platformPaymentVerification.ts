@@ -8,13 +8,21 @@
  * `tenantId = SYSTEM_TENANT_ID`. An invoice in any other tenant was issued by
  * that tenant (to its own customers) and can never pay for a platform plan,
  * and an invoice `status` alone is never proof of payment: it must carry a
- * linked, provider-recorded `paid` transaction that covers the charge.
+ * linked, provider-recorded `paid` transaction that covers the charge (or a
+ * `manual` one recorded by the audited operator mark-paid action, bound to
+ * its SYSTEM audit record).
  *
  * @package @moix197/payments
  */
 
+import { isObjectIdString } from "@moix197/helpers";
 import { evaluatePaymentSufficiency } from "./invoiceStatus";
 import { resolveRecurringChargeExpectation } from "./webhook";
+import {
+    BILLING_AUDIT_ACTIONS,
+    MANUAL_PAYMENT_PROVIDER,
+    manualTransactionRef,
+} from "./billingAuditActions";
 
 interface VerifyPlatformPaymentParams {
     subscription: any;
@@ -55,8 +63,49 @@ async function findPlatformPaidInvoices(params: VerifyPlatformPaymentParams): Pr
 }
 
 /**
+ * A `provider: "manual"` transaction counts only when the audited operator
+ * mark-paid action created it: its `meta.auditLogId` names a SYSTEM audit
+ * record of that action for this invoice and this transaction, and its
+ * `transactionId` is bound to that record. Audit records have no CRUD config
+ * and no role grants them, so they can't be forged through the generic routes.
+ */
+export function isAuditedManualTransaction(
+    transaction: any,
+    invoice: any,
+    auditLogs: any[],
+    systemTenantId: string
+): boolean {
+    const auditLogId = transaction?.meta?.auditLogId;
+    if (typeof auditLogId !== "string" || !auditLogId) return false;
+    if (transaction.transactionId !== manualTransactionRef(auditLogId)) return false;
+    return auditLogs.some(
+        (log: any) =>
+            sameId(log._id, auditLogId) &&
+            sameId(log.tenantId, systemTenantId) &&
+            log.action === BILLING_AUDIT_ACTIONS.markInvoicePaid &&
+            log.targetModel === "Invoice" &&
+            sameId(log.targetId, invoice._id) &&
+            sameId(log.after?.transactionId, transaction._id)
+    );
+}
+
+/** Provider transactions match the invoice provider; manual ones need their audit record. */
+function hasTrustedOrigin(
+    transaction: any,
+    invoice: any,
+    auditLogs: any[],
+    systemTenantId: string
+): boolean {
+    if (transaction.provider === MANUAL_PAYMENT_PROVIDER) {
+        return isAuditedManualTransaction(transaction, invoice, auditLogs, systemTenantId);
+    }
+    return !invoice.provider || transaction.provider === invoice.provider;
+}
+
+/**
  * A transaction proves payment of `invoice` for `subscription` when it was
- * recorded in the SYSTEM tenant by the provider path (provider transaction id),
+ * recorded in the SYSTEM tenant by the provider path (provider transaction id)
+ * or by the audited manual mark-paid action (see `isAuditedManualTransaction`),
  * is linked to the invoice, is `paid`, and covers both the invoice amount and
  * the subscription's expected charge in the right currency.
  */
@@ -64,14 +113,15 @@ export function isVerifiedPlatformTransaction(
     transaction: any,
     invoice: any,
     subscription: any,
-    systemTenantId: string
+    systemTenantId: string,
+    auditLogs: any[] = []
 ): boolean {
     if (!sameId(transaction?.tenantId, systemTenantId)) return false;
     if (!sameId(transaction.invoiceId, invoice._id)) return false;
     if (!(invoice.transactions ?? []).some((id: unknown) => sameId(id, transaction._id))) return false;
     if (transaction.status !== "paid") return false;
     if (typeof transaction.transactionId !== "string" || !transaction.transactionId) return false;
-    if (invoice.provider && transaction.provider !== invoice.provider) return false;
+    if (!hasTrustedOrigin(transaction, invoice, auditLogs, systemTenantId)) return false;
     const coversInvoice = evaluatePaymentSufficiency({
         paidAmount: transaction.amount,
         paidCurrency: transaction.currency,
@@ -107,9 +157,32 @@ export async function hasVerifiedPlatformPayment(
         },
         models,
     });
+    const auditLogs = await findManualPaymentAuditLogs(transactions ?? [], params);
     return invoices.some((invoice) =>
         (transactions ?? []).some((tx: any) =>
-            isVerifiedPlatformTransaction(tx, invoice, subscription, systemTenantId)
+            isVerifiedPlatformTransaction(tx, invoice, subscription, systemTenantId, auditLogs)
         )
     );
+}
+
+/** SYSTEM mark-paid audit records named by manual transactions (no query when none). */
+async function findManualPaymentAuditLogs(
+    transactions: any[],
+    params: VerifyPlatformPaymentParams
+): Promise<any[]> {
+    const auditLogIds = transactions
+        .filter((tx) => tx?.provider === MANUAL_PAYMENT_PROVIDER)
+        .map((tx) => tx.meta?.auditLogId)
+        .filter((id): id is string => isObjectIdString(id));
+    if (auditLogIds.length === 0) return [];
+    const logs = await params.getDataFromDb({
+        category: "auditLogs",
+        data: {
+            tenantId: params.systemTenantId,
+            _id: { $in: auditLogIds },
+            action: BILLING_AUDIT_ACTIONS.markInvoicePaid,
+        },
+        models: params.models,
+    });
+    return logs ?? [];
 }

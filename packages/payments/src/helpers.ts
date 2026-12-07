@@ -81,7 +81,34 @@ export type { CheckoutParent, CheckoutParentModel } from "./helpers/checkoutPare
 export {
     hasVerifiedPlatformPayment,
     isVerifiedPlatformTransaction,
+    isAuditedManualTransaction,
 } from "./helpers/platformPaymentVerification";
+
+// Audited operator billing actions (SYSTEM owner only)
+export {
+    BILLING_AUDIT_ACTIONS,
+    MANUAL_PAYMENT_PROVIDER,
+    manualTransactionRef,
+} from "./helpers/billingAuditActions";
+export type { BillingAuditAction } from "./helpers/billingAuditActions";
+export { BILLING_OPERATOR_ROLES, assertBillingOperator } from "./helpers/billingAdminCore";
+export type {
+    BillingOperator,
+    BillingActionDeps,
+    BillingActionResult,
+} from "./helpers/billingAdminCore";
+export {
+    BILLING_ADMIN_ACTIONS,
+    isBillingAdminActionName,
+    runBillingAdminAction,
+    compPlatformSubscription,
+    cancelPlatformSubscription,
+    markPlatformInvoicePaid,
+    voidPlatformInvoice,
+    refundPlatformInvoice,
+    reactivateTenant,
+} from "./helpers/billingAdminActions";
+export type { BillingAdminActionName } from "./helpers/billingAdminActions";
 export {
     evaluatePaymentSufficiency,
     INVOICE_STATUS_TRANSITIONS,
