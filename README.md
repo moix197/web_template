@@ -3016,7 +3016,20 @@ SYSTEM_TENANT_ID=your-system-tenant-id
 
 # File Uploads
 UPLOADS_ROOT_PATH=/path/to/uploads
+UPLOAD_MAX_BYTES=26214400   # Optional: per-file upload cap (default 25 MiB)
 ```
+
+**File upload / folder security.** `/api/upload` and `/api/fileSystem/createFolder` only write under an
+item folder after checking that the category is a config key of the tenant's industry, the item id is an
+ObjectId, the item belongs to the caller's tenant (`findTenantItem`) and the caller passes
+`checkUpdatePermission`. A client `parentId` must be a folder of the caller's tenant inside that item
+folder; `subFolder` / category segments must match `[A-Za-z0-9_-]{1,64}`. Bodies larger than
+`UPLOAD_MAX_BYTES` (plus multipart overhead) are rejected before buffering, and content types outside an
+allowlist (images, PDF, plain text/CSV, Office, zip, mp3/mp4) are stored as `application/octet-stream`.
+File-object fields (`validateFileObject`) only accept URLs under `NEXT_PUBLIC_SUPABASE_URL/storage/v1/`
+or `NEXT_PUBLIC_IMAGE_BASE_URL` (https-only when neither is set). `/api/pdf/extract-and-update` never
+fetches the stored `url`: it loads the tenant's fileSystem record by `fileId` and reads it from storage
+by path (`readStoredFile`), capped at `UPLOAD_MAX_BYTES`.
 
 ## 📦 Available Packages
 
@@ -3924,6 +3937,7 @@ PAYMENT_ENCRYPTION_SALT=your-encryption-salt
 # System
 SYSTEM_TENANT_ID=your-system-tenant-id              # Admin tenant ID (required for workers)
 UPLOADS_ROOT_PATH=path_to_uploads_directory         # File upload directory
+UPLOAD_MAX_BYTES=26214400                           # Optional: per-file upload cap (default 25 MiB)
 MAGIC_LINK_RATE_LIMIT_PER_IP=10                     # Optional: magic-link requests per IP per window
 MAGIC_LINK_RATE_LIMIT_PER_EMAIL=3                   # Optional: magic-link requests per email per window
 MAGIC_LINK_RATE_LIMIT_WINDOW_MS=900000              # Optional: rate limit window (15 min)
