@@ -1,12 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { mergeObjects } from "@moix197/base-ui";
+import type { ClientCategoryConfigMap } from "@moix197/helpers";
 import type {
     CacheKey,
+    CachedCategoryValue,
     DashboardCategoryEntry,
+    DashboardFilters,
+    DashboardItem,
 } from "../types/dashboard.types";
 import { buildCacheKey as buildCacheKeyPure } from "../utils/cacheKeys";
 
 export type CacheManager = ReturnType<typeof useCacheManager>;
+
+/**
+ * Category name -> cache slot (exported for the fetchers' cache reads). Reads of a category that was never seeded
+ * return `undefined`.
+ */
+export type CategoryCache = Partial<Record<string, CachedCategoryValue>>;
+
+/** Rows a slot updater receives (`undefined` for an unseeded category). */
+type CurrentRows = CachedCategoryValue | undefined;
+
+/** Computes a slot's next value from its current one (as a `setState` updater). */
+type CacheSlotUpdater = (current: CurrentRows) => CachedCategoryValue;
+
+/** A new slot value, or an updater of the current one. */
+type CacheSlotUpdate = CachedCategoryValue | CacheSlotUpdater;
 
 // Encapsulates every piece of cache state previously held directly on the
 // provider: the main `dataByCategory` map, the system map, the filtered
@@ -23,22 +42,21 @@ export function useCacheManager(
     categories: DashboardCategoryEntry[],
     activeTenantId: string | undefined,
 ) {
-    const [dataByCategory, setDataByCategory] = useState<Record<string, any>>(
-        {},
-    );
-    const [systemDataByCategory, setSystemDataByCategory] = useState<
-        Record<string, any>
-    >({});
+    const [dataByCategory, setDataByCategory] = useState<CategoryCache>({});
+    const [systemDataByCategory, setSystemDataByCategory] =
+        useState<CategoryCache>({});
     const [cacheVersion, setCacheVersion] = useState(0);
 
     // Synchronous mirror of `dataByCategory` read by the fetcher before the
     // state update has committed. Writes happen inside `setCategoryData`.
-    const dataByCategoryRef = useRef<Record<string, any>>({});
+    const dataByCategoryRef = useRef<CategoryCache>({});
 
     // Keyed by `buildCacheKey(category, tenantId, filters, variant?)`. Stores
     // filtered/variant results. The main cache above stores only unfiltered
     // arrays.
-    const filteredDataCacheRef = useRef<Map<string, any>>(new Map());
+    const filteredDataCacheRef = useRef<Map<string, DashboardItem[]>>(
+        new Map(),
+    );
 
     // Item-identity-aware cache index. Keyed by
     // `${activeTenantId}::${category}::_id::${_id}` or
@@ -46,7 +64,7 @@ export function useCacheManager(
     // same item point to the same reference. System categories are NOT
     // indexed — system data has no tenant scoping and no dashboard flow
     // navigates it by item identity.
-    const itemIndexRef = useRef<Map<string, any>>(new Map());
+    const itemIndexRef = useRef<Map<string, DashboardItem>>(new Map());
 
     const categoryNames = useMemo(
         () => categories.map((c) => c.name),
@@ -59,7 +77,7 @@ export function useCacheManager(
         setDataByCategory((prev) => {
             const prevKeys = Object.keys(prev);
             if (arraysHaveSameMembers(prevKeys, categoryNames)) return prev;
-            const next: Record<string, any> = {};
+            const next: CategoryCache = {};
             for (const name of categoryNames) next[name] = prev[name] ?? null;
             dataByCategoryRef.current = next;
             return next;
@@ -68,10 +86,12 @@ export function useCacheManager(
 
     const configObject = useMemo(
         () =>
-            categories.reduce((acc: Record<string, any>, cat) => {
+            categories.reduce<
+                Record<string, DashboardCategoryEntry["config"]>
+            >((acc, cat) => {
                 acc[cat.name] = cat.config;
                 return acc;
-            }, {}),
+            }, {}) satisfies ClientCategoryConfigMap,
         [categories],
     );
 
@@ -99,13 +119,10 @@ export function useCacheManager(
         [activeTenantId],
     );
 
-    const setCategoryData = useCallback((category: string, valueOrFn: any) => {
+    const setCategoryData = useCallback((category: string, valueOrFn: CacheSlotUpdate) => {
         setDataByCategory((prev) => {
             const currentValue = prev[category];
-            const nextValue =
-                typeof valueOrFn === "function"
-                    ? valueOrFn(currentValue)
-                    : valueOrFn;
+            const nextValue = resolveSlotUpdate(valueOrFn, currentValue);
             if (currentValue === nextValue) return prev;
             const newState = { ...prev, [category]: nextValue };
             dataByCategoryRef.current = newState;
@@ -114,13 +131,10 @@ export function useCacheManager(
     }, []);
 
     const setSystemCategoryData = useCallback(
-        (category: string, valueOrFn: any) => {
+        (category: string, valueOrFn: CacheSlotUpdate) => {
             setSystemDataByCategory((prev) => {
                 const currentValue = prev[category];
-                const nextValue =
-                    typeof valueOrFn === "function"
-                        ? valueOrFn(currentValue)
-                        : valueOrFn;
+                const nextValue = resolveSlotUpdate(valueOrFn, currentValue);
                 if (currentValue === nextValue) return prev;
                 return { ...prev, [category]: nextValue };
             });
@@ -132,7 +146,7 @@ export function useCacheManager(
         setCacheVersion((v) => v + 1);
     }, []);
 
-    const setFilteredData = useCallback((key: CacheKey, value: any) => {
+    const setFilteredData = useCallback((key: CacheKey, value: DashboardItem[]) => {
         filteredDataCacheRef.current.set(key, value);
     }, []);
 
@@ -151,7 +165,7 @@ export function useCacheManager(
     // `cacheManager` identity, which cascades into `ctx.bulkFetch` re-creation
     // and re-fires consumer `useEffect`s every time the cache mutates.
     const getCachedData = useCallback(
-        (category: string, filter: any = null) => {
+        (category: string, filter: DashboardFilters | null = null) => {
             const hasFilters = filter && Object.keys(filter).length > 0;
             if (!hasFilters) {
                 return dataByCategoryRef.current[category] || null;
@@ -169,7 +183,7 @@ export function useCacheManager(
     // (tenant, category) is a data-integrity bug; emit a dev-only warning
     // and overwrite silently in production.
     const putItems = useCallback(
-        (category: string, items: any[]): void => {
+        (category: string, items: readonly DashboardItem[]): void => {
             if (!category || !Array.isArray(items) || items.length === 0) return;
             for (const item of items) {
                 if (!item || !item._id) continue;
@@ -201,7 +215,7 @@ export function useCacheManager(
     // `_id` key authoritative when an `_id` string happens to collide with
     // a different item's `seqId` in the same (tenant, category).
     const getItem = useCallback(
-        (category: string, identifier: string): any | undefined => {
+        (category: string, identifier: string): DashboardItem | undefined => {
             if (!category || identifier == null || identifier === "") return undefined;
             const id = String(identifier);
             const byId = itemIndexRef.current.get(buildIdKey(category, id));
@@ -235,7 +249,7 @@ export function useCacheManager(
     );
 
     const updateFilteredCachesForItem = useCallback(
-        (category: string, id: string, data: any) => {
+        (category: string, id: string, data: DashboardItem) => {
             const keysToUpdate = collectFilteredKeys(
                 filteredDataCacheRef.current,
                 category,
@@ -244,7 +258,7 @@ export function useCacheManager(
                 const cachedArray = filteredDataCacheRef.current.get(key);
                 if (!Array.isArray(cachedArray)) continue;
                 const idx = cachedArray.findIndex(
-                    (item: any) => item._id == id,
+                    (item: DashboardItem) => item._id == id,
                 );
                 if (idx === -1) continue;
                 const updatedArray = [...cachedArray];
@@ -256,12 +270,12 @@ export function useCacheManager(
     );
 
     const updateFrontData = useCallback(
-        (category: string, id: string, data: any, isError: boolean) => {
+        (category: string, id: string, data: DashboardItem, isError: boolean) => {
             if (isError) return;
             updateFilteredCachesForItem(category, id, data);
-            setCategoryData(category, (curr: any[] = []) => {
+            setCategoryData(category, (curr: CurrentRows = []) => {
                 const list = curr || [];
-                const idx = list.findIndex((it: any) => it._id == id);
+                const idx = list.findIndex((it: DashboardItem) => it._id == id);
                 if (idx === -1) return [...list];
                 const next = list.slice();
                 const oldItem = next[idx];
@@ -298,7 +312,7 @@ export function useCacheManager(
     );
 
     const attachItemToFrontData = useCallback(
-        (category: string, id: string, data: any, isError: boolean) => {
+        (category: string, id: string, data: DashboardItem, isError: boolean) => {
             if (isError) return;
             const keysToDelete = collectFilteredKeys(
                 filteredDataCacheRef.current,
@@ -308,7 +322,7 @@ export function useCacheManager(
                 filteredDataCacheRef.current.delete(key);
             }
             const newItem = { ...data, _id: id };
-            setCategoryData(category, (curr: any[] = []) => [
+            setCategoryData(category, (curr: CurrentRows = []) => [
                 newItem,
                 ...(curr || []),
             ]);
@@ -329,15 +343,15 @@ export function useCacheManager(
                 const cachedArray = filteredDataCacheRef.current.get(key);
                 if (!Array.isArray(cachedArray)) continue;
                 const filtered = cachedArray.filter(
-                    (item: any) => item._id !== id,
+                    (item: DashboardItem) => item._id !== id,
                 );
                 if (filtered.length !== cachedArray.length) {
                     filteredDataCacheRef.current.set(key, filtered);
                 }
             }
-            setCategoryData(category, (curr: any[] = []) => {
+            setCategoryData(category, (curr: CurrentRows = []) => {
                 const list = curr || [];
-                return list.filter((item: any) => item._id !== id);
+                return list.filter((item: DashboardItem) => item._id !== id);
             });
             // Drop the item from the identity index so the synchronous
             // detail-page fast-path in `useDashboardData` does not serve
@@ -406,7 +420,7 @@ export function useCacheManager(
             const preserveSet = new Set(preserved);
             setDataByCategory((prev) => {
                 let changed = false;
-                const next: Record<string, any> = {};
+                const next: CategoryCache = {};
                 for (const name of categoryNames) {
                     const keep = preserveSet.has(name);
                     const desired = keep ? (prev[name] ?? null) : null;
@@ -481,8 +495,15 @@ export function useCacheManager(
     );
 }
 
+function resolveSlotUpdate(
+    update: CacheSlotUpdate,
+    current: CurrentRows,
+): CachedCategoryValue {
+    return typeof update === "function" ? update(current) : update;
+}
+
 function collectFilteredKeys(
-    cache: Map<string, any>,
+    cache: ReadonlyMap<string, DashboardItem[]>,
     category: string,
 ): string[] {
     const prefix = `${category}::`;

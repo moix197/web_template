@@ -62,6 +62,9 @@ import { useOptimisticUpdate } from "../hooks/useOptimisticUpdate";
 //     apiUrl: string,
 //   ) => void;
 // }
+// The `any`s above record the shape as captured. The runtime shape is
+// unchanged; the current types (rows, filters, config map) live in
+// `DashboardContextValue` (types/dashboard.types.ts).
 // ---------------------------------------------------------------------------
 // The DashboardDataContext object itself is defined in ./dashboardDataContext
 // (leaf module with no provider-composition imports) so consumer hooks can

@@ -1,13 +1,59 @@
 import type { ReactNode } from "react";
+import type { ClientCategoryConfig, DataRecord } from "@moix197/helpers";
 import type { CategoryStatus } from "./status.types";
 
 // Cache keys are deterministic strings produced by `buildCacheKey` (Phase 3).
 // Aliased for self-documentation in fetcher and cache-manager signatures.
 export type CacheKey = string;
 
+/**
+ * A cached category row: a config-driven record whose fields depend on the
+ * category config. Values stay `unknown` until a consumer narrows them,
+ * except `_id`: rows arrive as JSON, so it is the serialized ObjectId string
+ * (absent on records not saved yet).
+ */
+export type DashboardItem = DataRecord & { _id?: string };
+
+/**
+ * Query values merged into a fetch (`data` + `filters` of `getAllItems`,
+ * `bulkFetch` request filters). Values are serialized with `JSON.stringify`.
+ */
+export type DashboardFilters = Readonly<Record<string, unknown>>;
+
+/**
+ * A category cache slot: the rows of the last list read (`result.value`,
+ * see `readListValue`), or `null` when not fetched / cleared.
+ */
+export type CachedCategoryValue = DashboardItem[] | null;
+
+/**
+ * A `userTenants` row as the list endpoints send it: the stored membership
+ * (`UserTenantRecord` in `@moix197/auth`, not a dependency of this package)
+ * with its ids serialized to strings.
+ */
+export type UserTenantRow = DashboardItem & {
+    _id: string;
+    userId: string;
+    tenantId: string;
+    role: string;
+    status?: string;
+    display?: { name?: string; email?: string; phone?: string };
+};
+
+/**
+ * The context's `config` as app code reads it today. At runtime it is a
+ * `ClientCategoryConfigMap` (role-filtered configs keyed by category); code in
+ * this package reads it through that type (`const config:
+ * ClientCategoryConfigMap = ctx.config`). Kept loose for the app wave: typing
+ * it strictly breaks ~35 reads in apps/base-app that treat `ConfigText` labels
+ * as strings and readonly config arrays as mutable. Migrate those, then
+ * replace this alias with `ClientCategoryConfigMap`.
+ */
+export type LooseClientConfigMap = any;
+
 // Standard shape returned by every fetcher in the context. The `metadata.allowed`
 // flag is set from the backend's permission resolution.
-export type FetchResult<T = unknown> = {
+export type FetchResult<T = DashboardItem[]> = {
     data: T;
     metadata: { allowed: boolean };
 };
@@ -29,12 +75,11 @@ export type DataSourceMap = {
     delete?: string;
 };
 
-// Shape of a single category entry in `DashboardConfig.categories`.
-// Kept as `any` for the per-category config payload to avoid tightening
-// against ~36 consumer files in this phase. Phases 8/10 may narrow it.
+// Shape of a single category entry in `DashboardConfig.categories`: the
+// role-filtered config the server sent for the category.
 export type DashboardCategoryEntry = {
     name: string;
-    config: any;
+    config: ClientCategoryConfig;
 };
 
 export type DashboardConfig = {
@@ -47,10 +92,43 @@ export type DashboardProps = {
     scopeKey?: string;
     preserveCategories?: readonly string[];
     activeTenantId?: string;
-    activeTenant?: any;
+    /** The active tenant record (server JSON; read for `timezone`). */
+    activeTenant?: unknown;
     userId?: string;
-    onTenantsReady?: (tenants: any, scopeKey?: string) => void;
+    /** Receives the `tenants` cache slot once it is loaded (server JSON). */
+    onTenantsReady?: (tenants: unknown, scopeKey?: string) => void;
     preloadSystemCategories?: readonly string[];
+};
+
+/** `getAllItems`: list read for a tenant category (or `system.<name>`). */
+export type GetAllItemsFn = (
+    category: string,
+    data?: DashboardFilters | null,
+    filters?: DashboardFilters | null,
+    parentContext?: ParentContext,
+) => Promise<FetchResult | undefined>;
+
+/** `getSystemItems` / `getAssignedItems`: list reads with optional filters. */
+export type GetFilteredItemsFn = (
+    category: string,
+    filters?: DashboardFilters | null,
+) => Promise<FetchResult | undefined>;
+
+/** Cache write for one item (`data` is merged into / becomes the cached row). */
+export type FrontDataWriteFn = (
+    category: string,
+    id: string,
+    data: DashboardItem,
+    isError: boolean,
+) => void;
+
+/** One category request of a `bulkFetch` call. */
+export type BulkFetchRequest = {
+    category: string;
+    filters?: DashboardFilters;
+    data?: DashboardFilters;
+    parentCategory?: string;
+    parentItemId?: string;
 };
 
 // Snapshot of the value exposed by `DashboardDataContext.Provider`.
@@ -75,8 +153,9 @@ export type DashboardContextValue = {
     // handing back `any`. Consumers that need a specific category's cached
     // data should prefer the typed `getCachedData(category)` method below.
     readonly [category: string]: unknown;
-    system: Record<string, any>;
-    config: Record<string, any>;
+    /** `system.*` data (plans, merchantAccounts, ...) keyed by category, as fetched. */
+    system: Partial<Record<string, CachedCategoryValue>>;
+    config: LooseClientConfigMap;
     isLoading: boolean;
     cacheVersion: number;
     // Scope identifier — the tenant prop passed to the provider, normalized
@@ -88,42 +167,25 @@ export type DashboardContextValue = {
     // which creates a circular dependency for any consumer watching
     // `userTenants` itself.
     activeTenantId: string | null;
-    activeUserTenant: any | null;
+    // The caller's `userTenants` row for the active tenant, or `null`.
+    activeUserTenant: UserTenantRow | null;
     // resolved active tenant record (carries timezone, language)
-    activeTenant: any | null;
-    getAllItems: (
+    activeTenant: unknown;
+    getAllItems: GetAllItemsFn;
+    getSystemItems: GetFilteredItemsFn;
+    getAssignedItems: GetFilteredItemsFn;
+    getCachedData: (
         category: string,
-        data?: any,
-        filters?: any,
-        parentContext?: ParentContext,
-    ) => Promise<FetchResult<any[]> | undefined>;
-    getSystemItems: (
-        category: string,
-        filters?: any,
-    ) => Promise<FetchResult<any[]> | undefined>;
-    getAssignedItems: (
-        category: string,
-        filters?: any,
-    ) => Promise<FetchResult<any[]> | undefined>;
-    getCachedData: (category: string, filter?: any) => any;
+        filter?: DashboardFilters | null,
+    ) => CachedCategoryValue;
     // Synchronous item-identity-aware read. Returns the item previously
     // indexed under `(activeTenantId, category)` by `_id` or `seqId`, or
     // `undefined` on miss. Populated by hover prefetches, list fetches, and
     // bulk fetches; consumed by `useDashboardData` to bypass full-list
     // refetches on detail-page mount.
-    getItem: (category: string, identifier: string) => any | undefined;
-    updateFrontData: (
-        category: string,
-        id: string,
-        data: any,
-        isError: boolean,
-    ) => void;
-    attachItemToFrontData: (
-        category: string,
-        id: string,
-        data: any,
-        isError: boolean,
-    ) => void;
+    getItem: (category: string, identifier: string) => DashboardItem | undefined;
+    updateFrontData: FrontDataWriteFn;
+    attachItemToFrontData: FrontDataWriteFn;
     removeItemFromFrontData: (
         category: string,
         id: string,
@@ -139,15 +201,7 @@ export type DashboardContextValue = {
     // Status transitions, cache writes, and dedup keys match the single-
     // category path so a subsequent getAllItems() call sees the populated
     // cache.
-    bulkFetch: (
-        requests: Array<{
-            category: string;
-            filters?: Record<string, any>;
-            data?: Record<string, any>;
-            parentCategory?: string;
-            parentItemId?: string;
-        }>,
-    ) => Promise<void>;
+    bulkFetch: (requests: BulkFetchRequest[]) => Promise<void>;
     // Additive in Phase 3 (config-driven-optimistic-updates plan). Applies a
     // patch to the cache immediately with `_isPending: true`, debounces the
     // API call, and on success clears `_isPending` / on error reverts to the
