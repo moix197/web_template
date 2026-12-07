@@ -7,7 +7,10 @@ import { act, renderHook } from "@testing-library/react";
 // pulls in UI components that don't resolve in vitest.
 vi.mock("@moix197/base-ui", () => ({
     postCall: vi.fn(),
-    mergeObjects: (a: any, b: any) => ({ ...(a || {}), ...(b || {}) }),
+    mergeObjects: (a: object | null | undefined, b: object | null | undefined) => ({
+        ...(a || {}),
+        ...(b || {}),
+    }),
     getCall: vi.fn(),
 }));
 
@@ -34,7 +37,12 @@ vi.mock("@moix197/helpers", async (importOriginal) => {
 import { postCall } from "@moix197/base-ui";
 import { useUserPreferences, applyDotPath } from "../hooks/useUserPreferences";
 import { DashboardDataContext } from "../providers/dashboardDataContext";
-import type { DashboardContextValue } from "../types/dashboard.types";
+import type {
+    DashboardContextValue,
+    DashboardItem,
+    GetAllItemsFn,
+} from "../types/dashboard.types";
+import { makeContextValue } from "./testContext";
 import type { BoxPatch } from "@moix197/helpers";
 
 // ---------------------------------------------------------------------------
@@ -53,31 +61,19 @@ const DEFAULT_PREFS = {
  * to `getAllItems` returning the given `docs` array.
  */
 function makeCtx(
-    docs: any[],
+    docs: DashboardItem[],
     overrides: Partial<DashboardContextValue> = {},
 ): DashboardContextValue {
-    return {
+    return makeContextValue({
         userPreferences: docs,
         activeTenantId: "t1",
-        activeUserTenant: null,
-        isLoading: false,
-        cacheVersion: 0,
-        config: {},
-        system: {},
-        getAllItems: vi.fn(async () => ({ data: docs, metadata: { allowed: true } })),
-        getSystemItems: vi.fn(),
-        getAssignedItems: vi.fn(),
-        getCachedData: vi.fn().mockReturnValue(docs),
-        getItem: vi.fn().mockReturnValue(undefined),
-        updateFrontData: vi.fn(),
-        attachItemToFrontData: vi.fn(),
-        removeItemFromFrontData: vi.fn(),
-        clearCategoryCache: vi.fn().mockReturnValue([]),
-        getCategoryStatus: vi.fn().mockReturnValue({ phase: "idle" }),
-        bulkFetch: vi.fn(),
-        optimisticUpdate: vi.fn(),
+        getAllItems: vi.fn<GetAllItemsFn>(async () => ({
+            data: docs,
+            metadata: { allowed: true },
+        })),
+        getCachedData: vi.fn<DashboardContextValue["getCachedData"]>().mockReturnValue(docs),
         ...overrides,
-    } as unknown as DashboardContextValue;
+    });
 }
 
 function makeWrapper(ctx: DashboardContextValue) {
@@ -389,12 +385,16 @@ describe("useUserPreferences — Phase 3: skip-while-loading + sparse semantics"
         // Simulate loading state: ctx.userPreferences is null/undefined so the
         // synchronous slice path in useDashboardData does not apply data, and
         // getAllItems is never called (returning null keeps data === null).
-        const ctx: DashboardContextValue = {
-            ...makeCtx([]),
-            userPreferences: undefined as any,
-            getCachedData: vi.fn().mockReturnValue(null),
-            getAllItems: vi.fn().mockResolvedValue({ data: null, metadata: { allowed: true } }),
-        } as unknown as DashboardContextValue;
+        // `data: null` is deliberately outside `FetchResult<DashboardItem[]>`
+        // (see report): the hook applies non-undefined data as-is.
+        const ctx = makeCtx([], {
+            userPreferences: undefined,
+            getCachedData: vi.fn<DashboardContextValue["getCachedData"]>().mockReturnValue(null),
+            getAllItems: vi.fn<GetAllItemsFn>().mockResolvedValue({
+                data: null as never,
+                metadata: { allowed: true },
+            }),
+        });
 
         const { result } = renderHook(() => useUserPreferences(), {
             wrapper: makeWrapper(ctx),
@@ -472,7 +472,10 @@ describe("useUserPreferences — Phase 3: skip-while-loading + sparse semantics"
         );
 
         // The created doc must NOT contain extra truthy box entries.
-        const callArgs = mockedPostCall.mock.calls[0][1] as any;
+        const callArgs = mockedPostCall.mock.calls[0]?.[1];
+        if (typeof callArgs !== "object" || callArgs === null) {
+            throw new Error("expected postCall to be called with a JSON body");
+        }
         const createdBoxes = callArgs.data.preferences.boxes;
         expect(Object.keys(createdBoxes)).toEqual(["statsPanel"]);
         expect(createdBoxes.statsPanel).toBe(false);

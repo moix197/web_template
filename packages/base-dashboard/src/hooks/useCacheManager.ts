@@ -183,7 +183,7 @@ export function useCacheManager(
     // (tenant, category) is a data-integrity bug; emit a dev-only warning
     // and overwrite silently in production.
     const putItems = useCallback(
-        (category: string, items: readonly DashboardItem[]): void => {
+        (category: string, items: readonly DashboardItem[] | null | undefined): void => {
             if (!category || !Array.isArray(items) || items.length === 0) return;
             for (const item of items) {
                 if (!item || !item._id) continue;
