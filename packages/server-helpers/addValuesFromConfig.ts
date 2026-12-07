@@ -1,27 +1,52 @@
 import dynamic from "next/dynamic";
 import {
+    asIndexable,
+    callToString,
     checkIfMongooseObjAndReturnIt,
+    isRecord,
     generateInviteToken,
-    getByPath,
+    getByPathStrict,
+    readProperty,
     setNestedValue,
     slugify,
     interpolateString,
     isTransitionAllowed,
     isCurrencySupportedByAccount,
+    type ConfigKeyValuePath,
+    type ConfigLiteralMap,
+    type DataRecord,
+    type IdLike,
+    type FieldListSection,
+    type HookAction,
+    type HookActionOfType,
+    type HookCondition,
+    type HookValueBuilders,
 } from "@moix197/helpers";
+import type { ClientSession, Filter, TransactionStepResult } from "@moix197/db/server";
 import { runMembershipChangeGuard } from "./src/membershipGuard";
 import { resolveHookFilter } from "./src/routeHelpers";
 import { runRateLimitHook } from "./src/rateLimitHook";
 import { runEnsureSingleDefault } from "./src/ensureSingleDefault";
 import { scopeFilterToTenant } from "@moix197/helpers/src/filterParser";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
-
-// ---------- types ----------
-type Condition = {
-    path: string; // e.g., "userTenant.tenantId.isSystem"
-    equals?: any; // value to match
-    exists?: boolean; // check if value exists (truthy)
-};
+import type { HookRead, HookReadArgs, HookReadInput } from "./src/tenantPinnedRead";
+import type {
+    BroadcastRefetchSideEffect,
+    BroadcastSideEffect,
+    BroadcastUpdateSideEffect,
+    DisconnectRealtimeUserSideEffect,
+    HookBroadcast,
+    HookConfigLookup,
+    HookModelRegistry,
+    HookSideEffect,
+    HookTransactionWrite,
+    HookUserContext,
+    HookWrite,
+    ScheduleJobSideEffect,
+    SendEmailSideEffect,
+    SendNotificationSideEffect,
+} from "./src/hookEngineTypes";
+import { assertModelMethod, callOptionalToString, readMembershipIndustry } from "./src/untypedAccess";
 
 // ---------- helper functions ----------
 /**
@@ -34,7 +59,7 @@ type Condition = {
  * - "" (empty string)
  * - [] (empty array)
  */
-function isValueEmpty(value: any): boolean {
+function isValueEmpty(value: unknown): boolean {
     return (
         value === undefined ||
         value === null ||
@@ -43,12 +68,17 @@ function isValueEmpty(value: any): boolean {
     );
 }
 
+/** `value?.toString()`: undefined for a nullish value, else the direct call. */
+function callToStringIfPresent(value: unknown): string | undefined {
+    return value == null ? undefined : callToString(value);
+}
+
 // ---------- rule functions (simple, pure) ----------
 type RuleFn = (args: {
     workingValues: Record<string, unknown>; // the object we're basing values on
     valueToUse?: string; // source field (when needed)
-    params?: Record<string, unknown>; // extra params, e.g. { days: 30 }
-    user?: any; // optional user context
+    params?: Readonly<Record<string, unknown>>; // extra params, e.g. { days: 30 }
+    user?: HookUserContext; // optional user context
 }) => unknown;
 
 const ruleFunctions: Record<string, RuleFn> = {
@@ -108,6 +138,37 @@ const ruleFunctions: Record<string, RuleFn> = {
     // add more configs here as you need them…
 };
 
+/** One `modifiedValues` entry as the rule runner reads it (every `ModifiedValue` member fits). */
+interface ModifiedValueEntry {
+    readonly name: string;
+    readonly rule: string;
+    readonly valueToUse?: string;
+    readonly fallbackValueToUse?: string;
+    readonly params?: Readonly<Record<string, unknown>>;
+}
+
+/** One `fromDbValues` entry as the builder reads it (lookup or array enrichment). */
+interface FromDbEntry {
+    readonly name: string;
+    readonly data?: ConfigLiteralMap;
+    readonly dynamicData?: readonly ConfigKeyValuePath[];
+    readonly skipNotFound?: boolean;
+    // Array enrichment support
+    readonly arrayField?: string; // Target array field to enrich (e.g., "assignees")
+    readonly matchKey?: string; // Field in array items to match against (e.g., "subjectId")
+    readonly batchLookup?: boolean; // Enable batch processing for efficiency
+    readonly valuesToUse: readonly ConfigKeyValuePath[];
+}
+
+/**
+ * What `buildValuesFromConfig` reads: the value builders of a hook action (any
+ * action may be passed whole), or a built mapping (`customActionNewItem`).
+ */
+export type ValueBuilderInput = Omit<HookValueBuilders, "staticValues"> & {
+    readonly type?: string;
+    readonly staticValues?: Readonly<Record<string, unknown>>;
+};
+
 // Helper function to calculate end time from start time and duration in hours
 function calculateEndTime(
     startAt: Date | string,
@@ -122,20 +183,32 @@ function calculateEndTime(
     return new Date(start.getTime() + ms);
 }
 
+/**
+ * The lookup as batchEnrichArrayField calls it. FINDING (kept, types-only
+ * change): it passes the `fetchedRecords` Map as `category` instead of
+ * `collectionName`, so the lookups fail (warned) and nothing is enriched.
+ * Method syntax keeps the engine's `HookRead` assignable (bivariant check).
+ */
+type EnrichLookup = {
+    read(args: Omit<HookReadArgs, "category"> & { category: unknown }): Promise<unknown>;
+}["read"];
+
 // Helper function to batch enrich array fields with database data
 async function batchEnrichArrayField(
     workingValues: Record<string, unknown>,
     arrayField: string,
     matchKey: string,
     collectionName: string,
-    valuesToUse: Array<{ key: string; value: string }>,
-    getCb: (args: any) => Promise<any>,
-    models: any,
+    valuesToUse: readonly ConfigKeyValuePath[],
+    getCb: EnrichLookup,
+    models: HookModelRegistry | undefined,
 ): Promise<void> {
-    const arrayData = workingValues[arrayField];
-    if (!Array.isArray(arrayData) || arrayData.length === 0) {
+    const arrayValue = workingValues[arrayField];
+    if (!Array.isArray(arrayValue) || arrayValue.length === 0) {
         return;
     }
+    // Array items of an item field: sub-documents (read like the stored item).
+    const arrayData: readonly DataRecord[] = arrayValue;
 
     // Extract unique IDs from the array items
     const uniqueIds = [
@@ -149,7 +222,7 @@ async function batchEnrichArrayField(
     }
 
     // Batch fetch records for all IDs
-    const fetchedRecords = new Map();
+    const fetchedRecords = new Map<string, unknown>();
 
     for (const id of uniqueIds) {
         try {
@@ -160,7 +233,7 @@ async function batchEnrichArrayField(
                 skipNotFound: true,
             });
             if (result) {
-                fetchedRecords.set(id.toString(), result);
+                fetchedRecords.set(callToString(id), result);
             }
         } catch (error) {
             console.warn(
@@ -175,15 +248,79 @@ async function batchEnrichArrayField(
         const itemId = arrayItem[matchKey];
         if (!itemId) continue;
 
-        const record = fetchedRecords.get(itemId.toString());
+        const record = fetchedRecords.get(callToString(itemId));
         if (!record) continue;
 
         // Apply each value mapping to the array item
         for (const valueMapping of valuesToUse) {
-            const resolvedValue = getByPath(record, valueMapping.value);
+            const resolvedValue = getByPathStrict(record, valueMapping.value);
             if (resolvedValue !== undefined) {
                 // Use setNestedValue to support dot notation in key
                 setNestedValue(arrayItem, valueMapping.key, resolvedValue);
+            }
+        }
+    }
+}
+
+/** Runs one `modifiedValues` rule (with its fallback source) against `workingValues`. */
+function runModifiedValueRule(
+    modified: ModifiedValueEntry,
+    workingValues: Record<string, unknown>,
+    user: HookUserContext | undefined,
+): unknown {
+    const run = ruleFunctions[modified.rule];
+    if (!run) return undefined;
+    let computed = run({
+        workingValues,
+        valueToUse: modified.valueToUse,
+        params: modified.params,
+        user,
+    });
+    if (computed === undefined && modified.fallbackValueToUse) {
+        computed = run({
+            workingValues,
+            valueToUse: modified.fallbackValueToUse,
+            params: modified.params,
+            user,
+        });
+    }
+    return computed;
+}
+
+/** Single-record `fromDbValues` lookup: copies `valuesToUse` from the found document into `output`. */
+async function applyFromDbLookup(
+    item: FromDbEntry,
+    output: Record<string, unknown>,
+    workingValues: Record<string, unknown>,
+    getCb: HookRead,
+    models: HookModelRegistry | undefined,
+): Promise<void> {
+    // Copy: dynamicData must not mutate the shared config object across requests.
+    const tempData: Record<string, unknown> = { ...(item?.data || {}) };
+    if (item?.dynamicData) {
+        for (const dataitem of item.dynamicData) {
+            tempData[dataitem?.key] =
+                output[dataitem?.value] ?? workingValues[dataitem?.value];
+        }
+    }
+
+    // Support dynamic category names like "{scope}" using interpolateString
+    const categoryName = item.name.includes("{")
+        ? interpolateString(item.name, { ...workingValues, ...output })
+        : item.name;
+
+    const result = await getCb({
+        category: categoryName,
+        data: tempData,
+        models,
+        skipNotFound: item?.skipNotFound || false,
+    });
+    if (result) {
+        for (const value of item.valuesToUse) {
+            const resolvedValue = getByPathStrict(result, value?.value);
+            if (resolvedValue !== undefined) {
+                // Use setNestedValue to support dot notation in key
+                setNestedValue(output, value?.key, resolvedValue);
             }
         }
     }
@@ -202,36 +339,11 @@ async function batchEnrichArrayField(
  *  - afterNew:  pass workingValues = inserted item (so "_id" exists)
  */
 async function buildValuesFromConfig(
-    ruleConfig: {
-        insertedItemValues?: Record<string, any>;
-        userValues?: Record<string, any>;
-        staticValues?: Record<string, any>;
-        fromDbValues?: Array<{
-            name: string;
-            data?: Record<string, any>;
-            dynamicData?: Array<{ key: string; value: string }>;
-            skipNotFound?: boolean;
-            // Array enrichment support
-            arrayField?: string; // Target array field to enrich (e.g., "assignees")
-            matchKey?: string; // Field in array items to match against (e.g., "subjectId")
-            batchLookup?: boolean; // Enable batch processing for efficiency
-            valuesToUse: Array<{
-                key: string;
-                value: string;
-            }>;
-        }>;
-        modifiedValues?: Array<{
-            name: string;
-            rule: string;
-            valueToUse?: string;
-            fallbackValueToUse?: string;
-            params?: Record<string, unknown>;
-        }>;
-    },
+    ruleConfig: ValueBuilderInput,
     workingValues: Record<string, unknown>,
-    user?: any,
-    getCb?: (args: any) => Promise<any>,
-    models?: any,
+    user?: HookUserContext,
+    getCb?: HookRead,
+    models?: HookModelRegistry,
 ) {
     //TODO remove models from here after injecting it into the DB package
     const output: Record<string, unknown> = {};
@@ -245,7 +357,7 @@ async function buildValuesFromConfig(
                 typeof mapping === "string"
                     ? mapping.includes("{")
                         ? interpolateString(mapping, workingValues)
-                        : getByPath(workingValues, mapping)
+                        : getByPathStrict(workingValues, mapping)
                     : mapping;
 
             if (resolved !== undefined) {
@@ -262,7 +374,7 @@ async function buildValuesFromConfig(
         )) {
             const resolved =
                 typeof mapping === "string"
-                    ? getByPath(user, mapping)
+                    ? getByPathStrict(user, mapping)
                     : mapping;
             if (resolved !== undefined) {
                 // Use setNestedValue to support dot notation in fieldName
@@ -283,24 +395,11 @@ async function buildValuesFromConfig(
     // 4) modified values via rule functions
     if (ruleConfig.modifiedValues?.length) {
         for (const modified of ruleConfig.modifiedValues) {
-            const run = ruleFunctions[modified.rule];
-            if (!run) continue;
-            let computed = run({
-                workingValues,
-                valueToUse: modified.valueToUse,
-                params: modified.params,
-                user,
-            });
-            if (computed === undefined && modified.fallbackValueToUse) {
-                computed = run({
-                    workingValues,
-                    valueToUse: modified.fallbackValueToUse,
-                    params: modified.params,
-                    user,
-                });
-            }
+            const entry: ModifiedValueEntry = modified;
+            if (!ruleFunctions[entry.rule]) continue;
+            const computed = runModifiedValueRule(entry, workingValues, user);
             if (computed !== undefined) {
-                output[modified.name] = computed;
+                output[entry.name] = computed;
             }
         }
     }
@@ -313,7 +412,8 @@ async function buildValuesFromConfig(
             return output;
         }
 
-        for (const item of ruleConfig.fromDbValues) {
+        for (const fromDbValue of ruleConfig.fromDbValues) {
+            const item: FromDbEntry = fromDbValue;
             // Check if this is array enrichment mode
             if (item.arrayField && item.matchKey) {
                 // Array enrichment: enrich an array field with database data
@@ -339,35 +439,7 @@ async function buildValuesFromConfig(
                 );
             } else {
                 // Original single record lookup mode (unchanged for backward compatibility)
-                // Copy: dynamicData must not mutate the shared config object across requests.
-                const tempData = { ...(item?.data || {}) };
-                if (item?.dynamicData) {
-                    for (const dataitem of item.dynamicData) {
-                        tempData[dataitem?.key] =
-                            output[dataitem?.value] ?? workingValues[dataitem?.value];
-                    }
-                }
-
-                // Support dynamic category names like "{scope}" using interpolateString
-                const categoryName = item.name.includes("{")
-                    ? interpolateString(item.name, { ...workingValues, ...output })
-                    : item.name;
-
-                const result = await getCb({
-                    category: categoryName,
-                    data: tempData,
-                    models,
-                    skipNotFound: item?.skipNotFound || false,
-                });
-                if (result) {
-                    for (const value of item.valuesToUse) {
-                        const resolvedValue = getByPath(result, value?.value);
-                        if (resolvedValue !== undefined) {
-                            // Use setNestedValue to support dot notation in key
-                            setNestedValue(output, value?.key, resolvedValue);
-                        }
-                    }
-                }
+                await applyFromDbLookup(item, output, workingValues, getCb, models);
             }
         }
     }
@@ -383,9 +455,9 @@ async function buildValuesFromConfig(
  */
 async function runDisconnectRealtimeUserSideEffect(
     sideEffect: { by?: unknown; field: string },
-    itemData: Record<string, any> | null | undefined,
+    itemData: Record<string, unknown> | null | undefined,
 ): Promise<void> {
-    const id: string = getByPath(itemData ?? {}, sideEffect.field)?.toString?.() ?? "";
+    const id: string = callOptionalToString(getByPathStrict(itemData ?? {}, sideEffect.field)) ?? "";
     const { disconnectRealtimeUser } = await import("@moix197/helpers");
     if (sideEffect.by === "userId") {
         await disconnectRealtimeUser({ userId: id });
@@ -398,6 +470,249 @@ async function runDisconnectRealtimeUserSideEffect(
     }
 }
 
+interface SideEffectContext {
+    itemData: Record<string, unknown>;
+    changedFields?: string[];
+    user?: HookUserContext;
+    models?: HookModelRegistry;
+    broadcastCb?: HookBroadcast;
+}
+
+/** The membership's tenant id (populated tenant `_id`, else the raw value). */
+function membershipTenantIdString(user: HookUserContext | undefined): string | undefined {
+    return (
+        callToStringIfPresent(readProperty(user?.userTenant?.tenantId, "_id")) ||
+        user?.userTenant?.tenantId?.toString()
+    );
+}
+
+async function runSendEmailSideEffect(
+    sideEffect: SendEmailSideEffect,
+    { itemData, changedFields, user, models }: SideEffectContext,
+): Promise<void> {
+    // Import and execute email hook
+    const { handleEmailHook } =
+        await import("@moix197/mailer/server");
+
+    // Resolve subject/body from {en,es} objects or pass through
+    // plain strings unchanged (backward-compatible).
+    // resolveTenantLocaleById never throws — "en" fallback is
+    // guaranteed internally on not-found or DB error.
+    const tenantId =
+        callOptionalToString(itemData.tenantId) ||
+        membershipTenantIdString(user) ||
+        "";
+    const { localizeFieldsForTenant } = await import(
+        "./src/localizeFieldsForTenant"
+    );
+    const { getDataFromDb } = await import("@moix197/db/server");
+    const localizedEmail = await localizeFieldsForTenant(
+        sideEffect.email,
+        ["subject", "body"],
+        tenantId,
+        { getDataFromDb, models },
+    );
+
+    await handleEmailHook({
+        recipients: sideEffect.recipients,
+        email: localizedEmail,
+        sendingStrategy: sideEffect.sendingStrategy,
+        condition: sideEffect.condition,
+        triggerFields: sideEffect.triggerFields,
+        itemData,
+        changedFields,
+        user,
+        models,
+    });
+
+    console.log(`[executeSideEffects] Email sent successfully`);
+}
+
+async function runBroadcastRefetchSideEffect(
+    sideEffect: BroadcastRefetchSideEffect,
+    { itemData, user }: SideEffectContext,
+): Promise<void> {
+    // Import and execute broadcast
+    const { broadcastRealtimeEvent } =
+        await import("@moix197/helpers");
+
+    // Membership items (scope + userTenantId): refetch only for
+    // that member's sockets (room `user:<userTenantId>`).
+    const scope = getByPathStrict(itemData, "scope");
+    const userTenantId = callOptionalToString(getByPathStrict(itemData, "userTenantId"));
+
+    // Determine tenant ID (ids are sent as strings: the broadcast is JSON)
+    const tenantId =
+        callOptionalToString(itemData.tenantId) ||
+        callOptionalToString(readProperty(user?.userTenant?.tenantId, "_id")) ||
+        callOptionalToString(user?.userTenant?.tenantId) ||
+        "";
+
+    if (typeof scope === "string" && scope && isObjectIdString(userTenantId)) {
+        // Member-specific broadcast (membership created / deleted)
+        await broadcastRealtimeEvent({
+            event: "scope:refetch",
+            category: scope,
+            tenantId,
+            targetUserTenantId: userTenantId,
+        });
+
+        console.log(
+            `[executeSideEffects] Broadcast refetch for scope: ${scope} to member: ${userTenantId}`,
+        );
+    } else if (sideEffect.category) {
+        // Tenant-wide broadcast (visibility changes)
+        await broadcastRealtimeEvent({
+            event: "scope:refetch",
+            category: sideEffect.category,
+            tenantId,
+        });
+
+        console.log(
+            `[executeSideEffects] Broadcast tenant-wide refetch for category: ${sideEffect.category}`,
+        );
+    } else {
+        console.warn(
+            "[executeSideEffects] 'broadcastRefetch' skipped: neither (scope + userTenantId) nor category found",
+        );
+    }
+}
+
+async function runBroadcastUpdateSideEffect(
+    sideEffect: BroadcastUpdateSideEffect,
+    { itemData, models, broadcastCb }: SideEffectContext,
+): Promise<void> {
+    // Deferred broadcast for hook-updated items (fires after transaction commits)
+    if (!broadcastCb) return;
+    // Fetch the updated document to broadcast current state
+    const { checkIfItemExistsOnDb } =
+        await import("@moix197/db/server");
+    const updatedDoc = await checkIfItemExistsOnDb<DataRecord>({
+        category: sideEffect.category,
+        data: sideEffect.filter,
+        models,
+        modelKey: sideEffect.modelKey,
+    });
+
+    if (updatedDoc) {
+        const tenantId =
+            callOptionalToString(updatedDoc.tenantId) ||
+            callOptionalToString(itemData.tenantId) ||
+            "";
+
+        await broadcastCb({
+            category: sideEffect.category,
+            itemId: callToStringIfPresent(updatedDoc._id) || "",
+            item: updatedDoc,
+            tenantId,
+        });
+    }
+}
+
+async function runScheduleJobSideEffect(sideEffect: ScheduleJobSideEffect): Promise<void> {
+    const { QueueManager } = await import("@moix197/queue/server");
+
+    const queueNameResolved = sideEffect.queueName;
+
+    await QueueManager.addJob(
+        queueNameResolved,
+        sideEffect.jobName,
+        sideEffect.resolvedData,
+        {
+            jobId: sideEffect.jobId,
+            delay: sideEffect.delay,
+            priority: sideEffect.priority,
+        },
+    );
+
+    console.log(
+        `[executeSideEffects] Scheduled job ${sideEffect.jobName} on queue ${queueNameResolved}${sideEffect.jobId ? ` (jobId: ${sideEffect.jobId})` : ""}`,
+    );
+}
+
+async function runSendNotificationSideEffect(
+    sideEffect: SendNotificationSideEffect,
+    { itemData, user, models }: SideEffectContext,
+): Promise<void> {
+    // Queue notification job for async processing (data is committed by now)
+    const { QueueManager, toSerializedJobData } = await import("@moix197/queue/server");
+
+    const jobPayload = {
+        itemData: { ...itemData },
+        hookConfig: {
+            recipients: sideEffect.recipients,
+            notification: sideEffect.notification,
+            fromDbValues: sideEffect.fromDbValues,
+        },
+        userContext: {
+            senderId: callToStringIfPresent(user?.userTenant?._id),
+            senderDisplay: user?.userTenant?.display
+                ? {
+                      name: user.userTenant.display.name,
+                      email: user.userTenant.display.email,
+                  }
+                : null,
+            tenantId: callToStringIfPresent(
+                readProperty(user?.userTenant?.tenantId, "_id") ??
+                user?.userTenant?.tenantId,
+            ),
+        },
+    };
+
+    if (QueueManager.isInitialized()) {
+        await QueueManager.addJob(
+            "notifications",
+            "SEND_NOTIFICATION",
+            jobPayload,
+        );
+        console.log(
+            "[executeSideEffects] Notification job queued",
+        );
+    } else {
+        // Fallback: run inline when Redis/workers unavailable (dev without Redis)
+        const { processNotificationJob } = await import(
+            "./src/workers/notificationWorker"
+        );
+        const { checkIfItemExistsOnDb, addItemToDb } =
+            await import("@moix197/db/server");
+
+        // Same JSON round-trip a queued job gets, so the processor
+        // sees identical data (ObjectIds/Dates as strings) either way.
+        await processNotificationJob(toSerializedJobData(jobPayload) as typeof jobPayload, {
+            models,
+            addItemToDb,
+            checkIfItemExistsOnDb,
+        });
+    }
+}
+
+async function runSideEffect(sideEffect: HookSideEffect, context: SideEffectContext): Promise<void> {
+    const { itemData, broadcastCb } = context;
+    if (sideEffect.type === "sendEmail") {
+        await runSendEmailSideEffect(sideEffect, context);
+    } else if (sideEffect.type === "broadcastRefetch") {
+        await runBroadcastRefetchSideEffect(sideEffect, context);
+    } else if (sideEffect.type === "broadcast") {
+        // Deferred broadcast for hook-created items (fires after transaction commits)
+        if (broadcastCb) {
+            await broadcastCb({
+                category: sideEffect.category,
+                itemId: sideEffect.itemId,
+                item: sideEffect.item,
+                tenantId: sideEffect.tenantId,
+            });
+        }
+    } else if (sideEffect.type === "broadcastUpdate") {
+        await runBroadcastUpdateSideEffect(sideEffect, context);
+    } else if (sideEffect.type === "disconnectRealtimeUser") {
+        await runDisconnectRealtimeUserSideEffect(sideEffect, itemData);
+    } else if (sideEffect.type === "scheduleJob") {
+        await runScheduleJobSideEffect(sideEffect);
+    } else if (sideEffect.type === "sendNotification") {
+        await runSendNotificationSideEffect(sideEffect, context);
+    }
+}
+
 /**
  * Execute collected side effects after successful database transaction
  * Side effects include emails, notifications (via broadcast), and websocket refetch broadcasts
@@ -406,220 +721,12 @@ async function runDisconnectRealtimeUserSideEffect(
  * @param context - Execution context containing itemData, user, models, etc.
  */
 async function executeSideEffects(
-    sideEffects: any[],
-    context: {
-        itemData: Record<string, any>;
-        changedFields?: string[];
-        user?: any;
-        models?: any;
-        broadcastCb?: (args: {
-            category: string;
-            itemId: string;
-            item: any;
-            tenantId: string;
-        }) => Promise<void>;
-    },
+    sideEffects: readonly HookSideEffect[],
+    context: SideEffectContext,
 ): Promise<void> {
-    const { itemData, changedFields, user, models, broadcastCb } = context;
-
     for (const sideEffect of sideEffects) {
         try {
-            if (sideEffect.type === "sendEmail") {
-                // Import and execute email hook
-                const { handleEmailHook } =
-                    await import("@moix197/mailer/server");
-
-                // Resolve subject/body from {en,es} objects or pass through
-                // plain strings unchanged (backward-compatible).
-                // resolveTenantLocaleById never throws — "en" fallback is
-                // guaranteed internally on not-found or DB error.
-                const tenantId =
-                    itemData.tenantId?.toString?.() ||
-                    user?.userTenant?.tenantId?._id?.toString() ||
-                    user?.userTenant?.tenantId?.toString() ||
-                    "";
-                const { localizeFieldsForTenant } = await import(
-                    "./src/localizeFieldsForTenant"
-                );
-                const { getDataFromDb } = await import("@moix197/db/server");
-                const localizedEmail = await localizeFieldsForTenant(
-                    sideEffect.email,
-                    ["subject", "body"],
-                    tenantId,
-                    { getDataFromDb, models },
-                );
-
-                await handleEmailHook({
-                    recipients: sideEffect.recipients,
-                    email: localizedEmail,
-                    sendingStrategy: sideEffect.sendingStrategy,
-                    condition: sideEffect.condition,
-                    triggerFields: sideEffect.triggerFields,
-                    itemData,
-                    changedFields,
-                    user,
-                    models,
-                });
-
-                console.log(`[executeSideEffects] Email sent successfully`);
-            } else if (sideEffect.type === "broadcastRefetch") {
-                // Import and execute broadcast
-                const { broadcastRealtimeEvent } =
-                    await import("@moix197/helpers");
-
-                // Membership items (scope + userTenantId): refetch only for
-                // that member's sockets (room `user:<userTenantId>`).
-                const scope = getByPath(itemData, "scope");
-                const userTenantId = getByPath(itemData, "userTenantId")?.toString?.();
-
-                // Determine tenant ID
-                const tenantId =
-                    itemData.tenantId?.toString?.() ||
-                    itemData.tenantId ||
-                    user?.userTenant?.tenantId?._id?.toString?.() ||
-                    user?.userTenant?.tenantId ||
-                    "";
-
-                if (typeof scope === "string" && scope && isObjectIdString(userTenantId)) {
-                    // Member-specific broadcast (membership created / deleted)
-                    await broadcastRealtimeEvent({
-                        event: "scope:refetch",
-                        category: scope,
-                        tenantId,
-                        targetUserTenantId: userTenantId,
-                    });
-
-                    console.log(
-                        `[executeSideEffects] Broadcast refetch for scope: ${scope} to member: ${userTenantId}`,
-                    );
-                } else if (sideEffect.category) {
-                    // Tenant-wide broadcast (visibility changes)
-                    await broadcastRealtimeEvent({
-                        event: "scope:refetch",
-                        category: sideEffect.category,
-                        tenantId,
-                    });
-
-                    console.log(
-                        `[executeSideEffects] Broadcast tenant-wide refetch for category: ${sideEffect.category}`,
-                    );
-                } else {
-                    console.warn(
-                        "[executeSideEffects] 'broadcastRefetch' skipped: neither (scope + userTenantId) nor category found",
-                    );
-                }
-            } else if (sideEffect.type === "broadcast") {
-                // Deferred broadcast for hook-created items (fires after transaction commits)
-                if (broadcastCb) {
-                    await broadcastCb({
-                        category: sideEffect.category,
-                        itemId: sideEffect.itemId,
-                        item: sideEffect.item,
-                        tenantId: sideEffect.tenantId,
-                    });
-                }
-            } else if (sideEffect.type === "broadcastUpdate") {
-                // Deferred broadcast for hook-updated items (fires after transaction commits)
-                if (broadcastCb) {
-                    // Fetch the updated document to broadcast current state
-                    const { checkIfItemExistsOnDb } =
-                        await import("@moix197/db/server");
-                    const updatedDoc = await checkIfItemExistsOnDb({
-                        category: sideEffect.category,
-                        data: sideEffect.filter,
-                        models,
-                        modelKey: sideEffect.modelKey,
-                    });
-
-                    if (updatedDoc) {
-                        const tenantId =
-                            updatedDoc.tenantId?.toString?.() ||
-                            updatedDoc.tenantId ||
-                            itemData.tenantId?.toString?.() ||
-                            itemData.tenantId ||
-                            "";
-
-                        await broadcastCb({
-                            category: sideEffect.category,
-                            itemId: updatedDoc._id?.toString() || "",
-                            item: updatedDoc,
-                            tenantId: tenantId as string,
-                        });
-                    }
-                }
-            } else if (sideEffect.type === "disconnectRealtimeUser") {
-                await runDisconnectRealtimeUserSideEffect(sideEffect, itemData);
-            } else if (sideEffect.type === "scheduleJob") {
-                const { QueueManager } = await import("@moix197/queue/server");
-
-                const queueNameResolved = sideEffect.queueName;
-
-                await QueueManager.addJob(
-                    queueNameResolved,
-                    sideEffect.jobName,
-                    sideEffect.resolvedData,
-                    {
-                        jobId: sideEffect.jobId,
-                        delay: sideEffect.delay,
-                        priority: sideEffect.priority,
-                    },
-                );
-
-                console.log(
-                    `[executeSideEffects] Scheduled job ${sideEffect.jobName} on queue ${queueNameResolved}${sideEffect.jobId ? ` (jobId: ${sideEffect.jobId})` : ""}`,
-                );
-            } else if (sideEffect.type === "sendNotification") {
-                // Queue notification job for async processing (data is committed by now)
-                const { QueueManager, toSerializedJobData } = await import("@moix197/queue/server");
-
-                const jobPayload = {
-                    itemData: { ...itemData },
-                    hookConfig: {
-                        recipients: sideEffect.recipients,
-                        notification: sideEffect.notification,
-                        fromDbValues: sideEffect.fromDbValues,
-                    },
-                    userContext: {
-                        senderId: user?.userTenant?._id?.toString(),
-                        senderDisplay: user?.userTenant?.display
-                            ? {
-                                  name: user.userTenant.display.name,
-                                  email: user.userTenant.display.email,
-                              }
-                            : null,
-                        tenantId: (
-                            user?.userTenant?.tenantId?._id ??
-                            user?.userTenant?.tenantId
-                        )?.toString(),
-                    },
-                };
-
-                if (QueueManager.isInitialized()) {
-                    await QueueManager.addJob(
-                        "notifications",
-                        "SEND_NOTIFICATION",
-                        jobPayload,
-                    );
-                    console.log(
-                        "[executeSideEffects] Notification job queued",
-                    );
-                } else {
-                    // Fallback: run inline when Redis/workers unavailable (dev without Redis)
-                    const { processNotificationJob } = await import(
-                        "./src/workers/notificationWorker"
-                    );
-                    const { checkIfItemExistsOnDb, addItemToDb } =
-                        await import("@moix197/db/server");
-
-                    // Same JSON round-trip a queued job gets, so the processor
-                    // sees identical data (ObjectIds/Dates as strings) either way.
-                    await processNotificationJob(toSerializedJobData(jobPayload) as typeof jobPayload, {
-                        models,
-                        addItemToDb,
-                        checkIfItemExistsOnDb,
-                    });
-                }
-            }
+            await runSideEffect(sideEffect, context);
         } catch (error) {
             console.error(
                 `[executeSideEffects] Error executing ${sideEffect.type} side effect:`,
@@ -631,37 +738,1211 @@ async function executeSideEffects(
     }
 }
 
-async function runConfigActions(options: {
-    config: readonly any[] | undefined;
-    values: Record<string, unknown>;
+// ---------- runConfigActions ----------
+
+/** The route's own insert (`afterNew`): runs first, in the hook transaction. */
+interface MainOperation {
+    type: "insert";
+    category: string;
+    data: DataRecord;
+    modelKey?: string;
+}
+
+interface InsertOperation {
+    type: "insert";
+    category: string;
+    data: DataRecord;
+    modelKey?: string;
+    isMainOperation?: boolean;
+    originalConfig?: HookActionOfType<"newItem" | "newItemsFromArray">;
+}
+
+interface UpdateOperation {
+    type: "update";
+    category: string;
+    filter: Filter;
+    update: DataRecord;
+    modelKey?: string;
+    isMainOperation?: boolean;
+    originalConfig: HookActionOfType<"updateItem">;
+}
+
+type DbOperation = InsertOperation | UpdateOperation;
+
+export interface RunConfigActionsOptions<TModels extends HookModelRegistry = HookModelRegistry> {
+    config: readonly HookAction[] | undefined;
+    values: DataRecord;
     changedFields?: string[];
-    user?: any;
-    cb?: (args: {
-        category: string;
-        data: Record<string, unknown>;
-        models: any;
-        session?: any;
-        [key: string]: any;
-    }) => Promise<any>;
-    transactionCb?: (operations: any[], session?: any) => Promise<any>;
-    getCb: (args: any) => Promise<any>;
-    models?: any;
-    mainOperation?: {
-        type: "insert";
-        category: string;
-        data: any;
-        modelKey?: string;
-    };
-    broadcastCb?: (args: {
-        category: string;
-        itemId: string;
-        item: any;
-        tenantId: string;
-    }) => Promise<void>;
+    user?: HookUserContext;
+    cb?: HookWrite<TModels>;
+    transactionCb?: HookTransactionWrite;
+    getCb: HookRead;
+    models?: TModels;
+    mainOperation?: MainOperation;
+    broadcastCb?: HookBroadcast;
     executionDepth?: number; // Track recursion depth for nested hooks
-    getConfigByCategoryCb?: (category: string, industry?: string) => any; // Get config for recursive hooks
-    session?: any; // External MongoDB session for atomic transactions
-}) {
+    getConfigByCategoryCb?: HookConfigLookup; // Get config for recursive hooks
+    session?: ClientSession; // External MongoDB session for atomic transactions
+}
+
+/** A db read typed for the caller's own query shape (email-integrations' `GetDataFromDbFn`). */
+export type UntypedConfigRead = <TDoc>(query: {
+    category: string;
+    data: Record<string, unknown>;
+    models: Readonly<Record<string, unknown>>;
+}) => Promise<TDoc[] | null>;
+
+/**
+ * @deprecated Callers that do not type their hook configs yet
+ * (email-integrations' `afterNewHooks?: unknown[]`). Type the list as
+ * `readonly HookAction[]` and pass a `HookRead` to use the typed overload.
+ */
+export interface UntypedRunConfigActionsOptions extends Omit<RunConfigActionsOptions, "config" | "getCb"> {
+    config: readonly unknown[] | undefined;
+    getCb: UntypedConfigRead;
+}
+
+/**
+ * What the implementation accepts (both overloads): entries are narrowed by
+ * `isHookActionEntry`; `getCb` is checked bivariantly (`HookReadInput`).
+ */
+interface EngineOptions<TModels extends HookModelRegistry>
+    extends Omit<RunConfigActionsOptions<TModels>, "config" | "getCb"> {
+    config: readonly unknown[] | undefined;
+    getCb: HookReadInput;
+}
+
+export interface RunConfigActionsResult {
+    resultValues: DataRecord;
+    sideEffects: HookSideEffect[];
+}
+
+/** State shared by the per-action handlers of one `runConfigActions` call. */
+interface ActionRun<TModels extends HookModelRegistry> {
+    values: DataRecord;
+    resultValues: DataRecord;
+    user: HookUserContext | undefined;
+    cb: HookWrite<TModels> | undefined;
+    getCb: HookRead;
+    committedReadCb: HookRead;
+    constraintReadCb: HookRead;
+    models: TModels | undefined;
+    mainOperation: MainOperation | undefined;
+    broadcastCb: HookBroadcast | undefined;
+    session: ClientSession | undefined;
+    dbOperations: DbOperation[];
+    sideEffects: HookSideEffect[];
+}
+
+/** The gates every action may carry (`deleteItem` carries none). */
+type HookActionGates = {
+    readonly type: string;
+    readonly condition?: HookCondition;
+    readonly triggerFields?: readonly string[];
+};
+
+/** `condition` gate: resultValues first, then the user context. */
+function isConditionMet(
+    condition: HookCondition,
+    resultValues: DataRecord,
+    user: HookUserContext | undefined,
+): boolean {
+    // Check resultValues first (for data fields like "scope", "status")
+    // Then fall back to user (for user fields like "userTenant.role")
+    const actualValue =
+        getByPathStrict(resultValues, condition.path) ??
+        getByPathStrict(user, condition.path);
+
+    let conditionMet = false;
+
+    // Support different condition operators
+    if ("equals" in condition) {
+        conditionMet = actualValue === condition.equals;
+    } else if ("exists" in condition) {
+        // Check if value exists (not empty)
+        // Uses isValueEmpty to exclude undefined, null, "", and []
+        const valueExists = !isValueEmpty(actualValue);
+        conditionMet = condition.exists
+            ? valueExists
+            : !valueExists;
+    }
+    return conditionMet;
+}
+
+/** Applies the `condition` and `triggerFields` gates, in that order. */
+function passesActionGates(
+    action: HookActionGates,
+    resultValues: DataRecord,
+    user: HookUserContext | undefined,
+    changedFields: string[] | undefined,
+): boolean {
+    // Check condition if present (universal conditional logic)
+    if (action.condition) {
+        if (!isConditionMet(action.condition, resultValues, user)) return false; // Skip this entire config block
+    }
+
+    // Check if this hook should run based on changed fields
+    if (action.triggerFields && changedFields) {
+        const shouldRun = action.triggerFields.some((field: string) =>
+            changedFields.includes(field),
+        );
+
+        if (!shouldRun) return false; // Skip this hook
+    }
+    return true;
+}
+
+/**
+ * Compile-time exhaustiveness check for the action switch. Unlike
+ * `assertNeverHookAction` it does not throw: an entry with an unknown `type`
+ * (only its value builders run) is skipped at runtime, as before.
+ */
+function skipUnknownHookAction(action: never): void {
+    void action;
+}
+
+function handleNewItem<TModels extends HookModelRegistry>(
+    action: HookActionOfType<"newItem">,
+    computed: Record<string, unknown>,
+    run: ActionRun<TModels>,
+): void {
+    const { cb, models, mainOperation, resultValues } = run;
+    if (!cb || !models) {
+        console.warn(
+            "[runConfigActions] 'newItem' skipped: cb/models not provided.",
+        );
+        return;
+    }
+    if (typeof computed === "object" && !Array.isArray(computed)) {
+        // Pre-resolve insertedItemValues that reference the main operation
+        const finalData = { ...computed };
+
+        if (action.insertedItemValues) {
+            Object.entries(action.insertedItemValues).forEach(
+                ([key, value]) => {
+                    if (value === "_id" && mainOperation) {
+                        // Reference to main operation's _id - use the pre-generated ID
+                        finalData[key] = resultValues._id;
+                    } else if (
+                        typeof value === "string" &&
+                        value.startsWith("_")
+                    ) {
+                        // Reference to some field from resultValues
+                        const fieldName = value.substring(1);
+                        if (resultValues[fieldName] !== undefined) {
+                            finalData[key] = resultValues[fieldName];
+                        }
+                    } else if (typeof value === "string") {
+                        // Direct lookup from resultValues (supports dot paths)
+                        const resolved = getByPathStrict(resultValues, value);
+                        if (resolved !== undefined) {
+                            finalData[key] = resolved;
+                        }
+                    }
+                },
+            );
+        }
+
+        run.dbOperations.push({
+            type: "insert",
+            category: action.category,
+            data: finalData,
+            modelKey: action.modelKey,
+            originalConfig: action,
+        });
+    }
+}
+
+/** One item built by `newItemsFromArray` from a source array entry. */
+function buildItemFromArrayEntry(
+    action: HookActionOfType<"newItemsFromArray">,
+    entry: DataRecord,
+    resultValues: DataRecord,
+    user: HookUserContext | undefined,
+): DataRecord {
+    // 3. Build values: staticValues + insertedItemValues + arrayEntryValues + modifiedValues
+    const itemData: Record<string, unknown> = {};
+
+    // staticValues — literal values
+    if (action.staticValues) {
+        Object.assign(itemData, action.staticValues);
+    }
+
+    // insertedItemValues — resolved from parent resultValues
+    if (action.insertedItemValues) {
+        for (const [fieldName, mapping] of Object.entries(
+            action.insertedItemValues,
+        )) {
+            if (typeof mapping === "string") {
+                const resolved = getByPathStrict(resultValues, mapping);
+                if (resolved !== undefined) {
+                    setNestedValue(itemData, fieldName, resolved);
+                }
+            }
+        }
+    }
+
+    // arrayEntryValues — resolved from the current array entry
+    if (action.arrayEntryValues) {
+        for (const [fieldName, mapping] of Object.entries(
+            action.arrayEntryValues,
+        )) {
+            if (typeof mapping === "string") {
+                const resolved = getByPathStrict(entry, mapping);
+                if (resolved !== undefined) {
+                    setNestedValue(itemData, fieldName, resolved);
+                }
+            }
+        }
+    }
+
+    // modifiedValues — computed via ruleFunctions (e.g., "now")
+    if (action.modifiedValues?.length) {
+        for (const modifiedValue of action.modifiedValues) {
+            const modified: ModifiedValueEntry = modifiedValue;
+            const run = ruleFunctions[modified.rule];
+            if (!run) continue;
+            const computed = run({
+                workingValues: itemData,
+                valueToUse: modified.valueToUse,
+                params: modified.params,
+                user,
+            });
+            if (computed !== undefined) {
+                itemData[modified.name] = computed;
+            }
+        }
+    }
+    return itemData;
+}
+
+async function handleNewItemsFromArray<TModels extends HookModelRegistry>(
+    action: HookActionOfType<"newItemsFromArray">,
+    run: ActionRun<TModels>,
+): Promise<void> {
+    const { getCb, cb, models, values, resultValues, user, committedReadCb } = run;
+    if (!getCb || !cb || !models) {
+        console.warn(
+            "[runConfigActions] 'newItemsFromArray' skipped: getCb/cb/models not provided.",
+        );
+        return;
+    }
+
+    // 1. Resolve sourceFromDb — fetch the source document and extract the array
+    const src = action.sourceFromDb;
+    if (!src?.name || !src?.arrayField) {
+        console.warn(
+            "[runConfigActions] 'newItemsFromArray' skipped: sourceFromDb.name or arrayField missing.",
+        );
+        return;
+    }
+
+    const fetchFilter: Record<string, unknown> = {};
+    if (src.dynamicData) {
+        for (const dd of src.dynamicData) {
+            fetchFilter[dd.key] =
+                resultValues[dd.value] ?? values[dd.value];
+        }
+    }
+
+    const sourceDoc = await committedReadCb({
+        category: src.name,
+        data: fetchFilter,
+        models,
+        skipNotFound: true,
+    });
+
+    if (!sourceDoc) {
+        console.warn(
+            `[runConfigActions] 'newItemsFromArray' skipped: source document not found in '${src.name}'.`,
+        );
+        return;
+    }
+
+    const sourceArray = readProperty(sourceDoc, src.arrayField);
+    if (!Array.isArray(sourceArray) || sourceArray.length === 0) {
+        // Empty array — nothing to create, not an error
+        return;
+    }
+    // Entries of a stored array field: sub-documents.
+    const entries: readonly DataRecord[] = sourceArray;
+
+    // 2. Iterate array entries, respecting repeatByField
+    for (const entry of entries) {
+        const repeatValue = action.repeatByField ? entry[action.repeatByField] : undefined;
+        const repeatCount =
+            action.repeatByField && typeof repeatValue === "number"
+                ? repeatValue
+                : 1;
+
+        for (let i = 0; i < repeatCount; i++) {
+            run.dbOperations.push({
+                type: "insert",
+                category: action.category,
+                data: buildItemFromArrayEntry(action, entry, resultValues, user),
+                modelKey: action.modelKey,
+                originalConfig: action,
+            });
+        }
+    }
+}
+
+function handleUpdateItem<TModels extends HookModelRegistry>(
+    action: HookActionOfType<"updateItem">,
+    computed: Record<string, unknown>,
+    run: ActionRun<TModels>,
+): void {
+    const { cb, models, mainOperation, resultValues } = run;
+    if (!cb || !models) {
+        console.warn(
+            "[runConfigActions] 'updateItem' skipped: cb/models not provided.",
+        );
+        return;
+    }
+
+    // Pre-resolve update data and insertedItemValues
+    const updateData: Record<string, unknown> = { ...computed };
+
+    // Add static values
+    if (action.staticValues) {
+        Object.assign(updateData, action.staticValues);
+    }
+
+    // Resolve insertedItemValues references
+    if (action.insertedItemValues) {
+        Object.entries(action.insertedItemValues).forEach(
+            ([key, value]) => {
+                if (value === "_id" && mainOperation) {
+                    updateData[key] = resultValues._id;
+                } else if (
+                    typeof value === "string" &&
+                    value.endsWith("Id")
+                ) {
+                    // This will be resolved later from transaction results
+                    updateData[key] = { _placeholder: value };
+                } else if (typeof value === "string") {
+                    // Direct lookup from resultValues (supports dot paths)
+                    const resolved = getByPathStrict(resultValues, value);
+                    if (resolved !== undefined) {
+                        updateData[key] = resolved;
+                    }
+                }
+            },
+        );
+    }
+
+    // Fail closed: an unresolvable filter must never become a broad write.
+    const updateFilter = resolveHookFilter(
+        action.filter ?? { _id: action.itemId },
+        resultValues,
+    );
+    if (!updateFilter) {
+        throw new Error(
+            `[runConfigActions] 'updateItem' on "${action.category}" has an unresolved filter`,
+        );
+    }
+
+    run.dbOperations.push({
+        type: "update",
+        category: action.category,
+        filter: updateFilter,
+        update: updateData,
+        modelKey: action.modelKey,
+        originalConfig: action,
+    });
+}
+
+async function handleCustomActionNewItem<TModels extends HookModelRegistry>(
+    action: HookActionOfType<"customActionNewItem">,
+    run: ActionRun<TModels>,
+): Promise<void> {
+    const { cb, models, resultValues, user, committedReadCb } = run;
+    if (!cb || !models) {
+        console.warn(
+            "[runConfigActions] 'customActionNewItem' skipped: cb/models not provided.",
+        );
+        return;
+    }
+
+    // Get hook configuration from customActionHooks
+    const hookConfig = action.hookConfig;
+
+    if (!hookConfig || !hookConfig.valuesToUseForNewItem) {
+        console.warn(
+            "[runConfigActions] 'customActionNewItem' skipped: hookConfig or valuesToUseForNewItem not provided.",
+        );
+        return;
+    }
+
+    // Convert config format to buildValuesFromConfig format (stays DRY!)
+    const { convertCustomActionConfig } =
+        await import("@moix197/helpers");
+    const { insertedItemValues, staticValues } =
+        convertCustomActionConfig(
+            hookConfig.valuesToUseForNewItem,
+            resultValues, // parent data (e.g., wedding)
+            resultValues, // item data (e.g., segment)
+        );
+
+    // Reuse existing buildValuesFromConfig infrastructure!
+    const newItemData = await buildValuesFromConfig(
+        {
+            insertedItemValues,
+            staticValues,
+            userValues: { tenantId: "userTenant.tenantId" },
+        },
+        resultValues,
+        user,
+        committedReadCb,
+        models,
+    );
+
+    // Add to database operations for atomic execution
+    run.dbOperations.push({
+        type: "insert",
+        category: hookConfig.targetCategory,
+        data: newItemData,
+        modelKey: hookConfig.targetCategory,
+    });
+}
+
+/** `countDocuments` slice of a model (validateItemsLimit). */
+interface CountQuery extends PromiseLike<number> {
+    session(session: ClientSession): CountQuery;
+}
+interface CountableModel {
+    countDocuments(filter: Filter): CountQuery;
+}
+
+async function handleValidateItemsLimit<TModels extends HookModelRegistry>(
+    action: HookActionOfType<"validateItemsLimit">,
+    run: ActionRun<TModels>,
+): Promise<void> {
+    const { models, resultValues, user, session } = run;
+    if (!models) {
+        console.warn(
+            "[runConfigActions] 'validateItemsLimit' skipped: models not provided.",
+        );
+        return;
+    }
+
+    const maxItems = action.maxItems || 5;
+    const scopeFields = action.scopeFields || [];
+
+    // Build filter for counting existing items
+    const countFilter: Filter = {};
+    for (const field of scopeFields) {
+        const value = resultValues[field] || getByPathStrict(user, field);
+        if (value) {
+            countFilter[field] = value;
+        }
+    }
+
+    try {
+        // Count existing documents in the category
+        const category = resultValues.category || action.category;
+        const model = models[String(category)];
+
+        if (!model) {
+            console.warn(
+                `[runConfigActions] 'validateItemsLimit' skipped: model not found for category ${category}`,
+            );
+            return;
+        }
+
+        assertModelMethod<CountableModel>(model, "countDocuments", "model");
+        let countQuery = model.countDocuments(countFilter);
+        if (session) countQuery = countQuery.session(session);
+        const count = await countQuery;
+
+        if (count >= maxItems) {
+            throw new Error(
+                `Maximum of ${maxItems} items allowed. Please delete an existing item to create a new one.`,
+            );
+        }
+    } catch (error) {
+        if (error instanceof Error) {
+            throw error; // Re-throw the error to prevent item creation
+        }
+        console.error(
+            "[runConfigActions] Error validating items limit:",
+            error,
+        );
+        throw new Error("Failed to validate item limit");
+    }
+}
+
+async function handlePreventDuplicateCreate<TModels extends HookModelRegistry>(
+    action: HookActionOfType<"preventDuplicateCreate">,
+    run: ActionRun<TModels>,
+): Promise<void> {
+    const { getCb, models, resultValues, user, constraintReadCb } = run;
+    if (!getCb || !models) {
+        console.warn(
+            "[runConfigActions] 'preventDuplicateCreate' skipped: getCb/models not provided.",
+        );
+        return;
+    }
+
+    const category = action.category;
+    const matchFields = action.matchFields || {};
+    const errorMessage =
+        action.errorMessage || `A duplicate record already exists`;
+
+    // Build filter for checking existence
+    const checkFilter: Filter = {};
+    for (const [dbField, valuePath] of Object.entries(matchFields)) {
+        // Support getting values from resultValues, user context, or static values
+        let value: unknown;
+        if (typeof valuePath === "string") {
+            if (
+                valuePath.startsWith("userTenant.") ||
+                valuePath.startsWith("user.")
+            ) {
+                value = getByPathStrict(user, valuePath);
+            } else {
+                // Try resultValues first, then fall back to static value
+                value = getByPathStrict(resultValues, valuePath) ?? valuePath;
+            }
+        } else {
+            value = valuePath;
+        }
+
+        if (value !== undefined) {
+            checkFilter[dbField] = value;
+        }
+    }
+
+    try {
+        const existing = await constraintReadCb({
+            category,
+            data: checkFilter,
+            models,
+            skipNotFound: true, // Don't throw if not found
+        });
+
+        if (existing) {
+            throw new Error(errorMessage);
+        }
+    } catch (error) {
+        if (error instanceof Error) {
+            throw error; // Re-throw to prevent item creation
+        }
+        console.error(
+            "[runConfigActions] Error checking for duplicates:",
+            error,
+        );
+        throw new Error("Failed to check for duplicates");
+    }
+}
+
+async function handleValidateStatusTransition<TModels extends HookModelRegistry>(
+    action: HookActionOfType<"validateStatusTransition">,
+    run: ActionRun<TModels>,
+): Promise<void> {
+    const { getCb, models, resultValues, constraintReadCb } = run;
+    if (!getCb || !models) {
+        console.warn(
+            "[runConfigActions] 'validateStatusTransition' skipped: getCb/models not provided.",
+        );
+        return;
+    }
+
+    const newStatus = resultValues[action.field || "status"];
+    if (!newStatus) return;
+
+    // Build filter to fetch current document
+    const lookupFilter: Filter = {};
+    if (action.lookupFilter) {
+        for (const [key, valuePath] of Object.entries(
+            action.lookupFilter,
+        )) {
+            if (typeof valuePath === "string") {
+                lookupFilter[key] =
+                    getByPathStrict(resultValues, valuePath) ?? valuePath;
+            } else {
+                lookupFilter[key] = valuePath;
+            }
+        }
+    } else {
+        lookupFilter._id = resultValues._id;
+    }
+
+    const currentDoc = await constraintReadCb({
+        category: action.category,
+        data: lookupFilter,
+        models,
+        skipNotFound: true,
+    });
+
+    if (!currentDoc) {
+        throw new Error("Document not found for status transition validation.");
+    }
+
+    const currentStatus = readProperty(currentDoc, action.field || "status");
+
+    if (!isTransitionAllowed(action.allowedTransitions || {}, currentStatus as string, newStatus as string)) {
+        const errorMessage =
+            action.errorMessage ||
+            `Status transition from "${currentStatus}" to "${newStatus}" is not allowed.`;
+        throw new Error(errorMessage);
+    }
+}
+
+function handleValidateProviderCurrencyConstraint(resultValues: DataRecord): void {
+    const provider = resultValues.provider as string | undefined;
+    const currencies = resultValues.supportedCurrencies as
+        | string[]
+        | undefined;
+    if (provider && Array.isArray(currencies) && currencies.length > 0) {
+        const invalid = currencies.filter(
+            (c) =>
+                // blank supportedCurrencies forces the PROVIDER_CURRENCY_DEFAULTS path so we validate against the provider's real capability, not the user-submitted list
+                !isCurrencySupportedByAccount(
+                    { provider, supportedCurrencies: [] },
+                    c,
+                ),
+        );
+        if (invalid.length > 0) {
+            throw new Error(
+                `Provider "${provider}" does not support currencies: ${invalid.join(", ")}. MercadoPago only supports ARS.`,
+            );
+        }
+    }
+}
+
+/** `findOneAndUpdate` with an aggregation-pipeline update (atomicVersionCreate). */
+interface PipelineUpdateModel {
+    findOneAndUpdate(
+        filter: Filter,
+        pipeline: readonly Record<string, unknown>[],
+        options?: { session: ClientSession },
+    ): PromiseLike<unknown>;
+}
+
+async function handleAtomicVersionCreate<TModels extends HookModelRegistry>(
+    action: HookActionOfType<"atomicVersionCreate">,
+    run: ActionRun<TModels>,
+): Promise<void> {
+    const { models, resultValues, user, session } = run;
+    if (!models) {
+        console.warn(
+            "[runConfigActions] 'atomicVersionCreate' skipped: models not provided.",
+        );
+        return;
+    }
+
+    const maxVersions = action.maxVersions || 20;
+    const currentVersion = resultValues.currentVersion;
+
+    if (
+        typeof currentVersion === "number" &&
+        currentVersion >= maxVersions
+    ) {
+        throw new Error(
+            `Maximum of ${maxVersions} versions reached. Cannot create more revisions.`,
+        );
+    }
+
+    // Collect as a db operation — the aggregation pipeline update
+    // will be executed using the model directly
+    const modelKey = action.modelKey || action.category;
+    const model = models[String(modelKey)];
+
+    if (!model) {
+        console.warn(
+            `[runConfigActions] 'atomicVersionCreate' skipped: model not found for ${modelKey}`,
+        );
+        return;
+    }
+
+    const docId = resultValues._id;
+
+    // Pinned to the caller's server tenant (raw model call: no db-layer guard).
+    const tenantFilter = scopeFilterToTenant({ _id: docId }, idToString(user?.userTenant?.tenantId));
+    assertModelMethod<PipelineUpdateModel>(model, "findOneAndUpdate", "model");
+    await model.findOneAndUpdate(
+        tenantFilter,
+        [
+            {
+                $set: {
+                    currentVersion: { $add: ["$currentVersion", 1] },
+                },
+            },
+            {
+                $set: {
+                    versions: {
+                        $concatArrays: [
+                            "$versions",
+                            [
+                                {
+                                    version: {
+                                        $add: [
+                                            "$currentVersion",
+                                            1,
+                                        ],
+                                    },
+                                    status: "draft",
+                                    createdAt: "$$NOW",
+                                },
+                            ],
+                        ],
+                    },
+                },
+            },
+        ],
+        session ? { session } : undefined,
+    );
+
+    // Update resultValues to reflect the new version
+    const newVersion =
+        typeof currentVersion === "number" ? currentVersion + 1 : 2;
+    resultValues.currentVersion = newVersion;
+}
+
+async function handleScheduleJob<TModels extends HookModelRegistry>(
+    action: HookActionOfType<"scheduleJob">,
+    run: ActionRun<TModels>,
+): Promise<void> {
+    const { resultValues, user, committedReadCb, models } = run;
+    const resolvedJobData = await buildValuesFromConfig(
+        action.data || {},
+        resultValues,
+        user,
+        committedReadCb,
+        models,
+    );
+
+    const resolvedJobId = action.jobId
+        ? interpolateString(action.jobId, resultValues)
+        : undefined;
+
+    run.sideEffects.push({
+        type: "scheduleJob",
+        queueName: action.queueName,
+        jobName: action.jobName,
+        jobId: resolvedJobId,
+        delay: action.delay,
+        priority: action.priority,
+        resolvedData: resolvedJobData,
+    });
+}
+
+/**
+ * Runs one action after its value builders were merged into resultValues.
+ * Same `type` -> handler mapping (and the same no-op types) as the engine's
+ * former if-chain.
+ */
+async function dispatchHookAction<TModels extends HookModelRegistry>(
+    action: HookAction,
+    computed: Record<string, unknown>,
+    run: ActionRun<TModels>,
+): Promise<void> {
+    switch (action.type) {
+        case "addValue":
+            // Already merged above
+            return;
+        case "newItem":
+            return handleNewItem(action, computed, run);
+        case "newItemsFromArray":
+            return handleNewItemsFromArray(action, run);
+        case "updateItem":
+            return handleUpdateItem(action, computed, run);
+        case "customActionNewItem":
+            return handleCustomActionNewItem(action, run);
+        case "sendEmail":
+            if (!run.models) {
+                console.warn(
+                    "[runConfigActions] 'sendEmail' skipped: models not provided.",
+                );
+                return;
+            }
+            // COLLECT email side effect instead of executing immediately
+            run.sideEffects.push({
+                type: "sendEmail",
+                recipients: action.recipients,
+                email: action.email,
+                sendingStrategy: action.sendingStrategy,
+                condition: action.condition,
+                triggerFields: action.triggerFields,
+            });
+            return;
+        case "validateItemsLimit":
+            return handleValidateItemsLimit(action, run);
+        case "preventDuplicateCreate":
+            return handlePreventDuplicateCreate(action, run);
+        case "rateLimit":
+            return runRateLimitHook(action, run.user);
+        case "validateStatusTransition":
+            return handleValidateStatusTransition(action, run);
+        case "validateMembershipChange":
+            return runMembershipChangeGuard({
+                operation: action.operation === "delete" ? "delete" : "update",
+                values: run.resultValues,
+                user: run.user,
+                getCb: run.constraintReadCb,
+                models: run.models,
+                session: run.session,
+            });
+        case "validateProviderCurrencyConstraint":
+            return handleValidateProviderCurrencyConstraint(run.resultValues);
+        case "atomicVersionCreate":
+            return handleAtomicVersionCreate(action, run);
+        case "ensureSingleDefault":
+            return runEnsureSingleDefault({
+                hook: action,
+                values: run.resultValues,
+                user: run.user,
+                models: run.models,
+                session: run.session,
+            });
+        case "broadcastRefetch":
+            if (!run.broadcastCb) {
+                console.warn(
+                    "[runConfigActions] 'broadcastRefetch' skipped: broadcastCb not provided.",
+                );
+                return;
+            }
+            // COLLECT broadcast side effect instead of executing immediately
+            run.sideEffects.push({
+                type: "broadcastRefetch",
+                category: action.category,
+            });
+            return;
+        case "scheduleJob":
+            return handleScheduleJob(action, run);
+        case "sendNotification":
+        case "disconnectRealtimeUser":
+            // Collected before the value builders run (runConfigActions)
+            return;
+        case "deleteItem":
+            // afterDelete cascade: run by the delete route, never here
+            return;
+        default:
+            return skipUnknownHookAction(action);
+    }
+}
+
+/** Post-commit-only actions, collected without running the value builders. */
+function collectPostCommitOnlyAction(action: HookAction, sideEffects: HookSideEffect[]): boolean {
+    // sendNotification is deferred to post-commit side-effects.
+    // Skip buildValuesFromConfig entirely — fromDbValues lookups
+    // can't see uncommitted data inside a transaction.
+    if (action.type === "sendNotification") {
+        sideEffects.push({
+            type: "sendNotification",
+            recipients: action.recipients,
+            notification: action.notification,
+            fromDbValues: action.fromDbValues,
+        });
+        return true;
+    }
+
+    // Post-commit only: sockets must not drop for a write that rolls back.
+    if (action.type === "disconnectRealtimeUser") {
+        const sideEffect: DisconnectRealtimeUserSideEffect = {
+            type: "disconnectRealtimeUser",
+            by: action.by,
+            field: action.field ?? "_id",
+        };
+        sideEffects.push(sideEffect);
+        return true;
+    }
+    return false;
+}
+
+/** Tenant id sent with a hook-created item's broadcast. */
+function insertedItemTenantId(insertedItem: unknown, values: DataRecord): string {
+    // Ids are stringified: the broadcast payload is JSON.
+    return (
+        callOptionalToString(readProperty(insertedItem, "tenantId")) ||
+        callOptionalToString(values.tenantId) ||
+        ""
+    );
+}
+
+/** Inserts the collected operations in one transaction; maps `<category>Id` -> inserted id. */
+async function runInsertTransaction<TModels extends HookModelRegistry>(
+    insertOps: InsertOperation[],
+    transactionCb: HookTransactionWrite,
+    run: ActionRun<TModels>,
+) {
+    // Execute insert operations first to get IDs (touch-point 1: pass session)
+    let insertResults: readonly TransactionStepResult[] = [];
+    if (insertOps.length > 0) {
+        insertResults = await transactionCb(insertOps, run.session);
+    }
+
+    // Create a map of results for reference resolution
+    const resultMap = new Map<string, unknown>();
+    let mainOperationResult: unknown = null;
+
+    insertResults.forEach((result, index: number) => {
+        const operation = insertOps[index];
+        resultMap.set(`${operation.category}Id`, readProperty(result, "id"));
+
+        // Store main operation result for return value
+        if (operation.isMainOperation) {
+            mainOperationResult = readProperty(result, "data");
+            // Also map the main operation ID for cross-references
+            resultMap.set("_id", readProperty(result, "id"));
+        }
+    });
+
+    // Defer broadcast side-effects for inserted items (fires after transaction commits)
+    for (let index = 0; index < insertResults.length; index++) {
+        const result = insertResults[index];
+        const operation = insertOps[index];
+
+        // Skip main operation - it's broadcast separately in the route
+        if (operation.isMainOperation) continue;
+
+        const data = readProperty(result, "data");
+        const sideEffect: BroadcastSideEffect = {
+            type: "broadcast",
+            category: operation.category,
+            itemId:
+                callToStringIfPresent(readProperty(result, "id")) ||
+                callToStringIfPresent(readProperty(data, "_id")) ||
+                "",
+            item: data,
+            tenantId: insertedItemTenantId(data, run.values),
+        };
+        run.sideEffects.push(sideEffect);
+    }
+    return { insertResults, resultMap, mainOperationResult };
+}
+
+/** Runs the target category's `afterNew` hooks for inserts flagged `triggerAfterHooks`. */
+async function runTriggeredAfterNewHooks<TModels extends HookModelRegistry>(
+    insertOps: InsertOperation[],
+    insertResults: readonly TransactionStepResult[],
+    options: EngineOptions<TModels>,
+    depth: number,
+    run: ActionRun<TModels>,
+): Promise<void> {
+    const { getConfigByCategoryCb } = options;
+    if (!getConfigByCategoryCb) return;
+    for (let index = 0; index < insertResults.length; index++) {
+        const result = insertResults[index];
+        const operation = insertOps[index];
+
+        // Check if this operation should trigger afterNew hooks
+        if (operation.originalConfig?.triggerAfterHooks) {
+            try {
+                // Get user's industry for config lookup
+                const userIndustry = readMembershipIndustry(options.user?.userTenant);
+                const targetConfig = getConfigByCategoryCb(
+                    operation.category,
+                    userIndustry,
+                );
+
+                if (targetConfig?.afterNew) {
+                    // Recursively execute the target item's afterNew hooks
+                    // Thread session + capture return to bubble side-effects
+                    const recursiveResult = await runConfigActions({
+                        config: targetConfig.afterNew,
+                        values: readInsertedData(result),
+                        user: options.user,
+                        cb: options.cb,
+                        getCb: options.getCb,
+                        transactionCb: options.transactionCb,
+                        broadcastCb: options.broadcastCb,
+                        models: options.models,
+                        executionDepth: depth + 1,
+                        getConfigByCategoryCb,
+                        session: options.session,
+                    });
+                    run.sideEffects.push(...(recursiveResult.sideEffects || []));
+                }
+            } catch (error) {
+                console.error(
+                    `[runConfigActions] Failed to execute afterNew hooks for ${operation.category}:`,
+                    error,
+                );
+                // Re-throw to rollback the entire transaction
+                throw error;
+            }
+        }
+    }
+}
+
+/** The created document of an insert step (`data`), as hook values. */
+function readInsertedData(result: TransactionStepResult): DataRecord {
+    // Insert steps always carry `data` (the created document as a plain object).
+    return "data" in result ? asIndexable(result.data) : {};
+}
+
+/** Replaces `{ _placeholder: "<category>Id" }` values with ids inserted in this run. */
+function resolveUpdatePlaceholders(update: DataRecord, resultMap: Map<string, unknown>): DataRecord {
+    const updateData = { ...update };
+
+    // Resolve any placeholder values from insert operation results
+    Object.keys(updateData).forEach((key) => {
+        const value = updateData[key];
+        if (
+            value &&
+            typeof value === "object" &&
+            "_placeholder" in value
+        ) {
+            const placeholderValue = value._placeholder;
+            if (typeof placeholderValue === "string" && resultMap.has(placeholderValue)) {
+                updateData[key] = resultMap.get(placeholderValue);
+            }
+        }
+    });
+    return updateData;
+}
+
+/** Multi-operation path: inserts in a transaction, recursive afterNew, then updates. */
+async function runTransactionalOperations<TModels extends HookModelRegistry>(
+    dbOperations: DbOperation[],
+    transactionCb: HookTransactionWrite,
+    options: EngineOptions<TModels>,
+    depth: number,
+    run: ActionRun<TModels>,
+): Promise<void> {
+    const { cb, models, session } = options;
+    // Separate insert and update operations
+    const insertOps = dbOperations.filter((op): op is InsertOperation => op.type === "insert");
+    const updateOps = dbOperations.filter((op): op is UpdateOperation => op.type === "update");
+
+    const { insertResults, resultMap, mainOperationResult } = await runInsertTransaction(
+        insertOps,
+        transactionCb,
+        run,
+    );
+
+    // Trigger afterNew hooks recursively for items with triggerAfterHooks flag
+    await runTriggeredAfterNewHooks(insertOps, insertResults, options, depth, run);
+
+    // If we have a main operation, update resultValues with its result
+    if (mainOperationResult) {
+        Object.assign(run.resultValues, mainOperationResult);
+    }
+
+    // Execute update operations with resolved references
+    for (const operation of updateOps) {
+        const updateData = resolveUpdatePlaceholders(operation.update, resultMap);
+
+        // Execute the update (touch-point 2: pass session)
+        await callHookWrite(cb, {
+            category: operation.category,
+            data: updateData,
+            models,
+            isUpdate: true,
+            filter: operation.filter,
+            modelKey: operation.modelKey,
+            session,
+        });
+    }
+
+    // Defer broadcast side-effects for updated items (fires after transaction commits)
+    for (let index = 0; index < updateOps.length; index++) {
+        const operation = updateOps[index];
+
+        // Skip main operation - it's broadcast separately in the route
+        if (operation.isMainOperation) continue;
+
+        run.sideEffects.push({
+            type: "broadcastUpdate",
+            category: operation.category,
+            filter: operation.filter,
+            modelKey: operation.modelKey || operation.category,
+        });
+    }
+}
+
+/** `cb(args)` where the engine calls it unguarded: a missing cb fails as the direct call does. */
+function callHookWrite<TModels extends HookModelRegistry>(
+    cb: HookWrite<TModels> | undefined,
+    args: Parameters<HookWrite<TModels>>[0],
+): Promise<unknown> {
+    if (!cb) throw new TypeError("cb is not a function");
+    return cb(args);
+}
+
+/** Single operation or no transaction support: one cb call per operation. */
+async function runSequentialOperations<TModels extends HookModelRegistry>(
+    dbOperations: DbOperation[],
+    options: EngineOptions<TModels>,
+    run: ActionRun<TModels>,
+): Promise<void> {
+    const { cb, models, session, values } = options;
+    for (const operation of dbOperations) {
+        if (!cb) {
+            console.error(
+                "[runConfigActions] cb required for database operations",
+            );
+            continue;
+        }
+
+        if (operation.type === "insert") {
+            // Touch-point 4: pass session to single-op cb
+            const result = await cb({
+                category: operation.category,
+                data: operation.data,
+                models,
+                session,
+            });
+
+            // Defer broadcast side-effect for insert
+            if (!operation.isMainOperation) {
+                run.sideEffects.push({
+                    type: "broadcast",
+                    category: operation.category,
+                    itemId: callToStringIfPresent(readProperty(result, "_id")) || "",
+                    item: result,
+                    tenantId: insertedItemTenantId(result, values),
+                });
+            }
+        } else if (operation.type === "update") {
+            const updateData = { ...operation.update };
+            if ("staticValues" in operation && operation.staticValues) {
+                Object.assign(updateData, operation.staticValues);
+            }
+
+            // Touch-point 4: pass session to single-op cb
+            await cb({
+                category: operation.category,
+                data: updateData,
+                models,
+                isUpdate: true,
+                filter: operation.filter,
+                modelKey: operation.modelKey,
+                session,
+            });
+
+            // Defer broadcast side-effect for update
+            if (!operation.isMainOperation) {
+                run.sideEffects.push({
+                    type: "broadcastUpdate",
+                    category: operation.category,
+                    filter: operation.filter,
+                    modelKey: operation.modelKey || operation.category,
+                });
+            }
+        }
+    }
+}
+
+/**
+ * Entries the engine runs: an object with a truthy `type` (the original
+ * `!action?.type` skip). Hook configs are trusted developer data; the
+ * engine dispatches on `type` only and ignores unknown types.
+ */
+function isHookActionEntry(entry: unknown): entry is HookAction {
+    return isRecord(entry) && Boolean(entry.type);
+}
+
+async function runConfigActions<TModels extends HookModelRegistry = HookModelRegistry>(
+    options: RunConfigActionsOptions<TModels>,
+): Promise<RunConfigActionsResult>;
+/** @deprecated See `UntypedRunConfigActionsOptions`. */
+async function runConfigActions(options: UntypedRunConfigActionsOptions): Promise<RunConfigActionsResult>;
+async function runConfigActions<TModels extends HookModelRegistry = HookModelRegistry>(
+    options: EngineOptions<TModels>,
+): Promise<RunConfigActionsResult> {
     const {
         config,
         values,
@@ -669,14 +1950,13 @@ async function runConfigActions(options: {
         user,
         cb,
         transactionCb,
-        getCb,
         models,
         mainOperation,
         broadcastCb,
         executionDepth,
-        getConfigByCategoryCb,
         session,
     } = options;
+    const getCb: HookRead = options.getCb;
 
     const resultValues: Record<string, unknown> =
         checkIfMongooseObjAndReturnIt(values);
@@ -685,8 +1965,8 @@ async function runConfigActions(options: {
     // committedReadCb — reads existing committed data (fromDbValues, notifications, etc.)
     // constraintReadCb — constraint guards that must see in-flight writes (duplicate check, status transition)
     const committedReadCb = getCb;
-    const constraintReadCb = session
-        ? (args: any) => getCb({ ...args, session })
+    const constraintReadCb: HookRead = session
+        ? (args) => getCb({ ...args, session })
         : getCb;
 
     // Safety check: prevent infinite recursion
@@ -697,7 +1977,8 @@ async function runConfigActions(options: {
         );
     }
 
-    if (!Array.isArray(config) || config.length === 0) {
+    const actionList: readonly unknown[] = Array.isArray(config) ? config : [];
+    if (actionList.length === 0) {
         // If no config but we have a main operation, execute it
         if (mainOperation && cb) {
             const result = await cb({
@@ -705,14 +1986,29 @@ async function runConfigActions(options: {
                 data: mainOperation.data,
                 models,
             });
-            return { resultValues: result || resultValues, sideEffects: [] };
+            // The inserted document (`addItemToDb`) when the write returned one.
+            return { resultValues: isRecord(result) ? result : resultValues, sideEffects: [] };
         }
         return { resultValues, sideEffects: [] };
     }
 
     // First pass: handle addValue operations and collect database operations
-    const dbOperations = [];
-    const sideEffects: any[] = []; // Collect side effects to execute AFTER transaction
+    const run: ActionRun<TModels> = {
+        values,
+        resultValues,
+        user,
+        cb,
+        getCb,
+        committedReadCb,
+        constraintReadCb,
+        models,
+        mainOperation,
+        broadcastCb,
+        session,
+        dbOperations: [],
+        sideEffects: [], // Collect side effects to execute AFTER transaction
+    };
+    const { dbOperations, sideEffects } = run;
 
     // Add main operation as first operation if provided
     if (mainOperation) {
@@ -725,69 +2021,15 @@ async function runConfigActions(options: {
         });
     }
 
-    for (const modType of config) {
-        if (!modType?.type) continue;
-
-        // Check condition if present (universal conditional logic)
-        if (modType.condition) {
-            // Check resultValues first (for data fields like "scope", "status")
-            // Then fall back to user (for user fields like "userTenant.role")
-            const actualValue =
-                getByPath(resultValues, modType.condition.path) ??
-                getByPath(user, modType.condition.path);
-
-            let conditionMet = false;
-
-            // Support different condition operators
-            if ("equals" in modType.condition) {
-                conditionMet = actualValue === modType.condition.equals;
-            } else if ("exists" in modType.condition) {
-                // Check if value exists (not empty)
-                // Uses isValueEmpty to exclude undefined, null, "", and []
-                const valueExists = !isValueEmpty(actualValue);
-                conditionMet = modType.condition.exists
-                    ? valueExists
-                    : !valueExists;
-            }
-
-            if (!conditionMet) continue; // Skip this entire config block
-        }
-
-        // Check if this hook should run based on changed fields
-        if (modType.triggerFields && changedFields) {
-            const shouldRun = modType.triggerFields.some((field: string) =>
-                changedFields.includes(field),
-            );
-
-            if (!shouldRun) continue; // Skip this hook
-        }
-
-        // sendNotification is deferred to post-commit side-effects.
-        // Skip buildValuesFromConfig entirely — fromDbValues lookups
-        // can't see uncommitted data inside a transaction.
-        if (modType?.type === "sendNotification") {
-            sideEffects.push({
-                type: "sendNotification",
-                recipients: modType.recipients,
-                notification: modType.notification,
-                fromDbValues: modType.fromDbValues,
-            });
-            continue;
-        }
-
-        // Post-commit only: sockets must not drop for a write that rolls back.
-        if (modType?.type === "disconnectRealtimeUser") {
-            sideEffects.push({
-                type: "disconnectRealtimeUser",
-                by: modType.by,
-                field: modType.field ?? "_id",
-            });
-            continue;
-        }
+    for (const entry of actionList) {
+        if (!isHookActionEntry(entry)) continue;
+        const action = entry;
+        if (!passesActionGates(action, resultValues, user, changedFields)) continue;
+        if (collectPostCommitOnlyAction(action, sideEffects)) continue;
 
         // Build the values this config wants to apply/create
         const computed = await buildValuesFromConfig(
-            modType,
+            action,
             resultValues,
             user,
             committedReadCb,
@@ -800,642 +2042,7 @@ async function runConfigActions(options: {
             Object.assign(resultValues, computed);
         }
 
-        if (modType?.type === "addValue") {
-            // Already merged above, just continue
-            continue;
-        }
-
-        if (modType?.type === "newItem") {
-            if (!cb || !models) {
-                console.warn(
-                    "[runConfigActions] 'newItem' skipped: cb/models not provided.",
-                );
-                continue;
-            }
-            if (typeof computed === "object" && !Array.isArray(computed)) {
-                // Pre-resolve insertedItemValues that reference the main operation
-                let finalData = { ...computed };
-
-                if (modType.insertedItemValues) {
-                    Object.entries(modType.insertedItemValues).forEach(
-                        ([key, value]) => {
-                            if (value === "_id" && mainOperation) {
-                                // Reference to main operation's _id - use the pre-generated ID
-                                finalData[key] = resultValues._id;
-                            } else if (
-                                typeof value === "string" &&
-                                value.startsWith("_")
-                            ) {
-                                // Reference to some field from resultValues
-                                const fieldName = value.substring(1);
-                                if (resultValues[fieldName] !== undefined) {
-                                    finalData[key] = resultValues[fieldName];
-                                }
-                            } else if (typeof value === "string") {
-                                // Direct lookup from resultValues (supports dot paths)
-                                const resolved = getByPath(resultValues, value);
-                                if (resolved !== undefined) {
-                                    finalData[key] = resolved;
-                                }
-                            }
-                        },
-                    );
-                }
-
-                dbOperations.push({
-                    type: "insert",
-                    category: modType.category,
-                    data: finalData,
-                    modelKey: modType.modelKey,
-                    originalConfig: modType,
-                });
-            }
-            continue;
-        }
-
-        if (modType?.type === "newItemsFromArray") {
-            if (!getCb || !cb || !models) {
-                console.warn(
-                    "[runConfigActions] 'newItemsFromArray' skipped: getCb/cb/models not provided.",
-                );
-                continue;
-            }
-
-            // 1. Resolve sourceFromDb — fetch the source document and extract the array
-            const src = modType.sourceFromDb;
-            if (!src?.name || !src?.arrayField) {
-                console.warn(
-                    "[runConfigActions] 'newItemsFromArray' skipped: sourceFromDb.name or arrayField missing.",
-                );
-                continue;
-            }
-
-            const fetchFilter: Record<string, unknown> = {};
-            if (src.dynamicData) {
-                for (const dd of src.dynamicData) {
-                    fetchFilter[dd.key] =
-                        resultValues[dd.value] ?? values[dd.value];
-                }
-            }
-
-            const sourceDoc = await committedReadCb({
-                category: src.name,
-                data: fetchFilter,
-                models,
-                skipNotFound: true,
-            });
-
-            if (!sourceDoc) {
-                console.warn(
-                    `[runConfigActions] 'newItemsFromArray' skipped: source document not found in '${src.name}'.`,
-                );
-                continue;
-            }
-
-            const sourceArray = sourceDoc[src.arrayField];
-            if (!Array.isArray(sourceArray) || sourceArray.length === 0) {
-                // Empty array — nothing to create, not an error
-                continue;
-            }
-
-            // 2. Iterate array entries, respecting repeatByField
-            for (const entry of sourceArray) {
-                const repeatCount =
-                    modType.repeatByField && typeof entry[modType.repeatByField] === "number"
-                        ? entry[modType.repeatByField]
-                        : 1;
-
-                for (let i = 0; i < repeatCount; i++) {
-                    // 3. Build values: staticValues + insertedItemValues + arrayEntryValues + modifiedValues
-                    const itemData: Record<string, unknown> = {};
-
-                    // staticValues — literal values
-                    if (modType.staticValues) {
-                        Object.assign(itemData, modType.staticValues);
-                    }
-
-                    // insertedItemValues — resolved from parent resultValues
-                    if (modType.insertedItemValues) {
-                        for (const [fieldName, mapping] of Object.entries(
-                            modType.insertedItemValues,
-                        )) {
-                            if (typeof mapping === "string") {
-                                const resolved = getByPath(resultValues, mapping);
-                                if (resolved !== undefined) {
-                                    setNestedValue(itemData, fieldName, resolved);
-                                }
-                            }
-                        }
-                    }
-
-                    // arrayEntryValues — resolved from the current array entry
-                    if (modType.arrayEntryValues) {
-                        for (const [fieldName, mapping] of Object.entries(
-                            modType.arrayEntryValues,
-                        )) {
-                            if (typeof mapping === "string") {
-                                const resolved = getByPath(entry, mapping);
-                                if (resolved !== undefined) {
-                                    setNestedValue(itemData, fieldName, resolved);
-                                }
-                            }
-                        }
-                    }
-
-                    // modifiedValues — computed via ruleFunctions (e.g., "now")
-                    if (modType.modifiedValues?.length) {
-                        for (const modified of modType.modifiedValues) {
-                            const run = ruleFunctions[modified.rule];
-                            if (!run) continue;
-                            const computed = run({
-                                workingValues: itemData,
-                                valueToUse: modified.valueToUse,
-                                params: modified.params,
-                                user,
-                            });
-                            if (computed !== undefined) {
-                                itemData[modified.name] = computed;
-                            }
-                        }
-                    }
-
-                    dbOperations.push({
-                        type: "insert",
-                        category: modType.category,
-                        data: itemData,
-                        modelKey: modType.modelKey,
-                        originalConfig: modType,
-                    });
-                }
-            }
-            continue;
-        }
-
-        if (modType?.type === "updateItem") {
-            if (!cb || !models) {
-                console.warn(
-                    "[runConfigActions] 'updateItem' skipped: cb/models not provided.",
-                );
-                continue;
-            }
-
-            // Pre-resolve update data and insertedItemValues
-            let updateData = { ...computed };
-
-            // Add static values
-            if (modType.staticValues) {
-                Object.assign(updateData, modType.staticValues);
-            }
-
-            // Resolve insertedItemValues references
-            if (modType.insertedItemValues) {
-                Object.entries(modType.insertedItemValues).forEach(
-                    ([key, value]) => {
-                        if (value === "_id" && mainOperation) {
-                            updateData[key] = resultValues._id;
-                        } else if (
-                            typeof value === "string" &&
-                            value.endsWith("Id")
-                        ) {
-                            // This will be resolved later from transaction results
-                            updateData[key] = { _placeholder: value };
-                        } else if (typeof value === "string") {
-                            // Direct lookup from resultValues (supports dot paths)
-                            const resolved = getByPath(resultValues, value);
-                            if (resolved !== undefined) {
-                                updateData[key] = resolved;
-                            }
-                        }
-                    },
-                );
-            }
-
-            // Fail closed: an unresolvable filter must never become a broad write.
-            const updateFilter = resolveHookFilter(
-                modType.filter ?? { _id: modType.itemId },
-                resultValues,
-            );
-            if (!updateFilter) {
-                throw new Error(
-                    `[runConfigActions] 'updateItem' on "${modType.category}" has an unresolved filter`,
-                );
-            }
-
-            dbOperations.push({
-                type: "update",
-                category: modType.category,
-                filter: updateFilter,
-                update: updateData,
-                modelKey: modType.modelKey,
-                originalConfig: modType,
-            });
-
-            continue;
-        }
-
-        if (modType?.type === "customActionNewItem") {
-            if (!cb || !models) {
-                console.warn(
-                    "[runConfigActions] 'customActionNewItem' skipped: cb/models not provided.",
-                );
-                continue;
-            }
-
-            // Get hook configuration from customActionHooks
-            const hookConfig = modType.hookConfig;
-
-            if (!hookConfig || !hookConfig.valuesToUseForNewItem) {
-                console.warn(
-                    "[runConfigActions] 'customActionNewItem' skipped: hookConfig or valuesToUseForNewItem not provided.",
-                );
-                continue;
-            }
-
-            // Convert config format to buildValuesFromConfig format (stays DRY!)
-            const { convertCustomActionConfig } =
-                await import("@moix197/helpers");
-            const { insertedItemValues, staticValues } =
-                convertCustomActionConfig(
-                    hookConfig.valuesToUseForNewItem,
-                    resultValues, // parent data (e.g., wedding)
-                    resultValues, // item data (e.g., segment)
-                );
-
-            // Reuse existing buildValuesFromConfig infrastructure!
-            const newItemData = await buildValuesFromConfig(
-                {
-                    insertedItemValues,
-                    staticValues,
-                    userValues: { tenantId: "userTenant.tenantId" },
-                },
-                resultValues,
-                user,
-                committedReadCb,
-                models,
-            );
-
-            // Add to database operations for atomic execution
-            dbOperations.push({
-                type: "insert",
-                category: hookConfig.targetCategory,
-                data: newItemData,
-                modelKey: hookConfig.targetCategory,
-            });
-
-            continue;
-        }
-
-
-        if (modType?.type === "sendEmail") {
-            if (!models) {
-                console.warn(
-                    "[runConfigActions] 'sendEmail' skipped: models not provided.",
-                );
-                continue;
-            }
-
-            // COLLECT email side effect instead of executing immediately
-            sideEffects.push({
-                type: "sendEmail",
-                recipients: modType.recipients,
-                email: modType.email,
-                sendingStrategy: modType.sendingStrategy,
-                condition: modType.condition,
-                triggerFields: modType.triggerFields,
-            });
-            continue;
-        }
-
-        if (modType?.type === "validateItemsLimit") {
-            if (!models) {
-                console.warn(
-                    "[runConfigActions] 'validateItemsLimit' skipped: models not provided.",
-                );
-                continue;
-            }
-
-            const maxItems = modType.maxItems || 5;
-            const scopeFields = modType.scopeFields || [];
-
-            // Build filter for counting existing items
-            const countFilter: Record<string, any> = {};
-            for (const field of scopeFields) {
-                const value = resultValues[field] || getByPath(user, field);
-                if (value) {
-                    countFilter[field] = value;
-                }
-            }
-
-            try {
-                // Count existing documents in the category
-                const category = resultValues.category || modType.category;
-                const model = models[category];
-
-                if (!model) {
-                    console.warn(
-                        `[runConfigActions] 'validateItemsLimit' skipped: model not found for category ${category}`,
-                    );
-                    continue;
-                }
-
-                let countQuery = model.countDocuments(countFilter);
-                if (session) countQuery = countQuery.session(session);
-                const count = await countQuery;
-
-                if (count >= maxItems) {
-                    throw new Error(
-                        `Maximum of ${maxItems} items allowed. Please delete an existing item to create a new one.`,
-                    );
-                }
-            } catch (error) {
-                if (error instanceof Error) {
-                    throw error; // Re-throw the error to prevent item creation
-                }
-                console.error(
-                    "[runConfigActions] Error validating items limit:",
-                    error,
-                );
-                throw new Error("Failed to validate item limit");
-            }
-            continue;
-        }
-
-        if (modType?.type === "preventDuplicateCreate") {
-            if (!getCb || !models) {
-                console.warn(
-                    "[runConfigActions] 'preventDuplicateCreate' skipped: getCb/models not provided.",
-                );
-                continue;
-            }
-
-            const category = modType.category;
-            const matchFields = modType.matchFields || {};
-            const errorMessage =
-                modType.errorMessage || `A duplicate record already exists`;
-
-            // Build filter for checking existence
-            const checkFilter: Record<string, any> = {};
-            for (const [dbField, valuePath] of Object.entries(matchFields)) {
-                // Support getting values from resultValues, user context, or static values
-                let value;
-                if (typeof valuePath === "string") {
-                    if (
-                        valuePath.startsWith("userTenant.") ||
-                        valuePath.startsWith("user.")
-                    ) {
-                        value = getByPath(user, valuePath);
-                    } else {
-                        // Try resultValues first, then fall back to static value
-                        value = getByPath(resultValues, valuePath) ?? valuePath;
-                    }
-                } else {
-                    value = valuePath;
-                }
-
-                if (value !== undefined) {
-                    checkFilter[dbField] = value;
-                }
-            }
-
-            try {
-                const existing = await constraintReadCb({
-                    category,
-                    data: checkFilter,
-                    models,
-                    skipNotFound: true, // Don't throw if not found
-                });
-
-                if (existing) {
-                    throw new Error(errorMessage);
-                }
-            } catch (error) {
-                if (error instanceof Error) {
-                    throw error; // Re-throw to prevent item creation
-                }
-                console.error(
-                    "[runConfigActions] Error checking for duplicates:",
-                    error,
-                );
-                throw new Error("Failed to check for duplicates");
-            }
-            continue;
-        }
-
-        if (modType?.type === "rateLimit") { await runRateLimitHook(modType, user); continue; }
-
-        if (modType?.type === "validateStatusTransition") {
-            if (!getCb || !models) {
-                console.warn(
-                    "[runConfigActions] 'validateStatusTransition' skipped: getCb/models not provided.",
-                );
-                continue;
-            }
-
-            const newStatus = resultValues[modType.field || "status"];
-            if (!newStatus) continue;
-
-            // Build filter to fetch current document
-            const lookupFilter: Record<string, any> = {};
-            if (modType.lookupFilter) {
-                for (const [key, valuePath] of Object.entries(
-                    modType.lookupFilter,
-                )) {
-                    if (typeof valuePath === "string") {
-                        lookupFilter[key] =
-                            getByPath(resultValues, valuePath) ?? valuePath;
-                    } else {
-                        lookupFilter[key] = valuePath;
-                    }
-                }
-            } else {
-                lookupFilter._id = resultValues._id;
-            }
-
-            const currentDoc = await constraintReadCb({
-                category: modType.category,
-                data: lookupFilter,
-                models,
-                skipNotFound: true,
-            });
-
-            if (!currentDoc) {
-                throw new Error("Document not found for status transition validation.");
-            }
-
-            const currentStatus = currentDoc[modType.field || "status"];
-
-            if (!isTransitionAllowed(modType.allowedTransitions || {}, currentStatus as string, newStatus as string)) {
-                const errorMessage =
-                    modType.errorMessage ||
-                    `Status transition from "${currentStatus}" to "${newStatus}" is not allowed.`;
-                throw new Error(errorMessage);
-            }
-
-            continue;
-        }
-
-        if (modType?.type === "validateMembershipChange") {
-            await runMembershipChangeGuard({
-                operation: modType.operation === "delete" ? "delete" : "update",
-                values: resultValues,
-                user,
-                getCb: constraintReadCb,
-                models,
-                session,
-            });
-            continue;
-        }
-
-        if (modType?.type === "validateProviderCurrencyConstraint") {
-            const provider = resultValues.provider as string | undefined;
-            const currencies = resultValues.supportedCurrencies as
-                | string[]
-                | undefined;
-            if (provider && Array.isArray(currencies) && currencies.length > 0) {
-                const invalid = currencies.filter(
-                    (c) =>
-                        // blank supportedCurrencies forces the PROVIDER_CURRENCY_DEFAULTS path so we validate against the provider's real capability, not the user-submitted list
-                        !isCurrencySupportedByAccount(
-                            { provider, supportedCurrencies: [] },
-                            c,
-                        ),
-                );
-                if (invalid.length > 0) {
-                    throw new Error(
-                        `Provider "${provider}" does not support currencies: ${invalid.join(", ")}. MercadoPago only supports ARS.`,
-                    );
-                }
-            }
-            continue;
-        }
-
-        if (modType?.type === "atomicVersionCreate") {
-            if (!models) {
-                console.warn(
-                    "[runConfigActions] 'atomicVersionCreate' skipped: models not provided.",
-                );
-                continue;
-            }
-
-            const maxVersions = modType.maxVersions || 20;
-            const currentVersion = resultValues.currentVersion;
-
-            if (
-                typeof currentVersion === "number" &&
-                currentVersion >= maxVersions
-            ) {
-                throw new Error(
-                    `Maximum of ${maxVersions} versions reached. Cannot create more revisions.`,
-                );
-            }
-
-            // Collect as a db operation — the aggregation pipeline update
-            // will be executed using the model directly
-            const modelKey = modType.modelKey || modType.category;
-            const model = models[modelKey];
-
-            if (!model) {
-                console.warn(
-                    `[runConfigActions] 'atomicVersionCreate' skipped: model not found for ${modelKey}`,
-                );
-                continue;
-            }
-
-            const docId = resultValues._id;
-
-            // Pinned to the caller's server tenant (raw model call: no db-layer guard).
-            await model.findOneAndUpdate(
-                scopeFilterToTenant({ _id: docId }, idToString(user?.userTenant?.tenantId)),
-                [
-                    {
-                        $set: {
-                            currentVersion: { $add: ["$currentVersion", 1] },
-                        },
-                    },
-                    {
-                        $set: {
-                            versions: {
-                                $concatArrays: [
-                                    "$versions",
-                                    [
-                                        {
-                                            version: {
-                                                $add: [
-                                                    "$currentVersion",
-                                                    1,
-                                                ],
-                                            },
-                                            status: "draft",
-                                            createdAt: "$$NOW",
-                                        },
-                                    ],
-                                ],
-                            },
-                        },
-                    },
-                ],
-                session ? { session } : undefined,
-            );
-
-            // Update resultValues to reflect the new version
-            const newVersion =
-                typeof currentVersion === "number" ? currentVersion + 1 : 2;
-            resultValues.currentVersion = newVersion;
-
-            continue;
-        }
-
-        if (modType?.type === "ensureSingleDefault") {
-            await runEnsureSingleDefault({
-                hook: modType,
-                values: resultValues,
-                user,
-                models,
-                session,
-            });
-            continue;
-        }
-
-        if (modType?.type === "broadcastRefetch") {
-            if (!broadcastCb) {
-                console.warn(
-                    "[runConfigActions] 'broadcastRefetch' skipped: broadcastCb not provided.",
-                );
-                continue;
-            }
-
-            // COLLECT broadcast side effect instead of executing immediately
-            sideEffects.push({
-                type: "broadcastRefetch",
-                category: modType.category,
-            });
-            continue;
-        }
-
-        if (modType?.type === "scheduleJob") {
-            const resolvedJobData = await buildValuesFromConfig(
-                modType.data || {},
-                resultValues,
-                user,
-                committedReadCb,
-                models,
-            );
-
-            const resolvedJobId = modType.jobId
-                ? interpolateString(modType.jobId, resultValues)
-                : undefined;
-
-            sideEffects.push({
-                type: "scheduleJob",
-                queueName: modType.queueName,
-                jobName: modType.jobName,
-                jobId: resolvedJobId,
-                delay: modType.delay,
-                priority: modType.priority,
-                resolvedData: resolvedJobData,
-            });
-            continue;
-        }
+        await dispatchHookAction(action, computed, run);
     }
 
     // Execute database operations
@@ -1445,223 +2052,35 @@ async function runConfigActions(options: {
 
     // If there are multiple operations OR we have a main operation, use transaction; otherwise, use existing single-item approach
     if ((dbOperations.length > 1 || mainOperation) && transactionCb) {
-        // Separate insert and update operations
-        const insertOps = dbOperations.filter((op) => op.type === "insert");
-        const updateOps = dbOperations.filter((op) => op.type === "update");
-
-        // Execute insert operations first to get IDs (touch-point 1: pass session)
-        let insertResults = [];
-        if (insertOps.length > 0) {
-            insertResults = await transactionCb(insertOps, session);
-        }
-
-        // Create a map of results for reference resolution
-        const resultMap = new Map();
-        let mainOperationResult = null;
-
-        insertResults.forEach((result: any, index: number) => {
-            const operation = insertOps[index];
-            resultMap.set(`${operation.category}Id`, result.id);
-
-            // Store main operation result for return value
-            if (operation.isMainOperation) {
-                mainOperationResult = result.data;
-                // Also map the main operation ID for cross-references
-                resultMap.set("_id", result.id);
-            }
-        });
-
-        // Defer broadcast side-effects for inserted items (fires after transaction commits)
-        for (let index = 0; index < insertResults.length; index++) {
-            const result = insertResults[index];
-            const operation = insertOps[index];
-
-            // Skip main operation - it's broadcast separately in the route
-            if (operation.isMainOperation) continue;
-
-            const tenantId =
-                result.data?.tenantId?.toString?.() ||
-                result.data?.tenantId ||
-                values.tenantId?.toString?.() ||
-                values.tenantId ||
-                "";
-
-            sideEffects.push({
-                type: "broadcast",
-                category: operation.category,
-                itemId:
-                    result.id?.toString() ||
-                    result.data?._id?.toString() ||
-                    "",
-                item: result.data,
-                tenantId: tenantId as string,
-            });
-        }
-
-        // Trigger afterNew hooks recursively for items with triggerAfterHooks flag
-        if (getConfigByCategoryCb) {
-            for (let index = 0; index < insertResults.length; index++) {
-                const result = insertResults[index];
-                const operation = insertOps[index];
-
-                // Check if this operation should trigger afterNew hooks
-                if (operation.originalConfig?.triggerAfterHooks) {
-                    try {
-                        // Get user's industry for config lookup
-                        const userIndustry =
-                            user?.userTenant?.tenantId?.industry;
-                        const targetConfig = getConfigByCategoryCb(
-                            operation.category,
-                            userIndustry,
-                        );
-
-                        if (targetConfig?.afterNew) {
-                            // Recursively execute the target item's afterNew hooks
-                            // Thread session + capture return to bubble side-effects
-                            const recursiveResult = await runConfigActions({
-                                config: targetConfig.afterNew,
-                                values: result.data,
-                                user,
-                                cb,
-                                getCb,
-                                transactionCb,
-                                broadcastCb,
-                                models,
-                                executionDepth: depth + 1,
-                                getConfigByCategoryCb,
-                                session,
-                            });
-                            sideEffects.push(...(recursiveResult.sideEffects || []));
-                        }
-                    } catch (error) {
-                        console.error(
-                            `[runConfigActions] Failed to execute afterNew hooks for ${operation.category}:`,
-                            error,
-                        );
-                        // Re-throw to rollback the entire transaction
-                        throw error;
-                    }
-                }
-            }
-        }
-
-        // If we have a main operation, update resultValues with its result
-        if (mainOperationResult) {
-            Object.assign(resultValues, mainOperationResult);
-        }
-
-        // Execute update operations with resolved references
-        for (const operation of updateOps) {
-            const updateData = { ...operation.update };
-
-            // Resolve any placeholder values from insert operation results
-            Object.keys(updateData).forEach((key) => {
-                const value = updateData[key];
-                if (
-                    value &&
-                    typeof value === "object" &&
-                    "_placeholder" in value
-                ) {
-                    const placeholderValue = (value as any)._placeholder;
-                    if (resultMap.has(placeholderValue)) {
-                        updateData[key] = resultMap.get(placeholderValue);
-                    }
-                }
-            });
-
-            // Execute the update (touch-point 2: pass session)
-            await (cb as any)({
-                category: operation.category,
-                data: updateData,
-                models,
-                isUpdate: true,
-                filter: operation.filter,
-                modelKey: operation.modelKey,
-                session,
-            });
-        }
-
-        // Defer broadcast side-effects for updated items (fires after transaction commits)
-        for (let index = 0; index < updateOps.length; index++) {
-            const operation = updateOps[index];
-
-            // Skip main operation - it's broadcast separately in the route
-            if (operation.isMainOperation) continue;
-
-            sideEffects.push({
-                type: "broadcastUpdate",
-                category: operation.category,
-                filter: operation.filter,
-                modelKey: operation.modelKey || operation.category,
-            });
-        }
+        await runTransactionalOperations(dbOperations, transactionCb, options, depth, run);
     } else {
-        // Single operation or no transaction support - use existing approach
-        for (const operation of dbOperations) {
-            if (!cb) {
-                console.error(
-                    "[runConfigActions] cb required for database operations",
-                );
-                continue;
-            }
-
-            if (operation.type === "insert") {
-                // Touch-point 4: pass session to single-op cb
-                const result = await cb({
-                    category: operation.category,
-                    data: operation.data,
-                    models,
-                    session,
-                });
-
-                // Defer broadcast side-effect for insert
-                if (!operation.isMainOperation) {
-                    const tenantId =
-                        result?.tenantId?.toString?.() ||
-                        result?.tenantId ||
-                        values.tenantId?.toString?.() ||
-                        values.tenantId ||
-                        "";
-
-                    sideEffects.push({
-                        type: "broadcast",
-                        category: operation.category,
-                        itemId: result?._id?.toString() || "",
-                        item: result,
-                        tenantId: tenantId as string,
-                    });
-                }
-            } else if (operation.type === "update") {
-                const updateData = { ...operation.update };
-                if ("staticValues" in operation && operation.staticValues) {
-                    Object.assign(updateData, operation.staticValues);
-                }
-
-                // Touch-point 4: pass session to single-op cb
-                await (cb as any)({
-                    category: operation.category,
-                    data: updateData,
-                    models,
-                    isUpdate: true,
-                    filter: operation.filter,
-                    modelKey: operation.modelKey,
-                    session,
-                });
-
-                // Defer broadcast side-effect for update
-                if (!operation.isMainOperation) {
-                    sideEffects.push({
-                        type: "broadcastUpdate",
-                        category: operation.category,
-                        filter: operation.filter,
-                        modelKey: operation.modelKey || operation.category,
-                    });
-                }
-            }
-        }
+        await runSequentialOperations(dbOperations, options, run);
     }
 
     return { resultValues, sideEffects };
+}
+
+type FieldListHookName = "beforeNew" | "beforeUpdate";
+
+/** The config slice `runFieldListHooks` reads (create / update form sections). */
+export interface FieldListHooksConfig {
+    readonly forms?: {
+        readonly create?: { readonly fieldList?: readonly FieldListSection[]; readonly arrayList?: readonly FieldListSection[] } | readonly [];
+        readonly update?: { readonly fieldList?: readonly FieldListSection[]; readonly arrayList?: readonly FieldListSection[] };
+    };
+}
+
+type FieldListForm = NonNullable<NonNullable<FieldListHooksConfig["forms"]>["create" | "update"]>;
+
+/** The `forms.create: []` quirk: an array has no sections. */
+function isFormArrayQuirk(form: FieldListForm): form is readonly [] {
+    return Array.isArray(form);
+}
+
+/** Field-list / array-list sections of a form. */
+function readFormSections(form: FieldListForm): FieldListSection[] {
+    if (isFormArrayQuirk(form)) return [];
+    return [...(form.fieldList || []), ...(form.arrayList || [])];
 }
 
 /**
@@ -1672,13 +2091,14 @@ async function runConfigActions(options: {
  * Mutates `values` in-place via Object.assign on each array item.
  */
 async function runFieldListHooks(options: {
-    values: Record<string, any>;
-    cfgForCat: any;
-    formName: string;
-    hookName: string;
-    tenantId: string;
-    getCb: (args: any) => Promise<any>;
-    models: any;
+    values: Record<string, unknown>;
+    cfgForCat: FieldListHooksConfig | null | undefined;
+    formName: "create" | "update";
+    hookName: FieldListHookName;
+    /** Injected as each item's `tenantId` for the section hooks' lookups. */
+    tenantId: IdLike | undefined;
+    getCb: HookRead;
+    models: HookModelRegistry;
 }): Promise<void> {
     const { values, cfgForCat, formName, hookName, tenantId, getCb, models } =
         options;
@@ -1687,17 +2107,16 @@ async function runFieldListHooks(options: {
     if (!form) return;
 
     // Collect sections from both fieldList and arrayList
-    const sections = [
-        ...(form.fieldList || []),
-        ...(form.arrayList || []),
-    ];
+    const sections = readFormSections(form);
 
     for (const section of sections) {
         const hooks = section[hookName];
         if (!hooks || !Array.isArray(hooks) || hooks.length === 0) continue;
 
-        const items = values[section.name];
-        if (!Array.isArray(items) || items.length === 0) continue;
+        const sectionItems = values[section.name];
+        if (!Array.isArray(sectionItems) || sectionItems.length === 0) continue;
+        // Sub-document items of a validated array field.
+        const items: DataRecord[] = sectionItems;
 
         for (let i = 0; i < items.length; i++) {
             const item = items[i];
@@ -1718,10 +2137,7 @@ async function runFieldListHooks(options: {
             });
 
             // Merge back, removing the injected tenantId
-            const { tenantId: _removed, ...enriched } = resultValues as Record<
-                string,
-                any
-            >;
+            const { tenantId: _removed, ...enriched } = resultValues;
             Object.assign(items[i], enriched);
         }
     }
