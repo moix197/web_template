@@ -5,6 +5,7 @@ import type { DashboardFilters } from "../types/dashboard.types";
 import { RecentItemsWidget } from "./widgets/RecentItemsWidget";
 import { StatsWidget } from "./widgets/StatsWidget";
 import { UpcomingItemsWidget } from "./widgets/UpcomingItemsWidget";
+import { interpolateLinkPattern } from "./widgets/widgetLinks";
 import { useUserPreferences } from "../hooks/useUserPreferences";
 import {
     getBoxState,
@@ -59,6 +60,14 @@ function interpolateOptional(
     context: WidgetContext,
 ): string | undefined {
     return value === undefined ? undefined : interpolateText(value, context);
+}
+
+/** A link pattern interpolated; its per-row `{_id}` is left for the widget. */
+function interpolateOptionalLink(
+    value: string | undefined,
+    context: WidgetContext,
+): string | undefined {
+    return value === undefined ? undefined : interpolateLinkPattern(value, context);
 }
 
 /**
@@ -179,7 +188,7 @@ export function DashboardWidgets({
                         {...shared()}
                         limit={props.limit}
                         displayFields={requireDisplayFields(props.displayFields, context)}
-                        linkPattern={interpolateOptional(props.linkPattern, context)}
+                        linkPattern={interpolateOptionalLink(props.linkPattern, context)}
                         config={config}
                     />
                 );
@@ -199,7 +208,7 @@ export function DashboardWidgets({
                         dateField={interpolateOptional(props.dateField, context)}
                         limit={props.limit}
                         displayFields={requireDisplayFields(props.displayFields, context)}
-                        linkPattern={interpolateOptional(props.linkPattern, context)}
+                        linkPattern={interpolateOptionalLink(props.linkPattern, context)}
                     />
                 );
             default: {
