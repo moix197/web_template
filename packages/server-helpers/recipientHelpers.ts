@@ -1,25 +1,45 @@
 import { Types } from "mongoose";
-import { getByPath } from "@moix197/helpers";
+import type { HookRecipients, IdLike, MembershipModel } from "@moix197/helpers";
+import { getByPathStrict } from "@moix197/helpers/src/utils";
+import { readProperty, readPropertyStrict } from "@moix197/helpers/src/propertyAccess";
 import { getScopeMemberships } from "@moix197/helpers/src/membershipOperations";
+import type { HookModelRegistry } from "./src/hookEngineTypes";
+import type { HookRead } from "./src/tenantPinnedRead";
+import { assertModelMethod } from "./src/untypedAccess";
 
 /**
- * Generic recipients configuration
+ * Generic recipients configuration (the hook config's `recipients`).
  * Can be used by notifications, emails, or any other feature that needs to target users
  */
-export interface RecipientsConfig {
-	type: "members" | "roles" | "specificUsers" | "relatedMembers" | "self";
+export type RecipientsConfig = HookRecipients;
 
-	// For "members" type
-	scope?: string;
+/** `userTenants` model slice: role lookup. */
+interface UserTenantFindModel {
+	find(filter: Record<string, unknown>): PromiseLike<readonly { _id: IdLike }[]>;
+}
 
-	// For "roles" type
-	roles?: string[];
+/** `userTenants` / `users` model slice: one document by id (`select` / `lean`). */
+interface FindByIdModel<TDoc> {
+	findById(id: unknown): {
+		select(fields: string): PromiseLike<TDoc | null> & { lean(): PromiseLike<TDoc | null> };
+	};
+}
 
-	// For "specificUsers" type
-	fields?: string[];
+type UserTenantDisplayDoc = { display?: { name?: string; email?: string } };
+type UserTenantEmailDoc = { display?: { email?: string }; userId?: { email?: string } };
+type UserEmailDoc = { email?: string };
 
-	// For "relatedMembers" type
-	relationField?: string; // Field in current item that points to related item
+/**
+ * `models.memberships` for getScopeMemberships, with the same failures as
+ * the reads it replaces (missing registry, missing model, missing `find`).
+ */
+function readMembershipsRegistry(models: HookModelRegistry | null | undefined): {
+	memberships?: Pick<MembershipModel, "find">;
+} {
+	const MembershipModel = readPropertyStrict(models, "memberships");
+	if (!MembershipModel) return {};
+	assertModelMethod<Pick<MembershipModel, "find">>(MembershipModel, "find", "MembershipModel");
+	return { memberships: MembershipModel };
 }
 
 /**
@@ -28,12 +48,13 @@ export interface RecipientsConfig {
  */
 export async function resolveRecipients(
 	recipientsConfig: RecipientsConfig,
-	workingValues: Record<string, any>,
-	user: any,
-	models: any,
-	getCb?: any
-): Promise<Types.ObjectId[]> {
-	const recipients: Types.ObjectId[] = [];
+	workingValues: Record<string, unknown>,
+	user: unknown,
+	models: HookModelRegistry | null | undefined,
+	getCb?: HookRead
+): Promise<IdLike[]> {
+	const recipients: IdLike[] = [];
+	const recipientsType: string = recipientsConfig.type;
 
 	switch (recipientsConfig.type) {
 		case "members": {
@@ -62,10 +83,10 @@ export async function resolveRecipients(
 					scope,
 					scopeId,
 					tenantId,
-					models
+					readMembershipsRegistry(models)
 				);
 
-				recipients.push(...memberships.map((m: any) => m.userTenantId));
+				recipients.push(...memberships.map((m) => m.userTenantId));
 			} catch (error) {
 				console.error(
 					"[resolveRecipients] Error fetching members:",
@@ -96,7 +117,7 @@ export async function resolveRecipients(
 					break;
 				}
 
-				const UserTenantModel = models.userTenants;
+				const UserTenantModel = readPropertyStrict(models, "userTenants");
 				if (!UserTenantModel) {
 					console.error(
 						"[resolveRecipients] UserTenant model not found"
@@ -124,13 +145,15 @@ export async function resolveRecipients(
 					break;
 				}
 
-				const userTenants = await UserTenantModel.find({
+				const roleFilter = {
 					tenantId: tenantObjectId,
 					role: { $in: recipientsConfig.roles },
 					status: "active",
-				});
+				};
+				assertModelMethod<UserTenantFindModel>(UserTenantModel, "find", "UserTenantModel");
+				const userTenants = await UserTenantModel.find(roleFilter);
 
-				recipients.push(...userTenants.map((ut: any) => ut._id));
+				recipients.push(...userTenants.map((ut) => ut._id));
 			} catch (error) {
 				console.error(
 					"[resolveRecipients] Error fetching users by roles:",
@@ -154,7 +177,7 @@ export async function resolveRecipients(
 				}
 
 				for (const field of recipientsConfig.fields) {
-					const result = getByPath(workingValues, field);
+					const result = getByPathStrict(workingValues, field);
 					if (result) {
 						// Handle both single values and arrays (from wildcard expansion)
 						if (Array.isArray(result)) {
@@ -186,7 +209,7 @@ export async function resolveRecipients(
 					break;
 				}
 
-				const relationId = getByPath(
+				const relationId = getByPathStrict(
 					workingValues,
 					recipientsConfig.relationField
 				);
@@ -212,10 +235,10 @@ export async function resolveRecipients(
 					scopeCategory,
 					relationId,
 					tenantId,
-					models
+					readMembershipsRegistry(models)
 				);
 
-				recipients.push(...memberships.map((m: any) => m.userTenantId));
+				recipients.push(...memberships.map((m) => m.userTenantId));
 			} catch (error) {
 				console.error(
 					"[resolveRecipients] Error fetching related members:",
@@ -227,8 +250,9 @@ export async function resolveRecipients(
 
 		case "self": {
 			// Target the current user
-			if (user?.userTenant?._id) {
-				recipients.push(user.userTenant._id as Types.ObjectId);
+			const selfId = readProperty(readProperty(user, "userTenant"), "_id");
+			if (selfId) {
+				recipients.push(selfId as Types.ObjectId);
 			} else {
 				console.warn(
 					"[resolveRecipients] User context not available for self type"
@@ -239,7 +263,7 @@ export async function resolveRecipients(
 
 		default:
 			console.warn(
-				`[resolveRecipients] Unknown recipients type: ${recipientsConfig.type}`
+				`[resolveRecipients] Unknown recipients type: ${recipientsType}`
 			);
 	}
 
@@ -252,16 +276,17 @@ export async function resolveRecipients(
  * Fetch user display data from userTenants collection
  */
 export async function getUserDisplay(
-	userId: Types.ObjectId | string,
-	models: any
+	userId: IdLike,
+	models: HookModelRegistry | null | undefined
 ): Promise<{ name?: string; email?: string }> {
 	try {
-		const UserTenantModel = models.userTenants;
+		const UserTenantModel = readPropertyStrict(models, "userTenants");
 		if (!UserTenantModel) {
 			console.error("[getUserDisplay] UserTenant model not found");
 			return {};
 		}
 
+		assertModelMethod<FindByIdModel<UserTenantDisplayDoc>>(UserTenantModel, "findById", "UserTenantModel");
 		const userTenant = await UserTenantModel.findById(userId).select(
 			"display"
 		);
@@ -287,15 +312,16 @@ export async function getUserDisplay(
  */
 export async function getUserEmail(
 	userTenantId: string,
-	models: any
+	models: HookModelRegistry | null | undefined
 ): Promise<string | null> {
 	try {
-		const UserTenant = models.userTenants;
+		const UserTenant = readPropertyStrict(models, "userTenants");
 		if (!UserTenant) {
 			console.error("[getUserEmail] UserTenant model not found");
 			return null;
 		}
 
+		assertModelMethod<FindByIdModel<UserTenantEmailDoc>>(UserTenant, "findById", "UserTenant");
 		const userTenant = await UserTenant.findById(userTenantId)
 			.select("display userId")
 			.lean();
@@ -317,8 +343,9 @@ export async function getUserEmail(
 
 		// If userId is just an ID, fetch the user
 		if (userTenant.userId) {
-			const User = models.User;
+			const User = readPropertyStrict(models, "User");
 			if (User) {
+				assertModelMethod<FindByIdModel<UserEmailDoc>>(User, "findById", "User");
 				const user = await User.findById(userTenant.userId)
 					.select("email")
 					.lean();

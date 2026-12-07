@@ -20,6 +20,7 @@ import {
   assertValidItemsArray,
   type CreateLifecycleDeps,
 } from "../createLifecycle";
+import { makeFakeModel } from "./testFakes";
 
 // ---------------------------------------------------------------------------
 // Module mocks
@@ -45,7 +46,7 @@ vi.mock("@moix197/helpers/src/secureBroadcast", () => ({
 }));
 
 vi.mock("@moix197/helpers/server", () => ({
-  runConfigActions: vi.fn().mockImplementation(async ({ values }: { values: any }) => ({
+  runConfigActions: vi.fn().mockImplementation(async ({ values }: { values: Record<string, unknown> }) => ({
     resultValues: { ...values, _id: values._id || "mock-id" },
     sideEffects: [],
   })),
@@ -55,7 +56,7 @@ vi.mock("@moix197/helpers/server", () => ({
 
 vi.mock("@moix197/observability/server", () => ({
   trackDuration: vi.fn().mockImplementation(
-    async (_label: string, fn: () => Promise<any>) => fn(),
+    async (_label: string, fn: () => Promise<unknown>) => fn(),
   ),
 }));
 
@@ -108,7 +109,7 @@ function makeDeps(overrides?: Partial<CreateLifecycleDeps>): CreateLifecycleDeps
     getConfigByCategory: vi.fn().mockReturnValue({
       contacts: makeCfgForCat(),
     }),
-    basicModels: { contacts: {} },
+    basicModels: { contacts: makeFakeModel() },
     connectToDatabase: vi.fn().mockResolvedValue({ client: mockClient }),
     validateValues: vi.fn(({ values }: { values: Record<string, unknown> }) => ({ ...values })),
     allowedFieldsForAction: vi.fn().mockReturnValue(
@@ -363,8 +364,8 @@ describe("partial failure (continueOnError)", () => {
     // Item 1: call 3 (beforeNew) → throws → caught, failed++
     // Item 2: calls 4 (beforeNew) + 5 (afterNew) → success
     let callCount = 0;
-    (runConfigActions as ReturnType<typeof vi.fn>).mockImplementation(
-      async ({ values }: { values: any }) => {
+    vi.mocked(runConfigActions).mockImplementation(
+      async ({ values }: { values: Record<string, unknown> }) => {
         callCount++;
         if (callCount === 3) {
           throw new Error("Validation failed: invalid data");

@@ -11,15 +11,24 @@
  */
 
 import type { UserTenantContext } from "@moix197/helpers/src/types/authContext";
+import type { CategoryAccessConfig } from "@moix197/auth/src/types";
 import {
   addItemToDb,
   addItemsWithTransaction,
   checkIfItemExistsOnDb,
   getDataFromDb,
   type ClientSession,
+  type Models,
   type TransactionInputOperation,
+  type UntypedRow,
 } from "@moix197/db/server";
-import { broadcastRealtimeEvent, canCreateWithoutActiveTenant } from "@moix197/helpers";
+import {
+  broadcastRealtimeEvent,
+  canCreateWithoutActiveTenant,
+  type FieldListSection,
+  type LifecycleHookAction,
+  type ValidatedFieldDef,
+} from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import {
   runConfigActions,
@@ -29,7 +38,11 @@ import {
 import { ObjectId } from "mongodb";
 import type { Connection as MongooseConnection } from "mongoose";
 import { resolveTenantId, buildUserContext, getMembershipTenantId } from "./routeHelpers";
-import { updateItemFromHook } from "./hookWrites";
+import { updateItemFromHook, type HookWriteModels } from "./hookWrites";
+import type { HookBroadcast, HookModelRegistry, HookWrite } from "./hookEngineTypes";
+import { callOptionalToString } from "./untypedAccess";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
+import { readSessionRole } from "@moix197/helpers/src/sessionRole";
 import { runPostCommit } from "./postCommit";
 import { assertParentReferencesReadable, type ParentReadArgs } from "./parentReferenceAccess";
 import { buildTenantPinnedRead, type HookRead } from "./tenantPinnedRead";
@@ -80,6 +93,53 @@ export function assertValidItemsArray(
 
 type CfgWithTenantFlag = Parameters<typeof canCreateWithoutActiveTenant>[0];
 
+/** Field-list sections of a form (hooks on array fields). */
+type FormSections = {
+  readonly fieldList?: readonly FieldListSection[];
+  readonly arrayList?: readonly FieldListSection[];
+};
+
+/**
+ * The category config slice the create lifecycle reads (the route's config
+ * for the category; RBAC fields per `CategoryAccessConfig`).
+ * `forms.create: []` is the "no manual creation" quirk.
+ */
+export type CreateLifecycleConfig = CategoryAccessConfig & {
+  readonly requiresActiveTenant?: boolean | null;
+  readonly beforeNew?: readonly LifecycleHookAction[];
+  readonly afterNew?: readonly LifecycleHookAction[];
+  readonly data?: { readonly model?: string; readonly scopeField?: string };
+  readonly forms?: {
+    readonly create?: (FormSections & { readonly values?: readonly ValidatedFieldDef[] }) | readonly [];
+    readonly update?: FormSections;
+  };
+};
+
+/** The industry's category configs, as `getConfigByCategory` returns them. */
+export type CreateLifecycleConfigs<TConfig extends CreateLifecycleConfig = CreateLifecycleConfig> = Readonly<
+  Record<string, TConfig | undefined>
+>;
+
+type CreateFormDef = NonNullable<NonNullable<CreateLifecycleConfig["forms"]>["create"]>;
+
+/** The `forms.create: []` quirk. */
+function isEmptyFormQuirk(form: CreateFormDef): form is readonly [] {
+  return Array.isArray(form);
+}
+
+/**
+ * `forms.create.values` (the create form's fields). On the `forms.create: []`
+ * quirk the original `[].values` read was `Array.prototype.values` and its
+ * `.filter` call threw: the same TypeError is kept.
+ */
+function readCreateFormValues(cfgForCat: CreateLifecycleConfig | undefined): readonly ValidatedFieldDef[] {
+  const createForm = cfgForCat?.forms?.create;
+  if (createForm && isEmptyFormQuirk(createForm)) {
+    throw new TypeError("allFormFields.filter is not a function");
+  }
+  return createForm?.values ?? [];
+}
+
 /**
  * The hook engine's lookup (`getCb`): pinned to the caller's membership tenant,
  * except for bootstrap categories (no tenant exists yet).
@@ -118,11 +178,12 @@ async function assertFinalParentReferences(
 // Injected dependency types
 // ---------------------------------------------------------------------------
 
-export interface CreateLifecycleDeps {
+/** `TConfig`: the app's category config type, handed back to the route unchanged. */
+export interface CreateLifecycleDeps<TConfig extends CreateLifecycleConfig = CreateLifecycleConfig> {
   /** `getConfigByCategory` from `@/data/config/configs` */
-  getConfigByCategory: (industry: string | null) => Record<string, any>;
+  getConfigByCategory: (industry: string | null | undefined) => CreateLifecycleConfigs<TConfig>;
   /** `basicModels` from `@/data/models/models` */
-  basicModels: Record<string, any>;
+  basicModels: Models;
   /**
    * `connectToDatabase` from `@moix197/db/server` — resolves to the live
    * mongoose `Connection`. The native MongoClient is read off it (`.client`)
@@ -136,26 +197,28 @@ export interface CreateLifecycleDeps {
    * the `exports` field required for Vite/Vitest module resolution.
    */
   validateValues: (args: {
-    configs: Record<string, any>;
+    configs: CreateLifecycleConfigs<TConfig>;
     category: string;
     values: Record<string, unknown>;
-    validFields: any[];
+    validFields: readonly ValidatedFieldDef[];
   }) => Record<string, unknown>;
   /**
    * `allowedFieldsForAction` from `@moix197/web_auth/src/server/guard`.
-   * Injected for the same reason as `validateValues`.
+   * Injected for the same reason as `validateValues`. Method syntax: the
+   * route passes the membership's industry, `undefined` without a populated
+   * tenant, to the guard's `industry: string` (checked bivariantly).
    */
-  allowedFieldsForAction: (
-    cfgForCat: any,
+  allowedFieldsForAction(
+    cfgForCat: CreateLifecycleConfig | undefined,
     action: "create" | "read" | "update" | "delete",
-    roles: { tenantRole?: string; systemRole?: string },
+    roles: { tenantRole?: string; systemRole?: string | null },
     context: {
       categoryName: string;
-      industry: string;
-      tenantRoleKey?: string;
+      industry: string | undefined;
+      tenantRoleKey?: string | null;
       parentCategory?: string;
     },
-  ) => Set<string>;
+  ): Set<string>;
 }
 
 // ---------------------------------------------------------------------------
@@ -180,11 +243,11 @@ export interface CreateRequestBodyBase {
  * Extracted verbatim from `create/route.ts`; DI replaces `@/` imports
  * and the two packages that cannot be resolved in the package test env.
  */
-export async function resolveContext(
+export async function resolveContext<TConfig extends CreateLifecycleConfig>(
   body: CreateRequestBodyBase,
-  userToken: any,
-  userTenant: any,
-  deps: CreateLifecycleDeps,
+  userToken: unknown,
+  userTenant: UserTenantContext | null | undefined,
+  deps: CreateLifecycleDeps<TConfig>,
 ) {
   const { getConfigByCategory, validateValues, allowedFieldsForAction } = deps;
 
@@ -208,7 +271,7 @@ export async function resolveContext(
     "create",
     {
       tenantRole: userTenant?.role,
-      systemRole: userToken?.role,
+      systemRole: readSessionRole(userToken),
     },
     {
       categoryName: body.category,
@@ -218,8 +281,8 @@ export async function resolveContext(
     },
   );
 
-  const allFormFields = cfgForCat?.forms?.["create"]?.values ?? [];
-  const filteredFormFields = allFormFields.filter((f: any) =>
+  const allFormFields = readCreateFormValues(cfgForCat);
+  const filteredFormFields = allFormFields.filter((f) =>
     allowed.has(f.name),
   );
 
@@ -283,25 +346,22 @@ export async function resolveContext(
  * Extracted verbatim from `create/route.ts`.
  */
 export function buildHookBroadcastCallback(
-  activeTenantConfigs: any,
+  activeTenantConfigs: CreateLifecycleConfigs,
   webhookTenantId: string,
-) {
-  return async (args: {
-    category: string;
-    itemId: string;
-    item: any;
-    tenantId: string;
-  }) => {
+): HookBroadcast {
+  return async (args) => {
     const hookCategoryConfig = activeTenantConfigs[args.category];
     const scopeField = hookCategoryConfig?.data?.scopeField;
-    if (scopeField && args.item?.[scopeField]) {
+    const scopeOwner = scopeField ? readProperty(args.item, scopeField) : undefined;
+    if (scopeField && scopeOwner) {
       await broadcastRealtimeEvent({
         event: "category:itemCreated",
         category: args.category,
         itemId: args.itemId,
         item: args.item,
         tenantId: args.tenantId || webhookTenantId || "",
-        targetUserTenantId: args.item[scopeField],
+        // Sent as JSON: an ObjectId owner serializes to the same id string.
+        targetUserTenantId: callOptionalToString(scopeOwner),
       });
     } else {
       await secureBroadcast({
@@ -327,8 +387,11 @@ export function buildHookBroadcastCallback(
  * Accepts an optional MongoDB session so all writes inside a lifecycle
  * run within the same transaction.
  */
-export function buildOperationCallback(routeSession?: any, tenantId?: string) {
-  return async (args: any) => {
+export function buildOperationCallback(
+  routeSession?: ClientSession,
+  tenantId?: string,
+): HookWrite<HookWriteModels> {
+  return async (args) => {
     const session = args.session ?? routeSession;
     if (args.isUpdate) {
       return await updateItemFromHook({ ...args, session }, tenantId);
@@ -342,15 +405,16 @@ export function buildOperationCallback(routeSession?: any, tenantId?: string) {
 // runCreateLifecycle
 // ---------------------------------------------------------------------------
 
-export interface RunCreateLifecycleParams {
+export interface RunCreateLifecycleParams<TConfig extends CreateLifecycleConfig = CreateLifecycleConfig> {
   body: CreateRequestBodyBase;
-  userToken: any;
-  userTenant: any;
-  cfgForCat: any;
-  validatedValues: any;
-  tenantId: any;
-  broadcastCallback: any;
-  deps: CreateLifecycleDeps;
+  userToken: unknown;
+  userTenant: UserTenantContext | null | undefined;
+  cfgForCat: TConfig | undefined;
+  validatedValues: Record<string, unknown>;
+  /** `{ tenantId }` merged into the values (empty for bootstrap categories). */
+  tenantId: { tenantId?: string };
+  broadcastCallback: HookBroadcast;
+  deps: CreateLifecycleDeps<TConfig>;
 }
 
 /**
@@ -360,11 +424,12 @@ export interface RunCreateLifecycleParams {
  *   3. Transaction commit
  *   4. Post-commit side-effects (emails, broadcasts, notifications)
  *
- * Returns the inserted document.
+ * Returns the inserted document. Typed as db's transitional `UntypedRow`
+ * (like `addItemToDb`'s default) until the create routes read it typed.
  *
  * Extracted verbatim from `create/route.ts`; DI replaces `@/` imports.
  */
-export async function runCreateLifecycle({
+export async function runCreateLifecycle<TConfig extends CreateLifecycleConfig>({
   body,
   userToken,
   userTenant,
@@ -373,7 +438,7 @@ export async function runCreateLifecycle({
   tenantId,
   broadcastCallback,
   deps,
-}: RunCreateLifecycleParams) {
+}: RunCreateLifecycleParams<TConfig>): Promise<UntypedRow> {
   const { getConfigByCategory, basicModels, connectToDatabase } = deps;
 
   const userContext = buildUserContext(userToken, userTenant);
@@ -386,7 +451,7 @@ export async function runCreateLifecycle({
   };
 
   // Create a single session for the entire lifecycle (atomic transaction)
-  const { client } = (await connectToDatabase()) as any;
+  const { client } = await connectToDatabase();
   const session = client.startSession();
 
   try {

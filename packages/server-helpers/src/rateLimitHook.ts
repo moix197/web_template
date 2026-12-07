@@ -1,4 +1,4 @@
-import { getByPath } from "@moix197/helpers";
+import { getByPath, type HookActionOfType } from "@moix197/helpers";
 
 /**
  * `rateLimit` lifecycle hook: caps how often an identity can trigger an
@@ -20,13 +20,7 @@ import { getByPath } from "@moix197/helpers";
  * error when the key can't be resolved or the durable counter store is
  * unavailable (fail closed).
  */
-export interface RateLimitHookConfig {
-    type: "rateLimit";
-    keyFrom: string;
-    prefix: string;
-    limit: number;
-    windowMs: number;
-}
+export type RateLimitHookConfig = HookActionOfType<"rateLimit">;
 
 // rateLimit() only reads the request when the policy has no explicit key.
 const INTERNAL_REQUEST_URL = "http://internal/hooks/rate-limit";
