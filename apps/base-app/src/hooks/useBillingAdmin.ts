@@ -26,6 +26,14 @@ import {
     type SubscriptionRow,
 } from "@/lib/billingAdminData";
 
+interface AuditState {
+    tenantId: string;
+    version: number;
+    rows: AuditLogRow[];
+    hasMore: boolean;
+    error: boolean;
+}
+
 export interface UseBillingAdminResult {
     subscriptions: SubscriptionRow[] | null;
     invoices: InvoiceRow[] | null;
@@ -45,10 +53,7 @@ export function useBillingAdmin(tenantId: string | null): UseBillingAdminResult 
     const dashboard = useContext(DashboardDataContext);
     const [subscriptions, setSubscriptions] = useState<SubscriptionRow[] | null>(null);
     const [invoices, setInvoices] = useState<InvoiceRow[] | null>(null);
-    const [auditRows, setAuditRows] = useState<AuditLogRow[]>([]);
-    const [auditHasMore, setAuditHasMore] = useState(false);
-    const [auditLoading, setAuditLoading] = useState(false);
-    const [auditError, setAuditError] = useState(false);
+    const [audit, setAudit] = useState<AuditState | null>(null);
     const [auditVersion, setAuditVersion] = useState(0);
     const [running, setRunning] = useState(false);
 
@@ -56,28 +61,22 @@ export function useBillingAdmin(tenantId: string | null): UseBillingAdminResult 
     useDashboardData("invoices", setInvoices, false, null, { ...RECENT_INVOICES_FILTER });
 
     useEffect(() => {
-        if (!tenantId) {
-            setAuditRows([]);
-            setAuditHasMore(false);
-            setAuditError(false);
-            return;
-        }
+        if (!tenantId) return;
         let cancelled = false;
-        setAuditLoading(true);
         getCall(BILLING_AUDIT_LOG_URL, { targetTenantId: tenantId, _limit: String(AUDIT_LOG_LIMIT) }).then(
             (res: unknown) => {
                 if (cancelled) return;
                 const parsed = parseAuditLogResponse(res);
-                setAuditError(!parsed);
-                setAuditRows(parsed?.rows ?? []);
-                setAuditHasMore(parsed?.hasMore ?? false);
-                setAuditLoading(false);
+                setAudit({ tenantId, version: auditVersion, rows: parsed?.rows ?? [], hasMore: parsed?.hasMore ?? false, error: !parsed });
             },
         );
         return () => {
             cancelled = true;
         };
     }, [tenantId, auditVersion]);
+
+    // Audit state is keyed by tenant + refresh version: anything else is stale (loading).
+    const current = tenantId && audit?.tenantId === tenantId && audit.version === auditVersion ? audit : null;
 
     const refreshAudit = useCallback(() => setAuditVersion((v) => v + 1), []);
 
@@ -110,10 +109,10 @@ export function useBillingAdmin(tenantId: string | null): UseBillingAdminResult 
     return {
         subscriptions,
         invoices,
-        auditRows,
-        auditHasMore,
-        auditLoading,
-        auditError,
+        auditRows: current?.rows ?? [],
+        auditHasMore: current?.hasMore ?? false,
+        auditLoading: !!tenantId && !current,
+        auditError: current?.error ?? false,
         running,
         refreshAudit,
         runAction,
