@@ -35,7 +35,7 @@ function isUploaderOrAdmin(
 
 /** Throws unless the caller may rename fileSystem entry `fileId` of their tenant. */
 export async function assertFileSystemRenameAccess(
-    { fileId, userTenant, userId }: { fileId: unknown; userTenant: AuthenticatedUserTenant; userId?: unknown },
+    { fileId, userTenant, userToken }: { fileId: unknown; userTenant: AuthenticatedUserTenant; userToken?: unknown },
     deps: RenameAccessDeps,
 ): Promise<void> {
     if (!isObjectIdString(fileId)) throw new Error("A valid item is required");
@@ -53,5 +53,5 @@ export async function assertFileSystemRenameAccess(
     }
     const folder = itemFolderOf(file.path);
     if (!folder) throw new Error("This folder can't be renamed");
-    await assertParentItemUpdateAccess({ ...folder, userTenant, userId }, deps);
+    await assertParentItemUpdateAccess({ ...folder, userTenant, userToken }, deps);
 }
