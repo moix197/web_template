@@ -895,14 +895,27 @@ function isCompRunning(subscription: SubscriptionDoc, now: number = Date.now()):
     return until != null && new Date(until).getTime() > now;
 }
 
-/** Latest `createdAt` (ms) of a paid SYSTEM transaction on this subscription's invoices; 0 when none. */
-async function latestPaidTransactionMs(subscription: SubscriptionDoc, systemTenantId: string, deps: WebhookDispatchDeps): Promise<number> {
-    const invoices = await deps.getDataFromDb<InvoiceDoc>({
+/**
+ * Latest `createdAt` (ms) of a paid SYSTEM transaction on this subscription's
+ * invoices whose period ends after `failureMs` (it paid the failure's period
+ * or a later one; a late-recorded payment for an older period does not
+ * count); 0 when none.
+ */
+async function latestPaidTransactionMs(
+    subscription: SubscriptionDoc,
+    systemTenantId: string,
+    deps: WebhookDispatchDeps,
+    failureMs: number
+): Promise<number> {
+    const paidInvoices = await deps.getDataFromDb<InvoiceDoc>({
         category: "invoices",
         data: { tenantId: systemTenantId, subscriptionId: subscription._id, status: "paid" },
         models: deps.models,
     });
-    if (!invoices || invoices.length === 0) return 0;
+    const invoices = (paidInvoices ?? []).filter(
+        (invoice) => invoice.periodEnd != null && new Date(invoice.periodEnd).getTime() > failureMs
+    );
+    if (invoices.length === 0) return 0;
     const transactions = await deps.getDataFromDb<TransactionDoc>({
         category: "transactions",
         data: { tenantId: systemTenantId, invoiceId: { $in: invoices.map((invoice) => invoice._id) }, status: "paid" },
@@ -932,7 +945,7 @@ async function failureOutweighedByPayment(
     if (isCompRunning(subscription)) return "a comp covers the current period";
     if (await coversCurrentPeriod(subscription, systemTenantId, deps)) return "a verified payment covers the current period";
     const occurredMs = event.occurredAt ? new Date(event.occurredAt).getTime() : NaN;
-    if (Number.isFinite(occurredMs) && occurredMs < (await latestPaidTransactionMs(subscription, systemTenantId, deps))) {
+    if (Number.isFinite(occurredMs) && occurredMs < (await latestPaidTransactionMs(subscription, systemTenantId, deps, occurredMs))) {
         return "the failure predates the latest successful payment";
     }
     return null;
