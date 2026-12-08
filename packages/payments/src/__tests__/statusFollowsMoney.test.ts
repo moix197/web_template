@@ -495,6 +495,47 @@ describe("partial refunds", () => {
         expect(db.find("subscriptions", SUB)!.status).toBe("suspended");
     });
 
+    function refundOf(refundId: string, amount: number, refundedTotal?: number): CanonicalPaymentEvent {
+        return { ...refund("paypal", amount, refundedTotal), refundId };
+    }
+    const fullTwo = (db: ReturnType<typeof createMemoryDb>) => db.tables.transactions.find((row) => row.transactionId === "paypal-full-2")!;
+
+    async function paidRenewal() {
+        const db = createMemoryDb(startTables("ACTIVE_DUE", "paypal"));
+        const deps = racingDeps(db);
+        await dispatchWebhookEvent(buildEvent("full2", "paypal"), deps, "paypal");
+        return { db, deps };
+    }
+
+    // Regression: PayPal sends one refund as PAYMENT.CAPTURE.REFUNDED and
+    // PAYMENT.REFUND.COMPLETED (two event ids, one refund resource id).
+    it.each([
+        ["with the provider's cumulative total", 3 as number | undefined, 7 as number | undefined],
+        ["with amounts only", undefined, undefined],
+    ])("one refund delivered under two event types is counted once (%s)", async (_label, total1, total2) => {
+        const { db, deps } = await paidRenewal();
+        await dispatchWebhookEvent(refundOf("REFUND-1", 3, total1), deps, "paypal");
+        const duplicate = await dispatchWebhookEvent(refundOf("REFUND-1", 3, total1), deps, "paypal");
+        expect(duplicate.status).toBe("already_processed");
+        await dispatchWebhookEvent(refundOf("REFUND-2", 4, total2), deps, "paypal");
+        const tx = fullTwo(db);
+        expect(tx.status).toBe("paid"); // 7 of 10 refunded
+        expect(((tx.meta as Row).partialRefunds as Row[]).map((entry) => [entry.refundId, entry.refundedTotal])).toEqual([
+            ["REFUND-1", 3],
+            ["REFUND-2", 7],
+        ]);
+        expect(db.find("subscriptions", SUB)!.status).toBe("active");
+    });
+
+    it("the provider's cumulative total alone decides, not the recorded partials plus this amount", async () => {
+        const { db, deps } = await paidRenewal();
+        await dispatchWebhookEvent(refundOf("REFUND-1", 4), deps, "paypal"); // recorded as 4
+        await dispatchWebhookEvent(refundOf("REFUND-2", 6, 9), deps, "paypal"); // provider: 9 refunded so far
+        const tx = fullTwo(db);
+        expect(tx.status).toBe("paid");
+        expect(((tx.meta as Row).partialRefunds as Row[]).at(-1)).toEqual(expect.objectContaining({ refundId: "REFUND-2", refundedTotal: 9 }));
+    });
+
     it("the provider's cumulative total wins over this refund's amount", async () => {
         const db = createMemoryDb(startTables("ACTIVE_DUE", "paypal"));
         const deps = racingDeps(db);
