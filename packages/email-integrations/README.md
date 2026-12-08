@@ -95,7 +95,7 @@ packages/email-integrations/
     ├── renewExpiringWatches.ts        ← scheduled watch renewal logic
     ├── helpers/
     │   ├── token.ts                   ← needsRefresh(), isPermanentOAuthError()
-    │   ├── emailAddress.ts            ← parseEmailAddress()
+    │   ├── emailAddress.ts            ← parseEmailAddress(), isSingleEmailAddress()
     │   ├── pubsub.ts                  ← decodePubSubPayload()
     │   ├── isAutomatedEmail.ts        ← isAutomatedEmail() — Layer 1 pre-filter
     │   └── index.ts                   ← barrel re-export
@@ -335,7 +335,7 @@ Gmail's `history.list` returns `404` when the stored `historyId` is too old (exp
 
 ### Sending replies (`sendGmailReply`)
 
-`src/providers/gmail/messageSender.ts` builds a plain-text RFC 2822 reply. Header values taken from the inbound email (`To`, `Subject`, `In-Reply-To`, `References`) have CR/LF replaced with spaces so a crafted sender/subject/Message-ID can't inject headers such as `Bcc`. The Gmail API call has a 30 s request timeout.
+`src/providers/gmail/messageSender.ts` builds a plain-text RFC 2822 reply. Header values taken from the inbound email (`To`, `Subject`, `In-Reply-To`, `References`) have CR/LF replaced with spaces so a crafted sender/subject/Message-ID can't inject headers such as `Bcc`. The Gmail API call has a 30 s request timeout. The recipient must pass `isSingleEmailAddress` (exactly one bare `local@domain`: no `,` `;` whitespace, angle brackets, quotes, second `@` or control characters; max 254 chars), otherwise it throws `INVALID_REPLY_RECIPIENT_MESSAGE` without calling Gmail: `From: X <me@a.com, third@b.com>` can't fan a reply out to extra recipients. `@moix197/ai-email`'s `runSendReply` checks the same before sending and marks the draft `failed` with that message.
 
 ---
 
