@@ -1,4 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+
+vi.mock("@moix197/helpers/src/roleHelpers", () => ({
+    roleHasAnyGlobalVisibility: (role: string) => role === "owner",
+}));
 import { assertFileSystemRenameAccess } from "../lib/fileSystemRenameAccess";
 import type { AuthenticatedUserTenant } from "@moix197/auth/src/types";
 
@@ -30,7 +34,7 @@ function makeDeps(file: Record<string, unknown> | null = makeFile()) {
 }
 
 const run = (deps: ReturnType<typeof makeDeps>, fileId: unknown = FILE, userTenant = makeUserTenant()) =>
-    assertFileSystemRenameAccess({ fileId, userTenant, userId: USER }, deps);
+    assertFileSystemRenameAccess({ fileId, userTenant, userToken: { id: USER, role: "user" } }, deps);
 
 describe("assertFileSystemRenameAccess", () => {
     let deps: ReturnType<typeof makeDeps>;
