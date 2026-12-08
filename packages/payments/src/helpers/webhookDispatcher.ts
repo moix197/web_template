@@ -900,10 +900,13 @@ async function dispatchSubscriptionSuspended(
         return { status: "ignored", message: `Not suspended: ${paidReason}` };
     }
 
-    // The tenant pause waits for the unpaid grace after the period end (the
-    // same tolerance the unpaid sweep gives); the marker makes it resumable.
+    // The tenant pause waits for the unpaid grace after the last verified paid
+    // period (the same tolerance the unpaid sweep gives); the marker makes it
+    // resumable. Only platform subscriptions pause a tenant.
     const now = new Date();
-    const pauseAt = failedPaymentPauseDate(subscription, now);
+    const pauseAt = isPlatformSubscription(subscription, systemTenantId)
+        ? await failedPaymentPauseDate(subscription, endedSubscriptionDeps(deps, systemTenantId), now)
+        : now;
     const suspended = await suspendActiveSubscription(subscription, systemTenantId, pendingTenantSyncMarker("payment_failed", pauseAt, now), deps);
     if (!suspended) {
         return { status: "ignored", message: "Subscription changed meanwhile; not suspended" };

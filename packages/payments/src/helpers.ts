@@ -81,6 +81,7 @@ export {
 export type { CheckoutParent, CheckoutParentModel } from "./helpers/checkoutParent";
 export {
     hasVerifiedPlatformPayment,
+    latestVerifiedPaidPeriodEnd,
     isVerifiedPlatformTransaction,
     isAuditedManualTransaction,
 } from "./helpers/platformPaymentVerification";
@@ -120,6 +121,7 @@ export {
     failedPaymentPauseDate,
     findActivePlatformSubscription,
     hasActivePaidPlatformSubscription,
+    grantedTenantAccess,
     isPlatformSubscription,
 } from "./helpers/endedSubscriptionTenant";
 export type { EndedSubscriptionDeps, PendingTenantSync, TenantSyncReason } from "./helpers/endedSubscriptionTenant";
