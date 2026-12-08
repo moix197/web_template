@@ -16,7 +16,8 @@ import type { BillingOperator } from "../helpers/billingAdminCore";
 import { assertTenantActive } from "@moix197/helpers/src/tenantGuard";
 import type { CanonicalPaymentEvent } from "../interface";
 import type { SubscriptionDoc } from "../documents";
-import { createMemoryDb, type MemoryTables, type Row } from "./memoryDb";
+import { createMemoryDb, matchesFilter, type MemoryTables, type Row } from "./memoryDb";
+import { getSubscriptionsPendingPayPalCancellationQuery } from "../helpers/subscriptionQueries";
 
 vi.mock("@moix197/i18n/server", () => ({ resolveTenantLanguage: () => "en" }));
 
@@ -592,5 +593,41 @@ describe("an inactive (owner-chosen) tenant cannot escape the billing freeze", (
         await dispatchWebhookEvent(paid("CAP-9"), webhook, "paypal");
         expect(db.find("subscriptions", SUB)!.status).toBe("active");
         expect(tenantStatus()).toBe("inactive");
+    });
+});
+
+describe("comp keeps a user's scheduled cancellation", () => {
+    const comp = (billing: Parameters<typeof compPlatformSubscription>[2], periodEnd: Date, expectedStatus = "active") =>
+        compPlatformSubscription({ subscriptionId: SUB, expectedStatus, periodEnd: periodEnd.toISOString(), reason: REASON }, OPERATOR, billing);
+
+    it("active row with a future cancelAt not yet cancelled at the provider: cancelAt moves to the comp end", async () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        const { db, billing } = setup(tables([makeSub({ currentPeriodEnd: daysFromNow(5), cancelAt: daysFromNow(5), paypalCancelledAt: null })]));
+        const compEnd = daysFromNow(30);
+        await comp(billing, compEnd);
+        const row = db.find("subscriptions", SUB)!;
+        expect(row.status).toBe("active");
+        expect(row.cancelAt).toEqual(compEnd);
+        expect(row.paypalCancelledAt).toBeNull();
+        // The provider is still cancelled 48h before the comp ends.
+        vi.setSystemTime(compEnd.getTime() - DAY);
+        expect(matchesFilter(row, getSubscriptionsPendingPayPalCancellationQuery(SYSTEM))).toBe(true);
+    });
+
+    it("active row whose cancelAt already passed: the comp replaces it (cancel-expired leaves it active)", async () => {
+        const { db, billing, lifecycle, tenantStatus } = setup(tables([makeSub({ currentPeriodEnd: daysFromNow(-1), cancelAt: daysFromNow(-1) })]));
+        await comp(billing, daysFromNow(30));
+        expect(db.find("subscriptions", SUB)).not.toHaveProperty("cancelAt");
+        await cancelExpiredSubscriptions(lifecycle);
+        expect(db.find("subscriptions", SUB)!.status).toBe("active");
+        expect(tenantStatus()).toBe("active");
+    });
+
+    it("is refused while the tenant has a scheduled plan change, writing nothing", async () => {
+        const scheduled = makeSub({ _id: NEXT, status: "scheduled", planId: "0000000000000000000000e2", scheduledActivationDate: daysFromNow(5) });
+        const { db, billing } = setup(tables([makeSub({ currentPeriodEnd: daysFromNow(5), cancelAt: daysFromNow(5) }), scheduled]));
+        await expect(comp(billing, daysFromNow(30))).rejects.toThrow(/scheduled plan change/);
+        expect(db.addItemsWithTransaction).not.toHaveBeenCalled();
+        expect(db.find("subscriptions", SUB)!.cancelAt).toEqual(expect.any(Date));
     });
 });
