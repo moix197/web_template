@@ -30,6 +30,7 @@ import { isObjectIdString } from "@moix197/helpers";
 import {
     isRecord,
     type AddItemToDb,
+    type CheckoutSessionDoc,
     type DeleteItemFromDb,
     type GetDataFromDb,
     type InvoiceDoc,
@@ -49,6 +50,8 @@ import {
 } from "./webhookAuthority";
 import { findTransactionsByProviderPaymentId, type StoredTransaction } from "./transactionLookup";
 import { isEndedSubscriptionStatus } from "./subscriptionQueries";
+import { hasVerifiedPlatformPayment, isProviderSubscriptionAuthorized } from "./platformPaymentVerification";
+import { findProviderSubscriptionSession } from "./subscription";
 import { markSubscriptionSuperseded } from "./supersededSubscriptions";
 import { writeSystemAuditLog } from "./systemAudit";
 import { SYSTEM_BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
@@ -472,6 +475,85 @@ async function dispatchSubscriptionActivated(
         };
     }
 
+    if (awaitsProrationPayment(resolved.subscription)) {
+        await recordProviderAuthorization(resolved, systemTenantId, deps);
+        const paid = await hasVerifiedPlatformPayment({ subscription: resolved.subscription, systemTenantId, getDataFromDb, models });
+        if (!paid) {
+            return {
+                status: "processed",
+                message: "Upgrade authorized; it activates once the proration payment is verified",
+            };
+        }
+    }
+
+    return activateResolvedSubscription(resolved, event.providerSubscriptionId!, systemTenantId, deps);
+}
+
+/**
+ * An upgrade that charges a proration (`meta.proratedAmount > 0`) needs both
+ * the provider authorization (PreApproval authorized / PayPal ACTIVATED) and
+ * a verified paid proration; whichever of the two events arrives last
+ * activates it. New subscriptions and already-active rows are not gated.
+ */
+function awaitsProrationPayment(subscription: SubscriptionDoc): boolean {
+    const amount = subscription.meta?.proratedAmount;
+    return typeof amount === "number" && amount > 0 && subscription.status !== "active";
+}
+
+/** Records the provider authorization: the pending checkout session becomes `approved` (compare-and-set). */
+async function recordProviderAuthorization(
+    resolved: { subscription: SubscriptionDoc; checkoutSession?: CheckoutSessionDoc | null },
+    systemTenantId: string,
+    deps: WebhookDispatchDeps
+): Promise<void> {
+    const session = resolved.checkoutSession;
+    if (!session || session.status !== "pending") return;
+    await deps.updateItemFromDb({
+        category: "checkoutSessions",
+        id: session._id.toString(),
+        data: { status: "approved" },
+        filterValues: { tenantId: systemTenantId, status: "pending" },
+        models: deps.models,
+    });
+    await deps.secureBroadcast({
+        event: "category:itemUpdated",
+        category: "checkoutSessions",
+        itemId: session._id.toString(),
+        tenantId: resolved.subscription.parent_id.toString(),
+    });
+}
+
+/**
+ * A verified proration payment for an upgrade the provider already
+ * authorized (approved session): the payment is the later event, so it
+ * activates (see `awaitsProrationPayment`).
+ */
+async function activateAuthorizedUpgrade(
+    subscription: SubscriptionDoc,
+    systemTenantId: string,
+    deps: WebhookDispatchDeps
+): Promise<void> {
+    if (!awaitsProrationPayment(subscription) || isEndedSubscriptionStatus(subscription.status)) return;
+    const { getDataFromDb, models } = deps;
+    const verify = { subscription, systemTenantId, getDataFromDb, models };
+    if (!(await isProviderSubscriptionAuthorized(verify)) || !(await hasVerifiedPlatformPayment(verify))) return;
+    const checkoutSession = await findProviderSubscriptionSession(subscription._id, systemTenantId, getDataFromDb, models);
+    await activateResolvedSubscription(
+        { subscription, checkoutSession },
+        checkoutSession?.providerSessionId ?? "",
+        systemTenantId,
+        deps
+    );
+}
+
+/** Ends the tenant's other active subscriptions, activates this one and syncs the tenant. */
+async function activateResolvedSubscription(
+    resolved: { subscription: SubscriptionDoc; checkoutSession?: CheckoutSessionDoc | null },
+    providerSubscriptionId: string,
+    systemTenantId: string,
+    deps: WebhookDispatchDeps
+): Promise<WebhookDispatchResult> {
+    const { getDataFromDb, updateItemFromDb, secureBroadcast, models } = deps;
     // Step 2: Cancel any other active subs for this tenant BEFORE activating.
     const oldSubscriptions = await getDataFromDb<SubscriptionDoc>({
         category: "subscriptions",
@@ -503,7 +585,7 @@ async function dispatchSubscriptionActivated(
     // Step 3: Activate the new subscription.
     const result = await updateSubscriptionFromWebhook(
         {
-            providerSubscriptionId: event.providerSubscriptionId!,
+            providerSubscriptionId,
             subscriptionData: { status: "active" },
             updateCheckoutSession: true,
             tenantId: systemTenantId,
@@ -835,6 +917,9 @@ async function dispatchSubscriptionPaymentCompleted(
 
     if (invoice.status === "paid" && chargeKind === "full") {
         await reactivateUnpaidLapse(subscription, systemTenantId, deps);
+    }
+    if (invoice.status === "paid") {
+        await activateAuthorizedUpgrade(subscription, systemTenantId, deps);
     }
 
     return {

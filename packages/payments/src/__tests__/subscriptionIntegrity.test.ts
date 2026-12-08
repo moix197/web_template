@@ -263,6 +263,89 @@ describe("B — upgrade proration payment", () => {
     });
 });
 
+// ==================== Path 1: activation webhook gate on upgrades ====================
+
+describe("upgrade activation needs authorization AND a paid proration (either order)", () => {
+    const PRORATION = 7.5;
+    const OLD_SESSION = { _id: "0000000000000000000000c0", tenantId: SYSTEM, kind: "recurring", targetModel: "Subscription", targetId: OLD_SUB, provider: "mercadopago", providerSessionId: "preapproval-old", status: "approved" };
+
+    function tables(provider: "mercadopago" | "paypal"): MemoryTables {
+        return {
+            subscriptions: [
+                makeSub({ _id: OLD_SUB, price: 10, currency: "ARS", currentPeriodEnd: daysFromNow(10) }),
+                makeSub({
+                    price: 20, currency: "ARS", planId: "0000000000000000000000e2", status: "payment_session_pending",
+                    currentPeriodStart: daysFromNow(-20), currentPeriodEnd: daysFromNow(10),
+                    meta: { proratedAmount: PRORATION, daysRemaining: 10, totalDays: 30 },
+                }),
+            ],
+            checkoutSessions: [
+                { ...OLD_SESSION, provider },
+                { _id: "0000000000000000000000c9", tenantId: SYSTEM, kind: "recurring", targetModel: "Subscription", targetId: NEW_SUB, provider, providerSessionId: "PROV-NEW", status: "pending" },
+            ],
+            tenants: [makeTenant({ status: "paused" })],
+        };
+    }
+
+    const authorized = () => event({ type: "subscription.activated", providerSubscriptionId: "PROV-NEW" });
+    const prorationPaid = (provider: "mercadopago" | "paypal") =>
+        event({
+            type: "subscription.payment_completed",
+            ...(provider === "paypal" ? { providerSubscriptionId: "PROV-NEW" } : { subscriptionId: NEW_SUB }),
+            amount: PRORATION,
+            currency: "ARS",
+            captureId: `${provider}-proration-1`,
+        });
+
+    it.each(["mercadopago", "paypal"] as const)("%s: authorization first waits; the proration payment then activates", async (provider) => {
+        const { db, deps } = dispatchDeps(tables(provider));
+
+        const first = await dispatchWebhookEvent(authorized(), deps, provider);
+        expect(first.message).toMatch(/awaiting|once the proration payment/i);
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("payment_session_pending");
+        expect(db.find("checkoutSessions", "0000000000000000000000c9")!.status).toBe("approved");
+        expect(db.find("subscriptions", OLD_SUB)!.status).toBe("active");
+        expect(db.find("tenants", TENANT)!.status).toBe("paused");
+
+        await dispatchWebhookEvent(prorationPaid(provider), deps, provider);
+
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("active");
+        expect(db.find("subscriptions", OLD_SUB)!.status).toBe("cancelled");
+        expect(db.find("tenants", TENANT)!.status).toBe("active");
+    });
+
+    it.each(["mercadopago", "paypal"] as const)("%s: payment first waits; the authorization then activates", async (provider) => {
+        const { db, deps } = dispatchDeps(tables(provider));
+
+        await dispatchWebhookEvent(prorationPaid(provider), deps, provider);
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("pending_activation");
+        expect(db.find("subscriptions", OLD_SUB)!.status).toBe("active");
+
+        await dispatchWebhookEvent(authorized(), deps, provider);
+
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("active");
+        expect(db.find("subscriptions", OLD_SUB)!.status).toBe("cancelled");
+    });
+
+    it("an unpaid proration invoice (short amount) never activates", async () => {
+        const { db, deps } = dispatchDeps(tables("mercadopago"));
+        await dispatchWebhookEvent(authorized(), deps, "mercadopago");
+        await dispatchWebhookEvent({ ...prorationPaid("mercadopago"), amount: 1 }, deps, "mercadopago");
+        expect(db.find("subscriptions", NEW_SUB)!.status).not.toBe("active");
+        expect(db.find("subscriptions", OLD_SUB)!.status).toBe("active");
+    });
+
+    it("a new subscription (no proration) still activates on the authorization alone (unchanged)", async () => {
+        const { db, deps } = dispatchDeps({
+            subscriptions: [makeSub({ status: "payment_session_pending" })],
+            checkoutSessions: [{ _id: "0000000000000000000000c9", tenantId: SYSTEM, kind: "recurring", targetModel: "Subscription", targetId: NEW_SUB, provider: "mercadopago", providerSessionId: "PROV-NEW", status: "pending" }],
+            tenants: [makeTenant({ status: "paused" })],
+        });
+        await dispatchWebhookEvent(authorized(), deps, "mercadopago");
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("active");
+    });
+});
+
 // ==================== C. superseded subscriptions ====================
 
 describe("C — superseded subscription on upgrade", () => {
