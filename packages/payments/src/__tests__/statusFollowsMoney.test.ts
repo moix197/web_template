@@ -6,9 +6,10 @@
  * Every cell (start state x event) and the out-of-order pairs run for both
  * providers through `dispatchWebhookEvent` on the in-memory db; after each
  * sequence the final status is asserted and so is the invariant:
- *   active    => a verified payment covers the current period, or a comp,
- *                or the period ended within the unpaid sweep's grace, or a
- *                new subscription authorized before its first charge;
+ *   active    => a verified payment covers the current period, or the
+ *                period ended (periodEnd <= now) within the unpaid sweep's
+ *                grace, or a new subscription authorized before any charge
+ *                or failure;
  *   suspended (no other active) => nothing covers the current period.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -43,7 +44,7 @@ function makeSub(overrides: Row = {}): Row {
         _id: SUB, tenantId: SYSTEM, parentModel: "Tenant", parent_id: TENANT, billingAccountCustomerId: TENANT,
         planId: "0000000000000000000000e1", planName: "Pro", price: PRICE, currency: "USD", interval: "month", intervalCount: 1,
         billToDisplay: { name: "Owner", email: "owner@acme.test" }, status: "active",
-        currentPeriodStart: daysFromNow(-30), currentPeriodEnd: daysFromNow(-1), createdAt: daysFromNow(-40), meta: {},
+        currentPeriodStart: daysFromNow(-40), currentPeriodEnd: daysFromNow(-10), createdAt: daysFromNow(-50), meta: {},
         ...overrides,
     };
 }
@@ -71,8 +72,9 @@ function startTables(state: StartState, provider: Provider): MemoryTables {
                 checkoutSessions: [session("pending")],
             };
         case "ACTIVE_PAID": // made paid by the setup event (see SETUP)
-        case "ACTIVE_DUE":
             return { ...base, subscriptions: [makeSub()], checkoutSessions: [session("approved")] };
+        case "ACTIVE_DUE": // renewal just due: inside the unpaid sweep's grace
+            return { ...base, subscriptions: [makeSub({ currentPeriodEnd: daysFromNow(-1) })], checkoutSessions: [session("approved")] };
         case "SUSPENDED":
             return { ...base, subscriptions: [makeSub({ status: "suspended" })], checkoutSessions: [session("approved")] };
         case "SUSPENDED_NEWER":
@@ -144,8 +146,9 @@ async function assertInvariant(db: ReturnType<typeof createMemoryDb>, state: Sta
     const othersActive = db.tables.subscriptions.some((row) => row._id !== SUB && row.status === "active");
     if (sub.status === "active") {
         const periodEnd = new Date(String(sub.currentPeriodEnd)).getTime();
-        const inGrace = periodEnd > Date.now() - DEFAULT_UNPAID_GRACE_DAYS * DAY;
-        const neverCharged = (db.tables.transactions ?? []).length === 0 && state === "NEW";
+        const inGrace = periodEnd <= Date.now() && periodEnd > Date.now() - DEFAULT_UNPAID_GRACE_DAYS * DAY;
+        const neverCharged =
+            state === "NEW" && (db.tables.transactions ?? []).length === 0 && !sub.meta?.lastPaymentFailure;
         expect(covered || inGrace || neverCharged, "active without money for the current period").toBe(true);
         expect(othersActive, "two active subscriptions").toBe(false);
     }
@@ -176,6 +179,9 @@ const CELLS: Array<[StartState, EventName[], string]> = [
     ["NEW", ["pro"], "pending_activation"],
     ["NEW", ["fail"], "payment_session_pending"],
     ["NEW", ["psusp"], "payment_session_pending"],
+    ["NEW", ["fail", "auth"], "payment_session_pending"],
+    ["NEW", ["fail", "auth", "full"], "active"],
+    ["NEW", ["fail", "full", "auth"], "active"],
     ["UPGRADE", ["auth"], "payment_session_pending"],
     ["UPGRADE", ["full"], "pending_activation"],
     ["UPGRADE", ["pro"], "pending_activation"],
@@ -240,8 +246,8 @@ const CELLS: Array<[StartState, EventName[], string]> = [
 describe.each(["mercadopago", "paypal"] as const)("%s: status follows verified money", (provider) => {
     it.each(CELLS)("%s + %j => %s", async (state, events, expected) => {
         const { db } = await run(state, events, provider);
-        expect(db.find("subscriptions", SUB)!.status).toBe(expected);
         await assertInvariant(db, state);
+        expect(db.find("subscriptions", SUB)!.status).toBe(expected);
     });
 
     it("a duplicate payment event records one invoice", async () => {

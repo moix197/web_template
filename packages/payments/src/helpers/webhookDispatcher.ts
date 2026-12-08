@@ -512,9 +512,28 @@ async function dispatchSubscriptionActivated(
                 message: "Upgrade authorized; it activates once the proration payment is verified",
             };
         }
+    } else if (await failedBeforeAnyPayment(resolved.subscription, systemTenantId, deps)) {
+        // A new subscription activates on authorization alone only while no
+        // charge has failed: after a failure it needs a verified payment.
+        await recordProviderAuthorization(resolved, systemTenantId, deps);
+        return {
+            status: "processed",
+            message: "Authorization recorded; the first charge failed, so it activates once a payment is verified",
+        };
     }
 
     return activateResolvedSubscription(resolved, others, event.providerSubscriptionId!, systemTenantId, deps);
+}
+
+/** An awaiting subscription whose charge failed (`meta.lastPaymentFailure`) and that has no verified payment. */
+async function failedBeforeAnyPayment(
+    subscription: SubscriptionDoc,
+    systemTenantId: string,
+    deps: WebhookDispatchDeps
+): Promise<boolean> {
+    if (!isAwaitingActivation(subscription.status) || !subscription.meta?.lastPaymentFailure) return false;
+    const { getDataFromDb, models } = deps;
+    return !(await hasVerifiedPlatformPayment({ subscription, systemTenantId, getDataFromDb, models }));
 }
 
 /**
@@ -559,16 +578,16 @@ async function recordProviderAuthorization(
 }
 
 /**
- * A verified proration payment for an upgrade the provider already
- * authorized (approved session): the payment is the later event, so it
- * activates (see `awaitsProrationPayment`).
+ * A verified payment for a row the provider already authorized (approved
+ * session) while it waited for money: an upgrade's proration
+ * (`awaitsProrationPayment`) or a new subscription whose first charge failed
+ * (`meta.lastPaymentFailure`). The payment is the later event, so it activates.
  */
-async function activateAuthorizedUpgrade(
+async function activateAuthorizedAwaitingPayment(
     subscription: SubscriptionDoc,
     systemTenantId: string,
     deps: WebhookDispatchDeps
 ): Promise<void> {
-    if (!awaitsProrationPayment(subscription)) return;
     const { getDataFromDb, models } = deps;
     const verify = { subscription, systemTenantId, getDataFromDb, models };
     if (!(await isProviderSubscriptionAuthorized(verify)) || !(await hasVerifiedPlatformPayment(verify))) return;
@@ -1003,12 +1022,16 @@ async function dispatchSubscriptionPaymentCompleted(
     }
 
     if (invoice.status === "paid" && chargeKind === "full") {
-        await reactivateSuspendedIfCovered(subscription, systemTenantId, deps);
+        if (isAwaitingActivation(subscription.status) && subscription.meta?.lastPaymentFailure) {
+            await activateAuthorizedAwaitingPayment(subscription, systemTenantId, deps);
+        } else {
+            await reactivateSuspendedIfCovered(subscription, systemTenantId, deps);
+        }
     }
     // A proration invoice is paid once per subscription, so a later full
     // charge on a former upgrade can never (re)activate it here.
-    if (invoice.status === "paid" && chargeKind === "proration") {
-        await activateAuthorizedUpgrade(subscription, systemTenantId, deps);
+    if (invoice.status === "paid" && chargeKind === "proration" && awaitsProrationPayment(subscription)) {
+        await activateAuthorizedAwaitingPayment(subscription, systemTenantId, deps);
     }
 
     return {
