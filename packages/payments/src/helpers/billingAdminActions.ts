@@ -31,6 +31,11 @@ import { paidRenewalFields } from "./periods";
 import { cancelProviderSubscription } from "./subscription";
 import { updateTenantStatusFromPlan } from "./tenantStatus";
 import {
+    hasActivePaidPlatformSubscription,
+    pendingTenantSyncMarker,
+    resolveTenantStatusForEndedSubscription,
+} from "./endedSubscriptionTenant";
+import {
     beginAction,
     billedTenantId,
     commitAuditedChanges,
@@ -130,8 +135,28 @@ async function cancellationChange(sub: SubscriptionDoc, expectedStatus: string, 
     const set: Record<string, unknown> = { status: "cancelled", cancelAt: now };
     if (providerCancel !== "skipped_no_provider_subscription") set.paypalCancelledAt = now;
     const change = subscriptionChange(sub, expectedStatus, set, deps);
+    // The tenant sync it owes commits with it (finished by cancel-expired if
+    // the post-commit `pauseTenantIfNoActivePlan` never runs).
+    change.rawUpdate = { $set: { ...set, "meta.pendingTenantSync": pendingTenantSyncMarker("cancelled", now, now) } };
     change.auditAfter = { ...set, providerCancel };
     return change;
+}
+
+/**
+ * After a committed cancellation: the workspace goes read-only unless the
+ * tenant has another active paid plan (`resolveTenantStatusForEndedSubscription`).
+ * Best-effort like `syncTenantStatus`; the pending marker lets the
+ * `cancel-expired` job finish it.
+ */
+async function pauseTenantIfNoActivePlan(sub: SubscriptionDoc, deps: BillingActionDeps): Promise<void> {
+    try {
+        await resolveTenantStatusForEndedSubscription(sub, deps);
+    } catch (error) {
+        console.error("[billingAdmin] Tenant sync failed after a committed cancellation", {
+            subscriptionId: idToString(sub._id),
+            error: error instanceof Error ? error.message : String(error),
+        });
+    }
 }
 
 // ==================== CHANGE BUILDERS ====================
@@ -333,9 +358,10 @@ async function hasOtherActiveSubscription(sub: SubscriptionDoc, deps: BillingAct
 }
 
 /**
- * Late payment of a subscription the unpaid sweep suspended: advance the
- * period like a renewal, reactivate it and drop the lapse marker (`$unset`,
- * so a later lapse can set it again), like the webhook's reactivation.
+ * Late payment of a suspended subscription (unpaid sweep, failed charge or
+ * refund): advance the period like a renewal, reactivate it and drop the
+ * lapse / pending tenant sync markers (`$unset`, so a later lapse can set
+ * them again), like the webhook's reactivation.
  */
 function lapseRecoveryChange(sub: SubscriptionDoc, deps: BillingActionDeps): AuditedChange {
     const renewal = paidRenewalFields(sub, nowFrom(deps));
@@ -348,18 +374,18 @@ function lapseRecoveryChange(sub: SubscriptionDoc, deps: BillingActionDeps): Aud
             currentPeriodEnd: renewal.currentPeriodEnd,
             "meta.compedBy": null,
         },
-        $unset: { "meta.unpaidLapse": "" },
+        $unset: { "meta.unpaidLapse": "", "meta.pendingTenantSync": "" },
     };
-    change.auditAfter = { ...renewal, status: "active", unpaidLapseCleared: true };
+    change.auditAfter = { ...renewal, status: "active", unpaidLapseCleared: !!sub.meta?.unpaidLapse };
     return change;
 }
 
 /**
  * Manual renewal: an `active` subscription's period advances by one interval
  * exactly like a provider-paid renewal (`paidRenewalFields`, which also clears
- * a comp marker); a `suspended` one lapsed for non-payment
- * (`meta.unpaidLapse`) is also reactivated, unless the tenant already has
- * another active subscription. Once per invoice: the invoice compare-and-set
+ * a comp marker); a `suspended` one (unpaid sweep, failed charge or refund)
+ * is also reactivated, unless the tenant already has another active
+ * subscription. Once per invoice: the invoice compare-and-set
  * only lets it reach `paid` once, and both writes share the transaction. A
  * `pending_activation` subscription is left to the activation job; other
  * statuses are not advanced.
@@ -376,7 +402,7 @@ async function renewalChange(invoice: InvoiceDoc, deps: BillingActionDeps): Prom
     const sub = rows?.[0];
     if (!sub) return null;
     if (sub.status === "active") return subscriptionChange(sub, "active", paidRenewalFields(sub, nowFrom(deps)), deps);
-    if (sub.status === "suspended" && sub.meta?.unpaidLapse && !(await hasOtherActiveSubscription(sub, deps))) {
+    if (sub.status === "suspended" && !(await hasOtherActiveSubscription(sub, deps))) {
         return lapseRecoveryChange(sub, deps);
     }
     return null;
@@ -422,7 +448,8 @@ export async function markPlatformInvoicePaid(
     const auditLogIds = await commitAuditedChanges(deps, ctx, changes, [
         { type: "insert", category: "transactions", data: txDoc },
     ]);
-    if (renewal && reactivated) await syncTenantStatus(renewal.doc as SubscriptionDoc, deps);
+    // Unpauses the tenant (reactivation, or a renewal of an active plan).
+    if (renewal) await syncTenantStatus(renewal.doc as SubscriptionDoc, deps);
     return { applied: true, action: ctx.action, targetId: id, status: "paid", auditLogIds };
 }
 
@@ -458,12 +485,18 @@ export async function cancelPlatformSubscription(
 
     const sub = await loadPlatformSubscription(id, deps);
     if (sub.status !== expectedStatus) return notApplied(ctx.action, sub);
-    return commitSingle(deps, ctx, await cancellationChange(sub, expectedStatus, deps));
+    const result = await commitSingle(deps, ctx, await cancellationChange(sub, expectedStatus, deps));
+    await pauseTenantIfNoActivePlan(sub, deps);
+    return result;
 }
 
 // ==================== 4. RE-ACTIVATE A TENANT ====================
 
-/** Moves a paused (billing freeze) or inactive tenant back to `active`. */
+/**
+ * Moves a paused (billing freeze) or inactive tenant back to `active`. Only
+ * when its active platform subscription is on a paid plan (what billing
+ * derives anyway); otherwise it throws and writes nothing.
+ */
 export async function reactivateTenant(
     body: BillingActionBody,
     operator: BillingOperator,
@@ -475,6 +508,13 @@ export async function reactivateTenant(
 
     const tenant = await loadOne<TenantDoc>(deps, "tenants", { _id: id }, "Tenant not found.");
     if (tenant.status !== expectedStatus) return notApplied(ctx.action, tenant);
+    // Billing would leave it read-only: an unpaid tenant is unpaused by a comp
+    // or a recorded payment, never silently by this action.
+    if (!(await hasActivePaidPlatformSubscription(id, deps))) {
+        throw new Error(
+            "The tenant has no active paid subscription. Comp its subscription or record its payment instead."
+        );
+    }
     return commitSingle(deps, ctx, {
         category: "tenants",
         targetModel: "Tenant",
@@ -527,6 +567,7 @@ export async function refundPlatformInvoice(
     if (body?.endSubscription) changes.push(await endSubscriptionChange(invoice, body, deps));
 
     const auditLogIds = await commitAuditedChanges(deps, ctx, changes);
+    if (changes[1]) await pauseTenantIfNoActivePlan(changes[1].doc as SubscriptionDoc, deps);
     return { applied: true, action: ctx.action, targetId: id, status: "refunded", auditLogIds };
 }
 

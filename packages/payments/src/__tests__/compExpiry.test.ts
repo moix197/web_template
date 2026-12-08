@@ -91,7 +91,7 @@ describe("comp expiry", () => {
         expect(deps.updateItemFromDb).toHaveBeenCalledWith(
             expect.objectContaining({
                 category: "subscriptions",
-                data: { status: "cancelled" },
+                customUpdateField: { $set: expect.objectContaining({ status: "cancelled" }) },
                 filterValues: { tenantId: SYSTEM, status: "active" }, // pinned + compare-and-set on the status read
             }),
         );

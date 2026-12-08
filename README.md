@@ -1555,8 +1555,8 @@ Automated workers manage subscription state transitions (the main ones below; al
 #### 1. Cancel Expired Subscriptions
 
 **Runs:** Every 15 minutes
-**Finds:** Subscriptions where `status="active"` AND `cancelAt <= now()`
-**Action:** Sets `status="cancelled"`
+**Finds:** Subscriptions where `status="active"` AND `cancelAt <= now()`, or a comp that ran out (`meta.compedBy.until <= now()`)
+**Action:** Sets `status="cancelled"` (compare-and-set) and re-derives the tenant: with no other active paid platform subscription the workspace goes **read-only** (tenant `paused`, like an expired trial) and the bill-to contact gets the "payment not received" lapse email (once). Then it finishes every due `meta.pendingTenantSync` (a run that died between the two writes, or a failed-payment suspension whose unpaid grace ran out).
 
 **Why:** When users downgrade or cancel subscriptions, they keep access until the billing period ends (`cancelAt`). This worker automatically cancels access when that date arrives.
 
@@ -1621,7 +1621,7 @@ Day 30: cancelExpiredSubscriptions worker runs
 
 **Never hits:** renewals late within the grace period, manual renewals (`mark-invoice-paid` advances the period), comps, trials, free plans.
 
-**Tenant access:** only this sweep and the scheduled paid-plan lapse (`activate-scheduled`) pause the tenant. A subscription suspended by a provider webhook (failed payment / provider suspension) or by a refund is **not** paused at tenant level (pending product decision); see `packages/payments/README.md` "Subscription state transitions".
+**Tenant access:** any platform subscription that stops granting access makes the workspace read-only (tenant `paused`) unless the tenant has another active paid plan: this sweep, the scheduled paid-plan lapse (`activate-scheduled`), cancel at period end / comp expiry (`cancel-expired`), a provider expiry, an operator cancellation, a refund that uncovers the period (at once), and a failed payment / provider suspension (once `SUBSCRIPTION_UNPAID_GRACE_DAYS` after `currentPeriodEnd` have passed; `cancel-expired` applies a pause deferred by the grace). Every activation path unpauses it. A paused owner can still reach checkout (`/api/payments/*` are not behind the read-only gate). See `packages/payments/README.md` "Subscription state transitions".
 
 **Before enabling `enforce`:** run `npm run subscriptions:find-unpaid-active -w web_template` (read only) against production and review the list (or watch the `REPORT` logs for a few days).
 
@@ -4026,7 +4026,7 @@ BASE_URL=https://your-app-url.com                   # Base of workspace-invite l
 TRIAL_DURATION_DAYS=30                              # Trial length given to new tenants (default 30)
 TRIAL_WARNING_INTERVALS=7,3,1                       # Trial-expiry warning days (default 7,3,1)
 SUBSCRIPTION_UNPAID_SWEEP=report                    # Unpaid-active sweep: "report" (default, logs only) or "enforce" (suspends + pauses)
-SUBSCRIPTION_UNPAID_GRACE_DAYS=3                    # Days after currentPeriodEnd before an unpaid active subscription is a sweep candidate (default 3)
+SUBSCRIPTION_UNPAID_GRACE_DAYS=3                    # Days after currentPeriodEnd before an unpaid active subscription is a sweep candidate, and before a failed-payment suspension pauses the tenant (default 3)
 
 # Payments
 PAYMENT_WEBHOOK_RETRY_WINDOW_HOURS=6                # Optional: how long a "record not found yet" webhook miss is retried (default 6)
@@ -5233,7 +5233,8 @@ Every action needs a non-empty `reason` and the target's current status as `expe
 // action: refund-invoice
 { "invoiceId": "<24-hex>", "expectedStatus": "paid", "endSubscription": true, "expectedSubscriptionStatus": "active", "reason": "Refunded via PayPal dashboard, case PP-123" }
 
-// Unfreeze a tenant paused/deactivated for billing
+// Unfreeze a tenant paused/deactivated for billing (refused unless its active platform subscription is on a paid plan:
+// comp the subscription or record its payment instead)
 // action: reactivate-tenant
 { "tenantId": "<24-hex>", "expectedStatus": "paused", "reason": "Paid offline, see invoice 1042" }
 ```
@@ -5244,7 +5245,7 @@ Audit retention: `AUDIT_LOG_RETENTION_DAYS` (default 2555 ≈ 7 years, TTL index
 
 Audit trail: `GET /api/admin/billing/audit-log?targetTenantId=<id>&targetId=<id>&action=billing.invoice.void&from=<iso>&to=<iso>&_limit=25&_offset=0` (system owner only, newest first, `_limit` ≤ 100, returns `{ value, hasMore, limit, offset }`). Action keys: `billing.subscription.comp`, `billing.subscription.cancel`, `billing.invoice.mark_paid_manual`, `billing.invoice.void`, `billing.invoice.refund`, `billing.tenant.reactivate`.
 
-Notes: a comp ends by itself at `periodEnd` (cancel-expired job; a later real payment or a new comp replaces it); marking a renewal invoice of an active subscription paid advances its period by one interval; refunds never move money at the provider; `reactivate-tenant` doesn't change the subscription, so billing jobs may pause the tenant again if its plan is still the free/default one; tenant owners can switch their workspace `active ↔ inactive` but never leave or enter `paused` (the billing freeze). Details: `packages/payments/README.md` → "Operator billing actions".
+Notes: a comp ends by itself at `periodEnd` (cancel-expired job; a later real payment or a new comp replaces it); marking a renewal invoice of an active subscription paid advances its period by one interval; refunds never move money at the provider; `cancel-subscription` and `refund-invoice` with `endSubscription` make the workspace read-only (tenant `paused`) unless another active paid plan remains; `reactivate-tenant` doesn't change the subscription and is refused unless the tenant's active platform subscription is on a paid plan (an unpaid tenant is unpaused by `comp-subscription` or `mark-invoice-paid`, which also reactivates a suspended subscription); tenant owners can switch their workspace `active ↔ inactive` but never leave or enter `paused` (the billing freeze). Details: `packages/payments/README.md` → "Operator billing actions".
 
 ---
 

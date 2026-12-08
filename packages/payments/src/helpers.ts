@@ -108,9 +108,21 @@ export type { UnpaidSweepMode, UnpaidSweepResult } from "./helpers/unpaidActiveS
 export {
     buildPaymentRequiredContent,
     lapseTenantForNonPayment,
+    sendPaymentRequiredEmail,
     expireAwaitingCheckoutSubscriptions,
 } from "./helpers/paymentRequiredLapse";
 export type { PaymentRequiredReason } from "./helpers/paymentRequiredLapse";
+export {
+    resolveTenantStatusForEndedSubscription,
+    syncPendingTenantStatuses,
+    getPendingTenantSyncQuery,
+    pendingTenantSyncMarker,
+    failedPaymentPauseDate,
+    findActivePlatformSubscription,
+    hasActivePaidPlatformSubscription,
+    isPlatformSubscription,
+} from "./helpers/endedSubscriptionTenant";
+export type { EndedSubscriptionDeps, PendingTenantSync, TenantSyncReason } from "./helpers/endedSubscriptionTenant";
 export { writeSystemAuditLog, SYSTEM_AUDIT_ACTOR_ROLE } from "./helpers/systemAudit";
 export { isEndedSubscriptionStatus } from "./helpers/subscriptionQueries";
 export {

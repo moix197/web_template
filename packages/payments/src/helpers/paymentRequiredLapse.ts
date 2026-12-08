@@ -136,8 +136,20 @@ export async function lapseTenantForNonPayment(
     reason: PaymentRequiredReason,
     deps: PaymentRequiredLapseDeps
 ): Promise<void> {
+    await updateTenantStatusFromPlan({ planId: null, tenantId: subscription.parent_id.toString(), models: deps.models }, deps);
+    await sendPaymentRequiredEmail(subscription, reason, deps);
+}
+
+/**
+ * The payment-required (workspace read-only) email to the subscription's
+ * bill-to contact. Best-effort: a failure is logged, never thrown.
+ */
+export async function sendPaymentRequiredEmail(
+    subscription: Pick<SubscriptionDoc, "_id" | "parent_id" | "planName" | "billToDisplay">,
+    reason: PaymentRequiredReason,
+    deps: Pick<PaymentRequiredLapseDeps, "getDataFromDb" | "sendEmails" | "models">
+): Promise<void> {
     const tenantId = subscription.parent_id.toString();
-    await updateTenantStatusFromPlan({ planId: null, tenantId, models: deps.models }, deps);
     try {
         const email = subscription.billToDisplay?.email;
         if (!email) throw new Error("subscription has no bill-to email");

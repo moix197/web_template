@@ -43,6 +43,17 @@ export interface UpdateTenantStatusDeps {
 }
 
 /**
+ * The tenant status a plan grants: `paused` (read-only) for no plan or
+ * `SYSTEM_DEFAULT_PLAN_ID`, `active` for any other plan; null when
+ * `SYSTEM_DEFAULT_PLAN_ID` is not configured.
+ */
+export function tenantStatusForPlan(planId: { toString(): string } | null | undefined): LifecycleStatus | null {
+    const defaultPlanId = process.env.SYSTEM_DEFAULT_PLAN_ID;
+    if (!defaultPlanId) return null;
+    return !planId || planId.toString() === defaultPlanId ? "paused" : "active";
+}
+
+/**
  * Update tenant status based on subscription plan
  *
  * Business Rules:
@@ -77,19 +88,16 @@ export async function updateTenantStatusFromPlan(
     const { getDataFromDb, updateItemFromDb, secureBroadcast } = deps;
 
     // 1. Determine target status based on plan
-    const defaultPlanId = process.env.SYSTEM_DEFAULT_PLAN_ID;
+    const targetStatus = tenantStatusForPlan(planId);
 
     // If no default plan configured, we can't determine the target status
-    if (!defaultPlanId) {
+    if (!targetStatus) {
         console.warn(
             "[updateTenantStatusFromPlan] SYSTEM_DEFAULT_PLAN_ID not configured",
         );
         return { updated: false, newStatus: null, previousStatus: null };
     }
-
-    // If no planId provided, treat as default plan (safety - pauses tenant)
-    const isDefaultPlan = !planId || planId.toString() === defaultPlanId;
-    const targetStatus: LifecycleStatus = isDefaultPlan ? "paused" : "active";
+    const isDefaultPlan = targetStatus === "paused";
 
     // 2. Get current tenant status
     const tenants = await getDataFromDb<TenantDoc>({
@@ -121,13 +129,21 @@ export async function updateTenantStatusFromPlan(
         return { updated: false, newStatus: null, previousStatus };
     }
 
-    // 4. Update tenant status
-    await updateItemFromDb({
+    // 4. Update tenant status. Compare-and-set on the status read: of two
+    // concurrent writers only one reports `updated` (and sends its email).
+    const write = await updateItemFromDb({
         category: "tenants",
         id: tenantId.toString(),
         data: { status: targetStatus },
         models,
+        filterValues: { status: previousStatus },
     });
+    if ((write as { matchedCount?: unknown } | null)?.matchedCount === 0) {
+        console.log(
+            `[updateTenantStatusFromPlan] Tenant ${tenantId} changed meanwhile; ${targetStatus} not written`,
+        );
+        return { updated: false, newStatus: null, previousStatus };
+    }
 
     // 5. Broadcast status change using standard category event format
     await secureBroadcast({
