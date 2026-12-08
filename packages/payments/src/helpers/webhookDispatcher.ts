@@ -678,12 +678,14 @@ async function activateResolvedSubscription(
         throw error;
     }
 
-    if (resolved.subscription.meta?.unpaidLapse) {
+    // An active row owes no lapse and no tenant sync (a stale one would make
+    // cancel-expired re-derive the tenant from it later).
+    if (resolved.subscription.meta?.unpaidLapse || resolved.subscription.meta?.pendingTenantSync) {
         await updateItemFromDb({
             category: "subscriptions",
             id: resolved.subscription._id.toString(),
             data: {},
-            customUpdateField: { $unset: { "meta.unpaidLapse": "" } },
+            customUpdateField: { $unset: { "meta.unpaidLapse": "", "meta.pendingTenantSync": "" } },
             models,
             filterValues: { tenantId: systemTenantId, status: "active" },
         });
@@ -1240,8 +1242,9 @@ async function flagChargeForRefundReview(
  * A verified payment covering the current period on a `suspended`
  * subscription (unpaid-sweep lapse or provider suspension / failed charge)
  * reactivates it and unfreezes the tenant, unless the tenant already has
- * another active one. Compare-and-set on `suspended`; the lapse marker is
- * `$unset` (a later lapse sets it again; a nested `$set` under null fails).
+ * another active one. Compare-and-set on `suspended`; the lapse and pending
+ * tenant sync markers are `$unset` (a later lapse sets them again; a nested
+ * `$set` under null fails).
  */
 async function reactivateSuspendedIfCovered(
     subscription: SubscriptionDoc,
@@ -1262,7 +1265,7 @@ async function reactivateSuspendedIfCovered(
         category: "subscriptions",
         id: subscription._id.toString(),
         data: {},
-        customUpdateField: { $set: { status: "active" }, $unset: { "meta.unpaidLapse": "" } },
+        customUpdateField: { $set: { status: "active" }, $unset: { "meta.unpaidLapse": "", "meta.pendingTenantSync": "" } },
         models,
         filterValues: { tenantId: systemTenantId, status: "suspended" },
     });

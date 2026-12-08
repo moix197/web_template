@@ -511,3 +511,26 @@ describe("only a row that granted access re-derives the tenant", () => {
         expect(sendEmails).not.toHaveBeenCalled();
     });
 });
+
+describe("every write that makes a row active drops meta.pendingTenantSync", () => {
+    it("reactivation by a covering payment inside the grace", async () => {
+        const { db, webhook } = setup(paidThrough(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]), daysFromNow(-1)));
+        await dispatchWebhookEvent(failed(), webhook, "paypal");
+        expect(db.find("subscriptions", SUB)!.meta).toHaveProperty("pendingTenantSync");
+        await dispatchWebhookEvent(paid("CAP-7"), webhook, "paypal");
+        expect(db.find("subscriptions", SUB)!.status).toBe("active");
+        expect(db.find("subscriptions", SUB)!.meta).not.toHaveProperty("pendingTenantSync");
+    });
+
+    it("activation of a never-activated row carrying a stale marker", async () => {
+        const stale = { at: daysFromNow(-2), reason: "cancelled", notBefore: daysFromNow(5) };
+        const t = tables([makeSub({ status: "payment_session_pending", currentPeriodEnd: daysFromNow(20), createdAt: daysFromNow(0), meta: { pendingTenantSync: stale } })], "paused");
+        t.checkoutSessions[0].status = "pending";
+        const { db, webhook, tenantStatus } = setup(t);
+        await dispatchWebhookEvent(paid("CAP-8"), webhook, "paypal");
+        await dispatchWebhookEvent(event({ type: "subscription.activated", providerSubscriptionId: "PROV-SUB" }), webhook, "paypal");
+        expect(db.find("subscriptions", SUB)!.status).toBe("active");
+        expect(db.find("subscriptions", SUB)!.meta).not.toHaveProperty("pendingTenantSync");
+        expect(tenantStatus()).toBe("active");
+    });
+});
