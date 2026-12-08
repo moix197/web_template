@@ -7,7 +7,8 @@
  * - Circuit breaker guards the DB write to avoid cascading failures.
  * - All errors are caught and logged — never thrown.
  * - Idempotency: duplicate (jobId + status) pairs are skipped via getDataFromDb check.
- * - PII is stripped from jobData/returnValue via sanitizeObject.
+ * - PII is stripped from jobData/returnValue via sanitizeObject (jobData also
+ *   drops email recipients, magic links, invite URLs and bodies).
  * - Error messages are truncated to 500 chars.
  * - requestId is captured synchronously before any await.
  *
@@ -20,6 +21,9 @@ import { readCreateFormFields } from "@moix197/helpers/src/configHelpers/readFor
 import type { ForwardedModels, JobStatus, ValidatedFieldDef } from "@moix197/helpers";
 
 const ERROR_MAX_LEN = 500;
+
+// Email job fields that carry recipients, sign-in/invite secrets or bodies.
+const JOB_SECRET_FIELDS = ["to", "cc", "bcc", "magicLink", "approveUrl", "html"];
 
 export interface WriteJobHistoryParams {
     jobId: string;
@@ -104,7 +108,7 @@ export async function writeJobHistory(
 
         // Sanitize PII from job data and return value
         const sanitizedJobData = params.jobData
-            ? sanitizeObject(params.jobData)
+            ? sanitizeObject(params.jobData, JOB_SECRET_FIELDS)
             : undefined;
         const sanitizedReturnValue = params.returnValue
             ? sanitizeObject(params.returnValue)

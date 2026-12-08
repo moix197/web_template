@@ -181,6 +181,27 @@ describe("writeJobHistory", () => {
         );
     });
 
+    it("redacts email job secrets (recipient, magic link, invite URL, body) from jobData", async () => {
+        const deps = makeDeps();
+        await writeJobHistory(
+            makeParams({
+                jobData: {
+                    jobType: "verification",
+                    to: "user@example.com",
+                    magicLink: "https://app/verify?token=SECRET_MARKER",
+                    approveUrl: "https://app/invite?code=SECRET_MARKER",
+                    html: "<a href='SECRET_MARKER'>x</a>",
+                },
+            }),
+            deps,
+        );
+
+        const stored = vi.mocked(deps.validateValues).mock.calls[0][0].values.jobData;
+        expect(JSON.stringify(stored)).not.toContain("SECRET_MARKER");
+        expect(JSON.stringify(stored)).not.toContain("user@example.com");
+        expect(stored).toEqual(expect.objectContaining({ jobType: "verification" }));
+    });
+
     it("truncates error to 500 chars", async () => {
         const longError = "x".repeat(1000);
         const deps = makeDeps();

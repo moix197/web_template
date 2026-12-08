@@ -120,7 +120,8 @@ Serverless mode (e.g. Vercel) with no Redis and no persistent workers. The `Queu
 
 - `initialize()` opens no connection. `registerQueue()` is a no-op.
 - `registerWorker(queue, processor)` stores the processor (concurrency is ignored).
-- `addJob()` runs the processor in-process with a job-shaped object (`id`, `name`, `data`, `queueName`, `opts`, `attemptsMade: 0`, no-op `updateProgress` / `log` / `moveToDelayed`). It throws if no processor is registered for the queue. Processor errors are logged, not thrown, the same as a failed BullMQ job. A `jobId` that is already in flight in this process is skipped. `delay` is ignored, with a warning above 60s. There are no retries.
+- `addJob()` runs the processor in-process with a job-shaped object (`id`, `name`, `data`, `queueName`, `opts`, `attemptsMade: 0`, no-op `updateProgress` / `log` / `moveToDelayed`). It throws if no processor is registered for the queue. Processor errors are logged (job id, name, attempt, error and stack; never `job.data`, which carries magic-link tokens, invite URLs and emails), not thrown, the same as a failed BullMQ job. A `jobId` that is already in flight in this process is skipped. `delay` is ignored, with a warning above 60s. There are no retries.
+- Job history (`writeJobHistory`) stores `jobData` through `sanitizeObject` plus `to`/`cc`/`bcc`/`magicLink`/`approveUrl`/`html` redaction.
 - Job data is JSON round-tripped at enqueue (`toSerializedJobData`), the same as BullMQ storing it in Redis: processors get ObjectIds and Dates as strings, `undefined` dropped, and no references shared with the caller. Write processors for plain JSON in both drivers.
 - `addRecurringJob()` stores the definition and `removeAllRepeatingJobs()` clears a queue's definitions. Nothing runs until `runDueRecurringJobs()` is called (the app calls it from `/api/cron/tick`).
 - Tenant fairness is bypassed: `getTenantFairnessRedis()` returns `null`, and `acquireTenantSlot(null, …)` always grants.
