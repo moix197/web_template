@@ -1,3 +1,4 @@
+import { redactJobHistoryRecord } from "@moix197/queue/src/jobDataRedaction";
 import { basicModels } from "@/data/models/models";
 import {
     getDataFromDb,
@@ -463,10 +464,19 @@ async function fetchDefault(params: FetchDataParams) {
     });
 }
 
+// System-owner history rows: re-redact job secrets (rows stored before the
+// shared JOB_SECRET_FIELDS list existed may still hold magic links, invite
+// URLs, recipients and bodies). Same redaction as /api/admin/queue-history.
+async function fetchQueueJobHistory(params: FetchDataParams) {
+    const rows = await fetchDefault(params);
+    return (rows || []).map(redactJobHistoryRecord);
+}
+
 // ============================================
 // Strategy map
 // ============================================
 export const DATA_FETCHERS: Partial<Record<string, DataFetcher>> = {
+    queueJobHistory: fetchQueueJobHistory,
     roles: fetchRoles,
     tenants: fetchTenants,
     subscriptions: fetchSubscriptions,

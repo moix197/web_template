@@ -236,6 +236,9 @@ async function uploadFileRoute(req: Request) {
 export const POST = apiHandler(
     { POST: uploadFileRoute },
     {
+        // Multipart is uncapped by bodyParse only on this route: it verifies the
+        // session before reading and caps the stream itself (readUploadForm).
+        bodyParse: { multipart: true },
         rateLimit: {
             strategy: "token-bucket",
             prefix: "upload",

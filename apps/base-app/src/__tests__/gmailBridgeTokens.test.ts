@@ -34,6 +34,7 @@ function parkedBridge(overrides: Record<string, unknown> = {}) {
         provider: "gmail",
         loginSessionId: LOGIN_SESSION_ID,
         gmailTenantId: TENANT_ID,
+        gmailEmail: "owner@example.com",
         gmailCredentials: encryptGmailBridgeTokens(TOKENS, BINDING),
         ...overrides,
     };
@@ -69,16 +70,35 @@ describe("gmailBridgeTokens encryption", () => {
 });
 
 describe("revokeParkedGmailTokens", () => {
-    it("revokes the parked grant at Google", async () => {
+    const notConnected = vi.fn(async () => false);
+
+    it("revokes the parked grant at Google when no tenant has the mailbox connected", async () => {
         const revoke = vi.fn().mockResolvedValue(undefined);
-        await revokeParkedGmailTokens(parkedBridge(), revoke);
+        const isConnected = vi.fn(async () => false);
+        await revokeParkedGmailTokens(parkedBridge(), revoke, isConnected);
+        expect(isConnected).toHaveBeenCalledWith("owner@example.com");
         expect(revoke).toHaveBeenCalledWith("access-token-value");
+    });
+
+    it("skips the Google revoke when the mailbox is connected in any tenant (keeps the live grant)", async () => {
+        const revoke = vi.fn().mockResolvedValue(undefined);
+        await revokeParkedGmailTokens(parkedBridge(), revoke, vi.fn(async () => true));
+        expect(revoke).not.toHaveBeenCalled();
+    });
+
+    it("skips the revoke (never throws) when the connected-mailbox lookup fails or the mailbox is unknown", async () => {
+        const revoke = vi.fn().mockResolvedValue(undefined);
+        await expect(
+            revokeParkedGmailTokens(parkedBridge(), revoke, vi.fn().mockRejectedValue(new Error("db down"))),
+        ).resolves.toBeUndefined();
+        await revokeParkedGmailTokens(parkedBridge({ gmailEmail: undefined }), revoke, notConnected);
+        expect(revoke).not.toHaveBeenCalled();
     });
 
     it("never throws and never logs token material when Google fails", async () => {
         const revoke = vi.fn().mockRejectedValue(new TypeError("access-token-value refused"));
 
-        await expect(revokeParkedGmailTokens(parkedBridge(), revoke)).resolves.toBeUndefined();
+        await expect(revokeParkedGmailTokens(parkedBridge(), revoke, notConnected)).resolves.toBeUndefined();
         const logged = JSON.stringify(consoleError.mock.calls);
         expect(logged).not.toContain("access-token-value");
         expect(logged).not.toContain("refresh-token-value");
@@ -86,9 +106,9 @@ describe("revokeParkedGmailTokens", () => {
 
     it("does nothing for google bridges, bridges without parked tokens or a lost race", async () => {
         const revoke = vi.fn();
-        await revokeParkedGmailTokens(parkedBridge({ provider: "google" }), revoke);
-        await revokeParkedGmailTokens(parkedBridge({ gmailCredentials: "" }), revoke);
-        await revokeParkedGmailTokens(null, revoke);
+        await revokeParkedGmailTokens(parkedBridge({ provider: "google" }), revoke, notConnected);
+        await revokeParkedGmailTokens(parkedBridge({ gmailCredentials: "" }), revoke, notConnected);
+        await revokeParkedGmailTokens(null, revoke, notConnected);
         expect(revoke).not.toHaveBeenCalled();
     });
 });
