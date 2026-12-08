@@ -18,12 +18,13 @@
  */
 
 import type { CanonicalPaymentEvent } from "../interface";
-import type { PaymentStatus, SubscriptionStatus } from "@moix197/helpers";
+import type { PaymentStatus } from "@moix197/helpers";
 import {
     processPaymentWebhook,
     parsePaymentReference,
     updateSubscriptionFromWebhook,
     createRecurringInvoiceAndTransaction,
+    hasPaidProrationInvoice,
 } from "./webhook";
 import { updateTenantStatusFromPlan } from "./tenantStatus";
 import { isObjectIdString } from "@moix197/helpers";
@@ -51,6 +52,12 @@ import {
 import { findTransactionsByProviderPaymentId, type StoredTransaction } from "./transactionLookup";
 import { isEndedSubscriptionStatus } from "./subscriptionQueries";
 import { hasVerifiedPlatformPayment, isProviderSubscriptionAuthorized } from "./platformPaymentVerification";
+import {
+    checkActivation,
+    coversCurrentPeriod,
+    findOtherActiveSubscriptions,
+    isAwaitingActivation,
+} from "./activationGuard";
 import { findProviderSubscriptionSession } from "./subscription";
 import { markSubscriptionSuperseded } from "./supersededSubscriptions";
 import { writeSystemAuditLog } from "./systemAudit";
@@ -414,11 +421,13 @@ async function dispatchEventInner(
             const target = await resolveRefundTarget(event, deps, authority, providerName);
             if ("status" in target) return target;
             const handler = event.type === "payment.refunded" ? handleRefund : handleReversal;
-            return handler(event, target, deps.models, {
+            const result = await handler(event, target, deps.models, {
                 getDataFromDb: deps.getDataFromDb,
                 updateItemFromDb: deps.updateItemFromDb,
                 secureBroadcast: deps.secureBroadcast,
             });
+            if (result.status === "processed") await suspendIfRefundUncovers(target, deps);
+            return result;
         }
 
         case "ignored":
@@ -481,6 +490,19 @@ async function dispatchSubscriptionActivated(
         return { status: "ignored", message: refusal };
     }
 
+    // A suspended row comes back only with money for the current period: MP
+    // re-sends `authorized` after every charge attempt, paid or not.
+    if (resolved.subscription.status === "suspended") {
+        if (!(await coversCurrentPeriod(resolved.subscription, systemTenantId, deps))) {
+            await recordProviderAuthorization(resolved, systemTenantId, deps);
+            return {
+                status: "processed",
+                message: "Authorization recorded; a suspended subscription reactivates only with a payment covering the current period",
+            };
+        }
+        return activateResolvedSubscription(resolved, others, event.providerSubscriptionId!, systemTenantId, deps);
+    }
+
     if (awaitsProrationPayment(resolved.subscription)) {
         await recordProviderAuthorization(resolved, systemTenantId, deps);
         const paid = await hasVerifiedPlatformPayment({ subscription: resolved.subscription, systemTenantId, getDataFromDb, models });
@@ -493,13 +515,6 @@ async function dispatchSubscriptionActivated(
     }
 
     return activateResolvedSubscription(resolved, others, event.providerSubscriptionId!, systemTenantId, deps);
-}
-
-/** A subscription that was never activated: payment failures leave it here. */
-const AWAITING_ACTIVATION_STATUSES: readonly SubscriptionStatus[] = ["pending", "payment_session_pending", "pending_activation"];
-
-function isAwaitingActivation(status: unknown): boolean {
-    return AWAITING_ACTIVATION_STATUSES.includes(status as SubscriptionStatus);
 }
 
 /**
@@ -518,55 +533,6 @@ function awaitsProrationPayment(subscription: SubscriptionDoc): boolean {
         subscription.status !== "active" &&
         !isEndedSubscriptionStatus(subscription.status)
     );
-}
-
-/** Creation time (createdAt, else the ObjectId timestamp); 0 when unknown. */
-function createdAtMs(subscription: SubscriptionDoc): number {
-    const created = subscription.createdAt ? new Date(subscription.createdAt).getTime() : NaN;
-    if (!Number.isNaN(created)) return created;
-    const id = subscription._id?.toString() ?? "";
-    return isObjectIdString(id) ? parseInt(id.slice(0, 8), 16) * 1000 : 0;
-}
-
-/**
- * Whether a provider activation may (re)activate this subscription
- * (`refusal` null) plus the tenant's other active subscriptions, which the
- * activation then supersedes. Only a never-activated row (it then supersedes
- * the older plan it replaces), an already-active one (idempotent re-notify,
- * e.g. a trial gaining its provider subscription) or a provider-`suspended`
- * one with no other active subscription (recovered payment) activates; a
- * newer active subscription of the tenant always wins. Ended rows are
- * refused by the caller.
- */
-async function checkActivation(
-    subscription: SubscriptionDoc,
-    systemTenantId: string,
-    deps: WebhookDispatchDeps
-): Promise<{ refusal: string | null; others: SubscriptionDoc[] }> {
-    const status = subscription.status;
-    if (!isAwaitingActivation(status) && status !== "active" && status !== "suspended") {
-        return { refusal: `Subscription is ${status}; activation ignored`, others: [] };
-    }
-    const others = await deps.getDataFromDb<SubscriptionDoc>({
-        category: "subscriptions",
-        data: {
-            tenantId: systemTenantId,
-            parent_id: subscription.parent_id,
-            parentModel: "Tenant",
-            status: "active",
-            _id: { $ne: subscription._id },
-        },
-        models: deps.models,
-    });
-    const actives = others ?? [];
-    if (status === "suspended" && actives.length > 0) {
-        return { refusal: "Suspended subscription while the tenant has another active one; activation ignored", others: actives };
-    }
-    const mine = createdAtMs(subscription);
-    if (actives.some((other) => createdAtMs(other) > mine)) {
-        return { refusal: "The tenant has a newer active subscription; activation ignored", others: actives };
-    }
-    return { refusal: null, others: actives };
 }
 
 /** Records the provider authorization: the pending checkout session becomes `approved` (compare-and-set). */
@@ -656,6 +622,17 @@ async function activateResolvedSubscription(
         },
         { getDataFromDb, updateItemFromDb }
     );
+
+    if (resolved.subscription.meta?.unpaidLapse) {
+        await updateItemFromDb({
+            category: "subscriptions",
+            id: resolved.subscription._id.toString(),
+            data: {},
+            customUpdateField: { $unset: { "meta.unpaidLapse": "" } },
+            models,
+            filterValues: { tenantId: systemTenantId, status: "active" },
+        });
+    }
 
     // Handle mid-trial upgrade: clear trial flag and unfreeze tenant
     if (result.subscription?.meta?.trial?.isTrial) {
@@ -843,6 +820,11 @@ async function dispatchSubscriptionSuspended(
     if (subscription.status !== "active") {
         return { status: "ignored", message: `Subscription is ${subscription.status}; not suspended` };
     }
+    const paidReason = await failureOutweighedByPayment(event, subscription, systemTenantId, deps);
+    if (paidReason) {
+        console.warn("[Webhook] Failure ignored for a paid subscription", { subscriptionId: id, eventType: event.type, reason: paidReason });
+        return { status: "ignored", message: `Not suspended: ${paidReason}` };
+    }
 
     const write = await updateItemFromDb({
         category: "subscriptions",
@@ -861,6 +843,48 @@ async function dispatchSubscriptionSuspended(
         tenantId: subscription.parent_id.toString(),
     });
     return { status: "processed", message, invoiceStatus: "suspended" };
+}
+
+/** Latest `createdAt` (ms) of a paid SYSTEM transaction on this subscription's invoices; 0 when none. */
+async function latestPaidTransactionMs(subscription: SubscriptionDoc, systemTenantId: string, deps: WebhookDispatchDeps): Promise<number> {
+    const invoices = await deps.getDataFromDb<InvoiceDoc>({
+        category: "invoices",
+        data: { tenantId: systemTenantId, subscriptionId: subscription._id, status: "paid" },
+        models: deps.models,
+    });
+    if (!invoices || invoices.length === 0) return 0;
+    const transactions = await deps.getDataFromDb<TransactionDoc>({
+        category: "transactions",
+        data: { tenantId: systemTenantId, invoiceId: { $in: invoices.map((invoice) => invoice._id) }, status: "paid" },
+        models: deps.models,
+    });
+    return (transactions ?? []).reduce((latest, tx) => {
+        const ms = tx.createdAt ? new Date(tx.createdAt).getTime() : NaN;
+        return Number.isFinite(ms) && ms > latest ? ms : latest;
+    }, 0);
+}
+
+/**
+ * Why a failure / provider suspension must NOT suspend this active row
+ * (null = suspend): money already covers the current period, the failure is
+ * older than the latest successful payment (delivered late), or it is a
+ * proration failure after the proration was paid.
+ */
+async function failureOutweighedByPayment(
+    event: CanonicalPaymentEvent,
+    subscription: SubscriptionDoc,
+    systemTenantId: string,
+    deps: WebhookDispatchDeps
+): Promise<string | null> {
+    if (event.chargeKind === "proration" && (await hasPaidProrationInvoice(subscription, systemTenantId, deps.models, deps.getDataFromDb))) {
+        return "the proration is already paid";
+    }
+    if (await coversCurrentPeriod(subscription, systemTenantId, deps)) return "a verified payment covers the current period";
+    const occurredMs = event.occurredAt ? new Date(event.occurredAt).getTime() : NaN;
+    if (Number.isFinite(occurredMs) && occurredMs < (await latestPaidTransactionMs(subscription, systemTenantId, deps))) {
+        return "the failure predates the latest successful payment";
+    }
+    return null;
 }
 
 async function dispatchSubscriptionPaymentCompleted(
@@ -930,14 +954,16 @@ async function dispatchSubscriptionPaymentCompleted(
     }
 
     // GUARD: Update status to pending_activation on first payment only
+    // (compare-and-set: never overwrites a row activated meanwhile).
     if (subscription.status === "payment_session_pending") {
         await updateItemFromDb({
             category: "subscriptions",
             id: subscription._id.toString(),
             data: { status: "pending_activation" },
             models,
-            filterValues: { tenantId: systemTenantId },
+            filterValues: { tenantId: systemTenantId, status: "payment_session_pending" },
         });
+        subscription = { ...subscription, status: "pending_activation" };
         await secureBroadcast({
             event: "category:itemUpdated",
             category: "subscriptions",
@@ -977,7 +1003,7 @@ async function dispatchSubscriptionPaymentCompleted(
     }
 
     if (invoice.status === "paid" && chargeKind === "full") {
-        await reactivateUnpaidLapse(subscription, systemTenantId, deps);
+        await reactivateSuspendedIfCovered(subscription, systemTenantId, deps);
     }
     // A proration invoice is paid once per subscription, so a later full
     // charge on a former upgrade can never (re)activate it here.
@@ -1043,35 +1069,31 @@ async function flagChargeForRefundReview(
 }
 
 /**
- * A full, covering payment for a subscription the unpaid sweep suspended
- * (`meta.unpaidLapse`; its period was just advanced) reactivates it and
- * unfreezes the tenant, unless the tenant already has another active one.
+ * A verified payment covering the current period on a `suspended`
+ * subscription (unpaid-sweep lapse or provider suspension / failed charge)
+ * reactivates it and unfreezes the tenant, unless the tenant already has
+ * another active one. Compare-and-set on `suspended`; the lapse marker is
+ * `$unset` (a later lapse sets it again; a nested `$set` under null fails).
  */
-async function reactivateUnpaidLapse(
+async function reactivateSuspendedIfCovered(
     subscription: SubscriptionDoc,
     systemTenantId: string,
     deps: WebhookDispatchDeps
 ): Promise<void> {
-    if (subscription.status !== "suspended" || !subscription.meta?.unpaidLapse) return;
+    if (subscription.status !== "suspended") return;
     const { getDataFromDb, updateItemFromDb, secureBroadcast, models } = deps;
-    const others = await getDataFromDb<SubscriptionDoc>({
-        category: "subscriptions",
-        data: { tenantId: systemTenantId, parent_id: subscription.parent_id, parentModel: "Tenant", status: "active" },
-        models,
-    });
-    if ((others ?? []).length > 0) {
-        console.error("[payments] Payment for a lapsed subscription while another is active; not reactivated", {
+    if ((await findOtherActiveSubscriptions(subscription, systemTenantId, deps)).length > 0) {
+        console.error("[payments] Payment for a suspended subscription while another is active; not reactivated", {
             subscriptionId: subscription._id.toString(),
             tenantId: subscription.parent_id.toString(),
         });
         return;
     }
+    if (!(await coversCurrentPeriod(subscription, systemTenantId, deps))) return;
     const write = await updateItemFromDb({
         category: "subscriptions",
         id: subscription._id.toString(),
         data: {},
-        // $unset, not null: a later lapse sets `meta.unpaidLapse` again, and a
-        // nested `$set` under a null value fails in Mongo.
         customUpdateField: { $set: { status: "active" }, $unset: { "meta.unpaidLapse": "" } },
         models,
         filterValues: { tenantId: systemTenantId, status: "suspended" },
@@ -1082,6 +1104,46 @@ async function reactivateUnpaidLapse(
         { getDataFromDb, updateItemFromDb, secureBroadcast }
     );
     await secureBroadcast({
+        event: "category:itemUpdated",
+        category: "subscriptions",
+        itemId: subscription._id.toString(),
+        tenantId: subscription.parent_id.toString(),
+    });
+}
+
+/**
+ * After a refund / reversal: an `active` platform subscription whose current
+ * period is no longer covered by a verified payment is suspended (CAS on
+ * `active`). An old refunded charge (the current period is paid by another)
+ * or a comp changes nothing.
+ */
+async function suspendIfRefundUncovers(target: RefundTarget, deps: WebhookDispatchDeps): Promise<void> {
+    const { tenantId, transaction } = target;
+    const invoice = (await deps.getDataFromDb<InvoiceDoc>({
+        category: "invoices",
+        data: { _id: transaction.invoiceId, tenantId },
+        models: deps.models,
+    }))?.[0];
+    const subscriptionId = invoice?.subscriptionId;
+    if (!subscriptionId) return;
+    const subscription = (await deps.getDataFromDb<SubscriptionDoc>({
+        category: "subscriptions",
+        data: { _id: subscriptionId, tenantId, parentModel: "Tenant" },
+        models: deps.models,
+    }))?.[0];
+    if (!subscription || subscription.status !== "active") return;
+    const compUntil = subscription.meta?.compedBy?.until;
+    if (compUntil && new Date(compUntil).getTime() > Date.now()) return;
+    if (await coversCurrentPeriod(subscription, tenantId, deps)) return;
+    const write = await deps.updateItemFromDb({
+        category: "subscriptions",
+        id: subscription._id.toString(),
+        data: { status: "suspended" },
+        filterValues: { tenantId, status: "active" },
+        models: deps.models,
+    });
+    if (isRecord(write) && write.matchedCount === 0) return;
+    await deps.secureBroadcast({
         event: "category:itemUpdated",
         category: "subscriptions",
         itemId: subscription._id.toString(),
@@ -1308,7 +1370,7 @@ async function markInvoiceRefunded(
         id: invoice._id.toString(),
         data: { status: "refunded" },
         models,
-        filterValues: { tenantId },
+        filterValues: { tenantId, status: invoice.status },
     }), "refund invoice");
     await deps.secureBroadcast({
         event: "category:itemUpdated",
@@ -1337,7 +1399,7 @@ async function handleRefund(
             id: transaction._id.toString(),
             data: { status: "refunded", meta: event.raw },
             models,
-            filterValues: { tenantId },
+            filterValues: { tenantId, status: transaction.status },
         }), "refund transaction");
     }
 
@@ -1380,7 +1442,7 @@ async function handleReversal(
         id: transaction._id.toString(),
         data: { status: "failed", meta: event.raw },
         models,
-        filterValues: { tenantId },
+        filterValues: { tenantId, status: transaction.status },
     }), "reversal transaction");
 
     await secureBroadcast({

@@ -15,6 +15,9 @@ import { cancelProviderSubscription, findProviderSubscriptionSession } from "./s
 import { updateTenantStatusFromPlan } from "./tenantStatus";
 import { hasVerifiedPlatformPayment } from "./platformPaymentVerification";
 import { markSubscriptionSuperseded } from "./supersededSubscriptions";
+import { checkActivation } from "./activationGuard";
+import { writeSystemAuditLog } from "./systemAudit";
+import { SYSTEM_BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
 import { lapseTenantForNonPayment } from "./paymentRequiredLapse";
 import { checkDateNotification, escapeHtml } from "@moix197/helpers";
 import { resolveTenantLanguage } from "@moix197/i18n/server";
@@ -146,7 +149,8 @@ export async function cancelExpiredSubscriptions(
                     id: subscription._id.toString(),
                     data: { status: "cancelled" },
                     models,
-                    filterValues: { tenantId: systemTenantId },
+                    // Compare-and-set on the status read.
+                    filterValues: { tenantId: systemTenantId, status: subscription.status },
                 });
 
                 // Broadcast update via websocket
@@ -302,7 +306,7 @@ export async function activateScheduledSubscriptions(
                         startAt: now,
                     },
                     models,
-                    filterValues: { tenantId: systemTenantId },
+                    filterValues: { tenantId: systemTenantId, status: "scheduled" },
                 });
 
                 // Update tenant status based on plan (paused for free, active for paid)
@@ -913,7 +917,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                         "meta.trial.expiredAt": now, // Idempotency flag + analytics
                     },
                     models,
-                    filterValues: { tenantId: systemTenantId },
+                    filterValues: { tenantId: systemTenantId, status: subscription.status },
                 });
                 subscriptionsCancelled++;
 
@@ -1065,6 +1069,49 @@ function activationPeriod(subscription: SubscriptionDoc, now: Date): { currentPe
 }
 
 /**
+ * A paid `pending_activation` row the activation rule refuses (the tenant
+ * has a newer active subscription) stays `pending_activation`: it is marked
+ * `meta.activationRefused = { at, reason }` and audited ONCE
+ * (`billing.subscription.paid_activation_refused`) for an operator to refund
+ * or cancel; later runs skip it silently.
+ */
+async function recordRefusedPaidActivation(
+    subscription: SubscriptionDoc,
+    reason: string,
+    deps: LifecycleDependencies,
+): Promise<void> {
+    if (subscription.meta?.activationRefused) return;
+    const at = new Date();
+    const write = await deps.updateItemFromDb({
+        category: "subscriptions",
+        id: subscription._id.toString(),
+        data: {},
+        customUpdateField: { $set: { "meta.activationRefused": { at, reason } } },
+        filterValues: { tenantId: deps.systemTenantId, status: "pending_activation" },
+        models: deps.models,
+    });
+    if ((write as { matchedCount?: unknown } | null)?.matchedCount === 0) return;
+    console.error("[activatePaidSubscriptions] ALERT: paid subscription not activated; refund or cancel it", {
+        subscriptionId: subscription._id.toString(),
+        reason,
+    });
+    if (!deps.addItemToDb) return;
+    await writeSystemAuditLog(
+        {
+            systemTenantId: deps.systemTenantId,
+            action: SYSTEM_BILLING_AUDIT_ACTIONS.paidActivationRefused,
+            targetModel: "Subscription",
+            targetId: subscription._id.toString(),
+            targetTenantId: subscription.parent_id.toString(),
+            reason,
+            before: { status: "pending_activation" },
+            after: { status: "pending_activation", activationRefused: true },
+        },
+        { addItemToDb: deps.addItemToDb, models: deps.models },
+    );
+}
+
+/**
  * Marks the subscription's still-`pending` provider checkout session
  * `approved` once the fallback activated it, as the activation webhook does,
  * so readers of the approved session (cancellation, operator reads) find it.
@@ -1148,18 +1195,13 @@ export async function activatePaidSubscriptions(
 
                 const now = new Date();
 
-                // Cancel old active subscription for this tenant (only 1 active per tenant)
-                const oldSubscriptions = await getDataFromDb<SubscriptionDoc>({
-                    category: "subscriptions",
-                    data: {
-                        tenantId: systemTenantId,
-                        parent_id: subscription.parent_id,
-                        parentModel: "Tenant",
-                        status: "active",
-                        _id: { $ne: subscription._id },
-                    },
-                    models,
-                });
+                // Same rule as the activation webhook: never supersede a NEWER
+                // active subscription (e.g. a later checkout or an operator comp).
+                const { refusal, others: oldSubscriptions } = await checkActivation(subscription, systemTenantId, deps);
+                if (refusal) {
+                    await recordRefusedPaidActivation(subscription, refusal, deps);
+                    continue;
+                }
 
                 // The old subscription is ended here and its provider
                 // subscription cancelled by the cancel-superseded job.
