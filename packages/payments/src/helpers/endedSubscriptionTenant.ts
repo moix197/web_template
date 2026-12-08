@@ -18,6 +18,7 @@
 import { tenantStatusForPlan, updateTenantStatusFromPlan, type UpdateTenantStatusFromPlanResult } from "./tenantStatus";
 import { sendPaymentRequiredEmail } from "./paymentRequiredLapse";
 import { resolveUnpaidGraceDays } from "./unpaidActiveSweep";
+import { latestVerifiedPaidPeriodEnd } from "./platformPaymentVerification";
 import {
     toDate,
     type GetDataFromDb,
@@ -56,17 +57,36 @@ export function pendingTenantSyncMarker(reason: TenantSyncReason, notBefore: Dat
 
 /**
  * When a failed-payment / provider suspension pauses the tenant: the unpaid
- * sweep's grace (`SUBSCRIPTION_UNPAID_GRACE_DAYS`) after `currentPeriodEnd`,
- * or now when that has passed (or the period end is unknown).
+ * sweep's grace (`SUBSCRIPTION_UNPAID_GRACE_DAYS`) after the end of the
+ * latest period a VERIFIED payment paid for (`latestVerifiedPaidPeriodEnd`),
+ * never after the row's own `currentPeriodEnd` (which a comp or an operator
+ * edit can move without money). No verified payment, or that date has
+ * passed: now.
  */
-export function failedPaymentPauseDate(
-    subscription: Pick<SubscriptionDoc, "currentPeriodEnd">,
+export async function failedPaymentPauseDate(
+    subscription: SubscriptionDoc,
+    deps: Pick<EndedSubscriptionDeps, "getDataFromDb" | "models" | "systemTenantId">,
     now: Date = new Date(),
     graceDays: number = resolveUnpaidGraceDays()
-): Date {
-    if (!subscription.currentPeriodEnd) return now;
-    const end = toDate(subscription.currentPeriodEnd).getTime() + graceDays * DAY_MS;
-    return Number.isFinite(end) && end > now.getTime() ? new Date(end) : now;
+): Promise<Date> {
+    const paidThrough = await latestVerifiedPaidPeriodEnd({
+        subscription,
+        systemTenantId: deps.systemTenantId,
+        getDataFromDb: deps.getDataFromDb,
+        models: deps.models,
+    });
+    if (!paidThrough) return now;
+    const end = paidThrough.getTime() + graceDays * DAY_MS;
+    return end > now.getTime() ? new Date(end) : now;
+}
+
+/**
+ * Only a row that was `active` or `suspended` (inside its unpaid grace) gave
+ * the tenant access, so only ending one of those re-derives the tenant: ending
+ * a `pending` / `scheduled` / `payment_session_pending` row never pauses it.
+ */
+export function grantedTenantAccess(previousStatus: unknown): boolean {
+    return previousStatus === "active" || previousStatus === "suspended";
 }
 
 /** A platform subscription (SYSTEM tenant, billed to a tenant); tenant-owned customer subscriptions never are. */
@@ -85,6 +105,35 @@ export async function findActivePlatformSubscription(
         models: deps.models,
     });
     return rows?.[0] ?? null;
+}
+
+/** A trial that has not run out yet: `expireTrials` owns its tenant, never this module. */
+function isRunningTrial(subscription: SubscriptionDoc, now: Date): boolean {
+    const trial = subscription.meta?.trial;
+    if (trial?.isTrial !== true || trial.expiredAt) return false;
+    return !trial.endDate || toDate(trial.endDate).getTime() > now.getTime();
+}
+
+/**
+ * A downgrade whose start date has come: the tenant's `scheduled` platform
+ * subscription. It can only activate once the old row has ended (one active
+ * per tenant, unique index), so the tenant is left to `activate-scheduled`
+ * (free plan → active; paid plan → `requireCheckoutForScheduledPlan`, which
+ * pauses and emails once) instead of being paused and emailed here first.
+ */
+async function hasDueScheduledSuccessor(tenantId: string, deps: EndedSubscriptionDeps, now: Date): Promise<boolean> {
+    const rows = await deps.getDataFromDb<SubscriptionDoc>({
+        category: "subscriptions",
+        data: {
+            tenantId: deps.systemTenantId,
+            parentModel: "Tenant",
+            parent_id: tenantId,
+            status: "scheduled",
+            scheduledActivationDate: { $lte: now },
+        },
+        models: deps.models,
+    });
+    return (rows?.length ?? 0) > 0;
 }
 
 function syncTenantFrom(active: SubscriptionDoc | null, tenantId: string, deps: EndedSubscriptionDeps) {
@@ -111,15 +160,26 @@ async function clearPendingTenantSync(subscription: SubscriptionDoc, deps: Ended
  * it is then unpaused) and otherwise the bill-to contact gets the lapse email
  * once: the tenant write is a compare-and-set, so a replay or a concurrent
  * run sees the tenant paused already and sends nothing. Idempotent; removes
- * `meta.pendingTenantSync`. Null for a non-platform subscription (no write).
+ * `meta.pendingTenantSync`. Null, with no tenant write, for a non-platform
+ * subscription, while the tenant is on a running trial (`expireTrials` owns
+ * it), or while a due downgrade waits for `activate-scheduled`
+ * (`hasDueScheduledSuccessor`: the marker stays, so a later run finishes it).
+ * Callers only call this for a row that granted access (`grantedTenantAccess`).
  */
 export async function resolveTenantStatusForEndedSubscription(
     subscription: SubscriptionDoc,
-    deps: EndedSubscriptionDeps
+    deps: EndedSubscriptionDeps,
+    now: Date = new Date()
 ): Promise<UpdateTenantStatusFromPlanResult | null> {
     if (!isPlatformSubscription(subscription, deps.systemTenantId)) return null;
     const tenantId = subscription.parent_id.toString();
-    const result = await syncTenantFrom(await findActivePlatformSubscription(tenantId, deps), tenantId, deps);
+    const active = await findActivePlatformSubscription(tenantId, deps);
+    if (!active && (await hasDueScheduledSuccessor(tenantId, deps, now))) return null;
+    if (active && isRunningTrial(active, now)) {
+        await clearPendingTenantSync(subscription, deps);
+        return null;
+    }
+    const result = await syncTenantFrom(active, tenantId, deps);
     if (result.updated && result.newStatus === "paused") {
         const raced = await findActivePlatformSubscription(tenantId, deps);
         if (raced) {
@@ -139,19 +199,26 @@ export function getPendingTenantSyncQuery(systemTenantId: string, now: Date): Re
     return { tenantId: systemTenantId, parentModel: "Tenant", "meta.pendingTenantSync.notBefore": { $lte: now } };
 }
 
+/** Due markers finished per `cancel-expired` run; the rest wait for the next run. */
+export const PENDING_TENANT_SYNC_BATCH = 100;
+
 /**
- * Finishes every due `meta.pendingTenantSync` (run by `cancel-expired`).
- * Returns how many were synced and the failures (each row on its own).
+ * Finishes due `meta.pendingTenantSync` markers (run by `cancel-expired`), at
+ * most `batchSize` per run (index: `tenantId` + `meta.pendingTenantSync.notBefore`,
+ * partial on rows with a marker). Each finished marker is removed, so the next
+ * run reads the rest. Returns how many were synced and the failures (each row
+ * on its own).
  */
 export async function syncPendingTenantStatuses(
     deps: EndedSubscriptionDeps,
-    now: Date = new Date()
+    now: Date = new Date(),
+    batchSize: number = PENDING_TENANT_SYNC_BATCH
 ): Promise<{ synced: number; errors: Array<{ subscriptionId: SubscriptionDoc["_id"]; error: string }> }> {
     const rows = await deps.getDataFromDb<SubscriptionDoc>({
         category: "subscriptions",
         data: getPendingTenantSyncQuery(deps.systemTenantId, now),
         models: deps.models,
-        unbounded: true,
+        limit: batchSize,
     });
     const outcome = { synced: 0, errors: [] as Array<{ subscriptionId: SubscriptionDoc["_id"]; error: string }> };
     for (const row of rows ?? []) {

@@ -32,6 +32,7 @@ import { cancelProviderSubscription } from "./subscription";
 import { updateTenantStatusFromPlan } from "./tenantStatus";
 import {
     hasActivePaidPlatformSubscription,
+    grantedTenantAccess,
     pendingTenantSyncMarker,
     resolveTenantStatusForEndedSubscription,
 } from "./endedSubscriptionTenant";
@@ -51,7 +52,7 @@ import {
     type BillingActionResult,
     type BillingOperator,
 } from "./billingAdminCore";
-import { isRecord, type InvoiceDoc, type SubscriptionDoc, type TenantDoc } from "../documents";
+import { isRecord, toDate, type InvoiceDoc, type SubscriptionDoc, type TenantDoc } from "../documents";
 
 const ENDED_SUBSCRIPTION_STATUSES: readonly SubscriptionStatus[] = ["cancelled", "expired"];
 const CANCELLABLE_SUBSCRIPTION_STATUSES = SubscriptionStatusValues.filter(
@@ -135,9 +136,12 @@ async function cancellationChange(sub: SubscriptionDoc, expectedStatus: string, 
     const set: Record<string, unknown> = { status: "cancelled", cancelAt: now };
     if (providerCancel !== "skipped_no_provider_subscription") set.paypalCancelledAt = now;
     const change = subscriptionChange(sub, expectedStatus, set, deps);
-    // The tenant sync it owes commits with it (finished by cancel-expired if
-    // the post-commit `pauseTenantIfNoActivePlan` never runs).
-    change.rawUpdate = { $set: { ...set, "meta.pendingTenantSync": pendingTenantSyncMarker("cancelled", now, now) } };
+    // A row that granted access owes a tenant sync, committed with it
+    // (finished by cancel-expired if the post-commit `pauseTenantIfNoActivePlan`
+    // never runs). Ending a row that never granted access owes none.
+    if (grantedTenantAccess(expectedStatus)) {
+        change.rawUpdate = { $set: { ...set, "meta.pendingTenantSync": pendingTenantSyncMarker("cancelled", now, now) } };
+    }
     change.auditAfter = { ...set, providerCancel };
     return change;
 }
@@ -148,7 +152,8 @@ async function cancellationChange(sub: SubscriptionDoc, expectedStatus: string, 
  * Best-effort like `syncTenantStatus`; the pending marker lets the
  * `cancel-expired` job finish it.
  */
-async function pauseTenantIfNoActivePlan(sub: SubscriptionDoc, deps: BillingActionDeps): Promise<void> {
+async function pauseTenantIfNoActivePlan(sub: SubscriptionDoc, previousStatus: string, deps: BillingActionDeps): Promise<void> {
+    if (!grantedTenantAccess(previousStatus)) return;
     try {
         await resolveTenantStatusForEndedSubscription(sub, deps);
     } catch (error) {
@@ -243,6 +248,9 @@ function compFields(sub: SubscriptionDoc, periodEnd: Date, ctx: ActionContext, a
 /**
  * The comp write: `meta.compedBy` is `$set` as a whole object, because a paid
  * renewal leaves it `null` and a nested `$set` under null fails in Mongo.
+ * A comp replaces any scheduled or past end: `cancelAt` (else `cancel-expired`
+ * would cancel the comped row again at once), `paypalCancelledAt` and a
+ * pending tenant sync are removed; the comp ends at `meta.compedBy.until`.
  */
 function compRawUpdate(set: ReturnType<typeof compFields>): Record<string, unknown> {
     const { meta, ...top } = set;
@@ -251,7 +259,7 @@ function compRawUpdate(set: ReturnType<typeof compFields>): Record<string, unkno
         $set["meta.trial.endDate"] = meta.trial.endDate;
         $set["meta.trial.expiredAt"] = null;
     }
-    return { $set };
+    return { $set, $unset: { cancelAt: "", paypalCancelledAt: "", "meta.pendingTenantSync": "" } };
 }
 
 /**
@@ -384,8 +392,8 @@ function lapseRecoveryChange(sub: SubscriptionDoc, deps: BillingActionDeps): Aud
  * Manual renewal: an `active` subscription's period advances by one interval
  * exactly like a provider-paid renewal (`paidRenewalFields`, which also clears
  * a comp marker); a `suspended` one (unpaid sweep, failed charge or refund)
- * is also reactivated, unless the tenant already has another active
- * subscription. Once per invoice: the invoice compare-and-set
+ * is also reactivated when the invoice is its renewal (`paysSuspendedRenewal`),
+ * unless the tenant already has another active subscription. Once per invoice: the invoice compare-and-set
  * only lets it reach `paid` once, and both writes share the transaction. A
  * `pending_activation` subscription is left to the activation job; other
  * statuses are not advanced.
@@ -402,10 +410,23 @@ async function renewalChange(invoice: InvoiceDoc, deps: BillingActionDeps): Prom
     const sub = rows?.[0];
     if (!sub) return null;
     if (sub.status === "active") return subscriptionChange(sub, "active", paidRenewalFields(sub, nowFrom(deps)), deps);
-    if (sub.status === "suspended" && !(await hasOtherActiveSubscription(sub, deps))) {
+    if (sub.status === "suspended" && paysSuspendedRenewal(invoice, sub) && !(await hasOtherActiveSubscription(sub, deps))) {
         return lapseRecoveryChange(sub, deps);
     }
     return null;
+}
+
+/**
+ * The invoice is the renewal a suspension is about: a full (not proration)
+ * charge whose billing period ends no earlier than the row's current period
+ * (the current or the next period). An older or period-less invoice only
+ * records the payment.
+ */
+function paysSuspendedRenewal(invoice: InvoiceDoc, sub: SubscriptionDoc): boolean {
+    if (invoice.meta?.chargeKind === "proration" || !invoice.periodEnd) return false;
+    const invoiceEnd = toDate(invoice.periodEnd).getTime();
+    if (!Number.isFinite(invoiceEnd)) return false;
+    return !sub.currentPeriodEnd || invoiceEnd >= toDate(sub.currentPeriodEnd).getTime();
 }
 
 /**
@@ -486,7 +507,7 @@ export async function cancelPlatformSubscription(
     const sub = await loadPlatformSubscription(id, deps);
     if (sub.status !== expectedStatus) return notApplied(ctx.action, sub);
     const result = await commitSingle(deps, ctx, await cancellationChange(sub, expectedStatus, deps));
-    await pauseTenantIfNoActivePlan(sub, deps);
+    await pauseTenantIfNoActivePlan(sub, expectedStatus, deps);
     return result;
 }
 
@@ -567,7 +588,7 @@ export async function refundPlatformInvoice(
     if (body?.endSubscription) changes.push(await endSubscriptionChange(invoice, body, deps));
 
     const auditLogIds = await commitAuditedChanges(deps, ctx, changes);
-    if (changes[1]) await pauseTenantIfNoActivePlan(changes[1].doc as SubscriptionDoc, deps);
+    if (changes[1]) await pauseTenantIfNoActivePlan(changes[1].doc as SubscriptionDoc, changes[1].expectedStatus, deps);
     return { applied: true, action: ctx.action, targetId: id, status: "refunded", auditLogIds };
 }
 

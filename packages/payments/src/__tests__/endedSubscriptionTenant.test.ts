@@ -10,7 +10,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { dispatchWebhookEvent } from "../helpers/webhookDispatcher";
 import { activateScheduledSubscriptions, cancelExpiredSubscriptions } from "../helpers/subscriptionLifecycle";
-import { resolveTenantStatusForEndedSubscription } from "../helpers/endedSubscriptionTenant";
+import { resolveTenantStatusForEndedSubscription, syncPendingTenantStatuses } from "../helpers/endedSubscriptionTenant";
+import { cancelPlatformSubscription, compPlatformSubscription } from "../helpers/billingAdminActions";
+import type { BillingOperator } from "../helpers/billingAdminCore";
 import type { CanonicalPaymentEvent } from "../interface";
 import type { SubscriptionDoc } from "../documents";
 import { createMemoryDb, type MemoryTables, type Row } from "./memoryDb";
@@ -49,6 +51,23 @@ function tables(subscriptions: Row[], tenantStatus = "active"): MemoryTables {
     };
 }
 
+/** A verified paid invoice + PayPal transaction for the period ending at `periodEnd`. */
+function paidThrough(t: MemoryTables, periodEnd: Date, { verified = true }: { verified?: boolean } = {}): MemoryTables {
+    const invoiceId = "0000000000000000000000d0";
+    const transactionId = "0000000000000000000000f0";
+    return {
+        ...t,
+        invoices: [{
+            _id: invoiceId, tenantId: SYSTEM, subscriptionId: SUB, payerCustomerId: TENANT, status: "paid", provider: "paypal",
+            amountDue: PRICE, currency: "USD", periodStart: new Date(periodEnd.getTime() - 30 * DAY), periodEnd,
+            transactions: verified ? [transactionId] : [],
+        }],
+        transactions: verified
+            ? [{ _id: transactionId, tenantId: SYSTEM, invoiceId, provider: "paypal", transactionId: "CAP-PREV", status: "paid", amount: PRICE, currency: "USD" }]
+            : [],
+    };
+}
+
 function setup(t: MemoryTables) {
     const db = createMemoryDb(t);
     const sendEmails = vi.fn().mockResolvedValue(undefined);
@@ -61,9 +80,29 @@ function setup(t: MemoryTables) {
         sendEmails,
     };
     const lifecycle = { ...webhook, initializePaymentProvider: vi.fn(), systemTenantId: SYSTEM };
+    let ids = 0;
+    const billing = {
+        ...lifecycle,
+        addItemsWithTransaction: db.addItemsWithTransaction,
+        generateId: () => (++ids).toString(16).padStart(24, "c"),
+    };
     const tenantStatus = () => db.find("tenants", TENANT)!.status;
-    return { db, sendEmails, webhook, lifecycle, tenantStatus };
+    return { db, sendEmails, webhook, lifecycle, billing, tenantStatus };
 }
+
+const OPERATOR: BillingOperator = {
+    userId: "0000000000000000000000f8", userTenantId: "0000000000000000000000f9",
+    systemRole: "owner", membershipRole: "owner", membershipTenantId: SYSTEM,
+};
+const REASON = "Goodwill extension, support ticket #42";
+/** No provider checkout behind the subscription (comped / paid offline): operator cancel skips the provider. */
+const manual = (t: MemoryTables): MemoryTables => ({ ...t, checkoutSessions: [] });
+
+/** The tenant's running free trial (default plan): `expireTrials` owns its tenant. */
+const runningTrial = () => makeSub({
+    _id: NEXT, planId: FREE_PLAN, price: 0, currentPeriodEnd: daysFromNow(20),
+    meta: { trial: { isTrial: true, startDate: daysFromNow(-10), endDate: daysFromNow(20) } },
+});
 
 let seq = 0;
 function event(overrides: Partial<CanonicalPaymentEvent> & Pick<CanonicalPaymentEvent, "type">): CanonicalPaymentEvent {
@@ -174,9 +213,9 @@ describe("failed payment", () => {
         expect(sendEmails).toHaveBeenCalledTimes(1);
     });
 
-    it("within the grace: tenant stays active until currentPeriodEnd + grace, then cancel-expired pauses it", async () => {
+    it("within the grace: tenant stays active until the verified paid period end + grace, then cancel-expired pauses it", async () => {
         vi.useFakeTimers({ toFake: ["Date"] });
-        const { db, sendEmails, webhook, lifecycle, tenantStatus } = setup(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]));
+        const { db, sendEmails, webhook, lifecycle, tenantStatus } = setup(paidThrough(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]), daysFromNow(-1)));
         await dispatchWebhookEvent(failed(), webhook, "paypal");
         expect(db.find("subscriptions", SUB)!.status).toBe("suspended");
         expect(tenantStatus()).toBe("active");
@@ -196,14 +235,14 @@ describe("failed payment", () => {
 
     it("SUBSCRIPTION_UNPAID_GRACE_DAYS=0 pauses at once", async () => {
         vi.stubEnv("SUBSCRIPTION_UNPAID_GRACE_DAYS", "0");
-        const { webhook, tenantStatus } = setup(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]));
+        const { webhook, tenantStatus } = setup(paidThrough(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]), daysFromNow(-1)));
         await dispatchWebhookEvent(failed(), webhook, "paypal");
         expect(tenantStatus()).toBe("paused");
     });
 
     it("a covering payment inside the grace reactivates; the due sync then leaves the tenant active", async () => {
         vi.useFakeTimers({ toFake: ["Date"] });
-        const { db, sendEmails, webhook, lifecycle, tenantStatus } = setup(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]));
+        const { db, sendEmails, webhook, lifecycle, tenantStatus } = setup(paidThrough(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]), daysFromNow(-1)));
         await dispatchWebhookEvent(failed(), webhook, "paypal");
         await dispatchWebhookEvent(paid("CAP-1"), webhook, "paypal");
         expect(db.find("subscriptions", SUB)!.status).toBe("active");
@@ -234,6 +273,38 @@ describe("failed payment", () => {
         expect(tenantStatus()).toBe("paused");
         expect(sendEmails).toHaveBeenCalledTimes(1);
         expect(db.find("subscriptions", SUB)!.meta).not.toHaveProperty("pendingTenantSync");
+    });
+});
+
+describe("failed payment grace comes from the latest verified paid period", () => {
+    it("no verified payment at all: paused at once", async () => {
+        const { sendEmails, webhook, tenantStatus } = setup(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]));
+        await dispatchWebhookEvent(failed(), webhook, "paypal");
+        expect(tenantStatus()).toBe("paused");
+        expect(sendEmails).toHaveBeenCalledTimes(1);
+    });
+
+    it("a currentPeriodEnd moved ahead without money gives no grace: the verified period ended long ago", async () => {
+        const { webhook, tenantStatus } = setup(paidThrough(tables([makeSub({ currentPeriodEnd: daysFromNow(20) })]), daysFromNow(-10)));
+        await dispatchWebhookEvent(failed(), webhook, "paypal");
+        expect(tenantStatus()).toBe("paused");
+    });
+
+    it("a paid invoice without a verified transaction gives no grace", async () => {
+        const { webhook, tenantStatus } = setup(paidThrough(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]), daysFromNow(-1), { verified: false }));
+        await dispatchWebhookEvent(failed(), webhook, "paypal");
+        expect(tenantStatus()).toBe("paused");
+    });
+
+    it("the latest of several verified periods counts", async () => {
+        const t = paidThrough(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]), daysFromNow(-1));
+        t.invoices.push({ ...t.invoices[0], _id: "0000000000000000000000d9", periodEnd: daysFromNow(-31), transactions: ["0000000000000000000000f9"] });
+        t.transactions.push({ ...t.transactions[0], _id: "0000000000000000000000f9", invoiceId: "0000000000000000000000d9", transactionId: "CAP-OLD" });
+        const { db, webhook, tenantStatus } = setup(t);
+        await dispatchWebhookEvent(failed(), webhook, "paypal");
+        expect(tenantStatus()).toBe("active");
+        const marker = (db.find("subscriptions", SUB)!.meta as Row).pendingTenantSync as Row;
+        expect((marker.notBefore as Date).getTime()).toBeGreaterThan(Date.now() + DAY);
     });
 });
 
@@ -310,18 +381,198 @@ describe("cancel-expired", () => {
         expect(sendEmails).toHaveBeenCalledTimes(1);
     });
 
+    // The unique index (one active platform subscription per tenant) means a
+    // due free successor can only activate once cancel-expired ended the old row.
+    const downgrade = (price: number) => makeSub({
+        _id: NEXT, status: "scheduled", price, planId: "0000000000000000000000e2", scheduledActivationDate: daysFromNow(-1),
+        createdAt: daysFromNow(-5),
+    });
+
+    it("activate-scheduled cannot activate the successor while the old row is active (unique index)", async () => {
+        const { db, lifecycle } = setup(tables([makeSub({ cancelAt: daysFromNow(-1) }), downgrade(0)]));
+        const result = await activateScheduledSubscriptions(lifecycle);
+        expect(result.failed).toBe(1);
+        expect(db.find("subscriptions", NEXT)!.status).toBe("scheduled");
+    });
+
     it.each([
         ["cancel-expired first", true],
         ["activate-scheduled first", false],
-    ])("a downgrade to a scheduled plan: %s, the tenant ends on the new plan", async (_label, cancelFirst) => {
-        const scheduled = makeSub({
-            _id: NEXT, status: "scheduled", price: 0, planId: "0000000000000000000000e2", scheduledActivationDate: daysFromNow(-1),
-            createdAt: daysFromNow(-5),
-        });
-        const { lifecycle, tenantStatus } = setup(tables([makeSub({ cancelAt: daysFromNow(-1) }), scheduled]));
+    ])("a downgrade to a free scheduled plan (%s): never paused, no email, ends on the new plan", async (_label, cancelFirst) => {
+        const { db, sendEmails, lifecycle, tenantStatus } = setup(tables([makeSub({ cancelAt: daysFromNow(-1) }), downgrade(0)]));
+        if (!cancelFirst) await activateScheduledSubscriptions(lifecycle); // E11000: retried next tick
+        await cancelExpiredSubscriptions(lifecycle);
+        expect(tenantStatus()).toBe("active"); // left to activate-scheduled
+        expect(sendEmails).not.toHaveBeenCalled();
+        await activateScheduledSubscriptions(lifecycle);
+        await cancelExpiredSubscriptions(lifecycle); // finishes the deferred marker
+        expect(db.find("subscriptions", NEXT)!.status).toBe("active");
+        expect(db.find("subscriptions", SUB)!.meta).not.toHaveProperty("pendingTenantSync");
+        expect(tenantStatus()).toBe("active");
+        expect(sendEmails).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["cancel-expired first", true],
+        ["activate-scheduled first", false],
+    ])("a downgrade to a paid scheduled plan (%s): paused once, exactly one email", async (_label, cancelFirst) => {
+        const { db, sendEmails, lifecycle, tenantStatus } = setup(tables([makeSub({ cancelAt: daysFromNow(-1) }), downgrade(5)]));
         if (cancelFirst) await cancelExpiredSubscriptions(lifecycle);
         await activateScheduledSubscriptions(lifecycle);
-        if (!cancelFirst) await cancelExpiredSubscriptions(lifecycle);
+        await cancelExpiredSubscriptions(lifecycle);
+        await cancelExpiredSubscriptions(lifecycle);
+        expect(db.find("subscriptions", NEXT)!.status).toBe("payment_session_pending");
+        expect(db.find("subscriptions", SUB)!.status).toBe("cancelled");
+        expect(db.find("subscriptions", SUB)!.meta).not.toHaveProperty("pendingTenantSync");
+        expect(tenantStatus()).toBe("paused");
+        expect(sendEmails).toHaveBeenCalledTimes(1);
+    });
+});
+
+// ==================== review round 1 ====================
+
+describe("comp of an ended subscription", () => {
+    it("cancel, then comp, then cancel-expired: the comp holds (tenant active, no email)", async () => {
+        const { db, sendEmails, lifecycle, billing, tenantStatus } = setup(tables([makeSub({ cancelAt: daysFromNow(-1), currentPeriodEnd: daysFromNow(-1) })]));
+        await cancelExpiredSubscriptions(lifecycle);
+        expect(tenantStatus()).toBe("paused");
+        sendEmails.mockClear();
+
+        await compPlatformSubscription(
+            { subscriptionId: SUB, expectedStatus: "cancelled", periodEnd: daysFromNow(30).toISOString(), reason: REASON },
+            OPERATOR, billing,
+        );
         expect(tenantStatus()).toBe("active");
+        const comped = db.find("subscriptions", SUB)!;
+        expect(comped).not.toHaveProperty("cancelAt");
+        expect(comped).not.toHaveProperty("paypalCancelledAt");
+        expect(comped.meta).not.toHaveProperty("pendingTenantSync");
+
+        await cancelExpiredSubscriptions(lifecycle);
+        expect(db.find("subscriptions", SUB)!.status).toBe("active");
+        expect(tenantStatus()).toBe("active");
+        expect(sendEmails).not.toHaveBeenCalled();
+    });
+
+    it("the comp still ends on its own at periodEnd", async () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        const { db, lifecycle, billing, tenantStatus } = setup(tables([makeSub({ status: "cancelled", cancelAt: daysFromNow(-1), paypalCancelledAt: daysFromNow(-1) })], "paused"));
+        await compPlatformSubscription(
+            { subscriptionId: SUB, expectedStatus: "cancelled", periodEnd: daysFromNow(5).toISOString(), reason: REASON },
+            OPERATOR, billing,
+        );
+        vi.setSystemTime(Date.now() + 6 * DAY);
+        await cancelExpiredSubscriptions(lifecycle);
+        expect(db.find("subscriptions", SUB)!.status).toBe("cancelled");
+        expect(tenantStatus()).toBe("paused");
+    });
+});
+
+describe("only a row that granted access re-derives the tenant", () => {
+    it("operator cancel of a pending row leaves a tenant on a running trial active, no email", async () => {
+        const { sendEmails, billing, tenantStatus } = setup(manual(tables([makeSub({ status: "pending" }), runningTrial()])));
+        await cancelPlatformSubscription({ subscriptionId: SUB, expectedStatus: "pending", reason: REASON }, OPERATOR, billing);
+        expect(tenantStatus()).toBe("active");
+        expect(sendEmails).not.toHaveBeenCalled();
+    });
+
+    it.each(["pending", "scheduled", "payment_session_pending"])(
+        "operator cancel of a %s row with no other subscription does not pause the tenant",
+        async (status) => {
+            const { db, sendEmails, billing, lifecycle, tenantStatus } = setup(manual(tables([makeSub({ status })])));
+            await cancelPlatformSubscription({ subscriptionId: SUB, expectedStatus: status, reason: REASON }, OPERATOR, billing);
+            await cancelExpiredSubscriptions(lifecycle); // no marker left to finish either
+            expect(db.find("subscriptions", SUB)!.status).toBe("cancelled");
+            expect(db.find("subscriptions", SUB)!.meta).not.toHaveProperty("pendingTenantSync");
+            expect(tenantStatus()).toBe("active");
+            expect(sendEmails).not.toHaveBeenCalled();
+        },
+    );
+
+    it("subscription.expired on a never-activated row leaves a tenant on a running trial active", async () => {
+        const { db, sendEmails, webhook, tenantStatus } = setup(tables([makeSub({ status: "payment_session_pending" }), runningTrial()]));
+        await dispatchWebhookEvent(event({ type: "subscription.expired", providerSubscriptionId: "PROV-SUB" }), webhook, "paypal");
+        expect(db.find("subscriptions", SUB)!.status).toBe("expired");
+        expect(tenantStatus()).toBe("active");
+        expect(sendEmails).not.toHaveBeenCalled();
+    });
+
+    it("a redelivered subscription.expired (row already expired) does nothing to the tenant", async () => {
+        const { sendEmails, webhook, tenantStatus } = setup(tables([makeSub({ status: "expired" })]));
+        await dispatchWebhookEvent(event({ type: "subscription.expired", providerSubscriptionId: "PROV-SUB" }), webhook, "paypal");
+        expect(tenantStatus()).toBe("active");
+        expect(sendEmails).not.toHaveBeenCalled();
+    });
+
+    it("the helper never pauses a tenant whose active subscription is a running trial", async () => {
+        const { sendEmails, lifecycle, tenantStatus } = setup(tables([makeSub({ status: "cancelled" }), runningTrial()]));
+        await resolveTenantStatusForEndedSubscription(makeSub({ status: "cancelled" }) as unknown as SubscriptionDoc, lifecycle);
+        expect(tenantStatus()).toBe("active");
+        expect(sendEmails).not.toHaveBeenCalled();
+    });
+});
+
+describe("every write that makes a row active drops meta.pendingTenantSync", () => {
+    it("reactivation by a covering payment inside the grace", async () => {
+        const { db, webhook } = setup(paidThrough(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]), daysFromNow(-1)));
+        await dispatchWebhookEvent(failed(), webhook, "paypal");
+        expect(db.find("subscriptions", SUB)!.meta).toHaveProperty("pendingTenantSync");
+        await dispatchWebhookEvent(paid("CAP-7"), webhook, "paypal");
+        expect(db.find("subscriptions", SUB)!.status).toBe("active");
+        expect(db.find("subscriptions", SUB)!.meta).not.toHaveProperty("pendingTenantSync");
+    });
+
+    it("activation of a never-activated row carrying a stale marker", async () => {
+        const stale = { at: daysFromNow(-2), reason: "cancelled", notBefore: daysFromNow(5) };
+        const t = tables([makeSub({ status: "payment_session_pending", currentPeriodEnd: daysFromNow(20), createdAt: daysFromNow(0), meta: { pendingTenantSync: stale } })], "paused");
+        t.checkoutSessions[0].status = "pending";
+        const { db, webhook, tenantStatus } = setup(t);
+        await dispatchWebhookEvent(paid("CAP-8"), webhook, "paypal");
+        await dispatchWebhookEvent(event({ type: "subscription.activated", providerSubscriptionId: "PROV-SUB" }), webhook, "paypal");
+        expect(db.find("subscriptions", SUB)!.status).toBe("active");
+        expect(db.find("subscriptions", SUB)!.meta).not.toHaveProperty("pendingTenantSync");
+        expect(tenantStatus()).toBe("active");
+    });
+});
+
+describe("a refund on a row already suspended inside its grace", () => {
+    it("pauses the tenant at once, one email", async () => {
+        const { db, sendEmails, webhook, lifecycle, tenantStatus } = setup(paidThrough(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]), daysFromNow(-1)));
+        await dispatchWebhookEvent(failed(), webhook, "paypal");
+        expect(tenantStatus()).toBe("active"); // inside the grace
+
+        const result = await dispatchWebhookEvent(event({ type: "payment.refunded", captureId: "CAP-PREV" }), webhook, "paypal");
+        expect(result.status).toBe("processed");
+        expect(db.find("subscriptions", SUB)!.status).toBe("suspended");
+        expect(tenantStatus()).toBe("paused");
+        expect(db.find("subscriptions", SUB)!.meta).not.toHaveProperty("pendingTenantSync");
+        await cancelExpiredSubscriptions(lifecycle);
+        expect(sendEmails).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("the pending tenant sync scan", () => {
+    const due = (id: string, parent: string) => makeSub({
+        _id: id, parent_id: parent, status: "cancelled",
+        meta: { pendingTenantSync: { at: daysFromNow(-1), reason: "cancelled", notBefore: daysFromNow(-1) } },
+    });
+
+    it("reads only due markers, in a bounded batch per run; the rest are finished by the next run", async () => {
+        const t = tables([due(SUB, TENANT), due(NEXT, OTHER_TENANT), due("0000000000000000000000b3", "0000000000000000000000ac")]);
+        t.subscriptions.push(makeSub({
+            _id: "0000000000000000000000b4", status: "suspended",
+            meta: { pendingTenantSync: { at: new Date(), reason: "payment_failed", notBefore: daysFromNow(2) } },
+        }));
+        const { db, lifecycle } = setup(t);
+        const pending = () => db.tables.subscriptions.filter((row) => (row.meta as Row | undefined)?.pendingTenantSync).length;
+
+        expect((await syncPendingTenantStatuses(lifecycle, new Date(), 2)).synced).toBe(2);
+        expect(db.getDataFromDb).toHaveBeenCalledWith(expect.objectContaining({
+            data: expect.objectContaining({ "meta.pendingTenantSync.notBefore": { $lte: expect.any(Date) } }),
+            limit: 2,
+        }));
+        expect(pending()).toBe(2); // one due left + the not-yet-due one
+        expect((await syncPendingTenantStatuses(lifecycle, new Date(), 2)).synced).toBe(1);
+        expect(pending()).toBe(1); // only the not-yet-due marker stays
     });
 });

@@ -123,6 +123,12 @@ subscriptionSchema.index(
     { tenantId: 1, parent_id: 1 },
     { unique: true, partialFilterExpression: { status: "scheduled" } }
 );
+// cancel-expired's scan for due tenant syncs (`syncPendingTenantStatuses`,
+// @moix197/payments): only rows that carry a marker are indexed.
+subscriptionSchema.index(
+    { tenantId: 1, "meta.pendingTenantSync.notBefore": 1 },
+    { partialFilterExpression: { "meta.pendingTenantSync.notBefore": { $exists: true } } }
+);
 /*subscriptionSchema.pre(/^find/, function (next) {
     (this as any).populate({ path: "planId", select: "name" });
     next();

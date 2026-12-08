@@ -13,7 +13,7 @@ import {
 } from "@/lib/fileSystemParentAccess";
 import { requireRouteUserTenant } from "@/lib/routeContext";
 import type { AuthenticatedUserTenant, VerifiedSessionUser } from "@moix197/auth/src/types";
-import type { DataRecord } from "@moix197/helpers";
+import { assertTenantActive, type DataRecord } from "@moix197/helpers";
 
 interface CreateFolderRequestBody {
 	name: string;
@@ -29,6 +29,8 @@ async function createFolderRoute(): Promise<{ message: string }> {
 	const { name, parentId, parentCategory, parentFolderId } = body;
 	// requiredPermissions below: the guard resolved the membership or threw.
 	const userTenant = requireRouteUserTenant(ctx);
+	// A paused tenant is read-only (ended subscription or trial).
+	assertTenantActive(userTenant);
 
 	await authorizeFolderTarget(parentCategory, parentFolderId, userTenant, ctx.userToken);
 

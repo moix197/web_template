@@ -64,6 +64,7 @@ import { writeSystemAuditLog } from "./systemAudit";
 import { SYSTEM_BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
 import {
     failedPaymentPauseDate,
+    grantedTenantAccess,
     isPlatformSubscription,
     pendingTenantSyncMarker,
     resolveTenantStatusForEndedSubscription,
@@ -677,12 +678,14 @@ async function activateResolvedSubscription(
         throw error;
     }
 
-    if (resolved.subscription.meta?.unpaidLapse) {
+    // An active row owes no lapse and no tenant sync (a stale one would make
+    // cancel-expired re-derive the tenant from it later).
+    if (resolved.subscription.meta?.unpaidLapse || resolved.subscription.meta?.pendingTenantSync) {
         await updateItemFromDb({
             category: "subscriptions",
             id: resolved.subscription._id.toString(),
             data: {},
-            customUpdateField: { $unset: { "meta.unpaidLapse": "" } },
+            customUpdateField: { $unset: { "meta.unpaidLapse": "", "meta.pendingTenantSync": "" } },
             models,
             filterValues: { tenantId: systemTenantId, status: "active" },
         });
@@ -796,14 +799,30 @@ async function dispatchSubscriptionExpired(
     const { getDataFromDb, updateItemFromDb, secureBroadcast, models } = deps;
     const systemTenantId = event.tenantId;
 
+    const lookup = {
+        providerSubscriptionId: event.providerSubscriptionId!,
+        tenantId: systemTenantId,
+        models,
+    };
+    const dbDeps = { getDataFromDb, updateItemFromDb };
+    const resolved = await updateSubscriptionFromWebhook({ ...lookup, subscriptionData: {}, readOnly: true }, dbDeps);
+    // Only ending a row that granted access re-derives the tenant: a
+    // never-activated row, or a redelivery (row already expired), does not.
+    const endsAccess = grantedTenantAccess(resolved.subscription.status)
+        && isPlatformSubscription(resolved.subscription, systemTenantId);
+    const now = new Date();
     const result = await updateSubscriptionFromWebhook(
         {
-            providerSubscriptionId: event.providerSubscriptionId!,
-            subscriptionData: { status: "expired", cancelAt: new Date() },
-            tenantId: systemTenantId,
-            models,
+            ...lookup,
+            subscriptionData: {
+                status: "expired",
+                cancelAt: now,
+                // Crash safety: cancel-expired finishes the sync if this run dies.
+                ...(endsAccess ? { "meta.pendingTenantSync": pendingTenantSyncMarker("expired", now, now) } : {}),
+            },
+            preResolved: resolved,
         },
-        { getDataFromDb, updateItemFromDb }
+        dbDeps
     );
 
     await secureBroadcast({
@@ -812,9 +831,9 @@ async function dispatchSubscriptionExpired(
         itemId: result.subscription._id.toString(),
         tenantId: result.subscription.parent_id.toString(),
     });
-    // Not a compare-and-set: a redelivery writes `expired` again and re-runs
-    // this (idempotent) sync, which also finishes one a crash interrupted.
-    await resolveTenantStatusForEndedSubscription(result.subscription, endedSubscriptionDeps(deps, systemTenantId));
+    if (endsAccess) {
+        await resolveTenantStatusForEndedSubscription(result.subscription, endedSubscriptionDeps(deps, systemTenantId));
+    }
 
     return {
         status: "processed",
@@ -883,10 +902,13 @@ async function dispatchSubscriptionSuspended(
         return { status: "ignored", message: `Not suspended: ${paidReason}` };
     }
 
-    // The tenant pause waits for the unpaid grace after the period end (the
-    // same tolerance the unpaid sweep gives); the marker makes it resumable.
+    // The tenant pause waits for the unpaid grace after the last verified paid
+    // period (the same tolerance the unpaid sweep gives); the marker makes it
+    // resumable. Only platform subscriptions pause a tenant.
     const now = new Date();
-    const pauseAt = failedPaymentPauseDate(subscription, now);
+    const pauseAt = isPlatformSubscription(subscription, systemTenantId)
+        ? await failedPaymentPauseDate(subscription, endedSubscriptionDeps(deps, systemTenantId), now)
+        : now;
     const suspended = await suspendActiveSubscription(subscription, systemTenantId, pendingTenantSyncMarker("payment_failed", pauseAt, now), deps);
     if (!suspended) {
         return { status: "ignored", message: "Subscription changed meanwhile; not suspended" };
@@ -1220,8 +1242,9 @@ async function flagChargeForRefundReview(
  * A verified payment covering the current period on a `suspended`
  * subscription (unpaid-sweep lapse or provider suspension / failed charge)
  * reactivates it and unfreezes the tenant, unless the tenant already has
- * another active one. Compare-and-set on `suspended`; the lapse marker is
- * `$unset` (a later lapse sets it again; a nested `$set` under null fails).
+ * another active one. Compare-and-set on `suspended`; the lapse and pending
+ * tenant sync markers are `$unset` (a later lapse sets them again; a nested
+ * `$set` under null fails).
  */
 async function reactivateSuspendedIfCovered(
     subscription: SubscriptionDoc,
@@ -1242,7 +1265,7 @@ async function reactivateSuspendedIfCovered(
         category: "subscriptions",
         id: subscription._id.toString(),
         data: {},
-        customUpdateField: { $set: { status: "active" }, $unset: { "meta.unpaidLapse": "" } },
+        customUpdateField: { $set: { status: "active" }, $unset: { "meta.unpaidLapse": "", "meta.pendingTenantSync": "" } },
         models,
         filterValues: { tenantId: systemTenantId, status: "suspended" },
     });
@@ -1262,8 +1285,9 @@ async function reactivateSuspendedIfCovered(
 /**
  * After a refund / reversal: an `active` platform subscription whose current
  * period is no longer covered by a verified payment is suspended (CAS on
- * `active`). An old refunded charge (the current period is paid by another)
- * or a comp changes nothing.
+ * `active`); a platform row already `suspended` loses its unpaid grace
+ * (`expireSuspensionGrace`). An old refunded charge (the current period is
+ * paid by another) or a comp changes nothing.
  */
 async function suspendIfRefundUncovers(target: RefundTarget, systemTenantId: string, deps: WebhookDispatchDeps): Promise<void> {
     const { tenantId, transaction } = target;
@@ -1279,12 +1303,16 @@ async function suspendIfRefundUncovers(target: RefundTarget, systemTenantId: str
         data: { _id: subscriptionId, tenantId, parentModel: "Tenant" },
         models: deps.models,
     }))?.[0];
-    if (!subscription || subscription.status !== "active") return;
-    if (isCompRunning(subscription)) return;
-    if (await coversCurrentPeriod(subscription, tenantId, deps)) return;
+    if (!subscription || isCompRunning(subscription)) return;
     // The money was given back: the tenant pause is due at once (no grace).
     const now = new Date();
     const marker = isPlatformSubscription(subscription, systemTenantId) ? pendingTenantSyncMarker("refund", now, now) : null;
+    if (subscription.status === "suspended" && marker) {
+        await expireSuspensionGrace(subscription, marker, systemTenantId, deps);
+        return;
+    }
+    if (subscription.status !== "active") return;
+    if (await coversCurrentPeriod(subscription, tenantId, deps)) return;
     if (!(await suspendActiveSubscription(subscription, tenantId, marker, deps))) return;
     await deps.secureBroadcast({
         event: "category:itemUpdated",
@@ -1292,6 +1320,29 @@ async function suspendIfRefundUncovers(target: RefundTarget, systemTenantId: str
         itemId: subscription._id.toString(),
         tenantId: subscription.parent_id.toString(),
     });
+    await resolveTenantStatusForEndedSubscription(subscription, endedSubscriptionDeps(deps, systemTenantId));
+}
+
+/**
+ * A refund on a platform row already `suspended` (failed payment, maybe still
+ * inside its unpaid grace): the grace no longer applies, so the pending
+ * tenant sync becomes due now (CAS on `suspended`) and runs at once.
+ */
+async function expireSuspensionGrace(
+    subscription: SubscriptionDoc,
+    marker: PendingTenantSync,
+    systemTenantId: string,
+    deps: WebhookDispatchDeps
+): Promise<void> {
+    const write = await deps.updateItemFromDb({
+        category: "subscriptions",
+        id: subscription._id.toString(),
+        data: {},
+        customUpdateField: { $set: { "meta.pendingTenantSync": marker } },
+        models: deps.models,
+        filterValues: { tenantId: systemTenantId, status: "suspended" },
+    });
+    if (isRecord(write) && write.matchedCount === 0) return;
     await resolveTenantStatusForEndedSubscription(subscription, endedSubscriptionDeps(deps, systemTenantId));
 }
 

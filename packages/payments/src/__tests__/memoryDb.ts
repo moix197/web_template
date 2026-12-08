@@ -4,10 +4,21 @@
  * billing lifecycle tests (equality, dotted paths, $in/$nin/$ne/$lt/$lte/$gt/
  * $gte/$exists, $or/$and), `$set` of flattened dot paths (throwing like Mongo
  * on a null parent) and raw `$set` / `$unset` / `$addToSet`. Ids compare as
- * strings, dates by time.
+ * strings, dates by time. Enforces the Subscription model's partial unique
+ * indexes (one `active` per tenantId+parentModel+parent_id, one `scheduled`
+ * per tenantId+parent_id) like Mongo: a write that breaks one throws E11000
+ * and changes nothing. `addItemsWithTransaction` applies all or nothing.
  */
 import { vi } from "vitest";
-import { isRecord, type DbFilter, type DbInsertQuery, type DbReadQuery, type DbUpdateQuery, type UpdateItemFromDb } from "../documents";
+import {
+    isRecord,
+    type AddItemsWithTransaction,
+    type DbFilter,
+    type DbInsertQuery,
+    type DbReadQuery,
+    type DbUpdateQuery,
+    type UpdateItemFromDb,
+} from "../documents";
 import { mockAddItemToDb, mockGetDataFromDb } from "./fakeDb";
 
 export type Row = Record<string, unknown>;
@@ -137,30 +148,87 @@ function nextId(): string {
     return idCounter.toString(16).padStart(24, "f");
 }
 
+/** Partial unique indexes of `Subscription.model.ts`: key fields per status. */
+const SUBSCRIPTION_UNIQUE_INDEXES: Array<{ status: string; keys: string[] }> = [
+    { status: "active", keys: ["tenantId", "parentModel", "parent_id"] },
+    { status: "scheduled", keys: ["tenantId", "parent_id"] },
+];
+
+function assertUniqueIndexes(category: string, rows: Row[]): void {
+    if (category !== "subscriptions") return;
+    for (const { status, keys } of SUBSCRIPTION_UNIQUE_INDEXES) {
+        const seen = new Set<string>();
+        for (const row of rows.filter((r) => r.status === status)) {
+            const key = keys.map((k) => String(toComparable(readPath(row, k)))).join("|");
+            if (seen.has(key)) throw new Error(`E11000 duplicate key error collection: subscriptions (${status}: ${key})`);
+            seen.add(key);
+        }
+    }
+}
+
 /** In-memory db: tables keyed by category; the mocks read and write them. */
 export function createMemoryDb(tables: MemoryTables) {
     const table = (category: string) => (tables[category] ??= []);
 
-    const getDataFromDb = mockGetDataFromDb(async ({ category, data }: DbReadQuery) =>
+    const getDataFromDb = mockGetDataFromDb(async ({ category, data, limit }: DbReadQuery) =>
         // Copies, like lean reads: later writes never change a row already read.
-        table(category).filter((row) => matchesFilter(row, data ?? {})).map((row) => structuredClone(row)),
+        table(category)
+            .filter((row) => matchesFilter(row, data ?? {}))
+            .slice(0, limit && limit > 0 ? limit : undefined)
+            .map((row) => structuredClone(row)),
     );
 
-    const addItemToDb = mockAddItemToDb(async ({ category, data }: DbInsertQuery) => {
+    /** Runs `write` on a copy of the tables and keeps it only when every unique index still holds. */
+    const commit = <T>(write: () => T): T => {
+        const snapshot = structuredClone(tables);
+        try {
+            const result = write();
+            for (const [category, rows] of Object.entries(tables)) assertUniqueIndexes(category, rows);
+            return result;
+        } catch (error) {
+            for (const key of Object.keys(tables)) delete tables[key];
+            Object.assign(tables, snapshot);
+            throw error;
+        }
+    };
+
+    const insertRow = (category: string, data: object): Row => {
         const row: Row = { _id: nextId(), ...data };
         table(category).push(row);
         return row;
-    });
+    };
 
-    const updateItemFromDb = vi.fn<UpdateItemFromDb>(async ({ category, id, data, filterValues, customUpdateField }: DbUpdateQuery) => {
-        const filter = { ...(filterValues ?? {}), _id: id };
-        const row = table(category).find((r) => matchesFilter(r, filter));
-        if (!row) return { matchedCount: 0, modifiedCount: 0 };
-        applyMongoUpdate(row, data, isRecord(customUpdateField) ? customUpdateField : null);
-        return { matchedCount: 1, modifiedCount: 1 };
-    });
+    const addItemToDb = mockAddItemToDb(async ({ category, data }: DbInsertQuery) =>
+        commit(() => insertRow(category, data)),
+    );
+
+    const updateItemFromDb = vi.fn<UpdateItemFromDb>(async ({ category, id, data, filterValues, customUpdateField }: DbUpdateQuery) =>
+        commit(() => {
+            const filter = { ...(filterValues ?? {}), _id: id };
+            const row = table(category).find((r) => matchesFilter(r, filter));
+            if (!row) return { matchedCount: 0, modifiedCount: 0 };
+            applyMongoUpdate(row, data, isRecord(customUpdateField) ? customUpdateField : null);
+            return { matchedCount: 1, modifiedCount: 1 };
+        }),
+    );
+
+    /** All operations or none; an update that matches nothing aborts like `@moix197/db`. */
+    const addItemsWithTransaction = vi.fn<AddItemsWithTransaction>(async ({ operations }) =>
+        commit(() => {
+            for (const op of operations) {
+                if (op.type === "insert") {
+                    insertRow(op.category, op.data);
+                    continue;
+                }
+                const row = table(op.category).find((r) => matchesFilter(r, op.filter));
+                if (!row) throw new Error(`Transaction failed: Failed to update document in ${op.category}`);
+                applyMongoUpdate(row, op.update, op.rawUpdate ?? null);
+            }
+            return [];
+        }),
+    );
 
     const find = (category: string, id: string): Row | undefined => table(category).find((r) => isEqual(r._id, id));
 
-    return { tables, getDataFromDb, addItemToDb, updateItemFromDb, find };
+    return { tables, getDataFromDb, addItemToDb, updateItemFromDb, addItemsWithTransaction, find };
 }

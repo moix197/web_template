@@ -1556,7 +1556,7 @@ Automated workers manage subscription state transitions (the main ones below; al
 
 **Runs:** Every 15 minutes
 **Finds:** Subscriptions where `status="active"` AND `cancelAt <= now()`, or a comp that ran out (`meta.compedBy.until <= now()`)
-**Action:** Sets `status="cancelled"` (compare-and-set) and re-derives the tenant: with no other active paid platform subscription the workspace goes **read-only** (tenant `paused`, like an expired trial) and the bill-to contact gets the "payment not received" lapse email (once). Then it finishes every due `meta.pendingTenantSync` (a run that died between the two writes, or a failed-payment suspension whose unpaid grace ran out).
+**Action:** Sets `status="cancelled"` (compare-and-set) and re-derives the tenant: with no other active paid platform subscription the workspace goes **read-only** (tenant `paused`, like an expired trial) and the bill-to contact gets the "payment not received" lapse email (once). When the tenant has a due `scheduled` downgrade the tenant is left to `activate-scheduled` (no pause, no email here: the successor can only activate once this row ended). Then it finishes every due `meta.pendingTenantSync` (a run that died between the two writes, a failed-payment suspension whose unpaid grace ran out, or a downgrade that has since activated).
 
 **Why:** When users downgrade or cancel subscriptions, they keep access until the billing period ends (`cancelAt`). This worker automatically cancels access when that date arrives.
 
@@ -1621,7 +1621,7 @@ Day 30: cancelExpiredSubscriptions worker runs
 
 **Never hits:** renewals late within the grace period, manual renewals (`mark-invoice-paid` advances the period), comps, trials, free plans.
 
-**Tenant access:** any platform subscription that stops granting access makes the workspace read-only (tenant `paused`) unless the tenant has another active paid plan: this sweep, the scheduled paid-plan lapse (`activate-scheduled`), cancel at period end / comp expiry (`cancel-expired`), a provider expiry, an operator cancellation, a refund that uncovers the period (at once), and a failed payment / provider suspension (once `SUBSCRIPTION_UNPAID_GRACE_DAYS` after `currentPeriodEnd` have passed; `cancel-expired` applies a pause deferred by the grace). Every activation path unpauses it. A paused owner can still reach checkout (`/api/payments/*` are not behind the read-only gate). See `packages/payments/README.md` "Subscription state transitions".
+**Tenant access:** any platform subscription that stops granting access makes the workspace read-only (tenant `paused`) unless the tenant has another active paid plan: this sweep, the scheduled paid-plan lapse (`activate-scheduled`), cancel at period end / comp expiry (`cancel-expired`), a provider expiry, an operator cancellation, a refund that uncovers the period (at once), and a failed payment / provider suspension (once `SUBSCRIPTION_UNPAID_GRACE_DAYS` after the end of the latest verified paid period have passed, at once with no verified payment; `cancel-expired` applies a pause deferred by the grace). Every activation path unpauses it. A paused workspace cannot create, update, delete, upload, or create/rename/delete files (`assertTenantActive`), but a paused owner can still reach checkout (`/api/payments/*` are not behind the read-only gate). See `packages/payments/README.md` "Subscription state transitions".
 
 **Before enabling `enforce`:** run `npm run subscriptions:find-unpaid-active -w web_template` (read only) against production and review the list (or watch the `REPORT` logs for a few days).
 
@@ -4026,7 +4026,7 @@ BASE_URL=https://your-app-url.com                   # Base of workspace-invite l
 TRIAL_DURATION_DAYS=30                              # Trial length given to new tenants (default 30)
 TRIAL_WARNING_INTERVALS=7,3,1                       # Trial-expiry warning days (default 7,3,1)
 SUBSCRIPTION_UNPAID_SWEEP=report                    # Unpaid-active sweep: "report" (default, logs only) or "enforce" (suspends + pauses)
-SUBSCRIPTION_UNPAID_GRACE_DAYS=3                    # Days after currentPeriodEnd before an unpaid active subscription is a sweep candidate, and before a failed-payment suspension pauses the tenant (default 3)
+SUBSCRIPTION_UNPAID_GRACE_DAYS=3                    # Days after currentPeriodEnd before an unpaid active subscription is a sweep candidate, and after the latest verified paid period end before a failed-payment suspension pauses the tenant (default 3)
 
 # Payments
 PAYMENT_WEBHOOK_RETRY_WINDOW_HOURS=6                # Optional: how long a "record not found yet" webhook miss is retried (default 6)

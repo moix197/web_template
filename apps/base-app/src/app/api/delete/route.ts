@@ -9,7 +9,7 @@ import {
     type TransactionInputOperation,
 } from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
-import { broadcastRealtimeEvent, isObjectIdString, readProperty, type DataRecord } from "@moix197/helpers";
+import { assertTenantActive, broadcastRealtimeEvent, isObjectIdString, readProperty, type DataRecord } from "@moix197/helpers";
 import type { AuthenticatedUserTenant, CategoryAccessConfig, VerifiedSessionUser } from "@moix197/auth/src/types";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { requireDeletePermission } from "@moix197/web_auth/src/server/guard";
@@ -29,6 +29,9 @@ import {
 import type { HookBroadcast } from "@moix197/server-helpers/src/hookEngineTypes";
 import { callOptionalToString } from "@moix197/server-helpers/src/untypedAccess";
 import { trackDuration } from "@moix197/observability/server";
+
+// Same exemptions as /api/update: membership and tenant rows stay manageable while paused.
+const SKIPPED_CATEGORIES = ["tenants", "users", "userTenants"];
 
 type DeleteBody = {
     id?: string;
@@ -56,6 +59,8 @@ async function deleteDataRoute(): Promise<{ message: string }> {
     const ctx = getRequestContext();
     const body = ctx.body as DeleteBody;
     const { userToken, userTenant } = ctx;
+    // A paused tenant is read-only (ended subscription or trial).
+    assertTenantActive(userTenant, body.category, SKIPPED_CATEGORIES);
 
     // Normalize ID field - accept id, _id, or itemId
     const itemId = body.id || body._id || body.itemId;
