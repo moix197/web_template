@@ -1579,13 +1579,20 @@ async function recordPartialRefund(
         amount: event.amount ?? 0,
         refundedTotal,
     };
+    // Compare-and-set on the status AND the recorded total read: a concurrent
+    // partial refund recorded meanwhile makes this throw (claim released, the
+    // provider retries) instead of losing one of the two from the cumulative.
+    const recordedTotal = typeof transaction.meta?.refundedTotal === "number" ? transaction.meta.refundedTotal : null;
     assertWriteMatched(await deps.updateItemFromDb({
         category: "transactions",
         id: transaction._id.toString(),
         data: {},
-        customUpdateField: { $addToSet: { "meta.partialRefunds": entry } },
+        customUpdateField: {
+            $addToSet: { "meta.partialRefunds": entry },
+            $set: { "meta.refundedTotal": Math.max(recordedTotal ?? 0, refundedTotal) },
+        },
         models: deps.models,
-        filterValues: { tenantId, status: transaction.status },
+        filterValues: { tenantId, status: transaction.status, "meta.refundedTotal": recordedTotal },
     }), "partial refund transaction");
     await deps.secureBroadcast({ event: "category:itemUpdated", category: "transactions", itemId: transaction._id.toString(), tenantId });
     return {
