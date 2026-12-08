@@ -58,10 +58,10 @@ export function pendingTenantSyncMarker(reason: TenantSyncReason, notBefore: Dat
 /**
  * When a failed-payment / provider suspension pauses the tenant: the unpaid
  * sweep's grace (`SUBSCRIPTION_UNPAID_GRACE_DAYS`) after the end of the
- * latest period a VERIFIED payment paid for (`latestVerifiedPaidPeriodEnd`),
- * never after the row's own `currentPeriodEnd` (which a comp or an operator
- * edit can move without money). No verified payment, or that date has
- * passed: now.
+ * latest period a VERIFIED payment paid for (`latestVerifiedPaidPeriodEnd`).
+ * The row's own `currentPeriodEnd` is not used (a comp or an operator edit
+ * can move it without money). No verified payment, or that date has passed:
+ * now.
  */
 export async function failedPaymentPauseDate(
     subscription: SubscriptionDoc,
