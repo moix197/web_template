@@ -74,6 +74,9 @@ vi.mock("@/data/roles/utils", () => ({
     getRoleOptionsForIndustry: vi.fn(() => [{ id: "owner" }, { id: "user" }]),
 }));
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 // Import after mocks so the module picks them up
 import {
     resolveContext,
@@ -82,6 +85,7 @@ import {
     DATA_FETCHERS,
     SKIPPED_CATEGORIES,
     fetchDefault,
+    hasCustomFetcher,
     type FetchDataParams,
 } from "../app/api/getData/fetchers";
 
@@ -404,6 +408,38 @@ describe("fetchCategoryData", () => {
 // ============================================
 // applyArrayFiltering
 // ============================================
+describe("hasCustomFetcher", () => {
+    it("is true for every DATA_FETCHERS category, incl. queueJobHistory", () => {
+        expect(hasCustomFetcher("queueJobHistory")).toBe(true);
+        for (const category of Object.keys(DATA_FETCHERS)) expect(hasCustomFetcher(category)).toBe(true);
+    });
+
+    it("is false for plain categories and inherited object keys", () => {
+        expect(hasCustomFetcher("tasks")).toBe(false);
+        expect(hasCustomFetcher("toString")).toBe(false);
+        expect(hasCustomFetcher("__proto__")).toBe(false);
+    });
+});
+
+// getAssignedItems reads with getDataFromDb directly, so it must refuse
+// custom-fetcher categories before any read. Source check: importing the
+// route pulls the whole model registry.
+describe("getAssignedItems refuses custom-fetcher categories", () => {
+    const source = readFileSync(
+        path.resolve(__dirname, "../app/api/getAssignedItems/route.ts"),
+        "utf8",
+    );
+
+    it("rejects them with invalidCategory before reading memberships or items", () => {
+        const guard = source.search(
+            /if \(hasCustomFetcher\(category\)\) \{\s*throw new UserFacingError\(\{ key: "errors\.invalidCategory", statusCode: 400 \}\)/,
+        );
+        expect(guard).toBeGreaterThan(-1);
+        expect(guard).toBeLessThan(source.indexOf("await getUserMemberships("));
+        expect(guard).toBeLessThan(source.indexOf("await getDataFromDb"));
+    });
+});
+
 describe("applyArrayFiltering", () => {
     it("returns input unchanged when parentItemId/parentCategory are missing", async () => {
         const input = [{ _id: "a" }];

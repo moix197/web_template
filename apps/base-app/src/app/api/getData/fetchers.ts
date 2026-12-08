@@ -486,6 +486,15 @@ export const DATA_FETCHERS: Partial<Record<string, DataFetcher>> = {
 
 export { fetchDefault };
 
+/**
+ * True when `category` is read through a custom fetcher (redaction, scoping).
+ * Routes that read categories with `getDataFromDb` directly must refuse these,
+ * or they bypass that handling (e.g. unredacted `queueJobHistory` rows).
+ */
+export function hasCustomFetcher(category: string): boolean {
+    return Object.prototype.hasOwnProperty.call(DATA_FETCHERS, category);
+}
+
 // ============================================
 // Post-fetch array filtering
 // ============================================
