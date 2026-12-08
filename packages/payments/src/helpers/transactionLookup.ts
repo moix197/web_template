@@ -22,6 +22,17 @@ export interface StoredTransaction {
     tenantId: { toString(): string };
     invoiceId?: unknown;
     status?: string;
+    amount?: number;
+    meta?: { partialRefunds?: PartialRefundEntry[]; [key: string]: unknown } | null;
+}
+
+/** One partial refund recorded on a transaction (`meta.partialRefunds[]`). */
+export interface PartialRefundEntry {
+    providerEventId?: string;
+    /** This refund alone. */
+    amount: number;
+    /** Refunded on the payment so far, this refund included. */
+    refundedTotal: number;
 }
 
 /** Provider payment ids are short opaque tokens (PayPal ~17 chars, MP numeric). */

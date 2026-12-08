@@ -197,6 +197,12 @@ export interface CanonicalPaymentEvent {
      * paid never suspends.
      */
     chargeKind?: "proration";
+    /**
+     * Refunds: what the provider says has been refunded on the original
+     * payment so far, this refund included (PayPal `total_refunded_amount`).
+     * `amount` is this refund alone. Both absent = a full refund.
+     */
+    refundedTotal?: number;
     /** Provider capture / payment id, used to resolve invoices on refunds/reversals. */
     captureId?: string;
     /**

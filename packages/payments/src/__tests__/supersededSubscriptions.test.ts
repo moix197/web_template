@@ -105,6 +105,18 @@ describe("cancelSupersededProviderSubscriptions (cancel-superseded job)", () => 
         expect(cancel).toHaveBeenCalledTimes(2);
     });
 
+    it("leaves a row flagged under 2 minutes ago alone (its activation may still be undone)", async () => {
+        const fresh = makeSub({ meta: { pendingProviderCancel: { since: new Date(Date.now() - 30 * 1000), supersededBy: NEW, reason: "replaced_by_activation", attempts: 0 } } });
+        const { deps, provider } = setup({ subscriptions: [fresh] });
+        const result = await cancelSupersededProviderSubscriptions(deps);
+        expect(provider.cancelSubscription).not.toHaveBeenCalled();
+        expect(result).toEqual(expect.objectContaining({ processed: 0, skipped: 1 }));
+
+        const later = await cancelSupersededProviderSubscriptions(deps, new Date(Date.now() + 3 * 60 * 1000));
+        expect(provider.cancelSubscription).toHaveBeenCalledTimes(1);
+        expect(later.processed).toBe(1);
+    });
+
     it("the backoff grows with each failure and is capped at 24 h", () => {
         const minutes = [1, 2, 3, 4, 12].map((n) => providerCancelRetryDelayMs(n) / 60000);
         expect(minutes).toEqual([15, 30, 60, 120, 24 * 60]);
