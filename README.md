@@ -3035,8 +3035,11 @@ UPLOAD_MAX_BYTES=26214400   # Optional: per-file upload cap (default 25 MiB)
 item folder after checking that the category is a config key of the tenant's industry, the item id is an
 ObjectId, the item belongs to the caller's tenant (`findTenantItem`) and the caller passes
 `checkUpdatePermission`. A client `parentId` must be a folder of the caller's tenant inside that item
-folder; `subFolder` / category segments must match `[A-Za-z0-9_-]{1,64}`. Bodies larger than
-`UPLOAD_MAX_BYTES` (plus multipart overhead) are rejected before buffering, and content types outside an
+folder; `subFolder` / category segments must match `[A-Za-z0-9_-]{1,64}`. `/api/upload` requires a
+numeric `Content-Length` (411 otherwise), answers 413 when it exceeds `UPLOAD_MAX_BYTES` + 64 KiB multipart
+overhead, verifies the session before reading the body, and enforces the same cap on the stream while
+parsing (a lying `Content-Length` cannot bypass it; `apps/base-app/src/lib/boundedRequestBody.ts`). The
+payment and Gmail push webhooks read their raw body capped at 1 MiB (413). Content types outside an
 allowlist (images, PDF, plain text/CSV, Office, zip, mp3/mp4) are stored as `application/octet-stream`.
 File-object fields (`validateFileObject`) only accept URLs under `NEXT_PUBLIC_SUPABASE_URL/storage/v1/`
 or `NEXT_PUBLIC_IMAGE_BASE_URL` (https-only when neither is set). `/api/pdf/extract-and-update` never

@@ -1,14 +1,17 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-// /api/upload size cap: the content-length pre-check is only an early exit. A
-// chunked body has no content-length, so the authoritative check is uploadFile's
-// `file.size` check, which must reject before any DB or storage write.
+// /api/upload size cap: a missing Content-Length is refused (411), a declared
+// oversized body is refused (413) before auth or parsing, the session is verified
+// before the body is read, and the byte cap is enforced on the stream so a lying
+// Content-Length cannot make the server buffer more than the cap.
 
 const TENANT = "64b7f0c2a1b2c3d4e5f60718";
 const ITEM = "64b7f0c2a1b2c3d4e5f60719";
 const MAX_BYTES = 1000;
 
 const m = vi.hoisted(() => ({
+    getVerifiedSessionUser: vi.fn(),
+    requireUserWithRole: vi.fn(),
     upload: vi.fn(),
     insertDocument: vi.fn(),
     getOrCreateParentFolder: vi.fn(),
@@ -19,10 +22,8 @@ vi.mock("@/lib/customApiHandler", () => ({
     customApiHandler: (handlers: { POST: (req: Request) => unknown }) => handlers.POST,
 }));
 vi.mock("@moix197/web_auth", () => ({
-    requireUserWithRole: vi.fn(async () => ({
-        userTenant: { _id: "64b7f0c2a1b2c3d4e5f607aa", role: "owner", tenantId: { _id: TENANT, industry: "weddings" } },
-        userToken: { id: "u1" },
-    })),
+    getVerifiedSessionUser: m.getVerifiedSessionUser,
+    requireUserWithRole: m.requireUserWithRole,
 }));
 vi.mock("@moix197/web_auth/src/server/membershipCheck", () => ({ checkUpdatePermission: vi.fn() }));
 vi.mock("@/data/models/models", () => ({ basicModels: {} }));
@@ -62,27 +63,106 @@ import { POST } from "../app/api/upload/route";
 // The customApiHandler mock above makes POST the raw route handler (it resolves to its plain result).
 const run: (req: Request) => Promise<unknown> = POST;
 
-function makeUploadRequest(fileBytes: number, headers: Record<string, string> = {}) {
+function makeForm(fileBytes: number) {
     const form = new FormData();
     form.append("file", new File([new Uint8Array(fileBytes)], "big.pdf", { type: "application/pdf" }));
     form.append("imageCategory", "books");
     form.append("parentFolderId", ITEM);
     form.append("tenantId", TENANT);
-    return new Request("http://localhost/api/upload", { method: "POST", body: form, headers });
+    return form;
+}
+
+function makeUploadRequest(fileBytes: number, headers: Record<string, string> = {}) {
+    return new Request("http://localhost/api/upload", { method: "POST", body: makeForm(fileBytes), headers });
+}
+
+// Serialized multipart body with an explicit (possibly lying) Content-Length.
+async function makeDeclaredRequest(fileBytes: number, declaredLength?: number) {
+    const encoded = new Request("http://localhost", { method: "POST", body: makeForm(fileBytes) });
+    const bytes = new Uint8Array(await encoded.arrayBuffer());
+    return new Request("http://localhost/api/upload", {
+        method: "POST",
+        body: bytes,
+        headers: {
+            "content-type": encoded.headers.get("content-type") ?? "",
+            "content-length": String(declaredLength ?? bytes.byteLength),
+        },
+    });
+}
+
+async function statusAndBody(res: unknown) {
+    expect(res).toBeInstanceOf(Response);
+    const r = res as Response;
+    return { status: r.status, body: await r.json() };
 }
 
 describe("/api/upload size cap", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         vi.stubEnv("UPLOAD_MAX_BYTES", String(MAX_BYTES));
+        m.getVerifiedSessionUser.mockResolvedValue({ id: "u1", role: "user" });
+        m.requireUserWithRole.mockResolvedValue({
+            userTenant: { _id: "64b7f0c2a1b2c3d4e5f607aa", role: "owner", tenantId: { _id: TENANT, industry: "weddings" } },
+            userToken: { id: "u1" },
+        });
     });
     afterEach(() => {
         vi.unstubAllEnvs();
     });
 
-    it("rejects an oversized file sent without content-length before any DB or storage write", async () => {
-        const req = makeUploadRequest(MAX_BYTES + 1);
+    it("refuses a body without Content-Length (411) before auth or parsing", async () => {
+        const req = makeUploadRequest(10);
         expect(req.headers.get("content-length")).toBeNull();
+        const formDataSpy = vi.spyOn(req, "formData");
+
+        const { status } = await statusAndBody(await run(req));
+
+        expect(status).toBe(411);
+        expect(m.getVerifiedSessionUser).not.toHaveBeenCalled();
+        expect(formDataSpy).not.toHaveBeenCalled();
+    });
+
+    it("refuses a non-numeric Content-Length (411)", async () => {
+        const req = makeUploadRequest(10, { "content-length": "abc" });
+        expect((await statusAndBody(await run(req))).status).toBe(411);
+    });
+
+    it("rejects a declared oversized body (413) before auth or parsing", async () => {
+        const req = makeUploadRequest(10, { "content-length": String(MAX_BYTES + 128 * 1024) });
+        const formDataSpy = vi.spyOn(req, "formData");
+
+        const { status, body } = await statusAndBody(await run(req));
+
+        expect(status).toBe(413);
+        expect(body).toEqual({ err: true, message: "File is too large" });
+        expect(m.getVerifiedSessionUser).not.toHaveBeenCalled();
+        expect(formDataSpy).not.toHaveBeenCalled();
+    });
+
+    it("verifies the session before reading the body: an anonymous caller's body is never read", async () => {
+        m.getVerifiedSessionUser.mockRejectedValue(new Error("You need to be logged in to perform this action."));
+        const req = await makeDeclaredRequest(10);
+
+        await expect(run(req)).rejects.toThrow(/logged in/);
+
+        expect(req.bodyUsed).toBe(false);
+        expect(m.requireUserWithRole).not.toHaveBeenCalled();
+    });
+
+    it("enforces the cap on the stream when Content-Length lies (413, no DB or storage write)", async () => {
+        const req = await makeDeclaredRequest(MAX_BYTES + 128 * 1024, 100);
+
+        const { status, body } = await statusAndBody(await run(req));
+
+        expect(status).toBe(413);
+        expect(body).toEqual({ err: true, message: "File is too large" });
+        expect(m.requireUserWithRole).not.toHaveBeenCalled();
+        expect(m.upload).not.toHaveBeenCalled();
+        expect(m.insertDocument).not.toHaveBeenCalled();
+    });
+
+    it("rejects an oversized file inside the multipart allowance before any DB or storage write", async () => {
+        const req = await makeDeclaredRequest(MAX_BYTES + 1);
 
         const res = await run(req);
 
@@ -93,11 +173,20 @@ describe("/api/upload size cap", () => {
         expect(m.attachDocumentReference).not.toHaveBeenCalled();
     });
 
-    it("rejects a declared oversized body before parsing the form", async () => {
-        const req = makeUploadRequest(10, { "content-length": String(MAX_BYTES + 128 * 1024) });
-        const formDataSpy = vi.spyOn(req, "formData");
+    it("accepts a well-formed upload under the cap after session and membership checks", async () => {
+        m.getOrCreateParentFolder.mockResolvedValue({ _id: "64b7f0c2a1b2c3d4e5f607bb", path: "books/x" });
+        m.upload.mockResolvedValue({ data: { path: "books/x/big.pdf" }, error: null });
+        m.insertDocument.mockResolvedValue({ _id: "64b7f0c2a1b2c3d4e5f607cc", name: "big.pdf" });
+        const req = await makeDeclaredRequest(10);
 
-        expect(await run(req)).toEqual({ err: true, message: "File is too large" });
-        expect(formDataSpy).not.toHaveBeenCalled();
+        await run(req);
+
+        expect(m.getVerifiedSessionUser).toHaveBeenCalledTimes(1);
+        expect(m.requireUserWithRole).toHaveBeenCalledWith(
+            expect.objectContaining({ data: { tenantId: TENANT }, category: "userTenants" }),
+        );
+        expect(m.getVerifiedSessionUser.mock.invocationCallOrder[0]).toBeLessThan(
+            m.requireUserWithRole.mock.invocationCallOrder[0],
+        );
     });
 });
