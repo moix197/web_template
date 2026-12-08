@@ -26,7 +26,7 @@ import {
     createRecurringInvoiceAndTransaction,
 } from "./webhook";
 import { updateTenantStatusFromPlan } from "./tenantStatus";
-import { isTerminalStatus, isObjectIdString } from "@moix197/helpers";
+import { isObjectIdString } from "@moix197/helpers";
 import {
     isRecord,
     type AddItemToDb,
@@ -48,6 +48,10 @@ import {
     type WebhookAuthority,
 } from "./webhookAuthority";
 import { findTransactionsByProviderPaymentId, type StoredTransaction } from "./transactionLookup";
+import { isEndedSubscriptionStatus } from "./subscriptionQueries";
+import { markSubscriptionSuperseded } from "./supersededSubscriptions";
+import { writeSystemAuditLog } from "./systemAudit";
+import { SYSTEM_BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
 
 // ==================== TYPES ====================
 
@@ -481,20 +485,19 @@ async function dispatchSubscriptionActivated(
         models,
     });
 
+    // Ended here; the provider subscription of each is cancelled by the
+    // cancel-superseded lifecycle job (retried until the provider confirms).
     for (const oldSub of oldSubscriptions) {
-        await updateItemFromDb({
-            category: "subscriptions",
-            id: oldSub._id.toString(),
-            data: { status: "cancelled", cancelAt: new Date() },
-            models,
-            filterValues: { tenantId: systemTenantId },
-        });
-        await secureBroadcast({
-            event: "category:itemUpdated",
-            category: "subscriptions",
-            itemId: oldSub._id.toString(),
-            tenantId: oldSub.parent_id.toString(),
-        });
+        await markSubscriptionSuperseded(
+            {
+                subscription: oldSub,
+                supersededBy: resolved.subscription._id,
+                reason: "replaced_by_activation",
+                systemTenantId,
+                models,
+            },
+            { updateItemFromDb, secureBroadcast }
+        );
     }
 
     // Step 3: Activate the new subscription.
@@ -803,7 +806,7 @@ async function dispatchSubscriptionPaymentCompleted(
         );
     }
 
-    const { invoice, transaction } =
+    const { invoice, transaction, chargeKind, refundReview } =
         await createRecurringInvoiceAndTransaction(
             {
                 subscription,
@@ -820,12 +823,119 @@ async function dispatchSubscriptionPaymentCompleted(
             { addItemToDb, updateItemFromDb, getDataFromDb }
         );
 
+    if (refundReview) {
+        await flagChargeForRefundReview({ subscription, transaction, invoice, providerName, systemTenantId }, deps);
+        return {
+            status: "processed",
+            transactionId: transaction._id.toString(),
+            invoiceStatus: invoice.status,
+            message: "Charge on an ended subscription recorded for refund review",
+        };
+    }
+
+    if (invoice.status === "paid" && chargeKind === "full") {
+        await reactivateUnpaidLapse(subscription, systemTenantId, deps);
+    }
+
     return {
         status: "processed",
         transactionId: transaction._id.toString(),
         invoiceStatus: invoice.status,
         message: "Recurring payment processed",
     };
+}
+
+/**
+ * A provider charged a cancelled / expired subscription (e.g. superseded on
+ * upgrade, provider cancellation still pending): the money is recorded but
+ * grants nothing. Flag it once per transaction in the audit log for an
+ * operator to refund (never refunded automatically).
+ */
+async function flagChargeForRefundReview(
+    params: {
+        subscription: SubscriptionDoc;
+        transaction: TransactionDoc;
+        invoice: InvoiceDoc;
+        providerName: string;
+        systemTenantId: string;
+    },
+    deps: WebhookDispatchDeps
+): Promise<void> {
+    const { subscription, transaction, invoice, providerName, systemTenantId } = params;
+    const action = SYSTEM_BILLING_AUDIT_ACTIONS.paymentRefundReview;
+    const existing = await deps.getDataFromDb({
+        category: "auditLogs",
+        data: { tenantId: systemTenantId, action, targetId: subscription._id, "after.transactionId": transaction._id },
+        models: deps.models,
+    });
+    const details = {
+        subscriptionId: subscription._id.toString(),
+        tenantId: subscription.parent_id.toString(),
+        subscriptionStatus: subscription.status,
+        provider: providerName,
+        providerTransactionId: transaction.transactionId,
+        amount: transaction.amount,
+        currency: transaction.currency,
+    };
+    console.error("[payments] Charge on an ended subscription; flagged for refund review", details);
+    if ((existing ?? []).length > 0) return;
+    await writeSystemAuditLog(
+        {
+            systemTenantId,
+            action,
+            targetModel: "Subscription",
+            targetId: subscription._id.toString(),
+            targetTenantId: subscription.parent_id.toString(),
+            reason: `Provider charge on a ${subscription.status} subscription: recorded, no period advanced. Review for refund.`,
+            before: { status: subscription.status, currentPeriodEnd: subscription.currentPeriodEnd },
+            after: { transactionId: transaction._id, invoiceId: invoice._id, ...details },
+        },
+        { addItemToDb: deps.addItemToDb, models: deps.models }
+    );
+}
+
+/**
+ * A full, covering payment for a subscription the unpaid sweep suspended
+ * (`meta.unpaidLapse`; its period was just advanced) reactivates it and
+ * unfreezes the tenant, unless the tenant already has another active one.
+ */
+async function reactivateUnpaidLapse(
+    subscription: SubscriptionDoc,
+    systemTenantId: string,
+    deps: WebhookDispatchDeps
+): Promise<void> {
+    if (subscription.status !== "suspended" || !subscription.meta?.unpaidLapse) return;
+    const { getDataFromDb, updateItemFromDb, secureBroadcast, models } = deps;
+    const others = await getDataFromDb<SubscriptionDoc>({
+        category: "subscriptions",
+        data: { tenantId: systemTenantId, parent_id: subscription.parent_id, parentModel: "Tenant", status: "active" },
+        models,
+    });
+    if ((others ?? []).length > 0) {
+        console.error("[payments] Payment for a lapsed subscription while another is active; not reactivated", {
+            subscriptionId: subscription._id.toString(),
+            tenantId: subscription.parent_id.toString(),
+        });
+        return;
+    }
+    const write = await updateItemFromDb({
+        category: "subscriptions",
+        id: subscription._id.toString(),
+        data: { status: "active", "meta.unpaidLapse": null },
+        models,
+        filterValues: { tenantId: systemTenantId, status: "suspended" },
+    });
+    if (isRecord(write) && write.matchedCount === 0) return;
+    await updateTenantStatusFromPlan(
+        { planId: subscription.planId?.toString(), tenantId: subscription.parent_id.toString(), models },
+        { getDataFromDb, updateItemFromDb, secureBroadcast }
+    );
+    await secureBroadcast({
+        event: "category:itemUpdated",
+        category: "subscriptions",
+        itemId: subscription._id.toString(),
+        tenantId: subscription.parent_id.toString(),
+    });
 }
 
 // ==================== ONE-TIME PAYMENT HANDLERS ====================
@@ -1137,11 +1247,6 @@ async function handleReversal(
 }
 
 // ==================== DEFAULTS ====================
-
-/** Subscription states that never transition back to `active`. */
-function isEndedSubscriptionStatus(status: string | undefined): boolean {
-    return status === "cancelled" || (!!status && isTerminalStatus(status));
-}
 
 function defaultMapStatus(status: string): PaymentStatus {
     switch (status.toUpperCase()) {

@@ -15,6 +15,7 @@ vi.mock("@moix197/mailer", () => ({ sendVerificationEmail: vi.fn() }));
 vi.mock("@moix197/i18n/server", () => ({ serverT: (key: string) => key }));
 vi.mock("@/lib/magicLinkRateLimit", () => ({ consumeMagicLinkEmailBudget: vi.fn() }));
 vi.mock("next-auth/jwt", () => ({ encode: vi.fn() }));
+vi.mock("@moix197/auth", () => ({}));
 vi.mock("@moix197/db/utils/connection", () => ({ connectToDatabase: vi.fn(async () => undefined) }));
 
 import { DEFAULT_RATE_LIMIT_POLICY, rateLimit } from "@moix197/rate-limit/server";
@@ -27,6 +28,7 @@ const ROUTE_MODULES = {
     "send-magic-link": () => import("../app/api/auth/send-magic-link/route"),
     "verify-otp": () => import("../app/api/auth/verify-otp/route"),
     "pwa-bridge/create": () => import("../app/api/auth/pwa-bridge/create/route"),
+    "pwa-bridge/complete": () => import("../app/api/auth/pwa-bridge/complete/route"),
 };
 const ROUTES = Object.keys(ROUTE_MODULES) as Array<keyof typeof ROUTE_MODULES>;
 const routePolicies: Record<string, RateLimitPolicy> = {};
@@ -105,7 +107,7 @@ describe("durable per-IP auth limits: bucket keys are isolated per route", () =>
         for (const route of ROUTES) routeKeys.push(...(await keysFor(routePolicies[route], deps, seen)));
         const defaultKeys = await keysFor(DEFAULT_RATE_LIMIT_POLICY, deps, seen);
 
-        expect(routeKeys).toHaveLength(6);
+        expect(routeKeys).toHaveLength(ROUTES.length * 2);
         expect(defaultKeys).toHaveLength(1); // no-IP, unauthenticated: the default skips
         expectAllDistinct([...routeKeys, ...defaultKeys]);
     });
@@ -129,7 +131,7 @@ describe("durable per-IP auth limits: bucket keys are isolated per route", () =>
             store: { get: async () => null, increment: async (key) => { memoryKeys.push(key); return { count: 1, expiresAt: 0 }; } },
         }, memoryKeys);
 
-        expect(routeKeys).toHaveLength(6);
+        expect(routeKeys).toHaveLength(ROUTES.length * 2);
         expect(defaultKeys).toHaveLength(1);
         expectAllDistinct([...routeKeys, ...defaultKeys]);
     });

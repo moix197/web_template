@@ -1542,13 +1542,15 @@ Workers initialize automatically on app startup via `setupAllModules()`.
 [SubscriptionWorkers] Scheduled cancel-expired job (*/15 * * * *)
 [SubscriptionWorkers] Scheduled activate-scheduled job (*/15 * * * *)
 [SubscriptionWorkers] Scheduled cancel-paypal job (*/15 * * * *)
+[SubscriptionWorkers] Scheduled cancel-superseded job (*/15 * * * *)
+[SubscriptionWorkers] Scheduled sweep-unpaid-active job (*/15 * * * *)
 [EmailWorkers] Worker registered successfully
 [Setup] All workers initialized successfully
 ```
 
 ### Subscription Lifecycle Workers
 
-Three automated workers manage subscription state transitions:
+Automated workers manage subscription state transitions (the main ones below; also `expire-trials`, `activate-paid`, `cleanup-duplicate-active`, see `packages/payments/README.md`):
 
 #### 1. Cancel Expired Subscriptions
 
@@ -1562,9 +1564,12 @@ Three automated workers manage subscription state transitions:
 
 **Runs:** Every 15 minutes
 **Finds:** Subscriptions where `status="scheduled"` AND `scheduledActivationDate <= now()`
-**Action:** Sets `status="active"`, calculates `currentPeriodStart` and `currentPeriodEnd`
+**Action:**
 
-**Why:** Downgrades are scheduled for the next billing cycle. This worker activates them at the right time.
+-   **Free plan** (`price` 0): sets `status="active"`, calculates `currentPeriodStart` and `currentPeriodEnd` (tenant status from the plan, as before).
+-   **Paid plan**: never activates on its own (a downgrade creates no checkout and no provider subscription, so nothing would ever bill it). The row becomes `payment_session_pending` with `meta.awaitingCheckout = { reason: "scheduled_downgrade", since }`, the tenant is set `paused` (the same read-only billing freeze an expired trial gets) and the bill-to contact gets a "complete payment" email. The owner completes checkout for the plan through the normal `POST /api/payments/subscription` flow, which first marks the awaiting row `expired` (`expireAwaitingCheckoutSubscriptions`) and creates a fresh one with a checkout session; activation then follows the usual verified-payment path.
+
+**Why:** Downgrades are scheduled for the next billing cycle. This worker switches them at the right time, and a paid plan is never `active` without a verified payment.
 
 **One scheduled row per tenant:** `POST /api/payments/subscription` reuses the tenant's `scheduled` row on a repeated downgrade, and the Subscription model's partial unique index `{ tenantId, parent_id }` (`status: "scheduled"`) makes a concurrent second insert fail (the route then updates the winner). The index cannot build while legacy duplicates exist: list them with `npm run subscriptions:find-duplicate-scheduled -w web_template` (report only, never deletes) and resolve them by hand.
 
@@ -1595,8 +1600,28 @@ Day 28: Worker runs (48hrs before cancelAt)
 Day 30: cancelExpiredSubscriptions worker runs
         → Sets status="cancelled" on Pro subscription
         → activateScheduledSubscriptions worker runs
-        → Activates Basic subscription
+        → Basic is free: activates it
+        → Basic is paid: Basic awaits checkout (payment_session_pending),
+          tenant paused + "complete payment" email until it is paid
 ```
+
+#### 4. Cancel Superseded Provider Subscriptions (`cancel-superseded`)
+
+**Runs:** Every 15 minutes (same queue, both drivers)
+**Finds:** `cancelled`/`expired` subscriptions with `meta.pendingProviderCancel` set
+**Action:** `cancelProviderSubscription` (approved checkout session → SYSTEM merchant account → provider). Success, "already cancelled", or no provider subscription clears the flag (`meta.providerCancel = { at, code }`, `paypalCancelledAt`); a failure keeps it (`attempts`, `lastError`) and is retried next run, logged as an `ALERT` from the 5th failed attempt.
+
+**Why:** When a new subscription activates (upgrade / plan switch webhook, `activate-paid` fallback, `cleanup-duplicate-active`), the old one is ended in the DB at once (one `active` per tenant) but its PayPal / MercadoPago subscription would keep charging. Any charge that still lands on an ended subscription is recorded (invoice + transaction) but never advances its period or reactivates it, and is written to the audit log as `billing.payment.refund_review` for an operator to refund by hand (never refunded automatically).
+
+#### 5. Unpaid-Active Backstop Sweep (`sweep-unpaid-active`)
+
+**Runs:** Every 15 minutes
+**Finds:** SYSTEM subscriptions `active`, `price > 0`, not a comp (`meta.compedBy.until`), not a trial, not `interval: "unlimited"`, no due `cancelAt`, with `currentPeriodEnd` older than `SUBSCRIPTION_UNPAID_GRACE_DAYS` (default 3) and no verified paid platform invoice for a period ending after that point.
+**Action:** `SUBSCRIPTION_UNPAID_SWEEP=report` (default) only logs each candidate (`[unpaidSweep] REPORT`), writes nothing. `enforce`: compare-and-set to `suspended` (`meta.unpaidLapse`), tenant `paused`, "payment not received" email, audit `billing.subscription.unpaid_lapse`. A later covering full-price payment for it (provider webhook) reactivates the subscription and unfreezes the tenant.
+
+**Never hits:** renewals late within the grace period, manual renewals (`mark-invoice-paid` advances the period), comps, trials, free plans.
+
+**Before enabling `enforce`:** run `npm run subscriptions:find-unpaid-active -w web_template` (read only) against production and review the list (or watch the `REPORT` logs for a few days).
 
 ### Global Scheduled Jobs
 
@@ -3958,6 +3983,7 @@ RATE_LIMIT_REQUIRE_CLIENT_IP=false                  # Optional: true = refuse to
 RATE_LIMIT_NO_IP_SEND_MAGIC_LINK=30                 # Optional: site-wide send-magic-link requests/min when the client IP is unknown
 RATE_LIMIT_NO_IP_VERIFY_OTP=30                      # Optional: site-wide verify-otp requests/min when the client IP is unknown
 RATE_LIMIT_NO_IP_PWA_BRIDGE_CREATE=60               # Optional: site-wide pwa-bridge/create requests/min when the client IP is unknown
+RATE_LIMIT_NO_IP_PWA_BRIDGE_COMPLETE=120            # Optional: site-wide pwa-bridge/complete requests/min when the client IP is unknown
 APP_BIND_ADDRESS=0.0.0.0                            # Docker: host address the app port binds to; 127.0.0.1 when behind a local reverse proxy
 MAGIC_LINK_RATE_LIMIT_WINDOW_MS=900000              # Optional: rate limit window (15 min)
 MAGIC_LINK_TTL_MINUTES=30                           # Optional: magic-link / OTP lifetime in minutes (default 30)
@@ -3994,6 +4020,8 @@ AUTH_LEGACY_ACCOUNT_CHECK=on                        # "off" disables the exact-m
 BASE_URL=https://your-app-url.com                   # Base of workspace-invite links and the email template "Home" link
 TRIAL_DURATION_DAYS=30                              # Trial length given to new tenants (default 30)
 TRIAL_WARNING_INTERVALS=7,3,1                       # Trial-expiry warning days (default 7,3,1)
+SUBSCRIPTION_UNPAID_SWEEP=report                    # Unpaid-active sweep: "report" (default, logs only) or "enforce" (suspends + pauses)
+SUBSCRIPTION_UNPAID_GRACE_DAYS=3                    # Days after currentPeriodEnd before an unpaid active subscription is a sweep candidate (default 3)
 
 # Payments
 PAYMENT_WEBHOOK_RETRY_WINDOW_HOURS=6                # Optional: how long a "record not found yet" webhook miss is retried (default 6)
@@ -4076,6 +4104,7 @@ Defined in `apps/base-app/package.json`; run from the repo root with `-w web_tem
 npm run users:normalize-accounts -w web_template               # report mixed-case users.account and collisions (dry run)
 npm run users:normalize-accounts -w web_template -- --apply    # rewrite the non-colliding rows
 npm run subscriptions:find-duplicate-scheduled -w web_template # report duplicate scheduled subscriptions (read only)
+npm run subscriptions:find-unpaid-active -w web_template       # report paid subscriptions active past their period without payment (read only)
 npm run seed:system -w web_template                            # seed system tenant/owner (SYSTEM_* vars)
 ```
 
@@ -4103,7 +4132,8 @@ rs.status()                         # Check replica set status
 Applies to Docker and Vercel deployments:
 
 -   **Gmail push:** `GMAIL_PUBSUB_AUDIENCE` and `GMAIL_PUBSUB_SERVICE_ACCOUNT` must both be set (the latter = the push subscription's auth service account). If either is unset every push is **silently dropped**: the webhook still answers `200` (to avoid Pub/Sub retry storms) and only logs `[GmailWebhook] ... not configured`.
--   **Gmail OAuth connect:** the callback requires the `gmail_oauth_nonce` cookie (Secure outside `NODE_ENV=development`) and a logged-in member of the state's workspace, so production must be served over **https**. `GMAIL_REDIRECT_URI` must use the **same host** the user started the connect flow on (e.g. not `www.` vs apex), otherwise the cookie isn't sent and the connect fails with `emailConnect=error`. PWA bridge connects (`?pwa=1`, finished in the system browser) are accepted instead while their bridge session is still pending (5-minute TTL).
+-   **Gmail OAuth connect:** the callback requires the `gmail_oauth_nonce` cookie (Secure outside `NODE_ENV=development`) and a logged-in member of the state's workspace, so production must be served over **https**. `GMAIL_REDIRECT_URI` must use the **same host** the user started the connect flow on (e.g. not `www.` vs apex), otherwise the cookie isn't sent and the connect fails with `emailConnect=error`. PWA bridge connects (`?pwa=1`, finished in the system browser) never activate from the browser: the callback parks the tokens encrypted on the pending bridge (5-minute TTL, same `PAYMENT_ENCRYPTION_KEY`/`_SALT` as integration credentials), the consenting browser must type the pairing code the app shows, and the integration becomes `connected` only when the user who started the connect claims it from the app (`POST /api/email/connect/gmail/claim`). Unclaimed tokens are dropped with the bridge by its TTL.
+-   **PWA Google sign-in bridge** (installed app → system browser): `create` returns a one-time `pollSecret` (stored hashed) and an 8-character `pairingCode`; the browser page `/auth/pwa-bridge-start` never acts on load, requires a Google sign-in made inside the flow (JWT `authTime` after the bridge was created; an existing browser session is never exported) and the typed pairing code, then `POST /api/auth/pwa-bridge/complete` (same-origin only). `POST /api/auth/pwa-bridge/poll` (needs `pollSecret`) mints a new session for the app once.
 -   **MercadoPago:** the system tenant's connected account needs its **webhook secret** (MercadoPago > Your integrations > Webhooks) saved in the payment provider form (`credentials.mp_webhook_secret`). Without it every notification is rejected (`401`). Signatures older than 72h are rejected as replays. The URL registered at MercadoPago decides which account verifies: `/api/webhooks/mercadopago` (no parameter) = the system account (platform billing; already-registered URLs keep working unchanged). A **tenant-owned** MercadoPago account must register `/api/webhooks/mercadopago?account=<its merchantAccount _id>` in its own MercadoPago application, with that account's own webhook secret; its events can then only change that tenant's records. The request body never selects the account.
 -   **PayPal:** verification uses the global `PAYPAL_WEBHOOK_ID` (the platform REST app's webhook) with the system tenant's connected PayPal account. A customer-tenant event (invoice payment/refund) is applied only if that tenant's connected PayPal account uses the same app (`pp_client_id`) and mode; tenants on their own PayPal app get no webhooks here (their captures are recorded by `/api/payments/capture`).
 -   **Payment webhooks** (`/api/webhooks/[provider]`): invalid signature → `401`, unknown provider or unknown `?account` → `404`, processing failure → `5xx` and the dedupe record is released so the provider's retry is processed. An event naming a tenant the verifying account may not affect is logged at error (account id, owner, claimed tenant) and answered `200` with `status: "error"`, with no writes. A "record not found yet" miss (`5xx`, retried) becomes permanent after `PAYMENT_WEBHOOK_RETRY_WINDOW_HOURS` (default `6`) from the provider's event time: logged at error, marked `failed`, answered `200`.
@@ -4173,7 +4203,7 @@ The tick returns `401` without the bearer, `409` if `QUEUE_DRIVER` is not `inlin
 | Tenant daily LLM budget (`AI_LLM_TENANT_DAILY_REQUESTS`) | `@moix197/ai-email` `consumeTenantLlmBudget` | pinned |
 | AI draft regenerate (10/h per member) | `rateLimit` lifecycle hook (`@moix197/server-helpers`) | pinned |
 | Magic link per email+IP and per email, workspace invites per tenant / user | `apps/base-app/src/lib/magicLinkRateLimit.ts`, `inviteRateLimit.ts` | pinned |
-| Per-IP: `send-magic-link` (5/min), `verify-otp` (5/min), `pwa-bridge/create` (10/min); with no client IP one site-wide bucket each (`RATE_LIMIT_NO_IP_SEND_MAGIC_LINK` 30/min, `RATE_LIMIT_NO_IP_VERIFY_OTP` 30/min, `RATE_LIMIT_NO_IP_PWA_BRIDGE_CREATE` 60/min) | `durableIpRateLimit(prefix, limit, { noIpLimit })` route policies: the required per-route `prefix` keeps each route's per-IP and no-IP buckets separate from each other and from the global 400/min default | Redis-first |
+| Per-IP: `send-magic-link` (5/min), `verify-otp` (5/min), `pwa-bridge/create` (10/min), `pwa-bridge/complete` (20/min); with no client IP one site-wide bucket each (`RATE_LIMIT_NO_IP_SEND_MAGIC_LINK` 30/min, `RATE_LIMIT_NO_IP_VERIFY_OTP` 30/min, `RATE_LIMIT_NO_IP_PWA_BRIDGE_CREATE` 60/min, `RATE_LIMIT_NO_IP_PWA_BRIDGE_COMPLETE` 120/min) | `durableIpRateLimit(prefix, limit, { noIpLimit })` route policies: the required per-route `prefix` keeps each route's per-IP and no-IP buckets separate from each other and from the global 400/min default | Redis-first |
 
 **Pinned** (`pinDurableStore: true`): money/email limits count only in Mongo whenever the store is registered, even with Redis up, so a Redis flap can't restart their count (switching stores would allow up to 2x per flap). **Redis-first**: Redis when healthy, Mongo otherwise; a flap can overshoot these high-volume per-IP limits briefly.
 
