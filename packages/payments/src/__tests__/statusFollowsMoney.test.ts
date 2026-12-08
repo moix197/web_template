@@ -405,3 +405,15 @@ describe("refund replay", () => {
         expect(db.find("subscriptions", SUB)!.status).toBe("suspended");
     });
 });
+
+describe("a late-recorded payment for an older period does not outweigh a newer failure", () => {
+    it("suspends: the only payment after the failure paid a period that ended before it", async () => {
+        const tables = startTables("ACTIVE_DUE", "mercadopago");
+        tables.invoices = [{ _id: "0000000000000000000000d9", tenantId: SYSTEM, subscriptionId: SUB, status: "paid", amount: PRICE, periodStart: daysFromNow(-70), periodEnd: daysFromNow(-40) }];
+        tables.transactions = [{ _id: "0000000000000000000000f9", tenantId: SYSTEM, invoiceId: "0000000000000000000000d9", status: "paid", amount: PRICE, createdAt: new Date() }];
+        const db = createMemoryDb(tables);
+        const fail = { ...buildEvent("fail", "mercadopago"), occurredAt: new Date(Date.now() - 60 * 60 * 1000).toISOString() };
+        await dispatchWebhookEvent(fail, racingDeps(db), "mercadopago");
+        expect(db.find("subscriptions", SUB)!.status).toBe("suspended");
+    });
+});
