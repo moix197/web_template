@@ -289,7 +289,7 @@ Drives the chain for a single request. Builds the initial `RequestContext`, ente
 Higher-level composer that wires the chain into a route handler. It returns a `(req: Request) => Promise<Response>` function that:
 
 - Bypasses the chain entirely when `process.env.MIDDLEWARE_ENABLED === "false"` — single-env-var emergency rollback without redeploy.
-- Bypasses the chain when `routeConfig` is omitted or has no populated keys — preserves exact pre-framework behavior for un-migrated routes.
+- Bypasses the chain when `routeConfig` is omitted or has no populated keys (and under `MIDDLEWARE_ENABLED=false`) — except the body cap: those paths still hand `dispatch` a capped request (`capRequestBodyFor`), so the cap never depends on a route declaring config.
 - Otherwise prepends `[requestId, bodyParse]`, appends `extraModules` (host-app-supplied configured modules — e.g. `authMiddleware` from `@moix197/web_auth`) in registration order, runs the chain around `dispatch`, and converts any chain-level throw into the standard `{ err: true, message }` envelope with `X-Request-Id` stamped on it.
 
 `next-server` does not import concrete modules like `authMiddleware` (that would invert the package dependency). Instead, the host app passes them via `extraModules` and the runner looks each module's config up by `module.name` against `routeConfig` (e.g. `authMiddleware.name === "auth"` reads `routeConfig.auth`).
@@ -464,8 +464,7 @@ examples from `apps/base-app`:
   that's been temporarily disabled) should not be migrated, because
   adding `routeConfig.auth` would change observable behavior — auth
   would now run, where previously it did not. Migrate it after the route
-  is brought back into active use, not before.
-  Example: `/api/tenantSwitch`.
+  is brought back into active use, not before (or delete it if dead).
 
 - **Edge-runtime routes.** `AsyncLocalStorage` is unavailable on the
   edge runtime, so the framework can't carry context. Such routes must
