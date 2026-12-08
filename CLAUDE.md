@@ -59,11 +59,11 @@ Config-driven Next.js 16 / React 19 monorepo (Turborepo, npm workspaces: `apps/b
 | DB CRUD (`addItemToDb`, ...) | `@moix197/db` |
 | Form validation | `@moix197/validation` |
 | Forms | `@moix197/forms` |
-| Universal utils (`getByPath`, `slugify`, ...), status types | `@moix197/helpers`: safe in frontend and backend |
+| Universal utils (`getByPath`, `slugify`, ...), status types, shared config types (`types/config/*`), `defineCategoryConfig` | `@moix197/helpers`: safe in frontend and backend |
 | Backend-only utils | `@moix197/server-helpers`: **never import in client components** (pulls mongoose/db/mailer) |
 | Translations (`serverT`, `uiStrings`, `useLocale`) | `@moix197/i18n` |
 | Logging, metrics, circuit breaker | `@moix197/observability` |
-| Rate limiting (`routeConfig.rateLimit`, `rateLimit()`, `rateLimitWebhook`) | `@moix197/rate-limit` (Redis via `@moix197/queue`, memory fallback) |
+| Rate limiting (`routeConfig.rateLimit`, `rateLimit()`, `rateLimitWebhook`; durable counters in Mongo via `@moix197/db/server`) | `@moix197/rate-limit` (Redis via `@moix197/queue`, memory fallback) |
 | Base UI components (`SolidButton`, ...) | `@moix197/base-ui`; fall back to shadcn |
 | Notifications | `@moix197/notifications` |
 | Email | `@moix197/mailer`, `@moix197/email-integrations`, `@moix197/ai-email` |
@@ -73,7 +73,7 @@ Config-driven Next.js 16 / React 19 monorepo (Turborepo, npm workspaces: `apps/b
 | Recurring-run claims (`claimRecurringJobRun`) | `@moix197/db/server` |
 | Test fixtures/helpers | `@moix197/test-utils` |
 
-Others: `ai`, `book`, `file_explorer` (`packages/filex_explorer`), `next-ui`, `pdf_handler`, `text-editor`, `workspaces`. DRY lookup order: `@moix197/helpers` → `@moix197/server-helpers` → `@moix197/base-ui` → shadcn → new code.
+Others: `ai`, `book`, `file_explorer` (`packages/filex_explorer`), `next-ui`, `pdf_handler`, `text-editor`, `workspaces`. Payments helpers: `buildWebhookAuthority`, `assertWriteMatched`. DRY lookup order: `@moix197/helpers` → `@moix197/server-helpers` → `@moix197/base-ui` → shadcn → new code.
 
 ### Naming
 
@@ -81,18 +81,21 @@ Others: `ai`, `book`, `file_explorer` (`packages/filex_explorer`), `next-ui`, `p
 
 ### Invariants — never break
 
-- **Auth**: routes declare `routeConfig.auth` on `customApiHandler` (`action`, `systemRoles`, `requiredPermissions`/`permissionsFrom`, `tenantIdFrom`) and read `getRequestContext()`; direct `requireUserWithRole` calls pass all required params. Its `category` is always `"userTenants"` (never the data category) and `populate: { path: "tenantId" }` is required (else `userTenant.tenantId.industry` is undefined and config lookups silently fail). Any route needing a membership must resolve a `tenantId` (`tenantIdFrom`); the guard rejects lookups without an ObjectId tenant and only accepts `active` memberships.
+- **Auth**: routes declare `routeConfig.auth` on `customApiHandler` (`action`, `systemRoles`, `requiredPermissions`/`permissionsFrom`, `tenantIdFrom`); the `permissionsFrom` shorthands (`body.category`/`query.category`) answer 400 without a category, and a function resolver must not return `[]` for a missing one and read `getRequestContext()`; direct `requireUserWithRole` calls pass all required params. Its `category` is always `"userTenants"` (never the data category) and `populate: { path: "tenantId" }` is required (else `userTenant.tenantId.industry` is undefined and config lookups silently fail). Any route needing a membership must resolve a `tenantId` (`tenantIdFrom`); the guard rejects lookups without an ObjectId tenant and only accepts `active` memberships.
 - **Data fetching**: `useDashboardData` for dashboard data, never raw `fetch()`. `system.X` = global (not tenant-filtered, e.g. `system.plans` returns all plans), `X` = tenant-scoped: `useDashboardData("system.plans", setPlans, false)`.
 - **Database**: `addItemToDb` / `updateItemFromDb` / `getDataFromDb`, never raw Mongoose. Call `validateValuesFromDataModelAndReturnOnlyValidOnes` before writing.
+- **Config declaration**: every category config is declared with `defineCategoryConfig` (`@moix197/helpers`; type-only, unknown keys are compile errors). Changing a config on purpose requires updating the frozen-shape test `apps/base-app/src/__tests__/typedConfigsShape.test.ts` and its fixture (`fixtures/preConversionConfigs.json`).
 - **Tenant safety**: never query without `tenantId`; every new model needs a compound index on `tenantId` + primary query field.
-- **Tenant-safe queries**: server `tenantId` always wins. Use `scopeFilterToTenant` / `sanitizeEqualityFilter` (`@moix197/helpers`) and `buildTenantItemFilter` / `getMembershipTenantId` / `findTenantItem` / `buildCascadeDeleteFilter` (`@moix197/server-helpers`). Validate ids with `isObjectIdString`; never spread client filters or `data` into queries.
+- **Tenant-safe queries**: server `tenantId` always wins. Use `scopeFilterToTenant` / `sanitizeEqualityFilter` (`@moix197/helpers`) and `buildTenantItemFilter` / `getMembershipTenantId` / `findTenantItem` / `buildCascadeDeleteFilter` (`@moix197/server-helpers`). Validate ids with `isObjectIdString`; never spread client filters or `data` into queries. Hook lookups filled from item values go through `buildLookupFilter` (never queries with empty values) and `buildTenantPinnedRead` (`@moix197/server-helpers`).
 - **Unauthenticated reads**: `/api/global/data` and `system.*` bulk reads only serve categories with a public projection (`systemCategories.ts`; merchant accounts via `toPublicMerchantAccount`).
 - **User HTML**: render only via `sanitizeRichTextHtml` / `sanitizeBookHtml` (`@moix197/helpers`); never raw `dangerouslySetInnerHTML` on user content.
 - **Background work**: goes through `@moix197/queue` and must work in both drivers (`bullmq` and `inline`/Vercel): no process-lifetime assumptions, idempotent jobs. Register recurring jobs via `QueueManager.addRecurringJob` (see `apps/base-app/src/config/setupWorkers.ts`) so `/api/cron/tick` runs them; each occurrence is claimed once via `claimRecurringJobRun`.
-- **Webhooks**: payment webhooks go through `/api/webhooks/[provider]`: verify the provider signature (MercadoPago `x-signature` with the system account's `mp_webhook_secret`, 72h replay window; PayPal via its verify API), then `dispatchWebhookEvent` dedupes (`WebhookEvent`) and releases the claim on failure so retries reprocess. Invalid signature → 401. Gmail Pub/Sub and OAuth specifics: README "Webhook & integration deploy notes".
-- **Rate limiting**: every `customApiHandler` route gets the default policy; unauthenticated endpoints that send email or write set a stricter `routeConfig.rateLimit` (and per-identity limits via `rateLimit()` with a hashed `key`, e.g. `apps/base-app/src/lib/magicLinkRateLimit.ts`).
+- **Webhooks**: payment webhooks go through `/api/webhooks/[provider]`: verify the provider signature (MercadoPago `x-signature` with the system account's `mp_webhook_secret`, 72h replay window; PayPal via its verify API), then `dispatchWebhookEvent` checks tenant authority (`buildWebhookAuthority`: the verifying account comes from the URL `?account=<merchantAccount _id>`, no param = system account; never from the body) before the dedupe (`WebhookEvent`) and releases the claim on failure so retries reprocess. Plain writes of just-read documents in payments use `assertWriteMatched` (throws when 0 matched; never on compare-and-set). Invalid signature → 401. Gmail Pub/Sub and OAuth specifics: README "Webhook & integration deploy notes".
+- **Rate limiting**: every `customApiHandler` route gets the default policy; unauthenticated endpoints that send email or write set a stricter `routeConfig.rateLimit` via `durableIpRateLimit(prefix, limit, { noIpLimit })` (`apps/base-app/src/lib/durableIpRateLimit.ts`; a unique per-route `prefix` is required) (and per-identity limits via `rateLimit()` with a hashed `key`, e.g. `apps/base-app/src/lib/magicLinkRateLimit.ts`).
 - **Secrets**: `CRON_SECRET` / `HEALTH_SECRET` bearer endpoints compare in constant time (`timingSafeEqual`; see `apps/base-app/src/lib/healthAuth.ts`). Magic-link tokens are stored only as SHA-256 hashes (`packages/web_auth/src/server/magicLinkToken.ts`).
-- **Infra models** (e.g. `RecurringJobRun`): `tenantId = SYSTEM_TENANT_ID`, unique compound index starting with `tenantId`, TTL index where records expire.
+- **Infra models** (`RecurringJobRun`, `RateLimitBucket`): `tenantId = SYSTEM_TENANT_ID`, unique compound index starting with `tenantId`, TTL index where records expire.
+- **Credential models**: `MerchantAccounts` / `EmailIntegration` encrypt credentials through the shared hooks in `apps/base-app/src/lib/mongooseCredentialHooks.ts`; don't add parallel encryption paths.
+- **Email text from HTML**: `extractTextFromHtml` (`@moix197/helpers`) is for text sinks only (LLM prompts, search); never render its output as HTML.
 - **Idempotency**: write routes check for an existing record before insert.
 - **Backend errors**: in API routes just throw (`throw new UserFacingError({ key, statusCode })` for user-facing messages, translated via `@moix197/i18n`); the handler returns `{ err: true, message }`. No manual try/catch.
 - **UI**: `SolidButton` for all buttons (no raw `<button>` except inside SolidButton itself); notifications via `useNotificationActions()`, never `useNotifications()` or `alert()`; generic components accept callbacks only (no business logic, redirects or DOM manipulation).

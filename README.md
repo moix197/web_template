@@ -1513,9 +1513,8 @@ ENABLE_QUEUE_WORKERS=true
 # Redis Configuration
 REDIS_HOST=localhost
 REDIS_PORT=6379
-REDIS_PASSWORD=
-REDIS_DB=0
-REDIS_TLS_ENABLED=false
+# Or one URL (takes precedence; rediss:// enables TLS, carries user/password/db)
+# REDIS_URL=redis://user:password@host:6379/0
 
 # Queue Settings (optional, has defaults)
 QUEUE_CONCURRENCY_SUBSCRIPTION=5       # Subscription worker concurrency
@@ -1832,9 +1831,7 @@ Each job runs independently on its own schedule. No environment variables needed
 
 Sends email summary of unread notifications to users.
 
--   **Schedule:** Daily at midnight (default: `0 0 * * *`)
--   **Override:** `SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON=0 9 * * *`
--   **Enable/Disable:** `ENABLE_NOTIFICATION_DIGEST=true/false`
+-   **Schedule:** every 15 minutes (`CRON_PATTERNS.EVERY_15_MINUTES`); no env override is wired (`scheduleEnvVar`/`enabledEnvVar` are commented out in `scheduledJobs.ts`)
 -   **Threshold:** Only sends if user has 1+ notifications (configurable in config)
 
 **Example email:**
@@ -2807,8 +2804,7 @@ ENABLE_QUEUE_WORKERS=false  # Disable workers
 # .env.production
 ENABLE_QUEUE_WORKERS=true
 REDIS_HOST=your-redis-server
-REDIS_PORT=6379
-REDIS_PASSWORD=your-password
+REDIS_URL=redis://:your-password@your-redis-server:6379
 SYSTEM_TENANT_ID=your-system-tenant-id
 ```
 
@@ -3792,17 +3788,8 @@ afterUpdate: [
 **Environment Variables:**
 
 ```env
-# Trial expiry intervals (default: 7,3,1)
+# Trial expiry warning intervals in days (default: 7,3,1). The only interval variable the code reads.
 TRIAL_WARNING_INTERVALS=7,3,1
-
-# Project deadline intervals
-PROJECT_REMINDER_INTERVALS=7,3,1
-
-# Invoice payment intervals
-INVOICE_REMINDER_INTERVALS=14,7,3,1
-
-# Task due date intervals
-TASK_REMINDER_INTERVALS=3,1
 ```
 
 **Database Schema:**
@@ -3935,13 +3922,12 @@ EMAIL_FROM=noreply@yourdomain.com                  # Verified sender email in AW
 
 # Queue & Redis (BullMQ)
 ENABLE_QUEUE_WORKERS=false                          # Enable workers (false for local, true for staging/production)
-REDIS_HOST=localhost                               # Redis server host
-REDIS_PORT=6379                                    # Redis server port
-REDIS_PASSWORD=                                    # Redis password (if required)
-REDIS_DB=0                                         # Redis database number
-REDIS_TLS_ENABLED=false                           # Enable TLS for Redis connection
+REDIS_HOST=localhost                               # Redis server host (default "redis")
+REDIS_PORT=6379                                    # Redis server port (default 6379)
+# REDIS_URL=rediss://user:password@host:6379/0     # Optional: takes precedence over host/port; rediss:// enables TLS (password, user and db only come from the URL)
 QUEUE_CONCURRENCY_SUBSCRIPTION=5                   # Subscription worker concurrency
 QUEUE_CONCURRENCY_EMAIL=10                         # Email worker concurrency
+QUEUE_CONCURRENCY_SCHEDULED=1                      # Scheduled-job worker concurrency (default 1)
 QUEUE_MAX_RETRIES=3                                # Max retry attempts for failed jobs
 QUEUE_BACKOFF_DELAY=5000                           # Retry delay in milliseconds
 QUEUE_SUBSCRIPTION_CRON=*/15 * * * *              # Subscription worker schedule (every 15 min)
@@ -3983,6 +3969,78 @@ AI_EMAIL_CLASSIFY_MAX_BODY_CHARS=2000               # Optional: max email-body c
 
 # Optional
 NEXT_PUBLIC_APP_URL=https://your-app-url.com        # For payment redirects
+
+# Database limits and guards
+DB_MAX_POOL_SIZE=5                                  # Optional: mongoose maxPoolSize (driver default 100 when unset)
+DB_SERVER_SELECTION_TIMEOUT_MS=30000                # Optional: Mongo server selection timeout (default 30000)
+DB_MAX_QUERY_LIMIT=5000                             # Optional: hard cap of rows per getDataFromDb read (positive integer, default 5000)
+DB_STRICT_TENANT_WRITES=false                       # Optional: "true" = a write by id on a tenant-scoped model without tenantId in the filter throws (default: warn outside production)
+AUDIT_LOG_RETENTION_DAYS=2555                       # Optional: audit log TTL in days (default 2555; see Operations notes)
+
+# Auth
+AUTH_SECRET=                                        # Optional: session-token secret (verify-otp, token decode); NEXTAUTH_SECRET is used when unset
+AUTH_LEGACY_ACCOUNT_CHECK=on                        # "off" disables the exact-match duplicate-account check (see users:normalize-accounts)
+BASE_URL=https://your-app-url.com                   # Base of workspace-invite links and the email template "Home" link
+TRIAL_DURATION_DAYS=30                              # Trial length given to new tenants (default 30)
+TRIAL_WARNING_INTERVALS=7,3,1                       # Trial-expiry warning days (default 7,3,1)
+
+# Payments
+PAYMENT_WEBHOOK_RETRY_WINDOW_HOURS=6                # Optional: how long a "record not found yet" webhook miss is retried (default 6)
+WEBHOOK_BASE_URL=http://localhost:3000              # Base for generated webhook URLs (default http://localhost:3000)
+PAYMENTS_PUBLIC_BASE_URL=                           # Optional: absolute base (e.g. HTTPS tunnel) with highest precedence for payment redirect/back_url; then NEXT_PUBLIC_APP_URL, then the request origin
+
+# Realtime server (separate process)
+WS_PORT=4001                                        # Realtime server port (default 4001)
+DEBUG_WS=                                           # "1" enables realtime debug logging
+REALTIME_ALLOWED_ORIGINS=                           # Comma list of allowed browser origins; falls back to NEXTAUTH_URL
+REALTIME_SESSION_RECHECK_MS=60000                   # Connected-session re-check interval (15000..3600000, default 60000)
+
+# Observability and middleware
+LOG_LEVEL=info                                      # Logger level (default info)
+OBSERVABILITY_WRITES_ENABLED=true                   # Anything but "true" disables observability DB writes
+OBSERVABILITY_WRITE_TIMEOUT_MS=3000                 # Observability write timeout (default 3000)
+CIRCUIT_BREAKER_FAILURE_THRESHOLD=5                 # Observability circuit breaker failures before opening (default 5)
+CIRCUIT_BREAKER_COOLDOWN_MS=30000                   # Observability circuit breaker cooldown (default 30000)
+MIDDLEWARE_ENABLED=true                             # "false" turns the composed middleware chain off
+RATE_LIMIT_ENABLED=true                             # "false" disables rate limiting
+
+# Email integrations (Gmail)
+GMAIL_CLIENT_ID=                                    # Falls back to GOOGLE_CLIENT_ID
+GMAIL_CLIENT_SECRET=                                # Falls back to GOOGLE_CLIENT_SECRET
+GMAIL_PUBSUB_TOPIC=                                 # Pub/Sub topic for Gmail push watches
+EMAIL_ENCRYPTION_KEY=                               # Encrypts stored email-integration tokens
+EMAIL_ENCRYPTION_SALT=
+EMAIL_INTEGRATION_STATE_SECRET=                     # Signs the OAuth state of the connect flow
+
+# AI email assistant, remaining knobs
+AI_LLM_API_KEY=                                     # Unset = AI drafting disabled
+AI_LLM_BASE_URL=                                    # OpenAI-compatible endpoint
+AI_LLM_CLASSIFICATION_MODEL=
+AI_LLM_DRAFT_MODEL=
+AI_CONFIDENCE_THRESHOLD=0.6
+AI_MAX_ITEMS_PER_CATEGORY=5
+AI_MAX_CHARS_PER_ITEM=500
+AI_MAX_DRAFT_RETRIES=3
+AI_RATE_LIMIT_MAX=10                                # Per AI_RATE_LIMIT_DURATION
+AI_RATE_LIMIT_DURATION=60000                        # ms
+DISCARD_EMAIL_RETENTION_DAYS=1                      # Discarded emails kept this long before cleanup
+DISCARD_CLEANUP_BATCH_SIZE=100
+DISCARD_CLEANUP_CRON=0 3 * * *                      # Schedule override of the ai-email-cleanup job
+ENABLE_DISCARD_EMAIL_CLEANUP=                       # "true"/"false" overrides the job's enabled flag
+ENABLE_AI_STALLED_RECOVERY=                         # "true"/"false" overrides the job's enabled flag
+
+# System seed (scripts/seed-system.ts) and branding
+SYSTEM_TENANT_NAME=
+SYSTEM_TENANT_SLUG=
+SYSTEM_OWNER_NAME=
+SYSTEM_OWNER_EMAIL=
+SYSTEM_USER_IMAGE=
+NEXT_PUBLIC_SYSTEM_TENANT_SLUG=                     # Dashboard layout treats this tenant slug as the system tenant
+
+# MCP server (apps/mcp-server)
+MCP_TRANSPORT=stdio                                 # "stdio" (default) or "http"
+MCP_HOST=127.0.0.1                                  # http transport bind host
+MCP_PORT=5050                                       # http transport port
 ```
 
 ## 🔧 Quick Commands
@@ -3994,6 +4052,20 @@ npm install              # Install dependencies
 npm run dev              # Start development server (port 3000)
 npm run build            # Build all packages and apps
 npm run lint             # ESLint, every workspace (turbo); no explicit `any` anywhere
+npm run typecheck        # tsc --noEmit, every workspace (turbo)
+npm test                 # Vitest, all projects listed in vitest.config.ts
+npm run test:coverage    # Same, with v8 coverage report
+```
+
+### Operator scripts
+
+Defined in `apps/base-app/package.json`; run from the repo root with `-w web_template` (or from `apps/base-app`). They read `DB_CONN_STRING` / `DB_NAME` from the root `.env` (`apps/base-app/scripts/*.ts`).
+
+```bash
+npm run users:normalize-accounts -w web_template               # report mixed-case users.account and collisions (dry run)
+npm run users:normalize-accounts -w web_template -- --apply    # rewrite the non-colliding rows
+npm run subscriptions:find-duplicate-scheduled -w web_template # report duplicate scheduled subscriptions (read only)
+npm run seed:system -w web_template                            # seed system tenant/owner (SYSTEM_* vars)
 ```
 
 ### Docker (Production/Staging)
