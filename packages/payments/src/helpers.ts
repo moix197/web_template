@@ -116,6 +116,7 @@ export type { PaymentRequiredReason } from "./helpers/paymentRequiredLapse";
 export {
     resolveTenantStatusForEndedSubscription,
     syncPendingTenantStatuses,
+    PENDING_TENANT_SYNC_BATCH,
     getPendingTenantSyncQuery,
     pendingTenantSyncMarker,
     failedPaymentPauseDate,

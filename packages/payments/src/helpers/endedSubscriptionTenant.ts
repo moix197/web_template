@@ -199,19 +199,26 @@ export function getPendingTenantSyncQuery(systemTenantId: string, now: Date): Re
     return { tenantId: systemTenantId, parentModel: "Tenant", "meta.pendingTenantSync.notBefore": { $lte: now } };
 }
 
+/** Due markers finished per `cancel-expired` run; the rest wait for the next run. */
+export const PENDING_TENANT_SYNC_BATCH = 100;
+
 /**
- * Finishes every due `meta.pendingTenantSync` (run by `cancel-expired`).
- * Returns how many were synced and the failures (each row on its own).
+ * Finishes due `meta.pendingTenantSync` markers (run by `cancel-expired`), at
+ * most `batchSize` per run (index: `tenantId` + `meta.pendingTenantSync.notBefore`,
+ * partial on rows with a marker). Each finished marker is removed, so the next
+ * run reads the rest. Returns how many were synced and the failures (each row
+ * on its own).
  */
 export async function syncPendingTenantStatuses(
     deps: EndedSubscriptionDeps,
-    now: Date = new Date()
+    now: Date = new Date(),
+    batchSize: number = PENDING_TENANT_SYNC_BATCH
 ): Promise<{ synced: number; errors: Array<{ subscriptionId: SubscriptionDoc["_id"]; error: string }> }> {
     const rows = await deps.getDataFromDb<SubscriptionDoc>({
         category: "subscriptions",
         data: getPendingTenantSyncQuery(deps.systemTenantId, now),
         models: deps.models,
-        unbounded: true,
+        limit: batchSize,
     });
     const outcome = { synced: 0, errors: [] as Array<{ subscriptionId: SubscriptionDoc["_id"]; error: string }> };
     for (const row of rows ?? []) {
