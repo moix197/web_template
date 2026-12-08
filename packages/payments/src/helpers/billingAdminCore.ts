@@ -18,6 +18,8 @@ import {
     type DbTransactionOperation,
     type GetDataFromDb,
     type ModelRegistry,
+    type SecureBroadcast,
+    type UpdateItemFromDb,
 } from "../documents";
 
 /** Request body of a billing action (parsed JSON; every field is validated before use). */
@@ -53,6 +55,9 @@ export interface BillingActionDeps {
     generateId: () => string;
     /** Provider factory (registry), used to cancel subscriptions at the provider. */
     initializePaymentProvider: InitializePaymentProvider;
+    /** Post-commit tenant status sync (`updateTenantStatusFromPlan`). */
+    updateItemFromDb: UpdateItemFromDb;
+    secureBroadcast: SecureBroadcast;
     models: ModelRegistry;
     systemTenantId: string;
     now?: () => Date;
@@ -77,6 +82,11 @@ export interface AuditedChange {
     set: Record<string, unknown>;
     targetTenantId: string;
     auditLogId: string;
+    /**
+     * Raw update operators written instead of `$set` of the flattened `set`
+     * (whole-object `$set` / `$unset` of meta markers). `set` is still audited.
+     */
+    rawUpdate?: Record<string, unknown>;
     /** Override the audited before/after (default: the `set` fields). */
     auditBefore?: Record<string, unknown>;
     auditAfter?: Record<string, unknown>;
@@ -163,6 +173,7 @@ function updateOperation(change: AuditedChange, systemTenantId: string) {
         category: change.category,
         filter: { ...tenantFilter, _id: idToString(change.doc._id), status: change.expectedStatus },
         update: change.set,
+        ...(change.rawUpdate ? { rawUpdate: change.rawUpdate } : {}),
     };
 }
 

@@ -20,6 +20,7 @@
  */
 import { NextResponse } from "next/server";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { durableIpRateLimit, noIpSiteWideLimit } from "@/lib/durableIpRateLimit";
 import { serverT, parseAcceptLanguage } from "@moix197/i18n/server";
 import { verifySessionUser } from "@moix197/auth";
 import { basicModels } from "@/data/models/models";
@@ -95,4 +96,13 @@ async function handlePoll(req: Request) {
     return notFound(req);
 }
 
-export const POST = apiHandler({ POST: handlePoll });
+// The app polls every 2 s (30/min): 120/min per IP leaves room for 4 apps
+// polling at once behind one NAT; no client IP: one 600/min site-wide bucket.
+export const POST = apiHandler(
+    { POST: handlePoll },
+    {
+        rateLimit: durableIpRateLimit("auth-pwa-bridge-poll", 120, {
+            noIpLimit: noIpSiteWideLimit("RATE_LIMIT_NO_IP_PWA_BRIDGE_POLL", 600),
+        }),
+    },
+);

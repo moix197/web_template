@@ -13,6 +13,7 @@ import {
     isRecord,
     readStringField,
     type CheckoutSessionDoc,
+    type DbId,
     type GetDataFromDb,
     type MerchantAccountDoc,
     type ModelRegistry,
@@ -269,6 +270,34 @@ async function isAlreadyEndedAtProvider(
     }
 }
 
+function sessionTime(session: CheckoutSessionDoc): number {
+    const time = session.createdAt ? new Date(session.createdAt).getTime() : NaN;
+    return Number.isNaN(time) ? 0 : time;
+}
+
+/**
+ * The SYSTEM recurring checkout session holding a platform subscription's
+ * provider subscription id (`providerSessionId`: PayPal `I-...` / MercadoPago
+ * PreApproval id; the subscription row stores none). Any session status: the
+ * `activate-paid` fallback can activate while the session is still `pending`.
+ * An `approved` session wins, else the newest.
+ */
+export async function findProviderSubscriptionSession(
+    subscriptionId: DbId,
+    systemTenantId: string,
+    getDataFromDb: GetDataFromDb,
+    models: ModelRegistry
+): Promise<CheckoutSessionDoc | undefined> {
+    const sessions = await getDataFromDb<CheckoutSessionDoc>({
+        category: "checkoutSessions",
+        data: { tenantId: systemTenantId, targetModel: "Subscription", targetId: subscriptionId },
+        models,
+    });
+    const candidates = (sessions ?? []).filter((s) => s.kind !== "one_time" && !!s.providerSessionId);
+    const rank = (s: CheckoutSessionDoc) => (s.status === "approved" ? 1 : 0);
+    return candidates.sort((a, b) => rank(b) - rank(a) || sessionTime(b) - sessionTime(a))[0];
+}
+
 interface CancelProviderSubscriptionParams {
     subscriptionId: string;
     systemTenantId: string;
@@ -327,19 +356,8 @@ export async function cancelProviderSubscription(
 
         const subscription = subscriptions[0];
 
-        // 2. Find approved CheckoutSession to get provider subscription ID
-        const checkoutSessions = await getDataFromDb<CheckoutSessionDoc>({
-            category: "checkoutSessions",
-            data: {
-                tenantId: systemTenantId,
-                targetModel: "Subscription",
-                targetId: subscription._id,
-                status: "approved",
-            },
-            models,
-        });
-
-        const checkoutSession = checkoutSessions?.[0];
+        // 2. The CheckoutSession holding the provider subscription ID (any status)
+        const checkoutSession = await findProviderSubscriptionSession(subscription._id, systemTenantId, getDataFromDb, models);
         const providerSessionId = checkoutSession?.providerSessionId;
         if (!checkoutSession || !providerSessionId) {
             return {

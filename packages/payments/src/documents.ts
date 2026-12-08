@@ -101,7 +101,14 @@ export type DeleteItemFromDb = (query: DbDeleteQuery) => Promise<unknown>;
 /** One operation of `addItemsWithTransaction` (`@moix197/db/server`). */
 export type DbTransactionOperation =
     | { type: "insert"; category: string; data: object }
-    | { type: "update"; category: string; filter: DbFilter; update: DbFilter };
+    | {
+          type: "update";
+          category: string;
+          filter: DbFilter;
+          update: DbFilter;
+          /** Raw operators instead of `$set` of the flattened `update` (`@moix197/db`). */
+          rawUpdate?: DbFilter;
+      };
 
 /** `addItemsWithTransaction`: runs every operation in one transaction. */
 export type AddItemsWithTransaction = (args: {
