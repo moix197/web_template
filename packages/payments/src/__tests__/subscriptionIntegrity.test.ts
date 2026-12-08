@@ -473,12 +473,32 @@ describe("failed payments never strand or bypass an upgrade; re-sent activations
         expect(db.find("subscriptions", NEW_SUB)!.status).toBe("pending_activation");
     });
 
-    it("a suspended subscription with no other active one is reactivated by the provider (recovered payment)", async () => {
-        const t = upgradeTables("paypal", "approved");
-        t.subscriptions = [makeSub({ status: "suspended" })];
+    // Regression (hole): MP re-sends `authorized` after every charge attempt,
+    // paid or not; a suspended row must not come back without money.
+    it.each(["mercadopago", "paypal"] as const)("%s: suspended + authorization without a covering payment stays suspended", async (provider) => {
+        const t = upgradeTables(provider, "approved");
+        t.subscriptions = [makeSub({ status: "suspended", currentPeriodEnd: daysFromNow(-2) })];
+        t.tenants = [makeTenant({ status: "paused" })];
         const { db, deps } = dispatchDeps(t);
-        await dispatchWebhookEvent(authorized(), deps, "paypal");
-        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("active");
+        await dispatchWebhookEvent(authorized(), deps, provider);
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("suspended");
+        expect(db.find("tenants", TENANT)!.status).toBe("paused");
+    });
+
+    it.each(["mercadopago", "paypal"] as const)("%s: suspended + a full payment covering the period => active, tenant unpaused", async (provider) => {
+        const t = upgradeTables(provider, "approved");
+        t.subscriptions = [makeSub({ status: "suspended", currentPeriodEnd: daysFromNow(-2) })];
+        t.tenants = [makeTenant({ status: "paused" })];
+        const { db, deps } = dispatchDeps(t);
+        await dispatchWebhookEvent(
+            event({ type: "subscription.payment_completed", ...subRef(provider), amount: 10, currency: "USD", captureId: `${provider}-recover` }),
+            deps,
+            provider,
+        );
+        const sub = db.find("subscriptions", NEW_SUB)!;
+        expect(sub.status).toBe("active");
+        expect((sub.currentPeriodEnd as Date).getTime()).toBeGreaterThan(Date.now());
+        expect(db.find("tenants", TENANT)!.status).toBe("active");
     });
 
     it("a failed FIRST payment leaves a new subscription pending", async () => {

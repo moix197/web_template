@@ -1,0 +1,324 @@
+/**
+ * Spec test for the platform subscription state machine (README
+ * "Subscription state transitions"). Governing rule: a subscription's status
+ * follows verified money for the CURRENT period, not event arrival order.
+ *
+ * Every cell (start state x event) and the out-of-order pairs run for both
+ * providers through `dispatchWebhookEvent` on the in-memory db; after each
+ * sequence the final status is asserted and so is the invariant:
+ *   active    => a verified payment covers the current period, or a comp,
+ *                or the period ended within the unpaid sweep's grace, or a
+ *                new subscription authorized before its first charge;
+ *   suspended (no other active) => nothing covers the current period.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { dispatchWebhookEvent } from "../helpers/webhookDispatcher";
+import { coversCurrentPeriod } from "../helpers/activationGuard";
+import { activatePaidSubscriptions } from "../helpers/subscriptionLifecycle";
+import { DEFAULT_UNPAID_GRACE_DAYS } from "../helpers/unpaidActiveSweep";
+import type { CanonicalPaymentEvent } from "../interface";
+import type { SubscriptionDoc } from "../documents";
+import { createMemoryDb, type MemoryTables, type Row } from "./memoryDb";
+
+vi.mock("@moix197/i18n/server", () => ({ resolveTenantLanguage: () => "en" }));
+
+type Provider = "mercadopago" | "paypal";
+
+const SYSTEM = "000000000000000000000001";
+const TENANT = "0000000000000000000000aa";
+const FREE_PLAN = "0000000000000000000000e0";
+const SUB = "0000000000000000000000b1";
+const OTHER = "0000000000000000000000b0";
+const DAY = 24 * 60 * 60 * 1000;
+const PRICE = 10;
+const PRORATION = 4;
+const daysFromNow = (days: number) => new Date(Date.now() + days * DAY);
+
+// ==================== start states ====================
+
+type StartState = "NEW" | "UPGRADE" | "ACTIVE_PAID" | "ACTIVE_DUE" | "SUSPENDED" | "SUSPENDED_NEWER" | "CANCELLED";
+
+function makeSub(overrides: Row = {}): Row {
+    return {
+        _id: SUB, tenantId: SYSTEM, parentModel: "Tenant", parent_id: TENANT, billingAccountCustomerId: TENANT,
+        planId: "0000000000000000000000e1", planName: "Pro", price: PRICE, currency: "USD", interval: "month", intervalCount: 1,
+        billToDisplay: { name: "Owner", email: "owner@acme.test" }, status: "active",
+        currentPeriodStart: daysFromNow(-30), currentPeriodEnd: daysFromNow(-1), createdAt: daysFromNow(-40), meta: {},
+        ...overrides,
+    };
+}
+
+function otherActive(createdDaysAgo: number): Row {
+    return makeSub({ _id: OTHER, createdAt: daysFromNow(-createdDaysAgo), currentPeriodEnd: daysFromNow(20) });
+}
+
+function startTables(state: StartState, provider: Provider): MemoryTables {
+    const session = (status: string): Row => ({
+        _id: "0000000000000000000000c1", tenantId: SYSTEM, kind: "recurring", targetModel: "Subscription", targetId: SUB,
+        provider, providerSessionId: "PROV-SUB", status,
+    });
+    const base = { tenants: [{ _id: TENANT, name: "Acme", slug: "acme", status: "active" }] };
+    switch (state) {
+        case "NEW":
+            return { ...base, subscriptions: [makeSub({ status: "payment_session_pending", createdAt: daysFromNow(0) })], checkoutSessions: [session("pending")] };
+        case "UPGRADE":
+            return {
+                ...base,
+                subscriptions: [
+                    otherActive(60),
+                    makeSub({ status: "payment_session_pending", price: 20, createdAt: daysFromNow(0), currentPeriodEnd: daysFromNow(15), meta: { proratedAmount: PRORATION } }),
+                ],
+                checkoutSessions: [session("pending")],
+            };
+        case "ACTIVE_PAID": // made paid by the setup event (see SETUP)
+        case "ACTIVE_DUE":
+            return { ...base, subscriptions: [makeSub()], checkoutSessions: [session("approved")] };
+        case "SUSPENDED":
+            return { ...base, subscriptions: [makeSub({ status: "suspended" })], checkoutSessions: [session("approved")] };
+        case "SUSPENDED_NEWER":
+            return { ...base, subscriptions: [otherActive(5), makeSub({ status: "suspended" })], checkoutSessions: [session("approved")] };
+        case "CANCELLED":
+            return { ...base, subscriptions: [makeSub({ status: "cancelled" })], checkoutSessions: [session("approved")] };
+    }
+}
+
+// ==================== events ====================
+
+type EventName = "auth" | "full" | "full2" | "pro" | "fail" | "failLate" | "proFailLate" | "psusp" | "refundFull" | "reverseFull" | "refundFull1";
+
+let eventSeq = 0;
+function buildEvent(name: EventName, provider: Provider): CanonicalPaymentEvent {
+    eventSeq += 1;
+    const base = { tenantId: SYSTEM, providerEventId: `${name}-${eventSeq}`, raw: {}, occurredAt: new Date().toISOString() };
+    const ref = provider === "paypal" ? { providerSubscriptionId: "PROV-SUB" } : { subscriptionId: SUB };
+    const longAgo = new Date(Date.now() - 365 * DAY).toISOString();
+    switch (name) {
+        case "auth":
+            return { ...base, type: "subscription.activated", providerSubscriptionId: "PROV-SUB" };
+        case "full":
+            return { ...base, type: "subscription.payment_completed", ...ref, amount: PRICE, currency: "USD", captureId: `${provider}-full-1` };
+        case "full2":
+            return { ...base, type: "subscription.payment_completed", ...ref, amount: PRICE, currency: "USD", captureId: `${provider}-full-2` };
+        case "pro":
+            return { ...base, type: "subscription.payment_completed", ...ref, amount: PRORATION, currency: "USD", captureId: `${provider}-pro-1` };
+        case "fail":
+            return { ...base, type: "subscription.payment_failed", ...ref };
+        case "failLate": // a failure from before the latest success, delivered late
+            return { ...base, type: "subscription.payment_failed", ...ref, occurredAt: longAgo };
+        case "proFailLate":
+            return { ...base, type: "subscription.payment_failed", ...ref, ...(provider === "mercadopago" ? { chargeKind: "proration" as const } : {}), occurredAt: longAgo };
+        case "psusp":
+            return { ...base, type: "subscription.suspended", providerSubscriptionId: "PROV-SUB" };
+        case "refundFull":
+            return { ...base, type: "payment.refunded", captureId: `${provider}-full-2` };
+        case "refundFull1":
+            return { ...base, type: "payment.refunded", captureId: `${provider}-full-1` };
+        case "reverseFull":
+            return { ...base, type: "payment.reversed", captureId: `${provider}-full-2` };
+    }
+}
+
+/** Events that turn a start state into itself (ACTIVE_PAID is ACTIVE_DUE after a paid renewal). */
+const SETUP: Partial<Record<StartState, EventName[]>> = { ACTIVE_PAID: ["full"] };
+
+// ==================== harness ====================
+
+async function run(state: StartState, events: EventName[], provider: Provider) {
+    const db = createMemoryDb(startTables(state, provider));
+    const deps = {
+        getDataFromDb: db.getDataFromDb,
+        addItemToDb: db.addItemToDb,
+        updateItemFromDb: db.updateItemFromDb,
+        secureBroadcast: vi.fn().mockResolvedValue(undefined),
+        models: {},
+    };
+    for (const name of [...(SETUP[state] ?? []), ...events]) {
+        await dispatchWebhookEvent(buildEvent(name, provider), deps, provider);
+    }
+    return { db, deps };
+}
+
+async function assertInvariant(db: ReturnType<typeof createMemoryDb>, state: StartState) {
+    const sub = db.find("subscriptions", SUB)! as unknown as SubscriptionDoc;
+    const covered = await coversCurrentPeriod(sub, SYSTEM, { getDataFromDb: db.getDataFromDb, models: {} });
+    const othersActive = db.tables.subscriptions.some((row) => row._id !== SUB && row.status === "active");
+    if (sub.status === "active") {
+        const periodEnd = new Date(String(sub.currentPeriodEnd)).getTime();
+        const inGrace = periodEnd > Date.now() - DEFAULT_UNPAID_GRACE_DAYS * DAY;
+        const neverCharged = (db.tables.transactions ?? []).length === 0 && state === "NEW";
+        expect(covered || inGrace || neverCharged, "active without money for the current period").toBe(true);
+        expect(othersActive, "two active subscriptions").toBe(false);
+    }
+    if (sub.status === "suspended" && !othersActive) {
+        expect(covered, "suspended although the current period is paid").toBe(false);
+    }
+}
+
+beforeEach(() => {
+    vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", FREE_PLAN);
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+});
+
+// ==================== the table ====================
+
+/** [start state, events, expected final status of SUB]. Same for both providers. */
+const CELLS: Array<[StartState, EventName[], string]> = [
+    // single events
+    ["NEW", ["auth"], "active"],
+    ["NEW", ["full"], "pending_activation"],
+    ["NEW", ["pro"], "pending_activation"],
+    ["NEW", ["fail"], "payment_session_pending"],
+    ["NEW", ["psusp"], "payment_session_pending"],
+    ["UPGRADE", ["auth"], "payment_session_pending"],
+    ["UPGRADE", ["full"], "pending_activation"],
+    ["UPGRADE", ["pro"], "pending_activation"],
+    ["UPGRADE", ["fail"], "payment_session_pending"],
+    ["UPGRADE", ["psusp"], "payment_session_pending"],
+    ["ACTIVE_PAID", ["auth"], "active"],
+    ["ACTIVE_PAID", ["full2"], "active"],
+    ["ACTIVE_PAID", ["pro"], "active"],
+    ["ACTIVE_PAID", ["fail"], "active"],
+    ["ACTIVE_PAID", ["psusp"], "active"],
+    ["ACTIVE_DUE", ["auth"], "active"],
+    ["ACTIVE_DUE", ["full"], "active"],
+    ["ACTIVE_DUE", ["pro"], "active"],
+    ["ACTIVE_DUE", ["fail"], "suspended"],
+    ["ACTIVE_DUE", ["psusp"], "suspended"],
+    ["SUSPENDED", ["auth"], "suspended"],
+    ["SUSPENDED", ["full"], "active"],
+    ["SUSPENDED", ["pro"], "suspended"],
+    ["SUSPENDED", ["fail"], "suspended"],
+    ["SUSPENDED", ["psusp"], "suspended"],
+    ["SUSPENDED_NEWER", ["auth"], "suspended"],
+    ["SUSPENDED_NEWER", ["full"], "suspended"],
+    ["SUSPENDED_NEWER", ["pro"], "suspended"],
+    ["SUSPENDED_NEWER", ["fail"], "suspended"],
+    ["SUSPENDED_NEWER", ["psusp"], "suspended"],
+    ["CANCELLED", ["auth"], "cancelled"],
+    ["CANCELLED", ["full"], "cancelled"],
+    ["CANCELLED", ["pro"], "cancelled"],
+    ["CANCELLED", ["fail"], "cancelled"],
+    ["CANCELLED", ["psusp"], "cancelled"],
+    // authorization before / after payment
+    ["NEW", ["auth", "full"], "active"],
+    ["NEW", ["full", "auth"], "active"],
+    ["UPGRADE", ["auth", "pro"], "active"],
+    ["UPGRADE", ["pro", "auth"], "active"],
+    ["UPGRADE", ["auth", "fail", "pro"], "active"],
+    ["UPGRADE", ["fail", "auth"], "payment_session_pending"],
+    // failure after success / success after failure
+    ["ACTIVE_DUE", ["full", "failLate"], "active"],
+    ["ACTIVE_DUE", ["full", "fail"], "active"],
+    ["ACTIVE_DUE", ["full", "psusp"], "active"],
+    ["ACTIVE_DUE", ["fail", "full"], "active"],
+    ["ACTIVE_DUE", ["psusp", "full"], "active"],
+    ["ACTIVE_DUE", ["fail", "auth"], "suspended"],
+    ["ACTIVE_DUE", ["fail", "auth", "full"], "active"],
+    ["UPGRADE", ["auth", "pro", "proFailLate"], "active"],
+    ["SUSPENDED", ["full", "auth"], "active"],
+    ["SUSPENDED", ["auth", "full"], "active"],
+    // duplicates
+    ["NEW", ["auth", "auth"], "active"],
+    ["ACTIVE_DUE", ["full", "full"], "active"],
+    ["ACTIVE_DUE", ["fail", "fail"], "suspended"],
+    ["SUSPENDED", ["auth", "auth"], "suspended"],
+    // refunds / reversals
+    ["ACTIVE_PAID", ["refundFull1"], "suspended"],
+    ["ACTIVE_PAID", ["full2", "refundFull1"], "active"],
+    ["ACTIVE_PAID", ["full2", "refundFull"], "active"],
+    ["ACTIVE_PAID", ["full2", "refundFull1", "refundFull"], "suspended"],
+    ["ACTIVE_PAID", ["full2", "refundFull1", "reverseFull"], "suspended"],
+];
+
+describe.each(["mercadopago", "paypal"] as const)("%s: status follows verified money", (provider) => {
+    it.each(CELLS)("%s + %j => %s", async (state, events, expected) => {
+        const { db } = await run(state, events, provider);
+        expect(db.find("subscriptions", SUB)!.status).toBe(expected);
+        await assertInvariant(db, state);
+    });
+
+    it("a duplicate payment event records one invoice", async () => {
+        const { db } = await run("ACTIVE_DUE", ["full", "full"], provider);
+        expect(db.tables.invoices.filter((invoice) => invoice.subscriptionId === SUB)).toHaveLength(1);
+    });
+
+    it("an activation never supersedes a newer active subscription", async () => {
+        const { db } = await run("SUSPENDED_NEWER", ["full", "auth"], provider);
+        expect(db.find("subscriptions", OTHER)!.status).toBe("active");
+        expect(db.find("subscriptions", OTHER)!.meta).not.toHaveProperty("pendingProviderCancel");
+    });
+});
+
+// ==================== activate-paid cron uses the same rule ====================
+
+describe("activate-paid cron", () => {
+    it("never activates a paid pending row over a NEWER active subscription; audits it once", async () => {
+        const tables = startTables("NEW", "paypal");
+        tables.subscriptions = [otherActive(0), makeSub({ status: "payment_session_pending", createdAt: daysFromNow(-3) })];
+        const db = createMemoryDb(tables);
+        const webhookDeps = { getDataFromDb: db.getDataFromDb, addItemToDb: db.addItemToDb, updateItemFromDb: db.updateItemFromDb, secureBroadcast: vi.fn(), models: {} };
+        await dispatchWebhookEvent(buildEvent("full", "paypal"), webhookDeps, "paypal");
+        expect(db.find("subscriptions", SUB)!.status).toBe("pending_activation");
+
+        const deps = { ...webhookDeps, initializePaymentProvider: vi.fn(), sendEmails: vi.fn(), systemTenantId: SYSTEM };
+        await activatePaidSubscriptions(deps);
+        await activatePaidSubscriptions(deps);
+
+        expect(db.find("subscriptions", SUB)!.status).toBe("pending_activation");
+        expect(db.find("subscriptions", OTHER)!.status).toBe("active");
+        expect(db.find("subscriptions", SUB)!.meta).toEqual(expect.objectContaining({ activationRefused: expect.objectContaining({ reason: expect.stringMatching(/newer/) }) }));
+        expect((db.tables.auditLogs ?? []).filter((log) => log.action === "billing.subscription.paid_activation_refused")).toHaveLength(1);
+    });
+
+    it("still activates a paid pending row that replaces an OLDER plan", async () => {
+        const tables = startTables("NEW", "paypal");
+        tables.subscriptions = [otherActive(60), makeSub({ status: "payment_session_pending", createdAt: daysFromNow(0) })];
+        const db = createMemoryDb(tables);
+        const webhookDeps = { getDataFromDb: db.getDataFromDb, addItemToDb: db.addItemToDb, updateItemFromDb: db.updateItemFromDb, secureBroadcast: vi.fn(), models: {} };
+        await dispatchWebhookEvent(buildEvent("full", "paypal"), webhookDeps, "paypal");
+        await activatePaidSubscriptions({ ...webhookDeps, initializePaymentProvider: vi.fn(), sendEmails: vi.fn(), systemTenantId: SYSTEM });
+        expect(db.find("subscriptions", SUB)!.status).toBe("active");
+        expect(db.find("subscriptions", OTHER)!.status).toBe("cancelled");
+    });
+});
+
+// ==================== compare-and-set on status writes ====================
+
+describe("activation is a compare-and-set on the status read", () => {
+    it("a status change between read and write fails the event (retried), nothing activated", async () => {
+        const db = createMemoryDb(startTables("NEW", "paypal"));
+        let reads = 0;
+        // Simulate a concurrent writer: the row is cancelled right after the activation read it.
+        const getDataFromDb = vi.fn(async (query: Parameters<typeof db.getDataFromDb>[0]) => {
+            const rows = await db.getDataFromDb(query);
+            if (query.category === "subscriptions" && (query.data as Row)._id === SUB && ++reads === 1) {
+                db.find("subscriptions", SUB)!.status = "cancelled";
+            }
+            return rows;
+        }) as unknown as typeof db.getDataFromDb;
+        const deps = { getDataFromDb, addItemToDb: db.addItemToDb, updateItemFromDb: db.updateItemFromDb, secureBroadcast: vi.fn(), models: {} };
+
+        await expect(dispatchWebhookEvent(buildEvent("auth", "paypal"), deps, "paypal")).rejects.toThrow(/matched no document/);
+        expect(db.find("subscriptions", SUB)!.status).toBe("cancelled");
+        expect(db.tables.webhookEvents ?? []).toHaveLength(1); // claim kept as failed / released for the retry
+    });
+
+    it("the first-payment step never overwrites a row activated meanwhile", async () => {
+        const db = createMemoryDb(startTables("NEW", "paypal"));
+        const getDataFromDb = vi.fn(async (query: Parameters<typeof db.getDataFromDb>[0]) => {
+            const rows = await db.getDataFromDb(query);
+            if (query.category === "subscriptions") db.find("subscriptions", SUB)!.status = "active";
+            return rows;
+        }) as unknown as typeof db.getDataFromDb;
+        const deps = { getDataFromDb, addItemToDb: db.addItemToDb, updateItemFromDb: db.updateItemFromDb, secureBroadcast: vi.fn(), models: {} };
+        await dispatchWebhookEvent(buildEvent("full", "paypal"), deps, "paypal");
+        expect(db.find("subscriptions", SUB)!.status).toBe("active");
+    });
+});

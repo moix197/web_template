@@ -1553,10 +1553,9 @@ describe("Out-of-order event delivery", () => {
         );
 
         expect(activateResult.response.status).toBe("processed");
-        // ACTIVATED overrides SUSPENDED — subscription goes to "active".
-        // This is correct behavior: if PayPal sends ACTIVATED, the
-        // subscription IS active regardless of prior state.
-        expect(activateResult.mocks.updateItemFromDb).toHaveBeenCalledWith(
+        // Status follows money, not event order: ACTIVATED alone (no payment
+        // covering the current period) records the authorization only.
+        expect(activateResult.mocks.updateItemFromDb).not.toHaveBeenCalledWith(
             expect.objectContaining({
                 category: "subscriptions",
                 data: expect.objectContaining({ status: "active" }),
@@ -1650,8 +1649,9 @@ describe("updateSubscriptionFromWebhook lookup (Phase 3)", () => {
 
         expect(response.status).toBe("processed");
 
-        // Exactly 2 get calls — no fallback iterate-all.
-        expect(mocks.getDataFromDb).toHaveBeenCalledTimes(2);
+        // Exactly 2 lookup calls — no fallback iterate-all (later reads are
+        // the paid-period check on invoices / transactions).
+        expect(lookupCalls(mocks.getDataFromDb)).toBe(2);
         expect(mocks.getDataFromDb).toHaveBeenNthCalledWith(
             1,
             expect.objectContaining({
@@ -1692,7 +1692,7 @@ describe("updateSubscriptionFromWebhook lookup (Phase 3)", () => {
         expect(response.status).toBe("processed");
 
         // Verify the fallback probe ran against the subscription.
-        expect(mocks.getDataFromDb).toHaveBeenCalledTimes(3);
+        expect(lookupCalls(mocks.getDataFromDb)).toBe(3);
         expect(mocks.getDataFromDb).toHaveBeenNthCalledWith(
             3,
             expect.objectContaining({
@@ -1715,6 +1715,14 @@ describe("updateSubscriptionFromWebhook lookup (Phase 3)", () => {
         );
     });
 });
+
+/** getDataFromDb calls of the subscription lookup (checkoutSessions / subscriptions). */
+function lookupCalls(getDataFromDb: { mock: { calls: unknown[][] } }): number {
+    return getDataFromDb.mock.calls.filter(([query]) => {
+        const category = (query as { category?: string }).category;
+        return category === "checkoutSessions" || category === "subscriptions";
+    }).length;
+}
 
 // ==================== PHASE 4: REFUND + REVERSAL TESTS ====================
 

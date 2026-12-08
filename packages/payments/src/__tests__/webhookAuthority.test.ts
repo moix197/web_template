@@ -312,7 +312,7 @@ describe("legitimate MercadoPago events", () => {
 
         expect(outcome).toEqual({ stage: "dispatched", result: expect.objectContaining({ status: "processed", invoiceStatus: "refunded" }) });
         for (const [args] of db.updateItemFromDb.mock.calls.filter(([a]) => a.category !== "webhookEvents")) {
-            expect(args.filterValues).toEqual({ tenantId: TENANT_A });
+            expect(args.filterValues).toEqual(expect.objectContaining({ tenantId: TENANT_A }));
         }
         expect(db.tables.invoices[0]).toEqual(expect.objectContaining({ status: "refunded" }));
     });

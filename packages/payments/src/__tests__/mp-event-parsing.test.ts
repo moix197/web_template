@@ -257,6 +257,40 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
         });
     });
 
+    describe("recurring refund / chargeback → refund handling (not a failure)", () => {
+        it.each([
+            ["refunded", "payment.refunded"],
+            ["charged_back", "payment.reversed"],
+        ])("a %s recurring charge maps to %s against that charge", async (status, type) => {
+            const provider = makeProvider();
+            mockPaymentGet.mockResolvedValueOnce({
+                id: PAYMENT_ID_NUM,
+                status,
+                transaction_amount: 1500.0,
+                currency_id: "ARS",
+                external_reference: EXTERNAL_REFERENCE,
+                api_response: { status: 200, headers: [] },
+            });
+            const body = { type: "subscription_authorized_payment", data: { id: String(PAYMENT_ID_NUM) } };
+            const event = await provider.parseWebhookEvent({}, body, makeDeps());
+            expect(event).toEqual(expect.objectContaining({ type, captureId: PAYMENT_ID_STR }));
+        });
+
+        it("a rejected proration payment carries chargeKind: proration", async () => {
+            const provider = makeProvider();
+            mockPaymentGet.mockResolvedValueOnce({
+                id: PAYMENT_ID_NUM,
+                status: "rejected",
+                transaction_amount: 50.0,
+                currency_id: "ARS",
+                external_reference: `${EXTERNAL_REFERENCE}:proration`,
+                api_response: { status: 200, headers: [] },
+            });
+            const event = await provider.parseWebhookEvent({}, { type: "payment", data: { id: PAYMENT_ID_STR } }, makeDeps());
+            expect(event).toEqual(expect.objectContaining({ type: "subscription.payment_failed", chargeKind: "proration" }));
+        });
+    });
+
     describe("unsettled payment statuses are not failures", () => {
         it.each(["pending", "in_process", "authorized"])("a %s :proration payment is ignored (not payment_failed)", async (status) => {
             const provider = makeProvider();

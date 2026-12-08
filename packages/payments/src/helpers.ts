@@ -113,6 +113,13 @@ export {
 export type { PaymentRequiredReason } from "./helpers/paymentRequiredLapse";
 export { writeSystemAuditLog, SYSTEM_AUDIT_ACTOR_ROLE } from "./helpers/systemAudit";
 export { isEndedSubscriptionStatus } from "./helpers/subscriptionQueries";
+export {
+    AWAITING_ACTIVATION_STATUSES,
+    checkActivation,
+    coversCurrentPeriod,
+    findOtherActiveSubscriptions,
+    isAwaitingActivation,
+} from "./helpers/activationGuard";
 
 // Audited operator billing actions (SYSTEM owner only)
 export {

@@ -734,7 +734,8 @@ describe("refund / reversal of a customer-tenant payment", () => {
             expect.objectContaining({
                 category: "transactions",
                 data: expect.objectContaining({ status: txStatus }),
-                filterValues: { tenantId: CUSTOMER_TENANT },
+                // Compare-and-set on the status read.
+                filterValues: { tenantId: CUSTOMER_TENANT, status: "paid" },
             }),
         );
         expect(webhookEventMarks(mocks)).toEqual(["success"]);
@@ -768,7 +769,7 @@ describe("refund / reversal of a customer-tenant payment", () => {
 
         expect(result).toEqual(expect.objectContaining({ status: "processed", invoiceStatus: "refunded" }));
         expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
-            expect.objectContaining({ category: "invoices", filterValues: { tenantId: CUSTOMER_TENANT } }),
+            expect.objectContaining({ category: "invoices", filterValues: expect.objectContaining({ tenantId: CUSTOMER_TENANT }) }),
         );
     });
 

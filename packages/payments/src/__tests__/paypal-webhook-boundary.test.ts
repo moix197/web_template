@@ -55,3 +55,15 @@ describe("PayPalProvider.parseWebhookEvent — untrusted body boundary", () => {
         expect(event).toEqual(expect.objectContaining({ amount: 57.5, currency: "USD", captureId: "SALE-1" }));
     });
 });
+
+describe("PayPalProvider.parseWebhookEvent — subscription sale refunds", () => {
+    it("PAYMENT.SALE.REFUNDED is a refund of the sale (captureId = sale_id)", async () => {
+        const event = await parse({ id: "WH-1", event_type: "PAYMENT.SALE.REFUNDED", resource: { id: "REFUND-1", sale_id: "SALE-1" } });
+        expect(event).toEqual(expect.objectContaining({ type: "payment.refunded", captureId: "SALE-1" }));
+    });
+
+    it("PAYMENT.SALE.REVERSED is a reversal of the sale (captureId = sale id)", async () => {
+        const event = await parse({ id: "WH-2", event_type: "PAYMENT.SALE.REVERSED", resource: { id: "SALE-2" } });
+        expect(event).toEqual(expect.objectContaining({ type: "payment.reversed", captureId: "SALE-2" }));
+    });
+});
