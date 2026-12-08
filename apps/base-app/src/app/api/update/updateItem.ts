@@ -98,7 +98,8 @@ function buildHookRead(userTenant: unknown): HookRead {
 
 /**
  * Updates one item as the caller; returns the updated document. `visibility`:
- * the caller's read visibility for the category, precomputed once by bulkUpdate.
+ * the caller's read visibility for the category, precomputed once by bulkUpdate;
+ * with it the result is only the id + written values (no per-id response read).
  */
 export async function updateItemForCaller(
   body: UpdateRequestBody,
@@ -158,6 +159,17 @@ export async function updateItemForCaller(
     trustedFilter,
     currentItem,
     broadcastCallback,
+    // bulkUpdate (precomputed visibility) discards the doc: no per-id rebuild.
+    buildCallerFilterAfterWrite: visibility
+      ? null
+      : () => buildReadableItemFilter({
+          category: body.category,
+          id: body.id,
+          cfgForCat,
+          userTenant,
+          userToken,
+          models: basicModels,
+        }),
   });
   await broadcastItemEvent({
     event: "category:itemUpdated",
@@ -386,6 +398,7 @@ async function runUpdateLifecycle({
   trustedFilter,
   currentItem,
   broadcastCallback,
+  buildCallerFilterAfterWrite,
 }: {
   body: UpdateRequestBody;
   userToken: CallerToken;
@@ -399,6 +412,8 @@ async function runUpdateLifecycle({
   trustedFilter: TrustedItemFilter;
   currentItem: DataRecord;
   broadcastCallback: HookBroadcast;
+  /** Caller filter rebuilt after the write for the response read; null = answer with written values. */
+  buildCallerFilterAfterWrite: (() => Promise<ItemFilter>) | null;
 }): Promise<UpdatedDocs> {
   const userContext = buildUserContext(userToken, userTenant);
 
@@ -568,7 +583,7 @@ async function runUpdateLifecycle({
 
     const callerDoc = await resolveCallerDoc({
       body,
-      itemFilter,
+      buildCallerFilter: buildCallerFilterAfterWrite,
       trustedFilter,
       serverDoc: updatedDoc,
       modelKey,
@@ -593,13 +608,16 @@ interface UpdatedDocs {
 }
 
 /**
- * The document returned to the caller stays within their data scope: when the
- * update moved the item out of it (e.g. reassigned to another member), the
- * caller gets only the id + the values they wrote, never the full document.
+ * The document returned to the caller stays within their data scope and read
+ * visibility: when the update moved the item out of it (reassigned to another
+ * member, or access mirroring removed the caller's own membership), the caller
+ * gets only the id + the values they wrote, never the full document. The
+ * visibility is rebuilt AFTER the write: the pre-write snapshot would still
+ * list a membership the update just removed.
  */
 async function resolveCallerDoc({
   body,
-  itemFilter,
+  buildCallerFilter,
   trustedFilter,
   serverDoc,
   modelKey,
@@ -607,13 +625,17 @@ async function resolveCallerDoc({
   tenantId,
 }: {
   body: UpdateRequestBody;
-  itemFilter: ItemFilter;
+  buildCallerFilter: (() => Promise<ItemFilter>) | null;
   trustedFilter: TrustedItemFilter;
   serverDoc: Record<string, unknown>;
   modelKey: string | undefined;
   writtenValues: Record<string, unknown>;
   tenantId: string;
 }): Promise<Record<string, unknown>> {
+  if (!buildCallerFilter) return committedItemFallback(body.id, writtenValues);
+  // undefined = the rebuild failed (runPostCommit logged it): fail closed.
+  const itemFilter = await runPostCommit("rebuild caller filter after update", buildCallerFilter);
+  if (!itemFilter) return committedItemFallback(body.id, writtenValues);
   const hasScopeConstraint = Object.keys(itemFilter).some((key) => !(key in trustedFilter));
   if (!hasScopeConstraint) return serverDoc;
   // null = out of the caller's scope now; undefined = the read failed (runPostCommit logged it).
