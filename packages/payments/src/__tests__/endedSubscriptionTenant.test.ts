@@ -584,7 +584,7 @@ describe("an inactive (owner-chosen) tenant cannot escape the billing freeze", (
         await cancelExpiredSubscriptions(lifecycle);
         expect(tenantStatus()).toBe("paused");
         expect(sendEmails).toHaveBeenCalledTimes(1);
-        expect(() => assertTenantActive({ _id: "u1", tenantId: { _id: TENANT, industry: null, status: tenantStatus() as "paused" } })).toThrow(/currently frozen/);
+        expect(() => assertTenantActive({ _id: "u1", role: "owner", tenantId: { _id: TENANT, industry: "weddings", status: tenantStatus() as "paused" } })).toThrow(/currently frozen/);
     });
 
     it("an inactive tenant stays inactive when a payment reactivates its subscription", async () => {
