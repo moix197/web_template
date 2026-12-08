@@ -33,6 +33,7 @@ const m = vi.hoisted(() => ({
         async () => [],
     ),
     checkUpdatePermission: vi.fn(async () => true),
+    buildReadVisibilityFilter: vi.fn(async (): Promise<Record<string, unknown> | null> => null),
     allowedFieldsForAction: vi.fn(() => new Set(["read", "title"])),
     requireDeletePermission: vi.fn(),
     runConfigActions: vi.fn(async ({ values }: RunConfigActionsOptions) => ({
@@ -71,6 +72,7 @@ vi.mock("@moix197/db/server", () => ({
     addItemToDb: m.addItemToDb,
     addItemsWithTransaction: m.addItemsWithTransaction,
     connectToDatabase: async () => ({ client: { startSession: () => m.session } }),
+    buildReadVisibilityFilter: m.buildReadVisibilityFilter,
     isTenantScopedModel: () => true,
 }));
 vi.mock("@moix197/web_auth/src/server/membershipCheck", () => ({
@@ -638,5 +640,105 @@ describe("/api/bulkUpdate uses the /update per-item path", () => {
         await expect(run(bulkUpdatePost)).rejects.toThrow("errors.bulkUpdateTooManyIds");
         expect(m.checkIfItemExistsOnDb).not.toHaveBeenCalled();
         expect(m.updateItemFromDb).not.toHaveBeenCalled();
+    });
+});
+
+describe("writes by id require read visibility", () => {
+    const READABLE = { _id: { $in: [ITEM_A] } };
+    const NOTHING = { _id: { $in: [] } };
+    const projectsCfg = makeCategoryConfig({
+        data: { model: "projects", scope: "all" },
+        visibility: { rules: { public: { allowedRoles: ["*"] }, private: { allowCreator: true } } },
+    });
+    const commentsCfg = makeCategoryConfig({ data: { model: "comments", scope: "related" } });
+
+    // Fake DB: a visibility clause `{ _id: { $in } }` hides items not listed.
+    function storeVisibleItem() {
+        m.checkIfItemExistsOnDb.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+            const clauses = (data.$and ?? []) as Array<{ _id?: { $in: string[] } }>;
+            const visible = clauses.every((c) => !c._id || c._id.$in.includes(String(data._id)));
+            return visible ? { _id: data._id, tenantId: TENANT, scope: "tasks" } : null;
+        });
+    }
+
+    beforeEach(() => {
+        m.configs = { projects: projectsCfg, comments: commentsCfg };
+        storeVisibleItem();
+    });
+
+    it("update: a scoped role gets 404 for a project getData hides, without writing", async () => {
+        m.buildReadVisibilityFilter.mockResolvedValue(NOTHING);
+        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "projectDirector" }));
+
+        await expect(run(updatePost)).rejects.toThrow("errors.itemNotFound");
+        expect(m.buildReadVisibilityFilter).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "projects", categoryConfig: projectsCfg }),
+        );
+        expect(m.updateItemFromDb).not.toHaveBeenCalled();
+        expect(m.runConfigActions).not.toHaveBeenCalled();
+    });
+
+    it("update: a scoped role with membership writes with the visibility clause in the filter", async () => {
+        m.buildReadVisibilityFilter.mockResolvedValue(READABLE);
+        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "projectDirector" }));
+
+        await run(updatePost);
+
+        expect(m.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ filterValues: { _id: ITEM_A, tenantId: TENANT, $and: [READABLE] } }),
+        );
+    });
+
+    it("update: an owner (global visibility) is unchanged: no visibility query, tenant pin only", async () => {
+        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "owner" }));
+
+        await run(updatePost);
+
+        expect(m.buildReadVisibilityFilter).not.toHaveBeenCalled();
+        expect(m.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ filterValues: { _id: ITEM_A, tenantId: TENANT } }),
+        );
+    });
+
+    it("update: fails closed when the visibility builder throws", async () => {
+        m.buildReadVisibilityFilter.mockRejectedValue(new Error("We couldn't get the data, please try again later"));
+        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "projectDirector" }));
+
+        await expect(run(updatePost)).rejects.toThrow("We couldn't get the data");
+        expect(m.checkIfItemExistsOnDb).not.toHaveBeenCalled();
+        expect(m.updateItemFromDb).not.toHaveBeenCalled();
+    });
+
+    it("delete: 404 for a comment whose parent the caller can't read, without deleting", async () => {
+        m.buildReadVisibilityFilter.mockResolvedValue(NOTHING);
+        setRequest({ category: "comments", id: ITEM_A }, makeUserTenant({ role: "videographer" }));
+
+        await expect(run(deletePost)).rejects.toThrow("errors.itemNotFound");
+        expect(m.addItemsWithTransaction).not.toHaveBeenCalled();
+    });
+
+    it("delete: a comment on a readable parent is deleted with the visibility clause", async () => {
+        m.buildReadVisibilityFilter.mockResolvedValue(READABLE);
+        setRequest({ category: "comments", id: ITEM_A }, makeUserTenant({ role: "videographer" }));
+
+        await run(deletePost);
+
+        const [{ operations }] = m.addItemsWithTransaction.mock.calls[0];
+        expect(readProperty(operations[0], "filter")).toEqual({ _id: ITEM_A, tenantId: TENANT, $and: [READABLE] });
+    });
+
+    it("bulkUpdate: builds the visibility once for all ids and 404s on a hidden one", async () => {
+        m.buildReadVisibilityFilter.mockResolvedValue(READABLE);
+        setRequest(
+            { category: "projects", ids: [ITEM_A, ITEM_B], data: { title: "x" } },
+            makeUserTenant({ role: "projectDirector" }),
+        );
+
+        await expect(run(bulkUpdatePost)).rejects.toThrow("errors.itemNotFound");
+        expect(m.buildReadVisibilityFilter).toHaveBeenCalledTimes(1);
+        expect(m.updateItemFromDb).toHaveBeenCalledTimes(1);
+        expect(m.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ filterValues: { _id: ITEM_A, tenantId: TENANT, $and: [READABLE] } }),
+        );
     });
 });

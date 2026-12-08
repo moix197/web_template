@@ -42,7 +42,7 @@ import {
   resolveTenantId,
   buildUserContext,
   broadcastItemEvent,
-  buildScopedItemFilter,
+  buildReadableItemFilter,
   buildTenantItemFilter,
   updateItemFromHook,
   runPostCommit,
@@ -52,6 +52,7 @@ import {
   listValidatedChangedFields,
   type HookRead,
   type HookWriteModels,
+  type CallerVisibility,
   type ScopedItemFilter,
 } from "@moix197/server-helpers";
 import type { HookBroadcast, HookUserContext, HookWrite } from "@moix197/server-helpers/src/hookEngineTypes";
@@ -95,11 +96,15 @@ function buildHookRead(userTenant: unknown): HookRead {
   return buildTenantPinnedRead(checkIfItemExistsOnDb, getMembershipTenantId(userTenant));
 }
 
-/** Updates one item as the caller; returns the updated document. */
+/**
+ * Updates one item as the caller; returns the updated document. `visibility`:
+ * the caller's read visibility for the category, precomputed once by bulkUpdate.
+ */
 export async function updateItemForCaller(
   body: UpdateRequestBody,
   userToken: CallerToken,
   userTenant: CallerMembership,
+  visibility?: CallerVisibility,
 ): Promise<DataRecord> {
   // Ids must be plain ObjectId strings: an object here would act as a query operator.
   if (!isObjectIdString(body?.id)) {
@@ -109,13 +114,16 @@ export async function updateItemForCaller(
   const activeTenantConfigs: UpdateCategoryConfigs = getConfigByCategory(userTenant?.tenantId?.industry);
   const cfgForCat = activeTenantConfigs[body.category];
   const modelKey = cfgForCat?.data?.model;
-  // Every read and write is pinned to the caller's membership tenant and data scope.
-  const itemFilter = buildScopedItemFilter({
+  // Every read and write is pinned to the caller's membership tenant, data
+  // scope and read visibility: an item the caller can't read looks missing.
+  const itemFilter = await buildReadableItemFilter({
     category: body.category,
     id: body.id,
     cfgForCat,
     userTenant,
     userToken,
+    models: basicModels,
+    visibility,
   });
   // Server-side effects (hooks, access mirroring, events) follow the item even
   // when the update moves it out of the caller's data scope.

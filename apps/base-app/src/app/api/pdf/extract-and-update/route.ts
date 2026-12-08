@@ -20,8 +20,7 @@ import { getMaxUploadBytes, readStoredFile } from "@moix197/file_explorer";
 import { loadReferencedPdf } from "@/lib/loadReferencedPdf";
 import type { StoredFileRecord } from "@/lib/loadReferencedPdf";
 import {
-    buildTenantItemFilter,
-    findTenantItem,
+    buildReadableItemFilter,
     getMembershipTenantId,
     updateItemFromHook,
     buildTenantPinnedRead,
@@ -33,6 +32,11 @@ import type { HookBroadcastArgs, HookWrite } from "@moix197/server-helpers/src/h
 type PdfRouteCategoryConfig = Pick<CategoryConfig, "pdfExtraction" | "afterPdfExtraction"> & {
     readonly data?: Pick<CategoryDataDef, "scopeField"> & Readonly<Record<string, unknown>>;
 };
+
+function readModelKey(cfg: PdfRouteCategoryConfig | undefined): string | undefined {
+    const model = cfg?.data?.model;
+    return typeof model === "string" ? model : undefined;
+}
 
 interface ExtractAndUpdateRequestBody {
     itemId: string;
@@ -54,26 +58,34 @@ async function extractAndUpdateRoute() {
         // `category` is set, so auth required `<category>:update`: membership resolved.
         const userTenant = requireRouteUserTenant(ctx);
 
-        // STEP 2: Get item directly using provided category
+        // STEP 2: Get the item, pinned to the caller's tenant, data scope and
+        // read visibility (an item the caller can't read looks missing).
         const tenantId = getMembershipTenantId(userTenant);
-        const parentItem = await findTenantItem({
+        const tenantIndustry = userTenant.tenantId?.industry || null;
+        const allConfigs: Readonly<Partial<Record<string, PdfRouteCategoryConfig>>> =
+            getConfigByCategory(tenantIndustry);
+        const categoryConfig = allConfigs[category];
+        const itemFilter = await buildReadableItemFilter({
             category,
             id: itemId,
-            tenantId,
-            userId: userToken?.id,
+            cfgForCat: categoryConfig,
+            userTenant,
+            userToken,
             models: basicModels,
-            getDataFromDb: getDataFromDb<DataRecord>,
+        });
+        const [parentItem] = await getDataFromDb<DataRecord>({
+            category,
+            data: { ...itemFilter },
+            models: basicModels,
+            modelKey: readModelKey(categoryConfig),
+            limit: 1,
         });
 
         if (!parentItem) {
             throw new UserFacingError({ key: "errors.itemNotFound", statusCode: 404 });
         }
 
-        // STEP 3: Get config for this category
-        const tenantIndustry = userTenant.tenantId?.industry || null;
-        const allConfigs: Readonly<Partial<Record<string, PdfRouteCategoryConfig>>> =
-            getConfigByCategory(tenantIndustry);
-        const categoryConfig = allConfigs[category];
+        // STEP 3: Config for this category
 
         if (!categoryConfig) {
             throw new UserFacingError({ key: "errors.pdfConfigNotFound", args: { category }, statusCode: 400 });
@@ -174,12 +186,8 @@ async function extractAndUpdateRoute() {
                 category,
                 data: extractionResult.mainItem,
                 models: basicModels,
-                filterValues: buildTenantItemFilter({
-                    category,
-                    id: itemId,
-                    tenantId,
-                    userId: userToken?.id,
-                }),
+                modelKey: readModelKey(categoryConfig),
+                filterValues: { ...itemFilter },
             });
 
             // Broadcast main item update
