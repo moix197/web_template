@@ -1528,18 +1528,31 @@ async function markInvoiceRefunded(
 /** Amounts closer than this are equal (major units; covers float sums of cents). */
 const REFUND_AMOUNT_EPSILON = 0.005;
 
+/** Key of a refund: the provider's refund id, else the event id. */
+function refundKey(entry: { refundId?: string; providerEventId?: string }): string | undefined {
+    return entry.refundId ?? entry.providerEventId;
+}
+
 /**
  * Refunded on the payment so far, this refund included: the provider's
- * cumulative total when sent, else the earlier recorded partials plus this
- * amount (the larger of the two). Undefined when the event has no amounts
- * (= a full refund).
+ * cumulative total alone when sent (authoritative), else the recorded
+ * partials of OTHER refunds plus this amount. Undefined when the event has
+ * no amounts (= a full refund).
  */
 function cumulativeRefunded(event: CanonicalPaymentEvent, transaction: StoredTransaction): number | undefined {
-    if (event.amount === undefined && event.refundedTotal === undefined) return undefined;
+    if (event.refundedTotal !== undefined) return event.refundedTotal;
+    if (event.amount === undefined) return undefined;
+    const key = refundKey(event);
     const earlier = (transaction.meta?.partialRefunds ?? [])
-        .filter((entry) => entry.providerEventId !== event.providerEventId)
+        .filter((entry) => refundKey(entry) !== key)
         .reduce((sum, entry) => sum + (Number(entry.amount) || 0), 0);
-    return Math.max(event.refundedTotal ?? 0, earlier + (event.amount ?? 0));
+    return earlier + event.amount;
+}
+
+/** This refund (same key) is already in `meta.partialRefunds`: a redelivery, or the same refund under another event type. */
+function isPartialRefundRecorded(event: CanonicalPaymentEvent, transaction: StoredTransaction): boolean {
+    const key = refundKey(event);
+    return key !== undefined && (transaction.meta?.partialRefunds ?? []).some((entry) => refundKey(entry) === key);
 }
 
 /**
@@ -1554,10 +1567,18 @@ async function recordPartialRefund(
     deps: WebhookDispatchDeps
 ): Promise<WebhookDispatchResult | null> {
     const { tenantId, transaction } = target;
+    if (transaction.status !== "refunded" && isPartialRefundRecorded(event, transaction)) {
+        return { status: "already_processed", transactionId: transaction._id.toString(), message: "Partial refund already recorded" };
+    }
     const refundedTotal = cumulativeRefunded(event, transaction);
     if (transaction.status === "refunded" || refundedTotal === undefined || typeof transaction.amount !== "number") return null;
     if (refundedTotal >= transaction.amount - REFUND_AMOUNT_EPSILON) return null;
-    const entry: PartialRefundEntry = { providerEventId: event.providerEventId, amount: event.amount ?? 0, refundedTotal };
+    const entry: PartialRefundEntry = {
+        providerEventId: event.providerEventId,
+        ...(event.refundId ? { refundId: event.refundId } : {}),
+        amount: event.amount ?? 0,
+        refundedTotal,
+    };
     assertWriteMatched(await deps.updateItemFromDb({
         category: "transactions",
         id: transaction._id.toString(),

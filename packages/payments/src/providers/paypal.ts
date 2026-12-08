@@ -99,6 +99,15 @@ function readRefundAmounts(
     };
 }
 
+/**
+ * The refund resource's own id, when it is not the capture / sale id the
+ * event refunds (`resolveCaptureId` falls back to `resource.id`).
+ */
+function readRefundId(resource: PayPalWebhookPayload["resource"], captureId: string | undefined): { refundId?: string } {
+    const id = resource?.id;
+    return typeof id === "string" && id !== "" && id !== captureId ? { refundId: id } : {};
+}
+
 /** A provider-assigned id from a PayPal REST response (undefined when absent / not a string). */
 function readPayPalId(json: unknown): string | undefined {
     const id = readJsonProperty(json, "id");
@@ -763,28 +772,34 @@ export class PayPalProvider implements PaymentProvider {
             }
 
             case "PAYMENT.CAPTURE.REFUNDED":
-            case "PAYMENT.REFUND.COMPLETED":
+            case "PAYMENT.REFUND.COMPLETED": {
+                const captureId = this.resolveCaptureId(event);
                 return {
                     ...base,
                     type: "payment.refunded",
-                    captureId: this.resolveCaptureId(event),
+                    captureId,
+                    ...readRefundId(event.resource, captureId),
                     ...readRefundAmounts(event.resource, event.resource?.seller_payable_breakdown?.total_refunded_amount),
                     // Cross-check only: a refund's custom_id is whatever the refund's
                     // creator set (absent for dashboard refunds). The owner comes
                     // from the stored capture transaction.
                     paymentReference: event.resource?.custom_id,
                 };
+            }
 
             // Subscription sale refund / reversal: same handling as a capture
             // refund / reversal; the stored recurring transaction id is the sale id.
-            case "PAYMENT.SALE.REFUNDED":
+            case "PAYMENT.SALE.REFUNDED": {
+                const captureId = event.resource?.sale_id ?? event.resource?.id;
                 return {
                     ...base,
                     type: "payment.refunded",
-                    captureId: event.resource?.sale_id ?? event.resource?.id,
+                    captureId,
+                    ...readRefundId(event.resource, captureId),
                     ...readRefundAmounts(event.resource, event.resource?.total_refunded_amount),
                     paymentReference: event.resource?.custom_id,
                 };
+            }
 
             case "PAYMENT.SALE.REVERSED":
                 return {

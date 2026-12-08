@@ -29,6 +29,8 @@ export interface StoredTransaction {
 /** One partial refund recorded on a transaction (`meta.partialRefunds[]`). */
 export interface PartialRefundEntry {
     providerEventId?: string;
+    /** The provider's refund id (`CanonicalPaymentEvent.refundId`); the entry's key when present. */
+    refundId?: string;
     /** This refund alone. */
     amount: number;
     /** Refunded on the payment so far, this refund included. */
