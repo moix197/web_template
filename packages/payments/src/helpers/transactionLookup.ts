@@ -23,7 +23,11 @@ export interface StoredTransaction {
     invoiceId?: unknown;
     status?: string;
     amount?: number;
-    meta?: { partialRefunds?: PartialRefundEntry[]; [key: string]: unknown } | null;
+    /**
+     * `refundedTotal`: highest cumulative refunded amount recorded by a
+     * partial refund; also the compare-and-set token of the next one.
+     */
+    meta?: { partialRefunds?: PartialRefundEntry[]; refundedTotal?: number; [key: string]: unknown } | null;
 }
 
 /** One partial refund recorded on a transaction (`meta.partialRefunds[]`). */

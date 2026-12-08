@@ -536,6 +536,30 @@ describe("partial refunds", () => {
         expect(((tx.meta as Row).partialRefunds as Row[]).at(-1)).toEqual(expect.objectContaining({ refundId: "REFUND-2", refundedTotal: 9 }));
     });
 
+    // Regression (lost update): two partial refunds without provider totals,
+    // each computed from a transaction read before the other was recorded.
+    it("concurrent partial refunds: the stale one misses its compare-and-set and its retry sees both (full refund)", async () => {
+        const { db, deps } = await paidRenewal();
+        const r1 = refundOf("REFUND-1", 6);
+        let raced = false;
+        const getDataFromDb = vi.fn(async (query: Parameters<typeof db.getDataFromDb>[0]) => {
+            const rows = await db.getDataFromDb(query); // R1's read, before R2 is recorded
+            if (!raced && query.category === "transactions") {
+                raced = true;
+                await dispatchWebhookEvent(refundOf("REFUND-2", 4), deps, "paypal");
+            }
+            return rows;
+        }) as unknown as typeof db.getDataFromDb;
+
+        await expect(dispatchWebhookEvent(r1, { ...deps, getDataFromDb }, "paypal")).rejects.toThrow(/matched no document/);
+        expect(raced).toBe(true);
+        await dispatchWebhookEvent(r1, deps, "paypal"); // the provider's retry
+
+        const tx = fullTwo(db);
+        expect(tx.status).toBe("refunded"); // 6 + 4 = the whole charge
+        expect(db.find("invoices", String(tx.invoiceId))!.status).toBe("refunded");
+    });
+
     it("the provider's cumulative total wins over this refund's amount", async () => {
         const db = createMemoryDb(startTables("ACTIVE_DUE", "paypal"));
         const deps = racingDeps(db);
