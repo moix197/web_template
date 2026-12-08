@@ -570,12 +570,26 @@ describe("the pending tenant sync scan", () => {
 
         expect((await syncPendingTenantStatuses(lifecycle, new Date(), 2)).synced).toBe(2);
         expect(db.getDataFromDb).toHaveBeenCalledWith(expect.objectContaining({
-            data: expect.objectContaining({ "meta.pendingTenantSync.notBefore": { $lte: expect.any(Date) } }),
+            // `$exists: true` matches the partial index's filter expression.
+            data: expect.objectContaining({ "meta.pendingTenantSync.notBefore": { $exists: true, $lte: expect.any(Date) } }),
+            sort: { "meta.pendingTenantSync.notBefore": 1 },
             limit: 2,
         }));
         expect(pending()).toBe(2); // one due left + the not-yet-due one
         expect((await syncPendingTenantStatuses(lifecycle, new Date(), 2)).synced).toBe(1);
         expect(pending()).toBe(1); // only the not-yet-due marker stays
+    });
+
+    it("finishes the oldest due markers first", async () => {
+        const at = (id: string, parent: string, days: number) => makeSub({
+            _id: id, parent_id: parent, status: "cancelled",
+            meta: { pendingTenantSync: { at: daysFromNow(days), reason: "cancelled", notBefore: daysFromNow(days) } },
+        });
+        const t = tables([at(SUB, TENANT, -1), at(NEXT, OTHER_TENANT, -5), at("0000000000000000000000b3", "0000000000000000000000ac", -3)]);
+        const { db, lifecycle } = setup(t);
+        await syncPendingTenantStatuses(lifecycle, new Date(), 1);
+        expect((db.find("subscriptions", NEXT)!.meta as Row)).not.toHaveProperty("pendingTenantSync");
+        expect((db.find("subscriptions", SUB)!.meta as Row)).toHaveProperty("pendingTenantSync");
     });
 });
 
