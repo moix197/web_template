@@ -369,6 +369,144 @@ describe("upgrade activation needs authorization AND a paid proration (either or
     });
 });
 
+// ==================== Failed / pending payments and re-sent activations ====================
+
+describe("failed payments never strand or bypass an upgrade; re-sent activations never resurrect", () => {
+    const PRORATION = 7.5;
+    const UPGRADE_SESSION = "0000000000000000000000c9";
+
+    function upgradeTables(provider: "mercadopago" | "paypal", sessionStatus = "pending"): MemoryTables {
+        return {
+            subscriptions: [
+                makeSub({ _id: OLD_SUB, price: 10, currency: "ARS", currentPeriodEnd: daysFromNow(10) }),
+                makeSub({
+                    price: 20, currency: "ARS", planId: "0000000000000000000000e2", status: "payment_session_pending",
+                    currentPeriodStart: daysFromNow(-20), currentPeriodEnd: daysFromNow(10),
+                    meta: { proratedAmount: PRORATION, daysRemaining: 10, totalDays: 30 },
+                }),
+            ],
+            checkoutSessions: [
+                { _id: "0000000000000000000000c0", tenantId: SYSTEM, kind: "recurring", targetModel: "Subscription", targetId: OLD_SUB, provider, providerSessionId: "PROV-OLD", status: "approved" },
+                { _id: UPGRADE_SESSION, tenantId: SYSTEM, kind: "recurring", targetModel: "Subscription", targetId: NEW_SUB, provider, providerSessionId: "PROV-NEW", status: sessionStatus },
+            ],
+            tenants: [makeTenant({ status: "active" })],
+        };
+    }
+
+    const authorized = (id = "PROV-NEW") => event({ type: "subscription.activated", providerSubscriptionId: id });
+    const subRef = (provider: "mercadopago" | "paypal") =>
+        provider === "paypal" ? { providerSubscriptionId: "PROV-NEW" } : { subscriptionId: NEW_SUB };
+    const prorationFailed = (provider: "mercadopago" | "paypal") =>
+        event({ type: "subscription.payment_failed", ...subRef(provider), amount: PRORATION, currency: "ARS" });
+    const prorationPaid = (provider: "mercadopago" | "paypal") =>
+        event({ type: "subscription.payment_completed", ...subRef(provider), amount: PRORATION, currency: "ARS", captureId: `${provider}-pr-ok` });
+
+    it.each(["mercadopago", "paypal"] as const)("%s A: failed proration, then authorization => still not active, old plan kept", async (provider) => {
+        const { db, deps } = dispatchDeps(upgradeTables(provider));
+
+        await dispatchWebhookEvent(prorationFailed(provider), deps, provider);
+        const afterFail = db.find("subscriptions", NEW_SUB)!;
+        expect(afterFail.status).toBe("payment_session_pending");
+        expect(afterFail.meta).toEqual(expect.objectContaining({ lastPaymentFailure: expect.objectContaining({ type: "subscription.payment_failed" }) }));
+
+        await dispatchWebhookEvent(authorized(), deps, provider);
+
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("payment_session_pending");
+        expect(db.find("subscriptions", OLD_SUB)!.status).toBe("active");
+    });
+
+    it.each(["mercadopago", "paypal"] as const)("%s B: authorization, failed attempt, then paid proration => active", async (provider) => {
+        const { db, deps } = dispatchDeps(upgradeTables(provider));
+
+        await dispatchWebhookEvent(authorized(), deps, provider);
+        await dispatchWebhookEvent(prorationFailed(provider), deps, provider);
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("payment_session_pending");
+
+        await dispatchWebhookEvent(prorationPaid(provider), deps, provider);
+
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("active");
+        expect(db.find("subscriptions", OLD_SUB)!.status).toBe("cancelled");
+    });
+
+    it.each(["mercadopago", "paypal"] as const)("%s: a re-sent authorization on a suspended former upgrade never supersedes the newer active one", async (provider) => {
+        const t = upgradeTables(provider, "approved");
+        t.subscriptions = [
+            makeSub({ _id: OLD_SUB, price: 10, currency: "ARS", currentPeriodEnd: daysFromNow(20) }),
+            makeSub({ price: 20, currency: "ARS", status: "suspended", meta: { proratedAmount: PRORATION } }),
+        ];
+        const { db, deps } = dispatchDeps(t);
+
+        const result = await dispatchWebhookEvent(authorized(), deps, provider);
+
+        expect(result.status).toBe("ignored");
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("suspended");
+        expect(db.find("subscriptions", OLD_SUB)!.status).toBe("active");
+        expect(db.find("subscriptions", OLD_SUB)!.meta).not.toHaveProperty("pendingProviderCancel");
+    });
+
+    it("a re-sent authorization on a suspended former (non-upgrade) subscription is refused while another is active", async () => {
+        const t = upgradeTables("paypal", "approved");
+        t.subscriptions = [makeSub({ _id: OLD_SUB, currentPeriodEnd: daysFromNow(20) }), makeSub({ status: "suspended" })];
+        const { db, deps } = dispatchDeps(t);
+        await dispatchWebhookEvent(authorized(), deps, "paypal");
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("suspended");
+        expect(db.find("subscriptions", OLD_SUB)!.status).toBe("active");
+    });
+
+    it("a re-sent authorization on an ended subscription is ignored", async () => {
+        const t = upgradeTables("paypal", "approved");
+        t.subscriptions = [makeSub({ _id: OLD_SUB }), makeSub({ status: "cancelled" })];
+        const { db, deps } = dispatchDeps(t);
+        expect((await dispatchWebhookEvent(authorized(), deps, "paypal")).status).toBe("ignored");
+        expect(db.find("subscriptions", OLD_SUB)!.status).toBe("active");
+    });
+
+    it("a pending activation refuses when the tenant has a NEWER active subscription", async () => {
+        const t = upgradeTables("paypal");
+        t.subscriptions = [
+            makeSub({ _id: OLD_SUB, createdAt: daysFromNow(-1) }),
+            makeSub({ status: "pending_activation", createdAt: daysFromNow(-30) }),
+        ];
+        const { db, deps } = dispatchDeps(t);
+        expect((await dispatchWebhookEvent(authorized(), deps, "paypal")).status).toBe("ignored");
+        expect(db.find("subscriptions", OLD_SUB)!.status).toBe("active");
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("pending_activation");
+    });
+
+    it("a suspended subscription with no other active one is reactivated by the provider (recovered payment)", async () => {
+        const t = upgradeTables("paypal", "approved");
+        t.subscriptions = [makeSub({ status: "suspended" })];
+        const { db, deps } = dispatchDeps(t);
+        await dispatchWebhookEvent(authorized(), deps, "paypal");
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("active");
+    });
+
+    it("a failed FIRST payment leaves a new subscription pending", async () => {
+        const t = upgradeTables("paypal");
+        t.subscriptions = [makeSub({ status: "pending_activation" })];
+        const { db, deps } = dispatchDeps(t);
+        await dispatchWebhookEvent(event({ type: "subscription.payment_failed", providerSubscriptionId: "PROV-NEW" }), deps, "paypal");
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("pending_activation");
+    });
+
+    it.each(["subscription.payment_failed", "subscription.suspended"] as const)("%s on an ACTIVE subscription still suspends it", async (type) => {
+        const t = upgradeTables("paypal", "approved");
+        t.subscriptions = [makeSub({ status: "active" })];
+        const { db, deps } = dispatchDeps(t);
+        const result = await dispatchWebhookEvent(event({ type, providerSubscriptionId: "PROV-NEW" }), deps, "paypal");
+        expect(result.status).toBe("processed");
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("suspended");
+    });
+
+    it("a failure on an ended subscription changes nothing", async () => {
+        const t = upgradeTables("mercadopago", "approved");
+        t.subscriptions = [makeSub({ status: "cancelled" })];
+        const { db, deps } = dispatchDeps(t);
+        await dispatchWebhookEvent(event({ type: "subscription.payment_failed", subscriptionId: NEW_SUB }), deps, "mercadopago");
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("cancelled");
+    });
+});
+
 // ==================== C. superseded subscriptions ====================
 
 describe("C — superseded subscription on upgrade", () => {

@@ -953,15 +953,11 @@ describe("BILLING.SUBSCRIPTION.SUSPENDED", () => {
             },
         );
 
-        expect(response.status).toBe("processed");
+        // Only an active subscription is suspended: a replay is a no-op.
+        expect(response.status).toBe("ignored");
         expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
-
-        // Still updates (idempotent write — same value)
-        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
-            expect.objectContaining({
-                category: "subscriptions",
-                data: expect.objectContaining({ status: "suspended" }),
-            }),
+        expect(mocks.updateItemFromDb).not.toHaveBeenCalledWith(
+            expect.objectContaining({ category: "subscriptions" }),
         );
     });
 });
@@ -1334,7 +1330,7 @@ describe("Replay stress: subscription events (5 runs each)", () => {
         for (const r of responses) {
             expect(r).toEqual(responses[0]);
         }
-        expect(responses[0].status).toBe("processed");
+        expect(responses[0].status).toBe("ignored"); // already suspended: no-op
     });
 
     it("PAYMENT.SALE.COMPLETED — 5 replays with existing transaction, zero creates", async () => {
