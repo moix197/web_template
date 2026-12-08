@@ -11,6 +11,7 @@ import { idToString, isObjectIdString } from "@moix197/helpers";
 import { auditLogInsertOperation, normalizeAuditReason } from "@moix197/db/server";
 import type { BillingAuditAction } from "./billingAuditActions";
 import type { InitializePaymentProvider } from "./subscription";
+import type { SendLifecycleEmails } from "./subscriptionLifecycle";
 import {
     isRecord,
     type AddItemsWithTransaction,
@@ -61,6 +62,8 @@ export interface BillingActionDeps {
     models: ModelRegistry;
     systemTenantId: string;
     now?: () => Date;
+    /** Lapse email when a cancellation pauses the tenant (`@moix197/mailer/server`); optional. */
+    sendEmails?: SendLifecycleEmails;
 }
 
 export interface BillingActionResult {

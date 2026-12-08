@@ -203,6 +203,14 @@ export interface CanonicalPaymentEvent {
      * `amount` is this refund alone. Both absent = a full refund.
      */
     refundedTotal?: number;
+    /**
+     * Refunds: the provider's id of THIS refund (PayPal refund resource id).
+     * PayPal delivers one refund under several event types (e.g.
+     * `PAYMENT.CAPTURE.REFUNDED` and `PAYMENT.REFUND.COMPLETED`, two event
+     * ids): partial refunds are keyed by it so it is counted once. Absent →
+     * the event id is the key.
+     */
+    refundId?: string;
     /** Provider capture / payment id, used to resolve invoices on refunds/reversals. */
     captureId?: string;
     /**

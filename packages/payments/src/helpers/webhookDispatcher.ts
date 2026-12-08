@@ -62,6 +62,15 @@ import { findProviderSubscriptionSession } from "./subscription";
 import { markSubscriptionSuperseded, restoreSupersededSubscriptions } from "./supersededSubscriptions";
 import { writeSystemAuditLog } from "./systemAudit";
 import { SYSTEM_BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
+import {
+    failedPaymentPauseDate,
+    isPlatformSubscription,
+    pendingTenantSyncMarker,
+    resolveTenantStatusForEndedSubscription,
+    type EndedSubscriptionDeps,
+    type PendingTenantSync,
+} from "./endedSubscriptionTenant";
+import type { SendLifecycleEmails } from "./subscriptionLifecycle";
 
 // ==================== TYPES ====================
 
@@ -94,6 +103,12 @@ export interface WebhookDispatchDeps {
      * retried (5xx). Default {@link WEBHOOK_RETRY_WINDOW_MS}.
      */
     retryWindowMs?: number;
+    /**
+     * Lapse email when a subscription that ended (suspension, refund,
+     * provider expiry) pauses its tenant (`@moix197/mailer/server`). Optional:
+     * without it the tenant is still paused, only the email is skipped.
+     */
+    sendEmails?: SendLifecycleEmails;
 }
 
 export interface WebhookDispatchResult {
@@ -431,7 +446,7 @@ async function dispatchEventInner(
             });
             // Also on a replay: an earlier delivery may have crashed before this step (idempotent).
             if (result.status === "processed" || result.status === "already_processed") {
-                await suspendIfRefundUncovers(target, deps);
+                await suspendIfRefundUncovers(target, event.tenantId, deps);
             }
             return result;
         }
@@ -797,6 +812,9 @@ async function dispatchSubscriptionExpired(
         itemId: result.subscription._id.toString(),
         tenantId: result.subscription.parent_id.toString(),
     });
+    // Not a compare-and-set: a redelivery writes `expired` again and re-runs
+    // this (idempotent) sync, which also finishes one a crash interrupted.
+    await resolveTenantStatusForEndedSubscription(result.subscription, endedSubscriptionDeps(deps, systemTenantId));
 
     return {
         status: "processed",
@@ -865,23 +883,24 @@ async function dispatchSubscriptionSuspended(
         return { status: "ignored", message: `Not suspended: ${paidReason}` };
     }
 
-    const write = await updateItemFromDb({
-        category: "subscriptions",
-        id,
-        data: { status: "suspended" },
-        filterValues: { tenantId: systemTenantId, status: "active" },
-        models,
-    });
-    if (isRecord(write) && write.matchedCount === 0) {
+    // The tenant pause waits for the unpaid grace after the period end (the
+    // same tolerance the unpaid sweep gives); the marker makes it resumable.
+    const now = new Date();
+    const pauseAt = failedPaymentPauseDate(subscription, now);
+    const suspended = await suspendActiveSubscription(subscription, systemTenantId, pendingTenantSyncMarker("payment_failed", pauseAt, now), deps);
+    if (!suspended) {
         return { status: "ignored", message: "Subscription changed meanwhile; not suspended" };
     }
     // A payment recorded between the coverage check and this write saw the
-    // row still active and did not reactivate it: undo (CAS on `suspended`).
-    if (await coversCurrentPeriod(subscription, systemTenantId, deps)) {
+    // row still active and did not reactivate it: undo (CAS on `suspended`),
+    // unless the tenant activated another subscription meanwhile (one active
+    // per tenant; same rule as `reactivateSuspendedIfCovered`).
+    if (await revertableSuspension(subscription, systemTenantId, deps)) {
         await updateItemFromDb({
             category: "subscriptions",
             id,
-            data: { status: "active" },
+            data: {},
+            customUpdateField: { $set: { status: "active" }, $unset: { "meta.pendingTenantSync": "" } },
             filterValues: { tenantId: systemTenantId, status: "suspended" },
             models,
         });
@@ -893,7 +912,49 @@ async function dispatchSubscriptionSuspended(
         itemId: id,
         tenantId: subscription.parent_id.toString(),
     });
+    if (pauseAt.getTime() <= now.getTime()) {
+        await resolveTenantStatusForEndedSubscription(subscription, endedSubscriptionDeps(deps, systemTenantId));
+    }
     return { status: "processed", message, invoiceStatus: "suspended" };
+}
+
+/** The just-suspended row is covered by a payment that landed meanwhile and no other subscription of the tenant is active. */
+async function revertableSuspension(subscription: SubscriptionDoc, systemTenantId: string, deps: WebhookDispatchDeps): Promise<boolean> {
+    if (!(await coversCurrentPeriod(subscription, systemTenantId, deps))) return false;
+    if ((await findOtherActiveSubscriptions(subscription, systemTenantId, deps)).length === 0) return true;
+    console.error("[payments] Payment landed for a suspended subscription while another is active; not reverted", {
+        subscriptionId: subscription._id.toString(),
+        tenantId: subscription.parent_id.toString(),
+    });
+    return false;
+}
+
+/**
+ * Compare-and-set `active → suspended`, writing the pending tenant sync (a
+ * platform subscription only) in the same update (whole object, see
+ * "Writing meta markers"). False when the row was no longer active.
+ */
+async function suspendActiveSubscription(
+    subscription: SubscriptionDoc,
+    tenantId: string,
+    marker: PendingTenantSync | null,
+    deps: WebhookDispatchDeps
+): Promise<boolean> {
+    const write = await deps.updateItemFromDb({
+        category: "subscriptions",
+        id: subscription._id.toString(),
+        data: {},
+        customUpdateField: { $set: { status: "suspended", ...(marker ? { "meta.pendingTenantSync": marker } : {}) } },
+        filterValues: { tenantId, status: "active" },
+        models: deps.models,
+    });
+    return !(isRecord(write) && write.matchedCount === 0);
+}
+
+/** The deps of `resolveTenantStatusForEndedSubscription` from the dispatcher's. */
+function endedSubscriptionDeps(deps: WebhookDispatchDeps, systemTenantId: string): EndedSubscriptionDeps {
+    const { getDataFromDb, updateItemFromDb, secureBroadcast, models, sendEmails } = deps;
+    return { getDataFromDb, updateItemFromDb, secureBroadcast, models, systemTenantId, sendEmails };
 }
 
 /** Fresh copy of a subscription row (null when it is gone). */
@@ -1204,7 +1265,7 @@ async function reactivateSuspendedIfCovered(
  * `active`). An old refunded charge (the current period is paid by another)
  * or a comp changes nothing.
  */
-async function suspendIfRefundUncovers(target: RefundTarget, deps: WebhookDispatchDeps): Promise<void> {
+async function suspendIfRefundUncovers(target: RefundTarget, systemTenantId: string, deps: WebhookDispatchDeps): Promise<void> {
     const { tenantId, transaction } = target;
     const invoice = (await deps.getDataFromDb<InvoiceDoc>({
         category: "invoices",
@@ -1221,20 +1282,17 @@ async function suspendIfRefundUncovers(target: RefundTarget, deps: WebhookDispat
     if (!subscription || subscription.status !== "active") return;
     if (isCompRunning(subscription)) return;
     if (await coversCurrentPeriod(subscription, tenantId, deps)) return;
-    const write = await deps.updateItemFromDb({
-        category: "subscriptions",
-        id: subscription._id.toString(),
-        data: { status: "suspended" },
-        filterValues: { tenantId, status: "active" },
-        models: deps.models,
-    });
-    if (isRecord(write) && write.matchedCount === 0) return;
+    // The money was given back: the tenant pause is due at once (no grace).
+    const now = new Date();
+    const marker = isPlatformSubscription(subscription, systemTenantId) ? pendingTenantSyncMarker("refund", now, now) : null;
+    if (!(await suspendActiveSubscription(subscription, tenantId, marker, deps))) return;
     await deps.secureBroadcast({
         event: "category:itemUpdated",
         category: "subscriptions",
         itemId: subscription._id.toString(),
         tenantId: subscription.parent_id.toString(),
     });
+    await resolveTenantStatusForEndedSubscription(subscription, endedSubscriptionDeps(deps, systemTenantId));
 }
 
 // ==================== ONE-TIME PAYMENT HANDLERS ====================
@@ -1470,18 +1528,31 @@ async function markInvoiceRefunded(
 /** Amounts closer than this are equal (major units; covers float sums of cents). */
 const REFUND_AMOUNT_EPSILON = 0.005;
 
+/** Key of a refund: the provider's refund id, else the event id. */
+function refundKey(entry: { refundId?: string; providerEventId?: string }): string | undefined {
+    return entry.refundId ?? entry.providerEventId;
+}
+
 /**
  * Refunded on the payment so far, this refund included: the provider's
- * cumulative total when sent, else the earlier recorded partials plus this
- * amount (the larger of the two). Undefined when the event has no amounts
- * (= a full refund).
+ * cumulative total alone when sent (authoritative), else the recorded
+ * partials of OTHER refunds plus this amount. Undefined when the event has
+ * no amounts (= a full refund).
  */
 function cumulativeRefunded(event: CanonicalPaymentEvent, transaction: StoredTransaction): number | undefined {
-    if (event.amount === undefined && event.refundedTotal === undefined) return undefined;
+    if (event.refundedTotal !== undefined) return event.refundedTotal;
+    if (event.amount === undefined) return undefined;
+    const key = refundKey(event);
     const earlier = (transaction.meta?.partialRefunds ?? [])
-        .filter((entry) => entry.providerEventId !== event.providerEventId)
+        .filter((entry) => refundKey(entry) !== key)
         .reduce((sum, entry) => sum + (Number(entry.amount) || 0), 0);
-    return Math.max(event.refundedTotal ?? 0, earlier + (event.amount ?? 0));
+    return earlier + event.amount;
+}
+
+/** This refund (same key) is already in `meta.partialRefunds`: a redelivery, or the same refund under another event type. */
+function isPartialRefundRecorded(event: CanonicalPaymentEvent, transaction: StoredTransaction): boolean {
+    const key = refundKey(event);
+    return key !== undefined && (transaction.meta?.partialRefunds ?? []).some((entry) => refundKey(entry) === key);
 }
 
 /**
@@ -1496,17 +1567,32 @@ async function recordPartialRefund(
     deps: WebhookDispatchDeps
 ): Promise<WebhookDispatchResult | null> {
     const { tenantId, transaction } = target;
+    if (transaction.status !== "refunded" && isPartialRefundRecorded(event, transaction)) {
+        return { status: "already_processed", transactionId: transaction._id.toString(), message: "Partial refund already recorded" };
+    }
     const refundedTotal = cumulativeRefunded(event, transaction);
     if (transaction.status === "refunded" || refundedTotal === undefined || typeof transaction.amount !== "number") return null;
     if (refundedTotal >= transaction.amount - REFUND_AMOUNT_EPSILON) return null;
-    const entry: PartialRefundEntry = { providerEventId: event.providerEventId, amount: event.amount ?? 0, refundedTotal };
+    const entry: PartialRefundEntry = {
+        providerEventId: event.providerEventId,
+        ...(event.refundId ? { refundId: event.refundId } : {}),
+        amount: event.amount ?? 0,
+        refundedTotal,
+    };
+    // Compare-and-set on the status AND the recorded total read: a concurrent
+    // partial refund recorded meanwhile makes this throw (claim released, the
+    // provider retries) instead of losing one of the two from the cumulative.
+    const recordedTotal = typeof transaction.meta?.refundedTotal === "number" ? transaction.meta.refundedTotal : null;
     assertWriteMatched(await deps.updateItemFromDb({
         category: "transactions",
         id: transaction._id.toString(),
         data: {},
-        customUpdateField: { $addToSet: { "meta.partialRefunds": entry } },
+        customUpdateField: {
+            $addToSet: { "meta.partialRefunds": entry },
+            $set: { "meta.refundedTotal": Math.max(recordedTotal ?? 0, refundedTotal) },
+        },
         models: deps.models,
-        filterValues: { tenantId, status: transaction.status },
+        filterValues: { tenantId, status: transaction.status, "meta.refundedTotal": recordedTotal },
     }), "partial refund transaction");
     await deps.secureBroadcast({ event: "category:itemUpdated", category: "transactions", itemId: transaction._id.toString(), tenantId });
     return {
