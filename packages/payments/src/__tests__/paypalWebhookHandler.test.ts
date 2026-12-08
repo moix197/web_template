@@ -919,7 +919,7 @@ describe("BILLING.SUBSCRIPTION.SUSPENDED", () => {
             expect.objectContaining({
                 category: "subscriptions",
                 id: "sub-001",
-                data: expect.objectContaining({ status: "suspended" }),
+                customUpdateField: { $set: expect.objectContaining({ status: "suspended" }) },
             }),
         );
 
@@ -1224,7 +1224,7 @@ describe("Subscription lifecycle events (Phase 2)", () => {
             expect.objectContaining({
                 category: "subscriptions",
                 id: "sub-001",
-                data: expect.objectContaining({ status: "suspended" }),
+                customUpdateField: { $set: expect.objectContaining({ status: "suspended" }) },
             }),
         );
 
@@ -1710,7 +1710,7 @@ describe("updateSubscriptionFromWebhook lookup (Phase 3)", () => {
             expect.objectContaining({
                 category: "subscriptions",
                 id: "sub-001",
-                data: expect.objectContaining({ status: "suspended" }),
+                customUpdateField: { $set: expect.objectContaining({ status: "suspended" }) },
             }),
         );
     });

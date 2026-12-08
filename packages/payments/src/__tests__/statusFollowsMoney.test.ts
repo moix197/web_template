@@ -10,7 +10,12 @@
  *                period ended (periodEnd <= now) within the unpaid sweep's
  *                grace, or a new subscription authorized before any charge
  *                or failure;
- *   suspended (no other active) => nothing covers the current period.
+ *   suspended (no other active) => nothing covers the current period;
+ *   tenant paused => no active subscription (every activation unpauses).
+ * The tenant column: an ended / suspended subscription leaves the workspace
+ * read-only (`paused`) unless another active plan remains; a failed charge
+ * pauses only after the unpaid grace following the period end (ACTIVE_DUE is
+ * inside it, ACTIVE_LAPSED past it), a refund at once.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { dispatchWebhookEvent } from "../helpers/webhookDispatcher";
@@ -37,7 +42,19 @@ const daysFromNow = (days: number) => new Date(Date.now() + days * DAY);
 
 // ==================== start states ====================
 
-type StartState = "NEW" | "UPGRADE" | "ACTIVE_PAID" | "ACTIVE_DUE" | "SUSPENDED" | "SUSPENDED_NEWER" | "CANCELLED";
+type StartState = "NEW" | "UPGRADE" | "ACTIVE_PAID" | "ACTIVE_DUE" | "ACTIVE_LAPSED" | "SUSPENDED" | "SUSPENDED_NEWER" | "CANCELLED";
+
+/** Tenant status each start state implies (no active plan = read-only). */
+const START_TENANT: Record<StartState, "active" | "paused"> = {
+    NEW: "paused",
+    UPGRADE: "active",
+    ACTIVE_PAID: "active",
+    ACTIVE_DUE: "active",
+    ACTIVE_LAPSED: "active",
+    SUSPENDED: "paused",
+    SUSPENDED_NEWER: "active",
+    CANCELLED: "paused",
+};
 
 function makeSub(overrides: Row = {}): Row {
     return {
@@ -58,7 +75,7 @@ function startTables(state: StartState, provider: Provider): MemoryTables {
         _id: "0000000000000000000000c1", tenantId: SYSTEM, kind: "recurring", targetModel: "Subscription", targetId: SUB,
         provider, providerSessionId: "PROV-SUB", status,
     });
-    const base = { tenants: [{ _id: TENANT, name: "Acme", slug: "acme", status: "active" }] };
+    const base = { tenants: [{ _id: TENANT, name: "Acme", slug: "acme", status: START_TENANT[state] }] };
     switch (state) {
         case "NEW":
             return { ...base, subscriptions: [makeSub({ status: "payment_session_pending", createdAt: daysFromNow(0) })], checkoutSessions: [session("pending")] };
@@ -75,6 +92,8 @@ function startTables(state: StartState, provider: Provider): MemoryTables {
             return { ...base, subscriptions: [makeSub()], checkoutSessions: [session("approved")] };
         case "ACTIVE_DUE": // renewal just due: inside the unpaid sweep's grace
             return { ...base, subscriptions: [makeSub({ currentPeriodEnd: daysFromNow(-1) })], checkoutSessions: [session("approved")] };
+        case "ACTIVE_LAPSED": // unpaid past the grace (the sweep in report mode left it active)
+            return { ...base, subscriptions: [makeSub({ currentPeriodEnd: daysFromNow(-10) })], checkoutSessions: [session("approved")] };
         case "SUSPENDED":
             return { ...base, subscriptions: [makeSub({ status: "suspended" })], checkoutSessions: [session("approved")] };
         case "SUSPENDED_NEWER":
@@ -155,6 +174,9 @@ async function assertInvariant(db: ReturnType<typeof createMemoryDb>, state: Sta
     if (sub.status === "suspended" && !othersActive) {
         expect(covered, "suspended although the current period is paid").toBe(false);
     }
+    if (db.find("tenants", TENANT)!.status === "paused") {
+        expect(sub.status !== "active" && !othersActive, "tenant paused while a subscription is active").toBe(true);
+    }
 }
 
 beforeEach(() => {
@@ -171,83 +193,88 @@ afterEach(() => {
 
 // ==================== the table ====================
 
-/** [start state, events, expected final status of SUB]. Same for both providers. */
-const CELLS: Array<[StartState, EventName[], string]> = [
+/** [start state, events, expected final status of SUB, expected tenant status]. Same for both providers. */
+const CELLS: Array<[StartState, EventName[], string, "active" | "paused"]> = [
     // single events
-    ["NEW", ["auth"], "active"],
-    ["NEW", ["full"], "pending_activation"],
-    ["NEW", ["pro"], "pending_activation"],
-    ["NEW", ["fail"], "payment_session_pending"],
-    ["NEW", ["psusp"], "payment_session_pending"],
-    ["NEW", ["fail", "auth"], "payment_session_pending"],
-    ["NEW", ["fail", "auth", "full"], "active"],
-    ["NEW", ["fail", "full", "auth"], "active"],
-    ["UPGRADE", ["auth"], "payment_session_pending"],
-    ["UPGRADE", ["full"], "pending_activation"],
-    ["UPGRADE", ["pro"], "pending_activation"],
-    ["UPGRADE", ["fail"], "payment_session_pending"],
-    ["UPGRADE", ["psusp"], "payment_session_pending"],
-    ["ACTIVE_PAID", ["auth"], "active"],
-    ["ACTIVE_PAID", ["full2"], "active"],
-    ["ACTIVE_PAID", ["pro"], "active"],
-    ["ACTIVE_PAID", ["fail"], "active"],
-    ["ACTIVE_PAID", ["psusp"], "active"],
-    ["ACTIVE_DUE", ["auth"], "active"],
-    ["ACTIVE_DUE", ["full"], "active"],
-    ["ACTIVE_DUE", ["pro"], "active"],
-    ["ACTIVE_DUE", ["fail"], "suspended"],
-    ["ACTIVE_DUE", ["psusp"], "suspended"],
-    ["SUSPENDED", ["auth"], "suspended"],
-    ["SUSPENDED", ["full"], "active"],
-    ["SUSPENDED", ["pro"], "suspended"],
-    ["SUSPENDED", ["fail"], "suspended"],
-    ["SUSPENDED", ["psusp"], "suspended"],
-    ["SUSPENDED_NEWER", ["auth"], "suspended"],
-    ["SUSPENDED_NEWER", ["full"], "suspended"],
-    ["SUSPENDED_NEWER", ["pro"], "suspended"],
-    ["SUSPENDED_NEWER", ["fail"], "suspended"],
-    ["SUSPENDED_NEWER", ["psusp"], "suspended"],
-    ["CANCELLED", ["auth"], "cancelled"],
-    ["CANCELLED", ["full"], "cancelled"],
-    ["CANCELLED", ["pro"], "cancelled"],
-    ["CANCELLED", ["fail"], "cancelled"],
-    ["CANCELLED", ["psusp"], "cancelled"],
+    ["NEW", ["auth"], "active", "active"],
+    ["NEW", ["full"], "pending_activation", "paused"],
+    ["NEW", ["pro"], "pending_activation", "paused"],
+    ["NEW", ["fail"], "payment_session_pending", "paused"],
+    ["NEW", ["psusp"], "payment_session_pending", "paused"],
+    ["NEW", ["fail", "auth"], "payment_session_pending", "paused"],
+    ["NEW", ["fail", "auth", "full"], "active", "active"],
+    ["NEW", ["fail", "full", "auth"], "active", "active"],
+    ["UPGRADE", ["auth"], "payment_session_pending", "active"],
+    ["UPGRADE", ["full"], "pending_activation", "active"],
+    ["UPGRADE", ["pro"], "pending_activation", "active"],
+    ["UPGRADE", ["fail"], "payment_session_pending", "active"],
+    ["UPGRADE", ["psusp"], "payment_session_pending", "active"],
+    ["ACTIVE_PAID", ["auth"], "active", "active"],
+    ["ACTIVE_PAID", ["full2"], "active", "active"],
+    ["ACTIVE_PAID", ["pro"], "active", "active"],
+    ["ACTIVE_PAID", ["fail"], "active", "active"],
+    ["ACTIVE_PAID", ["psusp"], "active", "active"],
+    ["ACTIVE_DUE", ["auth"], "active", "active"],
+    ["ACTIVE_DUE", ["full"], "active", "active"],
+    ["ACTIVE_DUE", ["pro"], "active", "active"],
+    ["ACTIVE_DUE", ["fail"], "suspended", "active"],
+    ["ACTIVE_DUE", ["psusp"], "suspended", "active"],
+    ["ACTIVE_LAPSED", ["fail"], "suspended", "paused"],
+    ["ACTIVE_LAPSED", ["psusp"], "suspended", "paused"],
+    ["ACTIVE_LAPSED", ["full"], "active", "active"],
+    ["ACTIVE_LAPSED", ["fail", "full"], "active", "active"],
+    ["SUSPENDED", ["auth"], "suspended", "paused"],
+    ["SUSPENDED", ["full"], "active", "active"],
+    ["SUSPENDED", ["pro"], "suspended", "paused"],
+    ["SUSPENDED", ["fail"], "suspended", "paused"],
+    ["SUSPENDED", ["psusp"], "suspended", "paused"],
+    ["SUSPENDED_NEWER", ["auth"], "suspended", "active"],
+    ["SUSPENDED_NEWER", ["full"], "suspended", "active"],
+    ["SUSPENDED_NEWER", ["pro"], "suspended", "active"],
+    ["SUSPENDED_NEWER", ["fail"], "suspended", "active"],
+    ["SUSPENDED_NEWER", ["psusp"], "suspended", "active"],
+    ["CANCELLED", ["auth"], "cancelled", "paused"],
+    ["CANCELLED", ["full"], "cancelled", "paused"],
+    ["CANCELLED", ["pro"], "cancelled", "paused"],
+    ["CANCELLED", ["fail"], "cancelled", "paused"],
+    ["CANCELLED", ["psusp"], "cancelled", "paused"],
     // authorization before / after payment
-    ["NEW", ["auth", "full"], "active"],
-    ["NEW", ["full", "auth"], "active"],
-    ["UPGRADE", ["auth", "pro"], "active"],
-    ["UPGRADE", ["pro", "auth"], "active"],
-    ["UPGRADE", ["auth", "fail", "pro"], "active"],
-    ["UPGRADE", ["fail", "auth"], "payment_session_pending"],
+    ["NEW", ["auth", "full"], "active", "active"],
+    ["NEW", ["full", "auth"], "active", "active"],
+    ["UPGRADE", ["auth", "pro"], "active", "active"],
+    ["UPGRADE", ["pro", "auth"], "active", "active"],
+    ["UPGRADE", ["auth", "fail", "pro"], "active", "active"],
+    ["UPGRADE", ["fail", "auth"], "payment_session_pending", "active"],
     // failure after success / success after failure
-    ["ACTIVE_DUE", ["full", "failLate"], "active"],
-    ["ACTIVE_DUE", ["full", "fail"], "active"],
-    ["ACTIVE_DUE", ["full", "psusp"], "active"],
-    ["ACTIVE_DUE", ["fail", "full"], "active"],
-    ["ACTIVE_DUE", ["psusp", "full"], "active"],
-    ["ACTIVE_DUE", ["fail", "auth"], "suspended"],
-    ["ACTIVE_DUE", ["fail", "auth", "full"], "active"],
-    ["UPGRADE", ["auth", "pro", "proFailLate"], "active"],
-    ["SUSPENDED", ["full", "auth"], "active"],
-    ["SUSPENDED", ["auth", "full"], "active"],
+    ["ACTIVE_DUE", ["full", "failLate"], "active", "active"],
+    ["ACTIVE_DUE", ["full", "fail"], "active", "active"],
+    ["ACTIVE_DUE", ["full", "psusp"], "active", "active"],
+    ["ACTIVE_DUE", ["fail", "full"], "active", "active"],
+    ["ACTIVE_DUE", ["psusp", "full"], "active", "active"],
+    ["ACTIVE_DUE", ["fail", "auth"], "suspended", "active"],
+    ["ACTIVE_DUE", ["fail", "auth", "full"], "active", "active"],
+    ["UPGRADE", ["auth", "pro", "proFailLate"], "active", "active"],
+    ["SUSPENDED", ["full", "auth"], "active", "active"],
+    ["SUSPENDED", ["auth", "full"], "active", "active"],
     // duplicates
-    ["NEW", ["auth", "auth"], "active"],
-    ["ACTIVE_DUE", ["full", "full"], "active"],
-    ["ACTIVE_DUE", ["fail", "fail"], "suspended"],
-    ["SUSPENDED", ["auth", "auth"], "suspended"],
+    ["NEW", ["auth", "auth"], "active", "active"],
+    ["ACTIVE_DUE", ["full", "full"], "active", "active"],
+    ["ACTIVE_DUE", ["fail", "fail"], "suspended", "active"],
+    ["SUSPENDED", ["auth", "auth"], "suspended", "paused"],
     // refunds / reversals
-    ["ACTIVE_PAID", ["refundFull1"], "suspended"],
-    ["ACTIVE_PAID", ["full2", "refundFull1"], "active"],
-    ["ACTIVE_PAID", ["full2", "refundFull"], "active"],
-    ["ACTIVE_PAID", ["full2", "refundFull1", "refundFull"], "suspended"],
-    ["ACTIVE_PAID", ["full2", "refundFull1", "reverseFull"], "suspended"],
+    ["ACTIVE_PAID", ["refundFull1"], "suspended", "paused"],
+    ["ACTIVE_PAID", ["full2", "refundFull1"], "active", "active"],
+    ["ACTIVE_PAID", ["full2", "refundFull"], "active", "active"],
+    ["ACTIVE_PAID", ["full2", "refundFull1", "refundFull"], "suspended", "paused"],
+    ["ACTIVE_PAID", ["full2", "refundFull1", "reverseFull"], "suspended", "paused"],
 ];
 
 describe.each(["mercadopago", "paypal"] as const)("%s: status follows verified money", (provider) => {
-    it.each(CELLS)("%s + %j => %s", async (state, events, expected) => {
+    it.each(CELLS)("%s + %j => %s, tenant %s", async (state, events, expected, tenant) => {
         const { db } = await run(state, events, provider);
         await assertInvariant(db, state);
         expect(db.find("subscriptions", SUB)!.status).toBe(expected);
+        expect(db.find("tenants", TENANT)!.status).toBe(tenant);
     });
 
     it("a duplicate payment event records one invoice", async () => {
@@ -341,7 +368,8 @@ describe("a failure racing a payment never leaves a paid row suspended", () => {
         const deps = racingDeps(db);
         let raced = false;
         deps.updateItemFromDb = vi.fn(async (query: Parameters<typeof db.updateItemFromDb>[0]) => {
-            if (!raced && (query.data as Row)?.status === "suspended") {
+            const $set = (query.customUpdateField as Row | undefined)?.$set as Row | undefined;
+            if (!raced && $set?.status === "suspended") {
                 raced = true;
                 await dispatchWebhookEvent(buildEvent("full", "paypal"), { ...deps, updateItemFromDb: db.updateItemFromDb }, "paypal");
             }

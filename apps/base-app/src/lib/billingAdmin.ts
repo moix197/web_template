@@ -6,6 +6,7 @@ import { requireUserWithRole } from "@moix197/web_auth";
 import { addItemsWithTransaction, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { idToString } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
+import { sendEmails } from "@moix197/mailer/server";
 import { requireSystemTenantId } from "@/lib/systemTenant";
 import {
     BILLING_OPERATOR_ROLES,
@@ -58,5 +59,6 @@ export function billingActionDeps(): BillingActionDeps {
         secureBroadcast,
         models: basicModels,
         systemTenantId: requireSystemTenantId(),
+        sendEmails,
     };
 }
