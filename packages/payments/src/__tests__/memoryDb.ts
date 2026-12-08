@@ -7,7 +7,9 @@
  * strings, dates by time. Enforces the Subscription model's partial unique
  * indexes (one `active` per tenantId+parentModel+parent_id, one `scheduled`
  * per tenantId+parent_id) like Mongo: a write that breaks one throws E11000
- * and changes nothing. `addItemsWithTransaction` applies all or nothing.
+ * and changes nothing. `addItemsWithTransaction` applies all or nothing and,
+ * like `@moix197/db`, aborts on an update that matches nothing or changes
+ * nothing (`modifiedCount === 0`).
  */
 import { vi } from "vitest";
 import {
@@ -238,7 +240,10 @@ export function createMemoryDb(tables: MemoryTables) {
                 }
                 const row = table(op.category).find((r) => matchesFilter(r, op.filter));
                 if (!row) throw new Error(`Transaction failed: Failed to update document in ${op.category}`);
+                const before = JSON.stringify(row);
                 applyMongoUpdate(row, op.update, op.rawUpdate ?? null);
+                // Like `@moix197/db` (modifiedCount === 0 throws): a matched no-op aborts too.
+                if (JSON.stringify(row) === before) throw new Error(`Transaction failed: Failed to update document in ${op.category}`);
             }
             return [];
         }),
