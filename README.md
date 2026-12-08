@@ -1609,7 +1609,7 @@ Day 30: cancelExpiredSubscriptions worker runs
 
 **Runs:** Every 15 minutes (same queue, both drivers)
 **Finds:** `cancelled`/`expired` subscriptions with `meta.pendingProviderCancel` set
-**Action:** `cancelProviderSubscription` (the subscription's provider checkout session, approved or not → SYSTEM merchant account → provider). Success or "already cancelled" removes the flag (`meta.providerCancel = { at, code }`, `paypalCancelledAt`); no provider subscription removes it and writes a `billing.subscription.provider_cancel_skipped` audit record. A failure keeps it (`attempts`, `lastAttemptAt`, `lastError`) and the row is retried after a growing backoff (15 min, doubling, max 24 h; skipped runs count as `skipped`), logged as an `ALERT` from the 5th failed attempt.
+**Action:** `cancelProviderSubscription` (the subscription's provider checkout session, approved or not → SYSTEM merchant account → provider). Success or "already cancelled" removes the flag (`meta.providerCancel = { at, code }`, `paypalCancelledAt`); no provider subscription removes it and writes a `billing.subscription.provider_cancel_skipped` audit record. A flag younger than 2 minutes is left alone (the activation that set it may still miss its compare-and-set and restore the old row). A failure keeps it (`attempts`, `lastAttemptAt`, `lastError`) and the row is retried after a growing backoff (15 min, doubling, max 24 h; skipped runs count as `skipped`), logged as an `ALERT` from the 5th failed attempt.
 
 **Why:** When a new subscription activates (upgrade / plan switch webhook, `activate-paid` fallback, `cleanup-duplicate-active`), the old one is ended in the DB at once (one `active` per tenant) but its PayPal / MercadoPago subscription would keep charging. Any charge that still lands on an ended subscription is recorded (invoice + transaction) but never advances its period or reactivates it, and is written to the audit log as `billing.payment.refund_review` for an operator to refund by hand (never refunded automatically).
 
@@ -1620,6 +1620,8 @@ Day 30: cancelExpiredSubscriptions worker runs
 **Action:** `SUBSCRIPTION_UNPAID_SWEEP=report` (default) only logs each candidate (`[unpaidSweep] REPORT`), writes nothing. `enforce`: compare-and-set to `suspended` (`meta.unpaidLapse`), tenant `paused`, "payment not received" email, audit `billing.subscription.unpaid_lapse`. A later covering full-price payment for it (provider webhook, or the operator `mark-invoice-paid` action) advances the period, reactivates the subscription and unfreezes the tenant; a later lapse suspends it again (the marker is removed with `$unset`, never left `null`).
 
 **Never hits:** renewals late within the grace period, manual renewals (`mark-invoice-paid` advances the period), comps, trials, free plans.
+
+**Tenant access:** only this sweep and the scheduled paid-plan lapse (`activate-scheduled`) pause the tenant. A subscription suspended by a provider webhook (failed payment / provider suspension) or by a refund is **not** paused at tenant level (pending product decision); see `packages/payments/README.md` "Subscription state transitions".
 
 **Before enabling `enforce`:** run `npm run subscriptions:find-unpaid-active -w web_template` (read only) against production and review the list (or watch the `REPORT` logs for a few days).
 
