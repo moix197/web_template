@@ -3950,6 +3950,7 @@ PAYMENT_ENCRYPTION_SALT=your-encryption-salt
 SYSTEM_TENANT_ID=your-system-tenant-id              # Admin tenant ID (required for workers)
 UPLOADS_ROOT_PATH=path_to_uploads_directory         # File upload directory
 UPLOAD_MAX_BYTES=26214400                           # Optional: per-file upload cap (default 25 MiB)
+API_JSON_MAX_BYTES=1048576                          # Optional: JSON body cap for middleware routes (default 1 MiB; create/update/bulkCreate allow 8 MiB)
 MAGIC_LINK_RATE_LIMIT_PER_EMAIL_IP=3                # Optional: magic-link requests per email + client IP per window
 MAGIC_LINK_RATE_LIMIT_PER_EMAIL=5                   # Optional: magic-link requests per email (all IPs) per window (default 5)
 RATE_LIMIT_TRUSTED_PROXY=1                          # Docker only: reverse proxies APPENDING X-Forwarded-For (unset = no client IP, see below)

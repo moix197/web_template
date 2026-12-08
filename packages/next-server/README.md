@@ -357,6 +357,8 @@ Null-safe by design:
 - non-JSON or missing content-type → `ctx.body = null` (no clone, no parse)
 - malformed JSON despite an `application/json` header → `ctx.body = null` (no throw)
 
+**Size cap (runs before auth).** JSON bodies are read behind a byte cap: `routeConfig.bodyParse.maxBytes`, else env `API_JSON_MAX_BYTES` (positive integer), else 1 MiB (`DEFAULT_JSON_MAX_BYTES`). A declared `Content-Length` over the cap, or a streamed body that passes it (chunked bodies need no `Content-Length`), throws `BodyTooLargeError`, answered as 413 `{ err: true, message: "Request body is too large" }` before auth or the handler run. Capped readers (`readBoundedText`, `readBoundedFormData`, `rejectDeclaredBodyLength`) live in `src/api/boundedRequestBody.ts`.
+
 **Sentinel collision:** `ctx.body === null` always means "no usable parsed body" — this collides with a request whose JSON payload is literally `null`. Routes that need to distinguish must read `ctx.req` directly. In practice no route accepts literal `null` as a meaningful payload.
 
 ### Edge runtime

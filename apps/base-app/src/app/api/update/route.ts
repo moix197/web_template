@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { ITEM_WRITE_JSON_MAX_BYTES } from "@/lib/boundedRequestBody";
 import { serverT } from "@moix197/i18n/server";
 import { getRequestContext } from "@moix197/next-server";
 import { updateItemForCaller, type UpdateRequestBody } from "./updateItem";
@@ -20,6 +21,7 @@ export const POST = apiHandler(
       tenantIdFrom: (ctx) =>
         (ctx.body as UpdateRequestBody | null)?.activeTenant?._id,
     },
+    bodyParse: { maxBytes: ITEM_WRITE_JSON_MAX_BYTES },
     observability: {
       category: "body.category",
       action: "update",

@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { ITEM_WRITE_JSON_MAX_BYTES } from "@/lib/boundedRequestBody";
 import { isMembershipSourceDocument } from "@moix197/helpers/src/membershipOperations";
 import { requireRouteUserTenant } from "@/lib/routeContext";
 import { UserFacingError } from "@moix197/next-server";
@@ -203,6 +204,7 @@ export const POST = apiHandler(
         return b?.category ? [`${b.category}:create`] : [];
       },
     },
+    bodyParse: { maxBytes: ITEM_WRITE_JSON_MAX_BYTES },
     observability: {
       category: "body.category",
       action: "create",

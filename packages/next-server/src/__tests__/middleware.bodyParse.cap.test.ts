@@ -1,0 +1,130 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { bodyParse, DEFAULT_JSON_MAX_BYTES, resolveJsonMaxBytes } from "../middleware/builtin/bodyParse";
+import { composeMiddleware } from "../middleware/compose";
+import { BodyTooLargeError } from "../api/boundedRequestBody";
+import type { MiddlewareModule, RequestContext } from "../middleware/types";
+
+// bodyParse runs BEFORE auth: an anonymous client must not be able to make it
+// buffer an unbounded JSON body.
+
+function makeCtx(req: Request): RequestContext {
+    return {
+        requestId: "",
+        method: "POST",
+        req,
+        body: null,
+        searchParams: new URL(req.url).searchParams,
+        startedAt: Date.now(),
+        state: new Map(),
+    };
+}
+
+function jsonOfSize(bytes: number): string {
+    return JSON.stringify({ pad: "x".repeat(Math.max(0, bytes - 10)) });
+}
+
+// Chunked JSON body (no Content-Length) of `total` bytes, counting what was pulled.
+function chunkedJson(total: number) {
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+            if (sent >= total) return controller.close();
+            const n = Math.min(16 * 1024, total - sent);
+            sent += n;
+            controller.enqueue(new Uint8Array(n).fill(0x20));
+        },
+    });
+    const req = new Request("https://example.com/api/test", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: stream,
+        duplex: "half",
+    } as RequestInit);
+    return { req, sent: () => sent };
+}
+
+afterEach(() => {
+    vi.unstubAllEnvs();
+});
+
+describe("bodyParse JSON size cap", () => {
+    it("defaults to 1 MiB, honours API_JSON_MAX_BYTES, and a route override wins", () => {
+        expect(resolveJsonMaxBytes(undefined)).toBe(DEFAULT_JSON_MAX_BYTES);
+        vi.stubEnv("API_JSON_MAX_BYTES", "2048");
+        expect(resolveJsonMaxBytes(undefined)).toBe(2048);
+        expect(resolveJsonMaxBytes({ maxBytes: 4096 })).toBe(4096);
+        vi.stubEnv("API_JSON_MAX_BYTES", "nope");
+        expect(resolveJsonMaxBytes(undefined)).toBe(DEFAULT_JSON_MAX_BYTES);
+    });
+
+    it("parses a body under the cap and leaves the original request unread", async () => {
+        const req = new Request("https://example.com/api/test", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ a: 1 }),
+        });
+        const ctx = makeCtx(req);
+        await bodyParse.before!(ctx, { maxBytes: 1024 });
+        expect(ctx.body).toEqual({ a: 1 });
+        expect(req.bodyUsed).toBe(false);
+    });
+
+    it("rejects a declared oversized body without reading it", async () => {
+        const body = jsonOfSize(2000);
+        const req = new Request("https://example.com/api/test", {
+            method: "POST",
+            headers: { "content-type": "application/json", "content-length": String(body.length) },
+            body,
+        });
+        await expect(bodyParse.before!(makeCtx(req), { maxBytes: 1024 })).rejects.toBeInstanceOf(BodyTooLargeError);
+    });
+
+    it("stops reading a chunked body without Content-Length past the cap", async () => {
+        vi.stubEnv("API_JSON_MAX_BYTES", "4096");
+        const { req, sent } = chunkedJson(50 * 1024 * 1024);
+
+        await expect(bodyParse.before!(makeCtx(req), undefined)).rejects.toBeInstanceOf(BodyTooLargeError);
+        expect(sent()).toBeLessThan(1024 * 1024);
+    });
+
+    it("keeps malformed JSON under the cap as null", async () => {
+        const req = new Request("https://example.com/api/test", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: "{nope",
+        });
+        const ctx = makeCtx(req);
+        await bodyParse.before!(ctx, undefined);
+        expect(ctx.body).toBeNull();
+    });
+});
+
+describe("composeMiddleware with an oversized JSON body", () => {
+    it("answers 413 before auth or the handler run; the route override raises the cap", async () => {
+        const authBefore = vi.fn();
+        const auth: MiddlewareModule = { name: "auth", before: authBefore };
+        const dispatch = vi.fn(async () => Response.json({ ok: true }));
+        const body = jsonOfSize(3000);
+        const post = () =>
+            new Request("https://example.com/api/test", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body,
+            });
+        vi.stubEnv("API_JSON_MAX_BYTES", "1024");
+
+        const rejected = await composeMiddleware({ dispatch, routeConfig: { auth: {} }, extraModules: [auth] })(post());
+        expect(rejected.status).toBe(413);
+        expect(await rejected.json()).toEqual(expect.objectContaining({ err: true, message: "Request body is too large" }));
+        expect(authBefore).not.toHaveBeenCalled();
+        expect(dispatch).not.toHaveBeenCalled();
+
+        const allowed = await composeMiddleware({
+            dispatch,
+            routeConfig: { auth: {}, bodyParse: { maxBytes: 8192 } },
+            extraModules: [auth],
+        })(post());
+        expect(allowed.status).toBe(200);
+        expect(authBefore).toHaveBeenCalled();
+    });
+});
