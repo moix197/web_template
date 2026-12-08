@@ -66,7 +66,7 @@ The JWT only proves a past sign-in. Every server path that grants access re-read
 - `getVerifiedSessionUser({ req, secret?, models?, checkIfItemExistsOnDb? })` — `getAuthToken` + `verifySessionUser`. Use it (or `requireUserWithRole`) wherever a route trusts the session identity; never `getAuthToken` alone. Defaults come from `setAuthConfig`.
 - `isBannedSystemRole(role)` — the single ban rule, also used by the `signIn` callback and `/api/auth/verify-otp` so banned users cannot mint a new session.
 
-Call-site rules: API routes use `routeConfig.auth` / `requireUserWithRole` (which calls `getVerifiedSessionUser`); non-guard routes (e.g. `/api/auth/pwa-bridge/complete`) call `getVerifiedSessionUser` directly. The edge middleware (`authorized` callback, base-app `proxy.ts`) cannot query Mongo and is only a coarse redirect gate; it returns no data. Open Socket.io connections are authorized at handshake (via the guarded `/api/getUserTenantForSocket`) and are dropped on ban / membership change by the `disconnectRealtimeUser` hook (realtime server `POST /disconnect`).
+Call-site rules: API routes use `routeConfig.auth` / `requireUserWithRole` (which calls `getVerifiedSessionUser`); non-guard routes (e.g. `/api/auth/pwa-bridge/complete` and `/context`) call `getVerifiedSessionUser` directly. The edge middleware (`authorized` callback, base-app `proxy.ts`) cannot query Mongo and is only a coarse redirect gate; it returns no data. Open Socket.io connections are authorized at handshake (via the guarded `/api/getUserTenantForSocket`) and are dropped on ban / membership change by the `disconnectRealtimeUser` hook (realtime server `POST /disconnect`).
 
 #### Session policy (`src/server/sessionPolicy.ts`)
 - `resolveSessionMaxAgeSeconds(raw?)` / `resolveRoleRefreshSeconds(raw?)` — parse the env values above (positive integers, else defaults).
@@ -103,6 +103,12 @@ Wildcards grant only from the **held** side: a role holding `"*"`, `"plans:*"` o
 The `MiddlewareModule<AuthConfig>` consumed by the API middleware framework in `@moix197/next-server`. Wraps `requireUserWithRole` so routes opt into auth declaratively via `routeConfig.auth` instead of inline calls. Hardcodes `category: "userTenants"` and defaults `populate: { path: "tenantId" }` per the CLAUDE.md invariants; reads `secret` / `models` from the per-route `AuthConfig` so this package never touches `process.env` or `basicModels` directly (the host app's `customApiHandler` injects both).
 
 Projects `userToken`, `userTenant`, `roles`, `tenantId`, and `userTenantId` onto the per-request `RequestContext` for the route handler and downstream modules to read via `getRequestContext()`. See `packages/next-server/README.md` § "authMiddleware" for the full resolver semantics, the failure path, and the host-app wiring.
+
+#### `encodeSessionToken({ token, secureCookie, maxAgeSeconds, secret? })`
+Mints a NEW Auth.js session cookie value (`{ name, value }`, salt = cookie name) that `getAuthToken` / Auth.js read back. For sessions issued outside the Auth.js callbacks (the PWA bridge `poll` route mints one for the app from the claims of a sign-in made inside the bridge); never copy another browser's cookie. `resolveSessionMaxAgeSeconds` is exported from the package root for its `maxAgeSeconds`.
+
+#### JWT `authTime` claim
+The `jwt` callback stamps `token.authTime` (ms epoch) at interactive sign-in only; refreshes keep it (unlike `iat`). Used to require a sign-in made after a given moment (PWA bridge: after the bridge was created). Sessions issued before this claim existed have none and are treated as not fresh.
 
 #### `getAuthToken({ req, secret? })`
 Internal wrapper around `next-auth/jwt.getToken`. Automatically:

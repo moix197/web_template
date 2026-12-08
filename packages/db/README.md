@@ -86,7 +86,7 @@ Row types are declared by the caller and not validated (like mongoose's `lean<T>
 | `RateLimitBucketModel`, `MongoRateLimitStore` | types | Structural model / store shapes (db keeps no workspace deps, so it does not import `@moix197/rate-limit`). |
 | `RecurringJobRunModel` | type | Structural model shape `claimRecurringJobRun` takes as `runModel`. |
 
-Infra models (`RecurringJobRun`, `WebhookEvent`, `RateLimitBucket`) carry `tenantId = SYSTEM_TENANT_ID`. **Deliberate exception:** the base-app `PwaLoginSession` model (PWA OAuth bridge rendezvous) has no `tenantId` at all: it is created before any login, so no tenant exists for it; it is reached only by its unguessable `loginSessionId` and expires via a 300 s TTL. Its by-`_id` writes are therefore outside the tenant write guard on purpose.
+Infra models (`RecurringJobRun`, `WebhookEvent`, `RateLimitBucket`) carry `tenantId = SYSTEM_TENANT_ID`. **Deliberate exception:** the base-app `PwaLoginSession` model (PWA OAuth bridge rendezvous) has no `tenantId` at all: it is created before any login, so no tenant exists for it; it is reached only by its unguessable `loginSessionId` (results only with its hashed one-time poll secret) and expires via a 300 s TTL. Its by-`_id` writes are therefore outside the tenant write guard on purpose; its Gmail owner fields are named `gmailTenantId` / `gmailUserTenantId` so it is not mistaken for tenant data. Its state transitions (pending → accepted → revoked) are single `findOneAndUpdateInDb` claims on the expected status.
 
 ### Audit log (`@moix197/db/server`)
 
