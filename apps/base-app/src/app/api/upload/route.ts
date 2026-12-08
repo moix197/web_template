@@ -22,7 +22,7 @@ import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { attachDocumentReference } from "@moix197/server-helpers";
 import { getConfigByCategory } from "@/data/config/configs";
 import { assertParentItemUpdateAccess } from "@/lib/fileSystemParentAccess";
-import type { DataRecord } from "@moix197/helpers";
+import { assertTenantActive, type DataRecord } from "@moix197/helpers";
 import {
     BodyTooLargeError,
     bodyTooLargeResponse,
@@ -82,6 +82,9 @@ async function uploadFileRoute(req: Request) {
             message: "Authentication failed",
         };
     }
+
+    // A paused tenant is read-only (ended subscription or trial).
+    assertTenantActive(userTenant);
 
     // STEP 3: Validate access to parent item
     // Security: We check different scenarios to prevent unauthorized uploads

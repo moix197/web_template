@@ -42,6 +42,9 @@ export interface UpdateTenantStatusDeps {
     secureBroadcast: SecureBroadcast;
 }
 
+/** The only tenant statuses billing moves between (see `updateTenantStatusFromPlan`). */
+const BILLING_TENANT_STATUSES: readonly LifecycleStatus[] = ["active", "paused"];
+
 /**
  * The tenant status a plan grants: `paused` (read-only) for no plan or
  * `SYSTEM_DEFAULT_PLAN_ID`, `active` for any other plan; null when
@@ -60,6 +63,7 @@ export function tenantStatusForPlan(planId: { toString(): string } | null | unde
  * - If planId matches SYSTEM_DEFAULT_PLAN_ID (free/trial plan) → tenant should be "paused"
  * - If planId is a paid plan (not default) → tenant should be "active"
  * - If planId is null/undefined → treated as default plan (paused)
+ * - Only an `active` or `paused` tenant is moved; `inactive` is left as is
  *
  * Features:
  * - No-op if tenant is already in correct status (prevents unnecessary DB writes)
@@ -121,7 +125,17 @@ export async function updateTenantStatusFromPlan(
     const tenant = tenants[0];
     const previousStatus = tenant.status;
 
-    // 3. Check if update is needed (no-op if already correct)
+    // 3. Billing only moves a tenant between `active` and `paused` (the
+    // billing freeze); any other status (`inactive`, chosen by the owner)
+    // is never touched.
+    if (!BILLING_TENANT_STATUSES.includes(previousStatus)) {
+        console.log(
+            `[updateTenantStatusFromPlan] Tenant ${tenantId} is ${previousStatus}; billing does not change it`,
+        );
+        return { updated: false, newStatus: null, previousStatus };
+    }
+
+    // 4. Check if update is needed (no-op if already correct)
     if (previousStatus === targetStatus) {
         console.log(
             `[updateTenantStatusFromPlan] Tenant ${tenantId} already in ${targetStatus} status, skipping`,
@@ -129,7 +143,7 @@ export async function updateTenantStatusFromPlan(
         return { updated: false, newStatus: null, previousStatus };
     }
 
-    // 4. Update tenant status. Compare-and-set on the status read: of two
+    // 5. Update tenant status. Compare-and-set on the status read: of two
     // concurrent writers only one reports `updated` (and sends its email).
     const write = await updateItemFromDb({
         category: "tenants",
@@ -145,7 +159,7 @@ export async function updateTenantStatusFromPlan(
         return { updated: false, newStatus: null, previousStatus };
     }
 
-    // 5. Broadcast status change using standard category event format
+    // 6. Broadcast status change using standard category event format
     await secureBroadcast({
         event: "category:itemUpdated",
         category: "tenants",

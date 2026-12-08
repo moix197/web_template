@@ -16,6 +16,7 @@ import Interest from "../../../../apps/base-app/src/data/models/Interest.model";
 import Invite from "../../../../apps/base-app/src/data/models/Invites.model";
 import Notification from "../../../../apps/base-app/src/data/models/Notification.model";
 import RateLimitBucket from "../../../../apps/base-app/src/data/models/RateLimitBucket.model";
+import Subscription from "../../../../apps/base-app/src/data/models/Subscription.model";
 
 type DeclaredIndex = [Record<string, unknown>, Record<string, unknown>?];
 
@@ -96,5 +97,17 @@ describe("RateLimitBucket model — own collection, unique tenantId+key", () => 
         const declared = indexesOf(RateLimitBucket);
         expect(findIndex(declared, { tenantId: 1, key: 1 })?.[1]).toMatchObject({ unique: true });
         expect(findIndex(declared, { expiresAt: 1 })?.[1]).toMatchObject({ expireAfterSeconds: 0 });
+    });
+});
+
+describe("Subscription model — pending tenant sync scan index", () => {
+    const declared = indexesOf(Subscription);
+
+    it("declares a partial { tenantId: 1, meta.pendingTenantSync.notBefore: 1 } over rows with a marker", () => {
+        const index = findIndex(declared, { tenantId: 1, "meta.pendingTenantSync.notBefore": 1 });
+        expect(index).toBeDefined();
+        expect(index?.[1]).toMatchObject({
+            partialFilterExpression: { "meta.pendingTenantSync.notBefore": { $exists: true } },
+        });
     });
 });

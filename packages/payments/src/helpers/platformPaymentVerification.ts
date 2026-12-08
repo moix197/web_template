@@ -212,9 +212,33 @@ export function isVerifiedPlatformTransaction(
 export async function hasVerifiedPlatformPayment(
     params: VerifyPlatformPaymentParams
 ): Promise<boolean> {
+    return (await findVerifiedPlatformInvoices(params, { firstOnly: true })).length > 0;
+}
+
+/**
+ * The end of the latest period a verified payment of this subscription paid
+ * for (`periodEnd` of its verified paid invoices, see
+ * `hasVerifiedPlatformPayment`); null when no verified payment exists.
+ */
+export async function latestVerifiedPaidPeriodEnd(
+    params: VerifyPlatformPaymentParams
+): Promise<Date | null> {
+    let latest: number | null = null;
+    for (const invoice of await findVerifiedPlatformInvoices(params, { firstOnly: false })) {
+        const end = invoice.periodEnd ? new Date(invoice.periodEnd).getTime() : NaN;
+        if (Number.isFinite(end) && (latest === null || end > latest)) latest = end;
+    }
+    return latest === null ? null : new Date(latest);
+}
+
+/** Paid platform invoices of the subscription backed by a verified payment. */
+async function findVerifiedPlatformInvoices(
+    params: VerifyPlatformPaymentParams,
+    { firstOnly }: { firstOnly: boolean }
+): Promise<InvoiceDoc[]> {
     const { subscription, systemTenantId, getDataFromDb, models } = params;
     const invoices = await findPlatformPaidInvoices(params);
-    if (invoices.length === 0) return false;
+    if (invoices.length === 0) return [];
 
     const transactions = await getDataFromDb<TransactionDoc>({
         category: "transactions",
@@ -228,14 +252,30 @@ export async function hasVerifiedPlatformPayment(
     const auditLogs = await findManualPaymentAuditLogs(transactions ?? [], params);
     let authorizedResult: Promise<boolean> | null = null;
     const authorized = () => (authorizedResult ??= isProviderSubscriptionAuthorized(params));
+    const verified: InvoiceDoc[] = [];
     for (const invoice of invoices) {
         for (const tx of transactions ?? []) {
-            if (isVerifiedPlatformTransaction(tx, invoice, subscription, systemTenantId, auditLogs)) return true;
-            const prorationOnly = isVerifiedPlatformTransaction(tx, invoice, subscription, systemTenantId, auditLogs, { allowProration: true });
-            if (prorationOnly && (await canProrationActivate(tx, authorized))) return true;
+            if (!(await isVerifiedPaymentOf(tx, invoice, subscription, systemTenantId, auditLogs, authorized))) continue;
+            verified.push(invoice);
+            if (firstOnly) return verified;
+            break;
         }
     }
-    return false;
+    return verified;
+}
+
+/** `tx` verifiably pays `invoice` in full, or as a proration that may activate. */
+async function isVerifiedPaymentOf(
+    tx: VerifiedTransaction,
+    invoice: InvoiceDoc,
+    subscription: VerifiedSubscription,
+    systemTenantId: string,
+    auditLogs: AuditLogDoc[],
+    authorized: () => Promise<boolean>
+): Promise<boolean> {
+    if (isVerifiedPlatformTransaction(tx, invoice, subscription, systemTenantId, auditLogs)) return true;
+    const prorationOnly = isVerifiedPlatformTransaction(tx, invoice, subscription, systemTenantId, auditLogs, { allowProration: true });
+    return prorationOnly && (await canProrationActivate(tx, authorized));
 }
 
 /** SYSTEM mark-paid audit records named by manual transactions (no query when none). */
