@@ -26,7 +26,7 @@ async function renameItem(): Promise<{ message: string }> {
 
 	// Same owner rule as delete + update access on the item folder the entry lives in.
 	await assertFileSystemRenameAccess(
-		{ fileId: id, userTenant, userId: ctx.userToken?.id },
+		{ fileId: id, userTenant, userToken: ctx.userToken },
 		{
 			getConfigs: getConfigByCategory,
 			getDataFromDb: getDataFromDb<DataRecord>,

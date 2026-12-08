@@ -17,11 +17,12 @@ export type { RunMiddlewareChainArgs } from "./src/middleware/runner";
 export { composeMiddleware } from "./src/middleware/compose";
 export type { ComposeMiddlewareArgs } from "./src/middleware/compose";
 export { requestId } from "./src/middleware/builtin/requestId";
-export { bodyParse } from "./src/middleware/builtin/bodyParse";
+export { bodyParse, DEFAULT_JSON_MAX_BYTES, resolveJsonMaxBytes } from "./src/middleware/builtin/bodyParse";
 export type {
     RequestContext,
     MiddlewareModule,
     RouteConfig,
+    BodyParseConfig,
     AuthConfig,
     ObservabilityConfig,
     PermissionsResolver,

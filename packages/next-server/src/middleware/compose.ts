@@ -201,6 +201,7 @@ function buildModuleList(
 function buildConfigs(routeConfig?: RouteConfig): Record<string, unknown> {
     if (!routeConfig) return {};
     return {
+        bodyParse: routeConfig.bodyParse,
         auth: routeConfig.auth,
         rateLimit: routeConfig.rateLimit,
         usageLimit: routeConfig.usageLimit,
