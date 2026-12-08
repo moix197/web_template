@@ -3039,7 +3039,11 @@ folder; `subFolder` / category segments must match `[A-Za-z0-9_-]{1,64}`. `/api/
 numeric `Content-Length` (411 otherwise), answers 413 when it exceeds `UPLOAD_MAX_BYTES` + 64 KiB multipart
 overhead, verifies the session before reading the body, and enforces the same cap on the stream while
 parsing (a lying `Content-Length` cannot bypass it; `apps/base-app/src/lib/boundedRequestBody.ts`). The
-payment and Gmail push webhooks read their raw body capped at 1 MiB (413). Content types outside an
+payment and Gmail push webhooks read their raw body capped at 1 MiB (413). `/api/fileSystem/renameItem`
+applies delete's owner rule (uploader, or a role with global `fileSystem` visibility) plus the same item
+update check on the `<tenantId>/<category>/<itemId>` folder the entry lives in; category roots and item
+folders cannot be renamed, the new name must pass `isSafeItemName`, may not be ObjectId-shaped and may
+not collide with a sibling. Content types outside an
 allowlist (images, PDF, plain text/CSV, Office, zip, mp3/mp4) are stored as `application/octet-stream`.
 File-object fields (`validateFileObject`) only accept URLs under `NEXT_PUBLIC_SUPABASE_URL/storage/v1/`
 or `NEXT_PUBLIC_IMAGE_BASE_URL` (https-only when neither is set). `/api/pdf/extract-and-update` never
