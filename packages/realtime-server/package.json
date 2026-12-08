@@ -5,6 +5,7 @@
     "description": "Realtime server package for different projects",
     "main": "index.ts",
     "scripts": {
+        "lint": "eslint .",
         "typecheck": "tsc --noEmit --incremental false -p .",
         "dev": "tsx src/index.ts",
         "build": "tsc -p tsconfig.json",

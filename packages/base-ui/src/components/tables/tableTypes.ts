@@ -1,5 +1,6 @@
 import type {
     DataRecord,
+    EmptyItemsTableColumn,
     IdLike,
     ItemsTableColumnDef,
     ResolverCategoryConfig,
@@ -22,9 +23,10 @@ export type TableValue = Omit<ItemsTableColumnDef, "label" | "type"> & {
 
 /**
  * A column: a definition, or a bare value path (e.g. `"name"`), which
- * `columnDef` normalises to `{ key: "name", value: "name" }`.
+ * `columnDef` normalises to `{ key: "name", value: "name" }`, or an empty
+ * (`{}`) column whose fields all read as `undefined`.
  */
-export type TableColumn = string | TableValue;
+export type TableColumn = string | TableValue | EmptyItemsTableColumn;
 
 /** A table / list row. `_isPending` marks an optimistic row that is not saved yet. */
 export type TableRow = DataRecord & ActionItem & { _id?: IdLike; _isPending?: boolean };

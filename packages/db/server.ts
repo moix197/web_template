@@ -26,11 +26,13 @@ export {
     findOneAndUpdateInDb,
     incrementItemFieldInDb,
     updateManyInDb,
+    type CheckIfItemExistsOnDbProps,
     type GetDataFromDbProps,
     type ReadFilterInput,
     type ReadModel,
     type TenantForUser,
     type TransactionInputOperation,
+    type VisibilityReadModels,
 } from "./server/crud";
 
 // Structural model / query types shared by the helpers below
@@ -48,7 +50,6 @@ export type {
     Models,
     PopulateSpec,
     SortSpec,
-    UntypedModels,
     UpdateResult,
     UpdateSpec,
 } from "./utils/types";

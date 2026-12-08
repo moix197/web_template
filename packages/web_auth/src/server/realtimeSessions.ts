@@ -8,6 +8,7 @@
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
 import { timingSafeEqual } from "@moix197/helpers/src/utils";
 import type { MembershipStatus } from "@moix197/helpers/src/types/statusTypes";
+import type { ForwardedModels } from "@moix197/helpers/src/types/modelTypes";
 import { isBannedSystemRole } from "./sessionUser";
 import { roleAllowed } from "./helpers";
 
@@ -72,7 +73,7 @@ type DbDoc = Record<string, unknown>;
 export type GetDataFromDb = (args: {
     category: string;
     data: Record<string, unknown>;
-    models: unknown;
+    models: ForwardedModels;
     select?: string;
     limit?: number;
 }) => Promise<DbDoc[]>;
@@ -102,7 +103,7 @@ export function parseRealtimeSessionBatch(body: unknown): RealtimeSession[] | nu
 const idOf = (value: unknown): string => String(value ?? "");
 const unique = (ids: string[]): string[] => [...new Set(ids)];
 
-async function findUsersById(userIds: string[], models: unknown, getDataFromDb: GetDataFromDb) {
+async function findUsersById(userIds: string[], models: ForwardedModels, getDataFromDb: GetDataFromDb) {
     const users = await getDataFromDb({
         category: "users",
         data: { _id: { $in: userIds } },
@@ -114,7 +115,7 @@ async function findUsersById(userIds: string[], models: unknown, getDataFromDb: 
 }
 
 /** Active memberships keyed by id, always filtered by tenantId + status. */
-async function findActiveMemberships(sessions: RealtimeSession[], models: unknown, getDataFromDb: GetDataFromDb) {
+async function findActiveMemberships(sessions: RealtimeSession[], models: ForwardedModels, getDataFromDb: GetDataFromDb) {
     const memberships = await getDataFromDb({
         category: "userTenants",
         data: {
@@ -129,7 +130,7 @@ async function findActiveMemberships(sessions: RealtimeSession[], models: unknow
     return new Map(memberships.map((m) => [idOf(m._id), m]));
 }
 
-async function findExistingTenantIds(tenantIds: string[], models: unknown, getDataFromDb: GetDataFromDb) {
+async function findExistingTenantIds(tenantIds: string[], models: ForwardedModels, getDataFromDb: GetDataFromDb) {
     const tenants = await getDataFromDb({
         category: "tenants",
         data: { _id: { $in: tenantIds } },
@@ -146,7 +147,7 @@ async function findExistingTenantIds(tenantIds: string[], models: unknown, getDa
  */
 export async function findInvalidRealtimeSessions(
     sessions: RealtimeSession[],
-    { models, getDataFromDb }: { models: unknown; getDataFromDb: GetDataFromDb },
+    { models, getDataFromDb }: { models: ForwardedModels; getDataFromDb: GetDataFromDb },
 ): Promise<string[]> {
     const [users, memberships, tenants] = await Promise.all([
         findUsersById(unique(sessions.map((s) => s.userId)), models, getDataFromDb),

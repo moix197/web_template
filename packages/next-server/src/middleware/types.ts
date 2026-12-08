@@ -12,6 +12,7 @@
  */
 
 // Type-only, from helpers (not `@moix197/auth`, which depends on this package).
+import type { ForwardedModels } from "@moix197/helpers/src/types/modelTypes";
 import type {
     AuthenticatedUserTenant,
     VerifiedSessionUser,
@@ -168,10 +169,11 @@ export interface AuthConfig {
      * and testable without environment fixtures.
      */
     secret?: string;
-    /** Injected by the caller (e.g. `basicModels`). */
-    // TODO(phase-4): tighten to the `basicModels` shape once `@moix197/db`
-    // exports a stable type for the model registry.
-    models?: Record<string, unknown>;
+    /**
+     * Injected by the caller (`basicModels`), forwarded to the auth guard's
+     * injected db lookup (type-only import: no runtime dependency).
+     */
+    models?: ForwardedModels;
 }
 
 // ---------------------------------------------------------------------------

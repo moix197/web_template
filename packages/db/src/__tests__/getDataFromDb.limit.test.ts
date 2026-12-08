@@ -18,7 +18,7 @@ function makeRows(n: number) {
     return Array.from({ length: n }, (_, i) => ({ tenantId: TENANT, seq: i, status: "active" }));
 }
 
-function read(tasks: ReturnType<typeof makeModel>, extra: Partial<GetDataFromDbProps> = {}) {
+function read(tasks: ReturnType<typeof makeModel>, extra: Partial<Omit<GetDataFromDbProps, "models" | "visibilityContext">> = {}) {
     return getDataFromDb({
         category: "tasks",
         data: { status: "active" },

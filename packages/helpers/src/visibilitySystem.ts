@@ -11,17 +11,17 @@ import type { UserTenantContext } from "./types/authContext";
 import { readSessionRole } from "./sessionRole";
 
 export interface VisibilityRule {
-    allowedRoles?: string[]; // tenant roles that can access
-    allowCreator?: boolean; // creator can access
-    allowOwner?: boolean; // item owner can access
-    allowAssignees?: boolean; // assignees can access
-    allowTenantOwner?: boolean; // tenant owner override (usually true)
+    readonly allowedRoles?: readonly string[]; // tenant roles that can access
+    readonly allowCreator?: boolean; // creator can access
+    readonly allowOwner?: boolean; // item owner can access
+    readonly allowAssignees?: boolean; // assignees can access
+    readonly allowTenantOwner?: boolean; // tenant owner override (usually true)
 }
 
 export interface VisibilityConfig {
-    rules: Record<string, VisibilityRule>;
-    availableOptions: string[];
-    defaultVisibility?: string;
+    readonly rules: Readonly<Record<string, VisibilityRule>>;
+    readonly availableOptions: readonly string[];
+    readonly defaultVisibility?: string;
 }
 
 export interface VisibilityContext {
@@ -439,7 +439,7 @@ export async function canUserAccessItemWithMembership(
  */
 export function getVisibilityOptions(
     industryConfig?: Partial<VisibilityConfig>
-): string[] {
+): readonly string[] {
     const config = mergeVisibilityConfig(industryConfig);
     return config.availableOptions;
 }

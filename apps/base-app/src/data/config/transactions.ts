@@ -1,4 +1,5 @@
-const transactions = {
+import { defineCategoryConfig } from "@moix197/helpers";
+const transactions = defineCategoryConfig({
 	data: {
 		name: "transactions",
 		singularName: { en: "Transaction", es: "Transaccion" },
@@ -26,6 +27,6 @@ const transactions = {
 			],
 		},
 	},
-};
+});
 
 export default transactions;

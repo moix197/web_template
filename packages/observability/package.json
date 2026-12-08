@@ -10,6 +10,7 @@
   },
   "private": true,
   "scripts": {
+    "lint": "eslint .",
     "typecheck": "tsc --noEmit --incremental false -p .",
     "test": "vitest run"
   },

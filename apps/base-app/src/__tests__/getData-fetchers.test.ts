@@ -94,6 +94,7 @@ import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { getConfigByCategory } from "@/data/config/configs";
 import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import type { AuthenticatedUserTenant } from "@moix197/web_auth/src/types";
+import { makeCategoryConfig } from "./fixtures/makeCategoryConfig";
 
 function makeUserTenant(
     overrides: Partial<AuthenticatedUserTenant> = {},
@@ -153,7 +154,7 @@ describe("resolveContext", () => {
     it("passes the caller's readable and declared fields to parseFiltersAndSort", () => {
         vi.mocked(allowedFieldsForAction).mockReturnValueOnce(new Set(["title"]));
         vi.mocked(getConfigByCategory).mockReturnValueOnce({
-            tasks: { forms: { read: { values: [{ name: "title" }, { name: "salary" }] } } },
+            tasks: makeCategoryConfig("tasks", { forms: { read: { values: [{ name: "title" }, { name: "salary" }] } } }),
         });
 
         resolveContext(
@@ -192,10 +193,10 @@ describe("resolveContext", () => {
             excludeStatuses: ["cancelled", "completed"],
         };
         vi.mocked(getConfigByCategory).mockReturnValueOnce({
-            weddings: {
+            weddings: makeCategoryConfig("weddings", {
                 data: { model: "Wedding" },
                 filters: { upcoming: upcomingConfig },
-            },
+            }),
         });
 
         resolveContext(
@@ -216,10 +217,10 @@ describe("resolveContext", () => {
             .spyOn(console, "warn")
             .mockImplementation(() => {});
         vi.mocked(getConfigByCategory).mockReturnValueOnce({
-            weddings: {
+            weddings: makeCategoryConfig("weddings", {
                 data: { model: "Wedding" },
                 filters: { upcoming: { dateField: "" } },
-            },
+            }),
         });
 
         resolveContext(
@@ -262,7 +263,7 @@ describe("DATA_FETCHERS / fetchDefault", () => {
         filters: "{}",
         userToken: { id: "u1", role: "user" },
         userTenant: makeUserTenant(),
-        cfgForCat: { data: { model: "Task" } },
+        cfgForCat: makeCategoryConfig("tasks", { data: { model: "Task" } }),
         select: "title _id",
         filterQuery: { status: "open" },
         sortObject: {},
@@ -301,10 +302,10 @@ describe("DATA_FETCHERS / fetchDefault", () => {
         await fetchDefault({
             ...baseParams,
             category: "projects",
-            cfgForCat: {
+            cfgForCat: makeCategoryConfig("projects", {
                 data: { model: "Project" },
                 defaultFilters: { archived: false },
-            },
+            }),
         });
 
         const and = readProperty(dbCall().data, "$and");
@@ -396,7 +397,7 @@ describe("applyArrayFiltering", () => {
     it("returns input unchanged when parent config has no related.arrayFilter", async () => {
         const input = [{ _id: "a" }];
         const out = await applyArrayFiltering(input, "tasks", "p1", "parent", {
-            parent: { forms: { update: { related: [{ name: "tasks" }] } } },
+            parent: makeCategoryConfig("parent", { forms: { update: { related: [{ name: "tasks" }] } } }),
         }, "tenant1");
         expect(out).toBe(input);
     });
@@ -404,13 +405,18 @@ describe("applyArrayFiltering", () => {
     it("looks up the parent item inside the active tenant only", async () => {
         vi.mocked(getDataFromDb).mockResolvedValueOnce([{ _id: "p1" }]);
         await applyArrayFiltering([{ _id: "a" }], "tasks", "p1", "parent", {
-            parent: {
+            parent: makeCategoryConfig("parent", {
                 forms: {
                     update: {
-                        related: [{ name: "tasks", arrayFilter: { field: "x" } }],
+                        related: [
+                            {
+                                name: "tasks",
+                                arrayFilter: { arrayField: "x", arrayIdField: "_id", strategy: "field" },
+                            },
+                        ],
                     },
                 },
-            },
+            }),
         }, "tenant1");
         expect(dbCall().data).toEqual({
             _id: "p1",
@@ -430,7 +436,7 @@ describe("tenant isolation", () => {
         filters: "{}",
         userToken: { id: "u1", role: "user" },
         userTenant: makeUserTenant(),
-        cfgForCat: { data: { model: "Task" } },
+        cfgForCat: makeCategoryConfig("tasks", { data: { model: "Task" } }),
         select: "title _id",
         filterQuery: {},
         sortObject: {},

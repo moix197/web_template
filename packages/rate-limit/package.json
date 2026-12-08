@@ -10,6 +10,7 @@
         "./server": "./src/server.ts"
     },
     "scripts": {
+        "lint": "eslint .",
         "build": "tsc --noEmit",
         "typecheck": "tsc --noEmit -p .",
         "test": "vitest run",

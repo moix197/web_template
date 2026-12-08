@@ -172,7 +172,7 @@ export async function runAccessMirroringHook(
     models: ModelRegistry,
     changedFields?: string[],
     oldDoc?: MirrorableDocument | null,
-    allConfigs?: Record<string, MirroringScopeConfig | undefined> | null
+    allConfigs?: Readonly<Record<string, MirroringScopeConfig | undefined>> | null
 ): Promise<void> {
     // Memberships are tenant-scoped: a row with no tenantId (a `tenants` row)
     // has none to grant, so skip it instead of writing tenant-less memberships.

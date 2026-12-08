@@ -21,7 +21,7 @@ vi.mock("@moix197/helpers/src/visibilitySystem", () => ({
 
 import { getDataFromDb } from "../../server/crud";
 import type { VisibilityConfig, VisibilityContext } from "@moix197/helpers/src/visibilitySystem";
-import { makeFindModel as makeModel } from "./fakes";
+import { makeFindModel, makeVisibilityFindModel } from "./fakes";
 
 const TENANT = "64b7f0c2a1b2c3d4e5f60718";
 const USER_TENANT = "64b7f0c2a1b2c3d4e5f60719";
@@ -47,7 +47,7 @@ describe("getDataFromDb visibility fails closed", () => {
 
     it("related scope: throws and never queries when the builder throws", async () => {
         buildRelated.mockRejectedValue(new Error("memberships down"));
-        const comments = makeModel();
+        const comments = makeVisibilityFindModel();
         await expect(
             getDataFromDb({
                 category: "comments",
@@ -62,7 +62,7 @@ describe("getDataFromDb visibility fails closed", () => {
 
     it("membership scope: throws and never queries when the builder throws", async () => {
         buildMembership.mockRejectedValue(new Error("memberships down"));
-        const tasks = makeModel();
+        const tasks = makeVisibilityFindModel();
         await expect(
             getDataFromDb({
                 category: "tasks",
@@ -78,7 +78,7 @@ describe("getDataFromDb visibility fails closed", () => {
     it("related scope: ANDs the visibility filter with the caller filter", async () => {
         const visibility = { $or: [{ scope: "tasks", scopeId: { $in: [] } }] };
         buildRelated.mockResolvedValue(visibility);
-        const comments = makeModel();
+        const comments = makeVisibilityFindModel();
         await getDataFromDb({
             category: "comments",
             data: { status: "active" },
@@ -94,7 +94,7 @@ describe("getDataFromDb visibility fails closed", () => {
     it("membership scope: uses the visibility filter alone when there is no caller filter", async () => {
         const visibility = { _id: { $in: [] } };
         buildMembership.mockResolvedValue(visibility);
-        const tasks = makeModel();
+        const tasks = makeVisibilityFindModel();
         await getDataFromDb({
             category: "tasks",
             data: undefined,
@@ -106,7 +106,7 @@ describe("getDataFromDb visibility fails closed", () => {
     });
 
     it("skips visibility when no context is given", async () => {
-        const tasks = makeModel();
+        const tasks = makeFindModel();
         await getDataFromDb({
             category: "tasks",
             data: { status: "active" },

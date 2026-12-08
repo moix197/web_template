@@ -3,7 +3,13 @@
  * `executeSideEffects`) and the callbacks routes inject into it. Hook
  * configs themselves are typed by `@moix197/helpers` (`HookAction`, ...).
  */
-import type { ClientSession, Filter, TransactionInputOperation, TransactionStepResult } from "@moix197/db/server";
+import type {
+    ClientSession,
+    Filter,
+    Models,
+    TransactionInputOperation,
+    TransactionStepResult,
+} from "@moix197/db/server";
 import type {
     CategoryConfig,
     DataRecord,
@@ -18,11 +24,18 @@ import type {
 import type { AuthenticatedUserTenant, PopulatedTenant } from "@moix197/auth/src/types";
 
 /**
- * Model registry handed to the engine (`basicModels`, test fakes). Opaque: the
- * engine passes it through to the injected callbacks and narrows the few
- * models it calls directly.
+ * Model registry as read by helpers that only reach models through
+ * runtime-checked accessors (`readPropertyStrict` / `assertModelMethod`:
+ * recipient and notification helpers, also called by `@moix197/mailer`).
  */
 export type HookModelRegistry = Readonly<Record<string, unknown>>;
+
+/**
+ * Model registry the engine runs with (`basicModels`; tests: `makeFakeModel()`
+ * entries): handed to `@moix197/db` (side effects, `ensureSingleDefault`) and
+ * to the injected write callbacks.
+ */
+export type HookDbModels = Models;
 
 /**
  * The acting membership. Routes pass the `requireUserWithRole` membership
@@ -39,10 +52,10 @@ export type HookUserContext = {
 };
 
 /** Insert requested by the engine (main operation or a hook-created item). */
-export interface HookInsertArgs<TModels = HookModelRegistry> {
+export interface HookInsertArgs<TModels = HookDbModels> {
     category: string;
     data: DataRecord;
-    models: TModels | undefined;
+    models: TModels;
     /** Model registry key when it differs from `category` (e.g. `wedding_videography_tasks` -> `tasks`). */
     modelKey?: string;
     session?: ClientSession;
@@ -50,20 +63,20 @@ export interface HookInsertArgs<TModels = HookModelRegistry> {
 }
 
 /** Update requested by an `updateItem` hook (filter already resolved, not tenant-pinned). */
-export interface HookUpdateWriteArgs<TModels = HookModelRegistry> {
+export interface HookUpdateWriteArgs<TModels = HookDbModels> {
     category: string;
     data: DataRecord;
-    models: TModels | undefined;
+    models: TModels;
     isUpdate: true;
     filter: Filter;
     modelKey?: string;
     session?: ClientSession;
 }
 
-export type HookWriteArgs<TModels = HookModelRegistry> = HookInsertArgs<TModels> | HookUpdateWriteArgs<TModels>;
+export type HookWriteArgs<TModels = HookDbModels> = HookInsertArgs<TModels> | HookUpdateWriteArgs<TModels>;
 
 /** `cb`: performs one engine write; insert results are the created document. */
-export type HookWrite<TModels = HookModelRegistry> = (args: HookWriteArgs<TModels>) => Promise<unknown>;
+export type HookWrite<TModels = HookDbModels> = (args: HookWriteArgs<TModels>) => Promise<unknown>;
 
 /** `transactionCb`: runs the collected inserts in one transaction (`addItemsWithTransaction`). */
 export type HookTransactionWrite = (

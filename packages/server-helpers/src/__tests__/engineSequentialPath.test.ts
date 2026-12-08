@@ -3,6 +3,7 @@
  * `transactionCb`): reached by triggered / gated update hooks and
  * triggerParentHooks.
  */
+import { makeFakeModel } from "./testFakes";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { HookAction } from "@moix197/helpers";
 import { runConfigActions } from "../../addValuesFromConfig";
@@ -20,7 +21,11 @@ const INSERTED = "64b7f0c2a1b2c3d4e5f60731";
 const user: HookUserContext = {
     userTenant: { _id: "64b7f0c2a1b2c3d4e5f60720", tenantId: { _id: TENANT, industry: "weddings" } },
 };
-const models = { tasks: {}, projects: {}, weddings: {} };
+const models = {
+    tasks: makeFakeModel(),
+    projects: makeFakeModel(),
+    weddings: makeFakeModel(),
+};
 
 function makeValues(overrides: Record<string, unknown> = {}) {
     return { _id: ITEM, tenantId: TENANT, status: "todo", ...overrides };

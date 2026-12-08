@@ -16,6 +16,7 @@ import type { HookAction } from "@moix197/helpers";
 import type { HookUserContext, HookUserTenant } from "../hookEngineTypes";
 import type { HookRead } from "../tenantPinnedRead";
 import { runConfigActions } from "../../addValuesFromConfig";
+import { makeFakeModel } from "./testFakes";
 import { buildSingleDefaultFilter, type EnsureSingleDefaultHook } from "../ensureSingleDefault";
 
 const TENANT = "64b7f0c2a1b2c3d4e5f60718";
@@ -50,7 +51,7 @@ function run(values: Record<string, unknown>, user: HookUserContext = makeUser()
         values,
         user,
         getCb: vi.fn<HookRead>(),
-        models: { filterPresets: {}, tasks: {} },
+        models: { filterPresets: makeFakeModel(), tasks: makeFakeModel() },
     });
 }
 

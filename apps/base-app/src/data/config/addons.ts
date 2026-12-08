@@ -1,7 +1,8 @@
+import { defineCategoryConfig } from "@moix197/helpers";
 import { FaBoxes } from "@react-icons/all-files/fa/FaBoxes";
 import { ImBooks } from "@react-icons/all-files/im/ImBooks";
 
-const addons = {
+const addons = defineCategoryConfig({
   data: {
     name: "addons",
     singularName: { en: "Addon", es: "Complemento" },
@@ -271,6 +272,6 @@ const addons = {
       ],
     },
   },
-};
+});
 
 export default addons;

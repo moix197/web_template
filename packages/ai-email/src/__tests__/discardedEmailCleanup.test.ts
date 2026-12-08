@@ -36,7 +36,7 @@ function makeDeps(overrides?: Partial<TestDeps>): TestDeps {
     return {
         getDataFromDb: vi.fn().mockResolvedValue([]),
         deleteItemFromDb: vi.fn().mockResolvedValue(undefined),
-        models: { incomingEmails: {}, aiEmailDrafts: {} },
+        models: {},
         ...overrides,
     };
 }

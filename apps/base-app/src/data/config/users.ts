@@ -1,6 +1,7 @@
+import { defineCategoryConfig } from "@moix197/helpers";
 import { FaUsers } from "@react-icons/all-files/fa/FaUsers";
 
-const users = {
+const users = defineCategoryConfig({
     data: {
         name: "users",
         singularName: { en: "user", es: "usuario" },
@@ -71,6 +72,6 @@ const users = {
             ],
         },
     },
-};
+});
 
 export default users;

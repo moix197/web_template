@@ -17,7 +17,7 @@
 import { logger } from "@moix197/observability/server";
 import { sanitizeObject } from "@moix197/observability";
 import { readCreateFormFields } from "@moix197/helpers/src/configHelpers/readFormFields";
-import type { JobStatus, ValidatedFieldDef } from "@moix197/helpers";
+import type { ForwardedModels, JobStatus, ValidatedFieldDef } from "@moix197/helpers";
 
 const ERROR_MAX_LEN = 500;
 
@@ -33,8 +33,11 @@ export interface WriteJobHistoryParams {
     returnValue?: unknown;
 }
 
-/** Model registry injected by the host app (opaque to this package). */
-export type JobHistoryModels = Record<string, unknown>;
+/**
+ * Model registry injected by the host app (`basicModels`), only forwarded to
+ * the injected `getDataFromDb` / `addItemToDb`.
+ */
+export type JobHistoryModels = ForwardedModels;
 
 /** Form field definition read by `@moix197/validation` (shared config type). */
 export type JobHistoryFieldDef = ValidatedFieldDef;
