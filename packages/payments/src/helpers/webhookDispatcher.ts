@@ -18,7 +18,7 @@
  */
 
 import type { CanonicalPaymentEvent } from "../interface";
-import type { PaymentStatus } from "@moix197/helpers";
+import type { PaymentStatus, SubscriptionStatus } from "@moix197/helpers";
 import {
     processPaymentWebhook,
     parsePaymentReference,
@@ -493,11 +493,17 @@ async function dispatchSubscriptionActivated(
  * An upgrade that charges a proration (`meta.proratedAmount > 0`) needs both
  * the provider authorization (PreApproval authorized / PayPal ACTIVATED) and
  * a verified paid proration; whichever of the two events arrives last
- * activates it. New subscriptions and already-active rows are not gated.
+ * activates it. Only a row still awaiting its first activation is gated:
+ * `meta.proratedAmount` stays after activation, so a later `suspended` /
+ * `paused` upgrade must never be reactivated here (it would supersede the
+ * tenant's newer active subscription). New subscriptions are not gated.
  */
+const AWAITING_ACTIVATION_STATUSES: readonly SubscriptionStatus[] = ["payment_session_pending", "pending_activation"];
+
 function awaitsProrationPayment(subscription: SubscriptionDoc): boolean {
     const amount = subscription.meta?.proratedAmount;
-    return typeof amount === "number" && amount > 0 && subscription.status !== "active";
+    const awaiting = AWAITING_ACTIVATION_STATUSES.includes(subscription.status as SubscriptionStatus);
+    return typeof amount === "number" && amount > 0 && awaiting;
 }
 
 /** Records the provider authorization: the pending checkout session becomes `approved` (compare-and-set). */
@@ -533,7 +539,7 @@ async function activateAuthorizedUpgrade(
     systemTenantId: string,
     deps: WebhookDispatchDeps
 ): Promise<void> {
-    if (!awaitsProrationPayment(subscription) || isEndedSubscriptionStatus(subscription.status)) return;
+    if (!awaitsProrationPayment(subscription)) return;
     const { getDataFromDb, models } = deps;
     const verify = { subscription, systemTenantId, getDataFromDb, models };
     if (!(await isProviderSubscriptionAuthorized(verify)) || !(await hasVerifiedPlatformPayment(verify))) return;

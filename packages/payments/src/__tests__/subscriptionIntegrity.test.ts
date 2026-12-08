@@ -335,6 +335,29 @@ describe("upgrade activation needs authorization AND a paid proration (either or
         expect(db.find("subscriptions", OLD_SUB)!.status).toBe("active");
     });
 
+    // Regression: `meta.proratedAmount` stays after activation; a charge on a
+    // later-suspended upgrade must not supersede the tenant's newer subscription.
+    it.each(["mercadopago", "paypal"] as const)("%s: a charge on a suspended former upgrade never supersedes the newer active subscription", async (provider) => {
+        const t = tables(provider);
+        t.subscriptions = [
+            makeSub({ _id: OLD_SUB, price: 10, currency: "ARS", currentPeriodEnd: daysFromNow(20) }),
+            makeSub({
+                price: 20, currency: "ARS", planId: "0000000000000000000000e2", status: "suspended",
+                currentPeriodStart: daysFromNow(-40), currentPeriodEnd: daysFromNow(-10),
+                meta: { proratedAmount: PRORATION, daysRemaining: 10, totalDays: 30 },
+            }),
+        ];
+        t.checkoutSessions = t.checkoutSessions!.map((row) => (row.targetId === NEW_SUB ? { ...row, status: "approved" } : row));
+        const { db, deps } = dispatchDeps(t);
+
+        await dispatchWebhookEvent({ ...prorationPaid(provider), amount: 20, captureId: `${provider}-retry-1` }, deps, provider);
+
+        expect(db.find("subscriptions", OLD_SUB)!.status).toBe("active");
+        expect(db.find("subscriptions", OLD_SUB)!.meta).not.toHaveProperty("pendingProviderCancel");
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("suspended");
+        expect(db.tables.invoices).toEqual([expect.objectContaining({ subscriptionId: NEW_SUB, status: "paid", amountDue: 20 })]);
+    });
+
     it("a new subscription (no proration) still activates on the authorization alone (unchanged)", async () => {
         const { db, deps } = dispatchDeps({
             subscriptions: [makeSub({ status: "payment_session_pending" })],
