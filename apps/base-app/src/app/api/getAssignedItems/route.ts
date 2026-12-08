@@ -5,6 +5,7 @@ import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { checkIfItemExistsOnDb, getDataFromDb } from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
+import { hasCustomFetcher } from "@/app/api/getData/fetchers";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { getUserMemberships } from "@moix197/helpers/src/membershipOperations";
 import {
@@ -118,6 +119,11 @@ async function getAssignedItemsRoute(): Promise<AssignedItemsResponse> {
 
     if (!category || !activeTenantId) {
         throw new UserFacingError({ key: "errors.missingRequiredParams", statusCode: 400 });
+    }
+    // This route reads with getDataFromDb directly; categories with a custom
+    // getData fetcher (redaction, scoping) are only readable through /api/getData.
+    if (hasCustomFetcher(category)) {
+        throw new UserFacingError({ key: "errors.invalidCategory", statusCode: 400 });
     }
     // `category` is set, so auth required `<category>:read`: membership resolved.
     const userTenant = requireRouteUserTenant(ctx);
