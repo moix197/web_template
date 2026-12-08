@@ -113,7 +113,7 @@ describe("composeMiddleware with an oversized JSON body", () => {
             });
         vi.stubEnv("API_JSON_MAX_BYTES", "1024");
 
-        const rejected = await composeMiddleware({ dispatch, routeConfig: { auth: {} }, extraModules: [auth] })(post());
+        const rejected = await composeMiddleware({ dispatch, routeConfig: { auth: { action: "create" } }, extraModules: [auth] })(post());
         expect(rejected.status).toBe(413);
         expect(await rejected.json()).toEqual(expect.objectContaining({ err: true, message: "Request body is too large" }));
         expect(authBefore).not.toHaveBeenCalled();
@@ -121,7 +121,7 @@ describe("composeMiddleware with an oversized JSON body", () => {
 
         const allowed = await composeMiddleware({
             dispatch,
-            routeConfig: { auth: {}, bodyParse: { maxBytes: 8192 } },
+            routeConfig: { auth: { action: "create" }, bodyParse: { maxBytes: 8192 } },
             extraModules: [auth],
         })(post());
         expect(allowed.status).toBe(200);
