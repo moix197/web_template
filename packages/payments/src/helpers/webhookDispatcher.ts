@@ -59,7 +59,7 @@ import {
     isAwaitingActivation,
 } from "./activationGuard";
 import { findProviderSubscriptionSession } from "./subscription";
-import { markSubscriptionSuperseded } from "./supersededSubscriptions";
+import { markSubscriptionSuperseded, restoreSupersededSubscriptions } from "./supersededSubscriptions";
 import { writeSystemAuditLog } from "./systemAudit";
 import { SYSTEM_BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
 
@@ -622,31 +622,45 @@ async function activateResolvedSubscription(
     // (read by `checkActivation`).
     // Ended here; the provider subscription of each is cancelled by the
     // cancel-superseded lifecycle job (retried until the provider confirms).
+    const now = new Date();
+    const superseded: SubscriptionDoc[] = [];
     for (const oldSub of oldSubscriptions) {
-        await markSubscriptionSuperseded(
+        const ended = await markSubscriptionSuperseded(
             {
                 subscription: oldSub,
                 supersededBy: resolved.subscription._id,
                 reason: "replaced_by_activation",
                 systemTenantId,
                 models,
+                now,
             },
             { updateItemFromDb, secureBroadcast }
         );
+        if (ended) superseded.push(oldSub);
     }
 
-    // Step 3: Activate the new subscription.
-    const result = await updateSubscriptionFromWebhook(
-        {
-            providerSubscriptionId,
-            subscriptionData: { status: "active" },
-            updateCheckoutSession: true,
-            tenantId: systemTenantId,
-            models,
-            preResolved: resolved,
-        },
-        { getDataFromDb, updateItemFromDb }
-    );
+    // Step 3: Activate the new subscription. A compare-and-set miss throws
+    // (the provider retries); the plans ended in step 2 are restored first.
+    let result: Awaited<ReturnType<typeof updateSubscriptionFromWebhook>>;
+    try {
+        result = await updateSubscriptionFromWebhook(
+            {
+                providerSubscriptionId,
+                subscriptionData: { status: "active" },
+                updateCheckoutSession: true,
+                tenantId: systemTenantId,
+                models,
+                preResolved: resolved,
+            },
+            { getDataFromDb, updateItemFromDb }
+        );
+    } catch (error) {
+        await restoreSupersededSubscriptions(
+            { subscriptions: superseded, supersededBy: resolved.subscription._id, now, systemTenantId, models },
+            deps
+        );
+        throw error;
+    }
 
     if (resolved.subscription.meta?.unpaidLapse) {
         await updateItemFromDb({

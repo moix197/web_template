@@ -14,7 +14,7 @@ import {
 import { cancelProviderSubscription, findProviderSubscriptionSession } from "./subscription";
 import { updateTenantStatusFromPlan } from "./tenantStatus";
 import { hasVerifiedPlatformPayment } from "./platformPaymentVerification";
-import { markSubscriptionSuperseded } from "./supersededSubscriptions";
+import { markSubscriptionSuperseded, restoreSupersededSubscriptions } from "./supersededSubscriptions";
 import { checkActivation } from "./activationGuard";
 import { writeSystemAuditLog } from "./systemAudit";
 import { SYSTEM_BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
@@ -1205,8 +1205,9 @@ export async function activatePaidSubscriptions(
 
                 // The old subscription is ended here and its provider
                 // subscription cancelled by the cancel-superseded job.
+                const superseded: SubscriptionDoc[] = [];
                 for (const oldSub of oldSubscriptions ?? []) {
-                    await markSubscriptionSuperseded(
+                    const ended = await markSubscriptionSuperseded(
                         {
                             subscription: oldSub,
                             supersededBy: subscription._id,
@@ -1217,6 +1218,8 @@ export async function activatePaidSubscriptions(
                         },
                         { updateItemFromDb, secureBroadcast },
                     );
+                    if (!ended) continue;
+                    superseded.push(oldSub);
                     console.log(
                         `[activatePaidSubscriptions] Cancelled old subscription: ${oldSub._id}`,
                     );
@@ -1244,19 +1247,22 @@ export async function activatePaidSubscriptions(
                     models,
                 });
 
+                if ((activation as { matchedCount?: unknown } | null)?.matchedCount === 0) {
+                    await handleMissedPaidActivation(subscription, superseded, now, deps, result);
+                    continue;
+                }
+
                 // Same tenant sync as the activation webhook: a paid plan
                 // unfreezes a tenant paused while it awaited payment.
-                if ((activation as { matchedCount?: unknown } | null)?.matchedCount !== 0) {
-                    await approveActivatedCheckoutSession(subscription, deps);
-                    await updateTenantStatusFromPlan(
-                        {
-                            planId: subscription.planId?.toString(),
-                            tenantId: subscription.parent_id.toString(),
-                            models,
-                        },
-                        { getDataFromDb, updateItemFromDb, secureBroadcast },
-                    );
-                }
+                await approveActivatedCheckoutSession(subscription, deps);
+                await updateTenantStatusFromPlan(
+                    {
+                        planId: subscription.planId?.toString(),
+                        tenantId: subscription.parent_id.toString(),
+                        models,
+                    },
+                    { getDataFromDb, updateItemFromDb, secureBroadcast },
+                );
 
                 // Broadcast update via websocket
                 await secureBroadcast({
@@ -1296,6 +1302,38 @@ export async function activatePaidSubscriptions(
         console.error("[activatePaidSubscriptions] Fatal error:", error);
         throw error;
     }
+}
+
+/**
+ * The activation compare-and-set of `activatePaidSubscriptions` matched
+ * nothing: the row left `pending_activation` meanwhile. The plans it just
+ * superseded are restored (unless the row is active after all), and a row
+ * that did not end up active is reported as failed.
+ */
+async function handleMissedPaidActivation(
+    subscription: SubscriptionDoc,
+    superseded: SubscriptionDoc[],
+    now: Date,
+    deps: LifecycleDependencies,
+    result: LifecycleResult,
+): Promise<void> {
+    const restored = await restoreSupersededSubscriptions(
+        { subscriptions: superseded, supersededBy: subscription._id, now, systemTenantId: deps.systemTenantId, models: deps.models },
+        deps,
+    );
+    const current = (await deps.getDataFromDb<SubscriptionDoc>({
+        category: "subscriptions",
+        data: { _id: subscription._id, tenantId: deps.systemTenantId },
+        models: deps.models,
+    }))?.[0];
+    if (current?.status === "active") {
+        console.log(`[activatePaidSubscriptions] ${subscription._id} was activated meanwhile by another writer`);
+        return;
+    }
+    const error = `Activation missed: subscription is ${current?.status ?? "gone"}; ${restored} superseded plan(s) restored`;
+    console.warn(`[activatePaidSubscriptions] ${subscription._id}: ${error}`);
+    result.failed++;
+    result.errors.push({ subscriptionId: subscription._id, error });
 }
 
 /**

@@ -455,3 +455,57 @@ describe("partial refunds", () => {
         expect(db.tables.transactions.find((row) => row.transactionId === "paypal-full-2")!.status).toBe("refunded");
     });
 });
+
+describe("an activation that loses its compare-and-set restores the plan it superseded", () => {
+    function upgradeTables(status: string): MemoryTables {
+        const tables = startTables("NEW", "paypal");
+        tables.subscriptions = [otherActive(60), makeSub({ status, createdAt: daysFromNow(0) })];
+        return tables;
+    }
+
+    it("webhook: the old plan is active again, unflagged, and the event is retried", async () => {
+        const db = createMemoryDb(upgradeTables("payment_session_pending"));
+        let reads = 0;
+        const getDataFromDb = vi.fn(async (query: Parameters<typeof db.getDataFromDb>[0]) => {
+            const rows = await db.getDataFromDb(query);
+            if (query.category === "subscriptions" && (query.data as Row)._id === SUB && ++reads === 1) {
+                db.find("subscriptions", SUB)!.status = "cancelled";
+            }
+            return rows;
+        }) as unknown as typeof db.getDataFromDb;
+        const deps = { ...racingDeps(db), getDataFromDb };
+        await expect(dispatchWebhookEvent(buildEvent("auth", "paypal"), deps, "paypal")).rejects.toThrow(/matched no document/);
+        const old = db.find("subscriptions", OTHER)!;
+        expect(old.status).toBe("active");
+        expect(old.meta).not.toHaveProperty("pendingProviderCancel");
+        expect(old).not.toHaveProperty("cancelAt");
+    });
+
+    function cronDeps(db: ReturnType<typeof createMemoryDb>, raceTo: string) {
+        const deps = { ...racingDeps(db), initializePaymentProvider: vi.fn(), sendEmails: vi.fn(), systemTenantId: SYSTEM };
+        deps.updateItemFromDb = vi.fn(async (query: Parameters<typeof db.updateItemFromDb>[0]) => {
+            if (query.id === SUB && (query.data as Row)?.status === "active") db.find("subscriptions", SUB)!.status = raceTo;
+            return db.updateItemFromDb(query);
+        }) as unknown as typeof db.updateItemFromDb;
+        return deps;
+    }
+
+    it("cron: the row changed meanwhile -> old plan restored, the miss is reported", async () => {
+        const db = createMemoryDb(upgradeTables("payment_session_pending"));
+        await dispatchWebhookEvent(buildEvent("full", "paypal"), racingDeps(db), "paypal");
+        expect(db.find("subscriptions", SUB)!.status).toBe("pending_activation");
+        const result = await activatePaidSubscriptions(cronDeps(db, "cancelled"));
+        expect(db.find("subscriptions", OTHER)!.status).toBe("active");
+        expect(db.find("subscriptions", OTHER)!.meta).not.toHaveProperty("pendingProviderCancel");
+        expect(result).toEqual(expect.objectContaining({ processed: 0, failed: 1 }));
+    });
+
+    it("cron: activated meanwhile by the webhook -> the old plan stays superseded", async () => {
+        const db = createMemoryDb(upgradeTables("payment_session_pending"));
+        await dispatchWebhookEvent(buildEvent("full", "paypal"), racingDeps(db), "paypal");
+        const result = await activatePaidSubscriptions(cronDeps(db, "active"));
+        expect(db.find("subscriptions", OTHER)!.status).toBe("cancelled");
+        expect(db.find("subscriptions", OTHER)!.meta).toHaveProperty("pendingProviderCancel");
+        expect(result.failed).toBe(0);
+    });
+});
