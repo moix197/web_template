@@ -43,6 +43,13 @@ import type {
  */
 export const MERCADOPAGO_SIGNATURE_MAX_AGE_MS = 72 * 60 * 60 * 1000;
 
+/**
+ * MP payment statuses that are a failed charge. `pending` / `in_process` /
+ * `authorized` / `in_mediation` are unsettled (not failures) and map to
+ * `ignored`; only `approved` records a payment.
+ */
+const MP_FAILED_PAYMENT_STATUSES: readonly string[] = ["rejected", "cancelled", "refunded", "charged_back"];
+
 /** True when `ts` (MP documents seconds; some deliveries carry ms) is within the window. */
 function isMercadoPagoTimestampFresh(ts: string, now: number = Date.now()): boolean {
     if (!/^\d+$/.test(ts)) return false;
@@ -455,7 +462,7 @@ export class MercadoPagoProvider implements PaymentProvider {
         // to `payment.refunded` by parseOneOffPaymentEvent — not through this recurring path.)
         // The dispatcher's dispatchSubscriptionSuspended path supports direct subscriptionId
         // lookup (no providerSubscriptionId required) for exactly this case.
-        if (mpStatus === "rejected" || mpStatus === "cancelled" || mpStatus === "refunded") {
+        if (MP_FAILED_PAYMENT_STATUSES.includes(mpStatus)) {
             return {
                 type: "subscription.payment_failed",
                 tenantId: systemTenantId,
@@ -466,6 +473,12 @@ export class MercadoPagoProvider implements PaymentProvider {
                 ...claims,
                 raw: rawBody,
             };
+        }
+
+        // pending / in_process / authorized / in_mediation: not settled, not failed.
+        // Nothing to record yet; the settled status arrives as a new event.
+        if (mpStatus !== "approved") {
+            return { type: "ignored", tenantId: systemTenantId, providerEventId, raw: rawBody };
         }
 
         // The MP Payment response does NOT expose the PreApproval id, so we cannot
@@ -497,7 +510,8 @@ export class MercadoPagoProvider implements PaymentProvider {
      *
      * 1. Proration Preference payment (external_reference ends in ":proration"):
      *    - approved → `subscription.payment_completed` (records the prorated charge)
-     *    - all other statuses → `subscription.payment_failed`
+     *    - `rejected` / `cancelled` → `subscription.payment_failed`
+     *    - `pending` / `in_process` / other unsettled statuses → `ignored`
      *
      * 2. Refund (status === "refunded"):
      *    → `payment.refunded` with captureId = stablePaymentId so the dispatcher
@@ -588,7 +602,8 @@ export class MercadoPagoProvider implements PaymentProvider {
         const amount = payment.transaction_amount ?? 0;
         const currency = payment.currency_id ?? "ARS";
 
-        // approved → record the prorated charge; any other status → payment_failed
+        // approved → record the prorated charge; rejected / cancelled → payment_failed;
+        // pending / in_process (e.g. an unpaid cash ticket) → ignored until it settles.
         if (mpStatus === "approved") {
             return {
                 type: "subscription.payment_completed",
@@ -602,6 +617,10 @@ export class MercadoPagoProvider implements PaymentProvider {
                 occurredAt,
                 raw: rawBody,
             };
+        }
+
+        if (!MP_FAILED_PAYMENT_STATUSES.includes(mpStatus)) {
+            return { type: "ignored", tenantId: systemTenantId, providerEventId, raw: rawBody };
         }
 
         return {

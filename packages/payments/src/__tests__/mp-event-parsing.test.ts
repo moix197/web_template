@@ -257,6 +257,51 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
         });
     });
 
+    describe("unsettled payment statuses are not failures", () => {
+        it.each(["pending", "in_process", "authorized"])("a %s :proration payment is ignored (not payment_failed)", async (status) => {
+            const provider = makeProvider();
+            mockPaymentGet.mockResolvedValueOnce({
+                id: PAYMENT_ID_NUM,
+                status,
+                transaction_amount: 50.0,
+                currency_id: "ARS",
+                external_reference: `${EXTERNAL_REFERENCE}:proration`,
+                api_response: { status: 200, headers: [] },
+            });
+            const event = await provider.parseWebhookEvent({}, { type: "payment", data: { id: PAYMENT_ID_STR } }, makeDeps());
+            expect(event.type).toBe("ignored");
+        });
+
+        it.each(["pending", "in_process"])("a %s recurring charge is ignored (neither completed nor failed)", async (status) => {
+            const provider = makeProvider();
+            mockPaymentGet.mockResolvedValueOnce({
+                id: PAYMENT_ID_NUM,
+                status,
+                transaction_amount: 1500.0,
+                currency_id: "ARS",
+                external_reference: EXTERNAL_REFERENCE,
+                api_response: { status: 200, headers: [] },
+            });
+            const body = { type: "subscription_authorized_payment", data: { id: String(PAYMENT_ID_NUM) } };
+            const event = await provider.parseWebhookEvent({}, body, makeDeps());
+            expect(event.type).toBe("ignored");
+        });
+
+        it.each(["rejected", "cancelled"])("a %s :proration payment is still payment_failed", async (status) => {
+            const provider = makeProvider();
+            mockPaymentGet.mockResolvedValueOnce({
+                id: PAYMENT_ID_NUM,
+                status,
+                transaction_amount: 50.0,
+                currency_id: "ARS",
+                external_reference: `${EXTERNAL_REFERENCE}:proration`,
+                api_response: { status: 200, headers: [] },
+            });
+            const event = await provider.parseWebhookEvent({}, { type: "payment", data: { id: PAYMENT_ID_STR } }, makeDeps());
+            expect(event.type).toBe("subscription.payment_failed");
+        });
+    });
+
     describe("payment — status refunded → payment.refunded", () => {
         it("returns payment.refunded with captureId = stablePaymentId for a refunded payment", async () => {
             const provider = makeProvider();
