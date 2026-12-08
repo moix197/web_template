@@ -148,6 +148,23 @@ function nextId(): string {
     return idCounter.toString(16).padStart(24, "f");
 }
 
+/** Mongo-like `sort` (dot paths, 1 / -1; missing values first ascending). */
+function sortRows(rows: Row[], sort: Record<string, 1 | -1> | undefined): Row[] {
+    if (!sort) return rows;
+    const keys = Object.entries(sort);
+    return [...rows].sort((a, b) => {
+        for (const [path, dir] of keys) {
+            const x = toComparable(readPath(a, path));
+            const y = toComparable(readPath(b, path));
+            if (x === y) continue;
+            if (x === null) return -dir;
+            if (y === null) return dir;
+            return (x < y ? -1 : 1) * dir;
+        }
+        return 0;
+    });
+}
+
 /** Partial unique indexes of `Subscription.model.ts`: key fields per status. */
 const SUBSCRIPTION_UNIQUE_INDEXES: Array<{ status: string; keys: string[] }> = [
     { status: "active", keys: ["tenantId", "parentModel", "parent_id"] },
@@ -170,10 +187,9 @@ function assertUniqueIndexes(category: string, rows: Row[]): void {
 export function createMemoryDb(tables: MemoryTables) {
     const table = (category: string) => (tables[category] ??= []);
 
-    const getDataFromDb = mockGetDataFromDb(async ({ category, data, limit }: DbReadQuery) =>
+    const getDataFromDb = mockGetDataFromDb(async ({ category, data, limit, sort }: DbReadQuery) =>
         // Copies, like lean reads: later writes never change a row already read.
-        table(category)
-            .filter((row) => matchesFilter(row, data ?? {}))
+        sortRows(table(category).filter((row) => matchesFilter(row, data ?? {})), sort)
             .slice(0, limit && limit > 0 ? limit : undefined)
             .map((row) => structuredClone(row)),
     );
