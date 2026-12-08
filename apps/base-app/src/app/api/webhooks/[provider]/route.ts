@@ -1,3 +1,4 @@
+import { requireSystemTenantId } from "@/lib/systemTenant";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
 import { NextResponse } from "next/server";
@@ -19,6 +20,7 @@ import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import type { PaymentStatus } from "@moix197/helpers";
 import { logger, sanitizeWebhookPayload } from "@moix197/observability/server";
+import { readWebhookBody } from "@/lib/boundedRequestBody";
 
 /** A provider exposing its native status mapping (PayPal, MercadoPago). */
 type StatusMappingProvider = PaymentProvider & {
@@ -70,9 +72,10 @@ async function handleWebhook(
         );
     }
 
-    const rawBody = await req.text();
+    const rawBody = await readWebhookBody(req);
+    if (rawBody instanceof Response) return rawBody;
     const body = JSON.parse(rawBody);
-    const systemTenantId = process.env.SYSTEM_TENANT_ID!;
+    const systemTenantId = requireSystemTenantId();
 
     // Convert Next.js Headers to a plain object (providers use bracket access).
     const headers: Record<string, string> = {};

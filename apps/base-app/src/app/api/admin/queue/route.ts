@@ -9,6 +9,7 @@
 // Degrades gracefully: when Redis is unavailable, returns 200 with `available: false`
 // so the dashboard can render a degraded state rather than a fetch error spinner.
 
+import { requireSystemTenantId } from "@/lib/systemTenant";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
@@ -37,7 +38,7 @@ async function listQueueState(req: Request): Promise<{
         secret: process.env.NEXTAUTH_SECRET!,
         category: "userTenants",
         models: basicModels,
-        data: { tenantId: process.env.SYSTEM_TENANT_ID },
+        data: { tenantId: requireSystemTenantId() },
         populate: { path: "tenantId" },
     });
 

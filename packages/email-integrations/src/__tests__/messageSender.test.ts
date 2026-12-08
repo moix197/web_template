@@ -47,6 +47,14 @@ describe("sendGmailReply", () => {
         mockSend.mockResolvedValue({ data: { id: "sent_msg_123" } });
     });
 
+    it.each(["me@a.com, third@b.com", "me@a.com;third@b.com", "<me@a.com>", "me@a.com\r\nBcc: x@b.com", "a b@c.com"])(
+        "refuses to send to a recipient that is not exactly one address (%j)",
+        async (to) => {
+            await expect(sendGmailReply(makeParams({ to }))).rejects.toThrow(/not a single valid email address/);
+            expect(mockSend).not.toHaveBeenCalled();
+        },
+    );
+
     it("sends a reply and returns the message ID on happy path", async () => {
         const result = await sendGmailReply(makeParams());
 
@@ -168,7 +176,7 @@ describe("sendGmailReply", () => {
         await sendGmailReply(
             makeParams({
                 subject: "Hi\r\nBcc: attacker@evil.com",
-                to: "client@example.com\nBcc: attacker@evil.com",
+                // A CR/LF `to` is refused outright (see the recipient test above).
                 inReplyTo: "<m@x>\r\nBcc: attacker@evil.com",
                 references: "<m@x>\nX-Evil: 1",
             }),

@@ -1,3 +1,4 @@
+import { requireSystemTenantId } from "@/lib/systemTenant";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { getRequestContext } from "@moix197/next-server";
 import { isObjectIdString } from "@moix197/helpers";
@@ -15,6 +16,7 @@ import {
     calculatePeriodEnd,
     findOrReturnExistingPaymentSession,
     assertWriteMatched,
+    expireAwaitingCheckoutSubscriptions,
 } from "@moix197/payments/server";
 import type {
     CheckoutSessionDoc,
@@ -173,7 +175,10 @@ function readProviderErrorMessage(error: unknown): unknown {
  * free_trial cycle). No provider branching remains in this route for proration.
  *
  * DOWNGRADE: fully provider-agnostic — sets `cancelAt` on the current subscription
- * and creates a `scheduled` subscription. No provider API is called.
+ * and creates a `scheduled` subscription. No provider API is called. At its
+ * date a FREE scheduled plan activates; a PAID one becomes
+ * `payment_session_pending` and the owner must complete checkout for it here
+ * (`activateScheduledSubscriptions`, @moix197/payments).
  */
 async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
     const ctx = getRequestContext();
@@ -186,7 +191,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
     // SECURITY: the workspace whose membership the auth middleware verified
     // (tenantIdFrom reads body.activeTenant._id).
     const userTenantId = String(ctx.tenantId ?? body.activeTenant._id);
-    const systemTenantId = process.env.SYSTEM_TENANT_ID!;
+    const systemTenantId = requireSystemTenantId();
 
     // Ids reach DB filters: reject anything that isn't a plain ObjectId string
     // (an object would act as a query operator). merchantAccountId may be
@@ -380,10 +385,12 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
             tenantId: userTenantId,
         });
 
+        const switchNote =
+            plan.price > 0
+                ? `then complete payment for ${plan.name} to switch to it (your workspace is read-only until it is paid).`
+                : `then you'll be switched to ${plan.name}.`;
         return {
-            message: `Downgrade scheduled. Your current plan will remain active until ${periodEnd.toLocaleDateString()}, then you'll be switched to ${
-                plan.name
-            }.`,
+            message: `Downgrade scheduled. Your current plan will remain active until ${periodEnd.toLocaleDateString()}, ${switchNote}`,
             data: {
                 subscriptionId: scheduledId,
                 scheduledDate: periodEnd,
@@ -491,6 +498,13 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
             filterValues: { tenantId: systemTenantId },
         });
     }
+
+    // A scheduled paid plan that reached its date without checkout
+    // (`meta.awaitingCheckout`) is replaced by this checkout.
+    await expireAwaitingCheckoutSubscriptions(
+        { systemTenantId, parentId: userTenantId, models: basicModels },
+        { getDataFromDb, updateItemFromDb },
+    );
 
     // CREATE: New subscription record in SYSTEM tenant.
     // Status: payment_session_pending (updated after a successful provider session).

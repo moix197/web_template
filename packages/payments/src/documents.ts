@@ -193,6 +193,10 @@ export interface InvoiceDoc extends TenantScopedDoc {
     currency?: string;
     status: PaymentStatus;
     transactions?: DbId[];
+    periodStart?: DbDate | null;
+    periodEnd?: DbDate | null;
+    /** Recurring invoices: `saleId`, `chargeKind`, `refundReview` (see webhook.ts). */
+    meta?: Record<string, unknown> | null;
 }
 
 /** `transactions` (Transactions.model.ts). `provider: "manual"` = audited operator payment. */

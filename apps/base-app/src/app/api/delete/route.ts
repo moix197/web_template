@@ -16,7 +16,7 @@ import { requireDeletePermission } from "@moix197/web_auth/src/server/guard";
 import {
     resolveTenantId,
     broadcastItemEvent,
-    buildScopedItemFilter,
+    buildReadableItemFilter,
     buildCascadeDeleteFilter,
     getMembershipTenantId,
     type ScopedItemFilter,
@@ -69,13 +69,15 @@ async function deleteDataRoute(): Promise<{ message: string }> {
     const cfgForCat = activeTenantConfigs[body.category];
     const modelKey = cfgForCat?.data?.model;
 
-    // Pin the lookup and the delete to the caller's membership tenant and data scope.
-    const itemFilter = buildScopedItemFilter({
+    // Pin the lookup and the delete to the caller's membership tenant, data scope
+    // and read visibility: an item the caller can't read looks missing.
+    const itemFilter = await buildReadableItemFilter({
         category: body.category,
         id: itemId,
         cfgForCat,
         userTenant,
         userToken,
+        models: basicModels,
     });
 
     const webhookTenantId = resolveTenantId(body.activeTenant, userTenant);

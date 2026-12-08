@@ -29,3 +29,25 @@ export function parseEmailAddress(raw: string): ParsedEmailAddress {
     if (hasLineTerminator(prefix)) return bare;
     return { name: prefix.trim().replace(/^"|"$/g, ""), email: raw.slice(open + 1, end).trim() };
 }
+
+/** RFC 5321 path limits. */
+const MAX_ADDRESS_LENGTH = 254;
+const MAX_LOCAL_PART_LENGTH = 64;
+// Unquoted dot-atom local part and an ASCII (punycode) domain: no whitespace,
+// commas, semicolons, angle brackets, quotes or control characters.
+const LOCAL_PART = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/;
+const DOMAIN = /^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
+
+/**
+ * True when `value` is exactly one bare addr-spec (`local@domain`). Header-derived
+ * recipients must pass this before a send: `From: X <me@a.com, third@b.com>`
+ * parses to an "address" that would mail extra recipients.
+ */
+export function isSingleEmailAddress(value: unknown): value is string {
+    if (typeof value !== "string" || value.length === 0 || value.length > MAX_ADDRESS_LENGTH) return false;
+    const at = value.indexOf("@");
+    if (at <= 0 || at !== value.lastIndexOf("@")) return false;
+    const local = value.slice(0, at);
+    const domain = value.slice(at + 1);
+    return local.length <= MAX_LOCAL_PART_LENGTH && LOCAL_PART.test(local) && DOMAIN.test(domain);
+}

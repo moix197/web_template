@@ -33,6 +33,7 @@ const payments = vi.hoisted(() => ({
     findOrReturnExistingPaymentSession: vi.fn(),
     calculateProratedCharge: vi.fn(),
     calculatePeriodEnd: vi.fn(() => new Date("2030-01-01")),
+    expireAwaitingCheckoutSubscriptions: vi.fn(async () => 0),
 }));
 
 vi.mock("@/lib/customApiHandler", async () => {
@@ -449,6 +450,14 @@ describe("POST /api/payments/subscription upgrade", () => {
         // The insert result has no meta: the response uses the computed proration.
         expect(json.message).toBe("Upgrade initiated. Prorated amount: USD 12.00 for 15 days remaining.");
         expect(json.data.proration).toEqual({ proratedAmount: 12, daysRemaining: 15, totalDays: 30 });
+        // A scheduled paid plan still awaiting checkout is replaced by this checkout, before the insert.
+        expect(payments.expireAwaitingCheckoutSubscriptions).toHaveBeenCalledWith(
+            expect.objectContaining({ systemTenantId: SYSTEM_TENANT, parentId: TENANT }),
+            expect.any(Object),
+        );
+        expect(payments.expireAwaitingCheckoutSubscriptions.mock.invocationCallOrder[0]).toBeLessThan(
+            db.addItemToDb.mock.invocationCallOrder[0],
+        );
     });
 });
 
@@ -516,6 +525,8 @@ describe("POST /api/payments/subscription downgrade", () => {
                 data: expect.objectContaining({ status: "scheduled", scheduledActivationDate: periodEnd }),
             }),
         );
+        // A paid target plan is not switched for free: the owner is told to pay for it.
+        expect(json.message).toContain("complete payment for Basic");
     });
 
     it("a concurrent insert losing the unique index reuses the winner's scheduled row", async () => {

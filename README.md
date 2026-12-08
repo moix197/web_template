@@ -1527,6 +1527,8 @@ QUEUE_SUBSCRIPTION_CRON=*/15 * * * *  # Every 15 minutes
 SYSTEM_TENANT_ID=your-system-tenant-id  # For subscription workers
 ```
 
+`SYSTEM_TENANT_ID` must be the system tenant's 24-hex ObjectId. Every request-time filter pinned to the system tenant reads it through `requireSystemTenantId()` (`apps/base-app/src/lib/systemTenant.ts`), which throws when it is unset or malformed, so a missing value fails the request instead of collapsing `{ tenantId }` into a filter that matches every tenant (`/api/global/data`, `system.*` bulk reads, admin queue / user-activity routes, payment and subscription routes, payment webhooks).
+
 **3. Start Your Application**
 
 Workers initialize automatically on app startup via `setupAllModules()`.
@@ -1540,13 +1542,15 @@ Workers initialize automatically on app startup via `setupAllModules()`.
 [SubscriptionWorkers] Scheduled cancel-expired job (*/15 * * * *)
 [SubscriptionWorkers] Scheduled activate-scheduled job (*/15 * * * *)
 [SubscriptionWorkers] Scheduled cancel-paypal job (*/15 * * * *)
+[SubscriptionWorkers] Scheduled cancel-superseded job (*/15 * * * *)
+[SubscriptionWorkers] Scheduled sweep-unpaid-active job (*/15 * * * *)
 [EmailWorkers] Worker registered successfully
 [Setup] All workers initialized successfully
 ```
 
 ### Subscription Lifecycle Workers
 
-Three automated workers manage subscription state transitions:
+Automated workers manage subscription state transitions (the main ones below; also `expire-trials`, `activate-paid`, `cleanup-duplicate-active`, see `packages/payments/README.md`):
 
 #### 1. Cancel Expired Subscriptions
 
@@ -1560,9 +1564,12 @@ Three automated workers manage subscription state transitions:
 
 **Runs:** Every 15 minutes
 **Finds:** Subscriptions where `status="scheduled"` AND `scheduledActivationDate <= now()`
-**Action:** Sets `status="active"`, calculates `currentPeriodStart` and `currentPeriodEnd`
+**Action:**
 
-**Why:** Downgrades are scheduled for the next billing cycle. This worker activates them at the right time.
+-   **Free plan** (`price` 0): sets `status="active"`, calculates `currentPeriodStart` and `currentPeriodEnd` (tenant status from the plan, as before).
+-   **Paid plan**: never activates on its own (a downgrade creates no checkout and no provider subscription, so nothing would ever bill it). The row becomes `payment_session_pending` with `meta.awaitingCheckout = { reason: "scheduled_downgrade", since }`, the tenant is set `paused` (the same read-only billing freeze an expired trial gets) and the bill-to contact gets a "complete payment" email. The owner completes checkout for the plan through the normal `POST /api/payments/subscription` flow, which first marks the awaiting row `expired` (`expireAwaitingCheckoutSubscriptions`) and creates a fresh one with a checkout session; activation then follows the usual verified-payment path.
+
+**Why:** Downgrades are scheduled for the next billing cycle. This worker switches them at the right time, and a paid plan is never `active` without a verified payment.
 
 **One scheduled row per tenant:** `POST /api/payments/subscription` reuses the tenant's `scheduled` row on a repeated downgrade, and the Subscription model's partial unique index `{ tenantId, parent_id }` (`status: "scheduled"`) makes a concurrent second insert fail (the route then updates the winner). The index cannot build while legacy duplicates exist: list them with `npm run subscriptions:find-duplicate-scheduled -w web_template` (report only, never deletes) and resolve them by hand.
 
@@ -1593,8 +1600,28 @@ Day 28: Worker runs (48hrs before cancelAt)
 Day 30: cancelExpiredSubscriptions worker runs
         → Sets status="cancelled" on Pro subscription
         → activateScheduledSubscriptions worker runs
-        → Activates Basic subscription
+        → Basic is free: activates it
+        → Basic is paid: Basic awaits checkout (payment_session_pending),
+          tenant paused + "complete payment" email until it is paid
 ```
+
+#### 4. Cancel Superseded Provider Subscriptions (`cancel-superseded`)
+
+**Runs:** Every 15 minutes (same queue, both drivers)
+**Finds:** `cancelled`/`expired` subscriptions with `meta.pendingProviderCancel` set
+**Action:** `cancelProviderSubscription` (approved checkout session → SYSTEM merchant account → provider). Success, "already cancelled", or no provider subscription clears the flag (`meta.providerCancel = { at, code }`, `paypalCancelledAt`); a failure keeps it (`attempts`, `lastError`) and is retried next run, logged as an `ALERT` from the 5th failed attempt.
+
+**Why:** When a new subscription activates (upgrade / plan switch webhook, `activate-paid` fallback, `cleanup-duplicate-active`), the old one is ended in the DB at once (one `active` per tenant) but its PayPal / MercadoPago subscription would keep charging. Any charge that still lands on an ended subscription is recorded (invoice + transaction) but never advances its period or reactivates it, and is written to the audit log as `billing.payment.refund_review` for an operator to refund by hand (never refunded automatically).
+
+#### 5. Unpaid-Active Backstop Sweep (`sweep-unpaid-active`)
+
+**Runs:** Every 15 minutes
+**Finds:** SYSTEM subscriptions `active`, `price > 0`, not a comp (`meta.compedBy.until`), not a trial, not `interval: "unlimited"`, no due `cancelAt`, with `currentPeriodEnd` older than `SUBSCRIPTION_UNPAID_GRACE_DAYS` (default 3) and no verified paid platform invoice for a period ending after that point.
+**Action:** `SUBSCRIPTION_UNPAID_SWEEP=report` (default) only logs each candidate (`[unpaidSweep] REPORT`), writes nothing. `enforce`: compare-and-set to `suspended` (`meta.unpaidLapse`), tenant `paused`, "payment not received" email, audit `billing.subscription.unpaid_lapse`. A later covering full-price payment for it (provider webhook) reactivates the subscription and unfreezes the tenant.
+
+**Never hits:** renewals late within the grace period, manual renewals (`mark-invoice-paid` advances the period), comps, trials, free plans.
+
+**Before enabling `enforce`:** run `npm run subscriptions:find-unpaid-active -w web_template` (read only) against production and review the list (or watch the `REPORT` logs for a few days).
 
 ### Global Scheduled Jobs
 
@@ -3035,8 +3062,16 @@ UPLOAD_MAX_BYTES=26214400   # Optional: per-file upload cap (default 25 MiB)
 item folder after checking that the category is a config key of the tenant's industry, the item id is an
 ObjectId, the item belongs to the caller's tenant (`findTenantItem`) and the caller passes
 `checkUpdatePermission`. A client `parentId` must be a folder of the caller's tenant inside that item
-folder; `subFolder` / category segments must match `[A-Za-z0-9_-]{1,64}`. Bodies larger than
-`UPLOAD_MAX_BYTES` (plus multipart overhead) are rejected before buffering, and content types outside an
+folder; `subFolder` / category segments must match `[A-Za-z0-9_-]{1,64}`. `/api/upload` requires a
+numeric `Content-Length` (411 otherwise), answers 413 when it exceeds `UPLOAD_MAX_BYTES` + 64 KiB multipart
+overhead, verifies the session before reading the body, and enforces the same cap on the stream while
+parsing (a lying `Content-Length` cannot bypass it; `apps/base-app/src/lib/boundedRequestBody.ts`). The
+payment and Gmail push webhooks read their raw body capped at 1 MiB (413). `/api/fileSystem/renameItem`
+applies delete's owner rule (uploader, or a role with global `fileSystem` visibility) plus the same item
+update check on the `<tenantId>/<category>/<itemId>` folder the entry lives in; category roots and item
+folders cannot be renamed, the new name must pass `isSafeItemName`, may not be ObjectId-shaped and may
+not collide with a sibling. `createFolder` likewise refuses ObjectId-shaped names at the `<tenantId>/<category>/<name>` level
+(where item folders live). Content types outside an
 allowlist (images, PDF, plain text/CSV, Office, zip, mp3/mp4) are stored as `application/octet-stream`.
 File-object fields (`validateFileObject`) only accept URLs under `NEXT_PUBLIC_SUPABASE_URL/storage/v1/`
 or `NEXT_PUBLIC_IMAGE_BASE_URL` (https-only when neither is set). `/api/pdf/extract-and-update` never
@@ -3940,6 +3975,7 @@ PAYMENT_ENCRYPTION_SALT=your-encryption-salt
 SYSTEM_TENANT_ID=your-system-tenant-id              # Admin tenant ID (required for workers)
 UPLOADS_ROOT_PATH=path_to_uploads_directory         # File upload directory
 UPLOAD_MAX_BYTES=26214400                           # Optional: per-file upload cap (default 25 MiB)
+API_JSON_MAX_BYTES=1048576                          # Optional: JSON body cap for middleware routes (default 1 MiB; create/update/bulkCreate allow 8 MiB)
 MAGIC_LINK_RATE_LIMIT_PER_EMAIL_IP=3                # Optional: magic-link requests per email + client IP per window
 MAGIC_LINK_RATE_LIMIT_PER_EMAIL=5                   # Optional: magic-link requests per email (all IPs) per window (default 5)
 RATE_LIMIT_TRUSTED_PROXY=1                          # Docker only: reverse proxies APPENDING X-Forwarded-For (unset = no client IP, see below)
@@ -3984,6 +4020,8 @@ AUTH_LEGACY_ACCOUNT_CHECK=on                        # "off" disables the exact-m
 BASE_URL=https://your-app-url.com                   # Base of workspace-invite links and the email template "Home" link
 TRIAL_DURATION_DAYS=30                              # Trial length given to new tenants (default 30)
 TRIAL_WARNING_INTERVALS=7,3,1                       # Trial-expiry warning days (default 7,3,1)
+SUBSCRIPTION_UNPAID_SWEEP=report                    # Unpaid-active sweep: "report" (default, logs only) or "enforce" (suspends + pauses)
+SUBSCRIPTION_UNPAID_GRACE_DAYS=3                    # Days after currentPeriodEnd before an unpaid active subscription is a sweep candidate (default 3)
 
 # Payments
 PAYMENT_WEBHOOK_RETRY_WINDOW_HOURS=6                # Optional: how long a "record not found yet" webhook miss is retried (default 6)
@@ -4066,6 +4104,7 @@ Defined in `apps/base-app/package.json`; run from the repo root with `-w web_tem
 npm run users:normalize-accounts -w web_template               # report mixed-case users.account and collisions (dry run)
 npm run users:normalize-accounts -w web_template -- --apply    # rewrite the non-colliding rows
 npm run subscriptions:find-duplicate-scheduled -w web_template # report duplicate scheduled subscriptions (read only)
+npm run subscriptions:find-unpaid-active -w web_template       # report paid subscriptions active past their period without payment (read only)
 npm run seed:system -w web_template                            # seed system tenant/owner (SYSTEM_* vars)
 ```
 

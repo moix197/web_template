@@ -14,12 +14,15 @@ import {
 import { cancelProviderSubscription } from "./subscription";
 import { updateTenantStatusFromPlan } from "./tenantStatus";
 import { hasVerifiedPlatformPayment } from "./platformPaymentVerification";
+import { markSubscriptionSuperseded } from "./supersededSubscriptions";
+import { lapseTenantForNonPayment } from "./paymentRequiredLapse";
 import { checkDateNotification, escapeHtml } from "@moix197/helpers";
 import { resolveTenantLanguage } from "@moix197/i18n/server";
 import { translateString } from "@moix197/i18n";
 import type { InitializePaymentProvider } from "./subscription";
 import {
     toDate,
+    type AddItemToDb,
     type DbId,
     type GetDataFromDb,
     type ModelRegistry,
@@ -46,6 +49,8 @@ interface LifecycleDependencies {
     sendEmails: SendLifecycleEmails; // from @moix197/mailer/server
     models: ModelRegistry;
     systemTenantId: string;
+    /** System audit records (unpaid sweep); the workers always pass it. */
+    addItemToDb?: AddItemToDb;
 }
 
 interface LifecycleResult {
@@ -184,6 +189,48 @@ export async function cancelExpiredSubscriptions(
     }
 }
 
+/** A scheduled plan with no price is free: it activates without a payment. */
+function isFreeScheduledPlan(subscription: SubscriptionDoc): boolean {
+    return typeof subscription.price === "number" && subscription.price <= 0;
+}
+
+/**
+ * A scheduled PAID plan never activates on its own (no checkout and no
+ * provider subscription exist for it): at its date it becomes
+ * `payment_session_pending` (the state of any new unpaid subscription) with
+ * `meta.awaitingCheckout`, the tenant is frozen and the owner is emailed to
+ * complete checkout for it. Compare-and-set on `status: "scheduled"`: false
+ * when another run already moved it.
+ */
+async function requireCheckoutForScheduledPlan(
+    subscription: SubscriptionDoc,
+    deps: LifecycleDependencies,
+): Promise<boolean> {
+    const { updateItemFromDb, secureBroadcast, models, systemTenantId } = deps;
+    const write = await updateItemFromDb({
+        category: "subscriptions",
+        id: subscription._id.toString(),
+        data: {
+            status: "payment_session_pending",
+            meta: { awaitingCheckout: { reason: "scheduled_downgrade", since: new Date() } },
+        },
+        models,
+        filterValues: { tenantId: systemTenantId, status: "scheduled" },
+    });
+    if ((write as { matchedCount?: unknown } | null)?.matchedCount === 0) return false;
+    await secureBroadcast({
+        event: "category:itemUpdated",
+        category: "subscriptions",
+        itemId: subscription._id.toString(),
+        tenantId: subscription.parent_id.toString(),
+    });
+    await lapseTenantForNonPayment(subscription, "scheduled_downgrade", deps);
+    console.log(
+        `[activateScheduledSubscriptions] Scheduled paid plan ${subscription._id} needs checkout; tenant paused`,
+    );
+    return true;
+}
+
 /**
  * Activate scheduled subscriptions
  *
@@ -191,7 +238,8 @@ export async function cancelExpiredSubscriptions(
  * - status: "scheduled"
  * - scheduledActivationDate <= now()
  *
- * Action: Set status to "active", calculate currentPeriodStart/End
+ * Action: a FREE plan (price 0) is set "active" with a new period; a PAID
+ * plan is not activated (see `requireCheckoutForScheduledPlan`).
  *
  * @returns Number of subscriptions processed and failed
  */
@@ -228,6 +276,11 @@ export async function activateScheduledSubscriptions(
         // Process each subscription
         for (const subscription of subscriptions) {
             try {
+                if (!isFreeScheduledPlan(subscription)) {
+                    if (await requireCheckoutForScheduledPlan(subscription, deps)) result.processed++;
+                    continue;
+                }
+
                 const now = new Date();
 
                 // Calculate period dates
@@ -994,6 +1047,24 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
 }
 
 /**
+ * Billing period an activation starts. An upgrade (`meta.proratedAmount`)
+ * keeps the period it was created with (the old plan's period end): its
+ * proration paid only until then and the first full charge lands there. Any
+ * other activation starts a new period now.
+ */
+function activationPeriod(subscription: SubscriptionDoc, now: Date): { currentPeriodStart: Date; currentPeriodEnd: Date } {
+    const isUpgrade = typeof subscription.meta?.proratedAmount === "number";
+    const periodEnd = subscription.currentPeriodEnd ? toDate(subscription.currentPeriodEnd) : null;
+    if (isUpgrade && periodEnd && periodEnd.getTime() > now.getTime()) {
+        return { currentPeriodStart: now, currentPeriodEnd: periodEnd };
+    }
+    return {
+        currentPeriodStart: now,
+        currentPeriodEnd: calculatePeriodEnd(subscription.interval || "month", subscription.intervalCount || 1, now),
+    };
+}
+
+/**
  * Activate subscriptions with pending_activation status that have a paid invoice
  *
  * Finds subscriptions where:
@@ -1069,38 +1140,29 @@ export async function activatePaidSubscriptions(
                     models,
                 });
 
-                const oldSub = oldSubscriptions?.[0];
-                if (oldSub) {
-                    await updateItemFromDb({
-                        category: "subscriptions",
-                        id: oldSub._id.toString(),
-                        data: { status: "cancelled", cancelAt: now },
-                        models,
-                        filterValues: { tenantId: systemTenantId },
-                    });
-
-                    await secureBroadcast({
-                        event: "category:itemUpdated",
-                        category: "subscriptions",
-                        itemId: oldSub._id.toString(),
-                        tenantId: oldSub.parent_id.toString(),
-                    });
-
+                // The old subscription is ended here and its provider
+                // subscription cancelled by the cancel-superseded job.
+                for (const oldSub of oldSubscriptions ?? []) {
+                    await markSubscriptionSuperseded(
+                        {
+                            subscription: oldSub,
+                            supersededBy: subscription._id,
+                            reason: "replaced_by_paid_activation",
+                            systemTenantId,
+                            models,
+                            now,
+                        },
+                        { updateItemFromDb, secureBroadcast },
+                    );
                     console.log(
                         `[activatePaidSubscriptions] Cancelled old subscription: ${oldSub._id}`,
                     );
                 }
 
-                // Calculate period dates (same logic as activateScheduledSubscriptions)
-                const currentPeriodStart = now;
-                const currentPeriodEnd = calculatePeriodEnd(
-                    subscription.interval || "month",
-                    subscription.intervalCount || 1,
-                    currentPeriodStart,
-                );
+                const { currentPeriodStart, currentPeriodEnd } = activationPeriod(subscription, now);
 
                 // Update subscription to active
-                await updateItemFromDb({
+                const activation = await updateItemFromDb({
                     category: "subscriptions",
                     id: subscription._id.toString(),
                     data: {
@@ -1118,6 +1180,19 @@ export async function activatePaidSubscriptions(
                     },
                     models,
                 });
+
+                // Same tenant sync as the activation webhook: a paid plan
+                // unfreezes a tenant paused while it awaited payment.
+                if ((activation as { matchedCount?: unknown } | null)?.matchedCount !== 0) {
+                    await updateTenantStatusFromPlan(
+                        {
+                            planId: subscription.planId?.toString(),
+                            tenantId: subscription.parent_id.toString(),
+                            models,
+                        },
+                        { getDataFromDb, updateItemFromDb, secureBroadcast },
+                    );
+                }
 
                 // Broadcast update via websocket
                 await secureBroadcast({
@@ -1247,23 +1322,18 @@ export async function cleanupDuplicateActiveSubscriptions(
             // Cancel duplicates
             for (const duplicate of duplicates) {
                 try {
-                    const now = new Date();
-
-                    await updateItemFromDb({
-                        category: "subscriptions",
-                        id: duplicate._id.toString(),
-                        data: { status: "cancelled", cancelAt: now },
-                        models,
-                        filterValues: { tenantId: systemTenantId },
-                    });
-
-                    // Broadcast update via websocket
-                    await secureBroadcast({
-                        event: "category:itemUpdated",
-                        category: "subscriptions",
-                        itemId: duplicate._id.toString(),
-                        tenantId: duplicate.parent_id.toString(),
-                    });
+                    // Ended here; its provider subscription is cancelled by
+                    // the cancel-superseded job.
+                    await markSubscriptionSuperseded(
+                        {
+                            subscription: duplicate,
+                            supersededBy: keeper._id,
+                            reason: "duplicate_active",
+                            systemTenantId,
+                            models,
+                        },
+                        { updateItemFromDb, secureBroadcast },
+                    );
 
                     console.log(
                         `[cleanupDuplicateActiveSubscriptions] Cancelled duplicate subscription: ${duplicate._id}`,
