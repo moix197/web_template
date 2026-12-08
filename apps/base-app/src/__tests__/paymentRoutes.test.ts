@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { readProperty } from "@moix197/helpers/src/propertyAccess";
+import { assertTenantActive } from "@moix197/helpers/src/tenantGuard";
 
 // Payment-integrity contract of the checkout / capture / subscription routes:
 // charge amounts come from the server-side invoice, settled invoices are never
@@ -458,6 +459,77 @@ describe("POST /api/payments/subscription upgrade", () => {
         expect(payments.expireAwaitingCheckoutSubscriptions.mock.invocationCallOrder[0]).toBeLessThan(
             db.addItemToDb.mock.invocationCallOrder[0],
         );
+    });
+});
+
+// A lapsed subscription pauses the tenant (read-only: assertTenantActive
+// blocks the generic CRUD writes), but its owner must still be able to pay.
+describe("a paused (read-only) tenant can still check out and pay", () => {
+    const pausedContext = (body: unknown) => {
+        ctx.current = {
+            body,
+            userTenant: { tenantId: { _id: TENANT, industry: null, status: "paused" } },
+            userToken: { name: "U", email: "u@example.com" },
+            tenantId: TENANT,
+        };
+    };
+    const postPaused = (handler: (req: Request) => Promise<Response>, body: unknown) => {
+        pausedContext(body);
+        return handler(new Request("http://localhost/api/payments/x", { method: "POST", body: JSON.stringify(body) }));
+    };
+
+    it("the generic CRUD gate does block the same caller (sanity)", () => {
+        pausedContext({});
+        expect(() => assertTenantActive(ctx.current.userTenant as Parameters<typeof assertTenantActive>[0], "tasks", [])).toThrow(/frozen/);
+    });
+
+    it("POST /api/payments/subscription creates the plan checkout", async () => {
+        const NEW_SUB = "64b0000000000000000000f4";
+        db.getDataFromDb.mockImplementation(async ({ category }: { category: string }) => {
+            if (category === "tenants") return [{ _id: TENANT, status: "paused" }];
+            if (category === "plans") return [{ _id: PLAN_ID, name: "Pro", price: 30, currency: "USD", interval: "month" }];
+            if (category === "merchantAccounts") return [merchantAccount];
+            return [];
+        });
+        vi.stubEnv("PAYMENTS_PUBLIC_BASE_URL", "https://app.example.com");
+        payments.findOrReturnExistingPaymentSession.mockResolvedValue(null);
+        db.addItemToDb.mockResolvedValue({ _id: NEW_SUB, price: 30, currency: "USD" });
+        provider.createSubscriptionPlan.mockResolvedValue({ billingPlanId: "P-1" });
+        provider.createSubscription.mockResolvedValue({ subscriptionId: "I-1", approvalUrl: "https://p.test" });
+
+        const json = await (await postPaused(subscriptionPOST, { newPlanId: PLAN_ID, merchantAccountId: MA_ID, activeTenant: { _id: TENANT } })).json();
+
+        expect(json.err).toBeFalsy();
+        expect(provider.createSubscription).toHaveBeenCalledTimes(1);
+        expect(json.data).toEqual(expect.objectContaining({ approvalUrl: "https://p.test" }));
+    });
+
+    it("POST /api/payments/checkout creates the provider order", async () => {
+        routeDb({ plans: [{ _id: PLAN_ID, name: "Pack", price: 10, currency: "USD", interval: "once" }], merchantAccounts: [merchantAccount] });
+        payments.findOrCreatePaymentContact.mockResolvedValue({ _id: CONTACT_ID, email: "u@example.com" });
+        payments.findOrCreatePaymentInvoice.mockResolvedValue(makeInvoice());
+        provider.createOneTimePayment.mockResolvedValue({ sessionId: "ORDER-9", providerSessionId: "ORDER-9", approvalUrl: "https://paypal.test/approve" });
+        db.addItemToDb.mockResolvedValue({ _id: "cs1" });
+
+        const res = await postPaused(checkoutPOST, { planId: PLAN_ID, merchantAccountId: MA_ID, invoiceId: INVOICE_ID });
+
+        expect((await res.json()).err).toBeFalsy();
+        expect(provider.createOneTimePayment).toHaveBeenCalledTimes(1);
+    });
+
+    it("POST /api/payments/capture records the payment", async () => {
+        routeDb({
+            checkoutSessions: [{ _id: "s1", provider: "paypal", targetId: INVOICE_ID, merchantAccountId: MA_ID }],
+            invoices: [makeInvoice()],
+            merchantAccounts: [merchantAccount],
+        });
+        provider.capturePayment.mockResolvedValue({ captureId: "CAP-1", status: "paid", amount: 57, currency: "USD" });
+        payments.processPaymentWebhook.mockResolvedValue({ transaction: { _id: "txn1" }, invoiceStatus: "paid" });
+
+        const json = await (await postPaused(capturePOST, { orderId: "ORDER-1" })).json();
+
+        expect(json.err).toBeFalsy();
+        expect(payments.processPaymentWebhook).toHaveBeenCalledTimes(1);
     });
 });
 

@@ -100,6 +100,21 @@ describe("PayPalProvider.parseWebhookEvent — subscription sale refunds", () =>
         expect(event).toEqual(expect.objectContaining({ captureId: "CAP-7", amount: 0.15 }));
     });
 
+    it("a refund carries its own refund resource id (partial refunds are keyed by it)", async () => {
+        const capture = await parse({ id: "WH-8", event_type: "PAYMENT.CAPTURE.REFUNDED", resource: { id: "REFUND-8", capture_id: "CAP-8" } });
+        const completed = await parse({ id: "WH-9", event_type: "PAYMENT.REFUND.COMPLETED", resource: { id: "REFUND-8", capture_id: "CAP-8" } });
+        const sale = await parse({ id: "WH-10", event_type: "PAYMENT.SALE.REFUNDED", resource: { id: "REFUND-10", sale_id: "SALE-10" } });
+        expect(capture).toEqual(expect.objectContaining({ captureId: "CAP-8", refundId: "REFUND-8" }));
+        expect(completed).toEqual(expect.objectContaining({ captureId: "CAP-8", refundId: "REFUND-8" }));
+        expect(sale).toEqual(expect.objectContaining({ captureId: "SALE-10", refundId: "REFUND-10" }));
+    });
+
+    it("no refund id when the resource id is the refunded payment's own id (fallback)", async () => {
+        const event = await parse({ id: "WH-11", event_type: "PAYMENT.SALE.REFUNDED", resource: { id: "SALE-11" } });
+        expect(event.captureId).toBe("SALE-11");
+        expect(event.refundId).toBeUndefined();
+    });
+
     it("a refund without amounts leaves them undefined (treated as a full refund)", async () => {
         const event = await parse({ id: "WH-6", event_type: "PAYMENT.SALE.REFUNDED", resource: { id: "REFUND-6", sale_id: "SALE-6" } });
         expect(event.amount).toBeUndefined();

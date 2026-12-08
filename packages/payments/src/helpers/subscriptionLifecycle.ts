@@ -19,6 +19,11 @@ import { checkActivation } from "./activationGuard";
 import { writeSystemAuditLog } from "./systemAudit";
 import { SYSTEM_BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
 import { lapseTenantForNonPayment } from "./paymentRequiredLapse";
+import {
+    pendingTenantSyncMarker,
+    resolveTenantStatusForEndedSubscription,
+    syncPendingTenantStatuses,
+} from "./endedSubscriptionTenant";
 import { checkDateNotification, escapeHtml } from "@moix197/helpers";
 import { resolveTenantLanguage } from "@moix197/i18n/server";
 import { translateString } from "@moix197/i18n";
@@ -104,9 +109,15 @@ function trialBillTo(subscription: TrialSubscription, key: "name" | "email"): st
  *
  * Finds subscriptions where:
  * - status: "active"
- * - cancelAt <= now()
+ * - cancelAt <= now(), or a comp that ran out (`expiredCompClause`)
  *
- * Action: Set status to "cancelled"
+ * Action: Set status to "cancelled" (with `meta.pendingTenantSync`), then
+ * re-derive the tenant: with no other active platform subscription it is
+ * paused (read-only, like an expired trial) and the owner emailed
+ * (`resolveTenantStatusForEndedSubscription`). Afterwards every due
+ * `meta.pendingTenantSync` is finished (`syncPendingTenantStatuses`): a run
+ * that died between the two writes, or a failed-payment suspension whose
+ * unpaid grace ran out.
  *
  * @returns Number of subscriptions processed and failed
  */
@@ -143,11 +154,16 @@ export async function cancelExpiredSubscriptions(
         // Process each subscription
         for (const subscription of subscriptions) {
             try {
-                // Update status to cancelled
+                // Update status to cancelled; the tenant sync it owes is
+                // written in the same update (resumable, see above).
+                const now = new Date();
                 const write = await updateItemFromDb({
                     category: "subscriptions",
                     id: subscription._id.toString(),
-                    data: { status: "cancelled" },
+                    data: {},
+                    customUpdateField: {
+                        $set: { status: "cancelled", "meta.pendingTenantSync": pendingTenantSyncMarker("cancelled", now, now) },
+                    },
                     models,
                     // Compare-and-set on the status read.
                     filterValues: { tenantId: systemTenantId, status: subscription.status },
@@ -161,6 +177,8 @@ export async function cancelExpiredSubscriptions(
                     itemId: subscription._id.toString(),
                     tenantId: subscription.parent_id.toString(),
                 });
+
+                await resolveTenantStatusForEndedSubscription(subscription, deps);
 
                 console.log(
                     `[cancelExpiredSubscriptions] Cancelled subscription: ${subscription._id}`,
@@ -183,8 +201,12 @@ export async function cancelExpiredSubscriptions(
             }
         }
 
+        const pending = await syncPendingTenantStatuses(deps);
+        result.failed += pending.errors.length;
+        result.errors.push(...pending.errors);
+
         console.log(
-            `[cancelExpiredSubscriptions] Complete. Processed: ${result.processed}, Failed: ${result.failed}`,
+            `[cancelExpiredSubscriptions] Complete. Processed: ${result.processed}, Failed: ${result.failed}, Tenant syncs finished: ${pending.synced}`,
         );
 
         return result;

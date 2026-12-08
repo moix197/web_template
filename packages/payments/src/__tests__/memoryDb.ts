@@ -100,10 +100,16 @@ function unsetPath(row: Row, path: string): void {
     if (isRecord(holder)) delete holder[keys[keys.length - 1]];
 }
 
+/** `$addToSet` equality: whole documents compare by content (like Mongo), scalars like filters. */
+function isSameSetMember(a: unknown, b: unknown): boolean {
+    if (isRecord(a) && isRecord(b) && !(a instanceof Date) && !(b instanceof Date)) return JSON.stringify(a) === JSON.stringify(b);
+    return isEqual(a, b);
+}
+
 function addToSetPaths(row: Row, addToSet: Row): void {
     for (const [path, value] of Object.entries(addToSet)) {
         const list = Array.isArray(readPath(row, path)) ? (readPath(row, path) as unknown[]) : [];
-        if (!list.some((v) => isEqual(v, value))) writePath(row, path, [...list, value]);
+        if (!list.some((v) => isSameSetMember(v, value))) writePath(row, path, [...list, value]);
     }
 }
 

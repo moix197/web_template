@@ -534,12 +534,22 @@ describe("markPlatformInvoicePaid", () => {
         expect(deps.updateItemFromDb).not.toHaveBeenCalled();
     });
 
-    it("a suspended row without an unpaid lapse (provider suspension) is not reactivated", async () => {
+    // A failed-charge / refund suspension now pauses the tenant too, so an
+    // offline payment must restore it like a sweep lapse.
+    it("late payment of a failure-suspended subscription (no unpaid lapse) reactivates and unpauses", async () => {
+        vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
         const db = seed();
-        db.subscriptions[0] = makeSubscription({ status: "suspended" });
+        db.subscriptions[0] = makeSubscription({
+            status: "suspended",
+            meta: { pendingTenantSync: { at: NOW, reason: "payment_failed", notBefore: NOW } },
+        });
         const deps = makeDeps(db);
         await markPlatformInvoicePaid(input, makeOperator(), deps);
-        expect(db.subscriptions[0].status).toBe("suspended");
+        expect(db.subscriptions[0].status).toBe("active");
+        expect(db.subscriptions[0].meta).not.toHaveProperty("pendingTenantSync");
+        expect(db.tenants[0].status).toBe("active");
+        expect(pathOf(db.auditLogs.find((a) => a.targetModel === "Invoice"), "after", "subscriptionReactivated")).toBe(true);
+        vi.unstubAllEnvs();
     });
 
     it("rejects an amount that doesn't cover the invoice, writing nothing", async () => {
@@ -673,6 +683,35 @@ describe("cancelPlatformSubscription", () => {
         ]);
     });
 
+    it("the workspace goes read-only: tenant paused and the bill-to emailed once, after the commit", async () => {
+        vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
+        const db = activeSeed();
+        db.tenants[0].status = "active";
+        db.subscriptions[0].billToDisplay = { name: "Owner", email: "owner@tenant.test" };
+        const sendEmails = vi.fn().mockResolvedValue(undefined);
+        const deps = { ...makeDeps(db), sendEmails };
+        await cancelPlatformSubscription(input, makeOperator(), deps);
+        await cancelPlatformSubscription(input, makeOperator(), deps); // double submit: not applied
+        expect(db.tenants[0].status).toBe("paused");
+        expect(sendEmails).toHaveBeenCalledTimes(1);
+        expect(sendEmails).toHaveBeenCalledWith(expect.objectContaining({ recipients: ["owner@tenant.test"] }));
+        const { operations } = deps.addItemsWithTransaction.mock.calls[0][0];
+        expect(operations[0]).toEqual(expect.objectContaining({
+            rawUpdate: { $set: expect.objectContaining({ status: "cancelled", "meta.pendingTenantSync": expect.objectContaining({ reason: "cancelled" }) }) },
+        }));
+        vi.unstubAllEnvs();
+    });
+
+    it("a provider failure writes nothing and leaves the tenant active", async () => {
+        vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
+        const db = withProviderSubscription(activeSeed());
+        db.tenants[0].status = "active";
+        provider.cancelSubscription.mockRejectedValue(new Error("network down"));
+        await expect(cancelPlatformSubscription(input, makeOperator(), makeDeps(db))).rejects.toThrow(/Provider cancellation failed/);
+        expect(db.tenants[0].status).toBe("active");
+        vi.unstubAllEnvs();
+    });
+
     it("cancels at the provider (SYSTEM merchant account) before writing our records", async () => {
         const db = withProviderSubscription(activeSeed());
         const deps = makeDeps(db);
@@ -742,8 +781,10 @@ describe("cancelPlatformSubscription", () => {
 describe("reactivateTenant", () => {
     const input = { tenantId: TENANT, expectedStatus: "paused", reason: REASON };
 
-    it("moves a paused tenant to active with an audit record", async () => {
+    it("moves a paused tenant with an active paid subscription to active with an audit record", async () => {
+        vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
         const db = seed();
+        db.subscriptions[0] = makeSubscription({ status: "active" });
         const deps = makeDeps(db);
         const result = await reactivateTenant(input, makeOperator(), deps);
         expect(result).toEqual(expect.objectContaining({ applied: true, status: "active" }));
@@ -753,6 +794,23 @@ describe("reactivateTenant", () => {
         expect(db.auditLogs).toEqual([
             expect.objectContaining({ action: "billing.tenant.reactivate", targetModel: "Tenant", targetTenantId: TENANT }),
         ]);
+        vi.unstubAllEnvs();
+    });
+
+    it.each([
+        ["no active subscription", () => makeSubscription({ status: "suspended" })],
+        ["an active subscription on the default (unpaid) plan", () => makeSubscription({ status: "active", planId: "64b0000000000000000000f0" })],
+        ["only another tenant's active subscription", () => makeSubscription({ status: "active", parent_id: "64b0000000000000000000ab" })],
+        ["a tenant-owned (non-platform) active subscription", () => makeSubscription({ status: "active", tenantId: TENANT })],
+    ])("refuses with %s: nothing written, the tenant stays paused", async (_label, sub) => {
+        vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
+        const db = seed();
+        db.subscriptions[0] = sub();
+        const deps = makeDeps(db);
+        await expect(reactivateTenant(input, makeOperator(), deps)).rejects.toThrow(/no active paid subscription/);
+        expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
+        expect(db.tenants[0].status).toBe("paused");
+        vi.unstubAllEnvs();
     });
 
     it("is a no-op when the tenant is already active", async () => {
@@ -804,6 +862,24 @@ describe("refundPlatformInvoice", () => {
                 models: {},
             }),
         ).toBe(false);
+    });
+
+    it("endSubscription pauses the tenant (no other active plan)", async () => {
+        vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
+        const db = paidSeed();
+        db.tenants[0].status = "active";
+        await refundPlatformInvoice({ ...input, endSubscription: true, expectedSubscriptionStatus: "active" }, makeOperator(), makeDeps(db));
+        expect(db.tenants[0].status).toBe("paused");
+        vi.unstubAllEnvs();
+    });
+
+    it("a refund that does not end the subscription leaves the tenant active", async () => {
+        vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
+        const db = paidSeed();
+        db.tenants[0].status = "active";
+        await refundPlatformInvoice(input, makeOperator(), makeDeps(db));
+        expect(db.tenants[0].status).toBe("active");
+        vi.unstubAllEnvs();
     });
 
     it("endSubscription cancels at the provider first; provider failure writes nothing", async () => {

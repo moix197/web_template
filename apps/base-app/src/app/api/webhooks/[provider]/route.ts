@@ -17,6 +17,7 @@ import {
 } from "@moix197/payments/server";
 import type { PaymentProvider, WebhookDispatchResult } from "@moix197/payments/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
+import { sendEmails } from "@moix197/mailer/server";
 import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import type { PaymentStatus } from "@moix197/helpers";
 import { logger, sanitizeWebhookPayload } from "@moix197/observability/server";
@@ -159,6 +160,8 @@ async function handleWebhook(
                 readDeps,
             ),
             retryWindowMs: readRetryWindowMs(),
+            // Lapse email when a suspension / refund / expiry pauses the tenant.
+            sendEmails,
         },
         providerName,
     );

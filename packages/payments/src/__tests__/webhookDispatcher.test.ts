@@ -1143,7 +1143,7 @@ describe("subscription.suspended", () => {
         expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
             expect.objectContaining({
                 category: "subscriptions",
-                data: expect.objectContaining({ status: "suspended" }),
+                customUpdateField: { $set: expect.objectContaining({ status: "suspended" }) },
             })
         );
         expect(secureBroadcast).toHaveBeenCalledWith(
@@ -1178,7 +1178,7 @@ describe("subscription.payment_failed", () => {
         expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
             expect.objectContaining({
                 category: "subscriptions",
-                data: expect.objectContaining({ status: "suspended" }),
+                customUpdateField: { $set: expect.objectContaining({ status: "suspended" }) },
             })
         );
         expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
@@ -1209,7 +1209,7 @@ describe("subscription.payment_failed", () => {
             expect.objectContaining({
                 category: "subscriptions",
                 id: "sub-mp-001",
-                data: expect.objectContaining({ status: "suspended" }),
+                customUpdateField: { $set: expect.objectContaining({ status: "suspended" }) },
             })
         );
 
