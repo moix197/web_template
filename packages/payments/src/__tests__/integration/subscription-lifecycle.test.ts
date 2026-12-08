@@ -143,6 +143,39 @@ async function seedTenantWithSubscription(opts: SeedSubscriptionOptions = {}) {
     return { tenantId, tenant, plan, subscription, checkoutSession, providerSessionId, customerId };
 }
 
+/** A verified paid invoice + PayPal transaction of the seeded subscription for the period ending at `periodEnd`. */
+async function seedVerifiedPaidPeriod(seed: Awaited<ReturnType<typeof seedTenantWithSubscription>>, periodEnd: Date) {
+    const invoice = await InvoiceModel.create({
+        tenantId: seed.tenantId,
+        kind: "recurring",
+        parentModel: "Subscription",
+        parent_id: seed.subscription._id,
+        subscriptionId: seed.subscription._id,
+        payerCustomerId: seed.customerId,
+        billToName: "Jane Payer",
+        billToEmail: "jane@test.com",
+        provider: "paypal",
+        amountDue: seed.plan.price,
+        currency: "USD",
+        status: "paid",
+        periodStart: new Date(periodEnd.getTime() - 30 * 24 * 60 * 60 * 1000),
+        periodEnd,
+        transactions: [],
+    });
+    const transaction = await TransactionModel.create({
+        tenantId: seed.tenantId,
+        status: "paid",
+        transactionId: "CAP-PREV-PERIOD",
+        amount: seed.plan.price,
+        currency: "USD",
+        invoiceId: invoice._id,
+        provider: "paypal",
+        payerCustomerId: seed.customerId,
+        payerEmail: "jane@test.com",
+    });
+    await InvoiceModel.findByIdAndUpdate(invoice._id, { $push: { transactions: transaction._id } });
+}
+
 function makeActivatedEvent(providerSessionId: string, planId?: string): PayPalWebhookEvent {
     const base = loadPaypalFixture("billing-subscription-activated") as PayPalWebhookEvent & {
         resource: Record<string, unknown>;
@@ -422,13 +455,19 @@ describe("Subscription lifecycle (integration)", () => {
         // PayPalProvider.parseWebhookEvent routes PAYMENT.FAILED to
         // subscription.payment_failed (suspend) and EXPIRED to
         // subscription.expired (canonical dispatcher, commit 830b1491).
-        it("PAYMENT.FAILED suspends the subscription and leaves the tenant status alone", async () => {
+        // The tenant keeps access for the unpaid grace after the last verified
+        // paid period (SUBSCRIPTION_UNPAID_GRACE_DAYS, default 3).
+        it("PAYMENT.FAILED suspends the subscription and leaves the tenant active inside the unpaid grace", async () => {
+            const periodEnd = new Date(Date.now() - 24 * 60 * 60 * 1000);
             const seed = await seedTenantWithSubscription({
                 tenantStatus: "active",
                 subscriptionStatus: "active",
+                currentPeriodEnd: periodEnd,
             });
+            await seedVerifiedPaidPeriod(seed, periodEnd);
 
-            const event = makePaymentFailedEvent(seed.providerSessionId);
+            // Delivered now: the fixture's old create_time would read as a late failure.
+            const event = { ...makePaymentFailedEvent(seed.providerSessionId), create_time: new Date().toISOString() };
             const result = await processPaypalWebhookEvent(
                 { event, systemTenantId: seed.tenantId.toString(), models: paymentModels },
                 makeDeps(),
@@ -441,6 +480,25 @@ describe("Subscription lifecycle (integration)", () => {
 
             const updatedTenant = await TenantModel.findById(seed.tenantId).lean();
             expect(updatedTenant!.status).toBe("active");
+        });
+
+        it("PAYMENT.FAILED with no verified payment suspends and pauses the tenant at once", async () => {
+            const seed = await seedTenantWithSubscription({
+                tenantStatus: "active",
+                subscriptionStatus: "active",
+            });
+
+            const event = makePaymentFailedEvent(seed.providerSessionId);
+            const result = await processPaypalWebhookEvent(
+                { event, systemTenantId: seed.tenantId.toString(), models: paymentModels },
+                makeDeps(),
+            );
+
+            expect(result.status).toBe("processed");
+            const updatedSub = await SubscriptionModel.findById(seed.subscription._id).lean();
+            expect(updatedSub!.status).toBe("suspended");
+            const updatedTenant = await TenantModel.findById(seed.tenantId).lean();
+            expect(updatedTenant!.status).toBe("paused");
         });
 
         it("EXPIRED marks a cancelled subscription expired", async () => {
