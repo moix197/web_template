@@ -69,6 +69,15 @@ export function failedPaymentPauseDate(
     return Number.isFinite(end) && end > now.getTime() ? new Date(end) : now;
 }
 
+/**
+ * Only a row that was `active` or `suspended` (inside its unpaid grace) gave
+ * the tenant access, so only ending one of those re-derives the tenant: ending
+ * a `pending` / `scheduled` / `payment_session_pending` row never pauses it.
+ */
+export function grantedTenantAccess(previousStatus: unknown): boolean {
+    return previousStatus === "active" || previousStatus === "suspended";
+}
+
 /** A platform subscription (SYSTEM tenant, billed to a tenant); tenant-owned customer subscriptions never are. */
 export function isPlatformSubscription(subscription: Pick<SubscriptionDoc, "tenantId" | "parentModel">, systemTenantId: string): boolean {
     return String(subscription.tenantId) === systemTenantId && subscription.parentModel === "Tenant";
@@ -85,6 +94,35 @@ export async function findActivePlatformSubscription(
         models: deps.models,
     });
     return rows?.[0] ?? null;
+}
+
+/** A trial that has not run out yet: `expireTrials` owns its tenant, never this module. */
+function isRunningTrial(subscription: SubscriptionDoc, now: Date): boolean {
+    const trial = subscription.meta?.trial;
+    if (trial?.isTrial !== true || trial.expiredAt) return false;
+    return !trial.endDate || toDate(trial.endDate).getTime() > now.getTime();
+}
+
+/**
+ * A downgrade whose start date has come: the tenant's `scheduled` platform
+ * subscription. It can only activate once the old row has ended (one active
+ * per tenant, unique index), so the tenant is left to `activate-scheduled`
+ * (free plan → active; paid plan → `requireCheckoutForScheduledPlan`, which
+ * pauses and emails once) instead of being paused and emailed here first.
+ */
+async function hasDueScheduledSuccessor(tenantId: string, deps: EndedSubscriptionDeps, now: Date): Promise<boolean> {
+    const rows = await deps.getDataFromDb<SubscriptionDoc>({
+        category: "subscriptions",
+        data: {
+            tenantId: deps.systemTenantId,
+            parentModel: "Tenant",
+            parent_id: tenantId,
+            status: "scheduled",
+            scheduledActivationDate: { $lte: now },
+        },
+        models: deps.models,
+    });
+    return (rows?.length ?? 0) > 0;
 }
 
 function syncTenantFrom(active: SubscriptionDoc | null, tenantId: string, deps: EndedSubscriptionDeps) {
@@ -111,15 +149,26 @@ async function clearPendingTenantSync(subscription: SubscriptionDoc, deps: Ended
  * it is then unpaused) and otherwise the bill-to contact gets the lapse email
  * once: the tenant write is a compare-and-set, so a replay or a concurrent
  * run sees the tenant paused already and sends nothing. Idempotent; removes
- * `meta.pendingTenantSync`. Null for a non-platform subscription (no write).
+ * `meta.pendingTenantSync`. Null, with no tenant write, for a non-platform
+ * subscription, while the tenant is on a running trial (`expireTrials` owns
+ * it), or while a due downgrade waits for `activate-scheduled`
+ * (`hasDueScheduledSuccessor`: the marker stays, so a later run finishes it).
+ * Callers only call this for a row that granted access (`grantedTenantAccess`).
  */
 export async function resolveTenantStatusForEndedSubscription(
     subscription: SubscriptionDoc,
-    deps: EndedSubscriptionDeps
+    deps: EndedSubscriptionDeps,
+    now: Date = new Date()
 ): Promise<UpdateTenantStatusFromPlanResult | null> {
     if (!isPlatformSubscription(subscription, deps.systemTenantId)) return null;
     const tenantId = subscription.parent_id.toString();
-    const result = await syncTenantFrom(await findActivePlatformSubscription(tenantId, deps), tenantId, deps);
+    const active = await findActivePlatformSubscription(tenantId, deps);
+    if (!active && (await hasDueScheduledSuccessor(tenantId, deps, now))) return null;
+    if (active && isRunningTrial(active, now)) {
+        await clearPendingTenantSync(subscription, deps);
+        return null;
+    }
+    const result = await syncTenantFrom(active, tenantId, deps);
     if (result.updated && result.newStatus === "paused") {
         const raced = await findActivePlatformSubscription(tenantId, deps);
         if (raced) {
