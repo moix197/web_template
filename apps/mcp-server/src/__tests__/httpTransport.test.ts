@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import { resolveHttpListenConfig } from "../transports/http.js";
 
 describe("resolveHttpListenConfig", () => {
@@ -24,7 +24,7 @@ describe("resolveHttpListenConfig", () => {
 // unreachable through the published port, so compose must bind 0.0.0.0 there
 // and publish only on the host loopback (the transport is unauthenticated).
 describe("docker-compose.mcp.yml", () => {
-    const compose = readFileSync(fileURLToPath(new URL("../../../../docker-compose.mcp.yml", import.meta.url)), "utf8");
+    const compose = readFileSync(resolve(__dirname, "../../../../docker-compose.mcp.yml"), "utf8");
 
     it("binds all interfaces inside the container", () => {
         expect(compose).toMatch(/^\s+MCP_HOST:\s*["']?0\.0\.0\.0["']?\s*$/m);
