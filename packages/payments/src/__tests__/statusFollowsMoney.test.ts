@@ -381,6 +381,26 @@ describe("a failure racing a payment never leaves a paid row suspended", () => {
         expect(db.find("subscriptions", SUB)!.status).toBe("active");
     });
 
+    it("payment lands meanwhile but the tenant activated another subscription: no revert (one active)", async () => {
+        const db = createMemoryDb(startTables("ACTIVE_DUE", "paypal"));
+        const deps = racingDeps(db);
+        let raced = false;
+        deps.updateItemFromDb = vi.fn(async (query: Parameters<typeof db.updateItemFromDb>[0]) => {
+            const $set = (query.customUpdateField as Row | undefined)?.$set as Row | undefined;
+            if (!raced && $set?.status === "suspended") {
+                raced = true;
+                await dispatchWebhookEvent(buildEvent("full", "paypal"), { ...deps, updateItemFromDb: db.updateItemFromDb }, "paypal");
+                db.tables.subscriptions.push(otherActive(0)); // e.g. a new checkout activated meanwhile
+            }
+            return db.updateItemFromDb(query);
+        }) as unknown as typeof db.updateItemFromDb;
+        await dispatchWebhookEvent(buildEvent("fail", "paypal"), deps, "paypal");
+        expect(raced).toBe(true);
+        expect(db.find("subscriptions", SUB)!.status).toBe("suspended");
+        expect(db.tables.subscriptions.filter((row) => row.status === "active")).toHaveLength(1);
+        expect(db.find("tenants", TENANT)!.status).toBe("active");
+    });
+
     it("failure suspends while the payment is being recorded: the payment re-reads the status and reactivates", async () => {
         const db = createMemoryDb(startTables("ACTIVE_DUE", "paypal"));
         const deps = racingDeps(db);
