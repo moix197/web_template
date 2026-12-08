@@ -12,6 +12,7 @@ import { basicModels } from "@/data/models/models";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { getDataFromDb, type DbDocument } from "@moix197/db/server";
 import type { MongoFilter } from "@moix197/helpers";
+import { redactJobHistoryRecord } from "@moix197/queue/server";
 
 async function listQueueHistory(req: Request): Promise<{
     result: { value: DbDocument[]; total?: number };
@@ -74,7 +75,8 @@ async function listQueueHistory(req: Request): Promise<{
 
     return {
         result: {
-            value: records || [],
+            // Rows written before the job-secret list existed may still hold them.
+            value: (records || []).map(redactJobHistoryRecord),
         },
     };
 }
