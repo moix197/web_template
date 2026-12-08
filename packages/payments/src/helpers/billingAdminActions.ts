@@ -52,7 +52,7 @@ import {
     type BillingActionResult,
     type BillingOperator,
 } from "./billingAdminCore";
-import { isRecord, type InvoiceDoc, type SubscriptionDoc, type TenantDoc } from "../documents";
+import { isRecord, toDate, type InvoiceDoc, type SubscriptionDoc, type TenantDoc } from "../documents";
 
 const ENDED_SUBSCRIPTION_STATUSES: readonly SubscriptionStatus[] = ["cancelled", "expired"];
 const CANCELLABLE_SUBSCRIPTION_STATUSES = SubscriptionStatusValues.filter(
@@ -392,8 +392,8 @@ function lapseRecoveryChange(sub: SubscriptionDoc, deps: BillingActionDeps): Aud
  * Manual renewal: an `active` subscription's period advances by one interval
  * exactly like a provider-paid renewal (`paidRenewalFields`, which also clears
  * a comp marker); a `suspended` one (unpaid sweep, failed charge or refund)
- * is also reactivated, unless the tenant already has another active
- * subscription. Once per invoice: the invoice compare-and-set
+ * is also reactivated when the invoice is its renewal (`paysSuspendedRenewal`),
+ * unless the tenant already has another active subscription. Once per invoice: the invoice compare-and-set
  * only lets it reach `paid` once, and both writes share the transaction. A
  * `pending_activation` subscription is left to the activation job; other
  * statuses are not advanced.
@@ -410,10 +410,23 @@ async function renewalChange(invoice: InvoiceDoc, deps: BillingActionDeps): Prom
     const sub = rows?.[0];
     if (!sub) return null;
     if (sub.status === "active") return subscriptionChange(sub, "active", paidRenewalFields(sub, nowFrom(deps)), deps);
-    if (sub.status === "suspended" && !(await hasOtherActiveSubscription(sub, deps))) {
+    if (sub.status === "suspended" && paysSuspendedRenewal(invoice, sub) && !(await hasOtherActiveSubscription(sub, deps))) {
         return lapseRecoveryChange(sub, deps);
     }
     return null;
+}
+
+/**
+ * The invoice is the renewal a suspension is about: a full (not proration)
+ * charge whose billing period ends no earlier than the row's current period
+ * (the current or the next period). An older or period-less invoice only
+ * records the payment.
+ */
+function paysSuspendedRenewal(invoice: InvoiceDoc, sub: SubscriptionDoc): boolean {
+    if (invoice.meta?.chargeKind === "proration" || !invoice.periodEnd) return false;
+    const invoiceEnd = toDate(invoice.periodEnd).getTime();
+    if (!Number.isFinite(invoiceEnd)) return false;
+    return !sub.currentPeriodEnd || invoiceEnd >= toDate(sub.currentPeriodEnd).getTime();
 }
 
 /**

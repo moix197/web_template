@@ -100,6 +100,11 @@ function makeInvoice(overrides: Partial<InvoiceDoc> = {}): InvoiceDoc & Row {
     };
 }
 
+/** The pending renewal invoice of the period starting at `periodStart` (a suspended row's unpaid renewal). */
+function renewalInvoiceFor(periodStart: Date): InvoiceDoc & Row {
+    return makeInvoice({ periodStart, periodEnd: new Date(periodStart.getTime() + 30 * 24 * 60 * 60 * 1000) });
+}
+
 function makeTenant(overrides: Partial<TenantDoc> = {}): TenantDoc & Row {
     return { _id: TENANT, name: "Studio", industry: "weddings", status: "paused", ...overrides };
 }
@@ -504,6 +509,7 @@ describe("markPlatformInvoicePaid", () => {
             currentPeriodEnd: new Date("2026-11-01T00:00:00Z"),
             meta: { compedBy: null, unpaidLapse: { at: new Date("2026-11-05T00:00:00Z"), graceDays: 3 } },
         });
+        db.invoices[0] = renewalInvoiceFor(new Date("2026-11-01T00:00:00Z"));
         const deps = makeDeps(db);
         await markPlatformInvoicePaid(input, makeOperator(), deps);
 
@@ -541,14 +547,43 @@ describe("markPlatformInvoicePaid", () => {
         const db = seed();
         db.subscriptions[0] = makeSubscription({
             status: "suspended",
+            currentPeriodEnd: new Date("2026-11-01T00:00:00Z"),
             meta: { pendingTenantSync: { at: NOW, reason: "payment_failed", notBefore: NOW } },
         });
+        db.invoices[0] = renewalInvoiceFor(new Date("2026-11-01T00:00:00Z"));
         const deps = makeDeps(db);
         await markPlatformInvoicePaid(input, makeOperator(), deps);
         expect(db.subscriptions[0].status).toBe("active");
         expect(db.subscriptions[0].meta).not.toHaveProperty("pendingTenantSync");
         expect(db.tenants[0].status).toBe("active");
         expect(pathOf(db.auditLogs.find((a) => a.targetModel === "Invoice"), "after", "subscriptionReactivated")).toBe(true);
+        vi.unstubAllEnvs();
+    });
+
+    // Only the renewal the suspension is about reactivates: an old pending or
+    // a proration invoice is recorded as paid and nothing else.
+    it.each([
+        ["an older period", () => makeInvoice({ periodStart: new Date("2026-09-01T00:00:00Z"), periodEnd: new Date("2026-10-01T00:00:00Z") })],
+        ["a proration of the current period", () => makeInvoice({
+            periodStart: new Date("2026-10-15T00:00:00Z"), periodEnd: new Date("2026-11-01T00:00:00Z"), meta: { chargeKind: "proration" },
+        })],
+        ["no billing period", () => makeInvoice()],
+    ])("marking an invoice for %s paid records it without reactivating the suspended row", async (_label, invoice) => {
+        vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
+        const db = seed();
+        db.subscriptions[0] = makeSubscription({
+            status: "suspended",
+            currentPeriodEnd: new Date("2026-11-01T00:00:00Z"),
+            meta: { pendingTenantSync: { at: NOW, reason: "payment_failed", notBefore: NOW } },
+        });
+        db.invoices[0] = invoice();
+        const deps = makeDeps(db);
+        await markPlatformInvoicePaid(input, makeOperator(), deps);
+        expect(db.invoices[0].status).toBe("paid");
+        expect(db.subscriptions[0].status).toBe("suspended");
+        expect(db.subscriptions[0].currentPeriodEnd).toEqual(new Date("2026-11-01T00:00:00Z"));
+        expect(db.tenants[0].status).toBe("paused");
+        expect(pathOf(db.auditLogs.find((a) => a.targetModel === "Invoice"), "after", "subscriptionReactivated")).not.toBe(true);
         vi.unstubAllEnvs();
     });
 
