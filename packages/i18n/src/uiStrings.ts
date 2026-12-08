@@ -304,10 +304,8 @@ const auth = {
     invalidExpiredLink:          { en: "Invalid or expired link",                       es: "Enlace inválido o expirado" },
     linkExpiresIn24h:            { en: "The link expires in 24 hours",                  es: "El enlace expira en 24 horas" },
     logOut:                      { en: "Log out",                                       es: "Cerrar sesión" },
-    missingSessionIdentifier:    { en: "Missing session identifier",                    es: "Falta el identificador de sesión" },
     pleaseWaitSigningIn:         { en: "Please wait, signing you in...",                es: "Por favor espera, iniciando sesión..." },
     redirectingNow:              { en: "Redirecting now...",                            es: "Redirigiendo ahora..." },
-    redirectingToGoogle:         { en: "Redirecting to Google...",                      es: "Redirigiendo a Google..." },
     sendMagicLink:               { en: "Send magic link",                               es: "Enviar enlace mágico" },
     signedIn:                    { en: "Signed in",                                     es: "Sesión iniciada" },
     signInSessionExpired:        { en: "Sign in session expired",                       es: "La sesión de inicio de sesión expiró" },
@@ -332,8 +330,8 @@ const auth = {
     pwaBridgeDoneErrorHeading:   { en: "Something went wrong",                          es: "Algo salió mal" },
     /** Subtext shown on pwa-bridge-done when the OAuth callback returned an error */
     pwaBridgeDoneErrorSubtext:   { en: "Something went wrong. Please return to the app and try again.", es: "Algo salió mal. Por favor vuelve a la aplicación e inténtalo de nuevo." },
-    /** Heading shown on pwa-bridge-done after a successful Gmail connect */
-    pwaBridgeDoneGmailHeading:   { en: "Gmail connected!",                              es: "¡Gmail conectado!" },
+    /** Heading on pwa-bridge-done after the Gmail confirm (the app still has to claim it) */
+    pwaBridgeDoneGmailHeading:   { en: "Almost done: return to the app to finish connecting Gmail.", es: "Casi listo: vuelve a la aplicación para terminar de conectar Gmail." },
     /** Shared subtext on pwa-bridge-done for all success variants */
     pwaBridgeDoneSubtext:        { en: "You can close this tab and return to the app.", es: "Puedes cerrar esta pestaña y volver a la aplicación." },
     /** Heading shown on pwa-bridge-done after a successful Google sign-in */
