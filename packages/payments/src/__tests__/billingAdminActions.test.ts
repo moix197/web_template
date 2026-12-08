@@ -24,8 +24,10 @@ import {
     type InvoiceDoc,
     type SubscriptionDoc,
     type TenantDoc,
+    type UpdateItemFromDb,
 } from "../documents";
 import { mockGetDataFromDb } from "./fakeDb";
+import { applyMongoUpdate } from "./memoryDb";
 import { calculatePeriodEnd } from "../helpers/periods";
 
 vi.mock("@moix197/i18n/server", () => ({ resolveTenantLanguage: () => "en" }));
@@ -121,20 +123,6 @@ function matches(row: Row, filter: DbFilter): boolean {
     });
 }
 
-function applySet(row: Row, set: DbFilter): void {
-    for (const [key, value] of Object.entries(set)) {
-        const isPlain = isRecord(value) && value.constructor === Object;
-        if (isPlain) {
-            const current = row[key];
-            const nested: Row = isRecord(current) ? current : {};
-            row[key] = nested;
-            applySet(nested, value);
-        } else {
-            row[key] = value;
-        }
-    }
-}
-
 let idCounter = 0;
 const provider = {
     cancelSubscription: vi.fn(),
@@ -172,7 +160,7 @@ function makeDeps(db: Db) {
         operations.forEach((op, i) => {
             const target = targets[i];
             if (op.type === "update") {
-                if (target) applySet(target, op.update);
+                if (target) applyMongoUpdate(target, op.update, op.rawUpdate);
             } else (db[op.category] = db[op.category] ?? []).push({ ...op.data });
         });
         return [];
@@ -182,6 +170,13 @@ function makeDeps(db: Db) {
         addItemsWithTransaction,
         generateId: () => (++idCounter).toString(16).padStart(24, "0"),
         initializePaymentProvider: vi.fn(() => provider),
+        updateItemFromDb: vi.fn<UpdateItemFromDb>(async ({ category, id, data, filterValues }) => {
+            const row = (db[category] ?? []).find((r) => matches(r, { ...(filterValues ?? {}), _id: id }));
+            if (!row) return { matchedCount: 0, modifiedCount: 0 };
+            applyMongoUpdate(row, data);
+            return { matchedCount: 1, modifiedCount: 1 };
+        }),
+        secureBroadcast: vi.fn(),
         models: {},
         systemTenantId: SYSTEM,
         now: () => NOW,
@@ -304,6 +299,40 @@ describe("compPlatformSubscription", () => {
                 after: expect.objectContaining({ status: "active" }),
             }),
         ]);
+    });
+
+    it("unpauses the billed tenant after the comp commits", async () => {
+        vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
+        const db = seed();
+        const deps = makeDeps(db);
+        await compPlatformSubscription(input, makeOperator(), deps);
+        expect(db.tenants[0].status).toBe("active");
+        expect(deps.secureBroadcast).toHaveBeenCalledWith(expect.objectContaining({ category: "tenants", itemId: TENANT }));
+        vi.unstubAllEnvs();
+    });
+
+    it("a failed comp leaves the tenant paused", async () => {
+        vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
+        const db = seed();
+        const deps = makeDeps(db);
+        deps.addItemsWithTransaction.mockRejectedValueOnce(new Error("Transaction failed"));
+        await expect(compPlatformSubscription(input, makeOperator(), deps)).rejects.toThrow("Transaction failed");
+        expect(db.tenants[0].status).toBe("paused");
+        expect(deps.updateItemFromDb).not.toHaveBeenCalled();
+        vi.unstubAllEnvs();
+    });
+
+    // Regression: a paid renewal leaves `meta.compedBy: null`; a nested
+    // `$set meta.compedBy.userId` under null fails in Mongo.
+    it("comps a subscription whose comp marker a renewal cleared to null", async () => {
+        const db = seed();
+        db.subscriptions[0] = makeSubscription({ status: "active", meta: { compedBy: null } });
+        const deps = makeDeps(db);
+        const result = await compPlatformSubscription({ ...input, expectedStatus: "active" }, makeOperator(), deps);
+        expect(result.applied).toBe(true);
+        expect(pathOf(db.subscriptions[0], "meta", "compedBy")).toEqual(
+            expect.objectContaining({ userId: makeOperator().userId, until: new Date(FUTURE) }),
+        );
     });
 
     it("extends an active trial and moves its trial end to the comp end", async () => {
@@ -465,6 +494,52 @@ describe("markPlatformInvoicePaid", () => {
         expect(again.applied).toBe(false);
         expect(deps.addItemsWithTransaction).toHaveBeenCalledTimes(1);
         expect(db.subscriptions[0].currentPeriodEnd).toEqual(expectedEnd);
+    });
+
+    it("late payment of a sweep-suspended subscription advances, reactivates and unpauses", async () => {
+        vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
+        const db = seed();
+        db.subscriptions[0] = makeSubscription({
+            status: "suspended",
+            currentPeriodEnd: new Date("2026-11-01T00:00:00Z"),
+            meta: { compedBy: null, unpaidLapse: { at: new Date("2026-11-05T00:00:00Z"), graceDays: 3 } },
+        });
+        const deps = makeDeps(db);
+        await markPlatformInvoicePaid(input, makeOperator(), deps);
+
+        const sub = db.subscriptions[0];
+        expect(sub).toEqual(
+            expect.objectContaining({ status: "active", currentPeriodStart: NOW, currentPeriodEnd: calculatePeriodEnd("month", 1, NOW) }),
+        );
+        expect(sub.meta).not.toHaveProperty("unpaidLapse");
+        expect(db.tenants[0].status).toBe("active");
+        const { operations } = deps.addItemsWithTransaction.mock.calls[0][0];
+        expect(operations.find((o) => o.category === "subscriptions")).toEqual(
+            expect.objectContaining({ filter: { tenantId: SYSTEM, _id: SUB_ID, status: "suspended" } }),
+        );
+        expect(pathOf(db.auditLogs.find((a) => a.targetModel === "Invoice"), "after", "subscriptionReactivated")).toBe(true);
+        vi.unstubAllEnvs();
+    });
+
+    it("does not reactivate a suspended row while the tenant has another active subscription", async () => {
+        const db = seed();
+        db.subscriptions = [
+            makeSubscription({ status: "suspended", meta: { unpaidLapse: { at: NOW } } }),
+            makeSubscription({ _id: "64b0000000000000000000b2", status: "active" }),
+        ];
+        const deps = makeDeps(db);
+        await markPlatformInvoicePaid(input, makeOperator(), deps);
+        expect(db.subscriptions[0].status).toBe("suspended");
+        expect(db.invoices[0].status).toBe("paid");
+        expect(deps.updateItemFromDb).not.toHaveBeenCalled();
+    });
+
+    it("a suspended row without an unpaid lapse (provider suspension) is not reactivated", async () => {
+        const db = seed();
+        db.subscriptions[0] = makeSubscription({ status: "suspended" });
+        const deps = makeDeps(db);
+        await markPlatformInvoicePaid(input, makeOperator(), deps);
+        expect(db.subscriptions[0].status).toBe("suspended");
     });
 
     it("rejects an amount that doesn't cover the invoice, writing nothing", async () => {

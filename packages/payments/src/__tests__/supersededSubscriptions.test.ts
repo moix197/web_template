@@ -7,7 +7,11 @@
  * subscription itself) may activate.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { cancelSupersededProviderSubscriptions, PROVIDER_CANCEL_ALERT_ATTEMPTS } from "../helpers/supersededSubscriptions";
+import {
+    cancelSupersededProviderSubscriptions,
+    PROVIDER_CANCEL_ALERT_ATTEMPTS,
+    providerCancelRetryDelayMs,
+} from "../helpers/supersededSubscriptions";
 import { cleanupDuplicateActiveSubscriptions } from "../helpers/subscriptionLifecycle";
 import { expireAwaitingCheckoutSubscriptions } from "../helpers/paymentRequiredLapse";
 import { hasVerifiedPlatformPayment } from "../helpers/platformPaymentVerification";
@@ -73,14 +77,15 @@ describe("cancelSupersededProviderSubscriptions (cancel-superseded job)", () => 
         expect(result).toEqual(expect.objectContaining({ processed: 1, failed: 0 }));
         const sub = db.find("subscriptions", OLD)!;
         expect(sub.paypalCancelledAt).toBeInstanceOf(Date);
-        expect(sub.meta).toEqual(expect.objectContaining({ pendingProviderCancel: null, providerCancel: expect.objectContaining({ code: "cancelled" }) }));
+        expect(sub.meta).toEqual(expect.objectContaining({ providerCancel: expect.objectContaining({ code: "cancelled" }) }));
+        expect(sub.meta).not.toHaveProperty("pendingProviderCancel");
 
         // Idempotent: nothing flagged any more, no second provider call.
         await cancelSupersededProviderSubscriptions(deps);
         expect(provider.cancelSubscription).toHaveBeenCalledTimes(1);
     });
 
-    it("a provider failure keeps the flag, counts the attempt and retries on the next run", async () => {
+    it("a provider failure keeps the flag, counts the attempt and retries once the backoff has passed", async () => {
         const cancel = vi.fn().mockRejectedValueOnce(new Error("PayPal 503")).mockResolvedValueOnce(undefined);
         const { db, deps } = setup({ subscriptions: [makeSub()] }, cancel);
 
@@ -90,9 +95,20 @@ describe("cancelSupersededProviderSubscriptions (cancel-superseded job)", () => 
         expect(flagged.meta).toEqual(expect.objectContaining({ pendingProviderCancel: expect.objectContaining({ attempts: 1, lastError: "PayPal 503" }) }));
         expect(flagged.paypalCancelledAt).toBeNull();
 
-        const second = await cancelSupersededProviderSubscriptions(deps);
-        expect(second.processed).toBe(1);
+        // Next tick, still inside the 15 min backoff: skipped, no provider call.
+        const soon = await cancelSupersededProviderSubscriptions(deps, new Date(Date.now() + 60 * 1000));
+        expect(soon).toEqual(expect.objectContaining({ processed: 0, failed: 0, skipped: 1 }));
+        expect(cancel).toHaveBeenCalledTimes(1);
+
+        const later = await cancelSupersededProviderSubscriptions(deps, new Date(Date.now() + providerCancelRetryDelayMs(1) + 1000));
+        expect(later.processed).toBe(1);
         expect(cancel).toHaveBeenCalledTimes(2);
+    });
+
+    it("the backoff grows with each failure and is capped at 24 h", () => {
+        const minutes = [1, 2, 3, 4, 12].map((n) => providerCancelRetryDelayMs(n) / 60000);
+        expect(minutes).toEqual([15, 30, 60, 120, 24 * 60]);
+        expect(providerCancelRetryDelayMs(0)).toBe(0);
     });
 
     it("alerts after repeated failures", async () => {
@@ -111,7 +127,15 @@ describe("cancelSupersededProviderSubscriptions (cancel-superseded job)", () => 
         await cancelSupersededProviderSubscriptions(deps);
 
         expect(provider.cancelSubscription).not.toHaveBeenCalled();
-        expect(db.find("subscriptions", OLD)!.meta).toEqual(expect.objectContaining({ pendingProviderCancel: null }));
+        expect(db.find("subscriptions", OLD)!.meta).not.toHaveProperty("pendingProviderCancel");
+        expect(db.tables.auditLogs).toEqual([
+            expect.objectContaining({
+                action: "billing.subscription.provider_cancel_skipped",
+                targetId: OLD,
+                targetTenantId: TENANT,
+                actorRole: "system",
+            }),
+        ]);
     });
 });
 

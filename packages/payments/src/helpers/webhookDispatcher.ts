@@ -921,7 +921,10 @@ async function reactivateUnpaidLapse(
     const write = await updateItemFromDb({
         category: "subscriptions",
         id: subscription._id.toString(),
-        data: { status: "active", "meta.unpaidLapse": null },
+        data: {},
+        // $unset, not null: a later lapse sets `meta.unpaidLapse` again, and a
+        // nested `$set` under a null value fails in Mongo.
+        customUpdateField: { $set: { status: "active" }, $unset: { "meta.unpaidLapse": "" } },
         models,
         filterValues: { tenantId: systemTenantId, status: "suspended" },
     });
