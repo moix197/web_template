@@ -1,6 +1,10 @@
 import { google } from "googleapis";
 import { buildGmailOAuth2Client } from "./client";
 import type { OAuthTokens } from "../../config";
+import { isSingleEmailAddress } from "../../helpers/emailAddress";
+
+export const INVALID_REPLY_RECIPIENT_MESSAGE =
+    "The sender address is not a single valid email address; the reply was not sent";
 
 export interface SendGmailReplyParams {
     tokens: OAuthTokens;
@@ -55,6 +59,10 @@ function encodeBase64Url(raw: string): string {
 
 export async function sendGmailReply(params: SendGmailReplyParams): Promise<SendGmailReplyResult> {
     const { tokens, to, subject, body, inReplyTo, references, threadId } = params;
+    // `to` comes from the inbound From header: exactly one addr-spec or no send.
+    if (!isSingleEmailAddress(to)) {
+        throw new Error(INVALID_REPLY_RECIPIENT_MESSAGE);
+    }
 
     const oauth2Client = buildGmailOAuth2Client();
     oauth2Client.setCredentials({
