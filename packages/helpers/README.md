@@ -1382,7 +1382,7 @@ Filters and queries
 - `isObjectIdString(value)`: 24-char hex string check. `idToString(value)`: id string from string / ObjectId / populated doc.
 - `buildDataScopeFilter(categoryConfig, userTenant, userToken, existingFilters)`: forces `userTenantId` on user-scoped categories (default `data.scope`); tenant-wide (`"all"`) categories and global-visibility roles keep the filters; throws when `userTenant._id` is missing for a user-scoped category.
 - `roleHasGlobalVisibilityForCategory(role, industry, category, systemRole?)` / `roleHasAnyGlobalVisibility(role, industry, systemRole?)`: role-registry check (inheritance and `"*"` supported) for seeing all items.
-- `assertTenantActive(userTenant, category?, skipCategories?)`: throws when the tenant is `paused`; call after `requireUserWithRole` in mutating routes.
+- `assertTenantActive(userTenant, category?, skipCategories?)`: throws when the tenant is `paused`; call after `requireUserWithRole` in mutating routes. Called by `/api/create`, `/api/update` (and `/api/bulkUpdate`), `/api/bulkCreate`, `/api/delete` (skips `tenants`/`users`/`userTenants`), `/api/upload` and `/api/fileSystem/createFolder` / `renameItem` / `delete`; never by `/api/payments/*`, so a paused owner can still pay.
 
 Custom actions
 - `shouldDisableAction(action, currentItem, relatedDataByCategory, userTenant)`: evaluates `disableCondition` entries (`matchFields` against related items).
