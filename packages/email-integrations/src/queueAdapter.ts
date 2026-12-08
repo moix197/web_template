@@ -27,9 +27,15 @@ function isQueueAvailable(): boolean {
     }
 }
 
+/**
+ * `tenantId` pins the worker's integration lookup to the tenant the push was
+ * resolved for. The jobId is per integration: a redelivered push (same
+ * integration + historyId) is dropped while the job is queued or running.
+ */
 export async function enqueueEmailIngest(
     integrationId: string,
-    historyId: string
+    historyId: string,
+    tenantId?: string
 ): Promise<void> {
     if (!isQueueAvailable() || !QueueManagerInstance) {
         console.error(
@@ -42,7 +48,7 @@ export async function enqueueEmailIngest(
     await QueueManagerInstance.addJob(
         EMAIL_INGEST_QUEUE,
         "email-ingest",
-        { type: "EMAIL_INGEST", integrationId, historyId },
+        { type: "EMAIL_INGEST", integrationId, historyId, ...(tenantId ? { tenantId } : {}) },
         { jobId: `email_ingest_${integrationId}`, delay: 2000, removeOnComplete: true, removeOnFail: true }
     );
 }

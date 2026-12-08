@@ -38,17 +38,25 @@ function initSupabaseStorageClients() {
     if (anonKey) initSupabaseClient({ url, anonKey });
 }
 
+/** "supabase" only when STORAGE_ENVIROMENT says so; anything else is local disk. */
+function getStorageMode(): "supabase" | "local" {
+    return process.env.STORAGE_ENVIROMENT === "supabase" ? "supabase" : "local";
+}
+
 function setupFileExplorer() {
     assertStorageSupportedOnPlatform();
+    const storageMode = getStorageMode();
 
+    // Must match the initialized clients: uploadFile / createFolder / rename /
+    // readStoredFile branch on `enviroment`.
     setFileExplorerConfig({
         customFileSystemModel: basicModels["fileSystems"],
-        enviroment: "supabase",
+        enviroment: storageMode,
         bucketName: "files",
     });
 
     // Local storage (STORAGE_ENVIROMENT unset/"local") needs no Supabase keys.
-    if (process.env.STORAGE_ENVIROMENT === "supabase") {
+    if (storageMode === "supabase") {
         initSupabaseStorageClients();
     }
 }

@@ -64,6 +64,23 @@ describe("InlineQueueDriver.addJob", () => {
         expect(console.error).toHaveBeenCalled();
     });
 
+    it("logs a failure with job id, name and attempt but never the job payload", async () => {
+        const driver = new InlineQueueDriver();
+        driver.registerProcessor("emails", vi.fn().mockRejectedValue(new Error("smtp down")));
+        const marker = "PAYLOAD_MARKER_magic-link-token";
+
+        await driver.addJob("emails", "send-verification", makeJobData({ magicLink: marker, to: "a@b.com" }), {
+            jobId: "job_9",
+        });
+
+        const logged = vi.mocked(console.error).mock.calls.flat().map(String).join(" ");
+        expect(logged).toContain("job_9");
+        expect(logged).toContain("send-verification");
+        expect(logged).toContain("attempt 1");
+        expect(logged).not.toContain(marker);
+        expect(logged).not.toContain("a@b.com");
+    });
+
     it("skips a duplicate jobId while the first run is still in flight", async () => {
         const driver = new InlineQueueDriver();
         const gate = deferred();

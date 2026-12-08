@@ -17,7 +17,13 @@ import {
     enqueueAiSendReply,
     releaseAiPipelineTenantSlot,
 } from "../queueAdapter";
-import { sendGmailReply, needsRefresh, refreshAccessToken } from "@moix197/email-integrations/server";
+import {
+    sendGmailReply,
+    needsRefresh,
+    refreshAccessToken,
+    isSingleEmailAddress,
+    INVALID_REPLY_RECIPIENT_MESSAGE,
+} from "@moix197/email-integrations/server";
 import { getErrorField, isDuplicateKeyError } from "@moix197/email-integrations";
 import type {
     AddItemToDbFn,
@@ -831,6 +837,11 @@ export async function runSendReply(
     }
 
     const toAddress = senderAddressOf(email.from);
+    if (!isSingleEmailAddress(toAddress)) {
+        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: INVALID_REPLY_RECIPIENT_MESSAGE }, INVALID_REPLY_RECIPIENT_MESSAGE, { updateItemFromDb, models, tenantId });
+        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models, tenantId });
+        return;
+    }
     const messageId = email.messageId ?? "";
 
     let sentMessageId: string;

@@ -286,10 +286,11 @@ export class InlineQueueDriver {
             return undefined;
         } catch (error) {
             const err = error as Error;
+            // Never log job.data: it carries magic-link tokens, invite URLs and emails.
             console.error(
-                `[Queue:inline] Job ${job.id} in ${job.queueName} failed:`,
+                `[Queue:inline] Job ${job.id} (${job.name}) in ${job.queueName} failed on attempt ${job.attemptsMade + 1}:`,
                 err?.message,
-                `\n  Job data: ${JSON.stringify(job.data ?? {})}\n  Stack: ${err?.stack ?? "no stack"}`
+                `\n  Stack: ${err?.stack ?? "no stack"}`
             );
             return err?.message ?? String(error);
         }
