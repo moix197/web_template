@@ -23,6 +23,28 @@ import plans from "@/data/config/plans";
 import weddings from "@/data/config/weddings";
 import discardedEmails from "@/data/config/discardedEmails";
 import memberships from "@/data/config/memberships";
+import addons from "@/data/config/addons";
+import aiContexts from "@/data/config/aiContexts";
+import applied_addons from "@/data/config/applied_addons";
+import applied_expenses from "@/data/config/applied_expenses";
+import checkoutSessions from "@/data/config/checkoutSessions";
+import comments from "@/data/config/comments";
+import contacts from "@/data/config/contacts";
+import deliverables from "@/data/config/deliverables";
+import emailIntegrations from "@/data/config/emailIntegrations";
+import expensesModels from "@/data/config/expensesModels";
+import incomingEmails from "@/data/config/incomingEmails";
+import notifications from "@/data/config/notifications";
+import payments from "@/data/config/payments";
+import relationships from "@/data/config/relationships";
+import shoot_sessions from "@/data/config/shoot_sessions";
+import subscriptions from "@/data/config/subscriptions";
+import tasks from "@/data/config/tasks";
+import transactions from "@/data/config/transactions";
+import userActivity from "@/data/config/userActivity";
+import userPreferences from "@/data/config/userPreferences";
+import users from "@/data/config/users";
+import videography_projects from "@/data/config/videography_projects";
 
 const converted: Record<string, unknown> = {
     aiEmailDrafts,
@@ -42,6 +64,28 @@ const converted: Record<string, unknown> = {
     weddings,
     discardedEmails,
     memberships,
+    addons,
+    aiContexts,
+    applied_addons,
+    applied_expenses,
+    checkoutSessions,
+    comments,
+    contacts,
+    deliverables,
+    emailIntegrations,
+    expensesModels,
+    incomingEmails,
+    notifications,
+    payments,
+    relationships,
+    shoot_sessions,
+    subscriptions,
+    tasks,
+    transactions,
+    userActivity,
+    userPreferences,
+    users,
+    videography_projects,
 };
 
 const before: Record<string, unknown> = preConversion;

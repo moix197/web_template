@@ -1,4 +1,5 @@
-const aiContexts = {
+import { defineCategoryConfig } from "@moix197/helpers";
+const aiContexts = defineCategoryConfig({
     data: {
         name: "aiContexts",
         singularName: { en: "AI Context", es: "Contexto de IA" },
@@ -68,6 +69,6 @@ const aiContexts = {
             errorMessage: "An AI context already exists for this item",
         },
     ],
-};
+});
 
 export default aiContexts;

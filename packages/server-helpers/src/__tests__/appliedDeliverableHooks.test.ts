@@ -1,4 +1,5 @@
 import type { LifecycleHookAction } from "@moix197/helpers";
+import { makeFakeModel } from "./testFakes";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { runConfigActions } from "../../addValuesFromConfig";
 
@@ -27,10 +28,10 @@ vi.mock("@moix197/helpers", async (importOriginal) => {
 
 const makeTenantId = () => "tenant_" + Math.random().toString(36).slice(2, 8);
 const fakeModels = {
-    tasks: {},
-    wedding_videography_tasks: {},
-    relationships: {},
-    contacts: {},
+    tasks: makeFakeModel(),
+    wedding_videography_tasks: makeFakeModel(),
+    relationships: makeFakeModel(),
+    contacts: makeFakeModel(),
 };
 
 const afterNewConfig: LifecycleHookAction[] = [

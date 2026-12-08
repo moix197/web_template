@@ -57,11 +57,17 @@ vi.mock("@moix197/helpers/src/roleHelpers", async (importOriginal) => ({
 
 import { resolveContext, runCreateLifecycle, type CreateLifecycleDeps } from "@moix197/server-helpers";
 import { getConfigByCategory } from "@/data/config/configs";
-import { makeFakeModel } from "../../../../packages/db/src/__tests__/fakes";
+import { makeFakeAppModel } from "../../../../packages/server-helpers/src/__tests__/testFakes";
+import type { RelationshipDocument } from "@moix197/helpers";
 
 // Real models need the full app module graph; the lifecycle only asks them whether they have a tenantId path.
-const tenantScopedModel = makeFakeModel({ schema: { path: (p: string) => (p === "tenantId" ? {} : undefined) } });
-const basicModels = { projects: tenantScopedModel, tasks: tenantScopedModel, relationships: tenantScopedModel };
+const tenantIdSchema = { path: (p: string) => (p === "tenantId" ? {} : undefined) };
+const tenantScopedModel = Object.assign(makeFakeAppModel(), { schema: tenantIdSchema });
+const basicModels = {
+    projects: tenantScopedModel,
+    tasks: tenantScopedModel,
+    relationships: Object.assign(makeFakeAppModel<RelationshipDocument>(), { schema: tenantIdSchema }),
+};
 
 const session = {
     startTransaction: vi.fn(),

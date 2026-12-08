@@ -1,6 +1,7 @@
+import { defineCategoryConfig } from "@moix197/helpers";
 import { FaBell } from "@react-icons/all-files/fa/FaBell";
 
-const notifications = {
+const notifications = defineCategoryConfig({
     data: {
         name: "notifications",
         singularName: { en: "Notification", es: "Notificación" },
@@ -52,6 +53,6 @@ const notifications = {
             ],
         },
     },
-};
+});
 
 export default notifications;

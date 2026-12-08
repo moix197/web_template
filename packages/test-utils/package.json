@@ -13,6 +13,7 @@
         "./io": "./src/io/index.ts"
     },
     "scripts": {
+        "lint": "eslint .",
         "test": "vitest run"
     },
     "author": "",

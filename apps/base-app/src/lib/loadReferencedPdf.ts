@@ -6,7 +6,7 @@ import { isObjectIdString } from "@moix197/helpers/src/objectId";
 import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import { findTenantItem } from "@moix197/server-helpers/src/routeHelpers";
 import type { TenantItemRead } from "@moix197/server-helpers/src/routeHelpers";
-import type { HookModelRegistry } from "@moix197/server-helpers/src/hookEngineTypes";
+import type { Models, ReadModel } from "@moix197/db/server";
 
 /** A stored `fileSystems` row: the fields read here (shape not validated by the db layer). */
 export interface StoredFileRecord {
@@ -20,7 +20,7 @@ export interface StoredFileRecord {
 export interface LoadReferencedPdfDeps {
     getDataFromDb: TenantItemRead<StoredFileRecord>;
     readStoredFile: (filePath: string, maxBytes: number) => Promise<Buffer>;
-    models: HookModelRegistry;
+    models: Models<ReadModel>;
     maxBytes: number;
 }
 

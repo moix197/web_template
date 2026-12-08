@@ -8,7 +8,7 @@
 
 - **Package manager is npm** (npm workspaces + Turborepo). Always use `npm` / `npx` (not pnpm or yarn).
 - Build: `npm run build` (turbo). Dev: `npm run dev`. Tests: `npm test` (vitest run), `npm run test:watch`.
-- Typecheck: `npm run typecheck` (turbo; each workspace's `tsc --noEmit`, all strict incl. `apps/base-app`). Lint: `npm run lint` (base-app `eslint .`, flat config in root `eslint.config.mjs`; Next 16 has no `next lint`). Node 22 (`.nvmrc`).
+- Typecheck: `npm run typecheck` (turbo; each workspace's `tsc --noEmit`, all strict incl. `apps/base-app`). Lint: `npm run lint` (turbo: `eslint .` in every workspace; root flat `eslint.config.mjs`: Next rule sets for base-app only, `@typescript-eslint/no-explicit-any` as error everywhere incl. tests; Next 16 has no `next lint`). Node 22 (`.nvmrc`).
 - **Deployment modes**: Docker (default; Redis + BullMQ + Socket.io) or Vercel serverless (README "Serverless deployment"). Flags: `QUEUE_DRIVER=bullmq|inline`, `NEXT_PUBLIC_REALTIME_DRIVER=socketio|none`, `VERCEL`, `STORAGE_ENVIROMENT=supabase` (required on Vercel), `REDIS_URL` (optional on Vercel; shares rate-limit counters across instances).
 
 ## Subagents

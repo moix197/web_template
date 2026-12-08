@@ -26,3 +26,6 @@ export * from "./src/membershipGuard";
 export * from "./src/lifecycleGuards";
 export * from "./src/afterDeleteHooks";
 export * from "./src/postCommit";
+
+// Model registry the hook engine runs with (also forwarded by email-integrations)
+export type { HookDbModels } from "./src/hookEngineTypes";

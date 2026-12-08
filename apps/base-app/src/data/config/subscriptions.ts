@@ -1,4 +1,5 @@
-const subscriptions = {
+import { defineCategoryConfig } from "@moix197/helpers";
+const subscriptions = defineCategoryConfig({
     data: {
         name: "subscriptions",
         singularName: { en: "Subscription", es: "Suscripcion" },
@@ -76,6 +77,6 @@ const subscriptions = {
             values: [],
         },
     },
-};
+});
 
 export default subscriptions;

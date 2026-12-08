@@ -1,6 +1,7 @@
+import { defineCategoryConfig } from "@moix197/helpers";
 import { FaLink } from "@react-icons/all-files/fa/FaLink";
 
-const relationships = {
+const relationships = defineCategoryConfig({
     data: {
         name: "relationships",
         model: "relationships",
@@ -160,6 +161,6 @@ const relationships = {
             },
         },
     ],
-};
+});
 
 export default relationships;

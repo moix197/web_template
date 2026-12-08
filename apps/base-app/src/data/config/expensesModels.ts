@@ -1,4 +1,5 @@
-const expensesModels = {
+import { defineCategoryConfig } from "@moix197/helpers";
+const expensesModels = defineCategoryConfig({
     data: {
         name: "expensesModel",
         singularName: { en: "expense model", es: "modelo de gasto" },
@@ -7,6 +8,6 @@ const expensesModels = {
     itemsTable: {
         values: [{}],
     },
-};
+});
 
 export default expensesModels;

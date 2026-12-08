@@ -3,7 +3,7 @@ import type { UserTenantContext, ValidatedFieldDef } from "@moix197/helpers";
 import type { HookWriteArgs } from "../hookEngineTypes";
 import type { HookWriteModels } from "../hookWrites";
 import type { HookSideEffect } from "../hookEngineTypes";
-import { makeFakeModel, makeFakeSession, untrusted } from "./testFakes";
+import { makeFakeAppModel, makeFakeModel, makeFakeSession, untrusted } from "./testFakes";
 import {
   resolveContext,
   buildHookBroadcastCallback,
@@ -124,7 +124,7 @@ function makeDeps(overrides?: Partial<CreateLifecycleDeps>): CreateLifecycleDeps
     getConfigByCategory: vi.fn().mockReturnValue({
       contacts: makeCfgForCat(),
     }),
-    basicModels: { contacts: makeFakeModel() },
+    basicModels: { contacts: makeFakeAppModel() },
     connectToDatabase: vi.fn().mockResolvedValue({ client: mockClient }),
     validateValues: vi.fn(({ values }: { values: Record<string, unknown> }) => ({ ...values })),
     allowedFieldsForAction: vi.fn().mockReturnValue(new Set(["name", "email", "tenantId"])),

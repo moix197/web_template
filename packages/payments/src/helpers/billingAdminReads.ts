@@ -18,6 +18,7 @@
 import { escapeRegex, idToString, isObjectIdString } from "@moix197/helpers";
 import { assertBillingOperator, type BillingOperator } from "./billingAdminCore";
 import { BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
+import type { ModelRegistry } from "../documents";
 
 export const TENANT_SEARCH_MIN_LENGTH = 2;
 export const TENANT_SEARCH_MAX_LENGTH = 100;
@@ -35,13 +36,13 @@ export interface BillingReadDeps {
     getDataFromDb: (args: {
         category: string;
         data: Row;
-        models: unknown;
+        models: ModelRegistry;
         select?: string;
         sort?: Record<string, 1 | -1>;
         limit?: number;
         skip?: number;
     }) => Promise<unknown>;
-    models: unknown;
+    models: ModelRegistry;
     systemTenantId: string;
 }
 

@@ -27,7 +27,7 @@ describe("broadcastRefetch side effect", () => {
 
     // Regression: memberships carry userTenantId (not userId), so the refetch was skipped with a warning.
     it("refetches the scope for the affected member only", async () => {
-        await executeSideEffects([{ type: "broadcastRefetch" }], { itemData: makeMembership() });
+        await executeSideEffects([{ type: "broadcastRefetch" }], { itemData: makeMembership(), models: {} });
 
         expect(m.broadcastRealtimeEvent).toHaveBeenCalledTimes(1);
         expect(m.broadcastRealtimeEvent).toHaveBeenCalledWith({
@@ -41,6 +41,7 @@ describe("broadcastRefetch side effect", () => {
     it("never falls back to a tenant-wide broadcast for a membership without a valid member id", async () => {
         await executeSideEffects([{ type: "broadcastRefetch" }], {
             itemData: makeMembership({ userTenantId: { $ne: null }, userId: USER_ID }),
+            models: {},
         });
 
         expect(m.broadcastRealtimeEvent).not.toHaveBeenCalled();
@@ -50,6 +51,7 @@ describe("broadcastRefetch side effect", () => {
     it("keeps the tenant-wide category refetch for configs that name a category", async () => {
         await executeSideEffects([{ type: "broadcastRefetch", category: "weddings" }], {
             itemData: { _id: SCOPE_ID, tenantId: TENANT_ID, visibility: "all" },
+            models: {},
         });
 
         expect(m.broadcastRealtimeEvent).toHaveBeenCalledWith({

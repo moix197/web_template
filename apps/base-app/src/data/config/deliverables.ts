@@ -1,6 +1,7 @@
+import { defineCategoryConfig } from "@moix197/helpers";
 import { FaFileAlt } from "@react-icons/all-files/fa/FaFileAlt";
 
-const deliverables = {
+const deliverables = defineCategoryConfig({
   data: {
     name: "deliverables",
     singularName: { en: "Deliverable", es: "Entregable" },
@@ -114,6 +115,6 @@ const deliverables = {
       ],
     },
   },
-};
+});
 
 export default deliverables;

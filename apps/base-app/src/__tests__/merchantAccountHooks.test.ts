@@ -10,6 +10,7 @@ vi.mock("@moix197/queue/server", () => ({
 
 import { runConfigActions } from "@moix197/helpers/server";
 import merchantAccount from "@/data/config/merchantAccount";
+import { makeFakeModel } from "../../../../packages/db/src/__tests__/fakes";
 
 const TENANT_ID = "64b000000000000000000001";
 const ACCOUNT_ID = "64b0000000000000000000m1";
@@ -27,7 +28,7 @@ function updateAccount(data: Record<string, unknown>, stored = makeStoredAccount
         changedFields: Object.keys(data),
         user,
         getCb,
-        models: { merchantAccounts: {} },
+        models: { merchantAccounts: makeFakeModel() },
     });
     return { getCb, result };
 }

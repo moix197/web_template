@@ -20,6 +20,7 @@ function updateResult(matchedCount: number) {
     return { acknowledged: true, matchedCount, modifiedCount: matchedCount, upsertedCount: 0, upsertedId: null };
 }
 import { runConfigActions } from "../../addValuesFromConfig";
+import { makeFakeModel } from "./testFakes";
 
 const TENANT = "64b7f0c2a1b2c3d4e5f60718";
 const OTHER_TENANT = "64b7f0c2a1b2c3d4e5f60799";
@@ -27,11 +28,11 @@ const ITEM = "64b7f0c2a1b2c3d4e5f60719";
 const PROJECT = "64b7f0c2a1b2c3d4e5f6071a";
 
 function makeModel(tenantScoped = true) {
-    return {
+    return makeFakeModel({
         // never reached: updateItemFromDb / updateDocument are mocked
         updateOne: vi.fn(async () => updateResult(1)),
         schema: { path: (p: string) => (tenantScoped && p === "tenantId" ? {} : undefined) },
-    };
+    });
 }
 
 function makeModels() {

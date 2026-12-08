@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { makeForwardedModel } from "./forwardedModelFake";
 import {
     writeUserActivity,
     type WriteUserActivityParams,
@@ -40,7 +41,7 @@ function makeDeps(
             .fn()
             .mockImplementation(({ values }) => values),
         models: {
-            userActivity: { modelName: "UserActivity" },
+            userActivity: makeForwardedModel(),
         },
         configs: {
             userActivity: {

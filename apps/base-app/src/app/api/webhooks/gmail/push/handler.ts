@@ -1,14 +1,15 @@
 import { OAuth2Client } from "google-auth-library";
 import { decodePubSubPayload, enqueueEmailIngest } from "@moix197/email-integrations/server";
 import { logger, sanitizeObject } from "@moix197/observability/server";
+import type { Models, ReadModel } from "@moix197/db/server";
 
 export interface HandleGmailPushDeps {
     getDataFromDb: (args: {
         category: string;
         data: Record<string, unknown>;
-        models: unknown;
+        models: Models<ReadModel>;
     }) => Promise<Array<{ _id: { toString(): string } }> | null | undefined>;
-    models: unknown;
+    models: Models<ReadModel>;
     pubsubAudience: string;
     // Service account the Pub/Sub push subscription authenticates as
     pubsubServiceAccount: string;

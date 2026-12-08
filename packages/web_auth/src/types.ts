@@ -5,6 +5,7 @@
  * `@moix197/helpers` can import it without pulling server code.
  */
 import type { IdLike } from "@moix197/helpers/src/types/dataTypes";
+import type { ForwardedModels } from "@moix197/helpers/src/types/modelTypes";
 
 // ---------------------------------------------------------------------------
 // Session / JWT
@@ -123,13 +124,14 @@ export type PopulateOption =
 
 /**
  * Model registry auth only FORWARDS to the injected lookup (never calls a
- * model itself), so it stays opaque here. The app's `basicModels` (and a
- * helpers `ModelRegistry`) satisfies it.
+ * model itself): the helpers `ForwardedModels`, which the app's
+ * `basicModels` satisfies and db's `checkIfItemExistsOnDb` accepts.
  */
-export type ForwardedModels = Record<string, unknown>;
+export type { ForwardedModels };
 
 export interface ItemLookupArgs {
     category: string;
+    /** Unset until `setAuthConfig` wires `basicModels` (the lookup then throws). */
     models: ForwardedModels | undefined;
     data: Record<string, unknown>;
     populate?: PopulateOption;

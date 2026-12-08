@@ -38,6 +38,7 @@ import type {
     DisconnectRealtimeUserSideEffect,
     HookBroadcast,
     HookConfigLookup,
+    HookDbModels,
     HookModelRegistry,
     HookSideEffect,
     HookTransactionWrite,
@@ -467,7 +468,7 @@ interface SideEffectContext {
     itemData: Record<string, unknown>;
     changedFields?: string[];
     user?: HookUserContext;
-    models?: HookModelRegistry;
+    models: HookDbModels;
     broadcastCb?: HookBroadcast;
 }
 
@@ -762,7 +763,7 @@ interface UpdateOperation {
 
 type DbOperation = InsertOperation | UpdateOperation;
 
-export interface RunConfigActionsOptions<TModels extends HookModelRegistry = HookModelRegistry> {
+export interface RunConfigActionsOptions<TModels extends HookDbModels = HookDbModels> {
     config: readonly HookAction[] | undefined;
     values: DataRecord;
     changedFields?: string[];
@@ -770,7 +771,7 @@ export interface RunConfigActionsOptions<TModels extends HookModelRegistry = Hoo
     cb?: HookWrite<TModels>;
     transactionCb?: HookTransactionWrite;
     getCb: HookReadInput;
-    models?: TModels;
+    models: TModels;
     mainOperation?: MainOperation;
     broadcastCb?: HookBroadcast;
     executionDepth?: number; // Track recursion depth for nested hooks
@@ -782,7 +783,7 @@ export interface RunConfigActionsOptions<TModels extends HookModelRegistry = Hoo
  * What the implementation accepts: entries are narrowed by
  * `isHookActionEntry`; `getCb` is checked bivariantly (`HookReadInput`).
  */
-interface EngineOptions<TModels extends HookModelRegistry>
+interface EngineOptions<TModels extends HookDbModels>
     extends Omit<RunConfigActionsOptions<TModels>, "config" | "getCb"> {
     config: readonly unknown[] | undefined;
     getCb: HookReadInput;
@@ -794,7 +795,7 @@ export interface RunConfigActionsResult {
 }
 
 /** State shared by the per-action handlers of one `runConfigActions` call. */
-interface ActionRun<TModels extends HookModelRegistry> {
+interface ActionRun<TModels extends HookDbModels> {
     values: DataRecord;
     resultValues: DataRecord;
     user: HookUserContext | undefined;
@@ -802,7 +803,7 @@ interface ActionRun<TModels extends HookModelRegistry> {
     getCb: HookRead;
     committedReadCb: HookRead;
     constraintReadCb: HookRead;
-    models: TModels | undefined;
+    models: TModels;
     mainOperation: MainOperation | undefined;
     broadcastCb: HookBroadcast | undefined;
     session: ClientSession | undefined;
@@ -849,7 +850,7 @@ function skipUnknownHookAction(action: never): void {
     void action;
 }
 
-function handleNewItem<TModels extends HookModelRegistry>(
+function handleNewItem<TModels extends HookDbModels>(
     action: HookActionOfType<"newItem">,
     computed: Record<string, unknown>,
     run: ActionRun<TModels>,
@@ -964,7 +965,7 @@ function buildItemFromArrayEntry(
     return itemData;
 }
 
-async function handleNewItemsFromArray<TModels extends HookModelRegistry>(
+async function handleNewItemsFromArray<TModels extends HookDbModels>(
     action: HookActionOfType<"newItemsFromArray">,
     run: ActionRun<TModels>,
 ): Promise<void> {
@@ -1039,7 +1040,7 @@ async function handleNewItemsFromArray<TModels extends HookModelRegistry>(
     }
 }
 
-function handleUpdateItem<TModels extends HookModelRegistry>(
+function handleUpdateItem<TModels extends HookDbModels>(
     action: HookActionOfType<"updateItem">,
     computed: Record<string, unknown>,
     run: ActionRun<TModels>,
@@ -1104,7 +1105,7 @@ function handleUpdateItem<TModels extends HookModelRegistry>(
     });
 }
 
-async function handleCustomActionNewItem<TModels extends HookModelRegistry>(
+async function handleCustomActionNewItem<TModels extends HookDbModels>(
     action: HookActionOfType<"customActionNewItem">,
     run: ActionRun<TModels>,
 ): Promise<void> {
@@ -1188,7 +1189,7 @@ function buildItemsLimitFilter(
     return scopeFilterToTenant(filter, idToString(user?.userTenant?.tenantId));
 }
 
-async function handleValidateItemsLimit<TModels extends HookModelRegistry>(
+async function handleValidateItemsLimit<TModels extends HookDbModels>(
     action: HookActionOfType<"validateItemsLimit">,
     run: ActionRun<TModels>,
 ): Promise<void> {
@@ -1264,7 +1265,7 @@ function buildDuplicateCheckFilter(
     return checkFilter;
 }
 
-async function handlePreventDuplicateCreate<TModels extends HookModelRegistry>(
+async function handlePreventDuplicateCreate<TModels extends HookDbModels>(
     action: HookActionOfType<"preventDuplicateCreate">,
     run: ActionRun<TModels>,
 ): Promise<void> {
@@ -1335,7 +1336,7 @@ function buildStatusLookupFilter(
     return { lookupFilter, literalStrings };
 }
 
-async function handleValidateStatusTransition<TModels extends HookModelRegistry>(
+async function handleValidateStatusTransition<TModels extends HookDbModels>(
     action: HookActionOfType<"validateStatusTransition">,
     run: ActionRun<TModels>,
 ): Promise<void> {
@@ -1409,7 +1410,7 @@ interface PipelineUpdateModel {
     ): PromiseLike<unknown>;
 }
 
-async function handleAtomicVersionCreate<TModels extends HookModelRegistry>(
+async function handleAtomicVersionCreate<TModels extends HookDbModels>(
     action: HookActionOfType<"atomicVersionCreate">,
     run: ActionRun<TModels>,
 ): Promise<void> {
@@ -1489,7 +1490,7 @@ async function handleAtomicVersionCreate<TModels extends HookModelRegistry>(
     resultValues.currentVersion = newVersion;
 }
 
-async function handleScheduleJob<TModels extends HookModelRegistry>(
+async function handleScheduleJob<TModels extends HookDbModels>(
     action: HookActionOfType<"scheduleJob">,
     run: ActionRun<TModels>,
 ): Promise<void> {
@@ -1522,7 +1523,7 @@ async function handleScheduleJob<TModels extends HookModelRegistry>(
  * Same `type` -> handler mapping (and the same no-op types) as the engine's
  * former if-chain.
  */
-async function dispatchHookAction<TModels extends HookModelRegistry>(
+async function dispatchHookAction<TModels extends HookDbModels>(
     action: HookAction,
     computed: Record<string, unknown>,
     run: ActionRun<TModels>,
@@ -1651,7 +1652,7 @@ function insertedItemTenantId(insertedItem: unknown, values: DataRecord): string
 }
 
 /** Inserts the collected operations in one transaction; maps `<category>Id` -> inserted id. */
-async function runInsertTransaction<TModels extends HookModelRegistry>(
+async function runInsertTransaction<TModels extends HookDbModels>(
     insertOps: InsertOperation[],
     transactionCb: HookTransactionWrite,
     run: ActionRun<TModels>,
@@ -1703,7 +1704,7 @@ async function runInsertTransaction<TModels extends HookModelRegistry>(
 }
 
 /** Runs the target category's `afterNew` hooks for inserts flagged `triggerAfterHooks`. */
-async function runTriggeredAfterNewHooks<TModels extends HookModelRegistry>(
+async function runTriggeredAfterNewHooks<TModels extends HookDbModels>(
     insertOps: InsertOperation[],
     insertResults: readonly TransactionStepResult[],
     options: EngineOptions<TModels>,
@@ -1786,7 +1787,7 @@ function resolveUpdatePlaceholders(operation: UpdateOperation, resultMap: Map<st
 }
 
 /** Multi-operation path: inserts in a transaction, recursive afterNew, then updates. */
-async function runTransactionalOperations<TModels extends HookModelRegistry>(
+async function runTransactionalOperations<TModels extends HookDbModels>(
     dbOperations: DbOperation[],
     transactionCb: HookTransactionWrite,
     options: EngineOptions<TModels>,
@@ -1845,7 +1846,7 @@ async function runTransactionalOperations<TModels extends HookModelRegistry>(
 }
 
 /** `cb(args)` where the engine calls it unguarded: a missing cb fails as the direct call does. */
-function callHookWrite<TModels extends HookModelRegistry>(
+function callHookWrite<TModels extends HookDbModels>(
     cb: HookWrite<TModels> | undefined,
     args: Parameters<HookWrite<TModels>>[0],
 ): Promise<unknown> {
@@ -1854,7 +1855,7 @@ function callHookWrite<TModels extends HookModelRegistry>(
 }
 
 /** Single operation or no transaction support: one cb call per operation. */
-async function runSequentialOperations<TModels extends HookModelRegistry>(
+async function runSequentialOperations<TModels extends HookDbModels>(
     dbOperations: DbOperation[],
     options: EngineOptions<TModels>,
     run: ActionRun<TModels>,
@@ -1928,10 +1929,10 @@ function isHookActionEntry(entry: unknown): entry is HookAction {
     return isRecord(entry) && Boolean(entry.type);
 }
 
-async function runConfigActions<TModels extends HookModelRegistry = HookModelRegistry>(
+async function runConfigActions<TModels extends HookDbModels = HookDbModels>(
     options: RunConfigActionsOptions<TModels>,
 ): Promise<RunConfigActionsResult>;
-async function runConfigActions<TModels extends HookModelRegistry = HookModelRegistry>(
+async function runConfigActions<TModels extends HookDbModels = HookDbModels>(
     options: EngineOptions<TModels>,
 ): Promise<RunConfigActionsResult> {
     const {
@@ -2089,7 +2090,7 @@ async function runFieldListHooks(options: {
     /** Injected as each item's `tenantId` for the section hooks' lookups. */
     tenantId: IdLike | undefined;
     getCb: HookRead;
-    models: HookModelRegistry;
+    models: HookDbModels;
 }): Promise<void> {
     const { values, cfgForCat, formName, hookName, tenantId, getCb, models } =
         options;

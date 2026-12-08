@@ -14,7 +14,8 @@ import {
 import { makeTenant } from "@moix197/test-utils/fixtures";
 import type { HookNotification } from "@moix197/helpers";
 import { localizeFieldsForTenant } from "../localizeFieldsForTenant";
-import { untrusted } from "./testFakes";
+import type { DbFindQuery } from "@moix197/db/server";
+import { makeFakeModel, untrusted } from "./testFakes";
 
 vi.mock("../localizeFieldsForTenant");
 
@@ -49,20 +50,39 @@ const TENANT_ID = new Types.ObjectId(tenant._id);
 
 type UserDisplay = { name?: string; email?: string };
 
+// The code under test awaits `find(filter)` directly, so the fake query is
+// both a `DbFindQuery` and a thenable resolving to the rows.
+type FindResult<Row> = DbFindQuery & PromiseLike<Row[]>;
+
+function makeFindResult<Row>(rows: Row[]): FindResult<Row> {
+	const query: FindResult<Row> = {
+		sort: () => query,
+		select: () => query,
+		populate: () => query,
+		skip: () => query,
+		limit: () => query,
+		session: () => query,
+		lean: () => {
+			throw new Error("fake query: lean() is not stubbed");
+		},
+		then: (onFulfilled, onRejected) => Promise.resolve(rows).then(onFulfilled, onRejected),
+	};
+	return query;
+}
+
 function makeUserTenantsModel(
 	findResults: Array<{ _id: Types.ObjectId; display?: UserDisplay; role?: string }>
 ) {
-	return {
-		find: vi.fn<(filter: Record<string, unknown>) => Promise<typeof findResults>>().mockResolvedValue(findResults),
-		findById: vi.fn((id: unknown) => {
-			const match = findResults.find(
-				(u) => String(u._id) === String(id)
-			);
-			return {
-				select: () => Promise.resolve(match || null),
-			};
-		}),
-	};
+	const find = vi
+		.fn<(filter: Record<string, unknown>) => FindResult<(typeof findResults)[number]>>()
+		.mockImplementation(() => makeFindResult(findResults));
+	const findById = vi.fn((id: unknown) => {
+		const match = findResults.find((u) => String(u._id) === String(id));
+		return {
+			select: () => Promise.resolve(match || null),
+		};
+	});
+	return Object.assign(makeFakeModel({ find }), { find, findById });
 }
 
 function makeJobData(
@@ -709,7 +729,7 @@ describe("processNotificationJob — i18n Phase 3 (remaining configs)", () => {
 
 describe("processNotificationJob fromDbValues tenant pinning", () => {
 	const PROJECT_ID = new Types.ObjectId().toString();
-	const tenantScopedModel = { schema: { path: (p: string) => (p === "tenantId" ? {} : undefined) } };
+	const tenantScopedModel = makeFakeModel({ schema: { path: (p: string) => (p === "tenantId" ? {} : undefined) } });
 	const fromDbValues = [
 		{
 			name: "projects",

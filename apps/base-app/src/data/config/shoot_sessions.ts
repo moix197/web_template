@@ -1,8 +1,7 @@
+import { defineCategoryConfig } from "@moix197/helpers";
 import { FaCalendarDay } from "@react-icons/all-files/fa/FaCalendarDay";
-import { VisibilityConfig } from "@moix197/helpers/src/visibilitySystem";
-import { AccessMirroringConfig } from "@moix197/helpers/src/accessMirroring";
 
-const shoot_sessions = {
+const shoot_sessions = defineCategoryConfig({
   data: {
     name: "shoot_sessions",
     model: "shoot_sessions",
@@ -429,7 +428,7 @@ const shoot_sessions = {
     },
     availableOptions: ["private", "public", "vendor_access"],
     defaultVisibility: "private",
-  } as VisibilityConfig,
+  },
   accessMirroring: {
     enabled: true,
     targets: [
@@ -439,7 +438,7 @@ const shoot_sessions = {
         strategy: "direct",
       },
     ],
-  } as AccessMirroringConfig,
-};
+  },
+});
 
 export default shoot_sessions;

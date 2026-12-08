@@ -1,8 +1,9 @@
+import { defineCategoryConfig } from "@moix197/helpers";
 import { FaInbox } from "@react-icons/all-files/fa/FaInbox";
 import { FaEnvelope } from "@react-icons/all-files/fa/FaEnvelope";
 import { FaCog } from "@react-icons/all-files/fa/FaCog";
 
-const incomingEmails = {
+const incomingEmails = defineCategoryConfig({
   data: {
     name: "incomingEmails",
     singularName: { en: "Email", es: "Email" },
@@ -271,6 +272,6 @@ const incomingEmails = {
       },
     },
   ],
-};
+});
 
 export default incomingEmails;

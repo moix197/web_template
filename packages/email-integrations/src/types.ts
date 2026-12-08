@@ -1,3 +1,4 @@
+import type { HookDbModels } from "@moix197/server-helpers";
 import type {
     AiDraftStatus,
     ConnectionStatus,
@@ -90,8 +91,13 @@ export type IncomingEmail = {
 // Injected DB / mailer functions (implemented by @moix197/db and @moix197/mailer)
 // ============================================================================
 
-/** Model registry keyed by category; opaque to this package. */
-export type ModelRegistry = Record<string, unknown>;
+/**
+ * Model registry (`basicModels`): only forwarded to the injected db functions
+ * and the hook engine. The same type as `@moix197/payments`' `ModelRegistry`:
+ * `@moix197/db`'s structural `Models`, reached through the hook engine's
+ * `HookDbModels` (this package depends on server-helpers, not on db).
+ */
+export type ModelRegistry = HookDbModels;
 
 export interface DbReadQuery {
     category: string;

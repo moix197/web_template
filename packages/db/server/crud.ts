@@ -20,7 +20,6 @@ import type {
     InsertModel,
     Models,
     PopulateSpec,
-    UntypedModels,
     UpdateResult,
     UpdateSpec,
 } from "../utils/types";
@@ -40,15 +39,13 @@ export type ReadFilterInput = Filter | string | null | undefined;
 
 export type ReadModel = Pick<DbModel, "find" | "findOne">;
 
-export interface GetDataFromDbProps {
+interface GetDataFromDbBaseProps {
     category: string;
     data: ReadFilterInput;
-    models: UntypedModels; // registry of ReadModel (see UntypedModels)
     populate?: PopulateSpec;
     select?: string | string[];
     skipNotFound?: boolean;
     modelKey?: string;
-    visibilityContext?: VisibilityContext;
     visibilityConfig?: VisibilityConfig;
     categoryConfig?: unknown; // only `data.scope` is read here; handed as-is to the visibility builders
     sort?: Record<string, 1 | -1>; // MongoDB sort object: { field: 1 } for asc, { field: -1 } for desc
@@ -57,42 +54,59 @@ export interface GetDataFromDbProps {
     unbounded?: boolean; // Opt-out of the DB_MAX_QUERY_LIMIT cap for internal callers that need every row (sweeps, cascades).
 }
 
+/**
+ * Registry for a visibility-filtered read: the read chain plus the models the
+ * `@moix197/helpers` visibility builders query (`memberships`, `distinct`).
+ * The app's `basicModels` satisfies it.
+ */
+export type VisibilityReadModels = Models<ReadModel> & ModelRegistry;
+
+/**
+ * Without `visibilityContext` the registry only needs the read chain; with
+ * one it must also serve the visibility builders (`VisibilityReadModels`).
+ */
+export type GetDataFromDbProps = GetDataFromDbBaseProps &
+    (
+        | { models: Models<ReadModel>; visibilityContext?: undefined }
+        | { models: VisibilityReadModels; visibilityContext?: VisibilityContext }
+    );
+
 /** Parses the JSON-string form of a read filter. */
 function parseReadFilter(data: string): Filter {
     return JSON.parse(data);
 }
 
-async function getDataFromDb<T = DbDocument>({
-    category,
-    data,
-    models,
-    populate,
-    select,
-    modelKey,
-    visibilityContext,
-    visibilityConfig,
-    categoryConfig,
-    sort = {},
-    limit,
-    skip,
-    unbounded = false,
-}: GetDataFromDbProps): Promise<T[]> {
+async function getDataFromDb<T = DbDocument>(props: GetDataFromDbProps): Promise<T[]> {
+    const {
+        category,
+        data,
+        models,
+        populate,
+        select,
+        modelKey,
+        visibilityConfig,
+        categoryConfig,
+        sort = {},
+        limit,
+        skip,
+        unbounded = false,
+    } = props;
     const registry: Models<ReadModel> = models;
-    // Same registry, typed as the visibility builders use it (memberships, distinct).
-    const visibilityModels: ModelRegistry = models;
     let filter: Filter = {};
     if (data) {
         filter = typeof data === "string" ? parseReadFilter(data) : data;
         transformObjectIds(filter);
     }
 
-    const visibilityQuery = await buildReadVisibilityFilter({
-        category,
-        models: visibilityModels,
-        visibilityContext,
-        visibilityConfig,
-        categoryConfig,
-    });
+    const visibilityQuery = props.visibilityContext
+        ? await buildReadVisibilityFilter({
+              category,
+              models: props.models,
+              visibilityContext: props.visibilityContext,
+              visibilityConfig,
+              categoryConfig,
+          })
+        : null;
     if (visibilityQuery && Object.keys(visibilityQuery).length > 0) {
         filter =
             Object.keys(filter).length > 0
@@ -137,11 +151,10 @@ async function buildReadVisibilityFilter({
     visibilityContext,
     visibilityConfig,
     categoryConfig,
-}: Pick<
-    GetDataFromDbProps,
-    "category" | "visibilityContext" | "visibilityConfig" | "categoryConfig"
-> & { models: ModelRegistry }): Promise<Filter | null> {
-    if (!visibilityContext) return null;
+}: Pick<GetDataFromDbBaseProps, "category" | "visibilityConfig" | "categoryConfig"> & {
+    models: ModelRegistry;
+    visibilityContext: VisibilityContext;
+}): Promise<Filter | null> {
     const isRelatedScope = readProperty(readProperty(categoryConfig, "data"), "scope") === "related";
     if (!isRelatedScope && !visibilityConfig) return null;
 
@@ -169,7 +182,7 @@ interface UpdateItemFromDbProps {
     id: string;
     category: string;
     data: object;
-    models: UntypedModels; // registry of models with updateOne (see UntypedModels)
+    models: Models<Pick<DbModel, "updateOne" | "schema">>;
     filterValues?: Filter;
     modelKey?: string;
     customUpdateField?: UpdateSpec | null; // Optional: custom MongoDB update operators (e.g., $unset, $inc)
@@ -212,7 +225,7 @@ async function updateItemFromDb({
 interface AddItemToDbProps {
     category: string;
     data: object;
-    models: UntypedModels; // registry of InsertModel (see UntypedModels)
+    models: Models<InsertModel>;
     populate?: PopulateSpec;
     modelKey?: string;
     session?: ClientSession | null;
@@ -414,7 +427,7 @@ interface UpdateManyInDbProps {
     category: string;
     filter: Record<string, unknown>;
     update: Record<string, unknown>;
-    models: UntypedModels; // registry of models with updateMany (see UntypedModels)
+    models: Models<Pick<DbModel, "updateMany" | "schema">>;
     modelKey?: string;
     session?: ClientSession;
 }
@@ -441,6 +454,21 @@ async function updateManyInDb({
     );
 }
 
+/**
+ * Single-document lookup: only `findOne` is called on the model. `models` may
+ * be unset (auth's lookup before `setAuthConfig` wires a registry): the
+ * lookup then throws the TypeError of reading a key of `undefined`.
+ */
+export interface CheckIfItemExistsOnDbProps {
+    category: string;
+    data: ReadFilterInput;
+    models: Models<Pick<DbModel, "findOne">> | undefined;
+    populate?: PopulateSpec;
+    skipNotFound?: boolean;
+    modelKey?: string;
+    session?: ClientSession | null;
+}
+
 async function checkIfItemExistsOnDb<T = DbDocument>({
     category,
     data,
@@ -449,17 +477,19 @@ async function checkIfItemExistsOnDb<T = DbDocument>({
     skipNotFound = false,
     modelKey,
     session,
-}: GetDataFromDbProps & { session?: ClientSession | null }): Promise<T | null> {
+}: CheckIfItemExistsOnDbProps): Promise<T | null> {
     let filter: Filter = {};
     if (data) {
         filter = typeof data === "string" ? parseReadFilter(data) : data;
         transformObjectIds(filter);
     }
 
-    const registry: Models<ReadModel> = models;
     const actualModelKey = modelKey || category;
+    if (!models) {
+        throw new TypeError(`Cannot read properties of undefined (reading '${actualModelKey}')`);
+    }
     const dataFromDb = await findSingleDocument<T>(
-        registry[actualModelKey],
+        models[actualModelKey],
         filter,
         {},
         populate,

@@ -42,8 +42,10 @@ import shoot_sessions from "./shoot_sessions";
 import queueJobHistory from "./queueJobHistory";
 import userActivity from "./userActivity";
 import userPreferences from "./userPreferences";
+import type { CategoryConfigMap, IndustryConfigRegistry } from "@moix197/helpers";
+import type { HomeConfig } from "@/types/configs";
 
-const basicConfigs = {
+const basicConfigs: CategoryConfigMap = {
     books,
     plans,
     merchantAccounts,
@@ -135,22 +137,24 @@ const dashboardConfig = {
     system: { books },
 };
 
-import type { DashboardConfigs, HomeConfig } from "@/types/configs";
+const industryConfigs: IndustryConfigRegistry = dashboardConfig;
 
-function getConfigByCategory(tenantIndustry: string | null | undefined): DashboardConfigs {
+/**
+ * `common` configs overlaid with the industry's. Typed as the generic map: a
+ * category is usually a runtime string, and a lookup may miss.
+ */
+function getConfigByCategory(tenantIndustry: string | null | undefined): CategoryConfigMap {
     return {
-        ...dashboardConfig.common,
-        ...(tenantIndustry
-            ? dashboardConfig[tenantIndustry as keyof typeof dashboardConfig]
-            : {}),
-    } as unknown as DashboardConfigs;
+        ...industryConfigs.common,
+        ...(tenantIndustry ? industryConfigs[tenantIndustry] : {}),
+    };
 }
 
 /**
  * Home page configurations per industry
  * Each industry can define custom dashboard widgets for different roles
  */
-const homePageConfigs = {
+const homePageConfigs: Readonly<Partial<Record<string, HomeConfig>>> = {
     weddings: homeWeddings,
     gyms: homeGyms,
     system: homeSystem,
@@ -162,7 +166,7 @@ const homePageConfigs = {
  * @returns HomeConfig object with dashboard widgets, or null if not configured
  */
 export function getHomeConfig(industry: string | undefined): HomeConfig | null {
-    return homePageConfigs[industry as keyof typeof homePageConfigs] || null;
+    return (industry && homePageConfigs[industry]) || null;
 }
 
 export { basicConfigs, getConfigByCategory };

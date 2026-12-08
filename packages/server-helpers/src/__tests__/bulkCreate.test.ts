@@ -21,7 +21,7 @@ import {
   readCreateFormValues,
   type CreateLifecycleDeps,
 } from "../createLifecycle";
-import { makeFakeModel } from "./testFakes";
+import { makeFakeAppModel } from "./testFakes";
 
 // ---------------------------------------------------------------------------
 // Module mocks
@@ -110,7 +110,7 @@ function makeDeps(overrides?: Partial<CreateLifecycleDeps>): CreateLifecycleDeps
     getConfigByCategory: vi.fn().mockReturnValue({
       contacts: makeCfgForCat(),
     }),
-    basicModels: { contacts: makeFakeModel() },
+    basicModels: { contacts: makeFakeAppModel() },
     connectToDatabase: vi.fn().mockResolvedValue({ client: mockClient }),
     validateValues: vi.fn(({ values }: { values: Record<string, unknown> }) => ({ ...values })),
     allowedFieldsForAction: vi.fn().mockReturnValue(

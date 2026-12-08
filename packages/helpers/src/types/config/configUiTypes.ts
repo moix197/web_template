@@ -11,7 +11,12 @@ import type {
     ConfigText,
     LegacyConfigQuirk,
 } from "./configCommonTypes";
-import type { CustomActionValueMappingDef, LifecycleHookAction } from "./configHookTypes";
+import type {
+    CustomActionValueMappingDef,
+    LifecycleHookAction,
+    NewItemAction,
+    SendNotificationAction,
+} from "./configHookTypes";
 
 // ---------------------------------------------------------------------------
 // Tables
@@ -32,8 +37,17 @@ export interface ItemsTableColumnDef {
     readonly prefix?: string;
 }
 
+/**
+ * A column declaring nothing (`{}`): every definition field reads as
+ * `undefined`. Only `expensesModels` has one.
+ */
+export type EmptyItemsTableColumn = LegacyConfigQuirk<
+    Readonly<Record<string, never>>,
+    "itemsTable.values: [{}] (expensesModels): a column with no key / value / label, rendered as an empty cell"
+>;
+
 /** A column: a definition, or a bare value path. */
-export type ItemsTableColumn = ItemsTableColumnDef | string;
+export type ItemsTableColumn = ItemsTableColumnDef | string | EmptyItemsTableColumn;
 
 export type ItemsTableDisplayMode = "list" | "timeline";
 
@@ -142,7 +156,7 @@ export type CustomActionDef =
  * `valuesToUseForNewItem` and POSTs the result to /api/create.
  */
 export type CustomActionHookDef = LegacyConfigQuirk<
-    Partial<LifecycleHookAction>,
+    NewItemAction | SendNotificationAction,
     "customActionHooks entries carry hook-action keys (type, category, staticValues, recipients ...) that nothing executes"
 > & {
     readonly valuesToUseForNewItem?: readonly CustomActionValueMappingDef[];

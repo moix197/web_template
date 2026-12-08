@@ -1,56 +1,9 @@
 /**
- * Proper type definitions for dashboard configs to avoid dynamic key access issues
+ * Types of the app-level config registries. Category configs themselves are
+ * typed by `CategoryConfig` (`@moix197/helpers`, declared with
+ * `defineCategoryConfig`); `data/config/configs.ts` types the registry.
  */
-
-import type { DataSourceMap } from "@moix197/dashboard";
-export type { DataSourceMap };
-
-export type OptimisticUpdateConfig = {
-    enabled: boolean;
-    retryOnError: boolean;
-    debounceMs: number;
-};
-
-export type CategoryConfig = {
-    data?: {
-        name?: string;
-        model?: string;
-        singularName?: string;
-        pluralName?: string;
-        icon?: any;
-        hideFromNav?: boolean;
-        menuPosition?: number | string;
-        navParent?: string; // Category name to nest under (e.g., "video_projects")
-        navOrder?: number; // Order within parent (defaults to menuPosition)
-        [key: string]: any;
-    };
-    forms?: {
-        new?: any[];
-        update?: {
-            values?: any[];
-            beforeUpdate?: any[];
-            related?: any[];
-            arrayList?: any[];
-            fieldList?: any[];
-            [key: string]: any;
-        };
-        [key: string]: any;
-    };
-    beforeNew?: any[];
-    afterNew?: any[];
-    visibility?: any;
-    accessMirroring?: any;
-    itemsTable?: any;
-    access?: any;
-    dataSource?: DataSourceMap;
-    allowCreateInBulk?: boolean;
-    optimisticUpdate?: OptimisticUpdateConfig;
-    /** when false, category can be created without an active tenant — bootstrap categories only */
-    requiresActiveTenant?: boolean;
-    [key: string]: any;
-};
-
-export type DashboardConfigs = Record<string, CategoryConfig>;
+import type { ConfigLiteralMap } from "@moix197/helpers";
 
 /**
  * Dashboard widget configuration types for industry home pages
@@ -70,7 +23,8 @@ export interface DashboardWidget {
         dateField?: string;
         displayFields?: Array<{ key: string; label: string; type?: string }>;
         linkPattern?: string;
-        filters?: Record<string, any>;
+        /** Item filter; `{userTenantId}`-style placeholders are resolved at read time. */
+        filters?: ConfigLiteralMap;
     };
 }
 

@@ -1,6 +1,7 @@
+import { defineCategoryConfig } from "@moix197/helpers";
 import { GiPayMoney } from "@react-icons/all-files/gi/GiPayMoney";
 
-const applied_expenses = {
+const applied_expenses = defineCategoryConfig({
     data: {
         name: "applied_expenses",
         singularName: { en: "Applied Expense", es: "Gasto Aplicado" },
@@ -330,6 +331,6 @@ const applied_expenses = {
             ],
         },
     },
-};
+});
 
 export default applied_expenses;

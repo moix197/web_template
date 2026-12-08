@@ -1,4 +1,5 @@
-const payments = {
+import { defineCategoryConfig } from "@moix197/helpers";
+const payments = defineCategoryConfig({
     data: {
         name: "payments",
         singularName: { en: "Payment", es: "Pago" },
@@ -95,6 +96,6 @@ const payments = {
             ],
         },
     },
-};
+});
 
 export default payments;

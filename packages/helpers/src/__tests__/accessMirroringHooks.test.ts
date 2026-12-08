@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { runAccessMirroringHook } from "../accessMirroringHooks";
-import { makeMembershipModel } from "./modelMocks";
+import { makeFindOneQuery, makeMembershipModel } from "./modelMocks";
 import type { MembershipDocument } from "../types/modelTypes";
+import type { MongoFilter } from "../types/dataTypes";
 
 const TENANT_ID = "64b000000000000000000001";
 const OWNER_ID = "64b0000000000000000000aa";
@@ -11,7 +12,7 @@ function makeDoc(overrides: Record<string, unknown> = {}) {
 }
 
 function makeModels() {
-    const findOne = vi.fn(async (): Promise<MembershipDocument | null> => null);
+    const findOne = vi.fn((_filter: MongoFilter) => makeFindOneQuery(async (): Promise<MembershipDocument | null> => null));
     return { findOne, models: { memberships: makeMembershipModel({ findOne }) } };
 }
 

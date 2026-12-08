@@ -70,13 +70,13 @@ export type MirrorSourceMembership = Pick<
 
 /** Category config slice declaring access mirroring targets. */
 export interface MirroringScopeConfig {
-    accessMirroring?: {
-        enabled?: boolean;
-        targets?: Array<{
-            category: string;
-            strategy?: "direct" | "indirect";
-            relationField?: string;
-            matchField?: string;
+    readonly accessMirroring?: {
+        readonly enabled?: boolean;
+        readonly targets?: ReadonlyArray<{
+            readonly category: string;
+            readonly strategy?: "direct" | "indirect";
+            readonly relationField?: string;
+            readonly matchField?: string;
         }>;
     };
 }
@@ -90,10 +90,16 @@ async function fetchUserDisplay(
 ): Promise<MembershipUserDisplay | undefined> {
     const { checkIfItemExistsOnDb } = await import("@moix197/db/server");
 
+    // Narrowed to the one model the lookup reads; a missing model throws the
+    // TypeError the lookup's own `model.findOne(...)` call did.
+    const userTenants = models.userTenants;
+    if (!userTenants) {
+        throw new TypeError("Cannot read properties of undefined (reading 'findOne')");
+    }
     const userTenant = await checkIfItemExistsOnDb<Pick<UserTenantRecord, "display">>({
         category: "userTenants",
         data: { _id: userTenantId },
-        models,
+        models: { userTenants },
         skipNotFound: true,
     });
 
@@ -414,7 +420,7 @@ export async function createDirectMemberships(
     scope: string,
     tenantId: IdLike,
     models: ModelRegistry,
-    triggerFields: string[] = ["assignees", "owner", "createdBy"]
+    triggerFields: readonly string[] = ["assignees", "owner", "createdBy"]
 ): Promise<void> {
     if (!doc._id) {
         throw new Error("Document must have an _id to create memberships");
@@ -447,7 +453,7 @@ export async function syncDirectMemberships(
     tenantId: IdLike,
     models: ModelRegistry,
     changedFields: string[],
-    triggerFields: string[] = ["assignees", "owner", "createdBy"]
+    triggerFields: readonly string[] = ["assignees", "owner", "createdBy"]
 ): Promise<void> {
     if (!newDoc._id) {
         throw new Error("Document must have an _id to sync memberships");
@@ -506,7 +512,7 @@ export async function removeDirectMemberships(
     scope: string,
     tenantId: IdLike,
     models: ModelRegistry,
-    triggerFields: string[] = ["assignees", "owner", "createdBy"]
+    triggerFields: readonly string[] = ["assignees", "owner", "createdBy"]
 ): Promise<void> {
     if (!doc._id) {
         throw new Error("Document must have an _id to remove memberships");
