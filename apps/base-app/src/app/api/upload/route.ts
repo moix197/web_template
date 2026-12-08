@@ -127,7 +127,6 @@ async function uploadFileRoute(req: Request) {
                 ? userTenant.tenantId._id.toString()
                 : userTenant.tenantId.toString(),
         });
-        console.log("uploadedFile", uploadedFile);
     } catch (error) {
         console.log("error", error);
         return {
