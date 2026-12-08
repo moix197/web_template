@@ -70,7 +70,7 @@ describe("createFolder item-folder level names", () => {
     beforeEach(() => vi.clearAllMocks());
 
     it("refuses an ObjectId-shaped name directly under a category root (category-only create)", async () => {
-        vi.mocked(getRelatedPaths).mockResolvedValueOnce({ itemPath: `${TENANT}/books/${OTHER_ITEM}`, fullItemPath: "/x" });
+        vi.mocked(getRelatedPaths).mockResolvedValueOnce({ itemPath: `${TENANT}/books/${OTHER_ITEM}`, fullItemPath: "/x", parentFolderPath: "", fullParentFolderPath: "" });
 
         await expect(
             createFolder({ name: OTHER_ITEM, parentCategory: "books", tenantId: TENANT }),
@@ -79,7 +79,7 @@ describe("createFolder item-folder level names", () => {
     });
 
     it("allows a normal name directly under a category root", async () => {
-        vi.mocked(getRelatedPaths).mockResolvedValueOnce({ itemPath: `${TENANT}/books/notes`, fullItemPath: "/x" });
+        vi.mocked(getRelatedPaths).mockResolvedValueOnce({ itemPath: `${TENANT}/books/notes`, fullItemPath: "/x", parentFolderPath: "", fullParentFolderPath: "" });
 
         await createFolder({ name: "notes", parentCategory: "books", tenantId: TENANT });
 
@@ -87,7 +87,7 @@ describe("createFolder item-folder level names", () => {
     });
 
     it("allows an ObjectId-shaped name inside an item folder", async () => {
-        vi.mocked(getRelatedPaths).mockResolvedValueOnce({ itemPath: `${TENANT}/books/${PARENT}/${OTHER_ITEM}`, fullItemPath: "/x" });
+        vi.mocked(getRelatedPaths).mockResolvedValueOnce({ itemPath: `${TENANT}/books/${PARENT}/${OTHER_ITEM}`, fullItemPath: "/x", parentFolderPath: "", fullParentFolderPath: "" });
 
         await createFolder({ name: OTHER_ITEM, parentCategory: "books", parentFolderId: PARENT, tenantId: TENANT });
 
