@@ -17,7 +17,8 @@ import {
 async function connectGmail(req: Request) {
   setupEmailIntegrations();
 
-  const userTenant = requireRouteUserTenant(getRequestContext());
+  const ctx = getRequestContext();
+  const userTenant = requireRouteUserTenant(ctx);
   const tenantId = userTenant.tenantId._id.toString();
 
   const userTenantId = userTenant._id.toString();
@@ -30,16 +31,18 @@ async function connectGmail(req: Request) {
   const { searchParams } = new URL(req.url);
   const isPwa = searchParams.get("pwa") === "1";
 
-  let loginSessionId: string | undefined;
-  if (isPwa) {
-    const sessionId = crypto.randomUUID();
-    await createBridgeSession(sessionId, "gmail", basicModels);
-    loginSessionId = sessionId;
-  }
+  // PWA: the bridge records who started the connect; only that user (with
+  // the poll secret) can later claim the tokens, after the user confirmed
+  // in the system browser with the pairing code.
+  const userId = ctx.userToken?.id;
+  if (isPwa && !userId) throw new Error("No session user resolved for this request.");
+  const bridge = isPwa && userId
+    ? await createBridgeSession("gmail", basicModels, { userId, tenantId, userTenantId })
+    : null;
 
   const statePayload: Record<string, string> = { tenantId, userTenantId, nonce };
-  if (loginSessionId) {
-    statePayload.loginSessionId = loginSessionId;
+  if (bridge) {
+    statePayload.loginSessionId = bridge.loginSessionId;
   }
 
   const state = jwt.sign(statePayload, stateSecret, {
@@ -49,7 +52,10 @@ async function connectGmail(req: Request) {
   (await cookies()).set(GMAIL_OAUTH_NONCE_COOKIE, nonce, getGmailOAuthNonceCookieOptions());
   const authUrl = generateAuthUrl(state);
 
-  return { message: "OAuth URL generated", data: { authUrl, loginSessionId } };
+  const bridgeData = bridge
+    ? { loginSessionId: bridge.loginSessionId, pollSecret: bridge.pollSecret, pairingCode: bridge.pairingCode }
+    : {};
+  return { message: "OAuth URL generated", data: { authUrl, ...bridgeData } };
 }
 
 export const GET = apiHandler(

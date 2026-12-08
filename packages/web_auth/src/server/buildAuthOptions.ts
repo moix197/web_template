@@ -153,6 +153,8 @@ export function buildAuthOptions({
                     token.name = tokenUser?.name || user.name;
                     token.image = tokenUser?.image || user.image;
                     token.roleCheckedAt = Date.now();
+                    // Interactive sign-in time (never refreshed, unlike iat)
+                    token.authTime = token.roleCheckedAt;
                     return token;
                 }
 

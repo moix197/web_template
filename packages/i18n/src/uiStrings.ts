@@ -340,6 +340,33 @@ const auth = {
     pwaBridgeDoneHeading:        { en: "You are signed in!",                            es: "¡Ya iniciaste sesión!" },
     /** Suspense fallback loading text rendered by the /auth/verify Server Component */
     suspenseFallback:            { en: "Loading...",                                    es: "Cargando..." },
+
+    // --- PWA bridge pairing (installed app ↔ system browser) ---
+
+    /** pwa-bridge-start heading before the user signs in inside the flow */
+    pwaBridgeSignInTitle:        { en: "Sign in to the app",                            es: "Inicia sesión en la aplicación" },
+    /** pwa-bridge-start intro before the user signs in inside the flow */
+    pwaBridgeSignInIntro:        { en: "The app installed on this device asked to sign in. Only continue if you just started this from that app.", es: "La aplicación instalada en este dispositivo pidió iniciar sesión. Continúa solo si acabas de iniciarlo desde esa aplicación." },
+    /** Button that starts a fresh Google sign-in inside the bridge flow */
+    pwaBridgeContinueWithGoogle: { en: "Continue with Google",                          es: "Continuar con Google" },
+    /** pwa-bridge-start heading on the confirm step */
+    pwaBridgeConfirmTitle:       { en: "Confirm this request",                          es: "Confirma esta solicitud" },
+    /** Uses interpolate(): "{{email}}" is the account being signed in */
+    pwaBridgeConfirmSignInBody:  { en: "Another device or app is asking to sign in as {{email}}. Only continue if you started this yourself from the app on this device.", es: "Otro dispositivo o aplicación pide iniciar sesión como {{email}}. Continúa solo si lo iniciaste tú desde la aplicación en este dispositivo." },
+    /** Uses interpolate(): "{{email}}" is the Gmail address being connected */
+    pwaBridgeConfirmGmailBody:   { en: "Another device or app is asking to connect the Gmail account {{email}} to a workspace. Only continue if you started this yourself from the app on this device.", es: "Otro dispositivo o aplicación pide conectar la cuenta de Gmail {{email}} a un espacio de trabajo. Continúa solo si lo iniciaste tú desde la aplicación en este dispositivo." },
+    /** Label of the pairing code input on the confirm step */
+    pwaBridgeCodeLabel:          { en: "Type the code shown in the app",                es: "Escribe el código que muestra la aplicación" },
+    /** Confirm button on the confirm step */
+    pwaBridgeConfirmButton:      { en: "Confirm",                                       es: "Confirmar" },
+    /** Wrong pairing code typed on the confirm step */
+    pwaBridgeInvalidCode:        { en: "That code is not correct. Check the code shown in the app.", es: "Ese código no es correcto. Revisa el código que muestra la aplicación." },
+    /** Bridge unknown, expired, revoked or already used */
+    pwaBridgeUnavailable:        { en: "This request has expired or was already used. Start again from the app.", es: "Esta solicitud expiró o ya se usó. Vuelve a empezar desde la aplicación." },
+    /** Uses interpolate(): shown in the installed app while it waits */
+    pwaBridgeShowCode:           { en: "In the browser window, type this code: {{code}}", es: "En la ventana del navegador, escribe este código: {{code}}" },
+    /** Shown under the pairing code in the installed app */
+    pwaBridgeNeverShareCode:     { en: "Never share this code. Nobody from support will ask for it.", es: "Nunca compartas este código. Nadie de soporte te lo pedirá." },
 };
 
 // ---------------------------------------------------------------------------
@@ -823,6 +850,10 @@ const errors = {
 
     /** Returned when the PWA bridge session is not found or has expired */
     pwaBridgeSessionExpired: { en: "Session not found or expired",                               es: "Sesión no encontrada o expirada" },
+    /** pwa-bridge/complete: malformed loginSessionId or pairing code */
+    pwaBridgeInvalidRequest: { en: "Invalid sign-in request",                                    es: "Solicitud de inicio de sesión no válida" },
+    /** State-changing request whose Origin is not this site (CSRF guard) */
+    crossSiteRequestRejected: { en: "Request rejected: it did not come from this site",          es: "Solicitud rechazada: no provino de este sitio" },
 
     // --- Phase 5: Category C — getBulkData ---
 

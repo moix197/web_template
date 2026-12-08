@@ -689,6 +689,47 @@ describe("writes by id require read visibility", () => {
         );
     });
 
+    // Regression: the response read reused the pre-write visibility snapshot, so a
+    // caller whose own membership the update removed (access mirroring) still got
+    // the full server document, hook-written fields included.
+    it("update: answers only id + written values when the write removed the caller's own access", async () => {
+        vi.spyOn(console, "info").mockImplementation(() => {});
+        m.buildReadVisibilityFilter
+            .mockResolvedValueOnce(READABLE) // pre-write check
+            .mockResolvedValueOnce(NOTHING); // rebuilt after the write: membership gone
+        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "projectDirector" }));
+
+        const result = await updateAsCaller();
+
+        // Written values only: `scope` exists only on the stored (server) document.
+        expect(result).toEqual(expect.objectContaining({ title: "x", _id: ITEM_A }));
+        expect(result).not.toHaveProperty("scope");
+        expect(m.buildReadVisibilityFilter).toHaveBeenCalledTimes(2);
+        expect(m.runAccessMirroringHook.mock.invocationCallOrder[0]).toBeLessThan(
+            m.buildReadVisibilityFilter.mock.invocationCallOrder[1],
+        );
+    });
+
+    it("update: returns the document when the caller can still read it after the write", async () => {
+        m.buildReadVisibilityFilter.mockResolvedValue(READABLE);
+        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "projectDirector" }));
+
+        const result = await updateAsCaller();
+
+        expect(result).toEqual({ _id: ITEM_A, tenantId: TENANT, scope: "tasks" });
+    });
+
+    it("update: fails closed to id + written values when the post-write rebuild throws", async () => {
+        m.buildReadVisibilityFilter
+            .mockResolvedValueOnce(READABLE)
+            .mockRejectedValueOnce(new Error("db down"));
+        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "projectDirector" }));
+
+        const result = await updateAsCaller();
+        expect(result).toEqual(expect.objectContaining({ title: "x", _id: ITEM_A }));
+        expect(result).not.toHaveProperty("scope");
+    });
+
     it("update: an owner (global visibility) is unchanged: no visibility query, tenant pin only", async () => {
         setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "owner" }));
 

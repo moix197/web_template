@@ -12,7 +12,9 @@ export interface SubscriptionJobData extends BaseJobData {
         | "expire-trials"
         | "process-webhook"
         | "activate-paid"
-        | "cleanup-duplicate-active";
+        | "cleanup-duplicate-active"
+        | "cancel-superseded"
+        | "sweep-unpaid-active";
     subscriptionId?: string;
     planId?: string;
 }

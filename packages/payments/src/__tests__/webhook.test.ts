@@ -584,7 +584,7 @@ describe("createRecurringInvoiceAndTransaction — attempt died between invoice 
 
         expect(addItemToDb).toHaveBeenCalledWith(expect.objectContaining({
             category: "invoices",
-            data: expect.objectContaining({ meta: { saleId: "SALE-2" } }),
+            data: expect.objectContaining({ meta: { saleId: "SALE-2", chargeKind: "full" } }),
         }));
     });
 

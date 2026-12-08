@@ -4,12 +4,15 @@
  * ConnectGmailButton — Gmail OAuth connect button that adapts to PWA standalone mode.
  *
  * In standalone mode (PWA added to home screen):
- *   1. Calls `GET /api/email/connect/gmail?pwa=1` to get a server-generated
- *      `loginSessionId` alongside the OAuth `authUrl`.
- *   2. Opens the system browser to the OAuth `authUrl`.
- *   3. Polls `GET /api/auth/pwa-bridge/poll?loginSessionId=X` every 2 s.
- *   4. When poll returns `status: "accepted"`, calls `onSuccess()` and shows
- *      a "Gmail connected!" notification — no navigation.
+ *   1. Calls `GET /api/email/connect/gmail?pwa=1` → OAuth `authUrl` plus the
+ *      bridge `loginSessionId`, `pollSecret` (memory only) and `pairingCode`.
+ *   2. Opens the system browser to the OAuth `authUrl` and shows the pairing
+ *      code; after consenting, the user types it on the browser confirm page.
+ *   3. Polls `POST /api/email/connect/gmail/claim` (authenticated, same user
+ *      that started the connect) every 2 s; the integration is activated by
+ *      that claim, never by the browser alone.
+ *   4. On `status: "accepted"`, calls `onSuccess()` and shows a
+ *      "Gmail connected!" notification — no navigation.
  *
  * In normal browser mode:
  *   Calls `GET /api/email/connect/gmail` and redirects to the returned `authUrl`
@@ -23,6 +26,7 @@ import { isPwaStandaloneMode, RequestStatusValues } from "@moix197/helpers";
 import { useNotificationActions } from "@moix197/notifications";
 import { SolidButton } from "@moix197/base-ui";
 import { uiStrings, useLocale } from "@moix197/i18n";
+import { PwaPairingCode } from "@/components/auth/PwaPairingCode";
 
 const STATUS_ACCEPTED = RequestStatusValues[1]; // "accepted"
 
@@ -38,6 +42,8 @@ type ConnectGmailButtonProps = {
     children?: React.ReactNode;
 };
 
+type BridgeHandle = { loginSessionId: string; pollSecret: string };
+
 export function ConnectGmailButton({
     tenantId,
     onSuccess,
@@ -46,7 +52,7 @@ export function ConnectGmailButton({
 }: ConnectGmailButtonProps) {
     const { showNotification } = useNotificationActions();
     const { locale } = useLocale();
-    const [isPolling, setIsPolling] = useState(false);
+    const [pairingCode, setPairingCode] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const pollCountRef = useRef(0);
@@ -65,7 +71,7 @@ export function ConnectGmailButton({
 
     const handleError = useCallback(
         (message: string) => {
-            setIsPolling(false);
+            setPairingCode(null);
             setIsLoading(false);
             if (onError) {
                 onError(message);
@@ -76,11 +82,11 @@ export function ConnectGmailButton({
     );
 
     /**
-     * Poll the bridge session status until accepted or expired.
+     * Poll the claim endpoint until accepted or expired.
      * On completion calls `onSuccess()` — does NOT navigate.
      */
     const startPolling = useCallback(
-        (loginSessionId: string) => {
+        (bridge: BridgeHandle) => {
             pollCountRef.current = 0;
             abortedRef.current = false;
 
@@ -94,9 +100,11 @@ export function ConnectGmailButton({
 
                 pollCountRef.current += 1;
 
-                fetch(
-                    `/api/auth/pwa-bridge/poll?loginSessionId=${encodeURIComponent(loginSessionId)}`,
-                )
+                fetch(`/api/email/connect/gmail/claim?tenantId=${encodeURIComponent(tenantId)}`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(bridge),
+                })
                     .then((res) => {
                         if (abortedRef.current) return;
 
@@ -109,7 +117,7 @@ export function ConnectGmailButton({
                             if (abortedRef.current) return;
 
                             if (data.status === STATUS_ACCEPTED) {
-                                setIsPolling(false);
+                                setPairingCode(null);
                                 setIsLoading(false);
                                 showNotification({
                                     type: "success",
@@ -132,7 +140,7 @@ export function ConnectGmailButton({
 
             poll();
         },
-        [handleError, onSuccess, showNotification, locale],
+        [tenantId, handleError, onSuccess, showNotification, locale],
     );
 
     /**
@@ -158,9 +166,9 @@ export function ConnectGmailButton({
             }
 
             const body = await res.json();
-            const { authUrl, loginSessionId } = body.data ?? {};
+            const { authUrl, loginSessionId, pollSecret, pairingCode: code } = body.data ?? {};
 
-            if (!authUrl || !loginSessionId) {
+            if (!authUrl || !loginSessionId || !pollSecret || !code) {
                 popup?.close();
                 handleError(uiStrings.auth.failedToStartGmailConnect[locale]);
                 return;
@@ -174,9 +182,9 @@ export function ConnectGmailButton({
                 window.open(authUrl, "_blank");
             }
 
-            // Start polling for completion (no cookie will be set — gmail flow)
-            setIsPolling(true);
-            startPolling(loginSessionId);
+            // Show the code the user must type in the browser, then poll the claim
+            setPairingCode(code);
+            startPolling({ loginSessionId, pollSecret });
         } catch {
             popup?.close();
             handleError(uiStrings.auth.failedToStartGmailConnect[locale]);
@@ -222,11 +230,14 @@ export function ConnectGmailButton({
         }
     }, [handlePwaConnect, handleBrowserConnect]);
 
-    if (isPolling) {
+    if (pairingCode) {
         return (
-            <SolidButton disabled>
-                {uiStrings.auth.waitingForGmail[locale]}
-            </SolidButton>
+            <div>
+                <SolidButton disabled>
+                    {uiStrings.auth.waitingForGmail[locale]}
+                </SolidButton>
+                <PwaPairingCode code={pairingCode} />
+            </div>
         );
     }
 

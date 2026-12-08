@@ -6,7 +6,7 @@ import type { QueueJob } from "@moix197/queue";
 import type { SubscriptionJobData } from "../types";
 import type { ModelRegistry } from "../documents";
 import { SUBSCRIPTION_QUEUE } from "../constants";
-import { getDataFromDb, updateItemFromDb } from "@moix197/db/server";
+import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { sendEmails } from "@moix197/mailer/server";
 import { initializePaymentProvider } from "../helpers/provider";
@@ -18,6 +18,8 @@ import {
     activatePaidSubscriptions,
     cleanupDuplicateActiveSubscriptions,
 } from "../helpers/subscriptionLifecycle";
+import { cancelSupersededProviderSubscriptions } from "../helpers/supersededSubscriptions";
+import { sweepUnpaidActiveSubscriptions } from "../helpers/unpaidActiveSweep";
 
 interface SubscriptionWorkerConfig {
     models: ModelRegistry;
@@ -33,6 +35,10 @@ interface SubscriptionWorkerConfig {
  * - cancel-paypal: Cancel PayPal subscriptions 48hrs before expiry
  * - expire-trials: Expire trial subscriptions and send warning emails
  * - activate-paid: Activate pending_activation subscriptions with paid invoices (webhook fallback)
+ * - cleanup-duplicate-active: End all but the newest active subscription per tenant
+ * - cancel-superseded: Cancel (retrying) the provider subscription of superseded rows
+ * - sweep-unpaid-active: Paid subscriptions active past their period without payment
+ *   (SUBSCRIPTION_UNPAID_SWEEP=report logs only; enforce suspends + pauses the tenant)
  */
 async function subscriptionProcessor(
     job: QueueJob<SubscriptionJobData>,
@@ -48,6 +54,7 @@ async function subscriptionProcessor(
     const deps = {
         getDataFromDb,
         updateItemFromDb,
+        addItemToDb,
         initializePaymentProvider,
         secureBroadcast,
         sendEmails,
@@ -81,6 +88,14 @@ async function subscriptionProcessor(
 
             case "cleanup-duplicate-active":
                 result = await cleanupDuplicateActiveSubscriptions(deps);
+                break;
+
+            case "cancel-superseded":
+                result = await cancelSupersededProviderSubscriptions(deps);
+                break;
+
+            case "sweep-unpaid-active":
+                result = await sweepUnpaidActiveSubscriptions(deps);
                 break;
 
             default:
@@ -214,6 +229,18 @@ export async function initializeSubscriptionWorkers(
         console.log(
             `[SubscriptionWorkers] Scheduled cleanup-duplicate-active job (${cronPattern})`
         );
+
+        // Jobs 7-8: provider cancellation of superseded subscriptions (retried
+        // every run until confirmed) and the unpaid-active backstop sweep.
+        for (const jobType of ["cancel-superseded", "sweep-unpaid-active"] as const) {
+            await QueueManager.addRecurringJob(
+                SUBSCRIPTION_QUEUE,
+                jobType,
+                { jobType, tenantId: systemTenantId },
+                cronPattern
+            );
+            console.log(`[SubscriptionWorkers] Scheduled ${jobType} job (${cronPattern})`);
+        }
 
         console.log(
             "[SubscriptionWorkers] All subscription workers initialized successfully"
