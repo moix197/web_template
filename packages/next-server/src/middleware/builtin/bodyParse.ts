@@ -64,8 +64,9 @@ async function readCappedJson(req: Request, maxBytes: number): Promise<unknown> 
  * unbounded body: a declared size past the cap throws `BodyTooLargeError`
  * (413), and `ctx.req` (handed to the handler) is swapped for a request with
  * a capped stream, so handlers reading the body themselves get the same 413.
- * Content-Length is not required (the stream is counted). Multipart is left
- * to the route (`/api/upload` enforces its own cap).
+ * Content-Length is not required (the stream is counted). Multipart bodies
+ * are capped too, unless the route opts in with `bodyParse.multipart: true`
+ * (only `/api/upload`, which enforces its own cap).
  *
  * Null-safe by design: malformed JSON, missing/non-JSON content-type,
  * multipart bodies, and zero-length bodies all set `ctx.body = null`
@@ -83,15 +84,23 @@ export const bodyParse: MiddlewareModule<BodyParseConfig | undefined> = {
         const ct = (ctx.req.headers.get("content-type") ?? "").toLowerCase();
         const cl = ctx.req.headers.get("content-length");
 
-        // Multipart bodies must remain unread so handlers can call
-        // `req.formData()` / `req.body` on the original request.
-        if (ct.startsWith("multipart/form-data")) {
+        const isMultipart = ct.startsWith("multipart/form-data");
+        // Only a route that opts in (`bodyParse.multipart`, e.g. /api/upload,
+        // which enforces its own session-first stream cap) gets its multipart
+        // body untouched. Everywhere else the content-type is client-chosen:
+        // a "multipart" body sent to a JSON route is capped like any other.
+        if (isMultipart && cfg?.multipart) {
             ctx.body = null;
             return;
         }
 
         const maxBytes = resolveJsonMaxBytes(cfg);
         capRequestBody(ctx, maxBytes);
+
+        if (isMultipart) {
+            ctx.body = null;
+            return;
+        }
 
         // Explicit zero-length: skip entirely. Cloning a zero-length
         // body and then trying to parse it can produce undefined
