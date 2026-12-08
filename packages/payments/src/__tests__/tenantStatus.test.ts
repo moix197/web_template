@@ -1,7 +1,7 @@
 /**
- * `updateTenantStatusFromPlan` only moves a tenant between `active` and
- * `paused` (the billing freeze). Any other status (`inactive`, set by the
- * owner) is never touched by billing.
+ * `updateTenantStatusFromPlan` moves a tenant between `active` and `paused`
+ * (the billing freeze), and freezes an `inactive` (owner-chosen) tenant too,
+ * but never turns `inactive` into `active`.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { updateTenantStatusFromPlan } from "../helpers/tenantStatus";
@@ -42,20 +42,28 @@ describe("updateTenantStatusFromPlan", () => {
         expect(status()).toBe("active");
     });
 
+    // `inactive` is the owner's choice and is writable, so billing must still
+    // freeze it (else: set inactive before the plan ends, writable forever),
+    // but a payment never turns it back to active.
     it.each([
         ["no plan", null],
         ["the default plan", FREE_PLAN],
-        ["a paid plan", PAID_PLAN],
-    ])("never touches an inactive tenant (%s)", async (_label, planId) => {
+    ])("inactive -> paused when the plan target is paused (%s)", async (_label, planId) => {
+        const { sync, status } = setup("inactive");
+        expect(await sync(planId)).toEqual(expect.objectContaining({ updated: true, newStatus: "paused", previousStatus: "inactive" }));
+        expect(status()).toBe("paused");
+    });
+
+    it("never moves an inactive tenant to active on a paid plan", async () => {
         const { deps, sync, status } = setup("inactive");
-        expect(await sync(planId)).toEqual(expect.objectContaining({ updated: false, newStatus: null, previousStatus: "inactive" }));
+        expect(await sync(PAID_PLAN)).toEqual(expect.objectContaining({ updated: false, newStatus: null, previousStatus: "inactive" }));
         expect(status()).toBe("inactive");
         expect(deps.updateItemFromDb).not.toHaveBeenCalled();
         expect(deps.secureBroadcast).not.toHaveBeenCalled();
     });
 
     it("an inactive status written between the read and the write is kept (compare-and-set)", async () => {
-        const { db, deps, sync, status } = setup("active");
+        const { db, deps, status } = setup("active");
         const getDataFromDb = vi.fn(async (query: Parameters<typeof db.getDataFromDb>[0]) => {
             const rows = await db.getDataFromDb(query);
             db.find("tenants", TENANT)!.status = "inactive"; // owner deactivates right after the read

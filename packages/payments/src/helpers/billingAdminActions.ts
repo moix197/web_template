@@ -247,19 +247,45 @@ function compFields(sub: SubscriptionDoc, periodEnd: Date, ctx: ActionContext, a
 
 /**
  * The comp write: `meta.compedBy` is `$set` as a whole object, because a paid
- * renewal leaves it `null` and a nested `$set` under null fails in Mongo.
- * A comp replaces any scheduled or past end: `cancelAt` (else `cancel-expired`
- * would cancel the comped row again at once), `paypalCancelledAt` and a
- * pending tenant sync are removed; the comp ends at `meta.compedBy.until`.
+ * renewal leaves it `null` and a nested `$set` under null fails in Mongo. The
+ * pending tenant sync is always removed. The end the row already had:
+ * - an active row with a FUTURE `cancelAt` (the user cancelled at period
+ *   end): `cancelAt` moves to the comp end, so the provider subscription is
+ *   still cancelled 48h before it (`cancelPayPalSubscriptionsBeforeExpiry`)
+ *   and the user is not billed during or after the comp;
+ * - an ended row, or a `cancelAt` already past: `cancelAt` and
+ *   `paypalCancelledAt` are removed (else `cancel-expired` would cancel the
+ *   comped row again at once); the comp ends at `meta.compedBy.until`.
  */
-function compRawUpdate(set: ReturnType<typeof compFields>): Record<string, unknown> {
+function compRawUpdate(sub: SubscriptionDoc, set: ReturnType<typeof compFields>, now: Date): Record<string, unknown> {
     const { meta, ...top } = set;
     const $set: Record<string, unknown> = { ...top, "meta.compedBy": meta.compedBy };
     if (isRecord(meta.trial)) {
         $set["meta.trial.endDate"] = meta.trial.endDate;
         $set["meta.trial.expiredAt"] = null;
     }
-    return { $set, $unset: { cancelAt: "", paypalCancelledAt: "", "meta.pendingTenantSync": "" } };
+    const $unset: Record<string, ""> = { "meta.pendingTenantSync": "" };
+    const scheduledCancel = sub.status === "active" && !!sub.cancelAt && toDate(sub.cancelAt).getTime() > now.getTime();
+    if (scheduledCancel) $set.cancelAt = set.currentPeriodEnd;
+    else Object.assign($unset, { cancelAt: "", paypalCancelledAt: "" });
+    return { $set, $unset };
+}
+
+/**
+ * A comp is refused while the tenant has a `scheduled` plan change: the comped
+ * row would stay active past the change's date and block its activation (one
+ * active per tenant). Cancel the scheduled row first.
+ */
+async function assertNoScheduledPlanChange(sub: SubscriptionDoc, deps: BillingActionDeps): Promise<void> {
+    const rows = await deps.getDataFromDb<SubscriptionDoc>({
+        category: "subscriptions",
+        data: { tenantId: deps.systemTenantId, parentModel: "Tenant", parent_id: sub.parent_id, status: "scheduled" },
+        models: deps.models,
+        limit: 1,
+    });
+    if ((rows ?? []).length > 0) {
+        throw new Error("The tenant has a scheduled plan change. Cancel the scheduled subscription before comping.");
+    }
 }
 
 /**
@@ -295,11 +321,12 @@ export async function compPlatformSubscription(
 
     const sub = await loadPlatformSubscription(id, deps);
     if (sub.status !== expectedStatus) return notApplied(ctx.action, sub);
+    await assertNoScheduledPlanChange(sub, deps);
 
     const change = subscriptionChange(sub, expectedStatus, {}, deps);
     const set = compFields(sub, periodEnd, ctx, change.auditLogId, now);
     change.set = set;
-    change.rawUpdate = compRawUpdate(set);
+    change.rawUpdate = compRawUpdate(sub, set, now);
     const result = await commitSingle(deps, ctx, change);
     await syncTenantStatus(sub, deps);
     return result;
