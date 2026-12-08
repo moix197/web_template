@@ -1,229 +1,223 @@
 /**
- * Unit tests for pwaBridgeSession.ts pure functions.
+ * pwaBridgeSession state machine (DB injected as mocks).
  *
- * DB functions are injected as mocks — no live MongoDB required.
- * All fixtures include tenantId where applicable per CLAUDE.md testing rules.
+ * Regression coverage for the PWA bridge account takeover: secrets stored
+ * only as hashes, every transition atomic on the expected status/provider/
+ * expiry (a revoked / expired / accepted doc never transitions again), the
+ * pairing-code attempt cap, one-shot consumption and Gmail token parking.
  */
 import { describe, it, expect, vi } from "vitest";
-import { RequestStatusValues, type RequestStatus } from "@moix197/helpers";
+import { createHash } from "node:crypto";
 
-// ─── Module-level mocks ───────────────────────────────────────────────────────
-// Short-circuit the deep import chain pulled in by @moix197/db/server.
 vi.mock("@moix197/db/server", () => ({
     addItemToDb: vi.fn(),
     getDataFromDb: vi.fn(),
-    updateItemFromDb: vi.fn(),
-    connectToDatabase: vi.fn(),
+    findOneAndUpdateInDb: vi.fn(),
+    incrementItemFieldInDb: vi.fn(),
 }));
 
-// @moix197/helpers barrel imports roleHelpers.ts which requires @moix197/auth/config —
-// not available in the unit test environment. Stub the barrel but re-export the real
-// statusTypes values so our code under test receives the correct constants.
-vi.mock("@moix197/helpers", async () => {
-    const statusTypes = await import("@moix197/helpers/src/types/statusTypes");
-    return { ...statusTypes };
-});
-
-// ─── Imports (after mocks are registered) ────────────────────────────────────
-import type { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import {
+    acceptBridgeSession,
+    captureGmailBridgeTokens,
+    consumeBridgeSession,
     createBridgeSession,
-    getBridgeSession,
-    completeBridgeSession,
+    getBridgeSessionForPollSecret,
+    isPendingBridgeSession,
+    MAX_PAIRING_CODE_ATTEMPTS,
+    verifyPairingCode,
+    type BridgeDb,
 } from "../lib/pwaBridgeSession";
+import type { PwaLoginSessionDoc } from "../data/models/PwaLoginSession.model";
 
-/**
- * Shape returned by `makeMockDb`: each member is a vitest Mock at runtime (so
- * `.toHaveBeenCalledOnce()` / `.mock` access work) while ALSO being assignable
- * to the production `DbFunctions` signature (`typeof addItemToDb`, etc.). The
- * intersection lets the same object be passed as a `DbFunctions` argument
- * without per-call-site casts.
- */
-type MockDbFns = {
-    addItemToDb: ReturnType<typeof vi.fn> & typeof addItemToDb;
-    getDataFromDb: ReturnType<typeof vi.fn> & typeof getDataFromDb;
-    updateItemFromDb: ReturnType<typeof vi.fn> & typeof updateItemFromDb;
-};
+const TENANT_ID = "64b000000000000000000001";
+const USER_TENANT_ID = "64b000000000000000000002";
+const USER_ID = "64b000000000000000000003";
+const LOGIN_SESSION_ID = "0b8f8a3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
+const POLL_SECRET = "a".repeat(64);
+const PAIRING_CODE = "ABCD2345";
+const NOW = 1_700_000_000_000;
+const MODELS = {};
 
-// ─── Status constants ────────────────────────────────────────────────────────
-const STATUS_PENDING: RequestStatus = RequestStatusValues[0];   // "pending"
-const STATUS_ACCEPTED: RequestStatus = RequestStatusValues[1];  // "accepted"
+const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-const TENANT_ID = "tenant-abc-123";
-
-function makeDoc(overrides: Record<string, unknown> = {}) {
+function makeDoc(overrides: Partial<PwaLoginSessionDoc> = {}): PwaLoginSessionDoc {
     return {
-        _id: "doc-id-001",
-        loginSessionId: "uuid-test-001",
+        _id: { toString: () => "64b0000000000000000000aa" } as PwaLoginSessionDoc["_id"],
+        loginSessionId: LOGIN_SESSION_ID,
         provider: "google",
-        status: STATUS_PENDING,
-        tenantId: TENANT_ID,
-        expiresAt: new Date(Date.now() + 300_000),
+        status: "pending",
+        pollSecretHash: sha256(POLL_SECRET),
+        pairingCodeHash: sha256(PAIRING_CODE),
+        codeAttempts: 0,
+        expiresAt: new Date(NOW + 300_000),
+        createdAt: new Date(NOW),
+        updatedAt: new Date(NOW),
         ...overrides,
     };
 }
 
-function makeMockDb(overrides: Partial<{
-    addItemToDb: ReturnType<typeof vi.fn>;
-    getDataFromDb: ReturnType<typeof vi.fn>;
-    updateItemFromDb: ReturnType<typeof vi.fn>;
-}> = {}): MockDbFns {
-    return {
-        addItemToDb: overrides.addItemToDb ?? vi.fn(),
-        getDataFromDb: overrides.getDataFromDb ?? vi.fn(),
-        updateItemFromDb: overrides.updateItemFromDb ?? vi.fn(),
-    } as unknown as MockDbFns;
+function makeDb(overrides: Partial<Record<keyof BridgeDb, ReturnType<typeof vi.fn>>> = {}) {
+    const fns = {
+        addItemToDb: vi.fn().mockResolvedValue({}),
+        getDataFromDb: vi.fn().mockResolvedValue([]),
+        findOneAndUpdateInDb: vi.fn().mockResolvedValue(null),
+        incrementItemFieldInDb: vi.fn().mockResolvedValue(null),
+        ...overrides,
+    };
+    return { fns, db: fns as unknown as BridgeDb };
 }
 
-const MODELS = {}; // empty registry — functions don't touch model internals in tests
-
-// ─── createBridgeSession ─────────────────────────────────────────────────────
 describe("createBridgeSession", () => {
-    it("inserts a doc with correct fields and returns the saved doc", async () => {
-        const expectedDoc = makeDoc();
-        const db = makeMockDb({
-            addItemToDb: vi.fn().mockResolvedValue(expectedDoc),
-        });
+    it("returns the poll secret and pairing code but stores only their SHA-256", async () => {
+        const { fns, db } = makeDb();
+        const created = await createBridgeSession("google", MODELS, undefined, db, NOW);
 
-        const result = await createBridgeSession("uuid-test-001", "google", MODELS, db);
-
-        expect(db.addItemToDb).toHaveBeenCalledOnce();
-        const callArg = (db.addItemToDb as ReturnType<typeof vi.fn>).mock.calls[0][0];
-        expect(callArg.category).toBe("pwaLoginSessions");
-        expect(callArg.data.loginSessionId).toBe("uuid-test-001");
-        expect(callArg.data.provider).toBe("google");
-        expect(callArg.data.status).toBe(STATUS_PENDING);
-        expect(callArg.data.expiresAt).toBeInstanceOf(Date);
-        expect(result).toEqual(expectedDoc);
+        expect(created.pollSecret).toMatch(/^[a-f0-9]{64}$/);
+        expect(created.pairingCode).toMatch(/^[2-9A-HJ-NP-Z]{8}$/);
+        const stored = fns.addItemToDb.mock.calls[0][0].data;
+        expect(stored).toEqual(expect.objectContaining({
+            loginSessionId: created.loginSessionId,
+            provider: "google",
+            status: "pending",
+            pollSecretHash: sha256(created.pollSecret),
+            pairingCodeHash: sha256(created.pairingCode),
+            expiresAt: new Date(NOW + 300_000),
+        }));
+        expect(JSON.stringify(stored)).not.toContain(created.pollSecret);
+        expect(JSON.stringify(stored)).not.toContain(created.pairingCode);
     });
 
-    it("accepts 'gmail' as a valid provider", async () => {
-        const db = makeMockDb({
-            addItemToDb: vi.fn().mockResolvedValue(makeDoc({ provider: "gmail" })),
-        });
+    it("records the owner of a gmail bridge and refuses one without owner", async () => {
+        const { fns, db } = makeDb();
+        await createBridgeSession("gmail", MODELS, { userId: USER_ID, tenantId: TENANT_ID, userTenantId: USER_TENANT_ID }, db, NOW);
+        expect(fns.addItemToDb.mock.calls[0][0].data).toEqual(expect.objectContaining({
+            gmailUserId: USER_ID, gmailTenantId: TENANT_ID, gmailUserTenantId: USER_TENANT_ID,
+        }));
 
-        await expect(
-            createBridgeSession("uuid-gmail-001", "gmail", MODELS, db),
-        ).resolves.not.toThrow();
-        expect(db.addItemToDb).toHaveBeenCalledOnce();
-    });
-
-    it("throws UserFacingError for an invalid provider value", async () => {
-        const db = makeMockDb();
-
-        await expect(
-            createBridgeSession("uuid-001", "facebook", MODELS, db),
-        ).rejects.toMatchObject({
-            name: "UserFacingError",
-            statusCode: 400,
-        });
-
-        // DB must NOT be called when validation fails
-        expect(db.addItemToDb).not.toHaveBeenCalled();
-    });
-
-    it("throws UserFacingError for empty provider string", async () => {
-        const db = makeMockDb();
-
-        await expect(
-            createBridgeSession("uuid-001", "", MODELS, db),
-        ).rejects.toMatchObject({ name: "UserFacingError" });
-
-        expect(db.addItemToDb).not.toHaveBeenCalled();
+        await expect(createBridgeSession("gmail", MODELS, undefined, db, NOW)).rejects.toThrow(/owner/);
+        expect(fns.addItemToDb).toHaveBeenCalledTimes(1);
     });
 });
 
-// ─── getBridgeSession ────────────────────────────────────────────────────────
-describe("getBridgeSession", () => {
-    it("returns the first matching doc when found", async () => {
+describe("getBridgeSessionForPollSecret", () => {
+    it("returns the doc only for the poll-secret holder", async () => {
+        const { db } = makeDb({ getDataFromDb: vi.fn().mockResolvedValue([makeDoc()]) });
+        expect(await getBridgeSessionForPollSecret(LOGIN_SESSION_ID, POLL_SECRET, MODELS, db)).not.toBeNull();
+        expect(await getBridgeSessionForPollSecret(LOGIN_SESSION_ID, "b".repeat(64), MODELS, db)).toBeNull();
+    });
+});
+
+describe("verifyPairingCode", () => {
+    it("accepts the right code without counting an attempt", async () => {
+        const { fns, db } = makeDb();
+        expect(await verifyPairingCode(makeDoc(), PAIRING_CODE, MODELS, db)).toBe(true);
+        expect(fns.incrementItemFieldInDb).not.toHaveBeenCalled();
+    });
+
+    it("counts a wrong code atomically (capped filter) and does not revoke under the cap", async () => {
+        const { fns, db } = makeDb({ incrementItemFieldInDb: vi.fn().mockResolvedValue(makeDoc({ codeAttempts: 1 })) });
+        expect(await verifyPairingCode(makeDoc(), "ZZZZ2222", MODELS, db)).toBe(false);
+        expect(fns.incrementItemFieldInDb).toHaveBeenCalledWith(expect.objectContaining({
+            field: "codeAttempts",
+            filter: expect.objectContaining({ status: "pending", codeAttempts: { $lt: MAX_PAIRING_CODE_ATTEMPTS } }),
+        }));
+        expect(fns.findOneAndUpdateInDb).not.toHaveBeenCalled();
+    });
+
+    it("revokes the bridge (and wipes its material) at the attempt cap", async () => {
+        const { fns, db } = makeDb({
+            incrementItemFieldInDb: vi.fn().mockResolvedValue(makeDoc({ codeAttempts: MAX_PAIRING_CODE_ATTEMPTS })),
+        });
+        expect(await verifyPairingCode(makeDoc(), "ZZZZ2222", MODELS, db)).toBe(false);
+        expect(fns.findOneAndUpdateInDb).toHaveBeenCalledWith(expect.objectContaining({
+            filter: expect.objectContaining({ status: "pending" }),
+            update: expect.objectContaining({ status: "revoked", pairingCodeHash: "", sessionClaims: null, gmailCredentials: "" }),
+        }));
+    });
+});
+
+describe("acceptBridgeSession", () => {
+    it("transitions only a pending, unexpired doc of the provider with the verified code (one atomic update)", async () => {
         const doc = makeDoc();
-        const db = makeMockDb({
-            getDataFromDb: vi.fn().mockResolvedValue([doc]),
-        });
+        const { fns, db } = makeDb({ findOneAndUpdateInDb: vi.fn().mockResolvedValue(doc) });
+        const claims = { userId: USER_ID, authTime: NOW + 1 };
 
-        const result = await getBridgeSession("uuid-test-001", MODELS, db);
-        expect(result).toEqual(doc);
+        expect(await acceptBridgeSession(doc, "google", { sessionClaims: claims }, MODELS, db, NOW)).toBe(true);
+        expect(fns.findOneAndUpdateInDb).toHaveBeenCalledWith(expect.objectContaining({
+            filter: {
+                loginSessionId: LOGIN_SESSION_ID,
+                provider: "google",
+                status: "pending",
+                expiresAt: { $gt: new Date(NOW) },
+                pairingCodeHash: doc.pairingCodeHash,
+                codeAttempts: { $lt: MAX_PAIRING_CODE_ATTEMPTS },
+            },
+            update: { status: "accepted", pairingCodeHash: "", sessionClaims: claims },
+        }));
     });
 
-    it("returns null for an unknown loginSessionId", async () => {
-        const db = makeMockDb({
-            getDataFromDb: vi.fn().mockResolvedValue([]),
-        });
-
-        const result = await getBridgeSession("nonexistent-uuid", MODELS, db);
-        expect(result).toBeNull();
-    });
-
-    it("returns null when DB returns null", async () => {
-        const db = makeMockDb({
-            getDataFromDb: vi.fn().mockResolvedValue(null),
-        });
-
-        const result = await getBridgeSession("nonexistent-uuid", MODELS, db);
-        expect(result).toBeNull();
+    it("reports false when the doc was revoked, expired or already accepted meanwhile", async () => {
+        const { db } = makeDb({ findOneAndUpdateInDb: vi.fn().mockResolvedValue(null) });
+        expect(await acceptBridgeSession(makeDoc(), "google", {}, MODELS, db, NOW)).toBe(false);
     });
 });
 
-// ─── completeBridgeSession ───────────────────────────────────────────────────
-describe("completeBridgeSession", () => {
-    it("updates status to 'accepted' and stores sessionToken", async () => {
-        const pendingDoc = makeDoc({ status: STATUS_PENDING });
-        const acceptedDoc = makeDoc({ status: STATUS_ACCEPTED, sessionToken: "tok-xyz" });
-
-        const db = makeMockDb({
-            getDataFromDb: vi.fn().mockResolvedValue([pendingDoc]),
-            updateItemFromDb: vi.fn().mockResolvedValue(acceptedDoc),
+describe("consumeBridgeSession", () => {
+    it("is one atomic accepted → revoked for the poll-secret hash, wiping the stored result", async () => {
+        const { fns, db } = makeDb({
+            findOneAndUpdateInDb: vi.fn().mockResolvedValueOnce(makeDoc({ status: "accepted" })).mockResolvedValue(null),
         });
+        const params = { loginSessionId: LOGIN_SESSION_ID, provider: "google" as const, pollSecret: POLL_SECRET };
 
-        const result = await completeBridgeSession(
-            "uuid-test-001",
-            "tok-xyz",
-            MODELS,
-            db,
-        );
+        expect(await consumeBridgeSession(params, MODELS, db, NOW)).not.toBeNull();
+        // Replay / racing second poll: nothing left to consume
+        expect(await consumeBridgeSession(params, MODELS, db, NOW)).toBeNull();
+        expect(fns.findOneAndUpdateInDb).toHaveBeenCalledWith(expect.objectContaining({
+            filter: expect.objectContaining({
+                status: "accepted",
+                provider: "google",
+                pollSecretHash: sha256(POLL_SECRET),
+                expiresAt: { $gt: new Date(NOW) },
+            }),
+            update: expect.objectContaining({ status: "revoked", sessionClaims: null, gmailCredentials: "" }),
+        }));
+    });
+});
 
-        expect(db.updateItemFromDb).toHaveBeenCalledOnce();
-        const updateCall = (db.updateItemFromDb as ReturnType<typeof vi.fn>).mock.calls[0][0];
-        expect(updateCall.data.status).toBe(STATUS_ACCEPTED);
-        expect(updateCall.data.sessionToken).toBe("tok-xyz");
-        expect(result).toEqual(acceptedDoc);
+describe("captureGmailBridgeTokens / isPendingBridgeSession", () => {
+    it("parks tokens once, only on a pending bridge of the same tenant/userTenant, without accepting it", async () => {
+        const { fns, db } = makeDb({ findOneAndUpdateInDb: vi.fn().mockResolvedValue(makeDoc({ provider: "gmail" })) });
+        const captured = await captureGmailBridgeTokens({
+            loginSessionId: LOGIN_SESSION_ID,
+            tenantId: TENANT_ID,
+            userTenantId: USER_TENANT_ID,
+            email: "victim@gmail.com",
+            encryptedCredentials: "iv:tag:data",
+            confirmNonce: "nonce-1",
+        }, MODELS, db, NOW);
+
+        expect(captured).toBe(true);
+        const call = fns.findOneAndUpdateInDb.mock.calls[0][0];
+        expect(call.filter).toEqual(expect.objectContaining({
+            provider: "gmail",
+            status: "pending",
+            gmailTenantId: TENANT_ID,
+            gmailUserTenantId: USER_TENANT_ID,
+            confirmNonceHash: { $exists: false },
+        }));
+        expect(call.update).toEqual(expect.objectContaining({ confirmNonceHash: sha256("nonce-1"), gmailCredentials: "iv:tag:data" }));
+        expect(call.update.status).toBeUndefined();
     });
 
-    it("is idempotent — second call on an already-accepted doc does not call updateItemFromDb again", async () => {
-        const acceptedDoc = makeDoc({ status: STATUS_ACCEPTED, sessionToken: "tok-xyz" });
+    it("a captured, expired or other-provider bridge is not pending for the Gmail state check", async () => {
+        const pending = makeDb({ getDataFromDb: vi.fn().mockResolvedValue([makeDoc({ provider: "gmail" })]) });
+        const captured = makeDb({ getDataFromDb: vi.fn().mockResolvedValue([makeDoc({ provider: "gmail", confirmNonceHash: "x" })]) });
+        const expired = makeDb({ getDataFromDb: vi.fn().mockResolvedValue([makeDoc({ provider: "gmail", expiresAt: new Date(NOW - 1) })]) });
+        const google = makeDb({ getDataFromDb: vi.fn().mockResolvedValue([makeDoc()]) });
 
-        const db = makeMockDb({
-            getDataFromDb: vi.fn().mockResolvedValue([acceptedDoc]),
-            updateItemFromDb: vi.fn(),
-        });
-
-        const result = await completeBridgeSession(
-            "uuid-test-001",
-            "tok-xyz",
-            MODELS,
-            db,
-        );
-
-        // Should return the existing doc without calling update
-        expect(db.updateItemFromDb).not.toHaveBeenCalled();
-        expect(result).toEqual(acceptedDoc);
-    });
-
-    it("returns null when the session doc does not exist (no update, no error)", async () => {
-        const db = makeMockDb({
-            getDataFromDb: vi.fn().mockResolvedValue([]),
-            updateItemFromDb: vi.fn(),
-        });
-
-        const result = await completeBridgeSession(
-            "nonexistent-uuid",
-            "tok-xyz",
-            MODELS,
-            db,
-        );
-
-        expect(db.updateItemFromDb).not.toHaveBeenCalled();
-        expect(result).toBeNull();
+        expect(await isPendingBridgeSession(LOGIN_SESSION_ID, "gmail", MODELS, pending.db, NOW)).toBe(true);
+        expect(await isPendingBridgeSession(LOGIN_SESSION_ID, "gmail", MODELS, captured.db, NOW)).toBe(false);
+        expect(await isPendingBridgeSession(LOGIN_SESSION_ID, "gmail", MODELS, expired.db, NOW)).toBe(false);
+        expect(await isPendingBridgeSession(LOGIN_SESSION_ID, "gmail", MODELS, google.db, NOW)).toBe(false);
     });
 });
