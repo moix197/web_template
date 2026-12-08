@@ -1,6 +1,6 @@
 import { Queue, Worker } from "bullmq";
 import { logger } from "@moix197/observability/server";
-import { sanitizeObject } from "@moix197/observability";
+import { sanitizeJobData } from "./jobDataRedaction";
 import { idToString, isObjectIdString } from "@moix197/helpers";
 import { getRedisConnection, closeRedisConnection } from "./connection";
 import { getQueueConfig, DEFAULT_JOB_OPTIONS } from "./config";
@@ -510,8 +510,9 @@ class QueueManagerClass {
      *   validation bug never reaches Redis with attacker-controlled input.
      * - Returns up to `JOB_LIST_LIMIT` jobs per state across
      *   waiting/active/completed/failed/delayed.
-     * - `data` and `returnvalue` are passed through `sanitizeObject` to strip
-     *   PII keys (email, phone, token, etc.) before leaving the server.
+     * - `data` and `returnvalue` are passed through `sanitizeJobData` to strip
+     *   PII keys and job secrets (email, token, to, magicLink, approveUrl,
+     *   html, ...) before leaving the server.
      * - `failedReason` is truncated to `FAILED_REASON_MAX_LEN` characters.
      */
     async getJobsByQueue(queueName: string): Promise<SanitizedJobSummary[]> {
@@ -538,8 +539,8 @@ class QueueManagerClass {
                 queueName,
                 name: job.name,
                 state,
-                data: sanitizeObject(job.data),
-                returnValue: sanitizeObject(job.returnvalue),
+                data: sanitizeJobData(job.data),
+                returnValue: sanitizeJobData(job.returnvalue),
                 failedReason: job.failedReason
                     ? String(job.failedReason).slice(0, FAILED_REASON_MAX_LEN)
                     : undefined,

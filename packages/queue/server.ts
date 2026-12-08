@@ -25,6 +25,7 @@ export { getQueueDriver, isInlineQueueDriver } from "./src/driver";
 export type { QueueDriver } from "./src/driver";
 // JSON round-trip that BullMQ applies to job data (for inline fallbacks)
 export { toSerializedJobData } from "./src/inlineDriver";
+export { JOB_SECRET_FIELDS, sanitizeJobData, redactJobHistoryRecord } from "./src/jobDataRedaction";
 export type {
     InlineDeferFn,
     RecurringJobRunResult,
