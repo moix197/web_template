@@ -1,3 +1,4 @@
+import { requireSystemTenantId } from "@/lib/systemTenant";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { getRequestContext } from "@moix197/next-server";
 import { isObjectIdString } from "@moix197/helpers";
@@ -190,7 +191,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
     // SECURITY: the workspace whose membership the auth middleware verified
     // (tenantIdFrom reads body.activeTenant._id).
     const userTenantId = String(ctx.tenantId ?? body.activeTenant._id);
-    const systemTenantId = process.env.SYSTEM_TENANT_ID!;
+    const systemTenantId = requireSystemTenantId();
 
     // Ids reach DB filters: reject anything that isn't a plain ObjectId string
     // (an object would act as a query operator). merchantAccountId may be

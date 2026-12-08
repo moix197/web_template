@@ -36,6 +36,7 @@ client code but only exposes utilities (sequence IDs) and types.
 | Export                    | Kind     | Purpose                                              |
 | ------------------------- | -------- | ---------------------------------------------------- |
 | `getDataFromDb`           | function | Query documents with tenant scoping and population. Optional `limit` and `skip` arguments are forwarded to the underlying `findDocuments` chain (used by URL-driven pagination via the `_limit`/`_offset` reserved tokens). Reads are capped at `DB_MAX_QUERY_LIMIT` (see below). Visibility filters fail closed: if the visibility builder throws, the read throws instead of running unfiltered. |
+| `buildReadVisibilityFilter` | function | The visibility filter `getDataFromDb` ANDs into reads (`data.scope: "related"` → parent membership, else membership + visibility rules); `null` when neither applies. Throws a generic read error when the builder throws (fail closed). Exported so writes by id apply the identical decision (`buildReadableItemFilter` in `@moix197/server-helpers`). |
 | `addItemToDb`             | function | Insert a document with validation.                   |
 | `updateItemFromDb`        | function | Update a document by `_id`; `filterValues` (e.g. `{ tenantId }`) adds constraints but never replaces `_id`. |
 | `deleteItemFromDb`        | function | Delete a document by `_id`; optional `filterValues` (e.g. `{ tenantId }`) adds constraints but never replaces `_id`. |
@@ -86,7 +87,7 @@ Row types are declared by the caller and not validated (like mongoose's `lean<T>
 | `RateLimitBucketModel`, `MongoRateLimitStore` | types | Structural model / store shapes (db keeps no workspace deps, so it does not import `@moix197/rate-limit`). |
 | `RecurringJobRunModel` | type | Structural model shape `claimRecurringJobRun` takes as `runModel`. |
 
-Infra models (`RecurringJobRun`, `WebhookEvent`, `RateLimitBucket`) carry `tenantId = SYSTEM_TENANT_ID`. **Deliberate exception:** the base-app `PwaLoginSession` model (PWA OAuth bridge rendezvous) has no `tenantId` at all: it is created before any login, so no tenant exists for it; it is reached only by its unguessable `loginSessionId` and expires via a 300 s TTL. Its by-`_id` writes are therefore outside the tenant write guard on purpose.
+Infra models (`RecurringJobRun`, `WebhookEvent`, `RateLimitBucket`) carry `tenantId = SYSTEM_TENANT_ID`. **Deliberate exception:** the base-app `PwaLoginSession` model (PWA OAuth bridge rendezvous) has no `tenantId` at all: it is created before any login, so no tenant exists for it; it is reached only by its unguessable `loginSessionId` (results only with its hashed one-time poll secret) and expires via a 300 s TTL. Its by-`_id` writes are therefore outside the tenant write guard on purpose; its Gmail owner fields are named `gmailTenantId` / `gmailUserTenantId` so it is not mistaken for tenant data. Its state transitions (pending → accepted → revoked) are single `findOneAndUpdateInDb` claims on the expected status.
 
 ### Audit log (`@moix197/db/server`)
 

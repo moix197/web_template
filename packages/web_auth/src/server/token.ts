@@ -1,5 +1,12 @@
 // Internal wrapper — all next-auth/jwt usage goes through here
-import { getToken as nextAuthGetToken, type JWT } from "next-auth/jwt";
+import { encode as nextAuthEncode, getToken as nextAuthGetToken, type JWT } from "next-auth/jwt";
+
+export const SECURE_SESSION_COOKIE_NAME = "__Secure-authjs.session-token";
+export const SESSION_COOKIE_NAME = "authjs.session-token";
+
+function resolveAuthSecret(secret?: string): string | undefined {
+    return secret ?? process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
+}
 
 /**
  * Extract the auth token from a request.
@@ -21,12 +28,11 @@ export async function getAuthToken({
     req: Request;
     secret?: string;
 }): Promise<JWT | null> {
-    const resolvedSecret =
-        secret ?? process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
+    const resolvedSecret = resolveAuthSecret(secret);
     const cookieHeader = req.headers.get("cookie") ?? "";
-    const cookieName = cookieHeader.includes("__Secure-authjs.session-token")
-        ? "__Secure-authjs.session-token"
-        : "authjs.session-token";
+    const cookieName = cookieHeader.includes(SECURE_SESSION_COOKIE_NAME)
+        ? SECURE_SESSION_COOKIE_NAME
+        : SESSION_COOKIE_NAME;
 
     // Pass BOTH `cookieName` (so v5 reads the right cookie) and `salt` (so it
     // decrypts with the matching value). Omitting `cookieName` lets v5 fall back
@@ -41,4 +47,32 @@ export async function getAuthToken({
         secureCookie,
         salt: cookieName,
     });
+}
+
+/**
+ * Mints a NEW session cookie value (Auth.js JWE) for `token`, readable by
+ * `getAuthToken` / Auth.js. Used where a session is issued outside the
+ * Auth.js callback flow (PWA bridge): never copy another browser's cookie.
+ */
+export async function encodeSessionToken({
+    token,
+    secureCookie,
+    maxAgeSeconds,
+    secret,
+}: {
+    token: JWT;
+    secureCookie: boolean;
+    maxAgeSeconds: number;
+    secret?: string;
+}): Promise<{ name: string; value: string }> {
+    const resolvedSecret = resolveAuthSecret(secret);
+    if (!resolvedSecret) throw new Error("Server misconfiguration: missing AUTH_SECRET.");
+    const name = secureCookie ? SECURE_SESSION_COOKIE_NAME : SESSION_COOKIE_NAME;
+    const value = await nextAuthEncode({
+        token,
+        secret: resolvedSecret,
+        salt: name,
+        maxAge: maxAgeSeconds,
+    });
+    return { name, value };
 }

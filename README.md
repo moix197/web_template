@@ -1527,6 +1527,8 @@ QUEUE_SUBSCRIPTION_CRON=*/15 * * * *  # Every 15 minutes
 SYSTEM_TENANT_ID=your-system-tenant-id  # For subscription workers
 ```
 
+`SYSTEM_TENANT_ID` must be the system tenant's 24-hex ObjectId. Every request-time filter pinned to the system tenant reads it through `requireSystemTenantId()` (`apps/base-app/src/lib/systemTenant.ts`), which throws when it is unset or malformed, so a missing value fails the request instead of collapsing `{ tenantId }` into a filter that matches every tenant (`/api/global/data`, `system.*` bulk reads, admin queue / user-activity routes, payment and subscription routes, payment webhooks).
+
 **3. Start Your Application**
 
 Workers initialize automatically on app startup via `setupAllModules()`.
@@ -3060,8 +3062,16 @@ UPLOAD_MAX_BYTES=26214400   # Optional: per-file upload cap (default 25 MiB)
 item folder after checking that the category is a config key of the tenant's industry, the item id is an
 ObjectId, the item belongs to the caller's tenant (`findTenantItem`) and the caller passes
 `checkUpdatePermission`. A client `parentId` must be a folder of the caller's tenant inside that item
-folder; `subFolder` / category segments must match `[A-Za-z0-9_-]{1,64}`. Bodies larger than
-`UPLOAD_MAX_BYTES` (plus multipart overhead) are rejected before buffering, and content types outside an
+folder; `subFolder` / category segments must match `[A-Za-z0-9_-]{1,64}`. `/api/upload` requires a
+numeric `Content-Length` (411 otherwise), answers 413 when it exceeds `UPLOAD_MAX_BYTES` + 64 KiB multipart
+overhead, verifies the session before reading the body, and enforces the same cap on the stream while
+parsing (a lying `Content-Length` cannot bypass it; `apps/base-app/src/lib/boundedRequestBody.ts`). The
+payment and Gmail push webhooks read their raw body capped at 1 MiB (413). `/api/fileSystem/renameItem`
+applies delete's owner rule (uploader, or a role with global `fileSystem` visibility) plus the same item
+update check on the `<tenantId>/<category>/<itemId>` folder the entry lives in; category roots and item
+folders cannot be renamed, the new name must pass `isSafeItemName`, may not be ObjectId-shaped and may
+not collide with a sibling. `createFolder` likewise refuses ObjectId-shaped names at the `<tenantId>/<category>/<name>` level
+(where item folders live). Content types outside an
 allowlist (images, PDF, plain text/CSV, Office, zip, mp3/mp4) are stored as `application/octet-stream`.
 File-object fields (`validateFileObject`) only accept URLs under `NEXT_PUBLIC_SUPABASE_URL/storage/v1/`
 or `NEXT_PUBLIC_IMAGE_BASE_URL` (https-only when neither is set). `/api/pdf/extract-and-update` never
@@ -3965,6 +3975,7 @@ PAYMENT_ENCRYPTION_SALT=your-encryption-salt
 SYSTEM_TENANT_ID=your-system-tenant-id              # Admin tenant ID (required for workers)
 UPLOADS_ROOT_PATH=path_to_uploads_directory         # File upload directory
 UPLOAD_MAX_BYTES=26214400                           # Optional: per-file upload cap (default 25 MiB)
+API_JSON_MAX_BYTES=1048576                          # Optional: JSON body cap for middleware routes (default 1 MiB; create/update/bulkCreate allow 8 MiB)
 MAGIC_LINK_RATE_LIMIT_PER_EMAIL_IP=3                # Optional: magic-link requests per email + client IP per window
 MAGIC_LINK_RATE_LIMIT_PER_EMAIL=5                   # Optional: magic-link requests per email (all IPs) per window (default 5)
 RATE_LIMIT_TRUSTED_PROXY=1                          # Docker only: reverse proxies APPENDING X-Forwarded-For (unset = no client IP, see below)
@@ -3972,6 +3983,7 @@ RATE_LIMIT_REQUIRE_CLIENT_IP=false                  # Optional: true = refuse to
 RATE_LIMIT_NO_IP_SEND_MAGIC_LINK=30                 # Optional: site-wide send-magic-link requests/min when the client IP is unknown
 RATE_LIMIT_NO_IP_VERIFY_OTP=30                      # Optional: site-wide verify-otp requests/min when the client IP is unknown
 RATE_LIMIT_NO_IP_PWA_BRIDGE_CREATE=60               # Optional: site-wide pwa-bridge/create requests/min when the client IP is unknown
+RATE_LIMIT_NO_IP_PWA_BRIDGE_COMPLETE=120            # Optional: site-wide pwa-bridge/complete requests/min when the client IP is unknown
 APP_BIND_ADDRESS=0.0.0.0                            # Docker: host address the app port binds to; 127.0.0.1 when behind a local reverse proxy
 MAGIC_LINK_RATE_LIMIT_WINDOW_MS=900000              # Optional: rate limit window (15 min)
 MAGIC_LINK_TTL_MINUTES=30                           # Optional: magic-link / OTP lifetime in minutes (default 30)
@@ -4120,7 +4132,8 @@ rs.status()                         # Check replica set status
 Applies to Docker and Vercel deployments:
 
 -   **Gmail push:** `GMAIL_PUBSUB_AUDIENCE` and `GMAIL_PUBSUB_SERVICE_ACCOUNT` must both be set (the latter = the push subscription's auth service account). If either is unset every push is **silently dropped**: the webhook still answers `200` (to avoid Pub/Sub retry storms) and only logs `[GmailWebhook] ... not configured`.
--   **Gmail OAuth connect:** the callback requires the `gmail_oauth_nonce` cookie (Secure outside `NODE_ENV=development`) and a logged-in member of the state's workspace, so production must be served over **https**. `GMAIL_REDIRECT_URI` must use the **same host** the user started the connect flow on (e.g. not `www.` vs apex), otherwise the cookie isn't sent and the connect fails with `emailConnect=error`. PWA bridge connects (`?pwa=1`, finished in the system browser) are accepted instead while their bridge session is still pending (5-minute TTL).
+-   **Gmail OAuth connect:** the callback requires the `gmail_oauth_nonce` cookie (Secure outside `NODE_ENV=development`) and a logged-in member of the state's workspace, so production must be served over **https**. `GMAIL_REDIRECT_URI` must use the **same host** the user started the connect flow on (e.g. not `www.` vs apex), otherwise the cookie isn't sent and the connect fails with `emailConnect=error`. PWA bridge connects (`?pwa=1`, finished in the system browser) never activate from the browser: the callback parks the tokens encrypted on the pending bridge (5-minute TTL, same `PAYMENT_ENCRYPTION_KEY`/`_SALT` as integration credentials), the consenting browser must type the pairing code the app shows, and the integration becomes `connected` only when the user who started the connect claims it from the app (`POST /api/email/connect/gmail/claim`). Unclaimed tokens are dropped with the bridge by its TTL.
+-   **PWA Google sign-in bridge** (installed app → system browser): `create` returns a one-time `pollSecret` (stored hashed) and an 8-character `pairingCode`; the browser page `/auth/pwa-bridge-start` never acts on load, requires a Google sign-in made inside the flow (JWT `authTime` after the bridge was created; an existing browser session is never exported) and the typed pairing code, then `POST /api/auth/pwa-bridge/complete` (same-origin only). `POST /api/auth/pwa-bridge/poll` (needs `pollSecret`) mints a new session for the app once.
 -   **MercadoPago:** the system tenant's connected account needs its **webhook secret** (MercadoPago > Your integrations > Webhooks) saved in the payment provider form (`credentials.mp_webhook_secret`). Without it every notification is rejected (`401`). Signatures older than 72h are rejected as replays. The URL registered at MercadoPago decides which account verifies: `/api/webhooks/mercadopago` (no parameter) = the system account (platform billing; already-registered URLs keep working unchanged). A **tenant-owned** MercadoPago account must register `/api/webhooks/mercadopago?account=<its merchantAccount _id>` in its own MercadoPago application, with that account's own webhook secret; its events can then only change that tenant's records. The request body never selects the account.
 -   **PayPal:** verification uses the global `PAYPAL_WEBHOOK_ID` (the platform REST app's webhook) with the system tenant's connected PayPal account. A customer-tenant event (invoice payment/refund) is applied only if that tenant's connected PayPal account uses the same app (`pp_client_id`) and mode; tenants on their own PayPal app get no webhooks here (their captures are recorded by `/api/payments/capture`).
 -   **Payment webhooks** (`/api/webhooks/[provider]`): invalid signature → `401`, unknown provider or unknown `?account` → `404`, processing failure → `5xx` and the dedupe record is released so the provider's retry is processed. An event naming a tenant the verifying account may not affect is logged at error (account id, owner, claimed tenant) and answered `200` with `status: "error"`, with no writes. A "record not found yet" miss (`5xx`, retried) becomes permanent after `PAYMENT_WEBHOOK_RETRY_WINDOW_HOURS` (default `6`) from the provider's event time: logged at error, marked `failed`, answered `200`.
@@ -4190,7 +4203,7 @@ The tick returns `401` without the bearer, `409` if `QUEUE_DRIVER` is not `inlin
 | Tenant daily LLM budget (`AI_LLM_TENANT_DAILY_REQUESTS`) | `@moix197/ai-email` `consumeTenantLlmBudget` | pinned |
 | AI draft regenerate (10/h per member) | `rateLimit` lifecycle hook (`@moix197/server-helpers`) | pinned |
 | Magic link per email+IP and per email, workspace invites per tenant / user | `apps/base-app/src/lib/magicLinkRateLimit.ts`, `inviteRateLimit.ts` | pinned |
-| Per-IP: `send-magic-link` (5/min), `verify-otp` (5/min), `pwa-bridge/create` (10/min); with no client IP one site-wide bucket each (`RATE_LIMIT_NO_IP_SEND_MAGIC_LINK` 30/min, `RATE_LIMIT_NO_IP_VERIFY_OTP` 30/min, `RATE_LIMIT_NO_IP_PWA_BRIDGE_CREATE` 60/min) | `durableIpRateLimit(prefix, limit, { noIpLimit })` route policies: the required per-route `prefix` keeps each route's per-IP and no-IP buckets separate from each other and from the global 400/min default | Redis-first |
+| Per-IP: `send-magic-link` (5/min), `verify-otp` (5/min), `pwa-bridge/create` (10/min), `pwa-bridge/complete` (20/min); with no client IP one site-wide bucket each (`RATE_LIMIT_NO_IP_SEND_MAGIC_LINK` 30/min, `RATE_LIMIT_NO_IP_VERIFY_OTP` 30/min, `RATE_LIMIT_NO_IP_PWA_BRIDGE_CREATE` 60/min, `RATE_LIMIT_NO_IP_PWA_BRIDGE_COMPLETE` 120/min) | `durableIpRateLimit(prefix, limit, { noIpLimit })` route policies: the required per-route `prefix` keeps each route's per-IP and no-IP buckets separate from each other and from the global 400/min default | Redis-first |
 
 **Pinned** (`pinDurableStore: true`): money/email limits count only in Mongo whenever the store is registered, even with Redis up, so a Redis flap can't restart their count (switching stores would allow up to 2x per flap). **Redis-first**: Redis when healthy, Mongo otherwise; a flap can overshoot these high-volume per-IP limits briefly.
 

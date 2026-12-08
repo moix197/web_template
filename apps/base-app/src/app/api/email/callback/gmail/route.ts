@@ -1,29 +1,24 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { setupEmailIntegrations } from "@/config/setupEmailIntegrations";
 import { setupMailer } from "@/config/setupMailer";
 import { basicModels } from "@/data/models/models";
-import { getDataFromDb, addItemToDb, updateItemFromDb } from "@moix197/db/server";
-import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
-import type { IdLike } from "@moix197/helpers";
-import {
-    exchangeCodeForTokens,
-    getConnectedEmail,
-    registerWatch,
-} from "@moix197/email-integrations/server";
-import { completeBridgeSession, isPendingBridgeSession } from "@/lib/pwaBridgeSession";
+import { exchangeCodeForTokens, getConnectedEmail } from "@moix197/email-integrations/server";
+import type { OAuthTokens } from "@moix197/email-integrations";
+import { captureGmailBridgeTokens, isPendingBridgeSession } from "@/lib/pwaBridgeSession";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { setupAuth } from "@/config/setupAuth";
 import {
     GMAIL_OAUTH_NONCE_COOKIE,
     GMAIL_OAUTH_NONCE_COOKIE_PATH,
+    PWA_BRIDGE_CONFIRM_COOKIE,
+    getPwaBridgeConfirmCookieOptions,
     verifyGmailOAuthState,
+    type GmailOAuthState,
 } from "@/lib/gmailOAuthState";
-
-/** `emailIntegrations` row: only its id is read. */
-interface EmailIntegrationRow {
-    _id: IdLike;
-}
+import { activateGmailIntegration } from "@/lib/gmailIntegrationActivation";
+import { encryptGmailBridgeTokens } from "@/lib/gmailBridgeTokens";
 
 // Membership of the logged-in user in the state's tenant (same guard as the connect route)
 async function getSessionUserTenantId(req: Request, tenantId: string): Promise<string | null> {
@@ -47,6 +42,38 @@ function redirectAndClearNonce(req: Request, outcome: "success" | "error"): Next
     return res;
 }
 
+/**
+ * PWA bridge: nothing is activated here. The tokens are parked (encrypted)
+ * on the bridge, this browser gets the confirm cookie and is sent to the
+ * confirm page, where the user must type the pairing code shown in the app;
+ * then the user who started the connect claims them from the app.
+ */
+async function parkBridgeTokens(
+    req: Request,
+    state: GmailOAuthState & { loginSessionId: string },
+    tokens: OAuthTokens,
+    email: string,
+): Promise<NextResponse> {
+    const confirmNonce = crypto.randomBytes(32).toString("hex");
+    const captured = await captureGmailBridgeTokens(
+        {
+            loginSessionId: state.loginSessionId,
+            tenantId: state.tenantId,
+            userTenantId: state.userTenantId,
+            email,
+            encryptedCredentials: encryptGmailBridgeTokens(tokens, state.tenantId),
+            confirmNonce,
+        },
+        basicModels,
+    );
+    if (!captured) throw new Error("PWA bridge session is not pending");
+
+    const confirmUrl = `/auth/pwa-bridge-start?loginSessionId=${encodeURIComponent(state.loginSessionId)}`;
+    const res = NextResponse.redirect(new URL(confirmUrl, req.url));
+    res.cookies.set(PWA_BRIDGE_CONFIRM_COOKIE, confirmNonce, getPwaBridgeConfirmCookieOptions());
+    return res;
+}
+
 export async function GET(req: Request): Promise<NextResponse> {
     // Ensure config is loaded (this route is not wrapped in customApiHandler)
     setupAuth();
@@ -64,7 +91,7 @@ export async function GET(req: Request): Promise<NextResponse> {
 
     try {
         const cookieNonce = (await cookies()).get(GMAIL_OAUTH_NONCE_COOKIE)?.value;
-        const { tenantId, loginSessionId } = await verifyGmailOAuthState(state, cookieNonce, {
+        const verified = await verifyGmailOAuthState(state, cookieNonce, {
             stateSecret: process.env.EMAIL_INTEGRATION_STATE_SECRET,
             getSessionUserTenantId: (stateTenantId) => getSessionUserTenantId(req, stateTenantId),
             isPendingGmailBridgeSession: (sessionId) =>
@@ -77,75 +104,11 @@ export async function GET(req: Request): Promise<NextResponse> {
         // Get the Gmail address
         const email = await getConnectedEmail(tokens.accessToken);
 
-        // Check for existing integration (reconnect)
-        const existing = await getDataFromDb<EmailIntegrationRow>({
-            category: "emailIntegrations",
-            data: { tenantId, provider: "gmail", email },
-            models: basicModels,
-        });
-
-        // Register Gmail push watch (skipped in local/development — Gmail cannot reach localhost)
-        // In staging/production this runs unconditionally; missing GMAIL_PUBSUB_TOPIC will throw and fail loudly.
-        let watchResult: { historyId: string | null; watchExpiry: Date | null } = { historyId: null, watchExpiry: null };
-        if (process.env.GMAIL_PUBSUB_TOPIC) {
-            watchResult = await registerWatch(tokens);
+        if (verified.loginSessionId) {
+            return await parkBridgeTokens(req, { ...verified, loginSessionId: verified.loginSessionId }, tokens, email);
         }
 
-        const credentialData = {
-            accessToken: tokens.accessToken,
-            refreshToken: tokens.refreshToken,
-            tokenExpiry: tokens.tokenExpiry,
-        };
-
-        if (existing && existing.length > 0) {
-            // Reconnect: upsert existing doc
-            await updateItemFromDb({
-                category: "emailIntegrations",
-                id: existing[0]._id.toString(),
-                data: {
-                    status: "connected",
-                    credentials: credentialData,
-                    disconnectReason: undefined,
-                    syncStatus: "ok",
-                    historyId: watchResult.historyId,
-                    watchExpiry: watchResult.watchExpiry,
-                    scopes: ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.modify"],
-                },
-                models: basicModels,
-                filterValues: { tenantId },
-            });
-            await secureBroadcast({ event: "category:itemUpdated", category: "emailIntegrations", itemId: existing[0]._id.toString(), tenantId }).catch(() => {});
-        } else {
-            // New integration
-            const created = await addItemToDb<EmailIntegrationRow>({
-                category: "emailIntegrations",
-                data: {
-                    tenantId,
-                    provider: "gmail",
-                    status: "connected",
-                    email,
-                    credentials: credentialData,
-                    historyId: watchResult.historyId,
-                    watchExpiry: watchResult.watchExpiry,
-                    scopes: ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.modify"],
-                    syncStatus: "ok",
-                },
-                models: basicModels,
-            });
-            if (created) {
-                await secureBroadcast({ event: "category:itemCreated", category: "emailIntegrations", itemId: created._id.toString(), tenantId }).catch(() => {});
-            }
-        }
-
-        // If this connect was initiated from a PWA bridge flow, signal completion
-        // and redirect to the bridge-done page so the system browser shows context.
-        if (loginSessionId) {
-            await completeBridgeSession(loginSessionId, "", basicModels);
-            return NextResponse.redirect(
-                new URL("/auth/pwa-bridge-done?result=emailConnect=success", req.url),
-            );
-        }
-
+        await activateGmailIntegration({ tenantId: verified.tenantId, email, tokens });
         return redirectAndClearNonce(req, "success");
     } catch (err) {
         console.error("[Gmail callback] Error:", err);

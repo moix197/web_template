@@ -73,6 +73,19 @@ describe("fetchSystemCategory", () => {
         });
     });
 
+    // Regression: an unset SYSTEM_TENANT_ID made the filter `{ tenantId: undefined }`,
+    // which drops the key and returns every tenant's rows (unauthenticated endpoint).
+    it.each([undefined, "", "not-an-id", "64b7f0c2a1b2c3d4e5f6071"])(
+        "throws without reading when SYSTEM_TENANT_ID is %s",
+        async (value) => {
+            if (value === undefined) delete process.env.SYSTEM_TENANT_ID;
+            else process.env.SYSTEM_TENANT_ID = value;
+
+            await expect(fetchSystemCategory("plans")).rejects.toThrow("SYSTEM_TENANT_ID");
+            expect(getDataFromDb).not.toHaveBeenCalled();
+        },
+    );
+
     it("rejects categories without a public projection", async () => {
         expect(isValidSystemCategory("paymentMethods")).toBe(false);
         expect(isValidSystemCategory("__proto__")).toBe(false);

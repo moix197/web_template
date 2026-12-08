@@ -1,15 +1,12 @@
-// Auth not migrated to middleware — this route accepts `multipart/form-data`,
-// not JSON, so `bodyParse` leaves `ctx.body = null` (by design — handlers
-// must be free to call `req.formData()` themselves). The current auth
-// gate scopes membership lookup by `tenantId` extracted from the form,
-// and pulling that field in a function resolver would require cloning
-// the entire multipart payload (potentially large file uploads) just to
-// read one string. Inline call retained until the framework grows a
-// multipart-aware resolver or the API moves `tenantId` to a query/header.
+// Auth not migrated to middleware: this route accepts `multipart/form-data`,
+// which `bodyParse` leaves unread, and the membership lookup needs `tenantId`
+// from the form. Order matters: the session is verified BEFORE the body is
+// read (an anonymous client cannot make the server buffer a body), the body is
+// read behind a streamed byte cap, then membership/permissions are checked.
 // See plans/API_MIDDLEWARE_FRAMEWORK.md Phase 8.
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { getMaxUploadBytes, uploadFile } from "@moix197/file_explorer";
-import { requireUserWithRole } from "@moix197/web_auth";
+import { getVerifiedSessionUser, requireUserWithRole } from "@moix197/web_auth";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
 import { basicModels } from "@/data/models/models";
 import {
@@ -26,29 +23,48 @@ import { attachDocumentReference } from "@moix197/server-helpers";
 import { getConfigByCategory } from "@/data/config/configs";
 import { assertParentItemUpdateAccess } from "@/lib/fileSystemParentAccess";
 import type { DataRecord } from "@moix197/helpers";
+import {
+    BodyTooLargeError,
+    bodyTooLargeResponse,
+    readBoundedFormData,
+    rejectDeclaredBodyLength,
+} from "@/lib/boundedRequestBody";
 
 // Room for multipart boundaries and the small text fields next to the file.
 const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
+const FILE_TOO_LARGE_MESSAGE = "File is too large";
 
-// Rejects oversized bodies from the declared length, before req.formData() buffers them.
-function isDeclaredBodyTooLarge(req: Request): boolean {
-    const declared = Number(req.headers.get("content-length"));
-    return Number.isFinite(declared) && declared > getMaxUploadBytes() + MULTIPART_OVERHEAD_BYTES;
+function maxUploadBodyBytes(): number {
+    return getMaxUploadBytes() + MULTIPART_OVERHEAD_BYTES;
+}
+
+/** The multipart body, read only up to the upload cap (a lying Content-Length cannot bypass it). */
+async function readUploadForm(req: Request): Promise<FormData | Response> {
+    try {
+        return await readBoundedFormData(req, maxUploadBodyBytes());
+    } catch (error) {
+        if (error instanceof BodyTooLargeError) return bodyTooLargeResponse(FILE_TOO_LARGE_MESSAGE);
+        throw error;
+    }
 }
 
 async function uploadFileRoute(req: Request) {
-    if (isDeclaredBodyTooLarge(req)) {
-        return { err: true, message: "File is too large" };
-    }
+    const lengthRejection = rejectDeclaredBodyLength(req, maxUploadBodyBytes(), {
+        tooLargeMessage: FILE_TOO_LARGE_MESSAGE,
+    });
+    if (lengthRejection) return lengthRejection;
 
-    // Extract form data first to get tenantId if available
-    const formData = await req.formData();
+    // Session first: needs no body, so anonymous callers never get it buffered.
+    await getVerifiedSessionUser({ req, models: basicModels });
+
+    const formData = await readUploadForm(req);
+    if (formData instanceof Response) return formData;
     const body = Object.fromEntries(formData);
     const file = body.file;
     const { parentId, imageCategory, parentFolderId, tenantId, subFolder } =
         body;
 
-    // STEP 1: Authenticate user
+    // STEP 1: Authorize the membership named in the form
     const { userTenant, userToken } = await requireUserWithRole({
         req,
         allowedSystemRoles: ["owner", "user"],
@@ -90,7 +106,7 @@ async function uploadFileRoute(req: Request) {
                 category: imageCategory,
                 itemId: parentFolderId,
                 userTenant,
-                userId: userToken?.id,
+                userToken,
             },
             {
                 getConfigs: getConfigByCategory,
@@ -127,7 +143,6 @@ async function uploadFileRoute(req: Request) {
                 ? userTenant.tenantId._id.toString()
                 : userTenant.tenantId.toString(),
         });
-        console.log("uploadedFile", uploadedFile);
     } catch (error) {
         console.log("error", error);
         return {

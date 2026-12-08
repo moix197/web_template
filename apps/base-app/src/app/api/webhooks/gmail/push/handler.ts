@@ -3,12 +3,18 @@ import { decodePubSubPayload, enqueueEmailIngest } from "@moix197/email-integrat
 import { logger, sanitizeObject } from "@moix197/observability/server";
 import type { Models, ReadModel } from "@moix197/db/server";
 
+/** The fields of a connected `emailIntegrations` row read here. */
+interface ConnectedIntegrationRef {
+    _id: { toString(): string };
+    tenantId?: { toString(): string } | null;
+}
+
 export interface HandleGmailPushDeps {
     getDataFromDb: (args: {
         category: string;
         data: Record<string, unknown>;
         models: Models<ReadModel>;
-    }) => Promise<Array<{ _id: { toString(): string } }> | null | undefined>;
+    }) => Promise<Array<ConnectedIntegrationRef> | null | undefined>;
     models: Models<ReadModel>;
     pubsubAudience: string;
     // Service account the Pub/Sub push subscription authenticates as
@@ -76,14 +82,36 @@ export async function handleGmailPush(
             return { status: 200 };
         }
 
-        const integrationId = integrations[0]._id.toString();
-
-        // 4. Enqueue with jobId deduplication + 2s delay
-        await enqueueEmailIngest(integrationId, historyId);
+        // The same mailbox can be connected by several tenants: each gets its own job.
+        await enqueueForEachIntegration(integrations, historyId);
     } catch (err) {
-        logger.error("[GmailWebhook] Error enqueuing job", { error: String(err) });
+        logger.error("[GmailWebhook] Error resolving integrations", { error: String(err) });
         // Always 200 — non-2xx triggers aggressive Pub/Sub retries
     }
 
     return { status: 200 };
+}
+
+/**
+ * One ingest job per connected integration of the mailbox, pinned to that
+ * integration's tenant. enqueueEmailIngest's per-integration jobId dedupes a
+ * redelivered push (same integration + historyId) while it is queued/running.
+ * A failure for one integration does not skip the others.
+ */
+async function enqueueForEachIntegration(
+    integrations: ConnectedIntegrationRef[],
+    historyId: string,
+): Promise<void> {
+    const seen = new Set<string>();
+    for (const integration of integrations) {
+        const integrationId = integration._id.toString();
+        const tenantId = integration.tenantId?.toString();
+        if (seen.has(integrationId) || !tenantId) continue;
+        seen.add(integrationId);
+        try {
+            await enqueueEmailIngest(integrationId, historyId, tenantId);
+        } catch (err) {
+            logger.error("[GmailWebhook] Error enqueuing job", { integrationId, error: String(err) });
+        }
+    }
 }

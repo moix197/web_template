@@ -6,6 +6,25 @@ export const GMAIL_OAUTH_NONCE_COOKIE = "gmail_oauth_nonce";
 export const GMAIL_OAUTH_NONCE_COOKIE_PATH = "/api/email/callback/gmail";
 export const GMAIL_OAUTH_STATE_TTL_SECONDS = 600;
 
+/**
+ * PWA bridge: set by the Gmail callback on the system browser that consented.
+ * Only that browser can then confirm (with the pairing code), so an attacker
+ * who started the bridge cannot confirm a victim's consent from elsewhere.
+ */
+export const PWA_BRIDGE_CONFIRM_COOKIE = "pwa_bridge_confirm";
+export const PWA_BRIDGE_CONFIRM_COOKIE_PATH = "/api/auth/pwa-bridge";
+const PWA_BRIDGE_CONFIRM_TTL_SECONDS = 300;
+
+export function getPwaBridgeConfirmCookieOptions() {
+    return {
+        httpOnly: true,
+        secure: process.env.NODE_ENV !== "development",
+        sameSite: "lax" as const,
+        path: PWA_BRIDGE_CONFIRM_COOKIE_PATH,
+        maxAge: PWA_BRIDGE_CONFIRM_TTL_SECONDS,
+    };
+}
+
 export interface GmailOAuthState {
     tenantId: string;
     userTenantId: string;
@@ -49,8 +68,11 @@ function decodeState(state: string, stateSecret: string): GmailOAuthState {
  *
  * PWA bridge flows (state carries `loginSessionId`) finish in the system
  * browser, which has neither the PWA's nonce cookie nor necessarily its
- * session. They instead require the server-created bridge session to still be
- * pending and unexpired (5-minute TTL, consumed on completion).
+ * session. They require the server-created bridge session to still be
+ * pending, unexpired and not yet used, and the caller must NOT activate
+ * anything: the tokens are parked on the bridge until the user types the
+ * pairing code in this browser and the user who started the connect claims
+ * them from the app (see `captureGmailBridgeTokens`).
  */
 export async function verifyGmailOAuthState(
     state: string,

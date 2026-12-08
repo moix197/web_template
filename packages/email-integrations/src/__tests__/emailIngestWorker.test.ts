@@ -207,6 +207,20 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
         }
     });
 
+    it("pins the integration lookup to the job's tenant when the push resolved one", async () => {
+        const config = makeConfig();
+        const handler = registerAndGetCallback(config);
+
+        await handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID, tenantId: TENANT_ID }));
+
+        expect(config.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "emailIntegrations",
+                data: { _id: INTEGRATION_ID, status: "connected", tenantId: TENANT_ID },
+            }),
+        );
+    });
+
     it("returns early when integration is not found or disconnected", async () => {
         const config = makeConfig({ integrations: [] });
         const handler = registerAndGetCallback(config);

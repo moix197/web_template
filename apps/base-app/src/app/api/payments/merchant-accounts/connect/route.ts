@@ -17,6 +17,7 @@
  * RBAC: `system.owner` has `merchantAccounts:*` with no `fieldPermissions` restriction
  * on `merchantAccounts` (verified via `get_rbac` in Phase 6). No registry change needed.
  */
+import { requireSystemTenantId } from "@/lib/systemTenant";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
 import { requireUserWithRole } from "@moix197/web_auth";
@@ -46,8 +47,7 @@ async function connectMerchantAccount(req: Request): Promise<{ err: boolean; mes
     if (!callerTenantId) throw new Error("tenantId is required");
 
     // systemTenantId — all merchantAccounts DB queries use this, NOT the caller's tenantId
-    const systemTenantId = process.env.SYSTEM_TENANT_ID;
-    if (!systemTenantId) throw new Error("SYSTEM_TENANT_ID env var not set");
+    const systemTenantId = requireSystemTenantId();
 
     // Auth: verify caller is a system owner. category MUST be "userTenants" (CLAUDE.md invariant).
     // The caller's tenantId drives the userTenant lookup; systemTenantId drives DB queries below.

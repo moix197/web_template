@@ -39,8 +39,11 @@ function makePubSubBody(email: string, historyId: string): string {
     return JSON.stringify({ message: { data } });
 }
 
-function makeIntegration(id = "int1") {
-    return { _id: { toString: () => id } };
+const TENANT_A = "64b0000000000000000000a1";
+const TENANT_B = "64b0000000000000000000b2";
+
+function makeIntegration(id = "int1", tenantId = TENANT_A) {
+    return { _id: { toString: () => id }, tenantId: { toString: () => tenantId } };
 }
 
 function makeDeps(overrides: {
@@ -80,7 +83,7 @@ describe("handleGmailPush", () => {
         const result = await handleGmailPush(validBody, validAuthHeader, deps);
 
         expect(result.status).toBe(200);
-        expect(mockEnqueueEmailIngest).toHaveBeenCalledWith("int1", "999");
+        expect(mockEnqueueEmailIngest).toHaveBeenCalledWith("int1", "999", TENANT_A);
     });
 
     it("returns 200 without enqueueing when OIDC verification fails", async () => {
@@ -207,7 +210,7 @@ describe("handleGmailPush", () => {
         await handleGmailPush(validBody, validAuthHeader, deps);
 
         // enqueueEmailIngest is called with integrationId — that function handles jobId internally
-        expect(mockEnqueueEmailIngest).toHaveBeenCalledWith("dedup_int", expect.any(String));
+        expect(mockEnqueueEmailIngest).toHaveBeenCalledWith("dedup_int", expect.any(String), TENANT_A);
     });
 
     it("passes historyId from pubsub payload to enqueue", async () => {
@@ -219,6 +222,38 @@ describe("handleGmailPush", () => {
 
         await handleGmailPush(validBody, validAuthHeader, deps);
 
-        expect(mockEnqueueEmailIngest).toHaveBeenCalledWith("int1", "specific_history_123");
+        expect(mockEnqueueEmailIngest).toHaveBeenCalledWith("int1", "specific_history_123", TENANT_A);
+    });
+
+    it("enqueues one job per connected integration of the mailbox, each with its own tenant", async () => {
+        const deps = makeDeps({
+            integrations: [makeIntegration("int_a", TENANT_A), makeIntegration("int_b", TENANT_B)],
+        });
+
+        await handleGmailPush(validBody, validAuthHeader, deps);
+
+        expect(mockEnqueueEmailIngest).toHaveBeenCalledTimes(2);
+        expect(mockEnqueueEmailIngest).toHaveBeenCalledWith("int_a", "999", TENANT_A);
+        expect(mockEnqueueEmailIngest).toHaveBeenCalledWith("int_b", "999", TENANT_B);
+    });
+
+    it("still enqueues the second tenant's job when the first enqueue fails", async () => {
+        mockEnqueueEmailIngest.mockRejectedValueOnce(new Error("Queue unavailable"));
+        const deps = makeDeps({
+            integrations: [makeIntegration("int_a", TENANT_A), makeIntegration("int_b", TENANT_B)],
+        });
+
+        const result = await handleGmailPush(validBody, validAuthHeader, deps);
+
+        expect(result.status).toBe(200);
+        expect(mockEnqueueEmailIngest).toHaveBeenLastCalledWith("int_b", "999", TENANT_B);
+    });
+
+    it("enqueues a duplicated integration row only once", async () => {
+        const deps = makeDeps({ integrations: [makeIntegration("int_a"), makeIntegration("int_a")] });
+
+        await handleGmailPush(validBody, validAuthHeader, deps);
+
+        expect(mockEnqueueEmailIngest).toHaveBeenCalledTimes(1);
     });
 });
