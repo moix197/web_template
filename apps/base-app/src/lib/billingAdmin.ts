@@ -3,8 +3,9 @@
 // (billingAdminActions); this file only resolves the caller and the db deps.
 import { Types } from "mongoose";
 import { requireUserWithRole } from "@moix197/web_auth";
-import { addItemsWithTransaction, getDataFromDb } from "@moix197/db/server";
+import { addItemsWithTransaction, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { idToString } from "@moix197/helpers";
+import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { requireSystemTenantId } from "@/lib/systemTenant";
 import {
     BILLING_OPERATOR_ROLES,
@@ -53,6 +54,8 @@ export function billingActionDeps(): BillingActionDeps {
         addItemsWithTransaction,
         generateId: () => new Types.ObjectId().toHexString(),
         initializePaymentProvider,
+        updateItemFromDb,
+        secureBroadcast,
         models: basicModels,
         systemTenantId: requireSystemTenantId(),
     };

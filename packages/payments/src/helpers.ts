@@ -90,6 +90,10 @@ export {
     markSubscriptionSuperseded,
     cancelSupersededProviderSubscriptions,
     PROVIDER_CANCEL_ALERT_ATTEMPTS,
+    PROVIDER_CANCEL_BACKOFF_BASE_MINUTES,
+    PROVIDER_CANCEL_BACKOFF_MAX_MINUTES,
+    providerCancelRetryDelayMs,
+    isProviderCancelDue,
 } from "./helpers/supersededSubscriptions";
 export type { PendingProviderCancel } from "./helpers/supersededSubscriptions";
 export {
@@ -183,6 +187,7 @@ export {
     getOrCreateBillingPlan,
     mapIntervalToProvider,
     cancelProviderSubscription,
+    findProviderSubscriptionSession,
     cancelPayPalSubscription,
 } from "./helpers/subscription";
 

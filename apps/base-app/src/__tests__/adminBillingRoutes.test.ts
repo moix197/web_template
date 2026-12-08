@@ -10,7 +10,9 @@ const TENANT = "64b0000000000000000000aa";
 const INV_ID = "64b0000000000000000000c1";
 
 const auth = vi.hoisted(() => ({ requireUserWithRole: vi.fn() }));
-const db = vi.hoisted(() => ({ getDataFromDb: vi.fn(), addItemsWithTransaction: vi.fn() }));
+const db = vi.hoisted(() => ({ getDataFromDb: vi.fn(), addItemsWithTransaction: vi.fn(), updateItemFromDb: vi.fn() }));
+
+vi.mock("@moix197/helpers/src/secureBroadcast", () => ({ secureBroadcast: vi.fn() }));
 
 vi.mock("@/lib/customApiHandler", async () => {
     const { apiHandler } = await import("@moix197/next-server/src/api/handlers/handler");

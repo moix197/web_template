@@ -27,6 +27,8 @@ export const SYSTEM_BILLING_AUDIT_ACTIONS = {
     paymentRefundReview: "billing.payment.refund_review",
     /** An active paid subscription lapsed for non-payment (unpaid sweep, enforce mode). */
     subscriptionUnpaidLapse: "billing.subscription.unpaid_lapse",
+    /** A superseded row had no provider subscription to cancel (comp / manual / never approved). */
+    subscriptionProviderCancelSkipped: "billing.subscription.provider_cancel_skipped",
 } as const;
 
 /**

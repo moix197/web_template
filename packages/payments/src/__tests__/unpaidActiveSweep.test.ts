@@ -192,4 +192,36 @@ describe("sweepUnpaidActiveSubscriptions", () => {
         expect((sub.currentPeriodEnd as Date).getTime()).toBeGreaterThan(Date.now());
         expect(db.find("tenants", TENANT)!.status).toBe("active");
     });
+
+    // Regression: reactivation wrote `meta.unpaidLapse: null`; the next lapse's
+    // `$set meta.unpaidLapse.at` then failed in Mongo on every run.
+    it("lapse -> pay late -> lapse again suspends the row a second time", async () => {
+        vi.stubEnv("SUBSCRIPTION_UNPAID_SWEEP", "enforce");
+        const { db, deps } = setup({
+            subscriptions: [makeSub()],
+            checkoutSessions: [{ _id: "0000000000000000000000c0", tenantId: SYSTEM, targetModel: "Subscription", targetId: SUB, providerSessionId: "I-1", provider: "paypal", status: "approved" }],
+        });
+        await sweepUnpaidActiveSubscriptions(deps);
+        await dispatchWebhookEvent(
+            { type: "subscription.payment_completed", tenantId: SYSTEM, providerEventId: "evt-late", providerSubscriptionId: "I-1", amount: 20, currency: "USD", captureId: "SALE-LATE", raw: {} },
+            deps,
+            "paypal",
+        );
+        const renewedEnd = db.find("subscriptions", SUB)!.currentPeriodEnd as Date;
+        expect(db.find("subscriptions", SUB)!.meta).not.toHaveProperty("unpaidLapse");
+
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date(renewedEnd.getTime() + 10 * DAY));
+        try {
+            const result = await sweepUnpaidActiveSubscriptions(deps);
+            expect(result).toEqual(expect.objectContaining({ failed: 0 }));
+        } finally {
+            vi.useRealTimers();
+        }
+
+        const sub = db.find("subscriptions", SUB)!;
+        expect(sub.status).toBe("suspended");
+        expect(sub.meta).toEqual(expect.objectContaining({ unpaidLapse: expect.objectContaining({ periodEnd: renewedEnd }) }));
+        expect(db.find("tenants", TENANT)!.status).toBe("paused");
+    });
 });

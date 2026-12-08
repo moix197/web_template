@@ -2,7 +2,8 @@
  * Tiny in-memory stand-in for the injected db functions (`getDataFromDb`,
  * `addItemToDb`, `updateItemFromDb`): enough Mongo filter semantics for the
  * billing lifecycle tests (equality, dotted paths, $in/$nin/$ne/$lt/$lte/$gt/
- * $gte/$exists, $or/$and) and `$set` of flattened dot paths. Ids compare as
+ * $gte/$exists, $or/$and), `$set` of flattened dot paths (throwing like Mongo
+ * on a null parent) and raw `$set` / `$unset` / `$addToSet`. Ids compare as
  * strings, dates by time.
  */
 import { vi } from "vitest";
@@ -76,15 +77,52 @@ function flatten(data: Row, prefix = "", out: Row = {}): Row {
     return out;
 }
 
+/** Mongo `$set` of a dot path: a missing parent is created, a null/scalar one is an error. */
 function writePath(row: Row, path: string, value: unknown): void {
     const keys = path.split(".");
     let target: Row = row;
     for (const key of keys.slice(0, -1)) {
         const next = target[key];
-        if (!isRecord(next)) target[key] = {};
+        if (next === undefined) target[key] = {};
+        else if (!isRecord(next) || next instanceof Date || Array.isArray(next)) {
+            // Same failure as MongoDB: "Cannot create field 'x' in element {key: null}".
+            throw new Error(`Cannot create field '${keys[keys.length - 1]}' in element {${key}: ${JSON.stringify(next)}}`);
+        }
         target = target[key] as Row;
     }
     target[keys[keys.length - 1]] = value;
+}
+
+function unsetPath(row: Row, path: string): void {
+    const keys = path.split(".");
+    const parent = readPath(row, keys.slice(0, -1).join("."));
+    const holder = keys.length === 1 ? row : parent;
+    if (isRecord(holder)) delete holder[keys[keys.length - 1]];
+}
+
+function addToSetPaths(row: Row, addToSet: Row): void {
+    for (const [path, value] of Object.entries(addToSet)) {
+        const list = Array.isArray(readPath(row, path)) ? (readPath(row, path) as unknown[]) : [];
+        if (!list.some((v) => isEqual(v, value))) writePath(row, path, [...list, value]);
+    }
+}
+
+/**
+ * Applies an update like `updateDocument` (`@moix197/db`): raw operators
+ * (`$set` / `$unset` / `$addToSet`) when given, else `$set` of the flattened
+ * data. Throws like Mongo before changing anything on a null parent.
+ */
+export function applyMongoUpdate(row: Row, data: Row | undefined, raw?: Row | null): void {
+    const draft = structuredClone(row);
+    if (raw) {
+        if (isRecord(raw.$set)) for (const [path, value] of Object.entries(raw.$set)) writePath(draft, path, value);
+        if (isRecord(raw.$unset)) for (const path of Object.keys(raw.$unset)) unsetPath(draft, path);
+        if (isRecord(raw.$addToSet)) addToSetPaths(draft, raw.$addToSet);
+    } else {
+        for (const [path, value] of Object.entries(flatten(data ?? {}))) writePath(draft, path, value);
+    }
+    for (const key of Object.keys(row)) delete row[key];
+    Object.assign(row, draft);
 }
 
 let idCounter = 0;
@@ -112,15 +150,7 @@ export function createMemoryDb(tables: MemoryTables) {
         const filter = { ...(filterValues ?? {}), _id: id };
         const row = table(category).find((r) => matchesFilter(r, filter));
         if (!row) return { matchedCount: 0, modifiedCount: 0 };
-        const addToSet = isRecord(customUpdateField) ? customUpdateField.$addToSet : undefined;
-        if (isRecord(addToSet)) {
-            for (const [path, value] of Object.entries(addToSet)) {
-                const list = Array.isArray(readPath(row, path)) ? (readPath(row, path) as unknown[]) : [];
-                if (!list.some((v) => isEqual(v, value))) writePath(row, path, [...list, value]);
-            }
-        } else {
-            for (const [path, value] of Object.entries(flatten(data))) writePath(row, path, value);
-        }
+        applyMongoUpdate(row, data, isRecord(customUpdateField) ? customUpdateField : null);
         return { matchedCount: 1, modifiedCount: 1 };
     });
 
