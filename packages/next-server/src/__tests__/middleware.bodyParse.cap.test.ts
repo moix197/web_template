@@ -57,7 +57,7 @@ describe("bodyParse JSON size cap", () => {
         expect(resolveJsonMaxBytes(undefined)).toBe(DEFAULT_JSON_MAX_BYTES);
     });
 
-    it("parses a body under the cap and leaves the original request unread", async () => {
+    it("parses a body under the cap and leaves the handler's request unread", async () => {
         const req = new Request("https://example.com/api/test", {
             method: "POST",
             headers: { "content-type": "application/json" },
@@ -66,7 +66,8 @@ describe("bodyParse JSON size cap", () => {
         const ctx = makeCtx(req);
         await bodyParse.before!(ctx, { maxBytes: 1024 });
         expect(ctx.body).toEqual({ a: 1 });
-        expect(req.bodyUsed).toBe(false);
+        expect(ctx.req.bodyUsed).toBe(false);
+        await expect(ctx.req.json()).resolves.toEqual({ a: 1 });
     });
 
     it("rejects a declared oversized body without reading it", async () => {
@@ -126,5 +127,73 @@ describe("composeMiddleware with an oversized JSON body", () => {
         })(post());
         expect(allowed.status).toBe(200);
         expect(authBefore).toHaveBeenCalled();
+    });
+});
+
+describe("composeMiddleware caps bodies the handler reads itself, whatever the content-type", () => {
+    function chunkedText(total: number) {
+        let sent = 0;
+        const stream = new ReadableStream<Uint8Array>({
+            pull(controller) {
+                if (sent >= total) return controller.close();
+                const n = Math.min(16 * 1024, total - sent);
+                sent += n;
+                controller.enqueue(new Uint8Array(n).fill(0x61));
+            },
+        });
+        const req = new Request("https://example.com/api/anon", {
+            method: "POST",
+            headers: { "content-type": "text/plain" },
+            body: stream,
+            duplex: "half",
+        } as RequestInit);
+        return { req, sent: () => sent };
+    }
+
+    it("answers 413 for a chunked text/plain body past the cap; the handler never sees more than the cap", async () => {
+        vi.stubEnv("API_JSON_MAX_BYTES", "4096");
+        let seenBytes = 0;
+        const dispatch = vi.fn(async (req: Request) => {
+            const text = await req.text(); // anonymous handler reading the body itself
+            seenBytes = text.length;
+            return Response.json({ ok: true });
+        });
+        const { req, sent } = chunkedText(50 * 1024 * 1024);
+
+        const res = await composeMiddleware({ dispatch, routeConfig: { rateLimit: false, auth: { action: "create" } }, extraModules: [] })(req);
+
+        expect(res.status).toBe(413);
+        expect(seenBytes).toBe(0);
+        expect(sent()).toBeLessThan(1024 * 1024);
+    });
+
+    it("answers 413 for a declared oversized text/plain body before the handler runs", async () => {
+        vi.stubEnv("API_JSON_MAX_BYTES", "1024");
+        const dispatch = vi.fn(async () => Response.json({ ok: true }));
+        const body = "a".repeat(2000);
+        const req = new Request("https://example.com/api/anon", {
+            method: "POST",
+            headers: { "content-type": "text/plain", "content-length": String(body.length) },
+            body,
+        });
+
+        const res = await composeMiddleware({ dispatch, routeConfig: { auth: { action: "create" } }, extraModules: [] })(req);
+
+        expect(res.status).toBe(413);
+        expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    it("passes a text/plain body under the cap through to the handler intact", async () => {
+        vi.stubEnv("API_JSON_MAX_BYTES", "1024");
+        const dispatch = vi.fn(async (req: Request) => Response.json({ got: await req.text() }));
+        const req = new Request("https://example.com/api/anon", {
+            method: "POST",
+            headers: { "content-type": "text/plain" },
+            body: "hello",
+        });
+
+        const res = await composeMiddleware({ dispatch, routeConfig: { auth: { action: "create" } }, extraModules: [] })(req);
+
+        expect(await res.json()).toEqual({ got: "hello" });
     });
 });

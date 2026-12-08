@@ -66,7 +66,8 @@ export async function runMiddlewareChain({
         // Handler
         let result: unknown;
         try {
-            result = await handler(req, ctx);
+            // ctx.req, not req: bodyParse swaps in a body-capped request.
+            result = await handler(ctx.req, ctx);
         } catch (err) {
             await runErrorPass(visited, ctx, err, configs);
             throw err;
