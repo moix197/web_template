@@ -49,7 +49,7 @@ import {
     systemOnlyWebhookAuthority,
     type WebhookAuthority,
 } from "./webhookAuthority";
-import { findTransactionsByProviderPaymentId, type StoredTransaction } from "./transactionLookup";
+import { findTransactionsByProviderPaymentId, type PartialRefundEntry, type StoredTransaction } from "./transactionLookup";
 import { isEndedSubscriptionStatus } from "./subscriptionQueries";
 import { hasVerifiedPlatformPayment, isProviderSubscriptionAuthorized } from "./platformPaymentVerification";
 import {
@@ -420,6 +420,9 @@ async function dispatchEventInner(
             // verifying account; the reference is only a cross-check.
             const target = await resolveRefundTarget(event, deps, authority, providerName);
             if ("status" in target) return target;
+            // A partial refund never refunds the invoice nor suspends.
+            const partial = event.type === "payment.refunded" ? await recordPartialRefund(event, target, deps) : null;
+            if (partial) return partial;
             const handler = event.type === "payment.refunded" ? handleRefund : handleReversal;
             const result = await handler(event, target, deps.models, {
                 getDataFromDb: deps.getDataFromDb,
@@ -1448,6 +1451,55 @@ async function markInvoiceRefunded(
         tenantId,
     });
     return { invoiceStatus: "refunded", wrote: true };
+}
+
+/** Amounts closer than this are equal (major units; covers float sums of cents). */
+const REFUND_AMOUNT_EPSILON = 0.005;
+
+/**
+ * Refunded on the payment so far, this refund included: the provider's
+ * cumulative total when sent, else the earlier recorded partials plus this
+ * amount (the larger of the two). Undefined when the event has no amounts
+ * (= a full refund).
+ */
+function cumulativeRefunded(event: CanonicalPaymentEvent, transaction: StoredTransaction): number | undefined {
+    if (event.amount === undefined && event.refundedTotal === undefined) return undefined;
+    const earlier = (transaction.meta?.partialRefunds ?? [])
+        .filter((entry) => entry.providerEventId !== event.providerEventId)
+        .reduce((sum, entry) => sum + (Number(entry.amount) || 0), 0);
+    return Math.max(event.refundedTotal ?? 0, earlier + (event.amount ?? 0));
+}
+
+/**
+ * PayPal sends `*.REFUNDED` for partial refunds too. While the cumulative
+ * refunded amount is below the charge, the refund is appended to the
+ * transaction's `meta.partialRefunds[]` (CAS on its status) and the invoice
+ * stays paid. Returns null when it is a full refund (handled by `handleRefund`).
+ */
+async function recordPartialRefund(
+    event: CanonicalPaymentEvent,
+    target: RefundTarget,
+    deps: WebhookDispatchDeps
+): Promise<WebhookDispatchResult | null> {
+    const { tenantId, transaction } = target;
+    const refundedTotal = cumulativeRefunded(event, transaction);
+    if (transaction.status === "refunded" || refundedTotal === undefined || typeof transaction.amount !== "number") return null;
+    if (refundedTotal >= transaction.amount - REFUND_AMOUNT_EPSILON) return null;
+    const entry: PartialRefundEntry = { providerEventId: event.providerEventId, amount: event.amount ?? 0, refundedTotal };
+    assertWriteMatched(await deps.updateItemFromDb({
+        category: "transactions",
+        id: transaction._id.toString(),
+        data: {},
+        customUpdateField: { $addToSet: { "meta.partialRefunds": entry } },
+        models: deps.models,
+        filterValues: { tenantId, status: transaction.status },
+    }), "partial refund transaction");
+    await deps.secureBroadcast({ event: "category:itemUpdated", category: "transactions", itemId: transaction._id.toString(), tenantId });
+    return {
+        status: "processed",
+        transactionId: transaction._id.toString(),
+        message: `Partial refund recorded (${refundedTotal} of ${transaction.amount})`,
+    };
 }
 
 async function handleRefund(

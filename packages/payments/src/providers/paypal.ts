@@ -18,6 +18,7 @@ import { isRecord, readJsonProperty, readStringField } from "../documents";
 import { paypalPlanDescriptions } from "../helpers/paypalPlanDescriptions";
 import {
     readPayPalWebhookPayload,
+    type PayPalWebhookAmount,
     type PayPalWebhookPayload,
 } from "../helpers/paypalPayload";
 import type {
@@ -68,6 +69,29 @@ export function hasPlausiblePayPalTransmission(
 
     const sentAt = Date.parse(headers["paypal-transmission-time"]!);
     return Number.isFinite(sentAt) && Math.abs(now - sentAt) <= PAYPAL_WEBHOOK_MAX_AGE_MS;
+}
+
+/** A finite number from a PayPal amount leaf (`total` v1 / `value` v2), else undefined. */
+function readAmountNumber(amount: PayPalWebhookAmount | undefined): number | undefined {
+    const parsed = parseFloat(amount?.total ?? amount?.value ?? "");
+    return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+/**
+ * A refund's own amount and the cumulative refunded total of the original
+ * payment (PayPal also sends `*.REFUNDED` for partial refunds). Absent values
+ * are left out: the dispatcher then treats the refund as full.
+ */
+function readRefundAmounts(
+    resource: PayPalWebhookPayload["resource"],
+    cumulative: PayPalWebhookAmount | undefined
+): { amount?: number; refundedTotal?: number } {
+    const amount = readAmountNumber(resource?.amount);
+    const refundedTotal = readAmountNumber(cumulative);
+    return {
+        ...(amount === undefined ? {} : { amount }),
+        ...(refundedTotal === undefined ? {} : { refundedTotal }),
+    };
 }
 
 /** A provider-assigned id from a PayPal REST response (undefined when absent / not a string). */
@@ -739,6 +763,7 @@ export class PayPalProvider implements PaymentProvider {
                     ...base,
                     type: "payment.refunded",
                     captureId: this.resolveCaptureId(event),
+                    ...readRefundAmounts(event.resource, event.resource?.seller_payable_breakdown?.total_refunded_amount),
                     // Cross-check only: a refund's custom_id is whatever the refund's
                     // creator set (absent for dashboard refunds). The owner comes
                     // from the stored capture transaction.
@@ -752,6 +777,7 @@ export class PayPalProvider implements PaymentProvider {
                     ...base,
                     type: "payment.refunded",
                     captureId: event.resource?.sale_id ?? event.resource?.id,
+                    ...readRefundAmounts(event.resource, event.resource?.total_refunded_amount),
                     paymentReference: event.resource?.custom_id,
                 };
 
@@ -759,7 +785,7 @@ export class PayPalProvider implements PaymentProvider {
                 return {
                     ...base,
                     type: "payment.reversed",
-                    captureId: event.resource?.id,
+                    captureId: event.resource?.sale_id ?? event.resource?.id,
                     paymentReference: event.resource?.custom_id,
                 };
 

@@ -417,3 +417,41 @@ describe("a late-recorded payment for an older period does not outweigh a newer 
         expect(db.find("subscriptions", SUB)!.status).toBe("suspended");
     });
 });
+
+describe("partial refunds", () => {
+    function refund(provider: Provider, amount: number, refundedTotal?: number): CanonicalPaymentEvent {
+        return { ...buildEvent("refundFull", provider), amount, ...(refundedTotal === undefined ? {} : { refundedTotal }) };
+    }
+
+    it.each<Provider>(["paypal", "mercadopago"])("%s: a partial refund is recorded, the invoice stays paid, nothing is suspended", async (provider) => {
+        const db = createMemoryDb(startTables("ACTIVE_DUE", provider));
+        const deps = racingDeps(db);
+        await dispatchWebhookEvent(buildEvent("full2", provider), deps, provider);
+        const result = await dispatchWebhookEvent(refund(provider, 3), deps, provider);
+        expect(result.status).toBe("processed");
+        const tx = db.tables.transactions.find((row) => row.transactionId === `${provider}-full-2`)!;
+        expect(tx.status).toBe("paid");
+        expect(db.find("invoices", String(tx.invoiceId))!.status).toBe("paid");
+        expect((tx.meta as Row).partialRefunds).toEqual([expect.objectContaining({ amount: 3, refundedTotal: 3 })]);
+        expect(db.find("subscriptions", SUB)!.status).toBe("active");
+    });
+
+    it("partial refunds that add up to the charge make a full refund (cumulative)", async () => {
+        const db = createMemoryDb(startTables("ACTIVE_DUE", "paypal"));
+        const deps = racingDeps(db);
+        await dispatchWebhookEvent(buildEvent("full2", "paypal"), deps, "paypal");
+        await dispatchWebhookEvent(refund("paypal", 4), deps, "paypal");
+        await dispatchWebhookEvent(refund("paypal", 6), deps, "paypal"); // no cumulative field: summed
+        const tx = db.tables.transactions.find((row) => row.transactionId === "paypal-full-2")!;
+        expect(tx.status).toBe("refunded");
+        expect(db.find("subscriptions", SUB)!.status).toBe("suspended");
+    });
+
+    it("the provider's cumulative total wins over this refund's amount", async () => {
+        const db = createMemoryDb(startTables("ACTIVE_DUE", "paypal"));
+        const deps = racingDeps(db);
+        await dispatchWebhookEvent(buildEvent("full2", "paypal"), deps, "paypal");
+        await dispatchWebhookEvent(refund("paypal", 2, PRICE), deps, "paypal"); // earlier partials never delivered
+        expect(db.tables.transactions.find((row) => row.transactionId === "paypal-full-2")!.status).toBe("refunded");
+    });
+});
