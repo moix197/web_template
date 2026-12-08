@@ -28,6 +28,7 @@ import {
     generatePollSecret,
     hashBridgeSecret,
 } from "@/lib/pwaBridgeSecrets";
+import { revokeParkedGmailTokens, type ParkedGmailBridge } from "@/lib/gmailBridgeTokens";
 
 export const BRIDGE_PROVIDERS = ["google", "gmail"] as const;
 export type BridgeProvider = (typeof BRIDGE_PROVIDERS)[number];
@@ -155,15 +156,40 @@ export function isAcceptedBridge(doc: PwaLoginSessionDoc, now: number = Date.now
     return doc.status === STATUS_ACCEPTED && isUnexpired(doc, now);
 }
 
+/** Best-effort cleanup of the result parked on a revoked bridge (never throws). */
+export type DiscardParkedTokens = (bridge: ParkedGmailBridge | null) => Promise<void>;
+
+/**
+ * Revokes a pending bridge for good (wiping its stored material) and, for a
+ * Gmail bridge whose tokens were parked but never claimed, revokes the grant
+ * at Google (best effort). TTL expiry deletes docs without running this.
+ */
+export async function revokeBridgeSession(
+    doc: PwaLoginSessionDoc,
+    models: Models,
+    db: Pick<BridgeDb, "findOneAndUpdateInDb"> = liveDb(),
+    discardParkedTokens: DiscardParkedTokens = revokeParkedGmailTokens,
+): Promise<void> {
+    const previous = await db.findOneAndUpdateInDb<PwaLoginSessionDoc>({
+        category: CATEGORY,
+        filter: { _id: doc._id.toString(), status: STATUS_PENDING },
+        update: { status: STATUS_REVOKED, ...WIPED_MATERIAL },
+        models,
+    });
+    await discardParkedTokens(previous);
+}
+
 /**
  * True when `code` matches the bridge's pairing code. A wrong code counts
- * one attempt (atomic, capped); at the cap the bridge is revoked for good.
+ * one attempt (atomic, capped); at the cap the bridge is revoked for good
+ * (parked Gmail tokens are revoked at Google, best effort).
  */
 export async function verifyPairingCode(
     doc: PwaLoginSessionDoc,
     code: string,
     models: Models,
     db: Pick<BridgeDb, "findOneAndUpdateInDb" | "incrementItemFieldInDb"> = liveDb(),
+    discardParkedTokens: DiscardParkedTokens = revokeParkedGmailTokens,
 ): Promise<boolean> {
     if (bridgeSecretMatches(code, doc.pairingCodeHash)) return true;
 
@@ -174,12 +200,7 @@ export async function verifyPairingCode(
         models,
     });
     if (!counted || counted.codeAttempts >= MAX_PAIRING_CODE_ATTEMPTS) {
-        await db.findOneAndUpdateInDb({
-            category: CATEGORY,
-            filter: { _id: doc._id.toString(), status: STATUS_PENDING },
-            update: { status: STATUS_REVOKED, ...WIPED_MATERIAL },
-            models,
-        });
+        await revokeBridgeSession(doc, models, db, discardParkedTokens);
     }
     return false;
 }
