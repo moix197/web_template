@@ -467,13 +467,16 @@ The bulk-create API route in `apps/base-app/src/app/api/bulkCreate/route.ts` reu
 
 | Function | Purpose |
 |---|---|
+| `getMembershipTenantId(userTenant)` | Tenant id string from the membership returned by `requireUserWithRole` (populated or not); throws when it is not an ObjectId string. Prefer it over a client-sent `activeTenant` for DB filters. |
 | `resolveTenantId(userTenant)` | Extract `tenantId` from a userTenant (handles both populated and unpopulated). |
 | `buildUserContext(userTenant)` | Build a standard user context object for hook execution. |
+| `findTenantItem({ category, id, tenantId, userId?, models, modelKey?, getDataFromDb })` | Reads one item with `buildTenantItemFilter` through the injected `getDataFromDb`; returns the row or `null`. |
 | `broadcastItemEvent(opts)` | Emit a WebSocket event for real-time UI updates. Runs after commit, so it never throws (failures logged via `runPostCommit`). |
 | `buildTenantItemFilter({ category, id, tenantId, userId })` | `{ _id, tenantId }` for a single-item read/write; `tenants`/`users` must be the caller's own. |
 | `buildScopedItemFilter({ category, id, cfgForCat, userTenant, userToken })` | `buildTenantItemFilter` (membership tenant) AND `buildDataScopeFilter` (category data scope). Used by `/api/update`, `/api/bulkUpdate` and `/api/delete` so user-scoped items can only be written by their owner. Throws when a scoped category has no `userTenant._id`. |
 | `resolveHookFilter(hookFilter, item)` | Resolves a config hook filter against an item: strings naming a field become its value, other strings stay literals. Returns `null` (fail closed) when an id key (`_id`, `id`, `*Id`) is unresolved, any resolved or literal value is not a scalar/ObjectId (arrays would act as `$in`; objects as operators or sub-doc matches), or nothing references the item. Adds no tenant. |
 | `collectParentReferences({ cfgForCat, values, configs, currentItem?, strict? })` / `assertParentReferencesReadable({...ctx})` | `src/parentReferenceAccess.ts`. Parent refs a create/update writes: `scope`+`scopeId` when either is written (the other half falls back to `currentItem`, so changing only `scope` re-checks the stored `scopeId`) and fields used as another item's `_id`/`itemId` by `updateItem` hooks in `afterNew`, `forms.update.afterUpdate`, `afterPdfExtraction` (dotted paths read nested or dot-notation values). Each must be readable by the caller: `{ _id, tenantId: membership tenant }` + the parent's data scope + visibility (same rules as getData), else throws `Parent item not found`. Checked twice: early (create `resolveContext`, `/api/update` resolveContext; skips an unresolvable scope) and with `strict: true` on the final values after `beforeNew` / `beforeUpdate` enrichment, right before the write: there a `scopeId` whose `scope` is missing or not a config key (and that no hook targets) throws `Invalid reference in "scopeId"`. `getDataFromDb` is injected. |
+| `assertParentReferenceReadable(ref, ctx)` | `src/parentReferenceAccess.ts`. Single-reference form of `assertParentReferencesReadable`: throws `Invalid reference in "<field>"` for an unknown category or non-ObjectId id, `Parent item not found` when the caller cannot read it. |
 | `buildTenantPinnedRead(read, tenantId)` | `src/tenantPinnedRead.ts`. Wraps the hook engine's `getCb` (`checkIfItemExistsOnDb`) so every read of a tenant-scoped model ANDs the server tenant into the filter (wins over any `tenantId` from values); models without a `tenantId` path are read unchanged. Used by create (`buildHookRead`; bootstrap categories stay unpinned), the notification worker's `fromDbValues` enrichment (pinned to the job's `itemData.tenantId` when it is a valid ObjectId string, else `userContext.tenantId`; a job with `fromDbValues` and neither throws), the email-integrations ingest worker's `afterNew` hooks (integration tenant), `/api/update` + `/api/bulkUpdate` (beforeUpdate, field-list hooks, afterUpdate, triggerParentHooks), `/api/delete` beforeDelete, PDF `afterPdfExtraction`, `generateWorkspaceInvite`. Covers `fromDbValues` (single and `arrayField`), `preventDuplicateCreate`, `validateStatusTransition`, `newItemsFromArray` and membership guards. |
 | `buildCascadeDeleteFilter(hookFilter, item, tenantId)` | `resolveHookFilter` + `tenantId`, for afterDelete `deleteItem` cascades; `null` = skip. |
 | `buildHookWriteFilter({ filter, category, model, tenantId })` | Write filter for a hook `updateItem`: the hook's full resolved filter, plus the server `tenantId` (wins over any filter value). Throws on an empty filter or an `undefined`/`null` value, a `system.*` category, a model without a `tenantId` path (unless allowlisted in `NON_TENANT_HOOK_TARGETS`, empty), or a tenant-scoped model without a tenant. `updateItemFromHook` warns (category + tenant only) when the update matched no document. |
@@ -492,6 +495,21 @@ Set `broadcastOnUpdate: false` on any category config to suppress all `category:
 **What NOT to use it for:** shared categories where partial-field updates need to notify other connected clients (e.g., status changes on tasks or projects). The flag is a blunt per-category opt-out — it suppresses all broadcasts for every event type on that category.
 
 **Predicate location:** `shouldBroadcast` is exported from `routeHelpers.ts` as a named export for unit testing in isolation. The guard in `broadcastItemEvent` calls it immediately after destructuring `cfgForCat`, before the `scopeField` branch — so a `false` flag produces an early return with no socket call at all.
+
+### `src/membershipGuard.ts` — Membership Change Guard
+
+Backs the `validateMembershipChange` hook (see above).
+
+| Function | Purpose |
+|---|---|
+| `OWNER_ROLE` | `"owner"`. |
+| `getRoleRank(roles, roleKey)` | `rank` of a role in an industry role registry, or `null` when unknown or unranked. |
+| `assertRoleHierarchy({ caller, target, nextRole?, roles })` | Throws when the caller's rank does not cover the target member or the role being assigned. |
+| `assertNotSelfRoleOrStatusChange({ caller, target, changes })` | Throws when the caller changes their own role or status. |
+| `removesActiveOwner(target, changes, operation)` | True when the update/delete leaves the target no longer an active owner. |
+| `assertMembershipChangeAllowed({ caller, target, changes?, operation, roles, findOtherActiveOwner })` | All checks above plus the last-owner rule (`findOtherActiveOwner` only called when an owner is removed). |
+| `lockOtherActiveOwners({ tenantId, targetId, models, session })` | Touches every other active owner inside the write transaction so concurrent demotions conflict; returns the count or `null`. |
+| `runMembershipChangeGuard({ operation, values, user, getCb, models, session?, getRoles? })` | Hook adapter: loads the target membership tenant-scoped, then runs `assertMembershipChangeAllowed`. |
 
 ### `src/lifecycleGuards.ts` — Pre-write Guards
 

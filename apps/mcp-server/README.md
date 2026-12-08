@@ -86,7 +86,6 @@ Validates a config category against the meta-schema. Three checks:
 | Tool | Description |
 |---|---|
 | `search_configs` | Search across all configs for a field, option, or pattern |
-| `search_helpers` | Search helper packages for existing utilities |
 | `find_owner` | Find where a symbol is defined |
 
 ### Package Tools (`packageTools.ts`)
@@ -94,7 +93,34 @@ Validates a config category against the meta-schema. Three checks:
 | Tool | Description |
 |---|---|
 | `list_packages` | List all monorepo packages |
+| `search_helpers` | Search helper packages for existing utilities |
 | `get_component_api` | Get props/API for a UI component |
+
+### Cache
+
+| Tool | Description |
+|---|---|
+| `cache_bust` | Clear all cached data (configs, RBAC, model schemas); defined in `schemaTools.ts` |
+
+## Resources
+
+| URI | Description |
+|---|---|
+| `config://categories` | All config category names |
+| `config://category/{name}` | Summary of one category config |
+| `config://category/{name}/raw` | Raw config of one category |
+| `config://lifecycle/{name}` | Lifecycle hooks of one category |
+| `rbac://registry` | RBAC registry |
+| `rbac://industry/{industry}` | RBAC for one industry |
+| `schema://models` | Model names |
+| `schema://model/{name}` | Schema of one model |
+| `packages://registry` | Monorepo package registry |
+| `packages://helpers` | `@moix197/helpers` exports |
+| `packages://base-ui/components` | `@moix197/base-ui` component list |
+| `packages://base-ui/component/{name}` | One base-ui component |
+| `packages://dashboard/hooks` | `@moix197/dashboard` hooks |
+| `tenant://rules` | Tenant hierarchy, `useDashboardData` pattern and industry config rules |
+| `env://documentation` | Environment variable documentation |
 
 ## Testing
 

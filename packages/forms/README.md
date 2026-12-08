@@ -4,6 +4,27 @@ React form components and hooks for the config-driven platform. Provides control
 
 ## API / Available Methods & Components
 
+### Components
+
+| Export | Purpose |
+|---|---|
+| `BasicForm` | Config-driven form: renders `formValues` (resolved field defs) with `existingValues`, submits through `cb` (`AutoSaveCallback`). The submit button (`btnText`, `resetFormOnSubmit`) shows unless `disabled` or `operationType` is `"update"`, where inputs auto-save through `cb`. Optional `title`, `importantText`, `disabled`, `config`, `activeTenant`. |
+| `InputText`, `InputDate`, `InputTime` | Field inputs used by `BasicForm`: `value`, `setValue`, `name`, `label`, `disable`, `operationType`, `cb` (auto-save on update). `InputText` adds `validation` (rule name from `@moix197/validation`), `type`, multi-value and child-field props; `InputDate` adds `dateView`, `minDate`, `maxDate`, `includeTime` (renders `InputTime`); `InputTime` takes `step` (seconds, default 300). |
+| `DocumentFileInput` | File field: upload / download / remove of a stored document (`value` = `{ fileId, name, url, mimeType, size, uploadedAt }`); needs `rootName`, `parentId`, `documentFolder`, `tenantId`; shows a PDF-extraction action when `fieldConfig.enablePdfExtraction` is set and the file exists. |
+| `SimpleToggle` | On/off toggle (`label`, `value`, `name`, `keyToToggle`, `valueToUpdate`, `cb`); reports `{ [keyToToggle]: value }` or `(name, value)` to `cb` and keeps the previous state when the result has `err`. |
+| `SimpleToggleList` | One `SimpleToggle` per item of category `categoryName` (loaded with `useDashboardData`); `existingValues` holds the selected `valueToUpdate` values, `cb` receives `{ [categoryName]: newValues }`. |
+| `FormInline` | Inline `GeneralTab` form for a related section (`item`, `updateValues`, `operationType`, `show`, `cb`, `resetValues`); uses the category's own create/update form when `updateValues.name` is a config category, else the section's inline fields. |
+| `RelatedListInput` | List of related rows with config-driven row actions and add/edit through `FormInline` / a drawer (`existingValues`, `category`, `relatedItem`, `updateCb`, `activeTenantId`, `config`, `parentId?`, `createNew?`, `renderMode?: "standalone" \| "embedded"`). |
+
+### Auto-save status
+
+| Export | Purpose |
+|---|---|
+| `AutoSaveStatusProvider` | Context provider tracking per-field save status (`saving`, `saved`, `error`). |
+| `useAutoSaveActions()` | `{ trackSave, updateStatus, clearStatus, clearAllStatuses }`; never re-renders (use for triggering saves). |
+| `useAutoSaveState()` | The current `AutoSaveField[]` (`{ id, fieldName, status, error?, timestamp }`); re-renders on change (status displays only). |
+| `useAutoSaveStatus()` | `{ statuses, actions }` combining both; re-renders on every status change. Types: `AutoSaveStatus`, `AutoSaveField`. |
+
 ### Form Field Helpers
 
 #### `requireCreateFields` and `sectionFormFields`
