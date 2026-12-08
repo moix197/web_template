@@ -13,4 +13,13 @@ describe("item write routes body cap", () => {
         const source = readFileSync(path.join(API_DIR, route, "route.ts"), "utf8");
         expect(source).toMatch(/bodyParse:\s*\{\s*maxBytes:\s*ITEM_WRITE_JSON_MAX_BYTES\s*\}/);
     });
+
+    // Multipart is capped by bodyParse everywhere except on an opted-in route;
+    // /api/upload is the only multipart consumer (it caps its own stream).
+    it("only /api/upload opts out of the multipart cap", () => {
+        const optIns = ["upload", "create", "update", "bulkCreate", "bulkUpdate"].filter((route) =>
+            /multipart:\s*true/.test(readFileSync(path.join(API_DIR, route, "route.ts"), "utf8")),
+        );
+        expect(optIns).toEqual(["upload"]);
+    });
 });
