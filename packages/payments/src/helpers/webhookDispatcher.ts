@@ -426,7 +426,10 @@ async function dispatchEventInner(
                 updateItemFromDb: deps.updateItemFromDb,
                 secureBroadcast: deps.secureBroadcast,
             });
-            if (result.status === "processed") await suspendIfRefundUncovers(target, deps);
+            // Also on a replay: an earlier delivery may have crashed before this step (idempotent).
+            if (result.status === "processed" || result.status === "already_processed") {
+                await suspendIfRefundUncovers(target, deps);
+            }
             return result;
         }
 
@@ -855,6 +858,18 @@ async function dispatchSubscriptionSuspended(
     if (isRecord(write) && write.matchedCount === 0) {
         return { status: "ignored", message: "Subscription changed meanwhile; not suspended" };
     }
+    // A payment recorded between the coverage check and this write saw the
+    // row still active and did not reactivate it: undo (CAS on `suspended`).
+    if (await coversCurrentPeriod(subscription, systemTenantId, deps)) {
+        await updateItemFromDb({
+            category: "subscriptions",
+            id,
+            data: { status: "active" },
+            filterValues: { tenantId: systemTenantId, status: "suspended" },
+            models,
+        });
+        return { status: "ignored", message: "Not suspended: a payment for the current period landed meanwhile" };
+    }
     await secureBroadcast({
         event: "category:itemUpdated",
         category: "subscriptions",
@@ -862,6 +877,22 @@ async function dispatchSubscriptionSuspended(
         tenantId: subscription.parent_id.toString(),
     });
     return { status: "processed", message, invoiceStatus: "suspended" };
+}
+
+/** Fresh copy of a subscription row (null when it is gone). */
+async function readSubscriptionById(subscription: SubscriptionDoc, systemTenantId: string, deps: WebhookDispatchDeps): Promise<SubscriptionDoc | null> {
+    const rows = await deps.getDataFromDb<SubscriptionDoc>({
+        category: "subscriptions",
+        data: { _id: subscription._id, tenantId: systemTenantId },
+        models: deps.models,
+    });
+    return rows?.[0] ?? null;
+}
+
+/** A comp granted by the system owner that has not reached its end date. */
+function isCompRunning(subscription: SubscriptionDoc, now: number = Date.now()): boolean {
+    const until = subscription.meta?.compedBy?.until;
+    return until != null && new Date(until).getTime() > now;
 }
 
 /** Latest `createdAt` (ms) of a paid SYSTEM transaction on this subscription's invoices; 0 when none. */
@@ -898,6 +929,7 @@ async function failureOutweighedByPayment(
     if (event.chargeKind === "proration" && (await hasPaidProrationInvoice(subscription, systemTenantId, deps.models, deps.getDataFromDb))) {
         return "the proration is already paid";
     }
+    if (isCompRunning(subscription)) return "a comp covers the current period";
     if (await coversCurrentPeriod(subscription, systemTenantId, deps)) return "a verified payment covers the current period";
     const occurredMs = event.occurredAt ? new Date(event.occurredAt).getTime() : NaN;
     if (Number.isFinite(occurredMs) && occurredMs < (await latestPaidTransactionMs(subscription, systemTenantId, deps))) {
@@ -1022,6 +1054,8 @@ async function dispatchSubscriptionPaymentCompleted(
     }
 
     if (invoice.status === "paid" && chargeKind === "full") {
+        // Re-read: a failure may have suspended the row while this payment was recorded.
+        subscription = (await readSubscriptionById(subscription, systemTenantId, deps)) ?? subscription;
         if (isAwaitingActivation(subscription.status) && subscription.meta?.lastPaymentFailure) {
             await activateAuthorizedAwaitingPayment(subscription, systemTenantId, deps);
         } else {
@@ -1155,8 +1189,7 @@ async function suspendIfRefundUncovers(target: RefundTarget, deps: WebhookDispat
         models: deps.models,
     }))?.[0];
     if (!subscription || subscription.status !== "active") return;
-    const compUntil = subscription.meta?.compedBy?.until;
-    if (compUntil && new Date(compUntil).getTime() > Date.now()) return;
+    if (isCompRunning(subscription)) return;
     if (await coversCurrentPeriod(subscription, tenantId, deps)) return;
     const write = await deps.updateItemFromDb({
         category: "subscriptions",
