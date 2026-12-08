@@ -4,8 +4,12 @@ services:
       context: .
       dockerfile: Dockerfile.mcp
     ports:
-      - "5050:5050"
+      # Host loopback only: the HTTP transport is unauthenticated.
+      - "127.0.0.1:5050:5050"
     environment:
       MCP_TRANSPORT: http
+      # The server binds 127.0.0.1 by default, which a published port cannot
+      # reach; inside the container it must listen on all interfaces.
+      MCP_HOST: 0.0.0.0
       MCP_PORT: 5050
       NODE_ENV: production
