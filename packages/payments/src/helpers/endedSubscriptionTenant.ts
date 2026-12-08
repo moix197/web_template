@@ -18,6 +18,7 @@
 import { tenantStatusForPlan, updateTenantStatusFromPlan, type UpdateTenantStatusFromPlanResult } from "./tenantStatus";
 import { sendPaymentRequiredEmail } from "./paymentRequiredLapse";
 import { resolveUnpaidGraceDays } from "./unpaidActiveSweep";
+import { latestVerifiedPaidPeriodEnd } from "./platformPaymentVerification";
 import {
     toDate,
     type GetDataFromDb,
@@ -56,17 +57,27 @@ export function pendingTenantSyncMarker(reason: TenantSyncReason, notBefore: Dat
 
 /**
  * When a failed-payment / provider suspension pauses the tenant: the unpaid
- * sweep's grace (`SUBSCRIPTION_UNPAID_GRACE_DAYS`) after `currentPeriodEnd`,
- * or now when that has passed (or the period end is unknown).
+ * sweep's grace (`SUBSCRIPTION_UNPAID_GRACE_DAYS`) after the end of the
+ * latest period a VERIFIED payment paid for (`latestVerifiedPaidPeriodEnd`),
+ * never after the row's own `currentPeriodEnd` (which a comp or an operator
+ * edit can move without money). No verified payment, or that date has
+ * passed: now.
  */
-export function failedPaymentPauseDate(
-    subscription: Pick<SubscriptionDoc, "currentPeriodEnd">,
+export async function failedPaymentPauseDate(
+    subscription: SubscriptionDoc,
+    deps: Pick<EndedSubscriptionDeps, "getDataFromDb" | "models" | "systemTenantId">,
     now: Date = new Date(),
     graceDays: number = resolveUnpaidGraceDays()
-): Date {
-    if (!subscription.currentPeriodEnd) return now;
-    const end = toDate(subscription.currentPeriodEnd).getTime() + graceDays * DAY_MS;
-    return Number.isFinite(end) && end > now.getTime() ? new Date(end) : now;
+): Promise<Date> {
+    const paidThrough = await latestVerifiedPaidPeriodEnd({
+        subscription,
+        systemTenantId: deps.systemTenantId,
+        getDataFromDb: deps.getDataFromDb,
+        models: deps.models,
+    });
+    if (!paidThrough) return now;
+    const end = paidThrough.getTime() + graceDays * DAY_MS;
+    return end > now.getTime() ? new Date(end) : now;
 }
 
 /**

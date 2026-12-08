@@ -51,6 +51,23 @@ function tables(subscriptions: Row[], tenantStatus = "active"): MemoryTables {
     };
 }
 
+/** A verified paid invoice + PayPal transaction for the period ending at `periodEnd`. */
+function paidThrough(t: MemoryTables, periodEnd: Date, { verified = true }: { verified?: boolean } = {}): MemoryTables {
+    const invoiceId = "0000000000000000000000d0";
+    const transactionId = "0000000000000000000000f0";
+    return {
+        ...t,
+        invoices: [{
+            _id: invoiceId, tenantId: SYSTEM, subscriptionId: SUB, payerCustomerId: TENANT, status: "paid", provider: "paypal",
+            amountDue: PRICE, currency: "USD", periodStart: new Date(periodEnd.getTime() - 30 * DAY), periodEnd,
+            transactions: verified ? [transactionId] : [],
+        }],
+        transactions: verified
+            ? [{ _id: transactionId, tenantId: SYSTEM, invoiceId, provider: "paypal", transactionId: "CAP-PREV", status: "paid", amount: PRICE, currency: "USD" }]
+            : [],
+    };
+}
+
 function setup(t: MemoryTables) {
     const db = createMemoryDb(t);
     const sendEmails = vi.fn().mockResolvedValue(undefined);
@@ -196,9 +213,9 @@ describe("failed payment", () => {
         expect(sendEmails).toHaveBeenCalledTimes(1);
     });
 
-    it("within the grace: tenant stays active until currentPeriodEnd + grace, then cancel-expired pauses it", async () => {
+    it("within the grace: tenant stays active until the verified paid period end + grace, then cancel-expired pauses it", async () => {
         vi.useFakeTimers({ toFake: ["Date"] });
-        const { db, sendEmails, webhook, lifecycle, tenantStatus } = setup(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]));
+        const { db, sendEmails, webhook, lifecycle, tenantStatus } = setup(paidThrough(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]), daysFromNow(-1)));
         await dispatchWebhookEvent(failed(), webhook, "paypal");
         expect(db.find("subscriptions", SUB)!.status).toBe("suspended");
         expect(tenantStatus()).toBe("active");
@@ -218,14 +235,14 @@ describe("failed payment", () => {
 
     it("SUBSCRIPTION_UNPAID_GRACE_DAYS=0 pauses at once", async () => {
         vi.stubEnv("SUBSCRIPTION_UNPAID_GRACE_DAYS", "0");
-        const { webhook, tenantStatus } = setup(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]));
+        const { webhook, tenantStatus } = setup(paidThrough(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]), daysFromNow(-1)));
         await dispatchWebhookEvent(failed(), webhook, "paypal");
         expect(tenantStatus()).toBe("paused");
     });
 
     it("a covering payment inside the grace reactivates; the due sync then leaves the tenant active", async () => {
         vi.useFakeTimers({ toFake: ["Date"] });
-        const { db, sendEmails, webhook, lifecycle, tenantStatus } = setup(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]));
+        const { db, sendEmails, webhook, lifecycle, tenantStatus } = setup(paidThrough(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]), daysFromNow(-1)));
         await dispatchWebhookEvent(failed(), webhook, "paypal");
         await dispatchWebhookEvent(paid("CAP-1"), webhook, "paypal");
         expect(db.find("subscriptions", SUB)!.status).toBe("active");
@@ -256,6 +273,38 @@ describe("failed payment", () => {
         expect(tenantStatus()).toBe("paused");
         expect(sendEmails).toHaveBeenCalledTimes(1);
         expect(db.find("subscriptions", SUB)!.meta).not.toHaveProperty("pendingTenantSync");
+    });
+});
+
+describe("failed payment grace comes from the latest verified paid period", () => {
+    it("no verified payment at all: paused at once", async () => {
+        const { sendEmails, webhook, tenantStatus } = setup(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]));
+        await dispatchWebhookEvent(failed(), webhook, "paypal");
+        expect(tenantStatus()).toBe("paused");
+        expect(sendEmails).toHaveBeenCalledTimes(1);
+    });
+
+    it("a currentPeriodEnd moved ahead without money gives no grace: the verified period ended long ago", async () => {
+        const { webhook, tenantStatus } = setup(paidThrough(tables([makeSub({ currentPeriodEnd: daysFromNow(20) })]), daysFromNow(-10)));
+        await dispatchWebhookEvent(failed(), webhook, "paypal");
+        expect(tenantStatus()).toBe("paused");
+    });
+
+    it("a paid invoice without a verified transaction gives no grace", async () => {
+        const { webhook, tenantStatus } = setup(paidThrough(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]), daysFromNow(-1), { verified: false }));
+        await dispatchWebhookEvent(failed(), webhook, "paypal");
+        expect(tenantStatus()).toBe("paused");
+    });
+
+    it("the latest of several verified periods counts", async () => {
+        const t = paidThrough(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]), daysFromNow(-1));
+        t.invoices.push({ ...t.invoices[0], _id: "0000000000000000000000d9", periodEnd: daysFromNow(-31), transactions: ["0000000000000000000000f9"] });
+        t.transactions.push({ ...t.transactions[0], _id: "0000000000000000000000f9", invoiceId: "0000000000000000000000d9", transactionId: "CAP-OLD" });
+        const { db, webhook, tenantStatus } = setup(t);
+        await dispatchWebhookEvent(failed(), webhook, "paypal");
+        expect(tenantStatus()).toBe("active");
+        const marker = (db.find("subscriptions", SUB)!.meta as Row).pendingTenantSync as Row;
+        expect((marker.notBefore as Date).getTime()).toBeGreaterThan(Date.now() + DAY);
     });
 });
 

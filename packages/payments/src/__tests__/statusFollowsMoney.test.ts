@@ -70,6 +70,21 @@ function otherActive(createdDaysAgo: number): Row {
     return makeSub({ _id: OTHER, createdAt: daysFromNow(-createdDaysAgo), currentPeriodEnd: daysFromNow(20) });
 }
 
+/** A verified paid invoice (and its provider transaction) for the period ending at `periodEnd`. */
+function previousPaidPeriod(provider: Provider, periodEnd: Date): MemoryTables {
+    const invoiceId = "0000000000000000000000d0";
+    const transactionId = "0000000000000000000000f0";
+    return {
+        invoices: [{
+            _id: invoiceId, tenantId: SYSTEM, subscriptionId: SUB, payerCustomerId: TENANT, status: "paid", provider,
+            amountDue: PRICE, currency: "USD", periodStart: new Date(periodEnd.getTime() - 30 * DAY), periodEnd, transactions: [transactionId],
+        }],
+        transactions: [{
+            _id: transactionId, tenantId: SYSTEM, invoiceId, provider, transactionId: `${provider}-prev`, status: "paid", amount: PRICE, currency: "USD",
+        }],
+    };
+}
+
 function startTables(state: StartState, provider: Provider): MemoryTables {
     const session = (status: string): Row => ({
         _id: "0000000000000000000000c1", tenantId: SYSTEM, kind: "recurring", targetModel: "Subscription", targetId: SUB,
@@ -90,8 +105,13 @@ function startTables(state: StartState, provider: Provider): MemoryTables {
             };
         case "ACTIVE_PAID": // made paid by the setup event (see SETUP)
             return { ...base, subscriptions: [makeSub()], checkoutSessions: [session("approved")] };
-        case "ACTIVE_DUE": // renewal just due: inside the unpaid sweep's grace
-            return { ...base, subscriptions: [makeSub({ currentPeriodEnd: daysFromNow(-1) })], checkoutSessions: [session("approved")] };
+        case "ACTIVE_DUE": // renewal just due after a verified paid period: inside the unpaid sweep's grace
+            return {
+                ...base,
+                subscriptions: [makeSub({ currentPeriodEnd: daysFromNow(-1) })],
+                checkoutSessions: [session("approved")],
+                ...previousPaidPeriod(provider, daysFromNow(-1)),
+            };
         case "ACTIVE_LAPSED": // unpaid past the grace (the sweep in report mode left it active)
             return { ...base, subscriptions: [makeSub({ currentPeriodEnd: daysFromNow(-10) })], checkoutSessions: [session("approved")] };
         case "SUSPENDED":
@@ -279,7 +299,8 @@ describe.each(["mercadopago", "paypal"] as const)("%s: status follows verified m
 
     it("a duplicate payment event records one invoice", async () => {
         const { db } = await run("ACTIVE_DUE", ["full", "full"], provider);
-        expect(db.tables.invoices.filter((invoice) => invoice.subscriptionId === SUB)).toHaveLength(1);
+        // ACTIVE_DUE starts with the previous period's paid invoice: one more.
+        expect(db.tables.invoices.filter((invoice) => invoice.subscriptionId === SUB)).toHaveLength(2);
     });
 
     it("an activation never supersedes a newer active subscription", async () => {
