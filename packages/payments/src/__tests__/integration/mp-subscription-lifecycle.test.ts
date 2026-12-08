@@ -399,6 +399,12 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
                 billToDisplay: { name: "Old", email: "old@test.com" },
                 status: "active",
             });
+            // The plan being replaced predates the new checkout (a NEWER active
+            // subscription would win and the activation would be refused).
+            await SubscriptionModel.collection.updateOne(
+                { _id: oldSub._id },
+                { $set: { createdAt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } },
+            );
 
             const event: CanonicalPaymentEvent = {
                 type: "subscription.activated",
