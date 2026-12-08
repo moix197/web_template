@@ -3,7 +3,7 @@ import { getRequestLocale } from "@moix197/i18n/server";
 import { resolveErrorStatus } from "../api/handlers/resolveErrorStatus";
 import { sanitizeDbError } from "../api/handlers/sanitizeDbError";
 import { toErrorBody } from "../api/handlers/toErrorBody";
-import { bodyParse } from "./builtin/bodyParse";
+import { bodyParse, capRequestBodyFor } from "./builtin/bodyParse";
 import { requestId } from "./builtin/requestId";
 import { runMiddlewareChain } from "./runner";
 import type {
@@ -74,7 +74,7 @@ export function composeMiddleware({
         // `dispatch` runs as-if there were no framework. Single-env-var
         // emergency rollback without a redeploy.
         if (process.env.MIDDLEWARE_ENABLED === "false") {
-            return dispatch(req);
+            return dispatchWithCappedBody(dispatch, req, routeConfig);
         }
 
         const modules = buildModuleList(routeConfig, extraModules);
@@ -83,7 +83,7 @@ export function composeMiddleware({
         // populated → no modules → no ALS scope, no chain runner.
         // The `dispatch` is invoked exactly as before.
         if (modules.length === 0) {
-            return dispatch(req);
+            return dispatchWithCappedBody(dispatch, req, routeConfig);
         }
 
         // Capture the per-request `RequestContext` reference so the
@@ -151,6 +151,29 @@ export function composeMiddleware({
             return response;
         }
     };
+}
+
+/**
+ * The chain-less paths (no populated routeConfig, kill switch) still cap the
+ * body: the handler gets a capped request, a declared oversize is 413 here,
+ * and a streamed overrun surfaces as 413 from `dispatch` (apiHandler maps the
+ * branded `BodyTooLargeError`). The cap never depends on route config.
+ */
+async function dispatchWithCappedBody(
+    dispatch: (req: Request) => Promise<Response>,
+    req: Request,
+    routeConfig: RouteConfig | undefined,
+): Promise<Response> {
+    let capped: Request;
+    try {
+        capped = capRequestBodyFor(req, routeConfig?.bodyParse);
+    } catch (error) {
+        return NextResponse.json(
+            { err: true, ...toErrorBody(sanitizeDbError(error, getRequestLocale())) },
+            { status: resolveErrorStatus(error) },
+        );
+    }
+    return dispatch(capped);
 }
 
 /**

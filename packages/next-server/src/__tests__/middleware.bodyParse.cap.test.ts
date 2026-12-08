@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bodyParse, DEFAULT_JSON_MAX_BYTES, resolveJsonMaxBytes } from "../middleware/builtin/bodyParse";
 import { composeMiddleware } from "../middleware/compose";
+import { apiHandler } from "../api/handlers/handler";
 import { BodyTooLargeError } from "../api/boundedRequestBody";
 import type { MiddlewareModule, RequestContext } from "../middleware/types";
 
@@ -264,5 +265,93 @@ describe("multipart content-type is capped unless the route opts in", () => {
         expect(ctx.req).toBe(req);
         expect(ctx.body).toBeNull();
         expect(await ctx.req.text()).toHaveLength(5000);
+    });
+});
+
+describe("chain-less paths still cap the body (no routeConfig, kill switch)", () => {
+    function oversizedChunked(total: number) {
+        let sent = 0;
+        const stream = new ReadableStream<Uint8Array>({
+            pull(controller) {
+                if (sent >= total) return controller.close();
+                const n = Math.min(16 * 1024, total - sent);
+                sent += n;
+                controller.enqueue(new Uint8Array(n).fill(0x61));
+            },
+        });
+        const req = new Request("https://example.com/api/no-config", {
+            method: "POST",
+            headers: { "content-type": "text/plain" },
+            body: stream,
+            duplex: "half",
+        } as RequestInit);
+        return { req, sent: () => sent };
+    }
+
+    // A real apiHandler dispatch whose handler reads the body itself (like an un-migrated route).
+    function readingDispatch(seen: { bytes: number }) {
+        return apiHandler({
+            POST: async (req: Request) => {
+                seen.bytes = (await req.text()).length;
+                return { ok: true };
+            },
+        });
+    }
+
+    it.each([
+        ["routeConfig omitted", undefined],
+        ["routeConfig with no populated keys", {}],
+        ["rateLimit: false only", { rateLimit: false as const }],
+    ])("%s: a chunked oversized body read by the handler is 413", async (_label, routeConfig) => {
+        vi.stubEnv("API_JSON_MAX_BYTES", "4096");
+        const seen = { bytes: 0 };
+        const { req, sent } = oversizedChunked(50 * 1024 * 1024);
+
+        const res = await composeMiddleware({ dispatch: readingDispatch(seen), routeConfig })(req);
+
+        expect(res.status).toBe(413);
+        expect(seen.bytes).toBe(0);
+        expect(sent()).toBeLessThan(1024 * 1024);
+    });
+
+    it("routeConfig omitted: a declared oversized body is 413 before dispatch", async () => {
+        vi.stubEnv("API_JSON_MAX_BYTES", "1024");
+        const dispatch = vi.fn(async () => Response.json({ ok: true }));
+        const body = "a".repeat(2000);
+        const req = new Request("https://example.com/api/no-config", {
+            method: "POST",
+            headers: { "content-type": "application/json", "content-length": String(body.length) },
+            body,
+        });
+
+        const res = await composeMiddleware({ dispatch })(req);
+
+        expect(res.status).toBe(413);
+        expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    it("kill switch (MIDDLEWARE_ENABLED=false) still caps the body", async () => {
+        vi.stubEnv("MIDDLEWARE_ENABLED", "false");
+        vi.stubEnv("API_JSON_MAX_BYTES", "4096");
+        const seen = { bytes: 0 };
+        const { req } = oversizedChunked(50 * 1024 * 1024);
+
+        const res = await composeMiddleware({
+            dispatch: readingDispatch(seen),
+            routeConfig: { auth: { action: "create" } },
+        })(req);
+
+        expect(res.status).toBe(413);
+        expect(seen.bytes).toBe(0);
+    });
+
+    it("routeConfig omitted: a body under the cap reaches the handler intact", async () => {
+        vi.stubEnv("API_JSON_MAX_BYTES", "1024");
+        const dispatch = vi.fn(async (req: Request) => Response.json({ got: await req.text() }));
+        const req = new Request("https://example.com/api/no-config", { method: "POST", body: "hello" });
+
+        const res = await composeMiddleware({ dispatch })(req);
+
+        expect(await res.json()).toEqual({ got: "hello" });
     });
 });
