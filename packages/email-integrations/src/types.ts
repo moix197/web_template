@@ -18,6 +18,8 @@ export interface EmailIngestJobData {
     type: "EMAIL_INGEST";
     integrationId: string;
     historyId: string;
+    /** Tenant the push resolved the integration in; pins the worker's lookup. */
+    tenantId?: string;
 }
 
 // ============================================================================

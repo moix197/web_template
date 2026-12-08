@@ -232,8 +232,8 @@ The webhook route delegates to a pure `handleGmailPush(rawBody, authHeader, deps
 
 1. **OIDC verification**: verifies the Bearer token via Google's JWKS using `google-auth-library`. The `aud` claim must match `GMAIL_PUBSUB_AUDIENCE`, the `email` claim must equal `GMAIL_PUBSUB_SERVICE_ACCOUNT` and `email_verified` must be `true` (any Google-signed token for another account is rejected). Fails closed when either env var is empty. Non-2xx is never returned — all errors log silently and return `200` to prevent Pub/Sub retry storms.
 2. **Payload decode**: `decodePubSubPayload()` base64-decodes the Pub/Sub message and extracts `emailAddress` + `historyId`.
-3. **Tenant resolution**: queries `emailIntegrations` by `{ email: emailAddress, status: "connected" }`. If no match, logs a warning and returns `200` without enqueuing.
-4. **Enqueue**: calls `enqueueEmailIngest(integrationId, historyId)` with:
+3. **Tenant resolution**: queries `emailIntegrations` by `{ email: emailAddress, status: "connected" }`. If no match, logs a warning and returns `200` without enqueuing. The same mailbox may be connected by several tenants: every matching integration gets its own job (a failed enqueue for one does not skip the others).
+4. **Enqueue**: calls `enqueueEmailIngest(integrationId, historyId, tenantId)` per integration (the worker pins its integration lookup to `tenantId`) with:
    - `jobId: "email_ingest_${integrationId}"` — deduplicates pushes for the same integration within the 2-second delay window.
    - `delay: 2000ms` — allows Gmail to finish delivering the message before fetching history.
 
