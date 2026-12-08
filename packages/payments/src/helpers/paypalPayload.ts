@@ -52,6 +52,10 @@ export interface PayPalWebhookResource {
     /** Refund of a subscription sale (`PAYMENT.SALE.REFUNDED`): the refunded sale id. */
     sale_id?: string;
     amount?: PayPalWebhookAmount;
+    /** v1 sale refund: cumulative amount refunded on the sale. */
+    total_refunded_amount?: PayPalWebhookAmount;
+    /** v2 capture refund: `total_refunded_amount` = cumulative amount refunded on the capture. */
+    seller_payable_breakdown?: { total_refunded_amount?: PayPalWebhookAmount };
     purchase_units?: PayPalWebhookPurchaseUnit[];
     links?: PayPalWebhookLink[];
 }
@@ -125,6 +129,10 @@ function readResource(value: unknown): PayPalWebhookResource | undefined {
         capture_id: readString(value.capture_id),
         sale_id: readString(value.sale_id),
         amount: readAmount(value.amount),
+        total_refunded_amount: readAmount(value.total_refunded_amount),
+        seller_payable_breakdown: isRecord(value.seller_payable_breakdown)
+            ? { total_refunded_amount: readAmount(value.seller_payable_breakdown.total_refunded_amount) }
+            : undefined,
         purchase_units: readArray(value.purchase_units, readPurchaseUnit),
         links: readArray(value.links, readLink),
     };
