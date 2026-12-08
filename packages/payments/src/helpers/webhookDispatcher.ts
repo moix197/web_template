@@ -475,6 +475,12 @@ async function dispatchSubscriptionActivated(
         };
     }
 
+    const { refusal, others } = await checkActivation(resolved.subscription, systemTenantId, deps);
+    if (refusal) {
+        console.warn("[Webhook] Activation refused", { subscriptionId: resolved.subscription._id.toString(), reason: refusal });
+        return { status: "ignored", message: refusal };
+    }
+
     if (awaitsProrationPayment(resolved.subscription)) {
         await recordProviderAuthorization(resolved, systemTenantId, deps);
         const paid = await hasVerifiedPlatformPayment({ subscription: resolved.subscription, systemTenantId, getDataFromDb, models });
@@ -486,24 +492,81 @@ async function dispatchSubscriptionActivated(
         }
     }
 
-    return activateResolvedSubscription(resolved, event.providerSubscriptionId!, systemTenantId, deps);
+    return activateResolvedSubscription(resolved, others, event.providerSubscriptionId!, systemTenantId, deps);
+}
+
+/** A subscription that was never activated: payment failures leave it here. */
+const AWAITING_ACTIVATION_STATUSES: readonly SubscriptionStatus[] = ["pending", "payment_session_pending", "pending_activation"];
+
+function isAwaitingActivation(status: unknown): boolean {
+    return AWAITING_ACTIVATION_STATUSES.includes(status as SubscriptionStatus);
 }
 
 /**
  * An upgrade that charges a proration (`meta.proratedAmount > 0`) needs both
  * the provider authorization (PreApproval authorized / PayPal ACTIVATED) and
  * a verified paid proration; whichever of the two events arrives last
- * activates it. Only a row still awaiting its first activation is gated:
- * `meta.proratedAmount` stays after activation, so a later `suspended` /
- * `paused` upgrade must never be reactivated here (it would supersede the
- * tenant's newer active subscription). New subscriptions are not gated.
+ * activates it. Any not-active, not-ended row is gated (a `suspended` former
+ * upgrade has its proration paid already, a never-activated one has not).
+ * Who may be (re)activated at all is decided by `activationRefusal`.
  */
-const AWAITING_ACTIVATION_STATUSES: readonly SubscriptionStatus[] = ["payment_session_pending", "pending_activation"];
-
 function awaitsProrationPayment(subscription: SubscriptionDoc): boolean {
     const amount = subscription.meta?.proratedAmount;
-    const awaiting = AWAITING_ACTIVATION_STATUSES.includes(subscription.status as SubscriptionStatus);
-    return typeof amount === "number" && amount > 0 && awaiting;
+    return (
+        typeof amount === "number" &&
+        amount > 0 &&
+        subscription.status !== "active" &&
+        !isEndedSubscriptionStatus(subscription.status)
+    );
+}
+
+/** Creation time (createdAt, else the ObjectId timestamp); 0 when unknown. */
+function createdAtMs(subscription: SubscriptionDoc): number {
+    const created = subscription.createdAt ? new Date(subscription.createdAt).getTime() : NaN;
+    if (!Number.isNaN(created)) return created;
+    const id = subscription._id?.toString() ?? "";
+    return isObjectIdString(id) ? parseInt(id.slice(0, 8), 16) * 1000 : 0;
+}
+
+/**
+ * Whether a provider activation may (re)activate this subscription
+ * (`refusal` null) plus the tenant's other active subscriptions, which the
+ * activation then supersedes. Only a never-activated row (it then supersedes
+ * the older plan it replaces), an already-active one (idempotent re-notify,
+ * e.g. a trial gaining its provider subscription) or a provider-`suspended`
+ * one with no other active subscription (recovered payment) activates; a
+ * newer active subscription of the tenant always wins. Ended rows are
+ * refused by the caller.
+ */
+async function checkActivation(
+    subscription: SubscriptionDoc,
+    systemTenantId: string,
+    deps: WebhookDispatchDeps
+): Promise<{ refusal: string | null; others: SubscriptionDoc[] }> {
+    const status = subscription.status;
+    if (!isAwaitingActivation(status) && status !== "active" && status !== "suspended") {
+        return { refusal: `Subscription is ${status}; activation ignored`, others: [] };
+    }
+    const others = await deps.getDataFromDb<SubscriptionDoc>({
+        category: "subscriptions",
+        data: {
+            tenantId: systemTenantId,
+            parent_id: subscription.parent_id,
+            parentModel: "Tenant",
+            status: "active",
+            _id: { $ne: subscription._id },
+        },
+        models: deps.models,
+    });
+    const actives = others ?? [];
+    if (status === "suspended" && actives.length > 0) {
+        return { refusal: "Suspended subscription while the tenant has another active one; activation ignored", others: actives };
+    }
+    const mine = createdAtMs(subscription);
+    if (actives.some((other) => createdAtMs(other) > mine)) {
+        return { refusal: "The tenant has a newer active subscription; activation ignored", others: actives };
+    }
+    return { refusal: null, others: actives };
 }
 
 /** Records the provider authorization: the pending checkout session becomes `approved` (compare-and-set). */
@@ -543,36 +606,29 @@ async function activateAuthorizedUpgrade(
     const { getDataFromDb, models } = deps;
     const verify = { subscription, systemTenantId, getDataFromDb, models };
     if (!(await isProviderSubscriptionAuthorized(verify)) || !(await hasVerifiedPlatformPayment(verify))) return;
+    const { refusal, others } = await checkActivation(subscription, systemTenantId, deps);
+    if (refusal) return;
     const checkoutSession = await findProviderSubscriptionSession(subscription._id, systemTenantId, getDataFromDb, models);
     await activateResolvedSubscription(
         { subscription, checkoutSession },
+        others,
         checkoutSession?.providerSessionId ?? "",
         systemTenantId,
         deps
     );
 }
 
-/** Ends the tenant's other active subscriptions, activates this one and syncs the tenant. */
+/** Ends the tenant's other active subscriptions (`oldSubscriptions`), activates this one and syncs the tenant. */
 async function activateResolvedSubscription(
     resolved: { subscription: SubscriptionDoc; checkoutSession?: CheckoutSessionDoc | null },
+    oldSubscriptions: SubscriptionDoc[],
     providerSubscriptionId: string,
     systemTenantId: string,
     deps: WebhookDispatchDeps
 ): Promise<WebhookDispatchResult> {
     const { getDataFromDb, updateItemFromDb, secureBroadcast, models } = deps;
-    // Step 2: Cancel any other active subs for this tenant BEFORE activating.
-    const oldSubscriptions = await getDataFromDb<SubscriptionDoc>({
-        category: "subscriptions",
-        data: {
-            tenantId: systemTenantId,
-            parent_id: resolved.subscription.parent_id,
-            parentModel: "Tenant",
-            status: "active",
-            _id: { $ne: resolved.subscription._id },
-        },
-        models,
-    });
-
+    // Step 2: End the other active subs for this tenant BEFORE activating
+    // (read by `checkActivation`).
     // Ended here; the provider subscription of each is cancelled by the
     // cancel-superseded lifecycle job (retried until the provider confirms).
     for (const oldSub of oldSubscriptions) {
@@ -733,79 +789,78 @@ async function dispatchSubscriptionExpired(
     };
 }
 
+/** Resolves the subscription of a suspension / failed-payment event (read only). */
+async function resolveEventSubscription(event: CanonicalPaymentEvent, deps: WebhookDispatchDeps): Promise<SubscriptionDoc> {
+    const { getDataFromDb, updateItemFromDb, models } = deps;
+    // MercadoPago payment events carry our _id (subscriptionId), not the PreApproval id.
+    if (!event.providerSubscriptionId && event.subscriptionId) {
+        const subs = await getDataFromDb<SubscriptionDoc>({
+            category: "subscriptions",
+            data: { _id: event.subscriptionId, tenantId: event.tenantId },
+            models,
+        });
+        if (!subs || subs.length === 0) {
+            throw new Error(`Subscription not found for ${event.type} event: ${event.subscriptionId}`);
+        }
+        return subs[0];
+    }
+    const resolved = await updateSubscriptionFromWebhook(
+        { providerSubscriptionId: event.providerSubscriptionId!, subscriptionData: {}, tenantId: event.tenantId, models, readOnly: true },
+        { getDataFromDb, updateItemFromDb }
+    );
+    return resolved.subscription;
+}
+
+/**
+ * Provider suspension / failed payment. Only an `active` subscription is
+ * suspended (compare-and-set). A never-activated one (failed first or
+ * proration payment) stays pending with the attempt recorded in
+ * `meta.lastPaymentFailure`; any other status is left unchanged.
+ */
 async function dispatchSubscriptionSuspended(
     event: CanonicalPaymentEvent,
     deps: WebhookDispatchDeps,
     message: string = "Subscription suspended"
 ): Promise<WebhookDispatchResult> {
-    const { getDataFromDb, updateItemFromDb, secureBroadcast, models } = deps;
+    const { updateItemFromDb, secureBroadcast, models } = deps;
     const systemTenantId = event.tenantId;
+    const subscription = await resolveEventSubscription(event, deps);
+    const id = subscription._id.toString();
 
-    // For proration payment_failed events (MercadoPago one-off Preference),
-    // providerSubscriptionId is absent — subscriptionId carries our MongoDB _id.
-    // In that case, look up the subscription directly by _id rather than via
-    // CheckoutSession (which is linked to the PreApproval, not the Preference).
-    if (!event.providerSubscriptionId && event.subscriptionId) {
-        const subs = await getDataFromDb<SubscriptionDoc>({
-            category: "subscriptions",
-            data: {
-                _id: event.subscriptionId,
-                tenantId: systemTenantId,
-            },
-            models,
-        });
-
-        if (!subs || subs.length === 0) {
-            throw new Error(
-                `Subscription not found for payment_failed event: ${event.subscriptionId}`
-            );
-        }
-
-        const subscription = subs[0];
+    if (isAwaitingActivation(subscription.status)) {
         await updateItemFromDb({
             category: "subscriptions",
-            id: subscription._id.toString(),
-            data: { status: "suspended" },
+            id,
+            data: {},
+            customUpdateField: {
+                $set: { "meta.lastPaymentFailure": { at: new Date(), type: event.type, providerEventId: event.providerEventId } },
+            },
+            filterValues: { tenantId: systemTenantId, status: subscription.status },
             models,
-            filterValues: { tenantId: systemTenantId },
         });
-
-        await secureBroadcast({
-            event: "category:itemUpdated",
-            category: "subscriptions",
-            itemId: subscription._id.toString(),
-            tenantId: subscription.parent_id.toString(),
-        });
-
-        return {
-            status: "processed",
-            message,
-            invoiceStatus: subscription.status,
-        };
+        return { status: "processed", message: "Payment not completed; subscription left awaiting activation", invoiceStatus: subscription.status };
+    }
+    if (subscription.status !== "active") {
+        return { status: "ignored", message: `Subscription is ${subscription.status}; not suspended` };
     }
 
-    const result = await updateSubscriptionFromWebhook(
-        {
-            providerSubscriptionId: event.providerSubscriptionId!,
-            subscriptionData: { status: "suspended" },
-            tenantId: systemTenantId,
-            models,
-        },
-        { getDataFromDb, updateItemFromDb }
-    );
-
+    const write = await updateItemFromDb({
+        category: "subscriptions",
+        id,
+        data: { status: "suspended" },
+        filterValues: { tenantId: systemTenantId, status: "active" },
+        models,
+    });
+    if (isRecord(write) && write.matchedCount === 0) {
+        return { status: "ignored", message: "Subscription changed meanwhile; not suspended" };
+    }
     await secureBroadcast({
         event: "category:itemUpdated",
         category: "subscriptions",
-        itemId: result.subscription._id.toString(),
-        tenantId: result.subscription.parent_id.toString(),
+        itemId: id,
+        tenantId: subscription.parent_id.toString(),
     });
-
-    return {
-        status: "processed",
-        message,
-        invoiceStatus: result.subscription.status,
-    };
+    return { status: "processed", message, invoiceStatus: "suspended" };
 }
 
 async function dispatchSubscriptionPaymentCompleted(
@@ -924,7 +979,9 @@ async function dispatchSubscriptionPaymentCompleted(
     if (invoice.status === "paid" && chargeKind === "full") {
         await reactivateUnpaidLapse(subscription, systemTenantId, deps);
     }
-    if (invoice.status === "paid") {
+    // A proration invoice is paid once per subscription, so a later full
+    // charge on a former upgrade can never (re)activate it here.
+    if (invoice.status === "paid" && chargeKind === "proration") {
         await activateAuthorizedUpgrade(subscription, systemTenantId, deps);
     }
 
