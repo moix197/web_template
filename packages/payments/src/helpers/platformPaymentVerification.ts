@@ -25,6 +25,7 @@ import {
 } from "./billingAuditActions";
 import type {
     AuditLogDoc,
+    CheckoutSessionDoc,
     GetDataFromDb,
     InvoiceDoc,
     ModelRegistry,
@@ -46,6 +47,11 @@ interface VerifyPlatformPaymentParams {
     systemTenantId: string;
     getDataFromDb: GetDataFromDb;
     models: ModelRegistry;
+    /**
+     * Only invoices whose `periodEnd` is after this date count (a payment
+     * covering a period that has not run out yet). Omitted = any period.
+     */
+    coveringAfter?: Date;
 }
 
 const sameId = (a: unknown, b: unknown) =>
@@ -75,8 +81,52 @@ async function findPlatformPaidInvoices(params: VerifyPlatformPaymentParams): Pr
     return (invoices ?? []).filter(
         (invoice) =>
             sameId(invoice.tenantId, systemTenantId) &&
-            sameId(invoice.payerCustomerId, payerId)
+            sameId(invoice.payerCustomerId, payerId) &&
+            coversPeriodAfter(invoice, params.coveringAfter)
     );
+}
+
+function coversPeriodAfter(invoice: Pick<InvoiceDoc, "periodEnd">, after: Date | undefined): boolean {
+    if (!after) return true;
+    const endMs = invoice.periodEnd ? new Date(invoice.periodEnd).getTime() : NaN;
+    return Number.isFinite(endMs) && endMs > after.getTime();
+}
+
+/**
+ * Whether the provider subscription itself was authorized: a SYSTEM checkout
+ * session for this subscription is `approved` (set by the provider's
+ * `subscription.activated` webhook: PayPal ACTIVATED, MercadoPago PreApproval
+ * `authorized`).
+ */
+async function isProviderSubscriptionAuthorized(params: VerifyPlatformPaymentParams): Promise<boolean> {
+    const sessions = await params.getDataFromDb<CheckoutSessionDoc>({
+        category: "checkoutSessions",
+        data: {
+            tenantId: params.systemTenantId,
+            targetModel: "Subscription",
+            targetId: params.subscription._id,
+            status: "approved",
+        },
+        models: params.models,
+    });
+    return (sessions ?? []).length > 0;
+}
+
+/**
+ * A proration-only payment proves the upgrade's recurring billing only when
+ * the provider subscription is authorized. PayPal charges the proration as
+ * the first (trial) cycle of the approved subscription itself, so a PayPal
+ * sale implies approval. A MercadoPago proration is a separate Checkout Pro
+ * payment that says nothing about the PreApproval: it needs the approved
+ * session. Manual payments never cover a proration.
+ */
+async function canProrationActivate(
+    transaction: VerifiedTransaction,
+    authorized: () => Promise<boolean>
+): Promise<boolean> {
+    if (transaction.provider === "paypal") return true;
+    if (transaction.provider === "mercadopago") return authorized();
+    return false;
 }
 
 /**
@@ -131,7 +181,8 @@ export function isVerifiedPlatformTransaction(
     invoice: VerifiedInvoice,
     subscription: Pick<SubscriptionDoc, "price" | "currency" | "meta">,
     systemTenantId: string,
-    auditLogs: AuditLogDoc[] = []
+    auditLogs: AuditLogDoc[] = [],
+    options: { allowProration?: boolean } = {}
 ): boolean {
     if (!transaction || !sameId(transaction.tenantId, systemTenantId)) return false;
     if (!sameId(transaction.invoiceId, invoice._id)) return false;
@@ -145,11 +196,11 @@ export function isVerifiedPlatformTransaction(
         amountDue: invoice.amountDue,
         dueCurrency: invoice.currency,
     }).sufficient;
-    return (
-        coversInvoice &&
-        resolveRecurringChargeExpectation(subscription, transaction.amount, transaction.currency)
-            .sufficient
-    );
+    if (!coversInvoice) return false;
+    const expectation = resolveRecurringChargeExpectation(subscription, transaction.amount, transaction.currency);
+    // A proration pays the rest of the current period only: it never proves a
+    // full period, and counts for activation only when allowed (see below).
+    return expectation.sufficient && (expectation.kind === "full" || options.allowProration === true);
 }
 
 /**
@@ -175,11 +226,16 @@ export async function hasVerifiedPlatformPayment(
         models,
     });
     const auditLogs = await findManualPaymentAuditLogs(transactions ?? [], params);
-    return invoices.some((invoice) =>
-        (transactions ?? []).some((tx) =>
-            isVerifiedPlatformTransaction(tx, invoice, subscription, systemTenantId, auditLogs)
-        )
-    );
+    let authorizedResult: Promise<boolean> | null = null;
+    const authorized = () => (authorizedResult ??= isProviderSubscriptionAuthorized(params));
+    for (const invoice of invoices) {
+        for (const tx of transactions ?? []) {
+            if (isVerifiedPlatformTransaction(tx, invoice, subscription, systemTenantId, auditLogs)) return true;
+            const prorationOnly = isVerifiedPlatformTransaction(tx, invoice, subscription, systemTenantId, auditLogs, { allowProration: true });
+            if (prorationOnly && (await canProrationActivate(tx, authorized))) return true;
+        }
+    }
+    return false;
 }
 
 /** SYSTEM mark-paid audit records named by manual transactions (no query when none). */
