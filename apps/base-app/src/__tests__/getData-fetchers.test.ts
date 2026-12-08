@@ -273,14 +273,38 @@ describe("DATA_FETCHERS / fetchDefault", () => {
         skip: undefined,
     } satisfies FetchDataParams;
 
-    it("has override entries for roles, tenants, subscriptions, checkoutSessions, fileSystem", () => {
+    it("has override entries for queueJobHistory, roles, tenants, subscriptions, checkoutSessions, fileSystem", () => {
         expect(Object.keys(DATA_FETCHERS).sort()).toEqual([
             "checkoutSessions",
             "fileSystem",
+            "queueJobHistory",
             "roles",
             "subscriptions",
             "tenants",
         ]);
+    });
+
+    it("queueJobHistory re-redacts job secrets in stored rows (legacy rows written before redaction)", async () => {
+        vi.mocked(getDataFromDb).mockResolvedValueOnce([
+            {
+                _id: "h1",
+                status: "completed",
+                jobData: {
+                    jobType: "verification",
+                    to: "user@example.com",
+                    magicLink: "https://app/verify?token=SECRET_MARKER",
+                    approveUrl: "https://app/invite?code=SECRET_MARKER",
+                    html: "<p>SECRET_MARKER</p>",
+                },
+                returnValue: { to: "user@example.com" },
+            },
+        ]);
+
+        const rows = await DATA_FETCHERS.queueJobHistory!({ ...baseParams, category: "queueJobHistory" });
+
+        expect(JSON.stringify(rows)).not.toMatch(/SECRET_MARKER|example\.com/);
+        expect(rows[0]).toEqual(expect.objectContaining({ _id: "h1", status: "completed" }));
+        expect(dbCall().data).toEqual(expect.objectContaining({ tenantId: "tenant1" }));
     });
 
     it("fetchDefault calls getDataFromDb with tenantId scope + merged filters", async () => {

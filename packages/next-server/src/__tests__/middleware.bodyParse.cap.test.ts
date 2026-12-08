@@ -197,3 +197,72 @@ describe("composeMiddleware caps bodies the handler reads itself, whatever the c
         expect(await res.json()).toEqual({ got: "hello" });
     });
 });
+
+describe("multipart content-type is capped unless the route opts in", () => {
+    function chunkedMultipart(total: number) {
+        let sent = 0;
+        const stream = new ReadableStream<Uint8Array>({
+            pull(controller) {
+                if (sent >= total) return controller.close();
+                const n = Math.min(16 * 1024, total - sent);
+                sent += n;
+                controller.enqueue(new Uint8Array(n).fill(0x61));
+            },
+        });
+        const req = new Request("https://example.com/api/json-route", {
+            method: "POST",
+            headers: { "content-type": "multipart/form-data; boundary=x" },
+            body: stream,
+            duplex: "half",
+        } as RequestInit);
+        return { req, sent: () => sent };
+    }
+
+    it("answers 413 when a JSON route's handler reads a chunked oversized 'multipart' body", async () => {
+        vi.stubEnv("API_JSON_MAX_BYTES", "4096");
+        let seen = 0;
+        const dispatch = vi.fn(async (req: Request) => {
+            seen = (await req.text()).length; // e.g. a handler calling req.json() itself
+            return Response.json({ ok: true });
+        });
+        const { req, sent } = chunkedMultipart(50 * 1024 * 1024);
+
+        const res = await composeMiddleware({ dispatch, routeConfig: { auth: { action: "create" } }, extraModules: [] })(req);
+
+        expect(res.status).toBe(413);
+        expect(seen).toBe(0);
+        expect(sent()).toBeLessThan(1024 * 1024);
+    });
+
+    it("answers 413 for a declared oversized 'multipart' body to a JSON route before the handler", async () => {
+        vi.stubEnv("API_JSON_MAX_BYTES", "1024");
+        const dispatch = vi.fn(async () => Response.json({ ok: true }));
+        const body = "a".repeat(2000);
+        const req = new Request("https://example.com/api/json-route", {
+            method: "POST",
+            headers: { "content-type": "multipart/form-data; boundary=x", "content-length": String(body.length) },
+            body,
+        });
+
+        const res = await composeMiddleware({ dispatch, routeConfig: { auth: { action: "create" } }, extraModules: [] })(req);
+
+        expect(res.status).toBe(413);
+        expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    it("leaves multipart untouched (no cap, unread) on a route that opts in", async () => {
+        vi.stubEnv("API_JSON_MAX_BYTES", "1024");
+        const req = new Request("https://example.com/api/upload", {
+            method: "POST",
+            headers: { "content-type": "multipart/form-data; boundary=x" },
+            body: "a".repeat(5000),
+        });
+        const ctx = makeCtx(req);
+
+        await bodyParse.before!(ctx, { multipart: true });
+
+        expect(ctx.req).toBe(req);
+        expect(ctx.body).toBeNull();
+        expect(await ctx.req.text()).toHaveLength(5000);
+    });
+});
