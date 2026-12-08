@@ -238,6 +238,8 @@ type TransactionOperation =
           collection: Pick<DbModel, "updateOne">;
           filter: Filter;
           update: object | undefined;
+          /** Raw update operators used instead of `$set` of the flattened `update`. */
+          rawUpdate?: UpdateSpec;
       }
     | {
           type: "delete";
@@ -300,7 +302,7 @@ async function insertMultipleDocumentsWithTransaction(
                     operation.collection,
                     operation.filter,
                     operation.update,
-                    null,
+                    operation.rawUpdate ?? null,
                     session
                 );
                 if (!result || result.modifiedCount === 0) {

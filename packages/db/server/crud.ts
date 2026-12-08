@@ -258,7 +258,17 @@ interface TransactionInputBase {
 /** One `addItemsWithTransaction` step. Update / delete need a non-empty filter (checked at runtime too). */
 export type TransactionInputOperation =
     | (TransactionInputBase & { type: "insert"; data?: object })
-    | (TransactionInputBase & { type: "update"; filter: Filter; update?: object })
+    | (TransactionInputBase & {
+          type: "update";
+          filter: Filter;
+          update?: object;
+          /**
+           * Raw update operators (e.g. `{ $set: { "meta.x": {...} }, $unset: {...} }`)
+           * used instead of `$set` of the flattened `update`: sets a whole nested
+           * object even where the stored parent is null.
+           */
+          rawUpdate?: Record<string, unknown>;
+      })
     | (TransactionInputBase & {
           type: "delete";
           filter: Filter;
@@ -308,6 +318,7 @@ async function addItemsWithTransaction({
                 collection: models[actualModelKey],
                 filter: operation.filter,
                 update: operation.update,
+                rawUpdate: operation.rawUpdate,
             };
         } else if (type === "delete") {
             checkTenantScopedWrite(models[actualModelKey], operation.filter, "addItemsWithTransaction.delete", operation.category);

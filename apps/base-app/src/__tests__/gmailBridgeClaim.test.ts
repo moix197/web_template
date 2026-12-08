@@ -104,7 +104,7 @@ describe("POST /api/email/connect/gmail/claim", () => {
             }),
             update: expect.objectContaining({ status: "revoked", gmailCredentials: "" }),
         }));
-        expect(mocks.decryptGmailBridgeTokens).toHaveBeenCalledWith("iv:tag:encrypted", TENANT_ID);
+        expect(mocks.decryptGmailBridgeTokens).toHaveBeenCalledWith("iv:tag:encrypted", { tenantId: TENANT_ID, loginSessionId: LOGIN_SESSION_ID });
         expect(mocks.activateGmailIntegration).toHaveBeenCalledWith({ tenantId: TENANT_ID, email: "me@gmail.com", tokens: TOKENS });
     });
 

@@ -11,7 +11,7 @@ import {
     getAllActiveSubscriptionsQuery,
     executeSubscriptionQuery,
 } from "./subscriptionQueries";
-import { cancelProviderSubscription } from "./subscription";
+import { cancelProviderSubscription, findProviderSubscriptionSession } from "./subscription";
 import { updateTenantStatusFromPlan } from "./tenantStatus";
 import { hasVerifiedPlatformPayment } from "./platformPaymentVerification";
 import { markSubscriptionSuperseded } from "./supersededSubscriptions";
@@ -1065,6 +1065,27 @@ function activationPeriod(subscription: SubscriptionDoc, now: Date): { currentPe
 }
 
 /**
+ * Marks the subscription's still-`pending` provider checkout session
+ * `approved` once the fallback activated it, as the activation webhook does,
+ * so readers of the approved session (cancellation, operator reads) find it.
+ * Compare-and-set on `pending`.
+ */
+async function approveActivatedCheckoutSession(
+    subscription: SubscriptionDoc,
+    deps: Pick<LifecycleDependencies, "getDataFromDb" | "updateItemFromDb" | "models" | "systemTenantId">,
+): Promise<void> {
+    const session = await findProviderSubscriptionSession(subscription._id, deps.systemTenantId, deps.getDataFromDb, deps.models);
+    if (!session || session.status !== "pending") return;
+    await deps.updateItemFromDb({
+        category: "checkoutSessions",
+        id: session._id.toString(),
+        data: { status: "approved" },
+        filterValues: { tenantId: deps.systemTenantId, status: "pending" },
+        models: deps.models,
+    });
+}
+
+/**
  * Activate subscriptions with pending_activation status that have a paid invoice
  *
  * Finds subscriptions where:
@@ -1184,6 +1205,7 @@ export async function activatePaidSubscriptions(
                 // Same tenant sync as the activation webhook: a paid plan
                 // unfreezes a tenant paused while it awaited payment.
                 if ((activation as { matchedCount?: unknown } | null)?.matchedCount !== 0) {
+                    await approveActivatedCheckoutSession(subscription, deps);
                     await updateTenantStatusFromPlan(
                         {
                             planId: subscription.planId?.toString(),

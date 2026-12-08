@@ -164,7 +164,14 @@ async function lapseUnpaidSubscription(
     const write = await deps.updateItemFromDb({
         category: "subscriptions",
         id,
-        data: { status: "suspended", meta: { unpaidLapse: { at: ctx.now, periodEnd: subscription.currentPeriodEnd, graceDays: ctx.graceDays } } },
+        data: {},
+        // Whole-object `$set` at the parent path: works whatever a previous lapse left there.
+        customUpdateField: {
+            $set: {
+                status: "suspended",
+                "meta.unpaidLapse": { at: ctx.now, periodEnd: subscription.currentPeriodEnd, graceDays: ctx.graceDays },
+            },
+        },
         models: deps.models,
         filterValues: { tenantId: deps.systemTenantId, status: "active", currentPeriodEnd: subscription.currentPeriodEnd },
     });

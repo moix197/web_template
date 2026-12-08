@@ -61,7 +61,7 @@ async function parkBridgeTokens(
             tenantId: state.tenantId,
             userTenantId: state.userTenantId,
             email,
-            encryptedCredentials: encryptGmailBridgeTokens(tokens, state.tenantId),
+            encryptedCredentials: encryptGmailBridgeTokens(tokens, { tenantId: state.tenantId, loginSessionId: state.loginSessionId }),
             confirmNonce,
         },
         basicModels,

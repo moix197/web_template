@@ -719,8 +719,8 @@ describe("BILLING.SUBSCRIPTION.ACTIVATED", () => {
             expect.objectContaining({
                 category: "subscriptions",
                 id: "sub-old-001",
-                data: expect.objectContaining({
-                    status: "cancelled",
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({ status: "cancelled" }),
                 }),
             }),
         );
