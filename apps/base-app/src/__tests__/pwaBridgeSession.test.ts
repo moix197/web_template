@@ -24,6 +24,7 @@ import {
     getBridgeSessionForPollSecret,
     isPendingBridgeSession,
     MAX_PAIRING_CODE_ATTEMPTS,
+    revokeBridgeSession,
     verifyPairingCode,
     type BridgeDb,
 } from "../lib/pwaBridgeSession";
@@ -128,11 +129,36 @@ describe("verifyPairingCode", () => {
         const { fns, db } = makeDb({
             incrementItemFieldInDb: vi.fn().mockResolvedValue(makeDoc({ codeAttempts: MAX_PAIRING_CODE_ATTEMPTS })),
         });
-        expect(await verifyPairingCode(makeDoc(), "ZZZZ2222", MODELS, db)).toBe(false);
+        expect(await verifyPairingCode(makeDoc(), "ZZZZ2222", MODELS, db, vi.fn())).toBe(false);
         expect(fns.findOneAndUpdateInDb).toHaveBeenCalledWith(expect.objectContaining({
             filter: expect.objectContaining({ status: "pending" }),
             update: expect.objectContaining({ status: "revoked", pairingCodeHash: "", sessionClaims: null, gmailCredentials: "" }),
         }));
+    });
+});
+
+describe("revokeBridgeSession", () => {
+    it("lockout via wrong codes hands the parked (pre-revoke) Gmail doc to the token revoke", async () => {
+        const parked = makeDoc({ provider: "gmail", gmailCredentials: "iv:tag:data", gmailTenantId: TENANT_ID });
+        const { db } = makeDb({
+            incrementItemFieldInDb: vi.fn().mockResolvedValue(makeDoc({ codeAttempts: MAX_PAIRING_CODE_ATTEMPTS })),
+            findOneAndUpdateInDb: vi.fn().mockResolvedValue(parked),
+        });
+        const discard = vi.fn().mockResolvedValue(undefined);
+
+        await verifyPairingCode(parked, "ZZZZ2222", MODELS, db, discard);
+
+        expect(discard).toHaveBeenCalledTimes(1);
+        expect(discard).toHaveBeenCalledWith(parked);
+    });
+
+    it("hands nothing over when the bridge was no longer pending (lost race)", async () => {
+        const { db } = makeDb({ findOneAndUpdateInDb: vi.fn().mockResolvedValue(null) });
+        const discard = vi.fn().mockResolvedValue(undefined);
+
+        await revokeBridgeSession(makeDoc({ provider: "gmail" }), MODELS, db, discard);
+
+        expect(discard).toHaveBeenCalledWith(null);
     });
 });
 
