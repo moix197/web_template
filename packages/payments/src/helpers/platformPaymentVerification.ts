@@ -98,7 +98,7 @@ function coversPeriodAfter(invoice: Pick<InvoiceDoc, "periodEnd">, after: Date |
  * `subscription.activated` webhook: PayPal ACTIVATED, MercadoPago PreApproval
  * `authorized`).
  */
-async function isProviderSubscriptionAuthorized(params: VerifyPlatformPaymentParams): Promise<boolean> {
+export async function isProviderSubscriptionAuthorized(params: VerifyPlatformPaymentParams): Promise<boolean> {
     const sessions = await params.getDataFromDb<CheckoutSessionDoc>({
         category: "checkoutSessions",
         data: {

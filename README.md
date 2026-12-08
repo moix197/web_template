@@ -1609,7 +1609,7 @@ Day 30: cancelExpiredSubscriptions worker runs
 
 **Runs:** Every 15 minutes (same queue, both drivers)
 **Finds:** `cancelled`/`expired` subscriptions with `meta.pendingProviderCancel` set
-**Action:** `cancelProviderSubscription` (approved checkout session → SYSTEM merchant account → provider). Success, "already cancelled", or no provider subscription clears the flag (`meta.providerCancel = { at, code }`, `paypalCancelledAt`); a failure keeps it (`attempts`, `lastError`) and is retried next run, logged as an `ALERT` from the 5th failed attempt.
+**Action:** `cancelProviderSubscription` (the subscription's provider checkout session, approved or not → SYSTEM merchant account → provider). Success or "already cancelled" removes the flag (`meta.providerCancel = { at, code }`, `paypalCancelledAt`); no provider subscription removes it and writes a `billing.subscription.provider_cancel_skipped` audit record. A failure keeps it (`attempts`, `lastAttemptAt`, `lastError`) and the row is retried after a growing backoff (15 min, doubling, max 24 h; skipped runs count as `skipped`), logged as an `ALERT` from the 5th failed attempt.
 
 **Why:** When a new subscription activates (upgrade / plan switch webhook, `activate-paid` fallback, `cleanup-duplicate-active`), the old one is ended in the DB at once (one `active` per tenant) but its PayPal / MercadoPago subscription would keep charging. Any charge that still lands on an ended subscription is recorded (invoice + transaction) but never advances its period or reactivates it, and is written to the audit log as `billing.payment.refund_review` for an operator to refund by hand (never refunded automatically).
 
@@ -1617,7 +1617,7 @@ Day 30: cancelExpiredSubscriptions worker runs
 
 **Runs:** Every 15 minutes
 **Finds:** SYSTEM subscriptions `active`, `price > 0`, not a comp (`meta.compedBy.until`), not a trial, not `interval: "unlimited"`, no due `cancelAt`, with `currentPeriodEnd` older than `SUBSCRIPTION_UNPAID_GRACE_DAYS` (default 3) and no verified paid platform invoice for a period ending after that point.
-**Action:** `SUBSCRIPTION_UNPAID_SWEEP=report` (default) only logs each candidate (`[unpaidSweep] REPORT`), writes nothing. `enforce`: compare-and-set to `suspended` (`meta.unpaidLapse`), tenant `paused`, "payment not received" email, audit `billing.subscription.unpaid_lapse`. A later covering full-price payment for it (provider webhook) reactivates the subscription and unfreezes the tenant.
+**Action:** `SUBSCRIPTION_UNPAID_SWEEP=report` (default) only logs each candidate (`[unpaidSweep] REPORT`), writes nothing. `enforce`: compare-and-set to `suspended` (`meta.unpaidLapse`), tenant `paused`, "payment not received" email, audit `billing.subscription.unpaid_lapse`. A later covering full-price payment for it (provider webhook, or the operator `mark-invoice-paid` action) advances the period, reactivates the subscription and unfreezes the tenant; a later lapse suspends it again (the marker is removed with `$unset`, never left `null`).
 
 **Never hits:** renewals late within the grace period, manual renewals (`mark-invoice-paid` advances the period), comps, trials, free plans.
 
