@@ -77,6 +77,10 @@ function readAmountNumber(amount: PayPalWebhookAmount | undefined): number | und
     return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+function absOrUndefined(value: number | undefined): number | undefined {
+    return value === undefined ? undefined : Math.abs(value);
+}
+
 /**
  * A refund's own amount and the cumulative refunded total of the original
  * payment (PayPal also sends `*.REFUNDED` for partial refunds). Absent values
@@ -86,8 +90,9 @@ function readRefundAmounts(
     resource: PayPalWebhookPayload["resource"],
     cumulative: PayPalWebhookAmount | undefined
 ): { amount?: number; refundedTotal?: number } {
-    const amount = readAmountNumber(resource?.amount);
-    const refundedTotal = readAmountNumber(cumulative);
+    // v1 refund resources carry a negative `amount.total` (e.g. "-0.15"): use the magnitude.
+    const amount = absOrUndefined(readAmountNumber(resource?.amount));
+    const refundedTotal = absOrUndefined(readAmountNumber(cumulative));
     return {
         ...(amount === undefined ? {} : { amount }),
         ...(refundedTotal === undefined ? {} : { refundedTotal }),
