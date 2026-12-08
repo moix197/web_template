@@ -33,8 +33,12 @@ function makeDeps(file: Record<string, unknown> | null = makeFile()) {
     };
 }
 
-const run = (deps: ReturnType<typeof makeDeps>, fileId: unknown = FILE, userTenant = makeUserTenant()) =>
-    assertFileSystemRenameAccess({ fileId, userTenant, userToken: { id: USER, role: "user" } }, deps);
+const run = (
+    deps: ReturnType<typeof makeDeps>,
+    fileId: unknown = FILE,
+    userTenant = makeUserTenant(),
+    userToken: { id: string; role: string } = { id: USER, role: "user" },
+) => assertFileSystemRenameAccess({ fileId, userTenant, userToken }, deps);
 
 describe("assertFileSystemRenameAccess", () => {
     let deps: ReturnType<typeof makeDeps>;
@@ -56,7 +60,19 @@ describe("assertFileSystemRenameAccess", () => {
         deps = makeDeps(makeFile({ uploadedBy: OTHER_MEMBER }));
         deps.hasGlobalVisibility.mockReturnValue(true);
         await expect(run(deps)).resolves.toBeUndefined();
-        expect(deps.hasGlobalVisibility).toHaveBeenCalledWith("member", "default", "fileSystem");
+        expect(deps.hasGlobalVisibility).toHaveBeenCalledWith("member", "default", "fileSystem", "user");
+    });
+
+    it("allows a system owner (session role) who did not upload the file and is a plain tenant member", async () => {
+        deps = makeDeps(makeFile({ uploadedBy: OTHER_MEMBER }));
+        deps.hasGlobalVisibility.mockImplementation(
+            (_role: string, _industry: string, _category: string, systemRole?: string | null) => systemRole === "owner",
+        );
+
+        await expect(run(deps, FILE, makeUserTenant(), { id: USER, role: "owner" })).resolves.toBeUndefined();
+
+        expect(deps.hasGlobalVisibility).toHaveBeenCalledWith("member", "default", "fileSystem", "owner");
+        expect(deps.checkUpdatePermission).toHaveBeenCalled();
     });
 
     it("denies a non-uploader without global visibility", async () => {
