@@ -85,9 +85,35 @@ export {
     isAuditedManualTransaction,
 } from "./helpers/platformPaymentVerification";
 
+// Subscription payment integrity (superseded / unpaid / scheduled paid plans)
+export {
+    markSubscriptionSuperseded,
+    cancelSupersededProviderSubscriptions,
+    PROVIDER_CANCEL_ALERT_ATTEMPTS,
+} from "./helpers/supersededSubscriptions";
+export type { PendingProviderCancel } from "./helpers/supersededSubscriptions";
+export {
+    DEFAULT_UNPAID_GRACE_DAYS,
+    resolveUnpaidSweepMode,
+    resolveUnpaidGraceDays,
+    getUnpaidActiveQuery,
+    findUnpaidActiveSubscriptions,
+    sweepUnpaidActiveSubscriptions,
+} from "./helpers/unpaidActiveSweep";
+export type { UnpaidSweepMode, UnpaidSweepResult } from "./helpers/unpaidActiveSweep";
+export {
+    buildPaymentRequiredContent,
+    lapseTenantForNonPayment,
+    expireAwaitingCheckoutSubscriptions,
+} from "./helpers/paymentRequiredLapse";
+export type { PaymentRequiredReason } from "./helpers/paymentRequiredLapse";
+export { writeSystemAuditLog, SYSTEM_AUDIT_ACTOR_ROLE } from "./helpers/systemAudit";
+export { isEndedSubscriptionStatus } from "./helpers/subscriptionQueries";
+
 // Audited operator billing actions (SYSTEM owner only)
 export {
     BILLING_AUDIT_ACTIONS,
+    SYSTEM_BILLING_AUDIT_ACTIONS,
     MANUAL_PAYMENT_PROVIDER,
     manualTransactionRef,
 } from "./helpers/billingAuditActions";

@@ -19,6 +19,17 @@ export const BILLING_AUDIT_ACTIONS = {
 export type BillingAuditAction = (typeof BILLING_AUDIT_ACTIONS)[keyof typeof BILLING_AUDIT_ACTIONS];
 
 /**
+ * Audit `action` keys written by the billing system itself (webhooks and
+ * lifecycle jobs, actor = SYSTEM; see `systemAudit.ts`).
+ */
+export const SYSTEM_BILLING_AUDIT_ACTIONS = {
+    /** A charge landed on an ended (e.g. superseded) subscription: review for refund. */
+    paymentRefundReview: "billing.payment.refund_review",
+    /** An active paid subscription lapsed for non-payment (unpaid sweep, enforce mode). */
+    subscriptionUnpaidLapse: "billing.subscription.unpaid_lapse",
+} as const;
+
+/**
  * `transactions.provider` of an offline payment recorded by the audited
  * mark-paid action. Never written by a provider webhook or capture.
  */
