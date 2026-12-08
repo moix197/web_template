@@ -3045,7 +3045,8 @@ payment and Gmail push webhooks read their raw body capped at 1 MiB (413). `/api
 applies delete's owner rule (uploader, or a role with global `fileSystem` visibility) plus the same item
 update check on the `<tenantId>/<category>/<itemId>` folder the entry lives in; category roots and item
 folders cannot be renamed, the new name must pass `isSafeItemName`, may not be ObjectId-shaped and may
-not collide with a sibling. Content types outside an
+not collide with a sibling. `createFolder` likewise refuses ObjectId-shaped names at the `<tenantId>/<category>/<name>` level
+(where item folders live). Content types outside an
 allowlist (images, PDF, plain text/CSV, Office, zip, mp3/mp4) are stored as `application/octet-stream`.
 File-object fields (`validateFileObject`) only accept URLs under `NEXT_PUBLIC_SUPABASE_URL/storage/v1/`
 or `NEXT_PUBLIC_IMAGE_BASE_URL` (https-only when neither is set). `/api/pdf/extract-and-update` never

@@ -65,6 +65,36 @@ describe("createFolder tenant checks", () => {
     });
 });
 
+describe("createFolder item-folder level names", () => {
+    const OTHER_ITEM = "64b7f0c2a1b2c3d4e5f6071b";
+    beforeEach(() => vi.clearAllMocks());
+
+    it("refuses an ObjectId-shaped name directly under a category root (category-only create)", async () => {
+        vi.mocked(getRelatedPaths).mockResolvedValueOnce({ itemPath: `${TENANT}/books/${OTHER_ITEM}`, fullItemPath: "/x" });
+
+        await expect(
+            createFolder({ name: OTHER_ITEM, parentCategory: "books", tenantId: TENANT }),
+        ).rejects.toThrow("Invalid folder name");
+        expect(insertDocument).not.toHaveBeenCalled();
+    });
+
+    it("allows a normal name directly under a category root", async () => {
+        vi.mocked(getRelatedPaths).mockResolvedValueOnce({ itemPath: `${TENANT}/books/notes`, fullItemPath: "/x" });
+
+        await createFolder({ name: "notes", parentCategory: "books", tenantId: TENANT });
+
+        expect(insertDocument).toHaveBeenCalled();
+    });
+
+    it("allows an ObjectId-shaped name inside an item folder", async () => {
+        vi.mocked(getRelatedPaths).mockResolvedValueOnce({ itemPath: `${TENANT}/books/${PARENT}/${OTHER_ITEM}`, fullItemPath: "/x" });
+
+        await createFolder({ name: OTHER_ITEM, parentCategory: "books", parentFolderId: PARENT, tenantId: TENANT });
+
+        expect(insertDocument).toHaveBeenCalled();
+    });
+});
+
 describe("createFolder insert result", () => {
     beforeEach(() => {
         vi.clearAllMocks();
