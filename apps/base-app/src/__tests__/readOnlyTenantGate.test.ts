@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { AuthenticatedUserTenant } from "@moix197/auth/src/types";
+import type { LifecycleStatus } from "@moix197/helpers";
 
 // A paused (read-only) tenant is rejected by every mutating file route with the
 // same "frozen" error as /api/create, /api/update and /api/bulkCreate, before
@@ -93,11 +94,11 @@ import { POST as uploadPost } from "../app/api/upload/route";
 
 type Route = (req: Request) => Promise<unknown>;
 
-function makeUserTenant(status: string): AuthenticatedUserTenant {
+function makeUserTenant(status: LifecycleStatus): AuthenticatedUserTenant {
     return { _id: ME, userId: "64b0000000000000000000ff", role: "owner", tenantId: { _id: TENANT, industry: "weddings", status } };
 }
 
-function setRequest(body: Record<string, unknown>, status: string) {
+function setRequest(body: Record<string, unknown>, status: LifecycleStatus) {
     m.userTenant = makeUserTenant(status);
     m.ctx = { body, userToken: { id: "u1" }, userTenant: m.userTenant };
 }
