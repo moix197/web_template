@@ -5,6 +5,7 @@
 // same tenant scope and allow-list.
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
+import { requireSystemTenantId } from "@/lib/systemTenant";
 import { getDataFromDb } from "@moix197/db/server";
 import { toPublicMerchantAccount } from "@moix197/payments/server";
 import type { DbDocument } from "@moix197/db/server";
@@ -43,9 +44,11 @@ export async function fetchSystemCategory(
     if (!isValidSystemCategory(category)) {
         throw new UserFacingError({ key: "errors.invalidCategory", statusCode: 400 });
     }
+    // Unset/malformed env must not collapse the filter to `{}` (every tenant's rows).
+    const tenantId = requireSystemTenantId();
     const dataFromDb = await getDataFromDb<DbDocument>({
         category,
-        data: { tenantId: process.env.SYSTEM_TENANT_ID },
+        data: { tenantId },
         models: basicModels,
     });
     return (dataFromDb || []).map(PUBLIC_SYSTEM_PROJECTIONS[category]);
