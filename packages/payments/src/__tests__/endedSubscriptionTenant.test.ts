@@ -534,3 +534,19 @@ describe("every write that makes a row active drops meta.pendingTenantSync", () 
         expect(tenantStatus()).toBe("active");
     });
 });
+
+describe("a refund on a row already suspended inside its grace", () => {
+    it("pauses the tenant at once, one email", async () => {
+        const { db, sendEmails, webhook, lifecycle, tenantStatus } = setup(paidThrough(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]), daysFromNow(-1)));
+        await dispatchWebhookEvent(failed(), webhook, "paypal");
+        expect(tenantStatus()).toBe("active"); // inside the grace
+
+        const result = await dispatchWebhookEvent(event({ type: "payment.refunded", captureId: "CAP-PREV" }), webhook, "paypal");
+        expect(result.status).toBe("processed");
+        expect(db.find("subscriptions", SUB)!.status).toBe("suspended");
+        expect(tenantStatus()).toBe("paused");
+        expect(db.find("subscriptions", SUB)!.meta).not.toHaveProperty("pendingTenantSync");
+        await cancelExpiredSubscriptions(lifecycle);
+        expect(sendEmails).toHaveBeenCalledTimes(1);
+    });
+});

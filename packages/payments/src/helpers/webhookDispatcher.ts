@@ -1285,8 +1285,9 @@ async function reactivateSuspendedIfCovered(
 /**
  * After a refund / reversal: an `active` platform subscription whose current
  * period is no longer covered by a verified payment is suspended (CAS on
- * `active`). An old refunded charge (the current period is paid by another)
- * or a comp changes nothing.
+ * `active`); a platform row already `suspended` loses its unpaid grace
+ * (`expireSuspensionGrace`). An old refunded charge (the current period is
+ * paid by another) or a comp changes nothing.
  */
 async function suspendIfRefundUncovers(target: RefundTarget, systemTenantId: string, deps: WebhookDispatchDeps): Promise<void> {
     const { tenantId, transaction } = target;
@@ -1302,12 +1303,16 @@ async function suspendIfRefundUncovers(target: RefundTarget, systemTenantId: str
         data: { _id: subscriptionId, tenantId, parentModel: "Tenant" },
         models: deps.models,
     }))?.[0];
-    if (!subscription || subscription.status !== "active") return;
-    if (isCompRunning(subscription)) return;
-    if (await coversCurrentPeriod(subscription, tenantId, deps)) return;
+    if (!subscription || isCompRunning(subscription)) return;
     // The money was given back: the tenant pause is due at once (no grace).
     const now = new Date();
     const marker = isPlatformSubscription(subscription, systemTenantId) ? pendingTenantSyncMarker("refund", now, now) : null;
+    if (subscription.status === "suspended" && marker) {
+        await expireSuspensionGrace(subscription, marker, systemTenantId, deps);
+        return;
+    }
+    if (subscription.status !== "active") return;
+    if (await coversCurrentPeriod(subscription, tenantId, deps)) return;
     if (!(await suspendActiveSubscription(subscription, tenantId, marker, deps))) return;
     await deps.secureBroadcast({
         event: "category:itemUpdated",
@@ -1315,6 +1320,29 @@ async function suspendIfRefundUncovers(target: RefundTarget, systemTenantId: str
         itemId: subscription._id.toString(),
         tenantId: subscription.parent_id.toString(),
     });
+    await resolveTenantStatusForEndedSubscription(subscription, endedSubscriptionDeps(deps, systemTenantId));
+}
+
+/**
+ * A refund on a platform row already `suspended` (failed payment, maybe still
+ * inside its unpaid grace): the grace no longer applies, so the pending
+ * tenant sync becomes due now (CAS on `suspended`) and runs at once.
+ */
+async function expireSuspensionGrace(
+    subscription: SubscriptionDoc,
+    marker: PendingTenantSync,
+    systemTenantId: string,
+    deps: WebhookDispatchDeps
+): Promise<void> {
+    const write = await deps.updateItemFromDb({
+        category: "subscriptions",
+        id: subscription._id.toString(),
+        data: {},
+        customUpdateField: { $set: { "meta.pendingTenantSync": marker } },
+        models: deps.models,
+        filterValues: { tenantId: systemTenantId, status: "suspended" },
+    });
+    if (isRecord(write) && write.matchedCount === 0) return;
     await resolveTenantStatusForEndedSubscription(subscription, endedSubscriptionDeps(deps, systemTenantId));
 }
 
