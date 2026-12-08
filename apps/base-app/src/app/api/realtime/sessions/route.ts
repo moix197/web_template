@@ -6,6 +6,21 @@ import {
     isRealtimeServerAuthorized,
     parseRealtimeSessionBatch,
 } from "@moix197/web_auth/src/server/realtimeSessions";
+import { BodyTooLargeError, bodyTooLargeResponse, readBoundedText } from "@/lib/boundedRequestBody";
+
+// At most 100 sessions of three ObjectIds: a few KB. Not behind the middleware
+// chain, so the body is capped here.
+const SESSIONS_MAX_BODY_BYTES = 64 * 1024;
+
+/** The parsed JSON body (null when malformed), or a 413 response past the cap. */
+async function readSessionsBody(req: Request): Promise<unknown> {
+    try {
+        return JSON.parse(await readBoundedText(req, SESSIONS_MAX_BODY_BYTES));
+    } catch (error) {
+        if (error instanceof BodyTooLargeError) return bodyTooLargeResponse();
+        return null;
+    }
+}
 
 /**
  * Server-to-server: the realtime server's periodic session re-check (Docker
@@ -21,7 +36,9 @@ export async function POST(req: Request) {
         return NextResponse.json({ err: true, message: "Unauthorized" }, { status: 401 });
     }
 
-    const sessions = parseRealtimeSessionBatch(await req.json().catch(() => null));
+    const body = await readSessionsBody(req);
+    if (body instanceof Response) return body;
+    const sessions = parseRealtimeSessionBatch(body);
     if (!sessions) {
         return NextResponse.json({ err: true, message: "Bad request" }, { status: 400 });
     }

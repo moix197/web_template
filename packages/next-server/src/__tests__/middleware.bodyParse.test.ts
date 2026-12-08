@@ -55,13 +55,13 @@ describe("bodyParse — JSON parsing", () => {
         expect(ctx.body).toEqual([1, 2, 3]);
     });
 
-    it("does not consume the original req — handler can still call req.json()", async () => {
+    it("leaves the request the handler gets (ctx.req, body-capped) readable — handler can still call req.json()", async () => {
         const req = jsonRequest({ a: 1 });
         const ctx = makeCtx(req);
         await bodyParse.before!(ctx, undefined);
 
-        // After bodyParse, the original req must still be readable
-        const downstream = await req.json();
+        // The runner hands ctx.req to the handler; it must still be readable
+        const downstream = await ctx.req.json();
         expect(downstream).toEqual({ a: 1 });
         // And ctx.body is the same content
         expect(ctx.body).toEqual({ a: 1 });
@@ -124,8 +124,8 @@ describe("bodyParse — null-safe paths", () => {
         const ctx = makeCtx(req);
         await bodyParse.before!(ctx, undefined);
         expect(ctx.body).toBeNull();
-        // Original req must still be readable since we never cloned/parsed
-        await expect(req.text()).resolves.toBe("a=1&b=2");
+        // The handler's request (ctx.req) must still be readable since we never parsed it
+        await expect(ctx.req.text()).resolves.toBe("a=1&b=2");
     });
 
     it("treats a literal JSON `null` body as no body (documented sentinel collision)", async () => {

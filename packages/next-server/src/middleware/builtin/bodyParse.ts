@@ -3,7 +3,9 @@ import {
     BodyTooLargeError,
     readBoundedText,
     rejectDeclaredBodyLength,
+    withCappedBody,
 } from "../../api/boundedRequestBody";
+import type { RequestContext } from "../types";
 
 /** Default JSON body cap when neither the route nor `API_JSON_MAX_BYTES` sets one. */
 export const DEFAULT_JSON_MAX_BYTES = 1024 * 1024;
@@ -13,6 +15,20 @@ export function resolveJsonMaxBytes(cfg: BodyParseConfig | undefined): number {
     if (cfg?.maxBytes && cfg.maxBytes > 0) return cfg.maxBytes;
     const fromEnv = Number(process.env.API_JSON_MAX_BYTES);
     return Number.isInteger(fromEnv) && fromEnv > 0 ? fromEnv : DEFAULT_JSON_MAX_BYTES;
+}
+
+/**
+ * Caps every non-multipart body, whatever its content-type: a declared
+ * Content-Length past the cap throws 413 now, and `ctx.req` (what the
+ * handler receives) is replaced by a request whose body stream is capped,
+ * so a handler calling `req.json()` / `req.text()` itself cannot exceed it.
+ */
+function capRequestBody(ctx: RequestContext, maxBytes: number): void {
+    if (!ctx.req.body) return;
+    if (rejectDeclaredBodyLength(ctx.req, maxBytes, { requireLength: false })) {
+        throw new BodyTooLargeError();
+    }
+    ctx.req = withCappedBody(ctx.req, maxBytes);
 }
 
 /** The JSON body read behind the byte cap; throws `BodyTooLargeError` (413) past it, null when malformed. */
@@ -42,11 +58,14 @@ async function readCappedJson(req: Request, maxBytes: number): Promise<unknown> 
  * avoiding wasted work and keeping non-JSON request bodies fully
  * available to the handler.
  *
- * Size cap: JSON bodies are read behind a byte cap (route `bodyParse.maxBytes`,
- * else env `API_JSON_MAX_BYTES`, else 1 MiB). This runs before auth, so an
- * anonymous client cannot make the server buffer an unbounded body: a
- * declared or streamed size past the cap throws `BodyTooLargeError` (413).
- * Content-Length is not required (the stream is counted).
+ * Size cap: every non-multipart body (any content-type) is capped (route
+ * `bodyParse.maxBytes`, else env `API_JSON_MAX_BYTES`, else 1 MiB). This runs
+ * before auth, so an anonymous client cannot make the server buffer an
+ * unbounded body: a declared size past the cap throws `BodyTooLargeError`
+ * (413), and `ctx.req` (handed to the handler) is swapped for a request with
+ * a capped stream, so handlers reading the body themselves get the same 413.
+ * Content-Length is not required (the stream is counted). Multipart is left
+ * to the route (`/api/upload` enforces its own cap).
  *
  * Null-safe by design: malformed JSON, missing/non-JSON content-type,
  * multipart bodies, and zero-length bodies all set `ctx.body = null`
@@ -71,6 +90,9 @@ export const bodyParse: MiddlewareModule<BodyParseConfig | undefined> = {
             return;
         }
 
+        const maxBytes = resolveJsonMaxBytes(cfg);
+        capRequestBody(ctx, maxBytes);
+
         // Explicit zero-length: skip entirely. Cloning a zero-length
         // body and then trying to parse it can produce undefined
         // behavior on some Web Streams implementations.
@@ -90,6 +112,6 @@ export const bodyParse: MiddlewareModule<BodyParseConfig | undefined> = {
         // Malformed JSON despite the application/json header stays null
         // (the handler can still re-read the original request); an
         // oversized body throws 413.
-        ctx.body = await readCappedJson(ctx.req, resolveJsonMaxBytes(cfg));
+        ctx.body = await readCappedJson(ctx.req, maxBytes);
     },
 };

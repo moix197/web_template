@@ -13,6 +13,7 @@
  * 200 { status: "pending" | "accepted" }   404 when there is nothing to claim.
  */
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { durableIpRateLimit, noIpSiteWideLimit } from "@/lib/durableIpRateLimit";
 import { getRequestContext, UserFacingError } from "@moix197/next-server";
 import { connectToDatabase } from "@moix197/db/server";
 import { isRecord } from "@moix197/helpers";
@@ -62,7 +63,10 @@ async function claimTokens(loginSessionId: string, pollSecret: string, owner: Br
         { loginSessionId, provider: "gmail", pollSecret, ownerFilter: { ...owner } },
         basicModels,
     );
-    const tokens = decryptGmailBridgeTokens(consumed?.gmailCredentials, owner.gmailTenantId);
+    const tokens = decryptGmailBridgeTokens(consumed?.gmailCredentials, {
+        tenantId: owner.gmailTenantId,
+        loginSessionId,
+    });
     if (!consumed?.gmailEmail || !tokens) nothingToClaim();
 
     await activateGmailIntegration({ tenantId: owner.gmailTenantId, email: consumed.gmailEmail, tokens });
@@ -99,5 +103,10 @@ export const POST = apiHandler(
             requiredPermissions: ["emailIntegrations:create"],
             tenantIdFrom: "query.tenantId",
         },
+        // The app polls every 2 s (30/min): 120/min per IP leaves room for 4
+        // apps behind one NAT; no client IP: one 600/min site-wide bucket.
+        rateLimit: durableIpRateLimit("email-gmail-bridge-claim", 120, {
+            noIpLimit: noIpSiteWideLimit("RATE_LIMIT_NO_IP_GMAIL_BRIDGE_CLAIM", 600),
+        }),
     },
 );

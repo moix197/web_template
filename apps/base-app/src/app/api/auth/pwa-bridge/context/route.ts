@@ -17,6 +17,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { durableIpRateLimit, noIpSiteWideLimit } from "@/lib/durableIpRateLimit";
 import { getVerifiedSessionUser } from "@moix197/auth";
 import { checkIfItemExistsOnDb, connectToDatabase } from "@moix197/db/server";
 import { basicModels } from "@/data/models/models";
@@ -60,4 +61,13 @@ async function handleContext(req: Request) {
     return respond({ status: "unavailable" });
 }
 
-export const GET = apiHandler({ GET: handleContext });
+// Read once per confirm-page load (plus once per wrong code): 30/min per IP;
+// no client IP: one 300/min site-wide bucket.
+export const GET = apiHandler(
+    { GET: handleContext },
+    {
+        rateLimit: durableIpRateLimit("auth-pwa-bridge-context", 30, {
+            noIpLimit: noIpSiteWideLimit("RATE_LIMIT_NO_IP_PWA_BRIDGE_CONTEXT", 300),
+        }),
+    },
+);
