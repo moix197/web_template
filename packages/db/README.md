@@ -36,6 +36,7 @@ client code but only exposes utilities (sequence IDs) and types.
 | Export                    | Kind     | Purpose                                              |
 | ------------------------- | -------- | ---------------------------------------------------- |
 | `getDataFromDb`           | function | Query documents with tenant scoping and population. Optional `limit` and `skip` arguments are forwarded to the underlying `findDocuments` chain (used by URL-driven pagination via the `_limit`/`_offset` reserved tokens). Reads are capped at `DB_MAX_QUERY_LIMIT` (see below). Visibility filters fail closed: if the visibility builder throws, the read throws instead of running unfiltered. |
+| `buildReadVisibilityFilter` | function | The visibility filter `getDataFromDb` ANDs into reads (`data.scope: "related"` → parent membership, else membership + visibility rules); `null` when neither applies. Throws a generic read error when the builder throws (fail closed). Exported so writes by id apply the identical decision (`buildReadableItemFilter` in `@moix197/server-helpers`). |
 | `addItemToDb`             | function | Insert a document with validation.                   |
 | `updateItemFromDb`        | function | Update a document by `_id`; `filterValues` (e.g. `{ tenantId }`) adds constraints but never replaces `_id`. |
 | `deleteItemFromDb`        | function | Delete a document by `_id`; optional `filterValues` (e.g. `{ tenantId }`) adds constraints but never replaces `_id`. |
