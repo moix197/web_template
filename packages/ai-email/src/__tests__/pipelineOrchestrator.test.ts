@@ -53,10 +53,13 @@ vi.mock("../queueAdapter", () => ({
     releaseAiPipelineTenantSlot: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("@moix197/email-integrations/server", () => ({
+vi.mock("@moix197/email-integrations/server", async () => ({
     sendGmailReply: vi.fn(),
     needsRefresh: vi.fn().mockReturnValue(false),
     refreshAccessToken: vi.fn(),
+    // Real validator: the send path must refuse multi-recipient sender headers.
+    isSingleEmailAddress: (await import("../../../email-integrations/src/helpers/emailAddress")).isSingleEmailAddress,
+    INVALID_REPLY_RECIPIENT_MESSAGE: "invalid recipient",
 }));
 
 vi.mock("@moix197/queue/server", () => ({
@@ -2081,6 +2084,33 @@ describe("runSendReply", () => {
                     }),
                 }),
             }),
+        );
+    });
+
+    it.each([
+        ["comma-separated recipients in the angle brackets", "me@a.com, third@b.com"],
+        ["semicolon-separated recipients", "me@a.com;third@b.com"],
+        ["a bracketed address", "<me@a.com>"],
+    ])("refuses to send when the stored sender is %s and fails the draft", async (_label, address) => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([makeDraft({ status: "sending", draftReply: "Reply" })])
+            .mockResolvedValueOnce([makeEmail({ from: { email: address, name: "X" } })])
+            .mockResolvedValueOnce([makeIntegration()]);
+        vi.mocked(needsRefresh).mockReturnValue(false);
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        expect(sendGmailReply).not.toHaveBeenCalled();
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({ status: "failed", errorMessage: "invalid recipient" }),
+                }),
+            }),
+        );
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "incomingEmails", data: { aiDraftStatus: "failed" } }),
         );
     });
 

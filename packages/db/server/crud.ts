@@ -143,9 +143,10 @@ async function getDataFromDb<T = DbDocument>(props: GetDataFromDbProps): Promise
 /**
  * Visibility filter for a read (scope "related" or membership-based).
  * Fails closed: if the builder throws, the read is aborted rather than run
- * without the filter (which would widen the result set).
+ * without the filter (which would widen the result set). Exported so writes
+ * by id (`buildReadableItemFilter`, server-helpers) apply the same decision.
  */
-async function buildReadVisibilityFilter({
+export async function buildReadVisibilityFilter({
     category,
     models,
     visibilityContext,

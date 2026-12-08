@@ -15,6 +15,17 @@ interface CreateFolderProps {
 	tenantId: string;
 }
 
+// `<tenantId>/<category>/<itemId>`: folders at or above this depth sit where item
+// folders live, so an ObjectId-shaped name there could pose as another item's
+// folder (file-to-item checks such as isFileInItemFolder trust that segment).
+const ITEM_FOLDER_DEPTH = 3;
+
+function assertNotPosingAsItemFolder(name: string, itemPath: string): void {
+	if (isObjectIdString(name) && itemPath.split("/").length <= ITEM_FOLDER_DEPTH) {
+		throw new Error("Invalid folder name");
+	}
+}
+
 async function createFolder({
 	name,
 	parentId,
@@ -55,6 +66,8 @@ async function createFolder({
 		name,
 		parentId ? parentFolder : rootParent
 	);
+
+	assertNotPosingAsItemFolder(name, itemPath);
 
 	if (enviroment !== "supabase") {
 		if (!fs.existsSync(fullItemPath)) {

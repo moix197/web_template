@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { ITEM_WRITE_JSON_MAX_BYTES } from "@/lib/boundedRequestBody";
 import { isMembershipSourceDocument } from "@moix197/helpers/src/membershipOperations";
 import type { IdLike } from "@moix197/helpers";
 import { serverT } from "@moix197/i18n/server";
@@ -44,7 +45,6 @@ async function create(): Promise<CreateResponse> {
   const ctx = getRequestContext();
   const body = ctx.body as CreateRequestBody;
   const { userToken, userTenant } = ctx;
-  console.log("body", body);
   // Option B (assertTenantActive has 3 call sites; only this site skips for bootstrap categories).
   // assertTenantActive's implementation and behavior for all tenant-scoped routes is unchanged.
   const cfgForCreate = getConfigByCategory(
@@ -125,6 +125,7 @@ export const POST = apiHandler(
         return b?.category === "tenants" ? [] : [`${b?.category}:create`];
       },
     },
+    bodyParse: { maxBytes: ITEM_WRITE_JSON_MAX_BYTES },
     observability: {
       category: "body.category",
       action: "create",

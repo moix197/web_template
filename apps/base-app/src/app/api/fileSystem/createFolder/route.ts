@@ -56,7 +56,7 @@ async function authorizeFolderTarget(
 ): Promise<void> {
 	if (parentFolderId) {
 		await assertParentItemUpdateAccess(
-			{ category: parentCategory, itemId: parentFolderId, userTenant, userId: userToken?.id },
+			{ category: parentCategory, itemId: parentFolderId, userTenant, userToken },
 			{ getConfigs: getConfigByCategory, getDataFromDb: getDataFromDb<DataRecord>, checkUpdatePermission, models: basicModels },
 		);
 	} else if (parentCategory) {

@@ -21,6 +21,7 @@ import {
     type UpdateItemFromDb,
 } from "../documents";
 import { assertWriteMatched } from "./assertWriteMatched";
+import { isEndedSubscriptionStatus } from "./subscriptionQueries";
 
 interface ProcessPaymentWebhookParams {
     tenantId: string;
@@ -489,11 +490,34 @@ interface CreateRecurringInvoiceAndTransactionParams {
 interface CreateRecurringInvoiceAndTransactionResult {
     invoice: InvoiceDoc;
     transaction: TransactionDoc;
+    /** What the charge paid for (see `RecurringChargeKind`). */
+    chargeKind: RecurringChargeKind;
+    /** The charge landed on an ended (cancelled/expired) subscription: recorded only. */
+    refundReview: boolean;
+}
+
+/** How a new recurring charge is recorded (see `planRecurringCharge`). */
+interface RecurringChargePlan {
+    invoiceStatus: PaymentStatus;
+    amountDue: number;
+    chargeKind: RecurringChargeKind;
+    refundReview: boolean;
+    periodStart: Date;
+    periodEnd: Date;
+    /** Subscription fields to write: a new paid period, or null (no advance). */
+    renewal: ReturnType<typeof paidRenewalFields> | null;
 }
 
 /**
  * Create invoice and transaction for recurring subscription payment
  * Used by PAYMENT.SALE.COMPLETED webhook event
+ *
+ * Period rules: only a `full` charge on a live subscription advances the
+ * billing period. A `proration` charge pays the rest of the current period
+ * (invoice period ends at `currentPeriodEnd`) and is accepted once per
+ * subscription. A charge on an ended (cancelled / expired, e.g. superseded)
+ * subscription is recorded (invoice + transaction) with `meta.refundReview`
+ * but never advances anything; the caller flags it for refund review.
  */
 export async function createRecurringInvoiceAndTransaction(
     params: CreateRecurringInvoiceAndTransactionParams,
@@ -503,8 +527,7 @@ export async function createRecurringInvoiceAndTransaction(
         getDataFromDb: GetDataFromDb;
     }
 ): Promise<CreateRecurringInvoiceAndTransactionResult> {
-    const { subscription, saleId, amount, currency, tenantId, provider, meta, models } =
-        params;
+    const { subscription, saleId, tenantId, models } = params;
 
     const { addItemToDb, updateItemFromDb, getDataFromDb } = deps;
 
@@ -534,25 +557,8 @@ export async function createRecurringInvoiceAndTransaction(
         if (invoice) {
             await completeRecurringPaymentSteps({ subscription, invoice, transaction, tenantId, models }, { updateItemFromDb });
         }
-        return { invoice, transaction };
+        return { invoice, transaction, ...recordedChargeFlags(invoice, subscription) };
     }
-
-    // Sufficiency gate: the charge must cover the subscription price (or the
-    // prorated upgrade amount) in the subscription currency.
-    const expectation = resolveRecurringChargeExpectation(subscription, amount, currency);
-    if (!expectation.sufficient) {
-        console.error("[payments] Recurring charge does not cover subscription", {
-            tenantId,
-            subscriptionId: String(subscription._id),
-            saleId,
-            provider,
-            paidAmount: amount,
-            paidCurrency: currency,
-            expectedAmount: expectation.amountDue,
-            expectedCurrency: subscription.currency,
-        });
-    }
-    const invoiceStatus: PaymentStatus = expectation.sufficient ? "paid" : "pending";
 
     // 2. An earlier attempt for this sale may have died after inserting the
     //    invoice but before the transaction: reuse that invoice (its period is
@@ -561,13 +567,11 @@ export async function createRecurringInvoiceAndTransaction(
     if (orphanInvoice) {
         const transaction = await insertRecurringTransaction(params, orphanInvoice, addItemToDb);
         await completeRecurringPaymentSteps({ subscription, invoice: orphanInvoice, transaction, tenantId, models }, { updateItemFromDb });
-        return { invoice: orphanInvoice, transaction };
+        return { invoice: orphanInvoice, transaction, ...recordedChargeFlags(orphanInvoice, subscription) };
     }
 
     // 3. Create Invoice for this billing cycle
-    const renewal = paidRenewalFields(subscription, new Date());
-    const periodStart = renewal.currentPeriodStart;
-    const periodEnd = renewal.currentPeriodEnd;
+    const plan = await planRecurringCharge(params, getDataFromDb);
 
     const invoice = await addItemToDb<InvoiceDoc>({
         category: "invoices",
@@ -580,14 +584,16 @@ export async function createRecurringInvoiceAndTransaction(
             payerCustomerId: subscription.billingAccountCustomerId,
             billToName: subscription.billToDisplay?.name || "Unknown", // Required field
             billToEmail: subscription.billToDisplay?.email || "",
-            amountDue: expectation.amountDue, // expected charge for this billing period
-            currency: currency,
-            status: invoiceStatus, // "paid" only when the charge covers amountDue
-            provider: provider,
-            periodStart: periodStart, // Billing period start
-            periodEnd: periodEnd, // Billing period end
+            amountDue: plan.amountDue, // expected charge for this billing period
+            currency: params.currency,
+            status: plan.invoiceStatus, // "paid" only when the charge covers amountDue
+            provider: params.provider,
+            periodStart: plan.periodStart, // Billing period start
+            periodEnd: plan.periodEnd, // Billing period end
             transactions: [], // Will add transaction next
-            meta: { saleId }, // Retry key: see findRecurringInvoiceForSale
+            // saleId: retry key (findRecurringInvoiceForSale); chargeKind /
+            // refundReview: read back on a redelivery (completeRecurringPaymentSteps).
+            meta: { saleId, chargeKind: plan.chargeKind, ...(plan.refundReview ? { refundReview: true } : {}) },
         },
         models: models,
     });
@@ -606,19 +612,96 @@ export async function createRecurringInvoiceAndTransaction(
         filterValues: { tenantId },
     }), "recurring invoice transaction link");
 
-    // 5. Advance the billing period only for a charge that covers it.
-    if (!expectation.sufficient) {
-        return { invoice, transaction };
-    }
+    const result = { invoice, transaction, chargeKind: plan.chargeKind, refundReview: plan.refundReview };
+
+    // 5. Advance the billing period only for a full charge on a live subscription.
+    if (!plan.renewal) return result;
     assertWriteMatched(await updateItemFromDb({
         category: "subscriptions",
         id: subscription._id.toString(),
-        data: renewal,
+        data: plan.renewal,
         models: models,
         filterValues: { tenantId },
     }), "subscription renewal");
 
-    return { invoice, transaction };
+    return result;
+}
+
+/**
+ * Decides how a new recurring charge is recorded: sufficiency (price, else a
+ * once-only proration), the invoice period and whether the period advances.
+ */
+async function planRecurringCharge(
+    params: CreateRecurringInvoiceAndTransactionParams,
+    getDataFromDb: GetDataFromDb
+): Promise<RecurringChargePlan> {
+    const { subscription, amount, currency, tenantId, models } = params;
+    const now = new Date();
+    const expectation = resolveRecurringChargeExpectation(subscription, amount, currency);
+    const isProration = expectation.kind === "proration";
+    const prorationUsed =
+        expectation.sufficient && isProration &&
+        (await hasPaidProrationInvoice(subscription, tenantId, models, getDataFromDb));
+    const sufficient = expectation.sufficient && !prorationUsed;
+    if (!sufficient) {
+        console.error("[payments] Recurring charge does not cover subscription", {
+            tenantId,
+            subscriptionId: String(subscription._id),
+            saleId: params.saleId,
+            provider: params.provider,
+            paidAmount: amount,
+            paidCurrency: currency,
+            expectedAmount: expectation.amountDue,
+            expectedCurrency: subscription.currency,
+            ...(prorationUsed ? { reason: "proration_already_paid" } : {}),
+        });
+    }
+    const refundReview = isEndedSubscriptionStatus(subscription.status);
+    const renewal = paidRenewalFields(subscription, now);
+    const currentEndMs = toTimeMs(subscription.currentPeriodEnd);
+    return {
+        invoiceStatus: sufficient ? "paid" : "pending",
+        amountDue: expectation.amountDue,
+        chargeKind: expectation.kind,
+        refundReview,
+        periodStart: now,
+        // A proration pays only up to the current period end, never past it.
+        periodEnd: isProration
+            ? new Date(Math.max(now.getTime(), currentEndMs ?? now.getTime()))
+            : renewal.currentPeriodEnd,
+        renewal: sufficient && !isProration && !refundReview ? renewal : null,
+    };
+}
+
+/** True when a paid proration invoice already exists: a proration is paid once. */
+async function hasPaidProrationInvoice(
+    subscription: SubscriptionDoc,
+    tenantId: string,
+    models: ModelRegistry,
+    getDataFromDb: GetDataFromDb
+): Promise<boolean> {
+    const invoices = await getDataFromDb<InvoiceDoc>({
+        category: "invoices",
+        data: {
+            tenantId,
+            kind: "recurring",
+            subscriptionId: subscription._id,
+            status: "paid",
+            "meta.chargeKind": "proration",
+        },
+        models,
+    });
+    return (invoices ?? []).length > 0;
+}
+
+/** `chargeKind` / `refundReview` of an already-recorded recurring invoice. */
+function recordedChargeFlags(
+    invoice: InvoiceDoc | undefined,
+    subscription: SubscriptionDoc
+): { chargeKind: RecurringChargeKind; refundReview: boolean } {
+    const chargeKind: RecurringChargeKind = invoice?.meta?.chargeKind === "proration" ? "proration" : "full";
+    const refundReview = invoice?.meta?.refundReview === true || isEndedSubscriptionStatus(subscription.status);
+    return { chargeKind, refundReview };
 }
 
 /** Recurring invoice an earlier attempt created for this provider sale, if any. */
@@ -668,12 +751,13 @@ function insertRecurringTransaction(
  * Idempotent tail of `createRecurringInvoiceAndTransaction` for a redelivery:
  * each step checks its own state. Links the transaction if the invoice lacks
  * it, and advances the billing period to the invoice's period when the
- * invoice is `paid` (covered) and the subscription has not reached it yet.
+ * invoice is a `paid` full charge on a live subscription and the subscription
+ * has not reached it yet (never for a proration or a refund-review charge).
  */
 async function completeRecurringPaymentSteps(
     params: {
-        subscription: { _id: { toString(): string }; currentPeriodEnd?: unknown };
-        invoice: { _id: { toString(): string }; status?: string; transactions?: unknown[]; periodStart?: unknown; periodEnd?: unknown };
+        subscription: { _id: { toString(): string }; status?: string; currentPeriodEnd?: unknown };
+        invoice: Pick<InvoiceDoc, "_id" | "status" | "transactions" | "periodStart" | "periodEnd" | "meta">;
         transaction: { _id: { toString(): string } };
         tenantId: string;
         models: ModelRegistry;
@@ -694,10 +778,14 @@ async function completeRecurringPaymentSteps(
         }), "recurring invoice transaction link");
     }
 
+    const recordOnly =
+        invoice.meta?.chargeKind === "proration" ||
+        invoice.meta?.refundReview === true ||
+        isEndedSubscriptionStatus(subscription.status);
     const periodEndMs = toTimeMs(invoice.periodEnd);
     const currentEndMs = toTimeMs(subscription.currentPeriodEnd);
     const isPeriodAdvanced = currentEndMs !== null && periodEndMs !== null && currentEndMs >= periodEndMs;
-    if (invoice.status !== "paid" || periodEndMs === null || isPeriodAdvanced) return;
+    if (recordOnly || invoice.status !== "paid" || periodEndMs === null || isPeriodAdvanced) return;
     assertWriteMatched(await deps.updateItemFromDb({
         category: "subscriptions",
         id: subscription._id.toString(),
@@ -719,28 +807,43 @@ function toTimeMs(value: unknown): number | null {
 }
 
 /**
- * Expected amount for a recurring charge: the subscription price, or the
+ * What a recurring charge covers: `full` = the subscription price (a whole
+ * billing period); `proration` = only the prorated upgrade amount
+ * (`meta.proratedAmount`), which pays the rest of the CURRENT period and
+ * never a renewal / new period.
+ */
+export type RecurringChargeKind = "full" | "proration";
+
+/**
+ * Expected amount for a recurring charge: the subscription price, else the
  * prorated upgrade amount (`meta.proratedAmount`) when one is recorded — the
- * first cycle of an upgrade charges only the proration.
+ * first cycle of an upgrade charges only the proration. `kind` says which one
+ * the charge covers; callers must not treat a `proration` match as a period.
  */
 export function resolveRecurringChargeExpectation(
     subscription: Pick<SubscriptionDoc, "price" | "currency" | "meta">,
     amount: number | undefined,
     currency: string | undefined
-): { sufficient: boolean; amountDue: number } {
+): { sufficient: boolean; amountDue: number; kind: RecurringChargeKind } {
     const dueCurrency = subscription.currency || currency;
-    const candidates = [subscription.price, subscription.meta?.proratedAmount]
-        .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
-    if (candidates.length === 0) return { sufficient: false, amountDue: 0 };
+    const candidates: Array<{ amountDue: unknown; kind: RecurringChargeKind }> = [
+        { amountDue: subscription.price, kind: "full" },
+        { amountDue: subscription.meta?.proratedAmount, kind: "proration" },
+    ];
+    const valid = candidates.filter(
+        (c): c is { amountDue: number; kind: RecurringChargeKind } =>
+            typeof c.amountDue === "number" && Number.isFinite(c.amountDue)
+    );
+    if (valid.length === 0) return { sufficient: false, amountDue: 0, kind: "full" };
 
-    for (const amountDue of candidates) {
+    for (const { amountDue, kind } of valid) {
         const check = evaluatePaymentSufficiency({
             paidAmount: amount,
             paidCurrency: currency,
             amountDue,
             dueCurrency,
         });
-        if (check.sufficient) return { sufficient: true, amountDue };
+        if (check.sufficient) return { sufficient: true, amountDue, kind };
     }
-    return { sufficient: false, amountDue: candidates[0] };
+    return { sufficient: false, amountDue: valid[0].amountDue, kind: valid[0].kind };
 }

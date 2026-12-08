@@ -7,7 +7,18 @@ import {
 import { getByPathStrict } from "@moix197/helpers/src/utils";
 import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import { isRecord } from "@moix197/helpers/src/configHelpers/readFormFields";
-import type { Filter, Models, ReadModel } from "@moix197/db/server";
+import {
+    buildReadVisibilityFilter,
+    type Filter,
+    type Models,
+    type ReadModel,
+    type VisibilityReadModels,
+} from "@moix197/db/server";
+import {
+    prepareVisibilityContext,
+    type VisibilityCategoryConfig,
+} from "@moix197/helpers/src/visibilitySystem";
+import type { UserTenantContext } from "@moix197/helpers/src/types/authContext";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
 import { runPostCommit } from "./postCommit";
@@ -86,6 +97,83 @@ export function buildScopedItemFilter({
     });
     if (category === "tenants" || category === "users") return base;
     return buildDataScopeFilter(cfgForCat, userTenant, userToken, base) as ScopedItemFilter;
+}
+
+/**
+ * The caller's read-visibility constraint for one category (visibility rules,
+ * memberships, `related` parent membership), built by the same
+ * `buildReadVisibilityFilter` getDataFromDb applies to reads. It depends only
+ * on caller + category, so a bulk write computes it once and reuses it.
+ * `filter: null` = no constraint (no visibility config, or a global-visibility
+ * role). Throws when the builder fails (fail closed: no write without it).
+ */
+export interface CallerVisibility {
+    readonly filter: Filter | null;
+}
+
+export async function buildCallerVisibility({
+    category,
+    cfgForCat,
+    userTenant,
+    userToken,
+    models,
+}: {
+    category: string;
+    cfgForCat: unknown;
+    userTenant: DataScopeUserTenant | null | undefined;
+    userToken: unknown;
+    models: VisibilityReadModels;
+}): Promise<CallerVisibility> {
+    if (category === "tenants" || category === "users") return { filter: null };
+    const { visibilityContext, visibilityConfig } = prepareVisibilityContext(
+        cfgForCat as VisibilityCategoryConfig | null | undefined,
+        userTenant as UserTenantContext | null | undefined,
+        userToken,
+    );
+    // Both read builders return `{}` for global-visibility roles: skip the call.
+    if (!visibilityContext || visibilityContext.isTenantOwner) return { filter: null };
+    // Without a membership id the membership lookups can't be scoped to the caller.
+    if (!userTenant?._id) {
+        throw new Error("A workspace membership is required to access this data");
+    }
+    const filter = await buildReadVisibilityFilter({
+        category,
+        models,
+        visibilityContext,
+        visibilityConfig,
+        categoryConfig: cfgForCat,
+    });
+    return { filter: filter && Object.keys(filter).length > 0 ? filter : null };
+}
+
+/** ANDs a caller visibility constraint into an item filter (keeps any existing `$and`). */
+export function withCallerVisibility(
+    itemFilter: ScopedItemFilter,
+    visibility: CallerVisibility,
+): ScopedItemFilter {
+    if (!visibility.filter) return itemFilter;
+    const existing = Array.isArray(itemFilter.$and) ? itemFilter.$and : [];
+    return { ...itemFilter, $and: [...existing, visibility.filter] };
+}
+
+/**
+ * Filter for a write by id (update, bulkUpdate, delete, pdf extract, file
+ * uploads into an item's folder) that matches only an item the caller could
+ * read: tenant pin + data scope (`buildScopedItemFilter`) + read visibility
+ * (`buildCallerVisibility`). An unreadable item then looks missing (404), the
+ * same as one from another tenant. Pass a precomputed `visibility` to reuse it
+ * across many ids of one category. Hook writes (`updateItemFromHook`) act with
+ * server authority and do not use this.
+ */
+export async function buildReadableItemFilter(
+    args: Parameters<typeof buildScopedItemFilter>[0] & {
+        models: VisibilityReadModels;
+        visibility?: CallerVisibility;
+    },
+): Promise<ScopedItemFilter> {
+    const scoped = buildScopedItemFilter(args);
+    const visibility = args.visibility ?? (await buildCallerVisibility(args));
+    return withCallerVisibility(scoped, visibility);
 }
 
 /**

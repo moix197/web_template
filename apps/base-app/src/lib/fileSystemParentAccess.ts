@@ -1,12 +1,13 @@
 // Authorizes a client-supplied `<category>/<itemId>` file-folder target before any
-// fileSystem write (createFolder, upload): known config key, ObjectId, tenant-scoped
-// item lookup and the same per-item update check /api/update uses.
+// fileSystem write (createFolder, upload): known config key, ObjectId, an item
+// lookup pinned to tenant, data scope and read visibility (buildReadableItemFilter,
+// as /api/update) and the same per-item update check /api/update uses.
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
 import type { DataRecord } from "@moix197/helpers";
 import type { VisibilityReadModels } from "@moix197/db/server";
 import type { AuthenticatedUserTenant } from "@moix197/auth/src/types";
 import {
-    findTenantItem,
+    buildReadableItemFilter,
     getMembershipTenantId,
 } from "@moix197/server-helpers/src/routeHelpers";
 import type { TenantItemRead } from "@moix197/server-helpers/src/routeHelpers";
@@ -44,14 +45,14 @@ export function getParentCategoryConfig<TConfig>(
     return configs[category];
 }
 
-/** Loads the parent item in the caller's tenant and checks update access; throws otherwise. */
+/** Loads the parent item the caller can read in its tenant and checks update access; throws otherwise. */
 export async function assertParentItemUpdateAccess(
     {
         category,
         itemId,
         userTenant,
-        userId,
-    }: { category: unknown; itemId: unknown; userTenant: AuthenticatedUserTenant; userId?: unknown },
+        userToken,
+    }: { category: unknown; itemId: unknown; userTenant: AuthenticatedUserTenant; userToken?: unknown },
     deps: ParentAccessDeps,
 ): Promise<DataRecord> {
     const industry = userTenant?.tenantId?.industry;
@@ -62,15 +63,21 @@ export async function assertParentItemUpdateAccess(
         throw new Error("Invalid parent item");
     }
     const tenantId = getMembershipTenantId(userTenant);
-    const item = await findTenantItem({
+    const filter = await buildReadableItemFilter({
         category,
         id: itemId,
-        tenantId,
-        userId,
+        cfgForCat: categoryConfig,
+        userTenant,
+        userToken,
+        models: deps.models,
+    });
+    const rows = await deps.getDataFromDb({
+        category,
+        data: { ...filter },
         models: deps.models,
         modelKey: categoryConfig?.data?.model,
-        getDataFromDb: deps.getDataFromDb,
     });
+    const item = Array.isArray(rows) ? rows[0] : rows;
     if (!item) {
         throw new Error("Parent item not found");
     }
