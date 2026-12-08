@@ -348,7 +348,7 @@ setDurableRateLimitStore(createMongoRateLimitStore({ bucketModel: RateLimitBucke
 
 The registration is kept on `globalThis`, so registering from `instrumentation.ts` is visible to route bundles. base-app does this in `src/config/setupRateLimit.ts` (called from `instrumentation.ts` and `customApiHandler`). Tests can inject `deps.durableStore` instead.
 
-Durable callers in base-app (pinned): the AI email LLM budget (`@moix197/ai-email` `consumeTenantLlmBudget`), the `rateLimit` lifecycle hook (AI draft regenerate), the magic-link per-email limits, the workspace-invite tenant/user limits. Durable, Redis-first: the per-IP limits on `send-magic-link`, `verify-otp`, `pwa-bridge/create` and `pwa-bridge/complete` (`durableIpRateLimit`).
+Durable callers in base-app (pinned): the AI email LLM budget (`@moix197/ai-email` `consumeTenantLlmBudget`), the `rateLimit` lifecycle hook (AI draft regenerate), the magic-link per-email limits, the workspace-invite tenant/user limits. Durable, Redis-first: the per-IP limits on `send-magic-link`, `verify-otp`, `pwa-bridge/create`, `pwa-bridge/complete`, `pwa-bridge/poll`, `pwa-bridge/context` and `email/connect/gmail/claim` (`durableIpRateLimit`).
 
 ### Durable API (`@moix197/rate-limit/server`)
 
@@ -517,6 +517,9 @@ The following routes have tailored rate-limit policies applied. All other routes
 | `api/auth/verify-otp` | fixed-window, durable | 5 (no IP: 30 site-wide) | 60s | `["ip"]` |
 | `api/auth/pwa-bridge/create` | fixed-window, durable | 10 (no IP: 60 site-wide) | 60s | `["ip"]` |
 | `api/auth/pwa-bridge/complete` | fixed-window, durable | 20 (no IP: 120 site-wide) | 60s | `["ip"]` |
+| `api/auth/pwa-bridge/poll` | fixed-window, durable | 120 (no IP: 600 site-wide) | 60s | `["ip"]` |
+| `api/auth/pwa-bridge/context` | fixed-window, durable | 30 (no IP: 300 site-wide) | 60s | `["ip"]` |
+| `api/email/connect/gmail/claim` | fixed-window, durable | 120 (no IP: 600 site-wide) | 60s | `["ip"]` |
 | `api/acceptinvite` | sliding-window | 10 | 60s | `["ip"]` |
 | `api/generateWorkspaceInvite` | fixed-window | 20 | 3600s | `["userTenantId"]` |
 
