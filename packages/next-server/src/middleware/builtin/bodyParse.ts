@@ -5,7 +5,6 @@ import {
     rejectDeclaredBodyLength,
     withCappedBody,
 } from "../../api/boundedRequestBody";
-import type { RequestContext } from "../types";
 
 /** Default JSON body cap when neither the route nor `API_JSON_MAX_BYTES` sets one. */
 export const DEFAULT_JSON_MAX_BYTES = 1024 * 1024;
@@ -17,18 +16,26 @@ export function resolveJsonMaxBytes(cfg: BodyParseConfig | undefined): number {
     return Number.isInteger(fromEnv) && fromEnv > 0 ? fromEnv : DEFAULT_JSON_MAX_BYTES;
 }
 
+function isMultipartRequest(req: Request): boolean {
+    return (req.headers.get("content-type") ?? "").toLowerCase().startsWith("multipart/form-data");
+}
+
 /**
- * Caps every non-multipart body, whatever its content-type: a declared
- * Content-Length past the cap throws 413 now, and `ctx.req` (what the
- * handler receives) is replaced by a request whose body stream is capped,
- * so a handler calling `req.json()` / `req.text()` itself cannot exceed it.
+ * The request a handler may read: its body capped (route `maxBytes`, else
+ * env, else 1 MiB) whatever its content-type, so `req.json()` / `req.text()`
+ * cannot exceed it. A declared Content-Length past the cap throws
+ * `BodyTooLargeError` (413) now. Unchanged: no body, or multipart on a route
+ * that opted in (`bodyParse.multipart`). Used by `bodyParse` and by
+ * `composeMiddleware`'s chain-less paths, so the cap never depends on a
+ * route declaring config.
  */
-function capRequestBody(ctx: RequestContext, maxBytes: number): void {
-    if (!ctx.req.body) return;
-    if (rejectDeclaredBodyLength(ctx.req, maxBytes, { requireLength: false })) {
+export function capRequestBodyFor(req: Request, cfg: BodyParseConfig | undefined): Request {
+    if (!req.body || (cfg?.multipart && isMultipartRequest(req))) return req;
+    const maxBytes = resolveJsonMaxBytes(cfg);
+    if (rejectDeclaredBodyLength(req, maxBytes, { requireLength: false })) {
         throw new BodyTooLargeError();
     }
-    ctx.req = withCappedBody(ctx.req, maxBytes);
+    return withCappedBody(req, maxBytes);
 }
 
 /** The JSON body read behind the byte cap; throws `BodyTooLargeError` (413) past it, null when malformed. */
@@ -89,13 +96,8 @@ export const bodyParse: MiddlewareModule<BodyParseConfig | undefined> = {
         // which enforces its own session-first stream cap) gets its multipart
         // body untouched. Everywhere else the content-type is client-chosen:
         // a "multipart" body sent to a JSON route is capped like any other.
-        if (isMultipart && cfg?.multipart) {
-            ctx.body = null;
-            return;
-        }
-
+        ctx.req = capRequestBodyFor(ctx.req, cfg);
         const maxBytes = resolveJsonMaxBytes(cfg);
-        capRequestBody(ctx, maxBytes);
 
         if (isMultipart) {
             ctx.body = null;
