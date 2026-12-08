@@ -745,6 +745,24 @@ export class PayPalProvider implements PaymentProvider {
                     paymentReference: event.resource?.custom_id,
                 };
 
+            // Subscription sale refund / reversal: same handling as a capture
+            // refund / reversal; the stored recurring transaction id is the sale id.
+            case "PAYMENT.SALE.REFUNDED":
+                return {
+                    ...base,
+                    type: "payment.refunded",
+                    captureId: event.resource?.sale_id ?? event.resource?.id,
+                    paymentReference: event.resource?.custom_id,
+                };
+
+            case "PAYMENT.SALE.REVERSED":
+                return {
+                    ...base,
+                    type: "payment.reversed",
+                    captureId: event.resource?.id,
+                    paymentReference: event.resource?.custom_id,
+                };
+
             case "PAYMENT.CAPTURE.REVERSED":
                 return {
                     ...base,

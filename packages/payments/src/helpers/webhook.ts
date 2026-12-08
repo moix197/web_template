@@ -453,13 +453,16 @@ export async function updateSubscriptionFromWebhook(
         return { subscription, checkoutSession };
     }
 
-    // 2. Update subscription with provided data
+    // 2. Update subscription with provided data. A status write is a
+    // compare-and-set on the status read above: a concurrent change makes it
+    // throw, the webhook claim is released and the provider retries.
+    const statusCas = "status" in subscriptionData ? { status: subscription.status } : {};
     assertWriteMatched(await updateItemFromDb({
         category: "subscriptions",
         id: subscription._id.toString(),
         data: subscriptionData,
         models: models,
-        filterValues: { tenantId },
+        filterValues: { tenantId, ...statusCas },
     }), "subscription");
 
     // 3. Optionally update CheckoutSession status
@@ -469,7 +472,7 @@ export async function updateSubscriptionFromWebhook(
             id: checkoutSession._id.toString(),
             data: { status: "approved" },
             models: models,
-            filterValues: { tenantId },
+            filterValues: { tenantId, status: checkoutSession.status },
         });
     }
 
@@ -674,7 +677,7 @@ async function planRecurringCharge(
 }
 
 /** True when a paid proration invoice already exists: a proration is paid once. */
-async function hasPaidProrationInvoice(
+export async function hasPaidProrationInvoice(
     subscription: SubscriptionDoc,
     tenantId: string,
     models: ModelRegistry,

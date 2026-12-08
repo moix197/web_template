@@ -190,6 +190,13 @@ export interface CanonicalPaymentEvent {
     amount?: number;
     /** ISO-4217 currency code, when applicable. */
     currency?: string;
+    /**
+     * What a subscription payment event is about, when the provider says so:
+     * `proration` = the separate upgrade proration charge (MercadoPago
+     * `:proration` Preference). A proration failure after the proration was
+     * paid never suspends.
+     */
+    chargeKind?: "proration";
     /** Provider capture / payment id, used to resolve invoices on refunds/reversals. */
     captureId?: string;
     /**

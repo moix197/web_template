@@ -29,6 +29,8 @@ export const SYSTEM_BILLING_AUDIT_ACTIONS = {
     subscriptionUnpaidLapse: "billing.subscription.unpaid_lapse",
     /** A superseded row had no provider subscription to cancel (comp / manual / never approved). */
     subscriptionProviderCancelSkipped: "billing.subscription.provider_cancel_skipped",
+    /** A paid pending_activation row was not activated: the tenant has a newer active subscription. */
+    paidActivationRefused: "billing.subscription.paid_activation_refused",
 } as const;
 
 /**
