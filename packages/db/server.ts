@@ -24,6 +24,7 @@ export {
     checkIfItemExistsOnDb,
     getTenantsForUser,
     findOneAndUpdateInDb,
+    buildReadVisibilityFilter,
     incrementItemFieldInDb,
     updateManyInDb,
     type CheckIfItemExistsOnDbProps,

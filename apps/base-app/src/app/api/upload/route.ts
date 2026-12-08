@@ -90,7 +90,7 @@ async function uploadFileRoute(req: Request) {
                 category: imageCategory,
                 itemId: parentFolderId,
                 userTenant,
-                userId: userToken?.id,
+                userToken,
             },
             {
                 getConfigs: getConfigByCategory,
