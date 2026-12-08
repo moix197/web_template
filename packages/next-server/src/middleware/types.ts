@@ -230,9 +230,15 @@ export type ObservabilityConfig = {
  * Future modules (usageLimit, audit) attach as additional optional keys
  * on this same shape.
  */
-/** `bodyParse` options: `maxBytes` overrides the JSON body cap for this route. */
+/** `bodyParse` options. */
 export interface BodyParseConfig {
+    /** Overrides the body cap for this route. */
     maxBytes?: number;
+    /**
+     * Leaves `multipart/form-data` bodies uncapped and unread for a route that
+     * enforces its own cap (only `/api/upload`). Default: capped like any body.
+     */
+    multipart?: boolean;
 }
 
 export interface RouteConfig {
