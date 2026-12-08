@@ -1,118 +1,98 @@
 /**
- * GET /api/auth/pwa-bridge/poll?loginSessionId=<uuid>
+ * POST /api/auth/pwa-bridge/poll   body: { loginSessionId, pollSecret }
  *
- * Polls the status of a PWA bridge session.
- * This endpoint is unauthenticated — the caller has no session yet.
+ * Polled by the PWA that created a Google sign-in bridge. Unauthenticated:
+ * the poll secret (returned only by `create`, compared in constant time
+ * against its stored hash) is the credential. POST so the secret never
+ * lands in URLs / access logs.
  *
- * Returns:
- *   200 { status: "pending" | "accepted" }  — session exists
- *   404 { err: true, message: "..." }        — session not found or consumed
+ * Returns (Cache-Control: no-store):
+ *   200 { status: "pending" }   — the user has not confirmed yet
+ *   200 { status: "accepted" }  — Set-Cookie carries a NEW session minted
+ *                                 for this PWA (one-shot: the doc is
+ *                                 consumed atomically, so a replay or a
+ *                                 racing second poll gets 404)
+ *   404 { err, message }        — unknown id, wrong secret, expired,
+ *                                 revoked or already consumed (same answer)
  *
- * When status is "accepted" AND provider is "google":
- *   - Emits a Set-Cookie header with the stored sessionToken so the PWA
- *     receives its session on the same response that signals completion.
- *   - Immediately marks the doc as consumed (status → "revoked") so a
- *     second poll for the same loginSessionId returns 404. This closes
- *     the replay window.
- *
- * When provider is "gmail", no Set-Cookie is emitted (Gmail connect is
- * not a login — only the completion signal matters).
- *
- * Cache-Control: no-store is set on every response so CDN/proxy layers
- * never cache a "pending" response and incorrectly serve it to a later
- * poll that should see "accepted".
+ * The browser's own session is never exported: `complete` stored only the
+ * profile claims of a sign-in made inside this bridge flow.
  */
+import { NextResponse } from "next/server";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { serverT, parseAcceptLanguage } from "@moix197/i18n/server";
-import { UserFacingError } from "@moix197/next-server";
+import { verifySessionUser } from "@moix197/auth";
 import { basicModels } from "@/data/models/models";
-import { connectToDatabase, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
-import { getBridgeSession } from "@/lib/pwaBridgeSession";
-import { RequestStatusValues } from "@moix197/helpers";
-import { NextResponse } from "next/server";
+import { checkIfItemExistsOnDb, connectToDatabase } from "@moix197/db/server";
+import { isRecord } from "@moix197/helpers";
+import {
+    consumeBridgeSession,
+    getBridgeSessionForPollSecret,
+    isAcceptedBridge,
+    isLivePendingBridge,
+} from "@/lib/pwaBridgeSession";
+import { parseLoginSessionId, parsePollSecret } from "@/lib/pwaBridgeSecrets";
+import { mintBridgeSessionCookie } from "@/lib/pwaBridgeLogin";
 
-const STATUS_ACCEPTED = RequestStatusValues[1]; // "accepted"
-const STATUS_REVOKED = RequestStatusValues[5];  // "revoked"
+const NO_STORE = { "Cache-Control": "no-store" };
 
-/**
- * Determine the correct session cookie name for the current environment.
- * Production (HTTPS): `__Secure-authjs.session-token`
- * Dev (HTTP): `authjs.session-token`
- */
-function getSessionCookieName(): string {
-    const isSecure =
-        process.env.NEXTAUTH_URL?.startsWith("https") ||
-        process.env.AUTH_URL?.startsWith("https") ||
-        process.env.NODE_ENV === "production";
-    return isSecure
-        ? "__Secure-authjs.session-token"
-        : "authjs.session-token";
+function notFound(req: Request): NextResponse {
+    const locale = parseAcceptLanguage(req.headers.get("Accept-Language") ?? "");
+    return NextResponse.json(
+        { err: true, message: serverT("errors.pwaBridgeSessionExpired", {}, locale) },
+        { status: 404, headers: NO_STORE },
+    );
+}
+
+async function readPollBody(req: Request) {
+    const body: unknown = await req.json().catch(() => null);
+    if (!isRecord(body)) return null;
+    const loginSessionId = parseLoginSessionId(body.loginSessionId);
+    const pollSecret = parsePollSecret(body.pollSecret);
+    return loginSessionId && pollSecret ? { loginSessionId, pollSecret } : null;
+}
+
+/** Consume the accepted bridge once and mint the PWA's own session cookie. */
+async function redeemSession(req: Request, loginSessionId: string, pollSecret: string) {
+    const consumed = await consumeBridgeSession({ loginSessionId, provider: "google", pollSecret }, basicModels);
+    const claims = consumed?.sessionClaims;
+    if (!claims) return notFound(req);
+
+    // Re-check the user now (ban / deletion since the sign-in); fails closed.
+    const verified = await verifySessionUser({
+        token: { id: claims.userId },
+        models: basicModels,
+        checkIfItemExistsOnDb,
+    }).catch(() => null);
+    if (!verified) return notFound(req);
+
+    const cookie = await mintBridgeSessionCookie(claims, verified.role);
+    const response = NextResponse.json({ status: "accepted" }, { headers: NO_STORE });
+    response.cookies.set(cookie.name, cookie.value, {
+        path: "/",
+        httpOnly: true,
+        sameSite: "lax",
+        secure: cookie.secure,
+        maxAge: cookie.maxAge,
+    });
+    return response;
 }
 
 async function handlePoll(req: Request) {
-    const { searchParams } = new URL(req.url);
-    const loginSessionId = searchParams.get("loginSessionId");
-
-    if (!loginSessionId || typeof loginSessionId !== "string") {
-        throw new UserFacingError({ key: "errors.loginSessionIdRequired", statusCode: 400 });
-    }
+    const input = await readPollBody(req);
+    if (!input) return notFound(req);
 
     await connectToDatabase();
+    const doc = await getBridgeSessionForPollSecret(input.loginSessionId, input.pollSecret, basicModels);
+    if (!doc || doc.provider !== "google") return notFound(req);
 
-    const doc = await getBridgeSession(loginSessionId, basicModels, { getDataFromDb });
-
-    const noStore = { "Cache-Control": "no-store" };
-
-    if (!doc) {
-        return NextResponse.json(
-            { err: true, message: serverT("errors.pwaBridgeSessionExpired", {}, parseAcceptLanguage(req.headers.get("Accept-Language") ?? "")) },
-            { status: 404, headers: noStore },
-        );
+    if (isLivePendingBridge(doc, "google")) {
+        return NextResponse.json({ status: "pending" }, { headers: NO_STORE });
     }
-
-    // Session is accepted — emit cookie (for google only) and consume the doc.
-    // Guard on status only: Gmail sessions have an empty sessionToken ("") which
-    // is falsy, so gating on `&& doc.sessionToken` would skip revocation entirely.
-    if (doc.status === STATUS_ACCEPTED) {
-        const headers: Record<string, string> = { "Cache-Control": "no-store" };
-
-        const response = NextResponse.json({ status: doc.status }, { headers });
-
-        // Only set the session cookie for Google OAuth (login flow) AND only when
-        // a real sessionToken was stored. Gmail connect is not a login — it only
-        // signals completion via status; no cookie is needed.
-        if (doc.provider === "google" && doc.sessionToken) {
-            const cookieName = getSessionCookieName();
-            const isSecure = cookieName.startsWith("__Secure-");
-
-            const cookieParts = [
-                `${cookieName}=${doc.sessionToken}`,
-                "Path=/",
-                "HttpOnly",
-                "SameSite=Lax",
-            ];
-
-            if (isSecure) {
-                cookieParts.push("Secure");
-            }
-
-            response.headers.set("Set-Cookie", cookieParts.join("; "));
-        }
-
-        // Mark the doc as consumed so a second poll returns 404.
-        // This closes the replay window between two racing tab polls.
-        await updateItemFromDb({
-            id: doc._id.toString(),
-            category: "pwaLoginSessions",
-            data: { status: STATUS_REVOKED },
-            models: basicModels,
-        });
-
-        return response;
+    if (isAcceptedBridge(doc)) {
+        return redeemSession(req, input.loginSessionId, input.pollSecret);
     }
-
-    // Return only the status — never expose sessionToken to the polling client.
-    return NextResponse.json({ status: doc.status }, { headers: noStore });
+    return notFound(req);
 }
 
-export const GET = apiHandler({ GET: handlePoll });
+export const POST = apiHandler({ POST: handlePoll });

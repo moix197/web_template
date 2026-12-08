@@ -1,15 +1,18 @@
 /**
  * POST /api/auth/pwa-bridge/create
  *
- * Creates a short-lived bridge session for the PWA OAuth flow.
- * This endpoint is unauthenticated — the caller has no session yet.
+ * Creates a short-lived bridge session for the PWA Google sign-in.
+ * Unauthenticated (the caller has no session yet).
  *
- * Request body: { provider: "google" | "gmail" }
+ * Request body: { provider: "google" } (Gmail connect bridges are created by
+ * the authenticated `GET /api/email/connect/gmail?pwa=1`).
  *
- * The `loginSessionId` is always generated server-side via
- * `crypto.randomUUID()`. Any `loginSessionId` field in the request body
- * is silently ignored. This prevents session fixation: an attacker cannot
- * pre-seed a known id and then social-engineer a victim into using it.
+ * Response: { loginSessionId, pollSecret, pairingCode, expiresAt }.
+ * - `loginSessionId` is generated server-side (never taken from the body).
+ * - `pollSecret` is returned only here, only to this caller (stored hashed);
+ *   `poll` requires it, so the id alone (it travels in URLs) is useless.
+ * - `pairingCode` is shown by the app; the user types it on the browser
+ *   confirm page, so nobody can complete a bridge they did not start.
  *
  * Rate limit: 10 req / 60 s per IP (fixed window, durable across instances).
  * With no client IP: one site-wide bucket, RATE_LIMIT_NO_IP_PWA_BRIDGE_CREATE
@@ -19,38 +22,29 @@ import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { durableIpRateLimit, noIpSiteWideLimit } from "@/lib/durableIpRateLimit";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
-import { connectToDatabase, addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
-import { createBridgeSession, ALLOWED_PROVIDERS } from "@/lib/pwaBridgeSession";
-import crypto from "crypto";
-
-type AllowedProvider = (typeof ALLOWED_PROVIDERS)[number];
+import { connectToDatabase } from "@moix197/db/server";
+import { createBridgeSession } from "@/lib/pwaBridgeSession";
+import { isRecord } from "@moix197/helpers";
 
 async function handleCreate(req: Request) {
-    const body = await req.json();
-    const { provider } = body;
+    const body: unknown = await req.json().catch(() => null);
+    const provider = isRecord(body) ? body.provider : undefined;
 
     if (!provider || typeof provider !== "string") {
         throw new UserFacingError({ key: "errors.providerRequired", statusCode: 400 });
     }
-
-    if (!ALLOWED_PROVIDERS.includes(provider as AllowedProvider)) {
+    if (provider !== "google") {
         throw new UserFacingError({ key: "errors.invalidProvider", statusCode: 400 });
     }
 
     await connectToDatabase();
-
-    // Generate loginSessionId server-side — never accept from client body.
-    const loginSessionId = crypto.randomUUID();
-
-    const doc = await createBridgeSession(loginSessionId, provider, basicModels, {
-        addItemToDb,
-        getDataFromDb,
-        updateItemFromDb,
-    });
+    const created = await createBridgeSession("google", basicModels);
 
     return {
-        loginSessionId: doc.loginSessionId,
-        expiresAt: doc.expiresAt,
+        loginSessionId: created.loginSessionId,
+        pollSecret: created.pollSecret,
+        pairingCode: created.pairingCode,
+        expiresAt: created.expiresAt,
     };
 }
 

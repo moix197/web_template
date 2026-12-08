@@ -15,7 +15,8 @@ export { filterConfigsForUser } from "./src/server/configFilter";
 export { authMiddleware } from "./src/server/middleware/authMiddleware";
 
 // v5 decoupling wrappers — consumers must use these instead of importing from next-auth/* directly
-export { getAuthToken } from "./src/server/token";
+export { getAuthToken, encodeSessionToken } from "./src/server/token";
+export { resolveSessionMaxAgeSeconds } from "./src/server/sessionPolicy";
 // DB-verified session (ban/demotion/deletion enforced per request).
 export {
     getVerifiedSessionUser,
