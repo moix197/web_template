@@ -171,10 +171,6 @@ Pure function used by `apiHandler` to map errors to HTTP status codes:
 | Connection/timeout | 503 |
 | Everything else | 500 |
 
-### `sanitizeDbError(error)`
-
-Maps known DB error patterns to generic user-friendly messages so internal details never leak to the client. See source for the full mapping.
-
 ---
 
 ## Middleware Framework
@@ -236,10 +232,10 @@ Per-route registration object. Each key activates the corresponding module and s
 ```typescript
 interface RouteConfig {
   auth?: AuthConfig;
-  rateLimit?: unknown;
+  rateLimit?: RateLimitPolicyShape | false; // false opts the route out
   usageLimit?: unknown;
   audit?: unknown;
-  observability?: unknown;
+  observability?: ObservabilityConfig; // { category, action: "create" | "update" | "delete" | "customAction", meta? }
 }
 
 interface AuthConfig {

@@ -1137,11 +1137,6 @@ buildPreferencePatchFromFormData({ preferences: { locale: "es" } }); // { path: 
 buildPreferencePatchFromFormData({});                              // null
 ```
 
-> The previous `buildScalarPatch(path, value)` helper was removed in Phase 4 of
-> the category-boxes plan — the bespoke settings panel that called it directly
-> is deleted; the config form routes scalar writes through
-> `buildPreferencePatchFromFormData` instead.
-
 ---
 
 ### `paymentRedirectUrl.ts` — `isAbsoluteHttpUrl` / `resolvePaymentBaseUrl`
@@ -1365,6 +1360,62 @@ Server-side. Asks the realtime server (`POST ${REALTIME_URL}/disconnect`, `x-ws-
 
 - `SESSION_INVALID_CODE = "session_invalid"`, `SESSION_INVALID_STATUS = 401`.
 - `isSessionInvalidResponse(status, body)` — true only for a 401 whose body has `code: "session_invalid"` (what the server sends for a banned / deleted / expired session). A plain 403 permission denial never matches.
+
+### Other exports (all from the package root)
+
+`utils.ts` (uses Node `crypto`: server-side or server-bundled code only)
+- `slugify(input)`: lowercase, strips accents/specials, spaces to `-`.
+- `sanitizeFileName(fileName)`: strips accents and special chars, spaces to `_`, keeps the extension.
+- `setNestedValue(obj, path, value)`: sets a dotted path, creating intermediate objects.
+- `flattenUpdateObject(obj, prefix?)`: flattens nested plain objects to dot-notation keys (arrays, dates, class instances kept as values).
+- `checkIfMongooseObjAndReturnIt(values)`: returns a Mongoose doc as-is (has `toObject`), shallow-clones plain objects.
+- `isObject(value)`: true for plain objects only.
+- `parseDate(str)` (`MM/DD/YYYY`, `DD-MM-YYYY`, `YYYY-MM-DD`, ...) / `parseNumber(str)` (handles currency symbols and commas): return `null` on failure.
+- `generateInviteToken()`: `{ token, tokenHash }` (32 random bytes hex + sha256). `hashToken(token)`: sha256 hex.
+- `timingSafeEqual(a, b)`: constant-time string compare (false on length mismatch).
+- `deriveEncryptionKey(masterKey, salt, tenantId?)`, `encryptCredentials(credentials, masterKey, salt, tenantId?)`, `decryptCredentials(encrypted, masterKey, salt, tenantId?)` (returns `{}` on failure), `isEncrypted(data)`: AES-GCM credential encryption (`iv:tag:data` string form).
+
+Filters and queries
+- `scopeFilterToTenant(filter, tenantId)`: adds `tenantId` last; throws without a string tenant id.
+- `isSafeFilterKey(key)`: false for `$`-operators and prototype keys. `escapeRegex(value)`. `MAX_REGEX_FILTER_LENGTH` (100). `sanitizeEqualityFilter(input, allowedKeys?)`: untrusted object/JSON to an equality-only filter (operator/prototype keys and non-primitive values dropped).
+- `hasActiveFilters(filters)`: true when any non-empty filter value exists besides `_sort` / `_order`.
+- `isObjectIdString(value)`: 24-char hex string check. `idToString(value)`: id string from string / ObjectId / populated doc.
+- `buildDataScopeFilter(categoryConfig, userTenant, userToken, existingFilters)`: forces `userTenantId` on user-scoped categories (default `data.scope`); tenant-wide (`"all"`) categories and global-visibility roles keep the filters; throws when `userTenant._id` is missing for a user-scoped category.
+- `roleHasGlobalVisibilityForCategory(role, industry, category, systemRole?)` / `roleHasAnyGlobalVisibility(role, industry, systemRole?)`: role-registry check (inheritance and `"*"` supported) for seeing all items.
+- `assertTenantActive(userTenant, category?, skipCategories?)`: throws when the tenant is `paused`; call after `requireUserWithRole` in mutating routes.
+
+Custom actions
+- `shouldDisableAction(action, currentItem, relatedDataByCategory, userTenant)`: evaluates `disableCondition` entries (`matchFields` against related items).
+- `convertCustomActionConfig(valuesToUseForNewItem, parentData, itemData)`: maps `valuesToUseForNewItem` to `{ insertedItemValues, staticValues }` for `buildValuesFromConfig`.
+
+Browser state (client-side, SSR-safe)
+- `getCachedConfigs(tenantSlug, userId)` / `setCachedConfigs(...)` / `clearCachedConfigs(tenantSlug, userId)` / `clearAllCachedConfigs()`: per tenant+user dashboard config cache in sessionStorage.
+- `getUserLastTenantSlug(userId)` / `setUserLastTenantSlug(userId, slug)` / `clearUserLastTenantSlug(userId)` / `clearLegacyTenantSlugKey()`: per-user last visited tenant slug in localStorage (legacy global key migrated on read).
+- `DEFAULT_PREFERENCES` (`theme: "system"`, `locale: ""`, `boxes: {}`, `activeFilterPresets: {}`).
+- `MP_PENDING_APPROVAL_KEY` (`"mp_pending_approval_url"`) / `MP_PENDING_APPROVAL_TTL_MS` (15 min): storage key and TTL of the pending MercadoPago approval URL.
+- `isTouchDevice()`: touch support check (choose `onTouchStart` vs `onMouseEnter` for prefetch).
+- `NavigationProvider` (`prefetch` prop) / `useNavigationPrefetch()`: framework-agnostic route prefetch context; the hook returns a no-op without a provider.
+- `prefetchDashboardData(getAllItems, { category?, itemId?, filters?, href? })`: prefetches through `DashboardDataContext.getAllItems` (category may be parsed from a `/dashboard/<slug>/<category>` href); resolves to the data or `undefined`.
+- `prefetchRelatedItems(getAllItems, category, itemId, config)`: prefetches the `forms.update.related` entries flagged `showAtMain` / `showAtMainTop`.
+
+Dates (`dateHelpers.ts`, `DateEntry[]` = `{ kind, utc, label?, tz?, meta? }`)
+- `getDateByKind(dates, kind)`, `getDateValueByKind(dates, kind)` (as `Date`), `setDateByKind(dates, kind, utc, label?, tz?, meta?)` (insert or update), `removeDateByKind(dates, kind)`.
+- `getLatestDate(dates)`, `getEarliestDate(dates)`, `getDatesByPattern(dates, regex)` (by `kind`), `sortDatesByTime(dates, order = "asc")` (copy).
+- `calculateDaysBetween(start, end)`: days, rounded up.
+- `checkDateNotification(targetDate, intervals, sentNotifications = [], bufferDays = 1)`: `{ shouldNotify, interval, daysRemaining, isExactMatch }` for the first unsent interval within `interval +- bufferDays`.
+
+Batching
+- `processInBatchesWithProgress(items, processor, { batchSize = 50, onProgress?, onBatchComplete? })`: `{ results, summary: { total, successful, failed, duration } }`.
+
+Realtime
+- `broadcastRealtimeEvent({ event, category, itemId?, item?, tenantId, patch?, targetUserTenantId?, targetUserTenantIds?, payload? })`: server-side `POST ${REALTIME_URL}/broadcast` (`x-ws-secret`). Events: `category:itemCreated|itemUpdated|itemDeleted|itemChanged`, `scope:refetch`. No-op when `REALTIME_URL` / `WS_SECRET` are unset.
+
+Status helpers (`types/statusTypes.ts`, `types/aiEmailTypes.ts`)
+- Universal (take any status string): `isActiveStatus`, `isPendingStatus`, `isInactiveStatus`, `isTerminalStatus`, `isEditableStatus`.
+- Per type: `isLifecycleActive`, `isLifecycleOperational`, `isPaymentSuccessful`, `isPaymentAwaiting`, `isPaymentFinal`, `isRequestPending`, `isRequestPositive`, `isRequestNegative`, `isMemberActive`, `isMemberRestricted`, `isConnected`, `isMailboxRead`, `isEmailIngested`, `isEmailFailed`.
+- AI drafts: `isAiDraftTerminal`, `isAiDraftIntermediate`, `isAiDraftActionable`, `isAiDraftPastClassification`, `isAiDraftPastContextBuild`, `isAiDraftPastGeneration`, `isAiDraftPastValidation`.
+- Transitions: `isTransitionAllowed(allowedTransitions, currentStatus, newStatus)`; `filterOptionsByAllowedTransitions(options, allowedTransitions, currentValue)` (keeps the current value plus allowed targets); `TENANT_USER_TRANSITIONS` (`paused` cannot be entered or left by hand).
+- Value lists and types: `LifecycleStatusValues`, `PaymentStatusValues`, `SubscriptionStatusValues`, `RequestStatusValues`, `MembershipStatusValues`, `ConnectionStatusValues`, `DeliverableStatusValues`, `MailboxStatusValues`, `EmailIngestionStatusValues`, `IntegrationSyncStatusValues`, `JobStatusValues`, `AiDraftStatusValues`, `AiIntentValues`.
 
 ## Shared types
 

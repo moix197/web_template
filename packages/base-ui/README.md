@@ -4,6 +4,26 @@ Shared UI component library for the platform. Built on shadcn primitives with pr
 
 ---
 
+## Exports overview
+
+Everything is exported from the `@moix197/base-ui` barrel. Components with their own section below are not repeated here.
+
+**Shadcn primitives** (`src/components/ui`): `Textarea`, `Calendar`, `Separator`, `ScrollArea` / `ScrollBar`, `Spinner`, `Skeleton`, `Switch`, `RadioGroup` / `RadioGroupItem`, `Toaster` (sonner), `Blockquote`, `Rating` / `RatingStar` (`value`, `max`, `size`), `Alert` / `AlertTitle` / `AlertDescription`, `Collapsible*`, `Popover*`, `Card*`, `Tooltip*` (`TooltipTrigger`, `TooltipContent`, `TooltipProvider`, `TooltipArrow`), `Command*` (`CommandDialog`, `CommandInput`, `CommandList`, `CommandEmpty`, `CommandGroup`, `CommandItem`, `CommandShortcut`, `CommandSeparator`), `Sheet*` (`SheetPortal`, `SheetOverlay`, `SheetTrigger`, `SheetClose`, `SheetContent`, `SheetHeader`, `SheetFooter`, `SheetTitle`, `SheetDescription`), `DropdownMenu*` (trigger, content, item, checkbox/radio item, label, separator, shortcut, group, portal, sub, sub trigger/content, radio group), `ShadcnSelect` + `Select*` parts (the shadcn select; `Select` is the simple `options` wrapper), `ShadcnSidebar` + `Sidebar*` parts, `SidebarProvider`, `useSidebar`.
+
+**Forms / inputs**: `Button` (shadcn button with Flowbite-compatible props), `Label`, `Input`, `Checkbox`, `Select` (`options`, `value`, `onValueChange`), `Combobox` (searchable select, `ComboboxOption`), `DatePicker` (`value`, `onChange`, `minDate`, `maxDate`), `CalculatedNumberInput` (computes its value from sibling fields via `calculation: "priceWithTaxAndDiscount" | "priceWithTaxDiscountAndQuantity"`), `PriceCalculationBreakdown` (base + tax - discount x quantity = total), `DataFilter`, `PresetManager` (saved filter presets).
+
+**Buttons**: `SolidButton`, `BasicButton`, `CloseButton` (`label` required for aria, `variant: "ghost" | "danger"`), `ThemeToggle`, `FileUploadButton`, `PayPalButton` (`planId`, `merchantAccountId`, `activeTenant`, `mode`, `onSuccess`, `onError`), `toConfirmationModalTexts`.
+
+**Display**: `Badge`, `StatusBadge` (`status` string mapped to a color), `Avatar` (`img`, `name` initials fallback), `TrueFalseWithIcons`, `SaveStatusIndicator` (`saveState` from `useAutoSave`), `LoadingCont` (`isLoading` wrapper with spinner), `HoverTooltip`, `AutoCarousel` (testimonial carousel), `ImageSmoother` (overlay), `ValuesSwitcher`, `TitleXl` / `TitleLg` / `TitleSection`, `CategoryPageHeader` (`icon`, `title`, `itemCount`, `action`), `ScrollableContainer`, `ListSkeleton`, `SideNavSkeleton`, `ContentAreaSkeleton`, `TimelineList` (timeline variant of `TableHover`, same `ItemListProps` plus `highlight`).
+
+**Layout / navigation**: `Tabs` / `TabItem` / `TabsRef` (Flowbite-style compat tabs), `GenericTabs` / `GenericTabItem` (`variant: "default" | "underline" | "pills"`), `TopBar`, `UserMenu`, `SectionNavigator` (floating section jump menu), `PublicNavbar`, `Footer`, `FAQ`, `SectionLayout`, `SectionWithContent`, `GenericDropdown`, `DropdownButton` (`DropdownAction[]` with optional `confirmModal`), `SortToggle`, `CommandPalette` / `CommandPaletteFAB` (quick navigation incl. related items), `DrawerBasic` (`openDrawer`, `position`), `Modal` / `ModalHeader` / `ModalBody` / `ModalFooter` (Flowbite-compat), `GenericModal` (`isOpen`, `onClose`, `title`).
+
+**Domain components**: `SelectionGrid`, `CommentList` / `CommentCard` / `InlineCommentForm` (comments with mentions), `FileListDisplay`, `FilePreviewModal`, `PDFExtractionModal`, `AlertBanner` (`type`, `title`, `description`, `action`, `onDismiss`), `ExpiryAlert`, `ScheduledItemAlert`, `PendingPaymentAlert`.
+
+**Hooks / providers / helpers**: `ThemeProvider` / `useTheme`, `useFileDownload` (`downloadFile({ url, filename })`), `useAutoSave`, `useKeyboardShortcut(key, callback, { cmd, ctrl, shift, alt })`, `useRelatedItems(category, item, tenantSlug, context)` (parent/sibling items for the command palette), `useCustomActionHandler({ activeTenantId, category })`, `shouldShowAction(item, action)` (evaluates `showWhen`), `getStatusBadgeColor` / `getStatusBorderColor` (status string to badge color / border class), `isReactNodeValue` / `toRenderableNode` / `toDateValue` (value coercion for table cells), `mergeObjects`, `delay`, `debounce`.
+
+---
+
 ## Shared fetch helpers — `getCall` / `postCall` and session invalidation
 
 `getCall(url, params?, method?)` and `postCall(url, content, type?)` (`src/utils/helpers.ts`) return the parsed JSON body (or `{ err: true, error }` on a network/parse failure). Every response is passed to `reportApiResponse(status, body)` (`src/utils/sessionInvalidation.ts`): a 401 with `code: "session_invalid"` (banned / deleted / expired session) runs the handler registered with `setSessionInvalidHandler(fn | null)` **once per page load** (`notifySessionInvalid()`), so parallel failing calls cannot loop or repeat. With no handler registered (public pages) nothing happens. A plain 403 never matches. `useDashboardData` fetches through these helpers. The base-app dashboard registers the handler via `SessionInvalidationListener` (`@moix197/auth`), which signs out to `/login`.
@@ -276,7 +296,7 @@ The `StackedList` component (`src/components/tables/StackedList.tsx`) renders it
 
 ### Props
 
-Same `TableProps` interface as TableHover (see above) — including the `tenantTz` (default `"UTC"`) and `locale` (default `"en"`) props that drive timezone-aware date rendering via `formatInTenantTimezone`.
+Same `ItemListProps` interface as TableHover (see above) — including the `tenantTz` (default `"UTC"`) and `locale` (default `"en"`) props that drive timezone-aware date rendering via `formatInTenantTimezone`.
 
 ### Field classification
 
@@ -302,7 +322,7 @@ Fields from `valuesToUse` are automatically classified by type and placed into t
 - Responsive 3-column grid: `sm:grid-cols-2 xl:grid-cols-3`
 - All fields visible on mobile (no hidden fields — the two-line layout fits naturally)
 - Bottom line uses `flex-wrap` for graceful wrapping on small screens
-- Status left-border stripe, show-more truncation, and `indexOffset` all inherited from the shared TableProps behavior
+- Status left-border stripe, show-more truncation, and `indexOffset` all inherited from the shared `ItemListProps` behavior
 
 ---
 

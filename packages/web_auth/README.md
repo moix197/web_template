@@ -115,7 +115,7 @@ Use this anywhere you would have called `getToken` from `next-auth/jwt` directly
 Filters the tenant config tree down to the categories the user's role is allowed to see.
 
 #### `setAuthConfig(config)` / `getAuthConfig()`
-Set/read the process-wide auth config (industry role registry, `basicConfigs`, `basicModels`, `checkIfItemExistsOnDb`, `secret`). Must be called once during app bootstrap before any guard runs.
+Set/read the process-wide auth config (industry role registry, `basicConfigs`, `basicModels`, `checkIfItemExistsOnDb`, `secret`). Falsy entries are skipped (the current value is kept). `getAuthConfig()` returns the live `AuthConfigState`; `getIndustryRoleRegistry()` (from `config.ts`) returns the registry or throws a `TypeError` if unset. `CategoryConfigRegistry` types `basicConfigs`. Must be called once during app bootstrap before any guard runs.
 
 ### Client-side
 
@@ -159,7 +159,7 @@ The `authorized` callback simply checks `!!auth?.user` — unauthenticated reque
 
 ## i18n / Localization
 
-`@moix197/web_auth` depends on `@moix197/i18n`. The `Buttons` component (`GoogleSignInButton`, `LogoutButton`) uses `useLocale()` to render button labels in the active locale via `uiStrings.auth.*`:
+`@moix197/web_auth` depends on `@moix197/i18n`. The `Buttons` component (`LogInButton`, `LogOutButton`) uses `useLocale()` to render button labels in the active locale via `uiStrings.auth.*`:
 
 ```tsx
 import { uiStrings, useLocale } from "@moix197/i18n";

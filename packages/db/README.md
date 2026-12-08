@@ -84,8 +84,9 @@ Row types are declared by the caller and not validated (like mongoose's `lean<T>
 | `claimRecurringJobRun({ tenantId, key, occurrence, runModel })` | function | Claims one recurring-job occurrence across serverless instances (inline queue driver). |
 | `createMongoRateLimitStore({ bucketModel, tenantId, now? })` | function | Mongo-backed `RateLimitStore` for `@moix197/rate-limit` durable policies. `increment` is one atomic `findOneAndUpdate` upsert with `$inc` (expiry set on insert); a concurrent first insert that loses the race (E11000) is retried once. Other errors are thrown, never swallowed. `get` ignores expired buckets. `bucketModel` is the app's `RateLimitBucket` model (collection `ratelimitcounters`; `{ tenantId, key, count, expiresAt }`, unique `{ tenantId, key }`, TTL on `expiresAt`); `tenantId` is `SYSTEM_TENANT_ID`. |
 | `RateLimitBucketModel`, `MongoRateLimitStore` | types | Structural model / store shapes (db keeps no workspace deps, so it does not import `@moix197/rate-limit`). |
+| `RecurringJobRunModel` | type | Structural model shape `claimRecurringJobRun` takes as `runModel`. |
 
-Infra models (`RecurringJobRun`, `ProcessedWebhookEvent`, `RateLimitBucket`) carry `tenantId = SYSTEM_TENANT_ID`. **Deliberate exception:** the base-app `PwaLoginSession` model (PWA OAuth bridge rendezvous) has no `tenantId` at all: it is created before any login, so no tenant exists for it; it is reached only by its unguessable `loginSessionId` and expires via a 300 s TTL. Its by-`_id` writes are therefore outside the tenant write guard on purpose.
+Infra models (`RecurringJobRun`, `WebhookEvent`, `RateLimitBucket`) carry `tenantId = SYSTEM_TENANT_ID`. **Deliberate exception:** the base-app `PwaLoginSession` model (PWA OAuth bridge rendezvous) has no `tenantId` at all: it is created before any login, so no tenant exists for it; it is reached only by its unguessable `loginSessionId` and expires via a 300 s TTL. Its by-`_id` writes are therefore outside the tenant write guard on purpose.
 
 ### Audit log (`@moix197/db/server`)
 
@@ -97,6 +98,9 @@ Append-only trail of privileged operator actions in the `auditLogs` category (ba
 | `writeAuditLog({ entry, models, session? })` | function | Inserts one record on its own (or inside `session`). |
 | `buildAuditLogEntry(input)` / `normalizeAuditReason(reason)` | function | Pure builders; throw on a missing/blank reason or one over `AUDIT_REASON_MAX_LENGTH` (1000). `input._id` may be pre-generated so other rows can link to the record. |
 | `resolveAuditLogRetentionDays(raw, warn?)` / `auditLogRetentionSeconds(raw?)` | function | Retention from `AUDIT_LOG_RETENTION_DAYS` (also exported from the client-safe `@moix197/db` for the model). |
+| `AUDIT_LOG_CATEGORY` | constant | The category / model key, `"auditLogs"`. |
+| `AUDIT_LOG_DEFAULT_RETENTION_DAYS` / `AUDIT_LOG_MAX_RETENTION_DAYS` | constant | Retention default (2555) and upper bound (36500) in days. |
+| `AuditLogInput`, `AuditLogEntry` | types | Input to the builders / the built record. |
 | `parseAuditLogListQuery(searchParams, systemTenantId)` | function | Validated list query pinned to the SYSTEM tenant: optional `targetTenantId`/`targetId` (ObjectId), `action`, `from`/`to` (createdAt); `_limit` default 25, capped at `AUDIT_LIST_MAX_LIMIT` (100); `_offset` ≤ 10 000. |
 
 **Audit log retention.** `AUDIT_LOG_RETENTION_DAYS` (integer 1..36500, default `2555` ≈ 7 years) sets the TTL index `{ createdAt: 1 }, { expireAfterSeconds }` on `auditlogs`. "Keep forever" is not supported: `0`, negatives, non-integers or text fall back to the default with a `console.warn` at model init (unset = default, no warning). Mongoose creates the index only if it doesn't exist; it **does not change** an existing TTL, so after changing the value on a running deployment update the index once, e.g. in `mongosh`: `db.runCommand({ collMod: "auditlogs", index: { keyPattern: { createdAt: 1 }, expireAfterSeconds: <days * 86400> } })` (or `db.auditlogs.dropIndex("createdAt_1")` and restart the app so it is recreated). Note: a manual platform payment is verified through its audit record, so it stops verifying once the record expires (only relevant if activation were still pending years later).
@@ -137,4 +141,5 @@ The `limit` and `skip` parameters are appended to the Mongoose chain in the cano
 | -------------------- | -------- | ------------------------------------------ |
 | `getNextSeqId`       | function | Generate sequential IDs.                   |
 | `resetSeqIdCounter`  | function | Reset the sequence counter (testing only). |
+| `CounterModel`, `DbModel`, `Filter`, `Models`, `GetDataFromDbProps` | types | Type-only; `CounterModel` is the model shape `getNextSeqId` takes. |
 | `isUnconstrainedFilter` | function | True when a filter would match the whole collection (see "Empty-filter guard"). Pure. |

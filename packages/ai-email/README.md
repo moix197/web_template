@@ -17,6 +17,21 @@ Never import `@moix197/ai-email/server` in client components.
 
 Document and payload types (`AiEmailDraft`, `AiContext`, `AiPipelineJobData` / `AiPipelineWorkerJobData`) and the injected DB function types (`FindOneAndUpdateInDbFn`, `DeleteItemFromDbFn`) are exported from both entry points. `OrchestratorDeps` reuses `GetDataFromDbFn` / `AddItemToDbFn` / `UpdateItemFromDbFn`, and the pipeline reads `IncomingEmail` / `EmailIntegration`, all from `@moix197/email-integrations`.
 
+### Server exports (`@moix197/ai-email/server`)
+
+| Export | Description |
+|---|---|
+| `setAiEmailConfig(config)` / `getAiEmailConfig()` | Set / read the `AiEmailConfig` singleton |
+| `AI_PIPELINE_QUEUE` | Queue name of the pipeline jobs (`"ai_pipeline"`) |
+| `initializeAiPipelineWorker(config: AiPipelineWorkerConfig)` | Registers the queue worker: runs the pipeline steps, `ai-stalled-recovery` and `ai-email-cleanup` jobs with per-tenant fairness |
+| `enqueueAiClassify` / `enqueueAiBuildContext` / `enqueueAiGenerateDraft` / `enqueueAiValidate` | Enqueue one pipeline step job for `{ incomingEmailId, tenantId, integrationId }` |
+| `runClassification` / `runContextBuild` / `runDraftGeneration` / `runValidation` | Orchestrator step functions, take job data + `OrchestratorDeps` |
+| `recoverStalledDrafts(deps)` | Stall sweep (see below) |
+| `classifyIntent(email, client, model, hints?)` | LLM classification of an `EmailInput` mapped to `EmailClassificationResult` |
+| `resolveMaxBodyChars()` / `resolveClassifyMaxBodyChars()` | Read the body-size env limits (see Configuration) |
+| `DEFAULT_MAX_BODY_CHARS` / `DEFAULT_CLASSIFY_MAX_BODY_CHARS` | Defaults for those limits (8000 / 2000) |
+| `DEFAULT_CONTEXT_SCOPES` | Default per-category sender scope rules |
+
 ---
 
 ## Pipeline Overview
