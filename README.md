@@ -1556,7 +1556,7 @@ Automated workers manage subscription state transitions (the main ones below; al
 
 **Runs:** Every 15 minutes
 **Finds:** Subscriptions where `status="active"` AND `cancelAt <= now()`, or a comp that ran out (`meta.compedBy.until <= now()`)
-**Action:** Sets `status="cancelled"` (compare-and-set) and re-derives the tenant: with no other active paid platform subscription the workspace goes **read-only** (tenant `paused`, like an expired trial) and the bill-to contact gets the "payment not received" lapse email (once). Then it finishes every due `meta.pendingTenantSync` (a run that died between the two writes, or a failed-payment suspension whose unpaid grace ran out).
+**Action:** Sets `status="cancelled"` (compare-and-set) and re-derives the tenant: with no other active paid platform subscription the workspace goes **read-only** (tenant `paused`, like an expired trial) and the bill-to contact gets the "payment not received" lapse email (once). When the tenant has a due `scheduled` downgrade the tenant is left to `activate-scheduled` (no pause, no email here: the successor can only activate once this row ended). Then it finishes every due `meta.pendingTenantSync` (a run that died between the two writes, a failed-payment suspension whose unpaid grace ran out, or a downgrade that has since activated).
 
 **Why:** When users downgrade or cancel subscriptions, they keep access until the billing period ends (`cancelAt`). This worker automatically cancels access when that date arrives.
 

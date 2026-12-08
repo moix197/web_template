@@ -64,6 +64,7 @@ import { writeSystemAuditLog } from "./systemAudit";
 import { SYSTEM_BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
 import {
     failedPaymentPauseDate,
+    grantedTenantAccess,
     isPlatformSubscription,
     pendingTenantSyncMarker,
     resolveTenantStatusForEndedSubscription,
@@ -796,14 +797,30 @@ async function dispatchSubscriptionExpired(
     const { getDataFromDb, updateItemFromDb, secureBroadcast, models } = deps;
     const systemTenantId = event.tenantId;
 
+    const lookup = {
+        providerSubscriptionId: event.providerSubscriptionId!,
+        tenantId: systemTenantId,
+        models,
+    };
+    const dbDeps = { getDataFromDb, updateItemFromDb };
+    const resolved = await updateSubscriptionFromWebhook({ ...lookup, subscriptionData: {}, readOnly: true }, dbDeps);
+    // Only ending a row that granted access re-derives the tenant: a
+    // never-activated row, or a redelivery (row already expired), does not.
+    const endsAccess = grantedTenantAccess(resolved.subscription.status)
+        && isPlatformSubscription(resolved.subscription, systemTenantId);
+    const now = new Date();
     const result = await updateSubscriptionFromWebhook(
         {
-            providerSubscriptionId: event.providerSubscriptionId!,
-            subscriptionData: { status: "expired", cancelAt: new Date() },
-            tenantId: systemTenantId,
-            models,
+            ...lookup,
+            subscriptionData: {
+                status: "expired",
+                cancelAt: now,
+                // Crash safety: cancel-expired finishes the sync if this run dies.
+                ...(endsAccess ? { "meta.pendingTenantSync": pendingTenantSyncMarker("expired", now, now) } : {}),
+            },
+            preResolved: resolved,
         },
-        { getDataFromDb, updateItemFromDb }
+        dbDeps
     );
 
     await secureBroadcast({
@@ -812,9 +829,9 @@ async function dispatchSubscriptionExpired(
         itemId: result.subscription._id.toString(),
         tenantId: result.subscription.parent_id.toString(),
     });
-    // Not a compare-and-set: a redelivery writes `expired` again and re-runs
-    // this (idempotent) sync, which also finishes one a crash interrupted.
-    await resolveTenantStatusForEndedSubscription(result.subscription, endedSubscriptionDeps(deps, systemTenantId));
+    if (endsAccess) {
+        await resolveTenantStatusForEndedSubscription(result.subscription, endedSubscriptionDeps(deps, systemTenantId));
+    }
 
     return {
         status: "processed",

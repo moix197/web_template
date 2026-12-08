@@ -32,6 +32,7 @@ import { cancelProviderSubscription } from "./subscription";
 import { updateTenantStatusFromPlan } from "./tenantStatus";
 import {
     hasActivePaidPlatformSubscription,
+    grantedTenantAccess,
     pendingTenantSyncMarker,
     resolveTenantStatusForEndedSubscription,
 } from "./endedSubscriptionTenant";
@@ -135,9 +136,12 @@ async function cancellationChange(sub: SubscriptionDoc, expectedStatus: string, 
     const set: Record<string, unknown> = { status: "cancelled", cancelAt: now };
     if (providerCancel !== "skipped_no_provider_subscription") set.paypalCancelledAt = now;
     const change = subscriptionChange(sub, expectedStatus, set, deps);
-    // The tenant sync it owes commits with it (finished by cancel-expired if
-    // the post-commit `pauseTenantIfNoActivePlan` never runs).
-    change.rawUpdate = { $set: { ...set, "meta.pendingTenantSync": pendingTenantSyncMarker("cancelled", now, now) } };
+    // A row that granted access owes a tenant sync, committed with it
+    // (finished by cancel-expired if the post-commit `pauseTenantIfNoActivePlan`
+    // never runs). Ending a row that never granted access owes none.
+    if (grantedTenantAccess(expectedStatus)) {
+        change.rawUpdate = { $set: { ...set, "meta.pendingTenantSync": pendingTenantSyncMarker("cancelled", now, now) } };
+    }
     change.auditAfter = { ...set, providerCancel };
     return change;
 }
@@ -148,7 +152,8 @@ async function cancellationChange(sub: SubscriptionDoc, expectedStatus: string, 
  * Best-effort like `syncTenantStatus`; the pending marker lets the
  * `cancel-expired` job finish it.
  */
-async function pauseTenantIfNoActivePlan(sub: SubscriptionDoc, deps: BillingActionDeps): Promise<void> {
+async function pauseTenantIfNoActivePlan(sub: SubscriptionDoc, previousStatus: string, deps: BillingActionDeps): Promise<void> {
+    if (!grantedTenantAccess(previousStatus)) return;
     try {
         await resolveTenantStatusForEndedSubscription(sub, deps);
     } catch (error) {
@@ -243,6 +248,9 @@ function compFields(sub: SubscriptionDoc, periodEnd: Date, ctx: ActionContext, a
 /**
  * The comp write: `meta.compedBy` is `$set` as a whole object, because a paid
  * renewal leaves it `null` and a nested `$set` under null fails in Mongo.
+ * A comp replaces any scheduled or past end: `cancelAt` (else `cancel-expired`
+ * would cancel the comped row again at once), `paypalCancelledAt` and a
+ * pending tenant sync are removed; the comp ends at `meta.compedBy.until`.
  */
 function compRawUpdate(set: ReturnType<typeof compFields>): Record<string, unknown> {
     const { meta, ...top } = set;
@@ -251,7 +259,7 @@ function compRawUpdate(set: ReturnType<typeof compFields>): Record<string, unkno
         $set["meta.trial.endDate"] = meta.trial.endDate;
         $set["meta.trial.expiredAt"] = null;
     }
-    return { $set };
+    return { $set, $unset: { cancelAt: "", paypalCancelledAt: "", "meta.pendingTenantSync": "" } };
 }
 
 /**
@@ -486,7 +494,7 @@ export async function cancelPlatformSubscription(
     const sub = await loadPlatformSubscription(id, deps);
     if (sub.status !== expectedStatus) return notApplied(ctx.action, sub);
     const result = await commitSingle(deps, ctx, await cancellationChange(sub, expectedStatus, deps));
-    await pauseTenantIfNoActivePlan(sub, deps);
+    await pauseTenantIfNoActivePlan(sub, expectedStatus, deps);
     return result;
 }
 
@@ -567,7 +575,7 @@ export async function refundPlatformInvoice(
     if (body?.endSubscription) changes.push(await endSubscriptionChange(invoice, body, deps));
 
     const auditLogIds = await commitAuditedChanges(deps, ctx, changes);
-    if (changes[1]) await pauseTenantIfNoActivePlan(changes[1].doc as SubscriptionDoc, deps);
+    if (changes[1]) await pauseTenantIfNoActivePlan(changes[1].doc as SubscriptionDoc, changes[1].expectedStatus, deps);
     return { applied: true, action: ctx.action, targetId: id, status: "refunded", auditLogIds };
 }
 
