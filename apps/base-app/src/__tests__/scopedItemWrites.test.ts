@@ -565,6 +565,16 @@ describe("/api/delete data scope", () => {
         );
         expect(m.addItemsWithTransaction).not.toHaveBeenCalled();
     });
+
+    it("rejects a paused (read-only) tenant with the frozen error without deleting", async () => {
+        setRequest(
+            { category: "notifications", id: ITEM_A },
+            makeUserTenant({ tenantId: { _id: TENANT, industry: "weddings", status: "paused" } }),
+        );
+
+        await expect(run(deletePost)).rejects.toThrow(/currently frozen/);
+        expect(m.addItemsWithTransaction).not.toHaveBeenCalled();
+    });
 });
 
 describe("/api/bulkUpdate uses the /update per-item path", () => {

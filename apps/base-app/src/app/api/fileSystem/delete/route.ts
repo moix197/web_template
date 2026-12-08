@@ -14,6 +14,7 @@ import {
     deleteItemFromDb,
 } from "@moix197/db/server";
 import {
+    assertTenantActive,
     roleHasGlobalVisibilityForCategory,
     isObjectIdString,
 } from "@moix197/helpers";
@@ -45,6 +46,8 @@ async function deleteFile(): Promise<DeleteFileResponse> {
     const body = ctx.body as DeleteFileRequest;
     const { fileId } = body;
     const userTenant = requireRouteUserTenant(ctx);
+    // A paused tenant is read-only (ended subscription or trial).
+    assertTenantActive(userTenant);
 
     if (!isObjectIdString(fileId)) {
         throw new UserFacingError({ key: "errors.fileIdRequired", statusCode: 400 });
