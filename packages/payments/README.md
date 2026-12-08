@@ -211,6 +211,57 @@ Read side of the operator page (`GET /api/admin/billing/tenants`, `GET /api/admi
 
 - `searchTenantsForOperator(params, operator, deps)` → `TenantSummary[]` (`_id, name, slug, status, industry, createdAt`). `q` 2–100 chars. `buildTenantSearchFilter`: name = escaped case-insensitive substring, slug = escaped prefix, id = exact (24 hex) or an `_id` range for a ≥ 4-hex prefix; RegExp objects, so a hex query is never cast to an id. Sorted by name, max `TENANT_SEARCH_MAX_RESULTS` (20).
 - `getTenantBillingOverview(params, operator, deps)` → `{ tenant, subscriptions, invoices: { value, hasMore, limit, offset } }`. `tenantId` must be an ObjectId string, `_limit` 1–50 (default 20), `_offset` 0–5000; unknown tenant → error before any billing read. Scoping: subscriptions `{ tenantId: SYSTEM, parentModel: "Tenant", parent_id }` (max 50; the rows the actions can target), invoices `{ tenantId: SYSTEM, payerCustomerId }` newest first (platform invoices billed to the tenant, never its own customer invoices). Field whitelists: subscription plan/status/price/interval/period/`cancelAt`, `comp` (`meta.compedBy.at/until`), `trialEndsAt`, `provider` + `providerSubscriptionId` (newest approved SYSTEM checkout session, as `cancelProviderSubscription` uses; one `limit: 1` query per subscription on the page); invoice number/status/kind/amount/currency/period, linked `subscriptionId` (the link the refund action follows), `provider`, `paidAt` (first paid, or since refunded, SYSTEM transaction; one query per invoice, at most 10 rows each), `refundedAt` (the operator refund action's audit record; else, for a provider refund webhook, which writes no audit record, the refunded transaction's `updatedAt`; else the refunded invoice's `updatedAt`). Lookups are per key so one subscription / invoice with many rows can't starve the others.
+- Query-parsing helpers `parseTenantSearchQuery(searchParams)` / `parseOverviewQuery(searchParams)` validate the route params; limits are exported as `TENANT_SEARCH_MIN_LENGTH`, `TENANT_SEARCH_MAX_RESULTS` and `OVERVIEW_INVOICES_MAX_LIMIT`. Result types: `TenantSummary`, `PlatformSubscriptionSummary`, `PlatformInvoiceSummary`, `TenantBillingOverview`.
+
+### Other server exports (`@moix197/payments/server`)
+
+Compact index of the remaining runtime exports (all take injected deps; none touch Mongoose directly).
+
+**Billing admin**
+- `BILLING_ADMIN_ACTIONS` / `isBillingAdminActionName(value)` — the action-name table and its type guard (`BillingAdminActionName`).
+- `BILLING_AUDIT_ACTIONS` — audit `action` keys per operator action (`BillingAuditAction`).
+- `MANUAL_PAYMENT_PROVIDER` (`"manual"`) / `manualTransactionRef(auditLogId)` — provider value and `transactionId` (`manual:<auditLogId>`) of manual-payment transactions.
+- Types `BillingOperator`, `BillingActionDeps`, `BillingActionResult`, `BillingReadDeps`.
+
+**Invoice status and payment verification**
+- `evaluatePaymentSufficiency`, `INVOICE_STATUS_TRANSITIONS`, `isInvoiceTransitionAllowed`, `resolveInvoiceStatus`, `invoiceStatusesAllowedToReach`, `isInvoiceChargeable`, `assertInvoiceChargeable` (see "Invoice payment integrity"); result types `PaymentSufficiencyResult`, `PaymentSufficiencyReason`.
+- `isVerifiedPlatformTransaction`, `isAuditedManualTransaction`, `hasVerifiedPlatformPayment` (see "Platform subscription activation").
+
+**Checkout helpers**
+- `findOrCreatePaymentContact({ tenantId, userTenant, userToken, contactId?, models })` — resolves the payer `Contact` (by `contactId`, else by `userTenantId`, else auto-created from the token).
+- `findOrCreatePaymentInvoice(params)` — fetches the invoice by `invoiceId` (throws when it is settled) or creates one with a dynamic parent.
+- `CHECKOUT_PARENT_CATEGORIES` (`{ Plan: "plans", Project: "projects" }`), `isCheckoutParentModel(value)`, `resolveCheckoutParent({ parentModel?, parentId?, planId })` — allowlisted invoice parents for one-time checkout; `parentModel` defaults to `Plan` (then `parentId` must equal `planId`); returns `{ parentModel, parentId, category }` or `null` when invalid. Types `CheckoutParent`, `CheckoutParentModel`.
+- `findOrReturnExistingPaymentSession({ type: "subscription", filters, models }, deps)` — returns a still-valid pending subscription session (tenant-pinned) so a duplicate checkout is not created.
+- `initializePaymentProvider` (see above); `InitializeProviderParams`.
+
+**Webhook processing**
+- `processPaymentWebhook`, `determineInvoiceStatus` (proposes an invoice status from a transaction status; pass it through `resolveInvoiceStatus`), `parsePaymentReference({ referenceString, provider })` (`"tenantId:invoiceId"` from `custom_id` / `external_reference`; `null` when malformed), `updateSubscriptionFromWebhook` (find subscription, update fields, optionally its checkout session), `createRecurringInvoiceAndTransaction` (invoice + transaction for a recurring charge).
+- `processPaypalWebhookEvent(params, deps)` — deprecated shim that maps a verified PayPal event onto `dispatchWebhookEvent`. Types `PayPalWebhookEvent`, `PaypalWebhookHandlerParams`, `PaypalWebhookHandlerDeps`, `PaypalWebhookHandlerResponse`.
+- `dispatchWebhookEvent`, `RetryableWebhookError`, `WEBHOOK_RETRY_WINDOW_MS` (6h), `WEBHOOK_CLAIM_STALE_MS` (10 min); authority: `resolveWebhookMerchantAccount`, `findConnectedMerchantAccountById`, `buildWebhookAuthority`, `systemOnlyWebhookAuthority`, `scopeWebhookEventId` (types `WebhookAuthority`, `WebhookMerchantAccount`, `WebhookAccountResolution`).
+- `findTransactionsByProviderPaymentId` (type `StoredTransaction`), `assertWriteMatched`.
+- `formatExternalReference(tenantId, invoiceId?, subscriptionId?)` → `"<tenantId>:<id>"`; `parseExternalReference(ref)` → `{ tenantId, referenceId }` or `null`; `generateWebhookUrl(provider, baseUrl?)` → `<base>/api/webhooks/<provider>` (base falls back to `WEBHOOK_BASE_URL`, then `http://localhost:3000`).
+
+**Providers and credentials**
+- `PayPalProvider`, `MercadoPagoProvider` — the built-in `PaymentProvider` classes (each also has a static `validateCredentials`).
+- `PAYPAL_FETCH_TIMEOUT_MS` (15 s, outbound REST calls), `PAYPAL_WEBHOOK_MAX_AGE_MS` (72 h replay window), `hasPlausiblePayPalTransmission(headers, now?)` (local pre-check of the `paypal-*` transmission headers before the verify call).
+- `MERCADOPAGO_SIGNATURE_MAX_AGE_MS` (72 h), `buildMercadoPagoEventId(resourceId, status, lastUpdated)` → `<id>:<status>:<lastUpdated>` dedup key, so each state change of a resource is a distinct event.
+- `validateMerchantAccountCredentials({ provider, credentials, mode? })` → `{ ok, error? }`, dispatches to the provider's static `validateCredentials` (throws for an unknown provider); `validateMercadoPagoCredentials(credentials)` / `validatePayPalCredentials(credentials)` — format type guards; `isValidCurrency(code)` (ARS, BRL, CLP, MXN, COP, PEN, UYU, USD).
+- `toPublicMerchantAccount(account)` — projection safe for unauthenticated clients (`_id`, `tenantId`, `provider`, `mode`, `status`, currencies, and only `credentials.pp_client_id`).
+
+**Subscriptions and billing periods**
+- `getOrCreateBillingPlan(params, deps)` — provider billing plan for a `Plan`, cached in `Plan.meta`; `mapIntervalToProvider(interval, provider)`.
+- `cancelProviderSubscription` (see above); `cancelPayPalSubscription` is its deprecated alias.
+- `calculatePeriodEnd(interval, intervalCount?, startDate?)`, `paidRenewalFields(subscription, paidAt)` (new period of one interval from `paidAt` and cleared comp marker), `calculateDaysBetween(start, end)` (ceil), `calculateDaysInInterval(interval, intervalCount?)`.
+- `calculateProratedCharge(params)` — `(newPrice - oldPrice) × (daysRemaining / totalDays)`; `shouldProrate(oldPlan, newPlan)` — true only for upgrades. Types `ProratedChargeParams`, `ProratedChargeResult`.
+- `updateTenantStatusFromPlan({ planId, tenantId, models }, { getDataFromDb, updateItemFromDb, secureBroadcast })` — sets the tenant `paused` for no plan or `SYSTEM_DEFAULT_PLAN_ID`, else `active`; no-op when already correct, broadcasts on change.
+- `SUBSCRIPTION_QUEUE` (`"subscriptions"`), `initializeSubscriptionWorkers({ models, systemTenantId })` — registers the worker and schedules the recurring jobs (`cancel-expired`, `activate-scheduled`, `cancel-paypal`, `expire-trials`, `activate-paid`, `cleanup-duplicate-active`; cron from `QUEUE_SUBSCRIPTION_CRON`, default every 15 min).
+
+**Registry and document helpers** (client-safe entry too)
+- `ProviderRegistry`, `providerRegistry` (see above).
+- `isRecord`, `readJsonProperty`, `toDate`, `readStringField` — small guards/readers for untrusted JSON and db rows (`src/documents.ts`).
+- Types: document shapes (`SubscriptionDoc`, `InvoiceDoc`, `TransactionDoc`, `PlanDoc`, `CheckoutSessionDoc`, `WebhookEventDoc`, `MerchantAccountDoc`, `TenantDoc`, `ContactDoc`, `AuditLogDoc`), injected db function types (`GetDataFromDb`, `AddItemToDb`, `UpdateItemFromDb`, `DeleteItemFromDb`, `AddItemsWithTransaction`, `SecureBroadcast`), and provider payload types (`MercadoPagoCredentials`, `PayPalCredentials`, `CreateCheckoutSessionParams`, `CheckoutSessionResponse`, `SubscriptionJobData`, …) from `src/types.ts`.
+
+**Test helpers** (`@moix197/payments/testing`, test files only): `loadPaypalFixture(name)` / `listPaypalFixtures()` (PayPal webhook JSON fixtures), factories `makePlan`, `makeInvoice`, `makeTransaction`, `makeSubscription` (accept overrides), `__resetPaymentCounters()` (reset `seqId` / code counters), scenario builders `seedTenantWithActivePlan` and `seedTenantWithPendingInvoice`.
 
 ---
 
