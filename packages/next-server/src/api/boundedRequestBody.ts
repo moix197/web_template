@@ -105,6 +105,21 @@ async function readCapped<T>(
     }
 }
 
+type RequestCtor = new (input: Request, init: RequestInit & { duplex: "half" }) => Request;
+
+/**
+ * The same request (same class, e.g. NextRequest: URL, method, headers,
+ * cookies, signal) with its body stream capped at `maxBytes`: any later
+ * `json()` / `text()` / `formData()` rejects with `BodyTooLargeError` past it.
+ * A request without a body is returned as is.
+ */
+export function withCappedBody(req: Request, maxBytes: number): Request {
+    if (!req.body) return req;
+    const body = capStream(req.body, maxBytes, () => undefined);
+    const Ctor = req.constructor as RequestCtor;
+    return new Ctor(req, { body, duplex: "half" });
+}
+
 export function readBoundedFormData(req: Request, maxBytes: number): Promise<FormData> {
     return readCapped(req, maxBytes, (capped) => capped.formData());
 }

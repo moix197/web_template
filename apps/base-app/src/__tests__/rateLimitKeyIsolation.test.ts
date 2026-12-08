@@ -16,6 +16,8 @@ vi.mock("@moix197/i18n/server", () => ({ serverT: (key: string) => key }));
 vi.mock("@/lib/magicLinkRateLimit", () => ({ consumeMagicLinkEmailBudget: vi.fn() }));
 vi.mock("next-auth/jwt", () => ({ encode: vi.fn() }));
 vi.mock("@moix197/auth", () => ({}));
+vi.mock("@/config/setupEmailIntegrations", () => ({ setupEmailIntegrations: vi.fn() }));
+vi.mock("@/lib/gmailIntegrationActivation", () => ({ activateGmailIntegration: vi.fn() }));
 vi.mock("@moix197/db/utils/connection", () => ({ connectToDatabase: vi.fn(async () => undefined) }));
 
 import { DEFAULT_RATE_LIMIT_POLICY, rateLimit } from "@moix197/rate-limit/server";
@@ -29,6 +31,9 @@ const ROUTE_MODULES = {
     "verify-otp": () => import("../app/api/auth/verify-otp/route"),
     "pwa-bridge/create": () => import("../app/api/auth/pwa-bridge/create/route"),
     "pwa-bridge/complete": () => import("../app/api/auth/pwa-bridge/complete/route"),
+    "pwa-bridge/poll": () => import("../app/api/auth/pwa-bridge/poll/route"),
+    "pwa-bridge/context": () => import("../app/api/auth/pwa-bridge/context/route"),
+    "gmail bridge claim": () => import("../app/api/email/connect/gmail/claim/route"),
 };
 const ROUTES = Object.keys(ROUTE_MODULES) as Array<keyof typeof ROUTE_MODULES>;
 const routePolicies: Record<string, RateLimitPolicy> = {};

@@ -9,17 +9,18 @@ interface MockQueueInstance {
     close: Mock;
 }
 
-const { mockQueueAdd, mockQueueInstances, mockRedisConnection } = vi.hoisted(() => {
+const { mockQueueAdd, mockQueueInstances, mockRedisConnection, mockGetJobs } = vi.hoisted(() => {
     const mockQueueAdd = vi.fn().mockResolvedValue({});
+    const mockGetJobs = vi.fn().mockResolvedValue([]);
     const mockQueueInstances: MockQueueInstance[] = [];
     const mockRedisConnection = {};
-    return { mockQueueAdd, mockQueueInstances, mockRedisConnection };
+    return { mockQueueAdd, mockQueueInstances, mockRedisConnection, mockGetJobs };
 });
 
 vi.mock("bullmq", () => {
     // Use a real function so `new Queue(...)` works
     function MockQueue(name: string, opts: unknown) {
-        const instance = { name, opts, add: mockQueueAdd, close: vi.fn().mockResolvedValue(undefined) };
+        const instance = { name, opts, add: mockQueueAdd, getJobs: mockGetJobs, close: vi.fn().mockResolvedValue(undefined) };
         mockQueueInstances.push(instance);
         return instance;
     }
@@ -148,5 +149,44 @@ describe("readJobField", () => {
         expect(readJobField({ tenantId: null }, "tenantId")).toBeUndefined();
         expect(readJobField({}, "tenantId")).toBeUndefined();
         expect(readJobField("not-a-record", "tenantId")).toBeUndefined();
+    });
+});
+
+describe("QueueManager.getJobsByQueue — admin listing redaction", () => {
+    beforeEach(async () => {
+        await resetQueueManager();
+        vi.clearAllMocks();
+    });
+    afterEach(async () => {
+        await resetQueueManager();
+    });
+
+    it("never returns email job secrets (recipient, magic link, invite URL, body)", async () => {
+        await QueueManager.initialize();
+        QueueManager.registerQueue("emails");
+        mockGetJobs.mockResolvedValue([
+            {
+                id: "j1",
+                name: "send-verification",
+                data: {
+                    jobType: "verification",
+                    to: "user@example.com",
+                    magicLink: "https://app/verify?token=SECRET_MARKER",
+                    approveUrl: "https://app/invite?code=SECRET_MARKER",
+                    html: "<a href='SECRET_MARKER'>x</a>",
+                },
+                returnvalue: { to: "user@example.com" },
+                attemptsMade: 0,
+                timestamp: 1,
+                getState: vi.fn().mockResolvedValue("completed"),
+            },
+        ]);
+
+        const [summary] = await QueueManager.getJobsByQueue("emails");
+
+        const serialized = JSON.stringify(summary);
+        expect(serialized).not.toContain("SECRET_MARKER");
+        expect(serialized).not.toContain("user@example.com");
+        expect(summary.data).toEqual(expect.objectContaining({ jobType: "verification" }));
     });
 });
