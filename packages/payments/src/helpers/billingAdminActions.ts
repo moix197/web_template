@@ -29,6 +29,7 @@ import {
 import { evaluatePaymentSufficiency, invoiceStatusesAllowedToReach } from "./invoiceStatus";
 import { paidRenewalFields } from "./periods";
 import { cancelProviderSubscription } from "./subscription";
+import { updateTenantStatusFromPlan } from "./tenantStatus";
 import {
     beginAction,
     billedTenantId,
@@ -45,7 +46,7 @@ import {
     type BillingActionResult,
     type BillingOperator,
 } from "./billingAdminCore";
-import type { InvoiceDoc, SubscriptionDoc, TenantDoc } from "../documents";
+import { isRecord, type InvoiceDoc, type SubscriptionDoc, type TenantDoc } from "../documents";
 
 const ENDED_SUBSCRIPTION_STATUSES: readonly SubscriptionStatus[] = ["cancelled", "expired"];
 const CANCELLABLE_SUBSCRIPTION_STATUSES = SubscriptionStatusValues.filter(
@@ -214,7 +215,40 @@ function compFields(sub: SubscriptionDoc, periodEnd: Date, ctx: ActionContext, a
     };
 }
 
-/** Activates (or extends) a platform subscription without payment. */
+/**
+ * The comp write: `meta.compedBy` is `$set` as a whole object, because a paid
+ * renewal leaves it `null` and a nested `$set` under null fails in Mongo.
+ */
+function compRawUpdate(set: ReturnType<typeof compFields>): Record<string, unknown> {
+    const { meta, ...top } = set;
+    const $set: Record<string, unknown> = { ...top, "meta.compedBy": meta.compedBy };
+    if (isRecord(meta.trial)) {
+        $set["meta.trial.endDate"] = meta.trial.endDate;
+        $set["meta.trial.expiredAt"] = null;
+    }
+    return { $set };
+}
+
+/**
+ * Re-derives the billed tenant's status from the subscription's plan after a
+ * committed change (unpauses a tenant frozen for non-payment). Best-effort:
+ * the billing change is already committed, so a failure is logged, not thrown.
+ */
+async function syncTenantStatus(sub: SubscriptionDoc, deps: BillingActionDeps): Promise<void> {
+    try {
+        await updateTenantStatusFromPlan(
+            { planId: idToString(sub.planId), tenantId: idToString(sub.parent_id)!, models: deps.models },
+            { getDataFromDb: deps.getDataFromDb, updateItemFromDb: deps.updateItemFromDb, secureBroadcast: deps.secureBroadcast }
+        );
+    } catch (error) {
+        console.error("[billingAdmin] Tenant status sync failed after a committed action", {
+            subscriptionId: idToString(sub._id),
+            error: error instanceof Error ? error.message : String(error),
+        });
+    }
+}
+
+/** Activates (or extends) a platform subscription without payment, then unpauses the tenant. */
 export async function compPlatformSubscription(
     body: BillingActionBody,
     operator: BillingOperator,
@@ -230,8 +264,12 @@ export async function compPlatformSubscription(
     if (sub.status !== expectedStatus) return notApplied(ctx.action, sub);
 
     const change = subscriptionChange(sub, expectedStatus, {}, deps);
-    change.set = compFields(sub, periodEnd, ctx, change.auditLogId, now);
-    return commitSingle(deps, ctx, change);
+    const set = compFields(sub, periodEnd, ctx, change.auditLogId, now);
+    change.set = set;
+    change.rawUpdate = compRawUpdate(set);
+    const result = await commitSingle(deps, ctx, change);
+    await syncTenantStatus(sub, deps);
+    return result;
 }
 
 // ==================== 2. MARK AN INVOICE PAID (OFFLINE) ====================
@@ -285,11 +323,44 @@ function manualTransactionDoc(invoice: InvoiceDoc, payment: ReturnType<typeof pa
     };
 }
 
+async function hasOtherActiveSubscription(sub: SubscriptionDoc, deps: BillingActionDeps): Promise<boolean> {
+    const rows = await deps.getDataFromDb<SubscriptionDoc>({
+        category: "subscriptions",
+        data: { tenantId: deps.systemTenantId, parent_id: sub.parent_id, parentModel: "Tenant", status: "active" },
+        models: deps.models,
+    });
+    return (rows ?? []).some((row) => idToString(row._id) !== idToString(sub._id));
+}
+
+/**
+ * Late payment of a subscription the unpaid sweep suspended: advance the
+ * period like a renewal, reactivate it and drop the lapse marker (`$unset`,
+ * so a later lapse can set it again), like the webhook's reactivation.
+ */
+function lapseRecoveryChange(sub: SubscriptionDoc, deps: BillingActionDeps): AuditedChange {
+    const renewal = paidRenewalFields(sub, nowFrom(deps));
+    const change = subscriptionChange(sub, "suspended", { ...renewal, status: "active" }, deps);
+    change.rawUpdate = {
+        $set: {
+            status: "active",
+            lastBilledAt: renewal.lastBilledAt,
+            currentPeriodStart: renewal.currentPeriodStart,
+            currentPeriodEnd: renewal.currentPeriodEnd,
+            "meta.compedBy": null,
+        },
+        $unset: { "meta.unpaidLapse": "" },
+    };
+    change.auditAfter = { ...renewal, status: "active", unpaidLapseCleared: true };
+    return change;
+}
+
 /**
  * Manual renewal: an `active` subscription's period advances by one interval
  * exactly like a provider-paid renewal (`paidRenewalFields`, which also clears
- * a comp marker). Once per invoice: the invoice compare-and-set only lets it
- * reach `paid` once, and both writes share the transaction. A
+ * a comp marker); a `suspended` one lapsed for non-payment
+ * (`meta.unpaidLapse`) is also reactivated, unless the tenant already has
+ * another active subscription. Once per invoice: the invoice compare-and-set
+ * only lets it reach `paid` once, and both writes share the transaction. A
  * `pending_activation` subscription is left to the activation job; other
  * statuses are not advanced.
  */
@@ -303,8 +374,12 @@ async function renewalChange(invoice: InvoiceDoc, deps: BillingActionDeps): Prom
         limit: 1,
     });
     const sub = rows?.[0];
-    if (!sub || sub.status !== "active") return null;
-    return subscriptionChange(sub, "active", paidRenewalFields(sub, nowFrom(deps)), deps);
+    if (!sub) return null;
+    if (sub.status === "active") return subscriptionChange(sub, "active", paidRenewalFields(sub, nowFrom(deps)), deps);
+    if (sub.status === "suspended" && sub.meta?.unpaidLapse && !(await hasOtherActiveSubscription(sub, deps))) {
+        return lapseRecoveryChange(sub, deps);
+    }
+    return null;
 }
 
 /**
@@ -333,13 +408,21 @@ export async function markPlatformInvoicePaid(
     const transactions = [...(invoice.transactions ?? []).map((t: unknown) => idToString(t)), txId];
     const change = invoiceChange(invoice, expectedStatus, { status: "paid", transactions }, deps);
     change.auditBefore = { status: invoice.status };
-    change.auditAfter = { status: "paid", transactionId: txId, ...payment, subscriptionPeriodAdvanced: !!renewal };
+    const reactivated = renewal?.expectedStatus === "suspended";
+    change.auditAfter = {
+        status: "paid",
+        transactionId: txId,
+        ...payment,
+        subscriptionPeriodAdvanced: !!renewal,
+        subscriptionReactivated: reactivated,
+    };
     const txDoc = manualTransactionDoc(invoice, payment, { tx: txId, audit: change.auditLogId }, ctx, deps);
 
     const changes = renewal ? [change, renewal] : [change];
     const auditLogIds = await commitAuditedChanges(deps, ctx, changes, [
         { type: "insert", category: "transactions", data: txDoc },
     ]);
+    if (renewal && reactivated) await syncTenantStatus(renewal.doc as SubscriptionDoc, deps);
     return { applied: true, action: ctx.action, targetId: id, status: "paid", auditLogIds };
 }
 
