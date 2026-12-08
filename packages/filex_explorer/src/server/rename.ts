@@ -5,7 +5,9 @@ import {
 } from "../utils/helpers";
 import { getFileExplorerConfig } from "../../config";
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
+import { isRecord } from "@moix197/helpers";
 import { isFileSystemDoc } from "../utils/fileSystemDoc";
+import type { FileSystemDoc, FileSystemModel } from "../types";
 
 interface RenameProps {
 	newName: string;
@@ -27,22 +29,54 @@ function isSafeItemName(name: unknown): name is string {
 	);
 }
 
+// `<tenantId>/<category>/<itemId>/...`: the first three segments are the tenant,
+// category root and item folder that callers (e.g. isFileInItemFolder) rely on.
+const ITEM_FOLDER_DEPTH = 3;
+
+/**
+ * Only entries INSIDE an item folder may be renamed: renaming a category root
+ * or an item folder would move every file under it to another (possibly
+ * another item's) folder path.
+ */
+function isRenamableEntry(item: FileSystemDoc, tenantId: string): boolean {
+	if (typeof item.path !== "string") return false;
+	const segments = item.path.split("/");
+	return segments[0] === tenantId && segments.length > ITEM_FOLDER_DEPTH;
+}
+
+async function assertNoSiblingNamed(
+	fileSystemModel: FileSystemModel,
+	item: FileSystemDoc,
+	newName: string,
+	tenantId: string,
+): Promise<void> {
+	const sibling = await fileSystemModel.findOne({ tenantId, parentId: item.parentId, name: newName });
+	if (isRecord(sibling) && String(sibling._id) !== String(item._id)) {
+		throw new Error("A file or folder with that name already exists!");
+	}
+}
+
 async function rename({ newName, id, tenantId }: RenameProps): Promise<void> {
 	if (!isObjectIdString(id) || !isObjectIdString(tenantId)) {
 		throw new Error("A valid item and tenant are required");
 	}
-	if (!isSafeItemName(newName)) {
+	// An ObjectId-shaped name could pose as an item folder id.
+	if (!isSafeItemName(newName) || isObjectIdString(newName)) {
 		throw new Error("Invalid name");
 	}
 
 	const { fileSystemModel, enviroment } = getFileExplorerConfig();
 
 	const item = await fileSystemModel?.findOne({ _id: id, tenantId });
-	if (!isFileSystemDoc(item)) {
+	if (!fileSystemModel || !isFileSystemDoc(item)) {
 		throw new Error(
 			"We couldn't proceed with the update, please try again later"
 		);
 	}
+	if (!isRenamableEntry(item, tenantId)) {
+		throw new Error("This folder can't be renamed");
+	}
+	await assertNoSiblingNamed(fileSystemModel, item, newName, tenantId);
 
 	let newItemPath: string;
 

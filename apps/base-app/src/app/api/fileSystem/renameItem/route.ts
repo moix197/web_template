@@ -3,6 +3,14 @@ import { serverT } from "@moix197/i18n/server";
 import { rename } from "@moix197/file_explorer";
 import { getRequestContext } from "@moix197/next-server";
 import { getMembershipTenantId } from "@moix197/server-helpers";
+import { getDataFromDb } from "@moix197/db/server";
+import { roleHasGlobalVisibilityForCategory } from "@moix197/helpers";
+import type { DataRecord } from "@moix197/helpers";
+import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
+import { basicModels } from "@/data/models/models";
+import { getConfigByCategory } from "@/data/config/configs";
+import { assertFileSystemRenameAccess } from "@/lib/fileSystemRenameAccess";
+import { requireRouteUserTenant } from "@/lib/routeContext";
 
 interface RenameItemRequestBody {
 	id: string;
@@ -14,9 +22,22 @@ async function renameItem(): Promise<{ message: string }> {
 	const ctx = getRequestContext();
 	const body = ctx.body as RenameItemRequestBody;
 	const { id, newName } = body;
+	const userTenant = requireRouteUserTenant(ctx);
+
+	// Same owner rule as delete + update access on the item folder the entry lives in.
+	await assertFileSystemRenameAccess(
+		{ fileId: id, userTenant, userId: ctx.userToken?.id },
+		{
+			getConfigs: getConfigByCategory,
+			getDataFromDb: getDataFromDb<DataRecord>,
+			checkUpdatePermission,
+			models: basicModels,
+			hasGlobalVisibility: roleHasGlobalVisibilityForCategory,
+		},
+	);
 
 	// rename() only touches an item of the verified membership's tenant
-	await rename({ newName, id, tenantId: getMembershipTenantId(ctx.userTenant) });
+	await rename({ newName, id, tenantId: getMembershipTenantId(userTenant) });
 
 	return {
 		message: serverT("success.itemRenamed"),
