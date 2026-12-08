@@ -42,8 +42,16 @@ export interface UpdateTenantStatusDeps {
     secureBroadcast: SecureBroadcast;
 }
 
-/** The only tenant statuses billing moves between (see `updateTenantStatusFromPlan`). */
-const BILLING_TENANT_STATUSES: readonly LifecycleStatus[] = ["active", "paused"];
+/**
+ * Billing moves `active` <-> `paused` (the billing freeze) and freezes an
+ * `inactive` (owner-chosen, still writable) tenant too, so going inactive
+ * before the plan ends cannot dodge the freeze; it never turns `inactive`
+ * into `active` (that is the owner's choice).
+ */
+function isBillingTransition(from: unknown, to: LifecycleStatus): boolean {
+    if (from === "active" || from === "paused") return true;
+    return from === "inactive" && to === "paused";
+}
 
 /**
  * The tenant status a plan grants: `paused` (read-only) for no plan or
@@ -63,7 +71,7 @@ export function tenantStatusForPlan(planId: { toString(): string } | null | unde
  * - If planId matches SYSTEM_DEFAULT_PLAN_ID (free/trial plan) → tenant should be "paused"
  * - If planId is a paid plan (not default) → tenant should be "active"
  * - If planId is null/undefined → treated as default plan (paused)
- * - Only an `active` or `paused` tenant is moved; `inactive` is left as is
+ * - `inactive` is moved to `paused` (no plan) but never to `active`
  *
  * Features:
  * - No-op if tenant is already in correct status (prevents unnecessary DB writes)
@@ -125,10 +133,8 @@ export async function updateTenantStatusFromPlan(
     const tenant = tenants[0];
     const previousStatus = tenant.status;
 
-    // 3. Billing only moves a tenant between `active` and `paused` (the
-    // billing freeze); any other status (`inactive`, chosen by the owner)
-    // is never touched.
-    if (!BILLING_TENANT_STATUSES.includes(previousStatus)) {
+    // 3. Only billing transitions (`isBillingTransition`): never inactive -> active.
+    if (previousStatus !== targetStatus && !isBillingTransition(previousStatus, targetStatus)) {
         console.log(
             `[updateTenantStatusFromPlan] Tenant ${tenantId} is ${previousStatus}; billing does not change it`,
         );

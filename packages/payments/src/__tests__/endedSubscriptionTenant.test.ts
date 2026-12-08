@@ -13,6 +13,7 @@ import { activateScheduledSubscriptions, cancelExpiredSubscriptions } from "../h
 import { resolveTenantStatusForEndedSubscription, syncPendingTenantStatuses } from "../helpers/endedSubscriptionTenant";
 import { cancelPlatformSubscription, compPlatformSubscription } from "../helpers/billingAdminActions";
 import type { BillingOperator } from "../helpers/billingAdminCore";
+import { assertTenantActive } from "@moix197/helpers/src/tenantGuard";
 import type { CanonicalPaymentEvent } from "../interface";
 import type { SubscriptionDoc } from "../documents";
 import { createMemoryDb, type MemoryTables, type Row } from "./memoryDb";
@@ -574,5 +575,22 @@ describe("the pending tenant sync scan", () => {
         expect(pending()).toBe(2); // one due left + the not-yet-due one
         expect((await syncPendingTenantStatuses(lifecycle, new Date(), 2)).synced).toBe(1);
         expect(pending()).toBe(1); // only the not-yet-due marker stays
+    });
+});
+
+describe("an inactive (owner-chosen) tenant cannot escape the billing freeze", () => {
+    it("set inactive, then the subscription ends: tenant paused and writes are blocked", async () => {
+        const { sendEmails, lifecycle, tenantStatus } = setup(tables([makeSub({ cancelAt: daysFromNow(-1) })], "inactive"));
+        await cancelExpiredSubscriptions(lifecycle);
+        expect(tenantStatus()).toBe("paused");
+        expect(sendEmails).toHaveBeenCalledTimes(1);
+        expect(() => assertTenantActive({ _id: "u1", tenantId: { _id: TENANT, industry: null, status: tenantStatus() as "paused" } })).toThrow(/currently frozen/);
+    });
+
+    it("an inactive tenant stays inactive when a payment reactivates its subscription", async () => {
+        const { db, webhook, tenantStatus } = setup(paidThrough(tables([makeSub({ status: "suspended", currentPeriodEnd: daysFromNow(-1) })], "inactive"), daysFromNow(-1)));
+        await dispatchWebhookEvent(paid("CAP-9"), webhook, "paypal");
+        expect(db.find("subscriptions", SUB)!.status).toBe("active");
+        expect(tenantStatus()).toBe("inactive");
     });
 });
