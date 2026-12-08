@@ -55,10 +55,19 @@ export function providerCancelRetryDelayMs(attempts: number): number {
     return Math.min(minutes, PROVIDER_CANCEL_BACKOFF_MAX_MINUTES) * MINUTE_MS;
 }
 
-/** False while a flagged row is still inside its backoff window after a failure. */
+/**
+ * No provider cancel before a flag is this old: the activation that set it
+ * may still miss its compare-and-set and restore the row
+ * (`restoreSupersededSubscriptions`).
+ */
+export const PROVIDER_CANCEL_MIN_AGE_MS = 2 * MINUTE_MS;
+
+/** False while a flagged row is younger than the minimum age or inside its backoff window after a failure. */
 export function isProviderCancelDue(subscription: Pick<SubscriptionDoc, "meta">, now: Date): boolean {
     const pending = subscription.meta?.pendingProviderCancel;
     if (typeof pending !== "object" || pending === null) return true;
+    const since = "since" in pending ? new Date(String(pending.since)).getTime() : NaN;
+    if (Number.isFinite(since) && now.getTime() - since < PROVIDER_CANCEL_MIN_AGE_MS) return false;
     const last = "lastAttemptAt" in pending ? new Date(String(pending.lastAttemptAt)) : null;
     if (!last || Number.isNaN(last.getTime())) return true;
     const attempts = "attempts" in pending ? Number(pending.attempts) : 0;
@@ -115,6 +124,71 @@ export async function markSubscriptionSuperseded(
         tenantId: subscription.parent_id.toString(),
     });
     return true;
+}
+
+interface RestoreSupersededParams {
+    /** The rows as read before `markSubscriptionSuperseded` ended them (and that it did end). */
+    subscriptions: Array<Pick<SubscriptionDoc, "_id" | "parent_id" | "paypalCancelledAt" | "cancelAt">>;
+    supersededBy: DbId;
+    /** The `now` passed to `markSubscriptionSuperseded` (its `cancelAt`). */
+    now: Date;
+    systemTenantId: string;
+    models: ModelRegistry;
+}
+
+/**
+ * Undo of `markSubscriptionSuperseded` when the activation of `supersededBy`
+ * missed its compare-and-set: each row ended by it (CAS: `cancelled`, the
+ * same `cancelAt` and, when flagged, `supersededBy`) is active again with its
+ * former `cancelAt` and no provider-cancel flag. Nothing is restored when
+ * `supersededBy` is active after all (a concurrent writer activated it and
+ * the rows stay superseded). Returns the number of rows restored.
+ */
+export async function restoreSupersededSubscriptions(
+    params: RestoreSupersededParams,
+    deps: { getDataFromDb: GetDataFromDb; updateItemFromDb: UpdateItemFromDb; secureBroadcast: SecureBroadcast }
+): Promise<number> {
+    const { systemTenantId, models, now } = params;
+    if (params.subscriptions.length === 0) return 0;
+    const replacement = (await deps.getDataFromDb<SubscriptionDoc>({
+        category: "subscriptions",
+        data: { _id: params.supersededBy, tenantId: systemTenantId },
+        models,
+    }))?.[0];
+    if (replacement?.status === "active") return 0;
+    let restored = 0;
+    for (const subscription of params.subscriptions) {
+        const previousCancelAt = subscription.cancelAt ?? null;
+        const result = await deps.updateItemFromDb({
+            category: "subscriptions",
+            id: subscription._id.toString(),
+            data: {},
+            customUpdateField: {
+                $set: { status: "active", ...(previousCancelAt ? { cancelAt: previousCancelAt } : {}) },
+                $unset: { "meta.pendingProviderCancel": "", ...(previousCancelAt ? {} : { cancelAt: "" }) },
+            },
+            models,
+            filterValues: {
+                tenantId: systemTenantId,
+                status: "cancelled",
+                cancelAt: now,
+                ...(subscription.paypalCancelledAt ? {} : { "meta.pendingProviderCancel.supersededBy": String(params.supersededBy) }),
+            },
+        });
+        if (readMatchedCount(result) === 0) continue;
+        restored++;
+        console.warn("[supersede] Activation missed; superseded subscription restored", {
+            subscriptionId: subscription._id.toString(),
+            supersededBy: String(params.supersededBy),
+        });
+        await deps.secureBroadcast({
+            event: "category:itemUpdated",
+            category: "subscriptions",
+            itemId: subscription._id.toString(),
+            tenantId: subscription.parent_id.toString(),
+        });
+    }
+    return restored;
 }
 
 function readMatchedCount(result: unknown): number | null {

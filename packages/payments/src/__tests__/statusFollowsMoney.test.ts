@@ -6,9 +6,10 @@
  * Every cell (start state x event) and the out-of-order pairs run for both
  * providers through `dispatchWebhookEvent` on the in-memory db; after each
  * sequence the final status is asserted and so is the invariant:
- *   active    => a verified payment covers the current period, or a comp,
- *                or the period ended within the unpaid sweep's grace, or a
- *                new subscription authorized before its first charge;
+ *   active    => a verified payment covers the current period, or the
+ *                period ended (periodEnd <= now) within the unpaid sweep's
+ *                grace, or a new subscription authorized before any charge
+ *                or failure;
  *   suspended (no other active) => nothing covers the current period.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -43,7 +44,7 @@ function makeSub(overrides: Row = {}): Row {
         _id: SUB, tenantId: SYSTEM, parentModel: "Tenant", parent_id: TENANT, billingAccountCustomerId: TENANT,
         planId: "0000000000000000000000e1", planName: "Pro", price: PRICE, currency: "USD", interval: "month", intervalCount: 1,
         billToDisplay: { name: "Owner", email: "owner@acme.test" }, status: "active",
-        currentPeriodStart: daysFromNow(-30), currentPeriodEnd: daysFromNow(-1), createdAt: daysFromNow(-40), meta: {},
+        currentPeriodStart: daysFromNow(-40), currentPeriodEnd: daysFromNow(-10), createdAt: daysFromNow(-50), meta: {},
         ...overrides,
     };
 }
@@ -71,8 +72,9 @@ function startTables(state: StartState, provider: Provider): MemoryTables {
                 checkoutSessions: [session("pending")],
             };
         case "ACTIVE_PAID": // made paid by the setup event (see SETUP)
-        case "ACTIVE_DUE":
             return { ...base, subscriptions: [makeSub()], checkoutSessions: [session("approved")] };
+        case "ACTIVE_DUE": // renewal just due: inside the unpaid sweep's grace
+            return { ...base, subscriptions: [makeSub({ currentPeriodEnd: daysFromNow(-1) })], checkoutSessions: [session("approved")] };
         case "SUSPENDED":
             return { ...base, subscriptions: [makeSub({ status: "suspended" })], checkoutSessions: [session("approved")] };
         case "SUSPENDED_NEWER":
@@ -144,8 +146,9 @@ async function assertInvariant(db: ReturnType<typeof createMemoryDb>, state: Sta
     const othersActive = db.tables.subscriptions.some((row) => row._id !== SUB && row.status === "active");
     if (sub.status === "active") {
         const periodEnd = new Date(String(sub.currentPeriodEnd)).getTime();
-        const inGrace = periodEnd > Date.now() - DEFAULT_UNPAID_GRACE_DAYS * DAY;
-        const neverCharged = (db.tables.transactions ?? []).length === 0 && state === "NEW";
+        const inGrace = periodEnd <= Date.now() && periodEnd > Date.now() - DEFAULT_UNPAID_GRACE_DAYS * DAY;
+        const neverCharged =
+            state === "NEW" && (db.tables.transactions ?? []).length === 0 && !sub.meta?.lastPaymentFailure;
         expect(covered || inGrace || neverCharged, "active without money for the current period").toBe(true);
         expect(othersActive, "two active subscriptions").toBe(false);
     }
@@ -176,6 +179,9 @@ const CELLS: Array<[StartState, EventName[], string]> = [
     ["NEW", ["pro"], "pending_activation"],
     ["NEW", ["fail"], "payment_session_pending"],
     ["NEW", ["psusp"], "payment_session_pending"],
+    ["NEW", ["fail", "auth"], "payment_session_pending"],
+    ["NEW", ["fail", "auth", "full"], "active"],
+    ["NEW", ["fail", "full", "auth"], "active"],
     ["UPGRADE", ["auth"], "payment_session_pending"],
     ["UPGRADE", ["full"], "pending_activation"],
     ["UPGRADE", ["pro"], "pending_activation"],
@@ -240,8 +246,8 @@ const CELLS: Array<[StartState, EventName[], string]> = [
 describe.each(["mercadopago", "paypal"] as const)("%s: status follows verified money", (provider) => {
     it.each(CELLS)("%s + %j => %s", async (state, events, expected) => {
         const { db } = await run(state, events, provider);
-        expect(db.find("subscriptions", SUB)!.status).toBe(expected);
         await assertInvariant(db, state);
+        expect(db.find("subscriptions", SUB)!.status).toBe(expected);
     });
 
     it("a duplicate payment event records one invoice", async () => {
@@ -320,5 +326,186 @@ describe("activation is a compare-and-set on the status read", () => {
         const deps = { getDataFromDb, addItemToDb: db.addItemToDb, updateItemFromDb: db.updateItemFromDb, secureBroadcast: vi.fn(), models: {} };
         await dispatchWebhookEvent(buildEvent("full", "paypal"), deps, "paypal");
         expect(db.find("subscriptions", SUB)!.status).toBe("active");
+    });
+});
+
+// ==================== concurrent failure + payment ====================
+
+function racingDeps(db: ReturnType<typeof createMemoryDb>) {
+    return { getDataFromDb: db.getDataFromDb, addItemToDb: db.addItemToDb, updateItemFromDb: db.updateItemFromDb, secureBroadcast: vi.fn(), models: {} };
+}
+
+describe("a failure racing a payment never leaves a paid row suspended", () => {
+    it("payment lands between the failure's coverage check and its suspend write: reverted to active", async () => {
+        const db = createMemoryDb(startTables("ACTIVE_DUE", "paypal"));
+        const deps = racingDeps(db);
+        let raced = false;
+        deps.updateItemFromDb = vi.fn(async (query: Parameters<typeof db.updateItemFromDb>[0]) => {
+            if (!raced && (query.data as Row)?.status === "suspended") {
+                raced = true;
+                await dispatchWebhookEvent(buildEvent("full", "paypal"), { ...deps, updateItemFromDb: db.updateItemFromDb }, "paypal");
+            }
+            return db.updateItemFromDb(query);
+        }) as unknown as typeof db.updateItemFromDb;
+        await dispatchWebhookEvent(buildEvent("fail", "paypal"), deps, "paypal");
+        expect(raced).toBe(true);
+        await assertInvariant(db, "ACTIVE_DUE");
+        expect(db.find("subscriptions", SUB)!.status).toBe("active");
+    });
+
+    it("failure suspends while the payment is being recorded: the payment re-reads the status and reactivates", async () => {
+        const db = createMemoryDb(startTables("ACTIVE_DUE", "paypal"));
+        const deps = racingDeps(db);
+        let raced = false;
+        deps.addItemToDb = vi.fn(async (query: Parameters<typeof db.addItemToDb>[0]) => {
+            if (!raced && query.category === "invoices") {
+                raced = true;
+                await dispatchWebhookEvent(buildEvent("fail", "paypal"), { ...deps, addItemToDb: db.addItemToDb }, "paypal");
+                expect(db.find("subscriptions", SUB)!.status).toBe("suspended");
+            }
+            return db.addItemToDb(query);
+        }) as unknown as typeof db.addItemToDb;
+        await dispatchWebhookEvent(buildEvent("full", "paypal"), deps, "paypal");
+        expect(raced).toBe(true);
+        await assertInvariant(db, "ACTIVE_DUE");
+        expect(db.find("subscriptions", SUB)!.status).toBe("active");
+    });
+});
+
+describe("a running comp outweighs a failure", () => {
+    it("ACTIVE_DUE with compedBy.until in the future stays active on payment_failed", async () => {
+        const tables = startTables("ACTIVE_DUE", "mercadopago");
+        tables.subscriptions[0].meta = { compedBy: { until: daysFromNow(10), by: "owner" } };
+        const db = createMemoryDb(tables);
+        await dispatchWebhookEvent(buildEvent("fail", "mercadopago"), racingDeps(db), "mercadopago");
+        expect(db.find("subscriptions", SUB)!.status).toBe("active");
+    });
+
+    it("an expired comp does not", async () => {
+        const tables = startTables("ACTIVE_DUE", "mercadopago");
+        tables.subscriptions[0].meta = { compedBy: { until: daysFromNow(-1), by: "owner" } };
+        const db = createMemoryDb(tables);
+        await dispatchWebhookEvent(buildEvent("fail", "mercadopago"), racingDeps(db), "mercadopago");
+        expect(db.find("subscriptions", SUB)!.status).toBe("suspended");
+    });
+});
+
+describe("refund replay", () => {
+    it("an already_processed refund still runs the (idempotent) suspend step", async () => {
+        const db = createMemoryDb(startTables("ACTIVE_DUE", "paypal"));
+        const deps = racingDeps(db);
+        await dispatchWebhookEvent(buildEvent("full2", "paypal"), deps, "paypal");
+        expect(db.find("subscriptions", SUB)!.status).toBe("active");
+        // An earlier delivery refunded the money, then crashed before its suspend step.
+        const tx = db.tables.transactions.find((row) => row.transactionId === "paypal-full-2")!;
+        tx.status = "refunded";
+        db.find("invoices", String(tx.invoiceId))!.status = "refunded";
+        const result = await dispatchWebhookEvent(buildEvent("refundFull", "paypal"), deps, "paypal");
+        expect(result.status).toBe("already_processed");
+        expect(db.find("subscriptions", SUB)!.status).toBe("suspended");
+    });
+});
+
+describe("a late-recorded payment for an older period does not outweigh a newer failure", () => {
+    it("suspends: the only payment after the failure paid a period that ended before it", async () => {
+        const tables = startTables("ACTIVE_DUE", "mercadopago");
+        tables.invoices = [{ _id: "0000000000000000000000d9", tenantId: SYSTEM, subscriptionId: SUB, status: "paid", amount: PRICE, periodStart: daysFromNow(-70), periodEnd: daysFromNow(-40) }];
+        tables.transactions = [{ _id: "0000000000000000000000f9", tenantId: SYSTEM, invoiceId: "0000000000000000000000d9", status: "paid", amount: PRICE, createdAt: new Date() }];
+        const db = createMemoryDb(tables);
+        const fail = { ...buildEvent("fail", "mercadopago"), occurredAt: new Date(Date.now() - 60 * 60 * 1000).toISOString() };
+        await dispatchWebhookEvent(fail, racingDeps(db), "mercadopago");
+        expect(db.find("subscriptions", SUB)!.status).toBe("suspended");
+    });
+});
+
+describe("partial refunds", () => {
+    function refund(provider: Provider, amount: number, refundedTotal?: number): CanonicalPaymentEvent {
+        return { ...buildEvent("refundFull", provider), amount, ...(refundedTotal === undefined ? {} : { refundedTotal }) };
+    }
+
+    it.each<Provider>(["paypal", "mercadopago"])("%s: a partial refund is recorded, the invoice stays paid, nothing is suspended", async (provider) => {
+        const db = createMemoryDb(startTables("ACTIVE_DUE", provider));
+        const deps = racingDeps(db);
+        await dispatchWebhookEvent(buildEvent("full2", provider), deps, provider);
+        const result = await dispatchWebhookEvent(refund(provider, 3), deps, provider);
+        expect(result.status).toBe("processed");
+        const tx = db.tables.transactions.find((row) => row.transactionId === `${provider}-full-2`)!;
+        expect(tx.status).toBe("paid");
+        expect(db.find("invoices", String(tx.invoiceId))!.status).toBe("paid");
+        expect((tx.meta as Row).partialRefunds).toEqual([expect.objectContaining({ amount: 3, refundedTotal: 3 })]);
+        expect(db.find("subscriptions", SUB)!.status).toBe("active");
+    });
+
+    it("partial refunds that add up to the charge make a full refund (cumulative)", async () => {
+        const db = createMemoryDb(startTables("ACTIVE_DUE", "paypal"));
+        const deps = racingDeps(db);
+        await dispatchWebhookEvent(buildEvent("full2", "paypal"), deps, "paypal");
+        await dispatchWebhookEvent(refund("paypal", 4), deps, "paypal");
+        await dispatchWebhookEvent(refund("paypal", 6), deps, "paypal"); // no cumulative field: summed
+        const tx = db.tables.transactions.find((row) => row.transactionId === "paypal-full-2")!;
+        expect(tx.status).toBe("refunded");
+        expect(db.find("subscriptions", SUB)!.status).toBe("suspended");
+    });
+
+    it("the provider's cumulative total wins over this refund's amount", async () => {
+        const db = createMemoryDb(startTables("ACTIVE_DUE", "paypal"));
+        const deps = racingDeps(db);
+        await dispatchWebhookEvent(buildEvent("full2", "paypal"), deps, "paypal");
+        await dispatchWebhookEvent(refund("paypal", 2, PRICE), deps, "paypal"); // earlier partials never delivered
+        expect(db.tables.transactions.find((row) => row.transactionId === "paypal-full-2")!.status).toBe("refunded");
+    });
+});
+
+describe("an activation that loses its compare-and-set restores the plan it superseded", () => {
+    function upgradeTables(status: string): MemoryTables {
+        const tables = startTables("NEW", "paypal");
+        tables.subscriptions = [otherActive(60), makeSub({ status, createdAt: daysFromNow(0) })];
+        return tables;
+    }
+
+    it("webhook: the old plan is active again, unflagged, and the event is retried", async () => {
+        const db = createMemoryDb(upgradeTables("payment_session_pending"));
+        let reads = 0;
+        const getDataFromDb = vi.fn(async (query: Parameters<typeof db.getDataFromDb>[0]) => {
+            const rows = await db.getDataFromDb(query);
+            if (query.category === "subscriptions" && (query.data as Row)._id === SUB && ++reads === 1) {
+                db.find("subscriptions", SUB)!.status = "cancelled";
+            }
+            return rows;
+        }) as unknown as typeof db.getDataFromDb;
+        const deps = { ...racingDeps(db), getDataFromDb };
+        await expect(dispatchWebhookEvent(buildEvent("auth", "paypal"), deps, "paypal")).rejects.toThrow(/matched no document/);
+        const old = db.find("subscriptions", OTHER)!;
+        expect(old.status).toBe("active");
+        expect(old.meta).not.toHaveProperty("pendingProviderCancel");
+        expect(old).not.toHaveProperty("cancelAt");
+    });
+
+    function cronDeps(db: ReturnType<typeof createMemoryDb>, raceTo: string) {
+        const deps = { ...racingDeps(db), initializePaymentProvider: vi.fn(), sendEmails: vi.fn(), systemTenantId: SYSTEM };
+        deps.updateItemFromDb = vi.fn(async (query: Parameters<typeof db.updateItemFromDb>[0]) => {
+            if (query.id === SUB && (query.data as Row)?.status === "active") db.find("subscriptions", SUB)!.status = raceTo;
+            return db.updateItemFromDb(query);
+        }) as unknown as typeof db.updateItemFromDb;
+        return deps;
+    }
+
+    it("cron: the row changed meanwhile -> old plan restored, the miss is reported", async () => {
+        const db = createMemoryDb(upgradeTables("payment_session_pending"));
+        await dispatchWebhookEvent(buildEvent("full", "paypal"), racingDeps(db), "paypal");
+        expect(db.find("subscriptions", SUB)!.status).toBe("pending_activation");
+        const result = await activatePaidSubscriptions(cronDeps(db, "cancelled"));
+        expect(db.find("subscriptions", OTHER)!.status).toBe("active");
+        expect(db.find("subscriptions", OTHER)!.meta).not.toHaveProperty("pendingProviderCancel");
+        expect(result).toEqual(expect.objectContaining({ processed: 0, failed: 1 }));
+    });
+
+    it("cron: activated meanwhile by the webhook -> the old plan stays superseded", async () => {
+        const db = createMemoryDb(upgradeTables("payment_session_pending"));
+        await dispatchWebhookEvent(buildEvent("full", "paypal"), racingDeps(db), "paypal");
+        const result = await activatePaidSubscriptions(cronDeps(db, "active"));
+        expect(db.find("subscriptions", OTHER)!.status).toBe("cancelled");
+        expect(db.find("subscriptions", OTHER)!.meta).toHaveProperty("pendingProviderCancel");
+        expect(result.failed).toBe(0);
     });
 });

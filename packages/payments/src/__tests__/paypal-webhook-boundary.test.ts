@@ -66,4 +66,43 @@ describe("PayPalProvider.parseWebhookEvent — subscription sale refunds", () =>
         const event = await parse({ id: "WH-2", event_type: "PAYMENT.SALE.REVERSED", resource: { id: "SALE-2" } });
         expect(event).toEqual(expect.objectContaining({ type: "payment.reversed", captureId: "SALE-2" }));
     });
+
+    it("PAYMENT.SALE.REVERSED prefers the reversed sale's sale_id over the resource id", async () => {
+        const event = await parse({ id: "WH-3", event_type: "PAYMENT.SALE.REVERSED", resource: { id: "REV-1", sale_id: "SALE-3" } });
+        expect(event).toEqual(expect.objectContaining({ type: "payment.reversed", captureId: "SALE-3" }));
+    });
+
+    it("PAYMENT.SALE.REFUNDED carries this refund's amount and the sale's cumulative refunded total", async () => {
+        const event = await parse({
+            id: "WH-4",
+            event_type: "PAYMENT.SALE.REFUNDED",
+            resource: { id: "REFUND-4", sale_id: "SALE-4", amount: { total: "3.00", currency: "USD" }, total_refunded_amount: { value: "5.00", currency: "USD" } },
+        });
+        expect(event).toEqual(expect.objectContaining({ captureId: "SALE-4", amount: 3, refundedTotal: 5 }));
+    });
+
+    it("PAYMENT.CAPTURE.REFUNDED carries the refund amount and seller_payable_breakdown.total_refunded_amount", async () => {
+        const event = await parse({
+            id: "WH-5",
+            event_type: "PAYMENT.CAPTURE.REFUNDED",
+            resource: {
+                id: "REFUND-5",
+                amount: { value: "2.50", currency_code: "USD" },
+                seller_payable_breakdown: { total_refunded_amount: { value: "2.50", currency_code: "USD" } },
+                links: [{ rel: "up", href: "https://api.paypal.com/v2/payments/captures/CAP-5" }],
+            },
+        });
+        expect(event).toEqual(expect.objectContaining({ captureId: "CAP-5", amount: 2.5, refundedTotal: 2.5 }));
+    });
+
+    it("a v1 refund's negative amount (\"-0.15\") is read as its magnitude", async () => {
+        const event = await parse({ id: "WH-7", event_type: "PAYMENT.CAPTURE.REFUNDED", resource: { id: "R-7", capture_id: "CAP-7", amount: { total: "-0.15", currency: "USD" } } });
+        expect(event).toEqual(expect.objectContaining({ captureId: "CAP-7", amount: 0.15 }));
+    });
+
+    it("a refund without amounts leaves them undefined (treated as a full refund)", async () => {
+        const event = await parse({ id: "WH-6", event_type: "PAYMENT.SALE.REFUNDED", resource: { id: "REFUND-6", sale_id: "SALE-6" } });
+        expect(event.amount).toBeUndefined();
+        expect(event.refundedTotal).toBeUndefined();
+    });
 });

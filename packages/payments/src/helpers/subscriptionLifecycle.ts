@@ -14,7 +14,7 @@ import {
 import { cancelProviderSubscription, findProviderSubscriptionSession } from "./subscription";
 import { updateTenantStatusFromPlan } from "./tenantStatus";
 import { hasVerifiedPlatformPayment } from "./platformPaymentVerification";
-import { markSubscriptionSuperseded } from "./supersededSubscriptions";
+import { markSubscriptionSuperseded, restoreSupersededSubscriptions } from "./supersededSubscriptions";
 import { checkActivation } from "./activationGuard";
 import { writeSystemAuditLog } from "./systemAudit";
 import { SYSTEM_BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
@@ -144,7 +144,7 @@ export async function cancelExpiredSubscriptions(
         for (const subscription of subscriptions) {
             try {
                 // Update status to cancelled
-                await updateItemFromDb({
+                const write = await updateItemFromDb({
                     category: "subscriptions",
                     id: subscription._id.toString(),
                     data: { status: "cancelled" },
@@ -152,6 +152,7 @@ export async function cancelExpiredSubscriptions(
                     // Compare-and-set on the status read.
                     filterValues: { tenantId: systemTenantId, status: subscription.status },
                 });
+                if (writeMissed(write)) continue;
 
                 // Broadcast update via websocket
                 await secureBroadcast({
@@ -193,6 +194,11 @@ export async function cancelExpiredSubscriptions(
     }
 }
 
+/** A compare-and-set write that matched no document (another writer moved the row first). */
+function writeMissed(write: unknown): boolean {
+    return (write as { matchedCount?: unknown } | null)?.matchedCount === 0;
+}
+
 /** A scheduled plan with no price is free: it activates without a payment. */
 function isFreeScheduledPlan(subscription: SubscriptionDoc): boolean {
     return typeof subscription.price === "number" && subscription.price <= 0;
@@ -221,7 +227,7 @@ async function requireCheckoutForScheduledPlan(
         models,
         filterValues: { tenantId: systemTenantId, status: "scheduled" },
     });
-    if ((write as { matchedCount?: unknown } | null)?.matchedCount === 0) return false;
+    if (writeMissed(write)) return false;
     await secureBroadcast({
         event: "category:itemUpdated",
         category: "subscriptions",
@@ -296,7 +302,7 @@ export async function activateScheduledSubscriptions(
                 );
 
                 // Update subscription
-                await updateItemFromDb({
+                const write = await updateItemFromDb({
                     category: "subscriptions",
                     id: subscription._id.toString(),
                     data: {
@@ -308,6 +314,7 @@ export async function activateScheduledSubscriptions(
                     models,
                     filterValues: { tenantId: systemTenantId, status: "scheduled" },
                 });
+                if (writeMissed(write)) continue;
 
                 // Update tenant status based on plan (paused for free, active for paid)
                 await updateTenantStatusFromPlan(
@@ -907,8 +914,9 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                     `[TrialExpiry] Trial expired for subscription ${subscription._id} (tenant: ${subscription.parent_id._id})`,
                 );
 
-                // Update subscription status to cancelled + mark as processed
-                await updateItemFromDb({
+                // Update subscription status to cancelled + mark as processed.
+                // CAS: still the trial read (not converted to paid, not expired by another run).
+                const write = await updateItemFromDb({
                     category: "subscriptions",
                     id: subscription._id.toString(),
                     data: {
@@ -917,8 +925,14 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                         "meta.trial.expiredAt": now, // Idempotency flag + analytics
                     },
                     models,
-                    filterValues: { tenantId: systemTenantId, status: subscription.status },
+                    filterValues: {
+                        tenantId: systemTenantId,
+                        status: subscription.status,
+                        "meta.trial.isTrial": true,
+                        "meta.trial.expiredAt": null,
+                    },
                 });
+                if (writeMissed(write)) continue;
                 subscriptionsCancelled++;
 
                 // Freeze tenant (trial expired = no active plan)
@@ -1090,7 +1104,7 @@ async function recordRefusedPaidActivation(
         filterValues: { tenantId: deps.systemTenantId, status: "pending_activation" },
         models: deps.models,
     });
-    if ((write as { matchedCount?: unknown } | null)?.matchedCount === 0) return;
+    if (writeMissed(write)) return;
     console.error("[activatePaidSubscriptions] ALERT: paid subscription not activated; refund or cancel it", {
         subscriptionId: subscription._id.toString(),
         reason,
@@ -1205,8 +1219,9 @@ export async function activatePaidSubscriptions(
 
                 // The old subscription is ended here and its provider
                 // subscription cancelled by the cancel-superseded job.
+                const superseded: SubscriptionDoc[] = [];
                 for (const oldSub of oldSubscriptions ?? []) {
-                    await markSubscriptionSuperseded(
+                    const ended = await markSubscriptionSuperseded(
                         {
                             subscription: oldSub,
                             supersededBy: subscription._id,
@@ -1217,6 +1232,8 @@ export async function activatePaidSubscriptions(
                         },
                         { updateItemFromDb, secureBroadcast },
                     );
+                    if (!ended) continue;
+                    superseded.push(oldSub);
                     console.log(
                         `[activatePaidSubscriptions] Cancelled old subscription: ${oldSub._id}`,
                     );
@@ -1244,19 +1261,22 @@ export async function activatePaidSubscriptions(
                     models,
                 });
 
+                if (writeMissed(activation)) {
+                    await handleMissedPaidActivation(subscription, superseded, now, deps, result);
+                    continue;
+                }
+
                 // Same tenant sync as the activation webhook: a paid plan
                 // unfreezes a tenant paused while it awaited payment.
-                if ((activation as { matchedCount?: unknown } | null)?.matchedCount !== 0) {
-                    await approveActivatedCheckoutSession(subscription, deps);
-                    await updateTenantStatusFromPlan(
-                        {
-                            planId: subscription.planId?.toString(),
-                            tenantId: subscription.parent_id.toString(),
-                            models,
-                        },
-                        { getDataFromDb, updateItemFromDb, secureBroadcast },
-                    );
-                }
+                await approveActivatedCheckoutSession(subscription, deps);
+                await updateTenantStatusFromPlan(
+                    {
+                        planId: subscription.planId?.toString(),
+                        tenantId: subscription.parent_id.toString(),
+                        models,
+                    },
+                    { getDataFromDb, updateItemFromDb, secureBroadcast },
+                );
 
                 // Broadcast update via websocket
                 await secureBroadcast({
@@ -1296,6 +1316,38 @@ export async function activatePaidSubscriptions(
         console.error("[activatePaidSubscriptions] Fatal error:", error);
         throw error;
     }
+}
+
+/**
+ * The activation compare-and-set of `activatePaidSubscriptions` matched
+ * nothing: the row left `pending_activation` meanwhile. The plans it just
+ * superseded are restored (unless the row is active after all), and a row
+ * that did not end up active is reported as failed.
+ */
+async function handleMissedPaidActivation(
+    subscription: SubscriptionDoc,
+    superseded: SubscriptionDoc[],
+    now: Date,
+    deps: LifecycleDependencies,
+    result: LifecycleResult,
+): Promise<void> {
+    const restored = await restoreSupersededSubscriptions(
+        { subscriptions: superseded, supersededBy: subscription._id, now, systemTenantId: deps.systemTenantId, models: deps.models },
+        deps,
+    );
+    const current = (await deps.getDataFromDb<SubscriptionDoc>({
+        category: "subscriptions",
+        data: { _id: subscription._id, tenantId: deps.systemTenantId },
+        models: deps.models,
+    }))?.[0];
+    if (current?.status === "active") {
+        console.log(`[activatePaidSubscriptions] ${subscription._id} was activated meanwhile by another writer`);
+        return;
+    }
+    const error = `Activation missed: subscription is ${current?.status ?? "gone"}; ${restored} superseded plan(s) restored`;
+    console.warn(`[activatePaidSubscriptions] ${subscription._id}: ${error}`);
+    result.failed++;
+    result.errors.push({ subscriptionId: subscription._id, error });
 }
 
 /**
@@ -1388,7 +1440,7 @@ export async function cleanupDuplicateActiveSubscriptions(
                 try {
                     // Ended here; its provider subscription is cancelled by
                     // the cancel-superseded job.
-                    await markSubscriptionSuperseded(
+                    const ended = await markSubscriptionSuperseded(
                         {
                             subscription: duplicate,
                             supersededBy: keeper._id,
@@ -1398,6 +1450,7 @@ export async function cleanupDuplicateActiveSubscriptions(
                         },
                         { updateItemFromDb, secureBroadcast },
                     );
+                    if (!ended) continue;
 
                     console.log(
                         `[cleanupDuplicateActiveSubscriptions] Cancelled duplicate subscription: ${duplicate._id}`,
