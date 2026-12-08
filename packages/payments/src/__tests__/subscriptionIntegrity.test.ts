@@ -1,0 +1,315 @@
+/**
+ * Regression tests for three payment-integrity findings:
+ *  A. a scheduled downgrade to a cheaper PAID plan became `active` (free
+ *     forever) at period end with no checkout and no provider subscription;
+ *  B. a MercadoPago upgrade activated on the proration Preference payment
+ *     alone (PreApproval never authorized), with a fresh full period;
+ *  C. a superseded subscription was cancelled in the DB only (the provider
+ *     kept charging), and each later charge advanced its period.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { activateScheduledSubscriptions, activatePaidSubscriptions } from "../helpers/subscriptionLifecycle";
+import { hasVerifiedPlatformPayment } from "../helpers/platformPaymentVerification";
+import { dispatchWebhookEvent } from "../helpers/webhookDispatcher";
+import type { CanonicalPaymentEvent } from "../interface";
+import { createMemoryDb, type MemoryTables, type Row } from "./memoryDb";
+
+vi.mock("@moix197/i18n/server", () => ({ resolveTenantLanguage: () => "en" }));
+vi.mock("@moix197/server-helpers", () => ({
+    resolveRecipients: vi.fn().mockResolvedValue([]),
+    getUserDisplay: vi.fn().mockResolvedValue({ name: "T", email: "t@t.com" }),
+}));
+
+const SYSTEM = "000000000000000000000001";
+const TENANT = "0000000000000000000000aa";
+const FREE_PLAN = "0000000000000000000000e0";
+const PAID_PLAN = "0000000000000000000000e1";
+const OLD_SUB = "0000000000000000000000b0";
+const NEW_SUB = "0000000000000000000000b1";
+const DAY = 24 * 60 * 60 * 1000;
+
+const daysFromNow = (days: number) => new Date(Date.now() + days * DAY);
+
+function makeTenant(overrides: Row = {}): Row {
+    return { _id: TENANT, name: "Acme", slug: "acme", status: "active", ...overrides };
+}
+
+function makeSub(overrides: Row = {}): Row {
+    return {
+        _id: NEW_SUB,
+        tenantId: SYSTEM,
+        parentModel: "Tenant",
+        parent_id: TENANT,
+        billingAccountCustomerId: TENANT,
+        planId: PAID_PLAN,
+        planName: "Basic",
+        price: 10,
+        currency: "USD",
+        interval: "month",
+        intervalCount: 1,
+        billToDisplay: { name: "Owner", email: "owner@acme.test" },
+        status: "active",
+        meta: {},
+        ...overrides,
+    };
+}
+
+function lifecycleDeps(tables: MemoryTables) {
+    const db = createMemoryDb(tables);
+    return {
+        db,
+        deps: {
+            getDataFromDb: db.getDataFromDb,
+            updateItemFromDb: db.updateItemFromDb,
+            addItemToDb: db.addItemToDb,
+            secureBroadcast: vi.fn().mockResolvedValue(undefined),
+            initializePaymentProvider: vi.fn(),
+            sendEmails: vi.fn().mockResolvedValue(undefined),
+            models: {},
+            systemTenantId: SYSTEM,
+        },
+    };
+}
+
+function dispatchDeps(tables: MemoryTables) {
+    const db = createMemoryDb(tables);
+    return {
+        db,
+        deps: {
+            getDataFromDb: db.getDataFromDb,
+            addItemToDb: db.addItemToDb,
+            updateItemFromDb: db.updateItemFromDb,
+            secureBroadcast: vi.fn().mockResolvedValue(undefined),
+            models: {},
+        },
+    };
+}
+
+function event(overrides: Partial<CanonicalPaymentEvent>): CanonicalPaymentEvent {
+    return { type: "ignored", tenantId: SYSTEM, providerEventId: `evt-${Math.random()}`, raw: {}, ...overrides };
+}
+
+beforeEach(() => {
+    vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", FREE_PLAN);
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+});
+
+// ==================== A. scheduled paid downgrade ====================
+
+describe("A — scheduled downgrade activation", () => {
+    function scheduled(overrides: Row = {}): Row {
+        return makeSub({ status: "scheduled", scheduledActivationDate: daysFromNow(-0.01), ...overrides });
+    }
+
+    it("never activates a PAID scheduled plan on its own: it awaits checkout and the tenant is paused", async () => {
+        const { db, deps } = lifecycleDeps({ subscriptions: [scheduled()], tenants: [makeTenant()] });
+
+        await activateScheduledSubscriptions(deps);
+
+        const sub = db.find("subscriptions", NEW_SUB)!;
+        expect(sub.status).toBe("payment_session_pending");
+        expect(sub.meta).toEqual(expect.objectContaining({ awaitingCheckout: expect.objectContaining({ reason: "scheduled_downgrade" }) }));
+        expect(db.find("tenants", TENANT)!.status).toBe("paused");
+        expect(deps.sendEmails).toHaveBeenCalledWith(expect.objectContaining({ recipients: ["owner@acme.test"] }));
+    });
+
+    it("is idempotent: a second run neither writes nor emails again", async () => {
+        const { deps } = lifecycleDeps({ subscriptions: [scheduled()], tenants: [makeTenant()] });
+
+        await activateScheduledSubscriptions(deps);
+        await activateScheduledSubscriptions(deps);
+
+        expect(deps.sendEmails).toHaveBeenCalledTimes(1);
+    });
+
+    it("once the owner pays, the activate-paid fallback activates it and unfreezes the tenant", async () => {
+        const invoice = {
+            _id: "0000000000000000000000c1", tenantId: SYSTEM, kind: "recurring", subscriptionId: NEW_SUB, parentModel: "Subscription", parent_id: NEW_SUB,
+            payerCustomerId: TENANT, amountDue: 10, currency: "USD", provider: "paypal", status: "paid", transactions: ["0000000000000000000000d1"],
+        };
+        const tx = { _id: "0000000000000000000000d1", tenantId: SYSTEM, invoiceId: invoice._id, transactionId: "SALE-1", provider: "paypal", amount: 10, currency: "USD", status: "paid" };
+        const { db, deps } = lifecycleDeps({
+            subscriptions: [makeSub({ status: "pending_activation" })],
+            tenants: [makeTenant({ status: "paused" })],
+            invoices: [invoice],
+            transactions: [tx],
+        });
+
+        await activatePaidSubscriptions(deps);
+
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("active");
+        expect(db.find("tenants", TENANT)!.status).toBe("active");
+    });
+
+    it("keeps today's behaviour for a FREE scheduled plan (price 0): activates it", async () => {
+        const { db, deps } = lifecycleDeps({
+            subscriptions: [scheduled({ planId: FREE_PLAN, price: 0 })],
+            tenants: [makeTenant()],
+        });
+
+        await activateScheduledSubscriptions(deps);
+
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("active");
+        expect(db.find("tenants", TENANT)!.status).toBe("paused");
+        expect(deps.sendEmails).not.toHaveBeenCalled();
+    });
+});
+
+// ==================== B. MercadoPago upgrade on proration alone ====================
+
+describe("B — upgrade proration payment", () => {
+    const PRORATION = 7.5;
+
+    function upgradeSub(overrides: Row = {}): Row {
+        return makeSub({
+            price: 20,
+            currency: "ARS",
+            status: "payment_session_pending",
+            currentPeriodStart: daysFromNow(-20),
+            currentPeriodEnd: daysFromNow(10),
+            meta: { proratedAmount: PRORATION, daysRemaining: 10, totalDays: 30 },
+            ...overrides,
+        });
+    }
+
+    function mpSession(status: string): Row {
+        return {
+            _id: "0000000000000000000000c9",
+            tenantId: SYSTEM,
+            targetModel: "Subscription",
+            targetId: NEW_SUB,
+            provider: "mercadopago",
+            providerSessionId: "preapproval-1",
+            status,
+        };
+    }
+
+    function prorationPaymentEvent(): CanonicalPaymentEvent {
+        return event({
+            type: "subscription.payment_completed",
+            subscriptionId: NEW_SUB,
+            amount: PRORATION,
+            currency: "ARS",
+            captureId: "mp-pay-proration-1",
+        });
+    }
+
+    it("the proration charge does not grant a fresh full billing period", async () => {
+        const sub = upgradeSub();
+        const periodEnd = sub.currentPeriodEnd;
+        const { db, deps } = dispatchDeps({ subscriptions: [sub], checkoutSessions: [mpSession("pending")] });
+
+        await dispatchWebhookEvent(prorationPaymentEvent(), deps, "mercadopago");
+
+        const after = db.find("subscriptions", NEW_SUB)!;
+        expect(after.currentPeriodEnd).toEqual(periodEnd);
+        const invoice = db.tables.invoices[0];
+        expect(invoice.status).toBe("paid");
+        expect(invoice.amountDue).toBe(PRORATION);
+    });
+
+    it("a paid proration Preference alone (PreApproval never authorized) does NOT activate the upgrade", async () => {
+        const { db, deps: dDeps } = dispatchDeps({
+            subscriptions: [upgradeSub()],
+            checkoutSessions: [mpSession("pending")],
+            tenants: [makeTenant()],
+        });
+        await dispatchWebhookEvent(prorationPaymentEvent(), dDeps, "mercadopago");
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("pending_activation");
+
+        const deps = { ...dDeps, initializePaymentProvider: vi.fn(), sendEmails: vi.fn(), systemTenantId: SYSTEM };
+        const result = await activatePaidSubscriptions(deps);
+
+        expect(result.processed).toBe(0);
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("pending_activation");
+    });
+
+    it("hasVerifiedPlatformPayment: an MP proration payment counts only once the PreApproval is authorized", async () => {
+        const { db, deps } = dispatchDeps({
+            subscriptions: [upgradeSub()],
+            checkoutSessions: [mpSession("pending")],
+        });
+        await dispatchWebhookEvent(prorationPaymentEvent(), deps, "mercadopago");
+        const sub = db.find("subscriptions", NEW_SUB)!;
+        const verify = () =>
+            hasVerifiedPlatformPayment({ subscription: sub as never, systemTenantId: SYSTEM, getDataFromDb: db.getDataFromDb, models: {} });
+
+        expect(await verify()).toBe(false);
+
+        db.tables.checkoutSessions[0].status = "approved"; // PreApproval `authorized` webhook
+        expect(await verify()).toBe(true);
+    });
+
+    it("a proration amount never satisfies a full-price renewal on an active subscription", async () => {
+        const sub = upgradeSub({ status: "active", currentPeriodEnd: daysFromNow(-1) });
+        const periodEnd = sub.currentPeriodEnd;
+        const { db, deps } = dispatchDeps({ subscriptions: [sub], checkoutSessions: [mpSession("approved")] });
+
+        await dispatchWebhookEvent(
+            event({ type: "subscription.payment_completed", subscriptionId: NEW_SUB, amount: PRORATION, currency: "ARS", captureId: "mp-recurring-short" }),
+            deps,
+            "mercadopago",
+        );
+
+        // Proration only covers up to the current period end: nothing past it.
+        expect(db.find("subscriptions", NEW_SUB)!.currentPeriodEnd).toEqual(periodEnd);
+    });
+});
+
+// ==================== C. superseded subscriptions ====================
+
+describe("C — superseded subscription on upgrade", () => {
+    function sessions(): Row[] {
+        return [
+            { _id: "0000000000000000000000c0", tenantId: SYSTEM, targetModel: "Subscription", targetId: OLD_SUB, provider: "paypal", providerSessionId: "I-OLD", merchantAccountId: "0000000000000000000000d0", status: "approved" },
+            { _id: "0000000000000000000000c1", tenantId: SYSTEM, targetModel: "Subscription", targetId: NEW_SUB, provider: "paypal", providerSessionId: "I-NEW", merchantAccountId: "0000000000000000000000d0", status: "pending" },
+        ];
+    }
+
+    it("activation marks the old subscription for provider cancellation (not a DB-only cancel)", async () => {
+        const { db, deps } = dispatchDeps({
+            subscriptions: [
+                makeSub({ _id: OLD_SUB, price: 10, currentPeriodEnd: daysFromNow(10) }),
+                makeSub({ _id: NEW_SUB, price: 20, planId: "0000000000000000000000e2", status: "pending_activation" }),
+            ],
+            checkoutSessions: sessions(),
+            tenants: [makeTenant()],
+        });
+
+        await dispatchWebhookEvent(event({ type: "subscription.activated", providerSubscriptionId: "I-NEW" }), deps, "paypal");
+
+        const old = db.find("subscriptions", OLD_SUB)!;
+        expect(old.status).toBe("cancelled");
+        expect(old.meta).toEqual(expect.objectContaining({ pendingProviderCancel: expect.objectContaining({ supersededBy: NEW_SUB }) }));
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("active");
+    });
+
+    it("a charge on a cancelled (superseded) subscription is recorded but never advances its period; flagged for refund review", async () => {
+        const periodEnd = daysFromNow(-1);
+        const { db, deps } = dispatchDeps({
+            subscriptions: [makeSub({ _id: OLD_SUB, status: "cancelled", currentPeriodEnd: periodEnd })],
+            checkoutSessions: sessions(),
+        });
+
+        await dispatchWebhookEvent(
+            event({ type: "subscription.payment_completed", providerSubscriptionId: "I-OLD", amount: 10, currency: "USD", captureId: "SALE-AFTER-CANCEL" }),
+            deps,
+            "paypal",
+        );
+
+        const old = db.find("subscriptions", OLD_SUB)!;
+        expect(old.status).toBe("cancelled");
+        expect(old.currentPeriodEnd).toEqual(periodEnd);
+        expect(db.tables.transactions).toHaveLength(1);
+        expect(db.tables.auditLogs).toEqual([
+            expect.objectContaining({ action: "billing.payment.refund_review", targetModel: "Subscription", targetId: OLD_SUB }),
+        ]);
+    });
+});

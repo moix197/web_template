@@ -1,7 +1,13 @@
 // Reusable database queries for subscription lifecycle management
 // Used by subscription workers to find subscriptions needing processing
 
+import { isTerminalStatus } from "@moix197/helpers";
 import type { GetDataFromDb, ModelRegistry, SubscriptionDoc } from "../documents";
+
+/** Subscription states that never transition back to `active` (cancelled / expired). */
+export function isEndedSubscriptionStatus(status: string | undefined): boolean {
+    return status === "cancelled" || (!!status && isTerminalStatus(status));
+}
 
 interface SubscriptionQuery {
     tenantId: string;
@@ -148,6 +154,22 @@ export function getAllActiveSubscriptionsQuery(
     return {
         tenantId: systemTenantId,
         status: "active",
+    };
+}
+
+/**
+ * Superseded subscriptions whose provider subscription is not confirmed
+ * cancelled yet (`meta.pendingProviderCancel`, see supersededSubscriptions.ts).
+ *
+ * Used by: cancel-superseded worker
+ */
+export function getPendingProviderCancelQuery(
+    systemTenantId: string
+): SubscriptionQuery {
+    return {
+        tenantId: systemTenantId,
+        status: { $in: ["cancelled", "expired"] },
+        "meta.pendingProviderCancel.since": { $ne: null },
     };
 }
 
