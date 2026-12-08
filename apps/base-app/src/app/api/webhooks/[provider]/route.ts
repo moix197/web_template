@@ -1,3 +1,4 @@
+import { requireSystemTenantId } from "@/lib/systemTenant";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
 import { NextResponse } from "next/server";
@@ -74,7 +75,7 @@ async function handleWebhook(
     const rawBody = await readWebhookBody(req);
     if (rawBody instanceof Response) return rawBody;
     const body = JSON.parse(rawBody);
-    const systemTenantId = process.env.SYSTEM_TENANT_ID!;
+    const systemTenantId = requireSystemTenantId();
 
     // Convert Next.js Headers to a plain object (providers use bracket access).
     const headers: Record<string, string> = {};

@@ -44,7 +44,6 @@ async function create(): Promise<CreateResponse> {
   const ctx = getRequestContext();
   const body = ctx.body as CreateRequestBody;
   const { userToken, userTenant } = ctx;
-  console.log("body", body);
   // Option B (assertTenantActive has 3 call sites; only this site skips for bootstrap categories).
   // assertTenantActive's implementation and behavior for all tenant-scoped routes is unchanged.
   const cfgForCreate = getConfigByCategory(
