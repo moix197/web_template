@@ -29,7 +29,7 @@ import { runRateLimitHook } from "./src/rateLimitHook";
 import { runEnsureSingleDefault } from "./src/ensureSingleDefault";
 import { scopeFilterToTenant } from "@moix197/helpers/src/filterParser";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
-import type { HookRead, HookReadInput } from "./src/tenantPinnedRead";
+import { buildTenantPinnedRead, type HookRead, type HookReadInput } from "./src/tenantPinnedRead";
 import { buildLookupFilter } from "./src/lookupFilter";
 import type {
     BroadcastRefetchSideEffect,
@@ -574,19 +574,28 @@ async function runBroadcastRefetchSideEffect(
 
 async function runBroadcastUpdateSideEffect(
     sideEffect: BroadcastUpdateSideEffect,
-    { itemData, models, broadcastCb }: SideEffectContext,
+    { itemData, user, models, broadcastCb }: SideEffectContext,
 ): Promise<void> {
     // Deferred broadcast for hook-updated items (fires after transaction commits)
     if (!broadcastCb) return;
+    // The hook filter may hold an id from item values: pin the re-read to the
+    // server tenant so another tenant's document is neither read nor broadcast.
+    const pinTenantId = membershipTenantIdString(user) || idToString(itemData.tenantId);
+    if (!isObjectIdString(pinTenantId)) {
+        console.warn("[executeSideEffects] 'broadcastUpdate' skipped: no tenant to pin the read to");
+        return;
+    }
     // Fetch the updated document to broadcast current state
     const { checkIfItemExistsOnDb } =
         await import("@moix197/db/server");
-    const updatedDoc = await checkIfItemExistsOnDb<DataRecord>({
+    const read = buildTenantPinnedRead(checkIfItemExistsOnDb, pinTenantId);
+    const updatedDoc = (await read({
         category: sideEffect.category,
         data: sideEffect.filter,
         models,
         modelKey: sideEffect.modelKey,
-    });
+        skipNotFound: true,
+    })) as DataRecord | null;
 
     if (updatedDoc) {
         const tenantId =

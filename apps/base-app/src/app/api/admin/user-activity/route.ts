@@ -6,6 +6,7 @@
 // Returns paginated userActivity records from MongoDB via `getDataFromDb`.
 // Supports optional filters: tenantId, category, action, source, date range.
 
+import { requireSystemTenantId } from "@/lib/systemTenant";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
 import { requireUserWithRole } from "@moix197/web_auth";
@@ -21,7 +22,7 @@ async function listUserActivity(req: Request): Promise<{
         secret: process.env.NEXTAUTH_SECRET!,
         category: "userTenants",
         models: basicModels,
-        data: { tenantId: process.env.SYSTEM_TENANT_ID },
+        data: { tenantId: requireSystemTenantId() },
         populate: { path: "tenantId" },
     });
 

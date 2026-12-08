@@ -46,6 +46,7 @@ function makeMember(): AuthenticatedUserTenant {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    m.writeUserActivity.mockImplementation(async () => undefined);
 });
 
 describe("/api/analytics/track", () => {
@@ -61,6 +62,37 @@ describe("/api/analytics/track", () => {
             expect.objectContaining({ tenantId: TENANT, userTenantId: MEMBER, userId: USER, source: "client" }),
             expect.anything(),
         );
+    });
+
+    // Regression: writes were fire-and-forget (`void`), so on Vercel the function
+    // could end before they finished and events were lost.
+    it("waits for every activity write before answering", async () => {
+        let finished = 0;
+        m.writeUserActivity.mockImplementation(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            finished++;
+        });
+        m.ctx = {
+            body: { activeTenant: { _id: TENANT }, events: [{ name: "a" }, { name: "b" }] },
+            userTenant: makeMember(),
+        };
+
+        await expect(run()).resolves.toEqual({ received: 2 });
+        expect(finished).toBe(2);
+    });
+
+    it("logs a failed write and still answers success", async () => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        m.writeUserActivity
+            .mockRejectedValueOnce(new Error("db down"))
+            .mockResolvedValueOnce(undefined);
+        m.ctx = {
+            body: { activeTenant: { _id: TENANT }, events: [{ name: "a" }, { name: "b" }] },
+            userTenant: makeMember(),
+        };
+
+        await expect(run()).resolves.toEqual({ received: 2 });
+        expect(error).toHaveBeenCalledWith(expect.stringContaining("1 of 2 activity writes failed"));
     });
 
     it("rejects a caller without a membership in the active tenant, writing nothing", async () => {

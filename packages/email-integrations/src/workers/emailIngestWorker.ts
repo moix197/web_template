@@ -45,7 +45,7 @@ async function processEmailIngest(
     jobData: EmailIngestJobData,
     config: EmailIngestWorkerConfig
 ): Promise<void> {
-    const { integrationId, historyId: pushHistoryId } = jobData;
+    const { integrationId, historyId: pushHistoryId, tenantId: jobTenantId } = jobData;
     const { getDataFromDb, updateItemFromDb, addItemToDb, sendEmails, models, afterNewHooks, ingestionFilters } = config;
     const excludedLabels = [
         ...(ingestionFilters?.hardExcludeLabels ?? ["SPAM", "TRASH"]),
@@ -55,7 +55,7 @@ async function processEmailIngest(
     // 1. Load integration
     const integrations = await getDataFromDb<EmailIntegration>({
         category: "emailIntegrations",
-        data: { _id: integrationId, status: "connected" },
+        data: { _id: integrationId, status: "connected", ...(jobTenantId ? { tenantId: jobTenantId } : {}) },
         models,
     });
 

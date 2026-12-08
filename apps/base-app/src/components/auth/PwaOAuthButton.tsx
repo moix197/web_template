@@ -4,14 +4,14 @@
  * PwaOAuthButton — Google sign-in button that adapts to PWA standalone mode.
  *
  * In standalone mode (PWA added to home screen):
- *   1. Calls `POST /api/auth/pwa-bridge/create` to get a server-generated
- *      `loginSessionId`.
- *   2. Opens the system browser to `/auth/pwa-bridge-start?loginSessionId=X`,
- *      which auto-triggers Google OAuth with a callbackUrl that routes back
- *      to the bridge complete endpoint.
- *   3. Polls `GET /api/auth/pwa-bridge/poll?loginSessionId=X` every 2 s.
- *   4. When poll returns `status: "accepted"`, the response includes a
- *      `Set-Cookie` header with the session — navigates to `callbackUrl`.
+ *   1. Calls `POST /api/auth/pwa-bridge/create` → `loginSessionId`,
+ *      `pollSecret` (kept in memory only) and `pairingCode`.
+ *   2. Opens the system browser to `/auth/pwa-bridge-start?loginSessionId=X`
+ *      and shows the pairing code; the user signs in there and types it.
+ *   3. Polls `POST /api/auth/pwa-bridge/poll { loginSessionId, pollSecret }`
+ *      every 2 s.
+ *   4. On `status: "accepted"` the response carries a new session cookie
+ *      minted for this app — navigates to `callbackUrl`.
  *
  * In normal browser mode:
  *   Falls back to the standard `googleSignIn()` redirect (unchanged UX).
@@ -27,6 +27,7 @@ import { useNotificationActions } from "@moix197/notifications";
 import { SolidButton } from "@moix197/base-ui";
 import { FcGoogle } from "@react-icons/all-files/fc/FcGoogle";
 import { uiStrings, useLocale } from "@moix197/i18n";
+import { PwaPairingCode } from "@/components/auth/PwaPairingCode";
 
 const STATUS_ACCEPTED = RequestStatusValues[1]; // "accepted"
 
@@ -40,11 +41,13 @@ type PwaOAuthButtonProps = {
     onError?: (error: string) => void;
 };
 
+type BridgeHandle = { loginSessionId: string; pollSecret: string };
+
 export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
     const router = useRouter();
     const { showNotification } = useNotificationActions();
     const { locale } = useLocale();
-    const [isPolling, setIsPolling] = useState(false);
+    const [pairingCode, setPairingCode] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const pollCountRef = useRef(0);
@@ -63,7 +66,7 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
 
     const handleError = useCallback(
         (message: string) => {
-            setIsPolling(false);
+            setPairingCode(null);
             setIsLoading(false);
             if (onError) {
                 onError(message);
@@ -77,7 +80,7 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
      * Poll the bridge session status until accepted or expired.
      */
     const startPolling = useCallback(
-        (loginSessionId: string) => {
+        (bridge: BridgeHandle) => {
             pollCountRef.current = 0;
             abortedRef.current = false;
 
@@ -91,14 +94,16 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
 
                 pollCountRef.current += 1;
 
-                fetch(
-                    `/api/auth/pwa-bridge/poll?loginSessionId=${encodeURIComponent(loginSessionId)}`,
-                )
+                fetch("/api/auth/pwa-bridge/poll", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(bridge),
+                })
                     .then((res) => {
                         if (abortedRef.current) return;
 
                         if (res.status === 404) {
-                            // Session not found or already consumed — treat as expired
+                            // Session not found, expired or already consumed
                             handleError(uiStrings.auth.signInSessionExpired[locale]);
                             return;
                         }
@@ -107,8 +112,8 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
                             if (abortedRef.current) return;
 
                             if (data.status === STATUS_ACCEPTED) {
-                                // Session accepted — cookie is set via Set-Cookie header
-                                setIsPolling(false);
+                                // Session minted for this app via Set-Cookie
+                                setPairingCode(null);
                                 setIsLoading(false);
                                 router.push(callbackUrl);
                                 return;
@@ -154,9 +159,9 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
                 return;
             }
 
-            const { loginSessionId } = await res.json();
+            const { loginSessionId, pollSecret, pairingCode: code } = await res.json();
 
-            if (!loginSessionId) {
+            if (!loginSessionId || !pollSecret || !code) {
                 popup?.close();
                 handleError(uiStrings.auth.failedToStartSignIn[locale]);
                 return;
@@ -171,9 +176,9 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
                 window.open(startUrl, "_blank");
             }
 
-            // Start polling for completion
-            setIsPolling(true);
-            startPolling(loginSessionId);
+            // Show the code the user must type in the browser, then poll
+            setPairingCode(code);
+            startPolling({ loginSessionId, pollSecret });
         } catch {
             popup?.close();
             handleError(uiStrings.auth.failedToStartSignIn[locale]);
@@ -196,15 +201,18 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
         }
     }, [handlePwaSignIn, handleBrowserSignIn]);
 
-    if (isPolling) {
+    if (pairingCode) {
         return (
-            <SolidButton
-                disabled
-                className="!bg-white !text-gray-700 border border-gray-300 !normal-case font-medium w-full"
-            >
-                <FcGoogle className="h-5 w-5 mr-2" />
-                {uiStrings.auth.waitingForSignIn[locale]}
-            </SolidButton>
+            <div className="w-full">
+                <SolidButton
+                    disabled
+                    className="!bg-white !text-gray-700 border border-gray-300 !normal-case font-medium w-full"
+                >
+                    <FcGoogle className="h-5 w-5 mr-2" />
+                    {uiStrings.auth.waitingForSignIn[locale]}
+                </SolidButton>
+                <PwaPairingCode code={pairingCode} />
+            </div>
         );
     }
 

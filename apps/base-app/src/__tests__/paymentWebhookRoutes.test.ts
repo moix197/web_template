@@ -93,6 +93,17 @@ describe("POST /api/webhooks/[provider]", () => {
         expect(db.getDataFromDb).not.toHaveBeenCalled();
     });
 
+    it("rejects an oversized body with 413 before signature verification or DB work", async () => {
+        const huge = new Uint8Array(1024 * 1024 + 1).fill(0x20);
+        const res = await POST(
+            new Request("http://localhost/api/webhooks/paypal", { method: "POST", body: huge }),
+        );
+
+        expect(res.status).toBe(413);
+        expect(db.getDataFromDb).not.toHaveBeenCalled();
+        expect(provider.verifyWebhookSignature).not.toHaveBeenCalled();
+    });
+
     it("rejects an invalid signature with 401 and never parses or dispatches", async () => {
         provider.verifyWebhookSignature.mockResolvedValue(false);
 

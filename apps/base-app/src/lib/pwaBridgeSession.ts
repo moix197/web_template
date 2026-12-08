@@ -1,149 +1,300 @@
 /**
- * pwaBridgeSession — pure session helpers for the PWA OAuth bridge.
+ * pwaBridgeSession — state machine of the PWA OAuth bridge (pwaLoginSessions).
  *
- * All functions accept `models` as an injected dependency so they can be
- * exercised in unit tests without a live MongoDB connection.
+ * The installed app (PWA) cannot run Google OAuth itself, so it opens the
+ * system browser and waits. Binding rules (see the poll / complete routes):
+ * - only the client that created the bridge holds `pollSecret` (returned
+ *   once, stored hashed) and only it can receive the result;
+ * - the browser must confirm with the `pairingCode` the app displays, so a
+ *   link sent by someone else can never complete a bridge for them;
+ * - every transition is one atomic `findOneAndUpdateInDb` on the expected
+ *   status: pending → accepted → revoked (consumed). Nothing moves back.
  *
- * Status values: "pending" → "accepted" (from RequestStatusValues in
- * @moix197/helpers/src/types/statusTypes.ts)
+ * DB functions are injected so this is unit-testable without MongoDB.
  */
-import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
+import crypto from "node:crypto";
+import {
+    addItemToDb,
+    findOneAndUpdateInDb,
+    getDataFromDb,
+    incrementItemFieldInDb,
+} from "@moix197/db/server";
 import type { Models } from "@moix197/db/server";
-import { UserFacingError } from "@moix197/next-server";
 import { RequestStatusValues, type RequestStatus } from "@moix197/helpers";
 import type { PwaLoginSessionDoc } from "@/data/models/PwaLoginSession.model";
+import {
+    bridgeSecretMatches,
+    generatePairingCode,
+    generatePollSecret,
+    hashBridgeSecret,
+} from "@/lib/pwaBridgeSecrets";
 
-export const ALLOWED_PROVIDERS = ["google", "gmail"] as const;
-type AllowedProvider = (typeof ALLOWED_PROVIDERS)[number];
+export const BRIDGE_PROVIDERS = ["google", "gmail"] as const;
+export type BridgeProvider = (typeof BRIDGE_PROVIDERS)[number];
 
-const STATUS_PENDING: RequestStatus = RequestStatusValues[0];   // "pending"
-const STATUS_ACCEPTED: RequestStatus = RequestStatusValues[1];  // "accepted"
+const CATEGORY = "pwaLoginSessions";
+const STATUS_PENDING: RequestStatus = RequestStatusValues[0]; // "pending"
+const STATUS_ACCEPTED: RequestStatus = RequestStatusValues[1]; // "accepted"
+const STATUS_REVOKED: RequestStatus = RequestStatusValues[5]; // "revoked"
 
 /** TTL for a bridge session: 300 seconds (5 minutes). */
-const SESSION_TTL_MS = 300_000;
+export const BRIDGE_SESSION_TTL_MS = 300_000;
+/** Wrong pairing codes allowed per bridge before it is revoked. */
+export const MAX_PAIRING_CODE_ATTEMPTS = 5;
 
-type DbFunctions = {
+export type BridgeDb = {
     addItemToDb: typeof addItemToDb;
     getDataFromDb: typeof getDataFromDb;
-    updateItemFromDb: typeof updateItemFromDb;
+    findOneAndUpdateInDb: typeof findOneAndUpdateInDb;
+    incrementItemFieldInDb: typeof incrementItemFieldInDb;
 };
 
-/**
- * Validate that `provider` is one of the allowed values.
- * Throws `UserFacingError` for any other value.
- */
-function assertValidProvider(provider: unknown): asserts provider is AllowedProvider {
-    if (!ALLOWED_PROVIDERS.includes(provider as AllowedProvider)) {
-        throw new UserFacingError({ key: "errors.invalidProvider", statusCode: 400 });
-    }
+// Built per call (not at import) so importing this module never touches the db exports
+const liveDb = (): BridgeDb => ({ addItemToDb, getDataFromDb, findOneAndUpdateInDb, incrementItemFieldInDb });
+
+/** gmail bridges: the authenticated user that started the connect. */
+export interface GmailBridgeOwner {
+    userId: string;
+    tenantId: string;
+    userTenantId: string;
 }
 
-/**
- * Create a new bridge session document in `pwaLoginSessions`.
- *
- * @param loginSessionId - Server-generated UUID (from `crypto.randomUUID()`).
- *                         Never accept a client-supplied value.
- * @param provider        - OAuth provider ("google" | "gmail")
- * @param models          - Mongoose model registry
- * @param db              - Injected DB functions (defaults to live @moix197/db)
- * @returns The inserted document (includes `_id`, `loginSessionId`, `expiresAt`)
- */
+export interface CreatedBridgeSession {
+    loginSessionId: string;
+    /** Returned to the creating client only; never stored in clear. */
+    pollSecret: string;
+    /** Shown by the creating client; typed by the user in the system browser. */
+    pairingCode: string;
+    expiresAt: Date;
+}
+
+// Material wiped whenever a bridge leaves the pending/accepted states
+const WIPED_MATERIAL = { pairingCodeHash: "", sessionClaims: null, gmailCredentials: "", confirmNonceHash: "" };
+
 export async function createBridgeSession(
-    loginSessionId: string,
-    provider: string,
+    provider: BridgeProvider,
     models: Models,
-    db: DbFunctions = { addItemToDb, getDataFromDb, updateItemFromDb },
-) {
-    assertValidProvider(provider);
+    gmailOwner?: GmailBridgeOwner,
+    db: Pick<BridgeDb, "addItemToDb"> = liveDb(),
+    now: number = Date.now(),
+): Promise<CreatedBridgeSession> {
+    if (provider === "gmail" && !gmailOwner) throw new Error("gmail bridge requires its owner");
+    const loginSessionId = crypto.randomUUID();
+    const pollSecret = generatePollSecret();
+    const pairingCode = generatePairingCode();
+    const expiresAt = new Date(now + BRIDGE_SESSION_TTL_MS);
+    const owner = provider === "gmail" && gmailOwner
+        ? {
+              gmailUserId: gmailOwner.userId,
+              gmailTenantId: gmailOwner.tenantId,
+              gmailUserTenantId: gmailOwner.userTenantId,
+          }
+        : {};
 
-    const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-
-    const doc = await db.addItemToDb<PwaLoginSessionDoc>({
-        category: "pwaLoginSessions",
+    await db.addItemToDb<PwaLoginSessionDoc>({
+        category: CATEGORY,
         data: {
             loginSessionId,
             provider,
             status: STATUS_PENDING,
+            pollSecretHash: hashBridgeSecret(pollSecret),
+            pairingCodeHash: hashBridgeSecret(pairingCode),
+            codeAttempts: 0,
             expiresAt,
+            ...owner,
         },
         models,
     });
 
-    return doc;
+    return { loginSessionId, pollSecret, pairingCode, expiresAt };
 }
 
-/**
- * Look up a bridge session by `loginSessionId`.
- *
- * @returns The document, or `null` if not found (treat as expired on the client).
- */
+/** The bridge doc for `loginSessionId`, or null. */
 export async function getBridgeSession(
     loginSessionId: string,
     models: Models,
-    db: Pick<DbFunctions, "getDataFromDb"> = { getDataFromDb },
-) {
+    db: Pick<BridgeDb, "getDataFromDb"> = liveDb(),
+): Promise<PwaLoginSessionDoc | null> {
     const results = await db.getDataFromDb<PwaLoginSessionDoc>({
-        category: "pwaLoginSessions",
+        category: CATEGORY,
         data: { loginSessionId },
         models,
     });
+    if (!results) return null;
+    if (Array.isArray(results)) return results[0] ?? null;
+    return results;
+}
 
-    if (!results || (Array.isArray(results) && results.length === 0)) {
-        return null;
-    }
+/** The bridge doc only for the holder of its poll secret (constant-time), else null. */
+export async function getBridgeSessionForPollSecret(
+    loginSessionId: string,
+    pollSecret: string,
+    models: Models,
+    db: Pick<BridgeDb, "getDataFromDb"> = liveDb(),
+): Promise<PwaLoginSessionDoc | null> {
+    const doc = await getBridgeSession(loginSessionId, models, db);
+    if (!doc || !bridgeSecretMatches(pollSecret, doc.pollSecretHash)) return null;
+    return doc;
+}
 
-    return Array.isArray(results) ? results[0] : results;
+function isUnexpired(doc: Pick<PwaLoginSessionDoc, "expiresAt">, now: number): boolean {
+    const expiresAt = new Date(doc.expiresAt).getTime();
+    return Number.isFinite(expiresAt) && expiresAt > now;
+}
+
+/** Pending, unexpired, of `provider`. */
+export function isLivePendingBridge(
+    doc: PwaLoginSessionDoc | null,
+    provider: BridgeProvider,
+    now: number = Date.now(),
+): doc is PwaLoginSessionDoc {
+    return !!doc && doc.provider === provider && doc.status === STATUS_PENDING && isUnexpired(doc, now);
+}
+
+export function isAcceptedBridge(doc: PwaLoginSessionDoc, now: number = Date.now()): boolean {
+    return doc.status === STATUS_ACCEPTED && isUnexpired(doc, now);
 }
 
 /**
- * Mark a bridge session as accepted and store the session token.
- *
- * Idempotent: calling this a second time on a doc that is already
- * "accepted" is a no-op (no error thrown, no double-write).
- *
- * @param loginSessionId - The UUID of the bridge session to complete
- * @param sessionToken   - The raw NextAuth session token to store
- * @param models         - Mongoose model registry
- * @param db             - Injected DB functions (defaults to live @moix197/db)
+ * True when `code` matches the bridge's pairing code. A wrong code counts
+ * one attempt (atomic, capped); at the cap the bridge is revoked for good.
  */
-export async function completeBridgeSession(
-    loginSessionId: string,
-    sessionToken: string,
+export async function verifyPairingCode(
+    doc: PwaLoginSessionDoc,
+    code: string,
     models: Models,
-    db: DbFunctions = { addItemToDb, getDataFromDb, updateItemFromDb },
-) {
-    const existing = await getBridgeSession(loginSessionId, models, db);
+    db: Pick<BridgeDb, "findOneAndUpdateInDb" | "incrementItemFieldInDb"> = liveDb(),
+): Promise<boolean> {
+    if (bridgeSecretMatches(code, doc.pairingCodeHash)) return true;
 
-    // Idempotent: already completed — nothing to do
-    if (!existing || existing.status === STATUS_ACCEPTED) {
-        return existing;
-    }
-
-    const updated = await db.updateItemFromDb({
-        id: existing._id.toString(),
-        category: "pwaLoginSessions",
-        data: { status: STATUS_ACCEPTED, sessionToken },
+    const counted = await db.incrementItemFieldInDb<PwaLoginSessionDoc>({
+        category: CATEGORY,
+        filter: { _id: doc._id.toString(), status: STATUS_PENDING, codeAttempts: { $lt: MAX_PAIRING_CODE_ATTEMPTS } },
+        field: "codeAttempts",
         models,
     });
-
-    return updated;
+    if (!counted || counted.codeAttempts >= MAX_PAIRING_CODE_ATTEMPTS) {
+        await db.findOneAndUpdateInDb({
+            category: CATEGORY,
+            filter: { _id: doc._id.toString(), status: STATUS_PENDING },
+            update: { status: STATUS_REVOKED, ...WIPED_MATERIAL },
+            models,
+        });
+    }
+    return false;
 }
 
 /**
- * True when `loginSessionId` names an unexpired, still-pending bridge session
- * for `provider`. Used to accept OAuth callbacks that finish in the system
- * browser (no PWA cookies there).
+ * Atomic pending → accepted for the doc whose pairing code was verified.
+ * False when it is no longer pending / unexpired / under the attempt cap.
+ */
+export async function acceptBridgeSession(
+    doc: PwaLoginSessionDoc,
+    provider: BridgeProvider,
+    update: Partial<Pick<PwaLoginSessionDoc, "sessionClaims">>,
+    models: Models,
+    db: Pick<BridgeDb, "findOneAndUpdateInDb"> = liveDb(),
+    now: number = Date.now(),
+): Promise<boolean> {
+    const previous = await db.findOneAndUpdateInDb<PwaLoginSessionDoc>({
+        category: CATEGORY,
+        filter: {
+            loginSessionId: doc.loginSessionId,
+            provider,
+            status: STATUS_PENDING,
+            expiresAt: { $gt: new Date(now) },
+            pairingCodeHash: doc.pairingCodeHash,
+            codeAttempts: { $lt: MAX_PAIRING_CODE_ATTEMPTS },
+        },
+        update: { status: STATUS_ACCEPTED, pairingCodeHash: "", ...update },
+        models,
+    });
+    return previous !== null;
+}
+
+/**
+ * One-shot redeem: accepted → revoked for the poll-secret holder, wiping the
+ * stored result. Returns the doc as it was (with its result) to exactly one
+ * caller; null for every other / later caller.
+ */
+export async function consumeBridgeSession(
+    params: {
+        loginSessionId: string;
+        provider: BridgeProvider;
+        pollSecret: string;
+        /** Extra equality guards (e.g. the gmail owner). */
+        ownerFilter?: Record<string, string>;
+    },
+    models: Models,
+    db: Pick<BridgeDb, "findOneAndUpdateInDb"> = liveDb(),
+    now: number = Date.now(),
+): Promise<PwaLoginSessionDoc | null> {
+    return db.findOneAndUpdateInDb<PwaLoginSessionDoc>({
+        category: CATEGORY,
+        filter: {
+            loginSessionId: params.loginSessionId,
+            provider: params.provider,
+            status: STATUS_ACCEPTED,
+            pollSecretHash: hashBridgeSecret(params.pollSecret),
+            expiresAt: { $gt: new Date(now) },
+            ...(params.ownerFilter ?? {}),
+        },
+        update: { status: STATUS_REVOKED, ...WIPED_MATERIAL },
+        models,
+    });
+}
+
+/**
+ * gmail callback (system browser): store the encrypted tokens once, on a
+ * pending bridge started by exactly this tenant/userTenant. The tokens stay
+ * inert until the user confirms with the pairing code AND the starting user
+ * claims them; unclaimed ones are dropped with the doc by the TTL index.
+ */
+export async function captureGmailBridgeTokens(
+    params: {
+        loginSessionId: string;
+        tenantId: string;
+        userTenantId: string;
+        email: string;
+        encryptedCredentials: string;
+        confirmNonce: string;
+    },
+    models: Models,
+    db: Pick<BridgeDb, "findOneAndUpdateInDb"> = liveDb(),
+    now: number = Date.now(),
+): Promise<boolean> {
+    const previous = await db.findOneAndUpdateInDb<PwaLoginSessionDoc>({
+        category: CATEGORY,
+        filter: {
+            loginSessionId: params.loginSessionId,
+            provider: "gmail",
+            status: STATUS_PENDING,
+            expiresAt: { $gt: new Date(now) },
+            gmailTenantId: params.tenantId,
+            gmailUserTenantId: params.userTenantId,
+            confirmNonceHash: { $exists: false },
+        },
+        update: {
+            gmailEmail: params.email,
+            gmailCredentials: params.encryptedCredentials,
+            confirmNonceHash: hashBridgeSecret(params.confirmNonce),
+        },
+        models,
+    });
+    return previous !== null;
+}
+
+/**
+ * True when `loginSessionId` names an unexpired, still-pending bridge of
+ * `provider` whose OAuth result was not captured yet (gmail state check).
  */
 export async function isPendingBridgeSession(
     loginSessionId: string,
-    provider: AllowedProvider,
+    provider: BridgeProvider,
     models: Models,
-    db: Pick<DbFunctions, "getDataFromDb"> = { getDataFromDb },
+    db: Pick<BridgeDb, "getDataFromDb"> = liveDb(),
     now: number = Date.now(),
 ): Promise<boolean> {
-    const session = await getBridgeSession(loginSessionId, models, db);
-    if (!session || session.provider !== provider) return false;
-    if (session.status !== STATUS_PENDING) return false;
-    const expiresAt = new Date(session.expiresAt).getTime();
-    return Number.isFinite(expiresAt) && expiresAt > now;
+    const doc = await getBridgeSession(loginSessionId, models, db);
+    return isLivePendingBridge(doc, provider, now) && !doc.confirmNonceHash;
 }

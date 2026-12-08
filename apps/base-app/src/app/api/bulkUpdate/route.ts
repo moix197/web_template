@@ -2,7 +2,8 @@ import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { getConfigByCategory } from "@/data/config/configs";
-import { assertBulkUpdateAllowed } from "@moix197/server-helpers";
+import { assertBulkUpdateAllowed, buildCallerVisibility } from "@moix197/server-helpers";
+import { basicModels } from "@/data/models/models";
 import { MAX_BULK_UPDATE_IDS } from "@moix197/helpers/src/batchProcessing";
 import { updateItemForCaller } from "../update/updateItem";
 
@@ -32,9 +33,10 @@ function assertValidIds(ids: unknown): asserts ids is string[] {
     }
 }
 
-// Each id runs the exact /api/update path (scope, field + membership permissions,
-// hooks, access mirroring). Sequential and fail-fast: items before a failing one
-// stay updated, each in its own transaction.
+// Each id runs the exact /api/update path (scope, visibility, field + membership
+// permissions, hooks, access mirroring). Sequential and fail-fast: items before
+// a failing one stay updated, each in its own transaction. The caller's read
+// visibility depends only on caller + category: built once, not per id.
 async function bulkUpdateDataRoute(): Promise<BulkUpdateResponse> {
     const ctx = getRequestContext();
     const body = ctx.body as BulkUpdateRequestBody;
@@ -43,11 +45,19 @@ async function bulkUpdateDataRoute(): Promise<BulkUpdateResponse> {
     assertBulkUpdateAllowed(cfgForCat, body.category);
 
     const ids = [...new Set(body.ids)];
+    const visibility = await buildCallerVisibility({
+        category: body.category,
+        cfgForCat,
+        userTenant: ctx.userTenant,
+        userToken: ctx.userToken,
+        models: basicModels,
+    });
     for (const id of ids) {
         await updateItemForCaller(
             { category: body.category, id, data: body.data, activeTenant: body.activeTenant },
             ctx.userToken,
             ctx.userTenant,
+            visibility,
         );
     }
 

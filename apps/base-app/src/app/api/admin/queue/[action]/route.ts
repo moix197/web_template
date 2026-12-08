@@ -9,6 +9,7 @@
 // Both `action` (path) and `queueName` (body) are validated against
 // allowlists before any BullMQ call.
 
+import { requireSystemTenantId } from "@/lib/systemTenant";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
@@ -55,7 +56,7 @@ async function runQueueAction(req: Request): Promise<ActionResponse> {
         secret: process.env.NEXTAUTH_SECRET!,
         category: "userTenants",
         models: basicModels,
-        data: { tenantId: process.env.SYSTEM_TENANT_ID },
+        data: { tenantId: requireSystemTenantId() },
         populate: { path: "tenantId" },
     });
 

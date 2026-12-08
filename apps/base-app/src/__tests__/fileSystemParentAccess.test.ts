@@ -1,4 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+
+vi.mock("@moix197/helpers/src/roleHelpers", () => ({
+    roleHasAnyGlobalVisibility: (role: string) => role === "owner",
+}));
 import {
     assertParentItemUpdateAccess,
     getParentCategoryConfig,
@@ -40,14 +44,19 @@ describe("assertParentItemUpdateAccess", () => {
         deps = makeDeps();
     });
 
-    it("loads the item pinned to the membership tenant and checks update access", async () => {
+    it("loads the item pinned to the membership tenant and data scope and checks update access", async () => {
         const item = await assertParentItemUpdateAccess(
             { category: "books", itemId: ITEM, userTenant: makeUserTenant() },
             deps,
         );
         expect(item).toEqual(expect.objectContaining({ _id: ITEM }));
+        // books has no data.scope: user-scoped, like a getData read by this member.
         expect(deps.getDataFromDb).toHaveBeenCalledWith(
-            expect.objectContaining({ category: "books", modelKey: "books", data: { _id: ITEM, tenantId: TENANT } }),
+            expect.objectContaining({
+                category: "books",
+                modelKey: "books",
+                data: { _id: ITEM, tenantId: TENANT, userTenantId: MEMBER },
+            }),
         );
         expect(deps.checkUpdatePermission).toHaveBeenCalledWith(
             expect.objectContaining({ category: "books", itemId: ITEM, tenantId: TENANT, userId: MEMBER }),
@@ -81,5 +90,29 @@ describe("assertParentItemUpdateAccess", () => {
         await expect(
             assertParentItemUpdateAccess({ category: "books", itemId: ITEM, userTenant: makeUserTenant() }, deps),
         ).rejects.toThrow("access");
+    });
+
+    // Regression: the parent lookup ignored read visibility, so a member could
+    // upload into the folder of an item getData hides from them.
+    it("rejects a parent hidden by visibility rules, without the update check", async () => {
+        const projects = {
+            data: { model: "projects", scope: "all" },
+            visibility: { rules: { private: { allowCreator: true } } },
+        };
+        const noMemberships = { find: vi.fn(() => ({ distinct: async () => [] })) };
+        deps = makeDeps({
+            getConfigs: vi.fn().mockReturnValue({ projects }),
+            models: { memberships: noMemberships },
+            // Fake DB: the visibility clause (no membership, not the creator) hides the item.
+            getDataFromDb: vi.fn(async ({ data }: { data: Record<string, unknown> }) => (data.$and ? [] : [{ _id: ITEM, tenantId: TENANT }])),
+        });
+
+        await expect(
+            assertParentItemUpdateAccess({ category: "projects", itemId: ITEM, userTenant: makeUserTenant() }, deps),
+        ).rejects.toThrow("Parent item not found");
+        expect(deps.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ data: expect.objectContaining({ _id: ITEM, tenantId: TENANT, $and: expect.any(Array) }) }),
+        );
+        expect(deps.checkUpdatePermission).not.toHaveBeenCalled();
     });
 });

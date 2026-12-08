@@ -15,7 +15,7 @@
  *   npx tsx scripts/normalize-user-accounts.ts --apply    # report + rewrite
  *
  * (from apps/base-app; or `npm run users:normalize-accounts -- --apply`)
- * Needs the root .env (MONGODB_URI, DB_NAME).
+ * Needs the root .env (DB_CONN_STRING, DB_NAME).
  */
 
 // Load environment variables FIRST, before any other imports
