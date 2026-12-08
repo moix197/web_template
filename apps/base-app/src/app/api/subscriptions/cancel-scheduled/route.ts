@@ -1,3 +1,4 @@
+import { requireSystemTenantId } from "@/lib/systemTenant";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
@@ -29,7 +30,7 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
         throw new UserFacingError({ key: "errors.invalidId", statusCode: 400 });
     }
 
-    const systemTenantId = process.env.SYSTEM_TENANT_ID!;
+    const systemTenantId = requireSystemTenantId();
     // Tenant of the membership the auth middleware verified (resolved from
     // body.activeTenant._id via tenantIdFrom) — never the raw body value.
     const userTenantId = ctx.tenantId as string;

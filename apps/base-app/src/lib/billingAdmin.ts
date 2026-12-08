@@ -4,7 +4,8 @@
 import { Types } from "mongoose";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { addItemsWithTransaction, getDataFromDb } from "@moix197/db/server";
-import { idToString, isObjectIdString } from "@moix197/helpers";
+import { idToString } from "@moix197/helpers";
+import { requireSystemTenantId } from "@/lib/systemTenant";
 import {
     BILLING_OPERATOR_ROLES,
     initializePaymentProvider,
@@ -14,11 +15,7 @@ import {
 } from "@moix197/payments/server";
 import { basicModels } from "@/data/models/models";
 
-export function requireSystemTenantId(): string {
-    const id = process.env.SYSTEM_TENANT_ID;
-    if (!isObjectIdString(id)) throw new Error("Server misconfiguration: SYSTEM_TENANT_ID.");
-    return id;
-}
+export { requireSystemTenantId };
 
 /**
  * Caller must hold the top system role both as `users.role` and as an active

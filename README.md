@@ -1527,6 +1527,8 @@ QUEUE_SUBSCRIPTION_CRON=*/15 * * * *  # Every 15 minutes
 SYSTEM_TENANT_ID=your-system-tenant-id  # For subscription workers
 ```
 
+`SYSTEM_TENANT_ID` must be the system tenant's 24-hex ObjectId. Every request-time filter pinned to the system tenant reads it through `requireSystemTenantId()` (`apps/base-app/src/lib/systemTenant.ts`), which throws when it is unset or malformed, so a missing value fails the request instead of collapsing `{ tenantId }` into a filter that matches every tenant (`/api/global/data`, `system.*` bulk reads, admin queue / user-activity routes, payment and subscription routes, payment webhooks).
+
 **3. Start Your Application**
 
 Workers initialize automatically on app startup via `setupAllModules()`.
