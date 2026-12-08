@@ -53,6 +53,8 @@ export interface DbReadQuery {
     models: ModelRegistry;
     populate?: { path: string; select?: string } | Array<{ path: string; select?: string }>;
     limit?: number;
+    /** Mongo sort spec (`{ field: 1 }` ascending), applied before `limit`. */
+    sort?: Record<string, 1 | -1>;
     unbounded?: boolean;
 }
 

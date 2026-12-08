@@ -13,9 +13,11 @@ import { activateScheduledSubscriptions, cancelExpiredSubscriptions } from "../h
 import { resolveTenantStatusForEndedSubscription, syncPendingTenantStatuses } from "../helpers/endedSubscriptionTenant";
 import { cancelPlatformSubscription, compPlatformSubscription } from "../helpers/billingAdminActions";
 import type { BillingOperator } from "../helpers/billingAdminCore";
+import { assertTenantActive } from "@moix197/helpers/src/tenantGuard";
 import type { CanonicalPaymentEvent } from "../interface";
 import type { SubscriptionDoc } from "../documents";
-import { createMemoryDb, type MemoryTables, type Row } from "./memoryDb";
+import { createMemoryDb, matchesFilter, type MemoryTables, type Row } from "./memoryDb";
+import { getSubscriptionsPendingPayPalCancellationQuery } from "../helpers/subscriptionQueries";
 
 vi.mock("@moix197/i18n/server", () => ({ resolveTenantLanguage: () => "en" }));
 
@@ -568,11 +570,78 @@ describe("the pending tenant sync scan", () => {
 
         expect((await syncPendingTenantStatuses(lifecycle, new Date(), 2)).synced).toBe(2);
         expect(db.getDataFromDb).toHaveBeenCalledWith(expect.objectContaining({
-            data: expect.objectContaining({ "meta.pendingTenantSync.notBefore": { $lte: expect.any(Date) } }),
+            // `$exists: true` matches the partial index's filter expression.
+            data: expect.objectContaining({ "meta.pendingTenantSync.notBefore": { $exists: true, $lte: expect.any(Date) } }),
+            sort: { "meta.pendingTenantSync.notBefore": 1 },
             limit: 2,
         }));
         expect(pending()).toBe(2); // one due left + the not-yet-due one
         expect((await syncPendingTenantStatuses(lifecycle, new Date(), 2)).synced).toBe(1);
         expect(pending()).toBe(1); // only the not-yet-due marker stays
+    });
+
+    it("finishes the oldest due markers first", async () => {
+        const at = (id: string, parent: string, days: number) => makeSub({
+            _id: id, parent_id: parent, status: "cancelled",
+            meta: { pendingTenantSync: { at: daysFromNow(days), reason: "cancelled", notBefore: daysFromNow(days) } },
+        });
+        const t = tables([at(SUB, TENANT, -1), at(NEXT, OTHER_TENANT, -5), at("0000000000000000000000b3", "0000000000000000000000ac", -3)]);
+        const { db, lifecycle } = setup(t);
+        await syncPendingTenantStatuses(lifecycle, new Date(), 1);
+        expect((db.find("subscriptions", NEXT)!.meta as Row)).not.toHaveProperty("pendingTenantSync");
+        expect((db.find("subscriptions", SUB)!.meta as Row)).toHaveProperty("pendingTenantSync");
+    });
+});
+
+describe("an inactive (owner-chosen) tenant cannot escape the billing freeze", () => {
+    it("set inactive, then the subscription ends: tenant paused and writes are blocked", async () => {
+        const { sendEmails, lifecycle, tenantStatus } = setup(tables([makeSub({ cancelAt: daysFromNow(-1) })], "inactive"));
+        await cancelExpiredSubscriptions(lifecycle);
+        expect(tenantStatus()).toBe("paused");
+        expect(sendEmails).toHaveBeenCalledTimes(1);
+        expect(() => assertTenantActive({ _id: "u1", role: "owner", tenantId: { _id: TENANT, industry: "weddings", status: tenantStatus() as "paused" } })).toThrow(/currently frozen/);
+    });
+
+    it("an inactive tenant stays inactive when a payment reactivates its subscription", async () => {
+        const { db, webhook, tenantStatus } = setup(paidThrough(tables([makeSub({ status: "suspended", currentPeriodEnd: daysFromNow(-1) })], "inactive"), daysFromNow(-1)));
+        await dispatchWebhookEvent(paid("CAP-9"), webhook, "paypal");
+        expect(db.find("subscriptions", SUB)!.status).toBe("active");
+        expect(tenantStatus()).toBe("inactive");
+    });
+});
+
+describe("comp keeps a user's scheduled cancellation", () => {
+    const comp = (billing: Parameters<typeof compPlatformSubscription>[2], periodEnd: Date, expectedStatus = "active") =>
+        compPlatformSubscription({ subscriptionId: SUB, expectedStatus, periodEnd: periodEnd.toISOString(), reason: REASON }, OPERATOR, billing);
+
+    it("active row with a future cancelAt not yet cancelled at the provider: cancelAt moves to the comp end", async () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        const { db, billing } = setup(tables([makeSub({ currentPeriodEnd: daysFromNow(5), cancelAt: daysFromNow(5), paypalCancelledAt: null })]));
+        const compEnd = daysFromNow(30);
+        await comp(billing, compEnd);
+        const row = db.find("subscriptions", SUB)!;
+        expect(row.status).toBe("active");
+        expect(row.cancelAt).toEqual(compEnd);
+        expect(row.paypalCancelledAt).toBeNull();
+        // The provider is still cancelled 48h before the comp ends.
+        vi.setSystemTime(compEnd.getTime() - DAY);
+        expect(matchesFilter(row, getSubscriptionsPendingPayPalCancellationQuery(SYSTEM))).toBe(true);
+    });
+
+    it("active row whose cancelAt already passed: the comp replaces it (cancel-expired leaves it active)", async () => {
+        const { db, billing, lifecycle, tenantStatus } = setup(tables([makeSub({ currentPeriodEnd: daysFromNow(-1), cancelAt: daysFromNow(-1) })]));
+        await comp(billing, daysFromNow(30));
+        expect(db.find("subscriptions", SUB)).not.toHaveProperty("cancelAt");
+        await cancelExpiredSubscriptions(lifecycle);
+        expect(db.find("subscriptions", SUB)!.status).toBe("active");
+        expect(tenantStatus()).toBe("active");
+    });
+
+    it("is refused while the tenant has a scheduled plan change, writing nothing", async () => {
+        const scheduled = makeSub({ _id: NEXT, status: "scheduled", planId: "0000000000000000000000e2", scheduledActivationDate: daysFromNow(5) });
+        const { db, billing } = setup(tables([makeSub({ currentPeriodEnd: daysFromNow(5), cancelAt: daysFromNow(5) }), scheduled]));
+        await expect(comp(billing, daysFromNow(30))).rejects.toThrow(/scheduled plan change/);
+        expect(db.addItemsWithTransaction).not.toHaveBeenCalled();
+        expect(db.find("subscriptions", SUB)!.cancelAt).toEqual(expect.any(Date));
     });
 });

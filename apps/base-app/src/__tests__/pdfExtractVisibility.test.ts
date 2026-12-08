@@ -134,3 +134,14 @@ describe("/api/pdf/extract-and-update read visibility", () => {
         );
     });
 });
+
+describe("/api/pdf/extract-and-update on a paused (read-only) tenant", () => {
+    it("rejects with the frozen error before reading or writing", async () => {
+        setRequest("owner");
+        m.ctx!.userTenant = { ...makeUserTenant("owner"), tenantId: { _id: TENANT, industry: "weddings", status: "paused" } };
+
+        await expect(run()).rejects.toThrow(/currently frozen/);
+        expect(m.loadReferencedPdf).not.toHaveBeenCalled();
+        expect(m.updateItemFromDb).not.toHaveBeenCalled();
+    });
+});
