@@ -83,7 +83,7 @@ async function trackRoute(): Promise<{ received: number }> {
         configs: basicConfigs,
     };
 
-    let received = 0;
+    const writes: Promise<unknown>[] = [];
 
     for (const event of body.events) {
         // Destructure to strip server-controlled fields
@@ -102,8 +102,8 @@ async function trackRoute(): Promise<{ received: number }> {
             action = "create"; // fallback for invalid actions
         }
 
-        // Fire-and-forget — do not await
-        void writeUserActivity(
+        // Awaited below: on serverless a pending write dies with the response.
+        writes.push(writeUserActivity(
             {
                 requestId: ctx.requestId || undefined,
                 tenantId,
@@ -115,12 +115,20 @@ async function trackRoute(): Promise<{ received: number }> {
                 metadata: safeEvent.props,
             },
             deps,
-        );
-
-        received++;
+        ));
     }
 
-    return { received };
+    await settleActivityWrites(writes);
+    return { received: writes.length };
+}
+
+/** Waits for every write; a failed one is logged and never fails the request. */
+async function settleActivityWrites(writes: Promise<unknown>[]): Promise<void> {
+    const results = await Promise.allSettled(writes);
+    const failed = results.filter((r) => r.status === "rejected").length;
+    if (failed > 0) {
+        console.error(`[analytics/track] ${failed} of ${results.length} activity writes failed`);
+    }
 }
 
 export const POST = apiHandler(
