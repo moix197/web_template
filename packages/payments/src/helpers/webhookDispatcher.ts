@@ -892,8 +892,10 @@ async function dispatchSubscriptionSuspended(
         return { status: "ignored", message: "Subscription changed meanwhile; not suspended" };
     }
     // A payment recorded between the coverage check and this write saw the
-    // row still active and did not reactivate it: undo (CAS on `suspended`).
-    if (await coversCurrentPeriod(subscription, systemTenantId, deps)) {
+    // row still active and did not reactivate it: undo (CAS on `suspended`),
+    // unless the tenant activated another subscription meanwhile (one active
+    // per tenant; same rule as `reactivateSuspendedIfCovered`).
+    if (await revertableSuspension(subscription, systemTenantId, deps)) {
         await updateItemFromDb({
             category: "subscriptions",
             id,
@@ -914,6 +916,17 @@ async function dispatchSubscriptionSuspended(
         await resolveTenantStatusForEndedSubscription(subscription, endedSubscriptionDeps(deps, systemTenantId));
     }
     return { status: "processed", message, invoiceStatus: "suspended" };
+}
+
+/** The just-suspended row is covered by a payment that landed meanwhile and no other subscription of the tenant is active. */
+async function revertableSuspension(subscription: SubscriptionDoc, systemTenantId: string, deps: WebhookDispatchDeps): Promise<boolean> {
+    if (!(await coversCurrentPeriod(subscription, systemTenantId, deps))) return false;
+    if ((await findOtherActiveSubscriptions(subscription, systemTenantId, deps)).length === 0) return true;
+    console.error("[payments] Payment landed for a suspended subscription while another is active; not reverted", {
+        subscriptionId: subscription._id.toString(),
+        tenantId: subscription.parent_id.toString(),
+    });
+    return false;
 }
 
 /**
