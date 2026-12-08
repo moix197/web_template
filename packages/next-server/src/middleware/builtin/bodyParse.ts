@@ -1,4 +1,32 @@
-import type { MiddlewareModule } from "../types";
+import type { BodyParseConfig, MiddlewareModule } from "../types";
+import {
+    BodyTooLargeError,
+    readBoundedText,
+    rejectDeclaredBodyLength,
+} from "../../api/boundedRequestBody";
+
+/** Default JSON body cap when neither the route nor `API_JSON_MAX_BYTES` sets one. */
+export const DEFAULT_JSON_MAX_BYTES = 1024 * 1024;
+
+/** Route override, else `API_JSON_MAX_BYTES` (positive integer), else 1 MiB. */
+export function resolveJsonMaxBytes(cfg: BodyParseConfig | undefined): number {
+    if (cfg?.maxBytes && cfg.maxBytes > 0) return cfg.maxBytes;
+    const fromEnv = Number(process.env.API_JSON_MAX_BYTES);
+    return Number.isInteger(fromEnv) && fromEnv > 0 ? fromEnv : DEFAULT_JSON_MAX_BYTES;
+}
+
+/** The JSON body read behind the byte cap; throws `BodyTooLargeError` (413) past it, null when malformed. */
+async function readCappedJson(req: Request, maxBytes: number): Promise<unknown> {
+    if (rejectDeclaredBodyLength(req, maxBytes, { requireLength: false })) {
+        throw new BodyTooLargeError();
+    }
+    const text = await readBoundedText(req.clone(), maxBytes);
+    try {
+        return JSON.parse(text);
+    } catch {
+        return null;
+    }
+}
 
 /**
  * Built-in module: pre-parses JSON bodies into `ctx.body` exactly once.
@@ -14,6 +42,12 @@ import type { MiddlewareModule } from "../types";
  * avoiding wasted work and keeping non-JSON request bodies fully
  * available to the handler.
  *
+ * Size cap: JSON bodies are read behind a byte cap (route `bodyParse.maxBytes`,
+ * else env `API_JSON_MAX_BYTES`, else 1 MiB). This runs before auth, so an
+ * anonymous client cannot make the server buffer an unbounded body: a
+ * declared or streamed size past the cap throws `BodyTooLargeError` (413).
+ * Content-Length is not required (the stream is counted).
+ *
  * Null-safe by design: malformed JSON, missing/non-JSON content-type,
  * multipart bodies, and zero-length bodies all set `ctx.body = null`
  * rather than throwing. A throw here would crash routes that legitimately
@@ -24,9 +58,9 @@ import type { MiddlewareModule } from "../types";
  * that need to distinguish must read `ctx.req` directly. In practice no
  * route accepts literal `null` as a meaningful payload.
  */
-export const bodyParse: MiddlewareModule = {
+export const bodyParse: MiddlewareModule<BodyParseConfig | undefined> = {
     name: "bodyParse",
-    async before(ctx) {
+    async before(ctx, cfg) {
         const ct = (ctx.req.headers.get("content-type") ?? "").toLowerCase();
         const cl = ctx.req.headers.get("content-length");
 
@@ -53,14 +87,9 @@ export const bodyParse: MiddlewareModule = {
             return;
         }
 
-        try {
-            ctx.body = await ctx.req.clone().json();
-        } catch {
-            // Malformed JSON despite the application/json header.
-            // Leave as null rather than throwing — the handler can
-            // still re-read the original request if it wants the raw
-            // bytes.
-            ctx.body = null;
-        }
+        // Malformed JSON despite the application/json header stays null
+        // (the handler can still re-read the original request); an
+        // oversized body throws 413.
+        ctx.body = await readCappedJson(ctx.req, resolveJsonMaxBytes(cfg));
     },
 };

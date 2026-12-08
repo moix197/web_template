@@ -3045,7 +3045,8 @@ payment and Gmail push webhooks read their raw body capped at 1 MiB (413). `/api
 applies delete's owner rule (uploader, or a role with global `fileSystem` visibility) plus the same item
 update check on the `<tenantId>/<category>/<itemId>` folder the entry lives in; category roots and item
 folders cannot be renamed, the new name must pass `isSafeItemName`, may not be ObjectId-shaped and may
-not collide with a sibling. Content types outside an
+not collide with a sibling. `createFolder` likewise refuses ObjectId-shaped names at the `<tenantId>/<category>/<name>` level
+(where item folders live). Content types outside an
 allowlist (images, PDF, plain text/CSV, Office, zip, mp3/mp4) are stored as `application/octet-stream`.
 File-object fields (`validateFileObject`) only accept URLs under `NEXT_PUBLIC_SUPABASE_URL/storage/v1/`
 or `NEXT_PUBLIC_IMAGE_BASE_URL` (https-only when neither is set). `/api/pdf/extract-and-update` never
@@ -3949,6 +3950,7 @@ PAYMENT_ENCRYPTION_SALT=your-encryption-salt
 SYSTEM_TENANT_ID=your-system-tenant-id              # Admin tenant ID (required for workers)
 UPLOADS_ROOT_PATH=path_to_uploads_directory         # File upload directory
 UPLOAD_MAX_BYTES=26214400                           # Optional: per-file upload cap (default 25 MiB)
+API_JSON_MAX_BYTES=1048576                          # Optional: JSON body cap for middleware routes (default 1 MiB; create/update/bulkCreate allow 8 MiB)
 MAGIC_LINK_RATE_LIMIT_PER_EMAIL_IP=3                # Optional: magic-link requests per email + client IP per window
 MAGIC_LINK_RATE_LIMIT_PER_EMAIL=5                   # Optional: magic-link requests per email (all IPs) per window (default 5)
 RATE_LIMIT_TRUSTED_PROXY=1                          # Docker only: reverse proxies APPENDING X-Forwarded-For (unset = no client IP, see below)

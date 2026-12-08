@@ -230,8 +230,15 @@ export type ObservabilityConfig = {
  * Future modules (usageLimit, audit) attach as additional optional keys
  * on this same shape.
  */
+/** `bodyParse` options: `maxBytes` overrides the JSON body cap for this route. */
+export interface BodyParseConfig {
+    maxBytes?: number;
+}
+
 export interface RouteConfig {
     auth?: AuthConfig;
+    /** JSON body cap override (default: env `API_JSON_MAX_BYTES`, else 1 MiB). */
+    bodyParse?: BodyParseConfig;
     /**
      * Rate-limit policy for this route. When set, `rateLimitMiddleware`
      * (from `@moix197/rate-limit`) is appended to the middleware chain by
