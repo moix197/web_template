@@ -170,9 +170,12 @@ function assertUniqueIndexes(category: string, rows: Row[]): void {
 export function createMemoryDb(tables: MemoryTables) {
     const table = (category: string) => (tables[category] ??= []);
 
-    const getDataFromDb = mockGetDataFromDb(async ({ category, data }: DbReadQuery) =>
+    const getDataFromDb = mockGetDataFromDb(async ({ category, data, limit }: DbReadQuery) =>
         // Copies, like lean reads: later writes never change a row already read.
-        table(category).filter((row) => matchesFilter(row, data ?? {})).map((row) => structuredClone(row)),
+        table(category)
+            .filter((row) => matchesFilter(row, data ?? {}))
+            .slice(0, limit && limit > 0 ? limit : undefined)
+            .map((row) => structuredClone(row)),
     );
 
     /** Runs `write` on a copy of the tables and keeps it only when every unique index still holds. */

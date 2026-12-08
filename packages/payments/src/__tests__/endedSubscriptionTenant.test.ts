@@ -10,7 +10,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { dispatchWebhookEvent } from "../helpers/webhookDispatcher";
 import { activateScheduledSubscriptions, cancelExpiredSubscriptions } from "../helpers/subscriptionLifecycle";
-import { resolveTenantStatusForEndedSubscription } from "../helpers/endedSubscriptionTenant";
+import { resolveTenantStatusForEndedSubscription, syncPendingTenantStatuses } from "../helpers/endedSubscriptionTenant";
 import { cancelPlatformSubscription, compPlatformSubscription } from "../helpers/billingAdminActions";
 import type { BillingOperator } from "../helpers/billingAdminCore";
 import type { CanonicalPaymentEvent } from "../interface";
@@ -548,5 +548,31 @@ describe("a refund on a row already suspended inside its grace", () => {
         expect(db.find("subscriptions", SUB)!.meta).not.toHaveProperty("pendingTenantSync");
         await cancelExpiredSubscriptions(lifecycle);
         expect(sendEmails).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("the pending tenant sync scan", () => {
+    const due = (id: string, parent: string) => makeSub({
+        _id: id, parent_id: parent, status: "cancelled",
+        meta: { pendingTenantSync: { at: daysFromNow(-1), reason: "cancelled", notBefore: daysFromNow(-1) } },
+    });
+
+    it("reads only due markers, in a bounded batch per run; the rest are finished by the next run", async () => {
+        const t = tables([due(SUB, TENANT), due(NEXT, OTHER_TENANT), due("0000000000000000000000b3", "0000000000000000000000ac")]);
+        t.subscriptions.push(makeSub({
+            _id: "0000000000000000000000b4", status: "suspended",
+            meta: { pendingTenantSync: { at: new Date(), reason: "payment_failed", notBefore: daysFromNow(2) } },
+        }));
+        const { db, lifecycle } = setup(t);
+        const pending = () => db.tables.subscriptions.filter((row) => (row.meta as Row | undefined)?.pendingTenantSync).length;
+
+        expect((await syncPendingTenantStatuses(lifecycle, new Date(), 2)).synced).toBe(2);
+        expect(db.getDataFromDb).toHaveBeenCalledWith(expect.objectContaining({
+            data: expect.objectContaining({ "meta.pendingTenantSync.notBefore": { $lte: expect.any(Date) } }),
+            limit: 2,
+        }));
+        expect(pending()).toBe(2); // one due left + the not-yet-due one
+        expect((await syncPendingTenantStatuses(lifecycle, new Date(), 2)).synced).toBe(1);
+        expect(pending()).toBe(1); // only the not-yet-due marker stays
     });
 });
