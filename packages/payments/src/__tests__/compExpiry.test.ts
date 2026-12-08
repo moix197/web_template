@@ -92,7 +92,7 @@ describe("comp expiry", () => {
             expect.objectContaining({
                 category: "subscriptions",
                 data: { status: "cancelled" },
-                filterValues: { tenantId: SYSTEM }, // cross-tenant sweep: each write pinned
+                filterValues: { tenantId: SYSTEM, status: "active" }, // pinned + compare-and-set on the status read
             }),
         );
     });

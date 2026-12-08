@@ -454,14 +454,24 @@ export class MercadoPagoProvider implements PaymentProvider {
             occurredAt: payment.date_last_updated ?? undefined,
         };
 
-        // A recurring charge that did not succeed → subscription.payment_failed → dispatcher
-        // suspends the subscription. This covers rejected and cancelled charges, and also a
-        // `refunded` recurring charge: a refund here means the period's payment effectively did
-        // not stand, so the subscription must be suspended rather than treated as a money-back
-        // refund. (Standalone refunds arrive as `payment`/`payment.updated` events and are routed
-        // to `payment.refunded` by parseOneOffPaymentEvent — not through this recurring path.)
-        // The dispatcher's dispatchSubscriptionSuspended path supports direct subscriptionId
-        // lookup (no providerSubscriptionId required) for exactly this case.
+        // A refunded / charged-back recurring charge is a refund of THAT charge:
+        // recorded against its transaction + invoice; the subscription is
+        // suspended only if that charge was what paid the current period.
+        if (mpStatus === "refunded" || mpStatus === "charged_back") {
+            return {
+                type: mpStatus === "refunded" ? "payment.refunded" : "payment.reversed",
+                tenantId: systemTenantId,
+                providerEventId,
+                captureId: stablePaymentId,
+                paymentReference: externalRef || undefined,
+                occurredAt: claims.occurredAt,
+                raw: rawBody,
+            };
+        }
+
+        // A rejected / cancelled recurring charge → subscription.payment_failed: the
+        // dispatcher suspends an active subscription unless money covers the
+        // current period (direct subscriptionId lookup, no PreApproval id here).
         if (MP_FAILED_PAYMENT_STATUSES.includes(mpStatus)) {
             return {
                 type: "subscription.payment_failed",
@@ -625,6 +635,7 @@ export class MercadoPagoProvider implements PaymentProvider {
 
         return {
             type: "subscription.payment_failed",
+            chargeKind: "proration",
             tenantId: systemTenantId,
             providerEventId,
             subscriptionId,

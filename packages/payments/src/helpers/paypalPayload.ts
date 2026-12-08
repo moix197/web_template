@@ -49,6 +49,8 @@ export interface PayPalWebhookResource {
     custom_id?: string;
     billing_agreement_id?: string;
     capture_id?: string;
+    /** Refund of a subscription sale (`PAYMENT.SALE.REFUNDED`): the refunded sale id. */
+    sale_id?: string;
     amount?: PayPalWebhookAmount;
     purchase_units?: PayPalWebhookPurchaseUnit[];
     links?: PayPalWebhookLink[];
@@ -121,6 +123,7 @@ function readResource(value: unknown): PayPalWebhookResource | undefined {
         custom_id: readString(value.custom_id),
         billing_agreement_id: readString(value.billing_agreement_id),
         capture_id: readString(value.capture_id),
+        sale_id: readString(value.sale_id),
         amount: readAmount(value.amount),
         purchase_units: readArray(value.purchase_units, readPurchaseUnit),
         links: readArray(value.links, readLink),
