@@ -54,6 +54,12 @@ describe("POST /api/realtime/sessions", () => {
         },
     );
 
+    it("answers 413 for a body past its 64 KiB cap without touching the DB", async () => {
+        const res = await POST(makeRequest({ sessions: [SESSION], pad: "x".repeat(70 * 1024) }));
+        expect(res.status).toBe(413);
+        expect(m.getDataFromDb).not.toHaveBeenCalled();
+    });
+
     it("answers the memberships to disconnect", async () => {
         m.getDataFromDb.mockImplementation(async ({ category }: { category: string }) =>
             category === "users" ? [{ _id: SESSION.userId, role: "banned" }] : category === "tenants" ? [{ _id: TENANT }] : [],

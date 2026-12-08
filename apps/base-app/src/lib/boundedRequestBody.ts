@@ -2,7 +2,8 @@
 export * from "@moix197/next-server/src/api/boundedRequestBody";
 
 /**
- * JSON cap for the generic item write routes (create / update / bulkCreate).
+ * Body cap for the generic item write routes (create / update / bulkCreate /
+ * bulkUpdate).
  * A book item is saved whole (`pages[].content` HTML), which can pass the
  * 1 MiB default; 8 MiB stays well under Mongo's 16 MB document limit.
  */
