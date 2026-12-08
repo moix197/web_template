@@ -11,7 +11,7 @@ import {
     isValidPdfBuffer,
 } from "@moix197/pdf_handler";
 import type { ExtractionPattern } from "@moix197/pdf_handler";
-import { getNestedValue, broadcastRealtimeEvent, callToString, idToString, readProperty } from "@moix197/helpers";
+import { assertTenantActive, getNestedValue, broadcastRealtimeEvent, callToString, idToString, readProperty } from "@moix197/helpers";
 import type { CategoryConfig, CategoryDataDef, DataRecord } from "@moix197/helpers";
 import { runConfigActions } from "@moix197/helpers/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
@@ -44,7 +44,14 @@ interface ExtractAndUpdateRequestBody {
     activeTenant?: { _id?: string };
 }
 
+// Same exemptions as /api/update: membership and tenant rows stay manageable while paused.
+const SKIPPED_CATEGORIES = ["tenants", "users", "userTenants"];
+
 async function extractAndUpdateRoute() {
+    // Outside the try below (it turns errors into a 200 `{ err }`): a paused
+    // tenant is read-only and gets the same error as the other write routes.
+    const gate = getRequestContext();
+    assertTenantActive(gate.userTenant, (gate.body as ExtractAndUpdateRequestBody | null)?.category, SKIPPED_CATEGORIES);
     try {
         const ctx = getRequestContext();
         const body = ctx.body as ExtractAndUpdateRequestBody;
