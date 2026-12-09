@@ -367,7 +367,7 @@ export default defineIndustry({
 | `key` | yes | Industry id stored on the tenant. Must match `/^[a-z][a-z0-9_]*$/`; `common` and the legacy keys (`lovebooks`, `custom`) are reserved. |
 | `label` | yes | `{ en, es }` display name. |
 | `visibility` | yes | `public` industries can be offered to users; `internal` ones (e.g. `system`) are not. |
-| `roles` | yes | `custom`: hand-written role set in `data/roles/registry.ts`. `standard`: generated least-privilege preset (not yet derived: role derivation from the registry is a follow-up change). |
+| `roles` | yes | `custom`: hand-written role set in `data/roles/registry.ts`. `standard`: the generated least-privilege preset below (no edit to the roles file). |
 | `categories` | yes | Category key -> config, overlaid on the common categories for this industry. |
 | `navCategories` | no | Dashboard nav categories (may include common keys). |
 | `home` | no | Dashboard home widgets (`HomeConfig`). |
@@ -381,6 +381,21 @@ export default defineIndustry({
 - `getConfigByCategory(industry)`: the common configs overlaid with the entry's `categories`. A legacy or unknown value gets the common configs only.
 - `getHomeConfig(industry)`: the entry's `home`, or `null`.
 - `basicConfigs`: also gains any entry config that `configs.ts` does not list yet.
+- The "new workspace" industry select (`tenants.ts`, `buildIndustrySelect`): the `public` entries in registration order (`{ value: key, name: label }`); the default is the first one.
+- The `Tenant.industry` enum and `Industry` type (`Tenants.model.ts`): every registry key plus the legacy keys. A deployment subset may filter the select, never the enum (stored tenants must stay valid).
+- `industryRoleRegistry` (`data/roles/registry.ts`, built by `buildIndustryRoleRegistry` in `data/roles/standardRoles.ts`): the hand-written sets first, then the preset for each `standard` entry. It throws `Role registry: …` at module load when a `custom` entry has no hand-written set, a hand-written set has no entry, or a `standard` entry also has a hand-written set.
+
+**Standard role preset** (`buildStandardRoles(ownCategoryKeys)`; "own" = the keys of the entry's `categories`). No `fieldPermissions`, no `globalVisibility`:
+
+| Role (rank) | Permissions |
+|---|---|
+| `owner` (100) | `["*"]` |
+| `member` (50) | `<own>:create`, `<own>:read`, `<own>:update` for each own category, `tenants:read`, `userTenants:read`, `userPreferences:*` |
+| `viewer` (10) | `<own>:read` for each own category, `tenants:read`, `userPreferences:*` |
+
+Only `owner` manages members, roles, invites and the workspace; `member` and `viewer` hold no delete grant and no `tenants`/`userTenants`/`invites` write grant, so the membership guard's rank and last-owner checks never let them act.
+
+**Legacy industry keys** (`LEGACY_INDUSTRY_KEYS`: `lovebooks`, `custom`) are stored values with no entry. They stay valid in the Tenant enum and resolve fail-closed, like any unknown value: common configs only, no role set (`expandPermissions` grants nothing, `getRoleOptionsForIndustry` returns `[]`) and no home (`null`).
 
 **Category-key rules** (category keys are global; `buildIndustryRegistry` and `assertCategoryKeysUnique` throw at module load, naming the key and both owners):
 
