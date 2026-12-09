@@ -27,6 +27,7 @@ import { setupMailer } from "@/config/setupMailer";
 import { setupDurableRateLimitStore } from "@/config/setupRateLimit";
 import { setRequestLocale } from "@moix197/i18n/server";
 import { isRecord } from "@moix197/helpers";
+import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 
 /**
  * Route handlers may declare either signature:
@@ -150,8 +151,9 @@ function withCtxArity(handlers: Handlers): {
  * User-supplied values win — passing `secret` or `models` explicitly
  * (e.g. in a test rig) overrides the defaults.
  *
- * Why throw here: if `NEXTAUTH_SECRET` is missing AND the caller did
- * not supply a secret, the guard ultimately receives `undefined` and
+ * Why throw here: if no session secret resolves (`getSessionSecret()`:
+ * AUTH_SECRET → NEXTAUTH_SECRET → derived from APP_SECRET) AND the caller
+ * did not supply a secret, the guard ultimately receives `undefined` and
  * `getAuthToken` silently produces `null`, which surfaces downstream
  * as an opaque "missing system permissions" error. Failing loud at
  * the wiring boundary turns deployment misconfig into an obvious
@@ -165,20 +167,20 @@ function withCtxArity(handlers: Handlers): {
  * here, or membership checks for those routes will silently diverge.
  */
 function withAuthDefaults(auth: AuthConfig): AuthConfig {
-    const envSecret = process.env.NEXTAUTH_SECRET;
+    const envSecret = getSessionSecret();
     // Defer the presence check to runtime: `withAuthDefaults` runs at module
     // load (via `export const POST = customApiHandler(...)`), which `next build`
     // triggers while collecting page data. The secret is never used
     // cryptographically at build — it is only read at REQUEST time by
     // `getAuthToken`. Throwing here would fail the production build on a
-    // perfectly valid deploy that injects NEXTAUTH_SECRET at runtime, so we
+    // perfectly valid deploy that injects the secret at runtime, so we
     // skip the guard during the build phase (same guard `ensureConfigSetup`
     // uses). The throw still fires on the first auth-protected request at
     // runtime if the secret is genuinely missing.
     const isBuildPhase = process.env.NEXT_PHASE === "phase-production-build";
     if (!envSecret && !auth.secret && !isBuildPhase) {
         throw new Error(
-            "NEXTAUTH_SECRET is not set and no `secret` was supplied to routeConfig.auth"
+            "no session secret (AUTH_SECRET/NEXTAUTH_SECRET/APP_SECRET) and no `secret` was supplied to routeConfig.auth"
         );
     }
     return {

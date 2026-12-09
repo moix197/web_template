@@ -45,6 +45,7 @@ import { verifyOtpCode, type VerifyOtpDeps, type VerifyOtpResult } from "@/lib/v
 import { encode as encodeJwt } from "next-auth/jwt";
 import { NextResponse } from "next/server";
 import { resolveSessionMaxAgeSeconds } from "@moix197/auth/src/server/sessionPolicy";
+import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 
 /**
  * Determine the correct session cookie name for the current environment.
@@ -71,10 +72,10 @@ async function handleVerifyOtp(req: Request) {
     const sessionMaxAge = resolveSessionMaxAgeSeconds(
         process.env.AUTH_SESSION_MAX_AGE_SECONDS,
     );
-    const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
+    const secret = getSessionSecret();
 
     if (!secret) {
-        console.error("[verify-otp] NEXTAUTH_SECRET is not set");
+        console.error("[verify-otp] no session secret (AUTH_SECRET/NEXTAUTH_SECRET/APP_SECRET)");
         throw new UserFacingError({ key: "errors.serverConfigError", statusCode: 500 });
     }
 

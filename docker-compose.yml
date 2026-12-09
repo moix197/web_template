@@ -68,6 +68,8 @@ services:
       # Auth
       NEXTAUTH_URL: ${NEXTAUTH_URL}
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      # Every unset internal secret is derived from it; must equal the realtime one
+      APP_SECRET: ${APP_SECRET:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
 
@@ -152,7 +154,10 @@ services:
       - "${WS_HOST_PORT:-4001}:4001"
     environment:
       WS_PORT: 4001
-      WS_SECRET: ${WS_SECRET:?WS_SECRET is required (min 32 chars, e.g. openssl rand -hex 32)}
+      # WS_SECRET (min 32 chars) wins; when unset it is derived from APP_SECRET
+      # (same value as the app's). The server refuses to start without either.
+      WS_SECRET: ${WS_SECRET:-}
+      APP_SECRET: ${APP_SECRET:-}
 
       # Browser origins allowed to open sockets (comma list); falls back to NEXTAUTH_URL.
       # The server refuses to start in production when neither is set.

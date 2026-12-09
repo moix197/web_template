@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // ============================================
 // Module-level mocks
@@ -80,7 +80,7 @@ vi.mock("@/config/setupRateLimit", () => ({
 
 // Import after mocks so the module picks them up
 import { customApiHandler } from "../lib/customApiHandler";
-import { refreshLocaleFromUserPreferences, tryGetRequestContext } from "@moix197/next-server";
+import { composeMiddleware, refreshLocaleFromUserPreferences, tryGetRequestContext } from "@moix197/next-server";
 import { setRequestLocale } from "@moix197/i18n/server";
 
 /** Builds a minimal fake GET Request */
@@ -162,5 +162,63 @@ describe("customApiHandler — locale wiring", () => {
 
         expect(refreshLocaleFromUserPreferences).not.toHaveBeenCalled();
         expect(setRequestLocale).not.toHaveBeenCalled();
+    });
+});
+
+// ============================================
+// customApiHandler — session secret defaults (AUTH → NEXTAUTH → APP_SECRET)
+// ============================================
+describe("customApiHandler — auth secret wiring", () => {
+    const V = "0123456789abcdef0123456789abcdef";
+    const DERIVED_SESSION = "1dc7ea87376b6b43218861ed0195714a0a8e08434bf2356595c0630b94b8d696";
+
+    function setEnv(env: { AUTH_SECRET?: string; NEXTAUTH_SECRET?: string; APP_SECRET?: string }) {
+        vi.stubEnv("AUTH_SECRET", env.AUTH_SECRET ?? "");
+        vi.stubEnv("NEXTAUTH_SECRET", env.NEXTAUTH_SECRET ?? "");
+        vi.stubEnv("APP_SECRET", env.APP_SECRET ?? "");
+        vi.stubEnv("NEXT_PHASE", "");
+    }
+
+    /** The `auth.secret` customApiHandler hands to the middleware chain. */
+    function wiredAuthSecret(): string | undefined {
+        customApiHandler({ GET: async () => ({ ok: true }) }, { auth: { action: "read" } });
+        const call = vi.mocked(composeMiddleware).mock.calls.at(-1)?.[0] as
+            | { routeConfig?: { auth?: { secret?: string } } }
+            | undefined;
+        return call?.routeConfig?.auth?.secret;
+    }
+
+    afterEach(() => {
+        vi.unstubAllEnvs();
+    });
+
+    it("APP_SECRET only: the route receives the derived session secret", () => {
+        setEnv({ APP_SECRET: V });
+        expect(wiredAuthSecret()).toBe(DERIVED_SESSION);
+    });
+
+    it("AUTH_SECRET only: no longer throws and wires AUTH_SECRET", () => {
+        setEnv({ AUTH_SECRET: "a" });
+        expect(wiredAuthSecret()).toBe("a");
+    });
+
+    it.each([
+        [{ NEXTAUTH_SECRET: "n", APP_SECRET: V }, "n"],
+        [{ AUTH_SECRET: "a", APP_SECRET: V }, "a"],
+        [{ AUTH_SECRET: "a", NEXTAUTH_SECRET: "n" }, "a"],
+    ])("explicit secret wins: %j → %s", (env, expected) => {
+        setEnv(env);
+        expect(wiredAuthSecret()).toBe(expected);
+    });
+
+    it("nothing set: still throws", () => {
+        setEnv({});
+        expect(() => wiredAuthSecret()).toThrow(/no session secret \(AUTH_SECRET\/NEXTAUTH_SECRET\/APP_SECRET\)/);
+    });
+
+    it("nothing set during next build: skips the throw", () => {
+        setEnv({});
+        vi.stubEnv("NEXT_PHASE", "phase-production-build");
+        expect(wiredAuthSecret()).toBeUndefined();
     });
 });

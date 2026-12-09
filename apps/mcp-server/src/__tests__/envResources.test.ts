@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync } from "fs";
 import { resolve } from "path";
-import { ENV_DOCUMENTATION, ENV_DOC_INTENTIONAL_OMISSIONS } from "../resources/envResources.js";
+import { ENV_DOCUMENTATION, ENV_DOC_INTENTIONAL_OMISSIONS, ENV_DOC_PENDING_EXAMPLE } from "../resources/envResources.js";
 
 // ---------------------------------------------------------------------------
 // Env doc guard tests — protect envResources.ts against silent drift.
@@ -73,10 +73,37 @@ describe("envResources — no stale documented vars", () => {
     it("every documented var is active in .env.example or allowlisted", () => {
         const activeVars = new Set(ACTIVE_VARS);
         const stale = ENV_DOCUMENTATION.map((e) => e.name).filter(
-            (name) => !activeVars.has(name) && !ENV_DOC_INTENTIONAL_OMISSIONS.has(name)
+            (name) => !activeVars.has(name) && !ENV_DOC_INTENTIONAL_OMISSIONS.has(name) && !ENV_DOC_PENDING_EXAMPLE.has(name)
         );
         // A documented var that is neither active nor allowlisted is stale drift.
         expect(stale).toEqual([]);
+    });
+
+    it("pending vars are documented and leave the pending list once active in .env.example", () => {
+        const documented = new Set(ENV_DOCUMENTATION.map((e) => e.name));
+        const pending = [...ENV_DOC_PENDING_EXAMPLE];
+        expect(pending.filter((name) => !documented.has(name))).toEqual([]);
+        expect(pending.filter((name) => ACTIVE_VARS.includes(name))).toEqual([]);
+    });
+
+    it("documents APP_SECRET and its derivation", () => {
+        const entry = ENV_DOCUMENTATION.find((e) => e.name === "APP_SECRET");
+        expect(entry?.description).toContain("derived");
+        expect(entry?.publiclyExposed).toBe(false);
+    });
+
+    it("secrets derivable from APP_SECRET are not marked required", () => {
+        const byName = new Map(ENV_DOCUMENTATION.map((e) => [e.name, e]));
+        expect(byName.get("NEXTAUTH_SECRET")?.required).toBe(false);
+        expect(byName.get("NEXTAUTH_SECRET")?.description).toContain("Required unless APP_SECRET is set");
+        for (const name of ["PAYMENT_ENCRYPTION_KEY", "PAYMENT_ENCRYPTION_SALT"]) {
+            expect(byName.get(name)?.required).toBe(false);
+            expect(byName.get(name)?.description).toContain("optional as a pair: derived from APP_SECRET when both are unset");
+        }
+        expect(byName.get("APP_SECRET")?.description).toContain("PAYMENT_ENCRYPTION_KEY/_SALT");
+        expect(byName.get("WS_SECRET")?.required).toBe(false);
+        expect(byName.get("WS_SECRET")?.description).toContain("Required unless APP_SECRET is set");
+        expect(byName.get("APP_SECRET")?.description).toContain("WS_SECRET");
     });
 });
 

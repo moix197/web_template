@@ -14,6 +14,7 @@ import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { requireUserWithRole } from "@moix197/web_auth";
+import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 import {
     QueueManager,
     VALID_QUEUE_NAMES,
@@ -53,7 +54,7 @@ async function runQueueAction(req: Request): Promise<ActionResponse> {
     await requireUserWithRole({
         req,
         allowedSystemRoles: ["owner"],
-        secret: process.env.NEXTAUTH_SECRET!,
+        secret: getSessionSecret(),
         category: "userTenants",
         models: basicModels,
         data: { tenantId: requireSystemTenantId() },
