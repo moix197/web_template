@@ -13,13 +13,7 @@ import {
     getUserLastTenantSlug,
     setUserLastTenantSlug,
 } from "@moix197/helpers";
-import type {
-    CategoryConfig,
-    ClientCategoryConfig,
-    ConfigIcon,
-    CustomActionDef,
-    NavParentDef,
-} from "@moix197/helpers";
+import type { ClientCategoryConfig } from "@moix197/helpers";
 import { resolveConfigLocales, useLocale } from "@moix197/i18n";
 
 /**
@@ -46,7 +40,10 @@ type TenantsListResponse = {
 type FilteredConfigsResponse = {
     err?: { message?: string } | true;
     message?: string;
-    value?: { configs?: Readonly<Record<string, ClientCategoryConfig>> };
+    value?: {
+        industry?: string;
+        configs?: Readonly<Record<string, ClientCategoryConfig>>;
+    };
 };
 
 // Context for user-level dashboard data (not tenant-specific)
@@ -67,116 +64,14 @@ export function useDashboardRoot() {
 }
 
 // Import configs for metadata only (icons, etc.) - not for filtering
-import videography_projects from "@/data/config/videography_projects";
-import wedding_videography_tasks from "@/data/config/wedding_videography_tasks";
-import weddings from "@/data/config/weddings";
-import usersConfig from "@/data/config/users";
-import plansConfig from "@/data/config/plans";
-import paymentsConfig from "@/data/config/payments";
-import merchantAccountConfig from "@/data/config/merchantAccount";
 import tenantsConfig from "./data/config/tenants";
-import userTenantsConfig from "./data/config/userTenants";
-import invitesConfig from "./data/config/invites";
-import subscriptionsConfig from "./data/config/subscriptions";
-import contactsConfig from "./data/config/contacts";
-import expensesConfig from "./data/config/expenses";
-import membershipsConfig from "./data/config/memberships";
-import interestsConfig from "./data/config/interests";
-import transactionsConfig from "@/data/config/transactions";
-import addonsConfig from "@/data/config/addons";
-import deliverablesConfig from "@/data/config/deliverables";
-import notificationsConfig from "@/data/config/notifications";
-import filterPresetsConfig from "@/data/config/filterPresets";
-import invoicesConfig from "@/data/config/invoices";
-import fileSystemConfig from "@/data/config/fileSystem";
-import commentsConfig from "@/data/config/comments";
-import emailIntegrationsConfig from "@/data/config/emailIntegrations";
-import incomingEmailsConfig from "@/data/config/incomingEmails";
-import aiEmailDraftsConfig from "@/data/config/aiEmailDrafts";
-import discardedEmailsConfig from "@/data/config/discardedEmails";
-import shootSessionsConfig from "@/data/config/shoot_sessions";
-import queueJobHistoryConfig from "@/data/config/queueJobHistory";
-import userActivityConfig from "@/data/config/userActivity";
-import userPreferencesConfig from "@/data/config/userPreferences";
-
-/** Non-serializable config parts the API cannot send, merged back in by category. */
-type ConfigMetadataEntry = {
-    icon?: ConfigIcon;
-    customActions?: readonly CustomActionDef[];
-    navParentDef?: NavParentDef;
-};
-
-/** A config's `data.icon` (configs not declared via `defineCategoryConfig` type `data` loosely). */
-function iconOf(cfg: {
-    readonly data: { readonly name: string; readonly icon?: ConfigIcon };
-}): ConfigIcon | undefined {
-    return cfg.data?.icon;
-}
-
-/** The `data` keys the nav-parent discovery reads. */
-type NavParentSource = {
-    readonly data: Pick<CategoryConfig["data"], "name" | "configName" | "navParentDef">;
-};
-
-// Metadata map for non-serializable properties (icons, customActions, etc.)
-const configMetadata: Record<string, ConfigMetadataEntry> = {
-    users: { icon: iconOf(usersConfig) },
-    tenants: { icon: iconOf(tenantsConfig) },
-    userTenants: { icon: iconOf(userTenantsConfig) },
-    invites: { icon: iconOf(invitesConfig) },
-    payments: { icon: iconOf(paymentsConfig) },
-    transactions: { icon: iconOf(transactionsConfig) },
-    contacts: { icon: iconOf(contactsConfig) },
-    plans: { icon: iconOf(plansConfig) },
-    expenses: { icon: iconOf(expensesConfig) },
-    merchantAccounts: { icon: iconOf(merchantAccountConfig) },
-    subscriptions: { icon: iconOf(subscriptionsConfig) },
-    memberships: { icon: iconOf(membershipsConfig) },
-    projects: { icon: iconOf(videography_projects) },
-    tasks: {
-        icon: iconOf(wedding_videography_tasks),
-        customActions: wedding_videography_tasks.itemsTable?.customActions,
-    },
-    weddings: { icon: iconOf(weddings) },
-    interests: { icon: iconOf(interestsConfig) },
-    addons: { icon: iconOf(addonsConfig) },
-    deliverables: { icon: iconOf(deliverablesConfig) },
-    notifications: { icon: iconOf(notificationsConfig) },
-    filterPresets: { icon: iconOf(filterPresetsConfig) },
-    invoices: { icon: iconOf(invoicesConfig) },
-    fileSystem: { icon: iconOf(fileSystemConfig) },
-    comments: { icon: iconOf(commentsConfig) },
-    emailIntegrations: { icon: iconOf(emailIntegrationsConfig) },
-    incomingEmails: { icon: iconOf(incomingEmailsConfig) },
-    aiEmailDrafts: { icon: iconOf(aiEmailDraftsConfig) },
-    discardedEmails: { icon: iconOf(discardedEmailsConfig) },
-    shoot_sessions: { icon: iconOf(shootSessionsConfig) },
-    queueJobHistory: { icon: iconOf(queueJobHistoryConfig) },
-    userActivity: { icon: iconOf(userActivityConfig) },
-    userPreferences: { icon: iconOf(userPreferencesConfig) },
-};
-
-// Auto-discover navParentDef from all imported configs and merge into configMetadata.
-// This allows any config to define a nav parent group (with icon) without manually
-// registering it here — just set navParentDef in the config's data field.
-const _allImportedConfigs: readonly NavParentSource[] = [
-    videography_projects, wedding_videography_tasks, weddings, usersConfig, plansConfig,
-    paymentsConfig, merchantAccountConfig, tenantsConfig, userTenantsConfig, invitesConfig,
-    subscriptionsConfig, contactsConfig, expensesConfig, membershipsConfig, interestsConfig,
-    transactionsConfig, addonsConfig, deliverablesConfig, notificationsConfig, filterPresetsConfig,
-    invoicesConfig, fileSystemConfig, commentsConfig, emailIntegrationsConfig, incomingEmailsConfig,
-    aiEmailDraftsConfig, discardedEmailsConfig, shootSessionsConfig, queueJobHistoryConfig,
-    userActivityConfig,
-    userPreferencesConfig,
-];
-_allImportedConfigs.forEach((cfg) => {
-    const parentDef = cfg.data?.navParentDef;
-    const cfgKey = cfg.data?.configName || cfg.data?.name;
-    if (parentDef && cfgKey) {
-        if (!configMetadata[cfgKey]) configMetadata[cfgKey] = {};
-        configMetadata[cfgKey].navParentDef = parentDef;
-    }
-});
+import { getConfigByCategory } from "@/data/config/configs";
+import { industryRegistry } from "@/industries/registry";
+import {
+    buildConfigByTenant,
+    buildConfigMetadata,
+    emptyConfigByTenant,
+} from "@/industries/_core/dashboardNav";
 
 // Reserved paths that don't belong to a tenant (global routes)
 const GLOBAL_ROUTE_PREFIXES = [
@@ -435,6 +330,9 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                 }
 
                 const configs = response?.value?.configs || {};
+                const configMetadata = buildConfigMetadata(
+                    getConfigByCategory(response?.value?.industry),
+                );
 
                 // Merge filtered configs with local metadata (icons, customActions, navParentDef)
                 const enrichedConfigs = Object.entries(configs).reduce<
@@ -465,70 +363,10 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                 );
 
                 // Transform enriched configs into the format expected by TenantDataContainer
-                const configByTenant = {
-                    common: {
-                        categories: Object.entries(enrichedConfigs)
-                            .filter(([name]) =>
-                                [
-                                    "users",
-                                    "tenants",
-                                    "userTenants",
-                                    "invites",
-                                    "payments",
-                                    "transactions",
-                                    "contacts",
-                                    "plans",
-                                    "applied_plans",
-                                    "applied_expenses",
-                                    "expenses",
-                                    "merchantAccounts",
-                                    "subscriptions",
-                                    "memberships",
-                                    "notifications",
-                                    "filterPresets",
-                                    "invoices",
-                                    "fileSystem",
-                                    "comments",
-                                    "emailIntegrations",
-                                    "incomingEmails",
-                                    "aiEmailDrafts",
-                                    "aiContexts",
-                                    "discardedEmails",
-                                    "queueJobHistory",
-                                    "userActivity",
-                                    "userPreferences",
-                                ].includes(name),
-                            )
-                            .map(([name, config]) => ({ name, config })),
-                    },
-                    system: {
-                        categories: Object.entries(enrichedConfigs)
-                            .filter(([name]) =>
-                                ["addons", "invoices"].includes(name),
-                            )
-                            .map(([name, config]) => ({ name, config })),
-                    },
-                    weddings: {
-                        categories: Object.entries(enrichedConfigs)
-                            .filter(([name]) =>
-                                [
-                                    "projects",
-                                    "weddings",
-                                    "addons",
-                                    "applied_addons",
-                                    "tasks",
-                                    "interests",
-                                    "deliverables",
-                                    "applied_deliverables",
-                                    "shoot_sessions",
-                                ].includes(name),
-                            )
-                            .map(([name, config]) => ({ name, config })),
-                    },
-                    gyms: {
-                        categories: [],
-                    },
-                };
+                const configByTenant = buildConfigByTenant(
+                    enrichedConfigs,
+                    industryRegistry,
+                );
 
                 setConfigState({ status: "success", data: configByTenant });
 
@@ -575,26 +413,19 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
         () =>
             resolveConfigLocales(
                 {
+                    ...emptyConfigByTenant(industryRegistry),
                     common: {
                         categories: [
                             { name: "tenants", config: tenantsConfig },
                         ],
                     },
-                    weddings: { categories: [] },
-                    gyms: { categories: [] },
-                    system: { categories: [] },
                 },
                 locale
             ),
         [locale]
     );
 
-    const loadingConfig = {
-        common: { categories: [] },
-        weddings: { categories: [] },
-        gyms: { categories: [] },
-        system: { categories: [] },
-    };
+    const loadingConfig = emptyConfigByTenant(industryRegistry);
 
     // Render based on tenant state
 
