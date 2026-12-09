@@ -40,8 +40,8 @@ export const ENV_DOCUMENTATION: EnvEntry[] = [
     {
         name: "NEXTAUTH_SECRET",
         group: "Auth",
-        description: "Secret used by NextAuth.js to sign and encrypt JWTs and session cookies. Also used by requireUserWithRole in @moix197/auth. Resolution: AUTH_SECRET, then NEXTAUTH_SECRET, then derived from APP_SECRET when both are unset.",
-        required: true,
+        description: "Secret used by NextAuth.js to sign and encrypt JWTs and session cookies. Also used by requireUserWithRole in @moix197/auth. Required unless APP_SECRET is set. Resolution: AUTH_SECRET, then NEXTAUTH_SECRET, then derived from APP_SECRET when both are unset.",
+        required: false,
         publiclyExposed: false,
     },
     {
