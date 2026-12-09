@@ -4056,8 +4056,10 @@ GMAIL_PUBSUB_TOPIC=                                 # Pub/Sub topic for Gmail pu
 EMAIL_ENCRYPTION_KEY=                               # Encrypts stored email-integration tokens
 EMAIL_ENCRYPTION_SALT=
 EMAIL_INTEGRATION_STATE_SECRET=                     # Signs the OAuth state of the connect flow (derived from APP_SECRET when unset)
-CRON_SECRET=                                        # Bearer for /api/cron/tick; derived from APP_SECRET when unset, except on Vercel (set it explicitly there)
-HEALTH_SECRET=                                      # Bearer for /api/health/detailed and /api/health/queue (derived from APP_SECRET when unset)
+
+# Internal secrets (derived from APP_SECRET when unset)
+CRON_SECRET=                                        # Bearer for /api/cron/tick; never derived on Vercel (set it explicitly there)
+HEALTH_SECRET=                                      # Bearer for /api/health/detailed and /api/health/queue
 
 # AI email assistant, remaining knobs
 AI_LLM_API_KEY=                                     # Unset = AI drafting disabled
