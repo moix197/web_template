@@ -6,16 +6,15 @@
 
 ## Stats
 
-- Ready: 2 · In Progress: 0 · Blocked: 1 · Done: 2 · Failed: 0
+- Ready: 1 · In Progress: 1 · Blocked: 1 · Done: 2 · Failed: 0
 
 ## Ready
 
 - [C02](cards/C02.md) — Billing-off workspaces are created active and are never read-only; industry locked
-- [C03](cards/C03.md) — Status writers, operator actions and background jobs respect industry features
 
 ## In Progress
 
-_(none)_
+- [C03](cards/C03.md) — Status writers, operator actions and background jobs respect industry features
 
 ## Blocked
 
