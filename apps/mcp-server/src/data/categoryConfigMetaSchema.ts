@@ -513,13 +513,14 @@ export const registrationTouchpoints: RegistrationTouchpoint[] = [
     {
         id: "configs",
         filePath: "apps/base-app/src/data/config/configs.ts",
-        description: "Import + basicConfigs entry + dashboardConfig.<industry> entry",
+        description: "Import + basicConfigs entry (industry configs are listed in the industry registry entry, not here)",
         required: true,
         grepPattern: (category) => category,
         fixSuggestion: (category) =>
             `Add \`import ${category}Config from "./${category}";\` at the top,\n` +
-            `add \`${category}: ${category}Config,\` to basicConfigs,\n` +
-            `and add \`${category}: ${category}Config,\` to the relevant industry in dashboardConfig.`,
+            `add \`${category}: ${category}Config,\` to basicConfigs.\n` +
+            `Do NOT add it under dashboardConfig.<industry>: industry maps are spread from the industry registry and would overwrite such a key. ` +
+            `Add an industry's category to its entry's \`categories\` instead (apps/base-app/src/industries/<key>/industry.ts).`,
     },
     {
         id: "models",
@@ -532,20 +533,24 @@ export const registrationTouchpoints: RegistrationTouchpoint[] = [
             `If it shares an existing model, no change needed here.`,
     },
     {
-        id: "dashboardContext",
-        filePath: "apps/base-app/src/DashboardContext.tsx",
-        description: "Import + _allImportedConfigs + configMetadata entry",
+        id: "industryRegistry",
+        filePath: "apps/base-app/src/industries/registry.ts",
+        description:
+            "Industry registration list; the entry's `categories` (industries/<key>/industry.ts) holds the category, and nav, metadata and icons derive from it",
         required: true,
-        grepPattern: (category) => category,
+        // Only confirms the registry file exists: it lists entries, not categories, and the checker reads this one file.
+        // Verifying an entry's `categories` needs configTools.ts support (follow-up).
+        grepPattern: () => "industryList",
         fixSuggestion: (category) =>
-            `Add \`import ${category}Config from "@/data/config/${category}";\` at the imports,\n` +
-            `add \`${category}Config,\` to _allImportedConfigs,\n` +
-            `add \`${category}: { icon: (${category}Config.data as any)?.icon },\` to configMetadata.`,
+            `Add \`${category}: ${category}Config,\` to \`categories\` of the industry's entry (apps/base-app/src/industries/<key>/industry.ts); ` +
+            `a new industry is one import and one \`industryList\` element in apps/base-app/src/industries/registry.ts. ` +
+            `Dashboard nav lists \`navCategories\` (default: all the entry's category keys); no DashboardContext.tsx edit is needed.`,
     },
     {
         id: "rbacRegistry",
         filePath: "apps/base-app/src/data/roles/registry.ts",
-        description: "Category permissions on every role for relevant industries",
+        description:
+            "Category permissions on every role for relevant industries (required only for industries with `roles: \"custom\"`; `roles: \"standard\"` entries get the generated preset)",
         required: true,
         grepPattern: (category) => `${category}:`,
         fixSuggestion: (category) =>

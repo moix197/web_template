@@ -6,8 +6,15 @@ import {
     isValidIanaTimezone,
 } from "@moix197/helpers";
 import { SUPPORTED_LOCALES } from "@moix197/i18n/supportedLocales";
+import {
+    industryRegistry,
+    LEGACY_INDUSTRY_KEYS,
+    type IndustryKey,
+    type LegacyIndustryKey,
+} from "../../industries/registry";
 
-export type Industry = "wedding" | "gym" | "lovebook" | "custom" | "system";
+/** Full registry keys plus legacy stored values: a deployment subset must never narrow it. */
+export type Industry = IndustryKey | LegacyIndustryKey;
 export type TenantStatus = LifecycleStatus;
 
 export interface TenantDoc {
@@ -52,7 +59,7 @@ const TenantSchema = new Schema<TenantDoc>(
         industry: {
             type: String,
             required: true,
-            enum: ["weddings", "gyms", "system", "lovebooks", "custom"],
+            enum: [...industryRegistry.keys, ...LEGACY_INDUSTRY_KEYS],
         },
         configVersion: { type: String, default: undefined },
         plan: { type: String, default: "starter" },
