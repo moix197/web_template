@@ -8,6 +8,7 @@ import { exchangeCodeForTokens, getConnectedEmail } from "@moix197/email-integra
 import type { OAuthTokens } from "@moix197/email-integrations";
 import { captureGmailBridgeTokens, isPendingBridgeSession } from "@/lib/pwaBridgeSession";
 import { requireUserWithRole } from "@moix197/web_auth";
+import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 import { setupAuth } from "@/config/setupAuth";
 import {
     GMAIL_OAUTH_NONCE_COOKIE,
@@ -30,7 +31,7 @@ async function getSessionUserTenantId(req: Request, tenantId: string): Promise<s
         action: "create",
         category: "userTenants",
         data: { tenantId },
-        secret: process.env.NEXTAUTH_SECRET!,
+        secret: getSessionSecret(),
         populate: { path: "tenantId" },
     });
     return userTenant?._id?.toString() ?? null;

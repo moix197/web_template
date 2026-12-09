@@ -3,6 +3,7 @@
 // (billingAdminActions); this file only resolves the caller and the db deps.
 import { Types } from "mongoose";
 import { requireUserWithRole } from "@moix197/web_auth";
+import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 import { addItemsWithTransaction, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { idToString } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
@@ -29,7 +30,7 @@ export async function requireBillingOperator(req: Request): Promise<BillingOpera
         req,
         allowedSystemRoles: [...BILLING_OPERATOR_ROLES],
         allowedTenantRoles: [...BILLING_OPERATOR_ROLES],
-        secret: process.env.NEXTAUTH_SECRET!,
+        secret: getSessionSecret(),
         category: "userTenants",
         models: basicModels,
         data: { tenantId: systemTenantId },
