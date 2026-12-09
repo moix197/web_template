@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-09
 **Branch:** `feat/first-boot-setup` (worktree `../web_template-wt/first-boot-setup`, base `develop`)
-**Status:** pending
+**Status:** in-progress (started 2026-12-09)
 **Depends on:** hard: `app-secret` (merge order only; no code dependency); soft: `env-check` (`flags.ts`), `local-run` (healthy Mongo), `industry-features` (shares `tenants.ts` and `customApiHandler.ts`; rebase)
 
 ## Context
