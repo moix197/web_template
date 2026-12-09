@@ -32,7 +32,7 @@ There is no `.ai/` knowledge base. The `timioo` MCP server (`.mcp.json`, `apps/m
 | Component props | `get_component_api { component }` |
 | Read a config (sanitized summary; before opening a config file) | `get_config` |
 | Write a new config or change a config's top-level shape | `get_config_api` first: the authoritative contract (the TS type is intentionally loose) |
-| After editing a config or a registration touchpoint (`configs.ts`, `models.ts`, `DashboardContext.tsx`, `registry.ts`) | `validate_config`; resolve errors before finishing |
+| After editing a config or a registration touchpoint (`configs.ts`, `models.ts`, `apps/base-app/src/industries/registry.ts`) | `validate_config`; resolve errors before finishing |
 | List packages | `list_packages` |
 
 - **New config category**: always invoke the `new-config-category` skill. Never create config files, models or registration edits by hand.

@@ -384,7 +384,6 @@ export default defineIndustry({
 - The "new workspace" industry select (`tenants.ts`, `buildIndustrySelect`): the `public` entries in registration order (`{ value: key, name: label }`); the default is the first one.
 - The `Tenant.industry` enum and `Industry` type (`Tenants.model.ts`): every registry key plus the legacy keys. A deployment subset may filter the select, never the enum (stored tenants must stay valid).
 - `industryRoleRegistry` (`data/roles/registry.ts`, built by `buildIndustryRoleRegistry` in `data/roles/standardRoles.ts`): the hand-written sets first, then the preset for each `standard` entry. It throws `Role registry: …` at module load when a `custom` entry has no hand-written set, a hand-written set has no entry, or a `standard` entry also has a hand-written set.
-
 - The dashboard nav (`DashboardContext.tsx`, via `industries/_core/dashboardNav.ts`): `common` (`COMMON_NAV_CATEGORIES`) plus one bucket per registry key, filtered by `navCategories ?? Object.keys(categories)` in config order. The empty and loading configs have one empty bucket per key. Adding an industry needs no edit in `DashboardContext.tsx`.
 - The nav metadata (`buildConfigMetadata`): the icon is read from each category's own `data.icon` for the active industry (the API cannot send components). This is an intended change: `applied_plans`, `applied_expenses`, `applied_addons` and `applied_deliverables` now show the icon their config declares. Local `itemsTable.customActions` are merged back only when an action holds a function value (today: weddings `tasks`).
 
