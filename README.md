@@ -338,20 +338,75 @@ export const homeWeddingsConfig: HomeConfig = {
 export default homeWeddingsConfig;
 ```
 
-**Then register it in `src/data/config/configs.ts`:**
+**Then set it as the `home` of the industry's registry entry** (see "Industry registry" below). `getHomeConfig(industry)` in `configs.ts` reads `industryRegistry.homeByIndustry` and returns `null` for an industry without a `home` or without an entry.
+
+### Industry registry (adding an industry)
+
+Every industry is declared once, as an entry in `apps/base-app/src/industries/`. The config map and home configs are derived from the registry, so adding an industry no longer means editing `configs.ts`.
+
+**1. Write the entry** (convention: `src/industries/<key>/industry.ts`, next to that industry's own code):
 
 ```typescript
-import homeWeddings from "./home_weddings";
+import { defineIndustry } from "../_core/defineIndustry";
+import patients from "../../data/config/patients";
+import homeClinics from "../../data/config/home_clinics";
 
-const homePageConfigs = {
-    weddings: homeWeddings,
-    // Add other industries...
-};
-
-export function getHomeConfig(industry: string): HomeConfig | null {
-    return homePageConfigs[industry as keyof typeof homePageConfigs] || null;
-}
+export default defineIndustry({
+    key: "clinics",                              // stored as Tenant.industry
+    label: { en: "Clinics", es: "Clínicas" },
+    visibility: "public",                         // "public" | "internal"
+    roles: "custom",                              // "custom" | "standard"
+    categories: { patients },                     // category key -> config
+    home: homeClinics,                            // optional
+    navCategories: ["patients"],                  // optional
+});
 ```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `key` | yes | Industry id stored on the tenant. Must match `/^[a-z][a-z0-9_]*$/`; `common` and the legacy keys (`lovebooks`, `custom`) are reserved. |
+| `label` | yes | `{ en, es }` display name. |
+| `visibility` | yes | `public` industries can be offered to users; `internal` ones (e.g. `system`) are not. |
+| `roles` | yes | `custom`: hand-written role set in `data/roles/registry.ts`. `standard`: the generated least-privilege preset below (no edit to the roles file). |
+| `categories` | yes | Category key -> config, overlaid on the common categories for this industry. |
+| `navCategories` | no | Dashboard nav categories (may include common keys). Defaults to all the keys of `categories`. |
+| `home` | no | Dashboard home widgets (`HomeConfig`). |
+
+`defineIndustry` rejects unknown fields at compile time. Use relative imports in entries: the MCP server `require`s `configs.ts` at runtime without the `@/` alias.
+
+**2. Register it** in `apps/base-app/src/industries/registry.ts`, the one registration list: one import between `// @industry-imports:start` and `// @industry-imports:end`, and one element of `industryList` between `// @industry-list:start` and `// @industry-list:end`.
+
+**Derived from the registry** (`industryRegistry`: `list`, `byKey`, `keys`, `categoriesByIndustry`, `homeByIndustry`):
+
+- `getConfigByCategory(industry)`: the common configs overlaid with the entry's `categories`. A legacy or unknown value gets the common configs only.
+- `getHomeConfig(industry)`: the entry's `home`, or `null`.
+- `basicConfigs`: also gains any entry config that `configs.ts` does not list yet.
+- The "new workspace" industry select (`tenants.ts`, `buildIndustrySelect`): the `public` entries in registration order (`{ value: key, name: label }`); the default is the first one.
+- The `Tenant.industry` enum and `Industry` type (`Tenants.model.ts`): every registry key plus the legacy keys. A deployment subset may filter the select, never the enum (stored tenants must stay valid).
+- `industryRoleRegistry` (`data/roles/registry.ts`, built by `buildIndustryRoleRegistry` in `data/roles/standardRoles.ts`): the hand-written sets first, then the preset for each `standard` entry. It throws `Role registry: …` at module load when a `custom` entry has no hand-written set, a hand-written set has no entry, or a `standard` entry also has a hand-written set.
+- The dashboard nav (`DashboardContext.tsx`, via `industries/_core/dashboardNav.ts`): `common` (`COMMON_NAV_CATEGORIES`) plus one bucket per registry key, filtered by `navCategories ?? Object.keys(categories)` in config order. The empty and loading configs have one empty bucket per key. Adding an industry needs no edit in `DashboardContext.tsx`.
+- The nav metadata (`buildConfigMetadata`): the icon is read from each category's own `data.icon` for the active industry (the API cannot send components). This is an intended change: `applied_plans`, `applied_expenses`, `applied_addons` and `applied_deliverables` now show the icon their config declares. Local `itemsTable.customActions` are merged back only when an action holds a function value (today: weddings `tasks`).
+
+**Standard role preset** (`buildStandardRoles(ownCategoryKeys)`; "own" = the keys of the entry's `categories`). No `fieldPermissions`, no `globalVisibility`:
+
+| Role (rank) | Permissions |
+|---|---|
+| `owner` (100) | `["*"]` |
+| `member` (50) | `<own>:create`, `<own>:read`, `<own>:update` for each own category, `tenants:read`, `userTenants:read`, `userPreferences:*` |
+| `viewer` (10) | `<own>:read` for each own category, `tenants:read`, `userPreferences:*` |
+
+Only `owner` manages members, roles, invites and the workspace; `member` and `viewer` hold no delete grant and no `tenants`/`userTenants`/`invites` write grant, so the membership guard's rank and last-owner checks never let them act.
+
+**Legacy industry keys** (`LEGACY_INDUSTRY_KEYS`: `lovebooks`, `custom`) are stored values with no entry. They stay valid in the Tenant enum and resolve fail-closed, like any unknown value: common configs only, no role set (`expandPermissions` grants nothing, `getRoleOptionsForIndustry` returns `[]`) and no home (`null`).
+
+**Category-key rules** (category keys are global; `buildIndustryRegistry` and `assertCategoryKeysUnique` throw at module load, naming the key and both owners):
+
+- An industry key may equal a common key only when its config is already a `basicConfigs` value (today's overlay: weddings `tasks` = `wedding_videography_tasks`).
+- Two industries may declare the same key only with the same config object.
+- An industry key may not reuse a `basicConfigs` key that holds a different config.
+- Industry keys must be unique and well-formed.
+
+**Client safety:** the registry is in the client bundle. Nothing reachable from `industries/registry.ts` may import roles, models, `mongoose`, `@moix197/db`, `@moix197/server-helpers`, `server-only`, `configs.ts` or `tenants.ts`; the import-graph guard in `apps/base-app/src/__tests__/industryRegistry.test.ts` fails otherwise. Keep server-only industry code (seeds, custom routes) out of the entry's imports.
 
 ### Dynamic Value Interpolation
 

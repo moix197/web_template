@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-09
 **Branch:** `feat/industry-registry`
-**Status:** in-progress (started 2026-12-09)
+**Status:** completed (2026-12-09)
 **Depends on:** hard: none (independent of `app-secret`, `first-boot-setup`, `env-check`, `local-run`); soft: none
 
 ## Context
@@ -153,8 +153,8 @@ The plan refactors paths that every dashboard request reads: the config map, nav
 
 **Steps:**
 
-- [ ] Run `git worktree add ../web_template-wt/industry-registry -b feat/industry-registry develop`
-- [ ] Verify the worktree is active and on the correct branch (`git worktree list`)
+- [x] Run `git worktree add ../web_template-wt/industry-registry -b feat/industry-registry develop`
+- [x] Verify the worktree is active and on the correct branch (`git worktree list`)
 
 ---
 
@@ -189,22 +189,22 @@ One concern, one review: the registry and its first consumer (`configs.ts`). No 
 
 **Steps:**
 
-- [ ] Write the `industryRegistry.test.ts` derived-map pins first, and run them against the unchanged `configs.ts`. They must pass before the refactor starts.
-- [ ] Make `buildIndustryRegistry` throw `Error("Industry registry: <reason>")` when:
+- [x] Write the `industryRegistry.test.ts` derived-map pins first, and run them against the unchanged `configs.ts`. They must pass before the refactor starts.
+- [x] Make `buildIndustryRegistry` throw `Error("Industry registry: <reason>")` when:
   - a key is duplicated;
   - a key does not match `/^[a-z][a-z0-9_]*$/`, so `_core` can never be a key;
   - a key is `common`, or is in `LEGACY_INDUSTRY_KEYS`.
-- [ ] Implement the **category-key rules** in `assertCategoryKeysUnique`. The config map is global. Every message names the key and both owners.
+- [x] Implement the **category-key rules** in `assertCategoryKeysUnique`. The config map is global. Every message names the key and both owners.
   - (a) An industry category key may equal a common key **only** when its config object is already a `basicConfigs` value. That is today's intentional overlay: weddings `tasks` = `wedding_videography_tasks`. Otherwise it throws `Category key "<k>" of industry "<i>" collides with common category "<k>"`.
   - (b) Two industries may not declare the same key unless both point at the same config object. Otherwise it throws, naming both industries.
   - (c) An industry category key may not equal a `basicConfigs` key that holds a different config object. Otherwise it throws.
-- [ ] Add `extraIndustryConfigs` to `basicConfigs`. These are registry category configs whose key is not already a `basicConfigs` key **and** whose object is not already a `basicConfigs` value. The set is empty for today's industries.
-- [ ] Add the **import-graph guard**:
+- [x] Add `extraIndustryConfigs` to `basicConfigs`. These are registry category configs whose key is not already a `basicConfigs` key **and** whose object is not already a `basicConfigs` value. The set is empty for today's industries.
+- [x] Add the **import-graph guard**:
   - Use the TypeScript compiler API, which is already used by the mcp-server tests.
   - Start from `apps/base-app/src/industries/registry.ts` and follow every static `import` and `export … from` through relative and `@/` paths. Package specifiers are leaves.
   - Fail when a reached specifier matches any of: `@/data/roles`, `@/data/models`, `@/data/config/configs`, `@/data/config/tenants`, `mongoose`, `mongodb`, `@moix197/db`, `@moix197/db/server`, `@moix197/server-helpers`, `server-only`.
   - The guard covers entries wherever they live, including future `industries/<key>/` folders.
-- [ ] Update `README.md`.
+- [x] Update `README.md`.
 
 **Tests:**
 
@@ -235,19 +235,19 @@ One concern, one review: the registry and its first consumer (`configs.ts`). No 
 
 **Verification:**
 
-- [ ] `npx vitest run apps/base-app/src/__tests__/industryRegistry.test.ts` passes.
-- [ ] The gate passes, plus `npm run build` and the Vercel build.
-- [ ] `git diff --stat develop -- apps/base-app/src/__tests__/fixtures apps/base-app/src/__tests__/__snapshots__` is empty.
+- [x] `npx vitest run apps/base-app/src/__tests__/industryRegistry.test.ts` passes.
+- [x] The gate passes, plus `npm run build` and the Vercel build.
+- [x] `git diff --stat develop -- apps/base-app/src/__tests__/fixtures apps/base-app/src/__tests__/__snapshots__` is empty.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(industries): add typed industry registry and derive config map from it`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(industries): add typed industry registry and derive config map from it`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 2; review rounds: 3)
+- [x] Review-driven changes reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
@@ -292,16 +292,16 @@ One concern, one review: the registry and its first consumer (`configs.ts`). No 
 
 **Steps:**
 
-- [ ] `buildIndustryRoleRegistry` returns `{ ...customRoles, ...standardForEachStandardEntry }`, which keeps today's key order (system, weddings, gyms). It throws `Error("Role registry: <reason>")` when:
+- [x] `buildIndustryRoleRegistry` returns `{ ...customRoles, ...standardForEachStandardEntry }`, which keeps today's key order (system, weddings, gyms). It throws `Error("Role registry: <reason>")` when:
   - a `custom` entry has no hand-written set;
   - a hand-written set has no registry entry (legacy keys never have one);
   - a `standard` entry also has a hand-written set.
-- [ ] Implement the preset exactly as in the sign-off table (Context):
+- [x] Implement the preset exactly as in the sign-off table (Context):
   - ranks 100, 50 and 10;
   - no `fieldPermissions` and no `globalVisibility`;
   - labels `"Owner"`, `"Member"` and `"Viewer"`.
-- [ ] Derive the tenants select, and the Tenant model enum and type.
-- [ ] Update `README.md`.
+- [x] Derive the tenants select, and the Tenant model enum and type.
+- [x] Update `README.md`.
 
 **Tests:**
 
@@ -350,18 +350,18 @@ One concern, one review: the registry and its first consumer (`configs.ts`). No 
 
 **Verification:**
 
-- [ ] The new tests pass, and the snapshot and fixture files are absent from `git diff --stat develop`.
-- [ ] The gate passes.
+- [x] The new tests pass, and the snapshot and fixture files are absent from `git diff --stat develop`.
+- [x] The gate passes.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(industries): derive industry select, tenant enum and roles from the registry`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>); the reviewer checks the RBAC preset against the sign-off table
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(industries): derive industry select, tenant enum and roles from the registry`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 0; review rounds: 1); the reviewer checks the RBAC preset against the sign-off table
+- [x] Review-driven changes reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
@@ -390,9 +390,9 @@ One concern, one review: the registry and its first consumer (`configs.ts`). No 
 
 **Steps:**
 
-- [ ] Before editing `DashboardContext.tsx`, write `dashboardNav.test.ts` with a **characterization case**. It rebuilds the old `configMetadata` from the same config imports (copied into the test). It asserts that the derived metadata for weddings matches every old key by reference: icon, `navParentDef` and `customActions`.
-- [ ] Implement `dashboardNav.ts` and rewire `DashboardContext.tsx`. `emptyConfig` and `loadingConfig` use `emptyConfigByTenant`.
-- [ ] Update the MCP touchpoints and `README.md`.
+- [x] Before editing `DashboardContext.tsx`, write `dashboardNav.test.ts` with a **characterization case**. It rebuilds the old `configMetadata` from the same config imports (copied into the test). It asserts that the derived metadata for weddings matches every old key by reference: icon, `navParentDef` and `customActions`.
+- [x] Implement `dashboardNav.ts` and rewire `DashboardContext.tsx`. `emptyConfig` and `loadingConfig` use `emptyConfigByTenant`.
+- [x] Update the MCP touchpoints and `README.md`.
 
 **Tests:**
 
@@ -422,18 +422,18 @@ One concern, one review: the registry and its first consumer (`configs.ts`). No 
 
 **Verification:**
 
-- [ ] The new and regression tests pass.
-- [ ] The gate passes, plus `npm run build` and the Vercel build. The client bundle must compile with no server-only module.
+- [x] The new and regression tests pass.
+- [x] The gate passes, plus `npm run build` and the Vercel build. The client bundle must compile with no server-only module.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `refactor(dashboard): derive nav buckets and config metadata from the industry registry`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `refactor(dashboard): derive nav buckets and config metadata from the industry registry`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2)
+- [x] Review-driven changes reflected back into this plan file — review-driven: MCP `industryRegistry` touchpoint only confirms the registry file exists (`grepPattern: () => "industryList"`); verifying an entry's `categories` needs `configTools.ts` support (follow-up).
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
@@ -458,19 +458,19 @@ One concern, one review: the registry and its first consumer (`configs.ts`). No 
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps, Verification and Phase review checkboxes are ticked in the plan file
-- [ ] The gate (typecheck, `npm test`, lint), `npm run build` and the Vercel build pass
-- [ ] `git diff --stat develop -- apps/base-app/src/__tests__/fixtures apps/base-app/src/__tests__/__snapshots__ apps/base-app/src/__tests__/typedConfigsShape.test.ts apps/base-app/src/__tests__/rbacReadMatrix.test.ts` is empty
-- [ ] End-to-end code review (opus) is **green with zero blocking findings and zero nits**. It covers:
+- [x] Every preceding phase's Steps, Verification and Phase review checkboxes are ticked in the plan file
+- [x] The gate (typecheck, `npm test`, lint), `npm run build` and the Vercel build pass
+- [x] `git diff --stat develop -- apps/base-app/src/__tests__/fixtures apps/base-app/src/__tests__/__snapshots__ apps/base-app/src/__tests__/typedConfigsShape.test.ts apps/base-app/src/__tests__/rbacReadMatrix.test.ts` is empty
+- [x] End-to-end code review (opus) is **green with zero blocking findings and zero nits**. It covers:
   - cross-phase regressions;
   - the CLAUDE.md invariants;
   - the standard preset against the sign-off table;
   - the import direction and client-bundle rules;
   - the "Contract for later PRDs" as implemented.
-- [ ] Any changes made in response to the final review reflected back into this plan file
-- [ ] Overall success criteria met
-- [ ] `.ai/` knowledge base: none exists in this repo, so no KB impact
-- [ ] Orchestrator (user) explicitly approved the merge
+- [x] Any changes made in response to the final review reflected back into this plan file
+- [x] Overall success criteria met
+- [x] `.ai/` knowledge base: none exists in this repo, so no KB impact
+- [x] Orchestrator (user) explicitly approved the merge
 
 ## Documentation
 
