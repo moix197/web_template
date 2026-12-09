@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-09
 **Branch:** `feat/app-secret`
-**Status:** in-progress (started 2026-12-09)
+**Status:** completed (2026-12-09)
 **Depends on:** hard: none (first in the poc-factory order); soft: none
 
 ## Context
@@ -162,8 +162,8 @@ There are four implementation units plus Final Verification.
 
 **Steps:**
 
-- [ ] Run `git worktree add ../web_template-wt/app-secret -b feat/app-secret develop`
-- [ ] Verify worktree is active and on the correct branch (`git worktree list`)
+- [x] Run `git worktree add ../web_template-wt/app-secret -b feat/app-secret develop`
+- [x] Verify worktree is active and on the correct branch (`git worktree list`)
 
 ---
 
@@ -507,20 +507,20 @@ Also a check: `APP_SECRET=0123456789abcdef0123456789abcdef docker compose config
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file.
-- [ ] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build`, and the Vercel build command from the brief. No e2e suite exists.
-- [ ] `grep -rnE "process\.env\.(AUTH_SECRET|NEXTAUTH_SECRET|WS_SECRET|CRON_SECRET|HEALTH_SECRET|PAYMENT_ENCRYPTION_(KEY|SALT)|EMAIL_INTEGRATION_STATE_SECRET)" apps packages --include=*.ts` matches only: the two twin files, realtime `index.ts`, tests, `apps/mcp-server` docs and `config/setupEmailIntegrations.ts` (dead config).
-- [ ] The KAT literal blocks are identical in `packages/helpers/src/__tests__/appSecrets.test.ts` and `packages/realtime-server/src/__tests__/appSecret.test.ts`.
-- [ ] End-to-end code review (opus) is **green with zero blocking findings and zero nits**. It checks:
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file.
+- [x] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build`, and the Vercel build command from the brief. No e2e suite exists.
+- [x] `grep -rnE "process\.env\.(AUTH_SECRET|NEXTAUTH_SECRET|WS_SECRET|CRON_SECRET|HEALTH_SECRET|PAYMENT_ENCRYPTION_(KEY|SALT)|EMAIL_INTEGRATION_STATE_SECRET)" apps packages --include=*.ts` matches only: the two twin files, realtime `index.ts`, tests, `apps/mcp-server` docs and `config/setupEmailIntegrations.ts` (dead config).
+- [x] The KAT literal blocks are identical in `packages/helpers/src/__tests__/appSecrets.test.ts` and `packages/realtime-server/src/__tests__/appSecret.test.ts`.
+- [x] End-to-end code review (opus) is **green with zero blocking findings and zero nits**. It checks:
   - secret values are never logged;
   - the accessor is not imported from a client file or re-exported from a barrel;
   - fail-closed paths are preserved;
   - the `timingSafeEqual` bearer compares are intact;
   - per-site session precedence matches the table.
-- [ ] Any changes made in response to the final review reflected back into this plan file.
-- [ ] Overall success criteria met.
-- [ ] `.ai/` knowledge base: none in this repo (no KB impact).
-- [ ] Orchestrator (user) explicitly approved the merge.
+- [x] Any changes made in response to the final review reflected back into this plan file.
+- [x] Overall success criteria met. (proven by unit/route tests; NOT RUN: `docker compose config` and any live Docker boot — Docker not installed on the run machine)
+- [x] `.ai/` knowledge base: none in this repo (no KB impact).
+- [x] Orchestrator (user) explicitly approved the merge.
 
 ## Documentation
 
