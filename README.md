@@ -2610,7 +2610,7 @@ GET /api/health/queue
 Authorization: Bearer ${HEALTH_SECRET}
 ```
 
-`/api/health/queue` and `/api/health/detailed` require `HEALTH_SECRET` (constant-time compare; `401` when missing, wrong, or `HEALTH_SECRET` is unset). Error responses don't include raw error text. `/api/health` stays public (liveness only, no dependency details).
+`/api/health/queue` and `/api/health/detailed` require `HEALTH_SECRET` (constant-time compare; `401` when missing, wrong, or `HEALTH_SECRET` is unset and not derivable from `APP_SECRET`). Error responses don't include raw error text. `/api/health` stays public (liveness only, no dependency details).
 
 #### Response (Healthy)
 
@@ -3946,9 +3946,10 @@ DB_CONN_STRING=your_mongodb_connection_string
 DB_NAME=your_database_name
 
 # Authentication
+APP_SECRET=                                         # One root secret (openssl rand -hex 32; >=32 chars, >=8 distinct); unset internal secrets are derived from it. NEVER change it on a live deployment
 GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
-NEXTAUTH_SECRET=your_nextauth_secret
+NEXTAUTH_SECRET=your_nextauth_secret                # Optional with APP_SECRET (derived when unset)
 NEXTAUTH_URL=http://localhost:3000
 
 # Email (Amazon SES)
@@ -4054,7 +4055,9 @@ GMAIL_CLIENT_SECRET=                                # Falls back to GOOGLE_CLIEN
 GMAIL_PUBSUB_TOPIC=                                 # Pub/Sub topic for Gmail push watches
 EMAIL_ENCRYPTION_KEY=                               # Encrypts stored email-integration tokens
 EMAIL_ENCRYPTION_SALT=
-EMAIL_INTEGRATION_STATE_SECRET=                     # Signs the OAuth state of the connect flow
+EMAIL_INTEGRATION_STATE_SECRET=                     # Signs the OAuth state of the connect flow (derived from APP_SECRET when unset)
+CRON_SECRET=                                        # Bearer for /api/cron/tick; derived from APP_SECRET when unset, except on Vercel (set it explicitly there)
+HEALTH_SECRET=                                      # Bearer for /api/health/detailed and /api/health/queue (derived from APP_SECRET when unset)
 
 # AI email assistant, remaining knobs
 AI_LLM_API_KEY=                                     # Unset = AI drafting disabled
@@ -4086,6 +4089,31 @@ MCP_TRANSPORT=stdio                                 # "stdio" (default) or "http
 MCP_HOST=127.0.0.1                                  # http transport bind host
 MCP_PORT=5050                                       # http transport port
 ```
+
+### `APP_SECRET`: one root secret
+
+Set `APP_SECRET` (`openssl rand -hex 32`) and leave the internal secrets below unset: each one is derived from it with HKDF-SHA256 (one label per purpose, 64 lowercase hex chars). Server-side accessor: `@moix197/helpers/src/server/appSecrets`.
+
+-   **An explicit value always wins.** A variable that is non-empty after trim is used verbatim; empty or whitespace-only counts as unset. Existing deployments keep working unchanged.
+-   **Usable `APP_SECRET`:** at least 32 characters and 8 distinct characters after trim. A set but rejected `APP_SECRET` is logged once (never its value) and nothing is derived (fail closed).
+-   **Never change `APP_SECRET` on a live deployment.** It rotates every derived secret: sessions are lost and anything encrypted under a derived key becomes undecryptable. Migrating means keeping the same `APP_SECRET` and the same database.
+
+| Secret | Explicit variable(s), checked first | Derived when unset |
+|---|---|---|
+| Session (Auth.js, OTP, PWA bridge) | `AUTH_SECRET`, then `NEXTAUTH_SECRET` | yes |
+| Cron tick bearer | `CRON_SECRET` | yes, **except on Vercel** (`VERCEL` set): Vercel Cron only sends an explicitly configured `CRON_SECRET`, so the tick rejects every request until it is set |
+| Health bearer | `HEALTH_SECRET` | yes |
+| Gmail OAuth state | `EMAIL_INTEGRATION_STATE_SECRET` | yes |
+| Realtime (`WS_SECRET`), `PAYMENT_ENCRYPTION_KEY/_SALT` | same names | not yet: still set them explicitly (`secrets:print` already lists their derived values) |
+
+**Printing the derived values** (to configure an external caller such as a cron service or a health probe):
+
+```bash
+npm run secrets:print -- --i-understand-this-prints-secrets           # in a terminal
+npm run secrets:print -- --i-understand-this-prints-secrets --force   # into a pipe or file
+```
+
+It prints `NAME=value` for derived secrets and `NAME=(explicit, not printed)` for explicitly set ones. It refuses (exit 2) without the consent flag or when stdout is not a terminal and `--force` is absent, and exits 1 when `APP_SECRET` is set but rejected. It is a local CLI only, never an HTTP route. **The output is live secrets: do not paste it into tickets, chats or logs.**
 
 ## 🔧 Quick Commands
 
@@ -4179,7 +4207,7 @@ Free-tier alternative to the Docker stack: **Vercel Hobby + MongoDB Atlas M0 + S
 |---|---|---|
 | `QUEUE_DRIVER` | `inline` | Run jobs in-process, no Redis |
 | `NEXT_PUBLIC_REALTIME_DRIVER` | `none` | Browser does not open a Socket.io connection |
-| `CRON_SECRET` | long random string | Bearer token for `/api/cron/tick` (Vercel Cron sends it automatically) |
+| `CRON_SECRET` | any random value (`openssl rand -hex 32`) | **Required on Vercel**, even with `APP_SECRET`: it is never derived there, because Vercel Cron only sends an explicitly configured value. Bearer token for `/api/cron/tick` (Vercel Cron sends it automatically); it does not need to equal the derived value |
 | `STORAGE_ENVIROMENT` | `supabase` | Required on Vercel |
 | `SUPABASE_SERVICE_ROLE_KEY` | service role key | Required with `STORAGE_ENVIROMENT=supabase`; setup throws without it (no anon-key fallback) |
 | `DB_MAX_POOL_SIZE` | `5` | Keeps each function instance's pool small (M0 allows 500 connections) |

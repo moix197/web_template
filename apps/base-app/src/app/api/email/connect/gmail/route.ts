@@ -3,6 +3,7 @@ import { getRequestContext } from "@moix197/next-server";
 import { requireRouteUserTenant } from "@/lib/routeContext";
 import { generateAuthUrl } from "@moix197/email-integrations/server";
 import { generateInviteToken } from "@moix197/helpers";
+import { getInternalSecret } from "@moix197/helpers/src/server/appSecrets";
 import { setupEmailIntegrations } from "@/config/setupEmailIntegrations";
 import { basicModels } from "@/data/models/models";
 import { createBridgeSession } from "@/lib/pwaBridgeSession";
@@ -24,7 +25,7 @@ async function connectGmail(req: Request) {
   const userTenantId = userTenant._id.toString();
   const { token: nonce } = generateInviteToken();
 
-  const stateSecret = process.env.EMAIL_INTEGRATION_STATE_SECRET;
+  const stateSecret = getInternalSecret("EMAIL_INTEGRATION_STATE_SECRET");
   if (!stateSecret) throw new Error("EMAIL_INTEGRATION_STATE_SECRET not set");
 
   // Detect PWA bridge context via `pwa=1` query param

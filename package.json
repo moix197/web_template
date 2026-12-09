@@ -16,6 +16,7 @@
         "dev:app": "turbo run dev --parallel",
         "dev:stop": "docker-compose -f docker-compose.dev.yml down",
         "seed:system": "npm run seed:system --workspace=apps/base-app",
+        "secrets:print": "npm run secrets:print --silent --workspace=apps/base-app --",
         "docker:clean": "docker container prune -f && docker image prune -f",
         "docker:build": "docker-compose build && npm run docker:clean",
         "docker:pull:staging": "docker pull ghcr.io/moix197/web_template:staging && docker pull ghcr.io/moix197/web_template-realtime:staging",

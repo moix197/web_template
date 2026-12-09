@@ -8,7 +8,7 @@ import { exchangeCodeForTokens, getConnectedEmail } from "@moix197/email-integra
 import type { OAuthTokens } from "@moix197/email-integrations";
 import { captureGmailBridgeTokens, isPendingBridgeSession } from "@/lib/pwaBridgeSession";
 import { requireUserWithRole } from "@moix197/web_auth";
-import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
+import { getInternalSecret, getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 import { setupAuth } from "@/config/setupAuth";
 import {
     GMAIL_OAUTH_NONCE_COOKIE,
@@ -93,7 +93,7 @@ export async function GET(req: Request): Promise<NextResponse> {
     try {
         const cookieNonce = (await cookies()).get(GMAIL_OAUTH_NONCE_COOKIE)?.value;
         const verified = await verifyGmailOAuthState(state, cookieNonce, {
-            stateSecret: process.env.EMAIL_INTEGRATION_STATE_SECRET,
+            stateSecret: getInternalSecret("EMAIL_INTEGRATION_STATE_SECRET"),
             getSessionUserTenantId: (stateTenantId) => getSessionUserTenantId(req, stateTenantId),
             isPendingGmailBridgeSession: (sessionId) =>
                 isPendingBridgeSession(sessionId, "gmail", basicModels),
