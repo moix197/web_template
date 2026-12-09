@@ -1,0 +1,41 @@
+# Board: local-run
+
+**Worktree:** H:/proyectos/web_template-wt/local-run
+**Branch:** feat/local-run
+**Status:** pending
+
+## Stats
+
+- Ready: 1 · In Progress: 0 · Blocked: 5 · Done: 0 · Failed: 0
+
+## Ready
+
+- [C00](cards/C00.md) — Create worktree
+
+## In Progress
+
+_(none)_
+
+## Blocked
+
+- [C01](cards/C01.md) — SMTP transport in mailer (deps: C00) — parallel with C02
+- [C02](cards/C02.md) — Bundled single-node Mongo replica set + uploads volume (deps: C00) — parallel with C01
+- [C03](cards/C03.md) — Mailpit inbox wired as local-only SMTP default + prod guard + smoke script (deps: C01, C02)
+- [C04](cards/C04.md) — README Docker section rewrite (deps: C03)
+- [C05](cards/C05.md) — Final Verification (deps: C01, C02, C03, C04)
+
+## Done
+
+_(none)_
+
+## Failed
+
+_(none)_
+
+## Notes
+
+- DAG: C00 → {C01, C02} → C03 → C04 → C05. C01 ∥ C02 is the only parallel pair; touches are disjoint (mailer files + `setupMailer.ts` vs `docker-compose.override.yml` + `Dockerfile`). C03 edits `setupMailer.ts` after C01.
+
+- Cross-PRD: needs `app-secret` and `first-boot-setup` landed in `develop` before C05 can fully pass (see README "Dependencies").
+  C01–C03 do not depend on them. If missing when C05 runs: sign-in step reports "blocked by <prd>", not a failure.
+- `docker-compose.yml` / `docker-compose.override.yml` are hot files: C02 → C03 are sequenced by `depends_on`. C01 touches no compose file, so C01 ∥ C02.
