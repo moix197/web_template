@@ -67,9 +67,10 @@ async function proxyConfigSecret() {
 async function expectDecodesEverywhere(req: Request) {
     // token.ts fallback (PWA bridge / any getAuthToken without secret)
     expect(await getAuthToken({ req })).toEqual(expect.objectContaining({ id: TEST_USER_ID }));
-    // customApiHandler injects `secret: getSessionSecret()` into the guard
-    expect(await getAuthToken({ req, secret: getSessionSecret() })).toEqual(expect.objectContaining({ id: TEST_USER_ID }));
-    // legacy requireUserWithRole route
+    // Legacy `requireUserWithRole` routes pass `secret: getSessionSecret()`;
+    // customApiHandler routes reach the same guard with that secret
+    // (authMiddleware forwards `cfg.secret`; the injected value is asserted
+    // in apps/base-app customApiHandler.test.ts).
     const { userToken } = await requireOwner(req);
     expect(userToken.id).toBe(TEST_USER_ID);
 }

@@ -7,7 +7,7 @@ Authentication package for the web_template monorepo. Wraps [next-auth v5 (Auth.
 - **JWT session strategy** (no database adapter).
 - **Providers**: Google OAuth + Credentials-based magic link (`email-login`).
 - **Multi-tenant RBAC**: `requireUserWithRole` enforces system-role, tenant-role, and permission-level checks driven by the industry role registry in `config.ts`.
-- **Edge-safe middleware**: a separate `auth.config.ts` (no providers) is used by the Next.js middleware so Edge Runtime never touches mongoose or provider env vars.
+- **Lightweight proxy config**: a separate `auth.config.ts` (no providers) is used by the Next.js proxy (Node.js runtime) so it never touches mongoose or provider env vars.
 - **Scope-based field permissions**: `allowedFieldsForAction` / `getFieldWhitelist` support both array and scope-based `fieldPermissions` from the role registry.
 
 ### Architecture boundary
@@ -17,7 +17,7 @@ After the v5 migration, `next-auth/*` imports are confined to these files only:
 - `src/server/token.ts` — wraps `next-auth/jwt.getToken`
 - `src/server/createAuth.ts` — `NextAuth()` call
 - `src/server/buildAuthOptions.ts` — provider + callback definitions
-- `src/server/auth.config.ts` — edge-safe middleware config
+- `src/server/auth.config.ts` — proxy (middleware) config, Node.js runtime
 - `src/middleware.ts` — `NextAuth(authConfig).auth` export
 - `src/providers/AuthProvider.tsx` — `SessionProvider`
 - `src/providers/UserSessionContext.tsx` — `useSession`
@@ -30,7 +30,7 @@ Everything else in the monorepo must import from `@moix197/auth` (never from `ne
 - Session secret (Auth.js JWE) — resolved by `getSessionSecret()` (`@moix197/helpers/src/server/appSecrets`) in this order: `AUTH_SECRET`, then `NEXTAUTH_SECRET`, then derived from `APP_SECRET` (HKDF label `auth-session`). An explicit value is used verbatim; an empty or whitespace-only one counts as unset. Every session read site uses the same order: the Auth.js route handler and proxy configs (`buildAuthOptions`, `authConfig` pass an explicit `secret`; `undefined` keeps Auth.js's missing-secret error), `getAuthToken` / `encodeSessionToken`, `setupAuth`, `customApiHandler`, `/api/auth/verify-otp` and the inline `requireUserWithRole` routes. Existing deployments keep their `AUTH_SECRET` / `NEXTAUTH_SECRET`; never change `APP_SECRET` on a live deployment (sessions are lost).
 - `NEXTAUTH_URL` — required in production. Auth.js v5 reads this as fallback for `AUTH_URL`.
 - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — required for Google OAuth.
-- `AUTH_SESSION_MAX_AGE_SECONDS` — optional, default `604800` (7 days). Session/JWT lifetime; also used by the edge middleware config and `/api/auth/verify-otp`.
+- `AUTH_SESSION_MAX_AGE_SECONDS` — optional, default `604800` (7 days). Session/JWT lifetime; also used by the proxy (middleware) config and `/api/auth/verify-otp`.
 - `AUTH_ROLE_REFRESH_SECONDS` — optional, default `300`. Only affects the client-visible session: the `jwt` callback re-reads `users.role` once the cached role is older than this (`token.roleCheckedAt`), so UI that reads `session.user.role` catches up. Authorization never uses the cached role: see "Per-request session verification" below.
 - `MAGIC_LINK_TTL_MINUTES` — optional, default `30`. Magic-link (and OTP) lifetime.
 
@@ -66,14 +66,14 @@ The JWT only proves a past sign-in. Every server path that grants access re-read
 - `getVerifiedSessionUser({ req, secret?, models?, checkIfItemExistsOnDb? })` — `getAuthToken` + `verifySessionUser`. Use it (or `requireUserWithRole`) wherever a route trusts the session identity; never `getAuthToken` alone. Defaults come from `setAuthConfig`.
 - `isBannedSystemRole(role)` — the single ban rule, also used by the `signIn` callback and `/api/auth/verify-otp` so banned users cannot mint a new session.
 
-Call-site rules: API routes use `routeConfig.auth` / `requireUserWithRole` (which calls `getVerifiedSessionUser`); non-guard routes (e.g. `/api/auth/pwa-bridge/complete` and `/context`) call `getVerifiedSessionUser` directly. The edge middleware (`authorized` callback, base-app `proxy.ts`) cannot query Mongo and is only a coarse redirect gate; it returns no data. Open Socket.io connections are authorized at handshake (via the guarded `/api/getUserTenantForSocket`) and are dropped on ban / membership change by the `disconnectRealtimeUser` hook (realtime server `POST /disconnect`).
+Call-site rules: API routes use `routeConfig.auth` / `requireUserWithRole` (which calls `getVerifiedSessionUser`); non-guard routes (e.g. `/api/auth/pwa-bridge/complete` and `/context`) call `getVerifiedSessionUser` directly. The proxy middleware (`authorized` callback, base-app `proxy.ts`) does not query Mongo and is only a coarse redirect gate; it returns no data. Open Socket.io connections are authorized at handshake (via the guarded `/api/getUserTenantForSocket`) and are dropped on ban / membership change by the `disconnectRealtimeUser` hook (realtime server `POST /disconnect`).
 
 #### Session policy (`src/server/sessionPolicy.ts`)
 - `resolveSessionMaxAgeSeconds(raw?)` / `resolveRoleRefreshSeconds(raw?)` — parse the env values above (positive integers, else defaults).
 - `refreshTokenRole(token, usersModel, refreshSeconds, now?)` — keeps `session.user.role` (UI only) in sync: returns the token unchanged while fresh; otherwise re-reads `role` from the same `users` record the guard reads (by `_id` = `token.id`; deleted user or id-less token → `role: null`). On a DB error it keeps the token and retries next time.
 
 #### `resolveAuthRedirect(url, baseUrl)` (`src/server/redirect.ts`)
-Shared NextAuth `redirect` callback (route handler + edge config): safe relative paths (`isSafeRelativePath`) and same-origin absolute URLs pass, everything else goes to `/dashboard`.
+Shared NextAuth `redirect` callback (route handler + proxy config): safe relative paths (`isSafeRelativePath`) and same-origin absolute URLs pass, everything else goes to `/dashboard`.
 
 #### `resolveMagicLinkTtlMs(raw?)` (`src/server/magicLinkToken.ts`)
 Magic-link lifetime from `MAGIC_LINK_TTL_MINUTES` (default 30 min). `authorizeMagicLink(credentials, model, now?, ttlMs?)` uses it by default; on success it consumes the token (`deleteOne`) and then revokes the email's other pending tokens (`model.deleteMany({ identifier })`, best effort: a failure is logged and sign-in proceeds).
@@ -159,7 +159,7 @@ Client component; mount once inside an authenticated layout (base-app: `app/dash
 
 `packages/web_auth/src/middleware.ts` exports the v5 `auth` middleware built from `authConfig` (Node.js runtime proxy: the session secret derivation uses `node:crypto`). `apps/base-app/src/middleware.ts` re-exports it and sets the matcher (`/dashboard/:path*`).
 
-The `authorized` callback simply checks `!!auth?.user` — unauthenticated requests to matched routes are redirected to `/login`. It cannot query Mongo (Edge), so a banned user with an unexpired cookie still passes this redirect gate; every data-returning handler behind it is DB-verified per request.
+The `authorized` callback simply checks `!!auth?.user` — unauthenticated requests to matched routes are redirected to `/login`. It does not query Mongo, so a banned user with an unexpired cookie still passes this redirect gate; every data-returning handler behind it is DB-verified per request.
 
 ---
 
