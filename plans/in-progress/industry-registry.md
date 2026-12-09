@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-09
 **Branch:** `feat/industry-registry`
-**Status:** pending
+**Status:** in-progress (started 2026-12-09)
 **Depends on:** hard: none (independent of `app-secret`, `first-boot-setup`, `env-check`, `local-run`); soft: none
 
 ## Context
