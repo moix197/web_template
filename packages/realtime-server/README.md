@@ -6,13 +6,18 @@ Standalone Socket.io + Express process for live dashboard updates (Docker mode o
 
 - Socket handshake: cookie session forwarded to the app's `/api/getUserTenantForSocket` (full auth guard); the socket joins `tenant:<tenantId>`, `user:<userTenantId>` and `uid:<userId>`.
 - Starts the session re-checker (`sessionRecheck.ts`) and re-checks each new connection ~2s after connect.
-- Env: `WS_SECRET` (required, >= 32 chars), `REALTIME_ALLOWED_ORIGINS` / `NEXTAUTH_URL`, `NEXT_PUBLIC_API_URL` (app base URL), `REALTIME_SESSION_RECHECK_MS` (default 60000, 15000..3600000), `WS_PORT`, `DEBUG_WS`. Refuses to start on an invalid value.
+- Env: `WS_SECRET` (>= 32 chars, always wins) or, when it is unset, `APP_SECRET` (the same `WS_SECRET` the app derives; both processes need the same `APP_SECRET`); one of the two is required, `REALTIME_ALLOWED_ORIGINS` / `NEXTAUTH_URL`, `NEXT_PUBLIC_API_URL` (app base URL), `REALTIME_SESSION_RECHECK_MS` (default 60000, 15000..3600000), `WS_PORT`, `DEBUG_WS`. Refuses to start on an invalid value.
 
 ## API / Available Methods
 
 ### `httpApp.ts`
 
 - `createHttpApp({ getIo, wsSecret, corsOrigin, debug? })`: Express app with `GET /health`, `POST /broadcast` and `POST /disconnect` (both `x-ws-secret`, constant-time; 401 on a missing/wrong secret, 400 on a malformed body, JSON errors only). `/disconnect` takes exactly one of `{ userId }`, `{ userTenantId }`, `{ tenantId }`.
+
+### `appSecret.ts`
+
+- TWIN of `packages/helpers/src/server/appSecrets.ts` (dependency-free copy; change both, identical KAT tests pin both): `deriveAppSecret(appSecret, label)`, `isUsableAppSecret(raw)`.
+- `resolveWsSecret(env)`: explicit `WS_SECRET` → `requireWsSecret` (trimmed, >= 32 chars; a weak one throws, no fallback); unset + usable `APP_SECRET` → derived (label `ws`, same value as the app's `getInternalSecret("WS_SECRET")`); set-but-rejected `APP_SECRET` → throws naming the reason (never the value); neither → throws.
 
 ### `security.ts`
 
@@ -30,4 +35,4 @@ Standalone Socket.io + Express process for live dashboard updates (Docker mode o
 
 ## Tests
 
-`src/__tests__/`: `security.test.ts`, `sessionRecheck.test.ts` (fake timers), `httpApp.test.ts` (real Socket.io server + client against `/disconnect`).
+`src/__tests__/`: `appSecret.test.ts` (KAT + `resolveWsSecret`), `security.test.ts`, `sessionRecheck.test.ts` (fake timers), `httpApp.test.ts` (real Socket.io server + client against `/disconnect`).
