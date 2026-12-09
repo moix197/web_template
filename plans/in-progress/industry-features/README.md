@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-09
 **Branch:** `feat/industry-features` (worktree `H:/proyectos/web_template-wt/industry-features`, base `develop`)
-**Status:** pending
+**Status:** in-progress (started 2026-12-09)
 **Depends on:** hard: `industry-registry`; soft: `env-check` (no code dependency; the feature env rules live in `poc-workspaces`), `first-boot-setup` (shares `tenants.ts` and `customApiHandler.ts`; rebase)
 
 ## Context
