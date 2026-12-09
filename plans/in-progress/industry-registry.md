@@ -390,9 +390,9 @@ One concern, one review: the registry and its first consumer (`configs.ts`). No 
 
 **Steps:**
 
-- [ ] Before editing `DashboardContext.tsx`, write `dashboardNav.test.ts` with a **characterization case**. It rebuilds the old `configMetadata` from the same config imports (copied into the test). It asserts that the derived metadata for weddings matches every old key by reference: icon, `navParentDef` and `customActions`.
-- [ ] Implement `dashboardNav.ts` and rewire `DashboardContext.tsx`. `emptyConfig` and `loadingConfig` use `emptyConfigByTenant`.
-- [ ] Update the MCP touchpoints and `README.md`.
+- [x] Before editing `DashboardContext.tsx`, write `dashboardNav.test.ts` with a **characterization case**. It rebuilds the old `configMetadata` from the same config imports (copied into the test). It asserts that the derived metadata for weddings matches every old key by reference: icon, `navParentDef` and `customActions`.
+- [x] Implement `dashboardNav.ts` and rewire `DashboardContext.tsx`. `emptyConfig` and `loadingConfig` use `emptyConfigByTenant`.
+- [x] Update the MCP touchpoints and `README.md`.
 
 **Tests:**
 
@@ -422,18 +422,18 @@ One concern, one review: the registry and its first consumer (`configs.ts`). No 
 
 **Verification:**
 
-- [ ] The new and regression tests pass.
-- [ ] The gate passes, plus `npm run build` and the Vercel build. The client bundle must compile with no server-only module.
+- [x] The new and regression tests pass.
+- [x] The gate passes, plus `npm run build` and the Vercel build. The client bundle must compile with no server-only module.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `refactor(dashboard): derive nav buckets and config metadata from the industry registry`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `refactor(dashboard): derive nav buckets and config metadata from the industry registry`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2)
+- [x] Review-driven changes reflected back into this plan file — review-driven: MCP `industryRegistry` touchpoint only confirms the registry file exists (`grepPattern: () => "industryList"`); verifying an entry's `categories` needs `configTools.ts` support (follow-up).
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
