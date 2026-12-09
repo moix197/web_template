@@ -63,7 +63,7 @@ Validates a config category against the meta-schema. Three checks:
 
 1. **Shape** — verifies required fields (`data.name`, `singularName`, `pluralName`), warns if both `forms` and `itemsTable` absent, flags unknown top-level keys
 2. **Sub-keys** — validates `data.*` fields and lifecycle hook `type` values against known enums
-3. **Registrations** — checks that the category is registered in `configs.ts`, `industryRegistry`, and `basicModels`; reports errors with exact fix suggestions
+3. **Registrations** — checks that the category is registered in `configs.ts`, `rbacRegistry`, `industryRegistry`, and `basicModels`; reports errors with exact fix suggestions
 
 ### Explain Tools (`explainTools.ts`)
 
