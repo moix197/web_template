@@ -292,16 +292,16 @@ One concern, one review: the registry and its first consumer (`configs.ts`). No 
 
 **Steps:**
 
-- [ ] `buildIndustryRoleRegistry` returns `{ ...customRoles, ...standardForEachStandardEntry }`, which keeps today's key order (system, weddings, gyms). It throws `Error("Role registry: <reason>")` when:
+- [x] `buildIndustryRoleRegistry` returns `{ ...customRoles, ...standardForEachStandardEntry }`, which keeps today's key order (system, weddings, gyms). It throws `Error("Role registry: <reason>")` when:
   - a `custom` entry has no hand-written set;
   - a hand-written set has no registry entry (legacy keys never have one);
   - a `standard` entry also has a hand-written set.
-- [ ] Implement the preset exactly as in the sign-off table (Context):
+- [x] Implement the preset exactly as in the sign-off table (Context):
   - ranks 100, 50 and 10;
   - no `fieldPermissions` and no `globalVisibility`;
   - labels `"Owner"`, `"Member"` and `"Viewer"`.
-- [ ] Derive the tenants select, and the Tenant model enum and type.
-- [ ] Update `README.md`.
+- [x] Derive the tenants select, and the Tenant model enum and type.
+- [x] Update `README.md`.
 
 **Tests:**
 
@@ -350,18 +350,18 @@ One concern, one review: the registry and its first consumer (`configs.ts`). No 
 
 **Verification:**
 
-- [ ] The new tests pass, and the snapshot and fixture files are absent from `git diff --stat develop`.
-- [ ] The gate passes.
+- [x] The new tests pass, and the snapshot and fixture files are absent from `git diff --stat develop`.
+- [x] The gate passes.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(industries): derive industry select, tenant enum and roles from the registry`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>); the reviewer checks the RBAC preset against the sign-off table
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(industries): derive industry select, tenant enum and roles from the registry`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 0; review rounds: 1); the reviewer checks the RBAC preset against the sign-off table
+- [x] Review-driven changes reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
