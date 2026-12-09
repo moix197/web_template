@@ -195,10 +195,10 @@ There are four implementation units plus Final Verification.
 
 **Steps:**
 
-- [ ] Read `node_modules/next-auth/lib/env.js` and confirm the Auth.js order is `AUTH_SECRET` then `NEXTAUTH_SECRET`. If it is not, stop and report.
-- [ ] Implement `appSecrets.ts` exactly per the Derivation spec. Never log values.
-- [ ] Wire every session read site in the precedence table.
-- [ ] Write tests, then update docs.
+- [x] Read `node_modules/next-auth/lib/env.js` and confirm the Auth.js order is `AUTH_SECRET` then `NEXTAUTH_SECRET`. If it is not, stop and report.
+- [x] Implement `appSecrets.ts` exactly per the Derivation spec. Never log values.
+- [x] Wire every session read site in the precedence table.
+- [x] Write tests, then update docs.
 
 **Tests:**
 
@@ -225,19 +225,19 @@ There are four implementation units plus Final Verification.
 
 **Verification:**
 
-- [ ] Proof tests pass; `npm test` passes.
-- [ ] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build`, and `VERCEL=1 QUEUE_DRIVER=inline NEXT_PUBLIC_REALTIME_DRIVER=none STORAGE_ENVIROMENT=supabase npx turbo run build --filter=web_template --force`. The two builds prove that the proxy and Auth.js bundles accept `crypto`.
-- [ ] `grep -rnE "process\.env\.(NEXTAUTH_SECRET|AUTH_SECRET)" apps/base-app/src packages/web_auth/src` returns only test files.
+- [x] Proof tests pass; `npm test` passes.
+- [x] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build`, and `VERCEL=1 QUEUE_DRIVER=inline NEXT_PUBLIC_REALTIME_DRIVER=none STORAGE_ENVIROMENT=supabase npx turbo run build --filter=web_template --force`. The two builds prove that the proxy and Auth.js bundles accept `crypto`.
+- [x] `grep -rnE "process\.env\.(NEXTAUTH_SECRET|AUTH_SECRET)" apps/base-app/src packages/web_auth/src` returns only test files.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(secrets): add APP_SECRET accessor and derive the session secret`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(secrets): add APP_SECRET accessor and derive the session secret`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 4; review rounds: 5)
+- [x] Review-driven changes reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
