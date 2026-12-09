@@ -91,6 +91,12 @@ describe("envResources — no stale documented vars", () => {
         expect(entry?.description).toContain("derived");
         expect(entry?.publiclyExposed).toBe(false);
     });
+
+    it("secrets derivable from APP_SECRET are not marked required", () => {
+        const byName = new Map(ENV_DOCUMENTATION.map((e) => [e.name, e]));
+        expect(byName.get("NEXTAUTH_SECRET")?.required).toBe(false);
+        expect(byName.get("NEXTAUTH_SECRET")?.description).toContain("Required unless APP_SECRET is set");
+    });
 });
 
 describe("envResources — intentional-omission allowlist sanity", () => {
