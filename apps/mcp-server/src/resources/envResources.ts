@@ -31,9 +31,16 @@ export const ENV_DOCUMENTATION: EnvEntry[] = [
         publiclyExposed: false,
     },
     {
+        name: "APP_SECRET",
+        group: "Auth",
+        description: "One root secret (openssl rand -hex 32; >=32 chars, >=8 distinct characters). Each internal secret that is unset (session, CRON_SECRET off Vercel, HEALTH_SECRET, EMAIL_INTEGRATION_STATE_SECRET) is derived from it with HKDF-SHA256; an explicitly set variable always wins. A rejected value derives nothing. Never change it on a live deployment (sessions and derived-key data are lost). Print derived values with `npm run secrets:print -- --i-understand-this-prints-secrets`. Accessor: @moix197/helpers/src/server/appSecrets.",
+        required: false,
+        publiclyExposed: false,
+    },
+    {
         name: "NEXTAUTH_SECRET",
         group: "Auth",
-        description: "Secret used by NextAuth.js to sign and encrypt JWTs and session cookies. Also used by requireUserWithRole in @moix197/auth.",
+        description: "Secret used by NextAuth.js to sign and encrypt JWTs and session cookies. Also used by requireUserWithRole in @moix197/auth. Resolution: AUTH_SECRET, then NEXTAUTH_SECRET, then derived from APP_SECRET when both are unset.",
         required: true,
         publiclyExposed: false,
     },
@@ -153,7 +160,7 @@ export const ENV_DOCUMENTATION: EnvEntry[] = [
     {
         name: "WS_SECRET",
         group: "WebSocket",
-        description: "Shared secret used to authenticate connections between the Next.js app and the WebSocket process.",
+        description: "Shared secret used to authenticate connections between the Next.js app and the WebSocket process. Not derived from APP_SECRET yet: set it explicitly.",
         required: true,
         publiclyExposed: false,
     },
@@ -443,6 +450,13 @@ export const ENV_DOC_INTENTIONAL_OMISSIONS = new Set<string>([
     // — the active connection is DB_CONN_STRING + DB_NAME).
     "MONGO_URI",
 ]);
+
+/**
+ * Documented here but not yet active in apps/base-app/.env.example, which
+ * only the owner edits. Exempt from the stale-var guard; remove a name once
+ * it is active there (a test fails until then).
+ */
+export const ENV_DOC_PENDING_EXAMPLE = new Set<string>(["APP_SECRET"]);
 
 // ---------------------------------------------------------------------------
 // Resource registration
