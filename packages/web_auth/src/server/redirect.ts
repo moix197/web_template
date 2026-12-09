@@ -1,4 +1,4 @@
-// Deep import keeps this edge-safe (the helpers barrel pulls React modules).
+// Deep import keeps this light for the proxy bundle (the helpers barrel pulls React modules).
 import { isSafeRelativePath } from "@moix197/helpers/src/safeRelativePath";
 
 /**
