@@ -8,6 +8,7 @@ import {
     callToString,
     isRecord,
 } from "@moix197/helpers";
+import { getPaymentEncryptionKeys } from "@moix197/helpers/src/server/appSecrets";
 import {
     prepareCredentialUpdate,
     readCredentialUpdateSet,
@@ -66,8 +67,9 @@ EmailIntegrationSchema.pre("save", function (next) {
         !isEncrypted(this.credentials)
     ) {
         try {
-            const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
-            const salt = process.env.PAYMENT_ENCRYPTION_SALT;
+            const keys = getPaymentEncryptionKeys();
+            const masterKey = keys?.key;
+            const salt = keys?.salt;
 
             if (!masterKey || !salt) {
                 throw new Error("Missing encryption keys in environment variables");
@@ -109,8 +111,9 @@ EmailIntegrationSchema.pre(
                 !isEncrypted(credentials)
             ) {
                 try {
-                    const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
-                    const salt = process.env.PAYMENT_ENCRYPTION_SALT;
+                    const keys = getPaymentEncryptionKeys();
+                    const masterKey = keys?.key;
+                    const salt = keys?.salt;
 
                     if (!masterKey || !salt) {
                         throw new Error("Missing encryption keys in environment variables");
@@ -164,8 +167,9 @@ EmailIntegrationSchema.pre(
             if (existingDoc) {
                 let existingCreds = existingDoc.credentials;
                 if (typeof existingCreds === "string" && isEncrypted(existingCreds)) {
-                    const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
-                    const salt = process.env.PAYMENT_ENCRYPTION_SALT;
+                    const keys = getPaymentEncryptionKeys();
+                    const masterKey = keys?.key;
+                    const salt = keys?.salt;
                     if (masterKey && salt) {
                         existingCreds = decryptCredentials(existingCreds, masterKey, salt, existingDoc.tenantId.toString());
                     }
@@ -176,8 +180,9 @@ EmailIntegrationSchema.pre(
                     if (key.startsWith("credentials.")) delete $set[key];
                 }
 
-                const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
-                const salt = process.env.PAYMENT_ENCRYPTION_SALT;
+                const keys = getPaymentEncryptionKeys();
+                const masterKey = keys?.key;
+                const salt = keys?.salt;
                 if (!masterKey || !salt) throw new Error("Missing encryption keys in environment variables");
                 const tenantSource: unknown = existingDoc.tenantId ?? $set.tenantId;
                 const tenantId = tenantSource == null ? undefined : callToString(tenantSource);
@@ -201,8 +206,9 @@ EmailIntegrationSchema.post(
                 isEncrypted(doc.credentials)
             ) {
                 try {
-                    const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
-                    const salt = process.env.PAYMENT_ENCRYPTION_SALT;
+                    const keys = getPaymentEncryptionKeys();
+                    const masterKey = keys?.key;
+                    const salt = keys?.salt;
 
                     if (masterKey && salt) {
                         doc.credentials = decryptCredentials(

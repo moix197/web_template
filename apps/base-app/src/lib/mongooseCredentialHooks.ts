@@ -1,6 +1,7 @@
 // Typed reads for the credential-encryption middleware of the MerchantAccounts
 // and EmailIntegration models (`this.getUpdate()` and `next(error)`).
 import { encryptCredentials, isEncrypted, isRecord } from "@moix197/helpers";
+import { getPaymentEncryptionKeys } from "@moix197/helpers/src/server/appSecrets";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
 
 function isCredentialPath(key: string): boolean {
@@ -55,12 +56,11 @@ function referencesCredentials(value: unknown): boolean {
     return Object.entries(value).some(([key, inner]) => CREDENTIAL_REFERENCE.test(key) || referencesCredentials(inner));
 }
 
-/** Encrypts with the PAYMENT_ENCRYPTION_* keys under the tenant's derived key. */
+/** Encrypts with the payment encryption pair (explicit or APP_SECRET-derived) under the tenant's derived key. */
 function encryptForTenant(credentials: object, tenantId: string): string {
-    const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
-    const salt = process.env.PAYMENT_ENCRYPTION_SALT;
-    if (!masterKey || !salt) throw new Error("Missing encryption keys in environment variables");
-    return encryptCredentials(credentials, masterKey, salt, tenantId);
+    const keys = getPaymentEncryptionKeys();
+    if (!keys) throw new Error("Missing encryption keys in environment variables");
+    return encryptCredentials(credentials, keys.key, keys.salt, tenantId);
 }
 
 /** `$setOnInsert.credentials` encrypted in place, with the inserted row's tenant. */
