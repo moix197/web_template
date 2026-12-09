@@ -33,7 +33,7 @@ export const ENV_DOCUMENTATION: EnvEntry[] = [
     {
         name: "APP_SECRET",
         group: "Auth",
-        description: "One root secret (openssl rand -hex 32; >=32 chars, >=8 distinct characters). Each internal secret that is unset (session, CRON_SECRET off Vercel, HEALTH_SECRET, EMAIL_INTEGRATION_STATE_SECRET, and PAYMENT_ENCRYPTION_KEY/_SALT as a pair when both are unset) is derived from it with HKDF-SHA256; an explicitly set variable always wins. A rejected value derives nothing. Never change it on a live deployment (sessions and derived-key data are lost). Print derived values with `npm run secrets:print -- --i-understand-this-prints-secrets`. Accessor: @moix197/helpers/src/server/appSecrets.",
+        description: "One root secret (openssl rand -hex 32; >=32 chars, >=8 distinct characters). Each internal secret that is unset (session, WS_SECRET (app and realtime server derive the same value; both need the same APP_SECRET), CRON_SECRET off Vercel, HEALTH_SECRET, EMAIL_INTEGRATION_STATE_SECRET, and PAYMENT_ENCRYPTION_KEY/_SALT as a pair when both are unset) is derived from it with HKDF-SHA256; an explicitly set variable always wins. A rejected value derives nothing. Never change it on a live deployment (sessions and derived-key data are lost). Print derived values with `npm run secrets:print -- --i-understand-this-prints-secrets`. Accessor: @moix197/helpers/src/server/appSecrets.",
         required: false,
         publiclyExposed: false,
     },
@@ -160,8 +160,8 @@ export const ENV_DOCUMENTATION: EnvEntry[] = [
     {
         name: "WS_SECRET",
         group: "WebSocket",
-        description: "Shared secret used to authenticate connections between the Next.js app and the WebSocket process. Not derived from APP_SECRET yet: set it explicitly.",
-        required: true,
+        description: "Shared secret used to authenticate connections between the Next.js app and the WebSocket process (min 32 chars). Required unless APP_SECRET is set: when unset, the app and the realtime server derive the same value from APP_SECRET. An explicit value always wins.",
+        required: false,
         publiclyExposed: false,
     },
     {
