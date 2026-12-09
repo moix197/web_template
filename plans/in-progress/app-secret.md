@@ -274,9 +274,9 @@ There are four implementation units plus Final Verification.
 
 **Steps:**
 
-- [ ] Wire cron, health and Gmail state.
-- [ ] Add `printSecrets.ts`, the script and the npm scripts.
-- [ ] Write tests, then update the README.
+- [x] Wire cron, health and Gmail state.
+- [x] Add `printSecrets.ts`, the script and the npm scripts.
+- [x] Write tests, then update the README.
 
 **Tests:**
 
@@ -306,20 +306,20 @@ Also a check: `APP_SECRET=0123456789abcdef0123456789abcdef npm run secrets:print
 
 **Verification:**
 
-- [ ] Proof tests pass; `npm test` passes.
-- [ ] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`.
-- [ ] `grep -rnE "process\.env\.(CRON_SECRET|HEALTH_SECRET|EMAIL_INTEGRATION_STATE_SECRET)" apps/base-app/src` returns only tests and `config/setupEmailIntegrations.ts` (dead config, out of scope).
-- [ ] `grep -rn "printSecrets" apps/base-app/src/app` returns nothing (it is not reachable over HTTP).
+- [x] Proof tests pass; `npm test` passes.
+- [x] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`.
+- [x] `grep -rnE "process\.env\.(CRON_SECRET|HEALTH_SECRET|EMAIL_INTEGRATION_STATE_SECRET)" apps/base-app/src` returns only tests and `config/setupEmailIntegrations.ts` (dead config, out of scope).
+- [x] `grep -rn "printSecrets" apps/base-app/src/app` returns nothing (it is not reachable over HTTP).
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(secrets): derive cron, health and Gmail state secrets; add secrets:print`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(secrets): derive cron, health and Gmail state secrets; add secrets:print`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 2; review rounds: 3)
+- [x] Review-driven changes reflected back into this plan file — review-driven: envResources.ts APP_SECRET entry + NEXTAUTH_SECRET required:false; `ENV_DOC_PENDING_EXAMPLE` exempts APP_SECRET from the env-doc test until the owner adds it to `.env.example` (guard test forces removal); README "Internal secrets" group; cron compare uses helpers `timingSafeEqual`.
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
