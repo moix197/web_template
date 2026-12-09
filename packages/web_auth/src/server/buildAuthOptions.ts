@@ -12,6 +12,7 @@ import {
 } from "./sessionPolicy";
 import { isBannedSystemRole } from "./sessionUser";
 import { normalizeEmail } from "@moix197/helpers/src/normalizeEmail";
+import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 
 export interface AuthUserRecord {
     _id?: unknown;
@@ -97,6 +98,9 @@ export function buildAuthOptions({
         // an UntrustedHost error, which the user sees as the generic
         // "Server error — There is a problem with the server configuration" page.
         trustHost: true,
+        // AUTH_SECRET → NEXTAUTH_SECRET → derived from APP_SECRET (same order
+        // as every session read site); undefined keeps Auth.js's missing-secret error.
+        secret: getSessionSecret(),
         session: {
             strategy: "jwt",
             maxAge: resolveSessionMaxAgeSeconds(env.AUTH_SESSION_MAX_AGE_SECONDS),

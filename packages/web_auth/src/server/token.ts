@@ -1,11 +1,12 @@
 // Internal wrapper — all next-auth/jwt usage goes through here
 import { encode as nextAuthEncode, getToken as nextAuthGetToken, type JWT } from "next-auth/jwt";
+import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 
 export const SECURE_SESSION_COOKIE_NAME = "__Secure-authjs.session-token";
 export const SESSION_COOKIE_NAME = "authjs.session-token";
 
 function resolveAuthSecret(secret?: string): string | undefined {
-    return secret ?? process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
+    return secret ?? getSessionSecret();
 }
 
 /**
@@ -13,7 +14,7 @@ function resolveAuthSecret(secret?: string): string | undefined {
  * Wraps next-auth's getToken so the rest of the codebase never imports next-auth/jwt directly.
  *
  * Handles two v5 requirements automatically:
- * 1. `secret` — falls back to AUTH_SECRET / NEXTAUTH_SECRET if not provided
+ * 1. `secret` — falls back to `getSessionSecret()` (AUTH_SECRET → NEXTAUTH_SECRET → derived from APP_SECRET) if not provided
  * 2. `salt` — must match the cookie name. v5 uses two possible names:
  *    - HTTP:  "authjs.session-token"
  *    - HTTPS: "__Secure-authjs.session-token"
@@ -66,7 +67,7 @@ export async function encodeSessionToken({
     secret?: string;
 }): Promise<{ name: string; value: string }> {
     const resolvedSecret = resolveAuthSecret(secret);
-    if (!resolvedSecret) throw new Error("Server misconfiguration: missing AUTH_SECRET.");
+    if (!resolvedSecret) throw new Error("Server misconfiguration: no session secret (AUTH_SECRET/NEXTAUTH_SECRET/APP_SECRET).");
     const name = secureCookie ? SECURE_SESSION_COOKIE_NAME : SESSION_COOKIE_NAME;
     const value = await nextAuthEncode({
         token,

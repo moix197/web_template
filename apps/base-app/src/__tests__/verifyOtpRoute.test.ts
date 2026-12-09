@@ -80,6 +80,7 @@ describe("POST /api/auth/verify-otp", () => {
     });
     afterEach(() => {
         vi.unstubAllEnvs();
+        vi.restoreAllMocks();
     });
 
     it("checks the newest token (createdAt desc), not an older one", async () => {
@@ -119,6 +120,56 @@ describe("POST /api/auth/verify-otp", () => {
         await expect(verify(EMAIL, "222222")).rejects.toThrow("errors.signInNotAllowed");
         expect(encode).not.toHaveBeenCalled();
         expect(userCollection.current.deps.createUser).not.toHaveBeenCalled();
+    });
+
+    describe("session secret (AUTH_SECRET → NEXTAUTH_SECRET → APP_SECRET)", () => {
+        const V = "0123456789abcdef0123456789abcdef";
+        const DERIVED_SESSION = "1dc7ea87376b6b43218861ed0195714a0a8e08434bf2356595c0630b94b8d696";
+
+        async function issueRealCookie(env: { AUTH_SECRET?: string; NEXTAUTH_SECRET?: string; APP_SECRET?: string }) {
+            vi.stubEnv("AUTH_SECRET", env.AUTH_SECRET ?? "");
+            vi.stubEnv("NEXTAUTH_SECRET", env.NEXTAUTH_SECRET ?? "");
+            vi.stubEnv("APP_SECRET", env.APP_SECRET ?? "");
+            vi.stubEnv("NEXTAUTH_URL", "");
+            vi.stubEnv("AUTH_URL", "");
+            vi.stubEnv("NODE_ENV", "test");
+            const actual = await vi.importActual<typeof import("next-auth/jwt")>("next-auth/jwt");
+            vi.mocked(encode).mockImplementationOnce(actual.encode);
+            addToken("new", "222222", 60_000);
+
+            const response = await verify(EMAIL, "222222");
+            expect(response.status).toBe(200);
+            const [pair] = (response.headers.get("set-cookie") ?? "").split(";");
+            const [name, value] = pair.split("=");
+            expect(name).toBe("authjs.session-token");
+            return { name, value, decode: actual.decode };
+        }
+
+        it("APP_SECRET only: issues a session cookie encoded with the derived secret", async () => {
+            const { name, value, decode } = await issueRealCookie({ APP_SECRET: V });
+            expect(await decode({ token: value, secret: DERIVED_SESSION, salt: name })).toEqual(
+                expect.objectContaining({ email: EMAIL }),
+            );
+        });
+
+        it("explicit AUTH_SECRET: the issued cookie decodes with \"a\"", async () => {
+            const { name, value, decode } = await issueRealCookie({ AUTH_SECRET: "a", NEXTAUTH_SECRET: "n", APP_SECRET: V });
+            expect(await decode({ token: value, secret: "a", salt: name })).toEqual(
+                expect.objectContaining({ email: EMAIL }),
+            );
+        });
+
+        it("nothing set: refuses with a server config error and issues no session", async () => {
+            vi.stubEnv("AUTH_SECRET", "");
+            vi.stubEnv("NEXTAUTH_SECRET", "");
+            vi.stubEnv("APP_SECRET", "");
+            vi.spyOn(console, "error").mockImplementation(() => undefined);
+            addToken("new", "222222", 60_000);
+
+            await expect(verify(EMAIL, "222222")).rejects.toThrow("errors.serverConfigError");
+            expect(encode).not.toHaveBeenCalled();
+            expect(tokens).toHaveLength(1);
+        });
     });
 
     it("creates a new user with the lowercase email", async () => {
