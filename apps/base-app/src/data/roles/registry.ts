@@ -1,4 +1,8 @@
 // roles/registry.ts
+// Relative imports: the MCP server `require`s this file without the `@/` alias.
+import { industryRegistry } from "../../industries/registry";
+import { buildIndustryRoleRegistry } from "./standardRoles";
+
 export type Permission = string; // e.g. "plans:read", "plans:update", "tenants.fields:industry:update"
 
 // Scope-based field list (for "related" categories like comments)
@@ -33,7 +37,9 @@ export type RoleTemplate = {
 
 export type IndustryRoles = Record<string, RoleTemplate>; // key -> template
 
-export const industryRoleRegistry: Record<
+// Hand-written sets for `roles: "custom"` registry entries. Entries with
+// `roles: "standard"` get the preset from `standardRoles.ts` instead.
+const customIndustryRoles: Record<
   "weddings" | "gyms" | string,
   IndustryRoles
 > = {
@@ -540,3 +546,8 @@ export const industryRoleRegistry: Record<
     },
   },
 };
+
+export const industryRoleRegistry: Record<
+  "weddings" | "gyms" | string,
+  IndustryRoles
+> = buildIndustryRoleRegistry(industryRegistry, customIndustryRoles);

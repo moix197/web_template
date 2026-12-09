@@ -1,4 +1,8 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import { setAuthConfig } from "@moix197/auth/config";
+import { expandPermissions, hasAll } from "@moix197/web_auth/src/server/helpers";
+import { runMembershipChangeGuard } from "@moix197/server-helpers/src/membershipGuard";
+import type { HookRead } from "@moix197/server-helpers/src/tenantPinnedRead";
 import { industryRoleRegistry } from "@/data/roles/registry";
 import { buildOptionsResolver } from "@/data/roles/utils";
 import userTenants from "@/data/config/userTenants";
@@ -65,5 +69,105 @@ describe("buildOptionsResolver", () => {
         expect(resolve("roles")?.map((o) => o.value)).toEqual(Object.keys(industryRoleRegistry.gyms));
         expect(resolve("contacts")).toBeUndefined();
         expect(buildOptionsResolver(undefined)("roles")).toEqual([]);
+    });
+});
+
+describe("standard role preset", () => {
+    const loadStandardRoles = () => import("@/data/roles/standardRoles");
+    const TENANT_ID = "64b000000000000000000001";
+    const PRIVILEGED_PEOPLE_GRANT = /^(tenants|userTenants|invites):(?!read$)/;
+
+    it("matches the signed-off table exactly", async () => {
+        const { buildStandardRoles } = await loadStandardRoles();
+        expect(buildStandardRoles(["patients", "visits"])).toStrictEqual({
+            owner: { key: "owner", label: "Owner", rank: 100, permissions: ["*"] },
+            member: {
+                key: "member",
+                label: "Member",
+                rank: 50,
+                permissions: [
+                    "patients:create",
+                    "patients:read",
+                    "patients:update",
+                    "visits:create",
+                    "visits:read",
+                    "visits:update",
+                    "tenants:read",
+                    "userTenants:read",
+                    "userPreferences:*",
+                ],
+            },
+            viewer: {
+                key: "viewer",
+                label: "Viewer",
+                rank: 10,
+                permissions: ["patients:read", "visits:read", "tenants:read", "userPreferences:*"],
+            },
+        });
+    });
+
+    it("gives member and viewer no people management, delete or wildcard grant", async () => {
+        const { buildStandardRoles } = await loadStandardRoles();
+        const roles = buildStandardRoles(["patients", "visits"]);
+        for (const role of [roles.member, roles.viewer]) {
+            expect(role.permissions.filter((p) => PRIVILEGED_PEOPLE_GRANT.test(p))).toEqual([]);
+            const broad = role.permissions.filter((p) => p !== "userPreferences:*" && /:delete$|:\*$/.test(p));
+            expect(broad).toEqual([]);
+        }
+    });
+
+    it("puts owner on top", async () => {
+        const { buildStandardRoles } = await loadStandardRoles();
+        const ranks = Object.values(buildStandardRoles(["patients"])).map((r) => r.rank);
+        expect(buildStandardRoles(["patients"]).owner.rank).toBe(Math.max(...ranks));
+    });
+
+    describe("with the membership guard", () => {
+        async function configureClinics() {
+            const { buildStandardRoles } = await loadStandardRoles();
+            setAuthConfig({
+                checkIfItemExistsOnDb: null,
+                basicModels: null,
+                basicConfigs: null,
+                industryRoleRegistry: { clinics: buildStandardRoles(["patients"]) },
+                secret: "",
+            });
+        }
+
+        function caller(role: string) {
+            return { _id: "64b000000000000000000101", role, status: "active" as const, tenantId: { _id: TENANT_ID, industry: "clinics" } };
+        }
+
+        function update(role: string, target: Record<string, unknown>, changes: Record<string, unknown>) {
+            const getCb = vi.fn<HookRead>().mockResolvedValue(target);
+            return runMembershipChangeGuard({
+                operation: "update",
+                values: { _id: target._id, tenantId: TENANT_ID, ...changes },
+                user: { userTenant: caller(role) },
+                getCb,
+                models: {},
+            });
+        }
+
+        it("holds no userTenants or invites write grant for member", async () => {
+            await configureClinics();
+            const perms = expandPermissions("clinics", "member");
+            for (const need of ["userTenants:update", "userTenants:delete", "invites:create", "tenants:update"]) {
+                expect(hasAll(perms, [need]), need).toBe(false);
+            }
+        });
+
+        it("rejects a member assigning the owner role", async () => {
+            await configureClinics();
+            const target = { _id: "64b000000000000000000102", role: "viewer", status: "active", tenantId: TENANT_ID };
+            await expect(update("member", target, { role: "owner" })).rejects.toThrow(/higher than your own/);
+        });
+
+        it("treats owner as the top owner (may manage an unknown-role member)", async () => {
+            await configureClinics();
+            const target = { _id: "64b000000000000000000103", role: "legacy_role", status: "active", tenantId: TENANT_ID };
+            await expect(update("owner", target, { role: "viewer" })).resolves.toBeUndefined();
+            await expect(update("member", target, { role: "viewer" })).rejects.toThrow(/Only the workspace owner/);
+        });
     });
 });

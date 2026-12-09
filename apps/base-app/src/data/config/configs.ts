@@ -30,9 +30,6 @@ import notifications from "./notifications";
 import filterPresets from "./filterPresets";
 import fileSystem from "./fileSystem";
 import relationships from "./relationships";
-import homeWeddings from "./home_weddings";
-import homeGyms from "./home_gyms";
-import homeSystem from "./home_system";
 import emailIntegrations from "./emailIntegrations";
 import incomingEmails from "./incomingEmails";
 import aiEmailDrafts from "./aiEmailDrafts";
@@ -44,7 +41,15 @@ import userActivity from "./userActivity";
 import userPreferences from "./userPreferences";
 import type { CategoryConfigMap, IndustryConfigRegistry } from "@moix197/helpers";
 import type { HomeConfig } from "@/types/configs";
+// Relative imports: the MCP server `require`s this file at runtime without the `@/` alias.
+import { industryRegistry } from "../../industries/registry";
+import { assertCategoryKeysUnique, collectExtraIndustryConfigs } from "../../industries/_core/defineIndustry";
 
+/**
+ * Hand-listed configs. Keep this an object literal of identifiers imported via
+ * `./<module>`: the MCP meta-schema guard parses it. Industry configs it does
+ * not list are added in `allBasicConfigs` below.
+ */
 const basicConfigs: CategoryConfigMap = {
     books,
     plans,
@@ -125,16 +130,17 @@ const dashboardConfig = {
         userActivity,
         userPreferences,
     },
-    weddings: {
-        projects: videography_projects,
-        tasks: wedding_videography_tasks,
-        weddings,
-        interests,
-        deliverables,
-        applied_deliverables,
-        shoot_sessions,
-    },
-    system: { books },
+    // Industry category maps come from the registry (src/industries/registry.ts).
+    ...industryRegistry.categoriesByIndustry,
+};
+
+// Category keys are global: fail at startup on a colliding industry key.
+assertCategoryKeysUnique({ common: dashboardConfig.common, basicConfigs, registry: industryRegistry });
+
+/** `basicConfigs` plus registry category configs it does not list yet (none for today's industries). */
+const allBasicConfigs: CategoryConfigMap = {
+    ...basicConfigs,
+    ...collectExtraIndustryConfigs(basicConfigs, industryRegistry),
 };
 
 const industryConfigs: IndustryConfigRegistry = dashboardConfig;
@@ -151,14 +157,10 @@ function getConfigByCategory(tenantIndustry: string | null | undefined): Categor
 }
 
 /**
- * Home page configurations per industry
+ * Home page configurations per industry (registry entries' `home`).
  * Each industry can define custom dashboard widgets for different roles
  */
-const homePageConfigs: Readonly<Partial<Record<string, HomeConfig>>> = {
-    weddings: homeWeddings,
-    gyms: homeGyms,
-    system: homeSystem,
-};
+const homePageConfigs: Readonly<Partial<Record<string, HomeConfig>>> = industryRegistry.homeByIndustry;
 
 /**
  * Get home page configuration for a specific industry
@@ -169,4 +171,4 @@ export function getHomeConfig(industry: string | undefined): HomeConfig | null {
     return (industry && homePageConfigs[industry]) || null;
 }
 
-export { basicConfigs, getConfigByCategory };
+export { allBasicConfigs as basicConfigs, getConfigByCategory };
