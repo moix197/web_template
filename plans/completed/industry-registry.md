@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-09
 **Branch:** `feat/industry-registry`
-**Status:** in-progress (started 2026-12-09)
+**Status:** completed (2026-12-09)
 **Depends on:** hard: none (independent of `app-secret`, `first-boot-setup`, `env-check`, `local-run`); soft: none
 
 ## Context
@@ -153,8 +153,8 @@ The plan refactors paths that every dashboard request reads: the config map, nav
 
 **Steps:**
 
-- [ ] Run `git worktree add ../web_template-wt/industry-registry -b feat/industry-registry develop`
-- [ ] Verify the worktree is active and on the correct branch (`git worktree list`)
+- [x] Run `git worktree add ../web_template-wt/industry-registry -b feat/industry-registry develop`
+- [x] Verify the worktree is active and on the correct branch (`git worktree list`)
 
 ---
 
@@ -458,19 +458,19 @@ One concern, one review: the registry and its first consumer (`configs.ts`). No 
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps, Verification and Phase review checkboxes are ticked in the plan file
-- [ ] The gate (typecheck, `npm test`, lint), `npm run build` and the Vercel build pass
-- [ ] `git diff --stat develop -- apps/base-app/src/__tests__/fixtures apps/base-app/src/__tests__/__snapshots__ apps/base-app/src/__tests__/typedConfigsShape.test.ts apps/base-app/src/__tests__/rbacReadMatrix.test.ts` is empty
-- [ ] End-to-end code review (opus) is **green with zero blocking findings and zero nits**. It covers:
+- [x] Every preceding phase's Steps, Verification and Phase review checkboxes are ticked in the plan file
+- [x] The gate (typecheck, `npm test`, lint), `npm run build` and the Vercel build pass
+- [x] `git diff --stat develop -- apps/base-app/src/__tests__/fixtures apps/base-app/src/__tests__/__snapshots__ apps/base-app/src/__tests__/typedConfigsShape.test.ts apps/base-app/src/__tests__/rbacReadMatrix.test.ts` is empty
+- [x] End-to-end code review (opus) is **green with zero blocking findings and zero nits**. It covers:
   - cross-phase regressions;
   - the CLAUDE.md invariants;
   - the standard preset against the sign-off table;
   - the import direction and client-bundle rules;
   - the "Contract for later PRDs" as implemented.
-- [ ] Any changes made in response to the final review reflected back into this plan file
-- [ ] Overall success criteria met
-- [ ] `.ai/` knowledge base: none exists in this repo, so no KB impact
-- [ ] Orchestrator (user) explicitly approved the merge
+- [x] Any changes made in response to the final review reflected back into this plan file
+- [x] Overall success criteria met
+- [x] `.ai/` knowledge base: none exists in this repo, so no KB impact
+- [x] Orchestrator (user) explicitly approved the merge
 
 ## Documentation
 
