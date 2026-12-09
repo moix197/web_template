@@ -62,6 +62,11 @@ Rule: an explicitly set env var always wins and is returned verbatim (empty or w
 
 Also: `deriveAppSecret(appSecret, label)` (pure HKDF), `isUsableAppSecret(raw)`, and `describeSecretSources(env?)` → `[{ name, source: "explicit" | "derived" | "missing", value? }]` (`value` only for derived entries; the session secret is listed as `AUTH_SECRET`). Twin: `packages/realtime-server/src/appSecret.ts` copies the derivation; both are pinned by the same known-answer test values.
 
+Startup report (never logs values):
+
+- `warnIfDerivedEncryptionKeyInUse(featureNames?, env?, log = console.warn): boolean` — warns when the payment encryption pair is derived from `APP_SECRET` (stored credentials then depend on it: "pin with `npm run secrets:print`; never change APP_SECRET"). `featureNames`: `undefined` → warn whenever derived; `[]` → no warning; non-empty → the warning names the features. Returns whether it warned.
+- `reportAppSecretStatus(env?, log = console)` — called once from `apps/base-app/src/instrumentation.ts` outside `next build`: logs the rejected-`APP_SECRET` error (and marks it logged, so getters do not repeat it), otherwise the derived-key warning.
+
 ### `hookCondition.ts` — `isHookConditionMet` / `isHookValueEmpty`
 
 `isHookConditionMet(condition: HookCondition, values: unknown, fallback?: unknown): boolean` evaluates a hook action's `condition`: `condition.path` is read from `values`, then (only when absent there) from `fallback` (the user context). `equals` compares with `===`; `exists: true` needs a non-empty value, `exists: false` an empty one (`isHookValueEmpty`: undefined, null, `""`, `[]`). Pure; shared by the hook engine (`runConfigActions`) and the mailer's `handleEmailHook` so both gate an action the same way.

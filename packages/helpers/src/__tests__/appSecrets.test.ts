@@ -8,6 +8,8 @@ import {
     getPaymentEncryptionKeys,
     getSessionSecret,
     isUsableAppSecret,
+    reportAppSecretStatus,
+    warnIfDerivedEncryptionKeyInUse,
 } from "../server/appSecrets";
 
 // KAT: computed once with crypto.hkdfSync("sha256", V, "app-secret-v1", label, 32).
@@ -182,6 +184,83 @@ describe("describeSecretSources", () => {
     it("reports missing CRON_SECRET on Vercel and nothing derivable without APP_SECRET", () => {
         expect(describeSecretSources({ VERCEL: "1", APP_SECRET: V })).toContainEqual({ name: "CRON_SECRET", source: "missing" });
         expect(describeSecretSources({}).every((s) => s.source === "missing")).toBe(true);
+    });
+});
+
+describe("warnIfDerivedEncryptionKeyInUse", () => {
+    const DERIVED = { APP_SECRET: V };
+    const EXPLICIT = { APP_SECRET: V, PAYMENT_ENCRYPTION_KEY: "legacy-master-key", PAYMENT_ENCRYPTION_SALT: "legacy-salt" };
+
+    it("derived pair, no feature list → warns once, without values", () => {
+        const log = vi.fn();
+        expect(warnIfDerivedEncryptionKeyInUse(undefined, DERIVED, log)).toBe(true);
+        expect(log).toHaveBeenCalledTimes(1);
+        const message = String(log.mock.calls[0][0]);
+        expect(message).toContain("npm run secrets:print");
+        expect(message).toContain("never change APP_SECRET");
+        for (const secret of [V, KAT["payment-encryption-key"], KAT["payment-encryption-salt"]]) {
+            expect(message).not.toContain(secret);
+        }
+    });
+
+    it("derived pair, empty feature list → no warning", () => {
+        const log = vi.fn();
+        expect(warnIfDerivedEncryptionKeyInUse([], DERIVED, log)).toBe(false);
+        expect(log).not.toHaveBeenCalled();
+    });
+
+    it("derived pair, named features → the warning names them", () => {
+        const log = vi.fn();
+        expect(warnIfDerivedEncryptionKeyInUse(["billing", "gmail"], DERIVED, log)).toBe(true);
+        expect(String(log.mock.calls[0][0])).toMatch(/billing, gmail/);
+    });
+
+    it.each([
+        ["explicit pair", EXPLICIT],
+        ["half-set pair", { APP_SECRET: V, PAYMENT_ENCRYPTION_KEY: "k" }],
+        ["nothing set", {}],
+    ])("%s → no warning", (_case, env) => {
+        const log = vi.fn();
+        expect(warnIfDerivedEncryptionKeyInUse(["billing"], env, log)).toBe(false);
+        expect(log).not.toHaveBeenCalled();
+    });
+});
+
+describe("reportAppSecretStatus", () => {
+    async function freshReport(env: Record<string, string>) {
+        vi.resetModules();
+        const fresh = await import("../server/appSecrets");
+        const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        const log = { error: vi.fn(), warn: vi.fn() };
+        fresh.reportAppSecretStatus(env, log);
+        // The accessor must not log the rejection a second time afterwards.
+        fresh.getSessionSecret(env);
+        return { log, error };
+    }
+
+    it("rejected APP_SECRET → exactly one error, no value, no derived-key warning", async () => {
+        const bad = "a".repeat(64);
+        const { log, error } = await freshReport({ APP_SECRET: bad });
+        expect(log.error).toHaveBeenCalledTimes(1);
+        expect(log.error).toHaveBeenCalledWith(REJECTED);
+        expect(error).not.toHaveBeenCalled();
+        expect(log.warn).not.toHaveBeenCalled();
+        expect(JSON.stringify(log.error.mock.calls)).not.toContain(bad);
+    });
+
+    it("derived payment pair → one warning", async () => {
+        const { log } = await freshReport({ APP_SECRET: V });
+        expect(log.error).not.toHaveBeenCalled();
+        expect(log.warn).toHaveBeenCalledTimes(1);
+        expect(String(log.warn.mock.calls[0][0])).toContain("PAYMENT_ENCRYPTION_KEY");
+    });
+
+    it("explicit pair or no APP_SECRET → silent", () => {
+        const log = { error: vi.fn(), warn: vi.fn() };
+        reportAppSecretStatus({ APP_SECRET: V, PAYMENT_ENCRYPTION_KEY: "k", PAYMENT_ENCRYPTION_SALT: "s" }, log);
+        reportAppSecretStatus({}, log);
+        expect(log.error).not.toHaveBeenCalled();
+        expect(log.warn).not.toHaveBeenCalled();
     });
 });
 

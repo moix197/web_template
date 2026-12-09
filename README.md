@@ -1467,6 +1467,16 @@ const plan = await getDataFromDb({ category: "plans", data: { _id: planId } });
 const amount = plan.price; // ✅ Use YOUR data
 ```
 
+### Credential encryption keys
+
+Merchant account credentials, email integration credentials and PWA-bridge Gmail tokens are encrypted at rest (AES-256-GCM, per-tenant key) with the `PAYMENT_ENCRYPTION_KEY` / `PAYMENT_ENCRYPTION_SALT` pair, resolved by `getPaymentEncryptionKeys()` (`@moix197/helpers/src/server/appSecrets`):
+
+-   **Both set** → used verbatim. Existing deployments keep decrypting what they stored; adding `APP_SECRET` changes nothing.
+-   **Both unset** → both derived from `APP_SECRET` (see "`APP_SECRET`: one root secret").
+-   **Only one set** → no keys: saving or updating credentials throws `Missing encryption keys in environment variables`, as before. An explicit half is never combined with a derived half.
+
+At server startup (not during `next build`) `reportAppSecretStatus()` logs one **warning** when the pair is derived and one **error** when `APP_SECRET` is set but rejected; neither prints a value. A derived pair ties every stored credential to `APP_SECRET`: **never change `APP_SECRET`** (the credentials become undecryptable), and pin the pair with `npm run secrets:print` if you want it independent of `APP_SECRET`.
+
 ## 🔄 Queue System (BullMQ + Redis)
 
 Domain-agnostic background job processing infrastructure. The `@moix197/queue` package is pure BullMQ infrastructure with zero business logic — consumer packages own their queue names, job data types, and worker processors.
@@ -3971,7 +3981,7 @@ QUEUE_BACKOFF_DELAY=5000                           # Retry delay in milliseconds
 QUEUE_SUBSCRIPTION_CRON=*/15 * * * *              # Subscription worker schedule (every 15 min)
 
 # Security
-PAYMENT_ENCRYPTION_KEY=your-256-bit-encryption-key  # For merchant account credentials
+PAYMENT_ENCRYPTION_KEY=your-256-bit-encryption-key  # For merchant account credentials (pair with _SALT; both derived from APP_SECRET when both unset)
 PAYMENT_ENCRYPTION_SALT=your-encryption-salt
 
 # System
@@ -4106,7 +4116,8 @@ Set `APP_SECRET` (`openssl rand -hex 32`) and leave the internal secrets below u
 | Cron tick bearer | `CRON_SECRET` | yes, **except on Vercel** (`VERCEL` set): Vercel Cron only sends an explicitly configured `CRON_SECRET`, so the tick rejects every request until it is set |
 | Health bearer | `HEALTH_SECRET` | yes |
 | Gmail OAuth state | `EMAIL_INTEGRATION_STATE_SECRET` | yes |
-| Realtime (`WS_SECRET`), `PAYMENT_ENCRYPTION_KEY/_SALT` | same names | not yet: still set them explicitly (`secrets:print` already lists their derived values) |
+| Credential encryption | `PAYMENT_ENCRYPTION_KEY` + `PAYMENT_ENCRYPTION_SALT`, as a pair | yes, only when **both** are unset; one half set → no keys (encryption throws, as before). Startup warning when derived (see "Credential encryption keys") |
+| Realtime (`WS_SECRET`) | `WS_SECRET` | not yet: still set it explicitly (`secrets:print` already lists its derived value) |
 
 **Printing the derived values** (to configure an external caller such as a cron service or a health probe):
 
@@ -4779,7 +4790,7 @@ Containers automatically restart if health checks fail.
 
 -   **Issue**: PayPal/MercadoPago errors
 -   **Fix**: Verify merchant account credentials are correct
--   **Check**: Environment has `PAYMENT_ENCRYPTION_KEY` set
+-   **Check**: Environment has both `PAYMENT_ENCRYPTION_KEY` and `PAYMENT_ENCRYPTION_SALT` set, or neither with a usable `APP_SECRET` (one half alone fails)
 
 ## 📚 Example Industries
 

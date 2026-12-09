@@ -84,6 +84,11 @@ function usableAppSecret(env: SecretEnv): string | undefined {
     return undefined;
 }
 
+function isAppSecretRejected(env: SecretEnv): boolean {
+    const raw = explicitValue(env, "APP_SECRET");
+    return !!raw && !isUsableAppSecret(raw);
+}
+
 function derivedFor(env: SecretEnv, label: string): string | undefined {
     const appSecret = usableAppSecret(env);
     return appSecret ? deriveAppSecret(appSecret, label) : undefined;
@@ -152,4 +157,48 @@ export function describeSecretSources(env: SecretEnv = process.env): SecretSourc
         ...internal,
         ...paymentSources(env),
     ];
+}
+
+type LogFn = (message: string) => void;
+
+function isPaymentPairDerived(env: SecretEnv): boolean {
+    const explicitHalf = explicitValue(env, "PAYMENT_ENCRYPTION_KEY") ?? explicitValue(env, "PAYMENT_ENCRYPTION_SALT");
+    return !explicitHalf && getPaymentEncryptionKeys(env) !== undefined;
+}
+
+/**
+ * Warns (never with values) when the payment/credential encryption pair is
+ * derived from APP_SECRET, since rotating APP_SECRET would make stored
+ * credentials undecryptable. `featureNames`: `undefined` → warn whenever the
+ * pair is derived; `[]` → no feature uses it, no warning; otherwise the
+ * warning names them. Returns whether it warned.
+ */
+export function warnIfDerivedEncryptionKeyInUse(
+    featureNames?: readonly string[],
+    env: SecretEnv = process.env,
+    log: LogFn = console.warn,
+): boolean {
+    if (featureNames?.length === 0 || !isPaymentPairDerived(env)) return false;
+    const usedBy = featureNames ? ` (used by ${featureNames.join(", ")})` : "";
+    log(
+        `[secrets] PAYMENT_ENCRYPTION_KEY/_SALT are derived from APP_SECRET${usedBy}. ` +
+        "Stored credentials are encrypted with them: pin with `npm run secrets:print`; never change APP_SECRET.",
+    );
+    return true;
+}
+
+/**
+ * Startup report: one error when APP_SECRET is set but rejected (marks it
+ * logged, so the accessor does not repeat it) and the derived-key warning.
+ */
+export function reportAppSecretStatus(
+    env: SecretEnv = process.env,
+    log: { error: LogFn; warn: LogFn } = console,
+): void {
+    if (isAppSecretRejected(env)) {
+        rejectedSecretLogged = true;
+        log.error(APP_SECRET_REJECTED_MESSAGE);
+        return;
+    }
+    warnIfDerivedEncryptionKeyInUse(undefined, env, log.warn);
 }
