@@ -34,7 +34,9 @@ import type { PopulateOption } from "../../types";
  *
  * Dependency injection: `secret` and `models` are read from `cfg`. The
  * package itself never reads `process.env` — the host app
- * (`customApiHandler`) is responsible for wiring `NEXTAUTH_SECRET` and
+ * (`customApiHandler`) is responsible for wiring the session secret
+ * (`getSessionSecret()`: AUTH_SECRET -> NEXTAUTH_SECRET -> derived from
+ * APP_SECRET) and
  * `basicModels` defaults so the package stays pure and testable.
  */
 
