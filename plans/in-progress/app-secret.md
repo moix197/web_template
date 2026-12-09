@@ -352,10 +352,10 @@ Also a check: `APP_SECRET=0123456789abcdef0123456789abcdef npm run secrets:print
 
 **Steps:**
 
-- [ ] Add the warning and status functions.
-- [ ] Replace all 11 payment-key reads.
-- [ ] Wire `instrumentation.ts`.
-- [ ] Write tests, then update docs.
+- [x] Add the warning and status functions.
+- [x] Replace all 11 payment-key reads.
+- [x] Wire `instrumentation.ts`.
+- [x] Write tests, then update docs.
 
 **Tests:**
 
@@ -395,19 +395,19 @@ The fixture is fixed by this plan:
 
 **Verification:**
 
-- [ ] Proof tests pass; `npm test` passes.
-- [ ] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build`.
-- [ ] `grep -rn "process.env.PAYMENT_ENCRYPTION" apps/base-app/src` returns only test files.
+- [x] Proof tests pass; `npm test` passes.
+- [x] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build`.
+- [x] `grep -rn "process.env.PAYMENT_ENCRYPTION" apps/base-app/src` returns only test files.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(secrets): derive payment encryption keys from APP_SECRET and report at startup`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(secrets): derive payment encryption keys from APP_SECRET and report at startup`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2)
+- [x] Review-driven changes reflected back into this plan file — review-driven: MCP `envResources.ts` marks `PAYMENT_ENCRYPTION_KEY/_SALT` optional as a pair (derived from APP_SECRET when both unset) and lists them under APP_SECRET.
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
