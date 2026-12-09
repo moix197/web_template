@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-09
 **Branch:** `feat/app-secret`
-**Status:** pending
+**Status:** in-progress (started 2026-12-09)
 **Depends on:** hard: none (first in the poc-factory order); soft: none
 
 ## Context
