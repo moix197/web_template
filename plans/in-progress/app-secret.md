@@ -439,10 +439,10 @@ The fixture is fixed by this plan:
 
 **Steps:**
 
-- [ ] Add the realtime twin and its KAT test.
-- [ ] Wire realtime `index.ts`, the helpers broadcast/disconnect modules and the sessions route.
-- [ ] Relax the compose guard.
-- [ ] Write tests, then update docs.
+- [x] Add the realtime twin and its KAT test.
+- [x] Wire realtime `index.ts`, the helpers broadcast/disconnect modules and the sessions route.
+- [x] Relax the compose guard.
+- [x] Write tests, then update docs.
 
 **Tests:**
 
@@ -469,19 +469,19 @@ Also a check: `APP_SECRET=0123456789abcdef0123456789abcdef docker compose config
 
 **Verification:**
 
-- [ ] Proof tests pass; `npm test` passes.
-- [ ] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build` (includes the realtime-server `tsc` build with `rootDir: src`).
-- [ ] `grep -rn "process.env.WS_SECRET" apps/base-app/src packages/helpers/src` returns only test files.
+- [x] Proof tests pass; `npm test` passes.
+- [x] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build` (includes the realtime-server `tsc` build with `rootDir: src`).
+- [x] `grep -rn "process.env.WS_SECRET" apps/base-app/src packages/helpers/src` returns only test files.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(realtime): derive WS_SECRET from APP_SECRET in app and realtime server`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(realtime): derive WS_SECRET from APP_SECRET in app and realtime server`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected back into this plan file — none needed. NOT RUN: `docker compose config` (Docker not installed on the run machine); `resolveWsSecret` checked via `npx tsx` with only APP_SECRET set.
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
