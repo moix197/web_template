@@ -1,5 +1,6 @@
-import { timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
+import { timingSafeEqual } from "@moix197/helpers";
+import { getInternalSecret } from "@moix197/helpers/src/server/appSecrets";
 import { QueueManager, isInlineQueueDriver } from "@moix197/queue/server";
 import { ensureWorkersReady } from "@/config/setupWorkers";
 
@@ -13,7 +14,8 @@ import { ensureWorkersReady } from "@/config/setupWorkers";
  * occurrence is claimed once in Mongo (recurringjobruns) before it runs.
  *
  * Auth: `Authorization: Bearer ${CRON_SECRET}` (Vercel Cron sends it
- * automatically when CRON_SECRET is set).
+ * automatically when CRON_SECRET is set). Off Vercel an unset CRON_SECRET is
+ * derived from APP_SECRET; on Vercel it must be set explicitly.
  */
 
 export const dynamic = "force-dynamic";
@@ -22,15 +24,13 @@ export const maxDuration = 60;
 const MAX_WINDOW_MINUTES = 1440;
 
 function isAuthorized(req: Request): boolean {
-    const secret = process.env.CRON_SECRET;
+    const secret = getInternalSecret("CRON_SECRET");
     if (!secret) {
-        console.warn("[CronTick] CRON_SECRET is not set; rejecting request");
+        console.warn("[CronTick] CRON_SECRET is not set (nor derivable from APP_SECRET); rejecting request");
         return false;
     }
 
-    const expected = Buffer.from(`Bearer ${secret}`);
-    const actual = Buffer.from(req.headers.get("authorization") ?? "");
-    return actual.length === expected.length && timingSafeEqual(actual, expected);
+    return timingSafeEqual(req.headers.get("authorization") ?? "", `Bearer ${secret}`);
 }
 
 function getWindowMinutes(req: Request): number {
