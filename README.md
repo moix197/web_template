@@ -408,6 +408,25 @@ Only `owner` manages members, roles, invites and the workspace; `member` and `vi
 
 **Client safety:** the registry is in the client bundle. Nothing reachable from `industries/registry.ts` may import roles, models, `mongoose`, `@moix197/db`, `@moix197/server-helpers`, `server-only`, `configs.ts` or `tenants.ts`; the import-graph guard in `apps/base-app/src/__tests__/industryRegistry.test.ts` fails otherwise. Keep server-only industry code (seeds, custom routes) out of the entry's imports.
 
+### Industry features
+
+Each registry entry may declare `features` (`apps/base-app/src/industries/_core/features.ts`): `billing`, `payments`, `aiEmail`, `gmail`, `files`, `realtime`. An omitted `features` (or key) means on, so every current industry keeps today's behaviour. `resolveFeatures(entry)` resolves them.
+
+```typescript
+export default defineIndustry({
+    key: "clinics",
+    // ...
+    features: { billing: false, gmail: false }, // everything else stays on
+});
+```
+
+- **`billing` vs `payments`.** `billing` is platform billing: subscriptions, checkout sessions and invoices kept in the system tenant (routes `payments/subscription`, `subscriptions/cancel-scheduled`, `admin/billing/*`, `payments/merchant-accounts/connect`; category `subscriptions`; tenants related `subscriptions`). `payments` is the workspace's own customer payments (routes `payments/checkout`, `payments/capture`; categories `plans`, `merchantAccounts`, `payments`, `transactions`, `invoices`, `checkoutSessions`; tenants related `merchantAccounts`). `webhooks/[provider]` serves both and is open when the deployment has either.
+- **Fail closed.** Legacy and unknown industries (`lovebooks`, `custom`, anything not in the registry) have no features. `system` has a feature when some other registry industry has it.
+- **Route gate.** `ROUTE_FEATURES` (`apps/base-app/src/lib/industryFeatures.ts`) maps every `app/api/**/route.ts` folder to a feature, a feature list or `"none"`; `featureRouteInventory.test.ts` fails on a route without an entry. `featureGateMiddleware` runs in `customApiHandler` right after auth on every route: **404** when no enabled industry has the route's feature (also covers unauthenticated webhooks), **403** `errors.featureNotEnabled` when the caller's workspace industry lacks it. It never reads permissions (owners hold `"*"`). A pathname with no entry is 404.
+- **Exceptions.** `/api/upload` authenticates in-handler (multipart), so it calls `assertIndustryFeature(userTenant, "files")` itself. Routes outside `customApiHandler` are listed in `ENFORCED_ELSEWHERE` with the reason they are safe (e.g. the Gmail OAuth callback needs a state only the gated connect route mints; Gmail push is dropped per tenant in the ingest worker).
+- **Configs.** `getConfigByCategory(industry)` drops the categories (and tenants related sections) of features the industry lacks, so their nav entries and generic CRUD disappear. A missing industry (`null`, bootstrap) stays unfiltered.
+- The `MIDDLEWARE_ENABLED=false` kill switch skips the middleware chain (auth middleware included); `customApiHandler` still applies the deployment layer (`assertRouteDeployed`). Routes relying on middleware auth fail closed without the chain; `/api/upload` keeps its in-handler check.
+
 ### Dynamic Value Interpolation
 
 Use `{placeholder}` syntax for dynamic values:
