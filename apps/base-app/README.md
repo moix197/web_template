@@ -149,6 +149,12 @@ allowCreateInBulk: true,
 
 ---
 
+## Industry features
+
+Per-industry feature flags gate API routes (`featureGateMiddleware` in `src/lib/customApiHandler.ts`) and drop feature categories from `getConfigByCategory`. Route map, helpers (`getIndustryFeatures`, `industryHasFeature`, `deploymentHasFeature`, `billingMode`, `assertIndustryFeature`, `filterConfigsByFeatures`) and rules: `src/lib/industryFeatures.ts` and the root README "Industry features" section. A new `app/api` route folder needs a `ROUTE_FEATURES` entry (`featureRouteInventory.test.ts`).
+
+---
+
 ## API / Available Methods & Components
 
 ### Hooks

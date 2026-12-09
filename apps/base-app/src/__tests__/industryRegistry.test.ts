@@ -25,6 +25,7 @@ import shoot_sessions from "@/data/config/shoot_sessions";
 import homeWeddings from "@/data/config/home_weddings";
 import homeGyms from "@/data/config/home_gyms";
 import homeSystem from "@/data/config/home_system";
+import { FEATURE_CATEGORIES, INDUSTRY_FEATURES } from "@/industries/_core/features";
 
 const loadCore = () => import("@/industries/_core/defineIndustry");
 const loadRegistry = () => import("@/industries/registry");
@@ -161,14 +162,24 @@ describe("derived config map (pins: identical before and after the registry)", (
         expectCommonValues(map);
     });
 
-    it.each(["lovebooks", "custom", "wedding", "", undefined, null])(
-        "legacy / unknown industry %j: exactly the common keys, never throws",
-        (industry) => {
-            const map = getConfigByCategory(industry);
-            expect(Object.keys(map)).toEqual(COMMON_KEYS);
-            expectCommonValues(map);
-        },
-    );
+    it.each(["", undefined, null])("missing industry %j: exactly the common keys, never throws", (industry) => {
+        const map = getConfigByCategory(industry);
+        expect(Object.keys(map)).toEqual(COMMON_KEYS);
+        expectCommonValues(map);
+    });
+
+    // Legacy and unknown industries have no features (industry-features C01):
+    // the common keys minus every feature category, never throws.
+    it.each(["lovebooks", "custom", "wedding"])("legacy / unknown industry %j: common keys without feature categories", (industry) => {
+        const featureCategories = INDUSTRY_FEATURES.flatMap((feature) => FEATURE_CATEGORIES[feature]);
+        const map = getConfigByCategory(industry);
+        expect(Object.keys(map)).toEqual(COMMON_KEYS.filter((key) => !featureCategories.includes(key)));
+        // tenants is a copy without the feature-owned related sections.
+        expectCommonValues(map, [...featureCategories, "tenants"]);
+        expect(map.tenants?.forms?.update?.related?.map((entry) => entry.name)).not.toEqual(
+            expect.arrayContaining(["subscriptions"]),
+        );
+    });
 
     it("basicConfigs keeps every key (no industry extras today)", () => {
         expect(Object.keys(basicConfigs)).toEqual(BASIC_CONFIG_KEYS);

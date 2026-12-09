@@ -22,6 +22,7 @@ import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { attachDocumentReference } from "@moix197/server-helpers";
 import { getConfigByCategory } from "@/data/config/configs";
 import { assertParentItemUpdateAccess } from "@/lib/fileSystemParentAccess";
+import { assertIndustryFeature } from "@/lib/industryFeatures";
 import { assertTenantActive, type DataRecord } from "@moix197/helpers";
 import {
     BodyTooLargeError,
@@ -82,6 +83,10 @@ async function uploadFileRoute(req: Request) {
             message: "Authentication failed",
         };
     }
+
+    // The feature gate's workspace layer, in-handler: auth runs here, not in
+    // middleware, so `featureGateMiddleware` only applied the deployment layer.
+    assertIndustryFeature(userTenant, "files");
 
     // A paused tenant is read-only (ended subscription or trial).
     assertTenantActive(userTenant);
