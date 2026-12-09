@@ -1,5 +1,8 @@
 import { SUPPORTED_LOCALES } from "@moix197/i18n";
 import { TENANT_TIMEZONES, TENANT_USER_TRANSITIONS, defineCategoryConfig } from "@moix197/helpers";
+// Relative imports: the MCP server `require`s configs.ts without the `@/` alias.
+import type { IndustryRegistry } from "../../industries/_core/defineIndustry";
+import { industryRegistry } from "../../industries/registry";
 
 // Single-sourced select options (M2): language list comes from
 // SUPPORTED_LOCALES (@moix197/i18n), timezone list from TENANT_TIMEZONES
@@ -19,6 +22,16 @@ const timezoneOptions = TENANT_TIMEZONES.map((tz) => ({
     value: tz,
     name: { en: tz, es: tz },
 }));
+
+/** "New workspace" industry select: the public registry entries, in registration order. */
+export function buildIndustrySelect(registry: Pick<IndustryRegistry, "list">) {
+    const options = registry.list
+        .filter((entry) => entry.visibility === "public")
+        .map((entry) => ({ value: entry.key, name: entry.label }));
+    return { options, defaultValue: options[0]?.value };
+}
+
+const industrySelect = buildIndustrySelect(industryRegistry);
 
 const tenants = defineCategoryConfig({
     data: {
@@ -189,11 +202,8 @@ const tenants = defineCategoryConfig({
                     label: { en: "Industry", es: "Industria" },
                     type: "select",
                     validation: "text",
-                    defaultValue: "weddings",
-                    options: [
-                        { value: "weddings", name: { en: "Weddings", es: "Bodas" } },
-                        { value: "gyms", name: { en: "Gyms", es: "Gimnasios" } },
-                    ],
+                    defaultValue: industrySelect.defaultValue,
+                    options: industrySelect.options,
                 },
                 {
                     name: "language",
