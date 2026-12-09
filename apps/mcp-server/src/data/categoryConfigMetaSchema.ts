@@ -538,7 +538,8 @@ export const registrationTouchpoints: RegistrationTouchpoint[] = [
         description:
             "Industry registration list; the entry's `categories` (industries/<key>/industry.ts) holds the category, and nav, metadata and icons derive from it",
         required: true,
-        // The registry file lists entries, not categories: a category is checked by the entry file, so match the list itself.
+        // Only confirms the registry file exists: it lists entries, not categories, and the checker reads this one file.
+        // Verifying an entry's `categories` needs configTools.ts support (follow-up).
         grepPattern: () => "industryList",
         fixSuggestion: (category) =>
             `Add \`${category}: ${category}Config,\` to \`categories\` of the industry's entry (apps/base-app/src/industries/<key>/industry.ts); ` +
