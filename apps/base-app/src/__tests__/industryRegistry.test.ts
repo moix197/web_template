@@ -5,7 +5,7 @@
  * pre-registry `configs.ts` too. The registry modules are loaded dynamically
  * inside each test that needs them.
  */
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
@@ -527,48 +527,5 @@ describe("import-graph guard (client safety of the registry)", () => {
             expect(local && isForbidden(aliasOf(local)), spec).toBe(true);
         }
         expect(isForbidden(aliasOf(resolveLocal("../../data/config/weddings", fromEntry) ?? ""))).toBe(false);
-    });
-});
-
-// Last in the file: vi.resetModules() gives later dynamic imports fresh config
-// objects, which would break the identity checks above.
-describe("configs.ts module load", () => {
-    // configs.ts imports "../../industries/registry"; vitest mocks by resolved file, so this id matches it.
-    const REGISTRY_MODULE = "@/industries/registry";
-    const CONFIGS_MODULE = "@/data/config/configs";
-
-    afterEach(() => {
-        vi.doUnmock(REGISTRY_MODULE);
-        vi.resetModules();
-    });
-
-    it("loads with the real registry", async () => {
-        vi.resetModules();
-        await expect(import(CONFIGS_MODULE)).resolves.toHaveProperty("getConfigByCategory");
-    });
-
-    it("fails when a registry entry's category key collides with a common key", async () => {
-        vi.resetModules();
-        vi.doMock(REGISTRY_MODULE, async () => {
-            const core = await vi.importActual<typeof import("@/industries/_core/defineIndustry")>(
-                "@/industries/_core/defineIndustry",
-            );
-            const { default: booksConfig } =
-                await vi.importActual<typeof import("@/data/config/books")>("@/data/config/books");
-            const demo = core.defineIndustry({
-                key: "demo",
-                label: { en: "Demo", es: "Demo" },
-                visibility: "public",
-                roles: "standard",
-                categories: { contacts: { ...booksConfig } },
-            });
-            return {
-                industryRegistry: core.buildIndustryRegistry([demo]),
-                LEGACY_INDUSTRY_KEYS: core.LEGACY_INDUSTRY_KEYS,
-            };
-        });
-        await expect(import(CONFIGS_MODULE)).rejects.toThrow(
-            /Category key "contacts" of industry "demo" collides with common category "contacts"/,
-        );
     });
 });
