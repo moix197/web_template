@@ -126,3 +126,21 @@ describe.each(models)("%s credential encryption on update", (_name, model) => {
         expect(update.$set?.credentials).toBe(encrypted);
     });
 });
+
+describe.each(models)("%s credential encryption with only APP_SECRET set", (_name, model) => {
+    // Derived pair for APP_SECRET V (KAT, packages/helpers appSecrets.test.ts).
+    const DERIVED_KEY = "49bb6f366f9a537fac3e3e23602d788a784d9127c15c3f5bdae20b833a737fc4";
+    const DERIVED_SALT = "f03e630cc3d2f4378da06cf27db65c8f196bdea1ae05134cdd5e3e69ee602ee7";
+
+    it("encrypts an update under the derived pair", async () => {
+        vi.stubEnv("PAYMENT_ENCRYPTION_KEY", "");
+        vi.stubEnv("PAYMENT_ENCRYPTION_SALT", "");
+        vi.stubEnv("APP_SECRET", "0123456789abcdef0123456789abcdef");
+
+        const update = await runUpdateHooks(model, { $set: { tenantId: TENANT, credentials: { secret: "plain" } } });
+
+        expect(isEncrypted(update.$set?.credentials)).toBe(true);
+        expect(decryptCredentials(String(update.$set?.credentials), DERIVED_KEY, DERIVED_SALT, TENANT.toString()))
+            .toEqual({ secret: "plain" });
+    });
+});

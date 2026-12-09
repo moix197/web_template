@@ -1522,6 +1522,16 @@ const plan = await getDataFromDb({ category: "plans", data: { _id: planId } });
 const amount = plan.price; // ✅ Use YOUR data
 ```
 
+### Credential encryption keys
+
+Merchant account credentials, email integration credentials and PWA-bridge Gmail tokens are encrypted at rest (AES-256-GCM, per-tenant key) with the `PAYMENT_ENCRYPTION_KEY` / `PAYMENT_ENCRYPTION_SALT` pair, resolved by `getPaymentEncryptionKeys()` (`@moix197/helpers/src/server/appSecrets`):
+
+-   **Both set** → used verbatim. Existing deployments keep decrypting what they stored; adding `APP_SECRET` changes nothing.
+-   **Both unset** → both derived from `APP_SECRET` (see "`APP_SECRET`: one root secret").
+-   **Only one set** → no keys: saving or updating credentials throws `Missing encryption keys in environment variables`, as before. An explicit half is never combined with a derived half.
+
+At server startup (not during `next build`) `reportAppSecretStatus()` logs one **warning** when the pair is derived and one **error** when `APP_SECRET` is set but rejected; neither prints a value. A derived pair ties every stored credential to `APP_SECRET`: **never change `APP_SECRET`** (the credentials become undecryptable), and pin the pair with `npm run secrets:print` if you want it independent of `APP_SECRET`.
+
 ## 🔄 Queue System (BullMQ + Redis)
 
 Domain-agnostic background job processing infrastructure. The `@moix197/queue` package is pure BullMQ infrastructure with zero business logic — consumer packages own their queue names, job data types, and worker processors.
@@ -2665,7 +2675,7 @@ GET /api/health/queue
 Authorization: Bearer ${HEALTH_SECRET}
 ```
 
-`/api/health/queue` and `/api/health/detailed` require `HEALTH_SECRET` (constant-time compare; `401` when missing, wrong, or `HEALTH_SECRET` is unset). Error responses don't include raw error text. `/api/health` stays public (liveness only, no dependency details).
+`/api/health/queue` and `/api/health/detailed` require `HEALTH_SECRET` (constant-time compare; `401` when missing, wrong, or `HEALTH_SECRET` is unset and not derivable from `APP_SECRET`). Error responses don't include raw error text. `/api/health` stays public (liveness only, no dependency details).
 
 #### Response (Healthy)
 
@@ -4001,9 +4011,10 @@ DB_CONN_STRING=your_mongodb_connection_string
 DB_NAME=your_database_name
 
 # Authentication
+APP_SECRET=                                         # One root secret (openssl rand -hex 32; >=32 chars, >=8 distinct); unset internal secrets are derived from it. NEVER change it on a live deployment
 GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
-NEXTAUTH_SECRET=your_nextauth_secret
+NEXTAUTH_SECRET=your_nextauth_secret                # Optional with APP_SECRET (derived when unset)
 NEXTAUTH_URL=http://localhost:3000
 
 # Email (Amazon SES)
@@ -4025,7 +4036,7 @@ QUEUE_BACKOFF_DELAY=5000                           # Retry delay in milliseconds
 QUEUE_SUBSCRIPTION_CRON=*/15 * * * *              # Subscription worker schedule (every 15 min)
 
 # Security
-PAYMENT_ENCRYPTION_KEY=your-256-bit-encryption-key  # For merchant account credentials
+PAYMENT_ENCRYPTION_KEY=your-256-bit-encryption-key  # For merchant account credentials (pair with _SALT; both derived from APP_SECRET when both unset)
 PAYMENT_ENCRYPTION_SALT=your-encryption-salt
 
 # System
@@ -4109,7 +4120,11 @@ GMAIL_CLIENT_SECRET=                                # Falls back to GOOGLE_CLIEN
 GMAIL_PUBSUB_TOPIC=                                 # Pub/Sub topic for Gmail push watches
 EMAIL_ENCRYPTION_KEY=                               # Encrypts stored email-integration tokens
 EMAIL_ENCRYPTION_SALT=
-EMAIL_INTEGRATION_STATE_SECRET=                     # Signs the OAuth state of the connect flow
+EMAIL_INTEGRATION_STATE_SECRET=                     # Signs the OAuth state of the connect flow (derived from APP_SECRET when unset)
+
+# Internal secrets (derived from APP_SECRET when unset)
+CRON_SECRET=                                        # Bearer for /api/cron/tick; never derived on Vercel (set it explicitly there)
+HEALTH_SECRET=                                      # Bearer for /api/health/detailed and /api/health/queue
 
 # AI email assistant, remaining knobs
 AI_LLM_API_KEY=                                     # Unset = AI drafting disabled
@@ -4141,6 +4156,32 @@ MCP_TRANSPORT=stdio                                 # "stdio" (default) or "http
 MCP_HOST=127.0.0.1                                  # http transport bind host
 MCP_PORT=5050                                       # http transport port
 ```
+
+### `APP_SECRET`: one root secret
+
+Set `APP_SECRET` (`openssl rand -hex 32`) and leave the internal secrets below unset: each one is derived from it with HKDF-SHA256 (one label per purpose, 64 lowercase hex chars). Server-side accessor: `@moix197/helpers/src/server/appSecrets`.
+
+-   **An explicit value always wins.** A variable that is non-empty after trim is used verbatim; empty or whitespace-only counts as unset. Existing deployments keep working unchanged.
+-   **Usable `APP_SECRET`:** at least 32 characters and 8 distinct characters after trim. A set but rejected `APP_SECRET` is logged once (never its value) and nothing is derived (fail closed).
+-   **Never change `APP_SECRET` on a live deployment.** It rotates every derived secret: sessions are lost and anything encrypted under a derived key becomes undecryptable. Migrating means keeping the same `APP_SECRET` and the same database.
+
+| Secret | Explicit variable(s), checked first | Derived when unset |
+|---|---|---|
+| Session (Auth.js, OTP, PWA bridge) | `AUTH_SECRET`, then `NEXTAUTH_SECRET` | yes |
+| Cron tick bearer | `CRON_SECRET` | yes, **except on Vercel** (`VERCEL` set): Vercel Cron only sends an explicitly configured `CRON_SECRET`, so the tick rejects every request until it is set |
+| Health bearer | `HEALTH_SECRET` | yes |
+| Gmail OAuth state | `EMAIL_INTEGRATION_STATE_SECRET` | yes |
+| Credential encryption | `PAYMENT_ENCRYPTION_KEY` + `PAYMENT_ENCRYPTION_SALT`, as a pair | yes, only when **both** are unset; one half set → no keys (encryption throws, as before). Startup warning when derived (see "Credential encryption keys") |
+| Realtime (`WS_SECRET`) | `WS_SECRET` | yes: the app and the realtime server derive the same value (twin copy in `packages/realtime-server/src/appSecret.ts`, pinned by identical KAT tests); both containers need the same `APP_SECRET` |
+
+**Printing the derived values** (to configure an external caller such as a cron service or a health probe):
+
+```bash
+npm run secrets:print -- --i-understand-this-prints-secrets           # in a terminal
+npm run secrets:print -- --i-understand-this-prints-secrets --force   # into a pipe or file
+```
+
+It prints `NAME=value` for derived secrets and `NAME=(explicit, not printed)` for explicitly set ones. It refuses (exit 2) without the consent flag or when stdout is not a terminal and `--force` is absent, and exits 1 when `APP_SECRET` is set but rejected. It is a local CLI only, never an HTTP route. **The output is live secrets: do not paste it into tickets, chats or logs.**
 
 ## 🔧 Quick Commands
 
@@ -4234,7 +4275,7 @@ Free-tier alternative to the Docker stack: **Vercel Hobby + MongoDB Atlas M0 + S
 |---|---|---|
 | `QUEUE_DRIVER` | `inline` | Run jobs in-process, no Redis |
 | `NEXT_PUBLIC_REALTIME_DRIVER` | `none` | Browser does not open a Socket.io connection |
-| `CRON_SECRET` | long random string | Bearer token for `/api/cron/tick` (Vercel Cron sends it automatically) |
+| `CRON_SECRET` | any random value (`openssl rand -hex 32`) | **Required on Vercel**, even with `APP_SECRET`: it is never derived there, because Vercel Cron only sends an explicitly configured value. Bearer token for `/api/cron/tick` (Vercel Cron sends it automatically); it does not need to equal the derived value |
 | `STORAGE_ENVIROMENT` | `supabase` | Required on Vercel |
 | `SUPABASE_SERVICE_ROLE_KEY` | service role key | Required with `STORAGE_ENVIROMENT=supabase`; setup throws without it (no anon-key fallback) |
 | `DB_MAX_POOL_SIZE` | `5` | Keeps each function instance's pool small (M0 allows 500 connections) |
@@ -4355,20 +4396,22 @@ REALTIME_URL=http://realtime:4001
 NEXT_PUBLIC_REALTIME_WS_URL=http://localhost:4001
 NEXT_PUBLIC_API_URL=http://localhost:3000
 
-# Realtime server security (required)
-WS_SECRET=<openssl rand -hex 32>   # min 32 chars; shared by app and realtime
+# Realtime server security (one of the two is required)
+APP_SECRET=<openssl rand -hex 32>  # app and realtime derive the same WS_SECRET from it
+WS_SECRET=                         # optional with APP_SECRET; when set: min 32 chars, shared by app and realtime, always wins
 REALTIME_ALLOWED_ORIGINS=https://app.example.com   # optional comma list; defaults to NEXTAUTH_URL
 REALTIME_SESSION_RECHECK_MS=60000   # optional; connected-session re-check interval (15000..3600000)
 ```
 
 **Realtime server security:**
 
-- The realtime server **refuses to start** if `WS_SECRET` is missing or shorter than 32 characters (also in local dev: set it in `apps/base-app/.env.local`). `docker compose` fails early when `WS_SECRET` is unset.
+- `WS_SECRET` is optional when `APP_SECRET` is set: the app and the realtime server then derive the same value, so **both containers need the same `APP_SECRET`** (`docker-compose.yml` passes it to both). An explicit `WS_SECRET` always wins and is never overridden.
+- The realtime server **refuses to start** when an explicit `WS_SECRET` is shorter than 32 characters (no fallback to `APP_SECRET`), when `WS_SECRET` is unset and `APP_SECRET` is set but rejected (the error names the reason, never the value), or when neither is set (also in local dev: set them in `apps/base-app/.env.local`). The check runs at server boot; `docker compose` no longer fails early on a missing `WS_SECRET`.
 - Browser origins allowed to connect (HTTP CORS and the WebSocket `Origin` check) come from `REALTIME_ALLOWED_ORIGINS`, else `NEXTAUTH_URL`/`AUTH_URL`. Outside `NODE_ENV=development|local|test` the server refuses to start when none is set; in dev any origin is accepted with a warning.
 - `POST /broadcast` is authenticated with `x-ws-secret` (constant-time compare), only accepts the events emitted by `broadcastRealtimeEvent` (`category:itemCreated|itemUpdated|itemDeleted|itemChanged`, `scope:refetch`) and 24-hex ObjectId tenant/user ids. It must only be reachable from the internal network: the published port (`WS_HOST_PORT`) is for browser sockets, so block `/broadcast` at your reverse proxy/firewall.
 - The socket handshake validates `tenantId` as an ObjectId and calls the app's `/api/getUserTenantForSocket` with a 5s timeout. That route runs the full guard (session verified against `users`, so banned/deleted users are rejected; membership must be `status: "active"`). Each socket joins `tenant:<tenantId>`, `user:<userTenantId>` and `uid:<userId>`.
-- `POST /disconnect` (same `x-ws-secret` auth, same internal-only rule as `/broadcast`) drops live sockets: body is exactly one of `{ userId }` (all sockets of the user: ban / deletion), `{ userTenantId }` (one membership: removed, deactivated, role changed) or `{ tenantId }` (every socket in `tenant:<id>`: tenant deleted), each a 24-hex ObjectId; anything else is 400, a missing/wrong secret 401. The app calls it through `disconnectRealtimeUser` (`@moix197/helpers`) from the post-commit `disconnectRealtimeUser` lifecycle hook on `users` (role change, delete), `userTenants` (role/status change, delete) and `tenants` (delete). Clients only come back through the authenticated handshake, which also refuses a membership whose tenant no longer exists. With `NEXT_PUBLIC_REALTIME_DRIVER=none` (Vercel) or without `REALTIME_URL`/`WS_SECRET` the call is a no-op.
-- Session re-check (backstop for a lost `/disconnect`, e.g. realtime restarting or the 3s call timing out, and for a handshake whose auth passed just before a ban committed): every connected membership is re-validated against the app every `REALTIME_SESSION_RECHECK_MS` (default `60000`, allowed `15000`..`3600000`, the server refuses to start otherwise; ±20% jitter) and once ~2s after connect (new connections are coalesced into batches). The realtime server POSTs `{ sessions: [{ userId, userTenantId, tenantId }] }` to the app's `POST /api/realtime/sessions` (`x-ws-secret`, constant-time compare, 401 when `WS_SECRET` is unset; max 100 ObjectId-validated sessions per request, 2 requests in flight, one entry per membership however many tabs) and disconnects the memberships the app reports invalid: user banned/deleted, membership not `active` in that tenant (queried with `tenantId` + `status`), tenant deleted, or a system/tenant role the handshake would refuse (both apply `isRealtimeSessionAdmissible`, so a demotion is caught even when its `/disconnect` was lost). Passes and connect-time checks share one runner (never more than 2 requests in flight), and an invalid verdict requested before one of the membership's sockets reconnected is skipped and re-checked. Any non-200 answer, timeout (5s) or unreachable app is "no verdict": sockets are kept, one warning per pass is logged (then once per 10 failing passes, plus a recovery line) and the next tick retries, so an app outage never mass-disconnects. Load: about `ceil(memberships / 100)` requests per interval, each 3 indexed `$in` queries (`users._id`, `userTenants` by `tenantId`/`_id`/`status`, `tenants._id`); e.g. 10,000 connected memberships at 60s is ~100 requests/min. Not used in Vercel mode (no realtime server).
+- `POST /disconnect` (same `x-ws-secret` auth, same internal-only rule as `/broadcast`) drops live sockets: body is exactly one of `{ userId }` (all sockets of the user: ban / deletion), `{ userTenantId }` (one membership: removed, deactivated, role changed) or `{ tenantId }` (every socket in `tenant:<id>`: tenant deleted), each a 24-hex ObjectId; anything else is 400, a missing/wrong secret 401. The app calls it through `disconnectRealtimeUser` (`@moix197/helpers`) from the post-commit `disconnectRealtimeUser` lifecycle hook on `users` (role change, delete), `userTenants` (role/status change, delete) and `tenants` (delete). Clients only come back through the authenticated handshake, which also refuses a membership whose tenant no longer exists. With `NEXT_PUBLIC_REALTIME_DRIVER=none` (Vercel), without `REALTIME_URL`, or with neither `WS_SECRET` nor a usable `APP_SECRET` the call is a no-op.
+- Session re-check (backstop for a lost `/disconnect`, e.g. realtime restarting or the 3s call timing out, and for a handshake whose auth passed just before a ban committed): every connected membership is re-validated against the app every `REALTIME_SESSION_RECHECK_MS` (default `60000`, allowed `15000`..`3600000`, the server refuses to start otherwise; ±20% jitter) and once ~2s after connect (new connections are coalesced into batches). The realtime server POSTs `{ sessions: [{ userId, userTenantId, tenantId }] }` to the app's `POST /api/realtime/sessions` (`x-ws-secret`, constant-time compare, 401 when `WS_SECRET` is unset and not derivable from `APP_SECRET`; max 100 ObjectId-validated sessions per request, 2 requests in flight, one entry per membership however many tabs) and disconnects the memberships the app reports invalid: user banned/deleted, membership not `active` in that tenant (queried with `tenantId` + `status`), tenant deleted, or a system/tenant role the handshake would refuse (both apply `isRealtimeSessionAdmissible`, so a demotion is caught even when its `/disconnect` was lost). Passes and connect-time checks share one runner (never more than 2 requests in flight), and an invalid verdict requested before one of the membership's sockets reconnected is skipped and re-checked. Any non-200 answer, timeout (5s) or unreachable app is "no verdict": sockets are kept, one warning per pass is logged (then once per 10 failing passes, plus a recovery line) and the next tick retries, so an app outage never mass-disconnects. Load: about `ceil(memberships / 100)` requests per interval, each 3 indexed `$in` queries (`users._id`, `userTenants` by `tenantId`/`_id`/`status`, `tenants._id`); e.g. 10,000 connected memberships at 60s is ~100 requests/min. Not used in Vercel mode (no realtime server).
 - Invalidated sessions: any API call by a banned/deleted/expired session gets HTTP 401 `{ err: true, message, code: "session_invalid" }`. In the dashboard, the shared fetch helpers (`getCall`/`postCall`, so `useDashboardData` too) then sign the user out to `/login` once (`SessionInvalidationListener`, `@moix197/auth`). Permission denials never carry the code and never sign out.
 
 ### Common Docker Commands
@@ -4804,7 +4847,7 @@ Containers automatically restart if health checks fail.
 
 -   **Issue**: PayPal/MercadoPago errors
 -   **Fix**: Verify merchant account credentials are correct
--   **Check**: Environment has `PAYMENT_ENCRYPTION_KEY` set
+-   **Check**: Environment has both `PAYMENT_ENCRYPTION_KEY` and `PAYMENT_ENCRYPTION_SALT` set, or neither with a usable `APP_SECRET` (one half alone fails)
 
 ## 📚 Example Industries
 

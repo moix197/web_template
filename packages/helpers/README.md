@@ -45,6 +45,28 @@ const invoices = defineCategoryConfig({
 
 ## API / Available Methods & Components
 
+### `server/appSecrets.ts` — internal secrets from `APP_SECRET` (server-only)
+
+Import by deep path only: `@moix197/helpers/src/server/appSecrets`. It is **not** re-exported from `index.ts`, `server.ts` or any barrel, and must never be imported from a `"use client"` file (`src/__tests__/appSecrets.test.ts` fails otherwise). Every getter returns `undefined` when `window` exists, reads `process.env` (or the `env` argument) at call time, and never logs a value.
+
+Rule: an explicitly set env var always wins and is returned verbatim (empty or whitespace-only counts as unset). Only when it is unset is the secret derived from `APP_SECRET`: HKDF-SHA256, ikm = `APP_SECRET.trim()`, salt `"app-secret-v1"`, info = label, 32 bytes, lowercase hex (64 chars). `APP_SECRET` must have ≥32 chars and ≥8 distinct characters after trim; a set-but-rejected value counts as unset and logs one error per process (`[secrets] APP_SECRET is set but rejected ...`). Never change `APP_SECRET` on a live deployment: every derived secret rotates.
+
+| Function | Env checked first | Label |
+|---|---|---|
+| `getSessionSecret(env?)` | `AUTH_SECRET`, then `NEXTAUTH_SECRET` | `auth-session` |
+| `getInternalSecret("WS_SECRET", env?)` | `WS_SECRET` | `ws` |
+| `getInternalSecret("CRON_SECRET", env?)` | `CRON_SECRET`; never derived when `VERCEL` is set | `cron` |
+| `getInternalSecret("HEALTH_SECRET", env?)` | `HEALTH_SECRET` | `health` |
+| `getInternalSecret("EMAIL_INTEGRATION_STATE_SECRET", env?)` | `EMAIL_INTEGRATION_STATE_SECRET` | `email-integration-state` |
+| `getPaymentEncryptionKeys(env?)` → `{ key, salt } \| undefined` | `PAYMENT_ENCRYPTION_KEY` + `_SALT` as a pair: both set → verbatim; both unset → derived; one set → `undefined` | `payment-encryption-key` / `-salt` |
+
+Also: `deriveAppSecret(appSecret, label)` (pure HKDF), `isUsableAppSecret(raw)`, and `describeSecretSources(env?)` → `[{ name, source: "explicit" | "derived" | "missing", value? }]` (`value` only for derived entries; the session secret is listed as `AUTH_SECRET`). Twin: `packages/realtime-server/src/appSecret.ts` copies the derivation; both are pinned by the same known-answer test values.
+
+Startup report (never logs values):
+
+- `warnIfDerivedEncryptionKeyInUse(featureNames?, env?, log = console.warn): boolean` — warns when the payment encryption pair is derived from `APP_SECRET` (stored credentials then depend on it: "pin with `npm run secrets:print`; never change APP_SECRET"). `featureNames`: `undefined` → warn whenever derived; `[]` → no warning; non-empty → the warning names the features. Returns whether it warned.
+- `reportAppSecretStatus(env?, log = console)` — called once from `apps/base-app/src/instrumentation.ts` outside `next build`: logs the rejected-`APP_SECRET` error (and marks it logged, so getters do not repeat it), otherwise the derived-key warning.
+
 ### `hookCondition.ts` — `isHookConditionMet` / `isHookValueEmpty`
 
 `isHookConditionMet(condition: HookCondition, values: unknown, fallback?: unknown): boolean` evaluates a hook action's `condition`: `condition.path` is read from `values`, then (only when absent there) from `fallback` (the user context). `equals` compares with `===`; `exists: true` needs a non-empty value, `exists: false` an empty one (`isHookValueEmpty`: undefined, null, `""`, `[]`). Pure; shared by the hook engine (`runConfigActions`) and the mailer's `handleEmailHook` so both gate an action the same way.

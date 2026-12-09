@@ -49,3 +49,49 @@ describe("broadcastRealtimeEvent without a realtime server", () => {
         expect(fetchSpy).not.toHaveBeenCalled();
     });
 });
+
+describe("broadcastRealtimeEvent WS_SECRET resolution", () => {
+    const V = "0123456789abcdef0123456789abcdef";
+    const DERIVED_WS = "c6ccad410b921b46fabc6657eac58ea1a4e18818318268f52154171729d0dae7";
+    let fetchSpy: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+        vi.stubEnv("REALTIME_URL", "http://rt.local");
+        vi.stubEnv("WS_SECRET", "");
+        vi.stubEnv("APP_SECRET", "");
+        vi.stubEnv("NEXT_PUBLIC_REALTIME_DRIVER", "socketio");
+        fetchSpy = vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => "" });
+        vi.stubGlobal("fetch", fetchSpy);
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        vi.spyOn(console, "error").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    const sentSecret = () => fetchSpy.mock.calls[0][1].headers["x-ws-secret"];
+
+    it("APP_SECRET only → sends the derived WS_SECRET", async () => {
+        vi.stubEnv("APP_SECRET", V);
+        const { broadcastRealtimeEvent } = await loadFresh();
+        await broadcastRealtimeEvent(BASE_EVENT);
+        expect(sentSecret()).toBe(DERIVED_WS);
+    });
+
+    it("explicit WS_SECRET is sent unchanged, even with APP_SECRET set", async () => {
+        vi.stubEnv("WS_SECRET", "e".repeat(40));
+        vi.stubEnv("APP_SECRET", V);
+        const { broadcastRealtimeEvent } = await loadFresh();
+        await broadcastRealtimeEvent(BASE_EVENT);
+        expect(sentSecret()).toBe("e".repeat(40));
+    });
+
+    it("neither set → no fetch", async () => {
+        const { broadcastRealtimeEvent } = await loadFresh();
+        await broadcastRealtimeEvent(BASE_EVENT);
+        expect(fetchSpy).not.toHaveBeenCalled();
+    });
+});

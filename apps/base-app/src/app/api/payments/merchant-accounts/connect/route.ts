@@ -21,6 +21,7 @@ import { requireSystemTenantId } from "@/lib/systemTenant";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
 import { requireUserWithRole } from "@moix197/web_auth";
+import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 import { getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import {
     validateMerchantAccountCredentials,
@@ -53,7 +54,7 @@ async function connectMerchantAccount(req: Request): Promise<{ err: boolean; mes
     // The caller's tenantId drives the userTenant lookup; systemTenantId drives DB queries below.
     await requireUserWithRole({
         req,
-        secret: process.env.NEXTAUTH_SECRET!,
+        secret: getSessionSecret(),
         populate: { path: "tenantId" },
         requiredPermissions: ["merchantAccounts:update"],
         allowedSystemRoles: ["owner"],

@@ -10,6 +10,7 @@ import { requireSystemTenantId } from "@/lib/systemTenant";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
 import { requireUserWithRole } from "@moix197/web_auth";
+import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 import { getDataFromDb, type DbDocument } from "@moix197/db/server";
 import type { MongoFilter } from "@moix197/helpers";
 
@@ -19,7 +20,7 @@ async function listUserActivity(req: Request): Promise<{
     await requireUserWithRole({
         req,
         allowedSystemRoles: ["owner"],
-        secret: process.env.NEXTAUTH_SECRET!,
+        secret: getSessionSecret(),
         category: "userTenants",
         models: basicModels,
         data: { tenantId: requireSystemTenantId() },

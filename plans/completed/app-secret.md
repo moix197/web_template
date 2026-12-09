@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-09
 **Branch:** `feat/app-secret`
-**Status:** in-progress (started 2026-12-09)
+**Status:** completed (2026-12-09)
 **Depends on:** hard: none (first in the poc-factory order); soft: none
 
 ## Context
@@ -162,8 +162,8 @@ There are four implementation units plus Final Verification.
 
 **Steps:**
 
-- [ ] Run `git worktree add ../web_template-wt/app-secret -b feat/app-secret develop`
-- [ ] Verify worktree is active and on the correct branch (`git worktree list`)
+- [x] Run `git worktree add ../web_template-wt/app-secret -b feat/app-secret develop`
+- [x] Verify worktree is active and on the correct branch (`git worktree list`)
 
 ---
 
@@ -195,10 +195,10 @@ There are four implementation units plus Final Verification.
 
 **Steps:**
 
-- [ ] Read `node_modules/next-auth/lib/env.js` and confirm the Auth.js order is `AUTH_SECRET` then `NEXTAUTH_SECRET`. If it is not, stop and report.
-- [ ] Implement `appSecrets.ts` exactly per the Derivation spec. Never log values.
-- [ ] Wire every session read site in the precedence table.
-- [ ] Write tests, then update docs.
+- [x] Read `node_modules/next-auth/lib/env.js` and confirm the Auth.js order is `AUTH_SECRET` then `NEXTAUTH_SECRET`. If it is not, stop and report.
+- [x] Implement `appSecrets.ts` exactly per the Derivation spec. Never log values.
+- [x] Wire every session read site in the precedence table.
+- [x] Write tests, then update docs.
 
 **Tests:**
 
@@ -225,19 +225,19 @@ There are four implementation units plus Final Verification.
 
 **Verification:**
 
-- [ ] Proof tests pass; `npm test` passes.
-- [ ] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build`, and `VERCEL=1 QUEUE_DRIVER=inline NEXT_PUBLIC_REALTIME_DRIVER=none STORAGE_ENVIROMENT=supabase npx turbo run build --filter=web_template --force`. The two builds prove that the proxy and Auth.js bundles accept `crypto`.
-- [ ] `grep -rnE "process\.env\.(NEXTAUTH_SECRET|AUTH_SECRET)" apps/base-app/src packages/web_auth/src` returns only test files.
+- [x] Proof tests pass; `npm test` passes.
+- [x] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build`, and `VERCEL=1 QUEUE_DRIVER=inline NEXT_PUBLIC_REALTIME_DRIVER=none STORAGE_ENVIROMENT=supabase npx turbo run build --filter=web_template --force`. The two builds prove that the proxy and Auth.js bundles accept `crypto`.
+- [x] `grep -rnE "process\.env\.(NEXTAUTH_SECRET|AUTH_SECRET)" apps/base-app/src packages/web_auth/src` returns only test files.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(secrets): add APP_SECRET accessor and derive the session secret`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(secrets): add APP_SECRET accessor and derive the session secret`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 4; review rounds: 5)
+- [x] Review-driven changes reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
@@ -274,9 +274,9 @@ There are four implementation units plus Final Verification.
 
 **Steps:**
 
-- [ ] Wire cron, health and Gmail state.
-- [ ] Add `printSecrets.ts`, the script and the npm scripts.
-- [ ] Write tests, then update the README.
+- [x] Wire cron, health and Gmail state.
+- [x] Add `printSecrets.ts`, the script and the npm scripts.
+- [x] Write tests, then update the README.
 
 **Tests:**
 
@@ -306,20 +306,20 @@ Also a check: `APP_SECRET=0123456789abcdef0123456789abcdef npm run secrets:print
 
 **Verification:**
 
-- [ ] Proof tests pass; `npm test` passes.
-- [ ] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`.
-- [ ] `grep -rnE "process\.env\.(CRON_SECRET|HEALTH_SECRET|EMAIL_INTEGRATION_STATE_SECRET)" apps/base-app/src` returns only tests and `config/setupEmailIntegrations.ts` (dead config, out of scope).
-- [ ] `grep -rn "printSecrets" apps/base-app/src/app` returns nothing (it is not reachable over HTTP).
+- [x] Proof tests pass; `npm test` passes.
+- [x] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`.
+- [x] `grep -rnE "process\.env\.(CRON_SECRET|HEALTH_SECRET|EMAIL_INTEGRATION_STATE_SECRET)" apps/base-app/src` returns only tests and `config/setupEmailIntegrations.ts` (dead config, out of scope).
+- [x] `grep -rn "printSecrets" apps/base-app/src/app` returns nothing (it is not reachable over HTTP).
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(secrets): derive cron, health and Gmail state secrets; add secrets:print`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(secrets): derive cron, health and Gmail state secrets; add secrets:print`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 2; review rounds: 3)
+- [x] Review-driven changes reflected back into this plan file — review-driven: envResources.ts APP_SECRET entry + NEXTAUTH_SECRET required:false; `ENV_DOC_PENDING_EXAMPLE` exempts APP_SECRET from the env-doc test until the owner adds it to `.env.example` (guard test forces removal); README "Internal secrets" group; cron compare uses helpers `timingSafeEqual`.
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
@@ -352,10 +352,10 @@ Also a check: `APP_SECRET=0123456789abcdef0123456789abcdef npm run secrets:print
 
 **Steps:**
 
-- [ ] Add the warning and status functions.
-- [ ] Replace all 11 payment-key reads.
-- [ ] Wire `instrumentation.ts`.
-- [ ] Write tests, then update docs.
+- [x] Add the warning and status functions.
+- [x] Replace all 11 payment-key reads.
+- [x] Wire `instrumentation.ts`.
+- [x] Write tests, then update docs.
 
 **Tests:**
 
@@ -395,19 +395,19 @@ The fixture is fixed by this plan:
 
 **Verification:**
 
-- [ ] Proof tests pass; `npm test` passes.
-- [ ] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build`.
-- [ ] `grep -rn "process.env.PAYMENT_ENCRYPTION" apps/base-app/src` returns only test files.
+- [x] Proof tests pass; `npm test` passes.
+- [x] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build`.
+- [x] `grep -rn "process.env.PAYMENT_ENCRYPTION" apps/base-app/src` returns only test files.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(secrets): derive payment encryption keys from APP_SECRET and report at startup`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(secrets): derive payment encryption keys from APP_SECRET and report at startup`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2)
+- [x] Review-driven changes reflected back into this plan file — review-driven: MCP `envResources.ts` marks `PAYMENT_ENCRYPTION_KEY/_SALT` optional as a pair (derived from APP_SECRET when both unset) and lists them under APP_SECRET.
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
@@ -439,10 +439,10 @@ The fixture is fixed by this plan:
 
 **Steps:**
 
-- [ ] Add the realtime twin and its KAT test.
-- [ ] Wire realtime `index.ts`, the helpers broadcast/disconnect modules and the sessions route.
-- [ ] Relax the compose guard.
-- [ ] Write tests, then update docs.
+- [x] Add the realtime twin and its KAT test.
+- [x] Wire realtime `index.ts`, the helpers broadcast/disconnect modules and the sessions route.
+- [x] Relax the compose guard.
+- [x] Write tests, then update docs.
 
 **Tests:**
 
@@ -469,19 +469,19 @@ Also a check: `APP_SECRET=0123456789abcdef0123456789abcdef docker compose config
 
 **Verification:**
 
-- [ ] Proof tests pass; `npm test` passes.
-- [ ] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build` (includes the realtime-server `tsc` build with `rootDir: src`).
-- [ ] `grep -rn "process.env.WS_SECRET" apps/base-app/src packages/helpers/src` returns only test files.
+- [x] Proof tests pass; `npm test` passes.
+- [x] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build` (includes the realtime-server `tsc` build with `rootDir: src`).
+- [x] `grep -rn "process.env.WS_SECRET" apps/base-app/src packages/helpers/src` returns only test files.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(realtime): derive WS_SECRET from APP_SECRET in app and realtime server`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(realtime): derive WS_SECRET from APP_SECRET in app and realtime server`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected back into this plan file — none needed. NOT RUN: `docker compose config` (Docker not installed on the run machine); `resolveWsSecret` checked via `npx tsx` with only APP_SECRET set.
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
@@ -507,20 +507,20 @@ Also a check: `APP_SECRET=0123456789abcdef0123456789abcdef docker compose config
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file.
-- [ ] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build`, and the Vercel build command from the brief. No e2e suite exists.
-- [ ] `grep -rnE "process\.env\.(AUTH_SECRET|NEXTAUTH_SECRET|WS_SECRET|CRON_SECRET|HEALTH_SECRET|PAYMENT_ENCRYPTION_(KEY|SALT)|EMAIL_INTEGRATION_STATE_SECRET)" apps packages --include=*.ts` matches only: the two twin files, realtime `index.ts`, tests, `apps/mcp-server` docs and `config/setupEmailIntegrations.ts` (dead config).
-- [ ] The KAT literal blocks are identical in `packages/helpers/src/__tests__/appSecrets.test.ts` and `packages/realtime-server/src/__tests__/appSecret.test.ts`.
-- [ ] End-to-end code review (opus) is **green with zero blocking findings and zero nits**. It checks:
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file.
+- [x] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build`, and the Vercel build command from the brief. No e2e suite exists.
+- [x] `grep -rnE "process\.env\.(AUTH_SECRET|NEXTAUTH_SECRET|WS_SECRET|CRON_SECRET|HEALTH_SECRET|PAYMENT_ENCRYPTION_(KEY|SALT)|EMAIL_INTEGRATION_STATE_SECRET)" apps packages --include=*.ts` matches only: the two twin files, realtime `index.ts`, tests, `apps/mcp-server` docs and `config/setupEmailIntegrations.ts` (dead config).
+- [x] The KAT literal blocks are identical in `packages/helpers/src/__tests__/appSecrets.test.ts` and `packages/realtime-server/src/__tests__/appSecret.test.ts`.
+- [x] End-to-end code review (opus) is **green with zero blocking findings and zero nits**. It checks:
   - secret values are never logged;
   - the accessor is not imported from a client file or re-exported from a barrel;
   - fail-closed paths are preserved;
   - the `timingSafeEqual` bearer compares are intact;
   - per-site session precedence matches the table.
-- [ ] Any changes made in response to the final review reflected back into this plan file.
-- [ ] Overall success criteria met.
-- [ ] `.ai/` knowledge base: none in this repo (no KB impact).
-- [ ] Orchestrator (user) explicitly approved the merge.
+- [x] Any changes made in response to the final review reflected back into this plan file.
+- [x] Overall success criteria met. (proven by unit/route tests; NOT RUN: `docker compose config` and any live Docker boot — Docker not installed on the run machine)
+- [x] `.ai/` knowledge base: none in this repo (no KB impact).
+- [x] Orchestrator (user) explicitly approved the merge.
 
 ## Documentation
 

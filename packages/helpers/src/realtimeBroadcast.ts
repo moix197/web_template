@@ -1,3 +1,5 @@
+import { getInternalSecret } from "./server/appSecrets";
+
 let warnedNotConfigured = false;
 
 /** Events the realtime server accepts on POST /broadcast (its own allowlist mirrors this). */
@@ -71,12 +73,12 @@ export async function broadcastRealtimeEvent({
     payload?: RealtimePayload; // Custom payload for notification-based broadcasts
 }): Promise<void> {
     const REALTIME_URL = process.env.REALTIME_URL;
-    const WS_SECRET = process.env.WS_SECRET;
+    const WS_SECRET = getInternalSecret("WS_SECRET");
 
     if (!REALTIME_URL || !WS_SECRET) {
         // Expected when realtime is disabled (NEXT_PUBLIC_REALTIME_DRIVER=none); warn once otherwise
         if (!warnedNotConfigured && process.env.NEXT_PUBLIC_REALTIME_DRIVER !== "none") {
-            console.warn("[RT] Realtime server not configured (REALTIME_URL/WS_SECRET missing); broadcasts disabled");
+            console.warn("[RT] Realtime server not configured (REALTIME_URL or WS_SECRET/APP_SECRET missing); broadcasts disabled");
             warnedNotConfigured = true;
         }
         return;
