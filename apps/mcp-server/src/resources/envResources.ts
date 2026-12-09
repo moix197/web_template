@@ -33,7 +33,7 @@ export const ENV_DOCUMENTATION: EnvEntry[] = [
     {
         name: "APP_SECRET",
         group: "Auth",
-        description: "One root secret (openssl rand -hex 32; >=32 chars, >=8 distinct characters). Each internal secret that is unset (session, CRON_SECRET off Vercel, HEALTH_SECRET, EMAIL_INTEGRATION_STATE_SECRET) is derived from it with HKDF-SHA256; an explicitly set variable always wins. A rejected value derives nothing. Never change it on a live deployment (sessions and derived-key data are lost). Print derived values with `npm run secrets:print -- --i-understand-this-prints-secrets`. Accessor: @moix197/helpers/src/server/appSecrets.",
+        description: "One root secret (openssl rand -hex 32; >=32 chars, >=8 distinct characters). Each internal secret that is unset (session, CRON_SECRET off Vercel, HEALTH_SECRET, EMAIL_INTEGRATION_STATE_SECRET, and PAYMENT_ENCRYPTION_KEY/_SALT as a pair when both are unset) is derived from it with HKDF-SHA256; an explicitly set variable always wins. A rejected value derives nothing. Never change it on a live deployment (sessions and derived-key data are lost). Print derived values with `npm run secrets:print -- --i-understand-this-prints-secrets`. Accessor: @moix197/helpers/src/server/appSecrets.",
         required: false,
         publiclyExposed: false,
     },
@@ -190,15 +190,15 @@ export const ENV_DOCUMENTATION: EnvEntry[] = [
     {
         name: "PAYMENT_ENCRYPTION_KEY",
         group: "Payments",
-        description: "AES encryption key for storing payment credentials at rest.",
-        required: true,
+        description: "AES encryption key for storing payment credentials at rest; optional as a pair: derived from APP_SECRET when both are unset; keep them set on existing deployments (existing ciphertexts). Setting only one of the pair disables encryption (credential writes throw).",
+        required: false,
         publiclyExposed: false,
     },
     {
         name: "PAYMENT_ENCRYPTION_SALT",
         group: "Payments",
-        description: "Salt used alongside PAYMENT_ENCRYPTION_KEY for credential encryption.",
-        required: true,
+        description: "Salt used alongside PAYMENT_ENCRYPTION_KEY for credential encryption; optional as a pair: derived from APP_SECRET when both are unset; keep them set on existing deployments (existing ciphertexts). Setting only one of the pair disables encryption (credential writes throw).",
+        required: false,
         publiclyExposed: false,
     },
     {

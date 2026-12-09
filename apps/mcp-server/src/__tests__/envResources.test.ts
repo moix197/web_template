@@ -96,6 +96,11 @@ describe("envResources — no stale documented vars", () => {
         const byName = new Map(ENV_DOCUMENTATION.map((e) => [e.name, e]));
         expect(byName.get("NEXTAUTH_SECRET")?.required).toBe(false);
         expect(byName.get("NEXTAUTH_SECRET")?.description).toContain("Required unless APP_SECRET is set");
+        for (const name of ["PAYMENT_ENCRYPTION_KEY", "PAYMENT_ENCRYPTION_SALT"]) {
+            expect(byName.get(name)?.required).toBe(false);
+            expect(byName.get(name)?.description).toContain("optional as a pair: derived from APP_SECRET when both are unset");
+        }
+        expect(byName.get("APP_SECRET")?.description).toContain("PAYMENT_ENCRYPTION_KEY/_SALT");
     });
 });
 
