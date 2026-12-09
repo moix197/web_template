@@ -189,22 +189,22 @@ One concern, one review: the registry and its first consumer (`configs.ts`). No 
 
 **Steps:**
 
-- [ ] Write the `industryRegistry.test.ts` derived-map pins first, and run them against the unchanged `configs.ts`. They must pass before the refactor starts.
-- [ ] Make `buildIndustryRegistry` throw `Error("Industry registry: <reason>")` when:
+- [x] Write the `industryRegistry.test.ts` derived-map pins first, and run them against the unchanged `configs.ts`. They must pass before the refactor starts.
+- [x] Make `buildIndustryRegistry` throw `Error("Industry registry: <reason>")` when:
   - a key is duplicated;
   - a key does not match `/^[a-z][a-z0-9_]*$/`, so `_core` can never be a key;
   - a key is `common`, or is in `LEGACY_INDUSTRY_KEYS`.
-- [ ] Implement the **category-key rules** in `assertCategoryKeysUnique`. The config map is global. Every message names the key and both owners.
+- [x] Implement the **category-key rules** in `assertCategoryKeysUnique`. The config map is global. Every message names the key and both owners.
   - (a) An industry category key may equal a common key **only** when its config object is already a `basicConfigs` value. That is today's intentional overlay: weddings `tasks` = `wedding_videography_tasks`. Otherwise it throws `Category key "<k>" of industry "<i>" collides with common category "<k>"`.
   - (b) Two industries may not declare the same key unless both point at the same config object. Otherwise it throws, naming both industries.
   - (c) An industry category key may not equal a `basicConfigs` key that holds a different config object. Otherwise it throws.
-- [ ] Add `extraIndustryConfigs` to `basicConfigs`. These are registry category configs whose key is not already a `basicConfigs` key **and** whose object is not already a `basicConfigs` value. The set is empty for today's industries.
-- [ ] Add the **import-graph guard**:
+- [x] Add `extraIndustryConfigs` to `basicConfigs`. These are registry category configs whose key is not already a `basicConfigs` key **and** whose object is not already a `basicConfigs` value. The set is empty for today's industries.
+- [x] Add the **import-graph guard**:
   - Use the TypeScript compiler API, which is already used by the mcp-server tests.
   - Start from `apps/base-app/src/industries/registry.ts` and follow every static `import` and `export … from` through relative and `@/` paths. Package specifiers are leaves.
   - Fail when a reached specifier matches any of: `@/data/roles`, `@/data/models`, `@/data/config/configs`, `@/data/config/tenants`, `mongoose`, `mongodb`, `@moix197/db`, `@moix197/db/server`, `@moix197/server-helpers`, `server-only`.
   - The guard covers entries wherever they live, including future `industries/<key>/` folders.
-- [ ] Update `README.md`.
+- [x] Update `README.md`.
 
 **Tests:**
 
@@ -235,19 +235,19 @@ One concern, one review: the registry and its first consumer (`configs.ts`). No 
 
 **Verification:**
 
-- [ ] `npx vitest run apps/base-app/src/__tests__/industryRegistry.test.ts` passes.
-- [ ] The gate passes, plus `npm run build` and the Vercel build.
-- [ ] `git diff --stat develop -- apps/base-app/src/__tests__/fixtures apps/base-app/src/__tests__/__snapshots__` is empty.
+- [x] `npx vitest run apps/base-app/src/__tests__/industryRegistry.test.ts` passes.
+- [x] The gate passes, plus `npm run build` and the Vercel build.
+- [x] `git diff --stat develop -- apps/base-app/src/__tests__/fixtures apps/base-app/src/__tests__/__snapshots__` is empty.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(industries): add typed industry registry and derive config map from it`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(industries): add typed industry registry and derive config map from it`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 2; review rounds: 3)
+- [x] Review-driven changes reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
