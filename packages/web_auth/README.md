@@ -157,7 +157,7 @@ Client component; mount once inside an authenticated layout (base-app: `app/dash
 
 ### Middleware
 
-`packages/web_auth/src/middleware.ts` exports the v5 `auth` middleware built from `authConfig` (Node.js runtime proxy: the session secret derivation uses `node:crypto`). `apps/base-app/src/middleware.ts` re-exports it and sets the matcher (`/dashboard/:path*`).
+`packages/web_auth/src/middleware.ts` exports the v5 `auth` middleware built from `authConfig` (Node.js runtime proxy: the session secret derivation uses `node:crypto`). `apps/base-app/src/proxy.ts` (Next.js proxy) default-exports it and sets `config.matcher` (`/dashboard/:path*`).
 
 The `authorized` callback simply checks `!!auth?.user` — unauthenticated requests to matched routes are redirected to `/login`. It does not query Mongo, so a banned user with an unexpired cookie still passes this redirect gate; every data-returning handler behind it is DB-verified per request.
 
