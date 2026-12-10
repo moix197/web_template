@@ -5,7 +5,7 @@ Email sending infrastructure for workspace invitations, notifications, and sched
 ## Overview
 
 This package provides:
-- **`sendCustomEmail`** — low-level email send via AWS SES / nodemailer
+- **`sendCustomEmail`** — low-level email send via nodemailer over AWS SES or SMTP (`SMTP_URL`)
 - **Email templates** — HTML builders for workspace invites, notifications, and digest emails
 - **Scheduled job helpers** — business logic for global recurring email jobs (daily notification and tasks digests)
 
@@ -26,6 +26,34 @@ await sendCustomEmail({
   html: "<p>Body</p>",
 });
 ```
+
+---
+
+### Transport configuration (`SMTP_URL` or AWS SES)
+
+`setupMailer()` (`apps/base-app/src/config/setupMailer.ts`) only stores config; it never validates or throws, so boot is unaffected. The transport is chosen at **send time** by `getMailer()` → `createTransport(getMailConfig())` (`src/transport.ts`):
+
+| Config | Transport |
+|---|---|
+| `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, `AWS_SES_REGION` all set | AWS SES (unchanged behaviour; wins even when `SMTP_URL` is also set) |
+| SES incomplete, `SMTP_URL` set | SMTP (partial SES values are ignored) |
+| neither | every sender rejects with `Email is not configured: set SMTP_URL or the AWS_SES_* variables` |
+
+`EMAIL_FROM` is required for either transport.
+
+`SMTP_URL` format: `smtp://user:pass@host:587` (STARTTLS) or `smtps://user:pass@host:465` (implicit TLS). URL-encode special characters in the credentials (`@` → `%40`, `:` → `%3A`, `/` → `%2F`, `#` → `%23`). Default port is 587 for `smtp://`, 465 for `smtps://`.
+
+TLS rule: for a non-local host, `smtp://` sets `requireTLS` (STARTTLS mandatory, no plaintext fallback). Local hosts (`localhost`, loopback, `::1`, RFC1918 addresses, single-label names such as the compose service `mailpit`) get no TLS requirement. Certificate checks are never disabled.
+
+Serverless: a new transport is created per send and closed in a `finally` (no pooling, no module-level cache); timeouts are 10 s connect, 10 s greeting, 20 s socket. On Vercel use port 587 or 465: outbound port 25 is commonly blocked.
+
+The URL and credentials are never logged; an invalid `SMTP_URL` throws the generic `SMTP_URL must be an smtp:// or smtps:// URL`.
+
+| Export (`src/transport.ts`) | Purpose |
+|---|---|
+| `resolveTransportKind(config)` | Pure: `"ses"` or `"smtp"`, throws when neither is configured |
+| `parseSmtpUrl(url)` | Pure: `SMTP_URL` → nodemailer SMTP options (port, `secure`, `requireTLS`, decoded `auth`, timeouts) |
+| `createTransport(config)` | Builds a fresh SES or SMTP nodemailer transporter |
 
 ---
 
