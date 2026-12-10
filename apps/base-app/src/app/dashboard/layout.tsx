@@ -42,6 +42,7 @@ import {
 } from "@moix197/dashboard";
 import { WorkspaceLoadErrorAlert } from "@/components/WorkspaceLoadErrorAlert";
 import { ThemeSyncer } from "@/components/ThemeSyncer";
+import { BrandingSyncer } from "@/components/BrandingSyncer";
 import { DashboardLocaleBridge } from "@/components/DashboardLocaleBridge";
 
 /** A filter preset as the preset manager caches it in localStorage (read back as stored). */
@@ -178,7 +179,7 @@ function buildCategoryHref(
 function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const { config } = useContext(DashboardDataContext);
   const { session } = useUserSessionData();
-  const { availableTenants } = useDashboardRoot(); // Get tenant list from DashboardContext (single source of truth)
+  const { availableTenants, branding } = useDashboardRoot(); // Get tenant list from DashboardContext (single source of truth)
   const [currentUserTenant, setCurrentUserTenant] = useState<DashboardItem[] | null>(null);
   const router = useRouter();
   const { activeTenant, configState } = useTenantData();
@@ -336,6 +337,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     <div className="flex h-screen bg-primary">
       {/* Syncs the stored theme preference from DB into the root ThemeProvider */}
       <ThemeSyncer />
+      <BrandingSyncer branding={branding} />
       <SidebarProvider
         className="flex w-full"
         style={{ "--sidebar-width": "250px" } as React.CSSProperties}
@@ -383,7 +385,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               router.push(`/dashboard/${tenant?.slug}`);
             },
           }}
-          title="Timioo"
+          title={branding.appName}
+          logo={{ src: branding.logo ?? "", alt: branding.appName }}
           activeTenantId={activeTenant?._id}
           isLoading={shouldShowSkeleton}
         />
