@@ -2997,7 +2997,7 @@ console.log(metrics);
     ```bash
     echo $ENABLE_QUEUE_WORKERS  # Should be "true"
     ```
-2. **Check the system tenant id resolves:** either `SYSTEM_TENANT_ID` is set, or the startup log shows no `[Bootstrap]` error (bootstrap resolves the id from the database before workers start). A `System tenant id unresolved ... skipping worker initialization` warning means neither happened: fix the bootstrap error, then restart.
+2. **Check the system tenant id resolves:** either `SYSTEM_TENANT_ID` is set, or the startup log shows no `[Bootstrap]` error (bootstrap resolves the id from the database before workers start). A `System tenant id unresolved ... skipping worker initialization` warning means neither happened: fix the bootstrap error; the workers then start on the first request whose bootstrap succeeds (no restart needed).
     ```bash
     echo $SYSTEM_TENANT_ID  # Your tenant ID, or empty when the DB-resolved id is used
     ```
@@ -4181,7 +4181,7 @@ MCP_PORT=5050                                       # http transport port
 
 ### System seed: automatic first-boot bootstrap
 
-A fresh database sets itself up on the first request; only `SYSTEM_OWNER_EMAIL` is needed. Every `customApiHandler` route, the NextAuth route (`/api/auth/*`) and `/api/cron/tick` first await `ensureSystemBootstrap()` (`apps/base-app/src/lib/systemBootstrap.ts`); in Docker `instrumentation.ts` also runs it at startup, before the rate-limit store and the workers. It creates, exactly once even when several instances cold-start together:
+A fresh database sets itself up on the first request; only `SYSTEM_OWNER_EMAIL` is needed. Every `customApiHandler` route, the NextAuth route (`/api/auth/*`) and `/api/cron/tick` first await `ensureSystemBootstrap()` (`apps/base-app/src/lib/systemBootstrap.ts`); in Docker `instrumentation.ts` also runs it at startup, before the rate-limit store and the workers. If that startup run fails, the workers start (once per instance, either queue driver) on the first later request whose bootstrap succeeds (`onSystemBootstrapSuccess`). It creates, exactly once even when several instances cold-start together:
 
 -   the system tenant (`isSystem: true`, slug `SYSTEM_TENANT_SLUG` or `system`; a partial unique index allows only one),
 -   the owner user for `SYSTEM_OWNER_EMAIL` (`users.role: "owner"`) and its active `owner` membership,

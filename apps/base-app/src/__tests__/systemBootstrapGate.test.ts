@@ -3,7 +3,7 @@
  * after success, bounded exponential backoff after failure, no work at build.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { resetSystemBootstrapGate, runBootstrapGate } from "@/lib/systemBootstrap";
+import { onSystemBootstrapSuccess, resetSystemBootstrapGate, runBootstrapGate } from "@/lib/systemBootstrap";
 
 beforeEach(() => {
     vi.useFakeTimers();
@@ -93,5 +93,47 @@ describe("runBootstrapGate", () => {
         await runBootstrapGate(core);
 
         expect(core).not.toHaveBeenCalled();
+    });
+});
+
+describe("onSystemBootstrapSuccess", () => {
+    it("runs once on the next success, and concurrent callers wait for it", async () => {
+        const order: string[] = [];
+        const listener = vi.fn(async () => {
+            order.push("listener");
+        });
+        onSystemBootstrapSuccess(listener);
+        const core = vi.fn(async () => undefined);
+
+        await Promise.all([
+            runBootstrapGate(core).then(() => order.push("a")),
+            runBootstrapGate(core).then(() => order.push("b")),
+        ]);
+        await runBootstrapGate(core);
+
+        expect(listener).toHaveBeenCalledTimes(1);
+        expect(order[0]).toBe("listener");
+    });
+
+    it("does not run on failure, then runs on the later success", async () => {
+        const listener = vi.fn(async () => undefined);
+        onSystemBootstrapSuccess(listener);
+        const core = vi.fn().mockRejectedValueOnce(new Error("boom")).mockResolvedValue(undefined);
+
+        await expect(runBootstrapGate(core)).rejects.toThrow("boom");
+        expect(listener).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1000);
+        await runBootstrapGate(core);
+
+        expect(listener).toHaveBeenCalledTimes(1);
+    });
+
+    it("runs right away when the gate already succeeded", async () => {
+        await runBootstrapGate(vi.fn(async () => undefined));
+        const listener = vi.fn(async () => undefined);
+
+        onSystemBootstrapSuccess(listener);
+
+        expect(listener).toHaveBeenCalledTimes(1);
     });
 });
