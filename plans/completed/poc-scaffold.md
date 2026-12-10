@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-09
 **Branch:** `feat/poc-scaffold` (worktree `H:/proyectos/web_template-wt/poc-scaffold`, base `develop`)
-**Status:** in-progress (started 2026-12-10)
+**Status:** completed (2026-12-10)
 **Depends on:** hard (must be merged into `develop` first): `industry-registry`, `generated-models`, `industry-features`, `poc-workspaces`, `first-boot-setup`; soft: none
 
 ## Context
@@ -78,12 +78,12 @@ Rules (in `docs/new-poc.md`): configs and lifecycle hooks first; only when confi
 
 **Steps:**
 
-- [ ] Re-check the landed contracts (paths, markers, `defineIndustry` field names, `generatedModels` shape, snapshot tests that enumerate industries: grep `__snapshots__` for industry keys). Put the discovered snapshot test files in one constant `SNAPSHOT_TESTS` in `scaffoldIndustry.ts`. Pick the CRUD-test DB strategy.
-- [ ] Templates: `<key>_items` (name text, status select from `statusTypes.ts` values, notes textarea, amount number, active checkbox) and `<key>_activities` (item objectId `searchableSelect`, title text, dueDate date, done checkbox), `defineCategoryConfig`, `data.name` equal to the key, v1 field types only; `beforeNew` `addValue` for `tenantId`/`userTenantId` copied from the nearest existing simple category (inspect `tasks.ts`/`interests.ts`; do not invent hook shapes). `industry.ts`: `defineIndustry({ key, label, roles: "standard", categories, generatedModels, home, features: { billing, payments, aiEmail, gmail, files, realtime all false }, visibility: "internal", branding: { appName: label } })` using the landed field names. `home.ts`: `HomeConfig` with a stats + recent widget per standard role, as in `home_gyms.ts`. `seed/demo.ts`: `defineDemoSeed` with 3 items and 2 activities, each with `matchOn` natural-key fields; activities link items via `ref`.
-- [ ] `scaffoldIndustry`: validate key; compute all output paths; abort before any write when a target exists, the key is already registered, or any registry marker is missing; write files; insert registry lines; on a write failure after the first file, delete exactly the files this run created and restore `registry.ts` from the in-memory original.
-- [ ] Snapshot step: after registration, spawn (no shell) `npx vitest run <file> -u` for each file in `SNAPSHOT_TESTS` only, cwd `apps/base-app`, then print `git diff --stat -- <snap files>`. Never a blanket `-u`. `--no-snapshot` skips it (tests use it). If the step fails, exit non-zero and print the exact command to rerun; created files stay. Justification for automating: the matrix changes deterministically from the new industry and a forgotten update fails `npm test`.
-- [ ] Add scripts; confirm `scripts/**` is typechecked (base-app tsconfig includes `**/*.ts`).
-- [ ] Docs step: add `new:industry` to root `README.md` Quick Commands (full guide in unit 3).
+- [x] Re-check the landed contracts (paths, markers, `defineIndustry` field names, `generatedModels` shape, snapshot tests that enumerate industries: grep `__snapshots__` for industry keys). Put the discovered snapshot test files in one constant `SNAPSHOT_TESTS` in `scaffoldIndustry.ts`. Pick the CRUD-test DB strategy.
+- [x] Templates: `<key>_items` (name text, status select from `statusTypes.ts` values, notes textarea, amount number, active checkbox) and `<key>_activities` (item objectId `searchableSelect`, title text, dueDate date, done checkbox), `defineCategoryConfig`, `data.name` equal to the key, v1 field types only; `beforeNew` `addValue` for `tenantId`/`userTenantId` copied from the nearest existing simple category (inspect `tasks.ts`/`interests.ts`; do not invent hook shapes). `industry.ts`: `defineIndustry({ key, label, roles: "standard", categories, generatedModels, home, features: { billing, payments, aiEmail, gmail, files, realtime all false }, visibility: "internal", branding: { appName: label } })` using the landed field names. `home.ts`: `HomeConfig` with a stats + recent widget per standard role, as in `home_gyms.ts`. `seed/demo.ts`: `defineDemoSeed` with 3 items and 2 activities, each with `matchOn` natural-key fields; activities link items via `ref`.
+- [x] `scaffoldIndustry`: validate key; compute all output paths; abort before any write when a target exists, the key is already registered, or any registry marker is missing; write files; insert registry lines; on a write failure after the first file, delete exactly the files this run created and restore `registry.ts` from the in-memory original.
+- [x] Snapshot step: after registration, spawn (no shell) `npx vitest run <file> -u` for each file in `SNAPSHOT_TESTS` only, cwd `apps/base-app`, then print `git diff --stat -- <snap files>`. Never a blanket `-u`. `--no-snapshot` skips it (tests use it). If the step fails, exit non-zero and print the exact command to rerun; created files stay. Justification for automating: the matrix changes deterministically from the new industry and a forgotten update fails `npm test`.
+- [x] Add scripts; confirm `scripts/**` is typechecked (base-app tsconfig includes `**/*.ts`).
+- [x] Docs step: add `new:industry` to root `README.md` Quick Commands (full guide in unit 3).
 
 **Tests:**
 
@@ -99,20 +99,21 @@ Rules (in `docs/new-poc.md`): configs and lifecycle hooks first; only when confi
 
 **Verification:**
 
-- [ ] Both new test files pass; regression files pass
-- [ ] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`
-- [ ] Scripted Proof run and `git status --porcelain` empty afterwards
-- [ ] No new dependency in `package.json`/lockfile
+- [x] Both new test files pass; regression files pass
+- [x] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`
+- [x] Scripted Proof run and `git status --porcelain` empty afterwards
+- [x] No new dependency in `package.json`/lockfile
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(scaffold): add new:industry command that generates a POC industry`
-- [ ] Code review **green with zero blocking findings and zero nits** — every finding fixed and re-reviewed (fix rounds: <n>)
-- [ ] Any changes made in response to the review reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(scaffold): add new:industry command that generates a POC industry`
+- [x] Code review **green with zero blocking findings and zero nits** — every finding fixed and re-reviewed (fix rounds: 0; review rounds: 1)
+- [x] Any changes made in response to the review reflected back into this plan file
+  - Review notes: no beforeNew `addValue` hook in templates (generated model pins tenantId); `@moix197/test-utils` import undeclared like existing integration test
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
+- [x] Phase marked complete
 
 ---
 
@@ -136,12 +137,12 @@ Rules (in `docs/new-poc.md`): configs and lifecycle hooks first; only when confi
 
 **Steps:**
 
-- [ ] Load `src/industries/<key>/seed/demo.ts` by dynamic `import()` only after the key passes `validateIndustryKey` (Phase 1) and is in the registry list; no path built from unvalidated input.
-- [ ] Resolve the workspace via `getDataFromDb` on `tenants` by validated `{ slug }`; refuse unless found, `industry === key`, `!isSystem`, status active. Resolve the workspace owner's active `userTenants` (filter includes `tenantId`) for `userTenantId`; refuse if none.
-- [ ] Per seed item: `tenantId` always taken from the resolved workspace (a seed item carrying `tenantId` is a type error and a runtime refusal); resolve `ref`s to ids created/found earlier in the run; `validateValuesFromDataModelAndReturnOnlyValidOnes`; idempotency: lookup by `{ tenantId, ...matchOn }` (fields picked explicitly, never spread) then skip, else `addItemToDb`. No raw Mongoose, no update/delete calls at all (no deletion mode).
-- [ ] Output hygiene: never print the connection string (`DB_CONN_STRING`) or any part with credentials; print only `local|remote`, DB name, workspace slug, industry. Driver errors pass through `sanitizeError` which strips any occurrence of the URI. Non-local host (anything other than `localhost`, `127.0.0.1`, `host.docker.internal`, `mongo`) requires `--yes`. `--dry-run` runs reads and validation, writes nothing, prints counts only (`would create N, skip M`).
-- [ ] A validation failure stops the run, names the item index (not its data), exits non-zero; created items stay (re-run safe).
-- [ ] Docs step: `seed:demo` line in root `README.md` Quick Commands (guide in unit 3).
+- [x] Load `src/industries/<key>/seed/demo.ts` by dynamic `import()` only after the key passes `validateIndustryKey` (Phase 1) and is in the registry list; no path built from unvalidated input.
+- [x] Resolve the workspace via `getDataFromDb` on `tenants` by validated `{ slug }`; refuse unless found, `industry === key`, `!isSystem`, status active. Resolve the workspace owner's active `userTenants` (filter includes `tenantId`) for `userTenantId`; refuse if none.
+- [x] Per seed item: `tenantId` always taken from the resolved workspace (a seed item carrying `tenantId` is a type error and a runtime refusal); resolve `ref`s to ids created/found earlier in the run; `validateValuesFromDataModelAndReturnOnlyValidOnes`; idempotency: lookup by `{ tenantId, ...matchOn }` (fields picked explicitly, never spread) then skip, else `addItemToDb`. No raw Mongoose, no update/delete calls at all (no deletion mode).
+- [x] Output hygiene: never print the connection string (`DB_CONN_STRING`) or any part with credentials; print only `local|remote`, DB name, workspace slug, industry. Driver errors pass through `sanitizeError` which strips any occurrence of the URI. Non-local host (anything other than `localhost`, `127.0.0.1`, `host.docker.internal`, `mongo`) requires `--yes`. `--dry-run` runs reads and validation, writes nothing, prints counts only (`would create N, skip M`).
+- [x] A validation failure stops the run, names the item index (not its data), exits non-zero; created items stay (re-run safe).
+- [x] Docs step: `seed:demo` line in root `README.md` Quick Commands (guide in unit 3).
 
 **Tests:**
 
@@ -156,19 +157,19 @@ Rules (in `docs/new-poc.md`): configs and lifecycle hooks first; only when confi
 
 **Verification:**
 
-- [ ] New tests and Phase 1 regression pass
-- [ ] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`
-- [ ] Local smoke only if Docker Mongo is available: `npm run seed:demo -- pocsmoke --tenant <slug>` twice → `created 5` then `skipped 5`; otherwise state it was not run
+- [x] New tests and Phase 1 regression pass
+- [x] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`
+- [x] Local smoke only if Docker Mongo is available: `npm run seed:demo -- pocsmoke --tenant <slug>` twice → `created 5` then `skipped 5`; otherwise state it was not run
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(scaffold): add seed:demo command to load an industry demo seed into a workspace`
-- [ ] Code review **green with zero blocking findings and zero nits** — every finding fixed and re-reviewed (fix rounds: <n>)
-- [ ] Any changes made in response to the review reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(scaffold): add seed:demo command to load an industry demo seed into a workspace`
+- [x] Code review **green with zero blocking findings and zero nits** — every finding fixed and re-reviewed (fix rounds: 1)
+- [x] Any changes made in response to the review reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
+- [x] Phase marked complete
 
 ---
 
@@ -191,11 +192,11 @@ Rules (in `docs/new-poc.md`): configs and lifecycle hooks first; only when confi
 
 **Steps:**
 
-- [ ] "New POC in 30 minutes", real steps with time budget (total < 30 min): (1) `npm run new:industry -- <key> --label "..."` (also updates the RBAC snapshot; review the printed diff stat); (2) edit configs, `home.ts`, branding, optionally features; custom code convention; `roles: "custom"` switch; (3) `npm run typecheck && npm test`; (4) `git push` to the branch the shared POC host deploys; add `<key>` to `ENABLED_INDUSTRIES` on that host if it is set; wait for the deploy; (5) system owner signs in and creates the workspace for `<key>` (operator form at `/dashboard/workspaces/new`, which posts to `POST /api/admin/workspaces`; per `poc-workspaces`); (6) `DB_CONN_STRING=... DB_NAME=... npm run seed:demo -- <key> --tenant <slug> --yes` (local Docker: omit `--yes`; use `--dry-run` first); (7) invite the client from the workspace members page.
-- [ ] "Graduating a client": tier 1 POC = workspace on shared host; tier 2 = new Vercel project on this repo, own database, `ENABLED_INDUSTRIES=<key>`, domain in Vercel; the 6 values: `DB_CONN_STRING` (Mongo URI), `DB_NAME`, `APP_SECRET` (new, unique per project), `SYSTEM_OWNER_EMAIL`, `SMTP_URL`, `CRON_SECRET` (+ Supabase storage keys only if `files` is enabled); move data manually with `mongodump`/`mongorestore` filtered by `tenantId` (no tooling); migration rule: a migrated deployment keeps the SAME `APP_SECRET` as the source and the same database, and `APP_SECRET` is never changed on a live deployment; one push updates all tier-2 projects. Tier 3 = fork: `git remote add upstream <repo>`, `git fetch upstream`, merge `upstream/develop` regularly, keep client code in `industries/<key>/`.
-- [ ] Skill: `name: new-industry`; agent flow mirrors the doc; must not run `seed:demo` against a remote DB or push without the user's explicit instruction.
-- [ ] CLAUDE.md line 38: `new-config-category` skill does not exist. Replace with: new POC industry → `new-industry` skill; a category in an existing industry → MCP `get_config_api` before writing and `validate_config` after (both verified in `apps/mcp-server/src/tools/configTools.ts`). Add the `industries/<key>/` convention bullet. No other CLAUDE.md change.
-- [ ] Verify every command, env var and path named in the docs exists (grep scripts, landed READMEs).
+- [x] "New POC in 30 minutes", real steps with time budget (total < 30 min): (1) `npm run new:industry -- <key> --label "..."` (also updates the RBAC snapshot; review the printed diff stat); (2) edit configs, `home.ts`, branding, optionally features; custom code convention; `roles: "custom"` switch; (3) `npm run typecheck && npm test`; (4) `git push` to the branch the shared POC host deploys; add `<key>` to `ENABLED_INDUSTRIES` on that host if it is set; wait for the deploy; (5) system owner signs in and creates the workspace for `<key>` (operator form at `/dashboard/workspaces/new`, which posts to `POST /api/admin/workspaces`; per `poc-workspaces`); (6) `DB_CONN_STRING=... DB_NAME=... npm run seed:demo -- <key> --tenant <slug> --yes` (local Docker: omit `--yes`; use `--dry-run` first); (7) invite the client from the workspace members page.
+- [x] "Graduating a client": tier 1 POC = workspace on shared host; tier 2 = new Vercel project on this repo, own database, `ENABLED_INDUSTRIES=<key>`, domain in Vercel; the 6 values: `DB_CONN_STRING` (Mongo URI), `DB_NAME`, `APP_SECRET` (new, unique per project), `SYSTEM_OWNER_EMAIL`, `SMTP_URL`, `CRON_SECRET` (+ Supabase storage keys only if `files` is enabled); move data manually with `mongodump`/`mongorestore` filtered by `tenantId` (no tooling); migration rule: a migrated deployment keeps the SAME `APP_SECRET` as the source and the same database, and `APP_SECRET` is never changed on a live deployment; one push updates all tier-2 projects. Tier 3 = fork: `git remote add upstream <repo>`, `git fetch upstream`, merge `upstream/develop` regularly, keep client code in `industries/<key>/`.
+- [x] Skill: `name: new-industry`; agent flow mirrors the doc; must not run `seed:demo` against a remote DB or push without the user's explicit instruction.
+- [x] CLAUDE.md line 38: `new-config-category` skill does not exist. Replace with: new POC industry → `new-industry` skill; a category in an existing industry → MCP `get_config_api` before writing and `validate_config` after (both verified in `apps/mcp-server/src/tools/configTools.ts`). Add the `industries/<key>/` convention bullet. No other CLAUDE.md change.
+- [x] Verify every command, env var and path named in the docs exists (grep scripts, landed READMEs).
 
 **Tests:**
 
@@ -205,19 +206,19 @@ No automated tests — justified because: pure docs/skill change; commands are c
 
 **Verification:**
 
-- [ ] Proof commands give expected output
-- [ ] `npm test` and `npm run typecheck` still pass
-- [ ] Variable and endpoint names match the landed `first-boot-setup`, `industry-features` and `poc-workspaces` READMEs
+- [x] Proof commands give expected output
+- [x] `npm test` and `npm run typecheck` still pass
+- [x] Variable and endpoint names match the landed `first-boot-setup`, `industry-features` and `poc-workspaces` READMEs
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `docs(scaffold): add new POC and graduation guides and new-industry skill`
-- [ ] Code review **green with zero blocking findings and zero nits** — every finding fixed and re-reviewed (fix rounds: <n>)
-- [ ] Any changes made in response to the review reflected back into this plan file
-- [ ] Tests: no-tests justification accepted
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `docs(scaffold): add new POC and graduation guides and new-industry skill`
+- [x] Code review **green with zero blocking findings and zero nits** — every finding fixed and re-reviewed (fix rounds: 2; review rounds: 3)
+- [x] Any changes made in response to the review reflected back into this plan file
+- [x] Tests: no-tests justification accepted
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
@@ -233,14 +234,15 @@ No automated tests — justified because: pure docs/skill change; commands are c
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build` pass; Vercel build `VERCEL=1 QUEUE_DRIVER=inline NEXT_PUBLIC_REALTIME_DRIVER=none STORAGE_ENVIROMENT=supabase npx turbo run build --filter=web_template --force` passes
-- [ ] Re-run the Phase 1 scripted Proof (trap-cleaned, Git Bash) and confirm `git status --porcelain` is empty afterwards
-- [ ] End-to-end code review (opus) **green with zero blocking findings and zero nits** — tenant safety of the seed, key path traversal, entry-import guard still green, seed not reachable from app code, no new dependency, CLAUDE.md invariants
-- [ ] Any changes made in response to the final review reflected back into this plan file
-- [ ] Overall success criteria met
-- [ ] No `.ai/` knowledge base in this repo (no KB impact)
-- [ ] Orchestrator (user) explicitly approved the merge
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build` pass; Vercel build `VERCEL=1 QUEUE_DRIVER=inline NEXT_PUBLIC_REALTIME_DRIVER=none STORAGE_ENVIROMENT=supabase npx turbo run build --filter=web_template --force` passes
+- [x] Re-run the Phase 1 scripted Proof (trap-cleaned, Git Bash) and confirm `git status --porcelain` is empty afterwards
+- [x] End-to-end code review (opus) **green with zero blocking findings and zero nits** — tenant safety of the seed, key path traversal, entry-import guard still green, seed not reachable from app code, no new dependency, CLAUDE.md invariants
+- [x] Any changes made in response to the final review reflected back into this plan file
+  - Final review r1 (opus, RED, docs only) fixed in `1a916c3a`: new-industry skill frontmatter; explicit no-push / no-remote-seed rules; feature flags "set to true"; tier-2 seed after workspace creation; CLAUDE.md "not reachable from the entry/registry". r2 GREEN. Gate @1a916c3a: tc 27/27, lint ok, 466 files / 8,192 tests, payments integ 51/1, build + Vercel build ok, Phase 1 smoke exit 0, tree clean. Crosscheck skipped (timeout).
+- [x] Overall success criteria met
+- [x] No `.ai/` knowledge base in this repo (no KB impact)
+- [x] Orchestrator (user) explicitly approved the merge (user approved 2026-12-10; local develop, no push)
 
 ## Documentation
 
