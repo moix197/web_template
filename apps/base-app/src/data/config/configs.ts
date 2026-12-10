@@ -44,7 +44,7 @@ import type { HomeConfig } from "@/types/configs";
 // Relative imports: the MCP server `require`s this file at runtime without the `@/` alias.
 import { industryRegistry } from "../../industries/registry";
 import { assertCategoryKeysUnique, collectExtraIndustryConfigs } from "../../industries/_core/defineIndustry";
-import { filterConfigsByFeatures } from "../../lib/industryFeatures";
+import { filterConfigsByFeatures, isIndustryDisabled } from "../../lib/industryFeatures";
 
 /**
  * Hand-listed configs. Keep this an object literal of identifiers imported via
@@ -149,16 +149,15 @@ const industryConfigs: IndustryConfigRegistry = dashboardConfig;
 /**
  * `common` configs overlaid with the industry's, minus the categories of
  * features the industry lacks (`filterConfigsByFeatures`; legacy and unknown
- * industries have none). A missing industry (bootstrap or system callers with
- * no workspace) stays unfiltered. Typed as the generic map: a category is
- * usually a runtime string, and a lookup may miss.
+ * industries have none). An industry outside `ENABLED_INDUSTRIES` gets
+ * `common` only (and no features). A missing industry (bootstrap or system
+ * callers with no workspace) stays unfiltered. Typed as the generic map: a
+ * category is usually a runtime string, and a lookup may miss.
  */
 function getConfigByCategory(tenantIndustry: string | null | undefined): CategoryConfigMap {
     if (!tenantIndustry) return { ...industryConfigs.common };
-    return filterConfigsByFeatures(
-        { ...industryConfigs.common, ...industryConfigs[tenantIndustry] },
-        tenantIndustry,
-    );
+    const industryOwn = isIndustryDisabled(tenantIndustry) ? {} : industryConfigs[tenantIndustry];
+    return filterConfigsByFeatures({ ...industryConfigs.common, ...industryOwn }, tenantIndustry);
 }
 
 /**

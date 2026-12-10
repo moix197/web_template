@@ -4,10 +4,12 @@
  *
  * Only a known industry with `billing` off is exempt: its workspaces are never
  * frozen. Legacy and unknown industries (`billingMode` "unknown") stay subject
- * to the freeze exactly as today.
+ * to the freeze exactly as today. A known industry outside `ENABLED_INDUSTRIES`
+ * is refused outright (403 `errors.industryNotAvailable`).
  */
 import { assertTenantActive, readProperty, type UserTenantContext } from "@moix197/helpers";
-import { billingMode } from "./industryFeatures";
+import { UserFacingError } from "@moix197/next-server";
+import { billingMode, isIndustryDisabled } from "./industryFeatures";
 
 const UNVERIFIED_MESSAGE = "Workspace status could not be verified. Please try again.";
 
@@ -30,6 +32,9 @@ export function assertWorkspaceWritable(
     skipCategories?: string[],
 ): void {
     const industry = readVerifiedIndustry(userTenant);
+    if (typeof industry === "string" && isIndustryDisabled(industry)) {
+        throw new UserFacingError({ key: "errors.industryNotAvailable", statusCode: 403 });
+    }
     if (typeof industry === "string" && billingMode(industry) === "off") return;
     assertTenantActive(userTenant, category, skipCategories);
 }

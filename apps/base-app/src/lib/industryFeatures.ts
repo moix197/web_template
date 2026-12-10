@@ -112,11 +112,21 @@ export function deploymentFeatures(): ReadonlySet<IndustryFeature> {
     return new Set(INDUSTRY_FEATURES.filter((feature) => workspaces.some((entry) => resolveFeatures(entry).has(feature))));
 }
 
-/** An industry's features. Legacy, unknown or missing keys have none; `system` has the deployment's. */
+/** Known (registry, so non-legacy) and enabled on this deployment (`ENABLED_INDUSTRIES`). */
+export function isIndustryAvailable(key: string | null | undefined): boolean {
+    return !!key && listActiveIndustries().some((entry) => entry.key === key);
+}
+
+/** Known (a registry entry) but outside the deployment subset. Legacy and unknown keys are not. */
+export function isIndustryDisabled(key: string | null | undefined): boolean {
+    return !!key && !!industryRegistry.byKey[key] && !isIndustryAvailable(key);
+}
+
+/** An industry's features. Legacy, unknown, disabled or missing keys have none; `system` has the deployment's. */
 export function getIndustryFeatures(key: string | null | undefined): ReadonlySet<IndustryFeature> {
     if (!key) return NO_FEATURES;
     if (key === SYSTEM_INDUSTRY_KEY) return deploymentFeatures();
-    const entry = industryRegistry.byKey[key];
+    const entry = listActiveIndustries().find((candidate) => candidate.key === key);
     return entry ? resolveFeatures(entry) : NO_FEATURES;
 }
 

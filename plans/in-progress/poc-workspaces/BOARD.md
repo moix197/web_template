@@ -6,16 +6,15 @@
 
 ## Stats
 
-- Ready: 2 · In Progress: 0 · Blocked: 2 · Done: 1 · Failed: 0
+- Ready: 1 · In Progress: 1 · Blocked: 2 · Done: 1 · Failed: 0
 
 ## Ready
 
-- [C01](cards/C01.md) — ENABLED_INDUSTRIES subset, disabled-industry behaviour, feature env rules, derived-key warning (deps: C00)
 - [C03](cards/C03.md) — Per-industry branding in the dashboard shell and browser title (deps: C00)
 
 ## In Progress
 
-_(none)_
+- [C01](cards/C01.md) — ENABLED_INDUSTRIES subset, disabled-industry behaviour, feature env rules, derived-key warning (deps: C00)
 
 ## Blocked
 
