@@ -537,8 +537,8 @@ plan, or fail closed.
 
 **Steps:**
 
-- [ ] **Validate the list.** Ids must be non-empty and unique, else throw (a programming error).
-- [ ] **Claim each migration in order.** Upsert:
+- [x] **Validate the list.** Ids must be non-empty and unique, else throw (a programming error).
+- [x] **Claim each migration in order.** Upsert:
       ```
       findOneAndUpdate(
         { tenantId, migrationId, $or: [{ status: "failed" }, { status: "running", leaseUntil: { $lt: now } }] },
@@ -554,26 +554,26 @@ plan, or fail closed.
   - The runner uses no queue, so it is independent of the queue driver.
   - The raw `findOneAndUpdate` sits inside `@moix197/db`, like `claimRecurringJobRun`:
     that is the db layer, not app code.
-- [ ] **Run the claimed migration.**
+- [x] **Run the claimed migration.**
   - Success: `up()`, then `$set { status: "completed", completedAt }`.
   - Throw: `$set { status: "failed", error: message.slice(0, 500) }`, then rethrow.
     `ensureSystemBootstrap` rejects, requests get 503, and the gate's backoff retries
     later. The ids are already cached, but `done` stays false. **The runner grows no
     further.**
-- [ ] **Migration rules** (in the file header and README):
+- [x] **Migration rules** (in the file header and README):
   - every `up` is idempotent and safe to re-run after a partial run (use `$set` or
     conditional filters, never blind `$inc` or inserts without a unique key);
   - backward-compatible with the previous release (expand/contract);
   - finishes well inside one serverless invocation (batch large backfills over several
     migrations, or move them to a queue job);
   - append-only; ids `YYYY-MM-DD-slug`; never edit a shipped migration.
-- [ ] **Manual recovery** (README):
+- [x] **Manual recovery** (README):
   1. Read `GET /api/health/detailed` with `HEALTH_SECRET` and the `[Migrations]` log
      line to get the id and the error.
   2. Fix the code and redeploy. The `failed` row is reclaimed automatically.
   3. Emergency skip: `db.migrationruns.updateOne({ migrationId: "<id>" }, { $set: { status: "completed", completedAt: new Date() } })`.
   4. Stuck `running` row after a crash: wait for the lease (5 min) or delete that row.
-- [ ] Tests, READMEs, then the gate.
+- [x] Tests, READMEs, then the gate.
 
 **Tests:**
 
@@ -599,18 +599,18 @@ predecessor completes, and its status is visible only to authenticated health.
 
 **Verification:**
 
-- [ ] Proof passes; `npm test` and `npm run test:integration -w web_template` (Phase 1 suite) pass
-- [ ] typecheck, lint, `npm run build` and the Vercel build pass
+- [x] Proof passes; `npm test` and `npm run test:integration -w web_template` (Phase 1 suite) pass
+- [x] typecheck, lint, `npm run build` and the Vercel build pass
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(bootstrap): ordered claimed-once database migration runner`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(bootstrap): ordered claimed-once database migration runner`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 2; review rounds: 3)
+- [x] Review-driven changes reflected back into this plan file (README lease recovery: a stuck row needs a restart/redeploy after the 5 min lease expires or the row is deleted; no auto-reclaim)
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
