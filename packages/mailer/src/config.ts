@@ -2,14 +2,18 @@ const config = {
 	awsAccessKeyId: "",
 	awsSecretAccessKey: "",
 	awsRegion: "",
-	emailFrom: ""
+	emailFrom: "",
+	smtpUrl: ""
 };
+
+type MailConfig = typeof config;
 
 function setMailConfig({
 	awsAccessKeyId = "",
 	awsSecretAccessKey = "",
 	awsRegion = "",
-	emailFrom = ""
+	emailFrom = "",
+	smtpUrl = ""
 }) {
 	if (awsAccessKeyId) {
 		config.awsAccessKeyId = awsAccessKeyId;
@@ -26,6 +30,10 @@ function setMailConfig({
 	if (emailFrom) {
 		config.emailFrom = emailFrom;
 	}
+
+	if (smtpUrl) {
+		config.smtpUrl = smtpUrl;
+	}
 }
 
 function getMailConfig() {
@@ -33,3 +41,4 @@ function getMailConfig() {
 }
 
 export { setMailConfig, getMailConfig };
+export type { MailConfig };

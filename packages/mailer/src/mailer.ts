@@ -1,33 +1,22 @@
-import * as nodemailer from "nodemailer";
-import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
+import type * as nodemailer from "nodemailer";
 import { escapeHtml, escapeHtmlUrl } from "@moix197/helpers/src/escapeHtml";
 import { getMailConfig } from "./config";
+import { createTransport } from "./transport";
 
-// @types/nodemailer only models the SES v1 transport options, so the SESv2
-// shape (`sesClient` + `SendEmailCommand`) is declared here.
-interface SesV2TransportOptions extends nodemailer.TransportOptions {
-    SES: { sesClient: SESv2Client; SendEmailCommand: typeof SendEmailCommand };
+/** SES or SMTP per the stored config; throws "not configured" at send time only. */
+function getMailer() {
+    return createTransport(getMailConfig());
 }
 
-function getMailer() {
-    const { awsAccessKeyId, awsSecretAccessKey, awsRegion } = getMailConfig();
-
-    // Create SES client
-    const ses = new SESv2Client({
-        region: awsRegion,
-        credentials: {
-            accessKeyId: awsAccessKeyId,
-            secretAccessKey: awsSecretAccessKey,
-        },
-    });
-
-    // Create nodemailer transporter using AWS SES
-    const transportOptions: SesV2TransportOptions = {
-        SES: { sesClient: ses, SendEmailCommand },
-    };
-    const transporter = nodemailer.createTransport(transportOptions);
-
-    return transporter;
+/** Sends one message and always closes the per-send transport (no socket outlives the call). */
+async function deliverMail(message: nodemailer.SendMailOptions) {
+    const transporter = getMailer();
+    try {
+        const info = await transporter.sendMail(message);
+        return { messageId: info.messageId, response: info.response };
+    } finally {
+        transporter.close();
+    }
 }
 
 type InviteEmailParams = {
@@ -47,7 +36,6 @@ async function sendWorkspaceInviteEmail({
 }: InviteEmailParams) {
     const { emailFrom } = getMailConfig();
 
-    const transporter = getMailer();
     const from = emailFrom;
 
     const html = `
@@ -66,15 +54,12 @@ async function sendWorkspaceInviteEmail({
     </div>
   `;
 
-    const info = await transporter.sendMail({
+    return deliverMail({
         from,
         to,
         subject: subjectOverride ?? `You're invited to join ${workspaceName}`,
         html: bodyOverride ?? html,
     });
-
-    // Nodemailer returns messageId & server response:
-    return { messageId: info.messageId, response: info.response };
 }
 
 type VerificationEmailParams = {
@@ -92,7 +77,6 @@ async function sendVerificationEmail({
 }: VerificationEmailParams) {
     const { emailFrom } = getMailConfig();
 
-    const transporter = getMailer();
     const from = emailFrom;
 
     const otpBlock = otpCode
@@ -120,14 +104,12 @@ async function sendVerificationEmail({
     </div>
   `;
 
-    const info = await transporter.sendMail({
+    return deliverMail({
         from,
         to,
         subject: `Sign in to ${appName}`,
         html,
     });
-
-    return { messageId: info.messageId, response: info.response };
 }
 
 type CustomEmailParams = {
@@ -143,17 +125,14 @@ async function sendCustomEmail({
 }: CustomEmailParams) {
     const { emailFrom } = getMailConfig();
 
-    const transporter = getMailer();
     const from = emailFrom;
 
-    const info = await transporter.sendMail({
+    return deliverMail({
         from,
         to,
         subject,
         html,
     });
-
-    return { messageId: info.messageId, response: info.response };
 }
 
 export {
