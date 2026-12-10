@@ -3,23 +3,22 @@
  * "industry", in: [...] }`). Pure and client-safe: config files import this
  * instead of the server-side `lib/industryFeatures.ts`.
  *
- * Registry entries only: legacy and unknown keys are in neither list, so a
+ * Active industries only (`listActiveIndustries`, the same source as the
+ * server gate): legacy and unknown keys are in neither list, so a
  * condition built from either never matches them. `system` follows the
  * deployment rule (README decision 1): it has a feature exactly when some
  * workspace industry has it, so a system-industry tenant behaves as today.
  */
-import { industryRegistry } from "./registry";
+import { listActiveIndustries, SYSTEM_INDUSTRY_KEY } from "./activeIndustries";
 import { resolveFeatures } from "./_core/defineIndustry";
 import type { IndustryFeature } from "./_core/features";
 
-const SYSTEM_INDUSTRY_KEY = "system";
-
 function workspaceIndustries() {
-    return industryRegistry.list.filter((entry) => entry.key !== SYSTEM_INDUSTRY_KEY);
+    return listActiveIndustries().filter((entry) => entry.key !== SYSTEM_INDUSTRY_KEY);
 }
 
 function hasSystemIndustry(): boolean {
-    return industryRegistry.list.some((entry) => entry.key === SYSTEM_INDUSTRY_KEY);
+    return listActiveIndustries().some((entry) => entry.key === SYSTEM_INDUSTRY_KEY);
 }
 
 /** Registry industries with `feature`, split by whether they have it. */
