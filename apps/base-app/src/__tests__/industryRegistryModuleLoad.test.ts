@@ -6,6 +6,9 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+// Each test re-imports the whole configs/React-icons graph after resetModules; slow under full-suite load.
+const IMPORT_TIMEOUT_MS = 30_000;
+
 describe("configs.ts module load", () => {
     // configs.ts imports "../../industries/registry"; vitest mocks by resolved file, so this id matches it.
     const REGISTRY_MODULE = "@/industries/registry";
@@ -19,7 +22,7 @@ describe("configs.ts module load", () => {
     it("loads with the real registry", async () => {
         vi.resetModules();
         await expect(import(CONFIGS_MODULE)).resolves.toHaveProperty("getConfigByCategory");
-    });
+    }, IMPORT_TIMEOUT_MS);
 
     it("fails when a registry entry's category key collides with a common key", async () => {
         vi.resetModules();
@@ -44,5 +47,5 @@ describe("configs.ts module load", () => {
         await expect(import(CONFIGS_MODULE)).rejects.toThrow(
             /Category key "contacts" of industry "demo" collides with common category "contacts"/,
         );
-    });
+    }, IMPORT_TIMEOUT_MS);
 });
