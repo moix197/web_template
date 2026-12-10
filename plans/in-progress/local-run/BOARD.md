@@ -6,7 +6,7 @@
 
 ## Stats
 
-- Ready: 0 · In Progress: 0 · Blocked: 3 · Done: 3 · Failed: 0
+- Ready: 0 · In Progress: 1 · Blocked: 2 · Done: 3 · Failed: 0
 
 ## Ready
 
@@ -14,11 +14,10 @@ _(none)_
 
 ## In Progress
 
-_(none)_
+- [C03](cards/C03.md) — Mailpit inbox wired as local-only SMTP default + prod guard + smoke script (session: impl-C03-opus)
 
 ## Blocked
 
-- [C03](cards/C03.md) — Mailpit inbox wired as local-only SMTP default + prod guard + smoke script (deps: C01, C02)
 - [C04](cards/C04.md) — README Docker section rewrite (deps: C03)
 - [C05](cards/C05.md) — Final Verification (deps: C01, C02, C03, C04)
 
