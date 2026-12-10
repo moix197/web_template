@@ -233,9 +233,9 @@ Helpers (in `schema.ts`): `isSet` (trimmed non-empty), `anySet`, `secretOk(ctx, 
 
 **Steps:**
 
-- [ ] Write table-driven failing tests first, then rules.
-- [ ] Severity is fixed `warn` for modes/capabilities (never `prodError`); only the malformed-id rule uses `prodError`.
-- [ ] URL-origin check uses `new URL`; unparseable -> warn naming the variable only.
+- [x] Write table-driven failing tests first, then rules.
+- [x] Severity is fixed `warn` for modes/capabilities (never `prodError`); only the malformed-id rule uses `prodError`.
+- [x] URL-origin check uses `new URL`; unparseable -> warn naming the variable only.
 
 **Tests:**
 
@@ -254,19 +254,19 @@ Helpers (in `schema.ts`): `isSet` (trimmed non-empty), `anySet`, `secretOk(ctx, 
 
 **Verification:**
 
-- [ ] Phase tests + `npm test`; `npx turbo run typecheck --continue --force`; `npm run lint`
-- [ ] Scripted: `env -i PATH="$PATH" NODE_ENV=production STORAGE_ENVIROMENT=supabase npx tsx apps/base-app/scripts/check-env.ts` -> report warns on the Supabase service key
-- [ ] Vercel-mode secret-less build passes
+- [x] Phase tests + `npm test`; `npx turbo run typecheck --continue --force`; `npm run lint`
+- [x] Scripted: `env -i PATH="$PATH" NODE_ENV=production STORAGE_ENVIROMENT=supabase npx tsx apps/base-app/scripts/check-env.ts` -> report warns on the Supabase service key
+- [x] Vercel-mode secret-less build passes
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(env): validate self-hosted, storage, capability and system-id rules`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests written and passing
-- [ ] Documentation updated (Phase 3)
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(env): validate self-hosted, storage, capability and system-id rules`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2)
+- [x] Review-driven changes reflected back into this plan file (exact warning lists asserted for empty prod/dev env; default realtime-on path covered by explicit tests; realtime-url rule kept per the "Required in a mode" table)
+- [x] Tests written and passing
+- [x] Documentation updated (Phase 3)
+- [x] Phase marked complete
 
 ---
 
