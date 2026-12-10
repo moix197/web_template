@@ -29,7 +29,9 @@ describe("validateEnv", () => {
     it("{} outside production yields the same issues, all warn, and runEnvCheck does not throw", () => {
         const report = validateEnv({ NODE_ENV: "development" });
         expect(report.errors).toEqual([]);
-        expect(report.warnings.map((w) => w.rule)).toEqual(PROD_EMPTY_WARNINGS.filter((r) => r !== "payment-webhook-url"));
+        expect(report.warnings.map((w) => w.rule)).toEqual(
+            ["db-conn-string", "db-name", "session-secret", "mail-transport", ...PROD_EMPTY_WARNINGS.filter((r) => r !== "payment-webhook-url")]
+        );
         const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
         expect(() => runEnvCheck({ NODE_ENV: "development" })).not.toThrow();
         warn.mockRestore();
