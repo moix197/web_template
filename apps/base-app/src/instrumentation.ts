@@ -13,6 +13,23 @@
  * to ensure configs are available before API routes execute.
  */
 
+/** Initialize the queue workers (idempotent per instance); the inline driver also waits for them. */
+async function startWorkers(): Promise<void> {
+    const { setupWorkers, ensureWorkersReady } = await import("./config/setupWorkers");
+    const { isInlineQueueDriver } = await import("@moix197/queue/server");
+
+    // Initialize BullMQ workers (subscriptions, emails, scheduled jobs)
+    setupWorkers();
+
+    // Inline driver registers processors without network I/O; wait for it
+    // so the first request on a fresh instance can already enqueue jobs
+    if (isInlineQueueDriver()) {
+        await ensureWorkersReady().catch((error) =>
+            console.error("[Setup] Inline workers not ready:", error)
+        );
+    }
+}
+
 export async function register() {
     // Only run on server-side (not in Edge runtime)
     if (process.env.NEXT_RUNTIME === "nodejs") {
@@ -44,31 +61,27 @@ export async function register() {
         // System bootstrap BEFORE the rate-limit store and workers (Docker: workers
         // start with the system id). No-op at build; a failure is logged by the
         // gate and retried on the next request.
-        const { ensureSystemBootstrap } = await import("./lib/systemBootstrap");
-        await ensureSystemBootstrap().catch(() =>
-            console.error("[Bootstrap] Startup bootstrap failed; requests retry it")
+        const { ensureSystemBootstrap, onSystemBootstrapSuccess } = await import("./lib/systemBootstrap");
+        const bootstrapped = await ensureSystemBootstrap().then(
+            () => true,
+            () => {
+                console.error("[Bootstrap] Startup bootstrap failed; requests retry it");
+                return false;
+            }
         );
 
         // Durable rate-limit store BEFORE workers start (AI pipeline consumes the LLM budget)
         const { setupDurableRateLimitStore } = await import("./config/setupRateLimit");
         setupDurableRateLimitStore();
 
-        const { setupWorkers, setupGracefulShutdown, ensureWorkersReady } =
-            await import("./config/setupWorkers");
-        const { isInlineQueueDriver } = await import("@moix197/queue/server");
+        await startWorkers();
 
-        // Initialize BullMQ workers (subscriptions, emails, scheduled jobs)
-        setupWorkers();
-
-        // Inline driver registers processors without network I/O; wait for it
-        // so the first request on a fresh instance can already enqueue jobs
-        if (isInlineQueueDriver()) {
-            await ensureWorkersReady().catch((error) =>
-                console.error("[Setup] Inline workers not ready:", error)
-            );
-        }
+        // Without a system tenant id setupWorkers skipped: retry once the gate
+        // succeeds on a later request (a no-op when it already initialized)
+        if (!bootstrapped) onSystemBootstrapSuccess(startWorkers);
 
         // Register graceful shutdown handlers
+        const { setupGracefulShutdown } = await import("./config/setupWorkers");
         setupGracefulShutdown();
     }
 }

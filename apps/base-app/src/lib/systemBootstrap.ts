@@ -333,12 +333,23 @@ interface GateState {
     failedAt?: number;
     lastError?: unknown;
     inflight?: Promise<void>;
+    /** Run once, inside the in-flight run, by the first success after they were registered. */
+    onSuccess: Array<() => Promise<void>>;
 }
 
 const globalForBootstrap = globalThis as typeof globalThis & { __systemBootstrap?: GateState };
 
 function gateState(): GateState {
-    return (globalForBootstrap.__systemBootstrap ??= { done: false, attempt: 0 });
+    return (globalForBootstrap.__systemBootstrap ??= { done: false, attempt: 0, onSuccess: [] });
+}
+
+/** The bootstrap itself succeeded: a listener failure is logged, never fails the gate. */
+function runSuccessListener(listener: () => Promise<void>): Promise<void> {
+    return listener().catch((error) => console.error("[Bootstrap] Post-bootstrap step failed:", error));
+}
+
+async function runSuccessListeners(state: GateState): Promise<void> {
+    for (const listener of state.onSuccess.splice(0)) await runSuccessListener(listener);
 }
 
 function isInBackoff(state: GateState): boolean {
@@ -350,6 +361,8 @@ function isInBackoff(state: GateState): boolean {
 async function attemptBootstrap(state: GateState, run: () => Promise<unknown>): Promise<void> {
     try {
         await run();
+        // Before `done`: concurrent callers share this in-flight run, so they wait for the listeners too
+        await runSuccessListeners(state);
         state.done = true;
         state.attempt = 0;
     } catch (error) {
@@ -379,6 +392,20 @@ export function runBootstrapGate(run: () => Promise<unknown>): Promise<void> {
 /** Awaited by every entry point before any other work. Takes no request input. */
 export function ensureSystemBootstrap(): Promise<void> {
     return runBootstrapGate(bootstrapFromEnv);
+}
+
+/**
+ * Run `listener` once after the next successful bootstrap in this instance
+ * (right away when it already succeeded). The state is on globalThis, so a
+ * listener registered by instrumentation runs from a route bundle's gate.
+ */
+export function onSystemBootstrapSuccess(listener: () => Promise<void>): void {
+    const state = gateState();
+    if (state.done) {
+        void runSuccessListener(listener);
+        return;
+    }
+    state.onSuccess.push(listener);
 }
 
 /** Generic 503 for a failed gate: never carries env values, ids or the error detail. */
