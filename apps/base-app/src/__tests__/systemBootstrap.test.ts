@@ -54,6 +54,7 @@ function makeDeps(env: Env = { SYSTEM_OWNER_EMAIL: "a@x.com", DB_NAME: "testdb" 
         ),
         userAccountDeps,
         setUserRole: vi.fn(async () => undefined),
+        runMigrations: vi.fn<(tenantId: string) => Promise<void>>(async () => undefined),
         env,
         logWarn: vi.fn(),
     } satisfies SystemBootstrapDeps;
@@ -280,5 +281,54 @@ describe("runSystemBootstrap: mode selection and time budget", () => {
 
         expect(deps.findOrCreate).not.toHaveBeenCalled();
         expectNoUserOrMembershipWrites(deps);
+    });
+});
+
+describe("runSystemBootstrap: migrations", () => {
+    function recordCachedIdAtRun(deps: ReturnType<typeof makeDeps>) {
+        const seen: Array<string | undefined> = [];
+        deps.runMigrations.mockImplementation(async () => {
+            seen.push(getSystemTenantId());
+        });
+        return seen;
+    }
+
+    it("auto mode: runs migrations with the resolved tenant id after the ids are cached", async () => {
+        const deps = makeDeps();
+        const seen = recordCachedIdAtRun(deps);
+
+        await runSystemBootstrap(deps);
+
+        expect(deps.runMigrations).toHaveBeenCalledTimes(1);
+        expect(deps.runMigrations).toHaveBeenCalledWith(TENANT_ID);
+        expect(seen).toEqual([TENANT_ID]);
+    });
+
+    it("legacy mode: runs migrations with the verified env tenant id after the ids are cached", async () => {
+        vi.stubEnv("SYSTEM_TENANT_ID", TENANT_ID);
+        const deps = makeDeps({ SYSTEM_TENANT_ID: TENANT_ID, DB_NAME: "testdb" });
+        withSystemTenant(deps);
+        const seen = recordCachedIdAtRun(deps);
+
+        await runSystemBootstrap(deps);
+
+        expect(deps.runMigrations).toHaveBeenCalledWith(TENANT_ID);
+        expect(seen).toEqual([TENANT_ID]);
+        expect(deps.findOrCreate).not.toHaveBeenCalled();
+    });
+
+    it("a migration runner rejection rejects the bootstrap; the ids stay cached", async () => {
+        const deps = makeDeps();
+        deps.runMigrations.mockRejectedValue(new Error("migration 2026-01-01-x failed"));
+
+        await expect(runSystemBootstrap(deps)).rejects.toThrow("migration 2026-01-01-x failed");
+        expect(getSystemTenantId()).toBe(TENANT_ID);
+    });
+
+    it("a failed system-id resolution never runs migrations", async () => {
+        const deps = makeDeps({ DB_NAME: "testdb" });
+
+        await expect(runSystemBootstrap(deps)).rejects.toThrow("SYSTEM_OWNER_EMAIL is required");
+        expect(deps.runMigrations).not.toHaveBeenCalled();
     });
 });

@@ -10,6 +10,10 @@
  * Legacy mode (SYSTEM_TENANT_ID set): only verifies the ids exist; it never
  * writes and never creates.
  *
+ * In both modes it then runs the pending database migrations
+ * (`src/migrations`), claimed once per database. A failing migration rejects
+ * the bootstrap (the ids stay cached) and is retried on the next attempt.
+ *
  * `ensureSystemBootstrap()` is the per-instance gate every entry point awaits:
  * after the first success it is one in-memory boolean (no DB work). It takes
  * no input: only process.env and the DB, never request data.
@@ -18,6 +22,7 @@ import {
     connectToDatabase,
     findOrCreateDocument,
     isDuplicateKeyError,
+    runPendingMigrations,
     setResolvedSystemIds,
     updateItemFromDb,
     type DbModel,
@@ -28,6 +33,8 @@ import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
 import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import { normalizeEmail } from "@moix197/helpers/src/normalizeEmail";
 import { basicModels } from "@/data/models/models";
+import MigrationRun from "@/data/models/MigrationRun.model";
+import { migrations } from "@/migrations";
 import { userAccountDeps as defaultUserAccountDeps } from "@/lib/userAccounts";
 import {
     AmbiguousAccountError,
@@ -60,6 +67,8 @@ export interface SystemBootstrapDeps {
     findOrCreate: (model: BootstrapModel, query: Filter, values: Record<string, unknown>) => Promise<unknown>;
     userAccountDeps: UserAccountDeps;
     setUserRole: (userId: string, role: "owner") => Promise<void>;
+    /** Runs the pending migrations for the resolved system tenant (after the ids are cached). */
+    runMigrations: (tenantId: string) => Promise<void>;
     env: Record<string, string | undefined>;
     logWarn?: (message: string) => void;
 }
@@ -265,10 +274,11 @@ async function resolveSystemIds(deps: SystemBootstrapDeps): Promise<SystemIds> {
     return legacyTenantId ? verifyLegacySystemIds(deps, legacyTenantId) : bootstrapFreshOrAuto(deps);
 }
 
-/** Core, un-memoised bootstrap (DB connection already open). Caches and returns the ids. */
+/** Core, un-memoised bootstrap (DB connection already open). Caches the ids, runs migrations, returns the ids. */
 export async function runSystemBootstrap(deps: SystemBootstrapDeps): Promise<SystemIds> {
     const ids = await withTimeout(resolveSystemIds(deps), BOOTSTRAP_TIMEOUT_MS);
     setResolvedSystemIds(ids);
+    await deps.runMigrations(ids.tenantId);
     return ids;
 }
 
@@ -299,6 +309,11 @@ export function createDefaultSystemBootstrapDeps(
         userAccountDeps: defaultUserAccountDeps,
         setUserRole: async (userId, role) => {
             await updateItemFromDb({ id: userId, category: "users", data: { role }, models: basicModels });
+        },
+        runMigrations: async (tenantId) => {
+            // The claim is race-safe only once the unique index exists
+            await withTimeout(MigrationRun.init(), BOOTSTRAP_TIMEOUT_MS);
+            await runPendingMigrations({ tenantId, migrations, runModel: MigrationRun });
         },
         env,
         logWarn: (message) => console.warn(message),
