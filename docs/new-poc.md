@@ -141,7 +141,7 @@ The client gets their own Vercel project on this repository, with dedicated infr
    | `DB_NAME` | `<client>_db` | Name of the client's database in the cluster; keep it unique per client |
    | `APP_SECRET` | (auto-generated) | Generate a strong random 32+ byte secret; unique per project; **never change this on a live deployment** |
    | `SYSTEM_OWNER_EMAIL` | `owner@client.com` | Email of the client's admin; they sign in and create the workspace |
-   | `SMTP_URL` | `smtps://user:pass@smtp.example.com` | Mail relay (SES triple or Google sign-in are alternatives; see README env check) |
+   | `SMTP_URL` | `smtps://user:pass@smtp.example.com` | Mail relay (SES triple or Google sign-in are alternatives; see README "Startup env validation") |
    | `CRON_SECRET` | (auto-generated) | Bearer token for scheduled jobs (`/api/cron/tick`); generate 32+ bytes |
 
    Also required on Vercel (see README "Serverless deployment"): `QUEUE_DRIVER=inline`, `NEXT_PUBLIC_REALTIME_DRIVER=none`, `STORAGE_ENVIROMENT=supabase`. The Supabase keys (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`) are needed only when an enabled industry uses files.
