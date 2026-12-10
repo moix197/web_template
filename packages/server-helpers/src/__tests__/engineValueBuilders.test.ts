@@ -1,5 +1,6 @@
 /** Value builders of the hook engine (`buildValuesFromConfig`). */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { resetResolvedSystemIds, setResolvedSystemIds } from "@moix197/db/server";
 import { buildValuesFromConfig } from "../../addValuesFromConfig";
 import type { HookRead } from "../tenantPinnedRead";
 
@@ -95,5 +96,60 @@ describe("fromDbValues single lookup with a missing dynamic value", () => {
         const output = await buildValuesFromConfig(lookup(), { tenantId: TENANT, vendor: MEMBER_A }, undefined, getCb, {});
         expect(getCb).toHaveBeenCalledWith(expect.objectContaining({ category: "contacts", data: { _id: MEMBER_A } }));
         expect(output).toEqual({ vendorDisplay: { name: "Acme" } });
+    });
+});
+
+describe("systemTenantId / systemDefaultPlanId rules (workspace trial subscription)", () => {
+    const SYSTEM_TENANT = "64b7f0c2a1b2c3d4e5f607a0";
+    const CACHED_PLAN = "64b7f0c2a1b2c3d4e5f607b0";
+    const ENV_PLAN = "64b7f0c2a1b2c3d4e5f607b1";
+    const ENV_TENANT = "64b7f0c2a1b2c3d4e5f607a1";
+    const trialAction = {
+        modifiedValues: [
+            { name: "tenantId", rule: "systemTenantId" as const },
+            { name: "planId", rule: "systemDefaultPlanId" as const },
+        ],
+        fromDbValues: [
+            {
+                name: "plans",
+                dynamicData: [{ key: "_id", value: "planId" }],
+                valuesToUse: [{ key: "planName", value: "name" }],
+            },
+        ],
+    };
+
+    afterEach(() => {
+        vi.unstubAllEnvs();
+        resetResolvedSystemIds();
+    });
+
+    it("uses the resolved ids when the env is unset", async () => {
+        vi.stubEnv("SYSTEM_TENANT_ID", "");
+        vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "");
+        setResolvedSystemIds({ tenantId: SYSTEM_TENANT, defaultPlanId: CACHED_PLAN });
+        const getCb = vi.fn<HookRead>().mockResolvedValue({ name: "FREE" });
+        const output = await buildValuesFromConfig(trialAction, { _id: TENANT }, undefined, getCb, {});
+        expect(getCb).toHaveBeenCalledWith(expect.objectContaining({ category: "plans", data: { _id: CACHED_PLAN } }));
+        expect(output).toEqual({ tenantId: SYSTEM_TENANT, planId: CACHED_PLAN, planName: "FREE" });
+    });
+
+    it("lets explicit env ids win over the resolved ones", async () => {
+        vi.stubEnv("SYSTEM_TENANT_ID", ENV_TENANT);
+        vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", ENV_PLAN);
+        setResolvedSystemIds({ tenantId: SYSTEM_TENANT, defaultPlanId: CACHED_PLAN });
+        const getCb = vi.fn<HookRead>().mockResolvedValue({ name: "FREE" });
+        const output = await buildValuesFromConfig(trialAction, { _id: TENANT }, undefined, getCb, {});
+        expect(getCb).toHaveBeenCalledWith(expect.objectContaining({ category: "plans", data: { _id: ENV_PLAN } }));
+        expect(output).toEqual(expect.objectContaining({ tenantId: ENV_TENANT, planId: ENV_PLAN }));
+    });
+
+    it("fails closed with no lookup when nothing is resolved", async () => {
+        vi.stubEnv("SYSTEM_TENANT_ID", "");
+        vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "");
+        const getCb = vi.fn<HookRead>().mockResolvedValue({ name: "FREE" });
+        await expect(
+            buildValuesFromConfig(trialAction, { _id: TENANT }, undefined, getCb, {}),
+        ).rejects.toThrow('fromDbValues lookup on "plans" needs "planId", which is missing or empty');
+        expect(getCb).not.toHaveBeenCalled();
     });
 });

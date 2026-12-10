@@ -67,6 +67,8 @@ vi.mock("@/config/setupAuth", () => ({ setupAuth: vi.fn() }));
 vi.mock("@/config/setupFileExplorer", () => ({ setupFileExplorer: vi.fn() }));
 vi.mock("@/config/setupMailer", () => ({ setupMailer: vi.fn() }));
 vi.mock("@/config/setupRateLimit", () => ({ setupDurableRateLimitStore: vi.fn() }));
+// Bootstrap gate is covered by customApiHandlerBootstrap.test.ts
+vi.mock("@/lib/systemBootstrap", () => ({ ensureSystemBootstrap: vi.fn(async () => undefined) }));
 // Upload route collaborators.
 vi.mock("@moix197/file_explorer", () => ({ uploadFile: m.uploadFile, getMaxUploadBytes: () => 1024 }));
 vi.mock("@moix197/file_explorer/config", () => ({ getStorageClient: vi.fn(), getFileExplorerConfig: vi.fn(() => ({})) }));

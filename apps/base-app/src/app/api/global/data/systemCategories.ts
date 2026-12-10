@@ -12,7 +12,7 @@ import type { DbDocument } from "@moix197/db/server";
 
 // Categories served from the platform-wide system tenant. Reads are intentionally
 // unauthenticated at the category level (global plans/processors are catalogs)
-// but are pinned to `process.env.SYSTEM_TENANT_ID` so a tenant-scoped caller
+// but are pinned to the system tenant id (requireSystemTenantId) so a tenant-scoped caller
 // cannot exfiltrate data from their own tenant via this endpoint.
 //
 // Every category here is readable by anyone, so each one needs a projection

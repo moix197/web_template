@@ -1,0 +1,20 @@
+/**
+ * Database migration registry (server-only). The first-boot bootstrap runs
+ * these in order, each exactly once per database (claimed with a lease in the
+ * `migrationruns` collection), before the instance serves requests.
+ *
+ * Rules (README "Database migrations"):
+ * - Every `up` is idempotent and safe to re-run after a partial run: use `$set`
+ *   or conditional filters, never a blind `$inc` or an insert without a unique key.
+ * - Backward-compatible with the previous release (expand/contract): other
+ *   instances keep serving the old code while it runs.
+ * - Finishes well inside one serverless invocation: split large backfills over
+ *   several migrations, or move them to a queue job.
+ * - Append-only. Ids are `YYYY-MM-DD-slug`. Never edit or reorder a shipped migration.
+ *
+ * A throwing `up` marks its row `failed`, fails the bootstrap (503) and is
+ * retried on the next bootstrap attempt; later migrations wait.
+ */
+import type { Migration } from "@moix197/db/server";
+
+export const migrations: readonly Migration[] = [];

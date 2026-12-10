@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -12,6 +12,8 @@ export default defineConfig({
             "src/__tests__/**/*.test.ts",
             "src/__tests__/**/*.test.tsx",
         ],
+        // Real-Mongo tests run via `npm run test:integration` (vitest.integration.config.ts)
+        exclude: [...configDefaults.exclude, "src/__tests__/integration/**"],
         coverage: {
             provider: "v8",
             reportsDirectory: "coverage",
@@ -34,6 +36,10 @@ export default defineConfig({
             {
                 find: "@moix197/i18n/supportedLocales",
                 replacement: path.resolve(__dirname, "../../packages/i18n/src/supportedLocales.ts"),
+            },
+            {
+                find: "@moix197/email-integrations/config",
+                replacement: path.resolve(__dirname, "../../packages/email-integrations/src/config.ts"),
             },
             // @moix197/auth lives in packages/web_auth (dir name != package name).
             {
