@@ -1,3 +1,8 @@
+---
+name: new-industry
+description: Create a new proof-of-concept industry for a client with the scaffold tool. Triggers on "create a POC for <client>", "generate a new industry for <company>", "set up a test industry for <name>".
+---
+
 # Skill: Create a new POC industry
 
 Create a new proof-of-concept industry for a client using the scaffold tool.
@@ -51,7 +56,7 @@ Create a new proof-of-concept industry for a client using the scaffold tool.
    git push origin <branch>
    ```
 
-   **Note:** do not push to `main` or `develop` without the user's explicit instruction.
+   **Rule:** never push (any branch) without the user's explicit instruction; commit locally and ask first.
 
 6. **Deploy to the POC host (user-triggered).**
 
@@ -67,6 +72,8 @@ Create a new proof-of-concept industry for a client using the scaffold tool.
    ```
    npm run seed:demo -- <key> --tenant <slug>
    ```
+
+   **Rule:** never run `seed:demo` against a remote database (one needing `--yes`) without the user's explicit instruction; local DBs and `--dry-run` on local are fine.
 
    The workspace must be active, match the industry and have an active owner. `--dry-run` previews. For a remote database, add `--yes` (also needed with `--dry-run`):
    ```

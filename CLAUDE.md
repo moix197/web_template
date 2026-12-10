@@ -47,7 +47,7 @@ Config-driven Next.js 16 / React 19 monorepo (Turborepo, npm workspaces: `apps/b
 - **Routes and pages stay thin.** Logic lives in configs, hooks, shared packages or services.
 - **Shared packages are the primary abstraction layer.** Look in `packages/` before adding logic to `apps/`; don't duplicate it.
 - **Every Mongo model change has side effects.** Never add a model field without updating its config and validation.
-- **Industry folder convention:** POC industries live in `apps/base-app/src/industries/<key>/` with a structure: `industry.ts` (entry), `config/*.ts` (categories), `home.ts` (dashboard), `seed/demo.ts` (demo data), `custom/` (client code). Configs and entry may not import from `seed/` or `custom/`; custom code is not reachable from the app.
+- **Industry folder convention:** POC industries live in `apps/base-app/src/industries/<key>/` with a structure: `industry.ts` (entry), `config/*.ts` (categories), `home.ts` (dashboard), `seed/demo.ts` (demo data), `custom/` (client code). Configs and entry may not import from `seed/` or `custom/`; custom code is not reachable from the entry/registry.
 - No circular dependencies between packages; new code goes in the package that owns the concern.
 
 ### Package routing
