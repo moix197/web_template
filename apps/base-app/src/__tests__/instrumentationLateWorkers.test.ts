@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@moix197/rate-limit/server", () => ({ checkClientIpConfiguration: vi.fn() }));
 vi.mock("../lib/clientIpConfigReminder", () => ({ startClientIpConfigReminder: vi.fn() }));
 vi.mock("@moix197/helpers/src/server/appSecrets", () => ({ reportAppSecretStatus: vi.fn() }));
+vi.mock("../config/env/report", () => ({ runEnvCheck: vi.fn() }));
 vi.mock("../config/setupMailer", () => ({ setupMailer: vi.fn() }));
 vi.mock("../config/setupEmailIntegrations", () => ({ setupEmailIntegrations: vi.fn() }));
 vi.mock("../config/setupAiEmail", () => ({ setupAiEmail: vi.fn() }));
