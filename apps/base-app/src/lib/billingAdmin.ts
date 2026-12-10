@@ -25,19 +25,26 @@ export { requireSystemTenantId };
 /**
  * Caller must hold the top system role both as `users.role` and as an active
  * membership of the SYSTEM tenant (the guard DB-verifies both per request).
+ * Returns the full guard result for routes that act as the caller
+ * (`/api/admin/workspaces` runs the create lifecycle with it).
  */
-export async function requireBillingOperator(req: Request): Promise<BillingOperator> {
-    const systemTenantId = requireSystemTenantId();
-    const { userToken, userTenant, roles } = await requireUserWithRole({
+export async function requireSystemOwner(req: Request) {
+    return requireUserWithRole({
         req,
         allowedSystemRoles: [...BILLING_OPERATOR_ROLES],
         allowedTenantRoles: [...BILLING_OPERATOR_ROLES],
         secret: getSessionSecret(),
         category: "userTenants",
         models: basicModels,
-        data: { tenantId: systemTenantId },
+        data: { tenantId: requireSystemTenantId() },
         populate: { path: "tenantId" },
     });
+}
+
+export type SystemOwnerAuth = Pick<Awaited<ReturnType<typeof requireSystemOwner>>, "userToken" | "userTenant" | "roles">;
+
+/** The guard result as the operator identity `assertBillingOperator` re-checks. */
+export function toBillingOperator({ userToken, userTenant, roles }: SystemOwnerAuth): BillingOperator {
     return {
         userId: idToString(userToken?.id) ?? "",
         userTenantId: idToString(userTenant?._id) ?? "",
@@ -45,6 +52,10 @@ export async function requireBillingOperator(req: Request): Promise<BillingOpera
         membershipRole: userTenant?.role ?? null,
         membershipTenantId: idToString(userTenant?.tenantId) ?? "",
     };
+}
+
+export async function requireBillingOperator(req: Request): Promise<BillingOperator> {
+    return toBillingOperator(await requireSystemOwner(req));
 }
 
 /** Deps for the operator read routes (billingAdminReads). */

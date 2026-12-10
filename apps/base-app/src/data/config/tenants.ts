@@ -4,6 +4,7 @@ import { TENANT_TIMEZONES, TENANT_USER_TRANSITIONS, defineCategoryConfig } from 
 import type { IndustryRegistry } from "../../industries/_core/defineIndustry";
 import { industryRegistry } from "../../industries/registry";
 import { industriesWithFeature, industriesWithoutFeature } from "../../industries/featureKeys";
+import { publicIndustryOptions } from "../../industries/industryOptions";
 
 // Single-sourced select options (M2): language list comes from
 // SUPPORTED_LOCALES (@moix197/i18n), timezone list from TENANT_TIMEZONES
@@ -24,11 +25,13 @@ const timezoneOptions = TENANT_TIMEZONES.map((tz) => ({
     name: { en: tz, es: tz },
 }));
 
-/** "New workspace" industry select: the public registry entries, in registration order. */
-export function buildIndustrySelect(registry: Pick<IndustryRegistry, "list">) {
-    const options = registry.list
-        .filter((entry) => entry.visibility === "public")
-        .map((entry) => ({ value: entry.key, name: entry.label }));
+/**
+ * "New workspace" industry select: the enabled public registry entries, in
+ * registration order. Internal and `system` entries are left out, so the
+ * select enforcement on `/api/create` rejects them for everyone.
+ */
+export function buildIndustrySelect(registry: Pick<IndustryRegistry, "list" | "keys">) {
+    const options = publicIndustryOptions(registry);
     return { options, defaultValue: options[0]?.value };
 }
 
