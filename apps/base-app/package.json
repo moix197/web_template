@@ -8,6 +8,7 @@
         "start": "next start",
         "lint": "eslint .",
         "seed:system": "tsx scripts/seed-system.ts",
+        "new:industry": "tsx scripts/new-industry.ts",
         "secrets:print": "tsx scripts/print-secrets.ts",
         "env:check": "tsx scripts/check-env.ts",
         "users:normalize-accounts": "tsx scripts/normalize-user-accounts.ts",
