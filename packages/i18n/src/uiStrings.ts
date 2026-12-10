@@ -582,6 +582,8 @@ const workspace = {
     failedToLoadWorkspace:  { en: "Failed to load workspace data",                   es: "Error al cargar los datos del espacio" },
     pleaseRefresh:          { en: "Please refresh the page to try again.",           es: "Por favor actualiza la página para intentarlo de nuevo." },
     viewExistingData:       { en: "view existing data",                              es: "ver los datos existentes" },
+    /** Suffix on internal industries in the system owner's "New workspace" select */
+    hiddenIndustrySuffix:   { en: "(hidden)",                                        es: "(oculta)" },
 };
 
 // ---------------------------------------------------------------------------
@@ -740,6 +742,12 @@ const errors = {
     featureNotEnabled:      { en: "This feature is not enabled for this workspace",              es: "Esta función no está habilitada para este espacio de trabajo" },
     /** Thrown when the workspace's industry is outside ENABLED_INDUSTRIES (getFilteredConfigs, write guard) */
     industryNotAvailable:   { en: "This industry is not available on this deployment.",          es: "Esta industria no está disponible en este despliegue." },
+    /** Thrown when /api/admin/workspaces gets a system, legacy, unknown or disabled industry */
+    industryNotAllowedForWorkspace: { en: "A workspace cannot be created in this industry.",     es: "No se puede crear un espacio de trabajo en esta industria." },
+    /** Thrown when /api/admin/workspaces gets a name with no usable slug */
+    workspaceNameRequired:  { en: "A workspace name is required",                                es: "El nombre del espacio de trabajo es obligatorio" },
+    /** Thrown when /api/admin/workspaces derives a slug another workspace already uses */
+    workspaceSlugTaken:     { en: "A workspace with this name already exists",                   es: "Ya existe un espacio de trabajo con este nombre" },
     /** Thrown when the userTenant record is absent (getFilteredConfigs) */
     userTenantNotFound:     { en: "User tenant membership not found - you may not have access to this workspace", es: "No se encontró la membresía del espacio de trabajo. Es posible que no tenga acceso." },
     /** Thrown when the userTenant record is missing industry or role (getFilteredConfigs) */
@@ -896,6 +904,8 @@ const errors = {
 const success = {
     /** Returned when a new item is created (create route) */
     itemCreated:                     { en: "New {{category}} item created successfully",                                                                   es: "Nuevo elemento de {{category}} creado exitosamente" },
+    /** Returned when /api/admin/workspaces is retried for a workspace the caller already created */
+    workspaceAlreadyCreated:         { en: "This workspace was already created",                                                                           es: "Este espacio de trabajo ya fue creado" },
     /** Returned when an item is updated (update route) */
     itemUpdated:                     { en: "{{category}} item updated successfully",                                                                       es: "Elemento de {{category}} actualizado exitosamente" },
     /** Returned when a bulk update completes (bulkUpdate route) */

@@ -43,6 +43,7 @@ export const ROUTE_FEATURES: Readonly<Record<string, RouteFeature>> = {
     "admin/queue/[action]": "none",
     "admin/queue-history": "none",
     "admin/user-activity": "none",
+    "admin/workspaces": "none",
     "analytics/track": "none",
     "auth/[...nextauth]": "none",
     "auth/pwa-bridge/complete": "none",
