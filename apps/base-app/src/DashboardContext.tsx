@@ -15,6 +15,7 @@ import {
 } from "@moix197/helpers";
 import type { ClientCategoryConfig } from "@moix197/helpers";
 import { resolveConfigLocales, useLocale } from "@moix197/i18n";
+import { DEFAULT_BRANDING, type ResolvedBranding } from "@/industries/_core/branding";
 
 /**
  * A `tenants` row from `/api/getData` (server JSON, not validated here): the
@@ -42,6 +43,7 @@ type FilteredConfigsResponse = {
     message?: string;
     value?: {
         industry?: string;
+        branding?: ResolvedBranding;
         configs?: Readonly<Record<string, ClientCategoryConfig>>;
     };
 };
@@ -50,6 +52,8 @@ type FilteredConfigsResponse = {
 // This exposes the list of tenants the user has access to
 export const DashboardRootContext = createContext<{
     availableTenants: AvailableTenant[];
+    /** Active workspace industry branding; `DEFAULT_BRANDING` until its configs load. */
+    branding: ResolvedBranding;
 } | null>(null);
 
 // Hook to consume DashboardRootContext
@@ -106,6 +110,9 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
     // Available tenants - list of tenants the user has access to (single source of truth)
     // Note: This is different from "userTenants" collection which stores membership records
     const [availableTenants, setAvailableTenants] = useState<AvailableTenant[]>([]);
+
+    // Branding comes with the filtered configs; keyed by slug so a workspace switch never shows the previous one.
+    const [brandingState, setBrandingState] = useState<{ slug: string; value: ResolvedBranding } | null>(null);
 
     // Tenant Resolution, step 1 (synchronous transitions, adjusted during render
     // when the inputs change instead of in an effect).
@@ -368,6 +375,10 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                     industryRegistry,
                 );
 
+                setBrandingState({
+                    slug: resolvedSlug,
+                    value: response?.value?.branding ?? DEFAULT_BRANDING,
+                });
                 setConfigState({ status: "success", data: configByTenant });
 
                 // Cache the configs for next visit
@@ -427,12 +438,18 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
 
     const loadingConfig = emptyConfigByTenant(industryRegistry);
 
+    const branding =
+        tenantState.status === "resolved" && brandingState?.slug === tenantState.tenantSlug
+            ? brandingState.value
+            : DEFAULT_BRANDING;
+    const rootValue = { availableTenants, branding };
+
     // Render based on tenant state
 
     // 0. Global routes - no tenant required, render immediately
     if (tenantState.status === "global") {
         return (
-            <DashboardRootContext.Provider value={{ availableTenants }}>
+            <DashboardRootContext.Provider value={rootValue}>
                 <NotificationContainer>
                     <TenantDataContainer
                         DataHandlerContainer={DashboardDataContainer}
@@ -456,7 +473,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
         const urlTenantSlug = typeof tenantSlug === "string" ? tenantSlug : "";
 
         return (
-            <DashboardRootContext.Provider value={{ availableTenants }}>
+            <DashboardRootContext.Provider value={rootValue}>
                 <NotificationContainer>
                     <TenantDataContainer
                         DataHandlerContainer={DashboardDataContainer}
@@ -476,7 +493,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
     // 2. New user - no tenants exist
     if (tenantState.status === "new_user") {
         return (
-            <DashboardRootContext.Provider value={{ availableTenants }}>
+            <DashboardRootContext.Provider value={rootValue}>
                 <NotificationContainer>
                     <TenantDataContainer
                         DataHandlerContainer={DashboardDataContainer}
@@ -500,7 +517,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
     // 3. Error loading tenants
     if (tenantState.status === "error") {
         return (
-            <DashboardRootContext.Provider value={{ availableTenants }}>
+            <DashboardRootContext.Provider value={rootValue}>
                 <NotificationContainer>
                     <TenantDataContainer
                         DataHandlerContainer={DashboardDataContainer}
@@ -525,7 +542,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
     const configByTenant = resolvedConfigData ?? loadingConfig;
 
     return (
-        <DashboardRootContext.Provider value={{ availableTenants }}>
+        <DashboardRootContext.Provider value={rootValue}>
             <NotificationContainer>
                 <TenantDataContainer
                     DataHandlerContainer={DashboardDataContainer}

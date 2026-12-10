@@ -12,6 +12,7 @@
  */
 import type { CategoryConfig, CategoryConfigMap, LocalizedText, RejectExtraKeys } from "@moix197/helpers";
 import type { HomeConfig } from "@/types/configs";
+import type { IndustryBranding } from "./branding";
 import { INDUSTRY_FEATURES, type IndustryFeature } from "./features";
 
 /** May be widened later (e.g. `"hidden"`), never narrowed. */
@@ -33,6 +34,8 @@ export interface IndustryDefinition {
     readonly home?: HomeConfig;
     /** Feature flags (`_core/features.ts`); an omitted key means on. Resolve with `resolveFeatures`. */
     readonly features?: Readonly<Partial<Record<IndustryFeature, boolean>>>;
+    /** Dashboard name, logo and colour for this industry's workspaces. Resolve with `resolveBranding` (`_core/branding.ts`). */
+    readonly branding?: IndustryBranding;
 }
 
 /** The entry's enabled features: every feature not explicitly set to `false`. */
