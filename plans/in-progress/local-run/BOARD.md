@@ -2,15 +2,15 @@
 
 **Worktree:** H:/proyectos/web_template-wt/local-run
 **Branch:** feat/local-run
-**Status:** in-progress (started 2026-12-10)
+**Status:** completed (2026-12-10)
 
 ## Stats
 
-- Ready: 1 · In Progress: 0 · Blocked: 0 · Done: 5 · Failed: 0
+- Ready: 0 · In Progress: 0 · Blocked: 0 · Done: 6 · Failed: 0
 
 ## Ready
 
-- [C05](cards/C05.md) — Final Verification (deps: C01, C02, C03, C04)
+_(none)_
 
 ## In Progress
 
@@ -27,6 +27,7 @@ _(none)_
 - [x] [C01](cards/C01.md) — SMTP transport in mailer (commit: 3562cfb0, r1 green)
 - [x] [C03](cards/C03.md) — Mailpit inbox wired as local-only SMTP default + prod guard + smoke script (commit: dde5a7ba, fix r1 fde2e0e5, r2 green)
 - [x] [C04](cards/C04.md) — README Docker section rewrite (commit: e249dbbc, fixes 46c0737f + fbc5e301, r3 green)
+- [x] [C05](cards/C05.md) — Final Verification (commit: b440021b, r2 green; Docker smoke/compose config/down -v NOT RUN)
 
 ## Failed
 

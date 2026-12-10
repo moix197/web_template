@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-09
 **Branch:** `feat/local-run` (worktree `H:/proyectos/web_template-wt/local-run`, base `develop`)
-**Status:** in-progress (started 2026-12-10)
+**Status:** completed (2026-12-10)
 **Depends on:** hard: `app-secret` (merge order; C01-C03 work without it); soft: `first-boot-setup` (C05 sign-in step), `env-check` (mail-transport startup rule)
 
 ## Context
