@@ -620,6 +620,7 @@ async function endSubscriptionChange(invoice: InvoiceDoc, body: BillingActionBod
     const subId = invoiceSubscriptionId(invoice);
     if (!subId) throw new Error("This invoice is not linked to a subscription.");
     const sub = await loadPlatformSubscription(subId, deps);
+    await assertSubscriptionTenantBilled(sub, deps);
     if (sub.status !== expected) {
         throw new Error("The subscription status changed; reload and try again.");
     }

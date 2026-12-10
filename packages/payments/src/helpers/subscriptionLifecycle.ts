@@ -927,18 +927,21 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                 },
             );
 
-            // Billing off for the tenant's industry: never warned, expired or counted.
-            if (isBillingEnabledForIndustry && !isBillingEnabledForIndustry(subscription.parent_id.industry)) {
-                console.log(
-                    `[TrialExpiry] Tenant ${subscription.parent_id._id} has billing off; skipping subscription ${subscription._id}`,
-                );
-                continue;
-            }
-
             // Skip if already processed (idempotency check)
             if (subscription.meta?.trial?.expiredAt) {
                 console.log(
                     `[TrialExpiry] Subscription ${subscription._id} already processed, skipping`,
+                );
+                continue;
+            }
+
+            // Billing off for the tenant's industry: never warned, expired or counted.
+            // After the idempotency check, and null-safe: an orphaned trial (tenant
+            // populate = null) must not abort the whole sweep here.
+            const tenantIndustry = subscription.parent_id?.industry;
+            if (isBillingEnabledForIndustry && !isBillingEnabledForIndustry(tenantIndustry)) {
+                console.log(
+                    `[TrialExpiry] Tenant ${subscription.parent_id?._id} has billing off; skipping subscription ${subscription._id}`,
                 );
                 continue;
             }

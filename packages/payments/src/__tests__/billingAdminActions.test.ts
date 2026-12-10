@@ -1016,6 +1016,32 @@ describe("billing-off industry", () => {
         vi.unstubAllEnvs();
     });
 
+    it("refund-invoice with endSubscription is refused before the provider call or any write", async () => {
+        const db = industrySeed(BILLING_OFF);
+        db.invoices[0].status = "paid";
+        const deps = { ...makeDeps(db), isBillingEnabledForIndustry };
+        const input = { invoiceId: INV_ID, expectedStatus: "paid", endSubscription: true, expectedSubscriptionStatus: "active", reason: REASON };
+        await expect(runBillingAdminAction("refund-invoice", input, makeOperator(), deps)).rejects.toThrow(
+            "Billing is not enabled for this workspace's industry.",
+        );
+        expect(provider.cancelSubscription).not.toHaveBeenCalled();
+        expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
+        expect(deps.updateItemFromDb).not.toHaveBeenCalled();
+        expect(db.invoices[0].status).toBe("paid");
+        expect(db.subscriptions[0].status).toBe("active");
+        expect(db.auditLogs).toEqual([]);
+    });
+
+    it("refund-invoice without endSubscription still applies on a billing-off tenant", async () => {
+        const db = industrySeed(BILLING_OFF);
+        db.invoices[0].status = "paid";
+        const deps = { ...makeDeps(db), isBillingEnabledForIndustry };
+        const input = { invoiceId: INV_ID, expectedStatus: "paid", reason: REASON };
+        expect((await runBillingAdminAction("refund-invoice", input, makeOperator(), deps)).applied).toBe(true);
+        expect(db.invoices[0].status).toBe("refunded");
+        expect(db.subscriptions[0].status).toBe("active");
+    });
+
     it("the tenant overview of a billing-off tenant with no subscription lists none", async () => {
         const db: Db = { subscriptions: [], invoices: [], tenants: [{ ...makeTenant({ status: "active" }), industry: BILLING_OFF }], checkoutSessions: [] };
         const overview = await getTenantBillingOverview(new URLSearchParams({ tenantId: TENANT }), makeOperator(), makeDeps(db));
