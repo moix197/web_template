@@ -429,6 +429,9 @@ export default defineIndustry({
 - **Read-only gate.** Mutating routes call `assertWorkspaceWritable(userTenant, category?, skipCategories?)` (`apps/base-app/src/lib/workspaceWritable.ts`), never `assertTenantActive` directly (`writeGuardInventory.test.ts` scans `app/api`). It fails closed first (an unpopulated tenant or one without a string `status` throws), then lets a known billing-off industry (`billingMode(industry) === "off"`) write even when `paused`, and otherwise calls `assertTenantActive` unchanged. Legacy and unknown industries (`billingMode` `"unknown"`) stay subject to the freeze.
 - **Industry is locked after creation.** `industry` is not in the tenants update form, and the Tenant model marks it `immutable: true`, so nobody can move a workspace into a billing-off industry to escape payment.
 - The `MIDDLEWARE_ENABLED=false` kill switch skips the middleware chain (auth middleware included); `customApiHandler` still applies the deployment layer (`assertRouteDeployed`). Routes relying on middleware auth fail closed without the chain; `/api/upload` keeps its in-handler check.
+- **Deployment subset (`ENABLED_INDUSTRIES`).** Optional, comma-separated registry keys (e.g. `ENABLED_INDUSTRIES=weddings`); unset or empty means all, `system` is always enabled, and an unknown key throws (`parseEnabledIndustries` / `isIndustryEnabled` in the client-safe `apps/base-app/src/industries/enabledIndustries.ts`; read on every call, no memo). It narrows views only: `listActiveIndustries()` (so the feature gate, `featureKeys.ts` and job predicates), and `getConfigByCategory`. The Tenant enum and roles keep the full key list, so a disabled industry's tenant still validates on save.
+- **Disabled industry (known, outside the subset).** `isIndustryAvailable(key)` is false (`isIndustryDisabled(key)` true). Sign-in works and the user can switch workspaces, but the workspace has no features, `getConfigByCategory` returns `common` only (minus every feature category), `getFilteredConfigs` answers **403** `errors.industryNotAvailable` (shown by the existing `WorkspaceLoadErrorAlert`) and `assertWorkspaceWritable` refuses writes with the same error. Legacy and unknown industries keep the rules above.
+- **Derived-key warning per feature.** `warnIfDerivedKeyUsedByEnabledFeatures()` (`apps/base-app/src/config/env/rules/features.ts`) calls app-secret's `warnIfDerivedEncryptionKeyInUse` with the enabled features among `billing`, `payments` and `gmail` (no warning when none is enabled). It is not yet called at startup: wiring it (and the feature env rules) waits for `env-check`; `reportAppSecretStatus` keeps warning on any derived pair meanwhile.
 
 ### Dynamic Value Interpolation
 
@@ -4303,6 +4306,7 @@ Free-tier alternative to the Docker stack: **Vercel Hobby + MongoDB Atlas M0 + S
 | `DB_MAX_POOL_SIZE` | `5` | Keeps each function instance's pool small (M0 allows 500 connections) |
 | `DB_SERVER_SELECTION_TIMEOUT_MS` | `8000` | Fail fast instead of waiting 30s when Atlas is unreachable |
 | `CRON_TICK_WINDOW_MINUTES` | optional, default `5` | Default lookback window of the tick |
+| `ENABLED_INDUSTRIES` | optional, e.g. the client's industry key | Limits the deployment to those industries (README "Industry features"); a standard client deployment sets its own key. Unset means all |
 
 `apps/base-app/vercel.json` registers a **daily** Vercel Cron (`/api/cron/tick?window=1440`, 04:00 UTC). Hobby only allows daily crons, so this is a backstop: it runs the latest missed occurrence of each recurring job from the last 24h.
 
