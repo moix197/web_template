@@ -29,7 +29,7 @@ import {
 import { evaluatePaymentSufficiency, invoiceStatusesAllowedToReach } from "./invoiceStatus";
 import { paidRenewalFields } from "./periods";
 import { cancelProviderSubscription } from "./subscription";
-import { updateTenantStatusFromPlan } from "./tenantStatus";
+import { updateTenantStatusFromPlan, type UpdateTenantStatusDeps } from "./tenantStatus";
 import {
     hasActivePaidPlatformSubscription,
     grantedTenantAccess,
@@ -66,6 +66,13 @@ function invoiceSourcesFor(to: "paid" | "void") {
     return invoiceStatusesAllowedToReach(to).filter((s) => s !== to);
 }
 
+/**
+ * `BillingActionDeps` plus the app's industry check (`UpdateTenantStatusDeps`):
+ * platform-subscription and tenant-status actions are refused for a tenant
+ * whose industry has billing off. Absent: every tenant is billed.
+ */
+type IndustryAwareBillingDeps = BillingActionDeps & Pick<UpdateTenantStatusDeps, "isBillingEnabledForIndustry">;
+
 // ==================== LOOKUPS (always pinned to SYSTEM) ====================
 
 function loadPlatformSubscription(id: string, deps: BillingActionDeps) {
@@ -89,6 +96,26 @@ function loadPlatformInvoice(id: string, deps: BillingActionDeps) {
 function invoiceSubscriptionId(invoice: InvoiceDoc): string | undefined {
     if (invoice.subscriptionId) return idToString(invoice.subscriptionId);
     return invoice.parentModel === "Subscription" ? idToString(invoice.parent_id) : undefined;
+}
+
+// ==================== BILLING-OFF INDUSTRIES ====================
+
+function assertIndustryBilled(industry: unknown, deps: IndustryAwareBillingDeps): void {
+    if (deps.isBillingEnabledForIndustry && !deps.isBillingEnabledForIndustry(industry)) {
+        throw new Error("Billing is not enabled for this workspace's industry.");
+    }
+}
+
+/** Refuses (before any write) when the subscription's tenant is of a billing-off industry. */
+async function assertSubscriptionTenantBilled(sub: SubscriptionDoc, deps: IndustryAwareBillingDeps): Promise<void> {
+    if (!deps.isBillingEnabledForIndustry) return;
+    const tenants = await deps.getDataFromDb<TenantDoc & { industry?: unknown }>({
+        category: "tenants",
+        data: { _id: idToString(sub.parent_id) },
+        models: deps.models,
+        limit: 1,
+    });
+    assertIndustryBilled(tenants?.[0]?.industry, deps);
 }
 
 // ==================== PROVIDER CANCELLATION ====================
@@ -293,11 +320,16 @@ async function assertNoScheduledPlanChange(sub: SubscriptionDoc, deps: BillingAc
  * committed change (unpauses a tenant frozen for non-payment). Best-effort:
  * the billing change is already committed, so a failure is logged, not thrown.
  */
-async function syncTenantStatus(sub: SubscriptionDoc, deps: BillingActionDeps): Promise<void> {
+async function syncTenantStatus(sub: SubscriptionDoc, deps: IndustryAwareBillingDeps): Promise<void> {
     try {
         await updateTenantStatusFromPlan(
             { planId: idToString(sub.planId), tenantId: idToString(sub.parent_id)!, models: deps.models },
-            { getDataFromDb: deps.getDataFromDb, updateItemFromDb: deps.updateItemFromDb, secureBroadcast: deps.secureBroadcast }
+            {
+                getDataFromDb: deps.getDataFromDb,
+                updateItemFromDb: deps.updateItemFromDb,
+                secureBroadcast: deps.secureBroadcast,
+                isBillingEnabledForIndustry: deps.isBillingEnabledForIndustry,
+            }
         );
     } catch (error) {
         console.error("[billingAdmin] Tenant status sync failed after a committed action", {
@@ -311,7 +343,7 @@ async function syncTenantStatus(sub: SubscriptionDoc, deps: BillingActionDeps): 
 export async function compPlatformSubscription(
     body: BillingActionBody,
     operator: BillingOperator,
-    deps: BillingActionDeps
+    deps: IndustryAwareBillingDeps
 ): Promise<BillingActionResult> {
     const ctx = beginAction(operator, body, BILLING_AUDIT_ACTIONS.compSubscription, deps);
     const id = requireObjectId(body?.subscriptionId, "subscriptionId");
@@ -320,6 +352,7 @@ export async function compPlatformSubscription(
     const periodEnd = parseFuturePeriodEnd(body?.periodEnd, now);
 
     const sub = await loadPlatformSubscription(id, deps);
+    await assertSubscriptionTenantBilled(sub, deps);
     if (sub.status !== expectedStatus) return notApplied(ctx.action, sub);
     await assertNoScheduledPlanChange(sub, deps);
 
@@ -525,13 +558,14 @@ export async function voidPlatformInvoice(
 export async function cancelPlatformSubscription(
     body: BillingActionBody,
     operator: BillingOperator,
-    deps: BillingActionDeps
+    deps: IndustryAwareBillingDeps
 ): Promise<BillingActionResult> {
     const ctx = beginAction(operator, body, BILLING_AUDIT_ACTIONS.cancelSubscription, deps);
     const id = requireObjectId(body?.subscriptionId, "subscriptionId");
     const expectedStatus = requireOneOf(body?.expectedStatus, CANCELLABLE_SUBSCRIPTION_STATUSES, "expectedStatus");
 
     const sub = await loadPlatformSubscription(id, deps);
+    await assertSubscriptionTenantBilled(sub, deps);
     if (sub.status !== expectedStatus) return notApplied(ctx.action, sub);
     const result = await commitSingle(deps, ctx, await cancellationChange(sub, expectedStatus, deps));
     await pauseTenantIfNoActivePlan(sub, expectedStatus, deps);
@@ -548,13 +582,14 @@ export async function cancelPlatformSubscription(
 export async function reactivateTenant(
     body: BillingActionBody,
     operator: BillingOperator,
-    deps: BillingActionDeps
+    deps: IndustryAwareBillingDeps
 ): Promise<BillingActionResult> {
     const ctx = beginAction(operator, body, BILLING_AUDIT_ACTIONS.reactivateTenant, deps);
     const id = requireObjectId(body?.tenantId, "tenantId");
     const expectedStatus = requireOneOf(body?.expectedStatus, REACTIVATABLE_TENANT_STATUSES, "expectedStatus");
 
-    const tenant = await loadOne<TenantDoc>(deps, "tenants", { _id: id }, "Tenant not found.");
+    const tenant = await loadOne<TenantDoc & { industry?: unknown }>(deps, "tenants", { _id: id }, "Tenant not found.");
+    assertIndustryBilled(tenant.industry, deps);
     if (tenant.status !== expectedStatus) return notApplied(ctx.action, tenant);
     // Billing would leave it read-only: an unpaid tenant is unpaused by a comp
     // or a recorded payment, never silently by this action.

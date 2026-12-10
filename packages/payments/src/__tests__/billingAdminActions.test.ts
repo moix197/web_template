@@ -14,6 +14,7 @@ import {
     reactivateTenant,
     runBillingAdminAction,
 } from "../helpers/billingAdminActions";
+import { getTenantBillingOverview } from "../helpers/billingAdminReads";
 import { hasVerifiedPlatformPayment } from "../helpers/platformPaymentVerification";
 import { activatePaidSubscriptions } from "../helpers/subscriptionLifecycle";
 import type { BillingOperator } from "../helpers/billingAdminCore";
@@ -969,5 +970,56 @@ describe("refundPlatformInvoice", () => {
         await expect(refundPlatformInvoice({ ...input, expectedStatus: "pending" }, makeOperator(), deps)).rejects.toThrow(
             /expectedStatus/,
         );
+    });
+});
+
+// ---------- billing-off industries (industry-features C03) ----------
+
+describe("billing-off industry", () => {
+    const BILLING_OFF = "poc_a";
+    const isBillingEnabledForIndustry = (industry: unknown) => industry !== BILLING_OFF;
+    const PLATFORM_ACTIONS: Array<[string, Row]> = [
+        ["comp-subscription", { subscriptionId: SUB_ID, expectedStatus: "active", periodEnd: FUTURE }],
+        ["cancel-subscription", { subscriptionId: SUB_ID, expectedStatus: "active" }],
+        ["reactivate-tenant", { tenantId: TENANT, expectedStatus: "paused" }],
+    ];
+
+    function industrySeed(industry: string): Db {
+        const db = withProviderSubscription(seed());
+        db.subscriptions[0] = makeSubscription({ status: "active" });
+        db.tenants[0] = { ...makeTenant(), industry };
+        return db;
+    }
+
+    it.each(PLATFORM_ACTIONS)("%s is refused before any write", async (action, input) => {
+        vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
+        const db = industrySeed(BILLING_OFF);
+        const deps = { ...makeDeps(db), isBillingEnabledForIndustry };
+        await expect(runBillingAdminAction(action, { ...input, reason: REASON }, makeOperator(), deps)).rejects.toThrow(
+            "Billing is not enabled for this workspace's industry.",
+        );
+        expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
+        expect(deps.updateItemFromDb).not.toHaveBeenCalled();
+        expect(provider.cancelSubscription).not.toHaveBeenCalled();
+        expect(db.auditLogs).toEqual([]);
+        expect(db.tenants[0].status).toBe("paused");
+        vi.unstubAllEnvs();
+    });
+
+    it.each(PLATFORM_ACTIONS)("%s on a billing-on industry applies as before", async (action, input) => {
+        vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
+        const db = industrySeed("weddings");
+        const deps = { ...makeDeps(db), isBillingEnabledForIndustry };
+        const result = await runBillingAdminAction(action, { ...input, reason: REASON }, makeOperator(), deps);
+        expect(result.applied).toBe(true);
+        expect(deps.addItemsWithTransaction).toHaveBeenCalledTimes(1);
+        vi.unstubAllEnvs();
+    });
+
+    it("the tenant overview of a billing-off tenant with no subscription lists none", async () => {
+        const db: Db = { subscriptions: [], invoices: [], tenants: [{ ...makeTenant({ status: "active" }), industry: BILLING_OFF }], checkoutSessions: [] };
+        const overview = await getTenantBillingOverview(new URLSearchParams({ tenantId: TENANT }), makeOperator(), makeDeps(db));
+        expect(overview.subscriptions).toEqual([]);
+        expect(overview.tenant).toEqual(expect.objectContaining({ status: "active" }));
     });
 });
