@@ -116,8 +116,8 @@ Chosen: **Out of scope / later.** The overlapping URLs (`NEXT_PUBLIC_APP_URL`, `
 
 **Steps:**
 
-- [ ] Run `git worktree add ../web_template-wt/env-check -b feat/env-check develop`
-- [ ] Verify worktree is active and on the correct branch (`git worktree list`)
+- [x] Run `git worktree add ../web_template-wt/env-check -b feat/env-check develop`
+- [x] Verify worktree is active and on the correct branch (`git worktree list`)
 
 ---
 
