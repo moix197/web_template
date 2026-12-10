@@ -35,7 +35,7 @@ There is no `.ai/` knowledge base. The `timioo` MCP server (`.mcp.json`, `apps/m
 | After editing a config or a registration touchpoint (`configs.ts`, `models.ts`, `apps/base-app/src/industries/registry.ts`, `apps/base-app/src/data/roles/registry.ts`) | `validate_config`; resolve errors before finishing |
 | List packages | `list_packages` |
 
-- **New config category**: always invoke the `new-config-category` skill. Never create config files, models or registration edits by hand.
+- **New POC industry**: use the `new-industry` skill; it scaffolds the folder, registers the entry, and runs tests. For a category in an existing industry, invoke MCP `get_config_api` before writing, then `validate_config` after.
 - **Config top-level key added/removed**: update `apps/mcp-server/src/data/categoryConfigMetaSchema.ts` (key, tier/type/counts/examples) and run `npx turbo run test --filter=mcp-server`.
 - `mcp://guide` is the authoritative reference if unsure which tool to use. Use shadcn MCP (`mcp__shadcn__search_items_in_registries`) before building a new UI component from scratch.
 - Canonical code examples (routes, lifecycle hooks, auth config) live in MCP: fetch them via `explain_category` / `get_lifecycle_hooks` before writing a new one.
@@ -47,6 +47,7 @@ Config-driven Next.js 16 / React 19 monorepo (Turborepo, npm workspaces: `apps/b
 - **Routes and pages stay thin.** Logic lives in configs, hooks, shared packages or services.
 - **Shared packages are the primary abstraction layer.** Look in `packages/` before adding logic to `apps/`; don't duplicate it.
 - **Every Mongo model change has side effects.** Never add a model field without updating its config and validation.
+- **Industry folder convention:** POC industries live in `apps/base-app/src/industries/<key>/` with a structure: `industry.ts` (entry), `config/*.ts` (categories), `home.ts` (dashboard), `seed/demo.ts` (demo data), `custom/` (client code). Configs and entry may not import from `seed/` or `custom/`; custom code is not reachable from the entry/registry.
 - No circular dependencies between packages; new code goes in the package that owns the concern.
 
 ### Package routing
