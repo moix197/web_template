@@ -6,25 +6,26 @@
 
 ## Stats
 
-- Ready: 0 · In Progress: 1 · Blocked: 1 · Done: 3 · Failed: 0
+- Ready: 1 · In Progress: 0 · Blocked: 0 · Done: 4 · Failed: 0
 
 ## Ready
 
-_(none)_
+- [C04](cards/C04.md) — Final Verification (deps: C02, C03)
 
 ## In Progress
 
-- [C03](cards/C03.md) — Per-industry branding in the dashboard shell and browser title (deps: C00)
+_(none)_
 
 ## Blocked
 
-- [C04](cards/C04.md) — Final Verification (deps: C02, C03)
+_(none)_
 
 ## Done
 
 - [C00](cards/C00.md) — Create worktree
 - [C01](cards/C01.md) — ENABLED_INDUSTRIES subset, disabled-industry behaviour, feature env rules, derived-key warning
 - [C02](cards/C02.md) — Hidden industries and operator-created workspaces
+- [C03](cards/C03.md) — Per-industry branding in the dashboard shell and browser title
 
 ## Failed
 
