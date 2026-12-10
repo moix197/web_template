@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-09
 **Branch:** `feat/generated-models`
-**Status:** pending
+**Status:** in-progress (started 2026-12-10)
 **Depends on:** hard: `industry-registry`; soft: none (independent of `industry-features`)
 
 ## Context
