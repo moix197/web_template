@@ -4341,7 +4341,9 @@ npm run subscriptions:find-unpaid-active -w web_template       # report paid sub
 npm run seed:system -w web_template                            # seed system tenant/owner (SYSTEM_* vars)
 ```
 
-### Docker (Production/Staging)
+### Docker (local)
+
+On a server add `-f docker-compose.yml -f docker-compose.prod.yml` to each command (see "Docker Deployment").
 
 ```bash
 docker compose up                   # Start all services
@@ -4394,7 +4396,8 @@ Free-tier alternative to the Docker stack: **Vercel Hobby + MongoDB Atlas M0 + S
 2. **Supabase** (free): create a project and a storage bucket named `files`. Copy the project URL, anon key and service role key. If you render Supabase images with `next/image`, add your project host to `images.domains` in `apps/base-app/next.config.mjs` (it currently lists the template's host).
 3. **System tenant: nothing to seed.** Set `SYSTEM_OWNER_EMAIL` in the Vercel env; the first request (any API route, sign-in or the cron tick) creates the system tenant, owner and plans exactly once, even when several instances cold-start together (see [System seed: automatic first-boot bootstrap](#system-seed-automatic-first-boot-bootstrap)). The cold start that bootstraps pays up to 8 s extra. `npm run seed:system` is optional; an already set `SYSTEM_TENANT_ID` / `SYSTEM_DEFAULT_PLAN_ID` keeps working unchanged.
 4. **Google OAuth**: add `https://<your-domain>/api/auth/callback/google` as an authorized redirect URI.
-5. **Upstash Redis is not needed** on Vercel. `REDIS_URL` (including `rediss://` TLS) only applies to `QUEUE_DRIVER=bullmq` on a long-running host; BullMQ workers poll Redis constantly and would exhaust a free Upstash command quota.
+5. **Email**: set `SMTP_URL` (`smtp://user:pass@host:587` or `smtps://user:pass@host:465`, no bundled inbox on Vercel) or the `AWS_SES_*` triple; see [`packages/mailer/README.md`](packages/mailer/README.md#transport-configuration-smtp_url-or-aws-ses). Vercel functions need an outbound SMTP port 587 or 465.
+6. **Upstash Redis is not needed** on Vercel. `REDIS_URL` (including `rediss://` TLS) only applies to `QUEUE_DRIVER=bullmq` on a long-running host; BullMQ workers poll Redis constantly and would exhaust a free Upstash command quota.
 
 ### 2. Create the Vercel project
 
@@ -4457,65 +4460,81 @@ Durable limits **fail closed**: if the counter cannot be read or written, the ca
 
 ### Prerequisites
 
--   **Docker Desktop** (Windows/Mac) or **Docker Engine** (Linux)
--   **MongoDB** running locally or on server with replica set configured
--   **Redis** (containerized automatically by Docker Compose)
+-   **Docker Desktop** (Windows/Mac) or **Docker Engine** (Linux). On Windows run the commands from Git Bash or PowerShell with Docker Desktop running.
+-   Nothing else: MongoDB (single-node replica set), Redis and a local inbox (Mailpit) are containerized.
 
-### Quick Start (Local Development)
+### Quick Start (Local)
 
 ```bash
-# 1. Install Docker Desktop
-# Download from: https://www.docker.com/products/docker-desktop/
+# 1. Create .env (compose reads it via `env_file: .env`)
+cp .env.docker.example .env
 
-# 2. Configure MongoDB replica set for Docker
-# Open MongoDB shell and run:
-mongosh
+# 2. Keep only the two required values at the top, or add them if you start from an empty file:
+#    APP_SECRET=<openssl rand -hex 32>
+#    SYSTEM_OWNER_EMAIL=you@example.com
 
-# Then execute:
-rs.reconfig({
-  _id: "rs0",
-  members: [
-    {
-      _id: 0,
-      host: "host.docker.internal:27017"
-    }
-  ]
-}, { force: true })
-
-# 3. Build Docker images
-docker compose build
-
-# 4. Start all services
+# 3. Build and start everything
 docker compose up
-
-# 5. Access your app
-# http://localhost:3000
 ```
+
+Every other variable in `.env.docker.example` is optional for a local run. The bare `docker compose up` also loads `docker-compose.override.yml`, which adds the bundled Mongo, Mailpit and local defaults (`DB_CONN_STRING`, `SMTP_URL`, `EMAIL_FROM`, `NEXTAUTH_URL`, `BASE_URL`); a value you set in `.env` always wins. The first boot creates the system tenant and the owner for `SYSTEM_OWNER_EMAIL` (see "First boot" in the app-secret / first-boot-setup notes above).
+
+**First sign-in:**
+
+1. Run `docker compose up` and wait until the services are healthy.
+2. Open `http://localhost:3000` and enter `SYSTEM_OWNER_EMAIL`.
+3. Open the local inbox at `http://localhost:8025` (Mailpit UI, no auth, bound to loopback only).
+4. Click the link in the email, or type its 6-digit code.
+5. You land on the dashboard.
+
+`bash scripts/local-run-smoke.sh` runs this same flow headless (it refuses to run when `.env` exists and tears the stack down with `docker compose down -v`).
 
 ### Docker Services
 
-The application runs as 3 containerized services:
+Local `docker compose up` runs 5 containerized services:
 
 1. **app** - Next.js application + BullMQ workers (port 3000)
 2. **realtime** - Socket.io WebSocket server (port 4001)
-3. **redis** - Cache and job queue (port 6379)
+3. **redis** - Cache and job queue (internal only)
+4. **mongo** - MongoDB 7 with a single-node replica set `rs0`, auto-initiated by its healthcheck (internal only, **no authentication**: it publishes no host port)
+5. **mailpit** - local inbox, UI at `http://localhost:8025` (override the host port with `MAILPIT_UI_PORT`); SMTP on port 1025 is internal only
 
-**MongoDB** runs on your host machine and is accessed via `host.docker.internal`.
+`mongo` and `mailpit` come from `docker-compose.override.yml`, which is **local-only**. Servers run `docker compose -f docker-compose.yml -f docker-compose.prod.yml ...` (see "Deployment to Staging/Production") and use an external MongoDB.
 
 ### Environment Configuration
 
-Copy and configure your environment file:
+Copy the template to `.env`:
 
 ```bash
-cp .env.docker.example .env.docker
-# Edit .env.docker with your actual credentials
+cp .env.docker.example .env
 ```
+
+`.env.docker.example` is only the template; the file compose reads is `.env`. Minimal local `.env`:
+
+```bash
+APP_SECRET=<openssl rand -hex 32>   # derives the session, health, realtime and other internal secrets
+SYSTEM_OWNER_EMAIL=you@example.com  # first sign-in; owner of the system tenant
+```
+
+**Email.** Mailer transport rules (SES vs SMTP, TLS, `SMTP_URL` format) are in [`packages/mailer/README.md`](packages/mailer/README.md#transport-configuration-smtp_url-or-aws-ses). Summary:
+
+-   Default locally: `SMTP_URL=smtp://mailpit:1025`, so every email lands in `http://localhost:8025`.
+-   Real SMTP: set `SMTP_URL=smtp://user:pass@host:587` (or `smtps://...:465`) in `.env`.
+-   AWS SES: when `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY` and `AWS_SES_REGION` are all set they win over `SMTP_URL`.
+
+**Database.** Locally the app uses the bundled Mongo (`mongodb://mongo:27017/?replicaSet=rs0`). To use an external MongoDB (Atlas, another host) set `DB_CONN_STRING` in `.env`; it wins over the bundled default and the bundled `mongo` container then goes unused.
+
+**Data and volumes.** Local data lives in the named volumes `mongo-data` (database) and `uploads` (uploaded files, `/data/uploads`). `docker compose down` keeps them; **`docker compose down -v` deletes all local data**. Run `docker compose down -v` once when upgrading from an older checkout whose Mongo volume was initiated differently.
+
+**Compass.** The bundled Mongo publishes no port. To inspect it, add `ports: ["127.0.0.1:27017:27017"]` to the `mongo` service in your local `docker-compose.override.yml` (loopback only: Mongo has no auth, never expose it on `0.0.0.0`).
+
+**Servers.** Never run a bare `docker compose up` on a server checkout (it would load the local-only override and start an unauthenticated Mongo). Use `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d`.
 
 **Key Docker-specific variables:**
 
 ```bash
-# MongoDB (use host.docker.internal for same-machine MongoDB)
-DB_CONN_STRING=mongodb://host.docker.internal:27017/?replicaSet=rs0
+# MongoDB: only needed for an external database (bundled Mongo is the local default)
+# DB_CONN_STRING=mongodb+srv://user:pass@cluster.example.mongodb.net
 DB_NAME=local_db
 
 # Redis (use service name - Docker internal DNS)
@@ -4530,7 +4549,7 @@ NEXT_PUBLIC_REALTIME_WS_URL=http://localhost:4001
 NEXT_PUBLIC_API_URL=http://localhost:3000
 
 # Realtime server security (one of the two is required)
-APP_SECRET=<openssl rand -hex 32>  # app and realtime derive the same WS_SECRET from it
+APP_SECRET=<openssl rand -hex 32>  # already in the minimal .env; app and realtime derive the same WS_SECRET from it
 WS_SECRET=                         # optional with APP_SECRET; when set: min 32 chars, shared by app and realtime, always wins
 REALTIME_ALLOWED_ORIGINS=https://app.example.com   # optional comma list; defaults to NEXTAUTH_URL
 REALTIME_SESSION_RECHECK_MS=60000   # optional; connected-session re-check interval (15000..3600000)
@@ -4869,23 +4888,9 @@ sudo usermod -aG docker $USER
 newgrp docker
 ```
 
-**Step 2: Configure MongoDB on Server**
+**Step 2: Point the app at your MongoDB**
 
-```bash
-# Connect to MongoDB
-mongosh
-
-# Reconfigure replica set for Docker
-rs.reconfig({
-  _id: "rs0",
-  members: [
-    {
-      _id: 0,
-      host: "host.docker.internal:27017"
-    }
-  ]
-}, { force: true })
-```
+Servers use an external MongoDB (replica set required; the bundled Mongo is local-only). Set `DB_CONN_STRING` to its connection string in `.env` (step 3). Without it the compose default is `mongodb://host.docker.internal:27017`, a MongoDB on the server host itself; if you use that, the host MongoDB must be a replica set reachable at that address.
 
 **Step 3: Deploy Application**
 
@@ -4893,13 +4898,13 @@ rs.reconfig({
 # Clone/pull latest code
 git pull origin main  # or develop for staging
 
-# Create .env.docker with production credentials
-cp .env.docker.example .env.docker
-nano .env.docker  # Edit with actual values
+# Create .env with production credentials (compose reads .env)
+cp .env.docker.example .env
+nano .env  # Edit with actual values
 
-# Build and start
-docker compose build
-docker compose up -d
+# Build and start (prod override; never a bare `docker compose up` on a server)
+docker compose -f docker-compose.yml -f docker-compose.prod.yml build
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 
 # Check status
 docker compose ps
