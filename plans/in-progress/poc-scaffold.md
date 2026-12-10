@@ -137,12 +137,12 @@ Rules (in `docs/new-poc.md`): configs and lifecycle hooks first; only when confi
 
 **Steps:**
 
-- [ ] Load `src/industries/<key>/seed/demo.ts` by dynamic `import()` only after the key passes `validateIndustryKey` (Phase 1) and is in the registry list; no path built from unvalidated input.
-- [ ] Resolve the workspace via `getDataFromDb` on `tenants` by validated `{ slug }`; refuse unless found, `industry === key`, `!isSystem`, status active. Resolve the workspace owner's active `userTenants` (filter includes `tenantId`) for `userTenantId`; refuse if none.
-- [ ] Per seed item: `tenantId` always taken from the resolved workspace (a seed item carrying `tenantId` is a type error and a runtime refusal); resolve `ref`s to ids created/found earlier in the run; `validateValuesFromDataModelAndReturnOnlyValidOnes`; idempotency: lookup by `{ tenantId, ...matchOn }` (fields picked explicitly, never spread) then skip, else `addItemToDb`. No raw Mongoose, no update/delete calls at all (no deletion mode).
-- [ ] Output hygiene: never print the connection string (`DB_CONN_STRING`) or any part with credentials; print only `local|remote`, DB name, workspace slug, industry. Driver errors pass through `sanitizeError` which strips any occurrence of the URI. Non-local host (anything other than `localhost`, `127.0.0.1`, `host.docker.internal`, `mongo`) requires `--yes`. `--dry-run` runs reads and validation, writes nothing, prints counts only (`would create N, skip M`).
-- [ ] A validation failure stops the run, names the item index (not its data), exits non-zero; created items stay (re-run safe).
-- [ ] Docs step: `seed:demo` line in root `README.md` Quick Commands (guide in unit 3).
+- [x] Load `src/industries/<key>/seed/demo.ts` by dynamic `import()` only after the key passes `validateIndustryKey` (Phase 1) and is in the registry list; no path built from unvalidated input.
+- [x] Resolve the workspace via `getDataFromDb` on `tenants` by validated `{ slug }`; refuse unless found, `industry === key`, `!isSystem`, status active. Resolve the workspace owner's active `userTenants` (filter includes `tenantId`) for `userTenantId`; refuse if none.
+- [x] Per seed item: `tenantId` always taken from the resolved workspace (a seed item carrying `tenantId` is a type error and a runtime refusal); resolve `ref`s to ids created/found earlier in the run; `validateValuesFromDataModelAndReturnOnlyValidOnes`; idempotency: lookup by `{ tenantId, ...matchOn }` (fields picked explicitly, never spread) then skip, else `addItemToDb`. No raw Mongoose, no update/delete calls at all (no deletion mode).
+- [x] Output hygiene: never print the connection string (`DB_CONN_STRING`) or any part with credentials; print only `local|remote`, DB name, workspace slug, industry. Driver errors pass through `sanitizeError` which strips any occurrence of the URI. Non-local host (anything other than `localhost`, `127.0.0.1`, `host.docker.internal`, `mongo`) requires `--yes`. `--dry-run` runs reads and validation, writes nothing, prints counts only (`would create N, skip M`).
+- [x] A validation failure stops the run, names the item index (not its data), exits non-zero; created items stay (re-run safe).
+- [x] Docs step: `seed:demo` line in root `README.md` Quick Commands (guide in unit 3).
 
 **Tests:**
 
@@ -157,19 +157,19 @@ Rules (in `docs/new-poc.md`): configs and lifecycle hooks first; only when confi
 
 **Verification:**
 
-- [ ] New tests and Phase 1 regression pass
-- [ ] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`
-- [ ] Local smoke only if Docker Mongo is available: `npm run seed:demo -- pocsmoke --tenant <slug>` twice → `created 5` then `skipped 5`; otherwise state it was not run
+- [x] New tests and Phase 1 regression pass
+- [x] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`
+- [x] Local smoke only if Docker Mongo is available: `npm run seed:demo -- pocsmoke --tenant <slug>` twice → `created 5` then `skipped 5`; otherwise state it was not run
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(scaffold): add seed:demo command to load an industry demo seed into a workspace`
-- [ ] Code review **green with zero blocking findings and zero nits** — every finding fixed and re-reviewed (fix rounds: <n>)
-- [ ] Any changes made in response to the review reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(scaffold): add seed:demo command to load an industry demo seed into a workspace`
+- [x] Code review **green with zero blocking findings and zero nits** — every finding fixed and re-reviewed (fix rounds: 1)
+- [x] Any changes made in response to the review reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
+- [x] Phase marked complete
 
 ---
 
