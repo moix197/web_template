@@ -40,6 +40,12 @@ export interface UpdateTenantStatusDeps {
     getDataFromDb: GetDataFromDb;
     updateItemFromDb: UpdateItemFromDb;
     secureBroadcast: SecureBroadcast;
+    /**
+     * Platform billing on for the tenant's `industry` (the app passes its
+     * industry features). False: billing never changes this tenant. Absent:
+     * billing applies to every tenant (today's behaviour).
+     */
+    isBillingEnabledForIndustry?: (industry: unknown) => boolean;
 }
 
 /**
@@ -112,7 +118,7 @@ export async function updateTenantStatusFromPlan(
     const isDefaultPlan = targetStatus === "paused";
 
     // 2. Get current tenant status
-    const tenants = await getDataFromDb<TenantDoc>({
+    const tenants = await getDataFromDb<TenantDoc & { industry?: unknown }>({
         category: "tenants",
         data: { _id: tenantId },
         models,
@@ -132,6 +138,13 @@ export async function updateTenantStatusFromPlan(
 
     const tenant = tenants[0];
     const previousStatus = tenant.status;
+
+    if (deps.isBillingEnabledForIndustry && !deps.isBillingEnabledForIndustry(tenant.industry)) {
+        console.log(
+            `[updateTenantStatusFromPlan] Tenant ${tenantId} (${String(tenant.industry)}) has billing off; billing does not change it`,
+        );
+        return { updated: false, newStatus: null, previousStatus };
+    }
 
     // 3. Only billing transitions (`isBillingTransition`): never inactive -> active.
     if (previousStatus !== targetStatus && !isBillingTransition(previousStatus, targetStatus)) {

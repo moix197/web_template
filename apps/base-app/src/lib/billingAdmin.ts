@@ -14,8 +14,10 @@ import {
     type BillingActionDeps,
     type BillingOperator,
     type BillingReadDeps,
+    type UpdateTenantStatusDeps,
 } from "@moix197/payments/server";
 import { basicModels } from "@/data/models/models";
+import { isBillingEnabledForIndustry } from "@/lib/tenantFeatureCheck";
 
 export { requireSystemTenantId };
 
@@ -49,7 +51,7 @@ export function billingReadDeps(): BillingReadDeps {
     return { getDataFromDb, models: basicModels, systemTenantId: requireSystemTenantId() };
 }
 
-export function billingActionDeps(): BillingActionDeps {
+export function billingActionDeps(): BillingActionDeps & Pick<UpdateTenantStatusDeps, "isBillingEnabledForIndustry"> {
     return {
         getDataFromDb,
         addItemsWithTransaction,
@@ -60,5 +62,6 @@ export function billingActionDeps(): BillingActionDeps {
         models: basicModels,
         systemTenantId: requireSystemTenantId(),
         sendEmails,
+        isBillingEnabledForIndustry,
     };
 }
