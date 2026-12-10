@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-09
 **Branch:** `feat/poc-scaffold` (worktree `H:/proyectos/web_template-wt/poc-scaffold`, base `develop`)
-**Status:** in-progress (started 2026-12-10)
+**Status:** completed (2026-12-10)
 **Depends on:** hard (must be merged into `develop` first): `industry-registry`, `generated-models`, `industry-features`, `poc-workspaces`, `first-boot-setup`; soft: none
 
 ## Context
@@ -234,13 +234,14 @@ No automated tests — justified because: pure docs/skill change; commands are c
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build` pass; Vercel build `VERCEL=1 QUEUE_DRIVER=inline NEXT_PUBLIC_REALTIME_DRIVER=none STORAGE_ENVIROMENT=supabase npx turbo run build --filter=web_template --force` passes
-- [ ] Re-run the Phase 1 scripted Proof (trap-cleaned, Git Bash) and confirm `git status --porcelain` is empty afterwards
-- [ ] End-to-end code review (opus) **green with zero blocking findings and zero nits** — tenant safety of the seed, key path traversal, entry-import guard still green, seed not reachable from app code, no new dependency, CLAUDE.md invariants
-- [ ] Any changes made in response to the final review reflected back into this plan file
-- [ ] Overall success criteria met
-- [ ] No `.ai/` knowledge base in this repo (no KB impact)
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build` pass; Vercel build `VERCEL=1 QUEUE_DRIVER=inline NEXT_PUBLIC_REALTIME_DRIVER=none STORAGE_ENVIROMENT=supabase npx turbo run build --filter=web_template --force` passes
+- [x] Re-run the Phase 1 scripted Proof (trap-cleaned, Git Bash) and confirm `git status --porcelain` is empty afterwards
+- [x] End-to-end code review (opus) **green with zero blocking findings and zero nits** — tenant safety of the seed, key path traversal, entry-import guard still green, seed not reachable from app code, no new dependency, CLAUDE.md invariants
+- [x] Any changes made in response to the final review reflected back into this plan file
+  - Final review r1 (opus, RED, docs only) fixed in `1a916c3a`: new-industry skill frontmatter; explicit no-push / no-remote-seed rules; feature flags "set to true"; tier-2 seed after workspace creation; CLAUDE.md "not reachable from the entry/registry". r2 GREEN. Gate @1a916c3a: tc 27/27, lint ok, 466 files / 8,192 tests, payments integ 51/1, build + Vercel build ok, Phase 1 smoke exit 0, tree clean. Crosscheck skipped (timeout).
+- [x] Overall success criteria met
+- [x] No `.ai/` knowledge base in this repo (no KB impact)
 - [ ] Orchestrator (user) explicitly approved the merge
 
 ## Documentation
