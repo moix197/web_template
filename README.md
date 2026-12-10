@@ -4460,13 +4460,14 @@ Durable limits **fail closed**: if the counter cannot be read or written, the ca
 
 ### Prerequisites
 
--   **Docker Desktop** (Windows/Mac) or **Docker Engine** (Linux). On Windows run the commands from Git Bash or PowerShell with Docker Desktop running.
+-   **Docker Desktop** (Windows/Mac) or **Docker Engine** (Linux). On Windows run the commands from Git Bash with Docker Desktop running (the `.env` command below needs `printf` and `openssl`; in PowerShell create `.env` by hand with a random `APP_SECRET`, other `docker compose` commands work there too).
 -   Nothing else: MongoDB (single-node replica set), Redis and a local inbox (Mailpit) are containerized.
 
 ### Quick Start (Local)
 
 ```bash
-# 1. Create a minimal .env (compose reads it via `env_file: .env`).
+# 1. Create a minimal .env (compose reads it via `env_file: .env`). Git Bash or Linux/macOS;
+#    elsewhere write the two lines below by hand.
 #    Do NOT copy .env.docker.example for a local run: its placeholder values
 #    (DB_CONN_STRING, AWS_SES_*, SYSTEM_TENANT_ID, ...) would override the local defaults.
 printf 'APP_SECRET=%s\nSYSTEM_OWNER_EMAIL=you@example.com\n' "$(openssl rand -hex 32)" > .env
