@@ -202,10 +202,13 @@ describe("POST /api/admin/workspaces", () => {
 
     it("a normal user is refused by the guard: no read, no insert", async () => {
         auth.requireUserWithRole.mockRejectedValue(new Error("You don't have the required system permissions."));
-        const json = await (await post({ name: "Acme", industry: "pocA" })).json();
+        const res = await post({ name: "Acme", industry: "pocA" });
 
-        expect(json.err).toBe(true);
+        // Shared admin guard: a plain Error, so 500 (same as admin/billing/*), not 403.
+        expect(res.status).toBe(500);
+        expect((await res.json()).err).toBe(true);
         expect(db.checkIfItemExistsOnDb).not.toHaveBeenCalled();
+        expect(db.getDataFromDb).not.toHaveBeenCalled();
         expectNoInserts();
     });
 
@@ -285,9 +288,13 @@ describe("GET /api/admin/workspaces", () => {
 
     it("refuses a normal user", async () => {
         auth.requireUserWithRole.mockRejectedValue(new Error("You don't have the required system permissions."));
-        const json = await (await get()).json();
+        const res = await get();
+        expect(res.status).toBe(500);
+        const json = await res.json();
         expect(json.err).toBe(true);
         expect(json.industries).toBeUndefined();
+        expect(db.checkIfItemExistsOnDb).not.toHaveBeenCalled();
+        expectNoInserts();
     });
 });
 
