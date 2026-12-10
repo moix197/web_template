@@ -226,7 +226,7 @@ privileged-role write.
 
 **Steps:**
 
-- [ ] **Gate `ensureSystemBootstrap()`** (per instance; all state on
+- [x] **Gate `ensureSystemBootstrap()`** (per instance; all state on
       `globalThis.__systemBootstrap`):
   - **Fast path.** `state.done === true` → return immediately. No await on DB, no query.
   - **Single in-flight promise.** Concurrent first requests in one instance share
@@ -254,7 +254,7 @@ privileged-role write.
     - Typical cost, stated in the README as an expectation, not a test:
       - already-bootstrapped DB: about 1 `init` round per model plus 2–4 `findOne`s;
       - fresh DB: plus about 10 writes.
-- [ ] **Core `runSystemBootstrap(deps)`** (DI:
+- [x] **Core `runSystemBootstrap(deps)`** (DI:
       `{ models, findOrCreate, userAccountDeps, setUserRole, env, now }`):
   1. **Legacy mode** (`SYSTEM_TENANT_ID` non-empty).
      - Malformed id → throw (as today).
@@ -308,10 +308,10 @@ privileged-role write.
        assigns `seqId`; a race loser only burns a seqId.
      - `setResolvedSystemIds({ tenantId, defaultPlanId })`, honouring an explicit
        `SYSTEM_DEFAULT_PLAN_ID`.
-- [ ] **Validation.** Writes go through the db helpers (`findOrCreateDocument`, `addItemToDb`, `updateItemFromDb`). Values are server constants. Call `validateValuesFromDataModelAndReturnOnlyValidOnes` on each payload **if** it keeps every seeded field. If it strips non-form fields (e.g. `isSystem`, `role`), skip it and add a one-line comment giving that reason. The implementer checks which applies; the reviewer confirms.
-- [ ] **Entry points.** Wire the four entry points. `ensureConfigSetup` runs after the gate.
-- [ ] **Client errors.** Responses never contain env values, ids or the error detail. The detail is logged with the `[Bootstrap]` prefix and holds no secrets.
-- [ ] **Finish.** Tests, README, then the gate.
+- [x] **Validation.** Writes go through the db helpers (`findOrCreateDocument`, `addItemToDb`, `updateItemFromDb`). Values are server constants. Call `validateValuesFromDataModelAndReturnOnlyValidOnes` on each payload **if** it keeps every seeded field. If it strips non-form fields (e.g. `isSystem`, `role`), skip it and add a one-line comment giving that reason. The implementer checks which applies; the reviewer confirms.
+- [x] **Entry points.** Wire the four entry points. `ensureConfigSetup` runs after the gate.
+- [x] **Client errors.** Responses never contain env values, ids or the error detail. The detail is logged with the `[Bootstrap]` prefix and holds no secrets.
+- [x] **Finish.** Tests, README, then the gate.
 
 **Tests:**
 
@@ -343,18 +343,18 @@ privileged-role write.
 
 **Verification:**
 
-- [ ] Proof commands pass; `npm test` passes
-- [ ] `npx turbo run typecheck --continue --force`, `npm run lint`, `npm run build` and the Vercel build (`VERCEL=1 QUEUE_DRIVER=inline NEXT_PUBLIC_REALTIME_DRIVER=none STORAGE_ENVIROMENT=supabase npx turbo run build --filter=web_template --force`) pass; the build never touches the DB
+- [x] Proof commands pass; `npm test` passes
+- [x] `npx turbo run typecheck --continue --force`, `npm run lint`, `npm run build` and the Vercel build (`VERCEL=1 QUEUE_DRIVER=inline NEXT_PUBLIC_REALTIME_DRIVER=none STORAGE_ENVIROMENT=supabase npx turbo run build --filter=web_template --force`) pass; the build never touches the DB
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(bootstrap): race-safe automatic system bootstrap on first request`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(bootstrap): race-safe automatic system bootstrap on first request`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2)
+- [x] Review-driven changes reflected back into this plan file (Counter.init awaited; non-owner system membership never upgraded, one warning per boot plus README manual fix; `@moix197/test-utils` left undeclared because the lockfile is frozen)
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
