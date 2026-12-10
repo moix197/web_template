@@ -12,17 +12,17 @@ Create a new proof-of-concept industry for a client using the scaffold tool.
 
 1. **Ask for a key and label.**
 
-   - **Key:** lowercase slug (3–20 chars), no hyphens or spaces. Examples: `acme`, `demo123`, `startups`. Confirm it is not already used.
+   - **Key:** lowercase slug (3–20 chars), letters and digits only, must start with a letter, no hyphens or spaces; `common`, `system`, `lovebooks`, `custom` are reserved. Examples: `acme`, `demo123`, `startups`. Confirm it is not already used.
    - **Label:** full client or project name, e.g., "Acme Dental", "Startup Hub".
 
 2. **Generate the industry.**
 
    Run:
    ```
-   npm run new:industry -- <key> --label "<label>"
+   npm run new:industry -- <key> --label "<label>" [--no-snapshot]
    ```
 
-   The command creates the industry folder, registers it, and updates tests. Confirm the output shows the created files and the snapshot diff.
+   The command creates the industry folder, registers it, and refreshes the `rbacReadMatrix` snapshot (`-u`). It does not run typecheck or the full tests. With `--no-snapshot` it skips the refresh; run that test with `-u` before committing. Confirm the output shows the created files and the snapshot diff.
 
 3. **Review and customize (optional).**
 
@@ -48,7 +48,7 @@ Create a new proof-of-concept industry for a client using the scaffold tool.
    ```
    git add .
    git commit -m "Add client POC: <key>"
-   git push origin feat/poc-scaffold
+   git push origin <branch>
    ```
 
    **Note:** do not push to `main` or `develop` without the user's explicit instruction.
@@ -68,7 +68,7 @@ Create a new proof-of-concept industry for a client using the scaffold tool.
    npm run seed:demo -- <key> --tenant <slug>
    ```
 
-   For a remote database, add `--yes`:
+   The workspace must be active, match the industry and have an active owner. `--dry-run` previews. For a remote database, add `--yes` (also needed with `--dry-run`):
    ```
    DB_CONN_STRING=<uri> DB_NAME=<name> npm run seed:demo -- <key> --tenant <slug> --yes
    ```
