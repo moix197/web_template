@@ -6,7 +6,7 @@
 
 ## Stats
 
-- Ready: 0 · In Progress: 2 · Blocked: 1 · Done: 2 · Failed: 0
+- Ready: 0 · In Progress: 1 · Blocked: 1 · Done: 3 · Failed: 0
 
 ## Ready
 
@@ -15,7 +15,6 @@ _(none)_
 ## In Progress
 
 - [C02](cards/C02.md) — Billing-off workspaces are created active and are never read-only; industry locked
-- [C03](cards/C03.md) — Status writers, operator actions and background jobs respect industry features
 
 ## Blocked
 
@@ -25,6 +24,7 @@ _(none)_
 
 - [C00](cards/C00.md) — Create worktree
 - [C01](cards/C01.md) — Per-industry feature flags gate routes (customApiHandler) and configs
+- [C03](cards/C03.md) — Status writers, operator actions and background jobs respect industry features
 
 ## Failed
 
