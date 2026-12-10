@@ -3,6 +3,7 @@ import { timingSafeEqual } from "@moix197/helpers";
 import { getInternalSecret } from "@moix197/helpers/src/server/appSecrets";
 import { QueueManager, isInlineQueueDriver } from "@moix197/queue/server";
 import { ensureWorkersReady } from "@/config/setupWorkers";
+import { ensureSystemBootstrap } from "@/lib/systemBootstrap";
 
 /**
  * Scheduler entry point for QUEUE_DRIVER=inline (serverless).
@@ -55,6 +56,16 @@ async function handleTick(req: Request) {
                 message: "Cron tick requires QUEUE_DRIVER=inline; BullMQ schedules its own repeat jobs",
             },
             { status: 409 }
+        );
+    }
+
+    // Detail only after auth (same as the worker-setup failure below)
+    try {
+        await ensureSystemBootstrap();
+    } catch (error) {
+        return NextResponse.json(
+            { err: true, message: `System bootstrap failed: ${(error as Error).message}` },
+            { status: 500 }
         );
     }
 

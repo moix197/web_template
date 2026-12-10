@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -12,6 +12,8 @@ export default defineConfig({
             "src/__tests__/**/*.test.ts",
             "src/__tests__/**/*.test.tsx",
         ],
+        // Real-Mongo tests run via `npm run test:integration` (vitest.integration.config.ts)
+        exclude: [...configDefaults.exclude, "src/__tests__/integration/**"],
         coverage: {
             provider: "v8",
             reportsDirectory: "coverage",
