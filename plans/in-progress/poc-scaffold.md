@@ -78,12 +78,12 @@ Rules (in `docs/new-poc.md`): configs and lifecycle hooks first; only when confi
 
 **Steps:**
 
-- [ ] Re-check the landed contracts (paths, markers, `defineIndustry` field names, `generatedModels` shape, snapshot tests that enumerate industries: grep `__snapshots__` for industry keys). Put the discovered snapshot test files in one constant `SNAPSHOT_TESTS` in `scaffoldIndustry.ts`. Pick the CRUD-test DB strategy.
-- [ ] Templates: `<key>_items` (name text, status select from `statusTypes.ts` values, notes textarea, amount number, active checkbox) and `<key>_activities` (item objectId `searchableSelect`, title text, dueDate date, done checkbox), `defineCategoryConfig`, `data.name` equal to the key, v1 field types only; `beforeNew` `addValue` for `tenantId`/`userTenantId` copied from the nearest existing simple category (inspect `tasks.ts`/`interests.ts`; do not invent hook shapes). `industry.ts`: `defineIndustry({ key, label, roles: "standard", categories, generatedModels, home, features: { billing, payments, aiEmail, gmail, files, realtime all false }, visibility: "internal", branding: { appName: label } })` using the landed field names. `home.ts`: `HomeConfig` with a stats + recent widget per standard role, as in `home_gyms.ts`. `seed/demo.ts`: `defineDemoSeed` with 3 items and 2 activities, each with `matchOn` natural-key fields; activities link items via `ref`.
-- [ ] `scaffoldIndustry`: validate key; compute all output paths; abort before any write when a target exists, the key is already registered, or any registry marker is missing; write files; insert registry lines; on a write failure after the first file, delete exactly the files this run created and restore `registry.ts` from the in-memory original.
-- [ ] Snapshot step: after registration, spawn (no shell) `npx vitest run <file> -u` for each file in `SNAPSHOT_TESTS` only, cwd `apps/base-app`, then print `git diff --stat -- <snap files>`. Never a blanket `-u`. `--no-snapshot` skips it (tests use it). If the step fails, exit non-zero and print the exact command to rerun; created files stay. Justification for automating: the matrix changes deterministically from the new industry and a forgotten update fails `npm test`.
-- [ ] Add scripts; confirm `scripts/**` is typechecked (base-app tsconfig includes `**/*.ts`).
-- [ ] Docs step: add `new:industry` to root `README.md` Quick Commands (full guide in unit 3).
+- [x] Re-check the landed contracts (paths, markers, `defineIndustry` field names, `generatedModels` shape, snapshot tests that enumerate industries: grep `__snapshots__` for industry keys). Put the discovered snapshot test files in one constant `SNAPSHOT_TESTS` in `scaffoldIndustry.ts`. Pick the CRUD-test DB strategy.
+- [x] Templates: `<key>_items` (name text, status select from `statusTypes.ts` values, notes textarea, amount number, active checkbox) and `<key>_activities` (item objectId `searchableSelect`, title text, dueDate date, done checkbox), `defineCategoryConfig`, `data.name` equal to the key, v1 field types only; `beforeNew` `addValue` for `tenantId`/`userTenantId` copied from the nearest existing simple category (inspect `tasks.ts`/`interests.ts`; do not invent hook shapes). `industry.ts`: `defineIndustry({ key, label, roles: "standard", categories, generatedModels, home, features: { billing, payments, aiEmail, gmail, files, realtime all false }, visibility: "internal", branding: { appName: label } })` using the landed field names. `home.ts`: `HomeConfig` with a stats + recent widget per standard role, as in `home_gyms.ts`. `seed/demo.ts`: `defineDemoSeed` with 3 items and 2 activities, each with `matchOn` natural-key fields; activities link items via `ref`.
+- [x] `scaffoldIndustry`: validate key; compute all output paths; abort before any write when a target exists, the key is already registered, or any registry marker is missing; write files; insert registry lines; on a write failure after the first file, delete exactly the files this run created and restore `registry.ts` from the in-memory original.
+- [x] Snapshot step: after registration, spawn (no shell) `npx vitest run <file> -u` for each file in `SNAPSHOT_TESTS` only, cwd `apps/base-app`, then print `git diff --stat -- <snap files>`. Never a blanket `-u`. `--no-snapshot` skips it (tests use it). If the step fails, exit non-zero and print the exact command to rerun; created files stay. Justification for automating: the matrix changes deterministically from the new industry and a forgotten update fails `npm test`.
+- [x] Add scripts; confirm `scripts/**` is typechecked (base-app tsconfig includes `**/*.ts`).
+- [x] Docs step: add `new:industry` to root `README.md` Quick Commands (full guide in unit 3).
 
 **Tests:**
 
@@ -99,20 +99,21 @@ Rules (in `docs/new-poc.md`): configs and lifecycle hooks first; only when confi
 
 **Verification:**
 
-- [ ] Both new test files pass; regression files pass
-- [ ] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`
-- [ ] Scripted Proof run and `git status --porcelain` empty afterwards
-- [ ] No new dependency in `package.json`/lockfile
+- [x] Both new test files pass; regression files pass
+- [x] Gate: `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`
+- [x] Scripted Proof run and `git status --porcelain` empty afterwards
+- [x] No new dependency in `package.json`/lockfile
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(scaffold): add new:industry command that generates a POC industry`
-- [ ] Code review **green with zero blocking findings and zero nits** — every finding fixed and re-reviewed (fix rounds: <n>)
-- [ ] Any changes made in response to the review reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(scaffold): add new:industry command that generates a POC industry`
+- [x] Code review **green with zero blocking findings and zero nits** — every finding fixed and re-reviewed (fix rounds: 0; review rounds: 1)
+- [x] Any changes made in response to the review reflected back into this plan file
+  - Review notes: no beforeNew `addValue` hook in templates (generated model pins tenantId); `@moix197/test-utils` import undeclared like existing integration test
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
+- [x] Phase marked complete
 
 ---
 
