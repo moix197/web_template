@@ -1,0 +1,51 @@
+# Local-only wiring, auto-merged by a bare `docker compose up`.
+# Production runs `-f docker-compose.yml -f docker-compose.prod.yml`, which skips this
+# file, and the deploy workflows copy only those two files to the server.
+#
+# SECURITY: the bundled Mongo has NO authentication. That is acceptable only because it
+# publishes no host port and sits on the private `app-network`, so nothing outside the
+# compose network can reach it. Anyone adding a host port mapping must also enable auth.
+services:
+  mongo:
+    image: mongo:7.0.50@sha256:9cd8fe3671ece58fce719a18daf16aab516a971f5f5ba59bed330ae10778c20f
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - mongo-data:/data/db
+    restart: unless-stopped
+    # Healthy only once this node is primary. Initiating is idempotent: rs.status() throws
+    # until the set exists, then the check initiates it and reports unhealthy for one retry.
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - >-
+          try { process.exit(rs.status().myState === 1 ? 0 : 1) }
+          catch (e) {
+          try { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }) } catch (e2) {}
+          process.exit(1) }
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 10s
+    networks:
+      - app-network
+
+  app:
+    pull_policy: build
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      DB_CONN_STRING: ${DB_CONN_STRING:-mongodb://mongo:27017/?replicaSet=rs0}
+      UPLOADS_ROOT_PATH: ${UPLOADS_ROOT_PATH:-/data/uploads}
+    volumes:
+      - uploads:/data/uploads
+
+  realtime:
+    pull_policy: build
+
+volumes:
+  mongo-data:
+  uploads:
