@@ -4340,6 +4340,7 @@ npm run subscriptions:find-duplicate-scheduled -w web_template # report duplicat
 npm run subscriptions:find-unpaid-active -w web_template       # report paid subscriptions active past their period without payment (read only)
 npm run seed:system -w web_template                            # seed system tenant/owner (SYSTEM_* vars)
 npm run new:industry -- <key> --label "Client Name"          # scaffold a POC industry (industries/<key>/), register it, refresh the RBAC snapshot
+npm run seed:demo -- <key> --tenant <slug> [--dry-run] [--yes]  # load industries/<key>/seed/demo.ts into one workspace (idempotent; remote DB needs --yes)
 ```
 
 ### Docker (local)
