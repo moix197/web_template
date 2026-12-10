@@ -5,6 +5,7 @@
  * tokens are revoked at Google best effort (never throws, never logs tokens).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { encryptCredentials } from "@moix197/helpers";
 import {
     decryptGmailBridgeTokens,
     encryptGmailBridgeTokens,
@@ -66,6 +67,35 @@ describe("gmailBridgeTokens encryption", () => {
     it("fails closed without encryption keys", () => {
         vi.stubEnv("PAYMENT_ENCRYPTION_KEY", "");
         expect(() => encryptGmailBridgeTokens(TOKENS, BINDING)).toThrow(/encryption keys/);
+    });
+});
+
+describe("gmailBridgeTokens keys from APP_SECRET", () => {
+    const V = "0123456789abcdef0123456789abcdef";
+
+    it("parks and unparks with only APP_SECRET set (derived pair)", () => {
+        vi.stubEnv("PAYMENT_ENCRYPTION_KEY", "");
+        vi.stubEnv("PAYMENT_ENCRYPTION_SALT", "");
+        vi.stubEnv("APP_SECRET", V);
+        const encrypted = encryptGmailBridgeTokens(TOKENS, BINDING);
+        expect(decryptGmailBridgeTokens(encrypted, BINDING)).toEqual(TOKENS);
+    });
+
+    it("tokens parked with explicit keys still unpark when APP_SECRET is added (explicit wins)", () => {
+        const context = `${TENANT_ID}:${LOGIN_SESSION_ID}`;
+        const parked = encryptCredentials(TOKENS, "test-master-key", "test-salt_pwa_bridge", context);
+        vi.stubEnv("APP_SECRET", V);
+        expect(decryptGmailBridgeTokens(parked, BINDING)).toEqual(TOKENS);
+    });
+
+    it.each([
+        ["key only", "k", ""],
+        ["salt only", "", "s"],
+    ])("half-set pair (%s) throws even with APP_SECRET", (_case, key, salt) => {
+        vi.stubEnv("PAYMENT_ENCRYPTION_KEY", key);
+        vi.stubEnv("PAYMENT_ENCRYPTION_SALT", salt);
+        vi.stubEnv("APP_SECRET", V);
+        expect(() => encryptGmailBridgeTokens(TOKENS, BINDING)).toThrow(/Missing encryption keys/);
     });
 });
 

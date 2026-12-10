@@ -8,6 +8,7 @@ import {
     callToString,
     isRecord,
 } from "@moix197/helpers";
+import { getPaymentEncryptionKeys } from "@moix197/helpers/src/server/appSecrets";
 import {
     prepareCredentialUpdate,
     readCredentialUpdateSet,
@@ -63,8 +64,9 @@ MerchantAccountSchema.pre("save", function (next) {
         !isEncrypted(this.credentials)
     ) {
         try {
-            const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
-            const salt = process.env.PAYMENT_ENCRYPTION_SALT;
+            const keys = getPaymentEncryptionKeys();
+            const masterKey = keys?.key;
+            const salt = keys?.salt;
 
             if (!masterKey || !salt) {
                 throw new Error(
@@ -145,8 +147,9 @@ MerchantAccountSchema.pre(
                         typeof existingCreds === "string" &&
                         isEncrypted(existingCreds)
                     ) {
-                        const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
-                        const salt = process.env.PAYMENT_ENCRYPTION_SALT;
+                        const keys = getPaymentEncryptionKeys();
+                        const masterKey = keys?.key;
+                        const salt = keys?.salt;
                         if (masterKey && salt) {
                             existingCreds = decryptCredentials(
                                 existingCreds,
@@ -179,8 +182,9 @@ MerchantAccountSchema.pre(
         // Encrypt if needed
         if (hasCredentialUpdate) {
             try {
-                const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
-                const salt = process.env.PAYMENT_ENCRYPTION_SALT;
+                const keys = getPaymentEncryptionKeys();
+                const masterKey = keys?.key;
+                const salt = keys?.salt;
 
                 if (!masterKey || !salt) {
                     throw new Error(
@@ -237,8 +241,9 @@ MerchantAccountSchema.post(
                 isEncrypted(doc.credentials)
             ) {
                 try {
-                    const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
-                    const salt = process.env.PAYMENT_ENCRYPTION_SALT;
+                    const keys = getPaymentEncryptionKeys();
+                    const masterKey = keys?.key;
+                    const salt = keys?.salt;
 
                     if (masterKey && salt) {
                         doc.credentials = decryptCredentials(

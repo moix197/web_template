@@ -24,6 +24,9 @@ export async function register() {
             checkClientIpConfiguration();
             const { startClientIpConfigReminder } = await import("./lib/clientIpConfigReminder");
             startClientIpConfigReminder();
+            // Rejected APP_SECRET (error) / derived payment encryption pair (warning); never logs values
+            const { reportAppSecretStatus } = await import("@moix197/helpers/src/server/appSecrets");
+            reportAppSecretStatus();
         }
 
         // Setup mailer config BEFORE workers start (workers need to send emails)

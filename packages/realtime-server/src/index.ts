@@ -7,13 +7,13 @@ import * as cookie from "cookie";
 import {
     isObjectIdString,
     isOriginAllowed,
-    requireWsSecret,
     resolveAllowedOrigins,
     tenantRoomFor,
     userIdRoomFor,
     userTenantRoomFor,
 } from "./security.js";
 import { createHttpApp, type RealtimeServer } from "./httpApp.js";
+import { resolveWsSecret } from "./appSecret.js";
 import { readField } from "./readField.js";
 import {
     createAppSessionChecker,
@@ -42,12 +42,12 @@ const WS_PORT = Number(process.env.WS_PORT || 4001);
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 const AUTH_FETCH_TIMEOUT_MS = 5000;
 
-// Fail closed: refuse to boot with a weak secret or (in production) no origin allowlist
+// Fail closed: refuse to boot with a weak/missing secret (explicit WS_SECRET, else derived from APP_SECRET) or (in production) no origin allowlist
 let WS_SECRET: string;
 let ALLOWED_ORIGINS: string[] | null;
 let RECHECK_INTERVAL_MS: number;
 try {
-    WS_SECRET = requireWsSecret(process.env.WS_SECRET);
+    WS_SECRET = resolveWsSecret(process.env);
     ALLOWED_ORIGINS = resolveAllowedOrigins(process.env);
     RECHECK_INTERVAL_MS = parseRecheckIntervalMs(process.env.REALTIME_SESSION_RECHECK_MS);
 } catch (e) {

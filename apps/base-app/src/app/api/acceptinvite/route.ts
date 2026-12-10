@@ -10,6 +10,7 @@ import { serverT } from "@moix197/i18n/server";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { requireUserWithRole } from "@moix197/web_auth";
+import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 import {
     addItemToDb,
     checkIfItemExistsOnDb,
@@ -141,7 +142,7 @@ async function accepInvite(req: Request): Promise<CreateResponse> {
         req,
         allowedSystemRoles: ["owner", "user"],
         category: "invites",
-        secret: process.env.NEXTAUTH_SECRET!,
+        secret: getSessionSecret(),
         data: { tenantId: tenantId },
     });
 
