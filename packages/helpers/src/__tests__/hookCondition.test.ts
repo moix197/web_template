@@ -21,6 +21,22 @@ describe("isHookConditionMet", () => {
         expect(isHookConditionMet({ path: "userTenant.role", equals: "owner" }, item, { userTenant: { role: "owner" } })).toBe(true);
     });
 
+    it("in is met when the value strictly equals one entry", () => {
+        expect(isHookConditionMet({ path: "industry", in: ["pocA"] }, { industry: "pocA" })).toBe(true);
+        expect(isHookConditionMet({ path: "industry", in: ["pocA"] }, { industry: "weddings" })).toBe(false);
+        expect(isHookConditionMet({ path: "n", in: ["1"] }, { n: 1 })).toBe(false);
+        expect(isHookConditionMet({ path: "missing", in: ["pocA"] }, {})).toBe(false);
+    });
+
+    it("in with an empty list is never met", () => {
+        expect(isHookConditionMet({ path: "industry", in: [] }, { industry: "pocA" })).toBe(false);
+        expect(isHookConditionMet({ path: "industry", in: [] }, {})).toBe(false);
+    });
+
+    it("in reads the fallback source when the values lack the path", () => {
+        expect(isHookConditionMet({ path: "userTenant.role", in: ["owner", "admin"] }, {}, { userTenant: { role: "admin" } })).toBe(true);
+    });
+
     it("isHookValueEmpty keeps 0 and false as values", () => {
         expect(isHookValueEmpty(0)).toBe(false);
         expect(isHookValueEmpty(false)).toBe(false);
