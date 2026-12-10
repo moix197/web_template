@@ -6,7 +6,7 @@
 
 ## Stats
 
-- Ready: 0 · In Progress: 1 · Blocked: 2 · Done: 3 · Failed: 0
+- Ready: 0 · In Progress: 0 · Blocked: 2 · Done: 4 · Failed: 0
 
 ## Ready
 
@@ -14,7 +14,7 @@ _(none)_
 
 ## In Progress
 
-- [C03](cards/C03.md) — Mailpit inbox wired as local-only SMTP default + prod guard + smoke script (session: impl-C03-opus)
+_(none)_
 
 ## Blocked
 
@@ -26,6 +26,7 @@ _(none)_
 - [x] [C00](cards/C00.md) — Create worktree (commit: 1c4a8d14)
 - [x] [C02](cards/C02.md) — Bundled single-node Mongo replica set + uploads volume (commit: 956f2288, r1 green)
 - [x] [C01](cards/C01.md) — SMTP transport in mailer (commit: 3562cfb0, r1 green)
+- [x] [C03](cards/C03.md) — Mailpit inbox wired as local-only SMTP default + prod guard + smoke script (commit: dde5a7ba)
 
 ## Failed
 
