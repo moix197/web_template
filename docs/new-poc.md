@@ -11,16 +11,16 @@ A proof of concept (POC) industry runs on the shared POC host. The system owner 
 ### Step 1: Generate the industry (5 min)
 
 ```bash
-npm run new:industry -- <key> --label "Client Name"
+npm run new:industry -- <key> --label "Client Name" [--no-snapshot]
 ```
 
-Replace `<key>` with a lowercase slug (3–20 characters, letters and numbers; no hyphens or spaces). Examples: `acme`, `demo123`.
+Replace `<key>` with a lowercase slug: 3–20 characters, letters and digits only, must start with a letter (no hyphens or spaces). `common`, `system`, `lovebooks` and `custom` are reserved. Examples: `acme`, `demo123`.
 
 This command:
 - Creates `apps/base-app/src/industries/<key>/` with two example categories
 - Registers the industry in `apps/base-app/src/industries/registry.ts`
-- Updates the RBAC matrix snapshot (printed as `git diff --stat`)
-- Runs typecheck and tests to confirm everything works
+- Refreshes the RBAC read-matrix snapshot (`rbacReadMatrix` test run with `-u`; the diff stat is printed). It does not run typecheck or the full test suite; you run those in Step 2.
+- With `--no-snapshot` the snapshot step is skipped: run the `rbacReadMatrix` test with `-u` yourself before committing.
 
 **Output:** review the printed diff stat; it should show the industry folder and a small snapshot change. If the key is already used or invalid, the command stops and changes nothing.
 
@@ -55,12 +55,12 @@ Confirm all tests pass. If you added hooks or custom logic, run a quick local de
 ```bash
 git add .
 git commit -m "Add client POC: <key>"
-git push origin feat/poc-scaffold
+git push origin <branch>   # e.g. develop, or the branch your POC host deploys from
 ```
 
 ### Step 4: Deploy to the POC host (5 min + wait)
 
-The shared POC host deploys from the `feat/poc-scaffold` branch (or a designated POC branch). Once you push:
+The shared POC host deploys from a designated branch (`<branch>`). Once you push:
 - Trigger a deploy on the host (e.g., `git pull && npm run build`), or the host auto-deploys on push.
 - Wait for the deployment to finish.
 - If the host has an `ENABLED_INDUSTRIES` env var set, add `<key>` to the comma-separated list and restart.
@@ -88,7 +88,9 @@ If Docker Mongo is running locally or you have remote DB access:
 npm run seed:demo -- <key> --tenant <slug>
 ```
 
-Replace `<slug>` with the workspace slug created in Step 5 (shown on the workspace page or derived from the name).
+Replace `<slug>` with the workspace slug created in Step 5 (shown on the workspace page or derived from the name; lowercase letters, digits and hyphens).
+
+The command refuses unless the workspace exists, is not the system workspace, is `active`, has the same industry as `<key>`, and has an active owner membership. Add `--dry-run` to preview counts without writing. A database on any host other than localhost, 127.0.0.1, host.docker.internal or mongo needs `--yes`, including with `--dry-run`.
 
 For a remote database:
 ```bash
@@ -130,8 +132,8 @@ The client gets their own Vercel project on this repository, with dedicated infr
 
 1. **Create a new Vercel project** (or use an existing deployment):
    - Connect to this GitHub repository.
-   - Set deployment source to the `feat/poc-scaffold` branch (or your production branch).
-   - Add the following six environment variables (required):
+   - Set deployment source to your production branch.
+   - Add the following six environment variables (required), plus the Vercel flags below the table:
 
    | Variable | Value | Notes |
    |---|---|---|
@@ -139,8 +141,10 @@ The client gets their own Vercel project on this repository, with dedicated infr
    | `DB_NAME` | `<client>_db` | Name of the client's database in the cluster; keep it unique per client |
    | `APP_SECRET` | (auto-generated) | Generate a strong random 32+ byte secret; unique per project; **never change this on a live deployment** |
    | `SYSTEM_OWNER_EMAIL` | `owner@client.com` | Email of the client's admin; they sign in and create the workspace |
-   | `SMTP_URL` | `smtps://user:pass@smtp.example.com` or `smtp://localhost:1025` | Mail relay (SES, Gmail, Mailpit, etc.) |
+   | `SMTP_URL` | `smtps://user:pass@smtp.example.com` | Mail relay (SES triple or Google sign-in are alternatives; see README env check) |
    | `CRON_SECRET` | (auto-generated) | Bearer token for scheduled jobs (`/api/cron/tick`); generate 32+ bytes |
+
+   Also required on Vercel (see README "Serverless deployment"): `QUEUE_DRIVER=inline`, `NEXT_PUBLIC_REALTIME_DRIVER=none`, `STORAGE_ENVIROMENT=supabase`. The Supabase keys (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`) are needed only when an enabled industry uses files.
 
 2. **Wait for deployment** to finish.
 
@@ -159,7 +163,7 @@ The client gets their own Vercel project on this repository, with dedicated infr
 **Operations:**
 - Each Vercel project is independent and isolated.
 - Data is not shared with other deployments.
-- Apply updates by pushing to `feat/poc-scaffold` (or your designated branch).
+- Apply updates by pushing to the deployment branch.
 - To roll back, revert the commit and push again.
 - Secrets (database credentials, `APP_SECRET`, `CRON_SECRET`) are set in Vercel and never changed once live.
 
@@ -188,15 +192,14 @@ The `APP_SECRET` is the root key that derives all internal secrets (session key,
 - **Never rotate `APP_SECRET` on an existing deployment.** Sessions, encrypted data and scheduled jobs will break.
 - **On tier 2 (new Vercel project):** set `APP_SECRET` once and document it securely. It stays the same until the deployment is retired.
 - **On tier 3 (fork or independent):** apply the same rule: generate once, set, never change.
-- **Migration from tier 1 to tier 2 or 3:** use the same `APP_SECRET` as the source tier 1 POC.
-- **Tier 1 POC `APP_SECRET`:** managed by the platform team; shared across all tier-1 workspaces (users can migrate data but not the encryption key).
+- **Migration from tier 1 to tier 2 or 3:** if you restore encrypted or session data from the source deployment, reuse its `APP_SECRET`; a new one cannot decrypt that data.
 
 ---
 
 ## Troubleshooting
 
 **"Key already registered" or invalid key:**
-- Run `npm run new:industry -- <key> --label "..."` again with a different key (3–20 chars, lowercase, no hyphens).
+- Run `npm run new:industry -- <key> --label "..."` again with a different key (3–20 chars, lowercase letters and digits, starts with a letter, not reserved).
 
 **Seed command refuses with "wrong industry":**
 - Confirm the workspace's industry matches the seed key: `DB_CONN_STRING=... npm run seed:demo -- <key> --tenant <slug> --dry-run --yes` to preview.
@@ -207,7 +210,7 @@ The `APP_SECRET` is the root key that derives all internal secrets (session key,
 
 **Vercel deploy fails:**
 - Check that all 6 env vars are set (typos in keys cause silent failures).
-- Verify `DB_CONN_STRING` and `SMTP_URL` are reachable from Vercel's US region.
+- Verify `DB_CONN_STRING` and `SMTP_URL` are reachable from Vercel (Atlas network access must allow it).
 - Check logs: Vercel UI → Deployments → Logs.
 
 **Client cannot sign in:**
