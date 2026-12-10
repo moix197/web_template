@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-09
 **Branch:** `feat/poc-scaffold` (worktree `H:/proyectos/web_template-wt/poc-scaffold`, base `develop`)
-**Status:** pending
+**Status:** in-progress (started 2026-12-10)
 **Depends on:** hard (must be merged into `develop` first): `industry-registry`, `generated-models`, `industry-features`, `poc-workspaces`, `first-boot-setup`; soft: none
 
 ## Context
