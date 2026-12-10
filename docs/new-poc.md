@@ -40,7 +40,7 @@ Navigate to `apps/base-app/src/industries/<key>/` and optional edits:
 - Adjust `primaryColor`, `logo` URL, or other branding fields.
 
 **Features** (in `industry.ts`):
-- Uncomment `billing`, `payments`, `gmail`, `aiEmail`, `files`, `realtime` flags if the client needs them.
+- Set the `billing`, `payments`, `gmail`, `aiEmail`, `files`, `realtime` flags to `true` if the client needs them (all `false` by default).
 
 **Local test:**
 ```bash
@@ -148,17 +148,17 @@ The client gets their own Vercel project on this repository, with dedicated infr
 
 2. **Wait for deployment** to finish.
 
-3. **Load production data:**
+3. **System owner sign-in:** direct the client's admin to the Vercel URL and have them sign in with `SYSTEM_OWNER_EMAIL` to create their workspace.
 
-   From your local machine (or a bastion host with DB access):
+4. **Load production data:**
+
+   Once the workspace exists, from your local machine (or a bastion host with DB access):
 
    ```bash
    DB_CONN_STRING="<Mongo URI>" DB_NAME="<client>_db" npm run seed:demo -- <key> --tenant <slug> --yes
    ```
 
    Or restore from a tier-1 POC backup using `mongodump` / `mongorestore`, filtering by `tenantId`.
-
-4. **System owner sign-in:** direct the client's admin to the Vercel URL and have them sign in with `SYSTEM_OWNER_EMAIL` to create their workspace.
 
 **Operations:**
 - Each Vercel project is independent and isolated.
