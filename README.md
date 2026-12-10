@@ -1588,11 +1588,11 @@ QUEUE_MAX_RETRIES=3                   # Max retry attempts
 QUEUE_BACKOFF_DELAY=5000              # Retry delay (ms)
 QUEUE_SUBSCRIPTION_CRON=*/15 * * * *  # Every 15 minutes
 
-# Required
+# Optional: resolved from the database by the system bootstrap when unset
 SYSTEM_TENANT_ID=your-system-tenant-id  # For subscription workers
 ```
 
-`SYSTEM_TENANT_ID` must be the system tenant's 24-hex ObjectId. Every request-time filter pinned to the system tenant reads it through `requireSystemTenantId()` (`apps/base-app/src/lib/systemTenant.ts`), which throws when it is unset or malformed, so a missing value fails the request instead of collapsing `{ tenantId }` into a filter that matches every tenant (`/api/global/data`, `system.*` bulk reads, admin queue / user-activity routes, payment and subscription routes, payment webhooks).
+`SYSTEM_TENANT_ID` is optional. Resolution order: the env value when set (non-blank), else the id the [system bootstrap](#system-seed-automatic-first-boot-bootstrap) resolved from the database. A set value must be the system tenant's 24-hex ObjectId. Every request-time filter pinned to the system tenant reads it through `requireSystemTenantId()` (`apps/base-app/src/lib/systemTenant.ts`), which throws when the id is unresolved or malformed, so a missing value fails the request instead of collapsing `{ tenantId }` into a filter that matches every tenant (`/api/global/data`, `system.*` bulk reads, admin queue / user-activity routes, payment and subscription routes, payment webhooks). Those routes run after the bootstrap gate, so the id is resolved by then.
 
 **3. Start Your Application**
 
@@ -2899,7 +2899,7 @@ ENABLE_QUEUE_WORKERS=false  # Disable workers
 ENABLE_QUEUE_WORKERS=true
 REDIS_HOST=your-redis-server
 REDIS_URL=redis://:your-password@your-redis-server:6379
-SYSTEM_TENANT_ID=your-system-tenant-id
+SYSTEM_TENANT_ID=your-system-tenant-id   # optional: else resolved from the DB by the system bootstrap
 ```
 
 **Behavior:**
@@ -2975,9 +2975,9 @@ console.log(metrics);
     ```bash
     echo $ENABLE_QUEUE_WORKERS  # Should be "true"
     ```
-2. **Check `SYSTEM_TENANT_ID` is set:**
+2. **Check the system tenant id resolves:** either `SYSTEM_TENANT_ID` is set, or the startup log shows no `[Bootstrap]` error (bootstrap resolves the id from the database before workers start). A `System tenant id unresolved ... skipping worker initialization` warning means neither happened: fix the bootstrap error, then restart.
     ```bash
-    echo $SYSTEM_TENANT_ID  # Should be your tenant ID
+    echo $SYSTEM_TENANT_ID  # Your tenant ID, or empty when the DB-resolved id is used
     ```
 3. **Review console logs** for errors during initialization
 
@@ -3118,7 +3118,7 @@ EMAIL_FROM=noreply@yourdomain.com
 
 # Security
 PAYMENT_ENCRYPTION_KEY=your-256-bit-key
-SYSTEM_TENANT_ID=your-system-tenant-id
+SYSTEM_TENANT_ID=your-system-tenant-id   # optional: else resolved from the DB by the system bootstrap
 
 # File Uploads
 UPLOADS_ROOT_PATH=/path/to/uploads
@@ -4040,7 +4040,7 @@ PAYMENT_ENCRYPTION_KEY=your-256-bit-encryption-key  # For merchant account crede
 PAYMENT_ENCRYPTION_SALT=your-encryption-salt
 
 # System
-SYSTEM_TENANT_ID=your-system-tenant-id              # Admin tenant ID (required for workers)
+SYSTEM_TENANT_ID=your-system-tenant-id              # Optional: admin tenant ID; else resolved from the DB by the system bootstrap
 UPLOADS_ROOT_PATH=path_to_uploads_directory         # File upload directory
 UPLOAD_MAX_BYTES=26214400                           # Optional: per-file upload cap (default 25 MiB)
 API_JSON_MAX_BYTES=1048576                          # Optional: body cap for middleware routes, any non-multipart content-type (default 1 MiB; create/update/bulkCreate/bulkUpdate allow 8 MiB; Vercel itself caps bodies at 4.5 MB)
@@ -4327,13 +4327,13 @@ Recurring jobs (subscription lifecycle every 15 min, AI stalled-draft recovery e
 -   **cron-job.org**: URL `https://<your-domain>/api/cron/tick`, method GET, header `Authorization: Bearer <CRON_SECRET>`, schedule every 5 minutes.
 -   **Upstash QStash** schedule: destination the same URL, cron `*/5 * * * *`, forward header `Authorization: Bearer <CRON_SECRET>`.
 
-The tick returns `401` without the bearer, `409` if `QUEUE_DRIVER` is not `inline`, and otherwise `200` with `{ windowMinutes, registered, ran, failed, results[] }`. For each job it takes the latest cron occurrence in `(now - window - 60s, now + 30s]`, so ticks that arrive a little early or late still match. Before running, it atomically claims that occurrence in Mongo (collection `recurringjobruns`, one `lastRunAt` per `queue:jobName`). Each occurrence therefore runs at most once, even when the 5-minute tick and the daily backstop overlap or run on different instances. Override the window per call with `?window=<minutes>` (max 1440). The tick returns `500` if worker setup failed (e.g. `SYSTEM_TENANT_ID` missing) or no processors are registered.
+The tick returns `401` without the bearer, `409` if `QUEUE_DRIVER` is not `inline`, and otherwise `200` with `{ windowMinutes, registered, ran, failed, results[] }`. For each job it takes the latest cron occurrence in `(now - window - 60s, now + 30s]`, so ticks that arrive a little early or late still match. Before running, it atomically claims that occurrence in Mongo (collection `recurringjobruns`, one `lastRunAt` per `queue:jobName`). Each occurrence therefore runs at most once, even when the 5-minute tick and the daily backstop overlap or run on different instances. Override the window per call with `?window=<minutes>` (max 1440). The tick returns `500` if worker setup failed (e.g. the system tenant id is unresolved: `SYSTEM_TENANT_ID` unset and bootstrap not completed) or no processors are registered.
 
 **Time zone:** cron expressions (`scheduledJobs.ts`, `QUEUE_SUBSCRIPTION_CRON`, etc.) are evaluated in the server's local time zone, which is **UTC on Vercel**. For example, `0 3 * * *` runs at 03:00 UTC. `GET /api/health/queue` lists the registered processors and recurring jobs.
 
 ### Durable rate limits
 
-`@moix197/rate-limit` counts in Redis when healthy and otherwise in per-process memory, which on Vercel means a limit is not enforced across instances. Limits that guard money or unauthenticated email/writes are declared `durable: true` and, without Redis, are counted in Mongo instead (collection `ratelimitcounters`: `tenantId = SYSTEM_TENANT_ID`, one doc per `key` + fixed-window start, unique `{ tenantId, key }`, TTL on `expiresAt`). The store is registered by `apps/base-app/src/config/setupRateLimit.ts` and needs `SYSTEM_TENANT_ID`; a value that is not a 24-hex ObjectId throws at startup (instrumentation) instead of failing every rate-limited request.
+`@moix197/rate-limit` counts in Redis when healthy and otherwise in per-process memory, which on Vercel means a limit is not enforced across instances. Limits that guard money or unauthenticated email/writes are declared `durable: true` and, without Redis, are counted in Mongo instead (collection `ratelimitcounters`: `tenantId` = the system tenant id, one doc per `key` + fixed-window start, unique `{ tenantId, key }`, TTL on `expiresAt`). The store is registered by `apps/base-app/src/config/setupRateLimit.ts` with `SYSTEM_TENANT_ID` when set, else the id the system bootstrap resolved from the database; with neither it is not registered (warning). A set value that is not a 24-hex ObjectId throws at startup (instrumentation) instead of failing every rate-limited request.
 
 | Durable limit | Where | Store |
 |---|---|---|

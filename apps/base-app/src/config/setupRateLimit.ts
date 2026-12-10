@@ -1,5 +1,6 @@
 import { setDurableRateLimitStore } from "@moix197/rate-limit/server";
 import { createMongoRateLimitStore } from "@moix197/db/server";
+import { getSystemTenantId } from "@moix197/db/utils/systemIds";
 import { isObjectIdString } from "@moix197/helpers";
 import RateLimitBucket from "@/data/models/RateLimitBucket.model";
 
@@ -9,15 +10,18 @@ import RateLimitBucket from "@/data/models/RateLimitBucket.model";
  * limits) whenever Redis is not healthy. Idempotent; safe to call from both
  * instrumentation and the per-route config setup.
  *
- * Without SYSTEM_TENANT_ID nothing is registered, and durable limits fail
- * closed (throw) unless Redis is up. An invalid (non-ObjectId) value throws
- * here, at startup (instrumentation), instead of failing every limited
- * request (auth endpoints would answer 500).
+ * The tenant id is SYSTEM_TENANT_ID when set, else the id the system
+ * bootstrap resolved from the database. Without either nothing is
+ * registered, and durable limits fail closed (throw) unless Redis is up.
+ * An invalid (non-ObjectId) value throws here, at startup (instrumentation),
+ * instead of failing every limited request (auth endpoints would answer 500).
  */
 export function setupDurableRateLimitStore(): void {
-    const systemTenantId = process.env.SYSTEM_TENANT_ID;
+    const systemTenantId = getSystemTenantId();
     if (!systemTenantId) {
-        console.warn("[Setup] SYSTEM_TENANT_ID not set: durable rate limits need Redis or will fail closed");
+        console.warn(
+            "[Setup] System tenant id unresolved (SYSTEM_TENANT_ID unset and bootstrap has not completed): durable rate limits need Redis or will fail closed",
+        );
         return;
     }
     if (!isObjectIdString(systemTenantId)) {

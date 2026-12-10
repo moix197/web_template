@@ -33,6 +33,10 @@ export default defineConfig({
                 find: "@moix197/i18n/supportedLocales",
                 replacement: path.resolve(__dirname, "../../packages/i18n/src/supportedLocales.ts"),
             },
+            {
+                find: "@moix197/email-integrations/config",
+                replacement: path.resolve(__dirname, "../../packages/email-integrations/src/config.ts"),
+            },
             // @moix197/auth lives in packages/web_auth (dir name != package name).
             {
                 find: /^@moix197\/auth(?=\/|$)/,
