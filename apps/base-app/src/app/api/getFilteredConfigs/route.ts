@@ -4,6 +4,8 @@ import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { getConfigByCategory } from "@/data/config/configs";
 import { isIndustryDisabled } from "@/lib/industryFeatures";
+import { industryRegistry } from "@/industries/registry";
+import { resolveBranding, type ResolvedBranding } from "@/industries/_core/branding";
 import { filterConfigsForUser } from "@moix197/web_auth";
 import { industryRoleRegistry } from "@/data/roles/registry";
 import { checkIfItemExistsOnDb } from "@moix197/db/server/crud";
@@ -15,6 +17,7 @@ interface FilteredConfigsResponse {
         configs: ReturnType<typeof filterConfigsForUser>;
         userRole: string;
         industry: string;
+        branding: ResolvedBranding;
     };
 }
 
@@ -60,6 +63,7 @@ async function getFilteredConfigs(): Promise<FilteredConfigsResponse> {
             configs: filteredConfigs,
             userRole,
             industry,
+            branding: resolveBranding(industryRegistry.byKey[industry]),
         },
     };
 }
