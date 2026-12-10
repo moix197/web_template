@@ -168,11 +168,11 @@ Helpers (in `schema.ts`): `isSet` (trimmed non-empty), `anySet`, `secretOk(ctx, 
 
 **Steps:**
 
-- [ ] Write failing tests first (table below), then implement.
-- [ ] Create `flags.ts` with the values the flags table dictates (check merge status of `first-boot-setup`/`app-secret` in `plans/completed/` + `git log develop`; record chosen values in commit body).
-- [ ] Implement schema, report, core rules; register in `envRules`; wire `instrumentation.ts` (keep `checkClientIpConfiguration` untouched).
-- [ ] Add `check-env.ts` + script.
-- [ ] Confirm default `npm run build` and Vercel-mode build pass with no secrets.
+- [x] Write failing tests first (table below), then implement.
+- [x] Create `flags.ts` with the values the flags table dictates (check merge status of `first-boot-setup`/`app-secret` in `plans/completed/` + `git log develop`; record chosen values in commit body).
+- [x] Implement schema, report, core rules; register in `envRules`; wire `instrumentation.ts` (keep `checkClientIpConfiguration` untouched).
+- [x] Add `check-env.ts` + script.
+- [x] Confirm default `npm run build` and Vercel-mode build pass with no secrets.
 
 **Tests:**
 
@@ -196,21 +196,21 @@ Helpers (in `schema.ts`): `isSet` (trimmed non-empty), `anySet`, `secretOk(ctx, 
 
 **Verification:**
 
-- [ ] Unit tests above pass; `npm test`
-- [ ] `npx turbo run typecheck --continue --force`, `npm run lint` pass
-- [ ] Scripted: `env -i PATH="$PATH" NODE_ENV=production npx tsx apps/base-app/scripts/check-env.ts` -> exit 1, one report listing the 4 error names, no values
-- [ ] Scripted: same command with a baseline env -> exit 0
-- [ ] `npm run build` and `VERCEL=1 QUEUE_DRIVER=inline NEXT_PUBLIC_REALTIME_DRIVER=none STORAGE_ENVIROMENT=supabase npx turbo run build --filter=web_template --force` pass with no secrets
+- [x] Unit tests above pass; `npm test`
+- [x] `npx turbo run typecheck --continue --force`, `npm run lint` pass
+- [x] Scripted: `env -i PATH="$PATH" NODE_ENV=production npx tsx apps/base-app/scripts/check-env.ts` -> exit 1, one report listing the 4 error names, no values
+- [x] Scripted: same command with a baseline env -> exit 0
+- [x] `npm run build` and `VERCEL=1 QUEUE_DRIVER=inline NEXT_PUBLIC_REALTIME_DRIVER=none STORAGE_ENVIROMENT=supabase npx turbo run build --filter=web_template --force` pass with no secrets
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(env): typed env schema with startup validation of core variables`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests written and passing
-- [ ] Documentation updated (`apps/base-app/README.md`: `env:check`, `ENV_CHECK`, `config/env/`, how to add a rule)
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(env): typed env schema with startup validation of core variables`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected back into this plan file (flags created as SYSTEM_IDS_REQUIRED=false, DERIVED_SECRETS_AVAILABLE=true per merge status; ruleKit.ts holds shared types to avoid import cycle)
+- [x] Tests written and passing
+- [x] Documentation updated (`apps/base-app/README.md`: `env:check`, `ENV_CHECK`, `config/env/`, how to add a rule)
+- [x] Phase marked complete
 
 ---
 
