@@ -28,6 +28,10 @@ export default defineConfig({
                 replacement: path.resolve(__dirname, "../../packages/rate-limit/src/server.ts"),
             },
             {
+                find: "@moix197/email-integrations/config",
+                replacement: path.resolve(__dirname, "../../packages/email-integrations/src/config.ts"),
+            },
+            {
                 find: "@moix197/i18n/supportedLocales",
                 replacement: path.resolve(__dirname, "../../packages/i18n/src/supportedLocales.ts"),
             },

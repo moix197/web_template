@@ -7,11 +7,16 @@ import { getDataFromDb } from "@moix197/db/server";
 import { rateLimitWebhook, RateLimitError } from "@moix197/rate-limit/server";
 import { handleGmailPush } from "./handler";
 import { readWebhookBody } from "@/lib/boundedRequestBody";
+import { refuseUndeployedRoute } from "@/lib/routeDeploymentGate";
 
 // Inline queue jobs (QUEUE_DRIVER=inline) run in after() within this budget
 export const maxDuration = 60;
 
 export async function POST(req: NextRequest): Promise<Response> {
+    // The feature gate's deployment layer (this route is outside customApiHandler): 404 without gmail
+    const refused = refuseUndeployedRoute(req);
+    if (refused) return refused;
+
     try {
         await rateLimitWebhook(req, { source: "gmail" });
     } catch (err) {

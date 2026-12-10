@@ -23,7 +23,7 @@ Document and payload types (`AiEmailDraft`, `AiContext`, `AiPipelineJobData` / `
 |---|---|
 | `setAiEmailConfig(config)` / `getAiEmailConfig()` | Set / read the `AiEmailConfig` singleton |
 | `AI_PIPELINE_QUEUE` | Queue name of the pipeline jobs (`"ai_pipeline"`) |
-| `initializeAiPipelineWorker(config: AiPipelineWorkerConfig)` | Registers the queue worker: runs the pipeline steps, `ai-stalled-recovery` and `ai-email-cleanup` jobs with per-tenant fairness |
+| `initializeAiPipelineWorker(config: AiPipelineWorkerConfig)` | Registers the queue worker: runs the pipeline steps, `ai-stalled-recovery` and `ai-email-cleanup` jobs with per-tenant fairness. Optional `isTenantFeatureEnabled(tenantId)` (type `TenantFeatureCheck`; the app passes its per-industry `aiEmail` check): a tenant-scoped `AI_*` job whose tenant lacks the feature returns before `acquireTenantSlot` and any LLM call (no error, no retry; a rejecting check fails the job so it retries). `ai-stalled-recovery` and `ai-email-cleanup` never check it; jobs recovery re-enqueues for such tenants are dropped by the gate. Absent: every tenant has `aiEmail` |
 | `enqueueAiClassify` / `enqueueAiBuildContext` / `enqueueAiGenerateDraft` / `enqueueAiValidate` | Enqueue one pipeline step job for `{ incomingEmailId, tenantId, integrationId }` |
 | `runClassification` / `runContextBuild` / `runDraftGeneration` / `runValidation` | Orchestrator step functions, take job data + `OrchestratorDeps` |
 | `recoverStalledDrafts(deps)` | Stall sweep (see below) |

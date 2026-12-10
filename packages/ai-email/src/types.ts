@@ -35,6 +35,13 @@ export interface AiScheduledJobData {
 /** Every payload the ai_pipeline queue carries. */
 export type AiPipelineWorkerJobData = AiPipelineJobData | AiScheduledJobData;
 
+/**
+ * Whether a tenant has the `aiEmail` feature (its industry's features;
+ * injected by the app). False: the tenant's AI_* jobs are dropped without
+ * error or retry. Rejects on a DB error, so the job retries.
+ */
+export type TenantFeatureCheck = (tenantId: string) => Promise<boolean>;
+
 // ============================================================================
 // AiEmailConfig — singleton config set at startup via setupAiEmail()
 // ============================================================================
