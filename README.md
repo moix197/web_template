@@ -4193,6 +4193,30 @@ A failed attempt is retried by later requests after a backoff (1 s, doubling, ca
 
 **`npm run seed:system -w web_template` is optional.** It runs the same bootstrap (requires `DB_NAME` and `SYSTEM_OWNER_EMAIL`) and prints `SYSTEM_TENANT_ID` / `SYSTEM_DEFAULT_PLAN_ID`; it is idempotent.
 
+### Database migrations
+
+Small one-time data migrations live in `apps/base-app/src/migrations/index.ts` (`export const migrations: readonly Migration[]`; ships empty). After the system ids are cached (both bootstrap modes), the bootstrap runs them in order with `runPendingMigrations` (`@moix197/db/server`). Each one runs **exactly once per database**, on whichever instance bootstraps first, under Docker and Vercel and with either queue driver (the runner uses no queue):
+
+-   Each migration is claimed in the `migrationruns` collection (`MigrationRun` model: `tenantId` = system tenant, `migrationId`, `status` `running | completed | failed`, `leaseUntil`, `completedAt?`, `error?`; unique `{ tenantId, migrationId }`; no TTL, rows are permanent history). The claim is an upsert that only matches a `failed` row or a `running` row whose 5-minute lease expired; a concurrent claim hits the unique index.
+-   A migration held by another instance under a live lease stops the run: later migrations never run before an earlier one completes. This instance keeps serving.
+-   A throwing `up` marks its row `failed` (error truncated to 500 chars), logs `[Migrations] <id> failed: <message>` and fails the bootstrap: requests get the generic `503` and the gate's backoff retries it. A failed or expired row is reclaimed automatically on the next attempt.
+
+**Rules** (also in the registry file header):
+
+-   every `up` is idempotent and safe to re-run after a partial run: use `$set` or conditional filters, never a blind `$inc` or an insert without a unique key;
+-   backward-compatible with the previous release (expand/contract): other instances may still run the old code;
+-   finishes well inside one serverless invocation (60 s): split large backfills over several migrations, or move them to a queue job;
+-   append-only; ids are `YYYY-MM-DD-slug`; never edit or reorder a shipped migration.
+
+One bad migration returns `503` on every deployment that runs it (fail closed). **Status:** `GET /api/health/detailed` (behind `HEALTH_SECRET`) reports `migrations: { status: "ok" | "pending" | "failed", id? }` and is `degraded` (`503`) while one is pending or failed; the public `/api/health` shows nothing about migrations.
+
+**Manual recovery:**
+
+1. Read `GET /api/health/detailed` with `HEALTH_SECRET` and the `[Migrations]` log line to get the id and the error.
+2. Fix the code and redeploy. The `failed` row is reclaimed automatically.
+3. Emergency skip: `db.migrationruns.updateOne({ migrationId: "<id>" }, { $set: { status: "completed", completedAt: new Date() } })`.
+4. Stuck `running` row after a crash: wait for the lease (5 min) or delete that row.
+
 ### `APP_SECRET`: one root secret
 
 Set `APP_SECRET` (`openssl rand -hex 32`) and leave the internal secrets below unset: each one is derived from it with HKDF-SHA256 (one label per purpose, 64 lowercase hex chars). Server-side accessor: `@moix197/helpers/src/server/appSecrets`.
@@ -4278,7 +4302,7 @@ Applies to Docker and Vercel deployments:
 -   **What the shipped Docker default means:** `docker-compose.yml` leaves `RATE_LIMIT_TRUSTED_PROXY` and `RATE_LIMIT_REQUIRE_CLIENT_IP` empty and binds the app on `0.0.0.0`. In that state the app knows **no client IP**: only the site-wide caps apply (send-magic-link 30/min, verify-otp 30/min, pwa-bridge/create 60/min for the whole site), so **a single client can exhaust the login caps and block sign-in for everyone** until the window resets. Before going to production either set `RATE_LIMIT_TRUSTED_PROXY` to your proxy hop count (with `APP_BIND_ADDRESS=127.0.0.1` or a firewall), or set `RATE_LIMIT_REQUIRE_CLIENT_IP=true` (strict mode: refuse to start without a client IP).
 -   **Do not expose the app port when proxied:** `docker-compose.yml` publishes the app on `${APP_BIND_ADDRESS:-0.0.0.0}:${APP_PORT}`. With `RATE_LIMIT_TRUSTED_PROXY` set, a client that reaches the port directly writes the rightmost `X-Forwarded-For` entry itself and picks its own rate-limit IP. Set `APP_BIND_ADDRESS=127.0.0.1` (proxy on the same host) or firewall the port so only the proxy can reach it.
 -   **Rate-limit counters collection:** durable rate limits use the Mongo collection `ratelimitcounters` (unique `{ tenantId, key }`, TTL on `expiresAt`). An older limiter stored counters in `ratelimitbuckets` with a unique `{ tenantId, key, windowStart }` index; the new model deliberately does not reuse it, so nothing needs migrating. On a deployment that ran the old limiter, `ratelimitbuckets` is unused and can be dropped once its last window has expired (`db.ratelimitbuckets.drop()`).
--   **Health:** set `HEALTH_SECRET` to use `/api/health/detailed` and `/api/health/queue` (`Authorization: Bearer ...`); `/api/health` stays public.
+-   **Health:** set `HEALTH_SECRET` to use `/api/health/detailed` and `/api/health/queue` (`Authorization: Bearer ...`); `/api/health` stays public. `/api/health/detailed` also reports the database migration status (see "Database migrations").
 
 ## ☁️ Serverless deployment (Vercel Hobby)
 
