@@ -33,6 +33,11 @@ async function startWorkers(): Promise<void> {
 export async function register() {
     // Only run on server-side (not in Edge runtime)
     if (process.env.NEXT_RUNTIME === "nodejs") {
+        // Env validation FIRST: strict mode (production default) throws one full
+        // value-free report; a no-op during `next build`
+        const { runEnvCheck } = await import("./config/env/report");
+        runEnvCheck();
+
         // Per-IP rate limits need VERCEL or RATE_LIMIT_TRUSTED_PROXY: logs an
         // ERROR on every boot without them, repeated hourly while it holds
         // (throws with RATE_LIMIT_REQUIRE_CLIENT_IP=true)
