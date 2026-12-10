@@ -23,6 +23,7 @@
 ## Done
 
 - [C00](cards/C00.md) — Create worktree
+- [C01](cards/C01.md) — ENABLED_INDUSTRIES subset, disabled-industry behaviour, feature env rules, derived-key warning
 
 ## Failed
 
