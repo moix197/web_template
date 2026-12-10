@@ -5,6 +5,7 @@
 // read behind a streamed byte cap, then membership/permissions are checked.
 // See plans/API_MIDDLEWARE_FRAMEWORK.md Phase 8.
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { assertWorkspaceWritable } from "@/lib/workspaceWritable";
 import { getMaxUploadBytes, uploadFile } from "@moix197/file_explorer";
 import { getVerifiedSessionUser, requireUserWithRole } from "@moix197/web_auth";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
@@ -23,7 +24,7 @@ import { attachDocumentReference } from "@moix197/server-helpers";
 import { getConfigByCategory } from "@/data/config/configs";
 import { assertParentItemUpdateAccess } from "@/lib/fileSystemParentAccess";
 import { assertIndustryFeature } from "@/lib/industryFeatures";
-import { assertTenantActive, type DataRecord } from "@moix197/helpers";
+import type { DataRecord } from "@moix197/helpers";
 import {
     BodyTooLargeError,
     bodyTooLargeResponse,
@@ -89,7 +90,7 @@ async function uploadFileRoute(req: Request) {
     assertIndustryFeature(userTenant, "files");
 
     // A paused tenant is read-only (ended subscription or trial).
-    assertTenantActive(userTenant);
+    assertWorkspaceWritable(userTenant);
 
     // STEP 3: Validate access to parent item
     // Security: We check different scenarios to prevent unauthorized uploads

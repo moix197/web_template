@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { assertWorkspaceWritable } from "@/lib/workspaceWritable";
 import { requireRouteUserTenant } from "@/lib/routeContext";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
@@ -9,7 +10,7 @@ import {
     type TransactionInputOperation,
 } from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
-import { assertTenantActive, broadcastRealtimeEvent, isObjectIdString, readProperty, type DataRecord } from "@moix197/helpers";
+import { broadcastRealtimeEvent, isObjectIdString, readProperty, type DataRecord } from "@moix197/helpers";
 import type { AuthenticatedUserTenant, CategoryAccessConfig, VerifiedSessionUser } from "@moix197/auth/src/types";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { requireDeletePermission } from "@moix197/web_auth/src/server/guard";
@@ -60,7 +61,7 @@ async function deleteDataRoute(): Promise<{ message: string }> {
     const body = ctx.body as DeleteBody;
     const { userToken, userTenant } = ctx;
     // A paused tenant is read-only (ended subscription or trial).
-    assertTenantActive(userTenant, body.category, SKIPPED_CATEGORIES);
+    assertWorkspaceWritable(userTenant, body.category, SKIPPED_CATEGORIES);
 
     // Normalize ID field - accept id, _id, or itemId
     const itemId = body.id || body._id || body.itemId;

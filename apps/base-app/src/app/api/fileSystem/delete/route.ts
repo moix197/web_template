@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { assertWorkspaceWritable } from "@/lib/workspaceWritable";
 import { requireRouteUserTenant } from "@/lib/routeContext";
 import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
@@ -14,7 +15,6 @@ import {
     deleteItemFromDb,
 } from "@moix197/db/server";
 import {
-    assertTenantActive,
     roleHasGlobalVisibilityForCategory,
     isObjectIdString,
 } from "@moix197/helpers";
@@ -47,7 +47,7 @@ async function deleteFile(): Promise<DeleteFileResponse> {
     const { fileId } = body;
     const userTenant = requireRouteUserTenant(ctx);
     // A paused tenant is read-only (ended subscription or trial).
-    assertTenantActive(userTenant);
+    assertWorkspaceWritable(userTenant);
 
     if (!isObjectIdString(fileId)) {
         throw new UserFacingError({ key: "errors.fileIdRequired", statusCode: 400 });

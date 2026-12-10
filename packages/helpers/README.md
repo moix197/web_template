@@ -47,7 +47,7 @@ const invoices = defineCategoryConfig({
 
 ### `hookCondition.ts` — `isHookConditionMet` / `isHookValueEmpty`
 
-`isHookConditionMet(condition: HookCondition, values: unknown, fallback?: unknown): boolean` evaluates a hook action's `condition`: `condition.path` is read from `values`, then (only when absent there) from `fallback` (the user context). `equals` compares with `===`; `exists: true` needs a non-empty value, `exists: false` an empty one (`isHookValueEmpty`: undefined, null, `""`, `[]`). Pure; shared by the hook engine (`runConfigActions`) and the mailer's `handleEmailHook` so both gate an action the same way.
+`isHookConditionMet(condition: HookCondition, values: unknown, fallback?: unknown): boolean` evaluates a hook action's `condition`: `condition.path` is read from `values`, then (only when absent there) from `fallback` (the user context). `equals` compares with `===`; `exists: true` needs a non-empty value, `exists: false` an empty one (`isHookValueEmpty`: undefined, null, `""`, `[]`). `in: [...]` needs the value to `===` one entry (an empty list is never met), e.g. `{ path: "industry", in: ["weddings", "gyms"] }`. Pure; shared by the hook engine (`runConfigActions`) and the mailer's `handleEmailHook` so both gate an action the same way.
 
 ### `safeRelativePath.ts` — `isSafeRelativePath` / `toSafeRelativePath`
 

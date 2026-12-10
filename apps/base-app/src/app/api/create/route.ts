@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { assertWorkspaceWritable } from "@/lib/workspaceWritable";
 import { ITEM_WRITE_JSON_MAX_BYTES } from "@/lib/boundedRequestBody";
 import { isMembershipSourceDocument } from "@moix197/helpers/src/membershipOperations";
 import type { IdLike } from "@moix197/helpers";
@@ -8,7 +9,7 @@ import { connectToDatabase } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import { getRequestContext } from "@moix197/next-server";
-import { assertTenantActive, canCreateWithoutActiveTenant } from "@moix197/helpers";
+import { canCreateWithoutActiveTenant } from "@moix197/helpers";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import {
@@ -45,13 +46,13 @@ async function create(): Promise<CreateResponse> {
   const ctx = getRequestContext();
   const body = ctx.body as CreateRequestBody;
   const { userToken, userTenant } = ctx;
-  // Option B (assertTenantActive has 3 call sites; only this site skips for bootstrap categories).
-  // assertTenantActive's implementation and behavior for all tenant-scoped routes is unchanged.
+  // Option B: only this write guard skips for bootstrap categories (no active tenant yet).
+  // assertWorkspaceWritable exempts only known billing-off industries from the freeze.
   const cfgForCreate = getConfigByCategory(
     userTenant?.tenantId?.industry || null,
   )[body.category];
   if (!canCreateWithoutActiveTenant(cfgForCreate)) {
-    assertTenantActive(userTenant, body.category, []);
+    assertWorkspaceWritable(userTenant, body.category, []);
   }
   const {
     activeTenantConfigs,
