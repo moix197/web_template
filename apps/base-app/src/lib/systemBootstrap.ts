@@ -49,7 +49,14 @@ export interface BootstrapModel {
 }
 
 export interface SystemBootstrapDeps {
-    models: { Tenant: BootstrapModel; User: BootstrapModel; UserTenant: BootstrapModel; Plan: BootstrapModel };
+    /** Counter is written transitively (Plan pre-validate seqId upsert); only its index is awaited. */
+    models: {
+        Tenant: BootstrapModel;
+        User: BootstrapModel;
+        UserTenant: BootstrapModel;
+        Plan: BootstrapModel;
+        Counter: BootstrapModel;
+    };
     findOrCreate: (model: BootstrapModel, query: Filter, values: Record<string, unknown>) => Promise<unknown>;
     userAccountDeps: UserAccountDeps;
     setUserRole: (userId: string, role: "owner") => Promise<void>;
@@ -198,7 +205,7 @@ async function ensureSystemOwner(deps: SystemBootstrapDeps, tenantId: string): P
     if (!email) throw new Error(REQUIRED_OWNER_MESSAGE);
 
     const userId = await resolveOwnerUser(deps, email);
-    await deps.findOrCreate(
+    const membership = await deps.findOrCreate(
         deps.models.UserTenant,
         { userId, tenantId },
         {
@@ -208,6 +215,15 @@ async function ensureSystemOwner(deps: SystemBootstrapDeps, tenantId: string): P
             status: "active",
             display: { email: normalizeEmail(email), name: ownerName(deps.env, email) },
         },
+    );
+    warnIfNotActiveOwner(deps, membership);
+}
+
+/** A pre-existing non-owner membership is never upgraded automatically (no silent privilege change). */
+function warnIfNotActiveOwner(deps: SystemBootstrapDeps, membership: unknown): void {
+    if (readProperty(membership, "role") === "owner" && readProperty(membership, "status") === "active") return;
+    deps.logWarn?.(
+        "[Bootstrap] SYSTEM_OWNER_EMAIL's system-tenant membership is not an active owner membership; it is not upgraded automatically, fix it manually (README \"System seed\")",
     );
 }
 
@@ -231,9 +247,10 @@ async function ensureSystemPlans(deps: SystemBootstrapDeps, tenantId: string): P
 }
 
 async function bootstrapFreshOrAuto(deps: SystemBootstrapDeps): Promise<SystemIds> {
-    // Unique-index claims are race-safe only once their indexes exist
-    const { Tenant, User, UserTenant, Plan } = deps.models;
-    await Promise.all([Tenant, User, UserTenant, Plan].map((model) => model.init()));
+    // Unique-index claims are race-safe only once their indexes exist, including
+    // Counter's {tenantId, category}: concurrent seqId upserts before it would
+    // create duplicate counters (duplicate plan seqIds)
+    await Promise.all(Object.values(deps.models).map((model) => model.init()));
     const tenantId = await resolveSystemTenant(deps);
     await ensureSystemOwner(deps, tenantId);
     const freePlanId = await ensureSystemPlans(deps, tenantId);
@@ -259,7 +276,7 @@ export async function runSystemBootstrap(deps: SystemBootstrapDeps): Promise<Sys
 
 type BootstrapDbModel = BootstrapModel & InsertModel & Pick<DbModel, "findOne">;
 
-/** The registry model `findOrCreate` was handed back (always one of the four below). */
+/** The registry model `findOrCreate` was handed back (always one of the deps models). */
 function toDbModel(model: BootstrapModel, dbModels: BootstrapDbModel[]): BootstrapDbModel {
     const dbModel = dbModels.find((candidate) => candidate === model);
     if (!dbModel) throw new Error("[Bootstrap] unknown model");
@@ -269,11 +286,12 @@ function toDbModel(model: BootstrapModel, dbModels: BootstrapDbModel[]): Bootstr
 export function createDefaultSystemBootstrapDeps(
     env: Record<string, string | undefined> = process.env,
 ): SystemBootstrapDeps {
-    const models: Record<"Tenant" | "User" | "UserTenant" | "Plan", BootstrapDbModel> = {
+    const models: Record<keyof SystemBootstrapDeps["models"], BootstrapDbModel> = {
         Tenant: basicModels.tenants,
         User: basicModels.users,
         UserTenant: basicModels.userTenants,
         Plan: basicModels.plans,
+        Counter: basicModels.counters,
     };
     return {
         models,
