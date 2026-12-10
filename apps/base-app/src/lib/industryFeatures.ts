@@ -90,7 +90,7 @@ export const ROUTE_FEATURES: Readonly<Record<string, RouteFeature>> = {
 export const ENFORCED_ELSEWHERE: Readonly<Record<string, string>> = {
     "webhooks/gmail/push": "Pub/Sub push: dropped per tenant in the ingest worker (industry-features C03).",
     "email/callback/gmail":
-        "OAuth callback: needs a signed state minted only by the gated email/connect/gmail route (and its nonce cookie).",
+        "OAuth callback: calls assertRouteDeployed itself (404 without gmail); its signed state is minted only by the gated connect route.",
     "realtime/sessions": "Server-to-server liveness check with no workspace data (mapped to none).",
     "auth/[...nextauth]": "NextAuth handler (mapped to none).",
     "cron/tick": "CRON_SECRET bearer endpoint; jobs check tenant features themselves (mapped to none).",
@@ -212,16 +212,18 @@ export function assertRouteDeployed(url: string): readonly IndustryFeature[] {
 
 /**
  * Runs right after `authMiddleware` on every `customApiHandler` route: the
- * deployment layer (`assertRouteDeployed`), then, when auth resolved a
- * membership, 403 unless its industry has one of the route's features.
- * Never depends on permissions (owners hold `"*"`).
+ * deployment layer (`assertRouteDeployed`), then, when auth ran, 403 unless
+ * it resolved a membership whose industry has one of the route's features
+ * (fail closed: auth without a membership is refused). Routes without
+ * middleware auth get the deployment layer only. Never depends on
+ * permissions (owners hold `"*"`).
  */
 export const featureGateMiddleware: MiddlewareModule = {
     name: "featureGate",
     before(ctx: RequestContext) {
         const features = assertRouteDeployed(ctx.req.url);
-        if (features.length === 0 || !ctx.userTenant) return;
-        const industry = ctx.userTenant.tenantId?.industry;
+        if (features.length === 0 || (!ctx.userToken && !ctx.userTenant)) return;
+        const industry = ctx.userTenant?.tenantId?.industry;
         if (!features.some((feature) => industryHasFeature(industry, feature))) {
             throw new FeatureNotEnabledError(403);
         }
