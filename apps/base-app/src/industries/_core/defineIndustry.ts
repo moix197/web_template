@@ -36,6 +36,19 @@ export interface IndustryDefinition {
     readonly features?: Readonly<Partial<Record<IndustryFeature, boolean>>>;
     /** Dashboard name, logo and colour for this industry's workspaces. Resolve with `resolveBranding` (`_core/branding.ts`). */
     readonly branding?: IndustryBranding;
+    /**
+     * Keys of `categories` whose Mongoose model is generated from the config
+     * (`buildGeneratedModels`, `@moix197/db`) instead of a hand-written file.
+     * Each config must have `data.name` equal to the key and no other `data.model`.
+     */
+    readonly generatedModels?: readonly string[];
+}
+
+/** One category whose model `data/models/models.ts` generates (same shape as `GeneratedModelSpec`, `@moix197/db`). */
+export interface GeneratedCategorySpec {
+    readonly industry: string;
+    readonly category: string;
+    readonly config: CategoryConfig;
 }
 
 /** The entry's enabled features: every feature not explicitly set to `false`. */
@@ -72,6 +85,8 @@ export interface IndustryRegistry<TEntry extends IndustryDefinition = IndustryDe
     /** Same shape as `IndustryConfigRegistry` minus `common` (spread into `dashboardConfig`). */
     readonly categoriesByIndustry: Readonly<Record<string, CategoryConfigMap>>;
     readonly homeByIndustry: Readonly<Partial<Record<string, HomeConfig>>>;
+    /** Every entry's `generatedModels`, in registration order. */
+    readonly generatedModelSpecs: readonly GeneratedCategorySpec[];
 }
 
 function registryError(reason: string): Error {
@@ -86,6 +101,31 @@ function assertValidIndustryKey(key: string, seen: ReadonlySet<string>): void {
         throw registryError(`key "${key}" is reserved ("common" and legacy industry keys cannot be entries)`);
     }
     if (seen.has(key)) throw registryError(`duplicate key "${key}"`);
+}
+
+/** The spec for one `generatedModels` item; throws unless the key names a category whose config uses that key as its model. */
+function toGeneratedCategorySpec(entry: IndustryDefinition, category: string): GeneratedCategorySpec {
+    const config = hasOwnKey(entry.categories, category) ? entry.categories[category] : undefined;
+    if (!config) {
+        throw registryError(`industry "${entry.key}" lists generated model "${category}", which is not a category of the entry`);
+    }
+    if (config.data.name !== category) {
+        throw registryError(
+            `industry "${entry.key}" generated model "${category}" has data.name "${config.data.name}" (must equal the key)`,
+        );
+    }
+    if (config.data.model !== undefined && config.data.model !== category) {
+        throw registryError(
+            `industry "${entry.key}" generated model "${category}" has data.model "${config.data.model}" (must be unset or equal the key)`,
+        );
+    }
+    return { industry: entry.key, category, config };
+}
+
+function collectGeneratedModelSpecs(entries: readonly IndustryDefinition[]): GeneratedCategorySpec[] {
+    return entries.flatMap((entry) =>
+        (entry.generatedModels ?? []).map((category) => toGeneratedCategorySpec(entry, category)),
+    );
 }
 
 /** Validates the entries and derives the lookup maps (plain objects, in registration order). */
@@ -105,6 +145,7 @@ export function buildIndustryRegistry<const TEntry extends IndustryDefinition>(
         homeByIndustry: Object.fromEntries(
             entries.flatMap((entry) => (entry.home ? [[entry.key, entry.home] as const] : [])),
         ),
+        generatedModelSpecs: collectGeneratedModelSpecs(entries),
     };
 }
 
