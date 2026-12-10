@@ -4339,6 +4339,7 @@ npm run users:normalize-accounts -w web_template -- --apply    # rewrite the non
 npm run subscriptions:find-duplicate-scheduled -w web_template # report duplicate scheduled subscriptions (read only)
 npm run subscriptions:find-unpaid-active -w web_template       # report paid subscriptions active past their period without payment (read only)
 npm run seed:system -w web_template                            # seed system tenant/owner (SYSTEM_* vars)
+npm run new:industry -- <key> --label "Client Name"          # scaffold a POC industry (industries/<key>/), register it, refresh the RBAC snapshot
 ```
 
 ### Docker (local)
