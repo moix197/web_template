@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-09
 **Branch:** `feat/generated-models`
-**Status:** pending
+**Status:** completed (2026-12-10)
 **Depends on:** hard: `industry-registry`; soft: none (independent of `industry-features`)
 
 ## Context
@@ -72,9 +72,9 @@ Generated models add a new way to create tenant-scoped collections, which is the
 
 **Steps:**
 
-- [ ] Confirm `industry-registry` is merged into `develop` (`git log develop --oneline | grep "industry registry"`)
-- [ ] Run `git worktree add ../web_template-wt/generated-models -b feat/generated-models develop`
-- [ ] Verify the worktree is active and on the correct branch (`git worktree list`)
+- [x] Confirm `industry-registry` is merged into `develop` (`git log develop --oneline | grep "industry registry"`)
+- [x] Run `git worktree add ../web_template-wt/generated-models -b feat/generated-models develop`
+- [x] Verify the worktree is active and on the correct branch (`git worktree list`)
 
 ---
 
@@ -151,9 +151,9 @@ This phase is the generator only, with no app wiring, so its one review can focu
 
 **Steps:**
 
-- [ ] Write `generatedModel.test.ts` (Invariant rows 1–4) and implement `generatedModel.ts`.
-- [ ] Write the integration test with inline configs (`@moix197/db` cannot import the app).
-- [ ] Update `packages/db/README.md`.
+- [x] Write `generatedModel.test.ts` (Invariant rows 1–4) and implement `generatedModel.ts`.
+- [x] Write the integration test with inline configs (`@moix197/db` cannot import the app).
+- [x] Update `packages/db/README.md`.
 
 **Tests:**
 
@@ -213,18 +213,18 @@ This phase is the generator only, with no app wiring, so its one review can focu
 
 **Verification:**
 
-- [ ] The unit test passes, and the integration command passes.
-- [ ] The gate passes.
+- [x] The unit test passes, and the integration command passes.
+- [x] The gate passes.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(db): add tenant-scoped model generator for simple category configs`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>); the reviewer checks tenant safety
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(db): add tenant-scoped model generator for simple category configs`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2); the reviewer checks tenant safety
+- [x] Review-driven changes reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
@@ -253,14 +253,14 @@ This phase is the generator only, with no app wiring, so its one review can focu
 
 **Steps:**
 
-- [ ] Add the `generatedModels` field, `generatedModelSpecs` and the two builder rejections to `_core/defineIndustry.ts`.
-- [ ] Wire `models.ts`.
-- [ ] Write `generatedIndustryModels.test.ts`, following the `weddingTaskParentReference.test.ts` pattern:
+- [x] Add the `generatedModels` field, `generatedModelSpecs` and the two builder rejections to `_core/defineIndustry.ts`.
+- [x] Wire `models.ts`.
+- [x] Write `generatedIndustryModels.test.ts`, following the `weddingTaskParentReference.test.ts` pattern:
   - Use the real `resolveContext` and `runCreateLifecycle`, with `@moix197/db/server` faked so the operations are captured.
   - Read with `getData` `fetchDefault`, as in `getData-fetchers.test.ts`.
   - Deps: `getConfigByCategory`, built from `buildIndustryRegistry([...industryList, fixtureClinic])` plus the common configs, and `basicModels = buildGeneratedModels(...)`.
   - No app file other than `_core/defineIndustry.ts` and `models.ts` is edited.
-- [ ] Update `README.md`.
+- [x] Update `README.md`.
 
 **Tests:**
 
@@ -296,19 +296,19 @@ Scenario covered by `generatedIndustryModels.test.ts`:
 
 **Verification:**
 
-- [ ] The new test passes.
-- [ ] The gate passes, plus `npm run build` and the Vercel build.
-- [ ] `npm run test:integration -w @moix197/db -- generatedModel` still passes.
+- [x] The new test passes.
+- [x] The gate passes, plus `npm run build` and the Vercel build.
+- [x] `npm run test:integration -w @moix197/db -- generatedModel` still passes.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(industries): wire generated category models from the registry into basicModels`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>); the reviewer checks tenant safety
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(industries): wire generated category models from the registry into basicModels`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2); the reviewer checks tenant safety. Review-driven: README notes duplicate generatedModels key across entries throws at load; validation path uses config only, never the model (validate() then validateSync() with seqId).
+- [x] Review-driven changes reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
@@ -327,20 +327,20 @@ Scenario covered by `generatedIndustryModels.test.ts`:
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps, Verification and Phase review checkboxes are ticked in the plan file
-- [ ] The gate (typecheck, `npm test`, lint), `npm run build` and the Vercel build pass
-- [ ] `npm run test:integration -w @moix197/db` passes (the full integration suite, including `generatedModel.integration.test.ts`)
-- [ ] `git diff --stat develop -- apps/base-app/src/__tests__/fixtures apps/base-app/src/__tests__/__snapshots__ apps/base-app/src/__tests__/typedConfigsShape.test.ts apps/base-app/src/__tests__/rbacReadMatrix.test.ts` is empty
-- [ ] `npx vitest run apps/base-app/src/__tests__/industryRegistry.test.ts` passes (the import-graph guard)
-- [ ] End-to-end code review (opus) is **green with zero blocking findings and zero nits**. It covers:
+- [x] Every preceding phase's Steps, Verification and Phase review checkboxes are ticked in the plan file
+- [x] The gate (typecheck, `npm test`, lint), `npm run build` and the Vercel build pass
+- [x] `npm run test:integration -w @moix197/db` passes (the full integration suite, including `generatedModel.integration.test.ts`)
+- [x] `git diff --stat develop -- apps/base-app/src/__tests__/fixtures apps/base-app/src/__tests__/__snapshots__ apps/base-app/src/__tests__/typedConfigsShape.test.ts apps/base-app/src/__tests__/rbacReadMatrix.test.ts` is empty
+- [x] `npx vitest run apps/base-app/src/__tests__/industryRegistry.test.ts` passes (the import-graph guard)
+- [x] End-to-end code review (opus) is **green with zero blocking findings and zero nits**. (review rounds: 2; r1 nit: unticked plan boxes, fixed in 63e20343.) It covers:
   - cross-phase regressions;
   - the tenant-safety rules;
   - the CLAUDE.md invariants;
   - the additive-field contract.
-- [ ] Any changes made in response to the final review reflected back into this plan file
-- [ ] Overall success criteria met
-- [ ] `.ai/` knowledge base: none exists in this repo, so no KB impact
-- [ ] Orchestrator (user) explicitly approved the merge
+- [x] Any changes made in response to the final review reflected back into this plan file
+- [x] Overall success criteria met
+- [x] `.ai/` knowledge base: none exists in this repo, so no KB impact
+- [x] Orchestrator (user) explicitly approved the merge (user approved 2026-12-10; local develop, no push)
 
 ## Documentation
 

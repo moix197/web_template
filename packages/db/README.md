@@ -15,7 +15,7 @@ client code but only exposes utilities (sequence IDs) and types.
 
 | Subpath              | Environment   | What it contains                                      |
 | -------------------- | ------------- | ----------------------------------------------------- |
-| `@moix197/db`        | Client + Server | `getNextSeqId`, `resetSeqIdCounter`, `isUnconstrainedFilter`, type exports |
+| `@moix197/db`        | Client + Server | `getNextSeqId`, `resetSeqIdCounter`, `isUnconstrainedFilter`, type exports; `buildGeneratedModels` / `buildGeneratedCategorySchema` (server model registry only, see "Generated category models") |
 | `@moix197/db/server` | Server only     | CRUD ops, connection, config, transactions, low-level utils |
 
 ---
@@ -158,3 +158,72 @@ The `limit` and `skip` parameters are appended to the Mongoose chain in the cano
 | `resetSeqIdCounter`  | function | Reset the sequence counter (testing only). |
 | `CounterModel`, `DbModel`, `Filter`, `Models`, `GetDataFromDbProps` | types | Type-only; `CounterModel` is the model shape `getNextSeqId` takes. |
 | `isUnconstrainedFilter` | function | True when a filter would match the whole collection (see "Empty-filter guard"). Pure. |
+| `buildGeneratedModels`, `buildGeneratedCategorySchema`, `GeneratedModelSpec` | function / type | Tenant-scoped models generated from simple category configs. Imports mongoose: server model registry only (see below). |
+
+### Generated category models (`@moix197/db`, `utils/generatedModel.ts`)
+
+Builds tenant-scoped Mongoose models from the field definitions of simple
+category configs, so a simple category needs no hand-written model file.
+Hand-written models stay supported; nothing is converted.
+
+| Export | Kind | Purpose |
+| --- | --- | --- |
+| `buildGeneratedModels({ specs, existingModels, counterModel })` | function | Returns `{ [category]: Model }` for every `GeneratedModelSpec` (`{ category, config, industry? }`). Checks every spec before registering any model, so one refused spec registers nothing. `counterModel` is injected (the app's `Counter`). |
+| `buildGeneratedCategorySchema(category, config)` | function | The schema alone (no seqId hook): validates the config and returns the tenant-scoped schema. |
+| `GeneratedModelSpec` | type | `{ category, config: CategoryConfig, industry? }`. |
+
+**Fields.** The union by `name` of `forms.create.values` and `forms.update.values`:
+
+| Field type | Mongoose type |
+| --- | --- |
+| `text`, `textarea`, `select` (static string option values, or no options) | `String` |
+| `number` | `Number` |
+| `checkbox` | `Boolean` |
+| `date` | `Date` |
+| `searchableSelect` with `validation: "objectId"` | `ObjectId` |
+
+Form fields get no schema-level `required` or `enum`: validation owns both, as
+with hand-written models. No unique fields (`FieldDef` cannot declare one).
+
+**Always added** (the signature cannot remove them):
+
+- `tenantId`: `ObjectId`, required, immutable, `ref: "Tenant"`.
+- `seqId`: `Number`, required; filled per tenant in `pre("validate")` via
+  `getNextSeqId`. A document without `tenantId` gets no seqId (no counter is
+  touched) and fails validation.
+- `timestamps: true`; `strict: true` (unknown paths are stripped, never stored).
+- Indexes `{ tenantId: 1, seqId: 1 }` (unique) and `{ tenantId: 1, createdAt: -1 }`.
+  Built by mongoose `autoIndex`, like hand-written models.
+
+**Collection rule.** The collection is exactly the category key (no
+pluralization); the model name is `GeneratedCategory_<key>`. The key must be a
+plain identifier. `buildGeneratedModels` throws when a key equals an
+`existingModels` key, when it equals the `collection.collectionName` of an
+`existingModels` entry or of any other model registered with mongoose (infra
+models such as `MigrationRun` live outside the app registry; several configs
+share collections), or when two
+specs share it: a generated model never attaches to an existing collection.
+
+**Errors.** Refused configs throw `Generated model "<category>": <reason>.
+Supported field types: text, textarea, number, checkbox, date, select,
+searchableSelect(objectId). Write a hand-written model instead.` Refused:
+`requiresActiveTenant: false`, `skipRoleCheckForCreate`, `data.scope`
+`related` / `userOnly`, any other field type, `searchableSelect` without
+`objectId`, a select with non-string or runtime (`options: "<source>"`)
+values, dotted names, reserved names (`_id`, `__v`, `tenantId`, `seqId`,
+`createdAt`, `updatedAt`), conflicting Mongoose types across create and
+update, any `fieldList` / `arrayList` section, and `forms.read.values` naming a
+field that is neither a form field nor a system field.
+
+**Caching.** Returns `mongoose.models[name]` when present, else registers the
+model, so Next dev hot reload and warm serverless instances never raise
+`OverwriteModelError`. A schema change takes effect on the next process start.
+
+**Server-only.** The generator imports mongoose. Only the server model
+registry (`apps/base-app/src/data/models/models.ts`) may import it; the
+industry registry import-graph guard keeps `@moix197/db` out of the client
+bundle.
+
+Tests: `src/__tests__/generatedModel.test.ts` (offline schema) and
+`src/__tests__/integration/generatedModel.integration.test.ts` (real Mongo:
+`npm run test:integration -w @moix197/db -- generatedModel`).
