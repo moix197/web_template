@@ -22,7 +22,13 @@ import { asIndexable, callToString, readProperty } from "@moix197/helpers/src/pr
 import { isRecord } from "@moix197/helpers/src/configHelpers/readFormFields";
 import { getByPathStrict } from "@moix197/helpers/src/utils";
 import { isHookConditionMet, isHookValueEmpty } from "@moix197/helpers/src/hookCondition";
-import type { ClientSession, Filter, TransactionStepResult } from "@moix197/db/server";
+import {
+    getSystemDefaultPlanId,
+    getSystemTenantId,
+    type ClientSession,
+    type Filter,
+    type TransactionStepResult,
+} from "@moix197/db/server";
 import { runMembershipChangeGuard } from "./src/membershipGuard";
 import { resolveHookFilter } from "./src/routeHelpers";
 import { runRateLimitHook } from "./src/rateLimitHook";
@@ -116,6 +122,10 @@ const ruleFunctions: Record<string, RuleFn> = {
     },
 
     now: () => new Date(),
+
+    // Read per run, never at module load: the ids may be resolved by the bootstrap after import.
+    systemTenantId: () => getSystemTenantId(),
+    systemDefaultPlanId: () => getSystemDefaultPlanId(),
 
     // add more configs here as you need them…
 };

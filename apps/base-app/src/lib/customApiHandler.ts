@@ -25,6 +25,7 @@ import { setupAuth } from "@/config/setupAuth";
 import { setupFileExplorer } from "@/config/setupFileExplorer";
 import { setupMailer } from "@/config/setupMailer";
 import { setupDurableRateLimitStore } from "@/config/setupRateLimit";
+import { ensureSystemBootstrap, systemNotInitializedResponse } from "@/lib/systemBootstrap";
 import { setRequestLocale } from "@moix197/i18n/server";
 import { isRecord } from "@moix197/helpers";
 import { assertRouteDeployed, featureGateMiddleware } from "@/lib/industryFeatures";
@@ -298,6 +299,12 @@ function customApiHandler(
     });
 
     return async function (req: Request) {
+        // Detail is logged by the gate; the client gets a generic 503
+        try {
+            await ensureSystemBootstrap();
+        } catch {
+            return systemNotInitializedResponse();
+        }
         ensureConfigSetup();
         return composed(req);
     };

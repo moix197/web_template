@@ -6,7 +6,7 @@
  *
  * Auth: inline `requireUserWithRole` scoped to system owner (merchantAccounts are
  * system-tenant data). The caller's `tenantId` is used only for the auth lookup;
- * ALL DB queries use `systemTenantId` from `process.env.SYSTEM_TENANT_ID`.
+ * ALL DB queries use `systemTenantId`: the system tenant id (requireSystemTenantId).
  *
  * Mechanism: `useCustomActionHandler` `backendAction` branch issues a plain GET
  * with query params — no POST path is available via this mechanism. The only

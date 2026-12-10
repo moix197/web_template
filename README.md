@@ -1610,11 +1610,11 @@ QUEUE_MAX_RETRIES=3                   # Max retry attempts
 QUEUE_BACKOFF_DELAY=5000              # Retry delay (ms)
 QUEUE_SUBSCRIPTION_CRON=*/15 * * * *  # Every 15 minutes
 
-# Required
+# Optional: resolved from the database by the system bootstrap when unset
 SYSTEM_TENANT_ID=your-system-tenant-id  # For subscription workers
 ```
 
-`SYSTEM_TENANT_ID` must be the system tenant's 24-hex ObjectId. Every request-time filter pinned to the system tenant reads it through `requireSystemTenantId()` (`apps/base-app/src/lib/systemTenant.ts`), which throws when it is unset or malformed, so a missing value fails the request instead of collapsing `{ tenantId }` into a filter that matches every tenant (`/api/global/data`, `system.*` bulk reads, admin queue / user-activity routes, payment and subscription routes, payment webhooks).
+`SYSTEM_TENANT_ID` is optional. Resolution order: the env value when set (non-blank), else the id the [system bootstrap](#system-seed-automatic-first-boot-bootstrap) resolved from the database. A set value must be the system tenant's 24-hex ObjectId. Every request-time filter pinned to the system tenant reads it through `requireSystemTenantId()` (`apps/base-app/src/lib/systemTenant.ts`), which throws when the id is unresolved or malformed, so a missing value fails the request instead of collapsing `{ tenantId }` into a filter that matches every tenant (`/api/global/data`, `system.*` bulk reads, admin queue / user-activity routes, payment and subscription routes, payment webhooks). Those routes run after the bootstrap gate, so the id is resolved by then.
 
 **3. Start Your Application**
 
@@ -2921,7 +2921,7 @@ ENABLE_QUEUE_WORKERS=false  # Disable workers
 ENABLE_QUEUE_WORKERS=true
 REDIS_HOST=your-redis-server
 REDIS_URL=redis://:your-password@your-redis-server:6379
-SYSTEM_TENANT_ID=your-system-tenant-id
+SYSTEM_TENANT_ID=your-system-tenant-id   # optional: else resolved from the DB by the system bootstrap
 ```
 
 **Behavior:**
@@ -2997,9 +2997,9 @@ console.log(metrics);
     ```bash
     echo $ENABLE_QUEUE_WORKERS  # Should be "true"
     ```
-2. **Check `SYSTEM_TENANT_ID` is set:**
+2. **Check the system tenant id resolves:** either `SYSTEM_TENANT_ID` is set, or the startup log shows no `[Bootstrap]` error (bootstrap resolves the id from the database before workers start). A `System tenant id unresolved ... skipping worker initialization` warning means neither happened: fix the bootstrap error; the workers then start on the first request whose bootstrap succeeds (no restart needed).
     ```bash
-    echo $SYSTEM_TENANT_ID  # Should be your tenant ID
+    echo $SYSTEM_TENANT_ID  # Your tenant ID, or empty when the DB-resolved id is used
     ```
 3. **Review console logs** for errors during initialization
 
@@ -3140,7 +3140,7 @@ EMAIL_FROM=noreply@yourdomain.com
 
 # Security
 PAYMENT_ENCRYPTION_KEY=your-256-bit-key
-SYSTEM_TENANT_ID=your-system-tenant-id
+SYSTEM_TENANT_ID=your-system-tenant-id   # optional: else resolved from the DB by the system bootstrap
 
 # File Uploads
 UPLOADS_ROOT_PATH=/path/to/uploads
@@ -4062,7 +4062,7 @@ PAYMENT_ENCRYPTION_KEY=your-256-bit-encryption-key  # For merchant account crede
 PAYMENT_ENCRYPTION_SALT=your-encryption-salt
 
 # System
-SYSTEM_TENANT_ID=your-system-tenant-id              # Admin tenant ID (required for workers)
+SYSTEM_TENANT_ID=your-system-tenant-id              # Optional: admin tenant ID; else resolved from the DB by the system bootstrap
 UPLOADS_ROOT_PATH=path_to_uploads_directory         # File upload directory
 UPLOAD_MAX_BYTES=26214400                           # Optional: per-file upload cap (default 25 MiB)
 API_JSON_MAX_BYTES=1048576                          # Optional: body cap for middleware routes, any non-multipart content-type (default 1 MiB; create/update/bulkCreate/bulkUpdate allow 8 MiB; Vercel itself caps bodies at 4.5 MB)
@@ -4165,11 +4165,11 @@ DISCARD_CLEANUP_CRON=0 3 * * *                      # Schedule override of the a
 ENABLE_DISCARD_EMAIL_CLEANUP=                       # "true"/"false" overrides the job's enabled flag
 ENABLE_AI_STALLED_RECOVERY=                         # "true"/"false" overrides the job's enabled flag
 
-# System seed (scripts/seed-system.ts) and branding
-SYSTEM_TENANT_NAME=
-SYSTEM_TENANT_SLUG=
-SYSTEM_OWNER_NAME=
-SYSTEM_OWNER_EMAIL=
+# System bootstrap (first request / scripts/seed-system.ts) and branding
+SYSTEM_TENANT_NAME=                                 # Default "System" (only used when the system tenant is created)
+SYSTEM_TENANT_SLUG=                                 # Default "system"
+SYSTEM_OWNER_NAME=                                  # Default: the owner email's local part
+SYSTEM_OWNER_EMAIL=                                 # Required on a fresh database: the one system owner
 SYSTEM_USER_IMAGE=
 NEXT_PUBLIC_SYSTEM_TENANT_SLUG=                     # Dashboard layout treats this tenant slug as the system tenant
 
@@ -4178,6 +4178,66 @@ MCP_TRANSPORT=stdio                                 # "stdio" (default) or "http
 MCP_HOST=127.0.0.1                                  # http transport bind host
 MCP_PORT=5050                                       # http transport port
 ```
+
+### System seed: automatic first-boot bootstrap
+
+A fresh database sets itself up on the first request; only `SYSTEM_OWNER_EMAIL` is needed. Every `customApiHandler` route, the NextAuth route (`/api/auth/*`) and `/api/cron/tick` first await `ensureSystemBootstrap()` (`apps/base-app/src/lib/systemBootstrap.ts`); in Docker `instrumentation.ts` also runs it at startup, before the rate-limit store and the workers. If that startup run fails, the workers start (once per instance, either queue driver) on the first later request whose bootstrap succeeds (`onSystemBootstrapSuccess`). It creates, exactly once even when several instances cold-start together:
+
+-   the system tenant (`isSystem: true`, slug `SYSTEM_TENANT_SLUG` or `system`; a partial unique index allows only one),
+-   the owner user for `SYSTEM_OWNER_EMAIL` (`users.role: "owner"`) and its active `owner` membership,
+-   the `FREE` and `PREMIUMT` system plans.
+
+Every write is a find-or-create on a unique index (index builds are awaited first), so concurrent runs converge on one set. The ids are then resolved from the database and cached in memory (`getSystemTenantId()` / `getSystemDefaultPlanId()` from `@moix197/db/server`).
+
+**Explicit ids win.** With `SYSTEM_TENANT_ID` set (non-blank), bootstrap only verifies it: it must be an existing `isSystem` tenant and, when set, `SYSTEM_DEFAULT_PLAN_ID` must be a plan of that tenant. It never writes or creates anything. Blank values (`SYSTEM_TENANT_ID=`) count as unset.
+
+**Owner rules.**
+
+-   The owner is `SYSTEM_OWNER_EMAIL` only, matched trimmed and lowercased. An existing row for that address (e.g. the owner signed in with Google first) is promoted in place; a single legacy mixed-case row is adopted.
+-   Once the system tenant has any `owner` membership, bootstrap never elevates anyone again. Changing `SYSTEM_OWNER_EMAIL` afterwards only logs a warning: transfer ownership manually (set `users.role` and the system-tenant `userTenants` row of the new owner, demote the old one).
+-   A banned row is never promoted, and several case-variant rows for the address are refused (`npm run users:normalize-accounts`).
+-   If the owner already has a non-owner (or inactive) membership in the system tenant, it is never upgraded automatically: each boot logs the warning `[Bootstrap] SYSTEM_OWNER_EMAIL's system-tenant membership is not an active owner membership`. Set that `userTenants` row to `role: "owner"`, `status: "active"` by hand.
+
+**Failures.** Until bootstrap succeeds, API and auth requests return `503 { err: true, message: "Server is not initialized" }` (no detail); the cause is logged with the `[Bootstrap]` prefix:
+
+| Log message | Fix |
+|---|---|
+| `SYSTEM_OWNER_EMAIL is required to create the system tenant on a fresh database` | set `SYSTEM_OWNER_EMAIL` |
+| `SYSTEM_TENANT_ID=<id> is not a system tenant in database <DB_NAME>` | fix the id or unset it |
+| `SYSTEM_DEFAULT_PLAN_ID=<id> is not a system plan ...` | fix the id or unset it |
+| `SYSTEM_OWNER_EMAIL belongs to a banned user` | unban it or change `SYSTEM_OWNER_EMAIL` |
+| `SYSTEM_OWNER_EMAIL matches several accounts` | `npm run users:normalize-accounts` |
+| `a regular tenant already uses the system tenant slug` | set `SYSTEM_TENANT_SLUG` |
+| `bootstrap timed out` | retried automatically (index builds keep running) |
+| index build error on `isSystem_1` | the database holds two `isSystem: true` tenants; remove the extra one |
+
+A failed attempt is retried by later requests after a backoff (1 s, doubling, capped at 60 s); requests inside the window get the 503 without touching the database. Everything after the DB connection is capped at 8 s. Expected cost: on an already bootstrapped database about one index-init round per model plus 2–4 lookups once per instance; on a fresh database about 10 more writes. After the first success the check is one in-memory boolean.
+
+**`npm run seed:system -w web_template` is optional.** It runs the same bootstrap (requires `DB_NAME` and `SYSTEM_OWNER_EMAIL`) and prints `SYSTEM_TENANT_ID` / `SYSTEM_DEFAULT_PLAN_ID`; it is idempotent.
+
+### Database migrations
+
+Small one-time data migrations live in `apps/base-app/src/migrations/index.ts` (`export const migrations: readonly Migration[]`; ships empty). After the system ids are cached (both bootstrap modes), the bootstrap runs them in order with `runPendingMigrations` (`@moix197/db/server`). Each one runs **exactly once per database**, on whichever instance bootstraps first, under Docker and Vercel and with either queue driver (the runner uses no queue):
+
+-   Each migration is claimed in the `migrationruns` collection (`MigrationRun` model: `tenantId` = system tenant, `migrationId`, `status` `running | completed | failed`, `leaseUntil`, `completedAt?`, `error?`; unique `{ tenantId, migrationId }`; no TTL, rows are permanent history). The claim is an upsert that only matches a `failed` row or a `running` row whose 5-minute lease expired; a concurrent claim hits the unique index.
+-   A migration held by another instance under a live lease stops the run: later migrations never run before an earlier one completes. This instance keeps serving and does not retry them until its next bootstrap (new instance, restart or redeploy).
+-   A throwing `up` marks its row `failed` (error truncated to 500 chars), logs `[Migrations] <id> failed: <message>` and fails the bootstrap: requests get the generic `503` and the gate's backoff retries it. A failed row is reclaimed automatically on the next attempt; an expired `running` row only by the next bootstrap that reaches it.
+
+**Rules** (also in the registry file header):
+
+-   every `up` is idempotent and safe to re-run after a partial run: use `$set` or conditional filters, never a blind `$inc` or an insert without a unique key;
+-   backward-compatible with the previous release (expand/contract): other instances may still run the old code;
+-   finishes well inside one serverless invocation (60 s): split large backfills over several migrations, or move them to a queue job;
+-   append-only; ids are `YYYY-MM-DD-slug`; never edit or reorder a shipped migration.
+
+One bad migration returns `503` on every deployment that runs it (fail closed). **Status:** `GET /api/health/detailed` (behind `HEALTH_SECRET`) reports `migrations: { status: "ok" | "pending" | "failed", id? }` and is `degraded` (`503`) while one is pending or failed; the public `/api/health` shows nothing about migrations.
+
+**Manual recovery:**
+
+1. Read `GET /api/health/detailed` with `HEALTH_SECRET` and the `[Migrations]` log line to get the id and the error.
+2. Fix the code and redeploy. The `failed` row is reclaimed automatically.
+3. Emergency skip: `db.migrationruns.updateOne({ migrationId: "<id>" }, { $set: { status: "completed", completedAt: new Date() } })`.
+4. Stuck `running` row after a crash: nothing reclaims it at expiry on its own, because an instance that found it held under a live lease counts its bootstrap as done (e.g. after a fast Docker restart). After the lease expires (5 min), or after you delete that row, restart or redeploy.
 
 ### `APP_SECRET`: one root secret
 
@@ -4264,7 +4324,7 @@ Applies to Docker and Vercel deployments:
 -   **What the shipped Docker default means:** `docker-compose.yml` leaves `RATE_LIMIT_TRUSTED_PROXY` and `RATE_LIMIT_REQUIRE_CLIENT_IP` empty and binds the app on `0.0.0.0`. In that state the app knows **no client IP**: only the site-wide caps apply (send-magic-link 30/min, verify-otp 30/min, pwa-bridge/create 60/min for the whole site), so **a single client can exhaust the login caps and block sign-in for everyone** until the window resets. Before going to production either set `RATE_LIMIT_TRUSTED_PROXY` to your proxy hop count (with `APP_BIND_ADDRESS=127.0.0.1` or a firewall), or set `RATE_LIMIT_REQUIRE_CLIENT_IP=true` (strict mode: refuse to start without a client IP).
 -   **Do not expose the app port when proxied:** `docker-compose.yml` publishes the app on `${APP_BIND_ADDRESS:-0.0.0.0}:${APP_PORT}`. With `RATE_LIMIT_TRUSTED_PROXY` set, a client that reaches the port directly writes the rightmost `X-Forwarded-For` entry itself and picks its own rate-limit IP. Set `APP_BIND_ADDRESS=127.0.0.1` (proxy on the same host) or firewall the port so only the proxy can reach it.
 -   **Rate-limit counters collection:** durable rate limits use the Mongo collection `ratelimitcounters` (unique `{ tenantId, key }`, TTL on `expiresAt`). An older limiter stored counters in `ratelimitbuckets` with a unique `{ tenantId, key, windowStart }` index; the new model deliberately does not reuse it, so nothing needs migrating. On a deployment that ran the old limiter, `ratelimitbuckets` is unused and can be dropped once its last window has expired (`db.ratelimitbuckets.drop()`).
--   **Health:** set `HEALTH_SECRET` to use `/api/health/detailed` and `/api/health/queue` (`Authorization: Bearer ...`); `/api/health` stays public.
+-   **Health:** set `HEALTH_SECRET` to use `/api/health/detailed` and `/api/health/queue` (`Authorization: Bearer ...`); `/api/health` stays public. `/api/health/detailed` also reports the database migration status (see "Database migrations").
 
 ## ☁️ Serverless deployment (Vercel Hobby)
 
@@ -4282,7 +4342,7 @@ Free-tier alternative to the Docker stack: **Vercel Hobby + MongoDB Atlas M0 + S
 
 1. **MongoDB Atlas M0** (free): create a cluster and a database user. Under Network Access allow `0.0.0.0/0` (Vercel has no fixed egress IPs). Copy the `mongodb+srv://` URI.
 2. **Supabase** (free): create a project and a storage bucket named `files`. Copy the project URL, anon key and service role key. If you render Supabase images with `next/image`, add your project host to `images.domains` in `apps/base-app/next.config.mjs` (it currently lists the template's host).
-3. **Seed the system tenant** once from your machine against Atlas: put the Atlas `DB_CONN_STRING`/`DB_NAME` and `SYSTEM_*` values in your local env and run `npm run seed:system`. Copy the created system tenant id and default plan id into `SYSTEM_TENANT_ID` / `SYSTEM_DEFAULT_PLAN_ID`.
+3. **System tenant: nothing to seed.** Set `SYSTEM_OWNER_EMAIL` in the Vercel env; the first request (any API route, sign-in or the cron tick) creates the system tenant, owner and plans exactly once, even when several instances cold-start together (see [System seed: automatic first-boot bootstrap](#system-seed-automatic-first-boot-bootstrap)). The cold start that bootstraps pays up to 8 s extra. `npm run seed:system` is optional; an already set `SYSTEM_TENANT_ID` / `SYSTEM_DEFAULT_PLAN_ID` keeps working unchanged.
 4. **Google OAuth**: add `https://<your-domain>/api/auth/callback/google` as an authorized redirect URI.
 5. **Upstash Redis is not needed** on Vercel. `REDIS_URL` (including `rediss://` TLS) only applies to `QUEUE_DRIVER=bullmq` on a long-running host; BullMQ workers poll Redis constantly and would exhaust a free Upstash command quota.
 
@@ -4313,13 +4373,13 @@ Recurring jobs (subscription lifecycle every 15 min, AI stalled-draft recovery e
 -   **cron-job.org**: URL `https://<your-domain>/api/cron/tick`, method GET, header `Authorization: Bearer <CRON_SECRET>`, schedule every 5 minutes.
 -   **Upstash QStash** schedule: destination the same URL, cron `*/5 * * * *`, forward header `Authorization: Bearer <CRON_SECRET>`.
 
-The tick returns `401` without the bearer, `409` if `QUEUE_DRIVER` is not `inline`, and otherwise `200` with `{ windowMinutes, registered, ran, failed, results[] }`. For each job it takes the latest cron occurrence in `(now - window - 60s, now + 30s]`, so ticks that arrive a little early or late still match. Before running, it atomically claims that occurrence in Mongo (collection `recurringjobruns`, one `lastRunAt` per `queue:jobName`). Each occurrence therefore runs at most once, even when the 5-minute tick and the daily backstop overlap or run on different instances. Override the window per call with `?window=<minutes>` (max 1440). The tick returns `500` if worker setup failed (e.g. `SYSTEM_TENANT_ID` missing) or no processors are registered.
+The tick returns `401` without the bearer, `409` if `QUEUE_DRIVER` is not `inline`, and otherwise `200` with `{ windowMinutes, registered, ran, failed, results[] }`. For each job it takes the latest cron occurrence in `(now - window - 60s, now + 30s]`, so ticks that arrive a little early or late still match. Before running, it atomically claims that occurrence in Mongo (collection `recurringjobruns`, one `lastRunAt` per `queue:jobName`). Each occurrence therefore runs at most once, even when the 5-minute tick and the daily backstop overlap or run on different instances. Override the window per call with `?window=<minutes>` (max 1440). The tick returns `500` if worker setup failed (e.g. the system tenant id is unresolved: `SYSTEM_TENANT_ID` unset and bootstrap not completed) or no processors are registered.
 
 **Time zone:** cron expressions (`scheduledJobs.ts`, `QUEUE_SUBSCRIPTION_CRON`, etc.) are evaluated in the server's local time zone, which is **UTC on Vercel**. For example, `0 3 * * *` runs at 03:00 UTC. `GET /api/health/queue` lists the registered processors and recurring jobs.
 
 ### Durable rate limits
 
-`@moix197/rate-limit` counts in Redis when healthy and otherwise in per-process memory, which on Vercel means a limit is not enforced across instances. Limits that guard money or unauthenticated email/writes are declared `durable: true` and, without Redis, are counted in Mongo instead (collection `ratelimitcounters`: `tenantId = SYSTEM_TENANT_ID`, one doc per `key` + fixed-window start, unique `{ tenantId, key }`, TTL on `expiresAt`). The store is registered by `apps/base-app/src/config/setupRateLimit.ts` and needs `SYSTEM_TENANT_ID`; a value that is not a 24-hex ObjectId throws at startup (instrumentation) instead of failing every rate-limited request.
+`@moix197/rate-limit` counts in Redis when healthy and otherwise in per-process memory, which on Vercel means a limit is not enforced across instances. Limits that guard money or unauthenticated email/writes are declared `durable: true` and, without Redis, are counted in Mongo instead (collection `ratelimitcounters`: `tenantId` = the system tenant id, one doc per `key` + fixed-window start, unique `{ tenantId, key }`, TTL on `expiresAt`). The store is registered by `apps/base-app/src/config/setupRateLimit.ts` with `SYSTEM_TENANT_ID` when set, else the id the system bootstrap resolved from the database; with neither it is not registered (warning). A set value that is not a 24-hex ObjectId throws at startup (instrumentation) instead of failing every rate-limited request.
 
 | Durable limit | Where | Store |
 |---|---|---|

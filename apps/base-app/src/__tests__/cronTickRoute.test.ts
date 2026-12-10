@@ -19,6 +19,7 @@ vi.mock("@moix197/queue/server", () => ({
     },
 }));
 vi.mock("@/config/setupWorkers", () => ({ ensureWorkersReady: mocks.ensureWorkersReady }));
+vi.mock("@/lib/systemBootstrap", () => ({ ensureSystemBootstrap: vi.fn(async () => undefined) }));
 
 import { GET } from "../app/api/cron/tick/route";
 

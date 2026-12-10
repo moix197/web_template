@@ -16,6 +16,8 @@ const ENGINE_RULES = [
     "now",
     "tokenHash",
     "userId",
+    "systemTenantId",
+    "systemDefaultPlanId",
 ] as const satisfies readonly ModifiedValueRule[];
 const ENTRY_KEYS = new Set(["name", "rule", "valueToUse", "fallbackValueToUse", "params"]);
 

@@ -78,6 +78,11 @@ vi.mock("@/config/setupRateLimit", () => ({
     setupDurableRateLimitStore: vi.fn(),
 }));
 
+// Bootstrap gate is covered by customApiHandlerBootstrap.test.ts
+vi.mock("@/lib/systemBootstrap", () => ({
+    ensureSystemBootstrap: vi.fn(async () => undefined),
+}));
+
 // Import after mocks so the module picks them up
 import { customApiHandler } from "../lib/customApiHandler";
 import { composeMiddleware, refreshLocaleFromUserPreferences, tryGetRequestContext } from "@moix197/next-server";
