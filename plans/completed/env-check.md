@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-09
 **Branch:** `feat/env-check`
-**Status:** in-progress (started 2026-12-10)
+**Status:** completed (2026-12-10)
 **Depends on:** hard: `app-secret` (flag semantics, `isUsableAppSecret`); soft: `first-boot-setup` (`SYSTEM_IDS_REQUIRED` flip), `local-run` (`SMTP_URL` transport)
 
 ## Context
@@ -339,14 +339,14 @@ Helpers (in `schema.ts`): `isSet` (trimmed non-empty), `anySet`, `secretOk(ctx, 
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build` and the Vercel-mode build pass
-- [ ] Scripted: stripped env via `npm run env:check` -> exit 1 + report; baseline -> exit 0
-- [ ] End-to-end code review (opus) **green with zero blocking findings and zero nits**: no value leakage, build never validates, rollout rule honored by every rule, both values of both flags, CLAUDE.md invariants
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Overall success criteria met
-- [ ] `.ai/` absent in this repo: no KB sync needed
-- [ ] Orchestrator (user) explicitly approved the merge
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build` and the Vercel-mode build pass
+- [x] Scripted: stripped env via `npm run env:check` -> exit 1 + report; baseline -> exit 0
+- [x] End-to-end code review (opus) **green with zero blocking findings and zero nits**: no value leakage, build never validates, rollout rule honored by every rule, both values of both flags, CLAUDE.md invariants
+- [x] Review-driven changes reflected back into this plan file (r1 yellow 1 nit: apps/base-app/README.md listed malformed system ids with plan-phase wording, fixed ec4f781f; r2 green. Gate @1c2988b1 after merging develop 354a7c56: tc 27/27, lint ok, 457/7978, payments 51/1, base-app integ 8/8, build + Vercel ok)
+- [x] Overall success criteria met
+- [x] `.ai/` absent in this repo: no KB sync needed
+- [x] Orchestrator (user) explicitly approved the merge (pre-authorized by the POC factory brief; merge into develop done by the orchestrator)
 
 ## Documentation
 
