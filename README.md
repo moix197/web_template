@@ -4358,8 +4358,8 @@ docker compose build                # Rebuild after code changes
 ### Database
 
 ```bash
-mongosh                             # Connect to MongoDB shell
-rs.status()                         # Check replica set status
+docker compose exec mongo mongosh  # Connect to the bundled local MongoDB shell
+rs.status()                         # Then, inside mongosh: replica set status
 ```
 
 ## 🔐 Webhook & integration deploy notes
@@ -4466,18 +4466,18 @@ Durable limits **fail closed**: if the counter cannot be read or written, the ca
 ### Quick Start (Local)
 
 ```bash
-# 1. Create .env (compose reads it via `env_file: .env`)
-cp .env.docker.example .env
+# 1. Create a minimal .env (compose reads it via `env_file: .env`).
+#    Do NOT copy .env.docker.example for a local run: its placeholder values
+#    (DB_CONN_STRING, AWS_SES_*, SYSTEM_TENANT_ID, ...) would override the local defaults.
+printf 'APP_SECRET=%s\nSYSTEM_OWNER_EMAIL=you@example.com\n' "$(openssl rand -hex 32)" > .env
 
-# 2. Keep only the two required values at the top, or add them if you start from an empty file:
-#    APP_SECRET=<openssl rand -hex 32>
-#    SYSTEM_OWNER_EMAIL=you@example.com
+# 2. Edit SYSTEM_OWNER_EMAIL to your address
 
 # 3. Build and start everything
 docker compose up
 ```
 
-Every other variable in `.env.docker.example` is optional for a local run. The bare `docker compose up` also loads `docker-compose.override.yml`, which adds the bundled Mongo, Mailpit and local defaults (`DB_CONN_STRING`, `SMTP_URL`, `EMAIL_FROM`, `NEXTAUTH_URL`, `BASE_URL`); a value you set in `.env` always wins. The first boot creates the system tenant and the owner for `SYSTEM_OWNER_EMAIL` (see "First boot" in the app-secret / first-boot-setup notes above).
+Every other variable is optional for a local run. The bare `docker compose up` also loads `docker-compose.override.yml`, which adds the bundled Mongo, Mailpit and local defaults (`DB_CONN_STRING`, `SMTP_URL`, `EMAIL_FROM`, `NEXTAUTH_URL`, `BASE_URL`); a value you set in `.env` always wins. The first boot creates the system tenant and the owner for `SYSTEM_OWNER_EMAIL` (see [System seed: automatic first-boot bootstrap](#system-seed-automatic-first-boot-bootstrap)).
 
 **First sign-in:**
 
@@ -4503,13 +4503,7 @@ Local `docker compose up` runs 5 containerized services:
 
 ### Environment Configuration
 
-Copy the template to `.env`:
-
-```bash
-cp .env.docker.example .env
-```
-
-`.env.docker.example` is only the template; the file compose reads is `.env`. Minimal local `.env`:
+The file compose reads is `.env`. `.env.docker.example` is a full template for servers: `cp .env.docker.example .env` and fill in real values. For a local run do not copy it as is, because its placeholder `DB_CONN_STRING`, `AWS_SES_*` (SES wins over Mailpit), `SYSTEM_TENANT_ID`, `SYSTEM_DEFAULT_PLAN_ID` and `NEXTAUTH_SECRET` would replace the local defaults; if you do, delete or blank those lines. Minimal local `.env`:
 
 ```bash
 APP_SECRET=<openssl rand -hex 32>   # derives the session, health, realtime and other internal secrets
@@ -4894,6 +4888,8 @@ Servers use an external MongoDB (replica set required; the bundled Mongo is loca
 
 **Step 3: Deploy Application**
 
+Staging runs the base file alone (`docker compose -f docker-compose.yml ...`); production runs both files (`-f docker-compose.yml -f docker-compose.prod.yml`). The commands below are the production form; for staging drop the second `-f`.
+
 ```bash
 # Clone/pull latest code
 git pull origin main  # or develop for staging
@@ -4907,8 +4903,8 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml build
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 
 # Check status
-docker compose ps
-docker compose logs -f
+docker compose -f docker-compose.yml -f docker-compose.prod.yml ps
+docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f
 ```
 
 ### GitHub Actions CI/CD
@@ -4936,7 +4932,7 @@ docker compose logs -f
 **Docker health checks:**
 
 ```bash
-docker compose ps  # Shows health status
+docker compose ps  # Shows health status (on a server add the -f files)
 ```
 
 Containers automatically restart if health checks fail.
