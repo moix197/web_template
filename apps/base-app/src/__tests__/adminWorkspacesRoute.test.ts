@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // to the real registry.
 
 const SYSTEM = "64b000000000000000000009";
+const DEFAULT_PLAN = "64b0000000000000000000c1";
 const OPERATOR = "64b0000000000000000000e1";
 const OTHER_USER = "64b0000000000000000000f1";
 const EXISTING_TENANT = "64b0000000000000000000a1";
@@ -155,6 +156,8 @@ beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.unstubAllEnvs();
     process.env.SYSTEM_TENANT_ID = SYSTEM;
+    // develop resolves planId per request and fails closed when unset
+    process.env.SYSTEM_DEFAULT_PLAN_ID = DEFAULT_PLAN;
     db.store.tenants = [];
     db.store.userTenants = [];
     auth.requireUserWithRole.mockResolvedValue(makeGuardResult());
