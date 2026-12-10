@@ -15,6 +15,7 @@ import type { MiddlewareModule, RequestContext } from "@moix197/next-server";
 // Relative imports: `configs.ts` (required by the MCP server without the `@/` alias) imports this file.
 import { industryRegistry } from "../industries/registry";
 import { resolveFeatures } from "../industries/_core/defineIndustry";
+import { listActiveIndustries, SYSTEM_INDUSTRY_KEY } from "../industries/activeIndustries";
 import {
     FEATURE_CATEGORIES,
     FEATURE_RELATED_ENTRIES,
@@ -100,13 +101,10 @@ export const ENFORCED_ELSEWHERE: Readonly<Record<string, string>> = {
     "health/queue": "HEALTH_SECRET bearer endpoint (mapped to none).",
 };
 
-const SYSTEM_INDUSTRY_KEY = "system";
 const NO_FEATURES: ReadonlySet<IndustryFeature> = new Set();
 
-/** Non-legacy industries (registry entries). `poc-workspaces` narrows this to the deployment subset. */
-export function listActiveIndustries() {
-    return industryRegistry.list;
-}
+/** Single source shared with the client-safe `industries/featureKeys.ts`. */
+export { listActiveIndustries };
 
 /** Features some non-system industry of the deployment has. */
 export function deploymentFeatures(): ReadonlySet<IndustryFeature> {
