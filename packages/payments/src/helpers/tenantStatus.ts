@@ -1,4 +1,5 @@
 import type { LifecycleStatus } from "@moix197/helpers";
+import { getSystemDefaultPlanId } from "@moix197/db/server";
 import type {
     GetDataFromDb,
     ModelRegistry,
@@ -62,12 +63,13 @@ function isBillingTransition(from: unknown, to: LifecycleStatus): boolean {
 }
 
 /**
- * The tenant status a plan grants: `paused` (read-only) for no plan or
- * `SYSTEM_DEFAULT_PLAN_ID`, `active` for any other plan; null when
- * `SYSTEM_DEFAULT_PLAN_ID` is not configured.
+ * The tenant status a plan grants: `paused` (read-only) for no plan or the
+ * default plan, `active` for any other plan; null when no default plan is
+ * resolved. The default plan is `SYSTEM_DEFAULT_PLAN_ID` when set, else the
+ * id the system bootstrap resolved from the database.
  */
 export function tenantStatusForPlan(planId: { toString(): string } | null | undefined): LifecycleStatus | null {
-    const defaultPlanId = process.env.SYSTEM_DEFAULT_PLAN_ID;
+    const defaultPlanId = getSystemDefaultPlanId();
     if (!defaultPlanId) return null;
     return !planId || planId.toString() === defaultPlanId ? "paused" : "active";
 }

@@ -13,6 +13,7 @@ import type { HookAction } from "@moix197/helpers";
 import { basicModels } from "@/data/models/models";
 import { basicConfigs } from "@/data/config/configs";
 import { getDataFromDb, addItemToDb, updateItemFromDb, findOneAndUpdateInDb, deleteItemFromDb, checkIfItemExistsOnDb, claimRecurringJobRun } from "@moix197/db/server";
+import { getSystemTenantId } from "@moix197/db/utils/systemIds";
 import { circuitBreaker } from "@moix197/observability/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import RecurringJobRun from "@/data/models/RecurringJobRun.model";
@@ -209,7 +210,8 @@ async function initializeAllWorkers(systemTenantId: string): Promise<void> {
  * - ENABLE_QUEUE_WORKERS=true - Enable workers (typically staging/production only)
  * - QUEUE_DRIVER=inline - Serverless mode: processors are always registered
  *   (no Redis, ENABLE_QUEUE_WORKERS ignored); jobs run in-process
- * - SYSTEM_TENANT_ID - Required for worker initialization
+ * - SYSTEM_TENANT_ID - Optional: when unset, the system tenant id resolved by
+ *   the system bootstrap is used; workers are skipped until one of them exists
  */
 function setupWorkers() {
     // Skip if already initialized (singleton pattern)
@@ -236,11 +238,11 @@ function setupWorkers() {
     );
 
     try {
-        const systemTenantId = process.env.SYSTEM_TENANT_ID;
+        const systemTenantId = getSystemTenantId();
 
         if (!systemTenantId) {
             console.warn(
-                "[Setup] SYSTEM_TENANT_ID not set, skipping worker initialization"
+                "[Setup] System tenant id unresolved (SYSTEM_TENANT_ID unset and bootstrap has not completed), skipping worker initialization"
             );
             return;
         }
@@ -295,7 +297,7 @@ function setupWorkers() {
 /**
  * Run setupWorkers() if it hasn't run (or failed) in this process and wait
  * until every processor and scheduled job is registered. Rejects when setup
- * failed or could not start (e.g. SYSTEM_TENANT_ID missing). Used by
+ * failed or could not start (e.g. system tenant id unresolved). Used by
  * /api/cron/tick, which can be the first request a fresh instance receives.
  */
 function ensureWorkersReady(): Promise<void> {
@@ -303,7 +305,9 @@ function ensureWorkersReady(): Promise<void> {
     return (
         globalForWorkers.__workersSetupPromise ??
         Promise.reject(
-            new Error("Queue workers not initialized (is SYSTEM_TENANT_ID set?)")
+            new Error(
+                "Queue workers not initialized (system tenant id unresolved: set SYSTEM_TENANT_ID or let bootstrap complete)"
+            )
         )
     );
 }

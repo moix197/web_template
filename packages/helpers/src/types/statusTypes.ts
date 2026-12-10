@@ -298,6 +298,17 @@ export const JobStatusValues = ["completed", "failed", "throttled"] as const;
 export type JobStatus = (typeof JobStatusValues)[number];
 
 // =============================================
+// MIGRATION RUN STATUS
+// For the claimed-once database migration runner
+// running → completed | failed → running (reclaimed); expired running lease → running
+// =============================================
+export const MigrationRunStatusValues = ["running", "completed", "failed"] as const;
+export type MigrationRunStatus = (typeof MigrationRunStatusValues)[number];
+
+/** Accepts a raw stored value (unknown rows read as not completed). */
+export const isMigrationCompleted = (s: unknown): boolean => s === "completed";
+
+// =============================================
 // STATUS TRANSITION HELPERS
 // Shared by frontend (select filtering) and backend (validation)
 // =============================================

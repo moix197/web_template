@@ -1,12 +1,20 @@
 import { NextResponse } from "next/server";
 import Redis from "ioredis";
-import { connectToDatabase } from "@moix197/db/server";
+import {
+    connectToDatabase,
+    getMigrationsStatus,
+    getSystemTenantId,
+    type MigrationsStatus,
+} from "@moix197/db/server";
 import { getRedisOptionsFromEnv, isInlineQueueDriver } from "@moix197/queue/server";
 import { rejectUnauthorizedHealthRequest } from "@/lib/healthAuth";
+import MigrationRun from "@/data/models/MigrationRun.model";
+import { migrations } from "@/migrations";
 
 /**
  * Detailed health check endpoint
  * Verifies MongoDB and Redis connectivity (Redis is skipped with QUEUE_DRIVER=inline)
+ * and the database migrations (degraded while one is pending or failed)
  * Returns 200 OK if all dependencies are healthy, 503 if any are unhealthy
  * Auth: `Authorization: Bearer ${HEALTH_SECRET}` (401 otherwise; public liveness is /api/health)
  */
@@ -23,6 +31,14 @@ interface HealthChecks {
         | { status: HealthStatus; ping?: string }
         | { status: "skipped"; driver: "inline" };
     realtime?: { driver: string };
+    migrations?: MigrationsStatus;
+}
+
+/** Migration state for this database; pending when this instance has no system tenant resolved yet. */
+async function readMigrationsStatus(): Promise<MigrationsStatus> {
+    const tenantId = getSystemTenantId();
+    if (!tenantId) return migrations.length ? { status: "pending", id: migrations[0].id } : { status: "ok" };
+    return getMigrationsStatus({ tenantId, migrations, runModel: MigrationRun });
 }
 
 export async function GET(req: Request) {
@@ -64,6 +80,17 @@ export async function GET(req: Request) {
         console.error("[HealthCheck] MongoDB check failed:", error);
         checks.mongodb = { status: "unhealthy" };
         overallHealthy = false;
+    }
+
+    // Check migrations (a read would wait for a connection that is not there)
+    if (checks.mongodb?.status === "healthy") {
+        try {
+            checks.migrations = await readMigrationsStatus();
+            if (checks.migrations.status !== "ok") overallHealthy = false;
+        } catch (error) {
+            console.error("[HealthCheck] Migrations check failed:", error);
+            overallHealthy = false;
+        }
     }
 
     // Check Redis connection (not used by the inline queue driver)

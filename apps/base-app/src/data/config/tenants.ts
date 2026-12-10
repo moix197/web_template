@@ -113,10 +113,8 @@ const tenants = defineCategoryConfig({
             },
             staticValues: {
                 status: "active",
-                tenantId: process.env.SYSTEM_TENANT_ID, //Replace with the actual system Tenant id
                 parentModel: "Tenant",
                 ownerType: "tenant",
-                planId: process.env.SYSTEM_DEFAULT_PLAN_ID, // Replace with actual FREE TIER plan ID
                 // Trial tracking in meta field (sparse data - only free plan uses this)
                 meta: {
                     trial: {
@@ -124,8 +122,11 @@ const tenants = defineCategoryConfig({
                     },
                 },
             },
-            // Per request (not module load): the trial starts when the tenant is created.
+            // Per request (not module load): the trial starts when the tenant is created, and the
+            // system ids come from env or the first-boot bootstrap (resolved after module load).
             modifiedValues: [
+                { name: "tenantId", rule: "systemTenantId" },
+                { name: "planId", rule: "systemDefaultPlanId" },
                 { name: "meta.trial.startDate", rule: "now" },
                 {
                     name: "meta.trial.endDate",
@@ -136,7 +137,8 @@ const tenants = defineCategoryConfig({
             fromDbValues: [
                 {
                     name: "plans",
-                    data: { _id: process.env.SYSTEM_DEFAULT_PLAN_ID },
+                    // Unresolved planId throws `needs "planId"` before any query (fail closed).
+                    dynamicData: [{ key: "_id", value: "planId" }],
                     valuesToUse: [
                         {
                             key: "appliedEntitlements",
