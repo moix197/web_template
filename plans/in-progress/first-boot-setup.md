@@ -390,12 +390,12 @@ With the env vars set, behaviour is unchanged.
 
 **Steps:**
 
-- [ ] Switch the three readers. Do not touch the call sites of
+- [x] Switch the three readers. Do not touch the call sites of
       `requireSystemTenantId()`: they all run inside `customApiHandler`, after the gate.
-- [ ] Apply the `flags.ts` branch.
-- [ ] Grep check: `rg "process\.env\.SYSTEM_TENANT_ID" apps/base-app/src --glob '!**/__tests__/**'`
+- [x] Apply the `flags.ts` branch.
+- [x] Grep check: `rg "process\.env\.SYSTEM_TENANT_ID" apps/base-app/src --glob '!**/__tests__/**'`
       should match nothing except comments and `tenants.ts`, which 2b handles.
-- [ ] Tests, README, then the gate.
+- [x] Tests, README, then the gate.
 
 **Tests:**
 
@@ -417,18 +417,18 @@ The new cases fail before and pass after; the regression suites stay green.
 
 **Verification:**
 
-- [ ] Proof and `npm test` pass; the grep check passes
-- [ ] typecheck, lint, `npm run build` and the Vercel build pass
+- [x] Proof and `npm test` pass; the grep check passes
+- [x] typecheck, lint, `npm run build` and the Vercel build pass
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(bootstrap): resolve the system tenant id from the database in app readers`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(bootstrap): resolve the system tenant id from the database in app readers`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2)
+- [x] Review-driven changes reflected back into this plan file (stale SYSTEM_TENANT_ID comments reworded; accepted: vitest alias for @moix197/email-integrations/config, direct db/utils/systemIds import, blank env counts as unset, flags.ts absent)
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
