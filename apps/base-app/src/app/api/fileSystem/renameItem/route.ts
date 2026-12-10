@@ -1,10 +1,11 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { assertWorkspaceWritable } from "@/lib/workspaceWritable";
 import { serverT } from "@moix197/i18n/server";
 import { rename } from "@moix197/file_explorer";
 import { getRequestContext } from "@moix197/next-server";
 import { getMembershipTenantId } from "@moix197/server-helpers";
 import { getDataFromDb } from "@moix197/db/server";
-import { assertTenantActive, roleHasGlobalVisibilityForCategory } from "@moix197/helpers";
+import { roleHasGlobalVisibilityForCategory } from "@moix197/helpers";
 import type { DataRecord } from "@moix197/helpers";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
 import { basicModels } from "@/data/models/models";
@@ -24,7 +25,7 @@ async function renameItem(): Promise<{ message: string }> {
 	const { id, newName } = body;
 	const userTenant = requireRouteUserTenant(ctx);
 	// A paused tenant is read-only (ended subscription or trial).
-	assertTenantActive(userTenant);
+	assertWorkspaceWritable(userTenant);
 
 	// Same owner rule as delete + update access on the item folder the entry lives in.
 	await assertFileSystemRenameAccess(

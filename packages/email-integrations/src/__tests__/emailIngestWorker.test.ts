@@ -8,6 +8,7 @@ const mockRegisterWorker = vi.hoisted(() =>
 const mockSecureBroadcast = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const mockRefreshAccessToken = vi.hoisted(() => vi.fn());
 const mockRegisterWatch = vi.hoisted(() => vi.fn());
+const mockRenewWatch = vi.hoisted(() => vi.fn());
 const mockFetchHistorySince = vi.hoisted(() => vi.fn());
 const mockNormalizeMessage = vi.hoisted(() => vi.fn());
 const mockNotifyDisconnected = vi.hoisted(() => vi.fn());
@@ -42,6 +43,7 @@ vi.mock("../providers/gmail/oauth", () => ({
 
 vi.mock("../providers/gmail/watchManager", () => ({
     registerWatch: mockRegisterWatch,
+    renewWatch: mockRenewWatch,
 }));
 
 vi.mock("../providers/gmail/historyFetcher", () => ({
@@ -548,5 +550,63 @@ describe("emailIngestWorker — afterNew hook lookups", () => {
         expect(config.getDataFromDb).toHaveBeenCalledWith(
             expect.objectContaining({ data: { _id: "p1", tenantId: TENANT_ID } }),
         );
+    });
+});
+
+describe("emailIngestWorker — tenant feature gate (gmail off)", () => {
+    const BILLED_TENANT = "tenant_weddings";
+    const GMAIL_OFF_TENANT = "tenant_poc_a";
+    const isTenantFeatureEnabled = vi.fn(async (tenantId: string) => tenantId !== GMAIL_OFF_TENANT);
+
+    function integrationOf(tenantId: string, id: string): EmailIntegration {
+        return makeIntegration({ _id: { toString: () => id }, tenantId: { toString: () => tenantId }, watchExpiry: new Date(Date.now() - 1000) });
+    }
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockNeedsRefresh.mockReturnValue(false);
+        mockIsAutomatedEmail.mockReturnValue({ automated: false });
+        mockFetchHistorySince.mockResolvedValue({ messageIds: ["gmail_msg1"] });
+        mockNormalizeMessage.mockReturnValue(makeNormalizedMessage());
+        mockMessagesGet.mockResolvedValue({ data: { id: "gmail_msg1" } });
+        mockRegisterWatch.mockResolvedValue({ historyId: "h", watchExpiry: new Date(Date.now() + 86400_000) });
+        mockRenewWatch.mockResolvedValue({ historyId: "h", watchExpiry: new Date(Date.now() + 86400_000) });
+    });
+
+    it("ingest for a tenant without gmail: no fetch, no write, resolves", async () => {
+        const config = { ...makeConfig({ integrations: [integrationOf(GMAIL_OFF_TENANT, INTEGRATION_ID)] }), isTenantFeatureEnabled };
+        const handler = registerAndGetCallback(config);
+
+        await expect(handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }))).resolves.toBeUndefined();
+
+        expect(isTenantFeatureEnabled).toHaveBeenCalledWith(GMAIL_OFF_TENANT);
+        expect(mockFetchHistorySince).not.toHaveBeenCalled();
+        expect(mockRegisterWatch).not.toHaveBeenCalled();
+        expect(config.addItemToDb).not.toHaveBeenCalled();
+        expect(config.updateItemFromDb).not.toHaveBeenCalled();
+    });
+
+    it("ingest for a tenant with gmail: fetches history once", async () => {
+        const config = { ...makeConfig({ integrations: [integrationOf(BILLED_TENANT, INTEGRATION_ID)] }), isTenantFeatureEnabled };
+        const handler = registerAndGetCallback(config);
+
+        await handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }));
+
+        expect(mockFetchHistorySince).toHaveBeenCalledTimes(1);
+        expect(config.addItemToDb).toHaveBeenCalledTimes(1);
+    });
+
+    it("watch renewal skips integrations of tenants without gmail (their watch lapses)", async () => {
+        const actual = await vi.importActual<typeof import("../renewExpiringWatches")>("../renewExpiringWatches");
+        mockRenewExpiringWatches.mockImplementation(actual.renewExpiringWatches);
+        const integrations = [integrationOf(BILLED_TENANT, "int_w"), integrationOf(GMAIL_OFF_TENANT, "int_p")];
+        const config = { ...makeConfig({ integrations }), isTenantFeatureEnabled };
+        const handler = registerAndGetCallback(config);
+
+        await handler(makeJob("j2", { jobType: "gmail-watch-renewal" }));
+
+        expect(mockRenewWatch).toHaveBeenCalledTimes(1);
+        expect(config.updateItemFromDb).toHaveBeenCalledTimes(1);
+        expect(config.updateItemFromDb).toHaveBeenCalledWith(expect.objectContaining({ id: "int_w" }));
     });
 });

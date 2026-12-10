@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { assertWorkspaceWritable } from "@/lib/workspaceWritable";
 import { ITEM_WRITE_JSON_MAX_BYTES } from "@/lib/boundedRequestBody";
 import { isMembershipSourceDocument } from "@moix197/helpers/src/membershipOperations";
 import { requireRouteUserTenant } from "@/lib/routeContext";
@@ -8,7 +9,6 @@ import { connectToDatabase } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import { getRequestContext } from "@moix197/next-server";
-import { assertTenantActive } from "@moix197/helpers";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import {
@@ -58,7 +58,7 @@ async function bulkCreate(): Promise<BulkCreateResponse> {
   assertValidItemsArray(body.items);
 
   // Guard against deactivated tenants — same check as single-item create
-  assertTenantActive(userTenant, body.category, SKIPPED_CATEGORIES);
+  assertWorkspaceWritable(userTenant, body.category, SKIPPED_CATEGORIES);
 
   // Verify the category has opted into bulk creation
   const activeTenantConfigs = getConfigByCategory(

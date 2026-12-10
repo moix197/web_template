@@ -36,6 +36,13 @@ export interface GmailWatchRenewalJobData {
 /** Every payload the email_ingest queue carries. */
 export type EmailIngestQueueJobData = EmailIngestJobData | GmailWatchRenewalJobData;
 
+/**
+ * Whether a tenant has the `gmail` feature (its industry's features; injected
+ * by the app). False: ingest and watch renewal skip the tenant without error
+ * or retry. Rejects on a DB error, so the job retries.
+ */
+export type TenantFeatureCheck = (tenantId: string) => Promise<boolean>;
+
 // ============================================================================
 // Stored documents (shape of the base-app Mongoose models, read via lean())
 // ============================================================================

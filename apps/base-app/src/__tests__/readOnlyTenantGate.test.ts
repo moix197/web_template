@@ -76,7 +76,10 @@ vi.mock("@/lib/boundedRequestBody", () => ({
     },
 }));
 vi.mock("@moix197/helpers/src/secureBroadcast", () => ({ secureBroadcast: vi.fn() }));
-vi.mock("@moix197/helpers", async () => ({
+// The real module first: the upload route's feature check loads the industry
+// registry, whose configs need the rest of helpers at import time.
+vi.mock("@moix197/helpers", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@moix197/helpers")>()),
     ...(await import("@moix197/helpers/src/objectId")),
     ...(await import("@moix197/helpers/src/tenantGuard")),
     roleHasGlobalVisibilityForCategory: () => true,

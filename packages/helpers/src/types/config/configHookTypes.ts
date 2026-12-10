@@ -32,12 +32,20 @@ export type HookConditionValue = string | number | boolean | null;
  * (`userTenant.role`, ...). `equals` wins when both keys are present.
  */
 export type HookCondition =
-    | { readonly path: string; readonly equals: HookConditionValue; readonly exists?: undefined }
+    | { readonly path: string; readonly equals: HookConditionValue; readonly exists?: undefined; readonly in?: undefined }
     | {
           readonly path: string;
           /** true: run when the value is non-empty (not undefined/null/""/[]); false: when empty. */
           readonly exists: boolean;
           readonly equals?: undefined;
+          readonly in?: undefined;
+      }
+    | {
+          readonly path: string;
+          /** Run when the value strictly equals (`===`) one entry; an empty list never runs. */
+          readonly in: readonly HookConditionValue[];
+          readonly equals?: undefined;
+          readonly exists?: undefined;
       };
 
 interface HookGates {
