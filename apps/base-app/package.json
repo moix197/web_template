@@ -12,7 +12,8 @@
         "users:normalize-accounts": "tsx scripts/normalize-user-accounts.ts",
         "subscriptions:find-duplicate-scheduled": "tsx scripts/find-duplicate-scheduled-subscriptions.ts",
         "subscriptions:find-unpaid-active": "tsx scripts/find-unpaid-active-subscriptions.ts",
-        "test": "vitest run"
+        "test": "vitest run",
+        "test:integration": "vitest run --config vitest.integration.config.ts"
     },
     "dependencies": {
         "@moix197/ai": "*",

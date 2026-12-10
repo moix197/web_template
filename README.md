@@ -4143,11 +4143,11 @@ DISCARD_CLEANUP_CRON=0 3 * * *                      # Schedule override of the a
 ENABLE_DISCARD_EMAIL_CLEANUP=                       # "true"/"false" overrides the job's enabled flag
 ENABLE_AI_STALLED_RECOVERY=                         # "true"/"false" overrides the job's enabled flag
 
-# System seed (scripts/seed-system.ts) and branding
-SYSTEM_TENANT_NAME=
-SYSTEM_TENANT_SLUG=
-SYSTEM_OWNER_NAME=
-SYSTEM_OWNER_EMAIL=
+# System bootstrap (first request / scripts/seed-system.ts) and branding
+SYSTEM_TENANT_NAME=                                 # Default "System" (only used when the system tenant is created)
+SYSTEM_TENANT_SLUG=                                 # Default "system"
+SYSTEM_OWNER_NAME=                                  # Default: the owner email's local part
+SYSTEM_OWNER_EMAIL=                                 # Required on a fresh database: the one system owner
 SYSTEM_USER_IMAGE=
 NEXT_PUBLIC_SYSTEM_TENANT_SLUG=                     # Dashboard layout treats this tenant slug as the system tenant
 
@@ -4156,6 +4156,41 @@ MCP_TRANSPORT=stdio                                 # "stdio" (default) or "http
 MCP_HOST=127.0.0.1                                  # http transport bind host
 MCP_PORT=5050                                       # http transport port
 ```
+
+### System seed: automatic first-boot bootstrap
+
+A fresh database sets itself up on the first request; only `SYSTEM_OWNER_EMAIL` is needed. Every `customApiHandler` route, the NextAuth route (`/api/auth/*`) and `/api/cron/tick` first await `ensureSystemBootstrap()` (`apps/base-app/src/lib/systemBootstrap.ts`); in Docker `instrumentation.ts` also runs it at startup, before the rate-limit store and the workers. It creates, exactly once even when several instances cold-start together:
+
+-   the system tenant (`isSystem: true`, slug `SYSTEM_TENANT_SLUG` or `system`; a partial unique index allows only one),
+-   the owner user for `SYSTEM_OWNER_EMAIL` (`users.role: "owner"`) and its active `owner` membership,
+-   the `FREE` and `PREMIUMT` system plans.
+
+Every write is a find-or-create on a unique index (index builds are awaited first), so concurrent runs converge on one set. The ids are then resolved from the database and cached in memory (`getSystemTenantId()` / `getSystemDefaultPlanId()` from `@moix197/db/server`).
+
+**Explicit ids win.** With `SYSTEM_TENANT_ID` set (non-blank), bootstrap only verifies it: it must be an existing `isSystem` tenant and, when set, `SYSTEM_DEFAULT_PLAN_ID` must be a plan of that tenant. It never writes or creates anything. Blank values (`SYSTEM_TENANT_ID=`) count as unset.
+
+**Owner rules.**
+
+-   The owner is `SYSTEM_OWNER_EMAIL` only, matched trimmed and lowercased. An existing row for that address (e.g. the owner signed in with Google first) is promoted in place; a single legacy mixed-case row is adopted.
+-   Once the system tenant has any `owner` membership, bootstrap never elevates anyone again. Changing `SYSTEM_OWNER_EMAIL` afterwards only logs a warning: transfer ownership manually (set `users.role` and the system-tenant `userTenants` row of the new owner, demote the old one).
+-   A banned row is never promoted, and several case-variant rows for the address are refused (`npm run users:normalize-accounts`).
+
+**Failures.** Until bootstrap succeeds, API and auth requests return `503 { err: true, message: "Server is not initialized" }` (no detail); the cause is logged with the `[Bootstrap]` prefix:
+
+| Log message | Fix |
+|---|---|
+| `SYSTEM_OWNER_EMAIL is required to create the system tenant on a fresh database` | set `SYSTEM_OWNER_EMAIL` |
+| `SYSTEM_TENANT_ID=<id> is not a system tenant in database <DB_NAME>` | fix the id or unset it |
+| `SYSTEM_DEFAULT_PLAN_ID=<id> is not a system plan ...` | fix the id or unset it |
+| `SYSTEM_OWNER_EMAIL belongs to a banned user` | unban it or change `SYSTEM_OWNER_EMAIL` |
+| `SYSTEM_OWNER_EMAIL matches several accounts` | `npm run users:normalize-accounts` |
+| `a regular tenant already uses the system tenant slug` | set `SYSTEM_TENANT_SLUG` |
+| `bootstrap timed out` | retried automatically (index builds keep running) |
+| index build error on `isSystem_1` | the database holds two `isSystem: true` tenants; remove the extra one |
+
+A failed attempt is retried by later requests after a backoff (1 s, doubling, capped at 60 s); requests inside the window get the 503 without touching the database. Everything after the DB connection is capped at 8 s. Expected cost: on an already bootstrapped database about one index-init round per model plus 2–4 lookups once per instance; on a fresh database about 10 more writes. After the first success the check is one in-memory boolean.
+
+**`npm run seed:system -w web_template` is optional.** It runs the same bootstrap (requires `DB_NAME` and `SYSTEM_OWNER_EMAIL`) and prints `SYSTEM_TENANT_ID` / `SYSTEM_DEFAULT_PLAN_ID`; it is idempotent.
 
 ### `APP_SECRET`: one root secret
 
@@ -4260,7 +4295,7 @@ Free-tier alternative to the Docker stack: **Vercel Hobby + MongoDB Atlas M0 + S
 
 1. **MongoDB Atlas M0** (free): create a cluster and a database user. Under Network Access allow `0.0.0.0/0` (Vercel has no fixed egress IPs). Copy the `mongodb+srv://` URI.
 2. **Supabase** (free): create a project and a storage bucket named `files`. Copy the project URL, anon key and service role key. If you render Supabase images with `next/image`, add your project host to `images.domains` in `apps/base-app/next.config.mjs` (it currently lists the template's host).
-3. **Seed the system tenant** once from your machine against Atlas: put the Atlas `DB_CONN_STRING`/`DB_NAME` and `SYSTEM_*` values in your local env and run `npm run seed:system`. Copy the created system tenant id and default plan id into `SYSTEM_TENANT_ID` / `SYSTEM_DEFAULT_PLAN_ID`.
+3. **System tenant: nothing to seed.** Set `SYSTEM_OWNER_EMAIL` in the Vercel env; the first request (any API route, sign-in or the cron tick) creates the system tenant, owner and plans exactly once, even when several instances cold-start together (see [System seed: automatic first-boot bootstrap](#system-seed-automatic-first-boot-bootstrap)). The cold start that bootstraps pays up to 8 s extra. `npm run seed:system` is optional; an already set `SYSTEM_TENANT_ID` / `SYSTEM_DEFAULT_PLAN_ID` keeps working unchanged.
 4. **Google OAuth**: add `https://<your-domain>/api/auth/callback/google` as an authorized redirect URI.
 5. **Upstash Redis is not needed** on Vercel. `REDIS_URL` (including `rediss://` TLS) only applies to `QUEUE_DRIVER=bullmq` on a long-running host; BullMQ workers poll Redis constantly and would exhaust a free Upstash command quota.
 

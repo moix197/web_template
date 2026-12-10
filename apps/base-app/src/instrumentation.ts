@@ -41,6 +41,14 @@ export async function register() {
         const { setupAiEmail } = await import("./config/setupAiEmail");
         setupAiEmail();
 
+        // System bootstrap BEFORE the rate-limit store and workers (Docker: workers
+        // start with the system id). No-op at build; a failure is logged by the
+        // gate and retried on the next request.
+        const { ensureSystemBootstrap } = await import("./lib/systemBootstrap");
+        await ensureSystemBootstrap().catch(() =>
+            console.error("[Bootstrap] Startup bootstrap failed; requests retry it")
+        );
+
         // Durable rate-limit store BEFORE workers start (AI pipeline consumes the LLM budget)
         const { setupDurableRateLimitStore } = await import("./config/setupRateLimit");
         setupDurableRateLimitStore();
