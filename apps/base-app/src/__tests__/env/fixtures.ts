@@ -13,6 +13,11 @@ export function makeEnv(overrides: Record<string, string | undefined> = {}): Env
         SMTP_URL: "smtp://user:pass@smtp.example.com:587",
         EMAIL_FROM: "noreply@example.com",
         NEXTAUTH_URL: "https://app.example.com",
+        NEXT_PUBLIC_APP_URL: "https://app.example.com",
+        REDIS_HOST: "redis",
+        ENABLE_QUEUE_WORKERS: "true",
+        NEXT_PUBLIC_REALTIME_DRIVER: "none",
+        UPLOADS_ROOT_PATH: "/data/uploads",
         ...overrides,
     };
 }
