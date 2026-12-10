@@ -6,19 +6,19 @@
 
 ## Stats
 
-- Ready: 0 · In Progress: 1 · Blocked: 1 · Done: 4 · Failed: 0
+- Ready: 1 · In Progress: 0 · Blocked: 0 · Done: 5 · Failed: 0
 
 ## Ready
 
-_(none)_
+- [C05](cards/C05.md) — Final Verification (deps: C01, C02, C03, C04)
 
 ## In Progress
 
-- [C04](cards/C04.md) — README Docker section rewrite (deps: C03)
+_(none)_
 
 ## Blocked
 
-- [C05](cards/C05.md) — Final Verification (deps: C01, C02, C03, C04)
+_(none)_
 
 ## Done
 
@@ -26,6 +26,7 @@ _(none)_
 - [x] [C02](cards/C02.md) — Bundled single-node Mongo replica set + uploads volume (commit: 956f2288, r1 green)
 - [x] [C01](cards/C01.md) — SMTP transport in mailer (commit: 3562cfb0, r1 green)
 - [x] [C03](cards/C03.md) — Mailpit inbox wired as local-only SMTP default + prod guard + smoke script (commit: dde5a7ba, fix r1 fde2e0e5, r2 green)
+- [x] [C04](cards/C04.md) — README Docker section rewrite (commit: e249dbbc, fixes 46c0737f + fbc5e301, r3 green)
 
 ## Failed
 
