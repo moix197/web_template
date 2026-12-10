@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const SECRET = "w".repeat(32);
+const V = "0123456789abcdef0123456789abcdef";
+const DERIVED_WS = "c6ccad410b921b46fabc6657eac58ea1a4e18818318268f52154171729d0dae7";
 const TENANT = "64b000000000000000000001";
 const SESSION = { userId: "64b0000000000000000000a1", userTenantId: "64b0000000000000000000b1", tenantId: TENANT };
 
@@ -39,9 +41,26 @@ describe("POST /api/realtime/sessions", () => {
         expect(m.getDataFromDb).not.toHaveBeenCalled();
     });
 
-    it("rejects every request when WS_SECRET is unset (Vercel mode)", async () => {
+    it("rejects every request when WS_SECRET and APP_SECRET are unset (Vercel mode)", async () => {
         vi.stubEnv("WS_SECRET", "");
+        vi.stubEnv("APP_SECRET", "");
         const res = await POST(makeRequest({ sessions: [SESSION] }, { "x-ws-secret": "" }));
+        expect(res.status).toBe(401);
+        const derivedRes = await POST(makeRequest({ sessions: [SESSION] }, { "x-ws-secret": DERIVED_WS }));
+        expect(derivedRes.status).toBe(401);
+    });
+
+    it("accepts the WS_SECRET derived from APP_SECRET when WS_SECRET is unset", async () => {
+        vi.stubEnv("WS_SECRET", "");
+        vi.stubEnv("APP_SECRET", V);
+        m.getDataFromDb.mockResolvedValue([]);
+        const res = await POST(makeRequest({ sessions: [SESSION] }, { "x-ws-secret": DERIVED_WS }));
+        expect(res.status).toBe(200);
+    });
+
+    it("an explicit WS_SECRET is never overridden by APP_SECRET", async () => {
+        vi.stubEnv("APP_SECRET", V);
+        const res = await POST(makeRequest({ sessions: [SESSION] }, { "x-ws-secret": DERIVED_WS }));
         expect(res.status).toBe(401);
     });
 

@@ -6,6 +6,7 @@
  * to another bridge of the same tenant.
  */
 import { decryptCredentials, encryptCredentials, isRecord } from "@moix197/helpers";
+import { getPaymentEncryptionKeys } from "@moix197/helpers/src/server/appSecrets";
 import type { OAuthTokens } from "@moix197/email-integrations";
 
 /** The bridge a parked ciphertext belongs to. */
@@ -15,11 +16,10 @@ export interface GmailBridgeBinding {
 }
 
 function encryptionKeys(): { masterKey: string; salt: string } {
-    const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
-    const salt = process.env.PAYMENT_ENCRYPTION_SALT;
-    if (!masterKey || !salt) throw new Error("Missing encryption keys in environment variables");
+    const keys = getPaymentEncryptionKeys();
+    if (!keys) throw new Error("Missing encryption keys in environment variables");
     // Domain separation from the integration credentials themselves
-    return { masterKey, salt: `${salt}_pwa_bridge` };
+    return { masterKey: keys.key, salt: `${keys.salt}_pwa_bridge` };
 }
 
 function bindingContext(binding: GmailBridgeBinding): string {

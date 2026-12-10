@@ -1,26 +1,32 @@
 import type { NextAuthConfig } from "next-auth";
 import { resolveAuthRedirect } from "./redirect";
 import { resolveSessionMaxAgeSeconds } from "./sessionPolicy";
+import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 
 /**
- * Edge-safe auth config used by middleware.
+ * Auth config used by middleware (the Next proxy, Node.js runtime: the
+ * session secret derivation needs `node:crypto`).
  *
  * Why no providers here? The `authorized` callback only checks `!!auth?.user` —
  * it doesn't need Google credentials or provider definitions. Including providers
  * would create a dependency on GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET env vars in
- * Edge Runtime, which may not be inlined correctly by Next.js's static analysis
+ * the proxy bundle, where they may not be inlined correctly by Next.js's static analysis
  * for code inside shared packages. Providers belong only in the full config
  * (buildAuthOptions) used by the route handler.
  *
- * Not an authorization boundary: Edge cannot query Mongo, so `authorized`
+ * Not an authorization boundary: the proxy does not query Mongo, so `authorized`
  * only proves the cookie decodes. A banned/deleted user still passes this
  * redirect gate until the cookie expires; the per-request DB check lives in
  * `requireUserWithRole` / `getVerifiedSessionUser` on every data route.
  */
 export const authConfig: NextAuthConfig = {
-    // Required on non-Vercel hosts in Auth.js v5 — the edge middleware runs the
+    // Required on non-Vercel hosts in Auth.js v5 — the proxy middleware runs the
     // same host check as the route handler, so both configs need this.
     trustHost: true,
+    // Same resolution as every other session site (AUTH_SECRET →
+    // NEXTAUTH_SECRET → derived from APP_SECRET); undefined keeps Auth.js's
+    // own missing-secret error.
+    secret: getSessionSecret(),
     // Must match buildAuthOptions: middleware re-issues the session cookie.
     session: {
         strategy: "jwt",
