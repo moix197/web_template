@@ -51,23 +51,48 @@ describe("knob rule", () => {
 
 const REPO_ROOT = path.resolve(__dirname, "../../../../..");
 const SKIP_DIRS = new Set(["node_modules", ".next", "dist", "__tests__", ".turbo", ".git"]);
+// Lists env names as documentation, not reads.
+const DOC_ONLY_FILES = [path.join("mcp-server", "src", "resources", "envResources.ts")];
 
 function sourceFiles(dir: string): string[] {
     return readdirSync(dir).flatMap((entry) => {
         const full = path.join(dir, entry);
         if (SKIP_DIRS.has(entry) || full.includes(path.join("config", "env"))) return [];
+        if (DOC_ONLY_FILES.some((doc) => full.endsWith(doc))) return [];
         if (statSync(full).isDirectory()) return sourceFiles(full);
         return /\.(ts|tsx|js|mjs)$/.test(entry) && !/\.test\./.test(entry) ? [full] : [];
     });
 }
 
+function stripComments(code: string): string {
+    return code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+}
+
+/** `env.NAME`, `env["NAME"]` or a quoted name passed to a reader: `readPositiveIntEnv("NAME", ...)`. */
+function isRead(code: string, name: string): boolean {
+    return new RegExp(`(?:\\benv\\.|\\[\\s*["'\`]|\\(\\s*["'\`])${name}\\b`).test(code);
+}
+
 describe("knob table drift guard", () => {
+    const code = ["apps", "packages"]
+        .flatMap((d) => sourceFiles(path.join(REPO_ROOT, d)))
+        .map((f) => stripComments(readFileSync(f, "utf8")))
+        .join("\n");
+
     it("every knob name is read somewhere in apps/ or packages/", () => {
-        const text = ["apps", "packages"]
-            .flatMap((d) => sourceFiles(path.join(REPO_ROOT, d)))
-            .map((f) => readFileSync(f, "utf8"))
-            .join("\n");
-        const unread = knobs.map((k) => k.name).filter((name) => !text.includes(name));
-        expect(unread).toEqual([]);
+        expect(knobs.map((k) => k.name).filter((name) => !isRead(code, name))).toEqual([]);
+    });
+
+    it("a name that is not read fails the guard", () => {
+        expect(isRead(code, "QUEUE_FAKE_KNOB_NOT_READ")).toBe(false);
+    });
+
+    it("comments and bare substrings do not count as reads", () => {
+        expect(isRead("// process.env.QUEUE_MAX_RETRIES", "QUEUE_MAX_RETRIES")).toBe(true);
+        expect(isRead(stripComments("// process.env.QUEUE_MAX_RETRIES"), "QUEUE_MAX_RETRIES")).toBe(false);
+        expect(isRead("const MY_PORT = 1; process.env.PORT_X", "PORT")).toBe(false);
+        expect(isRead('x.PORT = 1; "PORT_FOO"', "PORT")).toBe(false);
+        expect(isRead("process.env.PORT || 3000", "PORT")).toBe(true);
+        expect(isRead('readPositiveIntEnv("DB_X", 1)', "DB_X")).toBe(true);
     });
 });
