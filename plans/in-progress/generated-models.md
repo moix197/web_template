@@ -253,14 +253,14 @@ This phase is the generator only, with no app wiring, so its one review can focu
 
 **Steps:**
 
-- [ ] Add the `generatedModels` field, `generatedModelSpecs` and the two builder rejections to `_core/defineIndustry.ts`.
-- [ ] Wire `models.ts`.
-- [ ] Write `generatedIndustryModels.test.ts`, following the `weddingTaskParentReference.test.ts` pattern:
+- [x] Add the `generatedModels` field, `generatedModelSpecs` and the two builder rejections to `_core/defineIndustry.ts`.
+- [x] Wire `models.ts`.
+- [x] Write `generatedIndustryModels.test.ts`, following the `weddingTaskParentReference.test.ts` pattern:
   - Use the real `resolveContext` and `runCreateLifecycle`, with `@moix197/db/server` faked so the operations are captured.
   - Read with `getData` `fetchDefault`, as in `getData-fetchers.test.ts`.
   - Deps: `getConfigByCategory`, built from `buildIndustryRegistry([...industryList, fixtureClinic])` plus the common configs, and `basicModels = buildGeneratedModels(...)`.
   - No app file other than `_core/defineIndustry.ts` and `models.ts` is edited.
-- [ ] Update `README.md`.
+- [x] Update `README.md`.
 
 **Tests:**
 
@@ -296,19 +296,19 @@ Scenario covered by `generatedIndustryModels.test.ts`:
 
 **Verification:**
 
-- [ ] The new test passes.
-- [ ] The gate passes, plus `npm run build` and the Vercel build.
-- [ ] `npm run test:integration -w @moix197/db -- generatedModel` still passes.
+- [x] The new test passes.
+- [x] The gate passes, plus `npm run build` and the Vercel build.
+- [x] `npm run test:integration -w @moix197/db -- generatedModel` still passes.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [x] All Steps and Verification checkboxes above ticked in the plan file
 - [ ] Changes committed: `feat(industries): wire generated category models from the registry into basicModels`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>); the reviewer checks tenant safety
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2); the reviewer checks tenant safety. Review-driven: README notes duplicate generatedModels key across entries throws at load; validation path uses config only, never the model (validate() then validateSync() with seqId).
+- [x] Review-driven changes reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
