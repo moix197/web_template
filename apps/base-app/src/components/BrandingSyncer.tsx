@@ -5,7 +5,7 @@ import { DEFAULT_BRANDING, isSafeBrandColor, type ResolvedBranding } from "@/ind
 
 /**
  * Applies the active workspace's industry branding to the document: the tab
- * title and the brand colour, and restores both on unmount or when the branding
+ * title (default branding leaves the root metadata title alone) and the brand colour, and restores both on unmount or when the branding
  * changes (workspace switch), with no reload.
  *
  * The colour overrides `--color-third-dark`, the variable `SolidButton`'s
@@ -19,8 +19,9 @@ export function BrandingSyncer({ branding }: { branding: ResolvedBranding }) {
     const { appName, primaryColor } = branding;
 
     useEffect(() => {
+        if (!appName || appName === DEFAULT_BRANDING.appName) return;
         const previousTitle = document.title;
-        document.title = appName || DEFAULT_BRANDING.appName;
+        document.title = appName;
         return () => {
             document.title = previousTitle;
         };
