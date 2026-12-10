@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-09
 **Branch:** `feat/env-check`
-**Status:** pending
+**Status:** completed (2026-12-10)
 **Depends on:** hard: `app-secret` (flag semantics, `isUsableAppSecret`); soft: `first-boot-setup` (`SYSTEM_IDS_REQUIRED` flip), `local-run` (`SMTP_URL` transport)
 
 ## Context
@@ -116,8 +116,8 @@ Chosen: **Out of scope / later.** The overlapping URLs (`NEXT_PUBLIC_APP_URL`, `
 
 **Steps:**
 
-- [ ] Run `git worktree add ../web_template-wt/env-check -b feat/env-check develop`
-- [ ] Verify worktree is active and on the correct branch (`git worktree list`)
+- [x] Run `git worktree add ../web_template-wt/env-check -b feat/env-check develop`
+- [x] Verify worktree is active and on the correct branch (`git worktree list`)
 
 ---
 
@@ -168,11 +168,11 @@ Helpers (in `schema.ts`): `isSet` (trimmed non-empty), `anySet`, `secretOk(ctx, 
 
 **Steps:**
 
-- [ ] Write failing tests first (table below), then implement.
-- [ ] Create `flags.ts` with the values the flags table dictates (check merge status of `first-boot-setup`/`app-secret` in `plans/completed/` + `git log develop`; record chosen values in commit body).
-- [ ] Implement schema, report, core rules; register in `envRules`; wire `instrumentation.ts` (keep `checkClientIpConfiguration` untouched).
-- [ ] Add `check-env.ts` + script.
-- [ ] Confirm default `npm run build` and Vercel-mode build pass with no secrets.
+- [x] Write failing tests first (table below), then implement.
+- [x] Create `flags.ts` with the values the flags table dictates (check merge status of `first-boot-setup`/`app-secret` in `plans/completed/` + `git log develop`; record chosen values in commit body).
+- [x] Implement schema, report, core rules; register in `envRules`; wire `instrumentation.ts` (keep `checkClientIpConfiguration` untouched).
+- [x] Add `check-env.ts` + script.
+- [x] Confirm default `npm run build` and Vercel-mode build pass with no secrets.
 
 **Tests:**
 
@@ -196,21 +196,21 @@ Helpers (in `schema.ts`): `isSet` (trimmed non-empty), `anySet`, `secretOk(ctx, 
 
 **Verification:**
 
-- [ ] Unit tests above pass; `npm test`
-- [ ] `npx turbo run typecheck --continue --force`, `npm run lint` pass
-- [ ] Scripted: `env -i PATH="$PATH" NODE_ENV=production npx tsx apps/base-app/scripts/check-env.ts` -> exit 1, one report listing the 4 error names, no values
-- [ ] Scripted: same command with a baseline env -> exit 0
-- [ ] `npm run build` and `VERCEL=1 QUEUE_DRIVER=inline NEXT_PUBLIC_REALTIME_DRIVER=none STORAGE_ENVIROMENT=supabase npx turbo run build --filter=web_template --force` pass with no secrets
+- [x] Unit tests above pass; `npm test`
+- [x] `npx turbo run typecheck --continue --force`, `npm run lint` pass
+- [x] Scripted: `env -i PATH="$PATH" NODE_ENV=production npx tsx apps/base-app/scripts/check-env.ts` -> exit 1, one report listing the 4 error names, no values
+- [x] Scripted: same command with a baseline env -> exit 0
+- [x] `npm run build` and `VERCEL=1 QUEUE_DRIVER=inline NEXT_PUBLIC_REALTIME_DRIVER=none STORAGE_ENVIROMENT=supabase npx turbo run build --filter=web_template --force` pass with no secrets
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(env): typed env schema with startup validation of core variables`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests written and passing
-- [ ] Documentation updated (`apps/base-app/README.md`: `env:check`, `ENV_CHECK`, `config/env/`, how to add a rule)
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(env): typed env schema with startup validation of core variables`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected back into this plan file (flags created as SYSTEM_IDS_REQUIRED=false, DERIVED_SECRETS_AVAILABLE=true per merge status; ruleKit.ts holds shared types to avoid import cycle)
+- [x] Tests written and passing
+- [x] Documentation updated (`apps/base-app/README.md`: `env:check`, `ENV_CHECK`, `config/env/`, how to add a rule)
+- [x] Phase marked complete
 
 ---
 
@@ -233,9 +233,9 @@ Helpers (in `schema.ts`): `isSet` (trimmed non-empty), `anySet`, `secretOk(ctx, 
 
 **Steps:**
 
-- [ ] Write table-driven failing tests first, then rules.
-- [ ] Severity is fixed `warn` for modes/capabilities (never `prodError`); only the malformed-id rule uses `prodError`.
-- [ ] URL-origin check uses `new URL`; unparseable -> warn naming the variable only.
+- [x] Write table-driven failing tests first, then rules.
+- [x] Severity is fixed `warn` for modes/capabilities (never `prodError`); only the malformed-id rule uses `prodError`.
+- [x] URL-origin check uses `new URL`; unparseable -> warn naming the variable only.
 
 **Tests:**
 
@@ -254,19 +254,19 @@ Helpers (in `schema.ts`): `isSet` (trimmed non-empty), `anySet`, `secretOk(ctx, 
 
 **Verification:**
 
-- [ ] Phase tests + `npm test`; `npx turbo run typecheck --continue --force`; `npm run lint`
-- [ ] Scripted: `env -i PATH="$PATH" NODE_ENV=production STORAGE_ENVIROMENT=supabase npx tsx apps/base-app/scripts/check-env.ts` -> report warns on the Supabase service key
-- [ ] Vercel-mode secret-less build passes
+- [x] Phase tests + `npm test`; `npx turbo run typecheck --continue --force`; `npm run lint`
+- [x] Scripted: `env -i PATH="$PATH" NODE_ENV=production STORAGE_ENVIROMENT=supabase npx tsx apps/base-app/scripts/check-env.ts` -> report warns on the Supabase service key
+- [x] Vercel-mode secret-less build passes
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(env): validate self-hosted, storage, capability and system-id rules`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests written and passing
-- [ ] Documentation updated (Phase 3)
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(env): validate self-hosted, storage, capability and system-id rules`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2)
+- [x] Review-driven changes reflected back into this plan file (exact warning lists asserted for empty prod/dev env; default realtime-on path covered by explicit tests; realtime-url rule kept per the "Required in a mode" table)
+- [x] Tests written and passing
+- [x] Documentation updated (Phase 3)
+- [x] Phase marked complete
 
 ---
 
@@ -288,9 +288,9 @@ Helpers (in `schema.ts`): `isSet` (trimmed non-empty), `anySet`, `secretOk(ctx, 
 
 **Steps:**
 
-- [ ] Failing table test first.
-- [ ] Knob defaults copied from the real read sites (grep each name); knob issues always `warn`.
-- [ ] Update README; fix now-wrong "required" claims in that section.
+- [x] Failing table test first.
+- [x] Knob defaults copied from the real read sites (grep each name); knob issues always `warn`.
+- [x] Update README; fix now-wrong "required" claims in that section.
 
 **Tests:**
 
@@ -303,9 +303,9 @@ Helpers (in `schema.ts`): `isSet` (trimmed non-empty), `anySet`, `secretOk(ctx, 
 
 **Verification:**
 
-- [ ] Test + `npm test`, typecheck, lint pass
-- [ ] `npm run build` and Vercel-mode build pass
-- [ ] README tables match the code (spot check against `rules/*.ts`)
+- [x] Test + `npm test`, typecheck, lint pass
+- [x] `npm run build` and Vercel-mode build pass
+- [x] README tables match the code (spot check against `rules/*.ts`)
 
 **Variables for the owner's `.env*.example` (agents may not edit them):**
 - Add: `ENV_CHECK` (`strict|warn|off`, optional), `APP_SECRET` (`app-secret`), `SMTP_URL` (`local-run`), `NEXT_PUBLIC_APP_URL` as canonical app URL.
@@ -314,13 +314,13 @@ Helpers (in `schema.ts`): `isSet` (trimmed non-empty), `anySet`, `secretOk(ctx, 
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(env): flag malformed tuning knobs and document env validation`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(env): flag malformed tuning knobs and document env validation`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2)
+- [x] Review-driven changes reflected back into this plan file (drift guard matches real reads with word boundaries, comments and mcp-server env docs excluded; README notes RATE_LIMIT_NO_IP_* is excluded (read via noIpSiteWideLimit); knob kinds number and intList added; feature-gated and ENABLED_INDUSTRIES rules deferred to poc-workspaces per arbiter)
+- [x] Tests written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
@@ -339,14 +339,14 @@ Helpers (in `schema.ts`): `isSet` (trimmed non-empty), `anySet`, `secretOk(ctx, 
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build` and the Vercel-mode build pass
-- [ ] Scripted: stripped env via `npm run env:check` -> exit 1 + report; baseline -> exit 0
-- [ ] End-to-end code review (opus) **green with zero blocking findings and zero nits**: no value leakage, build never validates, rollout rule honored by every rule, both values of both flags, CLAUDE.md invariants
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Overall success criteria met
-- [ ] `.ai/` absent in this repo: no KB sync needed
-- [ ] Orchestrator (user) explicitly approved the merge
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] `npx turbo run typecheck --continue --force`, `npm test`, `npm run lint`, `npm run build` and the Vercel-mode build pass
+- [x] Scripted: stripped env via `npm run env:check` -> exit 1 + report; baseline -> exit 0
+- [x] End-to-end code review (opus) **green with zero blocking findings and zero nits**: no value leakage, build never validates, rollout rule honored by every rule, both values of both flags, CLAUDE.md invariants
+- [x] Review-driven changes reflected back into this plan file (r1 yellow 1 nit: apps/base-app/README.md listed malformed system ids with plan-phase wording, fixed ec4f781f; r2 green. Gate @1c2988b1 after merging develop 354a7c56: tc 27/27, lint ok, 457/7978, payments 51/1, base-app integ 8/8, build + Vercel ok)
+- [x] Overall success criteria met
+- [x] `.ai/` absent in this repo: no KB sync needed
+- [x] Orchestrator (user) explicitly approved the merge (pre-authorized by the POC factory brief; merge into develop done by the orchestrator)
 
 ## Documentation
 
