@@ -87,6 +87,17 @@ Row types are declared by the caller and not validated (like mongoose's `lean<T>
 | `RateLimitBucketModel`, `MongoRateLimitStore` | types | Structural model / store shapes (db keeps no workspace deps, so it does not import `@moix197/rate-limit`). |
 | `RecurringJobRunModel` | type | Structural model shape `claimRecurringJobRun` takes as `runModel`. |
 
+### System ids (`@moix197/db/server`, `utils/systemIds.ts`)
+
+| Export | Kind | Purpose |
+| --- | --- | --- |
+| `getSystemTenantId()` | function | System tenant id: a non-blank `SYSTEM_TENANT_ID` env wins, else the id the app's first-boot bootstrap resolved from the database; `undefined` when neither. Blank env counts as unset. |
+| `getSystemDefaultPlanId()` | function | Default (FREE) plan id, same order: non-blank `SYSTEM_DEFAULT_PLAN_ID`, else the resolved id. |
+| `setResolvedSystemIds({ tenantId, defaultPlanId? })` | function | Caches the ids the bootstrap resolved; throws unless each is an ObjectId string. The cache lives on `globalThis` so instrumentation and route bundles share it. |
+| `resetResolvedSystemIds()` | function | Test helper: forgets the resolved ids. |
+
+Read the ids per call (request, hook run), never at module load: on a first boot they are resolved after modules load.
+
 Infra models (`RecurringJobRun`, `WebhookEvent`, `RateLimitBucket`) carry `tenantId = SYSTEM_TENANT_ID`. **Deliberate exception:** the base-app `PwaLoginSession` model (PWA OAuth bridge rendezvous) has no `tenantId` at all: it is created before any login, so no tenant exists for it; it is reached only by its unguessable `loginSessionId` (results only with its hashed one-time poll secret) and expires via a 300 s TTL. Its by-`_id` writes are therefore outside the tenant write guard on purpose; its Gmail owner fields are named `gmailTenantId` / `gmailUserTenantId` so it is not mistaken for tenant data. Its state transitions (pending → accepted → revoked) are single `findOneAndUpdateInDb` claims on the expected status.
 
 ### Audit log (`@moix197/db/server`)
