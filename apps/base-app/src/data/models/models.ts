@@ -44,9 +44,11 @@ import UserActivity from "./UserActivity.model";
 import UserPreferences from "./UserPreferences.model";
 import PwaLoginSessionModel from "./PwaLoginSession.model";
 import AuditLog from "./AuditLog.model";
+import { buildGeneratedModels } from "@moix197/db";
+import { industryRegistry } from "../../industries/registry";
 //import Usage from "./Usage";
 
-const basicModels = {
+const handWrittenModels = {
     books: BookModel,
     fileSystems: FileSystemModel,
     invites: InviteModel,
@@ -94,6 +96,16 @@ const basicModels = {
     pwaLoginSessions: PwaLoginSessionModel,
     auditLogs: AuditLog,
     //usage: Usage,
+};
+
+// Registry entries' `generatedModels` (tenant-scoped, `@moix197/db`); empty for the shipped industries.
+const basicModels = {
+    ...handWrittenModels,
+    ...buildGeneratedModels({
+        specs: industryRegistry.generatedModelSpecs,
+        existingModels: handWrittenModels,
+        counterModel: Counter,
+    }),
 };
 
 export { basicModels };

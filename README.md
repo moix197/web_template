@@ -371,12 +371,13 @@ export default defineIndustry({
 | `categories` | yes | Category key -> config, overlaid on the common categories for this industry. |
 | `navCategories` | no | Dashboard nav categories (may include common keys). Defaults to all the keys of `categories`. |
 | `home` | no | Dashboard home widgets (`HomeConfig`). |
+| `generatedModels` | no | Keys of `categories` whose Mongoose model is generated (see "Generated category models" below). Omitted: every category needs a hand-written model. |
 
 `defineIndustry` rejects unknown fields at compile time. Use relative imports in entries: the MCP server `require`s `configs.ts` at runtime without the `@/` alias.
 
 **2. Register it** in `apps/base-app/src/industries/registry.ts`, the one registration list: one import between `// @industry-imports:start` and `// @industry-imports:end`, and one element of `industryList` between `// @industry-list:start` and `// @industry-list:end`.
 
-**Derived from the registry** (`industryRegistry`: `list`, `byKey`, `keys`, `categoriesByIndustry`, `homeByIndustry`):
+**Derived from the registry** (`industryRegistry`: `list`, `byKey`, `keys`, `categoriesByIndustry`, `homeByIndustry`, `generatedModelSpecs`):
 
 - `getConfigByCategory(industry)`: the common configs overlaid with the entry's `categories`. A legacy or unknown value gets the common configs only.
 - `getHomeConfig(industry)`: the entry's `home`, or `null`.
@@ -405,6 +406,13 @@ Only `owner` manages members, roles, invites and the workspace; `member` and `vi
 - Two industries may declare the same key only with the same config object.
 - An industry key may not reuse a `basicConfigs` key that holds a different config.
 - Industry keys must be unique and well-formed.
+
+**Generated category models** (opt-in, `generatedModels: ["patients", ...]`). `buildIndustryRegistry` turns every listed key into `generatedModelSpecs` (`{ industry, category, config }`), and `data/models/models.ts` spreads `buildGeneratedModels(...)` (`@moix197/db`) over the hand-written models (`handWrittenModels`, unchanged) into `basicModels`. The generated model is tenant-scoped (`tenantId` + per-tenant `seqId`, compound indexes), and its collection is the category key. Create, read and validation go through the normal services: validation reads only the config, never the model.
+
+- `buildIndustryRegistry` throws `Industry registry: …` when a listed key is not a key of the entry's `categories`, or when its config has `data.name` other than the key or a `data.model` other than the key.
+- `buildGeneratedModels` throws at module load when a config is not simple or not tenant-scoped, or when the key collides with a hand-written model or an existing collection, or another entry generates the same key; one refused spec registers no model.
+- v1 limits: field types `text`, `textarea`, `number`, `checkbox`, `date`, `select` (static string options) and `searchableSelect` with `validation: "objectId"` only; no `fieldList` / `arrayList`, files, rich text, nested (dotted) paths or unique fields; no `requiresActiveTenant: false`, `skipRoleCheckForCreate` or `related` / `userOnly` scope.
+- Write a hand-written model (and add it to `handWrittenModels`) when a category needs any of those, custom indexes or hooks, or shares a collection with another config. Existing models are not converted. Full rules: [`packages/db/README.md`](packages/db/README.md) ("Generated category models").
 
 **Client safety:** the registry is in the client bundle. Nothing reachable from `industries/registry.ts` may import roles, models, `mongoose`, `@moix197/db`, `@moix197/server-helpers`, `server-only`, `configs.ts` or `tenants.ts`; the import-graph guard in `apps/base-app/src/__tests__/industryRegistry.test.ts` fails otherwise. Keep server-only industry code (seeds, custom routes) out of the entry's imports.
 
