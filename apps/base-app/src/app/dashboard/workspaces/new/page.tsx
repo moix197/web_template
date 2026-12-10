@@ -7,7 +7,7 @@ import { DashboardDataContext } from "@moix197/dashboard";
 import { useTenantData } from "@moix197/workspaces";
 import { useUserSessionData } from "@moix197/auth";
 import { useRouter } from "next/navigation";
-import { uiStrings, useLocale, interpolate, SUPPORTED_LOCALES } from "@moix197/i18n";
+import { uiStrings, useLocale, interpolate, translateString, SUPPORTED_LOCALES } from "@moix197/i18n";
 import {
     detectBrowserLanguage,
     detectBrowserTimezone,
@@ -15,11 +15,24 @@ import {
     TENANT_TIMEZONES,
     type LocalizedText,
 } from "@moix197/helpers";
-import type { OperatorIndustryOption } from "@/industries/industryOptions";
+import type { IndustryOption, OperatorIndustryOption } from "@/industries/industryOptions";
 
 const OPERATOR_ENDPOINT = "/api/admin/workspaces";
+const PUBLIC_ENDPOINT = "/api/workspaceIndustries";
 
 type FormField = { readonly name: string; readonly options?: unknown };
+type ServedIndustry = IndustryOption & { readonly visibility?: OperatorIndustryOption["visibility"] };
+
+/**
+ * The industry select as the server computes it (ENABLED_INDUSTRIES is
+ * server-only). `operator`: the system owner's list, which posts to
+ * `/api/admin/workspaces`. `fallback`: both calls failed, keep the config's
+ * own select (and `/api/create`), as before.
+ */
+type IndustryOptionsState =
+    | { readonly status: "loading" }
+    | { readonly status: "fallback" }
+    | { readonly status: "served"; readonly operator: boolean; readonly industries: readonly ServedIndustry[] };
 
 /** `label (hidden)` in every locale, for internal industries. */
 function withHiddenSuffix(name: LocalizedText): LocalizedText {
@@ -27,38 +40,49 @@ function withHiddenSuffix(name: LocalizedText): LocalizedText {
     return { en: `${name.en} ${suffix.en}`, es: `${name.es} ${suffix.es}` };
 }
 
-function toSelectOptions(industries: readonly OperatorIndustryOption[]) {
+/** Select options with names resolved to `locale`, like the rest of the (locale-resolved) config. */
+function toSelectOptions(industries: readonly ServedIndustry[], locale: string) {
     return industries.map((option) => ({
         value: option.value,
-        name: option.visibility === "internal" ? withHiddenSuffix(option.name) : option.name,
+        name: translateString(option.visibility === "internal" ? withHiddenSuffix(option.name) : option.name, locale),
     }));
 }
 
-/** The create form fields with the industry select replaced by the operator options. */
-function withIndustryOptions<T extends FormField>(fields: readonly T[], industries: readonly OperatorIndustryOption[]): T[] {
-    const options = toSelectOptions(industries);
-    return fields.map((field) => (field.name === "industry" ? { ...field, options } : field));
+/** The create form fields with the industry select (and its default) replaced by the served options. */
+function withIndustryOptions<T extends FormField>(fields: readonly T[], industries: readonly ServedIndustry[], locale: string): T[] {
+    const options = toSelectOptions(industries, locale);
+    return fields.map((field) =>
+        field.name === "industry" ? { ...field, options, defaultValue: options[0]?.value } : field,
+    );
 }
 
-/**
- * The system owner's industry list (internal industries included). Null for
- * everyone else and on any error, so the page falls back to the public form.
- * Authorization is server-side; this only picks the form.
- */
-function useOperatorIndustries(isSystemOwner: boolean): OperatorIndustryOption[] | null {
-    const [industries, setIndustries] = useState<OperatorIndustryOption[] | null>(null);
+async function fetchIndustries(url: string): Promise<ServedIndustry[] | null> {
+    const result: unknown = await getCall(url);
+    if (!isRecord(result) || result.err || !Array.isArray(result.industries)) return null;
+    return result.industries;
+}
+
+/** The system owner tries the operator list first; anyone else (or on its error) gets the public one. */
+async function loadIndustryOptions(isSystemOwner: boolean): Promise<IndustryOptionsState> {
+    const operatorList = isSystemOwner ? await fetchIndustries(OPERATOR_ENDPOINT) : null;
+    if (operatorList) return { status: "served", operator: true, industries: operatorList };
+    const publicList = await fetchIndustries(PUBLIC_ENDPOINT);
+    return publicList ? { status: "served", operator: false, industries: publicList } : { status: "fallback" };
+}
+
+/** Authorization is server-side; this only picks the form. */
+function useIndustryOptions(isSystemOwner: boolean): IndustryOptionsState {
+    const [state, setState] = useState<IndustryOptionsState>({ status: "loading" });
     useEffect(() => {
-        if (!isSystemOwner) return;
         let cancelled = false;
-        void getCall(OPERATOR_ENDPOINT).then((result: unknown) => {
-            if (cancelled || !isRecord(result) || result.err || !Array.isArray(result.industries)) return;
-            setIndustries(result.industries);
+        void loadIndustryOptions(isSystemOwner).then((next) => {
+            if (!cancelled) setState(next);
         });
         return () => {
             cancelled = true;
         };
     }, [isSystemOwner]);
-    return industries;
+    return state;
 }
 
 function NewTenantPage() {
@@ -69,7 +93,8 @@ function NewTenantPage() {
     const { activeTenant } = useTenantData();
     const { session } = useUserSessionData();
     const router = useRouter();
-    const operatorIndustries = useOperatorIndustries(session?.user?.role === "owner");
+    const industryOptions = useIndustryOptions(session?.user?.role === "owner");
+    const isOperatorForm = industryOptions.status === "served" && industryOptions.operator;
 
     const browserDefaults = useMemo(
         () => ({
@@ -83,7 +108,7 @@ function NewTenantPage() {
     );
 
     async function createNew(formItem: object) {
-        const result = operatorIndustries
+        const result = isOperatorForm
             ? await postCall(OPERATOR_ENDPOINT, { data: formItem })
             : await postCall("/api/create", {
                   category,
@@ -100,17 +125,15 @@ function NewTenantPage() {
     }
 
     const createFields = config[category]?.forms?.["create"]?.values;
-    const formValues = operatorIndustries && Array.isArray(createFields)
-        ? withIndustryOptions(createFields, operatorIndustries)
+    const formValues = industryOptions.status === "served" && Array.isArray(createFields)
+        ? withIndustryOptions(createFields, industryOptions.industries, locale)
         : createFields;
 
     return (
         <div>
-            {config[category]?.forms && (
+            {config[category]?.forms && industryOptions.status !== "loading" && (
                 <main className="flex-1  p-6 ">
                     <BasicForm
-                        // Remount when the operator options arrive so the select picks them up.
-                        key={operatorIndustries ? "operator" : "public"}
                         formValues={requireCreateFields(formValues)}
                         title={interpolate(uiStrings.common.newPrefix[locale], { singularName: config[category]?.data?.singularName ?? "" })}
                         btnText={"Create"}

@@ -63,9 +63,16 @@ vi.mock("@/industries/registry", async (importOriginal) => {
         },
     };
 });
+const routeConfigs = vi.hoisted(() => new Map<string, unknown>());
 vi.mock("@/lib/customApiHandler", async () => {
     const { apiHandler } = await import("@moix197/next-server/src/api/handlers/handler");
-    return { customApiHandler: (handlers: Parameters<typeof apiHandler>[0]) => apiHandler(handlers) };
+    return {
+        customApiHandler: (handlers: Parameters<typeof apiHandler>[0], routeConfig?: unknown) => {
+            const dispatch = apiHandler(handlers);
+            routeConfigs.set(Object.values(handlers)[0]?.name ?? "", routeConfig);
+            return dispatch;
+        },
+    };
 });
 vi.mock("@moix197/web_auth", () => auth);
 vi.mock("@/data/models/models", () => {
@@ -97,6 +104,7 @@ import { getConfigByCategory } from "@/data/config/configs";
 import tenants from "@/data/config/tenants";
 import { industryRoleRegistry } from "@/data/roles/registry";
 import { GET, POST } from "@/app/api/admin/workspaces/route";
+import { GET as publicIndustriesGET } from "@/app/api/workspaceIndustries/route";
 
 setAuthConfig({
     checkIfItemExistsOnDb: null,
@@ -332,5 +340,27 @@ describe("public path (/api/create lifecycle)", () => {
     it("a public industry still passes the select (control)", async () => {
         await publicCreate("weddings").catch(() => undefined);
         expect(insertedOps()[0]).toEqual(expect.objectContaining({ category: "tenants" }));
+    });
+});
+
+describe("GET /api/workspaceIndustries (public select, server-side ENABLED_INDUSTRIES)", () => {
+    const list = async () => {
+        const json = await (await publicIndustriesGET(new Request("http://localhost/api/workspaceIndustries"))).json();
+        return json.industries.map((option: { value: string }) => option.value);
+    };
+
+    it("lists the public industries when ENABLED_INDUSTRIES is unset (same as the client config)", async () => {
+        expect(await list()).toEqual(["weddings", "gyms"]);
+    });
+
+    it("narrows to the deployment subset the client cannot see", async () => {
+        vi.stubEnv("ENABLED_INDUSTRIES", "gyms,pocA");
+        expect(await list()).toEqual(["gyms"]);
+    });
+
+    it("requires a signed-in user (any system role), no tenant", () => {
+        expect(routeConfigs.get("listPublicIndustries")).toEqual({
+            auth: { action: "read", systemRoles: ["owner", "user", "viewer"] },
+        });
     });
 });

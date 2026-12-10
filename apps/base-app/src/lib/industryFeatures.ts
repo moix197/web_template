@@ -86,6 +86,7 @@ export const ROUTE_FEATURES: Readonly<Record<string, RouteFeature>> = {
     // Platform billing (system-tenant account) or a workspace's own payments (README decision 2).
     "webhooks/[provider]": ["billing", "payments"],
     "webhooks/gmail/push": "gmail",
+    workspaceIndustries: "none",
 };
 
 /** Routes that do not use `customApiHandler` (the gate never runs there), and why that is safe. */
