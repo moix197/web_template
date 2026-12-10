@@ -4215,7 +4215,7 @@ One bad migration returns `503` on every deployment that runs it (fail closed). 
 1. Read `GET /api/health/detailed` with `HEALTH_SECRET` and the `[Migrations]` log line to get the id and the error.
 2. Fix the code and redeploy. The `failed` row is reclaimed automatically.
 3. Emergency skip: `db.migrationruns.updateOne({ migrationId: "<id>" }, { $set: { status: "completed", completedAt: new Date() } })`.
-4. Stuck `running` row after a crash: nothing reclaims it at expiry on its own, because an instance that found it held under a live lease counts its bootstrap as done (e.g. after a fast Docker restart). After the lease expires (5 min), restart or redeploy, or delete that row.
+4. Stuck `running` row after a crash: nothing reclaims it at expiry on its own, because an instance that found it held under a live lease counts its bootstrap as done (e.g. after a fast Docker restart). After the lease expires (5 min), or after you delete that row, restart or redeploy.
 
 ### `APP_SECRET`: one root secret
 
