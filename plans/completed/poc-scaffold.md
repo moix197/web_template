@@ -242,7 +242,7 @@ No automated tests — justified because: pure docs/skill change; commands are c
   - Final review r1 (opus, RED, docs only) fixed in `1a916c3a`: new-industry skill frontmatter; explicit no-push / no-remote-seed rules; feature flags "set to true"; tier-2 seed after workspace creation; CLAUDE.md "not reachable from the entry/registry". r2 GREEN. Gate @1a916c3a: tc 27/27, lint ok, 466 files / 8,192 tests, payments integ 51/1, build + Vercel build ok, Phase 1 smoke exit 0, tree clean. Crosscheck skipped (timeout).
 - [x] Overall success criteria met
 - [x] No `.ai/` knowledge base in this repo (no KB impact)
-- [ ] Orchestrator (user) explicitly approved the merge
+- [x] Orchestrator (user) explicitly approved the merge (user approved 2026-12-10; local develop, no push)
 
 ## Documentation
 
