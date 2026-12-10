@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-09
 **Branch:** `feat/generated-models`
-**Status:** in-progress (started 2026-12-10)
+**Status:** completed (2026-12-10)
 **Depends on:** hard: `industry-registry`; soft: none (independent of `industry-features`)
 
 ## Context
@@ -327,19 +327,19 @@ Scenario covered by `generatedIndustryModels.test.ts`:
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps, Verification and Phase review checkboxes are ticked in the plan file
-- [ ] The gate (typecheck, `npm test`, lint), `npm run build` and the Vercel build pass
-- [ ] `npm run test:integration -w @moix197/db` passes (the full integration suite, including `generatedModel.integration.test.ts`)
-- [ ] `git diff --stat develop -- apps/base-app/src/__tests__/fixtures apps/base-app/src/__tests__/__snapshots__ apps/base-app/src/__tests__/typedConfigsShape.test.ts apps/base-app/src/__tests__/rbacReadMatrix.test.ts` is empty
-- [ ] `npx vitest run apps/base-app/src/__tests__/industryRegistry.test.ts` passes (the import-graph guard)
-- [ ] End-to-end code review (opus) is **green with zero blocking findings and zero nits**. It covers:
+- [x] Every preceding phase's Steps, Verification and Phase review checkboxes are ticked in the plan file
+- [x] The gate (typecheck, `npm test`, lint), `npm run build` and the Vercel build pass
+- [x] `npm run test:integration -w @moix197/db` passes (the full integration suite, including `generatedModel.integration.test.ts`)
+- [x] `git diff --stat develop -- apps/base-app/src/__tests__/fixtures apps/base-app/src/__tests__/__snapshots__ apps/base-app/src/__tests__/typedConfigsShape.test.ts apps/base-app/src/__tests__/rbacReadMatrix.test.ts` is empty
+- [x] `npx vitest run apps/base-app/src/__tests__/industryRegistry.test.ts` passes (the import-graph guard)
+- [x] End-to-end code review (opus) is **green with zero blocking findings and zero nits**. (review rounds: 2; r1 nit: unticked plan boxes, fixed in 63e20343.) It covers:
   - cross-phase regressions;
   - the tenant-safety rules;
   - the CLAUDE.md invariants;
   - the additive-field contract.
-- [ ] Any changes made in response to the final review reflected back into this plan file
-- [ ] Overall success criteria met
-- [ ] `.ai/` knowledge base: none exists in this repo, so no KB impact
+- [x] Any changes made in response to the final review reflected back into this plan file
+- [x] Overall success criteria met
+- [x] `.ai/` knowledge base: none exists in this repo, so no KB impact
 - [ ] Orchestrator (user) explicitly approved the merge
 
 ## Documentation
