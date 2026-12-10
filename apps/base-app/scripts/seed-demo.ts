@@ -26,6 +26,7 @@ import {
     assertTargetAllowed,
     classifyMongoHost,
     describeTarget,
+    findRegisteredIndustry,
     sanitizeError,
     sanitizeText,
     seedDemo,
@@ -77,7 +78,7 @@ function createDeps(): SeedDemoDeps {
     return {
         getDataFromDb: (props) => getDataFromDb<SeedRow>({ ...props, models: basicModels }),
         addItemToDb: (props) => addItemToDb<SeedRow>({ ...props, models: basicModels }),
-        getIndustry: (key) => industryRegistry.byKey[key],
+        getIndustry: (key) => findRegisteredIndustry(industryRegistry.byKey, key),
         // Only reached with a key that passed the key rule and is registered (`assertSeedableIndustry`).
         loadSeed: (key) => import(`../src/industries/${key}/seed/demo`),
         log: (line) => console.log(line),
