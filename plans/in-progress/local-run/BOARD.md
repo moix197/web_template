@@ -26,7 +26,7 @@ _(none)_
 
 - [x] [C00](cards/C00.md) — Create worktree (commit: 1c4a8d14)
 - [x] [C02](cards/C02.md) — Bundled single-node Mongo replica set + uploads volume (commit: 956f2288, r1 green)
-- [x] [C01](cards/C01.md) — SMTP transport in mailer (commit: 3562cfb0)
+- [x] [C01](cards/C01.md) — SMTP transport in mailer (commit: 3562cfb0, r1 green)
 
 ## Failed
 
