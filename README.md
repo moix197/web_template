@@ -4485,8 +4485,10 @@ Every other variable is optional for a local run. The bare `docker compose up` a
 1. Run `docker compose up` and wait until the services are healthy.
 2. Open `http://localhost:3000` and enter `SYSTEM_OWNER_EMAIL`.
 3. Open the local inbox at `http://localhost:8025` (Mailpit UI, no auth, bound to loopback only).
-4. Click the link in the email, or type its 6-digit code.
+4. Click the link in the email.
 5. You land on the dashboard.
+
+Over plain http (the local default) the 6-digit code does not sign you in: the code route sets the `__Secure-` session cookie whenever `NODE_ENV=production`, and Auth.js over http only reads `authjs.session-token`. Use the link. The smoke script uses the code and checks the session with `/api/getUserTenantForSocket`, which reads both cookie names.
 
 `bash scripts/local-run-smoke.sh` runs this same flow headless (it refuses to run when `.env` exists and tears the stack down with `docker compose down -v`).
 
@@ -4521,7 +4523,7 @@ SYSTEM_OWNER_EMAIL=you@example.com  # first sign-in; owner of the system tenant
 
 **Data and volumes.** Local data lives in the named volumes `mongo-data` (database) and `uploads` (uploaded files, `/data/uploads`). `docker compose down` keeps them; **`docker compose down -v` deletes all local data**. Run `docker compose down -v` once when upgrading from an older checkout whose Mongo volume was initiated differently.
 
-**Compass.** The bundled Mongo publishes no port. To inspect it, add `ports: ["127.0.0.1:27017:27017"]` to the `mongo` service in your local `docker-compose.override.yml` (loopback only: Mongo has no auth, never expose it on `0.0.0.0`).
+**Compass.** The bundled Mongo publishes no port. To inspect it, add `ports: ["127.0.0.1:27017:27017"]` to the `mongo` service in your local `docker-compose.override.yml` (loopback only: Mongo has no auth, never expose it on `0.0.0.0`). Connect with `mongodb://127.0.0.1:27017/?directConnection=true`: the replica-set member is advertised as `mongo:27017`, so a host client without `directConnection` times out.
 
 **Servers.** Never run a bare `docker compose up` on a server checkout (it would load the local-only override and start an unauthenticated Mongo). Use `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d`.
 
