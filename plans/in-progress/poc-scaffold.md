@@ -192,11 +192,11 @@ Rules (in `docs/new-poc.md`): configs and lifecycle hooks first; only when confi
 
 **Steps:**
 
-- [ ] "New POC in 30 minutes", real steps with time budget (total < 30 min): (1) `npm run new:industry -- <key> --label "..."` (also updates the RBAC snapshot; review the printed diff stat); (2) edit configs, `home.ts`, branding, optionally features; custom code convention; `roles: "custom"` switch; (3) `npm run typecheck && npm test`; (4) `git push` to the branch the shared POC host deploys; add `<key>` to `ENABLED_INDUSTRIES` on that host if it is set; wait for the deploy; (5) system owner signs in and creates the workspace for `<key>` (operator form at `/dashboard/workspaces/new`, which posts to `POST /api/admin/workspaces`; per `poc-workspaces`); (6) `DB_CONN_STRING=... DB_NAME=... npm run seed:demo -- <key> --tenant <slug> --yes` (local Docker: omit `--yes`; use `--dry-run` first); (7) invite the client from the workspace members page.
-- [ ] "Graduating a client": tier 1 POC = workspace on shared host; tier 2 = new Vercel project on this repo, own database, `ENABLED_INDUSTRIES=<key>`, domain in Vercel; the 6 values: `DB_CONN_STRING` (Mongo URI), `DB_NAME`, `APP_SECRET` (new, unique per project), `SYSTEM_OWNER_EMAIL`, `SMTP_URL`, `CRON_SECRET` (+ Supabase storage keys only if `files` is enabled); move data manually with `mongodump`/`mongorestore` filtered by `tenantId` (no tooling); migration rule: a migrated deployment keeps the SAME `APP_SECRET` as the source and the same database, and `APP_SECRET` is never changed on a live deployment; one push updates all tier-2 projects. Tier 3 = fork: `git remote add upstream <repo>`, `git fetch upstream`, merge `upstream/develop` regularly, keep client code in `industries/<key>/`.
-- [ ] Skill: `name: new-industry`; agent flow mirrors the doc; must not run `seed:demo` against a remote DB or push without the user's explicit instruction.
-- [ ] CLAUDE.md line 38: `new-config-category` skill does not exist. Replace with: new POC industry → `new-industry` skill; a category in an existing industry → MCP `get_config_api` before writing and `validate_config` after (both verified in `apps/mcp-server/src/tools/configTools.ts`). Add the `industries/<key>/` convention bullet. No other CLAUDE.md change.
-- [ ] Verify every command, env var and path named in the docs exists (grep scripts, landed READMEs).
+- [x] "New POC in 30 minutes", real steps with time budget (total < 30 min): (1) `npm run new:industry -- <key> --label "..."` (also updates the RBAC snapshot; review the printed diff stat); (2) edit configs, `home.ts`, branding, optionally features; custom code convention; `roles: "custom"` switch; (3) `npm run typecheck && npm test`; (4) `git push` to the branch the shared POC host deploys; add `<key>` to `ENABLED_INDUSTRIES` on that host if it is set; wait for the deploy; (5) system owner signs in and creates the workspace for `<key>` (operator form at `/dashboard/workspaces/new`, which posts to `POST /api/admin/workspaces`; per `poc-workspaces`); (6) `DB_CONN_STRING=... DB_NAME=... npm run seed:demo -- <key> --tenant <slug> --yes` (local Docker: omit `--yes`; use `--dry-run` first); (7) invite the client from the workspace members page.
+- [x] "Graduating a client": tier 1 POC = workspace on shared host; tier 2 = new Vercel project on this repo, own database, `ENABLED_INDUSTRIES=<key>`, domain in Vercel; the 6 values: `DB_CONN_STRING` (Mongo URI), `DB_NAME`, `APP_SECRET` (new, unique per project), `SYSTEM_OWNER_EMAIL`, `SMTP_URL`, `CRON_SECRET` (+ Supabase storage keys only if `files` is enabled); move data manually with `mongodump`/`mongorestore` filtered by `tenantId` (no tooling); migration rule: a migrated deployment keeps the SAME `APP_SECRET` as the source and the same database, and `APP_SECRET` is never changed on a live deployment; one push updates all tier-2 projects. Tier 3 = fork: `git remote add upstream <repo>`, `git fetch upstream`, merge `upstream/develop` regularly, keep client code in `industries/<key>/`.
+- [x] Skill: `name: new-industry`; agent flow mirrors the doc; must not run `seed:demo` against a remote DB or push without the user's explicit instruction.
+- [x] CLAUDE.md line 38: `new-config-category` skill does not exist. Replace with: new POC industry → `new-industry` skill; a category in an existing industry → MCP `get_config_api` before writing and `validate_config` after (both verified in `apps/mcp-server/src/tools/configTools.ts`). Add the `industries/<key>/` convention bullet. No other CLAUDE.md change.
+- [x] Verify every command, env var and path named in the docs exists (grep scripts, landed READMEs).
 
 **Tests:**
 
@@ -206,19 +206,19 @@ No automated tests — justified because: pure docs/skill change; commands are c
 
 **Verification:**
 
-- [ ] Proof commands give expected output
-- [ ] `npm test` and `npm run typecheck` still pass
-- [ ] Variable and endpoint names match the landed `first-boot-setup`, `industry-features` and `poc-workspaces` READMEs
+- [x] Proof commands give expected output
+- [x] `npm test` and `npm run typecheck` still pass
+- [x] Variable and endpoint names match the landed `first-boot-setup`, `industry-features` and `poc-workspaces` READMEs
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `docs(scaffold): add new POC and graduation guides and new-industry skill`
-- [ ] Code review **green with zero blocking findings and zero nits** — every finding fixed and re-reviewed (fix rounds: <n>)
-- [ ] Any changes made in response to the review reflected back into this plan file
-- [ ] Tests: no-tests justification accepted
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `docs(scaffold): add new POC and graduation guides and new-industry skill`
+- [x] Code review **green with zero blocking findings and zero nits** — every finding fixed and re-reviewed (fix rounds: 2; review rounds: 3)
+- [x] Any changes made in response to the review reflected back into this plan file
+- [x] Tests: no-tests justification accepted
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
