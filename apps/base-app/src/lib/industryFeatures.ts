@@ -88,9 +88,10 @@ export const ROUTE_FEATURES: Readonly<Record<string, RouteFeature>> = {
 
 /** Routes that do not use `customApiHandler` (the gate never runs there), and why that is safe. */
 export const ENFORCED_ELSEWHERE: Readonly<Record<string, string>> = {
-    "webhooks/gmail/push": "Pub/Sub push: dropped per tenant in the ingest worker (industry-features C03).",
+    "webhooks/gmail/push":
+        "Pub/Sub push: calls refuseUndeployedRoute itself (404 without gmail); dropped per tenant in the ingest worker (industry-features C03).",
     "email/callback/gmail":
-        "OAuth callback: calls assertRouteDeployed itself (404 without gmail); its signed state is minted only by the gated connect route.",
+        "OAuth callback: calls refuseUndeployedRoute itself (404 without gmail); its signed state is minted only by the gated connect route.",
     "realtime/sessions": "Server-to-server liveness check with no workspace data (mapped to none).",
     "auth/[...nextauth]": "NextAuth handler (mapped to none).",
     "cron/tick": "CRON_SECRET bearer endpoint; jobs check tenant features themselves (mapped to none).",

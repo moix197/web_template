@@ -34,7 +34,7 @@ const WORKSPACE_LAYER_EXEMPT: Readonly<Record<string, string>> = {
 };
 const IN_HANDLER_GATED = new Set(["upload"]);
 /** Unwrapped feature routes that apply the deployment layer themselves. */
-const IN_HANDLER_DEPLOYMENT_GATED = new Set(["email/callback/gmail"]);
+const IN_HANDLER_DEPLOYMENT_GATED = new Set(["email/callback/gmail", "webhooks/gmail/push"]);
 
 function listRouteFolders(dir: string): string[] {
     return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -62,7 +62,7 @@ function usesCustomApiHandler(code: string): boolean {
 /** Why a feature route escapes the gate, or null when it is gated. */
 function ungatedReason(route: string, code: string): string | null {
     if (IN_HANDLER_DEPLOYMENT_GATED.has(route)) {
-        return code.includes("assertRouteDeployed(req.url)") ? null : "unwrapped route without its assertRouteDeployed call";
+        return code.includes("refuseUndeployedRoute(req)") ? null : "unwrapped route without its refuseUndeployedRoute call";
     }
     if (ENFORCED_ELSEWHERE[route]) return null;
     if (!usesCustomApiHandler(code)) return "feature route not wrapped by customApiHandler (and not in ENFORCED_ELSEWHERE)";
