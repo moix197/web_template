@@ -5,6 +5,10 @@
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import mongoose from "mongoose";
+// Not declared in base-app's package.json: the lockfile was frozen for this
+// change (follow-up: add "@moix197/test-utils": "*" to devDependencies).
+// Harmless meanwhile: it is source-imported via the "@moix197/" alias, has no
+// build step, and no turbo task depends on it.
 import { setupTestDb, teardownTestDb, clearCollections, type TestDbHandle } from "@moix197/test-utils/src/db";
 import { resetResolvedSystemIds } from "@moix197/db/server";
 import { createDefaultSystemBootstrapDeps, runSystemBootstrap } from "@/lib/systemBootstrap";
@@ -67,6 +71,27 @@ describe("system bootstrap (auto mode)", () => {
         const membership = await collection("usertenants").findOne({ role: "owner" });
         expect(membership).toEqual(expect.objectContaining({ status: "active" }));
         expect(String(membership?.tenantId)).toBe(results[0].tenantId);
+        // Counter index awaited before the plans' seqId upserts: one counter, distinct seqIds
+        expect(await collection("counters").countDocuments({ category: "plans" })).toBe(1);
+        const seqIds = (await collection("plans").find({ ownerType: "system" }).toArray()).map((p) => p.seqId);
+        expect(new Set(seqIds).size).toBe(2);
+    });
+
+    it("an existing non-owner system membership is left unchanged and warned about", async () => {
+        const { tenantId } = await bootstrap({ SYSTEM_OWNER_EMAIL: "a@x.com" });
+        await collection("usertenants").deleteMany({});
+        const { insertedId: userId } = await collection("users").insertOne({
+            account: "b@x.com", name: "b", role: "user", accountType: "email",
+        });
+        await collection("usertenants").insertOne({
+            userId, tenantId: new mongoose.Types.ObjectId(tenantId), role: "admin", status: "active",
+        });
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+        await bootstrap({ SYSTEM_OWNER_EMAIL: "b@x.com" });
+
+        expect(await collection("usertenants").findOne({ userId })).toEqual(expect.objectContaining({ role: "admin" }));
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining("not an active owner membership"));
     });
 
     it("a second run on a bootstrapped database writes nothing", async () => {

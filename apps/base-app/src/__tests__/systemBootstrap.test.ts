@@ -31,7 +31,13 @@ function makeUser(overrides: Partial<UserAccountRecord> = {}): UserAccountRecord
 }
 
 function makeDeps(env: Env = { SYSTEM_OWNER_EMAIL: "a@x.com", DB_NAME: "testdb" }) {
-    const models = { Tenant: makeModel(), User: makeModel(), UserTenant: makeModel(), Plan: makeModel() };
+    const models = {
+        Tenant: makeModel(),
+        User: makeModel(),
+        UserTenant: makeModel(),
+        Plan: makeModel(),
+        Counter: makeModel(),
+    };
     const userAccountDeps = {
         findUsers: vi.fn<(filter: Record<string, unknown>, limit: number) => Promise<UserAccountRecord[]>>(async () => []),
         createUser: vi.fn(async (values: Record<string, unknown>): Promise<UserAccountRecord> => ({ _id: USER_A, ...values })),
@@ -191,6 +197,51 @@ describe("runSystemBootstrap: owner rules", () => {
             expect.objectContaining({ account: "a@x.com", role: "owner", accountType: "email", name: "a" }),
         );
         expect(deps.setUserRole).not.toHaveBeenCalled();
+    });
+});
+
+describe("runSystemBootstrap: transitive writes", () => {
+    it("waits for the Counter index (plan seqId upsert) before creating any plan", async () => {
+        const deps = makeDeps();
+        withSystemTenant(deps);
+        let releaseCounter: (value: unknown) => void = () => {};
+        deps.models.Counter.init.mockReturnValue(new Promise((resolve) => { releaseCounter = resolve; }));
+
+        const run = runSystemBootstrap(deps);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(deps.models.Counter.init).toHaveBeenCalledTimes(1);
+        expect(deps.findOrCreate).not.toHaveBeenCalled();
+
+        releaseCounter(undefined);
+        await run;
+        const writtenModels = deps.findOrCreate.mock.calls.map(([model]) => model);
+        expect(writtenModels.filter((model) => model === deps.models.Plan)).toHaveLength(2);
+    });
+
+    it("an existing non-owner system membership is not upgraded; one warning", async () => {
+        const deps = makeDeps();
+        withSystemTenant(deps);
+        deps.userAccountDeps.findUsers.mockResolvedValue([makeUser()]);
+        deps.findOrCreate.mockImplementation(async (model, _query, values) =>
+            model === deps.models.UserTenant
+                ? { _id: USER_B, userId: USER_A, tenantId: TENANT_ID, role: "admin", status: "active" }
+                : { _id: values.code ? PLAN_ID : TENANT_ID, ...values },
+        );
+
+        await runSystemBootstrap(deps);
+
+        expect(deps.logWarn).toHaveBeenCalledTimes(1);
+        expect(deps.logWarn).toHaveBeenCalledWith(expect.stringContaining("not an active owner membership"));
+        expect(String(deps.logWarn.mock.calls[0][0])).not.toContain("a@x.com");
+    });
+
+    it("an active owner membership logs no warning", async () => {
+        const deps = makeDeps();
+        withSystemTenant(deps);
+
+        await runSystemBootstrap(deps);
+
+        expect(deps.logWarn).not.toHaveBeenCalled();
     });
 });
 

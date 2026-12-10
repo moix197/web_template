@@ -4174,6 +4174,7 @@ Every write is a find-or-create on a unique index (index builds are awaited firs
 -   The owner is `SYSTEM_OWNER_EMAIL` only, matched trimmed and lowercased. An existing row for that address (e.g. the owner signed in with Google first) is promoted in place; a single legacy mixed-case row is adopted.
 -   Once the system tenant has any `owner` membership, bootstrap never elevates anyone again. Changing `SYSTEM_OWNER_EMAIL` afterwards only logs a warning: transfer ownership manually (set `users.role` and the system-tenant `userTenants` row of the new owner, demote the old one).
 -   A banned row is never promoted, and several case-variant rows for the address are refused (`npm run users:normalize-accounts`).
+-   If the owner already has a non-owner (or inactive) membership in the system tenant, it is never upgraded automatically: each boot logs the warning `[Bootstrap] SYSTEM_OWNER_EMAIL's system-tenant membership is not an active owner membership`. Set that `userTenants` row to `role: "owner"`, `status: "active"` by hand.
 
 **Failures.** Until bootstrap succeeds, API and auth requests return `503 { err: true, message: "Server is not initialized" }` (no detail); the cause is logged with the `[Bootstrap]` prefix:
 
