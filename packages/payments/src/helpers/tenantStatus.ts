@@ -31,6 +31,8 @@ export interface UpdateTenantStatusFromPlanResult {
     previousStatus: LifecycleStatus | null;
     /** Error message if operation failed */
     error?: string;
+    /** True when the tenant's industry has billing off (`isBillingEnabledForIndustry`): billing left it as it was. */
+    billingOff?: true;
 }
 
 /**
@@ -143,7 +145,7 @@ export async function updateTenantStatusFromPlan(
         console.log(
             `[updateTenantStatusFromPlan] Tenant ${tenantId} (${String(tenant.industry)}) has billing off; billing does not change it`,
         );
-        return { updated: false, newStatus: null, previousStatus };
+        return { updated: false, newStatus: null, previousStatus, billingOff: true };
     }
 
     // 3. Only billing transitions (`isBillingTransition`): never inactive -> active.

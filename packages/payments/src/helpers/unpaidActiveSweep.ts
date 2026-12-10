@@ -177,7 +177,10 @@ async function lapseUnpaidSubscription(
     });
     if ((write as { matchedCount?: unknown } | null)?.matchedCount === 0) return false;
     await deps.secureBroadcast({ event: "category:itemUpdated", category: "subscriptions", itemId: id, tenantId: subscription.parent_id.toString() });
-    await lapseTenantForNonPayment(subscription, "unpaid_renewal", deps);
+    if (!(await lapseTenantForNonPayment(subscription, "unpaid_renewal", deps))) {
+        console.warn("[unpaidSweep] ENFORCE: subscription suspended for non-payment; tenant has billing off, left as is", describeCandidate(subscription));
+        return true;
+    }
     if (deps.addItemToDb) {
         await writeSystemAuditLog(
             {

@@ -36,6 +36,8 @@ vi.mock("@moix197/helpers", async () => ({
     ...(await import("@moix197/helpers/src/objectId")),
 }));
 vi.mock("@/data/models/models", () => ({ basicModels: {} }));
+const isBillingEnabledForIndustry = vi.hoisted(() => vi.fn(() => true));
+vi.mock("@/lib/tenantFeatureCheck", () => ({ isBillingEnabledForIndustry }));
 vi.mock("@moix197/helpers/src/secureBroadcast", () => ({ secureBroadcast: vi.fn() }));
 vi.mock("@moix197/observability/server", () => ({
     logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn() },
@@ -133,6 +135,16 @@ describe("POST /api/webhooks/[provider]", () => {
         expect(payments.dispatchWebhookEvent).toHaveBeenCalledWith(
             expect.anything(),
             expect.objectContaining({ deleteItemFromDb: db.deleteItemFromDb }),
+            "mercadopago",
+        );
+    });
+
+    it("wires the billing-off industry check into the dispatcher", async () => {
+        await post("mercadopago");
+
+        expect(payments.dispatchWebhookEvent).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ isBillingEnabledForIndustry }),
             "mercadopago",
         );
     });
