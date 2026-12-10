@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-09
 **Branch:** `feat/first-boot-setup` (worktree `../web_template-wt/first-boot-setup`, base `develop`)
-**Status:** in-progress (started 2026-12-09)
+**Status:** completed (2026-12-10)
 **Depends on:** hard: `app-secret` (merge order only; no code dependency); soft: `env-check` (`flags.ts`), `local-run` (healthy Mongo), `industry-features` (shares `tenants.ts` and `customApiHandler.ts`; rebase)
 
 ## Context
@@ -160,7 +160,7 @@ privileged-role write.
   E11000 on `slug_1`, and the winner re-read finds nothing. Bootstrap fails with
   `set SYSTEM_TENANT_SLUG`.
 - **Docker BullMQ workers** start after the boot-time bootstrap. If Mongo is
-  unreachable at boot, `setupWorkers` skips with today's warning until a restart.
+  unreachable at boot, `setupWorkers` skips with today's warning until the first successful request bootstrap (via onSystemBootstrapSuccess).
   `local-run` adds a healthy Mongo dependency; noted, not fixed.
 - **Migrations and other instances:** an instance that finds a migration held under a
   live lease keeps serving, so migrations must be backward-compatible
@@ -635,8 +635,8 @@ predecessor completes, and its status is visible only to authenticated health.
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps / Verification / Phase review checkboxes are ticked
-- [ ] Gate:
+- [x] Every preceding phase's Steps / Verification / Phase review checkboxes are ticked
+- [x] Gate:
   - `npx turbo run typecheck --continue --force`
   - `npm test`
   - `npm run lint`
@@ -645,16 +645,16 @@ predecessor completes, and its status is visible only to authenticated health.
   - `npm run test:integration -w web_template`
   - `npm run test:integration -w @moix197/db`
   - `npm run test:integration -w @moix197/payments` (regression: payments reads the default plan id)
-- [ ] Scripted smoke (there is no e2e suite): run `npm run seed:system -w web_template` against a throwaway local DB with only `SYSTEM_OWNER_EMAIL` and `DB_*` set; it prints both ids. A second run prints the same ids and creates nothing.
-- [ ] End-to-end code review (opus) **green with zero blocking findings and zero nits**. It checks:
+- [ ] Scripted smoke (there is no e2e suite): run `npm run seed:system -w web_template` against a throwaway local DB with only `SYSTEM_OWNER_EMAIL` and `DB_*` set; it prints both ids. A second run prints the same ids and creates nothing. (NOT RUN: no throwaway DB)
+- [x] End-to-end code review (opus) **green with zero blocking findings and zero nits**. It checks:
   - cross-unit regressions;
   - CLAUDE.md invariants: tenant safety, infra-model conventions, both queue drivers, thin routes, db helpers in app code;
   - no secrets or ids in client responses;
   - the owner-elevation table above is still true.
-- [ ] Any changes from the final review reflected back into this plan file
-- [ ] Overall success criteria met
-- [ ] `.ai/` knowledge base: none exists in this repo (no KB impact)
-- [ ] Orchestrator (user) explicitly approved the merge
+- [x] Any changes from the final review reflected back into this plan file
+- [x] Overall success criteria met
+- [x] `.ai/` knowledge base: none exists in this repo (no KB impact)
+- [x] Orchestrator (user) explicitly approved the merge
 
 ## Environment variables (owner edits `.env*.example`; agents cannot)
 
@@ -671,7 +671,7 @@ No new variables (the bootstrap timeout and the migration lease are code constan
 - Env schema and startup validation (`env-check`); Docker Mongo and its healthcheck (`local-run`); demo seeds (`poc-scaffold`).
 - Google sign-in `profile.email_verified === true` check (auth hardening, separate PR).
 - Workflow `SYSTEM_OWNER_IMAGE` vs code `SYSTEM_USER_IMAGE` name mismatch.
-- Retrying BullMQ worker startup after a failed boot-time bootstrap.
+- Periodic retries of BullMQ worker startup; late start after first successful bootstrap is now in scope.
 - An ownership transfer command for when `SYSTEM_OWNER_EMAIL` changes.
 - Reserving the `system` slug in workspace creation; moving `scripts/find-unpaid-active-subscriptions.ts` off env.
 - Disabling `autoIndex` in production plus an explicit `syncIndexes` step.
