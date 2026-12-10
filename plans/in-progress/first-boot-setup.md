@@ -461,10 +461,10 @@ behaviour is unchanged.
 
 **Steps:**
 
-- [ ] Add the types and rules; rewire `tenants.ts`. Confirm `applyFromDbLookup` resolves `planId` from `output`, and throws `needs "planId"` when it is unresolved. That is fail closed: the hook never looks up an undefined `_id`.
-- [ ] Switch `tenantStatusForPlan`.
-- [ ] Grep check: `rg "process\.env\.SYSTEM_(TENANT_ID|DEFAULT_PLAN_ID)" apps/base-app/src packages --glob '!**/__tests__/**'` lists only `packages/db/utils/systemIds.ts`. `scripts/find-unpaid-active-subscriptions.ts` is outside `src` and intentionally env-only.
-- [ ] Tests, READMEs, then the gate.
+- [x] Add the types and rules; rewire `tenants.ts`. Confirm `applyFromDbLookup` resolves `planId` from `output`, and throws `needs "planId"` when it is unresolved. That is fail closed: the hook never looks up an undefined `_id`.
+- [x] Switch `tenantStatusForPlan`.
+- [x] Grep check: `rg "process\.env\.SYSTEM_(TENANT_ID|DEFAULT_PLAN_ID)" apps/base-app/src packages --glob '!**/__tests__/**'` lists only `packages/db/utils/systemIds.ts`. `scripts/find-unpaid-active-subscriptions.ts` is outside `src` and intentionally env-only.
+- [x] Tests, READMEs, then the gate.
 
 **Tests:**
 
@@ -488,18 +488,18 @@ plan, or fail closed.
 
 **Verification:**
 
-- [ ] Proof and `npm test` pass; the grep check passes
-- [ ] typecheck, lint, `npm run build` and the Vercel build pass
+- [x] Proof and `npm test` pass; the grep check passes
+- [x] typecheck, lint, `npm run build` and the Vercel build pass
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(bootstrap): workspace trial and plan status use the resolved default plan`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(bootstrap): workspace trial and plan status use the resolved default plan`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected back into this plan file (none; accepted: configHookRules pin +2, preConversionConfigs fixture, payments README for tenantStatusForPlan)
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
