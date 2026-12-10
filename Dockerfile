@@ -68,6 +68,9 @@ COPY --from=builder --chown=nextjs:nodejs /app/apps/base-app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/apps/base-app/.next/static ./apps/base-app/.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/apps/base-app/public ./apps/base-app/public
 
+# Local uploads dir: a new named volume mounted here inherits this ownership
+RUN mkdir -p /data/uploads && chown nextjs:nodejs /data/uploads
+
 # Switch to non-root user
 USER nextjs
 

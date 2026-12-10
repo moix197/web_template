@@ -87,6 +87,8 @@ services:
       AWS_SES_REGION: ${AWS_SES_REGION}
       AWS_SES_ACCESS_KEY_ID: ${AWS_SES_ACCESS_KEY_ID}
       AWS_SES_SECRET_ACCESS_KEY: ${AWS_SES_SECRET_ACCESS_KEY}
+      # SMTP (used when SES is not configured). No default here: the local inbox default lives only in docker-compose.override.yml
+      SMTP_URL: ${SMTP_URL:-}
       EMAIL_FROM: ${EMAIL_FROM}
 
       # Internal URLs
