@@ -35,6 +35,7 @@ vi.mock("@moix197/web_auth/src/server/sessionUser", () => ({
 }));
 
 import "../app/api/getFilteredConfigs/route";
+import { DEFAULT_BRANDING } from "../industries/_core/branding";
 import { requireUserWithRole } from "@moix197/web_auth/src/server/guard";
 import type { AuthenticatedUserTenant } from "@moix197/web_auth/src/types";
 import { makeItemLookup } from "@moix197/web_auth/src/__tests__/lookupMocks";
@@ -152,5 +153,27 @@ describe("GET /api/getFilteredConfigs auth gate", () => {
         vi.mocked(getRequestContext).mockReturnValue({ userTenant: null } as never);
         const handler = mocks.handler as () => Promise<unknown>;
         await expect(handler()).rejects.toThrow("errors.userTenantNotFound");
+    });
+});
+
+describe("GET /api/getFilteredConfigs branding", () => {
+    async function callHandler(userTenant: unknown): Promise<unknown> {
+        const { getRequestContext } = await import("@moix197/next-server");
+        vi.mocked(getRequestContext).mockReturnValue({ userTenant } as never);
+        return (mocks.handler as () => Promise<unknown>)();
+    }
+
+    it("returns the default branding for an industry without branding", async () => {
+        const result = await callHandler({ role: "owner", tenantId: { industry: "weddings" } });
+        expect(result).toEqual(
+            expect.objectContaining({ value: expect.objectContaining({ branding: DEFAULT_BRANDING }) }),
+        );
+        expect((result as { value: { branding: unknown } }).value.branding).toEqual({ appName: "Timioo" });
+    });
+
+    it("refuses a non-member without any branding in the error", async () => {
+        const failure = await callHandler(null).catch((error: unknown) => error);
+        expect(failure).toBeInstanceOf(Error);
+        expect(JSON.stringify({ message: (failure as Error).message, params: (failure as { params?: unknown }).params })).not.toContain("branding");
     });
 });

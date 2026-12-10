@@ -6,15 +6,15 @@
 
 ## Stats
 
-- Ready: 1 · In Progress: 0 · Blocked: 1 · Done: 3 · Failed: 0
+- Ready: 0 · In Progress: 1 · Blocked: 1 · Done: 3 · Failed: 0
 
 ## Ready
 
-- [C03](cards/C03.md) — Per-industry branding in the dashboard shell and browser title (deps: C00)
+_(none)_
 
 ## In Progress
 
-_(none)_
+- [C03](cards/C03.md) — Per-industry branding in the dashboard shell and browser title (deps: C00)
 
 ## Blocked
 
