@@ -6,6 +6,7 @@ import {
     assertTargetAllowed,
     classifyMongoHost,
     describeTarget,
+    findRegisteredIndustry,
     sanitizeError,
     sanitizeText,
     seedDemo,
@@ -251,6 +252,21 @@ describe("seedDemo: refusals write nothing", () => {
         const { deps, loadSeed } = makeDeps();
         await expect(run(deps, { industry: "unknownco" })).rejects.toThrow(/not registered/);
         expect(loadSeed).not.toHaveBeenCalled();
+    });
+
+    it.each(["constructor"])("refuses inherited Object.prototype key %j as unregistered before importing any seed", async (industry) => {
+        const { deps, loadSeed } = makeDeps();
+        const byKey: Partial<Record<string, SeedIndustry>> = { acme: ACME };
+        deps.getIndustry = (key) => findRegisteredIndustry(byKey, key);
+        await expect(run(deps, { industry })).rejects.toThrow(/not registered/);
+        expect(loadSeed).not.toHaveBeenCalled();
+    });
+
+    it("findRegisteredIndustry returns own entries only", () => {
+        const byKey: Partial<Record<string, SeedIndustry>> = { acme: ACME };
+        expect(findRegisteredIndustry(byKey, "acme")).toBe(ACME);
+        expect(findRegisteredIndustry(byKey, "constructor")).toBeUndefined();
+        expect(findRegisteredIndustry(byKey, "__proto__")).toBeUndefined();
     });
 
     it("refuses a malformed seed module", async () => {

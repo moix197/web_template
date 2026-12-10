@@ -201,6 +201,11 @@ export function assertSeedStructure(seed: DemoSeed, industry: SeedIndustry): voi
 
 // ---------------------------------------------------------------- guards
 
+/** Registry lookup by OWN key only: `byKey` is a plain object, so "constructor" etc. must not count as registered. */
+export function findRegisteredIndustry<T>(byKey: Readonly<Partial<Record<string, T>>>, key: string): T | undefined {
+    return Object.prototype.hasOwnProperty.call(byKey, key) ? byKey[key] : undefined;
+}
+
 export function assertSeedableIndustry(key: string, deps: Pick<SeedDemoDeps, "getIndustry">): SeedIndustry {
     if (!INDUSTRY_KEY_RULE.test(key)) throw new Error(`Invalid industry key "${key}".`);
     const industry = deps.getIndustry(key);
