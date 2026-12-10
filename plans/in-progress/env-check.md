@@ -288,9 +288,9 @@ Helpers (in `schema.ts`): `isSet` (trimmed non-empty), `anySet`, `secretOk(ctx, 
 
 **Steps:**
 
-- [ ] Failing table test first.
-- [ ] Knob defaults copied from the real read sites (grep each name); knob issues always `warn`.
-- [ ] Update README; fix now-wrong "required" claims in that section.
+- [x] Failing table test first.
+- [x] Knob defaults copied from the real read sites (grep each name); knob issues always `warn`.
+- [x] Update README; fix now-wrong "required" claims in that section.
 
 **Tests:**
 
@@ -303,9 +303,9 @@ Helpers (in `schema.ts`): `isSet` (trimmed non-empty), `anySet`, `secretOk(ctx, 
 
 **Verification:**
 
-- [ ] Test + `npm test`, typecheck, lint pass
-- [ ] `npm run build` and Vercel-mode build pass
-- [ ] README tables match the code (spot check against `rules/*.ts`)
+- [x] Test + `npm test`, typecheck, lint pass
+- [x] `npm run build` and Vercel-mode build pass
+- [x] README tables match the code (spot check against `rules/*.ts`)
 
 **Variables for the owner's `.env*.example` (agents may not edit them):**
 - Add: `ENV_CHECK` (`strict|warn|off`, optional), `APP_SECRET` (`app-secret`), `SMTP_URL` (`local-run`), `NEXT_PUBLIC_APP_URL` as canonical app URL.
@@ -314,13 +314,13 @@ Helpers (in `schema.ts`): `isSet` (trimmed non-empty), `anySet`, `secretOk(ctx, 
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(env): flag malformed tuning knobs and document env validation`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(env): flag malformed tuning knobs and document env validation`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2)
+- [x] Review-driven changes reflected back into this plan file (drift guard matches real reads with word boundaries, comments and mcp-server env docs excluded; README notes RATE_LIMIT_NO_IP_* is excluded (read via noIpSiteWideLimit); knob kinds number and intList added; feature-gated and ENABLED_INDUSTRIES rules deferred to poc-workspaces per arbiter)
+- [x] Tests written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
