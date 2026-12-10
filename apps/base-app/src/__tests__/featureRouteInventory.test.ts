@@ -33,6 +33,8 @@ const WORKSPACE_LAYER_EXEMPT: Readonly<Record<string, string>> = {
     "payments/merchant-accounts/connect": "System owner connecting system-tenant accounts.",
 };
 const IN_HANDLER_GATED = new Set(["upload"]);
+/** Unwrapped feature routes that apply the deployment layer themselves. */
+const IN_HANDLER_DEPLOYMENT_GATED = new Set(["email/callback/gmail"]);
 
 function listRouteFolders(dir: string): string[] {
     return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -59,6 +61,9 @@ function usesCustomApiHandler(code: string): boolean {
 
 /** Why a feature route escapes the gate, or null when it is gated. */
 function ungatedReason(route: string, code: string): string | null {
+    if (IN_HANDLER_DEPLOYMENT_GATED.has(route)) {
+        return code.includes("assertRouteDeployed(req.url)") ? null : "unwrapped route without its assertRouteDeployed call";
+    }
     if (ENFORCED_ELSEWHERE[route]) return null;
     if (!usesCustomApiHandler(code)) return "feature route not wrapped by customApiHandler (and not in ENFORCED_ELSEWHERE)";
     if (RATE_LIMIT_OPT_OUT.test(code)) return "feature route opts out with `rateLimit: false`, which skips the middleware chain";
@@ -148,6 +153,8 @@ function gateCtx(path: string, industry: string | null): RequestContext {
         searchParams: new URLSearchParams(),
         startedAt: 0,
         state: new Map(),
+        // Auth ran (token) exactly when a membership is given.
+        ...(industry ? { userToken: { id: "u1", role: "owner" } as RequestContext["userToken"] } : {}),
         userTenant,
     };
 }

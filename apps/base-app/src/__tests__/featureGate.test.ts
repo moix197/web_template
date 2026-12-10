@@ -42,6 +42,7 @@ vi.mock("@moix197/web_auth", () => ({
     authMiddleware: {
         name: "auth",
         before(ctx: RequestContext) {
+            ctx.userToken = { id: "u1", role: "owner" } as RequestContext["userToken"];
             ctx.userTenant = m.userTenant as AuthenticatedUserTenant | null;
         },
     },
@@ -152,6 +153,18 @@ describe("workspace layer (403, independent of permissions)", () => {
         expect(handler).not.toHaveBeenCalled();
     });
 
+    it("auth that resolved no membership is refused on a feature route (fail closed)", async () => {
+        const { res, handler } = await call("/api/payments/subscription");
+        expect(res.status).toBe(403);
+        expect(handler).not.toHaveBeenCalled();
+    });
+
+    it("auth that resolved no membership still reaches an ungated route", async () => {
+        const { res, handler } = await call("/api/getData");
+        expect(res.status).toBe(200);
+        expect(handler).toHaveBeenCalled();
+    });
+
     it("the system industry has the deployment's features", async () => {
         const { res, handler } = await call("/api/payments/subscription", { industry: "system" });
         expect(res.status).toBe(200);
@@ -160,17 +173,11 @@ describe("workspace layer (403, independent of permissions)", () => {
 });
 
 describe("deployment layer (404, unauthenticated and system routes)", () => {
-    it("a deployment without gmail answers the Gmail OAuth path with 404", async () => {
+    it("a deployment without gmail answers a gmail route with 404 before auth decides", async () => {
         useRegistry("poc_a", "system");
-        const { res, handler } = await call("/api/email/callback/gmail", { auth: false, method: "GET" });
+        const { res, handler } = await call("/api/email/connect/gmail", { industry: "system", method: "GET" });
         expect(res.status).toBe(404);
         expect(handler).not.toHaveBeenCalled();
-    });
-
-    it("the same path runs when weddings is present", async () => {
-        const { res, handler } = await call("/api/email/callback/gmail", { auth: false, method: "GET" });
-        expect(res.status).toBe(200);
-        expect(handler).toHaveBeenCalled();
     });
 
     it("refuses the shared payment webhook when no industry has billing or payments", async () => {
