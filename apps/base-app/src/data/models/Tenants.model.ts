@@ -60,6 +60,8 @@ const TenantSchema = new Schema<TenantDoc>(
             type: String,
             required: true,
             enum: [...industryRegistry.keys, ...LEGACY_INDUSTRY_KEYS],
+            // Locked after creation: no switching into a billing-off industry to escape payment.
+            immutable: true,
         },
         configVersion: { type: String, default: undefined },
         plan: { type: String, default: "starter" },

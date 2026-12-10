@@ -17,6 +17,8 @@ import { isDuplicateKeyError } from "../helpers/errorFields";
 import type { HookAction } from "@moix197/helpers";
 import type {
     AddItemToDbFn,
+    DbReadQuery,
+    DocumentId,
     EmailIngestJobData,
     EmailIngestQueueJobData,
     EmailIntegration,
@@ -24,6 +26,7 @@ import type {
     IncomingEmail,
     ModelRegistry,
     SendEmailsFn,
+    TenantFeatureCheck,
     UpdateItemFromDbFn,
 } from "../types";
 
@@ -39,6 +42,8 @@ export interface EmailIngestWorkerConfig {
         hardExcludeLabels: string[];
         softExcludeLabels: string[];
     };
+    /** `gmail` feature per tenant; absent = every tenant has it. */
+    isTenantFeatureEnabled?: TenantFeatureCheck;
 }
 
 async function processEmailIngest(
@@ -66,6 +71,11 @@ async function processEmailIngest(
 
     const integration = integrations[0];
     const tenantId = integration.tenantId.toString();
+    // Gmail off for the tenant's industry: drop the push (no fetch, no write, no retry).
+    if (config.isTenantFeatureEnabled && !(await config.isTenantFeatureEnabled(tenantId))) {
+        console.log(`[EmailIngestWorker] Tenant ${tenantId} has gmail off; skipping integration ${integrationId}`);
+        return;
+    }
     let credentials = integration.credentials;
 
     // 2. Renew watch if lapsed
@@ -215,6 +225,25 @@ async function processEmailIngest(
     });
 }
 
+/**
+ * The renewal sweep's read without the integrations of tenants whose `gmail`
+ * feature is off, so their watch lapses. The sweep reads only `emailIntegrations`.
+ */
+function readFeatureTenantRows(config: EmailIngestWorkerConfig): GetDataFromDbFn {
+    const { getDataFromDb, isTenantFeatureEnabled } = config;
+    if (!isTenantFeatureEnabled) return getDataFromDb;
+    return async <TDoc>(query: DbReadQuery): Promise<TDoc[] | null> => {
+        const rows = await getDataFromDb<TDoc & { tenantId: DocumentId }>(query);
+        if (!rows) return rows;
+        const kept: TDoc[] = [];
+        for (const row of rows) {
+            if (await isTenantFeatureEnabled(row.tenantId.toString())) kept.push(row);
+            else console.log(`[EmailIngestWorker] Tenant ${row.tenantId.toString()} has gmail off; watch not renewed`);
+        }
+        return kept;
+    };
+}
+
 /** Scheduled jobs tag the payload with `jobType`, enqueued ingest jobs with `type`. */
 function readJobType(data: EmailIngestQueueJobData): string | undefined {
     const tagged: { type?: string; jobType?: string } = data;
@@ -236,7 +265,7 @@ export function initializeEmailIngestWorker(config: EmailIngestWorkerConfig): vo
                 await processEmailIngest(job.data, config);
             } else if (jobType === "gmail-watch-renewal") {
                 await renewExpiringWatches({
-                    getDataFromDb: config.getDataFromDb,
+                    getDataFromDb: readFeatureTenantRows(config),
                     updateItemFromDb: config.updateItemFromDb,
                     models: config.models,
                 });

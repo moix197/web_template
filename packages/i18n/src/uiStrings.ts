@@ -736,6 +736,8 @@ const errors = {
     missingRequiredParams:  { en: "Missing required parameters: category, activeTenantId",       es: "Faltan parámetros obligatorios: category, activeTenantId" },
     /** Thrown when a member is not found within the given tenant (getAssignedItems) */
     memberNotFound:         { en: "Member not found in this tenant",                             es: "Miembro no encontrado en este espacio de trabajo" },
+    /** Thrown when the deployment (404) or the workspace's industry (403) lacks the route's feature */
+    featureNotEnabled:      { en: "This feature is not enabled for this workspace",              es: "Esta función no está habilitada para este espacio de trabajo" },
     /** Thrown when the userTenant record is absent (getFilteredConfigs) */
     userTenantNotFound:     { en: "User tenant membership not found - you may not have access to this workspace", es: "No se encontró la membresía del espacio de trabajo. Es posible que no tenga acceso." },
     /** Thrown when the userTenant record is missing industry or role (getFilteredConfigs) */

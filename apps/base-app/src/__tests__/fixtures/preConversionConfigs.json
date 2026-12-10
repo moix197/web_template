@@ -1417,6 +1417,16 @@
       "valueToUse": "name"
      }
     ]
+   },
+   {
+    "type": "addValue",
+    "condition": {
+     "path": "industry",
+     "in": []
+    },
+    "staticValues": {
+     "status": "active"
+    }
    }
   ],
   "afterNew": [
@@ -1439,6 +1449,14 @@
    {
     "type": "newItem",
     "category": "subscriptions",
+    "condition": {
+     "path": "industry",
+     "in": [
+      "weddings",
+      "gyms",
+      "system"
+     ]
+    },
     "insertedItemValues": {
      "parent_id": "_id",
      "billingAccountCustomerId": "_id"

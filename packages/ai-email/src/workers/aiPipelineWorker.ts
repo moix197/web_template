@@ -6,6 +6,7 @@ import type {
     AiPipelineStepType,
     AiPipelineWorkerJobData,
     DeleteItemFromDbFn,
+    TenantFeatureCheck,
 } from "../types";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import {
@@ -21,6 +22,8 @@ import { discardedEmailCleanup } from "../cleanup/discardedEmailCleanup";
 
 export interface AiPipelineWorkerConfig extends OrchestratorDeps {
     deleteItemFromDb: DeleteItemFromDbFn;
+    /** `aiEmail` feature per tenant; absent = every tenant has it. System jobs never check it. */
+    isTenantFeatureEnabled?: TenantFeatureCheck;
 }
 
 // Job types that run at the system level (no tenantId, skip fairness)
@@ -106,6 +109,12 @@ export function initializeAiPipelineWorker(config: AiPipelineWorkerConfig): void
                 } finally {
                     await broadcastPipelineJobResult(jobType, jobData);
                 }
+                return;
+            }
+
+            // aiEmail off for the tenant's industry: drop the job before the slot and any LLM call.
+            if (config.isTenantFeatureEnabled && !(await config.isTenantFeatureEnabled(jobData.tenantId))) {
+                console.log(`[AiPipelineWorker] Tenant ${jobData.tenantId} has aiEmail off; skipping job ${job.id}`);
                 return;
             }
 

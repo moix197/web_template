@@ -22,6 +22,7 @@ import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import type { PaymentStatus } from "@moix197/helpers";
 import { logger, sanitizeWebhookPayload } from "@moix197/observability/server";
 import { readWebhookBody } from "@/lib/boundedRequestBody";
+import { isBillingEnabledForIndustry } from "@/lib/tenantFeatureCheck";
 
 /** A provider exposing its native status mapping (PayPal, MercadoPago). */
 type StatusMappingProvider = PaymentProvider & {
@@ -155,6 +156,8 @@ async function handleWebhook(
                 ),
             mapPaymentStatus,
             models: basicModels,
+            // Platform events never change a billing-off workspace's status.
+            isBillingEnabledForIndustry,
             authority: buildWebhookAuthority(
                 { provider: providerName, merchantAccount },
                 readDeps,

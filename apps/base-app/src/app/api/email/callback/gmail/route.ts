@@ -20,6 +20,7 @@ import {
 } from "@/lib/gmailOAuthState";
 import { activateGmailIntegration } from "@/lib/gmailIntegrationActivation";
 import { encryptGmailBridgeTokens } from "@/lib/gmailBridgeTokens";
+import { refuseUndeployedRoute } from "@/lib/routeDeploymentGate";
 
 // Membership of the logged-in user in the state's tenant (same guard as the connect route)
 async function getSessionUserTenantId(req: Request, tenantId: string): Promise<string | null> {
@@ -76,6 +77,10 @@ async function parkBridgeTokens(
 }
 
 export async function GET(req: Request): Promise<NextResponse> {
+    // The feature gate's deployment layer (this route is outside customApiHandler): 404 without gmail
+    const refused = refuseUndeployedRoute(req);
+    if (refused) return refused;
+
     // Ensure config is loaded (this route is not wrapped in customApiHandler)
     setupAuth();
     setupEmailIntegrations();

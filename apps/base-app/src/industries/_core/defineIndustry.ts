@@ -12,6 +12,7 @@
  */
 import type { CategoryConfig, CategoryConfigMap, LocalizedText, RejectExtraKeys } from "@moix197/helpers";
 import type { HomeConfig } from "@/types/configs";
+import { INDUSTRY_FEATURES, type IndustryFeature } from "./features";
 
 /** May be widened later (e.g. `"hidden"`), never narrowed. */
 export type IndustryVisibility = "public" | "internal";
@@ -30,6 +31,13 @@ export interface IndustryDefinition {
     /** Dashboard nav categories; defaults to the keys of `categories`. */
     readonly navCategories?: readonly string[];
     readonly home?: HomeConfig;
+    /** Feature flags (`_core/features.ts`); an omitted key means on. Resolve with `resolveFeatures`. */
+    readonly features?: Readonly<Partial<Record<IndustryFeature, boolean>>>;
+}
+
+/** The entry's enabled features: every feature not explicitly set to `false`. */
+export function resolveFeatures(entry: IndustryDefinition): ReadonlySet<IndustryFeature> {
+    return new Set(INDUSTRY_FEATURES.filter((feature) => entry.features?.[feature] !== false));
 }
 
 /** Stored tenant values with no registry entry; they resolve to the common configs only. */

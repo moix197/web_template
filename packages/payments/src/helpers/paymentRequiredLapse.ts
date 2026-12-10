@@ -11,7 +11,7 @@
 import { escapeHtml } from "@moix197/helpers";
 import { resolveTenantLanguage } from "@moix197/i18n/server";
 import { translateString } from "@moix197/i18n";
-import { updateTenantStatusFromPlan } from "./tenantStatus";
+import { updateTenantStatusFromPlan, type UpdateTenantStatusDeps } from "./tenantStatus";
 import type { GetDataFromDb, ModelRegistry, SecureBroadcast, SubscriptionDoc, TenantDoc, UpdateItemFromDb } from "../documents";
 import type { SendLifecycleEmails } from "./subscriptionLifecycle";
 
@@ -124,20 +124,25 @@ export interface PaymentRequiredLapseDeps {
     secureBroadcast: SecureBroadcast;
     sendEmails: SendLifecycleEmails;
     models: ModelRegistry;
+    /** Billing off for the tenant's industry: no freeze and no email (`UpdateTenantStatusDeps`). */
+    isBillingEnabledForIndustry?: UpdateTenantStatusDeps["isBillingEnabledForIndustry"];
 }
 
 /**
  * Freezes the subscription's tenant (`paused`, like an expired trial) and
  * emails the bill-to contact. The email is best-effort: a failure is logged
- * and never undoes the freeze.
+ * and never undoes the freeze. False (nothing frozen, no email) when the
+ * tenant's industry has billing off.
  */
 export async function lapseTenantForNonPayment(
     subscription: Pick<SubscriptionDoc, "_id" | "parent_id" | "planName" | "billToDisplay">,
     reason: PaymentRequiredReason,
     deps: PaymentRequiredLapseDeps
-): Promise<void> {
-    await updateTenantStatusFromPlan({ planId: null, tenantId: subscription.parent_id.toString(), models: deps.models }, deps);
+): Promise<boolean> {
+    const result = await updateTenantStatusFromPlan({ planId: null, tenantId: subscription.parent_id.toString(), models: deps.models }, deps);
+    if (result.billingOff) return false;
     await sendPaymentRequiredEmail(subscription, reason, deps);
+    return true;
 }
 
 /**
