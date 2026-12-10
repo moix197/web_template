@@ -1,0 +1,65 @@
+/**
+ * Types and helpers shared by `schema.ts` and the rule files. Lives apart from
+ * `schema.ts` so rule files can import it without an import cycle (`schema.ts`
+ * imports the rule files to build `envRules`). `schema.ts` re-exports all of it.
+ */
+import { isUsableAppSecret } from "@moix197/helpers/src/server/appSecrets";
+
+export type EnvMap = Readonly<Record<string, string | undefined>>;
+export type EnvMode = "vercel" | "self-hosted";
+export type Severity = "error" | "warn";
+
+export interface EnvFlags {
+    systemIdsRequired: boolean;
+    derivedSecretsAvailable: boolean;
+}
+
+export interface EnvContext {
+    env: EnvMap;
+    mode: EnvMode;
+    production: boolean;
+    flags: EnvFlags;
+}
+
+export interface EnvIssue {
+    rule: string;
+    severity: Severity;
+    /** Variable names only; never values. */
+    names: readonly string[];
+    message: string;
+}
+
+export interface EnvRule {
+    id: string;
+    /** Pure. `[]` = satisfied or not applicable. */
+    check(ctx: EnvContext): readonly EnvIssue[];
+}
+
+export const defineEnvRule = (rule: EnvRule): EnvRule => rule;
+
+/** Set and non-empty after trim. */
+export function isSet(env: EnvMap, name: string): boolean {
+    return (env[name]?.trim() ?? "") !== "";
+}
+
+export function anySet(env: EnvMap, names: readonly string[]): boolean {
+    return names.some((name) => isSet(env, name));
+}
+
+/** Own variable set, or derivable from a usable `APP_SECRET` when derivation exists. */
+export function secretOk(ctx: EnvContext, name: string): boolean {
+    if (isSet(ctx.env, name)) return true;
+    return ctx.flags.derivedSecretsAvailable && isUsableAppSecret(ctx.env.APP_SECRET);
+}
+
+/**
+ * The one way to declare an ERROR: an error in production, a warning elsewhere.
+ * Allowed only when the condition already breaks startup or sign-in today
+ * (the rollout rule in the env-check plan).
+ */
+export function prodError(ctx: EnvContext): Severity {
+    return ctx.production ? "error" : "warn";
+}
+
+/** Alias for extension rules; the justification must cite the rollout rule. */
+export const errorIfBreaksToday = prodError;

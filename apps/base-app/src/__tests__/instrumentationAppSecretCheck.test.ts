@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const { reportAppSecretStatus } = vi.hoisted(() => ({ reportAppSecretStatus: vi.fn() }));
 
 vi.mock("@moix197/helpers/src/server/appSecrets", () => ({ reportAppSecretStatus }));
+vi.mock("../config/env/report", () => ({ runEnvCheck: vi.fn() }));
 vi.mock("@moix197/rate-limit/server", () => ({ checkClientIpConfiguration: vi.fn() }));
 vi.mock("../lib/clientIpConfigReminder", () => ({ startClientIpConfigReminder: vi.fn() }));
 // Everything after the startup checks is out of scope here: stop at the first setup import.

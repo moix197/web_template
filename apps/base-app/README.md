@@ -155,6 +155,19 @@ Per-industry feature flags gate API routes (`featureGateMiddleware` in `src/lib/
 
 ---
 
+## Env validation
+
+`src/config/env/` is a hand-written, dependency-free env schema. `register()` in `src/instrumentation.ts` calls `runEnvCheck()` first (never during `next build`). It logs one report of names and reasons (never values).
+
+- `ENV_CHECK=strict|warn|off`. Default `strict` when `NODE_ENV=production`, else `warn`. `strict` throws once with the full list only when an ERROR exists; `warn` only logs; `off` skips.
+- Rollout rule: a rule may be an ERROR only if the variable's absence already breaks startup or sign-in today (Mongo URI, `DB_NAME`, session secret, no mail transport and no Google sign-in, malformed system ids). Everything else warns.
+- `npm run env:check` (from `apps/base-app`) prints the same report and exits 1 on errors. `NODE_ENV=production` decides which issues are errors.
+- Layout: `schema.ts` (`validateEnv`, `envRules`, `getEnvMode`), `ruleKit.ts` (types and helpers, re-exported by `schema.ts`), `report.ts` (`formatEnvReport`, `runEnvCheck`), `rules/` (rule sets), `flags.ts` (see below).
+- Add a rule: create `rules/<name>.ts` exporting rules built with `defineEnvRule`; add them to `envRules` in `schema.ts`. Use `prodError` (alias `errorIfBreaksToday`) only for conditions that already break startup or sign-in today. Never put a value in a message.
+- `flags.ts`: `SYSTEM_IDS_REQUIRED` (owned by `first-boot-setup`, now `false`) and `DERIVED_SECRETS_AVAILABLE` (owned by `app-secret`, now `true`). Rules read them through `EnvContext.flags`.
+
+---
+
 ## API / Available Methods & Components
 
 ### Hooks
