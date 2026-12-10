@@ -23,10 +23,10 @@ describe("BrandingSyncer", () => {
         expect(read()).toBe("");
     });
 
-    it("default branding sets Timioo and leaves the variable untouched", () => {
+    it("default branding leaves document.title untouched and the variable untouched", () => {
         document.documentElement.style.setProperty(VAR, "#123456");
         render(<BrandingSyncer branding={DEFAULT_BRANDING} />);
-        expect(document.title).toBe("Timioo");
+        expect(document.title).toBe("Original");
         expect(read()).toBe("#123456");
     });
 
@@ -36,7 +36,7 @@ describe("BrandingSyncer", () => {
         expect(document.title).toBe("B");
         expect(read()).toBe("#222");
         rerender(<BrandingSyncer branding={DEFAULT_BRANDING} />);
-        expect(document.title).toBe("Timioo");
+        expect(document.title).toBe("Original");
         expect(read()).toBe("");
     });
 
