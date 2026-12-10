@@ -102,7 +102,11 @@ export type ModifiedValue =
           /** Days ahead; default 7. */
           readonly params?: { readonly days?: number };
       }
-    | { readonly name: string; readonly rule: "now" | "tokenHash" | "userId" };
+    | {
+          readonly name: string;
+          /** `systemTenantId` / `systemDefaultPlanId`: explicit env, else the bootstrap-resolved id (per run). */
+          readonly rule: "now" | "tokenHash" | "userId" | "systemTenantId" | "systemDefaultPlanId";
+      };
 
 export type ModifiedValueRule = ModifiedValue["rule"];
 

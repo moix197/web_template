@@ -91,6 +91,8 @@ const TenantSchema = new Schema<TenantDoc>(
 );
 
 TenantSchema.index({ slug: 1 }, { unique: true });
+// At most one system tenant: makes the first-boot bootstrap race-safe
+TenantSchema.index({ isSystem: 1 }, { unique: true, partialFilterExpression: { isSystem: true } });
 TenantSchema.index({ status: 1, industry: 1 });
 TenantSchema.index({ plan: 1, status: 1 });
 

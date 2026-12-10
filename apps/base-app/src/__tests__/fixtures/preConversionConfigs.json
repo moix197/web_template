@@ -1467,10 +1467,8 @@
     },
     "staticValues": {
      "status": "active",
-     "tenantId": "[undefined]",
      "parentModel": "Tenant",
      "ownerType": "tenant",
-     "planId": "[undefined]",
      "meta": {
       "trial": {
        "isTrial": true
@@ -1478,6 +1476,14 @@
      }
     },
     "modifiedValues": [
+     {
+      "name": "tenantId",
+      "rule": "systemTenantId"
+     },
+     {
+      "name": "planId",
+      "rule": "systemDefaultPlanId"
+     },
      {
       "name": "meta.trial.startDate",
       "rule": "now"
@@ -1493,9 +1499,12 @@
     "fromDbValues": [
      {
       "name": "plans",
-      "data": {
-       "_id": "[undefined]"
-      },
+      "dynamicData": [
+       {
+        "key": "_id",
+        "value": "planId"
+       }
+      ],
       "valuesToUse": [
        {
         "key": "appliedEntitlements",

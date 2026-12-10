@@ -64,8 +64,26 @@ export { connectToDatabase, disconnectDatabase } from "./utils/connection";
 export { isTenantScopedModel } from "./utils/tenantWriteGuard";
 export { isDuplicateKeyError } from "./utils/mongoErrors";
 
+// System tenant / default plan ids: explicit env wins, else resolved by the app bootstrap
+export {
+    setResolvedSystemIds,
+    getSystemTenantId,
+    getSystemDefaultPlanId,
+    resetResolvedSystemIds,
+} from "./utils/systemIds";
+
 // Recurring job run claims (inline queue driver)
 export { claimRecurringJobRun } from "./utils/recurringJobRuns";
+
+// Ordered, claimed-once database migrations (run by the app bootstrap)
+export {
+    runPendingMigrations,
+    getMigrationsStatus,
+    MIGRATION_LEASE_MS,
+    type Migration,
+    type MigrationRunModel,
+    type MigrationsStatus,
+} from "./utils/migrationRuns";
 
 // Cross-instance rate-limit counters (durable store for @moix197/rate-limit)
 export {
