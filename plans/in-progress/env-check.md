@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-09
 **Branch:** `feat/env-check`
-**Status:** pending
+**Status:** in-progress (started 2026-12-10)
 **Depends on:** hard: `app-secret` (flag semantics, `isUsableAppSecret`); soft: `first-boot-setup` (`SYSTEM_IDS_REQUIRED` flip), `local-run` (`SMTP_URL` transport)
 
 ## Context
