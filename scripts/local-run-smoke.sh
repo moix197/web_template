@@ -70,12 +70,20 @@ wait_for_message_id() {
     return 1
 }
 
+# Prints the 6-digit OTP from a Mailpit message JSON file (stdout empty if none).
+# The code sits in the element styled color:#1e40af. Mailpit's Go JSON encoder
+# escapes < and > as \u003c / \u003e, so accept both raw and escaped brackets.
+extract_otp() {
+    grep -o '1e40af\\\{0,1\}"\(>\|\\u003e\)[0-9]\{6\}\(<\|\\u003c\)' "$1" \
+        | head -1 | sed 's/\(<\|\\u003c\)$//' | grep -o '[0-9]\{6\}$' || true
+}
+
 # Reads the message; prints the 6-digit OTP and checks the /auth/verify link.
 read_otp_from_message() {
     local id=$1 otp
     curl -sf "$INBOX_URL/api/v1/message/$id" -o "$WORK_DIR/message.json" || fail "could not read message from Mailpit"
     grep -q '/auth/verify?email=' "$WORK_DIR/message.json" || fail "email has no /auth/verify link"
-    otp=$(grep -o '1e40af[^0-9<]*[0-9]\{6\}<' "$WORK_DIR/message.json" | head -1 | grep -o '[0-9]\{6\}' || true)
+    otp=$(extract_otp "$WORK_DIR/message.json")
     [ -n "$otp" ] || fail "email has no 6-digit code"
     printf '%s' "$otp"
 }
@@ -94,9 +102,24 @@ verify_otp_and_session() {
     cookie=$(grep -i '^set-cookie: [^=]*authjs\.session-token=' "$WORK_DIR/verify.headers" \
         | head -1 | sed 's/^[Ss][Ee][Tt]-[Cc][Oo][Oo][Kk][Ii][Ee]: //; s/;.*//' | tr -d '\r')
     [ -n "$cookie" ] || fail "verify-otp set no session cookie"
-    curl -sf -H "Cookie: $cookie" "$APP_URL/api/auth/session" -o "$WORK_DIR/session.json" \
-        || fail "session endpoint request failed"
-    grep -q "\"email\":\"$OWNER_EMAIL\"" "$WORK_DIR/session.json" || fail "session cookie was not accepted"
+    assert_session_accepted "$cookie"
+}
+
+# An auth-protected API route decodes the cookie under whichever name it was
+# set (getAuthToken). /api/auth/session is not used: over http Auth.js reads only
+# authjs.session-token, while verify-otp sets __Secure-... when NODE_ENV=production.
+# A missing or rejected session answers 401 session_invalid; a decoded one gets
+# past the session check (and is then refused for the dummy tenant: 403/404).
+assert_session_accepted() {
+    local cookie=$1 code
+    local probe="$APP_URL/api/getUserTenantForSocket?tenantId=000000000000000000000000"
+    code=$(curl -s -o /dev/null -w '%{http_code}' "$probe")
+    [ "$code" = "401" ] || fail "auth probe without a cookie answered HTTP $code, expected 401"
+    code=$(curl -s -o "$WORK_DIR/probe.json" -w '%{http_code}' -H "Cookie: $cookie" "$probe")
+    if [ "$code" = "401" ] || grep -q 'session_invalid' "$WORK_DIR/probe.json"; then
+        fail "session cookie was not accepted (HTTP $code)"
+    fi
+    case "$code" in 2??|403|404) ;; *) fail "auth probe with the session cookie answered HTTP $code" ;; esac
 }
 
 main() {
@@ -129,4 +152,5 @@ main() {
     echo "SMOKE OK"
 }
 
-main "$@"
+# Sourcing (e.g. to test extract_otp against a fixture) defines functions only.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then main "$@"; fi
