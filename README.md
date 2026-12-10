@@ -4198,8 +4198,8 @@ A failed attempt is retried by later requests after a backoff (1 s, doubling, ca
 Small one-time data migrations live in `apps/base-app/src/migrations/index.ts` (`export const migrations: readonly Migration[]`; ships empty). After the system ids are cached (both bootstrap modes), the bootstrap runs them in order with `runPendingMigrations` (`@moix197/db/server`). Each one runs **exactly once per database**, on whichever instance bootstraps first, under Docker and Vercel and with either queue driver (the runner uses no queue):
 
 -   Each migration is claimed in the `migrationruns` collection (`MigrationRun` model: `tenantId` = system tenant, `migrationId`, `status` `running | completed | failed`, `leaseUntil`, `completedAt?`, `error?`; unique `{ tenantId, migrationId }`; no TTL, rows are permanent history). The claim is an upsert that only matches a `failed` row or a `running` row whose 5-minute lease expired; a concurrent claim hits the unique index.
--   A migration held by another instance under a live lease stops the run: later migrations never run before an earlier one completes. This instance keeps serving.
--   A throwing `up` marks its row `failed` (error truncated to 500 chars), logs `[Migrations] <id> failed: <message>` and fails the bootstrap: requests get the generic `503` and the gate's backoff retries it. A failed or expired row is reclaimed automatically on the next attempt.
+-   A migration held by another instance under a live lease stops the run: later migrations never run before an earlier one completes. This instance keeps serving and does not retry them until its next bootstrap (new instance, restart or redeploy).
+-   A throwing `up` marks its row `failed` (error truncated to 500 chars), logs `[Migrations] <id> failed: <message>` and fails the bootstrap: requests get the generic `503` and the gate's backoff retries it. A failed row is reclaimed automatically on the next attempt; an expired `running` row only by the next bootstrap that reaches it.
 
 **Rules** (also in the registry file header):
 
@@ -4215,7 +4215,7 @@ One bad migration returns `503` on every deployment that runs it (fail closed). 
 1. Read `GET /api/health/detailed` with `HEALTH_SECRET` and the `[Migrations]` log line to get the id and the error.
 2. Fix the code and redeploy. The `failed` row is reclaimed automatically.
 3. Emergency skip: `db.migrationruns.updateOne({ migrationId: "<id>" }, { $set: { status: "completed", completedAt: new Date() } })`.
-4. Stuck `running` row after a crash: wait for the lease (5 min) or delete that row.
+4. Stuck `running` row after a crash: nothing reclaims it at expiry on its own, because an instance that found it held under a live lease counts its bootstrap as done (e.g. after a fast Docker restart). After the lease expires (5 min), restart or redeploy, or delete that row.
 
 ### `APP_SECRET`: one root secret
 
