@@ -6,16 +6,15 @@
 
 ## Stats
 
-- Ready: 2 · In Progress: 0 · Blocked: 3 · Done: 1 · Failed: 0
+- Ready: 0 · In Progress: 1 · Blocked: 3 · Done: 2 · Failed: 0
 
 ## Ready
 
-- [C01](cards/C01.md) — SMTP transport in mailer (deps: C00) — parallel with C02
-- [C02](cards/C02.md) — Bundled single-node Mongo replica set + uploads volume (deps: C00) — parallel with C01
+_(none)_
 
 ## In Progress
 
-_(none)_
+- [C01](cards/C01.md) — SMTP transport in mailer (deps: C00) — parallel with C02
 
 ## Blocked
 
@@ -26,6 +25,7 @@ _(none)_
 ## Done
 
 - [x] [C00](cards/C00.md) — Create worktree (commit: 1c4a8d14)
+- [x] [C02](cards/C02.md) — Bundled single-node Mongo replica set + uploads volume (commit: PENDING)
 
 ## Failed
 
