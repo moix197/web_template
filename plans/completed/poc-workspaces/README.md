@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-09
 **Branch:** `feat/poc-workspaces` (worktree `H:/proyectos/web_template-wt/poc-workspaces`, base `develop`)
-**Status:** in-progress (started 2026-12-10)
+**Status:** completed (2026-12-10)
 **Depends on:** hard: `industry-features` (and `industry-registry` through it); soft: `env-check` (feature env rules), `app-secret` (derived-key warning)
 
 ## Context
