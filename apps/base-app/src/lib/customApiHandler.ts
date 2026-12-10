@@ -27,6 +27,7 @@ import { setupMailer } from "@/config/setupMailer";
 import { setupDurableRateLimitStore } from "@/config/setupRateLimit";
 import { setRequestLocale } from "@moix197/i18n/server";
 import { isRecord } from "@moix197/helpers";
+import { assertRouteDeployed, featureGateMiddleware } from "@/lib/industryFeatures";
 import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 
 /**
@@ -134,6 +135,9 @@ function withCtxArity(handlers: Handlers): {
         const fn = handlers[method];
         if (!fn) continue;
         wrapped[method] = async (req: Request) => {
+            // The kill switch skips the whole chain (auth middleware and
+            // feature gate included); the deployment layer still applies.
+            if (process.env.MIDDLEWARE_ENABLED === "false") assertRouteDeployed(req.url);
             const ctx = tryGetRequestContext();
             await maybeRefreshLocale(ctx);
             return toDispatchResult(await (fn.length >= 2 ? fn(req, ctx) : fn(req)));
@@ -194,7 +198,12 @@ function withAuthDefaults(auth: AuthConfig): AuthConfig {
  * Builds the per-route module list and merges per-module defaults into
  * `routeConfig`. The module list is appended after the built-ins
  * (`requestId`, `bodyParse`) inside `composeMiddleware`, in canonical
- * order: auth → rateLimit → usageLimit → audit → observability.
+ * order: auth → featureGate → observability → rateLimit.
+ *
+ * `featureGateMiddleware` (`lib/industryFeatures.ts`) is registered on every
+ * route, with or without `routeConfig`, right after auth so it can read the
+ * resolved membership: 404 when the deployment lacks the route's feature, 403
+ * when the workspace's industry does. It never reads permissions (owners hold `"*"`).
  *
  * Future phases (observability, etc.) extend this function with
  * additional `if (routeConfig.X)` blocks — each registers its module
@@ -221,11 +230,12 @@ function buildExtraModules(routeConfig?: RouteConfig): {
     const extraModules: MiddlewareModule[] = [];
 
     // When routeConfig is absent entirely, construct a minimal config so
-    // rateLimitMiddleware has a policy to read. All other modules are skipped
-    // because there is no auth/usageLimit/etc config to apply.
+    // rateLimitMiddleware has a policy to read. Only the feature gate and
+    // rate limit run: there is no auth/usageLimit/etc config to apply.
     if (!routeConfig) {
         const resolved = resolveRateLimitPolicy(undefined);
         const augmentedConfig: RouteConfig = {};
+        extraModules.push(featureGateMiddleware);
         if (resolved !== false) {
             augmentedConfig.rateLimit = resolved;
             extraModules.push(rateLimitMiddleware);
@@ -239,6 +249,7 @@ function buildExtraModules(routeConfig?: RouteConfig): {
         augmentedConfig.auth = withAuthDefaults(routeConfig.auth);
         extraModules.push(authMiddleware);
     }
+    extraModules.push(featureGateMiddleware);
 
     if (routeConfig.observability) {
         const observabilityModule = createObservabilityMiddleware({

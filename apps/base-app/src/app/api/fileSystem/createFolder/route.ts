@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { assertWorkspaceWritable } from "@/lib/workspaceWritable";
 import { serverT } from "@moix197/i18n/server";
 import { createFolder } from "@moix197/file_explorer";
 import { getRequestContext } from "@moix197/next-server";
@@ -13,7 +14,7 @@ import {
 } from "@/lib/fileSystemParentAccess";
 import { requireRouteUserTenant } from "@/lib/routeContext";
 import type { AuthenticatedUserTenant, VerifiedSessionUser } from "@moix197/auth/src/types";
-import { assertTenantActive, type DataRecord } from "@moix197/helpers";
+import type { DataRecord } from "@moix197/helpers";
 
 interface CreateFolderRequestBody {
 	name: string;
@@ -30,7 +31,7 @@ async function createFolderRoute(): Promise<{ message: string }> {
 	// requiredPermissions below: the guard resolved the membership or threw.
 	const userTenant = requireRouteUserTenant(ctx);
 	// A paused tenant is read-only (ended subscription or trial).
-	assertTenantActive(userTenant);
+	assertWorkspaceWritable(userTenant);
 
 	await authorizeFolderTarget(parentCategory, parentFolderId, userTenant, ctx.userToken);
 

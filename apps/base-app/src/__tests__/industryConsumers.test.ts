@@ -16,6 +16,7 @@ import { getConfigByCategory, getHomeConfig } from "@/data/config/configs";
 import { industryRoleRegistry } from "@/data/roles/registry";
 import { getRoleOptionsForIndustry } from "@/data/roles/utils";
 import { buildIndustryRegistry, defineIndustry } from "@/industries/_core/defineIndustry";
+import { FEATURE_CATEGORIES, INDUSTRY_FEATURES } from "@/industries/_core/features";
 import { industryRegistry } from "@/industries/registry";
 import tasks from "@/data/config/tasks";
 
@@ -110,7 +111,9 @@ describe("legacy and unknown industry resolution (fail-closed)", () => {
     const commonKeys = Object.keys(getConfigByCategory("gyms"));
 
     it.each(["lovebooks", "custom", "no_such_industry"])("%s resolves to common only, no roles, no home", (industry) => {
-        expect(Object.keys(getConfigByCategory(industry))).toEqual(commonKeys);
+        // No features (industry-features C01): the common keys minus every feature category.
+        const featureCategories = INDUSTRY_FEATURES.flatMap((feature) => FEATURE_CATEGORIES[feature]);
+        expect(Object.keys(getConfigByCategory(industry))).toEqual(commonKeys.filter((key) => !featureCategories.includes(key)));
         expect(industryRoleRegistry[industry]).toBeUndefined();
         expect(expandPermissions(industry, "owner").size).toBe(0);
         expect(getRoleOptionsForIndustry(industry)).toEqual([]);

@@ -97,7 +97,9 @@ vi.mock("@moix197/validation", () => ({
 vi.mock("@moix197/helpers/src/roleHelpers", () => ({
     roleHasAnyGlobalVisibility: (role: string) => role === "owner",
 }));
-vi.mock("@moix197/helpers", async () => ({
+vi.mock("@moix197/helpers", async (importOriginal) => ({
+    // The original module first: the write guard loads the industry registry (configs).
+    ...(await importOriginal<typeof import("@moix197/helpers")>()),
     ...(await import("@moix197/helpers/src/objectId")),
     ...(await import("@moix197/helpers/src/tenantGuard")),
     ...(await import("@moix197/helpers/src/dataScopeHelpers")),

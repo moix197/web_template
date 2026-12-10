@@ -12,7 +12,7 @@ import {
     executeSubscriptionQuery,
 } from "./subscriptionQueries";
 import { cancelProviderSubscription, findProviderSubscriptionSession } from "./subscription";
-import { updateTenantStatusFromPlan } from "./tenantStatus";
+import { updateTenantStatusFromPlan, type UpdateTenantStatusDeps } from "./tenantStatus";
 import { hasVerifiedPlatformPayment } from "./platformPaymentVerification";
 import { markSubscriptionSuperseded, restoreSupersededSubscriptions } from "./supersededSubscriptions";
 import { checkActivation } from "./activationGuard";
@@ -59,6 +59,8 @@ interface LifecycleDependencies {
     systemTenantId: string;
     /** System audit records (unpaid sweep); the workers always pass it. */
     addItemToDb?: AddItemToDb;
+    /** Billing off for an industry: its tenants are never billed (`UpdateTenantStatusDeps`); absent = all billed. */
+    isBillingEnabledForIndustry?: UpdateTenantStatusDeps["isBillingEnabledForIndustry"];
 }
 
 interface LifecycleResult {
@@ -73,6 +75,7 @@ interface TrialTenant {
     name: string;
     slug: string;
     language?: string | null;
+    industry?: string | null;
 }
 
 /** A trial subscription read with its tenant populated. */
@@ -284,6 +287,7 @@ export async function activateScheduledSubscriptions(
         secureBroadcast,
         models,
         systemTenantId,
+        isBillingEnabledForIndustry,
     } = deps;
 
     const result: LifecycleResult = {
@@ -345,7 +349,7 @@ export async function activateScheduledSubscriptions(
                         tenantId: subscription.parent_id.toString(),
                         models,
                     },
-                    { getDataFromDb, updateItemFromDb, secureBroadcast },
+                    { getDataFromDb, updateItemFromDb, secureBroadcast, isBillingEnabledForIndustry },
                 );
 
                 // Broadcast update via websocket
@@ -866,6 +870,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
         getDataFromDb,
         secureBroadcast,
         systemTenantId,
+        isBillingEnabledForIndustry,
     } = deps;
     console.log("[TrialExpiry] Starting trial expiry check...");
 
@@ -930,6 +935,17 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                 continue;
             }
 
+            // Billing off for the tenant's industry: never warned, expired or counted.
+            // After the idempotency check, and null-safe: an orphaned trial (tenant
+            // populate = null) must not abort the whole sweep here.
+            const tenantIndustry = subscription.parent_id?.industry;
+            if (isBillingEnabledForIndustry && !isBillingEnabledForIndustry(tenantIndustry)) {
+                console.log(
+                    `[TrialExpiry] Tenant ${subscription.parent_id?._id} has billing off; skipping subscription ${subscription._id}`,
+                );
+                continue;
+            }
+
             // Case 1: Trial has expired - cancel subscription and freeze tenant
             if (trialEndDate < now) {
                 console.log(
@@ -964,7 +980,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                         tenantId: subscription.parent_id._id.toString(),
                         models,
                     },
-                    { getDataFromDb, updateItemFromDb, secureBroadcast },
+                    { getDataFromDb, updateItemFromDb, secureBroadcast, isBillingEnabledForIndustry },
                 );
                 if (tenantResult.updated) {
                     tenantsFrozen++;
@@ -1190,6 +1206,7 @@ export async function activatePaidSubscriptions(
         secureBroadcast,
         models,
         systemTenantId,
+        isBillingEnabledForIndustry,
     } = deps;
 
     const result: LifecycleResult = {
@@ -1297,7 +1314,7 @@ export async function activatePaidSubscriptions(
                         tenantId: subscription.parent_id.toString(),
                         models,
                     },
-                    { getDataFromDb, updateItemFromDb, secureBroadcast },
+                    { getDataFromDb, updateItemFromDb, secureBroadcast, isBillingEnabledForIndustry },
                 );
 
                 // Broadcast update via websocket
@@ -1392,6 +1409,7 @@ export async function cleanupDuplicateActiveSubscriptions(
         secureBroadcast,
         models,
         systemTenantId,
+        isBillingEnabledForIndustry,
     } = deps;
 
     const result: LifecycleResult = {
@@ -1503,7 +1521,7 @@ export async function cleanupDuplicateActiveSubscriptions(
                         tenantId: parentId,
                         models,
                     },
-                    { getDataFromDb, updateItemFromDb, secureBroadcast },
+                    { getDataFromDb, updateItemFromDb, secureBroadcast, isBillingEnabledForIndustry },
                 );
             } catch (error) {
                 console.error(

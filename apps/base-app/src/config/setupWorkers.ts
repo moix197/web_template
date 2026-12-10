@@ -21,6 +21,7 @@ import { scheduledJobs, getJobSchedule, isJobEnabled } from "./scheduledJobs";
 import incomingEmailsConfig from "@/data/config/incomingEmails";
 import aiEmailConfig from "@/data/config/aiEmailConfig";
 import { getEmailIntegrationsConfig } from "@moix197/email-integrations/config";
+import { createTenantFeatureCheck, isBillingEnabledForIndustry } from "@/lib/tenantFeatureCheck";
 import {
     initializeEmailWorkers,
     SCHEDULED_QUEUE,
@@ -130,6 +131,7 @@ async function initializeAllWorkers(systemTenantId: string): Promise<void> {
     await initializeSubscriptionWorkers({
         models: basicModels,
         systemTenantId,
+        isBillingEnabledForIndustry,
     });
 
     console.log("[Setup] Subscription workers initialized");
@@ -149,6 +151,7 @@ async function initializeAllWorkers(systemTenantId: string): Promise<void> {
         models: basicModels,
         afterNewHooks: incomingEmailAfterNewHooks(),
         ingestionFilters: emailIntegrationsConfig.ingestionFilters,
+        isTenantFeatureEnabled: createTenantFeatureCheck("gmail", { getDataFromDb, models: basicModels }),
     });
 
     console.log("[Setup] Email ingest worker initialized");
@@ -162,6 +165,7 @@ async function initializeAllWorkers(systemTenantId: string): Promise<void> {
         deleteItemFromDb,
         models: basicModels,
         pipelineConfig: aiEmailConfig,
+        isTenantFeatureEnabled: createTenantFeatureCheck("aiEmail", { getDataFromDb, models: basicModels }),
     });
 
     console.log("[Setup] AI pipeline worker initialized");

@@ -3,6 +3,7 @@ import { TENANT_TIMEZONES, TENANT_USER_TRANSITIONS, defineCategoryConfig } from 
 // Relative imports: the MCP server `require`s configs.ts without the `@/` alias.
 import type { IndustryRegistry } from "../../industries/_core/defineIndustry";
 import { industryRegistry } from "../../industries/registry";
+import { industriesWithFeature, industriesWithoutFeature } from "../../industries/featureKeys";
 
 // Single-sourced select options (M2): language list comes from
 // SUPPORTED_LOCALES (@moix197/i18n), timezone list from TENANT_TIMEZONES
@@ -73,6 +74,12 @@ const tenants = defineCategoryConfig({
                 },
             ],
         },
+        {
+            // A known industry with `billing` off: the workspace is always active (no trial).
+            type: "addValue",
+            condition: { path: "industry", in: industriesWithoutFeature("billing") },
+            staticValues: { status: "active" },
+        },
     ],
     afterNew: [
         {
@@ -92,8 +99,10 @@ const tenants = defineCategoryConfig({
             },
         },
         {
+            // Platform trial subscription: only industries with `billing` (legacy/unknown keys never match).
             type: "newItem",
             category: "subscriptions",
+            condition: { path: "industry", in: industriesWithFeature("billing") },
             insertedItemValues: {
                 parent_id: "_id",
                 billingAccountCustomerId: "_id", // Bill the TENANT (not user)
@@ -402,6 +411,9 @@ const tenants = defineCategoryConfig({
                     },
                 },
             ],
+            // `industry` is deliberately absent: it is locked after creation
+            // (Tenant model `immutable: true` backs this up), so nobody can
+            // move a workspace into a billing-off industry to escape payment.
             values: [
                 {
                     // A string enum (active|inactive|paused): a boolean toggle

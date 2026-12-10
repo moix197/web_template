@@ -408,6 +408,28 @@ Only `owner` manages members, roles, invites and the workspace; `member` and `vi
 
 **Client safety:** the registry is in the client bundle. Nothing reachable from `industries/registry.ts` may import roles, models, `mongoose`, `@moix197/db`, `@moix197/server-helpers`, `server-only`, `configs.ts` or `tenants.ts`; the import-graph guard in `apps/base-app/src/__tests__/industryRegistry.test.ts` fails otherwise. Keep server-only industry code (seeds, custom routes) out of the entry's imports.
 
+### Industry features
+
+Each registry entry may declare `features` (`apps/base-app/src/industries/_core/features.ts`): `billing`, `payments`, `aiEmail`, `gmail`, `files`, `realtime`. An omitted `features` (or key) means on, so every current industry keeps today's behaviour. `resolveFeatures(entry)` resolves them.
+
+```typescript
+export default defineIndustry({
+    key: "clinics",
+    // ...
+    features: { billing: false, gmail: false }, // everything else stays on
+});
+```
+
+- **`billing` vs `payments`.** `billing` is platform billing: subscriptions, checkout sessions and invoices kept in the system tenant (routes `payments/subscription`, `subscriptions/cancel-scheduled`, `admin/billing/*`, `payments/merchant-accounts/connect`; category `subscriptions`; tenants related `subscriptions`). `payments` is the workspace's own customer payments (routes `payments/checkout`, `payments/capture`; categories `plans`, `merchantAccounts`, `payments`, `transactions`, `invoices`, `checkoutSessions`; tenants related `merchantAccounts`). `webhooks/[provider]` serves both and is open when the deployment has either.
+- **Fail closed.** Legacy and unknown industries (`lovebooks`, `custom`, anything not in the registry) have no features. `system` has a feature when some other registry industry has it. The deployment's industries come from one source, `listActiveIndustries()` (`apps/base-app/src/industries/activeIndustries.ts`), read by both the server gate and the client-safe `featureKeys.ts`.
+- **Route gate.** `ROUTE_FEATURES` (`apps/base-app/src/lib/industryFeatures.ts`) maps every `app/api/**/route.ts` folder to a feature, a feature list or `"none"`; `featureRouteInventory.test.ts` fails on a route without an entry. `featureGateMiddleware` runs in `customApiHandler` right after auth on every route: **404** when no enabled industry has the route's feature (also covers unauthenticated webhooks), **403** `errors.featureNotEnabled` when the caller's workspace industry lacks it. It never reads permissions (owners hold `"*"`). A pathname with no entry is 404.
+- **Exceptions.** `/api/upload` authenticates in-handler (multipart), so it calls `assertIndustryFeature(userTenant, "files")` itself. Routes outside `customApiHandler` are listed in `ENFORCED_ELSEWHERE` with the reason they are safe (the Gmail OAuth callback and the Gmail push webhook call `refuseUndeployedRoute` (`apps/base-app/src/lib/routeDeploymentGate.ts`) themselves, so they are 404 without `gmail`; Gmail push is also dropped per tenant in the ingest worker). On a feature route where auth ran but resolved no membership, the gate fails closed (403).
+- **Configs.** `getConfigByCategory(industry)` drops the categories (and tenants related sections) of features the industry lacks, so their nav entries and generic CRUD disappear. A missing industry (`null`, bootstrap) stays unfiltered.
+- **Billing off means always active.** A workspace created in a registry industry with `billing` off gets `status: "active"` and no trial subscription (tenants `beforeNew`/`afterNew` hooks with `condition: { path: "industry", in: industriesWithoutFeature("billing") }` / `industriesWithFeature("billing")`, from the client-safe `apps/base-app/src/industries/featureKeys.ts`). Billing-on industries get the same trial subscription as before.
+- **Read-only gate.** Mutating routes call `assertWorkspaceWritable(userTenant, category?, skipCategories?)` (`apps/base-app/src/lib/workspaceWritable.ts`), never `assertTenantActive` directly (`writeGuardInventory.test.ts` scans `app/api`). It fails closed first (an unpopulated tenant or one without a string `status` throws), then lets a known billing-off industry (`billingMode(industry) === "off"`) write even when `paused`, and otherwise calls `assertTenantActive` unchanged. Legacy and unknown industries (`billingMode` `"unknown"`) stay subject to the freeze.
+- **Industry is locked after creation.** `industry` is not in the tenants update form, and the Tenant model marks it `immutable: true`, so nobody can move a workspace into a billing-off industry to escape payment.
+- The `MIDDLEWARE_ENABLED=false` kill switch skips the middleware chain (auth middleware included); `customApiHandler` still applies the deployment layer (`assertRouteDeployed`). Routes relying on middleware auth fail closed without the chain; `/api/upload` keeps its in-handler check.
+
 ### Dynamic Value Interpolation
 
 Use `{placeholder}` syntax for dynamic values:

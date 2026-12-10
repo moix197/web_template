@@ -5,6 +5,7 @@ import { QueueManager, CRON_PATTERNS } from "@moix197/queue/server";
 import type { QueueJob } from "@moix197/queue";
 import type { SubscriptionJobData } from "../types";
 import type { ModelRegistry } from "../documents";
+import type { UpdateTenantStatusDeps } from "../helpers/tenantStatus";
 import { SUBSCRIPTION_QUEUE } from "../constants";
 import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
@@ -24,6 +25,8 @@ import { sweepUnpaidActiveSubscriptions } from "../helpers/unpaidActiveSweep";
 interface SubscriptionWorkerConfig {
     models: ModelRegistry;
     systemTenantId: string;
+    /** Billing off for an industry: the lifecycle jobs never change its tenants (`UpdateTenantStatusDeps`). */
+    isBillingEnabledForIndustry?: UpdateTenantStatusDeps["isBillingEnabledForIndustry"];
 }
 
 /**
@@ -44,7 +47,7 @@ async function subscriptionProcessor(
     job: QueueJob<SubscriptionJobData>,
     config: SubscriptionWorkerConfig
 ) {
-    const { models, systemTenantId } = config;
+    const { models, systemTenantId, isBillingEnabledForIndustry } = config;
     const { jobType } = job.data;
     console.log(
         `[SubscriptionWorker] Processing job: ${job.id}, type: ${jobType}`
@@ -60,6 +63,7 @@ async function subscriptionProcessor(
         sendEmails,
         models,
         systemTenantId,
+        isBillingEnabledForIndustry,
     };
 
     try {

@@ -22,7 +22,6 @@ import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/vali
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import {
   broadcastRealtimeEvent,
-  assertTenantActive,
   resolveTenantTimezone,
   isObjectIdString,
   idToString,
@@ -36,6 +35,7 @@ import type { MirrorableDocument } from "@moix197/helpers/src/accessMirroring";
 import type { MirroringScopeConfig } from "@moix197/helpers/src/membershipOperations";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { requireRouteUserTenant } from "@/lib/routeContext";
+import { assertWorkspaceWritable } from "@/lib/workspaceWritable";
 import { runConfigActions, executeSideEffects, runFieldListHooks } from "@moix197/helpers/server";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 import {
@@ -111,7 +111,7 @@ export async function updateItemForCaller(
   if (!isObjectIdString(body?.id)) {
     throw new UserFacingError({ key: "errors.itemIdRequired", statusCode: 400 });
   }
-  assertTenantActive(userTenant, body.category, SKIPPED_CATEGORIES);
+  assertWorkspaceWritable(userTenant, body.category, SKIPPED_CATEGORIES);
   const activeTenantConfigs: UpdateCategoryConfigs = getConfigByCategory(userTenant?.tenantId?.industry);
   const cfgForCat = activeTenantConfigs[body.category];
   const modelKey = cfgForCat?.data?.model;

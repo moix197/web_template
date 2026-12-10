@@ -244,11 +244,11 @@ Registered on `EMAIL_INGEST_QUEUE` (local constant from `src/constants.ts`). Han
 | Job type | Triggered by | Handler |
 |---|---|---|
 | `EMAIL_INGEST` | Pub/Sub webhook | `processEmailIngest()` |
-| `gmail-watch-renewal` | Scheduled job (daily) | `renewExpiringWatches()` |
+| `gmail-watch-renewal` | Scheduled job (daily) | `renewExpiringWatches()`; with `isTenantFeatureEnabled`, its integration read drops integrations of tenants without `gmail`, so their watch lapses |
 
 `processEmailIngest()` steps:
 
-1. Load integration from DB; abort if not found or not `"connected"`.
+1. Load integration from DB; abort if not found or not `"connected"`. **Feature gate:** when the optional `isTenantFeatureEnabled(tenantId)` (`EmailIngestWorkerConfig`, type `TenantFeatureCheck`; the app passes its per-industry `gmail` check) returns false, the job returns here: no watch renewal, history fetch or insert, no error and no retry. Gmail pushes for such tenants (`webhooks/gmail/push` is not route-gated per tenant) end here. A rejecting check (DB error) fails the job so the queue retries. Absent: every tenant has `gmail`.
 2. **Inline watch renewal**: if `watchExpiry < now`, renew before fetching history.
 3. **Token refresh**: if `needsRefresh(tokenExpiry)`, call `refreshAccessToken()`. See [Token Refresh](#token-refresh).
 4. **Fetch history**: `fetchHistorySince(credentials, startHistoryId)`. See [historyId Invalidation Recovery](#historyid-invalidation-recovery).
