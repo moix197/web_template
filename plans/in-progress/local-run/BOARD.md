@@ -25,7 +25,7 @@ _(none)_
 ## Done
 
 - [x] [C00](cards/C00.md) — Create worktree (commit: 1c4a8d14)
-- [x] [C02](cards/C02.md) — Bundled single-node Mongo replica set + uploads volume (commit: 956f2288)
+- [x] [C02](cards/C02.md) — Bundled single-node Mongo replica set + uploads volume (commit: 956f2288, r1 green)
 
 ## Failed
 
