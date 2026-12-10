@@ -151,9 +151,9 @@ This phase is the generator only, with no app wiring, so its one review can focu
 
 **Steps:**
 
-- [ ] Write `generatedModel.test.ts` (Invariant rows 1–4) and implement `generatedModel.ts`.
-- [ ] Write the integration test with inline configs (`@moix197/db` cannot import the app).
-- [ ] Update `packages/db/README.md`.
+- [x] Write `generatedModel.test.ts` (Invariant rows 1–4) and implement `generatedModel.ts`.
+- [x] Write the integration test with inline configs (`@moix197/db` cannot import the app).
+- [x] Update `packages/db/README.md`.
 
 **Tests:**
 
@@ -213,18 +213,18 @@ This phase is the generator only, with no app wiring, so its one review can focu
 
 **Verification:**
 
-- [ ] The unit test passes, and the integration command passes.
-- [ ] The gate passes.
+- [x] The unit test passes, and the integration command passes.
+- [x] The gate passes.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(db): add tenant-scoped model generator for simple category configs`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>); the reviewer checks tenant safety
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(db): add tenant-scoped model generator for simple category configs`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2); the reviewer checks tenant safety
+- [x] Review-driven changes reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
