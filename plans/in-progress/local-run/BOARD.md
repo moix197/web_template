@@ -6,7 +6,7 @@
 
 ## Stats
 
-- Ready: 0 · In Progress: 0 · Blocked: 2 · Done: 4 · Failed: 0
+- Ready: 0 · In Progress: 1 · Blocked: 1 · Done: 4 · Failed: 0
 
 ## Ready
 
@@ -14,11 +14,10 @@ _(none)_
 
 ## In Progress
 
-_(none)_
+- [C04](cards/C04.md) — README Docker section rewrite (deps: C03)
 
 ## Blocked
 
-- [C04](cards/C04.md) — README Docker section rewrite (deps: C03)
 - [C05](cards/C05.md) — Final Verification (deps: C01, C02, C03, C04)
 
 ## Done
