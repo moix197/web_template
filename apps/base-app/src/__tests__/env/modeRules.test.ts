@@ -61,6 +61,18 @@ describe("self-hosted realtime", () => {
     });
 });
 
+describe("default realtime path (no driver set, as the baseline fixture hides it)", () => {
+    it("empty env in production warns for the whole realtime set", () => {
+        const rules = validateEnv({ NODE_ENV: "production" }).issues.map((i) => i.rule);
+        expect(rules).toEqual(expect.arrayContaining(["realtime-ws-secret", "realtime-url"]));
+    });
+
+    it("driver set to something other than none behaves like unset", () => {
+        const env = makeEnv({ NEXT_PUBLIC_REALTIME_DRIVER: "socketio" });
+        expect(ruleIssues(env, "realtime-url")).toHaveLength(2);
+    });
+});
+
 describe("storage", () => {
     it("supabase with only the URL warns for the service key only", () => {
         const found = ruleIssues(makeEnv({ STORAGE_ENVIROMENT: "supabase", NEXT_PUBLIC_SUPABASE_URL: "https://x" }), "storage-supabase");

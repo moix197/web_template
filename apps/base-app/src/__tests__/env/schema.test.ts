@@ -3,6 +3,13 @@ import { validateEnv, defineEnvRule, envRules, type EnvMap } from "../../config/
 import { formatEnvReport, runEnvCheck } from "../../config/env/report";
 import { makeEnv, readmeProdEnv } from "./fixtures";
 
+// Rule order: core, modes, capabilities. payment-webhook-url is production-only.
+const PROD_EMPTY_WARNINGS = [
+    "email-from", "auth-url", "payment-encryption-pair",
+    "queue-redis", "queue-workers", "realtime-ws-secret", "realtime-url", "realtime-url", "storage-local",
+    "payment-webhook-url",
+];
+
 const names = (issues: readonly { names: readonly string[] }[]) => issues.flatMap((i) => i.names);
 
 describe("validateEnv", () => {
@@ -15,16 +22,14 @@ describe("validateEnv", () => {
         expect(report.errors.map((e) => e.rule).sort()).toEqual(
             ["db-conn-string", "db-name", "mail-transport", "session-secret"]
         );
-        expect(report.warnings.map((w) => w.rule)).toEqual(expect.arrayContaining(
-            ["auth-url", "email-from", "payment-encryption-pair"]
-        ));
-        expect(formatEnvReport(report).split("\n")[0]).toMatch(/^\[env\] 4 error\(s\), \d+ warning\(s\)$/);
+        expect(report.warnings.map((w) => w.rule)).toEqual(PROD_EMPTY_WARNINGS);
+        expect(formatEnvReport(report).split("\n")[0]).toBe("[env] 4 error(s), 10 warning(s)");
     });
 
     it("{} outside production yields the same issues, all warn, and runEnvCheck does not throw", () => {
         const report = validateEnv({ NODE_ENV: "development" });
         expect(report.errors).toEqual([]);
-        expect(report.warnings.length).toBeGreaterThanOrEqual(7);
+        expect(report.warnings.map((w) => w.rule)).toEqual(PROD_EMPTY_WARNINGS.filter((r) => r !== "payment-webhook-url"));
         const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
         expect(() => runEnvCheck({ NODE_ENV: "development" })).not.toThrow();
         warn.mockRestore();
