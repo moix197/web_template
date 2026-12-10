@@ -72,9 +72,9 @@ Generated models add a new way to create tenant-scoped collections, which is the
 
 **Steps:**
 
-- [ ] Confirm `industry-registry` is merged into `develop` (`git log develop --oneline | grep "industry registry"`)
-- [ ] Run `git worktree add ../web_template-wt/generated-models -b feat/generated-models develop`
-- [ ] Verify the worktree is active and on the correct branch (`git worktree list`)
+- [x] Confirm `industry-registry` is merged into `develop` (`git log develop --oneline | grep "industry registry"`)
+- [x] Run `git worktree add ../web_template-wt/generated-models -b feat/generated-models develop`
+- [x] Verify the worktree is active and on the correct branch (`git worktree list`)
 
 ---
 
@@ -303,7 +303,7 @@ Scenario covered by `generatedIndustryModels.test.ts`:
 **Phase review:**
 
 - [x] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(industries): wire generated category models from the registry into basicModels`
+- [x] Changes committed: `feat(industries): wire generated category models from the registry into basicModels`
 - [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2); the reviewer checks tenant safety. Review-driven: README notes duplicate generatedModels key across entries throws at load; validation path uses config only, never the model (validate() then validateSync() with seqId).
 - [x] Review-driven changes reflected back into this plan file
 - [x] Tests for this phase written and passing
