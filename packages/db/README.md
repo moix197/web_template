@@ -198,8 +198,10 @@ with hand-written models. No unique fields (`FieldDef` cannot declare one).
 **Collection rule.** The collection is exactly the category key (no
 pluralization); the model name is `GeneratedCategory_<key>`. The key must be a
 plain identifier. `buildGeneratedModels` throws when a key equals an
-`existingModels` key, when it equals an existing model's
-`collection.collectionName` (several configs share collections), or when two
+`existingModels` key, when it equals the `collection.collectionName` of an
+`existingModels` entry or of any other model registered with mongoose (infra
+models such as `MigrationRun` live outside the app registry; several configs
+share collections), or when two
 specs share it: a generated model never attaches to an existing collection.
 
 **Errors.** Refused configs throw `Generated model "<category>": <reason>.

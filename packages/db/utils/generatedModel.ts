@@ -65,8 +65,10 @@ function refuse(category: string, reason: string): Error {
     return new Error(`Generated model "${category}": ${reason}. ${SUPPORTED_TYPES_HINT}`);
 }
 
+const GENERATED_MODEL_PREFIX = "GeneratedCategory_";
+
 function generatedModelName(category: string): string {
-    return `GeneratedCategory_${category}`;
+    return `${GENERATED_MODEL_PREFIX}${category}`;
 }
 
 function sectionFieldsOf(form: FormFieldsDef | undefined): readonly unknown[] {
@@ -205,9 +207,21 @@ export function getOrCreateModel(name: string, schema: Schema<GeneratedCategoryD
     return cached ?? mongoose.model<GeneratedCategoryDoc>(name, schema, collection);
 }
 
+/**
+ * Collections of the caller's models plus every model registered with
+ * mongoose (infra models such as MigrationRun live outside the app registry).
+ * Generated models are skipped so a rebuild finds its own cached models.
+ */
+function collectExistingCollections(existingModels: Readonly<Record<string, ExistingModelLike>>): Set<string> {
+    const registered = Object.entries(mongoose.models)
+        .filter(([name]) => !name.startsWith(GENERATED_MODEL_PREFIX))
+        .map(([, model]) => model.collection.collectionName);
+    return new Set([...Object.values(existingModels).map((m) => m.collection.collectionName), ...registered]);
+}
+
 /** A generated model must never attach to an existing collection or registry key. */
 function assertNoCollisions(specs: readonly GeneratedModelSpec[], existingModels: Readonly<Record<string, ExistingModelLike>>): void {
-    const existingCollections = new Set(Object.values(existingModels).map((m) => m.collection.collectionName));
+    const existingCollections = collectExistingCollections(existingModels);
     const seen = new Set<string>();
     for (const { category } of specs) {
         if (Object.prototype.hasOwnProperty.call(existingModels, category)) {

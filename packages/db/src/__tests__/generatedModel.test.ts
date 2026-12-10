@@ -266,6 +266,18 @@ describe("collisions and caching (Invariant row 4)", () => {
         expect(second[specs[0].category]).toBe(first[specs[0].category]);
     });
 
+    it("throws when a mongoose-registered model outside existingModels owns the collection", () => {
+        const category = nextCategory("genInfra");
+        if (!mongoose.models.GenTestInfraOwner) {
+            mongoose.model("GenTestInfraOwner", new Schema({ a: String }), category);
+        }
+        expect(() => buildGeneratedModels({
+            specs: [{ category, config: makeConfig() }],
+            existingModels: {},
+            counterModel,
+        })).toThrow(new RegExp(`collection "${category}" is used by an existing model`));
+    });
+
     it("registers nothing when any spec is refused", () => {
         const good = nextCategory();
         expect(() => buildGeneratedModels({
