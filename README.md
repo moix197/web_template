@@ -4025,7 +4025,7 @@ customActions: [
 
 ## ⚙️ Environment Variables
 
-Complete list of required and optional environment variables:
+Complete list of environment variables. Which ones are required, conditional or optional is defined by the startup check in [Startup env validation](#startup-env-validation); the block below is a reference, not a minimum. Most entries are optional, and many secrets are derived from `APP_SECRET` when unset.
 
 ```env
 # Database
@@ -4178,6 +4178,39 @@ MCP_TRANSPORT=stdio                                 # "stdio" (default) or "http
 MCP_HOST=127.0.0.1                                  # http transport bind host
 MCP_PORT=5050                                       # http transport port
 ```
+
+### Startup env validation
+
+`apps/base-app/src/config/env/` holds a hand-written typed schema (no dependency) that `register()` runs first at startup. It reports every problem at once, with variable names and reasons only, never values. `next build` and the secret-less Vercel build never run it. Existing `process.env` reads are untouched: an explicitly set variable always wins.
+
+**Modes.** `ENV_CHECK=strict|warn|off`. Default: `strict` when `NODE_ENV=production`, else `warn`. In `strict`, startup throws once with the full report if any rule is an error; in `warn` the report is only logged; `off` skips it. An unrecognised value warns and falls back to the default. Run the same report by hand with `npm run env:check -w apps/base-app` (exit 1 when it has errors).
+
+**Rollout rule.** A rule is an error only if the variable's absence already breaks startup or sign-in today; everything else warns. Errors count only in production. The error rules:
+
+| Rule | Error when (production) |
+|---|---|
+| Database | `DB_CONN_STRING` missing or not `mongodb://` / `mongodb+srv://`; `DB_NAME` missing |
+| Session secret | none of `AUTH_SECRET`, `NEXTAUTH_SECRET` or a usable `APP_SECRET` |
+| System ids | `SYSTEM_TENANT_ID` / `SYSTEM_DEFAULT_PLAN_ID` set but not 24 hex characters |
+| Mail | no `SMTP_URL`, no SES triple (`AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, `AWS_SES_REGION`) and no Google sign-in (`GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET`) |
+
+**Warnings.**
+
+| Group | Warns when |
+|---|---|
+| Always | `EMAIL_FROM`, an app URL (`NEXTAUTH_URL`, `AUTH_URL` or `NEXT_PUBLIC_APP_URL`) or the payment key/salt pair is missing or half set; mail transport missing while Google sign-in is configured; app-URL origins differ |
+| Vercel | `QUEUE_DRIVER` is not `inline`, `NEXT_PUBLIC_REALTIME_DRIVER` is not `none`, `STORAGE_ENVIROMENT` is not `supabase`, or `CRON_SECRET` is unset (never derived on Vercel) |
+| Self-hosted | queue not `inline` without `REDIS_URL`/`REDIS_HOST` or `ENABLE_QUEUE_WORKERS=true`; realtime on without `WS_SECRET` (min 32 chars, unless derivable), `REALTIME_URL` or `NEXT_PUBLIC_REALTIME_WS_URL` |
+| Storage | `STORAGE_ENVIROMENT=supabase` without `NEXT_PUBLIC_SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`; local storage without `UPLOADS_ROOT_PATH` |
+| Capabilities | half-configured Google sign-in, Gmail (`GMAIL_*`), AI email (`AI_LLM_API_KEY` + `AI_LLM_BASE_URL`); production without any of `NEXT_PUBLIC_APP_URL`, `WEBHOOK_BASE_URL`, `PAYMENTS_PUBLIC_BASE_URL` |
+| System ids | unset ids warn only while the first-boot bootstrap is absent (`SYSTEM_IDS_REQUIRED` in `config/env/flags.ts`, now `false`: silent) |
+| Tuning knobs | a set variable has the wrong shape: `QUEUE_MAX_RETRIES=abc`, `RATE_LIMIT_ENABLED=maybe`, `QUEUE_DRIVER=bogus`. Unset is always silent; the code default applies |
+
+**Derived secrets.** A secret requirement (session secret, `WS_SECRET`, `EMAIL_INTEGRATION_STATE_SECRET`, `EMAIL_ENCRYPTION_*`, `PAYMENT_ENCRYPTION_*`) is satisfied by its own variable or by a usable `APP_SECRET` (`DERIVED_SECRETS_AVAILABLE` in `flags.ts`). An `APP_SECRET` that the app rejects does not count.
+
+**URLs.** Only validated: one app URL must exist and differing origins warn. Unifying `NEXT_PUBLIC_APP_URL`, `BASE_URL`, `NEXTAUTH_URL`, `AUTH_URL`, `WEBHOOK_BASE_URL`, `PAYMENTS_PUBLIC_BASE_URL` and `REALTIME_URL` into one variable is deferred: they are read at about 30 sites with different fallbacks and the `NEXT_PUBLIC_*` ones are inlined at build time.
+
+**Extending.** Add a rule file under `config/env/rules/` built with `defineEnvRule` and add one entry to `envRules` in `schema.ts`. Declare an error only through `errorIfBreaksToday` and only when the rollout rule holds. Knobs live in the table in `rules/knobs.ts` (`{ name, kind, default, min, max, values }`; `default` is documentation, the read site owns the real default); a test fails if a listed name is no longer read anywhere. Later (not implemented): feature-gated rules (for example files enabled requires Supabase keys, `ENABLED_INDUSTRIES`), planned as follow-ups of `poc-workspaces`.
 
 ### System seed: automatic first-boot bootstrap
 

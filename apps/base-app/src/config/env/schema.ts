@@ -6,13 +6,14 @@
 import { DERIVED_SECRETS_AVAILABLE, SYSTEM_IDS_REQUIRED } from "./flags";
 import { capabilityRules } from "./rules/capabilities";
 import { coreRules } from "./rules/core";
+import { knobRules } from "./rules/knobs";
 import { modeRules } from "./rules/modes";
 import { systemIdRules } from "./rules/systemIds";
 import { isSet, type EnvContext, type EnvFlags, type EnvIssue, type EnvMap, type EnvMode, type EnvRule } from "./ruleKit";
 
 export * from "./ruleKit";
 
-export const envRules: EnvRule[] = [...coreRules, ...modeRules, ...capabilityRules, ...systemIdRules];
+export const envRules: EnvRule[] = [...coreRules, ...modeRules, ...capabilityRules, ...systemIdRules, ...knobRules];
 
 export interface EnvReport {
     issues: readonly EnvIssue[];
