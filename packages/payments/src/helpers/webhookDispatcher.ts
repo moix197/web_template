@@ -26,7 +26,7 @@ import {
     createRecurringInvoiceAndTransaction,
     hasPaidProrationInvoice,
 } from "./webhook";
-import { updateTenantStatusFromPlan } from "./tenantStatus";
+import { updateTenantStatusFromPlan, type UpdateTenantStatusDeps } from "./tenantStatus";
 import { isObjectIdString } from "@moix197/helpers";
 import {
     isRecord,
@@ -110,6 +110,11 @@ export interface WebhookDispatchDeps {
      * without it the tenant is still paused, only the email is skipped.
      */
     sendEmails?: SendLifecycleEmails;
+    /**
+     * Billing off for an industry: platform events never change its tenants'
+     * status (`UpdateTenantStatusDeps`). Absent: every tenant is billed.
+     */
+    isBillingEnabledForIndustry?: UpdateTenantStatusDeps["isBillingEnabledForIndustry"];
 }
 
 export interface WebhookDispatchResult {
@@ -714,7 +719,7 @@ async function activateResolvedSubscription(
             tenantId: result.subscription.parent_id.toString(),
             models,
         },
-        { getDataFromDb, updateItemFromDb, secureBroadcast }
+        { getDataFromDb, updateItemFromDb, secureBroadcast, isBillingEnabledForIndustry: deps.isBillingEnabledForIndustry }
     );
 
     await secureBroadcast({
@@ -974,9 +979,12 @@ async function suspendActiveSubscription(
 }
 
 /** The deps of `resolveTenantStatusForEndedSubscription` from the dispatcher's. */
-function endedSubscriptionDeps(deps: WebhookDispatchDeps, systemTenantId: string): EndedSubscriptionDeps {
-    const { getDataFromDb, updateItemFromDb, secureBroadcast, models, sendEmails } = deps;
-    return { getDataFromDb, updateItemFromDb, secureBroadcast, models, systemTenantId, sendEmails };
+function endedSubscriptionDeps(
+    deps: WebhookDispatchDeps,
+    systemTenantId: string
+): EndedSubscriptionDeps & Pick<UpdateTenantStatusDeps, "isBillingEnabledForIndustry"> {
+    const { getDataFromDb, updateItemFromDb, secureBroadcast, models, sendEmails, isBillingEnabledForIndustry } = deps;
+    return { getDataFromDb, updateItemFromDb, secureBroadcast, models, systemTenantId, sendEmails, isBillingEnabledForIndustry };
 }
 
 /** Fresh copy of a subscription row (null when it is gone). */
@@ -1272,7 +1280,7 @@ async function reactivateSuspendedIfCovered(
     if (isRecord(write) && write.matchedCount === 0) return;
     await updateTenantStatusFromPlan(
         { planId: subscription.planId?.toString(), tenantId: subscription.parent_id.toString(), models },
-        { getDataFromDb, updateItemFromDb, secureBroadcast }
+        { getDataFromDb, updateItemFromDb, secureBroadcast, isBillingEnabledForIndustry: deps.isBillingEnabledForIndustry }
     );
     await secureBroadcast({
         event: "category:itemUpdated",

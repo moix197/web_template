@@ -14,6 +14,8 @@ import {
 } from "../helpers/subscriptionLifecycle";
 import { sweepUnpaidActiveSubscriptions } from "../helpers/unpaidActiveSweep";
 import { updateTenantStatusFromPlan } from "../helpers/tenantStatus";
+import { dispatchWebhookEvent } from "../helpers/webhookDispatcher";
+import type { CanonicalPaymentEvent } from "../interface";
 import { isRecord, type DbReadQuery } from "../documents";
 import { createMemoryDb, type MemoryTables, type Row } from "./memoryDb";
 import { mockGetDataFromDb } from "./fakeDb";
@@ -68,7 +70,10 @@ function setup(industry: string, initialStatus: string, subscriptions: Row[], { 
     const db = createMemoryDb({
         tenants: [{ _id: TENANT, name: "Acme", slug: "acme", industry, status: initialStatus }],
         subscriptions,
-        checkoutSessions: [],
+        checkoutSessions: [{
+            _id: "0000000000000000000000c1", tenantId: SYSTEM, kind: "recurring", targetModel: "Subscription", targetId: SUB,
+            provider: "paypal", providerSessionId: "PROV-SUB", status: "approved",
+        }],
     });
     const getDataFromDb = mockGetDataFromDb(async (query) => populateParent(db.tables, (await db.getDataFromDb(query)) ?? [], query));
     const deps = {
@@ -152,17 +157,60 @@ describe("cancelExpiredSubscriptions", () => {
 describe("sweepUnpaidActiveSubscriptions (enforce)", () => {
     beforeEach(() => vi.stubEnv("SUBSCRIPTION_UNPAID_SWEEP", "enforce"));
 
-    it("billing on: pauses the active workspace as today", async () => {
-        const { deps, tenantStatus } = setup(BILLING_ON, "active", [unpaidSubscription()]);
+    it("billing on: pauses the active workspace, emails and audits as today", async () => {
+        const { db, deps, tenantStatus } = setup(BILLING_ON, "active", [unpaidSubscription()]);
         await sweepUnpaidActiveSubscriptions(deps);
         expect(tenantStatus()).toBe("paused");
+        expect(deps.sendEmails).toHaveBeenCalledTimes(1);
+        expect(db.tables.auditLogs).toEqual([expect.objectContaining({ after: expect.objectContaining({ tenantStatus: "paused" }) })]);
     });
 
-    it("billing off: the active workspace stays active", async () => {
-        const { deps, tenantStatus, tenantWrites } = setup(BILLING_OFF, "active", [unpaidSubscription()]);
+    it("billing off: the active workspace stays active, no read-only email, no lapse audit", async () => {
+        const { db, deps, tenantStatus, tenantWrites } = setup(BILLING_OFF, "active", [unpaidSubscription()]);
         await sweepUnpaidActiveSubscriptions(deps);
         expect(tenantStatus()).toBe("active");
         expect(tenantWrites()).toBe(0);
+        expect(deps.sendEmails).not.toHaveBeenCalled();
+        expect(db.tables.auditLogs ?? []).toEqual([]);
+    });
+});
+
+describe("activateScheduledSubscriptions: a due paid plan (checkout required)", () => {
+    it("billing on: pauses the workspace and emails the bill-to as today", async () => {
+        const { deps, tenantStatus } = setup(BILLING_ON, "active", [dueScheduledPaidPlan()]);
+        await activateScheduledSubscriptions(deps);
+        expect(tenantStatus()).toBe("paused");
+        expect(deps.sendEmails).toHaveBeenCalledTimes(1);
+    });
+
+    it("billing off: the workspace stays active and no read-only email is sent", async () => {
+        const { deps, tenantStatus } = setup(BILLING_OFF, "active", [dueScheduledPaidPlan()]);
+        await activateScheduledSubscriptions(deps);
+        expect(tenantStatus()).toBe("active");
+        expect(deps.sendEmails).not.toHaveBeenCalled();
+    });
+});
+
+describe("provider webhooks on an old platform subscription", () => {
+    let seq = 0;
+    const event = (type: CanonicalPaymentEvent["type"]): CanonicalPaymentEvent => ({
+        type, tenantId: SYSTEM, providerEventId: `evt-${++seq}`, providerSubscriptionId: "PROV-SUB", raw: {}, occurredAt: new Date().toISOString(),
+    });
+
+    it.each(["subscription.expired", "subscription.payment_failed"] as const)("billing on: %s pauses the workspace as today", async (type) => {
+        vi.stubEnv("SUBSCRIPTION_UNPAID_GRACE_DAYS", "0");
+        const { deps, tenantStatus } = setup(BILLING_ON, "active", [makeSub()]);
+        await dispatchWebhookEvent(event(type), deps, "paypal");
+        expect(tenantStatus()).toBe("paused");
+    });
+
+    it.each(["subscription.expired", "subscription.payment_failed"] as const)("billing off: %s leaves the workspace active, no email", async (type) => {
+        vi.stubEnv("SUBSCRIPTION_UNPAID_GRACE_DAYS", "0");
+        const { deps, tenantStatus, tenantWrites } = setup(BILLING_OFF, "active", [makeSub()]);
+        await dispatchWebhookEvent(event(type), deps, "paypal");
+        expect(tenantStatus()).toBe("active");
+        expect(tenantWrites()).toBe(0);
+        expect(deps.sendEmails).not.toHaveBeenCalled();
     });
 });
 
@@ -214,7 +262,7 @@ describe("updateTenantStatusFromPlan", () => {
     it("billing off: reports no update, writes and broadcasts nothing", async () => {
         const { deps, tenantWrites } = setup(BILLING_OFF, "active", []);
         const result = await updateTenantStatusFromPlan({ planId: null, tenantId: TENANT, models: {} }, deps);
-        expect(result).toEqual({ updated: false, newStatus: null, previousStatus: "active" });
+        expect(result).toEqual({ updated: false, newStatus: null, previousStatus: "active", billingOff: true });
         expect(tenantWrites()).toBe(0);
         expect(deps.secureBroadcast).not.toHaveBeenCalled();
     });
