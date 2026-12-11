@@ -56,9 +56,9 @@ import { encode } from "next-auth/jwt";
 import { makeFakeUsersCollection } from "./fakeUsersCollection";
 
 const EMAIL = "bob@x.com";
-const verify = (email: string, otpCode: string) =>
+const verify = (email: string, otpCode: string, origin = "http://localhost") =>
     (POST as unknown as (req: Request) => Promise<Response>)(
-        new Request("http://localhost/api/auth/verify-otp", {
+        new Request(`${origin}/api/auth/verify-otp`, {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ email, otpCode }),
@@ -169,6 +169,44 @@ describe("POST /api/auth/verify-otp", () => {
             await expect(verify(EMAIL, "222222")).rejects.toThrow("errors.serverConfigError");
             expect(encode).not.toHaveBeenCalled();
             expect(tokens).toHaveLength(1);
+        });
+    });
+
+    // Regression: NODE_ENV=production alone picked the `__Secure-` name, so a
+    // production build served over http (AUTH_URL=http://…) got a cookie Auth.js
+    // never reads. Auth.js: secure iff (AUTH_URL ?? NEXTAUTH_URL ?? request URL) is https.
+    describe("session cookie name follows Auth.js (not NODE_ENV)", () => {
+        const issuedCookie = async (origin: string) => {
+            addToken("new", "222222", 60_000);
+            const response = await verify(EMAIL, "222222", origin);
+            expect(response.status).toBe(200);
+            return response.headers.get("set-cookie") ?? "";
+        };
+        const setUrls = (authUrl: string, nextAuthUrl = "") => {
+            vi.stubEnv("NODE_ENV", "production");
+            vi.stubEnv("AUTH_URL", authUrl);
+            vi.stubEnv("NEXTAUTH_URL", nextAuthUrl);
+        };
+
+        it("production over http (AUTH_URL http): plain name, no Secure flag", async () => {
+            setUrls("http://app.local:3000");
+            const cookie = await issuedCookie("http://app.local:3000");
+            expect(cookie.startsWith("authjs.session-token=")).toBe(true);
+            expect(cookie).not.toMatch(/;\s*Secure/i);
+        });
+
+        it("AUTH_URL https: __Secure- name with the Secure flag (unchanged)", async () => {
+            setUrls("https://app.example.com");
+            const cookie = await issuedCookie("http://internal:3000");
+            expect(cookie.startsWith("__Secure-authjs.session-token=")).toBe(true);
+            expect(cookie).toMatch(/;\s*Secure/i);
+        });
+
+        it("no AUTH_URL/NEXTAUTH_URL: follows the request protocol, like Auth.js", async () => {
+            setUrls("");
+            expect((await issuedCookie("https://app.vercel.app")).startsWith("__Secure-authjs.session-token=")).toBe(true);
+            vi.mocked(encode).mockClear();
+            expect((await issuedCookie("http://localhost:3000")).startsWith("authjs.session-token=")).toBe(true);
         });
     });
 
