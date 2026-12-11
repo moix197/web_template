@@ -4,6 +4,7 @@ import {
   type CategoryConfigRegistry,
 } from "../../config";
 import { getVerifiedSessionUser } from "./sessionUser";
+import { ForbiddenError } from "./forbiddenError";
 import {
   Action,
   canDoCategory,
@@ -113,7 +114,7 @@ async function requireUserWithRole({
 
   // -------- System role gate (if configured) --------
   if (sysAllowed.length > 0 && !roleAllowed(sysAllowed, systemRole)) {
-    throw new Error("You don't have the required system permissions.");
+    throw new ForbiddenError("You don't have the required system permissions.");
   }
 
   // If no tenant allow-list given, we stop here (system-only access).
@@ -143,7 +144,7 @@ async function requireUserWithRole({
       !roleAllowed(tenAllowed, tenantRole) &&
       !requiredPermissions?.length
     ) {
-      throw new Error(
+      throw new ForbiddenError(
         "You don't have the required permissions in this workspace.",
       );
     }
@@ -189,7 +190,7 @@ async function requireUserWithRole({
         }
       }
 
-      throw new Error(
+      throw new ForbiddenError(
         "You don't have the required permissions to perform that action",
       );
     }
@@ -362,7 +363,7 @@ function getFormValues(configForCategory: unknown, action: Action): FormValue[] 
  * Checks if user has permission to delete an item.
  * For scope-based categories (like comments), checks field-level delete restrictions.
  *
- * @throws Error if user doesn't have permission to delete
+ * @throws ForbiddenError (403) if user doesn't have permission to delete
  */
 function requireDeletePermission(
   categoryConfig: CategoryAccessConfig | null | undefined,
@@ -380,7 +381,7 @@ function requireDeletePermission(
   const hasCategoryPermission = hasAnyPerm(perms, [`${categoryName}:delete`]);
 
   if (!hasCategoryPermission) {
-    throw new Error("You don't have permission to delete this item");
+    throw new ForbiddenError("You don't have permission to delete this item");
   }
 
   // For scope-based categories, check field-level restrictions
@@ -396,7 +397,7 @@ function requireDeletePermission(
     // If cap is explicitly empty Set, deny delete
     // null = no restrictions (allow), Set([]) = explicit deny, Set([...]) = allow
     if (cap !== null && cap.size === 0) {
-      throw new Error("You don't have permission to delete this item");
+      throw new ForbiddenError("You don't have permission to delete this item");
     }
   }
 }
