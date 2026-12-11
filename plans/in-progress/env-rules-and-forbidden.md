@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-11
 **Branch:** `feat/env-rules` (off `develop` @ `443219cf`)
-**Status:** pending
+**Status:** in-progress (started 2026-12-11)
 
 ## Context
 
@@ -142,8 +142,8 @@ This phase is mandated by the spec (Assumption 11). The worktree already exists 
 
 **Steps:**
 
-- [ ] (If missing) `git worktree add ../web_template-wt/env-rules -b feat/env-rules develop`, then `npm ci`
-- [ ] Verify the worktree is active and on `feat/env-rules` (`git worktree list`)
+- [x] (If missing) `git worktree add ../web_template-wt/env-rules -b feat/env-rules develop`, then `npm ci`
+- [x] Verify the worktree is active and on `feat/env-rules` (`git worktree list`)
 
 ---
 
