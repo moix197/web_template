@@ -106,8 +106,9 @@ verify_otp_and_session() {
 }
 
 # An auth-protected API route decodes the cookie under whichever name it was
-# set (getAuthToken). /api/auth/session is not used: over http Auth.js reads only
-# authjs.session-token, while verify-otp sets __Secure-... when NODE_ENV=production.
+# set (getAuthToken), so the probe works with either cookie name. verify-otp
+# picks the name like Auth.js: __Secure-... iff AUTH_URL ?? NEXTAUTH_URL ?? the
+# request URL is https, else authjs.session-token.
 # A missing or rejected session answers 401 session_invalid; a decoded one gets
 # past the session check (and is then refused for the dummy tenant: 403/404).
 assert_session_accepted() {

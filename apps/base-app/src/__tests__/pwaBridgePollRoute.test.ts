@@ -4,7 +4,7 @@
  * freshly minted (never a copied browser cookie) and the doc is consumed
  * once (replay / racing second poll → 404).
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createHash } from "node:crypto";
 
 const mocks = vi.hoisted(() => ({
@@ -18,10 +18,14 @@ vi.mock("@/lib/customApiHandler", () => ({
     customApiHandler: (handlers: { POST: (req: Request) => unknown }) => handlers.POST,
 }));
 vi.mock("@moix197/i18n/server", () => ({ serverT: (key: string) => key, parseAcceptLanguage: () => "en" }));
-vi.mock("@moix197/auth", () => ({
+vi.mock("@moix197/auth", async () => ({
     verifySessionUser: mocks.verifySessionUser,
     encodeSessionToken: mocks.encodeSessionToken,
     resolveSessionMaxAgeSeconds: () => 604800,
+    // Real Auth.js-parity rule (pure, env-only): the regression cases below exercise it.
+    usesSecureSessionCookie: (await vi.importActual<typeof import("@moix197/auth/src/server/sessionCookie")>(
+        "@moix197/auth/src/server/sessionCookie"
+    )).usesSecureSessionCookie,
 }));
 vi.mock("@moix197/db/server", () => ({
     connectToDatabase: vi.fn(),
@@ -59,8 +63,8 @@ function makeDoc(overrides: Record<string, unknown> = {}) {
     };
 }
 
-function makeRequest(body: Record<string, unknown> = {}) {
-    return new Request("http://localhost/api/auth/pwa-bridge/poll", {
+function makeRequest(body: Record<string, unknown> = {}, origin = "http://localhost") {
+    return new Request(`${origin}/api/auth/pwa-bridge/poll`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ loginSessionId: LOGIN_SESSION_ID, pollSecret: POLL_SECRET, ...body }),
@@ -120,6 +124,33 @@ describe("POST /api/auth/pwa-bridge/poll", () => {
         // Replay / racing second poll: nothing left
         expect(second.status).toBe(404);
         expect(mocks.encodeSessionToken).toHaveBeenCalledTimes(1);
+    });
+
+    // Regression: NODE_ENV=production alone made the minted cookie `__Secure-`
+    // even over http; Auth.js decides by (AUTH_URL ?? NEXTAUTH_URL ?? request URL).
+    describe("secure cookie choice follows Auth.js (not NODE_ENV)", () => {
+        const redeem = async (origin: string) => {
+            mocks.getDataFromDb.mockResolvedValue([makeDoc({ status: "accepted", sessionClaims: CLAIMS })]);
+            mocks.findOneAndUpdateInDb.mockResolvedValue(makeDoc({ status: "accepted", sessionClaims: CLAIMS }));
+            const res = await POST(makeRequest({}, origin));
+            expect(res.status).toBe(200);
+            return mocks.encodeSessionToken.mock.calls[0][0].secureCookie as boolean;
+        };
+        afterEach(() => vi.unstubAllEnvs());
+
+        it.each([
+            ["production, AUTH_URL http", "http://app.local:3000", undefined, "http://app.local:3000", false],
+            ["AUTH_URL https", "https://app.example.com", undefined, "http://internal:3000", true],
+            ["AUTH_URL http wins over NEXTAUTH_URL https", "http://app.local", "https://app.example.com", "https://x", false],
+            ["NEXTAUTH_URL https only", undefined, "https://app.example.com", "http://internal:3000", true],
+            ["no env URL, https request", undefined, undefined, "https://app.vercel.app", true],
+            ["no env URL, http request", undefined, undefined, "http://localhost:3000", false],
+        ])("%s", async (_label, authUrl: string | undefined, nextAuthUrl: string | undefined, origin, expected) => {
+            vi.stubEnv("NODE_ENV", "production");
+            vi.stubEnv("AUTH_URL", authUrl);
+            vi.stubEnv("NEXTAUTH_URL", nextAuthUrl);
+            expect(await redeem(origin)).toBe(expected);
+        });
     });
 
     it("mints nothing when the user was banned or deleted since the sign-in", async () => {
