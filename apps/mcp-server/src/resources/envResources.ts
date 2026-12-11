@@ -142,6 +142,13 @@ export const ENV_DOCUMENTATION: EnvEntry[] = [
         publiclyExposed: false,
     },
     {
+        name: "SMTP_URL",
+        group: "Email (SES)",
+        description: "SMTP transport URL (smtp:// or smtps://). Alternative to the AWS_SES_* triple; use Mailpit locally.",
+        required: false,
+        publiclyExposed: false,
+    },
+    {
         name: "EMAIL_FROM",
         group: "Email (SES)",
         description: "Verified SES sender address used as the From header for all outgoing emails.",
@@ -450,13 +457,6 @@ export const ENV_DOC_INTENTIONAL_OMISSIONS = new Set<string>([
     // — the active connection is DB_CONN_STRING + DB_NAME).
     "MONGO_URI",
 ]);
-
-/**
- * Documented here but not yet active in apps/base-app/.env.example, which
- * only the owner edits. Exempt from the stale-var guard; remove a name once
- * it is active there (a test fails until then).
- */
-export const ENV_DOC_PENDING_EXAMPLE = new Set<string>(["APP_SECRET"]);
 
 // ---------------------------------------------------------------------------
 // Resource registration
