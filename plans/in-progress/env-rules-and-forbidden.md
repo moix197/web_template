@@ -240,9 +240,9 @@ This phase is mandated by the spec (Assumption 11). The worktree already exists 
 
 **Steps:**
 
-- [ ] Confirm the Assumption 7 chain (`setupWorkers.ts` → `configs` → `tenants.ts` → `industriesWithFeature` at module load). If it does not hold, use `severity: "warn"` and record that in this plan
-- [ ] Add the rule file and register it
-- [ ] Write the tests and update the docs
+- [x] Confirm the Assumption 7 chain (`setupWorkers.ts` → `configs` → `tenants.ts` → `industriesWithFeature` at module load). If it does not hold, use `severity: "warn"` and record that in this plan
+- [x] Add the rule file and register it
+- [x] Write the tests and update the docs
 
 **Tests:**
 
@@ -264,17 +264,17 @@ This phase is mandated by the spec (Assumption 11). The worktree already exists 
 
 **Verification:**
 
-- [ ] `npm test` passes and the check gate (typecheck + test + build) exits 0
+- [x] `npm test` passes and the check gate (typecheck + test + build) exits 0
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(env): validate ENABLED_INDUSTRIES at startup`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(env): validate ENABLED_INDUSTRIES at startup`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected back into this plan file (reflected back: none)
+- [x] Tests written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
