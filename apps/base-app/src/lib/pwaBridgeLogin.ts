@@ -5,6 +5,7 @@
  * brand-new session cookie for the poll-secret holder from those claims.
  */
 import { encodeSessionToken, resolveSessionMaxAgeSeconds } from "@moix197/auth";
+import { usesSecureSessionCookie } from "@moix197/auth/src/server/sessionCookie";
 import type { PwaBridgeSessionClaims } from "@/data/models/PwaLoginSession.model";
 
 function optionalString(value: unknown): string | undefined {
@@ -36,23 +37,18 @@ export function isFreshBridgeSignIn(claims: PwaBridgeSessionClaims, bridgeCreate
     return Number.isFinite(createdAt) && claims.authTime > createdAt;
 }
 
-/** Same env-based choice the app uses for the Auth.js cookie name. */
-export function usesSecureSessionCookie(): boolean {
-    return Boolean(
-        process.env.NEXTAUTH_URL?.startsWith("https") ||
-            process.env.AUTH_URL?.startsWith("https") ||
-            process.env.NODE_ENV === "production",
-    );
-}
-
-/** New Auth.js session cookie for the PWA (same claims shape as the jwt callback). */
+/**
+ * New Auth.js session cookie for the PWA (same claims shape as the jwt
+ * callback). `requestUrl` decides `__Secure-` exactly as Auth.js does.
+ */
 export async function mintBridgeSessionCookie(
     claims: PwaBridgeSessionClaims,
     role: string | null,
+    requestUrl: string,
     now: number = Date.now(),
 ): Promise<{ name: string; value: string; maxAge: number; secure: boolean }> {
     const maxAge = resolveSessionMaxAgeSeconds(process.env.AUTH_SESSION_MAX_AGE_SECONDS);
-    const secure = usesSecureSessionCookie();
+    const secure = usesSecureSessionCookie(requestUrl);
     const { name, value } = await encodeSessionToken({
         token: {
             sub: claims.userId,
