@@ -3,9 +3,12 @@
  * Hand-written, no dependency. Extend by adding a rule file under `rules/` and
  * one entry in `envRules`; existing rules stay unchanged.
  */
+import { deploymentFeaturesFromEnv } from "../../lib/industryFeatures";
+import type { IndustryFeature } from "../../industries/_core/features";
 import { DERIVED_SECRETS_AVAILABLE, SYSTEM_IDS_REQUIRED } from "./flags";
 import { capabilityRules } from "./rules/capabilities";
 import { coreRules } from "./rules/core";
+import { featureRules } from "./rules/features";
 import { industryRules } from "./rules/industries";
 import { knobRules } from "./rules/knobs";
 import { modeRules } from "./rules/modes";
@@ -14,7 +17,7 @@ import { isSet, type EnvContext, type EnvFlags, type EnvIssue, type EnvMap, type
 
 export * from "./ruleKit";
 
-export const envRules: EnvRule[] = [...coreRules, ...modeRules, ...capabilityRules, ...systemIdRules, ...knobRules, ...industryRules];
+export const envRules: EnvRule[] = [...coreRules, ...modeRules, ...capabilityRules, ...systemIdRules, ...knobRules, ...industryRules, ...featureRules];
 
 export interface EnvReport {
     issues: readonly EnvIssue[];
@@ -41,13 +44,14 @@ export function buildEnvReport(issues: readonly EnvIssue[]): EnvReport {
 
 export function validateEnv(
     env: EnvMap,
-    opts: { rules?: readonly EnvRule[]; flags?: EnvFlags } = {}
+    opts: { rules?: readonly EnvRule[]; flags?: EnvFlags; features?: ReadonlySet<IndustryFeature> | null } = {}
 ): EnvReport {
     const ctx: EnvContext = {
         env,
         mode: getEnvMode(env),
         production: env.NODE_ENV === "production",
         flags: opts.flags ?? defaultEnvFlags,
+        features: opts.features !== undefined ? opts.features : deploymentFeaturesFromEnv(env),
     };
     return buildEnvReport((opts.rules ?? envRules).flatMap((rule) => rule.check(ctx)));
 }
