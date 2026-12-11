@@ -172,11 +172,11 @@ This phase is mandated by the spec (Assumption 11). The worktree already exists 
 
 **Steps:**
 
-- [ ] Extract the brand to `publicHttpErrorBrand.ts` and use it in `sessionUser.ts`
-- [ ] Add `forbiddenError.ts` and swap the 5 refusal throws in `guard.ts` (messages byte-identical)
-- [ ] Export from `index.ts`
-- [ ] Write the tests below (RED on the pre-change code)
-- [ ] Update both READMEs
+- [x] Extract the brand to `publicHttpErrorBrand.ts` and use it in `sessionUser.ts`
+- [x] Add `forbiddenError.ts` and swap the 5 refusal throws in `guard.ts` (messages byte-identical)
+- [x] Export from `index.ts`
+- [x] Write the tests below (RED on the pre-change code)
+- [x] Update both READMEs
 
 **Tests:**
 
@@ -200,19 +200,19 @@ This phase is mandated by the spec (Assumption 11). The worktree already exists 
 
 **Verification:**
 
-- [ ] Phase tests and the listed regressions pass: `npm test`
-- [ ] Check gate: `npm run typecheck`, `npm test` and `npm run build` all exit 0
-- [ ] `git grep -n "new Error(\"You don't have" packages/web_auth/src/server/guard.ts` returns no matches
+- [x] Phase tests and the listed regressions pass: `npm test`
+- [x] Check gate: `npm run typecheck`, `npm test` and `npm run build` all exit 0
+- [x] `git grep -n "new Error(\"You don't have" packages/web_auth/src/server/guard.ts` returns no matches
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(auth): branded ForbiddenError (403) for role and permission refusals`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(auth): branded ForbiddenError (403) for role and permission refusals`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected back into this plan file (reflected back: none)
+- [x] Tests written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
