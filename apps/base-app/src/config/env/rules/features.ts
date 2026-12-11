@@ -39,8 +39,9 @@ const AI_EMAIL_NAMES = ["AI_LLM_API_KEY", "AI_LLM_BASE_URL"] as const;
  * existing rule's issue). A partially set AI pair stays with the `ai-email`
  * capability rule, and a partial Gmail config stays with `gmail`. `files`:
  * covered by `storage` / `vercel-mode`; no rule (every storage variable is
- * already reported there, and silencing `storage-local` would remove an issue). Each check is skipped when `ctx.features`
- * is `null` (invalid `ENABLED_INDUSTRIES`, reported by `enabled-industries`).
+ * already reported there, and silencing `storage-local` would remove an
+ * issue). Each check is skipped when `ctx.features` is `null` (invalid
+ * `ENABLED_INDUSTRIES`, reported by `enabled-industries`).
  */
 export const FEATURE_ENV_RULES: readonly FeatureEnvRule[] = [
     {
