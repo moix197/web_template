@@ -224,15 +224,26 @@ describe("warnIfDerivedEncryptionKeyInUse", () => {
         expect(warnIfDerivedEncryptionKeyInUse(["billing"], env, log)).toBe(false);
         expect(log).not.toHaveBeenCalled();
     });
+
+    it("rejected APP_SECRET → no warning and no rejection log (the startup report owns that error)", async () => {
+        vi.resetModules();
+        const fresh = await import("../server/appSecrets");
+        const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        const log = vi.fn();
+        expect(fresh.warnIfDerivedEncryptionKeyInUse(["billing"], { APP_SECRET: "a".repeat(64) }, log)).toBe(false);
+        expect(fresh.warnIfDerivedEncryptionKeyInUse(undefined, { APP_SECRET: "a".repeat(64) }, log)).toBe(false);
+        expect(log).not.toHaveBeenCalled();
+        expect(error).not.toHaveBeenCalled();
+    });
 });
 
 describe("reportAppSecretStatus", () => {
-    async function freshReport(env: Record<string, string>) {
+    async function freshReport(env: Record<string, string>, opts?: { derivedKeyWarning?: boolean }) {
         vi.resetModules();
         const fresh = await import("../server/appSecrets");
         const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
         const log = { error: vi.fn(), warn: vi.fn() };
-        fresh.reportAppSecretStatus(env, log);
+        fresh.reportAppSecretStatus(env, log, opts);
         // The accessor must not log the rejection a second time afterwards.
         fresh.getSessionSecret(env);
         return { log, error };
@@ -253,6 +264,25 @@ describe("reportAppSecretStatus", () => {
         expect(log.error).not.toHaveBeenCalled();
         expect(log.warn).toHaveBeenCalledTimes(1);
         expect(String(log.warn.mock.calls[0][0])).toContain("PAYMENT_ENCRYPTION_KEY");
+    });
+
+    it("derivedKeyWarning: true → one warning (same as omitted)", async () => {
+        const { log } = await freshReport({ APP_SECRET: V }, { derivedKeyWarning: true });
+        expect(log.warn).toHaveBeenCalledTimes(1);
+    });
+
+    it("derivedKeyWarning: false → derived pair, no warning", async () => {
+        const { log } = await freshReport({ APP_SECRET: V }, { derivedKeyWarning: false });
+        expect(log.warn).not.toHaveBeenCalled();
+        expect(log.error).not.toHaveBeenCalled();
+    });
+
+    it("derivedKeyWarning: false → a rejected APP_SECRET still logs its one error", async () => {
+        const { log, error } = await freshReport({ APP_SECRET: "a".repeat(64) }, { derivedKeyWarning: false });
+        expect(log.error).toHaveBeenCalledTimes(1);
+        expect(log.error).toHaveBeenCalledWith(REJECTED);
+        expect(error).not.toHaveBeenCalled();
+        expect(log.warn).not.toHaveBeenCalled();
     });
 
     it("explicit pair or no APP_SECRET → silent", () => {

@@ -4,26 +4,37 @@
  * The derived payment encryption pair (`PAYMENT_ENCRYPTION_KEY/_SALT` from
  * `APP_SECRET`) encrypts billing and payments credentials and email
  * integration tokens, so the warning names only the features enabled for an
- * enabled industry. Never logs values (`warnIfDerivedEncryptionKeyInUse`).
+ * enabled industry. Env-pure: reads only the given env map, never
+ * `process.env` indirectly. Never logs values (`warnIfDerivedEncryptionKeyInUse`).
  */
 import { warnIfDerivedEncryptionKeyInUse } from "@moix197/helpers/src/server/appSecrets";
-import { deploymentHasFeature, type IndustryFeature } from "../../../lib/industryFeatures";
+import { deploymentFeaturesFromEnv, type IndustryFeature } from "../../../lib/industryFeatures";
 import { gmailInUse, missingGmail } from "./capabilities";
 import { defineEnvRule, isSet, type EnvContext, type EnvIssue, type EnvRule } from "../ruleKit";
 
 const DERIVED_KEY_FEATURES: readonly IndustryFeature[] = ["billing", "payments", "gmail"];
 
-/** The deployment's features whose stored credentials use the payment encryption pair. */
-export function featuresUsingEncryptionKey(): IndustryFeature[] {
-    return DERIVED_KEY_FEATURES.filter(deploymentHasFeature);
+type Env = Readonly<Record<string, string | undefined>>;
+
+/**
+ * The deployment's features whose stored credentials use the payment
+ * encryption pair; `null` when `ENABLED_INDUSTRIES` is invalid.
+ */
+export function featuresUsingEncryptionKey(env: Env = process.env): IndustryFeature[] | null {
+    const features = deploymentFeaturesFromEnv(env);
+    return features ? DERIVED_KEY_FEATURES.filter((feature) => features.has(feature)) : null;
 }
 
-/** Warns once when the pair is derived and an enabled feature stores credentials with it. */
+/**
+ * Warns once when the pair is derived and an enabled feature stores
+ * credentials with it. Invalid `ENABLED_INDUSTRIES` → the generic warning
+ * (no feature names), so a derived pair is never left unreported.
+ */
 export function warnIfDerivedKeyUsedByEnabledFeatures(
-    env: Readonly<Record<string, string | undefined>> = process.env,
+    env: Env = process.env,
     log: (message: string) => void = console.warn,
 ): boolean {
-    return warnIfDerivedEncryptionKeyInUse(featuresUsingEncryptionKey(), env, log);
+    return warnIfDerivedEncryptionKeyInUse(featuresUsingEncryptionKey(env) ?? undefined, env, log);
 }
 
 interface FeatureEnvRule {

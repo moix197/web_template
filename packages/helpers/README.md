@@ -65,7 +65,8 @@ Also: `deriveAppSecret(appSecret, label)` (pure HKDF), `isUsableAppSecret(raw)`,
 Startup report (never logs values):
 
 - `warnIfDerivedEncryptionKeyInUse(featureNames?, env?, log = console.warn): boolean` — warns when the payment encryption pair is derived from `APP_SECRET` (stored credentials then depend on it: "pin with `npm run secrets:print`; never change APP_SECRET"). `featureNames`: `undefined` → warn whenever derived; `[]` → no warning; non-empty → the warning names the features. Returns whether it warned.
-- `reportAppSecretStatus(env?, log = console)` — called once from `apps/base-app/src/instrumentation.ts` outside `next build`: logs the rejected-`APP_SECRET` error (and marks it logged, so getters do not repeat it), otherwise the derived-key warning.
+- `reportAppSecretStatus(env?, log = console, opts?: { derivedKeyWarning?: boolean })` — called once from `apps/base-app/src/instrumentation.ts` outside `next build`: logs the rejected-`APP_SECRET` error (and marks it logged, so getters do not repeat it), otherwise the generic derived-key warning. `derivedKeyWarning: false` skips only that warning (default `true`, the previous behaviour). Boot sequence: the app first calls its feature-aware `warnIfDerivedKeyUsedByEnabledFeatures(process.env)`, then passes `{ derivedKeyWarning: !warned }`, so a derived pair logs exactly one warning.
+- A rejected `APP_SECRET` never counts as a derived pair, so `warnIfDerivedEncryptionKeyInUse` neither warns nor logs the rejection for it (the startup report owns that error).
 
 ### `hookCondition.ts` — `isHookConditionMet` / `isHookValueEmpty`
 
