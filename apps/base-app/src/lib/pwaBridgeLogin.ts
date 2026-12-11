@@ -4,8 +4,7 @@
  * this bridge flow (authTime after the bridge was created); `poll` mints a
  * brand-new session cookie for the poll-secret holder from those claims.
  */
-import { encodeSessionToken, resolveSessionMaxAgeSeconds } from "@moix197/auth";
-import { usesSecureSessionCookie } from "@moix197/auth/src/server/sessionCookie";
+import { encodeSessionToken, resolveSessionMaxAgeSeconds, usesSecureSessionCookie } from "@moix197/auth";
 import type { PwaBridgeSessionClaims } from "@/data/models/PwaLoginSession.model";
 
 function optionalString(value: unknown): string | undefined {

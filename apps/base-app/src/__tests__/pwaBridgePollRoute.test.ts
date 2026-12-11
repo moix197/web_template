@@ -18,10 +18,14 @@ vi.mock("@/lib/customApiHandler", () => ({
     customApiHandler: (handlers: { POST: (req: Request) => unknown }) => handlers.POST,
 }));
 vi.mock("@moix197/i18n/server", () => ({ serverT: (key: string) => key, parseAcceptLanguage: () => "en" }));
-vi.mock("@moix197/auth", () => ({
+vi.mock("@moix197/auth", async () => ({
     verifySessionUser: mocks.verifySessionUser,
     encodeSessionToken: mocks.encodeSessionToken,
     resolveSessionMaxAgeSeconds: () => 604800,
+    // Real Auth.js-parity rule (pure, env-only): the regression cases below exercise it.
+    usesSecureSessionCookie: (await vi.importActual<typeof import("@moix197/auth/src/server/sessionCookie")>(
+        "@moix197/auth/src/server/sessionCookie"
+    )).usesSecureSessionCookie,
 }));
 vi.mock("@moix197/db/server", () => ({
     connectToDatabase: vi.fn(),
