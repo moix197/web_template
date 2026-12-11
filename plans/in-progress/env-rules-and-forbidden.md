@@ -338,13 +338,13 @@ This phase is mandated by the spec (Assumption 11). The worktree already exists 
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(env): env-pure feature lookup and AI email feature rule`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(env): env-pure feature lookup and AI email feature rule`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected back into this plan file (reflected back: capabilityRules.test.ts ai-email case clears AI_LLM_BASE_URL (fixture sets both AI vars); assertions unchanged)
+- [x] Tests written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
