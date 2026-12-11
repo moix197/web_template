@@ -7,7 +7,7 @@ import { makeEnv, readmeProdEnv } from "./fixtures";
 const PROD_EMPTY_WARNINGS = [
     "email-from", "auth-url", "payment-encryption-pair",
     "queue-redis", "queue-workers", "realtime-ws-secret", "realtime-url", "realtime-url", "storage-local",
-    "payment-webhook-url", "feature-ai-email",
+    "payment-webhook-url", "feature-ai-email", "feature-gmail",
 ];
 
 const names = (issues: readonly { names: readonly string[] }[]) => issues.flatMap((i) => i.names);
@@ -23,7 +23,7 @@ describe("validateEnv", () => {
             ["db-conn-string", "db-name", "mail-transport", "session-secret"]
         );
         expect(report.warnings.map((w) => w.rule)).toEqual(PROD_EMPTY_WARNINGS);
-        expect(formatEnvReport(report).split("\n")[0]).toBe("[env] 4 error(s), 11 warning(s)");
+        expect(formatEnvReport(report).split("\n")[0]).toBe("[env] 4 error(s), 12 warning(s)");
     });
 
     it("{} outside production yields the same issues, all warn, and runEnvCheck does not throw", () => {
