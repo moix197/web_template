@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync } from "fs";
 import { resolve } from "path";
-import { ENV_DOCUMENTATION, ENV_DOC_INTENTIONAL_OMISSIONS, ENV_DOC_PENDING_EXAMPLE } from "../resources/envResources.js";
+import { ENV_DOCUMENTATION, ENV_DOC_INTENTIONAL_OMISSIONS } from "../resources/envResources.js";
 
 // ---------------------------------------------------------------------------
 // Env doc guard tests — protect envResources.ts against silent drift.
@@ -36,8 +36,19 @@ function parseActiveVarNames(body: string): string[] {
     return names;
 }
 
+/** Parse commented placeholder var names (`# VAR=`) from a .env.example body. */
+function parseCommentedVarNames(body: string): string[] {
+    return body
+        .split(/\r?\n/)
+        .map((l) => l.trim().match(/^#\s*([A-Z][A-Z0-9_]*)\s*=/)?.[1])
+        .filter((n): n is string => Boolean(n));
+}
+
 // Read + parse .env.example ONCE; every suite below reuses this.
-const ACTIVE_VARS = parseActiveVarNames(readFileSync(ENV_EXAMPLE_PATH, "utf8"));
+const ENV_EXAMPLE_BODY = readFileSync(ENV_EXAMPLE_PATH, "utf8");
+const ACTIVE_VARS = parseActiveVarNames(ENV_EXAMPLE_BODY);
+// Optional vars are deliberately commented out as `# VAR=` placeholders.
+const PRESENT_VARS = new Set([...ACTIVE_VARS, ...parseCommentedVarNames(ENV_EXAMPLE_BODY)]);
 
 describe("envResources — .env.example path", () => {
     it("resolves to an existing .env.example file", () => {
@@ -71,19 +82,12 @@ describe("envResources — env doc completeness vs .env.example", () => {
 
 describe("envResources — no stale documented vars", () => {
     it("every documented var is active in .env.example or allowlisted", () => {
-        const activeVars = new Set(ACTIVE_VARS);
+        const activeVars = PRESENT_VARS;
         const stale = ENV_DOCUMENTATION.map((e) => e.name).filter(
-            (name) => !activeVars.has(name) && !ENV_DOC_INTENTIONAL_OMISSIONS.has(name) && !ENV_DOC_PENDING_EXAMPLE.has(name)
+            (name) => !activeVars.has(name) && !ENV_DOC_INTENTIONAL_OMISSIONS.has(name)
         );
         // A documented var that is neither active nor allowlisted is stale drift.
         expect(stale).toEqual([]);
-    });
-
-    it("pending vars are documented and leave the pending list once active in .env.example", () => {
-        const documented = new Set(ENV_DOCUMENTATION.map((e) => e.name));
-        const pending = [...ENV_DOC_PENDING_EXAMPLE];
-        expect(pending.filter((name) => !documented.has(name))).toEqual([]);
-        expect(pending.filter((name) => ACTIVE_VARS.includes(name))).toEqual([]);
     });
 
     it("documents APP_SECRET and its derivation", () => {
