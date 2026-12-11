@@ -16,7 +16,7 @@ describe("capabilities", () => {
     });
 
     it("AI_LLM_API_KEY without base URL warns, both set is fine", () => {
-        expect(found(makeEnv({ AI_LLM_API_KEY: "k" }), "ai-email")[0].names).toEqual(["AI_LLM_BASE_URL"]);
+        expect(found(makeEnv({ AI_LLM_API_KEY: "k", AI_LLM_BASE_URL: undefined }), "ai-email")[0].names).toEqual(["AI_LLM_BASE_URL"]);
         expect(found(makeEnv({ AI_LLM_API_KEY: "k", AI_LLM_BASE_URL: "https://x" }), "ai-email")).toEqual([]);
     });
 

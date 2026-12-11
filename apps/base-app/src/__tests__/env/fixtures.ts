@@ -18,6 +18,8 @@ export function makeEnv(overrides: Record<string, string | undefined> = {}): Env
         ENABLE_QUEUE_WORKERS: "true",
         NEXT_PUBLIC_REALTIME_DRIVER: "none",
         UPLOADS_ROOT_PATH: "/data/uploads",
+        AI_LLM_API_KEY: "ai-key",
+        AI_LLM_BASE_URL: "https://llm.example.com",
         ...overrides,
     };
 }
