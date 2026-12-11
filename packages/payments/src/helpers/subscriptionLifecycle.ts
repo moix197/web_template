@@ -79,7 +79,7 @@ interface TrialTenant {
 }
 
 /** A trial subscription read with its tenant populated. */
-type TrialSubscription = Omit<SubscriptionDoc, "parent_id"> & { parent_id: TrialTenant };
+type TrialSubscription = Omit<SubscriptionDoc, "parent_id"> & { parent_id: TrialTenant | null };
 
 /** A notifications model: only `create` is used. */
 interface NotificationModelLike {
@@ -729,13 +729,13 @@ export function buildTrialWarningContent(
 
 /**
  * Create trial notification for tenant owners
- * @param subscription - The subscription with trial data
+ * @param tenant - The trial subscription's populated tenant
  * @param notificationType - "warning" or "expired"
  * @param daysRemaining - Days until expiry (for warnings)
  * @param models - Database models
  */
 async function createTrialNotification(
-    subscription: TrialSubscription,
+    tenant: TrialTenant,
     notificationType: "warning" | "expired",
     daysRemaining: number | null,
     models: ModelRegistry,
@@ -744,9 +744,9 @@ async function createTrialNotification(
         const { resolveRecipients, getUserDisplay } =
             await import("@moix197/server-helpers");
 
-        const tenantId = subscription.parent_id._id;
-        const tenantSlug = subscription.parent_id.slug;
-        const tenantName = subscription.parent_id.name;
+        const tenantId = tenant._id;
+        const tenantSlug = tenant.slug;
+        const tenantName = tenant.name;
 
         // Resolve tenant owners using role-based resolution
         const recipientIds = await resolveRecipients(
@@ -935,13 +935,20 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                 continue;
             }
 
+            // Orphaned trial (tenant populate = null, e.g. tenant deleted): nothing to
+            // freeze or email. Skip it so one bad row never aborts the whole sweep.
+            if (!subscription.parent_id) {
+                console.warn(
+                    `[TrialExpiry] Subscription ${subscription._id} has no tenant (orphaned trial); skipping`,
+                );
+                continue;
+            }
+
             // Billing off for the tenant's industry: never warned, expired or counted.
-            // After the idempotency check, and null-safe: an orphaned trial (tenant
-            // populate = null) must not abort the whole sweep here.
-            const tenantIndustry = subscription.parent_id?.industry;
+            const tenantIndustry = subscription.parent_id.industry;
             if (isBillingEnabledForIndustry && !isBillingEnabledForIndustry(tenantIndustry)) {
                 console.log(
-                    `[TrialExpiry] Tenant ${subscription.parent_id?._id} has billing off; skipping subscription ${subscription._id}`,
+                    `[TrialExpiry] Tenant ${subscription.parent_id._id} has billing off; skipping subscription ${subscription._id}`,
                 );
                 continue;
             }
@@ -1007,7 +1014,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
 
                     // Send notification to tenant owners
                     await createTrialNotification(
-                        subscription,
+                        subscription.parent_id,
                         "expired",
                         null,
                         models,
@@ -1055,7 +1062,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
 
                     // Send notification to tenant owners
                     await createTrialNotification(
-                        subscription,
+                        subscription.parent_id,
                         "warning",
                         daysRemaining,
                         models,

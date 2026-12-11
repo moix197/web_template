@@ -67,7 +67,7 @@ async function redeemSession(req: Request, loginSessionId: string, pollSecret: s
     }).catch(() => null);
     if (!verified) return notFound(req);
 
-    const cookie = await mintBridgeSessionCookie(claims, verified.role);
+    const cookie = await mintBridgeSessionCookie(claims, verified.role, req.url);
     const response = NextResponse.json({ status: "accepted" }, { headers: NO_STORE });
     response.cookies.set(cookie.name, cookie.value, {
         path: "/",

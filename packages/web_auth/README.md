@@ -110,6 +110,9 @@ Projects `userToken`, `userTenant`, `roles`, `tenantId`, and `userTenantId` onto
 #### JWT `authTime` claim
 The `jwt` callback stamps `token.authTime` (ms epoch) at interactive sign-in only; refreshes keep it (unlike `iat`). Used to require a sign-in made after a given moment (PWA bridge: after the bridge was created). Sessions issued before this claim existed have none and are treated as not fresh.
 
+#### `usesSecureSessionCookie(requestUrl)`
+True when Auth.js uses the `__Secure-authjs.session-token` cookie: the protocol of `AUTH_URL ?? NEXTAUTH_URL` (when non-empty), else of the request URL, is `https:` (same rule as next-auth v5; `NODE_ENV` is ignored). Pass it as `secureCookie` wherever a session cookie is minted outside Auth.js (`/api/auth/verify-otp`, PWA bridge `poll`).
+
 #### `getAuthToken({ req, secret? })`
 Internal wrapper around `next-auth/jwt.getToken`. Automatically:
 - falls back to `getSessionSecret()` (`AUTH_SECRET` → `NEXTAUTH_SECRET` → derived from `APP_SECRET`)

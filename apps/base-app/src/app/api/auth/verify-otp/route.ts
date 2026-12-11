@@ -46,18 +46,11 @@ import { encode as encodeJwt } from "next-auth/jwt";
 import { NextResponse } from "next/server";
 import { resolveSessionMaxAgeSeconds } from "@moix197/auth/src/server/sessionPolicy";
 import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
+import { usesSecureSessionCookie } from "@moix197/auth/src/server/sessionCookie";
 
-/**
- * Determine the correct session cookie name for the current environment.
- * Production (HTTPS): `__Secure-authjs.session-token`
- * Dev (HTTP): `authjs.session-token`
- */
-function getSessionCookieName(): string {
-    const isSecure =
-        process.env.NEXTAUTH_URL?.startsWith("https") ||
-        process.env.AUTH_URL?.startsWith("https") ||
-        process.env.NODE_ENV === "production";
-    return isSecure
+/** Same cookie name Auth.js reads for this request (https → `__Secure-`). */
+function getSessionCookieName(req: Request): string {
+    return usesSecureSessionCookie(req.url)
         ? "__Secure-authjs.session-token"
         : "authjs.session-token";
 }
@@ -68,7 +61,7 @@ async function handleVerifyOtp(req: Request) {
 
     await connectToDatabase();
 
-    const cookieName = getSessionCookieName();
+    const cookieName = getSessionCookieName(req);
     const sessionMaxAge = resolveSessionMaxAgeSeconds(
         process.env.AUTH_SESSION_MAX_AGE_SECONDS,
     );

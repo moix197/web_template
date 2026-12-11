@@ -342,8 +342,25 @@ The durable store is any `RateLimitStore`, registered once per process by the ap
 ```ts
 import { setDurableRateLimitStore } from "@moix197/rate-limit/server";
 import { createMongoRateLimitStore } from "@moix197/db/server";
+import { getSystemTenantId } from "@moix197/db/utils/systemIds";
+import { isObjectIdString } from "@moix197/helpers";
+import RateLimitBucket from "@/data/models/RateLimitBucket.model";
 
-setDurableRateLimitStore(createMongoRateLimitStore({ bucketModel: RateLimitBucket, tenantId: process.env.SYSTEM_TENANT_ID }));
+export function setupDurableRateLimitStore(): void {
+    const systemTenantId = getSystemTenantId();
+    if (!systemTenantId) {
+        // Unresolved: register nothing. Durable limits then need Redis up, else rateLimit throws.
+        console.warn("[Setup] System tenant id unresolved: durable rate limits need Redis or will fail closed");
+        return;
+    }
+    if (!isObjectIdString(systemTenantId)) {
+        // Misconfigured: fail at startup rather than 500 every limited request.
+        throw new Error("[Setup] SYSTEM_TENANT_ID must be the system tenant's 24-hex ObjectId");
+    }
+    setDurableRateLimitStore(
+        createMongoRateLimitStore({ bucketModel: RateLimitBucket, tenantId: systemTenantId }),
+    );
+}
 ```
 
 The registration is kept on `globalThis`, so registering from `instrumentation.ts` is visible to route bundles. base-app does this in `src/config/setupRateLimit.ts` (called from `instrumentation.ts` and `customApiHandler`). Tests can inject `deps.durableStore` instead.
