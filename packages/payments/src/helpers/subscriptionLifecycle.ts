@@ -935,13 +935,20 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                 continue;
             }
 
+            // Orphaned trial (tenant populate = null, e.g. tenant deleted): nothing to
+            // freeze or email. Skip it so one bad row never aborts the whole sweep.
+            if (!subscription.parent_id) {
+                console.warn(
+                    `[TrialExpiry] Subscription ${subscription._id} has no tenant (orphaned trial); skipping`,
+                );
+                continue;
+            }
+
             // Billing off for the tenant's industry: never warned, expired or counted.
-            // After the idempotency check, and null-safe: an orphaned trial (tenant
-            // populate = null) must not abort the whole sweep here.
-            const tenantIndustry = subscription.parent_id?.industry;
+            const tenantIndustry = subscription.parent_id.industry;
             if (isBillingEnabledForIndustry && !isBillingEnabledForIndustry(tenantIndustry)) {
                 console.log(
-                    `[TrialExpiry] Tenant ${subscription.parent_id?._id} has billing off; skipping subscription ${subscription._id}`,
+                    `[TrialExpiry] Tenant ${subscription.parent_id._id} has billing off; skipping subscription ${subscription._id}`,
                 );
                 continue;
             }

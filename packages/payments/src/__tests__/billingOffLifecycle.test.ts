@@ -133,12 +133,18 @@ describe("expireTrials", () => {
     it.each([
         ["already processed", { expiredAt: daysFromNow(-2), endDate: daysFromNow(-3) }],
         ["not due yet", { endDate: daysFromNow(30) }],
+        ["warning due", { endDate: daysFromNow(1) }],
+        ["expired", { startDate: daysFromNow(-15), endDate: daysFromNow(-1) }],
     ])("an orphaned trial (%s, tenant populate null) does not abort the sweep", async (_label, trial) => {
-        const orphan = makeSub({ _id: "0000000000000000000000b2", parent_id: null, meta: { trial: { isTrial: true, ...trial } } });
-        const { deps, tenantStatus } = setup(BILLING_ON, "active", [orphan, expiredTrial()]);
+        const ORPHAN = "0000000000000000000000b2";
+        const orphan = makeSub({ _id: ORPHAN, parent_id: null, meta: { trial: { isTrial: true, ...trial } } });
+        const { db, deps, tenantStatus } = setup(BILLING_ON, "active", [orphan, expiredTrial()]);
         const result = await expireTrials(deps);
-        expect(result).toEqual(expect.objectContaining({ success: true, subscriptionsCancelled: 1, tenantsFrozen: 1 }));
+        expect(result).toEqual(expect.objectContaining({ success: true, subscriptionsCancelled: 1, tenantsFrozen: 1, warningsSent: 0 }));
         expect(tenantStatus()).toBe("paused");
+        expect(deps.sendEmails).toHaveBeenCalledTimes(1);
+        expect(db.find("subscriptions", ORPHAN)!.status).toBe("active");
+        expect(db.updateItemFromDb).not.toHaveBeenCalledWith(expect.objectContaining({ category: "subscriptions", id: ORPHAN }));
     });
 
     it("without the predicate every workspace is billed as today", async () => {
