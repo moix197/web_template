@@ -8,6 +8,7 @@
  */
 import { warnIfDerivedEncryptionKeyInUse } from "@moix197/helpers/src/server/appSecrets";
 import { deploymentHasFeature, type IndustryFeature } from "../../../lib/industryFeatures";
+import { gmailInUse, missingGmail } from "./capabilities";
 import { defineEnvRule, isSet, type EnvContext, type EnvIssue, type EnvRule } from "../ruleKit";
 
 const DERIVED_KEY_FEATURES: readonly IndustryFeature[] = ["billing", "payments", "gmail"];
@@ -36,8 +37,9 @@ const AI_EMAIL_NAMES = ["AI_LLM_API_KEY", "AI_LLM_BASE_URL"] as const;
 /**
  * Feature-gated env rules: warnings only, additive (they never replace an
  * existing rule's issue). A partially set AI pair stays with the `ai-email`
- * capability rule. `files` has no rule: `storage` / `vercel-mode` already
- * report every storage variable. Each check is skipped when `ctx.features`
+ * capability rule, and a partial Gmail config stays with `gmail`. `files`:
+ * covered by `storage` / `vercel-mode`; no rule (every storage variable is
+ * already reported there, and silencing `storage-local` would remove an issue). Each check is skipped when `ctx.features`
  * is `null` (invalid `ENABLED_INDUSTRIES`, reported by `enabled-industries`).
  */
 export const FEATURE_ENV_RULES: readonly FeatureEnvRule[] = [
@@ -53,6 +55,37 @@ export const FEATURE_ENV_RULES: readonly FeatureEnvRule[] = [
                     severity: "warn",
                     names: AI_EMAIL_NAMES,
                     message: "AI email is enabled for an industry but not configured; set both variables",
+                },
+            ];
+        },
+    },
+    {
+        id: "feature-gmail",
+        feature: "gmail",
+        check(ctx) {
+            if (!ctx.features?.has("gmail") || gmailInUse(ctx.env)) return [];
+            return [
+                {
+                    rule: "feature-gmail",
+                    severity: "warn",
+                    names: missingGmail(ctx),
+                    message: "Gmail is enabled for an industry but not configured; these variables are missing",
+                },
+            ];
+        },
+    },
+    {
+        id: "feature-realtime",
+        feature: "realtime",
+        check(ctx) {
+            if (!ctx.features || ctx.features.has("realtime")) return [];
+            if (ctx.mode !== "self-hosted" || ctx.env.NEXT_PUBLIC_REALTIME_DRIVER?.trim() === "none") return [];
+            return [
+                {
+                    rule: "feature-realtime",
+                    severity: "warn",
+                    names: ["NEXT_PUBLIC_REALTIME_DRIVER"],
+                    message: "realtime is off for every enabled industry; set it to none",
                 },
             ];
         },
