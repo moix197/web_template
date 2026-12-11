@@ -11,6 +11,7 @@ import { config } from "../../config";
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
 import { SESSION_INVALID_CODE, SESSION_INVALID_STATUS } from "@moix197/helpers/src/sessionInvalid";
 import { getAuthToken } from "./token";
+import { PUBLIC_HTTP_ERROR_BRAND } from "./publicHttpErrorBrand";
 import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import type {
     ForwardedModels,
@@ -18,10 +19,6 @@ import type {
     SessionUserRecord,
     VerifiedSessionUser,
 } from "../types";
-
-// next-server's PUBLIC_HTTP_ERROR_BRAND (registry symbol, same key): this
-// client-reachable module must not import the next-server entry point.
-const PUBLIC_HTTP_ERROR_BRAND = Symbol.for("@moix197/next-server/publicHttpError");
 
 /** Generic rejection for every session failure, so callers can't probe why. */
 export const SESSION_REJECTED_MESSAGE =
