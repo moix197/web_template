@@ -118,7 +118,7 @@ Others: `ai`, `book`, `file_explorer` (`packages/filex_explorer`), `next-ui`, `p
 
 ## Git and worktrees
 
-- Do feature work on a branch in a separate git worktree (sibling folder, e.g. `web_template-wt/<slug>`), never directly on the main checkout. For any worktree work (create, switch, merge, resolve conflicts, remove) use the `git-wt` skill, and confirm with me before creating, merging or removing a worktree. Don't touch other worktrees. Don't push unless asked.
+- Do feature work on a branch in a separate git worktree (sibling folder, e.g. `web_template-wt/<slug>`), never directly on the main checkout. Use `git worktree add <path>` to create and `npm ci` to install. Confirm with me before creating, merging or removing a worktree. Don't touch other worktrees. Don't push unless asked.
 - Plans live in `plans/` (see `write-prd` / `plan` skills); execute them with `execute-prd` in its own worktree.
 
 ## Testing

@@ -525,11 +525,11 @@ export const registrationTouchpoints: RegistrationTouchpoint[] = [
     {
         id: "models",
         filePath: "apps/base-app/src/data/models/models.ts",
-        description: "Import + basicModels entry (only if config introduces a new Mongo model)",
+        description: "Import + handWrittenModels entry (only if config introduces a new Mongo model)",
         required: false, // only when a new model is needed
         grepPattern: (category) => category,
         fixSuggestion: (category) =>
-            `If this config uses a new model, add the model import and \`${category}: ${category}Model,\` to basicModels.\n` +
+            `If this config uses a new model, add the model import and \`${category}: ${category}Model,\` to handWrittenModels.\n` +
             `If it shares an existing model, no change needed here.`,
     },
     {
