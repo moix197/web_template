@@ -371,10 +371,10 @@ This phase is mandated by the spec (Assumption 11). The worktree already exists 
 
 **Steps:**
 
-- [ ] Extract `gmailInUse` and export `missingGmail` (a pure refactor of the existing rule)
-- [ ] Add `feature-gmail` and `feature-realtime`; document `files`
-- [ ] Update the fixture. In `schema.test.ts` the `{}` count becomes `[env] 4 error(s), 12 warning(s)` (+1 `feature-gmail`; `{}` has all features, so no realtime hint). List any other changed assertion in the commit body
-- [ ] Update the README
+- [x] Extract `gmailInUse` and export `missingGmail` (a pure refactor of the existing rule)
+- [x] Add `feature-gmail` and `feature-realtime`; document `files`
+- [x] Update the fixture. In `schema.test.ts` the `{}` count becomes `[env] 4 error(s), 12 warning(s)` (+1 `feature-gmail`; `{}` has all features, so no realtime hint). List any other changed assertion in the commit body
+- [x] Update the README
 
 **Tests:**
 
@@ -399,18 +399,18 @@ This phase is mandated by the spec (Assumption 11). The worktree already exists 
 
 **Verification:**
 
-- [ ] `npm test` passes and the check gate exits 0
-- [ ] `git diff develop -- apps/base-app/src/config/env/rules/{core,modes,knobs,systemIds}.ts` is empty, and the `capabilities.ts` diff is the extraction only
+- [x] `npm test` passes and the check gate exits 0
+- [x] `git diff develop -- apps/base-app/src/config/env/rules/{core,modes,knobs,systemIds}.ts` is empty, and the `capabilities.ts` diff is the extraction only
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(env): gmail and realtime feature env rules`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(env): gmail and realtime feature env rules`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2)
+- [x] Review-driven changes reflected back into this plan file (reflected back: features.ts comment wrapping for line length)
+- [x] Tests written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
