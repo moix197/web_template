@@ -250,9 +250,9 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Steps:**
 
-- [ ] `npm install -D @types/nodemailer@^8 -w @moix197/mailer`.
-- [ ] Fix type errors type-only. Don't change behavior.
-- [ ] Run the GATE.
+- [x] `npm install -D @types/nodemailer@^8 -w @moix197/mailer`.
+- [x] Fix type errors type-only. Don't change behavior.
+- [x] Run the GATE.
 
 **Tests:**
 
@@ -264,9 +264,18 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
 
-**Phase review:** standard checklist (commit `chore(deps): bump @types/nodemailer to 8`)
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): bump @types/nodemailer to 8`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 1; review rounds: 2)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: root `README.md` (none expected)
+- [x] Phase complete
+
+**Reflected back:** r1 nits: lock spec exact 8.0.2→^8 and stray EOF lines; regenerated via npm.
 
 ---
 
