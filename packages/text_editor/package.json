@@ -20,9 +20,9 @@
     "dependencies": {
         "react": "*",
         "react-dom": "*",
-        "@tiptap/react": "^2.1.0",
-        "@tiptap/starter-kit": "^2.1.0",
-        "@tiptap/extension-mention": "^2.1.0",
-        "@tiptap/suggestion": "^2.7.0"
+        "@tiptap/react": "^2.27.3",
+        "@tiptap/starter-kit": "^2.27.3",
+        "@tiptap/extension-mention": "^2.27.3",
+        "@tiptap/suggestion": "^2.27.3"
     }
 }

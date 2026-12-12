@@ -16,7 +16,7 @@
         "ts-morph": "^23.0.0"
     },
     "devDependencies": {
-        "tsx": "^4.19.2",
+        "tsx": "^4.23.15",
         "typescript": "^5.4.5",
         "@types/node": "^20",
         "vitest": "^4.0.18"

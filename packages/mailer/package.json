@@ -14,14 +14,14 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@aws-sdk/client-sesv2": "^3.1185.0",
+    "@aws-sdk/client-sesv2": "^3.1189.0",
     "@moix197/i18n": "*",
     "@moix197/observability": "*",
     "@moix197/queue": "*",
-    "nodemailer": "^10.6.4"
+    "nodemailer": "^10.6.6"
   },
   "devDependencies": {
-    "@types/nodemailer": "^6.4.0",
+    "@types/nodemailer": "^6.4.24",
     "typescript": "^5.0.0",
     "vitest": "*"
   },
