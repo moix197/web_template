@@ -349,9 +349,9 @@ Opus: security-relevant (prototype-pollution and Mongo-operator key blocking, fi
 
 **Steps:**
 
-- [ ] Parity tables pass against legacy first
-- [ ] Implement, register; the same tables pass against Zod
-- [ ] Add a test proving `fileObject` reads env at parse time (stub after import); update the README
+- [x] Parity tables pass against legacy first
+- [x] Implement, register; the same tables pass against Zod
+- [x] Add a test proving `fileObject` reads env at parse time (stub after import); update the README
 
 **Tests:**
 
@@ -365,17 +365,17 @@ Opus: security-relevant (prototype-pollution and Mongo-operator key blocking, fi
 
 **Verification:**
 
-- [ ] `npm test`, `npm run typecheck`, lint (validation) exit 0
+- [x] `npm test`, `npm run typecheck`, lint (validation) exit 0
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(validation): port structured rules to zod`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Any review-driven changes reflected back into this plan file
-- [ ] Tests written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(validation): port structured rules to zod`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 0; review rounds: 1)
+- [x] Any review-driven changes reflected back into this plan file
+- [x] Tests written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
