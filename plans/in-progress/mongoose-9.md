@@ -196,10 +196,10 @@ Already done by the orchestrator: `H:/proyectos/web_template-wt/mongoose-9` on `
 
 **Steps:**
 
-- [ ] Write `returnDocument.integration.test.ts` first; run on the unchanged code (must pass)
-- [ ] `grep -rnE "\bnew:\s*(true|false)|returnOriginal" packages apps --include=*.ts` (ignore `node_modules`) and convert every Mongoose call site (map `true`→`"after"`, `false`→`"before"`); ignore non-Mongoose objects
-- [ ] Update the 2 unit assertions to `expect.objectContaining({ returnDocument: "after" })`
-- [ ] Re-grep → zero Mongoose `new:` option hits
+- [x] Write `returnDocument.integration.test.ts` first; run on the unchanged code (must pass)
+- [x] `grep -rnE "\bnew:\s*(true|false)|returnOriginal" packages apps --include=*.ts` (ignore `node_modules`) and convert every Mongoose call site (map `true`→`"after"`, `false`→`"before"`); ignore non-Mongoose objects
+- [x] Update the 2 unit assertions to `expect.objectContaining({ returnDocument: "after" })`
+- [x] Re-grep → zero Mongoose `new:` option hits
 
 **Tests:**
 
@@ -216,17 +216,17 @@ Already done by the orchestrator: `H:/proyectos/web_template-wt/mongoose-9` on `
 
 **Verification:**
 
-- [ ] `npm test`, `npm run typecheck`, `npm run test:integration -w packages/db` pass
+- [x] `npm test`, `npm run typecheck`, `npm run test:integration -w packages/db` pass
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `refactor(db): use returnDocument instead of deprecated new option`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (`packages/db/README.md` if it documents the option)
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `refactor(db): use returnDocument instead of deprecated new option`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected back into this plan file: outside-scope packages/db/utils/types.ts: FindOneAndUpdateOptions `new?` -> `returnDocument?` (reviewer approved; no callers pass `new`)
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (`packages/db/README.md` if it documents the option)
+- [x] Phase marked complete
 
 ---
 
