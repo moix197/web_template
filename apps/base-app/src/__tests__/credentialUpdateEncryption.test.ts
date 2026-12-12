@@ -118,6 +118,18 @@ describe.each(models)("%s credential encryption on update", (_name, model) => {
         expect(String(error)).not.toContain("credentials");
     });
 
+    it("rejects the update with the original message when no encryption keys are set", async () => {
+        vi.stubEnv("PAYMENT_ENCRYPTION_KEY", "");
+        vi.stubEnv("PAYMENT_ENCRYPTION_SALT", "");
+        vi.stubEnv("APP_SECRET", "");
+
+        const query = model.updateOne({ _id: DOC_ID }, { $set: { tenantId: TENANT, credentials: { secret: "plain" } } });
+        const error = await query.exec().catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(Error);
+        expect(error).toHaveProperty("message", "Missing encryption keys in environment variables");
+    });
+
     it("does not encrypt already-encrypted credentials twice", async () => {
         const encrypted = encryptCredentials({ secret: "plain" }, KEY, SALT, TENANT.toString());
 
