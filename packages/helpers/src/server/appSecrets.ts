@@ -161,7 +161,9 @@ export function describeSecretSources(env: SecretEnv = process.env): SecretSourc
 
 type LogFn = (message: string) => void;
 
+/** A rejected APP_SECRET derives nothing; checked first so this probe never logs the rejection. */
 function isPaymentPairDerived(env: SecretEnv): boolean {
+    if (isAppSecretRejected(env)) return false;
     const explicitHalf = explicitValue(env, "PAYMENT_ENCRYPTION_KEY") ?? explicitValue(env, "PAYMENT_ENCRYPTION_SALT");
     return !explicitHalf && getPaymentEncryptionKeys(env) !== undefined;
 }
@@ -189,16 +191,20 @@ export function warnIfDerivedEncryptionKeyInUse(
 
 /**
  * Startup report: one error when APP_SECRET is set but rejected (marks it
- * logged, so the accessor does not repeat it) and the derived-key warning.
+ * logged, so the accessor does not repeat it) and the generic derived-key
+ * warning. `derivedKeyWarning: false` skips only that warning (the caller
+ * already logged a feature-named one); omitted → `true`.
  */
 export function reportAppSecretStatus(
     env: SecretEnv = process.env,
     log: { error: LogFn; warn: LogFn } = console,
+    opts: { derivedKeyWarning?: boolean } = {},
 ): void {
     if (isAppSecretRejected(env)) {
         rejectedSecretLogged = true;
         log.error(APP_SECRET_REJECTED_MESSAGE);
         return;
     }
+    if (opts.derivedKeyWarning === false) return;
     warnIfDerivedEncryptionKeyInUse(undefined, env, log.warn);
 }

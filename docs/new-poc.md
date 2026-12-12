@@ -63,7 +63,7 @@ git push origin <branch>   # e.g. develop, or the branch your POC host deploys f
 The shared POC host deploys from a designated branch (`<branch>`). Once you push:
 - Trigger a deploy on the host (e.g., `git pull && npm run build`), or the host auto-deploys on push.
 - Wait for the deployment to finish.
-- If the host has an `ENABLED_INDUSTRIES` env var set, add `<key>` to the comma-separated list and restart.
+- If the host has an `ENABLED_INDUSTRIES` env var set, add `<key>` to the comma-separated list and restart. An unknown key is reported by the startup env check.
 
 **Verification:** visit the host URL in your browser and confirm the system is live.
 

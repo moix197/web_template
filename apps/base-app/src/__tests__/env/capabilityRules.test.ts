@@ -7,6 +7,13 @@ const flagSets = [true, false].map((systemIdsRequired) => ({ systemIdsRequired, 
 const found = (env: EnvMap, rule: string, flags = flagSets[0]) =>
     validateEnv(env, { flags }).issues.filter((i) => i.rule === rule);
 
+// makeEnv now carries a complete Gmail block; these cases start from "no Gmail variable set".
+const noGmail = {
+    GMAIL_CLIENT_ID: undefined, GMAIL_CLIENT_SECRET: undefined, GMAIL_REDIRECT_URI: undefined,
+    GMAIL_PUBSUB_TOPIC: undefined, GMAIL_PUBSUB_AUDIENCE: undefined, GMAIL_PUBSUB_SERVICE_ACCOUNT: undefined,
+    EMAIL_INTEGRATION_STATE_SECRET: undefined, EMAIL_ENCRYPTION_KEY: undefined, EMAIL_ENCRYPTION_SALT: undefined,
+};
+
 describe("capabilities", () => {
     it("GOOGLE_CLIENT_ID alone warns for the secret", () => {
         const issues = found(makeEnv({ GOOGLE_CLIENT_ID: "id" }), "google-sign-in");
@@ -16,12 +23,12 @@ describe("capabilities", () => {
     });
 
     it("AI_LLM_API_KEY without base URL warns, both set is fine", () => {
-        expect(found(makeEnv({ AI_LLM_API_KEY: "k" }), "ai-email")[0].names).toEqual(["AI_LLM_BASE_URL"]);
+        expect(found(makeEnv({ AI_LLM_API_KEY: "k", AI_LLM_BASE_URL: undefined }), "ai-email")[0].names).toEqual(["AI_LLM_BASE_URL"]);
         expect(found(makeEnv({ AI_LLM_API_KEY: "k", AI_LLM_BASE_URL: "https://x" }), "ai-email")).toEqual([]);
     });
 
     it("GMAIL_CLIENT_ID alone lists the missing GMAIL_* variables, as a warning in production", () => {
-        const issues = found(makeEnv({ GMAIL_CLIENT_ID: "id" }), "gmail");
+        const issues = found(makeEnv({ ...noGmail, GMAIL_CLIENT_ID: "id" }), "gmail");
         expect(issues).toHaveLength(1);
         expect(issues[0].severity).toBe("warn");
         expect(issues[0].names).toEqual(expect.arrayContaining(["GMAIL_CLIENT_SECRET", "GMAIL_REDIRECT_URI", "GMAIL_PUBSUB_TOPIC"]));
@@ -29,7 +36,7 @@ describe("capabilities", () => {
     });
 
     it("Gmail unused: no issue; fully configured: no issue", () => {
-        expect(found(makeEnv(), "gmail")).toEqual([]);
+        expect(found(makeEnv(noGmail), "gmail")).toEqual([]);
         const full = makeEnv({
             GMAIL_CLIENT_ID: "a", GMAIL_CLIENT_SECRET: "b", GMAIL_REDIRECT_URI: "https://r",
             GMAIL_PUBSUB_TOPIC: "t", GMAIL_PUBSUB_AUDIENCE: "aud", GMAIL_PUBSUB_SERVICE_ACCOUNT: "sa",

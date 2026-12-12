@@ -16,6 +16,7 @@ import type { MiddlewareModule, RequestContext } from "@moix197/next-server";
 import { industryRegistry } from "../industries/registry";
 import { resolveFeatures } from "../industries/_core/defineIndustry";
 import { listActiveIndustries, SYSTEM_INDUSTRY_KEY } from "../industries/activeIndustries";
+import { parseEnabledIndustries } from "../industries/enabledIndustries";
 import {
     FEATURE_CATEGORIES,
     FEATURE_RELATED_ENTRIES,
@@ -108,10 +109,27 @@ const NO_FEATURES: ReadonlySet<IndustryFeature> = new Set();
 /** Single source shared with the client-safe `industries/featureKeys.ts`. */
 export { listActiveIndustries };
 
+/** Features some non-system industry among `enabled` (registry keys) has. */
+function featuresOfEnabled(enabled: ReadonlySet<string>): ReadonlySet<IndustryFeature> {
+    const workspaces = industryRegistry.list.filter((entry) => enabled.has(entry.key) && entry.key !== SYSTEM_INDUSTRY_KEY);
+    return new Set(INDUSTRY_FEATURES.filter((feature) => workspaces.some((entry) => resolveFeatures(entry).has(feature))));
+}
+
 /** Features some non-system industry of the deployment has. */
 export function deploymentFeatures(): ReadonlySet<IndustryFeature> {
-    const workspaces = listActiveIndustries().filter((entry) => entry.key !== SYSTEM_INDUSTRY_KEY);
-    return new Set(INDUSTRY_FEATURES.filter((feature) => workspaces.some((entry) => resolveFeatures(entry).has(feature))));
+    return featuresOfEnabled(new Set(listActiveIndustries().map((entry) => entry.key)));
+}
+
+/**
+ * `deploymentFeatures()` for an explicit env map (never reads `process.env`).
+ * `null` when `ENABLED_INDUSTRIES` is invalid; the `enabled-industries` env rule reports that.
+ */
+export function deploymentFeaturesFromEnv(env: Readonly<Record<string, string | undefined>>): ReadonlySet<IndustryFeature> | null {
+    try {
+        return featuresOfEnabled(parseEnabledIndustries(env.ENABLED_INDUSTRIES, industryRegistry.keys));
+    } catch {
+        return null;
+    }
 }
 
 /** Known (registry, so non-legacy) and enabled on this deployment (`ENABLED_INDUSTRIES`). */

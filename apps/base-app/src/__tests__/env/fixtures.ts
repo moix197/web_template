@@ -18,6 +18,17 @@ export function makeEnv(overrides: Record<string, string | undefined> = {}): Env
         ENABLE_QUEUE_WORKERS: "true",
         NEXT_PUBLIC_REALTIME_DRIVER: "none",
         UPLOADS_ROOT_PATH: "/data/uploads",
+        AI_LLM_API_KEY: "ai-key",
+        AI_LLM_BASE_URL: "https://llm.example.com",
+        GMAIL_CLIENT_ID: "gmail-client-id",
+        GMAIL_CLIENT_SECRET: "gmail-client-secret",
+        GMAIL_REDIRECT_URI: "https://app.example.com/api/gmail/callback",
+        GMAIL_PUBSUB_TOPIC: "projects/p/topics/t",
+        GMAIL_PUBSUB_AUDIENCE: "https://app.example.com/api/gmail/push",
+        GMAIL_PUBSUB_SERVICE_ACCOUNT: "pubsub@p.iam.gserviceaccount.com",
+        EMAIL_INTEGRATION_STATE_SECRET: "email-state-secret-0123456789abcdef-xyz",
+        EMAIL_ENCRYPTION_KEY: "email-encryption-key-0123456789abcdef-xyz",
+        EMAIL_ENCRYPTION_SALT: "email-encryption-salt-0123456789abcdef-xyz",
         ...overrides,
     };
 }

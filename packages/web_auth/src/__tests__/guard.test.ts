@@ -5,7 +5,9 @@ vi.mock("next-auth/jwt", () => ({
 }));
 
 import { getToken } from "next-auth/jwt";
-import { requireUserWithRole, type RequireParams } from "../server/guard";
+import { requireDeletePermission, requireUserWithRole, type RequireParams } from "../server/guard";
+import { ForbiddenError } from "../server/forbiddenError";
+import { setAuthConfig } from "../../config";
 import type { AuthenticatedUserTenant, SessionUserRecord } from "../types";
 import type { MembershipStatus } from "@moix197/helpers/src/types/statusTypes";
 import {
@@ -164,5 +166,125 @@ describe("requireUserWithRole per-request user verification", () => {
 
         await expect(requireUserWithRole(params)).rejects.toThrow(/logged in/);
         expect(params.checkIfItemExistsOnDb).not.toHaveBeenCalled();
+    });
+});
+
+describe("role and permission refusals are 403 ForbiddenError", () => {
+    const registry = {
+        guardtest: {
+            owner: { key: "owner", permissions: ["*"] },
+            member: { key: "member", permissions: [] },
+            commenter: {
+                key: "commenter",
+                permissions: ["comments:delete"],
+                fieldPermissions: { comments: { delete: { tasks: ["*"], projects: [] } } },
+            },
+        },
+    };
+    setAuthConfig({
+        checkIfItemExistsOnDb: null,
+        basicModels: null,
+        basicConfigs: null,
+        industryRoleRegistry: registry,
+        secret: "",
+    });
+    const guardMembership = (role: string) =>
+        makeMembership({ role, tenantId: { _id: TENANT, industry: "guardtest" } });
+
+    async function refusal(params: RequireParams): Promise<unknown> {
+        return requireUserWithRole(params).then(
+            () => { throw new Error("expected a refusal"); },
+            (error: unknown) => error,
+        );
+    }
+
+    function expectForbidden(error: unknown, message: RegExp) {
+        expect(error).toBeInstanceOf(ForbiddenError);
+        expect(error).toEqual(expect.objectContaining({ statusCode: 403, code: "forbidden" }));
+        expect((error as Error).message).toMatch(message);
+    }
+
+    it("system-role refusal", async () => {
+        const params = makeParams({
+            checkIfItemExistsOnDb: makeLookup({ user: makeUser({ role: "user" }) }),
+            allowedSystemRoles: ["owner"],
+            requiredPermissions: [],
+        });
+        const error = await refusal(params);
+        expectForbidden(error, /^You don't have the required system permissions\.$/);
+    });
+
+    it("workspace-role refusal", async () => {
+        const params = makeParams({
+            checkIfItemExistsOnDb: makeLookup({ membership: guardMembership("member") }),
+            allowedSystemRoles: [],
+            allowedTenantRoles: ["owner"],
+            requiredPermissions: [],
+            data: { tenantId: TENANT },
+        });
+        expectForbidden(await refusal(params), /^You don't have the required permissions in this workspace\.$/);
+    });
+
+    it("permission refusal", async () => {
+        const params = makeParams({
+            checkIfItemExistsOnDb: makeLookup({ membership: guardMembership("member") }),
+            allowedSystemRoles: [],
+            requiredPermissions: ["tasks:read"],
+            data: { tenantId: TENANT },
+        });
+        expectForbidden(await refusal(params), /^You don't have the required permissions to perform that action$/);
+    });
+
+    it("category delete refusal", () => {
+        const error = (() => {
+            try {
+                requireDeletePermission({}, { categoryName: "tasks", industry: "guardtest", tenantRoleKey: "member" });
+            } catch (e) {
+                return e;
+            }
+            throw new Error("expected a refusal");
+        })();
+        expectForbidden(error, /^You don't have permission to delete this item$/);
+    });
+
+    it("scope delete refusal", () => {
+        const scoped = { data: { scope: "related" } };
+        const run = (parentCategory: string) => () =>
+            requireDeletePermission(scoped, {
+                categoryName: "comments",
+                industry: "guardtest",
+                tenantRoleKey: "commenter",
+                parentCategory,
+            });
+        expect(run("tasks")).not.toThrow();
+        const error = (() => {
+            try {
+                run("projects")();
+            } catch (e) {
+                return e;
+            }
+            throw new Error("expected a refusal");
+        })();
+        expectForbidden(error, /^You don't have permission to delete this item$/);
+    });
+
+    it("missing industry stays a plain Error", async () => {
+        const params = makeParams({
+            checkIfItemExistsOnDb: makeLookup({ membership: makeMembership({ tenantId: { _id: TENANT, industry: "" } }) }),
+            allowedSystemRoles: [],
+            requiredPermissions: ["tasks:read"],
+            data: { tenantId: TENANT },
+        });
+        const error = await refusal(params);
+        expect((error as Error).message).toMatch(/Missing industry/);
+        expect(error).not.toBeInstanceOf(ForbiddenError);
+    });
+
+    it("not logged in is never a ForbiddenError", async () => {
+        vi.mocked(getToken).mockResolvedValue(null);
+        const params = makeParams({ allowedSystemRoles: ["owner"], requiredPermissions: [] });
+        const error = await refusal(params);
+        expect((error as Error).message).toMatch(/logged in/);
+        expect(error).not.toBeInstanceOf(ForbiddenError);
     });
 });

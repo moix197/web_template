@@ -27,6 +27,8 @@ import { FEATURE_CATEGORIES, INDUSTRY_FEATURES } from "@/industries/_core/featur
 import { resolveFeatures, type IndustryDefinition } from "@/industries/_core/defineIndustry";
 import {
     billingMode,
+    deploymentFeatures,
+    deploymentFeaturesFromEnv,
     deploymentHasFeature,
     featureForRoute,
     getIndustryFeatures,
@@ -74,6 +76,27 @@ describe("getIndustryFeatures", () => {
         expect(industryHasFeature("poc_pay", "payments")).toBe(true);
         expect(industryHasFeature("poc_pay", "billing")).toBe(false);
         expect(industryHasFeature("poc_b", "files")).toBe(false);
+    });
+});
+
+describe("deploymentFeaturesFromEnv", () => {
+    it("reads ENABLED_INDUSTRIES from the given map", () => {
+        expect([...deploymentFeaturesFromEnv({ ENABLED_INDUSTRIES: "poc_a" })!].sort()).toEqual(["aiEmail", "files", "realtime"]);
+    });
+
+    it("is null for an unknown key and never throws", () => {
+        expect(deploymentFeaturesFromEnv({ ENABLED_INDUSTRIES: "nope" })).toBeNull();
+    });
+
+    it("an empty map enables every industry (all 6 features)", () => {
+        expect([...deploymentFeaturesFromEnv({})!]).toEqual([...INDUSTRY_FEATURES]);
+    });
+
+    it("ignores process.env and matches deploymentFeatures() for the same value", () => {
+        vi.stubEnv("ENABLED_INDUSTRIES", "poc_a");
+        expect([...deploymentFeaturesFromEnv({})!]).toEqual([...INDUSTRY_FEATURES]);
+        expect([...deploymentFeatures()].sort()).toEqual(["aiEmail", "files", "realtime"]);
+        vi.unstubAllEnvs();
     });
 });
 

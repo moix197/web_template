@@ -11,6 +11,7 @@ export {
 export type { ClientSession, UserSessionContextValue } from "./src/providers/UserSessionContext";
 export { createAuth } from "./src/server/createAuth";
 export { requireUserWithRole } from "./src/server/guard";
+export { ForbiddenError } from "./src/server/forbiddenError";
 export { filterConfigsForUser } from "./src/server/configFilter";
 export { authMiddleware } from "./src/server/middleware/authMiddleware";
 
