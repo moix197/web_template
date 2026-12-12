@@ -242,7 +242,7 @@ Already done by the orchestrator: `H:/proyectos/web_template-wt/mongoose-9` on `
 **File changes:**
 | Action | File | What changes |
 |---|---|---|
-| modify | `package.json` | `overrides.mongoose` → `^9.13.4`; remove `overrides.mongodb` (A3) |
+| modify | `package.json` | `overrides.mongoose` → `^9.13.4`; `overrides.mongodb` kept at `~7.9.0` (MMS-core ^7.9.0 would otherwise nest 7.10.0) |
 | modify | `packages/db/package.json` | `mongoose` → `^9.13.4`, `mongodb` → `~7.9.0` |
 | modify | `packages/server-helpers/package.json` | `mongoose` → `^9.13.4` |
 | modify | `packages/test-utils/package.json` | `mongoose` → `^9.13.4`, `mongodb-memory-server` → `^12.0.0` |
@@ -260,15 +260,15 @@ If typecheck fallout touches > 8 files or > 2 packages beyond the above: stash t
 
 **Steps:**
 
-- [ ] On Mongoose 8, write `driver7Compat.integration.test.ts` and run `npm run test:integration -w packages/db` → green (baseline)
-- [ ] Edit the four `package.json` files; run `npm install` (no flag changes to `.npmrc` / scripts protections)
-- [ ] `npm ls mongodb mongoose bson mongodb-memory-server` → single 7.9.x / 9.13.x / 7.x; if a 6.x copy remains, add `overrides.mongodb: "~7.9.0"` and record it in A3
-- [ ] Pin the memory-server binary in `setupTestDb.ts` (A4)
-- [ ] `npm run typecheck`; fix B6/B10 errors minimally (prefer correct types over casts; casts only with a one-line why)
-- [ ] Update `credentialUpdateEncryption.test.ts` pipeline cases per A1: (a) default build throws synchronously, matched on `/updatePipeline/`; (b) `{ updatePipeline: true }` + the 3 credential pipelines → "Pipeline updates cannot write credentials"; (c) `{ updatePipeline: true }` + non-credential pipeline → error not containing "credentials"
-- [ ] Verify B7 (`isValidObjectId` only receives strings at `packages/db/server/crud.ts:561`) and B8 (`packages/db/utils/connection.ts` has no removed options) — no change expected
-- [ ] Run `npm test`, all three `test:integration` suites, `npm run build`, `npm audit`
-- [ ] Update root `README.md`, `packages/db/README.md`, `packages/test-utils/README.md`
+- [x] On Mongoose 8, write `driver7Compat.integration.test.ts` and run `npm run test:integration -w packages/db` → green (baseline)
+- [x] Edit the four `package.json` files; run `npm install` (no flag changes to `.npmrc` / scripts protections)
+- [x] `npm ls mongodb mongoose bson mongodb-memory-server` → single 7.9.x / 9.13.x / 7.x; if a 6.x copy remains, add `overrides.mongodb: "~7.9.0"` and record it in A3
+- [x] Pin the memory-server binary in `setupTestDb.ts` (A4)
+- [x] `npm run typecheck`; fix B6/B10 errors minimally (prefer correct types over casts; casts only with a one-line why)
+- [x] Update `credentialUpdateEncryption.test.ts` pipeline cases per A1: (a) default build throws synchronously, matched on `/updatePipeline/`; (b) `{ updatePipeline: true }` + the 3 credential pipelines → "Pipeline updates cannot write credentials"; (c) `{ updatePipeline: true }` + non-credential pipeline → error not containing "credentials"
+- [x] Verify B7 (`isValidObjectId` only receives strings at `packages/db/server/crud.ts:561`) and B8 (`packages/db/utils/connection.ts` has no removed options) — no change expected
+- [x] Run `npm test`, all three `test:integration` suites, `npm run build`, `npm audit`
+- [x] Update root `README.md`, `packages/db/README.md`, `packages/test-utils/README.md`
 
 File count exceeds the 3–4-file guideline; justified because a dependency flip is atomic (lockfile, overrides, typing fallout and the tests that change behaviour under v9 must land in one green commit).
 
@@ -287,8 +287,8 @@ File count exceeds the 3–4-file guideline; justified because a dependency flip
 
 **Verification:**
 
-- [ ] All commands in Proof pass
-- [ ] `git diff --stat` limited to the files above + typing fixes
+- [x] All commands in Proof pass
+- [x] `git diff --stat` limited to the files above + typing fixes
 
 **Phase review:**
 
