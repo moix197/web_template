@@ -52,9 +52,14 @@ const storage = defineEnvRule({
     id: "storage",
     check({ env }) {
         if (env.STORAGE_ENVIROMENT?.trim() === "supabase") {
-            return ["NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]
+            const issues = ["NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]
                 .filter((name) => !isSet(env, name))
                 .map((name) => warn("storage-supabase", [name], "missing; STORAGE_ENVIROMENT is supabase and file storage setup needs it"));
+            // Supabase mode still builds object keys as `${UPLOADS_ROOT_PATH}/...` (filex_explorer helpers).
+            if (!isSet(env, "UPLOADS_ROOT_PATH")) {
+                issues.push(warn("storage-supabase", ["UPLOADS_ROOT_PATH"], "missing; supabase object keys are prefixed with it and would start with \"undefined/\""));
+            }
+            return issues;
         }
         if (isSet(env, "UPLOADS_ROOT_PATH")) return [];
         return [warn("storage-local", ["UPLOADS_ROOT_PATH"], "missing; local file storage has no fallback path")];
