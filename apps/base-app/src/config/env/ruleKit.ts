@@ -3,6 +3,7 @@
  * `schema.ts` so rule files can import it without an import cycle (`schema.ts`
  * imports the rule files to build `envRules`). `schema.ts` re-exports all of it.
  */
+import type { z } from "zod";
 import { isUsableAppSecret } from "@moix197/helpers/src/server/appSecrets";
 import type { IndustryFeature } from "../../industries/_core/features";
 
@@ -43,6 +44,15 @@ export const defineEnvRule = (rule: EnvRule): EnvRule => rule;
 /** Set and non-empty after trim. */
 export function isSet(env: EnvMap, name: string): boolean {
     return (env[name]?.trim() ?? "") !== "";
+}
+
+/**
+ * Leaf format check: true when the raw `env[name]` (unset = `undefined`) parses
+ * with `schema`. Schemas trim themselves when the check ignores whitespace.
+ * Returns only a boolean so no value can leak into an issue.
+ */
+export function matchesSchema(env: EnvMap, name: string, schema: z.ZodType): boolean {
+    return schema.safeParse(env[name]).success;
 }
 
 export function anySet(env: EnvMap, names: readonly string[]): boolean {
