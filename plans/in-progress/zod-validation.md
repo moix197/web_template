@@ -606,9 +606,9 @@ Order: email is checked before otpCode (schema key order = first issue). In veri
 
 **Steps:**
 
-- [ ] Characterization rows first, green on the pre-change code
-- [ ] Implement the schemas; the same rows pass; handlers use parsed output only
-- [ ] Update the root README note
+- [x] Characterization rows first, green on the pre-change code
+- [x] Implement the schemas; the same rows pass; handlers use parsed output only
+- [x] Update the root README note
 
 **Tests:**
 
@@ -624,17 +624,17 @@ Order: email is checked before otpCode (schema key order = first issue). In veri
 
 **Verification:**
 
-- [ ] `npm test`, `npm run typecheck`, `npm run lint`, `npm run build` + the Vercel build exit 0
+- [x] `npm test`, `npm run typecheck`, `npm run lint`, `npm run build` + the Vercel build exit 0
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(api): zod body schemas for invite, delete and cancel routes`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Any review-driven changes reflected back into this plan file
-- [ ] Tests written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(api): zod body schemas for invite, delete and cancel routes`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 0; review rounds: 1)
+- [x] Any review-driven changes reflected back into this plan file
+- [x] Tests written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
