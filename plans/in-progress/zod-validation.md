@@ -104,8 +104,8 @@ The worktree already exists at `H:/proyectos/web_template-wt/zod-validation` on 
 
 **Steps:**
 
-- [ ] Run `git worktree add ../web_template-wt/zod-validation -b feat/zod-validation develop` (skip if `git worktree list` already shows it), then `npm ci` inside it
-- [ ] Verify worktree is active and on the correct branch (`git worktree list`)
+- [x] Run `git worktree add ../web_template-wt/zod-validation -b feat/zod-validation develop` (skip if `git worktree list` already shows it), then `npm ci` inside it
+- [x] Verify worktree is active and on the correct branch (`git worktree list`)
 
 ---
 
@@ -131,28 +131,28 @@ Infra-only phase, the single allowed one. Adding a dependency is a gate that age
 
 **Steps:**
 
-- [ ] User reviews the justification in "Dependencies & Risks" and approves
-- [ ] `npm view zod@4.6.7 dependencies` → empty (zero transitive dependencies)
-- [ ] User runs `npm install zod@^4.6.7 -w @moix197/validation -w web_template`
-- [ ] `npm ls zod` → one `zod@4.6.7` (deduped). The lockfile diff touches only the two workspace `dependencies` blocks.
-- [ ] Record the baseline with output in a scratch dir outside the repo: `npx esbuild packages/validation/index.ts --bundle --minify --format=esm --platform=browser --outfile=<scratch>/validation.client.js`, then the gzip byte count. If the barrel fails to bundle, use the narrowest entry that bundles and record that exact command. **Baseline command + bytes:** `_____`
+- [x] User reviews the justification in "Dependencies & Risks" and approves
+- [x] `npm view zod@4.6.7 dependencies` → empty (zero transitive dependencies)
+- [x] User runs `npm install zod@^4.6.7 -w @moix197/validation -w web_template`
+- [x] `npm ls zod` → one `zod@4.6.7` (deduped). The lockfile diff touches only the two workspace `dependencies` blocks.
+- [x] Record the baseline with output in a scratch dir outside the repo: `npx esbuild packages/validation/index.ts --bundle --minify --format=esm --platform=browser --outfile=<scratch>/validation.client.js`, then the gzip byte count. If the barrel fails to bundle, use the narrowest entry that bundles and record that exact command. **Baseline command + bytes:** the plain barrel fails (`@moix197/helpers` pulls `node:crypto`/`crypto`), so workspace packages and react are external and zod stays bundled: `npx esbuild packages/validation/index.ts --bundle --minify --format=esm --platform=browser --external:@moix197/* --external:react --outfile=<scratch>/validation.client.js`, then `gzip -9 -c <scratch>/validation.client.js | wc -c` → **5140 bytes** (2026-12-12, at `de02a2b8`). Later phases re-run this exact command; never add `--external:zod`.
 
 No automated tests: justified because this is pure dependency declaration with no behaviour (`npm ci` + typecheck cover it).
 
 **Verification:**
 
-- [ ] `npm ci` exit 0; `npm run typecheck` exit 0
-- [ ] Baseline recorded above
+- [x] `npm ci` exit 0; `npm run typecheck` exit 0
+- [x] Baseline recorded above
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `chore(deps): declare zod in @moix197/validation and base-app`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Any review-driven changes reflected back into this plan file
-- [ ] No-tests justification accepted
-- [ ] Documentation updated (n/a)
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `chore(deps): declare zod in @moix197/validation and base-app`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 0; review rounds: 1)
+- [x] Any review-driven changes reflected back into this plan file
+- [x] No-tests justification accepted
+- [x] Documentation updated (n/a)
+- [x] Phase marked complete
 
 ---
 
