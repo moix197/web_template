@@ -675,3 +675,125 @@ describe("POST /api/payments/subscription downgrade", () => {
         );
     });
 });
+
+// Body characterization (Phase 9): malformed bodies return the same literal,
+// with no DB read, write or provider call. Bodies reaching the handler always
+// carry an ObjectId `activeTenant._id` (the auth guard's membership lookup
+// needs it), so only the read fields vary here.
+describe("POST /api/payments/capture body", () => {
+    const ORDER_REQUIRED = { err: true, message: "orderId is required" };
+
+    it.each([
+        ["an empty object", { orderId: {} }],
+        ["an operator object", { orderId: { $gt: "" } }],
+        ["an empty string", { orderId: "" }],
+        ["a number", { orderId: 5 }],
+        ["null", { orderId: null }],
+        ["an array", { orderId: ["ORDER-1"] }],
+        ["missing", {}],
+    ])("orderId %s → the orderId literal, nothing read or captured", async (_label, fields) => {
+        const res = await post(capturePOST, { ...fields, activeTenant: { _id: TENANT } });
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual(ORDER_REQUIRED);
+        expect(db.getDataFromDb).not.toHaveBeenCalled();
+        expect(provider.capturePayment).not.toHaveBeenCalled();
+        expect(payments.processPaymentWebhook).not.toHaveBeenCalled();
+    });
+
+    it("a string orderId reaches the tenant-pinned session lookup unchanged", async () => {
+        routeDb({ checkoutSessions: [] });
+
+        const res = await post(capturePOST, { orderId: "ORDER-7", activeTenant: { _id: TENANT }, extra: 1 });
+
+        expect(await res.json()).toEqual({ err: true, message: "Checkout session not found or not accessible" });
+        expect(db.getDataFromDb).toHaveBeenCalledTimes(1);
+        expect(db.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "checkoutSessions",
+                data: { providerSessionId: "ORDER-7", tenantId: TENANT },
+            }),
+        );
+    });
+});
+
+describe("POST /api/payments/subscription body", () => {
+    const IDS_REQUIRED = { err: true, message: "A valid plan and merchant account id are required" };
+
+    it.each([
+        ["newPlanId not an ObjectId", { newPlanId: "x" }],
+        ["newPlanId an operator object", { newPlanId: { $ne: null } }],
+        ["newPlanId missing", {}],
+        ["newPlanId a number", { newPlanId: 5 }],
+        ["merchantAccountId null", { newPlanId: PLAN_ID, merchantAccountId: null }],
+        ["merchantAccountId an operator object", { newPlanId: PLAN_ID, merchantAccountId: { $ne: null } }],
+        ["merchantAccountId not an ObjectId", { newPlanId: PLAN_ID, merchantAccountId: "zz" }],
+        ["merchantAccountId empty", { newPlanId: PLAN_ID, merchantAccountId: "" }],
+    ])("%s → the ids literal, nothing read or written", async (_label, fields) => {
+        const res = await post(subscriptionPOST, { ...fields, activeTenant: { _id: TENANT } });
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual(IDS_REQUIRED);
+        expect(db.getDataFromDb).not.toHaveBeenCalled();
+        expect(db.addItemToDb).not.toHaveBeenCalled();
+        expect(db.updateItemFromDb).not.toHaveBeenCalled();
+        expect(provider.createSubscriptionPlan).not.toHaveBeenCalled();
+        expect(provider.createSubscription).not.toHaveBeenCalled();
+    });
+
+    it("an omitted merchantAccountId passes the id check (downgrades never charge)", async () => {
+        routeDb({ tenants: [] });
+
+        const res = await post(subscriptionPOST, { newPlanId: PLAN_ID, activeTenant: { _id: TENANT } });
+
+        expect(await res.json()).toEqual({
+            err: true,
+            message: "Tenant not found or you don't have access to it",
+        });
+        expect(db.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "tenants", data: { _id: TENANT } }),
+        );
+    });
+
+    it("the server tenant wins over body.activeTenant._id", async () => {
+        routeDb({ tenants: [] });
+
+        await post(subscriptionPOST, {
+            newPlanId: PLAN_ID,
+            merchantAccountId: MA_ID,
+            activeTenant: { _id: "64b0000000000000000000ff" },
+        });
+
+        expect(db.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "tenants", data: { _id: TENANT } }),
+        );
+    });
+
+    // Not reachable through the auth middleware (it always sets ctx.tenantId):
+    // pins that the body.activeTenant._id fallback is kept.
+    it("falls back to body.activeTenant._id when ctx.tenantId is unset", async () => {
+        routeDb({ tenants: [] });
+        const body = { newPlanId: PLAN_ID, merchantAccountId: MA_ID, activeTenant: { _id: TENANT } };
+        ctx.current = { body, userToken: { name: "U", email: "u@example.com" } };
+
+        await subscriptionPOST(
+            new Request("http://localhost/api/payments/x", { method: "POST", body: JSON.stringify(body) }),
+        );
+
+        expect(db.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "tenants", data: { _id: TENANT } }),
+        );
+    });
+
+    it("an unresolved system tenant fails before the body check", async () => {
+        vi.stubEnv("SYSTEM_TENANT_ID", "");
+
+        const res = await post(subscriptionPOST, { newPlanId: "x", activeTenant: { _id: TENANT } });
+        const json = await res.json();
+
+        expect(json.err).toBe(true);
+        expect(res.status).toBe(500);
+        expect(json.message).toBe("An error occurred, please try again later");
+        expect(db.getDataFromDb).not.toHaveBeenCalled();
+    });
+});
