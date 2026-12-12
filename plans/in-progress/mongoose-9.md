@@ -140,10 +140,10 @@ Already done by the orchestrator: `H:/proyectos/web_template-wt/mongoose-9` on `
 
 **Steps:**
 
-- [ ] Write `seqIdValidateHooks.test.ts` first and run it on the unchanged hooks (must pass)
-- [ ] Convert the 20 hooks in 18 model files + 2 payments test hooks; error message strings unchanged (A6). Sync hooks: `return next(new Error(m))` → `throw new Error(m)`, drop trailing `next()`
-- [ ] Write the guard test (regex on source text, `node:fs` + `node:path`, no Mongoose internals)
-- [ ] Confirm the guard test fails on the pre-change tree (`git stash` the model edits) and passes after
+- [x] Write `seqIdValidateHooks.test.ts` first and run it on the unchanged hooks (must pass)
+- [x] Convert the 20 hooks in 18 model files + 2 payments test hooks; error message strings unchanged (A6). Sync hooks: `return next(new Error(m))` → `throw new Error(m)`, drop trailing `next()`
+- [x] Write the guard test (regex on source text, `node:fs` + `node:path`, no Mongoose internals)
+- [x] Confirm the guard test fails on the pre-change tree (`git stash` the model edits) and passes after
 
 **Tests:**
 
@@ -159,18 +159,18 @@ Already done by the orchestrator: `H:/proyectos/web_template-wt/mongoose-9` on `
 
 **Verification:**
 
-- [ ] `npm test`, `npm run typecheck`, `npm run test:integration -w packages/payments` pass
-- [ ] Guard test red on pre-change tree, green after
+- [x] `npm test`, `npm run typecheck`, `npm run test:integration -w packages/payments` pass
+- [x] Guard test red on pre-change tree, green after
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `refactor(models): async pre-validate hooks without next for mongoose 9`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (none for this phase)
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `refactor(models): async pre-validate hooks without next for mongoose 9`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (none for this phase)
+- [x] Phase marked complete
 
 ---
 
