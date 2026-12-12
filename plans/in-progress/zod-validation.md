@@ -92,7 +92,7 @@ The change sits under every write path and every form submit, and Phases 7–9 t
   - Phase 6 requires `NOT_YET_PORTED = []` and no fallback (done in Phase 5).
   - Route phases 7–9 depend only on Phase 1, but run after 6 to keep the run sequential.
 - **Security-sensitive routes** (auth, invites, delete, payments, admin queue): opus. Characterization tests are written **before** each route edit and must pass on the pre-change code (green-green proof).
-- **MCP server.** `apps/mcp-server/src/loaders/packageRegistry.ts` indexes this package's exports. Final Verification runs `npx turbo run test --filter=mcp-server`.
+- **MCP server.** `apps/mcp-server/src/loaders/packageRegistry.ts` indexes this package's exports. Final Verification runs `npx vitest run apps/mcp-server` (from the root; the turbo form is broken, pre-existing, see Follow-ups).
 
 ## Phases
 
@@ -808,7 +808,7 @@ Opus: scope is partly open. The kit is a cross-variable diagnostics engine (warn
 **Mode:** afk
 **Type:** mixed
 **Model:** opus
-**Proof:** green-green — full gate (typecheck, `npm test`, lint, `npm run build`, Vercel build, `npx turbo run test --filter=mcp-server`) passes on the branch head.
+**Proof:** green-green — full gate (typecheck, `npm test`, lint, `npm run build`, Vercel build, `npx vitest run apps/mcp-server`) passes on the branch head.
 **Invariant:** every parity table and characterization test from Phases 2a–9 still passes unchanged; `clientSafeImports.test.ts` green; bundle delta within the Phase 2a bound.
 **Commit message:** `chore(plan): complete zod-validation final verification`
 
@@ -822,7 +822,7 @@ Opus: scope is partly open. The kit is a cross-variable diagnostics engine (warn
 **Steps:**
 
 - [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] `npm run typecheck`, `npm test`, `npm run lint`, `npm run build` and the Vercel build (`VERCEL=1 QUEUE_DRIVER=inline NEXT_PUBLIC_REALTIME_DRIVER=none STORAGE_ENVIROMENT=supabase npx turbo run build --filter=web_template --force`) pass; `npx turbo run test --filter=mcp-server` passes (export index)
+- [ ] `npm run typecheck`, `npm test`, `npm run lint`, `npm run build` and the Vercel build (`VERCEL=1 QUEUE_DRIVER=inline NEXT_PUBLIC_REALTIME_DRIVER=none STORAGE_ENVIROMENT=supabase npx turbo run build --filter=web_template --force`) pass; `npx vitest run apps/mcp-server` passes (export index)
 - [ ] Re-run the bundle measurement and record the delta vs the Phase 1 baseline
 - [ ] End-to-end code review (opus) **green with zero blocking findings and zero nits**: cross-unit regressions and CLAUDE.md invariants (tenant safety, no client data spread into queries, fail-closed validation, no server-only imports in client bundles)
 - [ ] Any changes made in response to the final review reflected back into this plan file
@@ -877,6 +877,7 @@ _None. There is no `.ai/` knowledge base in this repo (CLAUDE.md). The timioo MC
 - `admin/billing/actions/[action]` body validation lives in `@moix197/payments`. Moving it to Zod needs zod in payments.
 - `payments/subscription`: drop the `body.activeTenant._id` fallback in `ctx.tenantId ?? body.activeTenant._id`.
 - Remaining ad hoc routes: `getBulkData`, `admin/workspaces`.
+- Pre-existing: `npx turbo run test --filter=mcp-server` (as written in CLAUDE.md) fails. The package is `@moix197/mcp-server`, and its `vitest run` loads the root `vitest.config.ts`, whose `test.projects` resolve against `apps/mcp-server/` ("non-existing apps/mcp-server/apps/base-app"). Use `npx vitest run apps/mcp-server` from the root until it is fixed.
 - Localise validation messages via `@moix197/i18n`.
 - richText blocklist misses bare `javascript:` hrefs (pinned by parity; sanitizeRichTextHtml is the real boundary); tighten with the throw/loose-typing follow-up.
 
