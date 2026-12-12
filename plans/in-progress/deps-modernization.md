@@ -181,7 +181,7 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 - [x] Documentation: root `README.md` (none expected)
 - [x] Phase complete
 
-**Reflected back:** r1: root nodemailer override not applied; re-resolved lock to single 10.6.6. Phantom deps hoisted (ioredis in rate-limit, @testing-library/react in base-ui; followup: declare them).
+**Reflected back:** r1: root nodemailer override not applied; re-resolved lock to single 10.6.6. Phantom deps hoisted (ioredis in rate-limit, @testing-library/react in base-ui; followup: declare them). crosscheck: initially skipped: timeout; re-run DISAGREE (lockfile excluded), overruled by opus arbiter (verified). Nit: hoisted @tiptap/pm 2.27.1.
 
 ---
 
@@ -228,7 +228,7 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 - [x] Documentation: root `README.md` (none expected)
 - [x] Phase complete
 
-**Reflected back:** No review findings. @types/node 22.20.8 in base-app, mcp-server, pdf_handler; transitive 18/20 copies remain (openai 4 until P14). Closer-made key-reorder commits 4fdad707, 60248bcc reverted (not review-driven).
+**Reflected back:** No review findings. @types/node 22.20.8 in base-app, mcp-server, pdf_handler; transitive 18/20 copies remain (openai 4 until P14). Closer-made key-reorder commits 4fdad707, 60248bcc reverted (not review-driven). crosscheck: initially skipped: timeout; re-run agree.
 
 ---
 
@@ -275,7 +275,7 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 - [x] Documentation: root `README.md` (none expected)
 - [x] Phase complete
 
-**Reflected back:** r1 nits: lock spec exact 8.0.2→^8 and stray EOF lines; regenerated via npm.
+**Reflected back:** r1 nits: lock spec exact 8.0.2→^8 and stray EOF lines; regenerated via npm. crosscheck: initially skipped: timeout; re-run agree.
 
 ---
 
@@ -328,7 +328,7 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 - [x] Documentation: root `README.md` (none expected)
 - [x] Phase complete
 
-**Reflected back:** Vite 8/oxc: oxc.jsx automatic in all vitest configs (new configs ai-email, filex_explorer); payloadParity .at→index; validationExports 30s timeout.
+**Reflected back:** Vite 8/oxc: oxc.jsx automatic in all vitest configs (new configs ai-email, filex_explorer); payloadParity .at→index; validationExports 30s timeout. crosscheck: initially skipped: timeout; re-run DISAGREE, overruled by opus arbiter. Followup: hoisted @types/node now 26.x (engine.io peer).
 
 ---
 
@@ -371,12 +371,12 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 - [x] All Steps and Verification ticked
 - [x] Committed: `chore(deps): upgrade jsdom to 31 and raise node floor to 22.22.2`
-- [x] Code review green, zero blocking findings and zero nits (fix rounds: 0; review rounds: 1)
+- [ ] Code review green, zero blocking findings and zero nits (fix rounds: 0; review rounds: 1)
 - [x] Review-driven changes reflected in plan
 - [x] Documentation: root `README.md` (Node line)
-- [x] Phase complete
+- [ ] Phase complete
 
-**Reflected back:** jsdom 31.2.0 (base-dashboard); engines.node >=22.22.2; README Node line; .nvmrc/CI/Docker unchanged.
+**Reflected back:** jsdom 31.2.0 (base-dashboard); engines.node >=22.22.2; README Node line; .nvmrc/CI/Docker unchanged. crosscheck: initially skipped: timeout; re-run DISAGREE CONFIRMED by opus arbiter: vitest loads root jsdom 25.0.1; nested 31.2.0 unused. REOPENED.
 
 ---
 
