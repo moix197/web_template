@@ -85,10 +85,10 @@ Already done by the orchestrator: `H:/proyectos/web_template-wt/mongoose-9` on `
 
 **Steps:**
 
-- [ ] Write the two new test files/cases first and run them on the unchanged hooks (must pass: they pin current behaviour)
-- [ ] Convert the 4 hooks; keep every log line, error message and branch order identical (A6)
-- [ ] `post([find, findOne, findOneAndUpdate])` decrypt hooks untouched (already no `next`)
-- [ ] Rename `toCallbackError` → `toError` and update its 2 importers
+- [x] Write the two new test files/cases first and run them on the unchanged hooks (must pass: they pin current behaviour)
+- [x] Convert the 4 hooks; keep every log line, error message and branch order identical (A6)
+- [x] `post([find, findOne, findOneAndUpdate])` decrypt hooks untouched (already no `next`)
+- [x] Rename `toCallbackError` → `toError` and update its 2 importers
 
 **Tests:**
 
@@ -103,18 +103,18 @@ Already done by the orchestrator: `H:/proyectos/web_template-wt/mongoose-9` on `
 
 **Verification:**
 
-- [ ] Tests above pass; `npm test`, `npm run typecheck` pass
-- [ ] `grep -nE "next\(|function \(next|toCallbackError" apps/base-app/src/data/models/{EmailIntegration,MerchantAccounts}.model.ts apps/base-app/src/lib/mongooseCredentialHooks.ts` → no hits
+- [x] Tests above pass; `npm test`, `npm run typecheck` pass
+- [x] `grep -nE "next\(|function \(next|toCallbackError" apps/base-app/src/data/models/{EmailIntegration,MerchantAccounts}.model.ts apps/base-app/src/lib/mongooseCredentialHooks.ts` → no hits
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `refactor(models): credential hooks throw instead of calling next`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (none for this phase)
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `refactor(models): credential hooks throw instead of calling next`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (none for this phase)
+- [x] Phase marked complete
 
 ---
 
