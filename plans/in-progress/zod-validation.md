@@ -244,9 +244,9 @@ No e2e suite exists (CLAUDE.md Testing: e2e deferred). The route-level vitest te
 
 **Steps:**
 
-- [ ] Parity tables pass against legacy first
-- [ ] Implement and register; same tables pass against Zod
-- [ ] Update the README
+- [x] Parity tables pass against legacy first
+- [x] Implement and register; same tables pass against Zod
+- [x] Update the README
 
 **Tests:**
 
@@ -256,21 +256,21 @@ No e2e suite exists (CLAUDE.md Testing: e2e deferred). The route-level vitest te
 | run | regression | full `npm test` | `validators.test.ts`, route tests (invites, merchant accounts) |
 
 **Proof:** red-green — `npx vitest run packages/validation/src/__tests__/parity/identifierRules.parity.test.ts packages/validation/src/__tests__/ruleRegistryCompleteness.test.ts` → the Zod column fails before (not registered), passes after.
-**Invariant:** every chain error in order, throws kept: `letters` `""` → `[{err:true,message:"value is empty"},{err:true,message:"Only letters, spaces, hyphens, and apostrophes are allowed"}]` · `letters` `5` → throws `TypeError` · `objectId` `undefined` → `[]` · `email` `"a@b"` → `[{err:true,message:"please enter a valid email"}]`.
+**Invariant:** every chain error in order, throws kept: `letters` `""` → `[{err:true,message:"value is empty"},{err:true,message:"Only letters, spaces, hyphens, and apostrophes are allowed"}]` · `letters` `true` → throws `TypeError` · `objectId` `undefined` → `[]` · `email` `"a@b"` → `[{err:true,message:"please enter a valid email"}]`.
 
 **Verification:**
 
-- [ ] `npm test`, `npm run typecheck`, lint (validation) exit 0
+- [x] `npm test`, `npm run typecheck`, lint (validation) exit 0
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(validation): port identifier and contact rules to zod`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Any review-driven changes reflected back into this plan file
-- [ ] Tests written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(validation): port identifier and contact rules to zod`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2)
+- [x] Any review-driven changes reflected back into this plan file
+- [x] Tests written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
