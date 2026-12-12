@@ -7,8 +7,8 @@ import {
     validateObjectId,
     validatePlainText,
     validateRelativeURL,
-    validateUserStatus,
 } from "../utils/formTyping";
+import { validateUserStatus } from "./validateUserStatus";
 import { chainRule, type RuleSchemaFactory } from "./ruleSchema";
 
 // Identifier and contact rules. Built once; the same chains as `validationsPerField`.

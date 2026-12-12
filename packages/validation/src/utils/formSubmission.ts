@@ -10,7 +10,6 @@ import {
     validateDate,
     validateDateIsCompleted,
     validateEmptyString,
-    validateUserStatus,
     validatePrice,
     validateName,
     validateRelativeURL,
@@ -24,6 +23,7 @@ import {
     createMultiSelectValidator,
 } from "./formTyping";
 
+import { validateUserStatus } from "../rules/validateUserStatus";
 import { checkDateIsAfterToday } from "./checkTimePassed";
 import { getNestedValue } from "@moix197/helpers";
 import type { FieldValidator, ValidationResponse } from "../rules/ruleSchema";

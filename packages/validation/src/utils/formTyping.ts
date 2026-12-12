@@ -622,22 +622,7 @@ function createMultiSelectValidator(options: readonly SelectOption[]) {
     };
 }
 
-function validateUserStatus(value: unknown) {
-    let statusValues = ["active", "inactive", "hold", "revision"];
-    if (statusValues.some((status) => status === value)) {
-        return {
-            err: false,
-        };
-    }
-
-    return {
-        err: true,
-        message: "Invalid status value, please check and try again",
-    };
-}
-
 export {
-    validateUserStatus,
     validatePlainText,
     validateAmpleText,
     validateRichText,
