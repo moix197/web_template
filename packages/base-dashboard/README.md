@@ -56,7 +56,6 @@ describe("useCacheManager", () => {
 - `vitest` — test runner
 - `jsdom` — DOM implementation for React hook/component tests
 - `@testing-library/react` — `renderHook`, `render`
-- `@testing-library/jest-dom` — custom DOM matchers (opt-in per test)
 
 ## API / Available Methods & Components
 
