@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { validate, bulkValidate } from "../utils/formSubmission";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "../utils/validations";
+import type { ValidationRules } from "../utils/formSubmission";
+
+// ─── Type-level: bare strings are no longer allowed ─────────────────
+
+// @ts-expect-error bare strings are no longer part of ValidationRules type
+const _shouldFailCompile: ValidationRules = { title: "text" };
 
 // ─── validate (single field) ─────────────────────────────────────────
 
