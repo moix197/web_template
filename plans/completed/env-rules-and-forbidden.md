@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-11
 **Branch:** `feat/env-rules` (off `develop` @ `443219cf`)
-**Status:** in-progress (started 2026-12-11)
+**Status:** completed (2026-12-11)
 
 ## Context
 
@@ -501,18 +501,18 @@ This phase is mandated by the spec (Assumption 11). The worktree already exists 
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps, Verification and Phase review checkboxes are ticked in the plan file
-- [ ] Check gate (CLAUDE.md Testing: `npm run typecheck` + `npm test` + `npm run build`) passes; there is no e2e suite
-- [ ] End-to-end code review (opus) **green with zero blocking findings and zero nits**, covering:
+- [x] Every preceding phase's Steps, Verification and Phase review checkboxes are ticked in the plan file
+- [x] Check gate (CLAUDE.md Testing: `npm run typecheck` + `npm test` + `npm run build`) passes; there is no e2e suite
+- [x] End-to-end code review (opus) **green with zero blocking findings and zero nits**, covering:
   - the 401 contract
   - brand key equals `PUBLIC_HTTP_ERROR_BRAND_KEY`
   - no `process.env` read in the feature lookup
   - no env value in issue messages
   - existing rule files untouched apart from the `capabilities.ts` extraction
   - CLAUDE.md invariants
-- [ ] Any changes made in response to the final review reflected back into this plan file
-- [ ] Overall success criteria met
-- [ ] `.ai/` knowledge base: none in this repo (no KB impact)
+- [x] Any changes made in response to the final review reflected back into this plan file (final review r1: 6 missed Phase 3a ticks fixed in 05d91039; r2 green)
+- [x] Overall success criteria met
+- [x] `.ai/` knowledge base: none in this repo (no KB impact)
 - [ ] Orchestrator (user) explicitly approved the merge
 
 ## Documentation
