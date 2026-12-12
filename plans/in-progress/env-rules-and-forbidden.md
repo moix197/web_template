@@ -439,10 +439,10 @@ This phase is mandated by the spec (Assumption 11). The worktree already exists 
 
 **Steps:**
 
-- [ ] Add the helpers option (backward compatible)
-- [ ] Make `features.ts` env-pure with the same signatures
-- [ ] Wire `instrumentation.ts` in the order above
-- [ ] Write the tests and update the READMEs
+- [x] Add the helpers option (backward compatible)
+- [x] Make `features.ts` env-pure with the same signatures
+- [x] Wire `instrumentation.ts` in the order above
+- [x] Write the tests and update the READMEs
 
 **Tests:**
 
@@ -466,18 +466,18 @@ This phase is mandated by the spec (Assumption 11). The worktree already exists 
 
 **Verification:**
 
-- [ ] `npm test` passes and the check gate exits 0
-- [ ] `git grep -n "reportAppSecretStatus(" -- '*.ts' ':!**/__tests__/**'` shows only the definition and `instrumentation.ts` (no other caller depends on the option)
+- [x] `npm test` passes and the check gate exits 0
+- [x] `git grep -n "reportAppSecretStatus(" -- '*.ts' ':!**/__tests__/**'` shows only the definition and `instrumentation.ts` (no other caller depends on the option)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(env): wire feature-aware derived-key warning at startup`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(env): wire feature-aware derived-key warning at startup`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected back into this plan file (reflected back: isPaymentPairDerived returns false without logging when APP_SECRET rejected (avoids double rejection log); instrumentationLateWorkers.test.ts gains features mock)
+- [x] Tests written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
