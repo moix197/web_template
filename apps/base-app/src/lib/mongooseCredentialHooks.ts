@@ -1,5 +1,5 @@
 // Typed reads for the credential-encryption middleware of the MerchantAccounts
-// and EmailIntegration models (`this.getUpdate()` and `next(error)`).
+// and EmailIntegration models (`this.getUpdate()` and thrown errors).
 import { encryptCredentials, isEncrypted, isRecord } from "@moix197/helpers";
 import { getPaymentEncryptionKeys } from "@moix197/helpers/src/server/appSecrets";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
@@ -31,8 +31,8 @@ export function readCredentialUpdateSet(update: unknown): Record<string, unknown
     return isRecord(set) ? set : undefined;
 }
 
-/** What a middleware `next(error)` accepts; these hooks only ever throw `Error`s. */
-export function toCallbackError(error: unknown): Error {
+/** Normalises a thrown value to an `Error`; these hooks only ever throw `Error`s. */
+export function toError(error: unknown): Error {
     return error instanceof Error ? error : new Error(String(error));
 }
 
