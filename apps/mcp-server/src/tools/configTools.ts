@@ -1,7 +1,7 @@
 import { readFileSync } from "fs";
 import { resolve } from "path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { z } from "zod/v3";
+import { z } from "zod";
 import { getConfigs, getConfigByIndustry } from "../loaders/configLoader.js";
 import { withTrustLabel } from "../utils/trustLabel.js";
 import { getRbacRegistry } from "../resources/rbacResources.js";
