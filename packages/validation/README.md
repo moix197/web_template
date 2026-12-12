@@ -14,7 +14,7 @@ Rules are being moved from the hand-written `validationsPerField` table onto Zod
 | `ruleSchema.ts` | `RuleSchema`, `RuleSchemaFactory`, `ValidationResponse`, `FieldValidator`; `chainRule(steps)` builds a schema from the legacy leaf validators: every step runs, one custom issue per failing step, same message, throws propagate |
 | `issuesToResult.ts` | `issuesToResult(issues)` → `{ err: true, message }[]`; `runRuleSchema(schema, value)` → `[]` when valid |
 | `textRules.ts` | `text`, `textAllowEmptyString`, `logo`, `accountName`, `title`, `content`, `tiers`, `vault`, `type`, `teamId`, `vaultId` |
-| `identifierRules.ts` | `email`, `name`, `relativeURL`, `letters`, `lettersAllowEmptyString`, `apiCredential`, `objectId`, `status` (custom regexes via the legacy leaf validators, not `z.email()`; `letters`, `lettersAllowEmptyString` and `apiCredential` still throw `TypeError` on non-strings) |
+| `identifierRules.ts` | `email`, `name`, `relativeURL`, `letters`, `lettersAllowEmptyString`, `apiCredential`, `objectId`, `status` (custom regexes via the legacy leaf validators, not `z.email()`; `letters` and `lettersAllowEmptyString` throw `TypeError` on most non-strings (`undefined`, `null`, `[]`, booleans; `0`, `5` and `{}` return the error instead), `apiCredential` throws on truthy non-strings (`5`, `true`, `{}`)) |
 
 `validate()` keeps its signature and output. The object and select overlays are chosen first, exactly as before. For a plain rule, a registered name runs its Zod schema; any other name runs its legacy chain. Unknown names and empty chains still fail closed with `Missing validation rules for type "<x>"`.
 
