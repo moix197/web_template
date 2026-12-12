@@ -30,17 +30,35 @@ import {
 import type { HookBroadcast } from "@moix197/server-helpers/src/hookEngineTypes";
 import { callOptionalToString } from "@moix197/server-helpers/src/untypedAccess";
 import { trackDuration } from "@moix197/observability/server";
+import { parseRequestBody } from "@/lib/parseRequestBody";
+import { z } from "zod";
 
 // Same exemptions as /api/update: membership and tenant rows stay manageable while paused.
 const SKIPPED_CATEGORIES = ["tenants", "users", "userTenants"];
 
-type DeleteBody = {
-    id?: string;
-    _id?: string;
-    itemId?: string;
-    category: string;
-    activeTenant?: { _id?: string };
-};
+/** What tenantIdFrom reads from the raw body (before the handler parses it). */
+type DeleteBodyTenant = { activeTenant?: { _id?: string } };
+
+// category mirrors the auth middleware's requireCategory (`permissionsFrom: "body.category"`
+// already answers 400 errors.invalidCategory first). The ids never fail the parse: they are
+// coalesced (id || _id || itemId) and checked in the handler, after assertWorkspaceWritable.
+// activeTenant only feeds the broadcast tenant; any other shape falls back to the membership tenant.
+const deleteBody = z
+    .object({
+        category: z.string().refine((value) => value.trim() !== ""),
+        id: z.unknown().optional(),
+        _id: z.unknown().optional(),
+        itemId: z.unknown().optional(),
+        activeTenant: z
+            .object({ _id: z.string().optional().catch(undefined) })
+            .optional()
+            .catch(undefined),
+    })
+    .transform(({ category, id, _id, itemId, activeTenant }) => ({
+        category,
+        itemId: id || _id || itemId,
+        activeTenant,
+    }));
 
 /** The category config slice the delete path reads (this and hook categories). */
 type DeleteCategoryConfig = CategoryAccessConfig &
@@ -58,13 +76,14 @@ type DeletableItem = DataRecord & { scope?: string; toObject?: () => DataRecord 
 
 async function deleteDataRoute(): Promise<{ message: string }> {
     const ctx = getRequestContext();
-    const body = ctx.body as DeleteBody;
+    const { category, itemId, activeTenant } = parseRequestBody(
+        deleteBody,
+        ctx.body,
+        () => ({ key: "errors.invalidCategory", statusCode: 400 }),
+    );
     const { userToken, userTenant } = ctx;
     // A paused tenant is read-only (ended subscription or trial).
-    assertWorkspaceWritable(userTenant, body.category, SKIPPED_CATEGORIES);
-
-    // Normalize ID field - accept id, _id, or itemId
-    const itemId = body.id || body._id || body.itemId;
+    assertWorkspaceWritable(userTenant, category, SKIPPED_CATEGORIES);
 
     // Ids must be plain ObjectId strings: an object here would act as a query operator.
     if (!isObjectIdString(itemId)) {
@@ -72,13 +91,13 @@ async function deleteDataRoute(): Promise<{ message: string }> {
     }
 
     const activeTenantConfigs: DeleteCategoryConfigs = getConfigByCategory(userTenant?.tenantId?.industry);
-    const cfgForCat = activeTenantConfigs[body.category];
+    const cfgForCat = activeTenantConfigs[category];
     const modelKey = cfgForCat?.data?.model;
 
     // Pin the lookup and the delete to the caller's membership tenant, data scope
     // and read visibility: an item the caller can't read looks missing.
     const itemFilter = await buildReadableItemFilter({
-        category: body.category,
+        category,
         id: itemId,
         cfgForCat,
         userTenant,
@@ -86,11 +105,11 @@ async function deleteDataRoute(): Promise<{ message: string }> {
         models: basicModels,
     });
 
-    const webhookTenantId = resolveTenantId(body.activeTenant, userTenant);
+    const webhookTenantId = resolveTenantId(activeTenant, userTenant);
     const broadcastCallback = buildHookBroadcastCallback(activeTenantConfigs, webhookTenantId);
 
     const itemToDelete = await checkIfItemExistsOnDb<DeletableItem>({
-        category: body.category,
+        category,
         data: { ...itemFilter },
         models: basicModels,
         modelKey,
@@ -103,19 +122,19 @@ async function deleteDataRoute(): Promise<{ message: string }> {
 
     const member = requireRouteUserTenant(ctx);
     requireDeletePermission(cfgForCat, {
-        categoryName: body.category,
+        categoryName: category,
         industry: member.tenantId.industry,
         tenantRoleKey: member.role,
         parentCategory: cfgForCat?.data?.scope === "related" ? itemToDelete?.scope : undefined,
     });
 
     await runDeleteLifecycle({
-        body, userToken, userTenant, cfgForCat,
+        category, userToken, userTenant, cfgForCat,
         activeTenantConfigs, itemId, itemFilter, broadcastCallback,
         itemToDelete, webhookTenantId,
     });
 
-    return { message: `${body.category} item deleted successfully` };
+    return { message: `${category} item deleted successfully` };
 }
 
 // --- File-local helpers ---
@@ -151,7 +170,7 @@ function buildHookBroadcastCallback(
 }
 
 async function runDeleteLifecycle({
-    body,
+    category,
     userToken,
     userTenant,
     cfgForCat,
@@ -161,7 +180,7 @@ async function runDeleteLifecycle({
     itemToDelete,
     webhookTenantId,
 }: {
-    body: DeleteBody;
+    category: string;
     userToken: VerifiedSessionUser | undefined;
     userTenant: AuthenticatedUserTenant | null | undefined;
     cfgForCat: DeleteCategoryConfig | undefined;
@@ -180,7 +199,7 @@ async function runDeleteLifecycle({
     const dbOperations: TransactionInputOperation[] = [
         {
             type: "delete" as const,
-            category: body.category,
+            category,
             filter: { ...itemFilter },
             modelKey: cfgForCat?.data?.model,
             single: true,
@@ -237,7 +256,7 @@ async function runDeleteLifecycle({
     // Side-effects execute AFTER commit
     await broadcastItemEvent({
         event: "category:itemDeleted",
-        category: body.category,
+        category,
         itemId,
         tenantId: webhookTenantId,
         cfgForCat,
@@ -254,7 +273,7 @@ async function runDeleteLifecycle({
             models: basicModels,
             broadcastCb: broadcastCallback,
         }),
-        { meta: { category: body.category, hookType: "afterDelete" } },
+        { meta: { category, hookType: "afterDelete" } },
     );
 }
 
@@ -266,7 +285,7 @@ export const POST = apiHandler(
             systemRoles: ["owner", "user"],
             permissionsFrom: "body.category",
             tenantIdFrom: (ctx) =>
-                (ctx.body as DeleteBody | null)?.activeTenant?._id,
+                (ctx.body as DeleteBodyTenant | null)?.activeTenant?._id,
         },
         observability: {
             category: "body.category",

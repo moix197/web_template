@@ -23,11 +23,14 @@ import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { normalizeEmail } from "@moix197/helpers/src/normalizeEmail";
 import type { IdLike } from "@moix197/helpers";
 import type { PopulatedTenant, VerifiedSessionUser } from "@moix197/auth/src/types";
+import { parseRequestBody } from "@/lib/parseRequestBody";
+import { z } from "zod";
 
-interface AcceptInviteBody {
-    token: string;
-    tenantId: string;
-}
+// Plain strings only: an object here would act as a query operator.
+const acceptInviteBody = z.object({
+    token: z.string().min(1),
+    tenantId: z.string().refine(isObjectIdString),
+});
 
 interface CreateResponse {
     err?: boolean;
@@ -49,15 +52,6 @@ interface PendingInviteRow {
      * `string` parameter, which passes it straight to `new Date(...)`.
      */
     expiresAt: Parameters<typeof checkDateIsAfterToday>[0];
-}
-
-/** Rejects non-string / malformed input before it reaches a Mongo filter. */
-function parseAcceptInviteBody(body: unknown): AcceptInviteBody {
-    const { token, tenantId } = (body ?? {}) as Record<string, unknown>;
-    if (typeof token !== "string" || !token || !isObjectIdString(tenantId)) {
-        throw new UserFacingError({ key: "errors.invalidId", statusCode: 400 });
-    }
-    return { token, tenantId };
 }
 
 async function findPendingInvite(tokenHash: string, tenantId: string, account: unknown) {
@@ -136,7 +130,12 @@ async function createMembershipOrReleaseInvite(
 }
 
 async function accepInvite(req: Request): Promise<CreateResponse> {
-    const { token, tenantId } = parseAcceptInviteBody(await req.json());
+    // Any failing key (or a null / non-object body) answers 400 errors.invalidId, as before.
+    const { token, tenantId } = parseRequestBody(
+        acceptInviteBody,
+        await req.json(),
+        () => ({ key: "errors.invalidId", statusCode: 400 }),
+    );
 
     const { userToken } = await requireUserWithRole({
         req,

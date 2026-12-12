@@ -11,8 +11,8 @@ import type { HookAction } from "./configHookTypes";
 import type { ItemsTableConfig } from "./configUiTypes";
 
 /**
- * Rule names `@moix197/validation` implements (the keys of its
- * `validationsPerField`; that table is checked against this union). Owned
+ * Rule names `@moix197/validation` implements (the keys of its rule registry,
+ * which `satisfies Record<ValidationRuleName, ...>`). Owned
  * here because validation depends on helpers, not the other way round.
  */
 export const VALIDATION_RULE_NAMES = [

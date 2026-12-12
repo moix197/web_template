@@ -33,7 +33,7 @@ vi.mock("@moix197/i18n/server", () => ({ serverT: (key: string) => key }));
 vi.mock("@moix197/next-server", () => ({
     getRequestContext: () => m.ctx,
     UserFacingError: class UserFacingError extends Error {
-        constructor(public readonly params: { key: string }) {
+        constructor(public readonly params: { key: string; statusCode?: number }) {
             super(params.key);
         }
     },
@@ -122,6 +122,38 @@ describe("POST /api/subscriptions/cancel-scheduled", () => {
         expect(m.deleteItemFromDb).toHaveBeenCalledWith(
             expect.objectContaining({ category: "subscriptions", id: SCHEDULED_ID }),
         );
+    });
+
+    // Characterization (zod-validation Phase 8): a malformed subscriptionId
+    // answers 400 errors.invalidId before any DB access, as before the schema.
+    it.each([
+        ["operator object", { subscriptionId: { $ne: null }, activeTenant: { _id: TENANT } }],
+        ["malformed id", { subscriptionId: "zz", activeTenant: { _id: TENANT } }],
+        ["numeric id", { subscriptionId: 5, activeTenant: { _id: TENANT } }],
+        ["missing id", { activeTenant: { _id: TENANT } }],
+        ["null body", null],
+        ["string body", SCHEDULED_ID],
+    ])("characterization: %s -> 400 errors.invalidId, no DB read", async (_label, body) => {
+        m.ctx = { body, tenantId: TENANT };
+        const err = await (m.handler as () => Promise<unknown>)().then(
+            () => { throw new Error("expected a rejection"); },
+            (e: unknown) => e,
+        );
+        expect(err).toHaveProperty("params", { key: "errors.invalidId", statusCode: 400 });
+        expect(m.getDataFromDb).not.toHaveBeenCalled();
+        expect(m.deleteItemFromDb).not.toHaveBeenCalled();
+    });
+
+    it("characterization: the subscription lookup is pinned to the verified tenant, not body values", async () => {
+        m.ctx = {
+            body: { subscriptionId: SCHEDULED_ID, activeTenant: { _id: OTHER_TENANT }, tenantId: OTHER_TENANT },
+            tenantId: TENANT,
+        };
+        await (m.handler as () => Promise<unknown>)();
+
+        expect(m.getDataFromDb).toHaveBeenNthCalledWith(1, expect.objectContaining({
+            data: { _id: SCHEDULED_ID, tenantId: SYSTEM_TENANT, parent_id: TENANT },
+        }));
     });
 
     it("rejects a caller who is not a member of the requested workspace", async () => {
