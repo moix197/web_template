@@ -292,13 +292,13 @@ File count exceeds the 3–4-file guideline; justified because a dependency flip
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `fix(deps): upgrade to mongoose 9 / mongodb 7.9 (Dependabot #850, #854)`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Review-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (root README, `packages/db/README.md`, `packages/test-utils/README.md`)
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `fix(deps): upgrade to mongoose 9 / mongodb 7.9 (Dependabot #850, #854)`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2)
+- [x] Review-driven changes reflected back into this plan file: ARBITER kept lockfile minimal (no dedupe); setupTestDb JSDoc fixed
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (root README, `packages/db/README.md`, `packages/test-utils/README.md`)
+- [x] Phase marked complete
 
 ---
 
