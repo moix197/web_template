@@ -369,7 +369,7 @@ async function findOneAndUpdateInDb<T = DbDocument>({
     return models[actualModelKey].findOneAndUpdate<T>(
         filter,
         { $set: update },
-        { new: false, runValidators: true },
+        { returnDocument: "before", runValidators: true },
     );
 }
 
@@ -431,7 +431,7 @@ async function incrementItemFieldInDb<T = DbDocument>({
     return models[actualModelKey].findOneAndUpdate<T>(
         query,
         { $inc: { [field]: amount } },
-        { new: true },
+        { returnDocument: "after" },
     );
 }
 
