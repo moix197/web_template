@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-12
 **Branch:** `feat/mongoose-9` (worktree `H:/proyectos/web_template-wt/mongoose-9`, off `develop` @ `2da9f670`)
-**Status:** pending
+**Status:** in-progress (started 2026-12-12)
 
 ## Context
 
@@ -61,7 +61,7 @@ Already done by the orchestrator: `H:/proyectos/web_template-wt/mongoose-9` on `
 
 **Steps:**
 
-- [ ] Verify `git worktree list` shows the worktree on `feat/mongoose-9`; if missing, `git worktree add ../web_template-wt/mongoose-9 -b feat/mongoose-9 2da9f670` then `npm ci`
+- [x] Verify `git worktree list` shows the worktree on `feat/mongoose-9`; if missing, `git worktree add ../web_template-wt/mongoose-9 -b feat/mongoose-9 2da9f670` then `npm ci`
 
 ---
 
