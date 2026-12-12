@@ -726,8 +726,8 @@ Haiku: a mechanical type narrowing plus conversion of 2 test sites. This narrows
 
 **Steps:**
 
-- [ ] Grep `apps packages` for bare-string `ValidationRules` usage. Expect only the 2 test sites; the `tenants.ts` / `Contact.model.ts` look-alikes are unrelated key maps.
-- [ ] Convert, remove, typecheck
+- [x] Grep `apps packages` for bare-string `ValidationRules` usage. Expect only the 2 test sites; the `tenants.ts` / `Contact.model.ts` look-alikes are unrelated key maps.
+- [x] Convert, remove, typecheck
 
 **Tests:**
 
@@ -741,15 +741,15 @@ Haiku: a mechanical type narrowing plus conversion of 2 test sites. This narrows
 
 **Verification:**
 
-- [ ] `npm test`, `npm run typecheck`, `npm run lint` exit 0
+- [x] `npm test`, `npm run typecheck`, `npm run lint` exit 0
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `refactor(validation): remove legacy bare-string rule format`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Any review-driven changes reflected back into this plan file
-- [ ] Tests written and passing
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `refactor(validation): remove legacy bare-string rule format`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2)
+- [x] Any review-driven changes reflected back into this plan file (17 bare-string test rows converted to {validation, required:true} with the same expected values; added a @ts-expect-error type test; README needed no edit; commit 724ba2db accidentally carried the Phase 11 inventory plan line; crosscheck DISAGREE overruled as false alarm)
+- [x] Tests written and passing
 - [ ] Documentation updated
 - [ ] Phase marked complete
 
