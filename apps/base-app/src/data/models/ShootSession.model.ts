@@ -169,7 +169,7 @@ ShootSessionSchema.index({ tenantId: 1, seqId: 1 });
 ShootSessionSchema.index({ tenantId: 1, visibility: 1 });
 
 // SeqId generation
-ShootSessionSchema.pre("validate", async function (next) {
+ShootSessionSchema.pre("validate", async function () {
     try {
         if (this.isNew && !this.seqId) {
             this.seqId = await getNextSeqId({
@@ -178,25 +178,21 @@ ShootSessionSchema.pre("validate", async function (next) {
                 counterModel: basicModels.counters,
             });
         }
-        next();
     } catch (error) {
         const errorMessage =
             error instanceof Error ? error.message : "Unknown error";
-        next(
-            new Error(
+        throw new Error(
                 `Failed to generate seqId for shoot session: ${errorMessage}`,
-            ),
-        );
+            );
     }
 });
 
 // Auto-compute aggregates from stops
-ShootSessionSchema.pre("validate", function (next) {
+ShootSessionSchema.pre("validate", function () {
     const aggregates = computeShootSessionAggregates(this.stops || []);
     if (aggregates.startAt !== undefined) this.startAt = aggregates.startAt;
     if (aggregates.endAt !== undefined) this.endAt = aggregates.endAt;
     this.totalHours = aggregates.totalHours;
-    next();
 });
 
 const ShootSessionModel =

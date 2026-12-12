@@ -45,7 +45,7 @@ const DeliverableSchema = new Schema<DeliverableDoc>(
 DeliverableSchema.index({ tenantId: 1, seqId: 1 });
 DeliverableSchema.index({ tenantId: 1, status: 1 });
 
-DeliverableSchema.pre("validate", async function (next) {
+DeliverableSchema.pre("validate", async function () {
     try {
         if (this.isNew && !this.seqId) {
             this.seqId = await getNextSeqId({
@@ -54,15 +54,12 @@ DeliverableSchema.pre("validate", async function (next) {
                 counterModel: basicModels.counters,
             });
         }
-        next();
     } catch (error) {
         const errorMessage =
             error instanceof Error ? error.message : "Unknown error";
-        next(
-            new Error(
+        throw new Error(
                 `Failed to generate seqId for deliverable: ${errorMessage}`,
-            ),
-        );
+            );
     }
 });
 

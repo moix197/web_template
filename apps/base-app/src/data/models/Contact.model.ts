@@ -167,7 +167,7 @@ contactSchema.index({
 type ContactSeqIdFields = { tenantId: MongooseTypes.ObjectId; seqId?: number };
 
 // Pre-save hook to generate seqId for new documents
-contactSchema.pre<HydratedDocument<ContactSeqIdFields>>("validate", async function (next) {
+contactSchema.pre<HydratedDocument<ContactSeqIdFields>>("validate", async function () {
     try {
         // Only generate seqId for new documents
         if (this.isNew && !this.seqId) {
@@ -177,13 +177,10 @@ contactSchema.pre<HydratedDocument<ContactSeqIdFields>>("validate", async functi
                 counterModel: Counter,
             });
         }
-        next();
     } catch (error) {
         const errorMessage =
             error instanceof Error ? error.message : "Unknown error";
-        next(
-            new Error(`Failed to generate seqId for contact: ${errorMessage}`),
-        );
+        throw new Error(`Failed to generate seqId for contact: ${errorMessage}`);
     }
 });
 

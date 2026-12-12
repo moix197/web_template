@@ -69,7 +69,7 @@ InterestSchema.index(
 );
 
 // Auto-generate seqId
-InterestSchema.pre("validate", async function (next) {
+InterestSchema.pre("validate", async function () {
     if (this.isNew && !this.seqId) {
         this.seqId = await getNextSeqId({
             tenantId: this.tenantId,
@@ -77,7 +77,6 @@ InterestSchema.pre("validate", async function (next) {
             counterModel: Counter,
         });
     }
-    next();
 });
 
 const Interest =

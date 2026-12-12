@@ -114,7 +114,7 @@ planSchema.virtual("priceCents").get(function () {
 // tenantId defaults to null (system plans).
 type PlanSeqIdFields = { tenantId: MongooseTypes.ObjectId | null; seqId?: number };
 
-planSchema.pre<HydratedDocument<PlanSeqIdFields>>("validate", async function (next) {
+planSchema.pre<HydratedDocument<PlanSeqIdFields>>("validate", async function () {
     try {
         // Only generate seqId for new documents
         if (this.isNew && !this.seqId) {
@@ -124,11 +124,10 @@ planSchema.pre<HydratedDocument<PlanSeqIdFields>>("validate", async function (ne
                 counterModel: Counter,
             });
         }
-        next();
     } catch (error) {
         const errorMessage =
             error instanceof Error ? error.message : "Unknown error";
-        next(new Error(`Failed to generate seqId for plan: ${errorMessage}`));
+        throw new Error(`Failed to generate seqId for plan: ${errorMessage}`);
     }
 });
 
