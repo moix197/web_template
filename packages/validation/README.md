@@ -32,19 +32,36 @@ A rule moves to the registry only with a parity table (`src/__tests__/parity/<gr
 
 `ruleRegistryCompleteness.test.ts` checks that every `VALIDATION_RULE_NAMES` entry is registered or listed in `NOT_YET_PORTED` (now `[]`), and that every registered rule has a parity table.
 
+## Category schemas (`src/schema/`)
+
+`buildCategorySchema(config, { valueType, ctx?, resolveOptions? })` returns a `zod/mini` schema for `config.forms[valueType]`:
+
+- top-level fields, dot names nested (`couple.partnerA` → `{ couple: { partnerA } }`); a field that is also a parent (`preferences` + `preferences.theme`) keeps its whole value and also runs the child rules;
+- `isActive` (optional) when the form has `hasSepareteActivationToggle`;
+- optional array sections (`arrayList` / `fieldList`): items also accept `_id` (`objectId`) and, with the section's own toggle, a required `isActive`; a non-array value fails with `<section> must be an array.`;
+- keys outside the form are stripped; the output is rebuilt from the declared paths only (the payload is never spread).
+
+Each field runs the same rule `validate()` picks (object limits, select overlay with `resolveOptions` for string sources, registry, fail closed), with the engine's semantics: a required field runs its rule even when absent, `required: false` skips empty values. Date conversion and richText sanitising are not part of the schema: they stay pre/post steps of the server write path. `ctx` (default `defaultRuleContext`) feeds time- and env-dependent rules.
+
+`InferCategoryValues<typeof config, "update">` is the schema's output type (D9: intended types, from `RuleValueTypes` in `ruleValueTypes.ts`, one key per rule name): `required: false` keys are optional, static select options become literal unions (`readonly` arrays for multi selects), numbers are ``number | `${number}` ``, dates `Date | string`, booleans `boolean | "true" | "false"`. The runtime stays as loose as today for parity rules (e.g. `text` passes numbers), so the type is narrower than what the schema accepts; that one documented assertion lives in `buildCategorySchema`. Use a literal config (`defineCategoryConfig` or `as const`); a widened config gives index-signature types.
+
+`validateValuesFromDataModelAndReturnOnlyValidOnes` validates through the same per-field schemas (`buildFieldRulesSchema`, flat keys so `bulkValidate`'s reading of dot names is kept exactly). Unchanged: its signature (incl. the default `valueType = "update"`), the whitelist (`pickAllowed`; `tenantId` only where the form lists it), all-or-throw, the case-C drop (invalid top level + valid sections returns the sections), date pre-conversion, richText post-sanitising and the error text. Known quirk kept: a dot-name field sent nested (`{ couple: { partnerA } }`) is whitelisted but not run through its rule on this path.
+
 ### Client safety
 
 `clientSafeImports.test.ts` fails if `index.ts` or any non-test file under `src/` imports `@moix197/server-helpers`, `@moix197/db`, `mongoose`, a `*/server` path or a `node:*` module.
 
 ## API / Available Methods
 
-Unchanged by the registry work.
+Unchanged by the registry work, plus `buildCategorySchema` and the type `InferCategoryValues` (Phase 6).
 
 | Module | Exports |
 |---|---|
 | `formSubmission.ts` | `validate`, `bulkValidate`, `validationsPerField` (`@deprecated`: legacy rule table, no longer read by the engine, kept as the parity oracle), `validateSafeObject`; types `FieldValidationRule`, `ValidationRules`, `FieldValidationError` |
 | `validations.ts` | `validateFormAndLaunchActions`, `validateValuesFromDataModelAndReturnOnlyValidOnes` (server write path: whitelist + all-or-throw), `convertStringDatesToDateObjects`; types `FormActionResult`, `FieldDef`, `OptionsResolver` |
 | `formTyping.ts` | leaf validators (`validateEmptyString`, `validateAmpleText`, `validatePlainText`, `validateRichText`, `validateNumbers`, `validateDate`, `validateEmail`, `validateObjectId`, `validateFileObject`, `validateBoolean`, ...), `isAllowedFileUrl`, `createSelectValidator`, `createMultiSelectValidator` |
+| `schema/buildCategorySchema.ts` | `buildCategorySchema(config, { valueType, ctx?, resolveOptions? })` |
+| `schema/inferCategoryValues.ts` | type `InferCategoryValues<TConfig, TForm>` |
 | `checkTimePassed.ts` | `checkTimePassed`, `checkSecondDateComesAfter`, `checkDateIsAfterToday` |
 
-The registry modules are internal (not re-exported from the barrel).
+The registry modules and the other `src/schema/` helpers (`buildFieldRulesSchema`, `RuleValueTypes`) are internal (not re-exported from the barrel).

@@ -1,12 +1,25 @@
 import {
     bulkValidate,
     type FieldValidationError,
-    type FieldValidationRule,
     type ValidationRules,
 } from "./formSubmission";
 import { isRecord as isObjectLike } from "@moix197/helpers/src/configHelpers/readFormFields";
 import { getNestedValue, setNestedValue, zonedWallClockToUtc, type ValidatedFieldDef } from "@moix197/helpers";
 import { sanitizeRichTextHtml } from "@moix197/helpers/src/sanitizeHtml";
+import { defaultRuleContext } from "../rules/ruleContext";
+import {
+    buildFieldRulesSchema,
+    issuesToFieldErrors,
+    ACTIVE_TOGGLE_FIELD,
+    ITEM_ID_FIELD,
+    readFormsDef,
+    toSchemaField,
+    type ArraySection,
+    type OptionsResolver,
+    type SchemaField,
+} from "../schema/buildCategorySchema";
+
+export type { OptionsResolver };
 
 /** What a form submit callback may report back (`err` marks a handled failure). */
 export interface FormActionResult {
@@ -76,28 +89,18 @@ function buildErrorMessageFromArray(errResult: FieldValidationError[]) {
 /** The field slice validation reads (shared config type; `required` defaults to true). */
 export type FieldDef = ValidatedFieldDef;
 
-// Resolves a dynamic options source (e.g. "roles") to its allowed options.
-// Return undefined when the source cannot be resolved: the field then keeps
-// its previous behaviour (validated by its `validation` type only).
-export type OptionsResolver = (
-    source: string,
-) => Array<string | { value: string; name?: unknown }> | undefined;
+type FieldRulesSchema = ReturnType<typeof buildFieldRulesSchema>;
 
-function resolveFieldOptions(
-    options: FieldDef["options"],
-    resolveOptions?: OptionsResolver,
-): FieldValidationRule["options"] {
-    if (typeof options !== "string" || !resolveOptions) return options;
-    return resolveOptions(options) ?? options;
+/** The generated per-field schema (same rules and order as `bulkValidate`). */
+function buildServerFieldsSchema(fields: readonly SchemaField[]): FieldRulesSchema {
+    return buildFieldRulesSchema(fields, defaultRuleContext);
 }
-type ArraySection = { name: string; values: readonly FieldDef[]; hasSepareteActivationToggle?: boolean };
-type FieldListSection = { name: string; values: readonly FieldDef[]; hasSepareteActivationToggle?: boolean };
-type FormsDef = {
-    hasSepareteActivationToggle?: boolean;
-    values?: readonly FieldDef[];
-    arrayList?: readonly ArraySection[];
-    fieldList?: readonly FieldListSection[];
-};
+
+/** Parses `data` and returns the engine's per-field errors (`[]` when valid). */
+function fieldErrors(schema: FieldRulesSchema, data: unknown): FieldValidationError[] {
+    const parsed = schema.safeParse(data);
+    return parsed.success ? [] : issuesToFieldErrors(parsed.error.issues);
+}
 
 // Small helpers
 function pickAllowed(obj: Record<string, unknown>, allowed: string[]) {
@@ -183,27 +186,6 @@ function convertStringDatesToDateObjects(
     return converted;
 }
 
-function isOptionalArray(value: unknown): boolean {
-    return value === undefined || Array.isArray(value);
-}
-
-// Config registries are code-defined but heterogeneous (`forms` mixes form
-// definitions such as create/update with entries like `defaultValues`), so
-// they stay `unknown` until narrowed here.
-function readFormsDef(
-    config: unknown,
-    valueType: string,
-): FormsDef | undefined {
-    if (!isObjectLike(config) || !isObjectLike(config.forms)) return undefined;
-    const def = config.forms[valueType];
-    if (!isObjectLike(def)) return undefined;
-    const isShapeValid =
-        isOptionalArray(def.values) &&
-        isOptionalArray(def.arrayList) &&
-        isOptionalArray(def.fieldList);
-    return isShapeValid ? def : undefined;
-}
-
 function validateValuesFromDataModelAndReturnOnlyValidOnes({
     configs,
     category,
@@ -235,7 +217,7 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
     const formDef = readFormsDef(configs[category], valueType);
     const allowIsActiveToggle = !!formDef?.hasSepareteActivationToggle;
     const arrayList: readonly ArraySection[] = formDef?.arrayList || [];
-    const fieldList: readonly FieldListSection[] = formDef?.fieldList || [];
+    const fieldList: readonly ArraySection[] = formDef?.fieldList || [];
 
     // Combine arrayList and fieldList for unified processing
     const allArraySections = [...arrayList, ...fieldList];
@@ -292,37 +274,15 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
                 continue;
             }
 
-            // Build validation map from schema
-            const itemValidationMap = (section.values || []).reduce<
-                Record<string, FieldValidationRule>
-            >(
-                (acc, f) => {
-                    acc[f.name] = {
-                        validation: f.validation,
-                        required: f.required !== false, // Default to true if undefined
-                        options: resolveFieldOptions(f.options, resolveOptions),
-                        type: f.type,
-                        maxDepth: f.maxDepth,
-                        allowArrays: f.allowArrays,
-                    };
-                    return acc;
-                },
-                {},
-            );
+            // Item rules from the section schema, plus the technical fields (last wins, as before)
+            const itemFields: SchemaField[] = [
+                ...(section.values || []).map((f) => toSchemaField(f, resolveOptions)),
+                ITEM_ID_FIELD,
+                ...(section.hasSepareteActivationToggle ? [ACTIVE_TOGGLE_FIELD] : []),
+            ];
 
-            // enforce technical fields when present
-            itemValidationMap["_id"] = {
-                validation: "objectId",
-                required: true,
-            };
-            if (section.hasSepareteActivationToggle) {
-                itemValidationMap["isActive"] = {
-                    validation: "boolean",
-                    required: true,
-                };
-            }
-
-            const allowedItemKeys = new Set(Object.keys(itemValidationMap));
+            const allowedItemKeys = new Set(itemFields.map((f) => f.name));
+            const itemSchema = buildServerFieldsSchema(itemFields);
             const cleaned: Array<Record<string, unknown>> = [];
 
             items.forEach((raw) => {
@@ -341,8 +301,7 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
                     tenantTimezone,
                 );
 
-                const errs =
-                    bulkValidate(convertedItem, itemValidationMap) || [];
+                const errs = fieldErrors(itemSchema, convertedItem);
                 if (errs.length > 0) {
                     const msg = buildErrorMessageFromArray(errs);
                     arrayErrors.push(msg);
@@ -375,25 +334,12 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
     ) {
         // Only create validation rules for fields that are actually provided
 
-        const validationMap = validFields
+        const topFields: SchemaField[] = validFields
             .filter((f) => f.name in providedTop)
-            .reduce<Record<string, FieldValidationRule>>(
-                (acc, f) => {
-                    acc[f.name] = {
-                        validation: f.validation,
-                        required: f.required !== false, // Default to true if undefined
-                        options: resolveFieldOptions(f.options, resolveOptions),
-                        type: f.type,
-                        maxDepth: f.maxDepth,
-                        allowArrays: f.allowArrays,
-                    };
-                    return acc;
-                },
-                {},
-            );
+            .map((f) => toSchemaField(f, resolveOptions));
 
         if (allowIsActiveToggle && "isActive" in providedTop) {
-            validationMap.isActive = { validation: "boolean", required: true }; // accept { isActive: true/false }
+            topFields.push(ACTIVE_TOGGLE_FIELD); // accept { isActive: true/false }
         }
 
         // Convert string dates to Date objects before validation
@@ -404,14 +350,14 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
         );
 
         // Apply the same pattern as array validation - use pickAllowed to get unflattened structure
-        // This ensures bulkValidate receives properly structured nested data
+        // This ensures the rules read properly structured nested data
         const unflattenedData = pickAllowed(
             convertedTop,
-            Object.keys(validationMap),
+            topFields.map((f) => f.name),
         );
 
-        // Use the unflattened data with the validation map (same pattern as array validation)
-        const errs = bulkValidate(unflattenedData, validationMap) || [];
+        // Validate the unflattened data with the generated schema (same pattern as array validation)
+        const errs = fieldErrors(buildServerFieldsSchema(topFields), unflattenedData);
         if (errs.length > 0) {
             topErrors = buildErrorMessageFromArray(errs);
         } else {
