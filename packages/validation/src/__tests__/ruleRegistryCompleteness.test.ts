@@ -4,25 +4,18 @@ import { ruleRegistry } from "../rules/registry";
 import type { ParityTables } from "./parity/parityHarness";
 import { identifierRuleTables } from "./parity/identifierRules.table";
 import { numberDateRuleTables } from "./parity/numberDateRules.table";
+import { structuredRuleTables } from "./parity/structuredRules.table";
 import { textRuleTables } from "./parity/textRules.table";
 
 /** Rule names still on the legacy chain. Shrinks every rule phase; `[]` after Phase 5. */
-const NOT_YET_PORTED: readonly ValidationRuleName[] = [
-    "richText",
-    "paymentMethods",
-    "redeem",
-    "target",
-    "vesting",
-    "object",
-    "fileObject",
-    "mentionsArray",
-];
+const NOT_YET_PORTED: readonly ValidationRuleName[] = ["paymentMethods", "redeem", "target", "vesting"];
 
 /** Every parity table file registers its tables here. */
 const parityTables: ParityTables = {
     ...textRuleTables,
     ...identifierRuleTables,
     ...numberDateRuleTables,
+    ...structuredRuleTables,
 };
 
 const registered = Object.keys(ruleRegistry).sort();
