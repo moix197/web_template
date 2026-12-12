@@ -1,5 +1,6 @@
 import { isRecord as isObjectLike } from "@moix197/helpers/src/configHelpers/readFormFields";
 import type { ValidatedFieldOption } from "@moix197/helpers/src/types/config/configFieldTypes";
+import { fileStorageUrlPrefixes } from "../rules/fileStorageUrl";
 
 //import { PublicKey } from "@solana/web3.js";
 
@@ -341,22 +342,10 @@ function validateApiCredential(value: string) {
 // Origins a stored file URL may use. Read as literal NEXT_PUBLIC_* accesses so
 // Next.js inlines them in client bundles as well.
 function getFileStorageUrlPrefixes(): string[] {
-    const prefixes: string[] = [];
-    const supabaseUrl = parseHttpUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
-    if (supabaseUrl) prefixes.push(`${supabaseUrl.origin}/storage/v1/`);
-    const localBaseUrl = parseHttpUrl(process.env.NEXT_PUBLIC_IMAGE_BASE_URL);
-    if (localBaseUrl) prefixes.push(localBaseUrl.href.replace(/\/+$/, "") + "/");
-    return prefixes;
-}
-
-function parseHttpUrl(value: unknown): URL | null {
-    if (typeof value !== "string" || value.length === 0) return null;
-    try {
-        const parsed = new URL(value);
-        return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed : null;
-    } catch {
-        return null;
-    }
+    return fileStorageUrlPrefixes({
+        supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+        imageBaseUrl: process.env.NEXT_PUBLIC_IMAGE_BASE_URL,
+    });
 }
 
 /**

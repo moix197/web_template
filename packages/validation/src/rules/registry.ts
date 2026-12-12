@@ -4,6 +4,7 @@ import { dateRules } from "./dateRules";
 import { identifierRules } from "./identifierRules";
 import { numberRules } from "./numberRules";
 import { defaultRuleContext, type RuleContext } from "./ruleContext";
+import { structuredRules } from "./structuredRules";
 import { textRules } from "./textRules";
 
 /**
@@ -15,6 +16,7 @@ export const ruleRegistry: Partial<Record<ValidationRuleName, RuleSchemaFactory 
     ...identifierRules,
     ...numberRules,
     ...dateRules,
+    ...structuredRules,
 };
 
 function isRegisteredRuleName(name: string): name is ValidationRuleName {
