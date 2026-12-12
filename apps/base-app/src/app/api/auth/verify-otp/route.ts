@@ -47,6 +47,20 @@ import { NextResponse } from "next/server";
 import { resolveSessionMaxAgeSeconds } from "@moix197/auth/src/server/sessionPolicy";
 import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 import { usesSecureSessionCookie } from "@moix197/auth/src/server/sessionCookie";
+import { parseRequestBody } from "@/lib/parseRequestBody";
+import { z } from "zod";
+
+// Key order = check order: email is reported before otpCode.
+const verifyOtpBody = z.object({
+    email: z.string().min(1),
+    otpCode: z.string().min(1),
+});
+
+/** Same keys/status verifyOtpCode returns for these fields (its guards stay). */
+const verifyOtpBodyError = (issue: z.core.$ZodIssue) => ({
+    key: issue.path[0] === "otpCode" ? "errors.otpCodeRequired" : "errors.emailRequired",
+    statusCode: 400,
+});
 
 /** Same cookie name Auth.js reads for this request (https → `__Secure-`). */
 function getSessionCookieName(req: Request): string {
@@ -56,8 +70,7 @@ function getSessionCookieName(req: Request): string {
 }
 
 async function handleVerifyOtp(req: Request) {
-    const body = await req.json();
-    const { email, otpCode } = body;
+    const body: unknown = await req.json();
 
     await connectToDatabase();
 
@@ -71,6 +84,9 @@ async function handleVerifyOtp(req: Request) {
         console.error("[verify-otp] no session secret (AUTH_SECRET/NEXTAUTH_SECRET/APP_SECRET)");
         throw new UserFacingError({ key: "errors.serverConfigError", statusCode: 500 });
     }
+
+    // After the secret check, so a config error keeps precedence.
+    const { email, otpCode } = parseRequestBody(verifyOtpBody, body, verifyOtpBodyError);
 
     // basicModels values form a union of heterogeneous Model types,
     // so indexing widens method overloads into an incompatible union.
