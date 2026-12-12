@@ -17,6 +17,12 @@
                 "VERCEL"
             ]
         },
+        "@moix197/rate-limit#build": {
+            "dependsOn": [
+                "^build"
+            ],
+            "outputs": []
+        },
         "test": {
             "outputs": [
                 "coverage/**"
