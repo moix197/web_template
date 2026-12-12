@@ -10,6 +10,7 @@ import {
     validateDate,
     validateDateIsCompleted,
     validateEmptyString,
+    validateUserStatus,
     validatePrice,
     validateName,
     validateRelativeURL,
@@ -377,20 +378,6 @@ function validateDateIsAfterToday(value: string) {
         err: true,
         message:
             "the date cannot be set prior to today, please update and try again",
-    };
-}
-
-function validateUserStatus(value: unknown) {
-    let statusValues = ["active", "inactive", "hold", "revision"];
-    if (statusValues.some((status) => status === value)) {
-        return {
-            err: false,
-        };
-    }
-
-    return {
-        err: true,
-        message: "Invalid status value, please check and try again",
     };
 }
 
