@@ -1,4 +1,5 @@
 import * as z from "zod/mini";
+import type { RuleContext } from "./ruleContext";
 
 /** One step's outcome, and one entry of `FieldValidationError.result`. */
 export interface ValidationResponse {
@@ -20,7 +21,7 @@ export type FieldValidator = {
 export type RuleSchema = z.ZodMiniType<unknown, unknown>;
 
 /** Registry entry. `null` (used from Phase 5) marks a rule that always fails as "missing rules". */
-export type RuleSchemaFactory = () => RuleSchema;
+export type RuleSchemaFactory = (ctx: RuleContext) => RuleSchema;
 
 /**
  * Builds a rule from the legacy leaf validators it replaces. Every step runs,

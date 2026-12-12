@@ -3,37 +3,27 @@ import { VALIDATION_RULE_NAMES, type ValidationRuleName } from "@moix197/helpers
 import { ruleRegistry } from "../rules/registry";
 import type { ParityTables } from "./parity/parityHarness";
 import { identifierRuleTables } from "./parity/identifierRules.table";
+import { numberDateRuleTables } from "./parity/numberDateRules.table";
 import { textRuleTables } from "./parity/textRules.table";
 
 /** Rule names still on the legacy chain. Shrinks every rule phase; `[]` after Phase 5. */
 const NOT_YET_PORTED: readonly ValidationRuleName[] = [
-    "totalAmount",
-    "amount",
-    "integer",
     "richText",
-    "parts",
-    "number",
-    "date",
-    "launch",
-    "end",
     "paymentMethods",
-    "boolean",
     "redeem",
-    "price",
-    "discount",
     "target",
     "vesting",
-    "initialAmount",
-    "availableAmount",
-    "toBuyAmount",
-    "lockedAmount",
     "object",
     "fileObject",
     "mentionsArray",
 ];
 
 /** Every parity table file registers its tables here. */
-const parityTables: ParityTables = { ...textRuleTables, ...identifierRuleTables };
+const parityTables: ParityTables = {
+    ...textRuleTables,
+    ...identifierRuleTables,
+    ...numberDateRuleTables,
+};
 
 const registered = Object.keys(ruleRegistry).sort();
 
