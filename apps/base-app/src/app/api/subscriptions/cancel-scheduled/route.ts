@@ -7,11 +7,13 @@ import { getDataFromDb, deleteItemFromDb, updateItemFromDb } from "@moix197/db/s
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { isObjectIdString } from "@moix197/helpers";
 import type { CheckoutSessionDoc, SubscriptionDoc } from "@moix197/payments/server";
+import { parseRequestBody } from "@/lib/parseRequestBody";
+import { z } from "zod";
 
-interface CancelScheduledRequest {
-    subscriptionId: string;
-    activeTenant: { _id: string };
-}
+// activeTenant is read only by tenantIdFrom (raw body); the handler uses ctx.tenantId.
+const cancelScheduledBody = z.object({
+    subscriptionId: z.string().refine(isObjectIdString),
+});
 
 /** `subscriptions` row as read (lean, so the activation date is a `Date`). */
 type ScheduledSubscriptionRow = Omit<SubscriptionDoc, "scheduledActivationDate"> & {
@@ -25,10 +27,12 @@ interface CancelScheduledResponse {
 
 async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
     const ctx = getRequestContext();
-    const body = ctx.body as CancelScheduledRequest;
-    if (!isObjectIdString(body?.subscriptionId)) {
-        throw new UserFacingError({ key: "errors.invalidId", statusCode: 400 });
-    }
+    // A missing / non-ObjectId id (or a null / non-object body) answers 400 errors.invalidId, as before.
+    const { subscriptionId } = parseRequestBody(
+        cancelScheduledBody,
+        ctx.body,
+        () => ({ key: "errors.invalidId", statusCode: 400 }),
+    );
 
     const systemTenantId = requireSystemTenantId();
     // Tenant of the membership the auth middleware verified (resolved from
@@ -39,7 +43,7 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
     const subscriptions = await getDataFromDb<ScheduledSubscriptionRow>({
         category: "subscriptions",
         data: {
-            _id: body.subscriptionId,
+            _id: subscriptionId,
             tenantId: systemTenantId,
             parent_id: userTenantId,
         },

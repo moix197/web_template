@@ -12,7 +12,7 @@ import { getPaymentEncryptionKeys } from "@moix197/helpers/src/server/appSecrets
 import {
     prepareCredentialUpdate,
     readCredentialUpdateSet,
-    toCallbackError,
+    toError,
     toCredentialsObject,
 } from "../../lib/mongooseCredentialHooks";
 
@@ -60,7 +60,7 @@ EmailIntegrationSchema.index(
 EmailIntegrationSchema.index({ tenantId: 1, status: 1 });
 
 // Encryption middleware for save operations
-EmailIntegrationSchema.pre("save", function (next) {
+EmailIntegrationSchema.pre("save", function () {
     if (
         this.credentials &&
         Object.keys(this.credentials).length > 0 &&
@@ -83,25 +83,23 @@ EmailIntegrationSchema.pre("save", function (next) {
             );
         } catch (error) {
             console.error("Encryption failed:", error);
-            return next(toCallbackError(error));
+            throw toError(error);
         }
     }
-
-    next();
 });
 
 // Encryption middleware for update operations
 EmailIntegrationSchema.pre(
     ["updateOne", "findOneAndUpdate", "updateMany"],
-    async function (next) {
+    async function () {
         try {
             prepareCredentialUpdate(this.getUpdate(), this.getFilter());
         } catch (error) {
-            return next(toCallbackError(error));
+            throw toError(error);
         }
         // No update.$set (after lifting top-level credential keys): nothing below applies.
         const $set = readCredentialUpdateSet(this.getUpdate());
-        if (!$set) return next();
+        if (!$set) return;
 
         if ($set.credentials) {
             const credentials = $set.credentials;
@@ -144,7 +142,7 @@ EmailIntegrationSchema.pre(
                     );
                 } catch (error) {
                     console.error("Encryption failed during update:", error);
-                    return next(toCallbackError(error));
+                    throw toError(error);
                 }
             }
         }
@@ -190,8 +188,6 @@ EmailIntegrationSchema.pre(
                 $set.credentials = encryptCredentials(merged, masterKey, salt, tenantId);
             }
         }
-
-        next();
     }
 );
 

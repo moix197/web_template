@@ -19,6 +19,7 @@
     },
     "dependencies": {
         "@moix197/helpers": "*",
-        "react": "*"
+        "react": "*",
+        "zod": "^4.6.7"
     }
 }

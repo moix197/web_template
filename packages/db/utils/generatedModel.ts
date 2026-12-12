@@ -11,7 +11,7 @@
  * category, the field and the supported types.
  */
 import mongoose, { Schema } from "mongoose";
-import type { Model, SchemaDefinition, SchemaDefinitionProperty, Types } from "mongoose";
+import type { HydratedDocument, Model, SchemaDefinition, SchemaDefinitionProperty, Types } from "mongoose";
 import {
     canCreateWithoutActiveTenant,
     createFormValues,
@@ -195,7 +195,7 @@ export function buildGeneratedCategorySchema(category: string, config: CategoryC
 
 /** Fills `seqId` per tenant on insert. Without a tenant it does nothing, so validation rejects the document. */
 function addSeqIdHook(schema: Schema<GeneratedCategoryDoc>, category: string, counterModel: CounterModel): void {
-    schema.pre("validate", async function () {
+    schema.pre<HydratedDocument<GeneratedCategoryDoc>>("validate", async function () {
         if (!this.isNew || this.seqId != null || this.tenantId == null) return;
         this.seqId = await getNextSeqId({ tenantId: this.tenantId, category, counterModel });
     });

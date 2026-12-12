@@ -12,7 +12,7 @@ import { getPaymentEncryptionKeys } from "@moix197/helpers/src/server/appSecrets
 import {
     prepareCredentialUpdate,
     readCredentialUpdateSet,
-    toCallbackError,
+    toError,
     toCredentialsObject,
 } from "../../lib/mongooseCredentialHooks";
 
@@ -56,7 +56,7 @@ const MerchantAccountSchema = new Schema(
 MerchantAccountSchema.index({ tenantId: 1, provider: 1 }, { unique: true });
 
 // Encryption middleware for save operations
-MerchantAccountSchema.pre("save", function (next) {
+MerchantAccountSchema.pre("save", function () {
     // Only encrypt if credentials exist and are not already encrypted
     if (
         this.credentials &&
@@ -83,25 +83,23 @@ MerchantAccountSchema.pre("save", function (next) {
             );
         } catch (error) {
             console.error("Encryption failed:", error);
-            return next(toCallbackError(error));
+            throw toError(error);
         }
     }
-
-    next();
 });
 
 // Encryption middleware for update operations (updateOne, findOneAndUpdate, etc.)
 MerchantAccountSchema.pre(
     ["updateOne", "findOneAndUpdate", "updateMany"],
-    async function (next) {
+    async function () {
         try {
             prepareCredentialUpdate(this.getUpdate(), this.getFilter());
         } catch (error) {
-            return next(toCallbackError(error));
+            throw toError(error);
         }
         // No update.$set (after lifting top-level credential keys): nothing below applies.
         const $set = readCredentialUpdateSet(this.getUpdate());
-        if (!$set) return next();
+        if (!$set) return;
 
         // Check for EITHER full credentials object OR flattened credential fields
         let hasCredentialUpdate = false;
@@ -222,11 +220,9 @@ MerchantAccountSchema.pre(
                 $set.credentials = encrypted;
             } catch (error) {
                 console.error("Encryption failed during update:", error);
-                return next(toCallbackError(error));
+                throw toError(error);
             }
         }
-
-        next();
     }
 );
 

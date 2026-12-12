@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { validate, bulkValidate } from "../utils/formSubmission";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "../utils/validations";
+import type { ValidationRules } from "../utils/formSubmission";
+
+// ─── Type-level: bare strings are no longer allowed ─────────────────
+
+// @ts-expect-error bare strings are no longer part of ValidationRules type
+const _shouldFailCompile: ValidationRules = { title: "text" };
 
 // ─── validate (single field) ─────────────────────────────────────────
 
@@ -10,13 +16,13 @@ describe("validate", () => {
             "title",
             "My Project",
             {},
-            { title: "text" }
+            { title: { validation: "text", required: true } }
         );
         expect(result.err).toBe(false);
     });
 
     it("fails empty required text field", () => {
-        const result = validate("title", "", {}, { title: "text" });
+        const result = validate("title", "", {}, { title: { validation: "text", required: true } });
         expect(result.err).toBe(true);
         expect(result.result.length).toBeGreaterThan(0);
     });
@@ -26,7 +32,7 @@ describe("validate", () => {
             "unknownField",
             "value",
             {},
-            { unknownField: "nonexistentType" }
+            { unknownField: { validation: "nonexistentType", required: true } }
         );
         expect(result.err).toBe(true);
     });
@@ -41,7 +47,7 @@ describe("validate", () => {
             "event",
             { location: { name: "NYC" } },
             {},
-            { "event.location.name": "text" }
+            { "event.location.name": { validation: "text", required: true } }
         );
         expect(result.err).toBe(false);
     });
@@ -81,7 +87,7 @@ describe("validate", () => {
             "email",
             "user@test.com",
             {},
-            { email: "email" }
+            { email: { validation: "email", required: true } }
         );
         expect(result.err).toBe(false);
     });
@@ -91,7 +97,7 @@ describe("validate", () => {
             "email",
             "not-an-email",
             {},
-            { email: "email" }
+            { email: { validation: "email", required: true } }
         );
         expect(result.err).toBe(true);
     });
@@ -103,7 +109,7 @@ describe("bulkValidate", () => {
     it("returns empty array when all fields valid", () => {
         const result = bulkValidate(
             { title: "Test", email: "a@b.com" },
-            { title: "text", email: "email" }
+            { title: { validation: "text", required: true }, email: { validation: "email", required: true } }
         );
         expect(result).toEqual([]);
     });
@@ -111,7 +117,7 @@ describe("bulkValidate", () => {
     it("returns errors for invalid fields", () => {
         const result = bulkValidate(
             { title: "", email: "bad" },
-            { title: "text", email: "email" }
+            { title: { validation: "text", required: true }, email: { validation: "email", required: true } }
         );
         expect(result.length).toBeGreaterThan(0);
         expect(result.every((e) => e.err)).toBe(true);
@@ -122,7 +128,7 @@ describe("bulkValidate", () => {
         // which disabled the depth check.
         const result = bulkValidate(
             { meta: { a: { b: { c: { d: { e: 1 } } } } } },
-            { meta: "object" }
+            { meta: { validation: "object", required: true } }
         );
         expect(result).toHaveLength(1);
         expect(result[0].result[0].message).toContain("nesting too deep");
@@ -131,7 +137,7 @@ describe("bulkValidate", () => {
     it("validates nested fields via dot notation", () => {
         const result = bulkValidate(
             { event: { location: { name: "NYC" } } },
-            { "event.location.name": "text" }
+            { "event.location.name": { validation: "text", required: true } }
         );
         expect(result).toEqual([]);
     });
@@ -421,12 +427,12 @@ describe("validate — end date path", () => {
     it("passes a valid future date", () => {
         const futureDate = new Date();
         futureDate.setFullYear(futureDate.getFullYear() + 1);
-        const result = validate("end", futureDate, {}, { end: "end" });
+        const result = validate("end", futureDate, {}, { end: { validation: "end", required: true } });
         expect(result.err).toBe(false);
     });
 
     it("rejects empty string", () => {
-        const result = validate("end", "", {}, { end: "end" });
+        const result = validate("end", "", {}, { end: { validation: "end", required: true } });
         expect(result.err).toBe(true);
     });
 });
@@ -600,11 +606,11 @@ describe("object validation rule limits", () => {
     const depth4 = { a: { b: { c: { d: { x: 1 } } } } };
 
     it("user-submitted object: depth 3 passes", () => {
-        expect(bulkValidate({ meta: depth3 }, { meta: "object" })).toEqual([]);
+        expect(bulkValidate({ meta: depth3 }, { meta: { validation: "object", required: true } })).toEqual([]);
     });
 
     it("user-submitted object: depth 4 fails with the default limit", () => {
-        const result = bulkValidate({ meta: depth4 }, { meta: "object" });
+        const result = bulkValidate({ meta: depth4 }, { meta: { validation: "object", required: true } });
         expect(result).toHaveLength(1);
         expect(result[0].result[0].message).toContain("nesting too deep (max 3 levels)");
     });
@@ -615,7 +621,7 @@ describe("object validation rule limits", () => {
     });
 
     it("maxDepth on the rule raises the limit for that field only", () => {
-        const rules = { big: { validation: "object", maxDepth: 6 }, small: "object" };
+        const rules = { big: { validation: "object", maxDepth: 6 }, small: { validation: "object", required: true } };
         const result = bulkValidate({ big: depth4, small: depth4 }, rules);
         expect(result.map((r) => r.name)).toEqual(["small"]);
     });

@@ -3,7 +3,8 @@
  * A malformed value is a warning naming the variable (never the value); unset is silent.
  * `default` documents what the read site uses when unset; the reads are not rewritten.
  */
-import { defineEnvRule, isSet, type EnvIssue, type EnvMap, type EnvRule } from "../ruleKit";
+import { z } from "zod";
+import { defineEnvRule, isSet, matchesSchema, type EnvIssue, type EnvMap, type EnvRule } from "../ruleKit";
 
 export type KnobKind = "int" | "number" | "intList" | "bool" | "cron" | "enum";
 
@@ -84,30 +85,32 @@ export const knobs: readonly Knob[] = [
     oneOf("MCP_TRANSPORT", "stdio", ["stdio", "http"]),
 ];
 
-const BOOL_VALUES = ["true", "false", "1", "0"];
+const BOOL_VALUES = ["true", "false", "1", "0"] as const;
+const INT = /^\d+$/;
 const CRON_FIELD = /^[0-9*/,\-?A-Za-z]+$/;
 
 function isInRange(n: number, knob: Knob): boolean {
     return n >= (knob.min ?? Number.NEGATIVE_INFINITY) && n <= (knob.max ?? Number.POSITIVE_INFINITY);
 }
 
-function isValidKnobValue(knob: Knob, raw: string): boolean {
-    const value = raw.trim();
+const trimmed = () => z.string().trim();
+const lowered = () => trimmed().toLowerCase();
+
+/** One Zod schema per knob kind; accepts exactly what the hand-written checks accepted. */
+function knobSchema(knob: Knob): z.ZodType {
     switch (knob.kind) {
         case "int":
-            return /^\d+$/.test(value) && isInRange(Number(value), knob);
+            return trimmed().regex(INT).refine((v) => isInRange(Number(v), knob));
         case "number":
-            return value !== "" && Number.isFinite(Number(value)) && isInRange(Number(value), knob);
+            return trimmed().min(1).refine((v) => Number.isFinite(Number(v)) && isInRange(Number(v), knob));
         case "intList":
-            return value.split(",").every((part) => /^\d+$/.test(part.trim()));
+            return trimmed().transform((v) => v.split(",").map((part) => part.trim())).pipe(z.array(z.string().regex(INT)));
         case "bool":
-            return BOOL_VALUES.includes(value.toLowerCase());
-        case "cron": {
-            const fields = value.split(/\s+/);
-            return (fields.length === 5 || fields.length === 6) && fields.every((f) => CRON_FIELD.test(f));
-        }
+            return lowered().pipe(z.enum(BOOL_VALUES));
+        case "cron":
+            return trimmed().transform((v) => v.split(/\s+/)).pipe(z.array(z.string().regex(CRON_FIELD)).min(5).max(6));
         case "enum":
-            return (knob.values ?? []).includes(value.toLowerCase());
+            return lowered().pipe(z.enum(knob.values ?? []));
     }
 }
 
@@ -131,7 +134,7 @@ function describeExpected(knob: Knob): string {
 
 export function checkKnobs(env: EnvMap, table: readonly Knob[] = knobs): EnvIssue[] {
     return table
-        .filter((knob) => isSet(env, knob.name) && !isValidKnobValue(knob, env[knob.name] ?? ""))
+        .filter((knob) => isSet(env, knob.name) && !matchesSchema(env, knob.name, knobSchema(knob)))
         .map((knob) => ({
             rule: "knob",
             severity: "warn" as const,

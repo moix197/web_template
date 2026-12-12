@@ -26,7 +26,7 @@ describe("incrementItemFieldInDb", () => {
         const [filter, update, options] = tokens.findOneAndUpdate.mock.calls[0];
         expect(filter).toEqual({ _id: new ObjectId(ITEM), attempts: { $lt: 5 } });
         expect(update).toEqual({ $inc: { attempts: 1 } });
-        expect(options).toEqual(expect.objectContaining({ new: true }));
+        expect(options).toEqual(expect.objectContaining({ returnDocument: "after" }));
     });
 
     it("returns null when nothing matched (missing or at the cap)", async () => {

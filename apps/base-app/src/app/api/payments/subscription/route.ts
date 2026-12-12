@@ -30,12 +30,16 @@ import type {
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { isCurrencySupportedByAccount, resolvePaymentBaseUrl } from "@moix197/helpers";
 import { readProperty } from "@moix197/helpers/src/propertyAccess";
+import { z } from "zod";
 
-interface SubscriptionRequest {
-    newPlanId: string;
-    merchantAccountId?: string;
-    activeTenant: { _id: string };
-}
+// Ids reach DB filters: plain ObjectId strings only (an object would act as a
+// query operator). merchantAccountId may be omitted on downgrades, which never
+// charge (null still fails). activeTenant._id is only the tenant fallback below.
+const subscriptionBody = z.object({
+    newPlanId: z.string().refine(isObjectIdString),
+    merchantAccountId: z.string().refine(isObjectIdString).optional(),
+    activeTenant: z.object({ _id: z.unknown() }).optional(),
+});
 
 interface SubscriptionResponseData {
     subscriptionId: string;
@@ -182,27 +186,21 @@ function readProviderErrorMessage(error: unknown): unknown {
  */
 async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
     const ctx = getRequestContext();
-    const body = ctx.body as SubscriptionRequest;
     const userToken = ctx.userToken;
     // Unreachable: routeConfig.auth (requiredPermissions) makes authMiddleware
     // set the verified token or reject the request before the handler runs.
     if (!userToken) throw new Error("No verified session for this request.");
 
+    const parsed = subscriptionBody.safeParse(ctx.body);
     // SECURITY: the workspace whose membership the auth middleware verified
     // (tenantIdFrom reads body.activeTenant._id).
-    const userTenantId = String(ctx.tenantId ?? body.activeTenant._id);
+    const userTenantId = String(ctx.tenantId ?? parsed.data?.activeTenant?._id);
     const systemTenantId = requireSystemTenantId();
 
-    // Ids reach DB filters: reject anything that isn't a plain ObjectId string
-    // (an object would act as a query operator). merchantAccountId may be
-    // omitted on downgrades, which never charge.
-    if (
-        !isObjectIdString(body.newPlanId) ||
-        (body.merchantAccountId !== undefined &&
-            !isObjectIdString(body.merchantAccountId))
-    ) {
+    if (!parsed.success) {
         return { err: true, message: "A valid plan and merchant account id are required" };
     }
+    const body = parsed.data;
 
     // Validate tenant exists and user has access
     const tenants = await getDataFromDb({
