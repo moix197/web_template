@@ -3,10 +3,12 @@
  * ERROR (via `prodError`) only for the five rollout-rule conditions that already
  * break startup or sign-in today; everything else is a warning.
  */
+import { z } from "zod";
 import {
     anySet,
     defineEnvRule,
     isSet,
+    matchesSchema,
     prodError,
     secretOk,
     type EnvIssue,
@@ -14,6 +16,8 @@ import {
 } from "../ruleKit";
 
 const MIN_EXPLICIT_SESSION_SECRET = 16;
+const MONGO_URI = z.string().trim().regex(/^mongodb(\+srv)?:\/\//);
+const EXPLICIT_SESSION_SECRET = z.string().min(MIN_EXPLICIT_SESSION_SECRET);
 const SES_TRIPLE = ["AWS_SES_ACCESS_KEY_ID", "AWS_SES_SECRET_ACCESS_KEY", "AWS_SES_REGION"] as const;
 const AUTH_URL_NAMES = ["NEXTAUTH_URL", "AUTH_URL", "NEXT_PUBLIC_APP_URL"] as const;
 const SESSION_SECRET_NAMES = ["AUTH_SECRET", "NEXTAUTH_SECRET", "APP_SECRET"] as const;
@@ -21,8 +25,7 @@ const SESSION_SECRET_NAMES = ["AUTH_SECRET", "NEXTAUTH_SECRET", "APP_SECRET"] as
 const dbConnString = defineEnvRule({
     id: "db-conn-string",
     check(ctx) {
-        const raw = ctx.env.DB_CONN_STRING?.trim() ?? "";
-        if (/^mongodb(\+srv)?:\/\//.test(raw)) return [];
+        if (matchesSchema(ctx.env, "DB_CONN_STRING", MONGO_URI)) return [];
         return [{
             rule: "db-conn-string",
             severity: prodError(ctx),
@@ -59,7 +62,7 @@ const sessionSecret = defineEnvRule({
         }
         // AUTH_SECRET wins over NEXTAUTH_SECRET at the read site
         const explicitName = isSet(env, "AUTH_SECRET") ? "AUTH_SECRET" : isSet(env, "NEXTAUTH_SECRET") ? "NEXTAUTH_SECRET" : null;
-        if (explicitName && (env[explicitName]?.length ?? 0) < MIN_EXPLICIT_SESSION_SECRET) {
+        if (explicitName && !matchesSchema(env, explicitName, EXPLICIT_SESSION_SECRET)) {
             return [{
                 rule: "session-secret",
                 severity: "warn",

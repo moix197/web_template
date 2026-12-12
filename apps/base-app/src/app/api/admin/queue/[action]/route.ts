@@ -20,6 +20,8 @@ import {
     VALID_QUEUE_NAMES,
     isValidQueueName,
 } from "@moix197/queue/server";
+import { parseRequestBody } from "@/lib/parseRequestBody";
+import { z } from "zod";
 
 const VALID_ACTIONS = ["drain", "retry", "remove"] as const;
 type QueueAction = (typeof VALID_ACTIONS)[number];
@@ -34,11 +36,18 @@ function describeSuccess(action: QueueAction, queueName: string, jobId?: string)
     return `Removed job ${jobId} from "${queueName}"`;
 }
 
-interface ActionRequestBody {
-    queueName?: unknown;
-    jobId?: unknown;
-    confirm?: unknown;
-}
+/** Non-strings are tolerated as before: they become the fallback, then fail the checks below. */
+const stringOr = <T extends string | undefined>(fallback: T) =>
+    z.unknown().optional().transform((value): string | T => (typeof value === "string" ? value : fallback));
+
+// Key order = check order: confirm first. Only `confirm` (or a non-object
+// body) can fail the parse; the queueName allowlist and the jobId requirement
+// stay in the handler so they keep their own error args.
+const queueActionBody = z.object({
+    confirm: z.literal(true),
+    queueName: stringOr(""),
+    jobId: stringOr(undefined),
+});
 
 interface ActionResponse {
     result: {
@@ -74,16 +83,14 @@ async function runQueueAction(req: Request): Promise<ActionResponse> {
     }
     const action: QueueAction = actionParam;
 
-    const body = (await req.json().catch(() => ({}))) as ActionRequestBody;
+    // UX guard — every mutation requires explicit confirmation (`confirm: true`)
+    // from the client dialog. Not a security boundary (that is the auth gate above).
+    const { queueName, jobId } = parseRequestBody(
+        queueActionBody,
+        await req.json().catch(() => ({})),
+        () => ({ key: "errors.confirmationRequired", statusCode: 400 }),
+    );
 
-    // UX guard — every mutation requires explicit confirmation from the
-    // client dialog. Not a security boundary (that is the auth gate above).
-    if (body?.confirm !== true) {
-        throw new UserFacingError({ key: "errors.confirmationRequired", statusCode: 400 });
-    }
-
-    const queueName =
-        typeof body.queueName === "string" ? body.queueName : "";
     if (!isValidQueueName(queueName)) {
         throw new UserFacingError({
             key: "errors.invalidQueueName",
@@ -91,8 +98,6 @@ async function runQueueAction(req: Request): Promise<ActionResponse> {
             statusCode: 400,
         });
     }
-
-    const jobId = typeof body.jobId === "string" ? body.jobId : undefined;
 
     await dispatchAction(action, queueName, jobId);
 

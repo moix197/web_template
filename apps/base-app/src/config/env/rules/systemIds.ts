@@ -2,9 +2,10 @@
  * System tenant/plan id rules. A malformed value is the only error here: it
  * already throws at startup today. Unset follows `flags.systemIdsRequired`.
  */
-import { defineEnvRule, isSet, prodError, type EnvIssue, type EnvRule } from "../ruleKit";
+import { z } from "zod";
+import { defineEnvRule, isSet, matchesSchema, prodError, type EnvIssue, type EnvRule } from "../ruleKit";
 
-const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
+const OBJECT_ID = z.string().trim().regex(/^[0-9a-fA-F]{24}$/);
 const SYSTEM_ID_NAMES = ["SYSTEM_TENANT_ID", "SYSTEM_DEFAULT_PLAN_ID"] as const;
 
 const systemIds = defineEnvRule({
@@ -17,7 +18,7 @@ const systemIds = defineEnvRule({
                 if (flags.systemIdsRequired) {
                     issues.push({ rule: "system-ids", severity: "warn", names: [name], message: "unset; set it explicitly" });
                 }
-            } else if (!OBJECT_ID.test(env[name]?.trim() ?? "")) {
+            } else if (!matchesSchema(env, name, OBJECT_ID)) {
                 issues.push({ rule: "system-ids", severity: prodError(ctx), names: [name], message: "not a 24-character hex ObjectId" });
             }
         }
