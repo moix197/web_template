@@ -46,10 +46,10 @@
         "@moix197/workspaces": "*",
         "@react-icons/all-files": "^4.1.0",
         "@tailwindcss/postcss": "*",
-        "autoprefixer": "^10.4.19",
+        "autoprefixer": "^10.7.1",
         "next": "16.5.1",
         "next-auth": "5.0.0-beta.32",
-        "papaparse": "^5.5.3",
+        "papaparse": "^5.7.1",
         "postcss": "*",
         "react": "*",
         "react-dom": "*",
@@ -61,8 +61,8 @@
         "@types/papaparse": "^5.5.2",
         "@types/react": "*",
         "@types/react-dom": "*",
-        "eslint": "^9",
-        "tailwindcss": "^4.0.0",
+        "eslint": "^9.39.5",
+        "tailwindcss": "^4.3.5",
         "typescript": "*"
     }
 }
