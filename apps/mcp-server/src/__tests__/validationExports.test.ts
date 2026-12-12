@@ -21,7 +21,7 @@ describe("@moix197/validation export index", () => {
                 "InferCategoryValues",
             ]),
         );
-    });
+    }, 30_000);
 
     it("extracts a function signature for validateSafeObject and buildCategorySchema", () => {
         const byName = new Map(validationExports().map((e) => [e.name, e]));

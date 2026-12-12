@@ -65,7 +65,7 @@ async function runThroughBullmq(payload: object): Promise<unknown> {
         received = job.data;
     }) as JobProcessor);
     await QueueManager.addJob("ai_pipeline", "AI_CLASSIFY", payload);
-    const stored = redisStore.at(-1)!;
+    const stored = redisStore[redisStore.length - 1];
     await workerProcessors.get(stored.queueName)!({ name: stored.name, data: JSON.parse(stored.json) });
     await QueueManager.shutdown();
     return received;
