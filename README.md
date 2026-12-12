@@ -4219,7 +4219,7 @@ MCP_PORT=5050                                       # http transport port
 | Always | `EMAIL_FROM`, an app URL (`NEXTAUTH_URL`, `AUTH_URL` or `NEXT_PUBLIC_APP_URL`) or the payment key/salt pair is missing or half set; mail transport missing while Google sign-in is configured; app-URL origins differ |
 | Vercel | `QUEUE_DRIVER` is not `inline`, `NEXT_PUBLIC_REALTIME_DRIVER` is not `none`, `STORAGE_ENVIROMENT` is not `supabase`, or `CRON_SECRET` is unset (never derived on Vercel) |
 | Self-hosted | queue not `inline` without `REDIS_URL`/`REDIS_HOST` or `ENABLE_QUEUE_WORKERS=true`; realtime on without `WS_SECRET` (min 32 chars, unless derivable), `REALTIME_URL` or `NEXT_PUBLIC_REALTIME_WS_URL` |
-| Storage | `STORAGE_ENVIROMENT=supabase` without `NEXT_PUBLIC_SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`; local storage without `UPLOADS_ROOT_PATH` |
+| Storage | `STORAGE_ENVIROMENT=supabase` without `NEXT_PUBLIC_SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`; any storage mode without `UPLOADS_ROOT_PATH` (also the supabase object-key prefix) |
 | Capabilities | half-configured Google sign-in, Gmail (`GMAIL_*`), AI email (`AI_LLM_API_KEY` + `AI_LLM_BASE_URL`); production without any of `NEXT_PUBLIC_APP_URL`, `WEBHOOK_BASE_URL`, `PAYMENTS_PUBLIC_BASE_URL` |
 | System ids | unset ids warn only while the first-boot bootstrap is absent (`SYSTEM_IDS_REQUIRED` in `config/env/flags.ts`, now `false`: silent) |
 | Industries | `ENABLED_INDUSTRIES` names an unknown registry key (error in production, since it already crashes at boot; the message lists known keys, never the value) |
