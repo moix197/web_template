@@ -304,10 +304,10 @@ This phase is mandated by the spec (Assumption 11). The worktree already exists 
 
 **Steps:**
 
-- [ ] Add `deploymentFeaturesFromEnv` and the shared helper; `deploymentFeatures()` behaviour unchanged
-- [ ] Extend `EnvContext` / `validateEnv` and add `FEATURE_ENV_RULES` with `feature-ai-email`
-- [ ] Update the fixture. In `schema.test.ts` the `{}` count becomes `[env] 4 error(s), 11 warning(s)` (+1 `feature-ai-email`). List any other changed assertion in the commit body
-- [ ] Update the README
+- [x] Add `deploymentFeaturesFromEnv` and the shared helper; `deploymentFeatures()` behaviour unchanged
+- [x] Extend `EnvContext` / `validateEnv` and add `FEATURE_ENV_RULES` with `feature-ai-email`
+- [x] Update the fixture. In `schema.test.ts` the `{}` count becomes `[env] 4 error(s), 11 warning(s)` (+1 `feature-ai-email`). List any other changed assertion in the commit body
+- [x] Update the README
 
 **Tests:**
 
@@ -333,8 +333,8 @@ This phase is mandated by the spec (Assumption 11). The worktree already exists 
 
 **Verification:**
 
-- [ ] `npm test` passes and the check gate exits 0
-- [ ] `git diff develop -- apps/base-app/src/config/env/rules/{core,modes,capabilities,knobs,systemIds}.ts` is empty (additive only)
+- [x] `npm test` passes and the check gate exits 0
+- [x] `git diff develop -- apps/base-app/src/config/env/rules/{core,modes,capabilities,knobs,systemIds}.ts` is empty (additive only)
 
 **Phase review:**
 
