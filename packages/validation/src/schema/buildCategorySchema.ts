@@ -2,12 +2,10 @@ import * as z from "zod/mini";
 import { getNestedValue, type ValidatedFieldDef } from "@moix197/helpers";
 import { isRecord } from "@moix197/helpers/src/configHelpers/readFormFields";
 import type { FieldValidationError, FieldValidationRule } from "../utils/formSubmission";
+import { fieldRuleSchema, pushResults } from "../rules/fieldRule";
 import { runRuleSchema } from "../rules/issuesToResult";
-import { getRuleSchema } from "../rules/registry";
 import { defaultRuleContext, type RuleContext } from "../rules/ruleContext";
 import type { RuleSchema, ValidationResponse } from "../rules/ruleSchema";
-import { multiSelectRule, selectRule } from "../rules/selectRules";
-import { objectRule } from "../rules/structuredRules";
 import type { InferCategoryValues } from "./inferCategoryValues";
 
 // Resolves a dynamic options source (e.g. "roles") to its allowed options.
@@ -34,9 +32,6 @@ export type FormsDef = {
 export interface SchemaField extends FieldValidationRule {
     readonly name: string;
 }
-
-const SINGLE_SELECT_TYPES = new Set(["select", "searchableSelect"]);
-const MULTI_SELECT_TYPES = new Set(["multiSearchableSelect"]);
 
 /** Technical fields: `_id` in every array item; `isActive` where an activation toggle allows it. */
 export const ITEM_ID_FIELD: SchemaField = { name: "_id", validation: "objectId", required: true };
@@ -71,57 +66,6 @@ export function toSchemaField(field: ValidatedFieldDef, resolveOptions?: Options
         maxDepth: field.maxDepth,
         allowArrays: field.allowArrays,
     };
-}
-
-/** Same as the engine: optional fields skip validation for these values. */
-function isValueEmpty(value: unknown): boolean {
-    return value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
-}
-
-/** Unknown rule name, or one registered as `null` (`paymentMethods`): fail closed and log. */
-function missingRule(validationType: string | undefined): RuleSchema {
-    return z.unknown().check((payload) => {
-        console.error(`SECURITY WARNING: No validation functions found for validation type: ${validationType}`);
-        payload.issues.push({
-            code: "custom",
-            message: `Missing validation rules for type "${validationType}"`,
-            input: payload.value,
-        });
-    });
-}
-
-function selectOverlay(field: SchemaField): RuleSchema | undefined {
-    const { options } = field;
-    if (!Array.isArray(options)) return undefined;
-    const type = field.type ?? "";
-    if (SINGLE_SELECT_TYPES.has(type)) return selectRule(options);
-    if (MULTI_SELECT_TYPES.has(type)) return multiSelectRule(options);
-    return undefined;
-}
-
-/** The rule `validate()` picks for this field: `object` limits, then the select overlay, then the registry. */
-function ruleFor(field: SchemaField, ctx: RuleContext): RuleSchema {
-    if (field.validation === "object") {
-        return objectRule({ maxDepth: field.maxDepth, allowArrays: field.allowArrays });
-    }
-    return selectOverlay(field) ?? getRuleSchema(String(field.validation), ctx) ?? missingRule(field.validation);
-}
-
-type IssuePayload = z.core.ParsePayload<unknown>;
-
-function pushResults(payload: IssuePayload, results: readonly ValidationResponse[], path: readonly string[] = []) {
-    for (const result of results) {
-        payload.issues.push({ code: "custom", message: result.message ?? "", input: payload.value, path: [...path] });
-    }
-}
-
-/** One field's schema: its rule, skipped for empty values when `required: false` (engine semantics). */
-export function fieldRuleSchema(field: SchemaField, ctx: RuleContext): RuleSchema {
-    const rule = ruleFor(field, ctx);
-    if (field.required !== false) return rule;
-    return z.unknown().check((payload) => {
-        if (!isValueEmpty(payload.value)) pushResults(payload, runRuleSchema(rule, payload.value));
-    });
 }
 
 function readFieldValues(input: unknown, names: readonly string[]): Record<string, unknown> {
@@ -223,11 +167,34 @@ function projectNode(input: unknown, node: FieldNode): Record<string, unknown> {
     return out;
 }
 
+/**
+ * Drops `undefined` values and empty pure parents from a parsed output, so a
+ * partial update never carries keys (`{ address: {} }`) that a `$set` would
+ * write. Rules already ran on the full projection, absent values included.
+ */
+function pruneOutput(output: Record<string, unknown>, node: FieldNode): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(output)) {
+        if (value === undefined) continue;
+        const child = node.children.get(key);
+        if (child && !child.field && isRecord(value)) {
+            const nested = pruneOutput(value, child);
+            if (Object.keys(nested).length > 0) out[key] = nested;
+            continue;
+        }
+        out[key] = value;
+    }
+    return out;
+}
+
 function nestedFieldsSchema(fields: readonly SchemaField[], ctx: RuleContext) {
     const tree = buildFieldTree(fields);
     return z.pipe(
-        z.transform((input: unknown) => projectNode(input, tree)),
-        z.object(nodeShape(tree, ctx)),
+        z.pipe(
+            z.transform((input: unknown) => projectNode(input, tree)),
+            z.object(nodeShape(tree, ctx)),
+        ),
+        z.transform((output: Record<string, unknown>) => pruneOutput(output, tree)),
     );
 }
 
@@ -272,12 +239,15 @@ export function buildCategorySchema<const TConfig, const TForm extends string>(
     for (const section of sections) shape[section.name] = sectionSchema(section, ctx, resolveOptions);
 
     const schema: z.ZodMiniType<Record<string, unknown>, unknown> = z.pipe(
-        z.transform((input: unknown) => {
-            const projected = projectNode(input, tree);
-            for (const section of sections) projected[section.name] = getNestedValue(input, section.name);
-            return projected;
-        }),
-        z.object(shape),
+        z.pipe(
+            z.transform((input: unknown) => {
+                const projected = projectNode(input, tree);
+                for (const section of sections) projected[section.name] = getNestedValue(input, section.name);
+                return projected;
+            }),
+            z.object(shape),
+        ),
+        z.transform((output: Record<string, unknown>) => pruneOutput(output, tree)),
     );
     // The one assertion (D9): the runtime output is the whitelisted object built
     // above; its static type is the intended `InferCategoryValues`, which is

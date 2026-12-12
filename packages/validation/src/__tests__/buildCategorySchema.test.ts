@@ -430,7 +430,7 @@ describe("buildCategorySchema", () => {
             links: [{ url: "/a", isActive: true }],
         });
         expect(parsed.success).toBe(true);
-        expect(parsed.data?.items).toEqual([{ _id: HEX, label: "a", qty: "1", isActive: true, when: undefined, desc: undefined }]);
+        expect(parsed.data?.items).toStrictEqual([{ _id: HEX, label: "a", qty: "1", isActive: true }]);
         expect(parsed.data?.links).toEqual([{ url: "/a" }]);
 
         const bad = schema.safeParse({ ...base, items: [{ _id: "bad", label: "a", qty: "1", isActive: "no" }] });
@@ -464,6 +464,42 @@ describe("buildCategorySchema", () => {
         const schema = buildCategorySchema(cfg, { valueType: "update", ctx: fixedCtx });
         expect(schema.safeParse({ endsAt: "2029-12-31" }).success).toBe(false);
         expect(schema.safeParse({ endsAt: "2030-06-01" }).success).toBe(true);
+    });
+
+    it("omits absent optional fields and empty parents (regression: review r1 N1)", () => {
+        const cfg = {
+            forms: {
+                update: {
+                    values: [
+                        { name: "notes", type: "textarea", validation: "textAllowEmptyString", required: false },
+                        { name: "address.city", type: "text", validation: "text", required: false },
+                        { name: "address.geo.lat", type: "number", validation: "number", required: false },
+                    ],
+                    arrayList: [{ name: "links", values: [{ name: "url", type: "text", validation: "relativeURL" }] }],
+                },
+            },
+        } as const;
+        const schema = buildCategorySchema(cfg, { valueType: "update" });
+
+        const empty = schema.safeParse({});
+        expect(empty.success).toBe(true);
+        expect(empty.data).toStrictEqual({});
+        expect(empty.data).not.toHaveProperty("address");
+
+        const partial = schema.safeParse({ address: { city: "Lima", geo: {} }, links: undefined });
+        expect(partial.data).toStrictEqual({ address: { city: "Lima" } });
+    });
+
+    it("still runs required child rules when their parent is absent", () => {
+        const cfg = {
+            forms: {
+                update: { values: [{ name: "address.kind", type: "select", validation: "text", options: ["home"] }] },
+            },
+        } as const;
+        const bad = buildCategorySchema(cfg, { valueType: "update" }).safeParse({});
+        expect(bad.error?.issues.map((i) => [i.path, i.message])).toEqual([
+            [["address", "kind"], "Invalid option selected"],
+        ]);
     });
 
     it("returns an empty object schema for a missing form", () => {

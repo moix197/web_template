@@ -25,14 +25,10 @@ import { validateUserStatus } from "../rules/validateUserStatus";
 import { checkDateIsAfterToday } from "./checkTimePassed";
 import { getNestedValue } from "@moix197/helpers";
 import type { FieldValidator, ValidationResponse } from "../rules/ruleSchema";
-import { getRuleSchema } from "../rules/registry";
 import { validateSafeObject } from "../rules/safeObject";
-import { multiSelectRule, selectRule } from "../rules/selectRules";
-import { objectRule } from "../rules/structuredRules";
 import { runRuleSchema } from "../rules/issuesToResult";
-
-const SINGLE_SELECT_TYPES = new Set(["select", "searchableSelect"]);
-const MULTI_SELECT_TYPES = new Set(["multiSearchableSelect"]);
+import { fieldRuleSchema } from "../rules/fieldRule";
+import { defaultRuleContext } from "../rules/ruleContext";
 
 type SelectOption = ValidatedFieldOption;
 
@@ -120,27 +116,6 @@ const validationsPerField: Record<string, FieldValidator[]> = {
     mentionsArray: [validateMentionsArray], // Validates mention arrays from rich text editor (allows empty/null)
 } satisfies Record<ValidationRuleName, FieldValidator[]>;
 
-/**
- * Checks if a value is considered "empty" for optional field validation
- *
- * Empty values:
- * - undefined (field not in payload)
- * - null (explicitly cleared)
- * - "" (empty string from inputs)
- * - [] (empty array from multi-select)
- *
- * @param value - The value to check
- * @returns true if value is empty, false otherwise
- */
-function isValueEmpty(value: unknown): boolean {
-    return (
-        value === undefined ||
-        value === null ||
-        value === "" ||
-        (Array.isArray(value) && value.length === 0)
-    );
-}
-
 function bulkValidate(
     itemsObj: unknown,
     validationValues: ValidationRules,
@@ -203,66 +178,12 @@ function validate(
         }
     }
 
-    // Extract validation type and required flag
-    // Support both old format (string) and new format (object) for backward compatibility
-    const validationType =
-        typeof validationMeta === "string"
-            ? validationMeta
-            : validationMeta.validation;
-    const isRequired =
-        typeof validationMeta === "string"
-            ? true // Old format defaults to required
-            : validationMeta.required !== false; // New format: default to true if undefined
-
-    // CRITICAL FIX: Skip validation for optional fields with empty values
-    // When required: false AND value is empty → allow the field (no validation)
-    // When required: false AND value is PROVIDED → run validation normally
-    // When required: true → always validate (preserves current behavior)
-    if (!isRequired && isValueEmpty(value)) {
-        return { err: false, name: key, result: [] };
-    }
-
-    // Get validation functions — dynamic for select-like types, static for everything else
-    const ruleIsObject = typeof validationMeta !== "string";
-    const fieldType = ruleIsObject ? (validationMeta.type ?? "") : "";
-    const staticOptions =
-        ruleIsObject && Array.isArray(validationMeta.options)
-            ? validationMeta.options
-            : undefined;
-
-    if (validationType === "object" && ruleIsObject) {
-        // Before the select overlay, as before: per-field limits go to the factory.
-        const { maxDepth, allowArrays } = validationMeta;
-        const result = runRuleSchema(objectRule({ maxDepth, allowArrays }), value);
-        return { err: result.length > 0, name: key, result };
-    }
-
-    // Select overlay replaces the rule chain; select-like types with string options
-    // (DB references like "contacts") skip it and use the plain rule.
-    const ruleSchema = overlaySchema(fieldType, staticOptions) ?? getRuleSchema(String(validationType));
-    if (ruleSchema) {
-        const result = runRuleSchema(ruleSchema, value);
-        return { err: result.length > 0, name: key, result };
-    }
-
-    // Unknown rule name, or a rule registered as `null` (`paymentMethods`): fail closed.
-    console.error(
-        `SECURITY WARNING: No validation functions found for validation type: ${validationType}`
-    );
-    // Never return { err: false } for unvalidated fields: that would mean "passed" without a check.
-    obj.err = true;
-    obj.result.push({
-        err: true,
-        message: `Missing validation rules for type "${validationType}"`,
-    });
-    return obj;
-}
-
-function overlaySchema(fieldType: string, options: readonly SelectOption[] | undefined) {
-    if (!options) return undefined;
-    if (SINGLE_SELECT_TYPES.has(fieldType)) return selectRule(options);
-    if (MULTI_SELECT_TYPES.has(fieldType)) return multiSelectRule(options);
-    return undefined;
+    // Old format (bare string) = always-required rule; the shared field rule does the rest
+    // (optional + empty skips, `object` limits, select overlay, registry, fail closed).
+    const rule: FieldValidationRule =
+        typeof validationMeta === "string" ? { validation: validationMeta, required: true } : validationMeta;
+    const result = runRuleSchema(fieldRuleSchema(rule, defaultRuleContext), value);
+    return { err: result.length > 0, name: key, result };
 }
 
 function validateTargetData(value: { value?: unknown }) {
