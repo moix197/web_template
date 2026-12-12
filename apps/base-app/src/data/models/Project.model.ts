@@ -197,7 +197,7 @@ ProjectSchema.methods = {
 };
 
 // Pre-save hook to generate seqId for new documents
-ProjectSchema.pre("validate", async function (next) {
+ProjectSchema.pre("validate", async function () {
     try {
         // Only generate seqId for new documents
         if (this.isNew && !this.seqId) {
@@ -207,13 +207,10 @@ ProjectSchema.pre("validate", async function (next) {
                 counterModel: basicModels.counters,
             });
         }
-        next();
     } catch (error) {
         const errorMessage =
             error instanceof Error ? error.message : "Unknown error";
-        next(
-            new Error(`Failed to generate seqId for project: ${errorMessage}`),
-        );
+        throw new Error(`Failed to generate seqId for project: ${errorMessage}`);
     }
 });
 

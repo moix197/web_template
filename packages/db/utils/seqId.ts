@@ -49,7 +49,7 @@ async function getNextSeqId({
                 $inc: { seq: 1 },
             },
             {
-                new: true, // Return the updated document
+                returnDocument: "after", // Return the updated document
                 upsert: true, // Create if doesn't exist
                 setDefaultsOnInsert: true, // Apply defaults when creating
             }

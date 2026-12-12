@@ -68,7 +68,7 @@ FilterPresetSchema.index(
 FilterPresetSchema.index({ tenantId: 1, seqId: 1 });
 
 // Auto-generate seqId
-FilterPresetSchema.pre("validate", async function (next) {
+FilterPresetSchema.pre("validate", async function () {
     if (this.isNew && !this.seqId) {
         this.seqId = await getNextSeqId({
             tenantId: this.tenantId,
@@ -76,7 +76,6 @@ FilterPresetSchema.pre("validate", async function (next) {
             counterModel: Counter,
         });
     }
-    next();
 });
 
 const FilterPreset =

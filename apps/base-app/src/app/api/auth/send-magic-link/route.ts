@@ -18,16 +18,24 @@ import {
 } from "@moix197/auth/src/server/magicLinkToken";
 import { consumeMagicLinkEmailBudget } from "@/lib/magicLinkRateLimit";
 import { durableIpRateLimit, noIpSiteWideLimit } from "@/lib/durableIpRateLimit";
+import { parseRequestBody } from "@/lib/parseRequestBody";
+import { z } from "zod";
 
 const MAX_EMAIL_LENGTH = 320;
 
-async function sendMagicLink(req: Request) {
-    const body = await req.json();
-    const { email: rawEmail, callbackUrl } = body;
+// callbackUrl: any type is tolerated; isSafeRelativePath below drops non-strings.
+const sendMagicLinkBody = z.object({
+    email: z.string().min(1),
+    callbackUrl: z.unknown().optional(),
+});
 
-    if (!rawEmail || typeof rawEmail !== "string") {
-        throw new UserFacingError({ key: "errors.emailRequired" });
-    }
+async function sendMagicLink(req: Request) {
+    // Any failing key (or a non-object body) answers errors.emailRequired, as before.
+    const { email: rawEmail, callbackUrl } = parseRequestBody(
+        sendMagicLinkBody,
+        await req.json(),
+        () => ({ key: "errors.emailRequired" }),
+    );
 
     // One canonical form for the stored token, the mailed link, the OTP
     // lookup (verify-otp) and the limiter keys.

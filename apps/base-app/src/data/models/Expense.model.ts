@@ -79,15 +79,12 @@ const expenseSchema = new Schema(
 );
 
 // Validation: if one of parentModel/parent_id is provided, both must be provided
-expenseSchema.pre("validate", function (next) {
+expenseSchema.pre("validate", function () {
     const hasModel = !!this.parentModel;
     const hasId = !!this.parent_id;
     if (hasModel !== hasId) {
-        return next(
-            new Error("Both parentModel and parent_id are required together."),
-        );
+        throw new Error("Both parentModel and parent_id are required together.");
     }
-    next();
 });
 
 // Helpful compound indexes for reporting
@@ -100,7 +97,7 @@ expenseSchema.index({ tenantId: 1, seqId: 1 });
 type ExpenseSeqIdFields = { tenantId: MongooseTypes.ObjectId; seqId?: number };
 
 // Pre-save hook to generate seqId for new documents
-expenseSchema.pre<HydratedDocument<ExpenseSeqIdFields>>("validate", async function (next) {
+expenseSchema.pre<HydratedDocument<ExpenseSeqIdFields>>("validate", async function () {
     try {
         // Only generate seqId for new documents
         if (this.isNew && !this.seqId) {
@@ -110,13 +107,10 @@ expenseSchema.pre<HydratedDocument<ExpenseSeqIdFields>>("validate", async functi
                 counterModel: Counter,
             });
         }
-        next();
     } catch (error) {
         const errorMessage =
             error instanceof Error ? error.message : "Unknown error";
-        next(
-            new Error(`Failed to generate seqId for expense: ${errorMessage}`),
-        );
+        throw new Error(`Failed to generate seqId for expense: ${errorMessage}`);
     }
 });
 

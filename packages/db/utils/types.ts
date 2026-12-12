@@ -74,7 +74,7 @@ export interface WriteOptions {
 }
 
 export interface FindOneAndUpdateOptions {
-    new?: boolean;
+    returnDocument?: "before" | "after";
     upsert?: boolean;
     runValidators?: boolean;
     setDefaultsOnInsert?: boolean;

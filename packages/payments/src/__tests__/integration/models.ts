@@ -260,7 +260,7 @@ const CounterModel = getOrCreate("Counter", CounterSchema);
 // Wire the Invoice pre-validate hook BEFORE compiling the Invoice model so
 // Mongoose registers it on the resulting model. Counter must be compiled
 // first so `getNextSeqId` can reach it by reference.
-InvoiceSchema.pre("validate", async function (next) {
+InvoiceSchema.pre("validate", async function () {
     try {
         if (this.isNew && !this.seqId) {
             this.seqId = await getNextSeqId({
@@ -270,10 +270,9 @@ InvoiceSchema.pre("validate", async function (next) {
                 counterModel: CounterModel,
             });
         }
-        next();
     } catch (error) {
         const msg = error instanceof Error ? error.message : "Unknown error";
-        next(new Error(`Failed to generate seqId for invoice: ${msg}`));
+        throw new Error(`Failed to generate seqId for invoice: ${msg}`);
     }
 });
 

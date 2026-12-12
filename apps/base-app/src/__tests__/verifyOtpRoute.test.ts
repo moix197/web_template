@@ -210,6 +210,72 @@ describe("POST /api/auth/verify-otp", () => {
         });
     });
 
+    // Characterization (Phase 7): the body schema must keep these answers.
+    describe("malformed bodies (characterization)", () => {
+        const verifyRaw = (body: unknown) =>
+            (POST as unknown as (req: Request) => Promise<Response>)(
+                new Request("http://localhost/api/auth/verify-otp", {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify(body),
+                }),
+            );
+        const EMAIL_REQUIRED = { key: "errors.emailRequired", statusCode: 400 };
+        const OTP_REQUIRED = { key: "errors.otpCodeRequired", statusCode: 400 };
+        const expectNoTokenAccess = () => {
+            expect(getDataFromDb).not.toHaveBeenCalled();
+            expect(incrementItemFieldInDb).not.toHaveBeenCalled();
+            expect(deleteOne).not.toHaveBeenCalled();
+            expect(deleteMany).not.toHaveBeenCalled();
+            expect(encode).not.toHaveBeenCalled();
+        };
+
+        it.each([
+            ["missing email", { otpCode: "123456" }, EMAIL_REQUIRED],
+            ["operator email", { email: { $ne: "" }, otpCode: "123456" }, EMAIL_REQUIRED],
+            ["empty email", { email: "", otpCode: "123456" }, EMAIL_REQUIRED],
+            ["number email", { email: 5, otpCode: "123456" }, EMAIL_REQUIRED],
+            ["email checked before otpCode", { email: "", otpCode: { $gt: "" } }, EMAIL_REQUIRED],
+            ["empty body", {}, EMAIL_REQUIRED],
+            ["array body", [], EMAIL_REQUIRED],
+            ["string body", "a@b.co", EMAIL_REQUIRED],
+            ["operator otpCode", { email: "a@b.co", otpCode: { $gt: "" } }, OTP_REQUIRED],
+            ["missing otpCode", { email: "a@b.co" }, OTP_REQUIRED],
+            ["empty otpCode", { email: "a@b.co", otpCode: "" }, OTP_REQUIRED],
+            ["number otpCode", { email: "a@b.co", otpCode: 123456 }, OTP_REQUIRED],
+        ])("%s → 400, no token lookup", async (_label, body, expected) => {
+            const err = await verifyRaw(body).catch((e: unknown) => e);
+            expect(err).toEqual(expect.objectContaining({ params: expect.objectContaining(expected) }));
+            expectNoTokenAccess();
+        });
+
+        // Documented deviation (Q8): a JSON null body was a 500 TypeError.
+        it("null body → 400 errors.emailRequired (was a 500 TypeError), no lookup", async () => {
+            const err = await verifyRaw(null).catch((e: unknown) => e);
+            expect(err).toEqual(expect.objectContaining({ params: expect.objectContaining(EMAIL_REQUIRED) }));
+            expectNoTokenAccess();
+        });
+
+        it("a missing session secret keeps precedence over a malformed body (500)", async () => {
+            vi.stubEnv("AUTH_SECRET", "");
+            vi.stubEnv("NEXTAUTH_SECRET", "");
+            vi.stubEnv("APP_SECRET", "");
+            vi.spyOn(console, "error").mockImplementation(() => undefined);
+            const err = await verifyRaw({ email: { $ne: "" } }).catch((e: unknown) => e);
+            expect(err).toEqual(
+                expect.objectContaining({
+                    params: expect.objectContaining({ key: "errors.serverConfigError", statusCode: 500 }),
+                }),
+            );
+            expectNoTokenAccess();
+        });
+
+        it("a whitespace-only email still reaches the lookup (normalised to \"\") → errors.otpNoToken", async () => {
+            await expect(verifyRaw({ email: "   ", otpCode: "123456" })).rejects.toThrow("errors.otpNoToken");
+            expect(getDataFromDb).toHaveBeenCalledWith(expect.objectContaining({ data: { identifier: "" } }));
+        });
+    });
+
     it("creates a new user with the lowercase email", async () => {
         userCollection.current = makeFakeUsersCollection();
         addToken("new", "222222", 60_000, "new@x.com");
