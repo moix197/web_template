@@ -51,7 +51,7 @@ describe("injected RuleContext clock (D5)", () => {
     it("reads the clock at call time, not at module load", () => {
         vi.setSystemTime(new Date("2024-01-01T00:00:00Z"));
         try {
-            expect(validate("f", "2025-12-31", {}, { f: "end" }).result).toEqual([]);
+            expect(validate("f", "2025-12-31", {}, { f: { validation: "end", required: true } }).result).toEqual([]);
         } finally {
             vi.setSystemTime(NOW);
         }
@@ -74,10 +74,10 @@ describe("number/boolean/date invariant (live validate() path)", () => {
             ],
         ],
     ] as const)("%s %j", (rule, input, expected) => {
-        expect(validate("f", input, {}, { f: rule }).result).toEqual(expected);
+        expect(validate("f", input, {}, { f: { validation: rule, required: true } }).result).toEqual(expected);
     });
 
     it("launch throws TypeError on undefined", () => {
-        expect(() => validate("f", undefined, {}, { f: "launch" })).toThrow(TypeError);
+        expect(() => validate("f", undefined, {}, { f: { validation: "launch", required: true } })).toThrow(TypeError);
     });
 });

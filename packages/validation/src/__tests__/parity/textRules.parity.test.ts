@@ -27,6 +27,6 @@ describe("text-family invariant (live validate() path)", () => {
         ["text", 5, []],
         ["textAllowEmptyString", "", []],
     ] as const)("%s %j", (rule, input, expected) => {
-        expect(validate("f", input, {}, { f: rule }).result).toEqual(expected);
+        expect(validate("f", input, {}, { f: { validation: rule, required: true } }).result).toEqual(expected);
     });
 });

@@ -32,7 +32,7 @@ import { defaultRuleContext } from "../rules/ruleContext";
 
 type SelectOption = ValidatedFieldOption;
 
-/** Per-field validation rule. A bare string is the legacy (always required) format. */
+/** Per-field validation rule. */
 export interface FieldValidationRule {
     /** Absent on a radio (fixed in the update form): reported as missing rules. */
     validation?: string;
@@ -45,7 +45,7 @@ export interface FieldValidationRule {
     allowArrays?: boolean;
 }
 
-export type ValidationRules = Record<string, string | FieldValidationRule>;
+export type ValidationRules = Record<string, FieldValidationRule>;
 
 /** Result of validating a single field. */
 export interface FieldValidationError {
@@ -178,10 +178,7 @@ function validate(
         }
     }
 
-    // Old format (bare string) = always-required rule; the shared field rule does the rest
-    // (optional + empty skips, `object` limits, select overlay, registry, fail closed).
-    const rule: FieldValidationRule =
-        typeof validationMeta === "string" ? { validation: validationMeta, required: true } : validationMeta;
+    const rule: FieldValidationRule = validationMeta;
     const result = runRuleSchema(fieldRuleSchema(rule, defaultRuleContext), value);
     return { err: result.length > 0, name: key, result };
 }

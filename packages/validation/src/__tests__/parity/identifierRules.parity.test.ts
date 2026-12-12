@@ -22,7 +22,7 @@ describe("identifier-family invariant (live validate() path)", () => {
         ["email", "a@b", [{ err: true, message: "please enter a valid email" }]],
         ["status", "active", []],
     ] as const)("%s %j", (rule, input, expected) => {
-        expect(validate("f", input, {}, { f: rule }).result).toEqual(expected);
+        expect(validate("f", input, {}, { f: { validation: rule, required: true } }).result).toEqual(expected);
     });
 
     it.each([
@@ -30,6 +30,6 @@ describe("identifier-family invariant (live validate() path)", () => {
         ["lettersAllowEmptyString", false],
         ["apiCredential", 5],
     ] as const)("%s %j throws TypeError", (rule, input) => {
-        expect(() => validate("f", input, {}, { f: rule })).toThrow(TypeError);
+        expect(() => validate("f", input, {}, { f: { validation: rule, required: true } })).toThrow(TypeError);
     });
 });

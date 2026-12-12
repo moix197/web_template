@@ -774,7 +774,7 @@ Opus: scope is partly open. The kit is a cross-variable diagnostics engine (warn
 
 **Steps:**
 
-- [ ] Inventory the leaf format checks across `rules/*.ts` and list them here: `_____`
+- [ ] Inventory the leaf format checks across `rules/*.ts` and list them here: 10 found — knobs `int`, `number`, `intList`, `bool`, `cron`, `enum` (`knobs.ts`); `DB_CONN_STRING` mongodb URI and explicit session-secret min length (`core.ts`); `WS_SECRET` min length (`modes.ts`); `SYSTEM_TENANT_ID`/`SYSTEM_DEFAULT_PLAN_ID` ObjectId (`systemIds.ts`). Left as-is: presence/pairing and mode-equality checks (cross-variable, not formats); `ENABLED_INDUSTRIES` (owned by `parseEnabledIndustries`)
 - [ ] Port them and keep the messages. Confirm no value is ever placed in an issue.
 
 **Tests:**

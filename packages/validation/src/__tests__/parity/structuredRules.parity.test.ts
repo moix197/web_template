@@ -46,8 +46,8 @@ describe("object per-field params (maxDepth / allowArrays)", () => {
         });
     });
 
-    it("the bare-string format uses the defaults (maxDepth 3, no arrays)", () => {
-        expect(validate("f", { a: [1] }, {}, { f: "object" }).result).toEqual([
+    it("object field without params uses the defaults (maxDepth 3, no arrays)", () => {
+        expect(validate("f", { a: [1] }, {}, { f: { validation: "object", required: true } }).result).toEqual([
             {
                 err: true,
                 message: 'Invalid value type "object" for key "a" (only primitives and nested objects allowed)',
@@ -71,7 +71,7 @@ describe("fileObject reads the storage env at parse time (D5)", () => {
     it("accepts a local storage URL when NEXT_PUBLIC_IMAGE_BASE_URL is set", () => {
         vi.stubEnv("NEXT_PUBLIC_IMAGE_BASE_URL", "http://localhost:3000/uploads");
         const value = fileObjectOf({ url: "http://localhost:3000/uploads/t/a.pdf" });
-        expect(validate("f", value, {}, { f: "fileObject" }).result).toEqual([]);
+        expect(validate("f", value, {}, { f: { validation: "fileObject", required: true } }).result).toEqual([]);
     });
 
     it("uses an injected RuleContext env instead of process.env", () => {

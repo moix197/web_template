@@ -180,7 +180,7 @@ describe("paymentMethods and unknown names fail closed", () => {
     it.each(["", "   ", undefined, null, [], 0, 5, true, false, {}, ["card"], "card"])(
         "paymentMethods rejects %j",
         (input) => {
-            expect(validate("f", input, {}, { f: "paymentMethods" })).toEqual(MISSING("paymentMethods"));
+            expect(validate("f", input, {}, { f: { validation: "paymentMethods" } })).toEqual(MISSING("paymentMethods"));
             expect(errorSpy).toHaveBeenCalledTimes(1);
         },
     );
@@ -192,9 +192,8 @@ describe("paymentMethods and unknown names fail closed", () => {
     });
 
     it.each(["nope", "constructor", "__proto__", "toString"])("unknown rule %j", (name) => {
-        expect(validate("f", "x", {}, { f: name })).toEqual(MISSING(name));
         expect(validate("f", "x", {}, { f: { validation: name } })).toEqual(MISSING(name));
-        expect(errorSpy).toHaveBeenCalledTimes(2);
+        expect(errorSpy).toHaveBeenCalledTimes(1);
     });
 
     it("a radio without a validation rule fails closed", () => {
