@@ -540,9 +540,9 @@ Order: email is checked before otpCode (schema key order = first issue). In veri
 
 **Steps:**
 
-- [ ] Add the characterization rows to both route tests and run them on the **pre-change** code; they must pass (null-body rows excepted, see deviation)
-- [ ] Implement the helper + schemas; the same rows pass; null-body rows now assert 400
-- [ ] Root `README.md`: API conventions, body schemas via `parseRequestBody` (D6/D7)
+- [x] Add the characterization rows to both route tests and run them on the **pre-change** code; they must pass (null-body rows excepted, see deviation)
+- [x] Implement the helper + schemas; the same rows pass; null-body rows now assert 400
+- [x] Root `README.md`: API conventions, body schemas via `parseRequestBody` (D6/D7)
 
 **Tests:**
 
@@ -558,18 +558,18 @@ Order: email is checked before otpCode (schema key order = first issue). In veri
 
 **Verification:**
 
-- [ ] `npm test`, `npm run typecheck`, `npm run lint` exit 0
-- [ ] `npm run build` + the Vercel build exit 0
+- [x] `npm test`, `npm run typecheck`, `npm run lint` exit 0
+- [x] `npm run build` + the Vercel build exit 0
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(auth): zod body schemas for magic-link routes`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Any review-driven changes reflected back into this plan file
-- [ ] Tests written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(auth): zod body schemas for magic-link routes`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 0; review rounds: 1)
+- [x] Any review-driven changes reflected back into this plan file
+- [x] Tests written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
