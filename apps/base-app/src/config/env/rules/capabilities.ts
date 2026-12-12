@@ -21,7 +21,7 @@ const googleSignIn = defineEnvRule({
     },
 });
 
-function missingGmail(ctx: EnvContext): string[] {
+export function missingGmail(ctx: EnvContext): string[] {
     const { env } = ctx;
     const missing: string[] = [];
     if (!isSet(env, "GMAIL_CLIENT_ID") && !isSet(env, "GOOGLE_CLIENT_ID")) missing.push("GMAIL_CLIENT_ID");
@@ -35,13 +35,17 @@ function missingGmail(ctx: EnvContext): string[] {
     return missing;
 }
 
+/** True when any Gmail or email-encryption variable is set. */
+export function gmailInUse(env: EnvContext["env"]): boolean {
+    return Object.keys(env).some(
+        (name) => isSet(env, name) && (name.startsWith("GMAIL_") || name.startsWith("EMAIL_ENCRYPTION_") || name === "EMAIL_INTEGRATION_STATE_SECRET")
+    );
+}
+
 const gmail = defineEnvRule({
     id: "gmail",
     check(ctx) {
-        const used = Object.keys(ctx.env).some(
-            (name) => isSet(ctx.env, name) && (name.startsWith("GMAIL_") || name.startsWith("EMAIL_ENCRYPTION_") || name === "EMAIL_INTEGRATION_STATE_SECRET")
-        );
-        if (!used) return [];
+        if (!gmailInUse(ctx.env)) return [];
         const missing = missingGmail(ctx);
         return missing.length ? [warn("gmail", missing, "Gmail integration is in use but these variables are missing")] : [];
     },

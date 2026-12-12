@@ -46,9 +46,13 @@ export async function register() {
             checkClientIpConfiguration();
             const { startClientIpConfigReminder } = await import("./lib/clientIpConfigReminder");
             startClientIpConfigReminder();
-            // Rejected APP_SECRET (error) / derived payment encryption pair (warning); never logs values
+            // Derived payment encryption pair: one warning, feature-named when an
+            // enabled feature uses it, else generic; rejected APP_SECRET: the
+            // error only. Never logs values
+            const { warnIfDerivedKeyUsedByEnabledFeatures } = await import("./config/env/rules/features");
             const { reportAppSecretStatus } = await import("@moix197/helpers/src/server/appSecrets");
-            reportAppSecretStatus();
+            const warned = warnIfDerivedKeyUsedByEnabledFeatures(process.env);
+            reportAppSecretStatus(process.env, console, { derivedKeyWarning: !warned });
         }
 
         // Setup mailer config BEFORE workers start (workers need to send emails)

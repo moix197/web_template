@@ -4,6 +4,7 @@
  * imports the rule files to build `envRules`). `schema.ts` re-exports all of it.
  */
 import { isUsableAppSecret } from "@moix197/helpers/src/server/appSecrets";
+import type { IndustryFeature } from "../../industries/_core/features";
 
 export type EnvMap = Readonly<Record<string, string | undefined>>;
 export type EnvMode = "vercel" | "self-hosted";
@@ -19,6 +20,8 @@ export interface EnvContext {
     mode: EnvMode;
     production: boolean;
     flags: EnvFlags;
+    /** Features some enabled workspace industry has; `null` when `ENABLED_INDUSTRIES` is invalid. */
+    features: ReadonlySet<IndustryFeature> | null;
 }
 
 export interface EnvIssue {
