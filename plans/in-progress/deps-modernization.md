@@ -350,10 +350,10 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Steps:**
 
-- [ ] Bump jsdom. Confirm `@napi-rs/canvas` is not needed (optional peer).
-- [ ] `npx vitest run packages/base-dashboard packages/base-ui`. Fix CSS-computed-value assertions minimally.
-- [ ] Set the engines floor (`node:22-alpine` and CI `22.x` already resolve above it; record `node -v`).
-- [ ] Run the GATE.
+- [x] Bump jsdom. Confirm `@napi-rs/canvas` is not needed (optional peer).
+- [x] `npx vitest run packages/base-dashboard packages/base-ui`. Fix CSS-computed-value assertions minimally.
+- [x] Set the engines floor (`node:22-alpine` and CI `22.x` already resolve above it; record `node -v`).
+- [x] Run the GATE.
 
 **Tests:**
 
@@ -365,9 +365,18 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): upgrade jsdom to 31 and raise node floor to 22.22.2`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: root `README.md` (Node line)
+- [x] Phase complete
+
+**Reflected back:** jsdom 31.2.0 (base-dashboard); engines.node >=22.22.2; README Node line; .nvmrc/CI/Docker unchanged.
 
 ---
 
