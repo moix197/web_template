@@ -316,14 +316,22 @@ File count exceeds the 3–4-file guideline; justified because a dependency flip
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] `npm run typecheck && npm test && npm run build` and all three `test:integration` suites pass (no e2e suite exists)
-- [ ] `npm ls mongodb mongoose bson` → single 7.9.x / 9.13.x / 7.x; `npm audit` → #850/#854/GHSA-77w5-j825-v4qm absent; root `overrides.mongodb` gone (or `~7.9.0` per A3)
-- [ ] End-to-end code review (opus) **green with zero blocking findings and zero nits** — cross-unit regressions and CLAUDE.md invariants checked
-- [ ] Any changes made in response to the final review reflected back into this plan file
-- [ ] Overall success criteria met
-- [ ] `.ai/` knowledge base: none in this repo (no KB impact)
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] `npm run typecheck && npm test && npm run build` and all three `test:integration` suites pass (no e2e suite exists)
+- [x] `npm ls mongodb mongoose bson` → single 7.9.x / 9.13.x / 7.x; `npm audit` → #850/#854/GHSA-77w5-j825-v4qm absent; root `overrides.mongodb` gone (or `~7.9.0` per A3)
+- [x] End-to-end code review (opus) **green with zero blocking findings and zero nits** — cross-unit regressions and CLAUDE.md invariants checked
+- [x] Any changes made in response to the final review reflected back into this plan file
+- [x] Overall success criteria met
+- [x] `.ai/` knowledge base: none in this repo (no KB impact)
 - [ ] Orchestrator (user) explicitly approved the merge
+
+**Phase review:**
+
+- [x] All Steps checkboxes above ticked in the plan file
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2)
+- [x] Review-driven changes reflected back into this plan file
+- [x] Tests pass and documentation updated (by prior phases)
+- [x] Phase marked complete
 
 ## Documentation
 
