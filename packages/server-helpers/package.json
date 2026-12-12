@@ -27,7 +27,7 @@
   },
   "devDependencies": {
     "@moix197/test-utils": "*",
-    "typescript": "^5.0.0",
+    "typescript": "~6.0.3",
     "vitest": "*"
   }
 }
