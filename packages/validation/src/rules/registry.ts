@@ -2,6 +2,7 @@ import type { ValidationRuleName } from "@moix197/helpers";
 import type { RuleSchema, RuleSchemaFactory } from "./ruleSchema";
 import { dateRules } from "./dateRules";
 import { identifierRules } from "./identifierRules";
+import { legacyRules } from "./legacyRules";
 import { numberRules } from "./numberRules";
 import { defaultRuleContext, type RuleContext } from "./ruleContext";
 import { structuredRules } from "./structuredRules";
@@ -17,13 +18,14 @@ export const ruleRegistry: Partial<Record<ValidationRuleName, RuleSchemaFactory 
     ...numberRules,
     ...dateRules,
     ...structuredRules,
-};
+    ...legacyRules,
+} satisfies Record<ValidationRuleName, RuleSchemaFactory | null>;
 
 function isRegisteredRuleName(name: string): name is ValidationRuleName {
     return Object.prototype.hasOwnProperty.call(ruleRegistry, name);
 }
 
-/** `undefined`: not ported (use the legacy chain). `null`: fail closed. */
+/** `undefined`: unknown name (fail closed). `null`: registered as always failing (fail closed). */
 export function getRuleSchema(
     name: string,
     ctx: RuleContext = defaultRuleContext,

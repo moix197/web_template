@@ -19,8 +19,6 @@ import {
     validateObjectId,
     validateMentionsArray,
     validateBoolean,
-    createSelectValidator,
-    createMultiSelectValidator,
 } from "./formTyping";
 
 import { validateUserStatus } from "../rules/validateUserStatus";
@@ -29,6 +27,7 @@ import { getNestedValue } from "@moix197/helpers";
 import type { FieldValidator, ValidationResponse } from "../rules/ruleSchema";
 import { getRuleSchema } from "../rules/registry";
 import { validateSafeObject } from "../rules/safeObject";
+import { multiSelectRule, selectRule } from "../rules/selectRules";
 import { objectRule } from "../rules/structuredRules";
 import { runRuleSchema } from "../rules/issuesToResult";
 
@@ -59,7 +58,13 @@ export interface FieldValidationError {
     result: ValidationResponse[];
 }
 
-// Keys must be exactly the shared `ValidationRuleName`s (configs are typed against them).
+/**
+ * Legacy rule table. The engine no longer reads it: rules run from the Zod registry
+ * (`rules/registry.ts`). Kept exported for API compatibility and as the parity oracle.
+ * Keys must be exactly the shared `ValidationRuleName`s.
+ *
+ * @deprecated Use the rule registry (`getRuleSchema`); this table will be removed in a follow-up.
+ */
 const validationsPerField: Record<string, FieldValidator[]> = {
     name: [validateEmptyString, validateName],
     logo: [validateEmptyString, validateAmpleText],
@@ -136,10 +141,6 @@ function isValueEmpty(value: unknown): boolean {
     );
 }
 
-//TODO: I WANT TO ADD ZOD OR OTHER VALIDATION
-// LIBRARY AS VALIDATION METHOD BUT
-//  THERE'S OTHER PRIORITIES, LEAVING THIS HERE FOR WHEN THE
-// TIME IS RIGHT
 function bulkValidate(
     itemsObj: unknown,
     validationValues: ValidationRules,
@@ -228,9 +229,6 @@ function validate(
         ruleIsObject && Array.isArray(validationMeta.options)
             ? validationMeta.options
             : undefined;
-    const hasStaticOptions = staticOptions !== undefined;
-
-    let validationFunctions: FieldValidator[];
 
     if (validationType === "object" && ruleIsObject) {
         // Before the select overlay, as before: per-field limits go to the factory.
@@ -239,52 +237,32 @@ function validate(
         return { err: result.length > 0, name: key, result };
     }
 
-    if (SINGLE_SELECT_TYPES.has(fieldType) && hasStaticOptions) {
-        // Static options (single value) — validate against whitelist
-        const selectValidator = createSelectValidator(staticOptions);
-        validationFunctions = [validateEmptyString, selectValidator];
-    } else if (MULTI_SELECT_TYPES.has(fieldType) && hasStaticOptions) {
-        // Static options (multi value) — validate each element against whitelist
-        const multiSelectValidator = createMultiSelectValidator(staticOptions);
-        validationFunctions = [multiSelectValidator];
-    } else {
-        // Plain rule. Select-like types with string options (DB references like
-        // "contacts") skip select validation and land here too.
-        const ruleSchema = getRuleSchema(String(validationType));
-        if (ruleSchema) {
-            const result = runRuleSchema(ruleSchema, value);
-            return { err: result.length > 0, name: key, result };
-        }
-        validationFunctions =
-            ruleSchema === null ? [] : validationsPerField[String(validationType)] || [];
+    // Select overlay replaces the rule chain; select-like types with string options
+    // (DB references like "contacts") skip it and use the plain rule.
+    const ruleSchema = overlaySchema(fieldType, staticOptions) ?? getRuleSchema(String(validationType));
+    if (ruleSchema) {
+        const result = runRuleSchema(ruleSchema, value);
+        return { err: result.length > 0, name: key, result };
     }
 
-    if (validationFunctions.length === 0) {
-        console.error(
-            `SECURITY WARNING: No validation functions found for validation type: ${validationType}`
-        );
-        // CRITICAL SECURITY FIX: Never return { err: false } for unvalidated fields
-        // This was a major security flaw - returning obj with err: false meant "validation passed"
-        // when the field was never actually validated
-        obj.err = true;
-        obj.result.push({
-            err: true,
-            message: `Missing validation rules for type "${validationType}"`,
-        });
-        return obj;
-    }
-
-    // Execute validation functions
-    for (const itemFunc of validationFunctions) {
-        if (!itemFunc) continue;
-        const response = itemFunc(value, items);
-        if (response?.err) {
-            obj.err = true;
-            obj.result.push(response);
-        }
-    }
-
+    // Unknown rule name, or a rule registered as `null` (`paymentMethods`): fail closed.
+    console.error(
+        `SECURITY WARNING: No validation functions found for validation type: ${validationType}`
+    );
+    // Never return { err: false } for unvalidated fields: that would mean "passed" without a check.
+    obj.err = true;
+    obj.result.push({
+        err: true,
+        message: `Missing validation rules for type "${validationType}"`,
+    });
     return obj;
+}
+
+function overlaySchema(fieldType: string, options: readonly SelectOption[] | undefined) {
+    if (!options) return undefined;
+    if (SINGLE_SELECT_TYPES.has(fieldType)) return selectRule(options);
+    if (MULTI_SELECT_TYPES.has(fieldType)) return multiSelectRule(options);
+    return undefined;
 }
 
 function validateTargetData(value: { value?: unknown }) {

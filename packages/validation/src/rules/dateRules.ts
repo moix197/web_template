@@ -16,7 +16,7 @@ const DATE_IN_PAST_MESSAGE = "the date cannot be set prior to today, please upda
  * The legacy leaf is typed `string` but receives any payload value (`new Date(null)`,
  * `new Date(5)`, ... are all reproduced), hence the one assertion.
  */
-function isAfterNow(ctx: RuleContext): FieldValidator {
+export function isAfterNow(ctx: RuleContext): FieldValidator {
     return (value) => {
         const isFuture = new Date(value as string | number | Date) > ctx.now();
         return isFuture ? { err: false } : { err: true, message: DATE_IN_PAST_MESSAGE };
