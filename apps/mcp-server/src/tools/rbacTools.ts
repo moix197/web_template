@@ -1,5 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { z } from "zod/v3";
+import { z } from "zod";
 import { getRbacRegistry } from "../resources/rbacResources.js";
 import { withTrustLabel } from "../utils/trustLabel.js";
 
