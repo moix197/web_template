@@ -79,6 +79,14 @@ describe("storage", () => {
         expect(found.flatMap((i) => i.names)).toEqual(["SUPABASE_SERVICE_ROLE_KEY"]);
     });
 
+    it("supabase without UPLOADS_ROOT_PATH warns for it; explicit value silences", () => {
+        const base = { STORAGE_ENVIROMENT: "supabase", NEXT_PUBLIC_SUPABASE_URL: "https://x", SUPABASE_SERVICE_ROLE_KEY: "k" };
+        const missing = ruleIssues(makeEnv({ ...base, UPLOADS_ROOT_PATH: undefined }), "storage-supabase");
+        expect(missing.flatMap((i) => i.names)).toEqual(["UPLOADS_ROOT_PATH"]);
+        expect(missing.every((i) => i.severity === "warn")).toBe(true);
+        expect(ruleIssues(makeEnv({ ...base, UPLOADS_ROOT_PATH: "uploads" }), "storage-supabase")).toEqual([]);
+    });
+
     it("storage unset: no Supabase issue; UPLOADS_ROOT_PATH warns when unset", () => {
         const env = makeEnv({ UPLOADS_ROOT_PATH: undefined });
         expect(ruleIssues(env, "storage-supabase")).toEqual([]);
