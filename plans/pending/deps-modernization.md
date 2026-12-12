@@ -1,94 +1,127 @@
-# Plan: Dependency modernization (non-Mongo)
+# Plan: Dependency modernization
 
-**Created:** 2026-12-12
+**Created:** 2026-12-12 (revised 2026-12-12 after mongoose 9 and the Zod migration landed)
 **Branch:** `chore/deps-modernization` (base: `develop`)
 **Status:** pending
 
 ## Context
 
-`npm outdated --all --json` on `develop` @ `2da9f670` (Node 22, npm workspaces) lists **63 outdated direct dependencies** (after excluding `mongoose`, `mongodb` and `@moix197/*`): **33 patch/minor** and **30 major**. `next-auth` is flagged as major only because npm's `latest` tag (4.24.15) is *older* than our `5.0.0-beta.32`, so it is not actually outdated. `mongoose` and `mongodb` have their own plan, and this plan must not touch them, their `overrides` entries, or their ranges.
+`npm outdated --all --json` re-run on `develop` @ `277ef1fe` (Node 22.23.2, npm workspaces), filtered to direct dependencies of the root and every workspace, `@moix197/*` excluded:
+
+- **34 same-major bumps** (`current` and `latest` share a major); 33 after excluding `mongodb` (below).
+- **13 in-range bumps** of packages whose `latest` is a new major but whose current range already allows a newer version (`wanted > current`): tiptap ×4 (2.27.3), bullmq 5.81.6, ioredis 5.11.1, mercadopago 2.13.0, react-day-picker 9.14.0, shadcn 3.8.5, dotenv 17.4.2 (realtime-server), eslint 9.39.5, @types/nodemailer 6.4.24, @types/node 20.19.43 (superseded by Phase 2).
+- **31 major-flagged packages**, listed below with a verdict (next-auth is a false positive).
+
+**Already done, so dropped from this plan:** mongoose 9 + mongodb 7.9 (`plans/completed/mongoose-9.md`), mongodb-memory-server (no longer outdated), zod 4 (`plans/completed/zod-validation.md`).
+
+**Excluded on purpose:** `mongodb` 7.9.1 → 7.10.0 is a minor, but mongoose 9.13.x depends on `mongodb ~7.9` and the root override is `~7.9.0`. Bumping it would install a second driver. It moves only when mongoose widens its range. This plan never touches the `mongoose`/`mongodb`/`zod` ranges or overrides.
 
 Goals:
-1. Pick up security fixes and keep the patch/minor drift at zero, in one batch.
-2. Take majors one at a time, ordered by value and risk, each as its own revertable commit.
-3. Record which majors we deliberately skip and why.
+1. Pick up security fixes and bring same-major and in-range drift to zero, in one batch.
+2. Take majors one at a time (or as one tightly coupled group), ordered by value and risk, each as its own revertable commit.
+3. Record which majors we deliberately skip, and why.
 4. Stop drift from coming back, using a grouped weekly Dependabot config.
 
 Follows `.claude/rules/dependencies.md`:
-- No new packages except where a major requires a peer (noted per phase).
-- No `.npmrc`, `--ignore-scripts` or lockfile-integrity changes.
-- If an install fails because of those protections, stop and report.
-- Every install is `npm install <pkg>@<ver> -w <workspace>`, so `package-lock.json` stays authoritative.
+- **Reuse first / few transitive deps.** No new packages, except where a major requires a peer (Phase 19: `@floating-ui/dom`). Each addition is justified in the commit body: why, maintained, transitive count, exact name checked against typosquats.
+- **Never weaken install protections.** No `.npmrc`, `--ignore-scripts` or lockfile-integrity changes. If an install fails because of them, stop and report.
+- Every install is `npm install <pkg>@<ver> -w <workspace>` (root: no `-w`), so `package-lock.json` stays authoritative. Never a bare `npm update`.
+- A major that cannot be made green is reverted and moved to the skip list with the reason, not forked or patched.
 
-### Inventory: patch/minor (Phase 1, all in one batch)
+### Inventory: same-major + in-range (Phase 1, one batch of 45)
 
 | Package | Current | Target | Kind | Workspaces |
 |---|---|---|---|---|
 | @aws-sdk/client-sesv2 | 3.1185.0 | 3.1189.0 | runtime | mailer |
-| @radix-ui/react-{avatar,checkbox,collapsible,dialog,dropdown-menu,label,popover,radio-group,scroll-area,select,separator,slot,switch,tabs,tooltip,visually-hidden} (16 pkgs) | various 1.x/2.x | latest 1.x/2.x | runtime | base-ui |
-| @supabase/supabase-js | 2.87.1 | 2.120.0 | runtime | file_explorer |
-| @tailwindcss/postcss, tailwindcss | 4.1.17 | 4.3.5 | runtime | root, base-app, ui pkgs |
+| @radix-ui/react-{avatar,checkbox,collapsible,dialog,dropdown-menu,label,popover,radio-group,scroll-area,select,separator,slot,switch,tabs,tooltip,visually-hidden} (16) | various 1.x/2.x | latest 1.x/2.x | runtime | base-ui |
+| @supabase/supabase-js | 2.87.1 | 2.120.0 | runtime | filex_explorer |
+| @tailwindcss/postcss, tailwindcss | 4.1.17 | 4.3.5 | runtime/dev | root, base-app, ui pkgs |
 | @testing-library/react | 16.3.2 | 16.3.3 | dev | base-dashboard |
-| @tiptap/* (react, starter-kit, extension-mention, suggestion) | 2.27.1/2.27.2 | ≥2.27.3 (latest 2.x) | runtime | text_editor. **Security:** GHSA-cp6q-959q-f8rh fixed in 2.27.3 |
+| @tiptap/{react,starter-kit,extension-mention,suggestion} | 2.27.1/2.27.2 | 2.27.3 | runtime | text_editor. **Security:** GHSA-cp6q-959q-f8rh fixed in 2.27.3 (still unpatched in the lockfile) |
+| @types/nodemailer | 6.4.21 | 6.4.24 | dev | mailer (Phase 3 takes it to 8) |
 | autoprefixer | 10.4.22 | 10.7.1 | runtime | base-app |
+| bullmq | 5.65.1 | 5.81.6 | runtime | queue (Job Scheduler APIs that Phase 20 relies on) |
 | cors | 2.8.5 | 2.8.6 | runtime | realtime-server |
 | date-fns | 4.1.0 | 4.4.0 | runtime | base-ui |
-| nodemailer | 10.6.4 | 10.6.6 | runtime | mailer (+ root override) |
+| dotenv | 17.2.3 | 17.4.2 | runtime | realtime-server (Phase 8 takes both workspaces to 18) |
+| eslint | 9.39.4 | 9.39.5 | dev | base-app |
+| ioredis | 5.8.2 | 5.11.1 | runtime | queue (matches bullmq 5.81's exact pin, so one copy) |
+| mercadopago | 2.11.0 | 2.13.0 | runtime | payments |
+| nodemailer | 10.6.4 | 10.6.6 | runtime | mailer + root override |
 | papaparse | 5.5.3 | 5.7.1 | runtime | base-app |
 | postcss | 8.5.23/8.5.34 | 8.5.35 | runtime/dev | many |
-| react, react-dom | 19.2.4 | 19.3.1 | runtime | root (exact pin + override), all `*` consumers |
+| react, react-dom | 19.2.4 | 19.3.1 | runtime | root (exact pin + override), `*` consumers |
+| react-day-picker | 9.12.0 | 9.14.0 | runtime | base-ui |
 | react-icons | 5.5.0 | 5.7.0 | runtime | root |
+| shadcn (CLI) | 3.5.2 | 3.8.5 | dev | root |
 | sonner | 2.0.7 | 2.0.8 | runtime | base-ui, notifications |
 | tailwind-merge | 3.4.0 | 3.7.3 | runtime | base-ui |
 | tsx | 4.21.0 | 4.23.15 | dev | mcp-server, realtime-server |
-| vitest, @vitest/coverage-v8 | 4.1.12 | latest 4.x | dev | many (already ≥4.1.11, so GHSA-82fw-gwwq-j7x9 is fixed) |
 
-### Inventory: majors (30)
+`vitest`/`@vitest/coverage-v8` are already on the newest 4.x (4.1.12), so they left this batch.
+
+### Inventory: majors
 
 | Package | Cur → Latest | Kind | Footprint | Breaking summary | Effort | Verdict |
 |---|---|---|---|---|---|---|
-| @types/node | 20 → 26 | dev | root, mcp-server, pdf_handler | Types track the runtime. 26 exposes APIs that don't exist on Node 22 | XS | **Do `^22` only** (P2) |
-| @types/nodemailer | 6 → 8 | dev | mailer | DefinitelyTyped catching up with runtime nodemailer 10 | XS | Do (P2) |
-| vitest + @vitest/coverage-v8 | 4.1 → 5.1 | dev | all | `clearMocks` defaults to true. `vi.mock`/`vi.hoisted` must be top-level. Unawaited `.resolves`/`.rejects` fails the test. Artifacts go to `.vitest/`. Stricter coverage globs. No config lookup in parent dirs. Node ^22.12 | M | Do (P3): the test runner's future, and its mocker security line |
-| @testing-library/jest-dom | 6 → 8 | dev | base-dashboard | v8 requires vitest 5 | XS | **Remove instead**: 0 imports in the repo (P3) |
-| jsdom | 25 → 31 | dev | base-dashboard, base-ui test env | v30 needs Node ≥22.22.2. v31 swaps the CSS engine, uses `@napi-rs/canvas` as an optional peer, and fires `load` only on the window | S | Do (P4) |
-| cron-parser | 4.9 → 5.10 | runtime | queue `inlineDriver.ts` (1 call) | `parseExpression()` becomes `CronExpressionParser.parse()`. `utc` option removed (use `tz`) | XS | Do (P5): DST/parsing fixes on the Vercel cron path |
-| dotenv | 16/17 → 18 | runtime | mcp-server, realtime-server, base-app scripts | `.env.vault` and preload removed. v17+ logs on load unless `quiet: true` | XS | Do (P6) |
-| cookie | 1.1 → 2.0 | runtime | realtime-server `index.ts` (1 call) | `parse` becomes `parseCookie`. ESM-only (realtime-server is already `"type": "module"`). Node ≥22 | XS | Do (P7) |
-| express + @types/express | 4.22 → 5.3 | runtime + dev | realtime-server `httpApp.ts` | Path syntax (`/*` becomes `/*splat`, optional params use `{}`). `req.query` read-only. `req.body` undefined unless parsed. Async rejections reach error handlers. `res.json(obj,status)` and `app.del` removed | S | Do (P8): express 4 is in maintenance |
-| lucide-react | 0.555 → 1.x | runtime | base-ui + 17 files | Brand icons removed (grep found none in use). UMD build dropped | S | Do (P9) |
-| shadcn (CLI) | 3 → 4 | dev | root | Presets, `--base`. Base UI is the default for *new* components (we must pass `--base radix`) | XS | Do (P10) |
-| openai | 4.104 → 7.x | runtime + peer | ai (`client.ts`), ai-email (peer) | v5: uses fetch with 0 deps. `httpAgent` replaced by `fetchOptions`. Named path params. `del` becomes `delete`. `openai/shims` removed. v6/v7 breaking changes UNVERIFIED (the phase reads the release notes first) | M | Do (P11) |
-| ts-morph | 23 → 28 | runtime | mcp-server loaders | 28 bundles TS 6. 27 bundles TS 5.9, which matches our toolchain | S | **Do 27 only** (P12) |
-| pdf-parse-new | 1.4 → 2.1 | runtime | pdf_handler `extractor.ts` | v2 API UNVERIFIED (the phase reads the changelog and runs a sample PDF) | S | Do (P13) |
-| googleapis + google-auth-library | 144 → 191 / 9 → 11 | runtime | email-integrations Gmail (7 files) + base-app gmail push handler | gal v10 reworked the transport and removed `Transporter`/`additionalOptions`. v11 and googleapis 191 need Node ≥22. googleapis embeds gal, so bump both together | M | Do (P14): OAuth/Gmail path, opus |
-| mercadopago | 2.11 → 3.7 | runtime | payments `providers/mercadopago.ts` | 3.0 breaking list UNVERIFIED. 3.3 added typed errors, retry and auto-pagination | M | Do (P15): payments path, opus, gated on reading the notes |
-| @tiptap/* | 2.27 → 3.x | runtime | text_editor (`MentionTextarea.tsx`, `mentionParser.ts`) | Tippy replaced by Floating UI (new `@floating-ui/dom` peer). StarterKit now bundles Link/Underline/ListKeymap. `shouldRerenderOnTransaction` defaults to false. `setContent` signature changed | M | Do (P16) |
-| bullmq | 5.65 → 6.7 | runtime | queue `QueueManager.ts` | Legacy `repeat`/`getRepeatableJobs`/`removeRepeatable` removed (we use them at `QueueManager.ts:329,363`), replaced by Job Schedulers. Debounce replaced by dedup. `Queue.resume()` is async | L | Do as two phases (P17 scheduler migration on v5, then P18 bump) |
-| typescript | 5.9 → 7.0 | dev | all | Go-native compiler with no stable JS API until 7.1. typescript-eslint and eslint-config-next 16.5.1 peer `<6.1.0`. Next build uses the TS JS API | XL | **SKIP** |
-| eslint | 9 → 10 | dev | base-app (+ all `lint` scripts) | ESLint 9 has been EOL since 2026-08-06, but eslint-plugin-react, jsx-a11y and import (via eslint-config-next) don't declare ESLint 10 peers | M | **SKIP (revisit)** |
-| ioredis | 5.8 → 6.1 | runtime | queue, health route | RESP3 by default. bullmq not verified on RESP3 / ioredis 6. Little benefit | S | **SKIP** |
-| @paypal/react-paypal-js | 8.9 → 10.6 | runtime | base-ui `PayPalButton`, 28 `PayPalScriptProvider`/`PayPalButtons` uses | v10 targets PayPal JS SDK v6 (`/sdk-v6`, session hooks), which rewrites the checkout flow | L | **SKIP** |
-| react-day-picker | 9 → 10 | runtime | base-ui shadcn Calendar | v9-deprecated props removed. The shadcn Calendar relies on CSS APIs that v10 removed, and no v10-compatible registry Calendar is confirmed | M | **SKIP** |
-| mongodb-memory-server | 10 → 12 | runtime (test-utils) | test-utils + 3 integration configs | Bundles driver 7.9 and mongod 8.3, so it is coupled to the Mongo plan | S | **SKIP here** (owned by the mongoose/mongodb plan) |
-| next-auth | 5.0.0-beta.32 → "4.24.15" | runtime | auth, base-app | npm `latest` is the v4 line, so this would be a downgrade | — | **SKIP** (not outdated) |
-| (@types/node 26, ts-morph 28, jest-dom 8) | — | — | — | Covered above: take the intermediate target or remove | — | partial skip |
+| @types/node | 20 → 26 | dev | base-app, mcp-server, pdf_handler | Types track the runtime. 26 exposes APIs Node 22 lacks | XS | **Do `^22` only** (P2) |
+| @types/nodemailer | 6 → 8 | dev | mailer | DefinitelyTyped catching up with nodemailer 10 | XS | Do (P3) |
+| vitest + @vitest/coverage-v8 | 4.1 → 5.1 | dev | root + 13 workspaces | `clearMocks` defaults to true. `vi.mock`/`vi.hoisted` must be top-level. Unawaited `.resolves`/`.rejects` fail. Artifacts in `.vitest/`. Stricter coverage globs. No parent-dir config lookup. Node ^22.12 | M | Do (P4) |
+| @testing-library/jest-dom | 6 → 8 | dev | base-dashboard | v8 requires vitest 5 | XS | **Remove instead** (0 imports) (P4) |
+| jsdom | 25 → 31 | dev | base-dashboard | v30 needs Node ≥22.22.2 (local 22.23.2). v31 swaps the CSS engine, `@napi-rs/canvas` optional peer, `load` fires on window only | S | Do (P5) |
+| typescript | 5.9 → 6.0.3 (7.0.2 latest) | dev | root + 11 workspaces | **New option.** 6.0 is the bridge release: deprecates `moduleResolution: "node"` and `baseUrl` (used in 7 tsconfigs) and changes defaults. `typescript-eslint` (pulled by `eslint-config-next` 16.5.1) peers `>=4.8.4 <6.1.0`, so 6.0.x fits | M | **Do 6.0 only** (P6); 7.x skipped below |
+| cron-parser | 4.9 → 5.10 | runtime | queue `inlineDriver.ts` (1 call) | `parseExpression()` → `CronExpressionParser.parse()`. `utc` option removed (`tz`). bullmq 6 also depends on 5.10.7, so P21 dedupes | XS | Do (P7) |
+| dotenv | 16/17 → 18 | runtime | mcp-server, realtime-server, base-app scripts | `.env.vault` and preload removed. v17+ logs on load unless `quiet: true` | XS | Do (P8) |
+| cookie | 1.1 → 2.0 | runtime | realtime-server `index.ts` (1 call) | `parse` → `parseCookie`. ESM-only. Node ≥22 | XS | Do (P9) |
+| express + @types/express | 4.22 → 5.3 | runtime + dev | realtime-server `httpApp.ts` | Path syntax (`/*` → `/*splat`), `req.query` read-only, `req.body` undefined unless parsed, async rejections reach error handlers, `res.json(obj,status)`/`app.del` removed | S | Do (P10) |
+| lucide-react | 0.555 → 1.91 | runtime | base-ui + 17 files | Brand icons removed (none used). UMD dropped | S | Do (P11) |
+| shadcn (CLI) | 3 → 4 | dev | root | Presets, `--base`. Base UI is the default for new components (we pass `--base radix`) | XS | Do (P12) |
+| react-day-picker | 9 → 10 | runtime | base-ui `calendar.tsx` (1 file) | v9-deprecated props and CSS APIs removed. **Changed since the first draft:** the shadcn new-york-v4 registry Calendar now declares `react-day-picker@latest` (10.x) | S | **Do, gated** (P13): re-pull the registry Calendar; if it doesn't typecheck/render on v10, revert and re-skip |
+| openai | 4.104 → 7.74 | runtime + peer | ai (`client.ts`), ai-email (peer) | v5: fetch, 0 deps, `httpAgent` → `fetchOptions`, named path params, `del` → `delete`, `openai/shims` removed. v6/v7 UNVERIFIED (phase reads notes first) | M | Do (P14) |
+| ts-morph | 23 → 28 | runtime | mcp-server loaders | 28 bundles TS 6 (`@ts-morph/common ~0.29`), 27 bundles TS 5.9 | S | **28 if P6 landed, else 27** (P15) |
+| pdf-parse-new | 1.4 → 2.1 | runtime | pdf_handler `extractor.ts` | v2 API UNVERIFIED (phase reads the changelog, runs a fixture PDF) | S | Do (P16) |
+| googleapis + google-auth-library | 144 → 191 / 9 → 11 | runtime | email-integrations Gmail (7 files) + base-app gmail push handler | gal v10 reworked the transport, removed `Transporter`/`additionalOptions`. v11 and googleapis 191 need Node ≥22. googleapis embeds gal: bump together | M | Do (P17), opus |
+| mercadopago | 2.13 → 3.7 | runtime | payments `providers/mercadopago.ts` | 3.0 breaking list UNVERIFIED. 3.3 added typed errors, retry, auto-pagination | M | Do (P18), opus, gated on the notes |
+| @tiptap/* (4) | 2.27 → 3.35 | runtime | text_editor (`MentionTextarea.tsx`, `mentionParser.ts`) | Tippy → Floating UI (`@floating-ui/dom` peer). StarterKit bundles Link/Underline/ListKeymap. `shouldRerenderOnTransaction` defaults false. `setContent` signature changed | M | Do (P19) |
+| bullmq | 5.81 → 6.7 | runtime | queue `QueueManager.ts` | Legacy `repeat`/`getRepeatableJobs`/`removeRepeatable` removed (used at `QueueManager.ts:329,363`) → Job Schedulers. Debounce → dedup. `Queue.resume()` async. **ioredis is now an optional peer** (`>=5`), not a dependency; our direct `ioredis ^5` satisfies it | L | Two phases (P20 scheduler migration on v5, P21 bump) |
+| typescript 7 | 7.0.2 | dev | all | Go-native compiler. Stable JS API only from 7.1 (still `beta`/`rc` tags on 2026-12-12). typescript-eslint peers `<6.1.0`. Next build uses the TS JS API | XL | **SKIP** (rechecked) |
+| eslint | 9 → 10 | dev | base-app + all `lint` scripts | ESLint 9 EOL since 2026-08-06. typescript-eslint and react-hooks now accept 10, but `eslint-plugin-react` (`^9.7`), `jsx-a11y` (`^9`) and `import` (`^9`), all pulled by eslint-config-next 16.5.1, still don't | M | **SKIP (revisit)** (rechecked) |
+| ioredis | 5.11 → 6.1 | runtime | queue, health route | RESP3 by default. bullmq 6 accepts `>=5` as a peer, but RESP3 is not verified against bullmq's Lua scripts. Little benefit | S | **SKIP (revisit after P21)** (rechecked) |
+| @paypal/react-paypal-js | 8.9 → 10.6 | runtime | base-ui `PayPalButton`, 28 `PayPalScriptProvider`/`PayPalButtons` uses | v9+ is built around PayPal JS SDK v6 (`/sdk-v6`: `PayPalProvider`, `PayPalOneTimePaymentButton`, `createOrder` returns `{orderId}`). The v10 root entry still exports the legacy components, but the value is the SDK v6 checkout rewrite, which is a feature plan, not a bump | L | **SKIP** (rechecked; own plan) |
+| next-auth | 5.0.0-beta.32 → "4.24.15" | runtime | web_auth, base-app | npm `latest` is the v4 line; the `beta` tag is still 5.0.0-beta.32, so we are current | — | **SKIP** (not outdated) |
+| (@types/node 26, jest-dom 8) | — | — | — | Covered above: intermediate target or removal | — | partial skip |
 
 ## Risk: medium
 
-Each phase is small, but three of them touch money, auth or queue paths (P14 Gmail OAuth, P15 MercadoPago, P17–P18 BullMQ).
+Each phase is small, but five touch money, auth, queue or the compiler (P6 TypeScript 6, P17 Gmail OAuth, P18 MercadoPago, P20–P21 BullMQ).
 
 ## Dependencies & Risks
 
 - **Sequential and lockfile-serialized.** Every phase rewrites `package-lock.json`, so no two phases run in parallel.
-- **Mongo exclusion.** Never run a bare `npm update`, and never edit the `mongoose`/`mongodb` `overrides`. A `git diff package.json '**/package.json'` that touches them fails the phase.
-- **Overrides.** Root `overrides` pins `react`/`react-dom` 19.2.4 and `nodemailer ^10.6.4`. P1 must update the override together with the pin.
-- **Node floor.** jsdom 31 needs Node ≥22.22.2 and vitest 5 needs ^22.12. `.nvmrc` is `22` and CI uses `22.x` (latest 22). P4 sets `engines.node` to `>=22.22.2` and the Dockerfile base image accordingly.
-- **Both queue drivers.** P5, P17 and P18 must keep `bullmq` and `inline` drivers working, plus `/api/cron/tick` with `claimRecurringJobRun` (CLAUDE.md "Background work").
-- **Webhook invariants.** P15 must keep MercadoPago `x-signature` verification and `claimWebhookEvent` dedupe unchanged (`mp-signature.test.ts`, `webhook*.test.ts`).
-- **UNVERIFIED changelogs** (openai v6/v7, mercadopago 3.0, pdf-parse-new 2, googleapis 144→191). The first step of each of those phases is to read the official release notes. If a breaking change needs a design decision this plan doesn't cover, the phase stops and reports. It does not improvise.
-- **No e2e suite.** The project check gate is `npm run typecheck` + `npm test` + `npm run build` (CLAUDE.md Testing), plus `npm run lint` and `npm audit --omit=dev --audit-level=high` (the CI gates).
-- **Rollback.** Each phase is one commit. If a phase can't be made green, revert it and move its package to the skip list with the reason.
+- **Mongo/Zod exclusion.** Never edit the `mongoose`/`mongodb`/`zod` ranges or `overrides`. A `git diff develop -- package.json '**/package.json'` touching them fails the phase.
+- **Overrides.** Root `overrides` pins `react`/`react-dom` 19.2.4 and `nodemailer ^10.6.4`. P1 updates each override together with its pin.
+- **Node floor.** jsdom 31 needs Node ≥22.22.2, vitest 5 ^22.12. Local is 22.23.2, `.nvmrc` is `22`, CI uses `22.x`, the Dockerfiles use floating `node:22-alpine`. P5 sets `engines.node` to `>=22.22.2`; Dockerfiles need no change.
+- **Both queue drivers.** P7, P20 and P21 keep `bullmq` and `inline` drivers working, plus `/api/cron/tick` with `claimRecurringJobRun` (CLAUDE.md "Background work").
+- **Webhook invariants.** P18 keeps MercadoPago `x-signature` verification and the `WebhookEvent` dedupe unchanged (`mp-signature.test.ts`, `webhook*.test.ts`, payments integration).
+- **UNVERIFIED changelogs** (TypeScript 6.0 defaults, openai v6/v7, mercadopago 3.0, pdf-parse-new 2, googleapis 144→191). The first step of each of those phases is reading the official notes. If a breaking change needs a design decision this plan doesn't cover, the phase stops and reports.
+- **Rollback.** Each phase is one commit. If a phase can't be made green, revert it and move its package to the skip list (here and in P22's Dependabot ignores) with the reason.
+
+### GATE (every phase's Verification runs all of it)
+
+Template: `H:/proyectos/web_template-wt/poc-factory-handoff-v2.md` section 3, GATE. One command at a time, logs to files, from the worktree root:
+
+1. `rm -rf apps/base-app/.next`
+2. `npx turbo run typecheck --continue --force`
+3. `npx turbo run lint --continue --force`
+4. `npm test`
+5. `npm run test:integration -w @moix197/payments`
+6. `npm run test:integration -w @moix197/db`
+7. `npm run test:integration -w web_template` (base-app)
+8. `npm run build`
+9. `VERCEL=1 QUEUE_DRIVER=inline NEXT_PUBLIC_REALTIME_DRIVER=none STORAGE_ENVIROMENT=supabase npx turbo run build --filter=web_template --force`
+10. Plan checks: `npm audit --omit=dev --audit-level=high`, and `git diff develop -- package.json '**/package.json'` shows no `mongoose`/`mongodb`/`zod` line.
+
+Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/base-app | build | vercel | extra | first error line if any`.
 
 ## Phases
 
@@ -101,77 +134,114 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 
 ---
 
-### Phase 1: Patch/minor batch (33 packages)
+### Phase 1: Same-major + in-range batch (45 packages)
 
 **Risk:** low
 **Mode:** afk
 **Type:** config
 **Model:** sonnet
-**Success criteria:** `npm outdated --all --json` (minus Mongo) shows no remaining patch/minor drift for direct deps. The app builds, and all tests, typecheck and lint pass. Lockfile tiptap resolves to ≥2.27.3.
-**Commit message:** `chore(deps): bump all patch/minor direct dependencies`
+**Success criteria:** `npm outdated --all --json` (direct deps) shows no entry with `wanted > current` and no same-major entry except `mongodb`. The GATE is green. The lockfile resolves tiptap to 2.27.3 (GHSA-cp6q-959q-f8rh closed) and a single ioredis 5.11.1.
+**Commit message:** `chore(deps): bump all patch/minor and in-range direct dependencies`
 
 **File changes:**
 | Action | File | What changes |
 |---|---|---|
-| modify | `package.json` | react/react-dom exact pin + overrides set to 19.3.1. `nodemailer` override to ^10.6.6. Tailwind/postcss/react-icons/vitest ranges raised |
-| modify | `apps/*/package.json`, `packages/*/package.json` | Ranges raised to the new minimums listed in the inventory |
+| modify | `package.json` | react/react-dom exact pin + overrides → 19.3.1. `nodemailer` override → `^10.6.6`. Tailwind/postcss/react-icons/shadcn ranges raised |
+| modify | `apps/*/package.json`, `packages/*/package.json` | Ranges raised to the inventory targets |
 | modify | `package-lock.json` | regenerated by npm |
 
 **Steps:**
 
-- [ ] For each inventory row, run `npm install <pkg>@^<target> -w <workspace>`. For root, omit `-w`. For react/react-dom, edit the exact pin and override to `19.3.1` together, then run `npm install`.
-- [ ] Do not touch mongoose/mongodb ranges or overrides, and don't run bare `npm update`.
-- [ ] Re-run `npm outdated --all --json` and confirm every remaining entry is a major or Mongo.
-- [ ] Run `npm ls @tiptap/core react react-dom` and confirm there's a single version, with tiptap ≥2.27.3.
-- [ ] Run the gate (typecheck, lint, test, build) and `npm audit --omit=dev --audit-level=high`.
+- [ ] For each inventory row, `npm install <pkg>@^<target> -w <workspace>` (root: omit `-w`). For react/react-dom, edit the exact pin and the override to `19.3.1` together, then `npm install`.
+- [ ] Don't touch mongoose/mongodb/zod ranges or overrides. No bare `npm update`.
+- [ ] Re-run `npm outdated --all --json`; every remaining direct entry is an inventory major or `mongodb`.
+- [ ] `npm ls @tiptap/core react react-dom ioredis` shows one version each: tiptap 2.27.3, ioredis 5.11.1.
+- [ ] Run the GATE.
 
 **Tests:**
 
 | Action | Kind | File | What it covers |
 |---|---|---|---|
-| run | regression | full suite (`npm test`) | Cross-cutting: every workspace depends on something in this batch |
+| run | regression | full suite + payments/db/base-app integration | Cross-cutting: every workspace depends on something in this batch |
 
-**Proof:** check — `npm run typecheck && npm run lint && npm test && npm run build` → exit 0, and `npm outdated --all --json` has no direct non-Mongo entry where `current` and `latest` share a major
+**Proof:** check — GATE steps 1–10 → all exit 0, and `npm outdated --all --json` has no direct non-`mongodb` entry where `current` and `latest` share a major
 **Invariant:** _n/a (no logic change)_
 
 **Verification:**
 
-- [ ] Gate passes
-- [ ] `npm audit --omit=dev --audit-level=high` passes
-- [ ] Diff touches no mongoose/mongodb line
+- [ ] GATE passes (steps 1–10: clean `.next`, typecheck, lint, test, integration payments/db/base-app, build, Vercel build, audit + Mongo/Zod diff check)
+- [ ] `npm ls` single-version checks above pass
 
 **Phase review:**
 
-- [ ] Steps/Verification ticked
-- [ ] Committed: `chore(deps): bump all patch/minor direct dependencies`
-- [ ] Code review green, zero findings
+- [ ] All Steps and Verification ticked
+- [ ] Committed: `chore(deps): bump all patch/minor and in-range direct dependencies`
+- [ ] Code review green, zero blocking findings and zero nits (fix rounds: <n>)
 - [ ] Review-driven changes reflected in plan
 - [ ] Documentation: root `README.md` (none expected)
 - [ ] Phase complete
 
 ---
 
-### Phase 2: Type-only majors (@types/node ^22, @types/nodemailer 8)
+### Phase 2: @types/node ^22
 
 **Risk:** low
 **Mode:** afk
 **Type:** typescript
 **Model:** haiku
-**Success criteria:** Typecheck passes against Node 22 types everywhere. No workspace resolves `@types/node` 18/20 directly.
-**Commit message:** `chore(deps): align @types/node to ^22 and bump @types/nodemailer to 8`
+**Success criteria:** Typecheck passes against Node 22 types everywhere. No workspace manifest declares `@types/node` 18/20.
+**Commit message:** `chore(deps): align @types/node to ^22`
 
 **File changes:**
 | Action | File | What changes |
 |---|---|---|
 | modify | `apps/base-app/package.json`, `apps/mcp-server/package.json`, `packages/pdf_handler/package.json` | `@types/node` `^22` |
-| modify | `packages/mailer/package.json` | `@types/nodemailer` `^8` |
 | modify | `package-lock.json` | regen |
 
 **Steps:**
 
-- [ ] Run `npm install -D @types/node@^22 -w <each>` and `npm install -D @types/nodemailer@^8 -w @moix197/mailer`.
-- [ ] Fix any type errors in `packages/mailer` caused by the new nodemailer typings. These are type-only fixes; don't change behavior.
-- [ ] Run the gate.
+- [ ] `npm install -D @types/node@^22 -w <each>`.
+- [ ] Fix type errors type-only, no behavior change.
+- [ ] Run the GATE.
+
+**Tests:**
+
+| Action | Kind | File | What it covers |
+|---|---|---|---|
+| run | regression | full suite + typecheck | Node typings |
+
+**Proof:** check — GATE steps 2 and 4 → exit 0
+
+**Verification:**
+
+- [ ] GATE passes (steps 1–10)
+- [ ] `npm ls @types/node` shows no 18.x/20.x from our own manifests (openai 4's transitive 18.x goes away in P14)
+
+**Phase review:** same checklist as Phase 1 (commit `chore(deps): align @types/node to ^22`)
+
+---
+
+### Phase 3: @types/nodemailer 8
+
+**Risk:** low
+**Mode:** afk
+**Type:** typescript
+**Model:** haiku
+**Success criteria:** The mailer package typechecks against nodemailer 10's current typings and its tests pass unchanged.
+**Commit message:** `chore(deps): bump @types/nodemailer to 8`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `packages/mailer/package.json` | `@types/nodemailer` `^8` |
+| modify | `packages/mailer/src/**` | Type-only fixes, if any |
+| modify | `package-lock.json` | regen |
+
+**Steps:**
+
+- [ ] `npm install -D @types/nodemailer@^8 -w @moix197/mailer`.
+- [ ] Fix type errors type-only. Don't change behavior.
+- [ ] Run the GATE.
 
 **Tests:**
 
@@ -179,24 +249,23 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 |---|---|---|---|
 | run | regression | `packages/mailer/src/__tests__/*` + full suite | Mailer transport types |
 
-**Proof:** check — `npm run typecheck && npm test` → exit 0
+**Proof:** green-green — `npx vitest run packages/mailer` → same pass count before and after
 
 **Verification:**
 
-- [ ] Gate passes
-- [ ] `npm ls @types/node` shows no 18.x/20.x from our own manifests
+- [ ] GATE passes (steps 1–10)
 
-**Phase review:** same checklist as Phase 1 (commit `chore(deps): align @types/node to ^22 and bump @types/nodemailer to 8`)
+**Phase review:** standard checklist (commit `chore(deps): bump @types/nodemailer to 8`)
 
 ---
 
-### Phase 3: Vitest 5 (+ coverage-v8 5, remove unused jest-dom)
+### Phase 4: Vitest 5 (+ coverage-v8 5, remove unused jest-dom)
 
 **Risk:** medium
 **Mode:** afk
 **Type:** test
 **Model:** sonnet
-**Success criteria:** The whole suite runs green on vitest 5, as do `npm run test:coverage` and the integration configs. `@testing-library/jest-dom` is gone (it had zero imports).
+**Success criteria:** The whole suite, `npm run test:coverage` and the three integration configs run green on vitest 5. `@testing-library/jest-dom` is gone (zero imports).
 **Commit message:** `chore(deps): upgrade vitest to 5 and drop unused jest-dom`
 
 **File changes:**
@@ -204,37 +273,37 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 |---|---|---|
 | modify | root + every workspace `package.json` listing vitest | `vitest` / `@vitest/coverage-v8` `^5` |
 | modify | `packages/base-dashboard/package.json` | Remove `@testing-library/jest-dom` |
-| modify | `vitest.config.ts`, `*/vitest*.config.ts` | Only where v5 requires it (no parent-dir config lookup, stricter coverage globs) |
-| modify | tests that relied on mock state persisting, nested `vi.mock`, or unawaited `.resolves`/`.rejects` | Minimal fixes |
+| modify | `vitest.config.ts`, `*/vitest*.config.ts` | Only where v5 requires it |
+| modify | tests relying on persisting mock state, nested `vi.mock`, or unawaited `.resolves`/`.rejects` | Minimal fixes |
 | modify | `.gitignore`, `.github/workflows/ci.yml` | `.vitest/` artifact path, if referenced |
 
 **Steps:**
 
 - [ ] Read the vitest 5 migration guide.
-- [ ] Bump all vitest ranges in one command per workspace, and remove jest-dom.
-- [ ] Run `npm test`. Fix failures by making tests correct: add `await` before `.resolves`/`.rejects`, hoist `vi.mock`, and set up mocks per test where `clearMocks` now resets them. Do not set `clearMocks: false` globally.
-- [ ] Run `npm run test:coverage` and each `vitest.integration.config.ts` that exists.
+- [ ] Record the current pass count (`npm test`), then bump all vitest ranges and remove jest-dom.
+- [ ] Fix failures by making tests correct: `await` `.resolves`/`.rejects`, hoist `vi.mock`, per-test mock setup where `clearMocks` now resets. Never set `clearMocks: false` globally.
+- [ ] Run `npm run test:coverage` and the GATE (its steps 5–7 exercise the three integration configs).
 - [ ] Update the root `README.md` testing notes if commands or paths changed.
 
 **Tests:**
 
 | Action | Kind | File | What it covers |
 |---|---|---|---|
-| run | regression | full suite + `npm run test:coverage` | Runner upgrade |
+| run | regression | full suite + coverage + integration configs | Runner upgrade |
 
-**Proof:** green-green — `npm test` → the same test count passes before and after (record both counts in the commit body)
+**Proof:** green-green — `npm test` → the same test count passes before and after (both counts in the commit body)
 
 **Verification:**
 
-- [ ] Gate passes
+- [ ] GATE passes (steps 1–10)
 - [ ] Test count did not drop
-- [ ] `grep -r "jest-dom"` finds no remaining references
+- [ ] `grep -r "jest-dom" --exclude-dir=node_modules apps packages` finds nothing
 
 **Phase review:** standard checklist (commit `chore(deps): upgrade vitest to 5 and drop unused jest-dom`)
 
 ---
 
-### Phase 4: jsdom 31
+### Phase 5: jsdom 31
 
 **Risk:** low
 **Mode:** afk
@@ -248,13 +317,14 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 |---|---|---|
 | modify | `packages/base-dashboard/package.json` (+ any other jsdom user) | `jsdom` `^31` |
 | modify | `package.json` | `engines.node` `>=22.22.2` |
-| modify | `Dockerfile*` | Pin the base image to a Node ≥22.22.2 tag, if it's currently pinned lower |
+| modify | `README.md` | Requirements: Node ≥22.22.2 |
 
 **Steps:**
 
-- [ ] Bump jsdom and check `@napi-rs/canvas` is not needed (it's optional).
-- [ ] Run `npx vitest run packages/base-dashboard packages/base-ui` and fix CSS-computed-value assertions minimally.
-- [ ] Set the engines floor and verify `node -v` in CI resolves ≥22.22.2.
+- [ ] Bump jsdom. Confirm `@napi-rs/canvas` is not needed (optional peer).
+- [ ] `npx vitest run packages/base-dashboard packages/base-ui`. Fix CSS-computed-value assertions minimally.
+- [ ] Set the engines floor (`node:22-alpine` and CI `22.x` already resolve above it; record `node -v`).
+- [ ] Run the GATE.
 
 **Tests:**
 
@@ -262,17 +332,58 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 |---|---|---|---|
 | run | regression | `packages/base-dashboard/src/__tests__/*`, `packages/base-ui` tests | DOM env |
 
-**Proof:** green-green — `npx vitest run packages/base-dashboard packages/base-ui` → the same pass count before and after
+**Proof:** green-green — `npx vitest run packages/base-dashboard packages/base-ui` → same pass count before and after
 
 **Verification:**
 
-- [ ] Gate passes
+- [ ] GATE passes (steps 1–10)
 
 **Phase review:** standard checklist
 
 ---
 
-### Phase 5: cron-parser 5 (inline queue driver)
+### Phase 6: TypeScript 6.0 (bridge release; 7 stays skipped)
+
+**Risk:** medium
+**Mode:** afk
+**Type:** typescript
+**Model:** opus
+**Success criteria:** Every workspace typechecks, lints and builds on TypeScript 6.0.x with no `ignoreDeprecations`; both Next builds pass. `npm ls typescript` shows one 6.0.x for our manifests.
+**Commit message:** `chore(deps): upgrade typescript to 6.0`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | root + 11 workspace `package.json` listing typescript | `typescript` `~6.0.3` (tilde: typescript-eslint peers `<6.1.0`) |
+| modify | `tsconfig.base.json`, `apps/base-app/tsconfig.json`, `apps/mcp-server/tsconfig.json`, `packages/{ai,ai-email,base-ui,queue}/tsconfig.json` | Replace deprecated `moduleResolution: "node"` (→ `bundler`, or `nodenext` for emitted Node packages) and `baseUrl` (→ `paths` relative to the tsconfig). Set explicitly any option whose 6.0 default changed and we relied on (e.g. `types`, `rootDir`) |
+| modify | source files | Only where stricter defaults surface real type errors; type-only fixes |
+| modify | `README.md` | Toolchain note: TS 6.0, why not 7 |
+
+**Steps:**
+
+- [ ] Read the official TypeScript 6.0 release notes (deprecations, default changes). If a change needs a design decision this plan doesn't cover, stop and report.
+- [ ] Confirm peers on the day: `npm view typescript-eslint peerDependencies` still allows 6.0.x. If not, stop and re-skip.
+- [ ] Bump all manifests in one pass. Migrate the 7 tsconfigs. Never add `ignoreDeprecations` (it only defers the break to 7).
+- [ ] Run the GATE, especially both builds (Next uses the TS JS API).
+
+**Tests:**
+
+| Action | Kind | File | What it covers |
+|---|---|---|---|
+| run | regression | full suite + typecheck + both builds | Compiler upgrade |
+
+**Proof:** check — GATE steps 2, 3, 8, 9 → exit 0, and `grep -rn '"moduleResolution": *"node"\|"baseUrl"\|ignoreDeprecations' --include='tsconfig*.json' apps packages tsconfig.base.json` → no match
+
+**Verification:**
+
+- [ ] GATE passes (steps 1–10)
+- [ ] `npm ls typescript` shows a single 6.0.x from our manifests
+
+**Phase review:** standard checklist
+
+---
+
+### Phase 7: cron-parser 5 (inline queue driver)
 
 **Risk:** medium
 **Mode:** afk
@@ -285,14 +396,14 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 | Action | File | What changes |
 |---|---|---|
 | modify | `packages/queue/package.json` | `cron-parser` `^5` |
-| modify | `packages/queue/src/inlineDriver.ts` | `parseExpression(p, {currentDate, utc})` becomes `CronExpressionParser.parse(p, {currentDate, tz: "UTC"})` |
+| modify | `packages/queue/src/inlineDriver.ts` | `parseExpression(p, {currentDate, utc})` → `CronExpressionParser.parse(p, {currentDate, tz: "UTC"})` |
 | create/modify | `packages/queue/src/__tests__/inlineDriverCron.test.ts` | Next-occurrence cases |
-| modify | `packages/queue/README.md` | Note on the dependency (if versions are documented) |
+| modify | `packages/queue/README.md` | Dependency note, if versions are documented |
 
 **Steps:**
 
-- [ ] Write the invariant test against the current v4 code. It must pass, which proves the expected values.
-- [ ] Bump, migrate the one call site, and re-run.
+- [ ] Write the invariant test against the current v4 code. It must pass.
+- [ ] Bump, migrate the one call site, re-run, then the GATE.
 
 **Tests:**
 
@@ -306,31 +417,31 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 
 **Verification:**
 
-- [ ] Gate passes
+- [ ] GATE passes (steps 1–10)
 
 **Phase review:** standard checklist
 
 ---
 
-### Phase 6: dotenv 18
+### Phase 8: dotenv 18
 
 **Risk:** low
 **Mode:** afk
 **Type:** config
 **Model:** haiku
-**Success criteria:** mcp-server, realtime-server and the base-app scripts (`check-env`, `seed-system`) load `.env` with no vault/preload usage and no noisy load logs.
+**Success criteria:** mcp-server, realtime-server and the base-app scripts (`check-env`, `seed-system`) load `.env` with no vault/preload usage and no load logs.
 **Commit message:** `chore(deps): upgrade dotenv to 18`
 
 **File changes:**
 | Action | File | What changes |
 |---|---|---|
 | modify | `apps/mcp-server/package.json`, `packages/realtime-server/package.json` (+ base-app if declared) | `dotenv` `^18` |
-| modify | `apps/mcp-server/src/index.ts`, `packages/realtime-server/src/index.ts`, `apps/base-app/scripts/*.ts` | `config({ quiet: true, ... })` where output matters, especially mcp-server, whose stdio transport must not get stdout noise |
+| modify | `apps/mcp-server/src/index.ts`, `packages/realtime-server/src/index.ts`, `apps/base-app/scripts/*.ts` | `config({ quiet: true, ... })`, especially mcp-server, whose stdio transport must get no stdout noise |
 
 **Steps:**
 
-- [ ] Grep for `dotenv/config` preload, `-r dotenv`, and `.env.vault`, and replace any hits.
-- [ ] Bump, then run `npx tsx apps/base-app/scripts/check-env.ts` (it must not crash) and build mcp-server and realtime-server.
+- [ ] Grep for `dotenv/config` preload, `-r dotenv` and `.env.vault`; replace any hits.
+- [ ] Bump, then `npx tsx apps/base-app/scripts/check-env.ts` (must not crash), then the GATE.
 
 **Tests:**
 
@@ -342,14 +453,14 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 
 **Verification:**
 
-- [ ] Gate passes
+- [ ] GATE passes (steps 1–10)
 - [ ] mcp-server stdout carries no dotenv banner
 
 **Phase review:** standard checklist
 
 ---
 
-### Phase 7: cookie 2 (realtime-server auth handshake)
+### Phase 9: cookie 2 (realtime-server auth handshake)
 
 **Risk:** medium
 **Mode:** afk
@@ -362,13 +473,13 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 | Action | File | What changes |
 |---|---|---|
 | modify | `packages/realtime-server/package.json` | `cookie` `^2` |
-| modify | `packages/realtime-server/src/index.ts` | `cookie.parse` becomes `parseCookie` (named import) |
-| create | `packages/realtime-server/src/__tests__/sessionCookie.test.ts` | Extract the token lookup into a small pure function (`getSessionTokenFromCookieHeader`) in the same package, and test it |
+| modify | `packages/realtime-server/src/index.ts` | `cookie.parse` → `parseCookie` (named import) |
+| create | `packages/realtime-server/src/__tests__/sessionCookie.test.ts` | Extract the token lookup unchanged into a pure `getSessionTokenFromCookieHeader` in the same package, and test it |
 
 **Steps:**
 
-- [ ] Extract the existing token lookup unchanged and test it against v1 (it must pass).
-- [ ] Bump and switch to `parseCookie`, then re-run.
+- [ ] Extract the lookup unchanged and test it on v1 (must pass).
+- [ ] Bump, switch to `parseCookie`, re-run, then the GATE.
 
 **Tests:**
 
@@ -377,38 +488,38 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 | create | unit | `packages/realtime-server/src/__tests__/sessionCookie.test.ts` | Token extraction |
 
 **Proof:** green-green — `npx vitest run packages/realtime-server` → passes on cookie 1 and cookie 2
-**Invariant:** The token is picked in priority order and is never undefined when present: `"authjs.session-token=a"→"a"` · `"__Secure-authjs.session-token=b; next-auth.session-token=c"→"b"` · `""→null (connection rejected)`
+**Invariant:** The token is picked in priority order and never undefined when present: `"authjs.session-token=a"→"a"` · `"__Secure-authjs.session-token=b; next-auth.session-token=c"→"b"` · `""→null (connection rejected)`
 
 **Verification:**
 
-- [ ] Gate passes
+- [ ] GATE passes (steps 1–10)
 - [ ] `npm run build -w @moix197/realtime-server` passes
 
 **Phase review:** standard checklist
 
 ---
 
-### Phase 8: express 5 (+ @types/express 5) in realtime-server
+### Phase 10: express 5 (+ @types/express 5) in realtime-server
 
 **Risk:** medium
 **Mode:** afk
 **Type:** backend
 **Model:** sonnet
-**Success criteria:** The realtime-server HTTP app (`httpApp.ts`) serves its existing routes on express 5, with health and emit endpoints unchanged, and async errors reach the error handler.
+**Success criteria:** The realtime-server HTTP app (`httpApp.ts`) serves its routes on express 5, health and emit endpoints unchanged, async errors reach the error handler.
 **Commit message:** `chore(deps): upgrade express to 5 in realtime-server`
 
 **File changes:**
 | Action | File | What changes |
 |---|---|---|
 | modify | `packages/realtime-server/package.json` | `express` `^5`, `@types/express` `^5` |
-| modify | `packages/realtime-server/src/httpApp.ts` | Path syntax, `req.body` guards, removed APIs (run `npx codemod@latest @expressjs/v5-migration-recipe` read-only first, then apply by hand) |
-| create/modify | `packages/realtime-server/src/__tests__/httpApp.test.ts` | Route smoke tests via `supertest`-free `app.listen(0)` + `fetch`. No new dependency |
+| modify | `packages/realtime-server/src/httpApp.ts` | Path syntax, `req.body` guards, removed APIs (run the `@expressjs/v5-migration-recipe` codemod read-only first, apply by hand) |
+| create/modify | `packages/realtime-server/src/__tests__/httpApp.test.ts` | Route smoke tests via `app.listen(0)` + `fetch`. No new dependency |
 | modify | `packages/realtime-server/README.md` | Express 5 note |
 
 **Steps:**
 
-- [ ] Write route smoke tests against express 4 (they must pass).
-- [ ] Bump, migrate, and re-run.
+- [ ] Write route smoke tests on express 4 (must pass).
+- [ ] Bump, migrate, re-run, then the GATE.
 
 **Tests:**
 
@@ -421,72 +532,114 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 
 **Verification:**
 
-- [ ] Gate passes
+- [ ] GATE passes (steps 1–10)
 
 **Phase review:** standard checklist
 
 ---
 
-### Phase 9: lucide-react 1.x
+### Phase 11: lucide-react 1.x
 
 **Risk:** low
 **Mode:** afk
 **Type:** frontend
 **Model:** haiku
-**Success criteria:** Every lucide icon import resolves. The base-app build renders the dashboard with the same icons.
+**Success criteria:** Every lucide icon import resolves and the base-app build renders the dashboard with the same icons.
 **Commit message:** `chore(deps): upgrade lucide-react to 1.x`
 
-**File changes:** `packages/base-ui/package.json` (`lucide-react` `^1`), plus any renamed icon imports (a pre-check found no brand icons).
+**File changes:** `packages/base-ui/package.json` (`lucide-react` `^1`), plus renamed icon imports if any (pre-check: no brand icons).
 
 **Steps:**
 
-- [ ] Bump, then run `npm run typecheck`. Any missing export is a renamed or removed icon: map it per the lucide 1.0 migration guide.
+- [ ] Bump, then `npm run typecheck`. A missing export is a renamed/removed icon: map it per the lucide 1.0 migration guide.
+- [ ] Run the GATE.
 
 **Tests:**
 
 | Action | Kind | File | What it covers |
 |---|---|---|---|
-| run | regression | `packages/base-ui` tests + build | Icon imports |
+| run | regression | `packages/base-ui` tests + both builds | Icon imports |
 
-**Proof:** check — `npm run typecheck && npm run build` → exit 0
+**Proof:** check — GATE steps 2, 8, 9 → exit 0
 
 **Verification:**
 
-- [ ] Gate passes
+- [ ] GATE passes (steps 1–10)
 
 **Phase review:** standard checklist
 
 ---
 
-### Phase 10: shadcn CLI 4
+### Phase 12: shadcn CLI 4
 
 **Risk:** low
 **Mode:** afk
 **Type:** config
 **Model:** haiku
-**Success criteria:** `npx shadcn@4 add <existing-component> --dry-run --base radix` shows no diff against our Radix components.
+**Success criteria:** `npx shadcn add button --dry-run --base radix` shows no diff against our Radix components.
 **Commit message:** `chore(deps): upgrade shadcn CLI to 4`
 
-**File changes:** root `package.json`, `components.json` (only if v4 requires a schema change), and `packages/base-ui/README.md` (add `--base radix` to the add-component instructions).
+**File changes:** root `package.json`, `components.json` (only if v4 requires a schema change), `packages/base-ui/README.md` (`--base radix` in the add-component instructions).
 
 **Steps:**
 
-- [ ] Bump, then run `npx shadcn view button` and `npx shadcn add button --dry-run --base radix`.
-- [ ] Document that `--base radix` is required.
+- [ ] Bump, then `npx shadcn view button` and `npx shadcn add button --dry-run --base radix`.
+- [ ] Document that `--base radix` is required. Run the GATE.
 
-**Tests:** No automated tests. Justified because this is a dev-only CLI with no runtime code; the dry-run command is the check.
+**Tests:** No automated tests — justified because: dev-only CLI with no runtime code; the dry-run is the check.
 
 **Proof:** check — `npx shadcn add button --dry-run --base radix` → exit 0, no unexpected file changes
 
 **Verification:**
 
-- [ ] Gate passes
+- [ ] GATE passes (steps 1–10)
 
 **Phase review:** standard checklist
 
 ---
 
-### Phase 11: openai SDK 7
+### Phase 13: react-day-picker 10 (registry Calendar, gated)
+
+**Risk:** medium
+**Mode:** afk
+**Type:** frontend
+**Model:** sonnet
+**Success criteria:** The base-ui `Calendar` renders a month grid on react-day-picker 10, navigation works, and selecting a day calls `onSelect` with that date. Every Calendar consumer compiles. If the registry Calendar doesn't typecheck or render on v10, the phase is reverted and react-day-picker returns to the skip list.
+**Commit message:** `chore(deps): upgrade react-day-picker to 10 with the registry Calendar`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `packages/base-ui/package.json` | `react-day-picker` `^10` |
+| modify | `packages/base-ui/src/components/ui/calendar.tsx` | Replaced with the shadcn new-york-v4 registry Calendar (`npx shadcn add calendar --base radix`, output reviewed), keeping our exported names/props |
+| create | `packages/base-ui/src/__tests__/calendar.test.tsx` | Render + select test (written on v9 first) |
+| modify | `packages/base-ui/README.md` | Calendar note |
+
+**Steps:**
+
+- [ ] Write the Calendar test on v9 (must pass).
+- [ ] Read the react-day-picker v10 upgrade guide. Bump, pull the registry Calendar, diff against ours, keep local customizations.
+- [ ] If the registry file still targets v9 APIs (typecheck fails) or the test fails without a design change, revert and re-skip with the reason.
+- [ ] Run the GATE.
+
+**Tests:**
+
+| Action | Kind | File | What it covers |
+|---|---|---|---|
+| create | unit | `packages/base-ui/src/__tests__/calendar.test.tsx` | Render, navigate, select |
+
+**Proof:** green-green — `npx vitest run packages/base-ui/src/__tests__/calendar.test.tsx` → passes on v9 and v10
+**Invariant:** Selection is exact: `month=2026-01, click "15"→onSelect(2026-01-15)` · `next-month button→caption "February 2026"` · `disabled day→onSelect not called`
+
+**Verification:**
+
+- [ ] GATE passes (steps 1–10)
+
+**Phase review:** standard checklist
+
+---
+
+### Phase 14: openai SDK 7
 
 **Risk:** medium
 **Mode:** afk
@@ -499,14 +652,14 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 | Action | File | What changes |
 |---|---|---|
 | modify | `packages/ai/package.json`, `packages/ai-email/package.json` (dep + peer) | `openai` `^7` |
-| modify | `packages/ai/src/client.ts` | Client options (`httpAgent` becomes `fetchOptions`), error class imports, renamed methods |
+| modify | `packages/ai/src/client.ts` | Client options (`httpAgent` → `fetchOptions`), error class imports, renamed methods |
 | modify | `packages/ai/src/__tests__/*.test.ts`, `packages/ai-email/src/__tests__/{draftGenerator,intentClassifier}.test.ts` | Mock shapes, only where the SDK surface changed |
 | modify | `packages/ai/README.md` | SDK version |
 
 **Steps:**
 
-- [ ] Read the openai-node v5, v6 and v7 migration notes and list the hits in `client.ts`. If a change needs an API-shape decision (for example, moving from Chat Completions to the Responses API), stop and report rather than migrating it.
-- [ ] Bump both workspaces, fix call sites, and keep the existing error mapping.
+- [ ] Read the openai-node v5, v6 and v7 migration notes; list the hits in `client.ts`. If a change needs an API-shape decision (e.g. Chat Completions → Responses), stop and report.
+- [ ] Bump both workspaces, fix call sites, keep the existing error mapping. Run the GATE.
 
 **Tests:**
 
@@ -518,27 +671,28 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 
 **Verification:**
 
-- [ ] Gate passes
+- [ ] GATE passes (steps 1–10)
 
 **Phase review:** standard checklist
 
 ---
 
-### Phase 12: ts-morph 27 (TS 5.9 aligned)
+### Phase 15: ts-morph 28 (or 27)
 
 **Risk:** low
 **Mode:** afk
 **Type:** typescript
 **Model:** haiku
-**Success criteria:** The MCP server loaders (`modelParser`, `packageExtractor`, `packageRegistry`) parse configs and packages identically, and only one `ts-morph` resolves.
-**Commit message:** `chore(deps): upgrade ts-morph to 27`
+**Success criteria:** The MCP server loaders (`modelParser`, `packageExtractor`, `packageRegistry`) parse configs and packages identically, and mcp-server resolves one ts-morph.
+**Commit message:** `chore(deps): upgrade ts-morph to 28` (`27` if Phase 6 was reverted)
 
-**File changes:** `apps/mcp-server/package.json` (`ts-morph` `^27`). Also `packages/validation` if it declares ts-morph. Plus loader call sites, only if the API changed.
+**File changes:** `apps/mcp-server/package.json` (`ts-morph` `^28` if Phase 6 landed, else `^27`), plus loader call sites only if the API changed.
 
 **Steps:**
 
-- [ ] Bump. Check that `npm ls ts-morph` shows a single 27.x.
-- [ ] Run the mcp-server tests.
+- [ ] Check whether Phase 6 is committed. Pick 28 (bundles TS 6) or 27 (bundles TS 5.9).
+- [ ] Bump. `npm ls ts-morph` shows one mcp-server copy (shadcn's nested copy is its own and stays).
+- [ ] Run the mcp-server tests, then the GATE.
 
 **Tests:**
 
@@ -550,13 +704,13 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 
 **Verification:**
 
-- [ ] Gate passes
+- [ ] GATE passes (steps 1–10)
 
 **Phase review:** standard checklist
 
 ---
 
-### Phase 13: pdf-parse-new 2
+### Phase 16: pdf-parse-new 2
 
 **Risk:** low
 **Mode:** afk
@@ -565,13 +719,13 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 **Success criteria:** `@moix197/pdf_handler` extracts the same text and page count from a fixture PDF.
 **Commit message:** `chore(deps): upgrade pdf-parse-new to 2`
 
-**File changes:** `packages/pdf_handler/package.json`, `src/extractor.ts`, `src/types.ts`. New: `src/__tests__/extractor.test.ts` and a tiny fixture PDF, generated in the test or committed (< 5 KB).
+**File changes:** `packages/pdf_handler/package.json`, `src/extractor.ts`, `src/types.ts`. New: `src/__tests__/extractor.test.ts` and a tiny fixture PDF (generated in the test or committed, < 5 KB).
 
 **Steps:**
 
 - [ ] Read the v2 changelog.
-- [ ] Write the fixture test on v1 (it must pass).
-- [ ] Bump, adapt, and re-run.
+- [ ] Write the fixture test on v1 (must pass).
+- [ ] Bump, adapt, re-run, then the GATE.
 
 **Tests:**
 
@@ -584,54 +738,54 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 
 **Verification:**
 
-- [ ] Gate passes
+- [ ] GATE passes (steps 1–10)
 
 **Phase review:** standard checklist
 
 ---
 
-### Phase 14: googleapis 191 + google-auth-library 11 (Gmail)
+### Phase 17: googleapis 191 + google-auth-library 11 (Gmail)
 
 **Risk:** high
 **Mode:** afk
 **Type:** backend
 **Model:** opus
-**Success criteria:** Gmail OAuth connect/refresh, watch renewal, history fetch, message normalize/send, and the Pub/Sub push handler all behave the same, shown by the existing email-integrations suite.
+**Success criteria:** Gmail OAuth connect/refresh, watch renewal, history fetch, message normalize/send, and the Pub/Sub push handler behave the same, shown by the existing email-integrations suite.
 **Commit message:** `chore(deps): upgrade googleapis to 191 and google-auth-library to 11`
 
 **File changes:**
 | Action | File | What changes |
 |---|---|---|
 | modify | `packages/email-integrations/package.json` | Both deps |
-| modify | `packages/email-integrations/src/providers/gmail/{client,oauth,watchManager,historyFetcher,messageSender,messageNormalizer}.ts` | Only where types or auth options changed (gal v10 removed `Transporter`/`additionalOptions`) |
-| modify | `apps/base-app/src/app/api/webhooks/gmail/push/handler.ts` | Only if the OIDC/JWT verify API changed. Pub/Sub token verification must stay strict |
+| modify | `packages/email-integrations/src/providers/gmail/{client,oauth,watchManager,historyFetcher,messageSender,messageNormalizer}.ts` | Only where types or auth options changed |
+| modify | `apps/base-app/src/app/api/webhooks/gmail/push/handler.ts` | Only if the OIDC/JWT verify API changed. Pub/Sub token verification stays strict |
 | modify | `packages/email-integrations/README.md` | Versions |
 
 **Steps:**
 
-- [ ] Read the google-auth-library v10 and v11 release notes and the googleapis changelog for the `gmail_v1` surface.
-- [ ] Bump both packages together and check `npm ls google-auth-library` shows a single major.
-- [ ] Fix compile errors, keeping push-endpoint audience/issuer verification unchanged.
+- [ ] Read the google-auth-library v10 and v11 notes and the googleapis changelog for `gmail_v1`.
+- [ ] Bump both together; `npm ls google-auth-library` shows a single major.
+- [ ] Fix compile errors, keeping push-endpoint audience/issuer verification unchanged. Run the GATE.
 
 **Tests:**
 
 | Action | Kind | File | What it covers |
 |---|---|---|---|
-| run | regression | `packages/email-integrations/src/__tests__/*` (oauth, webhookHandler, historyFetcher, messageSender, renewExpiringWatches, emailIngestWorker) | Gmail flows |
-| run | regression | base-app gmail push handler tests, if present | Push auth |
+| run | regression | `packages/email-integrations/src/__tests__/*` | Gmail flows |
+| run | regression | base-app gmail push handler tests + base-app integration | Push auth |
 
 **Proof:** green-green — `npx vitest run packages/email-integrations apps/base-app/src/app/api/webhooks/gmail` → same pass count
 **Invariant:** The push webhook still rejects unauthenticated calls: `missing bearer→401` · `wrong audience→401` · `valid token→processed once (deduped on replay)`
 
 **Verification:**
 
-- [ ] Gate passes
+- [ ] GATE passes (steps 1–10)
 
 **Phase review:** standard checklist
 
 ---
 
-### Phase 15: mercadopago SDK 3
+### Phase 18: mercadopago SDK 3
 
 **Risk:** high
 **Mode:** afk
@@ -640,75 +794,75 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 **Success criteria:** MercadoPago checkout, subscription (preapproval) creation/lookup and webhook processing behave identically. Signature verification and dedupe are untouched.
 **Commit message:** `chore(deps): upgrade mercadopago SDK to 3`
 
-**File changes:** `packages/payments/package.json`, `packages/payments/src/providers/mercadopago.ts`, `packages/payments/README.md`. Test fixtures change only if SDK response types changed.
+**File changes:** `packages/payments/package.json`, `packages/payments/src/providers/mercadopago.ts`, `packages/payments/README.md`. Test fixtures only if SDK response types changed.
 
 **Steps:**
 
-- [ ] Read the mercadopago Node SDK v3.0.0 release notes on GitHub. If they are unavailable or any change affects money flows ambiguously (amount units, status mapping), stop and report.
-- [ ] Bump, then adapt client construction and error handling. Map the new typed errors to the existing thrown `Error` messages.
-- [ ] Keep `mp-signature` and `claimWebhookEvent` code paths byte-identical.
+- [ ] Read the mercadopago Node SDK v3.0.0 release notes. If unavailable, or any change affects money flows ambiguously (amount units, status mapping), stop and report.
+- [ ] Bump, adapt client construction and error handling. Map the new typed errors to the existing thrown `Error` messages.
+- [ ] Keep the `mp-signature` and webhook dedupe code paths byte-identical. Run the GATE.
 
 **Tests:**
 
 | Action | Kind | File | What it covers |
 |---|---|---|---|
-| run | regression | `packages/payments/src/__tests__/{mp-*,webhook*,deduplication,subscription*,proration}.test.ts` + integration config | MP flows |
+| run | regression | `packages/payments/src/__tests__/{mp-*,webhook*,deduplication,subscription*,proration}.test.ts` + payments integration | MP flows |
 
-**Proof:** green-green — `npx vitest run packages/payments` and `npx vitest run -c packages/payments/vitest.integration.config.ts` → same pass count
+**Proof:** green-green — `npx vitest run packages/payments` and `npm run test:integration -w @moix197/payments` → same pass count
 **Invariant:** Webhook gate unchanged: `bad x-signature→rejected, no DB write` · `valid + new event→processed` · `valid + replayed event→deduped, no second write`
 
 **Verification:**
 
-- [ ] Gate passes
+- [ ] GATE passes (steps 1–10)
 - [ ] `git diff` shows no change to signature/dedupe modules
 
 **Phase review:** standard checklist
 
 ---
 
-### Phase 16: Tiptap 3 (mention textarea)
+### Phase 19: Tiptap 3 (mention textarea)
 
 **Risk:** medium
 **Mode:** afk
 **Type:** frontend
 **Model:** sonnet
-**Success criteria:** `MentionTextarea` renders, the mention suggestion popup opens on `@`, and selecting an item inserts the mention. `mentionParser` serializes and parses the same strings.
+**Success criteria:** `MentionTextarea` renders, the mention popup opens on `@`, and selecting an item inserts the mention. `mentionParser` serializes and parses the same strings.
 **Commit message:** `chore(deps): upgrade tiptap to 3 in text-editor`
 
 **File changes:**
 | Action | File | What changes |
 |---|---|---|
-| modify | `packages/text_editor/package.json` | `@tiptap/*` `^3`. Add the `@floating-ui/dom` peer, which tiptap 3 requires (no other new deps) |
-| modify | `packages/text_editor/src/components/MentionTextarea.tsx` | Tippy replaced by Floating UI positioning. Remove StarterKit duplicates. Set `shouldRerenderOnTransaction` explicitly if UI relied on it |
-| modify | `packages/text_editor/src/utils/mentionParser.ts` | Only if node/JSON API changed |
+| modify | `packages/text_editor/package.json` | `@tiptap/*` `^3`. Add the `@floating-ui/dom` peer tiptap 3 requires (justified per dependencies.md in the commit body) |
+| modify | `packages/text_editor/src/components/MentionTextarea.tsx` | Tippy → Floating UI positioning. Remove StarterKit duplicates. Set `shouldRerenderOnTransaction` explicitly if the UI relied on it |
+| modify | `packages/text_editor/src/utils/mentionParser.ts` | Only if the node/JSON API changed |
 | create | `packages/text_editor/src/__tests__/mentionParser.test.ts` | Round-trip cases (written on v2 first) |
 | modify | `packages/text_editor/README.md` | Version note |
 
 **Steps:**
 
-- [ ] Write the parser round-trip test on v2 (it must pass).
-- [ ] Bump and migrate the suggestion renderer.
-- [ ] Remove `tippy.js` if it becomes unused.
+- [ ] Write the parser round-trip test on v2 (must pass).
+- [ ] Bump and migrate the suggestion renderer. Remove `tippy.js` if it becomes unused.
+- [ ] Run the GATE.
 
 **Tests:**
 
 | Action | Kind | File | What it covers |
 |---|---|---|---|
 | create | unit | `packages/text_editor/src/__tests__/mentionParser.test.ts` | Serialize/parse |
-| run | regression | full build | Consumers of `MentionTextarea` |
+| run | regression | both builds | Consumers of `MentionTextarea` |
 
 **Proof:** green-green — `npx vitest run packages/text_editor` → passes on v2 and v3
-**Invariant:** Mention round-trip is lossless: `"hi @[Ana](u1)"→parse→serialize→"hi @[Ana](u1)"` · `"no mentions"→unchanged` · `two mentions→both ids preserved in order`. The fixture format must match `mentionParser`'s real syntax; adjust the literals to it on v2 before bumping.
+**Invariant:** Mention round-trip is lossless: `"hi @[Ana](u1)"→parse→serialize→"hi @[Ana](u1)"` · `"no mentions"→unchanged` · `two mentions→both ids preserved in order`. Adjust the literals to `mentionParser`'s real syntax on v2 before bumping.
 
 **Verification:**
 
-- [ ] Gate passes
+- [ ] GATE passes (steps 1–10)
 
 **Phase review:** standard checklist
 
 ---
 
-### Phase 17: BullMQ Job Schedulers migration (still on bullmq 5)
+### Phase 20: BullMQ Job Schedulers migration (still on bullmq 5.81)
 
 **Risk:** high
 **Mode:** afk
@@ -720,15 +874,15 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 **File changes:**
 | Action | File | What changes |
 |---|---|---|
-| modify | `packages/queue/src/QueueManager.ts` | `repeat:` add becomes `upsertJobScheduler(key, {pattern, tz:"UTC"}, template)`. The `getRepeatableJobs` cleanup becomes `getJobSchedulers` plus a one-time legacy `removeRepeatableByKey` sweep |
-| modify | `packages/queue/src/__tests__/*` | Scheduler tests with an injected fake `Queue` |
+| modify | `packages/queue/src/QueueManager.ts` | `repeat:` add → `upsertJobScheduler(key, {pattern, tz:"UTC"}, template)`. `getRepeatableJobs` cleanup → `getJobSchedulers` plus a one-time legacy `removeRepeatableByKey` sweep |
+| create | `packages/queue/src/__tests__/jobSchedulers.test.ts` | Scheduler tests with an injected fake `Queue` |
 | modify | `packages/queue/README.md` | Recurring-job semantics |
 
 **Steps:**
 
 - [ ] Read the BullMQ "Job Schedulers" and "migration to v6" docs.
-- [ ] Implement with scheduler key = the existing job name/id, so redeploys upsert instead of duplicating.
-- [ ] Keep the legacy-repeatable cleanup during the transition so old Redis keys don't double-fire.
+- [ ] Scheduler key = the existing job name/id, so redeploys upsert instead of duplicating.
+- [ ] Keep the legacy-repeatable cleanup so old Redis keys don't double-fire. Run the GATE.
 
 **Tests:**
 
@@ -742,27 +896,29 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 
 **Verification:**
 
-- [ ] Gate passes
+- [ ] GATE passes (steps 1–10)
 
 **Phase review:** standard checklist
 
 ---
 
-### Phase 18: bullmq 6
+### Phase 21: bullmq 6
 
 **Risk:** medium
 **Mode:** afk
 **Type:** backend
 **Model:** opus
-**Success criteria:** The queue package runs on bullmq 6 with ioredis 5 (unchanged). Workers process jobs, schedulers fire, and the health route still reports Redis.
+**Success criteria:** The queue package runs on bullmq 6 with ioredis 5 (unchanged, now satisfying bullmq's optional `ioredis >=5` peer). Workers process jobs, schedulers fire, the health route still reports Redis.
 **Commit message:** `chore(deps): upgrade bullmq to 6`
 
-**File changes:** `packages/queue/package.json` (`bullmq` `^6`), plus `QueueManager.ts`/`connection.ts`/`types.ts` only for removed exports (`RedisJobOptions`, `Scripts`), `await queue.resume()`, and debounce→dedup if used. Also `packages/queue/README.md`.
+**File changes:** `packages/queue/package.json` (`bullmq` `^6`), plus `QueueManager.ts`/`connection.ts`/`types.ts` only for removed exports (`RedisJobOptions`, `Scripts`), `await queue.resume()`, and debounce → dedup if used. `packages/queue/README.md`.
 
 **Steps:**
 
-- [ ] Confirm Phase 17 has landed; no `repeat` usage may remain.
-- [ ] Bump, then fix removed APIs. Check `npm ls ioredis` shows a single 5.x.
+- [ ] Confirm Phase 20 landed; no `repeat` usage remains.
+- [ ] Bump, fix removed APIs. `npm ls ioredis cron-parser` shows a single ioredis 5.x and a single cron-parser 5.x.
+- [ ] Recheck the ioredis 6 skip: note in the commit body whether bullmq 6 docs now state RESP3/ioredis 6 support.
+- [ ] Run the GATE.
 
 **Tests:**
 
@@ -774,52 +930,57 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 
 **Verification:**
 
-- [ ] Gate passes
+- [ ] GATE passes (steps 1–10)
 
 **Phase review:** standard checklist
 
 ---
 
-### Phase 19: Dependabot grouped weekly config
+### Phase 22: Dependabot grouped weekly config
 
 **Risk:** low
 **Mode:** afk
 **Type:** config
 **Model:** haiku
-**Success criteria:** `.github/dependabot.yml` opens at most one grouped PR per week per group: prod minor/patch, dev minor/patch, and known families (radix, tiptap, vitest, google, tailwind, react). Majors arrive as individual PRs except those in the skip list, which are ignored for `semver-major`. GitHub Actions updates are grouped.
+**Success criteria:** `.github/dependabot.yml` opens at most one grouped PR per week per group (prod minor/patch, dev minor/patch, and families: radix, tiptap, vitest, google, tailwind, react). Majors arrive as individual PRs except skip-list ones, which are ignored. GitHub Actions updates are grouped.
 **Commit message:** `ci(dependabot): grouped weekly updates with skip-list ignores`
 
 **File changes:**
 | Action | File | What changes |
 |---|---|---|
-| modify | `.github/dependabot.yml` | See steps |
-| modify | `README.md` | "Dependency updates" note: grouping and the skip list with reasons |
+| modify | `.github/dependabot.yml` | Replaces the current single `minor-and-patch` group (limit 5). See steps |
+| modify | `README.md` | "Dependency updates": grouping and the skip list with reasons |
 
 **Steps:**
 
-- [ ] For npm `directory: /`, set `schedule: weekly`, `day: monday`, `open-pull-requests-limit: 10`, and `commit-message: { prefix: "chore(deps)", prefix-development: "chore(dev-deps)" }`.
-- [ ] Add groups:
+- [ ] npm, `directory: /`: `schedule: { interval: weekly, day: monday }`, `open-pull-requests-limit: 10`, `commit-message: { prefix: "chore(deps)", prefix-development: "chore(dev-deps)" }`.
+- [ ] Groups:
   - `prod-minor-patch` (`dependency-type: production`, `update-types: [minor, patch]`)
-  - `dev-minor-patch` (`dependency-type: development`)
-  - family groups with `patterns`: `@radix-ui/*`, `@tiptap/*`, `vitest|@vitest/*`, `googleapis|google-auth-library`, `tailwindcss|@tailwindcss/*`, `react|react-dom|@types/react*`
-- [ ] Add `ignore` with `update-types: ["version-update:semver-major"]` for `typescript`, `eslint`, `ioredis`, `@paypal/react-paypal-js`, `react-day-picker`, `next-auth`, and `@types/node` (keep it on the runtime major). Add a comment pointing to this plan's skip list. Do not ignore mongoose, mongodb or mongodb-memory-server; their plan owns them.
-- [ ] Group `github-actions` into one weekly group.
-- [ ] Validate the YAML. There is no local dependabot validator, so parse it with node and check the schema keys by hand against the GitHub docs.
+  - `dev-minor-patch` (`dependency-type: development`, `update-types: [minor, patch]`)
+  - family groups with `patterns`: `@radix-ui/*`, `@tiptap/*`, `vitest`+`@vitest/*`, `googleapis`+`google-auth-library`, `tailwindcss`+`@tailwindcss/*`, `react`+`react-dom`+`@types/react*`
+- [ ] `ignore`, each with a comment pointing to this plan's skip list:
+  - `update-types: ["version-update:semver-major"]` for `typescript`, `eslint`, `ioredis`, `@paypal/react-paypal-js`, `@types/node`, plus any package reverted to the skip list during execution (e.g. `react-day-picker` if Phase 13 re-skipped it).
+  - `typescript`: also `semver-minor` while typescript-eslint peers `<6.1.0`.
+  - `next-auth`: all updates (npm `latest` is v4; v5 moves by hand on the `beta` tag).
+  - `mongodb`: `semver-minor` and `semver-major` (tracks mongoose's `~7.x` range and the root override). `mongoose` and `zod` stay unignored.
+- [ ] `github-actions`: one weekly group.
+- [ ] Validate the YAML with node (no local dependabot validator) and check keys by hand against the GitHub docs. Run the GATE.
 
-**Tests:** No automated tests. Justified because this is pure CI config; the YAML parse is the check.
+**Tests:** No automated tests — justified because: pure CI config; the YAML parse is the check.
 
-**Proof:** check — `node -e "require('js-yaml').load(require('fs').readFileSync('.github/dependabot.yml','utf8'))"` (js-yaml is already in node_modules transitively; no install) → exit 0, and the keys match the documented schema
+**Proof:** check — `node -e "require('js-yaml').load(require('fs').readFileSync('.github/dependabot.yml','utf8'))"` (js-yaml is already in node_modules transitively; no install) → exit 0, keys match the documented schema
 
 **Verification:**
 
 - [ ] YAML parses
-- [ ] The skip-list ignores match this plan's SKIP rows exactly
+- [ ] The ignores match this plan's final SKIP rows exactly
+- [ ] GATE passes (steps 1–10)
 
 **Phase review:** standard checklist
 
 ---
 
-### Phase 20: Final Verification
+### Phase 23: Final Verification
 
 **This phase runs after all other phases are complete.**
 **Mode:** afk
@@ -827,17 +988,16 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 
 **Overall success criteria:**
 
-- `npm outdated --all --json` shows only Mongo-plan packages and the documented SKIP majors (plus anything released after this plan; note it).
-- `npm run typecheck && npm run lint && npm test && npm run build` all pass.
-- `npm audit --omit=dev --audit-level=high` passes.
-- Both queue drivers still pass their tests.
-- No `mongoose`/`mongodb` manifest or override change appears in the branch diff.
+- `npm outdated --all --json` (direct deps) shows only `mongodb` (mongoose-pinned) and the documented SKIP majors (plus anything released after this plan; note it).
+- The GATE (steps 1–10) passes on the branch head, including payments, db and base-app `test:integration` and the Vercel-mode build.
+- Both queue drivers pass their tests.
+- No `mongoose`/`mongodb`/`zod` manifest or override change appears in the branch diff.
 
 **Steps:**
 
 - [ ] Every preceding phase is ticked
-- [ ] Project check gate passes, plus `npm audit --omit=dev --audit-level=high`
-- [ ] End-to-end opus review is green with zero findings (cross-phase lockfile consistency, duplicate majors via `npm ls`, CLAUDE.md invariants: webhooks, background work, tenant safety untouched)
+- [ ] GATE passes (steps 1–10)
+- [ ] End-to-end opus review green with zero blocking findings and zero nits (cross-phase lockfile consistency, duplicate majors via `npm ls`, CLAUDE.md invariants: webhooks, background work, tenant safety untouched)
 - [ ] Review-driven changes reflected in the plan
 - [ ] Overall success criteria met
 - [ ] `.ai/` knowledge base: none exists in this repo (no KB impact)
@@ -848,14 +1008,14 @@ Each phase is small, but three of them touch money, auth or queue paths (P14 Gma
 | Change | Documentation location |
 |---|---|
 | Vitest 5 commands/artifacts | `README.md` (Testing) |
-| Node floor ≥22.22.2 | `README.md` (Requirements) |
+| Node floor ≥22.22.2, TypeScript 6.0 (why not 7) | `README.md` (Requirements / Toolchain) |
 | cron-parser / job schedulers / bullmq 6 | `packages/queue/README.md` |
 | express 5, cookie 2 | `packages/realtime-server/README.md` |
 | openai 7 | `packages/ai/README.md` |
 | Gmail SDK versions | `packages/email-integrations/README.md` |
 | mercadopago 3 | `packages/payments/README.md` |
 | tiptap 3 | `packages/text_editor/README.md` |
-| shadcn `--base radix` | `packages/base-ui/README.md` |
+| shadcn `--base radix`, Calendar on react-day-picker 10 | `packages/base-ui/README.md` |
 | Dependabot groups + skip list | `README.md` (Dependency updates) |
 
 ## Knowledge Base Impact
@@ -866,42 +1026,41 @@ _None — no knowledge-base impact._ (This repo has no `.ai/` KB.)
 
 | Phase | Kind | Behavior / scenario | Test file |
 |---|---|---|---|
-| 1 | regression | Whole repo on the new minors | full suite |
-| 2 | regression | Types-only | full suite + typecheck |
-| 3 | regression | Runner upgrade, same pass count | full suite + coverage |
-| 4 | regression | DOM env | base-dashboard, base-ui tests |
-| 5 | unit | Cron next-occurrence | `packages/queue/src/__tests__/inlineDriverCron.test.ts` |
-| 6 | regression | Env loading | `apps/mcp-server/src/__tests__/*` |
-| 7 | unit | Session-cookie token extraction | `packages/realtime-server/src/__tests__/sessionCookie.test.ts` |
-| 8 | integration | HTTP routes + auth | `packages/realtime-server/src/__tests__/httpApp.test.ts` |
-| 9–10 | check | Icons build / shadcn dry-run | build, CLI |
-| 11 | regression | AI completion/classify/drafts | `packages/ai`, `packages/ai-email` tests |
-| 12 | regression | MCP loaders | `apps/mcp-server` tests |
-| 13 | unit | PDF extraction | `packages/pdf_handler/src/__tests__/extractor.test.ts` |
-| 14 | regression | Gmail OAuth/watch/push | `packages/email-integrations/src/__tests__/*` |
-| 15 | regression | MP signature/dedupe/flows | `packages/payments/src/__tests__/*` + integration |
-| 16 | unit | Mention round-trip | `packages/text_editor/src/__tests__/mentionParser.test.ts` |
-| 17 | unit | Scheduler upsert idempotency | `packages/queue/src/__tests__/jobSchedulers.test.ts` |
-| 18 | regression | Queue on bullmq 6 | `packages/queue` tests |
-| 19 | check | YAML parse | `.github/dependabot.yml` |
+| 1 | regression | Whole repo on the new minors | full suite + integration |
+| 2–3 | regression | Types only | full suite + typecheck, `packages/mailer` |
+| 4 | regression | Runner upgrade, same pass count | full suite + coverage + integration |
+| 5 | regression | DOM env | base-dashboard, base-ui tests |
+| 6 | check | Compiler upgrade, no deprecated options | typecheck, lint, both builds |
+| 7 | unit | Cron next-occurrence | `packages/queue/src/__tests__/inlineDriverCron.test.ts` |
+| 8 | regression | Env loading | `apps/mcp-server/src/__tests__/*` |
+| 9 | unit | Session-cookie token extraction | `packages/realtime-server/src/__tests__/sessionCookie.test.ts` |
+| 10 | integration | HTTP routes + auth | `packages/realtime-server/src/__tests__/httpApp.test.ts` |
+| 11–12 | check | Icons build / shadcn dry-run | builds, CLI |
+| 13 | unit | Calendar render/select | `packages/base-ui/src/__tests__/calendar.test.tsx` |
+| 14 | regression | AI completion/classify/drafts | `packages/ai`, `packages/ai-email` tests |
+| 15 | regression | MCP loaders | `apps/mcp-server` tests |
+| 16 | unit | PDF extraction | `packages/pdf_handler/src/__tests__/extractor.test.ts` |
+| 17 | regression | Gmail OAuth/watch/push | `packages/email-integrations/src/__tests__/*` |
+| 18 | regression | MP signature/dedupe/flows | `packages/payments/src/__tests__/*` + integration |
+| 19 | unit | Mention round-trip | `packages/text_editor/src/__tests__/mentionParser.test.ts` |
+| 20 | unit | Scheduler upsert idempotency | `packages/queue/src/__tests__/jobSchedulers.test.ts` |
+| 21 | regression | Queue on bullmq 6 | `packages/queue` tests |
+| 22 | check | YAML parse | `.github/dependabot.yml` |
 
 ## Human Summary
 
-- **What:** Catch up on 63 outdated direct dependencies outside the Mongo stack.
-  - All 33 patch/minor bumps land in one batch, which also takes the tiptap security patch.
-  - 18 major phases follow, one package (or coupled pair) per commit, ordered from cheap/safe (types, test tooling, tiny runtime APIs) to the money, auth and queue paths (Gmail, MercadoPago, BullMQ).
-- **Skipped on purpose:**
-  - TypeScript 7: the toolchain peers cap at <6.1, and there's no stable JS API yet.
-  - ESLint 10: the Next plugin peers aren't ready (ESLint 9 is EOL, so revisit).
-  - ioredis 6: RESP3 risk on the queue, for little gain.
-  - PayPal React SDK 10: it's a checkout rewrite onto SDK v6.
-  - react-day-picker 10: it breaks the shadcn Calendar.
-  - mongodb-memory-server 12: belongs to the Mongo plan.
-  - next-auth: npm "latest" would be a downgrade.
-  - Partial: @types/node stops at 22 (the runtime), ts-morph at 27 (TS 5.9), and jest-dom is removed rather than upgraded.
-- **Trade-offs:**
-  - BullMQ is split in two phases: migrate to Job Schedulers on v5 first, then bump to v6. This avoids double-firing jobs across deploys.
-  - Phases whose changelogs we couldn't verify (openai, MercadoPago, pdf-parse-new, googleapis) start by reading the notes, and stop rather than guess.
-- **End state:**
-  - A current dependency tree with a green gate.
-  - A Dependabot config that groups weekly updates and ignores the skipped majors, so drift stays small.
+- **What:** Catch up on outdated direct dependencies now that mongoose 9, mongodb 7.9, mongodb-memory-server and Zod 4 have landed (they're out of this plan).
+  - Phase 1 batches 45 same-major and in-range bumps, including the still-unpatched tiptap security fix and bullmq 5.81 (which the scheduler migration needs).
+  - Then 20 major phases, one package or coupled group per commit, from cheap and safe (types, test tooling, TypeScript 6.0, small runtime APIs) to the money, auth and queue paths (Gmail, MercadoPago, BullMQ).
+  - Every phase runs the full GATE, including payments, db and base-app integration tests and the Vercel-mode build.
+- **Changed vs the first draft:**
+  - TypeScript 6.0 is now a phase (the toolchain peers allow `<6.1.0`). It removes the deprecated `moduleResolution: "node"`/`baseUrl` that TS 7 would reject anyway.
+  - react-day-picker 10 moves from skip to a gated phase, since the shadcn registry Calendar now targets it.
+  - ts-morph goes to 28 if TS 6 lands. @types/node and @types/nodemailer are separate phases. `mongodb` 7.10 is held by mongoose's `~7.9` range.
+- **Skipped on purpose (rechecked 2026-12-12):**
+  - TypeScript 7: toolchain peers cap at <6.1, and the JS API only stabilizes in 7.1 (still beta/rc).
+  - ESLint 10: eslint-plugin-react, jsx-a11y and import (via eslint-config-next) still don't accept it, even though ESLint 9 is EOL.
+  - ioredis 6: RESP3 is unverified with bullmq; revisit after bullmq 6.
+  - PayPal React SDK 10: the value is the PayPal SDK v6 checkout rewrite, which needs its own plan.
+  - next-auth: npm "latest" would be a downgrade; beta.32 is current.
+- **End state:** A current tree with a green gate, and a Dependabot config that groups weekly updates and ignores the skipped majors.
