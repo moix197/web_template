@@ -22,7 +22,7 @@
         "react-dom": "*",
         "@tiptap/react": "^2.1.0",
         "@tiptap/starter-kit": "^2.1.0",
-        "@tiptap/extension-mention": "^2.1.0",
+        "@tiptap/extension-mention": "^3.35.2",
         "@tiptap/suggestion": "^2.7.0"
     }
 }
