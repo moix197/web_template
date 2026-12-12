@@ -1,5 +1,6 @@
 import type { ValidationRuleName } from "@moix197/helpers";
 import type { RuleSchema, RuleSchemaFactory } from "./ruleSchema";
+import { identifierRules } from "./identifierRules";
 import { textRules } from "./textRules";
 
 /**
@@ -8,6 +9,7 @@ import { textRules } from "./textRules";
  */
 export const ruleRegistry: Partial<Record<ValidationRuleName, RuleSchemaFactory | null>> = {
     ...textRules,
+    ...identifierRules,
 };
 
 function isRegisteredRuleName(name: string): name is ValidationRuleName {
