@@ -202,9 +202,9 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Steps:**
 
-- [ ] `npm install -D @types/node@^22 -w <each>`.
-- [ ] Fix type errors type-only, no behavior change.
-- [ ] Run the GATE.
+- [x] `npm install -D @types/node@^22 -w <each>`.
+- [x] Fix type errors type-only, no behavior change.
+- [x] Run the GATE.
 
 **Tests:**
 
@@ -216,10 +216,19 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
-- [ ] `npm ls @types/node` shows no 18.x/20.x from our own manifests (openai 4's transitive 18.x goes away in P14)
+- [x] GATE passes (steps 1–10)
+- [x] `npm ls @types/node` shows no 18.x/20.x from our own manifests (openai 4's transitive 18.x goes away in P14)
 
 **Phase review:** same checklist as Phase 1 (commit `chore(deps): align @types/node to ^22`)
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): align @types/node to ^22`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: root `README.md` (none expected)
+- [x] Phase complete
+
+**Reflected back:** No review findings. @types/node 22.20.8 in base-app, mcp-server, pdf_handler; transitive 18/20 copies remain (openai 4 until P14). Closer-made key-reorder commits 4fdad707, 60248bcc reverted (not review-driven).
 
 ---
 
@@ -241,9 +250,9 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Steps:**
 
-- [ ] `npm install -D @types/nodemailer@^8 -w @moix197/mailer`.
-- [ ] Fix type errors type-only. Don't change behavior.
-- [ ] Run the GATE.
+- [x] `npm install -D @types/nodemailer@^8 -w @moix197/mailer`.
+- [x] Fix type errors type-only. Don't change behavior.
+- [x] Run the GATE.
 
 **Tests:**
 
@@ -255,9 +264,18 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
 
-**Phase review:** standard checklist (commit `chore(deps): bump @types/nodemailer to 8`)
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): bump @types/nodemailer to 8`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 1; review rounds: 2)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: root `README.md` (none expected)
+- [x] Phase complete
+
+**Reflected back:** r1 nits: lock spec exact 8.0.2→^8 and stray EOF lines; regenerated via npm.
 
 ---
 
@@ -281,11 +299,11 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Steps:**
 
-- [ ] Read the vitest 5 migration guide.
-- [ ] Record the current pass count (`npm test`), then bump all vitest ranges and remove jest-dom.
-- [ ] Fix failures by making tests correct: `await` `.resolves`/`.rejects`, hoist `vi.mock`, per-test mock setup where `clearMocks` now resets. Never set `clearMocks: false` globally.
-- [ ] Run `npm run test:coverage` and the GATE (its steps 5–7 exercise the three integration configs).
-- [ ] Update the root `README.md` testing notes if commands or paths changed.
+- [x] Read the vitest 5 migration guide.
+- [x] Record the current pass count (`npm test`), then bump all vitest ranges and remove jest-dom.
+- [x] Fix failures by making tests correct: `await` `.resolves`/`.rejects`, hoist `vi.mock`, per-test mock setup where `clearMocks` now resets. Never set `clearMocks: false` globally.
+- [x] Run `npm run test:coverage` and the GATE (its steps 5–7 exercise the three integration configs).
+- [x] Update the root `README.md` testing notes if commands or paths changed.
 
 **Tests:**
 
@@ -297,11 +315,20 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
-- [ ] Test count did not drop
-- [ ] `grep -r "jest-dom" --exclude-dir=node_modules apps packages` finds nothing
+- [x] GATE passes (steps 1–10)
+- [x] Test count did not drop
+- [x] `grep -r "jest-dom" --exclude-dir=node_modules apps packages` finds nothing
 
-**Phase review:** standard checklist (commit `chore(deps): upgrade vitest to 5 and drop unused jest-dom`)
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): upgrade vitest to 5 and drop unused jest-dom`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: root `README.md` (none expected)
+- [x] Phase complete
+
+**Reflected back:** Vite 8/oxc: oxc.jsx automatic in all vitest configs (new configs ai-email, filex_explorer); payloadParity .at→index; validationExports 30s timeout.
 
 ---
 
@@ -323,10 +350,10 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Steps:**
 
-- [ ] Bump jsdom. Confirm `@napi-rs/canvas` is not needed (optional peer).
-- [ ] `npx vitest run packages/base-dashboard packages/base-ui`. Fix CSS-computed-value assertions minimally.
-- [ ] Set the engines floor (`node:22-alpine` and CI `22.x` already resolve above it; record `node -v`).
-- [ ] Run the GATE.
+- [x] Bump jsdom. Confirm `@napi-rs/canvas` is not needed (optional peer).
+- [x] `npx vitest run packages/base-dashboard packages/base-ui`. Fix CSS-computed-value assertions minimally.
+- [x] Set the engines floor (`node:22-alpine` and CI `22.x` already resolve above it; record `node -v`).
+- [x] Run the GATE.
 
 **Tests:**
 
@@ -338,9 +365,18 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): upgrade jsdom to 31 and raise node floor to 22.22.2`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: root `README.md` (Node line)
+- [x] Phase complete
+
+**Reflected back:** jsdom 31.2.0 (base-dashboard); engines.node >=22.22.2; README Node line; .nvmrc/CI/Docker unchanged.
 
 ---
 
