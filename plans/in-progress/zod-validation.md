@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-12
 **Branch:** feat/zod-validation
-**Status:** pending
+**Status:** in-progress (started 2026-12-12)
 
 ## Context
 
@@ -881,6 +881,8 @@ _None. There is no `.ai/` knowledge base in this repo (CLAUDE.md). The timioo MC
 ## Open questions / needs-user
 
 The plan runs on the recommended default for each question. Changing an answer changes the phases noted.
+
+**User approval (2026-12-12, in chat):** the user approved the Phase 1 dependency `zod@^4.6.7` in `packages/validation` and `apps/base-app`, and every default Q1–Q8 below (strict parity, `zod/mini`, per-route helper, keep `validationsPerField` `@deprecated`, Phase 11 only if ≥5 leaf checks, loose runtime OK, run Phase 10, null body 500 → 400).
 
 | # | Question | Default the plan assumes | Affects |
 |---|---|---|---|
