@@ -1,0 +1,41 @@
+# @moix197/validation
+
+Validates every config-driven write (server create / update / bulkCreate, lifecycle hooks, workers, seeds) and every `BasicForm` submit. Configs name a rule per field (`validation: "text"`); the engine runs that rule and returns `{ err, name, result }` per field, where `result` lists every failing step in order and callers show `result[0].message`.
+
+This package reaches client bundles (`@moix197/forms`), so it must stay free of server-only imports.
+
+## Rule registry (Zod)
+
+Rules are being moved from the hand-written `validationsPerField` table onto Zod (`zod/mini`, tree-shakable), one rule group at a time.
+
+| File (`src/rules/`) | Role |
+|---|---|
+| `registry.ts` | `ruleRegistry` (rule name → schema factory, or `null` to fail closed) and `getRuleSchema(name)`: `undefined` = not ported yet (legacy chain), `null` = "missing rules" |
+| `ruleSchema.ts` | `RuleSchema`, `RuleSchemaFactory`, `ValidationResponse`, `FieldValidator`; `chainRule(steps)` builds a schema from the legacy leaf validators: every step runs, one custom issue per failing step, same message, throws propagate |
+| `issuesToResult.ts` | `issuesToResult(issues)` → `{ err: true, message }[]`; `runRuleSchema(schema, value)` → `[]` when valid |
+| `textRules.ts` | `text`, `textAllowEmptyString`, `logo`, `accountName`, `title`, `content`, `tiers`, `vault`, `type`, `teamId`, `vaultId` |
+
+`validate()` keeps its signature and output. The object and select overlays are chosen first, exactly as before. For a plain rule, a registered name runs its Zod schema; any other name runs its legacy chain. Unknown names and empty chains still fail closed with `Missing validation rules for type "<x>"`.
+
+### Parity policy
+
+A rule moves to the registry only with a parity table (`src/__tests__/parity/<group>.table.ts`): literal `input → expected result[]` rows (or "throws `TypeError`"), covering at least `""`, `"   "`, `undefined`, `null`, `[]`, `0`, `5`, `true`, `false`, `{}`, a passing and a failing string. The table first passes against the legacy chain, then the same rows run against the Zod schema and through `validate()`. Behaviour is kept exactly, quirks included (loose typing, full error list, English messages, throwing validators).
+
+`ruleRegistryCompleteness.test.ts` checks that every `VALIDATION_RULE_NAMES` entry is registered or listed in `NOT_YET_PORTED`, and that every registered rule has a parity table.
+
+### Client safety
+
+`clientSafeImports.test.ts` fails if `index.ts` or any non-test file under `src/` imports `@moix197/server-helpers`, `@moix197/db`, `mongoose`, a `*/server` path or a `node:*` module.
+
+## API / Available Methods
+
+Unchanged by the registry work.
+
+| Module | Exports |
+|---|---|
+| `formSubmission.ts` | `validate`, `bulkValidate`, `validationsPerField` (legacy rule table, also the parity oracle), `validateSafeObject`; types `FieldValidationRule`, `ValidationRules`, `FieldValidationError` |
+| `validations.ts` | `validateFormAndLaunchActions`, `validateValuesFromDataModelAndReturnOnlyValidOnes` (server write path: whitelist + all-or-throw), `convertStringDatesToDateObjects`; types `FormActionResult`, `FieldDef`, `OptionsResolver` |
+| `formTyping.ts` | leaf validators (`validateEmptyString`, `validateAmpleText`, `validatePlainText`, `validateRichText`, `validateNumbers`, `validateDate`, `validateEmail`, `validateObjectId`, `validateFileObject`, `validateBoolean`, ...), `isAllowedFileUrl`, `createSelectValidator`, `createMultiSelectValidator` |
+| `checkTimePassed.ts` | `checkTimePassed`, `checkSecondDateComesAfter`, `checkDateIsAfterToday` |
+
+The registry modules are internal (not re-exported from the barrel).
