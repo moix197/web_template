@@ -120,7 +120,7 @@ AppliedDeliverableSchema.index({ tenantId: 1, deliverableId: 1 });
 AppliedDeliverableSchema.index({ tenantId: 1, scope: 1, scopeId: 1, status: 1 });
 AppliedDeliverableSchema.index({ tenantId: 1, assignedTo: 1 });
 
-AppliedDeliverableSchema.pre("validate", async function (next) {
+AppliedDeliverableSchema.pre("validate", async function () {
     try {
         if (this.isNew && !this.seqId) {
             this.seqId = await getNextSeqId({
@@ -129,15 +129,12 @@ AppliedDeliverableSchema.pre("validate", async function (next) {
                 counterModel: Counter,
             });
         }
-        next();
     } catch (error) {
         const errorMessage =
             error instanceof Error ? error.message : "Unknown error";
-        next(
-            new Error(
+        throw new Error(
                 `Failed to generate seqId for applied deliverable: ${errorMessage}`,
-            ),
-        );
+            );
     }
 });
 

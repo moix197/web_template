@@ -36,7 +36,7 @@ describe("createMongoRateLimitStore.increment", () => {
         expect(String(filter.tenantId)).toBe(TENANT_ID);
         expect(filter.key).toBe(KEY);
         expect(update).toEqual({ $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date(NOW + 1000) } });
-        expect(options).toEqual(expect.objectContaining({ upsert: true, new: true }));
+        expect(options).toEqual(expect.objectContaining({ upsert: true, returnDocument: "after" }));
     });
 
     it("passes a custom amount to $inc", async () => {

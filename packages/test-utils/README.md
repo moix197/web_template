@@ -235,6 +235,14 @@ scans it. The first run can take 30–60s; subsequent runs are ~1s. The
 package's `vitest.config.ts` sets a 60s `hookTimeout` for this reason —
 do not reduce it without confirming the cache is warm.
 
+### Pinned mongod version
+
+`setupTestDb()` pins the mongod binary to **7.0.24**
+(`MongoMemoryServer.create({ binary: { version: "7.0.24" } })`).
+`mongodb-memory-server` 12 (needed for MongoDB driver 7) defaults to 8.x;
+the pin keeps every suite on production's 7.0 server line
+(`mongo:7.0` in `docker-compose.override.yml`) and reuses the cached binary.
+
 ### CI cache
 
 The downloaded binary lives at `~/.cache/mongodb-binaries/` on Linux/macOS

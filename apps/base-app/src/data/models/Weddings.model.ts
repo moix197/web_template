@@ -182,7 +182,7 @@ WeddingSchema.index({ tenantId: 1, eventDate: 1 });
 WeddingSchema.index({ tenantId: 1, seqId: 1 });
 WeddingSchema.index({ tenantId: 1, visibility: 1 }); // For visibility-based access control
 
-WeddingSchema.pre("validate", async function (next) {
+WeddingSchema.pre("validate", async function () {
     try {
         // Only generate seqId for new documents
         if (this.isNew && !this.seqId) {
@@ -192,11 +192,10 @@ WeddingSchema.pre("validate", async function (next) {
                 counterModel: basicModels.counters,
             });
         }
-        next();
     } catch (error) {
         const errorMessage =
             error instanceof Error ? error.message : "Unknown error";
-        next(new Error(`Failed to generate seqId for task: ${errorMessage}`));
+        throw new Error(`Failed to generate seqId for task: ${errorMessage}`);
     }
 });
 
