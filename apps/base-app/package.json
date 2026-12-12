@@ -63,6 +63,6 @@
         "@types/react-dom": "*",
         "eslint": "^9.39.5",
         "tailwindcss": "^4.3.5",
-        "typescript": "*"
+        "typescript": "~6.0.3"
     }
 }

@@ -34,7 +34,7 @@
         "@vitest/coverage-v8": "^5.1.2",
         "shadcn": "^3.8.5",
         "turbo": "^2.4.4",
-        "typescript": "^5",
+        "typescript": "~6.0.3",
         "vitest": "^5.1.2"
     },
     "dependencies": {
