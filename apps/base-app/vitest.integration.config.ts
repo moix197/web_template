@@ -5,6 +5,7 @@ import baseConfig from "./vitest.config";
 // aliases; `include` / `exclude` are replaced, not merged (mergeConfig would
 // concatenate them and keep the integration exclude).
 export default defineConfig({
+    oxc: { jsx: { runtime: "automatic" } },
     resolve: baseConfig.resolve,
     test: {
         globals: true,
