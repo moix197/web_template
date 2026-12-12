@@ -13,6 +13,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import mongoose from "mongoose";
+import type { LifecycleStatus, SubscriptionStatus } from "@moix197/helpers";
 import { getDataFromDb, addItemToDb, updateItemFromDb } from "@moix197/db/server";
 import { loadPaypalFixture } from "@moix197/payments/testing";
 import {
@@ -67,9 +68,9 @@ function makeDeps(overrides?: Partial<PaypalWebhookHandlerDeps>): PaypalWebhookH
 
 interface SeedSubscriptionOptions {
     tenantIdOverride?: mongoose.Types.ObjectId;
-    subscriptionStatus?: string;
+    subscriptionStatus?: SubscriptionStatus;
     providerSessionId?: string;
-    tenantStatus?: "active" | "paused" | "archived";
+    tenantStatus?: LifecycleStatus;
     withTrial?: boolean;
     currentPeriodEnd?: Date;
 }

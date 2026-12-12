@@ -23,8 +23,8 @@
         "url": "https://github.com/moix197/web_template.git"
     },
     "dependencies": {
-        "mongoose": "^8.24.12",
-        "mongodb": "~6.22.0",
+        "mongoose": "^9.13.4",
+        "mongodb": "~7.9.0",
         "@moix197/helpers": "*"
     },
     "devDependencies": {

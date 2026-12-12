@@ -100,21 +100,27 @@ describe.each(models)("%s credential encryption on update", (_name, model) => {
         expect(decrypt(onInsert.credentials)).toEqual({ secret: "plain" });
     });
 
+    // Mongoose 9 refuses pipeline updates unless the query opts in, before any hook runs.
+    it("refuses a default pipeline update when the query is built", () => {
+        expect(() => model.updateOne({ _id: DOC_ID }, [{ $set: { status: "connected" } }])).toThrow(/updatePipeline/);
+    });
+
     it.each([
         ["$set of credentials", [{ $set: { credentials: { secret: "plain" } } }]],
         ["dotted credential key", [{ $set: { "credentials.secret": "plain" } }]],
         ["expression reading credentials", [{ $set: { copy: "$credentials" } }]],
-    ])("refuses a pipeline update touching credentials (%s)", async (_shape, pipeline) => {
-        const query = model.updateOne({ _id: DOC_ID }, pipeline);
+    ])("refuses an opted-in pipeline update touching credentials (%s)", async (_shape, pipeline) => {
+        const query = model.updateOne({ _id: DOC_ID }, pipeline, { updatePipeline: true });
         const error = await query.exec().catch((e: unknown) => e);
 
         expect(String(error)).toContain("Pipeline updates cannot write credentials");
     });
 
-    it("lets a pipeline update without credentials through to the driver", async () => {
-        const query = model.updateOne({ _id: DOC_ID }, [{ $set: { status: "connected" } }]);
+    it("lets an opted-in pipeline update without credentials through to the driver", async () => {
+        const query = model.updateOne({ _id: DOC_ID }, [{ $set: { status: "connected" } }], { updatePipeline: true });
         const error = await query.exec().catch((e: unknown) => e);
 
+        expect(error).toBeInstanceOf(Error);
         expect(String(error)).not.toContain("credentials");
     });
 

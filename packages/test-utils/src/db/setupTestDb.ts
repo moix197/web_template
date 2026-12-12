@@ -38,8 +38,15 @@ export interface TestDbHandle {
  *       await teardownTestDb(db);
  *   });
  */
+/**
+ * mongod binary every suite runs against. mongodb-memory-server 12 defaults to
+ * 8.x; pinning the 7.0 line keeps tests on production's server major
+ * (`mongo:7.0` in docker-compose) and reuses the already-cached binary.
+ */
+const TEST_MONGOD_VERSION = "7.0.24";
+
 export async function setupTestDb(): Promise<TestDbHandle> {
-    const server = await MongoMemoryServer.create();
+    const server = await MongoMemoryServer.create({ binary: { version: TEST_MONGOD_VERSION } });
     const uri = server.getUri();
 
     await mongoose.connect(uri);
