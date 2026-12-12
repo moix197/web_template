@@ -1,6 +1,9 @@
 import type { ValidationRuleName } from "@moix197/helpers";
 import type { RuleSchema, RuleSchemaFactory } from "./ruleSchema";
+import { dateRules } from "./dateRules";
 import { identifierRules } from "./identifierRules";
+import { numberRules } from "./numberRules";
+import { defaultRuleContext, type RuleContext } from "./ruleContext";
 import { textRules } from "./textRules";
 
 /**
@@ -10,6 +13,8 @@ import { textRules } from "./textRules";
 export const ruleRegistry: Partial<Record<ValidationRuleName, RuleSchemaFactory | null>> = {
     ...textRules,
     ...identifierRules,
+    ...numberRules,
+    ...dateRules,
 };
 
 function isRegisteredRuleName(name: string): name is ValidationRuleName {
@@ -17,8 +22,11 @@ function isRegisteredRuleName(name: string): name is ValidationRuleName {
 }
 
 /** `undefined`: not ported (use the legacy chain). `null`: fail closed. */
-export function getRuleSchema(name: string): RuleSchema | null | undefined {
+export function getRuleSchema(
+    name: string,
+    ctx: RuleContext = defaultRuleContext,
+): RuleSchema | null | undefined {
     if (!isRegisteredRuleName(name)) return undefined;
     const factory = ruleRegistry[name];
-    return factory ? factory() : factory;
+    return factory ? factory(ctx) : factory;
 }

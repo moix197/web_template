@@ -13,8 +13,11 @@ Rules are being moved from the hand-written `validationsPerField` table onto Zod
 | `registry.ts` | `ruleRegistry` (rule name → schema factory, or `null` to fail closed) and `getRuleSchema(name)`: `undefined` = not ported yet (legacy chain), `null` = "missing rules" |
 | `ruleSchema.ts` | `RuleSchema`, `RuleSchemaFactory`, `ValidationResponse`, `FieldValidator`; `chainRule(steps)` builds a schema from the legacy leaf validators: every step runs, one custom issue per failing step, same message, throws propagate |
 | `issuesToResult.ts` | `issuesToResult(issues)` → `{ err: true, message }[]`; `runRuleSchema(schema, value)` → `[]` when valid |
+| `ruleContext.ts` | `RuleContext` (`now()`, `env()`) and `defaultRuleContext` (`new Date()` and `NEXT_PUBLIC_*`, read at call time). `getRuleSchema(name, ctx?)` passes it to every factory; tests inject a fixed clock |
 | `textRules.ts` | `text`, `textAllowEmptyString`, `logo`, `accountName`, `title`, `content`, `tiers`, `vault`, `type`, `teamId`, `vaultId` |
 | `identifierRules.ts` | `email`, `name`, `relativeURL`, `letters`, `lettersAllowEmptyString`, `apiCredential`, `objectId`, `status` (custom regexes via the legacy leaf validators, not `z.email()`; `letters` and `lettersAllowEmptyString` throw `TypeError` on most non-strings (`undefined`, `null`, `[]`, booleans; `0`, `5` and `{}` return the error instead), `apiCredential` throws on truthy non-strings (`5`, `true`, `{}`)) |
+| `numberRules.ts` | `number`, `price`, `discount`, `totalAmount`, `amount`, `integer`, `parts`, `initialAmount`, `availableAmount`, `toBuyAmount`, `lockedAmount` (values are never converted: numeric strings stay strings, `integer` accepts decimals; `""` passes `number` but fails the others with `value is empty`) |
+| `dateRules.ts` | `boolean`, `date`, `end` (date must be after `ctx.now()`), `launch` (literal port: never passes, since it wants length 8 and an ISO date; throws `TypeError` on `null`/`undefined`). `convertStringDatesToDateObjects` stays a server pre-step |
 
 `validate()` keeps its signature and output. The object and select overlays are chosen first, exactly as before. For a plain rule, a registered name runs its Zod schema; any other name runs its legacy chain. Unknown names and empty chains still fail closed with `Missing validation rules for type "<x>"`.
 
