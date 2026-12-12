@@ -129,8 +129,8 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Steps:**
 
-- [ ] Run `git worktree add ../web_template-wt/deps-modernization -b chore/deps-modernization develop`, then `npm ci` in it
-- [ ] Verify worktree is active and on the correct branch (`git worktree list`)
+- [x] Run `git worktree add ../web_template-wt/deps-modernization -b chore/deps-modernization develop`, then `npm ci` in it
+- [x] Verify worktree is active and on the correct branch (`git worktree list`)
 
 ---
 
@@ -174,12 +174,14 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Phase review:**
 
-- [ ] All Steps and Verification ticked
-- [ ] Committed: `chore(deps): bump all patch/minor and in-range direct dependencies`
-- [ ] Code review green, zero blocking findings and zero nits (fix rounds: <n>)
-- [ ] Review-driven changes reflected in plan
-- [ ] Documentation: root `README.md` (none expected)
-- [ ] Phase complete
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): bump all patch/minor and in-range direct dependencies`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 1; review rounds: 2)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: root `README.md` (none expected)
+- [x] Phase complete
+
+**Reflected back:** r1: root nodemailer override not applied; re-resolved lock to single 10.6.6. Phantom deps hoisted (ioredis in rate-limit, @testing-library/react in base-ui; followup: declare them).
 
 ---
 
