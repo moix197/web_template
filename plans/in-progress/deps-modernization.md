@@ -299,11 +299,11 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Steps:**
 
-- [ ] Read the vitest 5 migration guide.
-- [ ] Record the current pass count (`npm test`), then bump all vitest ranges and remove jest-dom.
-- [ ] Fix failures by making tests correct: `await` `.resolves`/`.rejects`, hoist `vi.mock`, per-test mock setup where `clearMocks` now resets. Never set `clearMocks: false` globally.
-- [ ] Run `npm run test:coverage` and the GATE (its steps 5–7 exercise the three integration configs).
-- [ ] Update the root `README.md` testing notes if commands or paths changed.
+- [x] Read the vitest 5 migration guide.
+- [x] Record the current pass count (`npm test`), then bump all vitest ranges and remove jest-dom.
+- [x] Fix failures by making tests correct: `await` `.resolves`/`.rejects`, hoist `vi.mock`, per-test mock setup where `clearMocks` now resets. Never set `clearMocks: false` globally.
+- [x] Run `npm run test:coverage` and the GATE (its steps 5–7 exercise the three integration configs).
+- [x] Update the root `README.md` testing notes if commands or paths changed.
 
 **Tests:**
 
@@ -315,11 +315,20 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
-- [ ] Test count did not drop
-- [ ] `grep -r "jest-dom" --exclude-dir=node_modules apps packages` finds nothing
+- [x] GATE passes (steps 1–10)
+- [x] Test count did not drop
+- [x] `grep -r "jest-dom" --exclude-dir=node_modules apps packages` finds nothing
 
-**Phase review:** standard checklist (commit `chore(deps): upgrade vitest to 5 and drop unused jest-dom`)
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): upgrade vitest to 5 and drop unused jest-dom`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: root `README.md` (none expected)
+- [x] Phase complete
+
+**Reflected back:** Vite 8/oxc: oxc.jsx automatic in all vitest configs (new configs ai-email, filex_explorer); payloadParity .at→index; validationExports 30s timeout.
 
 ---
 
