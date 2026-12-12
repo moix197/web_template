@@ -25,24 +25,12 @@ import {
 
 import { checkDateIsAfterToday } from "./checkTimePassed";
 import { getNestedValue } from "@moix197/helpers";
+import type { FieldValidator, ValidationResponse } from "../rules/ruleSchema";
+import { getRuleSchema } from "../rules/registry";
+import { runRuleSchema } from "../rules/issuesToResult";
 
 const SINGLE_SELECT_TYPES = new Set(["select", "searchableSelect"]);
 const MULTI_SELECT_TYPES = new Set(["multiSearchableSelect"]);
-
-interface ValidationResponse {
-    err: boolean;
-    message?: string;
-}
-
-/**
- * A field validator. Declared with method syntax so each concrete validator
- * (which narrows its own input, e.g. `(value: string)`) stays assignable:
- * the payload value is only known at runtime, so the table cannot require
- * every validator to accept `unknown`.
- */
-type FieldValidator = {
-    bivarianceHack(value: unknown, ...context: unknown[]): ValidationResponse;
-}["bivarianceHack"];
 
 type SelectOption = ValidatedFieldOption;
 
@@ -254,11 +242,16 @@ function validate(
         // Static options (multi value) — validate each element against whitelist
         const multiSelectValidator = createMultiSelectValidator(staticOptions);
         validationFunctions = [multiSelectValidator];
-    } else if ((SINGLE_SELECT_TYPES.has(fieldType) || MULTI_SELECT_TYPES.has(fieldType)) && !hasStaticOptions) {
-        // String options (DB references like "contacts") — skip select validation, fall through to text
-        validationFunctions = validationsPerField[String(validationType)] || [];
     } else {
-        validationFunctions = validationsPerField[String(validationType)] || [];
+        // Plain rule. Select-like types with string options (DB references like
+        // "contacts") skip select validation and land here too.
+        const ruleSchema = getRuleSchema(String(validationType));
+        if (ruleSchema) {
+            const result = runRuleSchema(ruleSchema, value);
+            return { err: result.length > 0, name: key, result };
+        }
+        validationFunctions =
+            ruleSchema === null ? [] : validationsPerField[String(validationType)] || [];
     }
 
     if (validationFunctions.length === 0) {

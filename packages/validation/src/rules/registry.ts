@@ -1,0 +1,22 @@
+import type { ValidationRuleName } from "@moix197/helpers";
+import type { RuleSchema, RuleSchemaFactory } from "./ruleSchema";
+import { textRules } from "./textRules";
+
+/**
+ * Rule name → Zod schema factory. A name absent here still runs its legacy
+ * chain in `validate()` (D3); `null` fails closed as "missing rules".
+ */
+export const ruleRegistry: Partial<Record<ValidationRuleName, RuleSchemaFactory | null>> = {
+    ...textRules,
+};
+
+function isRegisteredRuleName(name: string): name is ValidationRuleName {
+    return Object.prototype.hasOwnProperty.call(ruleRegistry, name);
+}
+
+/** `undefined`: not ported (use the legacy chain). `null`: fail closed. */
+export function getRuleSchema(name: string): RuleSchema | null | undefined {
+    if (!isRegisteredRuleName(name)) return undefined;
+    const factory = ruleRegistry[name];
+    return factory ? factory() : factory;
+}
