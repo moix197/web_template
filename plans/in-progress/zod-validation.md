@@ -750,8 +750,8 @@ Haiku: a mechanical type narrowing plus conversion of 2 test sites. This narrows
 - [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2)
 - [x] Any review-driven changes reflected back into this plan file (17 bare-string test rows converted to {validation, required:true} with the same expected values; added a @ts-expect-error type test; README needed no edit; commit 724ba2db accidentally carried the Phase 11 inventory plan line; crosscheck DISAGREE overruled as false alarm)
 - [x] Tests written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
@@ -774,8 +774,8 @@ Opus: scope is partly open. The kit is a cross-variable diagnostics engine (warn
 
 **Steps:**
 
-- [ ] Inventory the leaf format checks across `rules/*.ts` and list them here: 10 found — knobs `int`, `number`, `intList`, `bool`, `cron`, `enum` (`knobs.ts`); `DB_CONN_STRING` mongodb URI and explicit session-secret min length (`core.ts`); `WS_SECRET` min length (`modes.ts`); `SYSTEM_TENANT_ID`/`SYSTEM_DEFAULT_PLAN_ID` ObjectId (`systemIds.ts`). Left as-is: presence/pairing and mode-equality checks (cross-variable, not formats); `ENABLED_INDUSTRIES` (owned by `parseEnabledIndustries`)
-- [ ] Port them and keep the messages. Confirm no value is ever placed in an issue.
+- [x] Inventory the leaf format checks across `rules/*.ts` and list them here: 10 found — knobs `int`, `number`, `intList`, `bool`, `cron`, `enum` (`knobs.ts`); `DB_CONN_STRING` mongodb URI and explicit session-secret min length (`core.ts`); `WS_SECRET` min length (`modes.ts`); `SYSTEM_TENANT_ID`/`SYSTEM_DEFAULT_PLAN_ID` ObjectId (`systemIds.ts`). Left as-is: presence/pairing and mode-equality checks (cross-variable, not formats); `ENABLED_INDUSTRIES` (owned by `parseEnabledIndustries`)
+- [x] Port them and keep the messages. Confirm no value is ever placed in an issue.
 
 **Tests:**
 
@@ -788,17 +788,17 @@ Opus: scope is partly open. The kit is a cross-variable diagnostics engine (warn
 
 **Verification:**
 
-- [ ] `npm test`, `npm run typecheck`, `npm run lint`, `npm run build` + the Vercel build exit 0
+- [x] `npm test`, `npm run typecheck`, `npm run lint`, `npm run build` + the Vercel build exit 0
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `refactor(env): zod-backed format checks in env rules`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Any review-driven changes reflected back into this plan file
-- [ ] Tests written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `refactor(env): zod-backed format checks in env rules`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2)
+- [x] Any review-driven changes reflected back into this plan file (systemIds.ts is outside the file table but inside the rules/*.ts criterion; README env note added)
+- [x] Tests written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
