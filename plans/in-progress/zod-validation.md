@@ -822,13 +822,20 @@ Opus: scope is partly open. The kit is a cross-variable diagnostics engine (warn
 **Steps:**
 
 - [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] `npm run typecheck`, `npm test`, `npm run lint`, `npm run build` and the Vercel build (`VERCEL=1 QUEUE_DRIVER=inline NEXT_PUBLIC_REALTIME_DRIVER=none STORAGE_ENVIROMENT=supabase npx turbo run build --filter=web_template --force`) pass; `npx vitest run apps/mcp-server` passes (export index)
-- [ ] Re-run the bundle measurement and record the delta vs the Phase 1 baseline
-- [ ] End-to-end code review (opus) **green with zero blocking findings and zero nits**: cross-unit regressions and CLAUDE.md invariants (tenant safety, no client data spread into queries, fail-closed validation, no server-only imports in client bundles)
-- [ ] Any changes made in response to the final review reflected back into this plan file
-- [ ] Overall success criteria met
-- [ ] `.ai/` knowledge base: none in this repo (no KB impact)
+- [x] `npm run typecheck`, `npm test`, `npm run lint`, `npm run build` and the Vercel build (`VERCEL=1 QUEUE_DRIVER=inline NEXT_PUBLIC_REALTIME_DRIVER=none STORAGE_ENVIROMENT=supabase npx turbo run build --filter=web_template --force`) pass; `npx vitest run apps/mcp-server` passes (export index)
+- [x] Re-run the bundle measurement and record the delta vs the Phase 1 baseline
+- [x] End-to-end code review (opus) **green with zero blocking findings and zero nits**: cross-unit regressions and CLAUDE.md invariants (tenant safety, no client data spread into queries, fail-closed validation, no server-only imports in client bundles)
+- [x] Any changes made in response to the final review reflected back into this plan file
+- [x] Overall success criteria met
+- [x] `.ai/` knowledge base: none in this repo (no KB impact)
 - [ ] Orchestrator (user) explicitly approved the merge
+
+**Results (2026-12-12):**
+
+- Gate at 74aad355: typecheck 27/27, lint 0 errors, 482 files / 10158 tests, payments integration 51 pass / 1 skipped, build and Vercel build ok.
+- After the fix (230e088f): 483 files / 10160 tests, mcp-server 8 files / 55 tests, `npm run build` and Vercel build ok at HEAD.
+- Bundle: 11765 B gz (+6625 B vs 5140 B baseline), under the 8 kB bound.
+- Final review: r1 RED (1 blocking: MCP export index lost `validateSafeObject` / `OptionsResolver`; 2 nits); fix 1a1d31b5 plus plan fix 230e088f; r2 GREEN. Fix rounds 1, review rounds 2.
 
 ## Documentation
 
