@@ -133,6 +133,7 @@ vi.mock("@moix197/server-helpers", async () => ({
 import { POST as updatePost } from "../app/api/update/route";
 import { POST as bulkUpdatePost } from "../app/api/bulkUpdate/route";
 import { POST as deletePost } from "../app/api/delete/route";
+import { broadcastItemEvent } from "@moix197/server-helpers";
 
 const run = (handler: unknown) => (handler as () => Promise<unknown>)();
 
@@ -576,6 +577,93 @@ describe("/api/delete data scope", () => {
 
         await expect(run(deletePost)).rejects.toThrow(/currently frozen/);
         expect(m.addItemsWithTransaction).not.toHaveBeenCalled();
+    });
+});
+
+// Characterization (zod-validation Phase 8): the delete body keeps its id
+// coalescing (id || _id || itemId), its id check and its check order.
+describe("/api/delete body", () => {
+    function deletedFilter() {
+        const [{ operations }] = m.addItemsWithTransaction.mock.calls[0];
+        return readProperty(operations[0], "filter");
+    }
+
+    it.each([
+        ["operator-object id", { id: { $ne: null } }],
+        ["operator-object _id", { _id: { $ne: null } }],
+        ["falsy id then operator-object _id", { id: 0, _id: { $ne: null } }],
+        ["malformed itemId", { itemId: "zz" }],
+        ["no id at all", {}],
+        ["numeric id", { id: 5 }],
+    ])("characterization: %s -> 400 errors.itemIdRequired, no lookup or delete", async (_label, ids) => {
+        setRequest({ category: "notifications", ...ids });
+
+        const err = await run(deletePost).then(
+            () => { throw new Error("expected a rejection"); },
+            (e: unknown) => e,
+        );
+        expect(readProperty(err, "params")).toEqual({ key: "errors.itemIdRequired", statusCode: 400 });
+        expect(m.checkIfItemExistsOnDb).not.toHaveBeenCalled();
+        expect(m.addItemsWithTransaction).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["empty id falls back to _id", { id: "", _id: ITEM_A }, ITEM_A],
+        ["itemId alone", { itemId: ITEM_A }, ITEM_A],
+        ["id wins over _id and itemId", { id: ITEM_A, _id: ITEM_B, itemId: ITEM_B }, ITEM_A],
+        ["_id wins over itemId", { _id: ITEM_B, itemId: ITEM_A }, ITEM_B],
+    ])("characterization: %s", async (_label, ids, expectedId) => {
+        setRequest({ category: "notifications", ...ids });
+
+        await expect(run(deletePost)).resolves.toEqual({ message: "notifications item deleted successfully" });
+        expect(deletedFilter()).toEqual({ _id: expectedId, tenantId: TENANT, recipientId: ME });
+    });
+
+    it("characterization: a paused tenant gets the frozen error before the id check", async () => {
+        setRequest(
+            { category: "notifications", id: { $ne: null } },
+            makeUserTenant({ tenantId: { _id: TENANT, industry: "weddings", status: "paused" } }),
+        );
+
+        await expect(run(deletePost)).rejects.toThrow(/currently frozen/);
+        expect(m.checkIfItemExistsOnDb).not.toHaveBeenCalled();
+    });
+
+    // Unreachable through the route (permissionsFrom "body.category" answers the
+    // same 400 first); the handler now mirrors it instead of casting the body.
+    it.each([
+        ["object category", { category: { $ne: null }, id: ITEM_A }],
+        ["blank category", { category: "  ", id: ITEM_A }],
+    ])("%s -> 400 errors.invalidCategory, no lookup", async (_label, body) => {
+        setRequest(body);
+
+        const err = await run(deletePost).then(
+            () => { throw new Error("expected a rejection"); },
+            (e: unknown) => e,
+        );
+        expect(readProperty(err, "params")).toEqual({ key: "errors.invalidCategory", statusCode: 400 });
+        expect(m.checkIfItemExistsOnDb).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["the body's verified activeTenant", { _id: TENANT }],
+        ["the membership tenant for a non-string activeTenant._id", { _id: { $ne: null } }],
+    ])("broadcasts the delete to %s", async (_label, activeTenant) => {
+        setRequest({ category: "notifications", id: ITEM_A, activeTenant });
+
+        await run(deletePost);
+
+        expect(vi.mocked(broadcastItemEvent)).toHaveBeenCalledWith(
+            expect.objectContaining({ event: "category:itemDeleted", tenantId: TENANT }),
+        );
+    });
+
+    it("characterization: body tenant keys never reach the delete filter", async () => {
+        setRequest({ category: "notifications", id: ITEM_A, tenantId: "64b0000000000000000000ee", recipientId: "x" });
+
+        await run(deletePost);
+
+        expect(deletedFilter()).toEqual({ _id: ITEM_A, tenantId: TENANT, recipientId: ME });
     });
 });
 

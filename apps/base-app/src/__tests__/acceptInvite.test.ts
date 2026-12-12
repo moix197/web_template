@@ -110,6 +110,42 @@ describe("POST /api/acceptinvite", () => {
         expect(mocks.checkIfItemExistsOnDb).not.toHaveBeenCalled();
     });
 
+    // Characterization (zod-validation Phase 8): every malformed body answers
+    // 400 errors.invalidId before auth or any DB access, as before the schema.
+    it.each([
+        ["object token", { token: {}, tenantId: TENANT_ID }],
+        ["empty token", { token: "", tenantId: TENANT_ID }],
+        ["numeric token", { token: 5, tenantId: TENANT_ID }],
+        ["malformed tenantId", { token: "t", tenantId: "zz" }],
+        ["numeric tenantId", { token: "t", tenantId: 123 }],
+        ["missing tenantId", { token: "t" }],
+        ["empty object", {}],
+        ["null body", null],
+        ["string body", "token"],
+        ["array body", [TENANT_ID]],
+    ])("characterization: %s -> 400 errors.invalidId, no auth or DB", async (_label, body) => {
+        const err = await accept(body).then(
+            () => { throw new Error("expected a rejection"); },
+            (e: unknown) => e,
+        );
+        expect(readProperty(err, "params")).toEqual({ key: "errors.invalidId", statusCode: 400 });
+        expect(mocks.requireUserWithRole).not.toHaveBeenCalled();
+        expect(mocks.checkIfItemExistsOnDb).not.toHaveBeenCalled();
+        expect(mocks.findOneAndUpdateInDb).not.toHaveBeenCalled();
+        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+    });
+
+    it("characterization: ignores extra body keys and uses the verified token and tenantId", async () => {
+        await accept({ token: "raw-token", tenantId: TENANT_ID, role: "owner", account: "x@y.z" });
+
+        expect(mocks.requireUserWithRole).toHaveBeenCalledWith(
+            expect.objectContaining({ data: { tenantId: TENANT_ID } }),
+        );
+        expect(mocks.addItemToDb).toHaveBeenCalledWith(
+            expect.objectContaining({ data: expect.objectContaining({ role: "member" }) }),
+        );
+    });
+
     it("throws a clean not-found error when the invite is missing", async () => {
         mockLookups(null);
         await expect(accept({ token: "raw-token", tenantId: TENANT_ID })).rejects.toThrow(
