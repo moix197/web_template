@@ -202,9 +202,9 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Steps:**
 
-- [ ] `npm install -D @types/node@^22 -w <each>`.
-- [ ] Fix type errors type-only, no behavior change.
-- [ ] Run the GATE.
+- [x] `npm install -D @types/node@^22 -w <each>`.
+- [x] Fix type errors type-only, no behavior change.
+- [x] Run the GATE.
 
 **Tests:**
 
@@ -216,10 +216,19 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
-- [ ] `npm ls @types/node` shows no 18.x/20.x from our own manifests (openai 4's transitive 18.x goes away in P14)
+- [x] GATE passes (steps 1–10)
+- [x] `npm ls @types/node` shows no 18.x/20.x from our own manifests (openai 4's transitive 18.x goes away in P14)
 
 **Phase review:** same checklist as Phase 1 (commit `chore(deps): align @types/node to ^22`)
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): align @types/node to ^22`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 2; review rounds: 3)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: root `README.md` and package manifests (Node 22 types imported)
+- [x] Phase complete
+
+**Reflected back:** Clean pass with types-only adjustments across three workspaces (base-app, mcp-server, pdf_handler).
 
 ---
 
