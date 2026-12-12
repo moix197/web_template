@@ -15,11 +15,15 @@ import {
     readFormsDef,
     toSchemaField,
     type ArraySection,
-    type OptionsResolver,
     type SchemaField,
 } from "../schema/buildCategorySchema";
 
-export type { OptionsResolver };
+// Resolves a dynamic options source (e.g. "roles") to its allowed options.
+// Return undefined when the source cannot be resolved: the field then keeps
+// its previous behaviour (validated by its `validation` type only).
+export type OptionsResolver = (
+    source: string,
+) => Array<string | { value: string; name?: unknown }> | undefined;
 
 /** What a form submit callback may report back (`err` marks a handled failure). */
 export interface FormActionResult {

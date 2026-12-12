@@ -7,13 +7,7 @@ import { runRuleSchema } from "../rules/issuesToResult";
 import { defaultRuleContext, type RuleContext } from "../rules/ruleContext";
 import type { RuleSchema, ValidationResponse } from "../rules/ruleSchema";
 import type { InferCategoryValues } from "./inferCategoryValues";
-
-// Resolves a dynamic options source (e.g. "roles") to its allowed options.
-// Return undefined when the source cannot be resolved: the field then keeps
-// its previous behaviour (validated by its `validation` type only).
-export type OptionsResolver = (
-    source: string,
-) => Array<string | { value: string; name?: unknown }> | undefined;
+import type { OptionsResolver } from "../utils/validations";
 
 export type ArraySection = {
     name: string;
