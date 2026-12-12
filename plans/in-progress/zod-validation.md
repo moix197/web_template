@@ -877,6 +877,7 @@ _None. There is no `.ai/` knowledge base in this repo (CLAUDE.md). The timioo MC
 - `payments/subscription`: drop the `body.activeTenant._id` fallback in `ctx.tenantId ?? body.activeTenant._id`.
 - Remaining ad hoc routes: `getBulkData`, `admin/workspaces`.
 - Localise validation messages via `@moix197/i18n`.
+- richText blocklist misses bare `javascript:` hrefs (pinned by parity; sanitizeRichTextHtml is the real boundary); tighten with the throw/loose-typing follow-up.
 
 ## Open questions / needs-user
 
