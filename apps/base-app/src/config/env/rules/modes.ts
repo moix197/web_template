@@ -2,9 +2,11 @@
  * Mode and storage rules: self-hosted queue/Redis/realtime and storage settings.
  * Always warnings: none of these is an error under the env-check rollout rule.
  */
-import { defineEnvRule, isSet, secretOk, type EnvIssue, type EnvRule } from "../ruleKit";
+import { z } from "zod";
+import { defineEnvRule, isSet, matchesSchema, secretOk, type EnvIssue, type EnvRule } from "../ruleKit";
 
 const MIN_WS_SECRET = 32;
+const WS_SECRET_SHAPE = z.string().min(MIN_WS_SECRET);
 
 const warn = (rule: string, names: readonly string[], message: string): EnvIssue => ({
     rule,
@@ -35,7 +37,7 @@ const selfHostedRealtime = defineEnvRule({
         if (mode !== "self-hosted" || env.NEXT_PUBLIC_REALTIME_DRIVER?.trim() === "none") return [];
         const issues: EnvIssue[] = [];
         if (isSet(env, "WS_SECRET")) {
-            if ((env.WS_SECRET?.length ?? 0) < MIN_WS_SECRET) {
+            if (!matchesSchema(env, "WS_SECRET", WS_SECRET_SHAPE)) {
                 issues.push(warn("realtime-ws-secret", ["WS_SECRET"], `shorter than ${MIN_WS_SECRET} characters; the realtime server rejects it`));
             }
         } else if (!secretOk(ctx, "WS_SECRET")) {
