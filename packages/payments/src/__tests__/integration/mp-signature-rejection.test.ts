@@ -86,7 +86,7 @@ const MerchantAccountSchema = new Schema(
 );
 MerchantAccountSchema.index({ tenantId: 1, provider: 1 }, { unique: true });
 
-MerchantAccountSchema.pre("save", function (next) {
+MerchantAccountSchema.pre("save", function () {
     const doc = this;
     if (
         doc.credentials &&
@@ -100,7 +100,6 @@ MerchantAccountSchema.pre("save", function (next) {
             doc.tenantId.toString()
         );
     }
-    next();
 });
 
 MerchantAccountSchema.post(["find", "findOne"], function (docs: unknown) {

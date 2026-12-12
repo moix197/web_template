@@ -103,7 +103,7 @@ invoiceSchema.index({ tenantId: 1, seqId: 1 }, { unique: true });
 type InvoiceSeqIdFields = { tenantId: Types.ObjectId; seqId?: number };
 
 // Pre-save hook to generate seqId for new documents
-invoiceSchema.pre<HydratedDocument<InvoiceSeqIdFields>>("validate", async function (next) {
+invoiceSchema.pre<HydratedDocument<InvoiceSeqIdFields>>("validate", async function () {
     try {
         // Only generate seqId for new documents
         if (this.isNew && !this.seqId) {
@@ -113,13 +113,10 @@ invoiceSchema.pre<HydratedDocument<InvoiceSeqIdFields>>("validate", async functi
                 counterModel: Counter,
             });
         }
-        next();
     } catch (error) {
         const errorMessage =
             error instanceof Error ? error.message : "Unknown error";
-        next(
-            new Error(`Failed to generate seqId for invoice: ${errorMessage}`)
-        );
+        throw new Error(`Failed to generate seqId for invoice: ${errorMessage}`);
     }
 });
 

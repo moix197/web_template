@@ -114,7 +114,7 @@ AppliedExpenseSchema.index({ tenantId: 1, status: 1 });
 AppliedExpenseSchema.index({ tenantId: 1, scopeId: 1, status: 1 });
 
 // Pre-validate hook to generate seqId
-AppliedExpenseSchema.pre("validate", async function (next) {
+AppliedExpenseSchema.pre("validate", async function () {
     try {
         if (this.isNew && !this.seqId) {
             this.seqId = await getNextSeqId({
@@ -123,15 +123,12 @@ AppliedExpenseSchema.pre("validate", async function (next) {
                 counterModel: Counter,
             });
         }
-        next();
     } catch (error) {
         const errorMessage =
             error instanceof Error ? error.message : "Unknown error";
-        next(
-            new Error(
+        throw new Error(
                 `Failed to generate seqId for applied expense: ${errorMessage}`
-            )
-        );
+            );
     }
 });
 
