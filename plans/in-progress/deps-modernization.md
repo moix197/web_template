@@ -223,12 +223,12 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 - [x] All Steps and Verification ticked
 - [x] Committed: `chore(deps): align @types/node to ^22`
-- [x] Code review green, zero blocking findings and zero nits (fix rounds: 2; review rounds: 3)
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 0; review rounds: 1)
 - [x] Review-driven changes reflected in plan
-- [x] Documentation: root `README.md` and package manifests (Node 22 types imported)
+- [x] Documentation: root `README.md` (none expected)
 - [x] Phase complete
 
-**Reflected back:** Clean pass with types-only adjustments across three workspaces (base-app, mcp-server, pdf_handler).
+**Reflected back:** No review findings. @types/node 22.20.8 in base-app, mcp-server, pdf_handler; transitive 18/20 copies remain (openai 4 until P14). Closer-made key-reorder commits 4fdad707, 60248bcc reverted (not review-driven).
 
 ---
 
