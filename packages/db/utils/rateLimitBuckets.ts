@@ -62,7 +62,7 @@ function createMongoRateLimitStore({
         return bucketModel.findOneAndUpdate(
             { tenantId: toTenantObjectId(), key },
             { $inc: { count: amount }, $setOnInsert: { expiresAt: new Date(now() + windowMs) } },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: "after" }
         );
     }
 
