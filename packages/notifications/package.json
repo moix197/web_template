@@ -23,7 +23,7 @@
         "@moix197/i18n": "*",
         "react": "*",
         "react-dom": "*",
-        "sonner": "^2.0.7"
+        "sonner": "^2.0.8"
     },
     "devDependencies": {
         "postcss": "*",
