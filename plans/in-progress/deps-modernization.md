@@ -399,10 +399,10 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Steps:**
 
-- [ ] Read the official TypeScript 6.0 release notes (deprecations, default changes). If a change needs a design decision this plan doesn't cover, stop and report.
-- [ ] Confirm peers on the day: `npm view typescript-eslint peerDependencies` still allows 6.0.x. If not, stop and re-skip.
-- [ ] Bump all manifests in one pass. Migrate the 7 tsconfigs. Never add `ignoreDeprecations` (it only defers the break to 7).
-- [ ] Run the GATE, especially both builds (Next uses the TS JS API).
+- [x] Read the official TypeScript 6.0 release notes (deprecations, default changes). If a change needs a design decision this plan doesn't cover, stop and report.
+- [x] Confirm peers on the day: `npm view typescript-eslint peerDependencies` still allows 6.0.x. If not, stop and re-skip.
+- [x] Bump all manifests in one pass. Migrate the 7 tsconfigs. Never add `ignoreDeprecations` (it only defers the break to 7).
+- [x] Run the GATE, especially both builds (Next uses the TS JS API).
 
 **Tests:**
 
@@ -414,10 +414,19 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
-- [ ] `npm ls typescript` shows a single 6.0.x from our manifests
+- [x] GATE passes (steps 1–10)
+- [x] `npm ls typescript` shows a single 6.0.x from our manifests
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): upgrade typescript to 6.0`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: root `README.md` (toolchain note)
+- [x] Phase complete
+
+**Reflected back:** TS 6.0.3; base tsconfig types:[node] + noUncheckedSideEffectImports:false restore 5.x defaults; packages/ai tsconfig types. crosscheck skipped: timeout.
 
 ---
 
