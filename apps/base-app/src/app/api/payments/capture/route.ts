@@ -11,11 +11,13 @@ import {
     type InvoiceDoc,
     type MerchantAccountDoc,
 } from "@moix197/payments/server";
+import { z } from "zod";
 
-interface CaptureRequest {
-    orderId: string;
-    activeTenant?: { _id?: string };
-}
+// orderId reaches a DB filter: plain non-empty string only (no query operators).
+// activeTenant is read only by tenantIdFrom (raw body); the handler uses the membership tenant.
+const captureBody = z.object({
+    orderId: z.string().min(1),
+});
 
 interface CaptureResponse {
     err?: boolean;
@@ -36,13 +38,13 @@ interface CaptureResponse {
  */
 async function captureCheckout(): Promise<CaptureResponse> {
     const ctx = getRequestContext();
-    const body = ctx.body as CaptureRequest;
     const userTenant = requireRouteUserTenant(ctx);
 
-    // orderId reaches a DB filter: plain string only (no query operators).
-    if (typeof body.orderId !== "string" || !body.orderId) {
+    const parsed = captureBody.safeParse(ctx.body);
+    if (!parsed.success) {
         return { err: true, message: "orderId is required" };
     }
+    const { orderId } = parsed.data;
 
     const tenantId = userTenant.tenantId._id.toString();
 
@@ -51,7 +53,7 @@ async function captureCheckout(): Promise<CaptureResponse> {
     const checkoutSessions = await getDataFromDb<CheckoutSessionDoc>({
         category: "checkoutSessions",
         data: {
-            providerSessionId: body.orderId,
+            providerSessionId: orderId,
             tenantId: tenantId,
         },
         models: basicModels,
@@ -113,7 +115,7 @@ async function captureCheckout(): Promise<CaptureResponse> {
     });
 
     // Capture the order — provider returns a normalized CaptureResponse
-    const capture = await provider.capturePayment(body.orderId);
+    const capture = await provider.capturePayment(orderId);
 
     // Shared with the webhook path: idempotent transaction, amount/currency
     // sufficiency gate, sticky `paid`, CheckoutSession approval.
@@ -128,7 +130,7 @@ async function captureCheckout(): Promise<CaptureResponse> {
             provider: providerName,
             payerCustomerId: invoice.payerCustomerId?.toString(),
             payerEmail: invoice.billToEmail,
-            meta: { source: "capture", orderId: body.orderId },
+            meta: { source: "capture", orderId },
             models: basicModels,
         },
         { getDataFromDb, addItemToDb, updateItemFromDb },
@@ -152,7 +154,7 @@ export const POST = apiHandler(
             systemRoles: ["owner", "user"],
             requiredPermissions: ["checkoutSessions:read"],
             tenantIdFrom: (ctx) =>
-                (ctx.body as CaptureRequest | null)?.activeTenant?._id,
+                (ctx.body as { activeTenant?: { _id?: string } } | null)?.activeTenant?._id,
         },
         rateLimit: {
             strategy: "token-bucket",
