@@ -467,11 +467,11 @@ Opus: cross-package boundary (injected `validateValues` in server-helpers, queue
 
 **Steps:**
 
-- [ ] Write the matrix tests against the current implementation first; they must pass on legacy internals
-- [ ] Implement the generator and types; switch the internals; the same tests pass
-- [ ] Keep the `validateValues` signature (incl. defaulted `valueType="update"`) compatible with the injection sites; no caller edits
-- [ ] Build output only from whitelisted keys (as `pickAllowed` does today); never spread the payload; `tenantId` is accepted only where it is whitelisted today
-- [ ] Export `buildCategorySchema` and `InferCategoryValues` from the barrel; update the README
+- [x] Write the matrix tests against the current implementation first; they must pass on legacy internals
+- [x] Implement the generator and types; switch the internals; the same tests pass
+- [x] Keep the `validateValues` signature (incl. defaulted `valueType="update"`) compatible with the injection sites; no caller edits
+- [x] Build output only from whitelisted keys (as `pickAllowed` does today); never spread the payload; `tenantId` is accepted only where it is whitelisted today
+- [x] Export `buildCategorySchema` and `InferCategoryValues` from the barrel; update the README
 
 **Tests:**
 
@@ -493,18 +493,18 @@ Opus: cross-package boundary (injected `validateValues` in server-helpers, queue
 
 **Verification:**
 
-- [ ] `npm test`, `npm run typecheck`, `npm run lint` exit 0
-- [ ] `npm run build` and the Vercel build `VERCEL=1 QUEUE_DRIVER=inline NEXT_PUBLIC_REALTIME_DRIVER=none STORAGE_ENVIROMENT=supabase npx turbo run build --filter=web_template --force` exit 0
+- [x] `npm test`, `npm run typecheck`, `npm run lint` exit 0
+- [x] `npm run build` and the Vercel build `VERCEL=1 QUEUE_DRIVER=inline NEXT_PUBLIC_REALTIME_DRIVER=none STORAGE_ENVIROMENT=supabase npx turbo run build --filter=web_template --force` exit 0
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(validation): generate per-config zod schemas for server writes`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Any review-driven changes reflected back into this plan file
-- [ ] Tests written and passing
-- [ ] Documentation updated
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(validation): generate per-config zod schemas for server writes`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 1; review rounds: 2)
+- [x] Any review-driven changes reflected back into this plan file (fieldRule.ts extracted for internal reuse across validate/generateSchema; schema structure simplified per r1 nits)
+- [x] Tests written and passing
+- [x] Documentation updated
+- [x] Phase marked complete
 
 ---
 
@@ -867,6 +867,7 @@ _None. There is no `.ai/` knowledge base in this repo (CLAUDE.md). The timioo MC
 
 ## Follow-ups (not in this plan)
 
+- Nested dot-name values are not validated on the server path (pre-existing quirk, pinned by a Phase 6 test).
 - `customPricing` boolean-option select (`applied_expenses.ts:302`, `applied_plans.ts:~376`) can never pass (string-only check). Fix in `selectRule`.
 - Books `texteditor` `title` field uses `text`, so any HTML fails the `<` check. It should probably be `richText`.
 - Convert throwing validators to issues. Tighten loose typing to match `RuleValueTypes`.
