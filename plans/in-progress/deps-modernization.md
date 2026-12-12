@@ -2,7 +2,7 @@
 
 **Created:** 2026-12-12 (revised 2026-12-12 after mongoose 9 and the Zod migration landed)
 **Branch:** `chore/deps-modernization` (base: `develop`)
-**Status:** pending
+**Status:** in-progress (started 2026-12-12)
 
 ## Context
 
