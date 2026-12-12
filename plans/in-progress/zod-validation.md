@@ -184,13 +184,13 @@ Nine files, over the ~8 guide. Accepted: the README and two small guard tests ar
 
 **Steps:**
 
-- [ ] Read `plans/.research/zod-validation/rules.md` §2–4 and the legacy validators for this group
-- [ ] Gate test: a `zod/mini` check that throws `TypeError` propagates out of `safeParse`. If not, stop and report (D1 depends on it)
-- [ ] Write the parity tables and run them **against legacy only**; they must pass before any dispatch change
-- [ ] Implement `registry.ts`, `issuesToResult.ts`, `textRules.ts` (no `any`, no unchecked casts; registry keyed by `ValidationRuleName`)
-- [ ] Switch `validate()` dispatch for registered names; re-run the same tables against the Zod path
-- [ ] Add the completeness test (`NOT_YET_PORTED` = every name not in this group) and `clientSafeImports.test.ts`
-- [ ] Bundle check: re-run the Phase 1 command and record the delta here: `_____`. Stop if over 8 kB gz (needs-user). Write the README.
+- [x] Read `plans/.research/zod-validation/rules.md` §2–4 and the legacy validators for this group
+- [x] Gate test: a `zod/mini` check that throws `TypeError` propagates out of `safeParse`. If not, stop and report (D1 depends on it)
+- [x] Write the parity tables and run them **against legacy only**; they must pass before any dispatch change
+- [x] Implement `registry.ts`, `issuesToResult.ts`, `textRules.ts` (no `any`, no unchecked casts; registry keyed by `ValidationRuleName`)
+- [x] Switch `validate()` dispatch for registered names; re-run the same tables against the Zod path
+- [x] Add the completeness test (`NOT_YET_PORTED` = every name not in this group) and `clientSafeImports.test.ts`
+- [x] Bundle check: re-run the Phase 1 command and record the delta here: `8067 B gz (+2927 B vs 5140 B baseline; Phase 1 command)`. Stop if over 8 kB gz (needs-user). Write the README.
 
 **Tests:**
 
@@ -208,19 +208,19 @@ No e2e suite exists (CLAUDE.md Testing: e2e deferred). The route-level vitest te
 
 **Verification:**
 
-- [ ] `npm test`, `npm run typecheck`, `npx turbo run lint --filter=@moix197/validation` exit 0
-- [ ] `npx turbo run build --filter=web_template` exit 0
-- [ ] Bundle delta recorded and ≤ 8 kB gz
+- [x] `npm test`, `npm run typecheck`, `npx turbo run lint --filter=@moix197/validation` exit 0
+- [x] `npx turbo run build --filter=web_template` exit 0
+- [x] Bundle delta recorded and ≤ 8 kB gz
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Changes committed: `feat(validation): zod rule registry with text-family rules`
-- [ ] Code review **green with zero blocking findings and zero nits** (fix rounds: <n>)
-- [ ] Any review-driven changes reflected back into this plan file
-- [ ] Tests written and passing
-- [ ] Documentation updated (`packages/validation/README.md`)
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Changes committed: `feat(validation): zod rule registry with text-family rules`
+- [x] Code review **green with zero blocking findings and zero nits** (fix rounds: 0; review rounds: 1)
+- [x] Any review-driven changes reflected back into this plan file (deviations accepted by reviewer: chainRule reuses legacy leaf validators (exact parity incl. throws); types moved to rules/ruleSchema.ts to avoid an import cycle; table data in parity/textRules.table.ts)
+- [x] Tests written and passing
+- [x] Documentation updated (`packages/validation/README.md`)
+- [x] Phase marked complete
 
 ---
 
