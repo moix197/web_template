@@ -42,7 +42,7 @@ async function claimRecurringJobRun({
                 $or: [{ lastRunAt: { $lt: occurrence } }, { lastRunAt: { $exists: false } }],
             },
             { $set: { lastRunAt: occurrence } },
-            { upsert: true, new: false }
+            { upsert: true, returnDocument: "before" }
         );
         return true;
     } catch (error) {

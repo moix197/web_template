@@ -37,7 +37,7 @@ UserPreferencesSchema.index({ userTenantId: 1, tenantId: 1 }, { unique: true });
 UserPreferencesSchema.index({ tenantId: 1, seqId: 1 });
 
 // Auto-generate seqId
-UserPreferencesSchema.pre("validate", async function (next) {
+UserPreferencesSchema.pre("validate", async function () {
     if (this.isNew && !this.seqId) {
         this.seqId = await getNextSeqId({
             tenantId: this.tenantId,
@@ -45,7 +45,6 @@ UserPreferencesSchema.pre("validate", async function (next) {
             counterModel: Counter,
         });
     }
-    next();
 });
 
 const UserPreferences =

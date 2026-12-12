@@ -199,7 +199,7 @@ TaskSchema.index({ tenantId: 1, "meta.shootSessionId": 1 }, { sparse: true }); /
 TaskSchema.index({ tenantId: 1, "meta.deliverableId": 1 }, { sparse: true }); // Linked edit task lookup — sparse: only indexes docs with this field
 
 // Pre-save hook to generate seqId for new documents
-TaskSchema.pre("validate", async function (next) {
+TaskSchema.pre("validate", async function () {
     try {
         // Only generate seqId for new documents
         if (this.isNew && !this.seqId) {
@@ -209,11 +209,10 @@ TaskSchema.pre("validate", async function (next) {
                 counterModel: basicModels.counters,
             });
         }
-        next();
     } catch (error) {
         const errorMessage =
             error instanceof Error ? error.message : "Unknown error";
-        next(new Error(`Failed to generate seqId for task: ${errorMessage}`));
+        throw new Error(`Failed to generate seqId for task: ${errorMessage}`);
     }
 });
 

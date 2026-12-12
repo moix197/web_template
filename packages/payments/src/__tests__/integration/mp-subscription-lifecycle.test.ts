@@ -21,6 +21,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import mongoose from "mongoose";
+import type { SubscriptionStatus } from "@moix197/helpers";
 import { getDataFromDb, addItemToDb, updateItemFromDb } from "@moix197/db/server";
 import { MercadoPagoProvider } from "../../providers/mercadopago";
 import { dispatchWebhookEvent } from "../../helpers/webhookDispatcher";
@@ -112,7 +113,7 @@ function makeDispatchDeps() {
 }
 
 interface SeedOptions {
-    subscriptionStatus?: string;
+    subscriptionStatus?: SubscriptionStatus;
     planCurrency?: string;
     tenantStatus?: "active" | "paused" | "inactive";
     /** subscription.meta (an upgrade stores its proration here). */

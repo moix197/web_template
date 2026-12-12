@@ -112,7 +112,7 @@ AppliedAddonSchema.index(
 ); // Prevent duplicate addon applications (optional)
 
 // Pre-save hook to generate seqId
-AppliedAddonSchema.pre("validate", async function (next) {
+AppliedAddonSchema.pre("validate", async function () {
     try {
         if (this.isNew && !this.seqId) {
             this.seqId = await getNextSeqId({
@@ -121,15 +121,12 @@ AppliedAddonSchema.pre("validate", async function (next) {
                 counterModel: Counter,
             });
         }
-        next();
     } catch (error) {
         const errorMessage =
             error instanceof Error ? error.message : "Unknown error";
-        next(
-            new Error(
+        throw new Error(
                 `Failed to generate seqId for applied addon: ${errorMessage}`
-            )
-        );
+            );
     }
 });
 

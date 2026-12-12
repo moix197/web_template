@@ -66,7 +66,7 @@ AddonSchema.index({ tenantId: 1, seqId: 1 });
 AddonSchema.index({ tenantId: 1, name: 1 });
 
 // Pre-save hook to generate seqId
-AddonSchema.pre("validate", async function (next) {
+AddonSchema.pre("validate", async function () {
     try {
         if (this.isNew && !this.seqId) {
             this.seqId = await getNextSeqId({
@@ -75,11 +75,10 @@ AddonSchema.pre("validate", async function (next) {
                 counterModel: basicModels.counters,
             });
         }
-        next();
     } catch (error) {
         const errorMessage =
             error instanceof Error ? error.message : "Unknown error";
-        next(new Error(`Failed to generate seqId for addon: ${errorMessage}`));
+        throw new Error(`Failed to generate seqId for addon: ${errorMessage}`);
     }
 });
 

@@ -127,7 +127,7 @@ NotificationSchema.index(
 );
 
 // Auto-generate seqId
-NotificationSchema.pre("validate", async function (next) {
+NotificationSchema.pre("validate", async function () {
     if (this.isNew && !this.seqId) {
         this.seqId = await getNextSeqId({
             tenantId: this.tenantId,
@@ -135,7 +135,6 @@ NotificationSchema.pre("validate", async function (next) {
             counterModel: Counter,
         });
     }
-    next();
 });
 
 const Notification =

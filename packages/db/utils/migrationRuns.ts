@@ -64,7 +64,7 @@ async function claimMigration(
         await runModel.findOneAndUpdate(
             { ...key, $or: [{ status: "failed" }, { status: "running", leaseUntil: { $lt: new Date(now) } }] },
             { $set: { status: "running", leaseUntil: new Date(now + leaseMs) } },
-            { upsert: true, new: false },
+            { upsert: true, returnDocument: "before" },
         );
         return true;
     } catch (error) {
