@@ -139,6 +139,59 @@ describe("POST /api/auth/send-magic-link", () => {
         expect(addItemToDb).not.toHaveBeenCalled();
     });
 
+    // Characterization (Phase 7): the body schema must keep these answers.
+    describe("malformed bodies (characterization)", () => {
+        const sendRaw = (body: unknown) =>
+            (POST as unknown as (req: Request) => Promise<unknown>)(
+                new Request("http://localhost/api/auth/send-magic-link", {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify(body),
+                }),
+            );
+
+        it.each([
+            ["operator object", { email: { $ne: "" } }],
+            ["missing email", {}],
+            ["empty string", { email: "" }],
+            ["number", { email: 5 }],
+            ["boolean", { email: true }],
+            ["null email", { email: null }],
+            ["array", { email: ["victim@example.com"] }],
+            ["array body", []],
+            ["string body", "victim@example.com"],
+            ["number body", 5],
+        ])("%s → 400 errors.emailRequired, no limiter, no write", async (_label, body) => {
+            const err = await sendRaw(body).catch((e: unknown) => e);
+            expect(err).toEqual(expect.objectContaining({ params: { key: "errors.emailRequired" } }));
+            expect(consumeMagicLinkEmailBudget).not.toHaveBeenCalled();
+            expect(addItemToDb).not.toHaveBeenCalled();
+            expect(sendVerificationEmail).not.toHaveBeenCalled();
+        });
+
+        // Documented deviation (Q8): a JSON null body was a 500 TypeError.
+        it("null body → 400 errors.emailRequired (was a 500 TypeError), no write", async () => {
+            const err = await sendRaw(null).catch((e: unknown) => e);
+            expect(err).toEqual(expect.objectContaining({ params: { key: "errors.emailRequired" } }));
+            expect(addItemToDb).not.toHaveBeenCalled();
+        });
+
+        it("a string that is not an email → errors.invalidEmailFormat, no write", async () => {
+            await expect(sendRaw({ email: "not-an-email" })).rejects.toThrow("errors.invalidEmailFormat");
+            expect(addItemToDb).not.toHaveBeenCalled();
+        });
+
+        it.each([5, { $ne: "" }, ["/x"], null])(
+            "tolerates a non-string callbackUrl %j: success, no callbackUrl in the link",
+            async (callbackUrl) => {
+                await expect(sendRaw({ email: "victim@example.com", callbackUrl })).resolves.toEqual(
+                    GENERIC_RESPONSE,
+                );
+                expect(mailedCallbackUrl()).toBeNull();
+            },
+        );
+    });
+
     it("keeps a same-origin relative callbackUrl in the mailed link", async () => {
         await send(undefined, "/dashboard/acme?tab=1");
         expect(mailedCallbackUrl()).toBe("/dashboard/acme?tab=1");
