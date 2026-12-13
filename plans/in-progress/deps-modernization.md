@@ -443,7 +443,7 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 | Action | File | What changes |
 |---|---|---|
 | modify | `packages/queue/package.json` | `cron-parser` `^5` |
-| modify | `packages/queue/src/inlineDriver.ts` | `parseExpression(p, {currentDate, utc})` → `CronExpressionParser.parse(p, {currentDate, tz: "UTC"})` |
+| modify | `packages/queue/src/inlineDriver.ts` | `parseExpression(p, {currentDate})` → `CronExpressionParser.parse(p, {currentDate})` (process-local TZ kept; UTC moves to P20) _(approved by orchestrator per user delegation 2026-12-13; opus arbiter ruling)_ |
 | create/modify | `packages/queue/src/__tests__/inlineDriverCron.test.ts` | Next-occurrence cases |
 | modify | `packages/queue/README.md` | Dependency note, if versions are documented |
 
@@ -460,7 +460,7 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 | run | regression | `packages/queue/src/__tests__/*` | Recurring-job claims |
 
 **Proof:** green-green — `npx vitest run packages/queue` → pass before (v4) and after (v5)
-**Invariant:** Next occurrence in UTC is stable across the upgrade: `("*/15 * * * *", 2026-01-01T10:07:00Z)→2026-01-01T10:15:00Z` · `("0 * * * *", 2026-01-01T10:30:00Z)→2026-01-01T11:00:00Z` · `("0 9 * * 1", 2026-01-04T12:00:00Z)→2026-01-05T09:00:00Z`
+**Invariant:** Next occurrence in the process TZ is stable across the upgrade (literals hold at TZ=UTC; the test builds local dates so it passes under any TZ): `("*/15 * * * *", 2026-01-01T10:07:00Z)→2026-01-01T10:15:00Z` · `("0 * * * *", 2026-01-01T10:30:00Z)→2026-01-01T11:00:00Z` · `("0 9 * * 1", 2026-01-04T12:00:00Z)→2026-01-05T09:00:00Z` _(approved by orchestrator per user delegation 2026-12-13; opus arbiter ruling)_
 
 **Verification:**
 
@@ -923,13 +923,15 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 **Mode:** afk
 **Type:** backend
 **Model:** opus
-**Success criteria:** `QueueManager.addRecurringJob` registers recurring jobs with `upsertJobScheduler`, and cleanup uses `getJobSchedulers`/`removeJobScheduler`. Re-registering on boot is idempotent (one scheduler per key). Legacy repeatables are removed once. The inline driver and `/api/cron/tick` + `claimRecurringJobRun` are unchanged.
+**Success criteria:** `QueueManager.addRecurringJob` registers recurring jobs with `upsertJobScheduler`, and cleanup uses `getJobSchedulers`/`removeJobScheduler`. Re-registering on boot is idempotent (one scheduler per key). Legacy repeatables are removed once. The inline driver also switches to `tz:"UTC"` so both drivers agree; `/api/cron/tick` + `claimRecurringJobRun` are unchanged. _(approved by orchestrator per user delegation 2026-12-13; opus arbiter ruling)_
 **Commit message:** `refactor(queue): migrate recurring jobs to BullMQ job schedulers`
 
 **File changes:**
 | Action | File | What changes |
 |---|---|---|
 | modify | `packages/queue/src/QueueManager.ts` | `repeat:` add → `upsertJobScheduler(key, {pattern, tz:"UTC"}, template)`. `getRepeatableJobs` cleanup → `getJobSchedulers` plus a one-time legacy `removeRepeatableByKey` sweep |
+| modify | `packages/queue/src/inlineDriver.ts` | `CronExpressionParser.parse(p, {currentDate, tz: "UTC"})`, aligned with the bullmq scheduler _(approved by orchestrator per user delegation 2026-12-13; opus arbiter ruling)_ |
+| modify | `packages/queue/src/__tests__/inlineDriverCron.test.ts` | Add a UTC test: next occurrence computed in UTC regardless of process TZ (run under TZ=America/Caracas) |
 | create | `packages/queue/src/__tests__/jobSchedulers.test.ts` | Scheduler tests with an injected fake `Queue` |
 | modify | `packages/queue/README.md` | Recurring-job semantics |
 
