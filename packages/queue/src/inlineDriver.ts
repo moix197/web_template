@@ -1,4 +1,4 @@
-import cronParser from "cron-parser";
+import { CronExpressionParser } from "cron-parser";
 import type { AddJobOptions, JobProcessor, QueueJob } from "./types";
 
 // ============================================================================
@@ -98,14 +98,15 @@ function createInlineJob(
 
 /**
  * Latest occurrence of the cron pattern in (windowStart, windowEnd], or null.
- * Patterns are evaluated in the server's local time zone (UTC on Vercel).
+ * Patterns are evaluated in UTC.
  */
 export function getLatestOccurrenceInWindow(
     cronPattern: string,
     windowStart: Date,
     windowEnd: Date
 ): Date | null {
-    const interval = cronParser.parseExpression(cronPattern, {
+    const interval = CronExpressionParser.parse(cronPattern, {
+        tz: "UTC",
         currentDate: new Date(windowEnd.getTime() + 1),
     });
     const latest = interval.prev().toDate();
