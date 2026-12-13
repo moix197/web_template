@@ -371,10 +371,10 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 - [x] All Steps and Verification ticked
 - [x] Committed: `chore(deps): upgrade jsdom to 31 and raise node floor to 22.22.2`
-- [ ] Code review green, zero blocking findings and zero nits (fix rounds: 0; review rounds: 1)
-- [x] Review-driven changes reflected in plan
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 1; review rounds: 2)
+- [x] Review-driven changes reflected in plan r1 (crosscheck/arbiter): root jsdom stayed 25.0.1; fixed 94ca1e9f with root devDep ^31.2.0. Re-close crosscheck DISAGREE c1,c2 (range artifact); overruled after user-requested independent fable review (all MET).
 - [x] Documentation: root `README.md` (Node line)
-- [ ] Phase complete
+- [x] Phase complete
 
 **Reflected back:** jsdom 31.2.0 (base-dashboard); engines.node >=22.22.2; README Node line; .nvmrc/CI/Docker unchanged. crosscheck: initially skipped: timeout; re-run DISAGREE CONFIRMED by opus arbiter: vitest loads root jsdom 25.0.1; nested 31.2.0 unused. REOPENED.
 
