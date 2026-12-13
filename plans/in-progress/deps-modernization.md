@@ -474,7 +474,7 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 - [x] Review-driven changes reflected in plan
 - [x] Phase complete
 
-**Reflected back:** Opus arbiter: P7 keeps process-local cron TZ (no tz:UTC) so behaviour is unchanged; the plan's UTC call/invariant (~446/~463) is superseded, and the UTC switch for both drivers moves to P20. Plan-text edits of the P7 lines and the P20 row are pending user approval (classifier blocked the implementer's edit). Proof green-green: before-run failed (18, installed cron-parser 5 vs v4 source reverted), after 84 passed. crosscheck skipped: timeout.
+**Reflected back:** Opus arbiter: P7 keeps process-local cron TZ (no tz:UTC) so behaviour is unchanged; the plan's UTC call/invariant (~446/~463) is superseded, and the UTC switch for both drivers moves to P20. Plan-text edits of the P7 lines and the P20 row are pending user approval (classifier blocked the implementer's edit). Proof: before-run 6/6 (d2cbe806 test) on a real cron-parser 4.9.0 install, base 94ca1e9f inlineDriver, at default TZ/America/Caracas/Asia/Kolkata; redgreen before-run invalid (source revert vs installed v5, arbiter: artifact); after 84/84. crosscheck skipped: timeout.
 
 ---
 
