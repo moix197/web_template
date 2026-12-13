@@ -98,7 +98,7 @@ function createInlineJob(
 
 /**
  * Latest occurrence of the cron pattern in (windowStart, windowEnd], or null.
- * Patterns are evaluated in UTC.
+ * Patterns are evaluated in the server's local time zone (UTC on Vercel).
  */
 export function getLatestOccurrenceInWindow(
     cronPattern: string,
@@ -106,7 +106,6 @@ export function getLatestOccurrenceInWindow(
     windowEnd: Date
 ): Date | null {
     const interval = CronExpressionParser.parse(cronPattern, {
-        tz: "UTC",
         currentDate: new Date(windowEnd.getTime() + 1),
     });
     const latest = interval.prev().toDate();
