@@ -628,7 +628,7 @@ describe("extractTextFromHtml adversarial input (ReDoS / parser blow-up)", () =>
     // (MAX_EXTRACT_HTML_CHARS; 8 x SCALE = 240k) so the cap cannot mask a superlinear parse; the full-size run proves bounded output.
     const N = 1_000_000;
     const SCALE = 30_000;
-    // Loose absolute ceiling for the full-size run: catches per-unit quadratic cost the 4x ratio cannot (e.g. per-style), survives load.
+    // Loose absolute ceiling for the full-size run: catches per-unit quadratic cost the 8x ratio cannot (e.g. per-style), survives load.
     const FULL_SIZE_CEILING_MS = 5000;
     const fill = (unit: string, size: number) => unit.repeat(Math.max(1, Math.ceil(size / unit.length))).slice(0, size);
     const capStyle = (unit: string) => unit.repeat(Math.floor((MAX_PARSED_STYLE_CHARS - 1) / unit.length));
