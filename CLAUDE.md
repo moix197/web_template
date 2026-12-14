@@ -36,7 +36,7 @@ There is no `.ai/` knowledge base. The `timioo` MCP server (`.mcp.json`, `apps/m
 | List packages | `list_packages` |
 
 - **New POC industry**: use the `new-industry` skill; it scaffolds the folder, registers the entry, and runs tests. For a category in an existing industry, invoke MCP `get_config_api` before writing, then `validate_config` after.
-- **Config top-level key added/removed**: update `apps/mcp-server/src/data/categoryConfigMetaSchema.ts` (key, tier/type/counts/examples) and run `npx turbo run test --filter=mcp-server`.
+- **Config top-level key added/removed**: update `apps/mcp-server/src/data/categoryConfigMetaSchema.ts` (key, tier/type/counts/examples) and run `npx turbo run test --filter=@moix197/mcp-server`.
 - `mcp://guide` is the authoritative reference if unsure which tool to use. Use shadcn MCP (`mcp__shadcn__search_items_in_registries`) before building a new UI component from scratch.
 - Canonical code examples (routes, lifecycle hooks, auth config) live in MCP: fetch them via `explain_category` / `get_lifecycle_hooks` before writing a new one.
 
