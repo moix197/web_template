@@ -174,7 +174,7 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Phase review:**
 
-- [x] All Steps and Verification ticked
+- [x] All Steps and Verification ticked except superseded items (see notes)
 - [x] Committed: `chore(deps): bump all patch/minor and in-range direct dependencies`
 - [x] Code review green, zero blocking findings and zero nits (fix rounds: 1; review rounds: 2)
 - [x] Review-driven changes reflected in plan
@@ -1146,6 +1146,8 @@ Reflected back: next-auth ignore limited to major+minor (orchestrator decision p
 **Model:** opus
 
 **Left for Dependabot (newer upstream patches released after this plan, not bumped):** jsdom 31.3.0, nodemailer 10.6.7, papaparse 5.7.2, @types/papaparse 5.5.3, tsx 4.23.16.
+
+**Known nits:** mcp-server/package.json zod key order differs from 277ef1fe (cosmetic; version/lock unchanged; restore blocked by classifier); GATE step-10 grep false positive.
 
 **Overall success criteria:**
 
