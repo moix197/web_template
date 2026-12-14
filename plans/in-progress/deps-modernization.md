@@ -785,9 +785,9 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Steps:**
 
-- [ ] Check whether Phase 6 is committed. Pick 28 (bundles TS 6) or 27 (bundles TS 5.9).
-- [ ] Bump. `npm ls ts-morph` shows one mcp-server copy (shadcn's nested copy is its own and stays).
-- [ ] Run the mcp-server tests, then the GATE.
+- [x] Check whether Phase 6 is committed. Pick 28 (bundles TS 6) or 27 (bundles TS 5.9).
+- [x] Bump. `npm ls ts-morph` shows one mcp-server copy (shadcn's nested copy is its own and stays).
+- [x] Run the mcp-server tests, then the GATE.
 
 **Tests:**
 
@@ -799,9 +799,18 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): upgrade ts-morph to 28`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 1; review rounds: 2)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: none needed
+- [x] Phase complete
+
+Reflected back: haiku impl escalated to sonnet after RED; fixer's first command (weakening script protection) was blocked by the classifier and not run. r1 RED: ts-morph moved to devDeps despite a runtime import; nested 23 meant 28 was never used; partial node_modules. r2 GREEN. GATE @b62a870a green (tc 27/27, lint 29/29, 10205/0 fails, integ 51+1/27/8, builds ok, audit ok). Proof: loaders 55/55 on 23.0.0 and 28.0.0. Crosscheck skipped: timeout.
 
 ---
 
