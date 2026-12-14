@@ -85,10 +85,13 @@ describe("handleGmailPush with the real google-auth-library", () => {
     });
 
     it("rejects a missing bearer token", async () => {
-        const result = await handleGmailPush(makeBody(), null, makeDeps());
+        const deps = makeDeps();
+
+        const result = await handleGmailPush(makeBody(), null, deps);
 
         expect(result.status).toBe(200);
         expect(mockEnqueueEmailIngest).not.toHaveBeenCalled();
+        expect(deps.getDataFromDb).not.toHaveBeenCalled();
     });
 
     it.each([
