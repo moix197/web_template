@@ -10,7 +10,8 @@ function validationExports() {
     return extractExports(entry.barrelPath, getProject());
 }
 
-describe("@moix197/validation export index", () => {
+// Cold start (first-use module transforms / ts-morph project build) is CPU-bound and slows several-fold under a parallel full-suite run; assertions are unchanged, only the 5s default is too tight.
+describe("@moix197/validation export index", { timeout: 30_000 }, () => {
     it("indexes validateSafeObject, OptionsResolver, buildCategorySchema and InferCategoryValues", () => {
         const names = validationExports().map((e) => e.name);
         expect(names).toEqual(
@@ -21,7 +22,7 @@ describe("@moix197/validation export index", () => {
                 "InferCategoryValues",
             ]),
         );
-    }, 30_000);
+    });
 
     it("extracts a function signature for validateSafeObject and buildCategorySchema", () => {
         const byName = new Map(validationExports().map((e) => [e.name, e]));

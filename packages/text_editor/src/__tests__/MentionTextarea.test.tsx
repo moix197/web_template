@@ -46,17 +46,14 @@ describe("MentionTextarea (tiptap 3)", () => {
         });
         const [html, mentions] = onChange.mock.calls.at(-1)!;
         expect(html).toContain('data-id="u1"');
+        expect(html).not.toContain("ana@x.com");
         expect(mentions).toEqual([
-            { subjectId: "u1", display: { name: "Ana", email: "ana@x.com" } },
+            { subjectId: "u1", display: { name: "Ana" } },
         ]);
         expect(screen.queryByText("ana@x.com")).toBeNull();
     });
 
-    // KNOWN BUG (not introduced by tiptap 3): the suggestion onKeyDown closes over
-    // the first render's suggestionState (extensions are built once by useEditor),
-    // so isActive is always false and Enter/Arrows are never handled. it.fails
-    // flips to a failure when the bug is fixed.
-    it.fails("keyboard Enter selects the highlighted suggestion", async () => {
+    it("keyboard Enter selects the highlighted suggestion", async () => {
         const onChange = vi.fn();
         const { container } = render(<Harness onChange={onChange} />);
         const dom = await waitFor(() => {
@@ -82,8 +79,67 @@ describe("MentionTextarea (tiptap 3)", () => {
         const [html, mentions] = onChange.mock.calls.at(-1)!;
         expect(html).toContain('data-id="u1"');
         expect(mentions).toEqual([
-            { subjectId: "u1", display: { name: "Ana", email: "ana@x.com" } },
+            { subjectId: "u1", display: { name: "Ana" } },
         ]);
         expect(screen.queryByText("ana@x.com")).toBeNull();
+    });
+
+    it("suggests users from the current usersForMentions prop after it changes", async () => {
+        const noop = vi.fn();
+        const { container, rerender } = render(
+            <MentionTextarea value="" usersForMentions={[]} onChange={noop} />,
+        );
+        const dom = await waitFor(() => {
+            const el = container.querySelector(".tiptap-editor");
+            expect(el).not.toBeNull();
+            return el as HTMLElement;
+        });
+        rerender(<MentionTextarea value="" usersForMentions={users} onChange={noop} />);
+        const view = (dom as unknown as { editor: { commands: { insertContent: (c: string) => boolean } } }).editor;
+        act(() => {
+            view.commands.insertContent("hi @An");
+        });
+        await waitFor(() => expect(screen.getByText("ana@x.com")).toBeTruthy());
+    });
+
+    it("re-editing a sanitized comment keeps its mention (id + name, no email)", async () => {
+        const onChange = vi.fn();
+        const stored = '<p>hi <span class="mention" data-type="mention" data-id="u1" data-label="Ana">@Ana</span></p>';
+        const { container } = render(
+            <MentionTextarea value={stored} usersForMentions={users} onChange={onChange} />,
+        );
+        const dom = await waitFor(() => {
+            const el = container.querySelector(".tiptap-editor");
+            expect(el).not.toBeNull();
+            return el as HTMLElement;
+        });
+        const view = (dom as unknown as { editor: { commands: { insertContent: (c: string) => boolean } } }).editor;
+        act(() => {
+            view.commands.insertContent(" again");
+        });
+        await waitFor(() => expect(onChange).toHaveBeenCalled());
+        const [html, mentions] = onChange.mock.calls.at(-1)!;
+        expect(html).not.toContain("data-email");
+        expect(mentions).toEqual([{ subjectId: "u1", display: { name: "Ana" } }]);
+    });
+
+    it("calls the current onChange after the prop changes", async () => {
+        const first = vi.fn();
+        const second = vi.fn();
+        const { container, rerender } = render(
+            <MentionTextarea value="" usersForMentions={users} onChange={first} />,
+        );
+        const dom = await waitFor(() => {
+            const el = container.querySelector(".tiptap-editor");
+            expect(el).not.toBeNull();
+            return el as HTMLElement;
+        });
+        rerender(<MentionTextarea value="" usersForMentions={users} onChange={second} />);
+        const view = (dom as unknown as { editor: { commands: { insertContent: (c: string) => boolean } } }).editor;
+        act(() => {
+            view.commands.insertContent("hello");
+        });
+        await waitFor(() => expect(second).toHaveBeenCalled());
+        expect(first).not.toHaveBeenCalled();
     });
 });

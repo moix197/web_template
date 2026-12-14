@@ -544,23 +544,8 @@ function validateMentionsArray(value: unknown) {
             };
         }
 
-        // Validate email (REQUIRED - every user must have an email)
-        if (
-            !mention.display.email ||
-            typeof mention.display.email !== "string"
-        ) {
-            return {
-                err: true,
-                message: "Mention display email is required",
-            };
-        }
-        const emailValidation = validateEmail(mention.display.email);
-        if (emailValidation.err) {
-            return {
-                err: true,
-                message: "Invalid email in mention display",
-            };
-        }
+        // display.email is not checked: emails are never stored with mentions
+        // (the Comment model has no such path); recipients resolve them by subjectId.
     }
 
     return { err: false };

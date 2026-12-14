@@ -10,6 +10,7 @@
  * hookTimeout to account for this.
  */
 import { beforeAll, afterAll, beforeEach, afterEach, vi } from "vitest";
+import mongoose from "mongoose";
 import {
     setupTestDb,
     teardownTestDb,
@@ -26,6 +27,10 @@ export function useIntegrationDb() {
         // Tell @moix197/db about the in-memory URI and db name so its
         // CRUD functions use the test database automatically.
         await connectToDatabase(db.uri, "test");
+        // Mongoose builds indexes in the background after connect. Wait for
+        // them, or the first tests can run before the unique indexes exist
+        // (the concurrent-capture test then inserts two transactions).
+        await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
     });
 
     afterAll(async () => {

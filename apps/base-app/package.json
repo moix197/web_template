@@ -49,7 +49,7 @@
         "autoprefixer": "^10.7.1",
         "next": "16.5.1",
         "next-auth": "5.0.0-beta.32",
-        "papaparse": "^5.7.1",
+        "papaparse": "^5.7.2",
         "postcss": "*",
         "react": "*",
         "react-dom": "*",
@@ -58,12 +58,13 @@
     },
     "devDependencies": {
         "@types/node": "^22.20.8",
-        "@types/papaparse": "^5.5.2",
+        "@types/papaparse": "^5.5.3",
         "@types/react": "*",
         "@types/react-dom": "*",
         "dotenv": "^18.0.10",
         "eslint": "^9.39.5",
         "tailwindcss": "^4.3.5",
+        "tsx": "^4.23.16",
         "typescript": "~6.0.3"
     }
 }

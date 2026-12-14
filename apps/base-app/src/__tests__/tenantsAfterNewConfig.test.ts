@@ -33,7 +33,8 @@ afterEach(() => {
     resetResolvedSystemIds();
 });
 
-describe("tenants afterNew subscriptions action", () => {
+// Cold start (first-use module transforms / ts-morph project build) is CPU-bound and slows several-fold under a parallel full-suite run; assertions are unchanged, only the 5s default is too tight.
+describe("tenants afterNew subscriptions action", { timeout: 30_000 }, () => {
     it("holds no system id literal, even when the env ids are set at module load", async () => {
         const action = await loadSubscriptionAction({
             SYSTEM_TENANT_ID: SYSTEM_TENANT,

@@ -46,4 +46,12 @@ describe("Calendar", () => {
         fireEvent.click(dayButton("15"));
         expect(onSelect).not.toHaveBeenCalled();
     });
+
+    it("week numbers render as row headers", () => {
+        const { container } = render(
+            <Calendar mode="single" defaultMonth={JAN_2026} showWeekNumber />,
+        );
+        const cells = container.querySelectorAll("tbody th[scope='row']");
+        expect(cells.length).toBeGreaterThan(0);
+    });
 });

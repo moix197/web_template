@@ -21,11 +21,13 @@ export interface CommentDoc {
 
     mentions?: Array<{
         subjectId: Types.ObjectId; // UserTenant
-        display?: { name?: string; email?: string };
+        // No email: recipients resolve it by subjectId (strict mode drops a sent one).
+        display?: { name?: string };
     }>;
 
     createdBy: Types.ObjectId; // UserTenant
-    createdByDisplay?: { name?: string; email?: string };
+    // No email: createdByDisplay is returned to every reader of the comment.
+    createdByDisplay?: { name?: string };
 
     createdAt: Date;
     updatedAt: Date;
@@ -61,7 +63,7 @@ const CommentSchema = new Schema<CommentDoc>(
         mentions: [
             {
                 subjectId: { type: Schema.Types.ObjectId, ref: "UserTenant" },
-                display: { name: String, email: String },
+                display: { name: String },
             },
         ],
 
@@ -70,7 +72,7 @@ const CommentSchema = new Schema<CommentDoc>(
             ref: "UserTenant",
             required: true,
         },
-        createdByDisplay: { name: String, email: String },
+        createdByDisplay: { name: String },
     },
     { timestamps: true }
 );

@@ -1,5 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { requireRouteUserTenant } from "@/lib/routeContext";
+import { requirePaymentIndexes } from "@/lib/requirePaymentIndexes";
 import { getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
@@ -159,6 +160,9 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
 
     const merchantAccount = merchantAccounts[0];
     const providerName = merchantAccount.provider;
+
+    // Before any write or provider order: its charge could not be recorded idempotently.
+    await requirePaymentIndexes();
 
     // HELPER: Find or create Contact for this payment
     const contact = await findOrCreatePaymentContact({
