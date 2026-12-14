@@ -111,6 +111,8 @@ export function MentionTextarea({
     // Tiptap builds the suggestion render callbacks once (useEditor), so they must
     // read the latest state from a ref, never from a render-time closure.
     const suggestionStateRef = useRef<SuggestionUiState>(INITIAL_SUGGESTION_STATE);
+    const usersRef = useRef(usersForMentions);
+    usersRef.current = usersForMentions;
     const commandRef = useRef<SuggestionProps<MentionUser>["command"] | null>(null);
 
     const setSuggestionState = useCallback(
@@ -176,7 +178,7 @@ export function MentionTextarea({
                 suggestion: {
                     char: "@",
                     items: ({ query }) => {
-                        return usersForMentions
+                        return usersRef.current
                             .filter((user) => {
                                 const name = user?.display?.name || "";
                                 const email = user?.display?.email || "";
