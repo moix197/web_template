@@ -589,8 +589,8 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Steps:**
 
-- [ ] Write route smoke tests on express 4 (must pass).
-- [ ] Bump, migrate, re-run, then the GATE.
+- [x] Write route smoke tests on express 4 (must pass).
+- [x] Bump, migrate, re-run, then the GATE.
 
 **Tests:**
 
@@ -603,7 +603,12 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
+
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 2; review rounds: 3)
+- [x] Review-driven changes reflected in plan
+
+**Reflected back:** crosscheck c1 upheld by arbiter: no async-rejection test; added test with jsonErrorHandler export (5f41586a). Proof (check): redgreen check ok; crosscheck agree. GATE @8f3946e0 green; r3 @5f41586a: tc 27/27, lint ok, realtime build ok, 126 tests.
 
 **Phase review:** standard checklist
 
