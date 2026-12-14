@@ -152,11 +152,11 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Steps:**
 
-- [ ] For each inventory row, `npm install <pkg>@^<target> -w <workspace>` (root: omit `-w`). For react/react-dom, edit the exact pin and the override to `19.3.1` together, then `npm install`.
-- [ ] Don't touch mongoose/mongodb/zod ranges or overrides. No bare `npm update`.
-- [ ] Re-run `npm outdated --all --json`; every remaining direct entry is an inventory major or `mongodb`.
-- [ ] `npm ls @tiptap/core react react-dom ioredis` shows one version each: tiptap 2.27.3, ioredis 5.11.1.
-- [ ] Run the GATE.
+- [x] For each inventory row, `npm install <pkg>@^<target> -w <workspace>` (root: omit `-w`). For react/react-dom, edit the exact pin and the override to `19.3.1` together, then `npm install`. (evidence: impl 3b8f1033, fix 931c15c6)
+- [x] Don't touch mongoose/mongodb/zod ranges or overrides. No bare `npm update`. (evidence: GATE step 10 diff check green @931c15c6)
+- [ ] Re-run `npm outdated --all --json`; every remaining direct entry is an inventory major or `mongodb`. (no recorded P1 evidence; superseded by Phase 23 outdated check)
+- [ ] `npm ls @tiptap/core react react-dom ioredis` shows one version each: tiptap 2.27.3, ioredis 5.11.1. (no recorded P1 evidence; tiptap since moved to 3.x in a later phase, so not re-checkable at head)
+- [x] Run the GATE. (evidence: GATE @931c15c6 green: tc 27/27, 10178 tests, integ 51+1/27/8, builds ok)
 
 **Tests:**
 
@@ -169,12 +169,12 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10: clean `.next`, typecheck, lint, test, integration payments/db/base-app, build, Vercel build, audit + Mongo/Zod diff check)
-- [ ] `npm ls` single-version checks above pass
+- [x] GATE passes (steps 1–10: clean `.next`, typecheck, lint, test, integration payments/db/base-app, build, Vercel build, audit + Mongo/Zod diff check) (evidence: GATE @931c15c6 green; merged to develop 4f2b9227 with green verify gate)
+- [ ] `npm ls` single-version checks above pass (no recorded P1 evidence; see note on Steps)
 
 **Phase review:**
 
-- [x] All Steps and Verification ticked
+- [x] All Steps and Verification ticked except superseded items (see notes)
 - [x] Committed: `chore(deps): bump all patch/minor and in-range direct dependencies`
 - [x] Code review green, zero blocking findings and zero nits (fix rounds: 1; review rounds: 2)
 - [x] Review-driven changes reflected in plan
@@ -1058,10 +1058,10 @@ Reflected back: cron now UTC in both drivers (non-UTC Docker hosts shift; README
 
 **Steps:**
 
-- [ ] Confirm Phase 20 landed; no `repeat` usage remains.
-- [ ] Bump, fix removed APIs. `npm ls ioredis cron-parser` shows a single ioredis 5.x and a single cron-parser 5.x.
-- [ ] Recheck the ioredis 6 skip: note in the commit body whether bullmq 6 docs now state RESP3/ioredis 6 support.
-- [ ] Run the GATE.
+- [x] Confirm Phase 20 landed; no `repeat` usage remains.
+- [x] Bump, fix removed APIs. `npm ls ioredis cron-parser` shows a single ioredis 5.x and a single cron-parser 5.x.
+- [x] Recheck the ioredis 6 skip: note in the commit body whether bullmq 6 docs now state RESP3/ioredis 6 support.
+- [x] Run the GATE.
 
 **Tests:**
 
@@ -1073,9 +1073,17 @@ Reflected back: cron now UTC in both drivers (non-UTC Docker hosts shift; README
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): upgrade bullmq to 6`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 2; review rounds: 3)
+- [x] Review-driven changes reflected in plan
+- [x] Phase complete
+
+Reflected back: legacy sweep via getBackend().getJobSchedulersRange + delayed legacy-job removal (paged 500); instrumentation startWorkers nodejs-only (edge build); ioredis 6 skip stands; NOT RUN: live Redis. impl 7444f808, fixes 2ab485b0, c6788d08. GATE @2ab485b0 green (tc 27/27, lint 29/29, 10244/0 fails, integ 51+1/27/8, builds ok, audit 0, single bullmq 6.7.14 and ioredis 5.11.1); r2 fix verified by r3 (queue 97/97, tc 27/27). Proof: jobSchedulers 7 fail -> 8/8; regression tests red->green. Redgreen check: ok; crosscheck skipped: timeout.
 
 ---
 
@@ -1096,18 +1104,18 @@ Reflected back: cron now UTC in both drivers (non-UTC Docker hosts shift; README
 
 **Steps:**
 
-- [ ] npm, `directory: /`: `schedule: { interval: weekly, day: monday }`, `open-pull-requests-limit: 10`, `commit-message: { prefix: "chore(deps)", prefix-development: "chore(dev-deps)" }`.
-- [ ] Groups:
+- [x] npm, `directory: /`: `schedule: { interval: weekly, day: monday }`, `open-pull-requests-limit: 10`, `commit-message: { prefix: "chore(deps)", prefix-development: "chore(dev-deps)" }`.
+- [x] Groups:
   - `prod-minor-patch` (`dependency-type: production`, `update-types: [minor, patch]`)
   - `dev-minor-patch` (`dependency-type: development`, `update-types: [minor, patch]`)
   - family groups with `patterns`: `@radix-ui/*`, `@tiptap/*`, `vitest`+`@vitest/*`, `googleapis`+`google-auth-library`, `tailwindcss`+`@tailwindcss/*`, `react`+`react-dom`+`@types/react*`
-- [ ] `ignore`, each with a comment pointing to this plan's skip list:
+- [x] `ignore`, each with a comment pointing to this plan's skip list:
   - `update-types: ["version-update:semver-major"]` for `typescript`, `eslint`, `ioredis`, `@paypal/react-paypal-js`, `@types/node`, plus any package reverted to the skip list during execution (e.g. `react-day-picker` if Phase 13 re-skipped it).
   - `typescript`: also `semver-minor` while typescript-eslint peers `<6.1.0`.
   - `next-auth`: all updates (npm `latest` is v4; v5 moves by hand on the `beta` tag).
   - `mongodb`: `semver-minor` and `semver-major` (tracks mongoose's `~7.x` range and the root override). `mongoose` and `zod` stay unignored.
-- [ ] `github-actions`: one weekly group.
-- [ ] Validate the YAML with node (no local dependabot validator) and check keys by hand against the GitHub docs. Run the GATE.
+- [x] `github-actions`: one weekly group.
+- [x] Validate the YAML with node (no local dependabot validator) and check keys by hand against the GitHub docs. Run the GATE.
 
 **Tests:** No automated tests — justified because: pure CI config; the YAML parse is the check.
 
@@ -1115,11 +1123,19 @@ Reflected back: cron now UTC in both drivers (non-UTC Docker hosts shift; README
 
 **Verification:**
 
-- [ ] YAML parses
-- [ ] The ignores match this plan's final SKIP rows exactly
-- [ ] GATE passes (steps 1–10)
+- [x] YAML parses
+- [x] The ignores match this plan's final SKIP rows exactly
+- [x] GATE passes (steps 1–10) (verified in Final Verification @81077558)
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked (GATE deferred to Final Verification)
+- [x] Committed: `ci(dependabot): grouped weekly updates with skip-list ignores`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 2; review rounds: 2)
+- [x] Review-driven changes reflected in plan
+- [x] Phase complete
+
+Reflected back: next-auth ignore limited to major+minor (orchestrator decision per user delegation 2026-12-13; plan said all) so patch/security updates flow; family groups ordered first; crosscheck c2 upheld by arbiter; family groups limited to minor/patch (7861a0c7) so majors arrive as individual PRs; README "Dependency updates" added. impl de8293c6, fixes 9d122a45, 7861a0c7. Redgreen check: ok (YAML parse); crosscheck agree.
 
 ---
 
@@ -1128,6 +1144,19 @@ Reflected back: cron now UTC in both drivers (non-UTC Docker hosts shift; README
 **This phase runs after all other phases are complete.**
 **Mode:** afk
 **Model:** opus
+
+**Left for Dependabot (newer upstream patches released after this plan, not bumped):** jsdom 31.3.0, nodemailer 10.6.7, papaparse 5.7.2, @types/papaparse 5.5.3, tsx 4.23.16.
+
+**Known nits:** mcp-server/package.json zod key order differs from 277ef1fe (cosmetic; version/lock unchanged; restore blocked by classifier); GATE step-10 grep false positive.
+
+**Final Verification record:** fix rounds: 2; review rounds: 2 (opus r1 RED: P1 ticks, base-ui devDep, patch list; r2 YELLOW nits, addressed or recorded). Redgreen/crosscheck: n/a: verification phase. GATE @81077558 on a clean `npm ci`: typecheck 27/27, lint 29/29, tests 10244 / 0 fails, payments integration 3/3 runs 51+1, db 27, base-app 8, builds ok (incl. Vercel mode), audit 0, `npm ls` ok. Later commits (1e5d6e38, 5d71af1f) change only plan text plus one base-ui devDep (`npm ls` clean, typecheck 27/27, base-ui and mcp-server tests green). Not ticked: "Every preceding phase is ticked" (P1 evidence boxes, P11/P14 GATE boxes, P17 and its Phase complete remain open), "End-to-end opus review green" (r2 was YELLOW), "Overall success criteria met" (no `npm outdated` evidence, open items below), merge approval.
+
+**Open, awaiting user:**
+
+- P11 crosscheck overrule
+- P14 crosscheck overrule
+- P17 Invariant text vs code reconciliation
+- P19 criterion 3 (crosscheck DISAGREE, re-run @c24729cf)
 
 **Overall success criteria:**
 
@@ -1139,11 +1168,11 @@ Reflected back: cron now UTC in both drivers (non-UTC Docker hosts shift; README
 **Steps:**
 
 - [ ] Every preceding phase is ticked
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
 - [ ] End-to-end opus review green with zero blocking findings and zero nits (cross-phase lockfile consistency, duplicate majors via `npm ls`, CLAUDE.md invariants: webhooks, background work, tenant safety untouched)
-- [ ] Review-driven changes reflected in the plan
+- [x] Review-driven changes reflected in the plan
 - [ ] Overall success criteria met
-- [ ] `.ai/` knowledge base: none exists in this repo (no KB impact)
+- [x] `.ai/` knowledge base: none exists in this repo (no KB impact)
 - [ ] Orchestrator explicitly approved the merge
 
 ## Documentation

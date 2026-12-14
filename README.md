@@ -4378,6 +4378,26 @@ docker compose exec mongo mongosh  # Connect to the bundled local MongoDB shell
 rs.status()                         # Then, inside mongosh: replica set status
 ```
 
+## Dependency updates
+
+Dependabot (`.github/dependabot.yml`) runs weekly (Monday) for npm and GitHub Actions. Family groups come first because a dependency joins the first group it matches: radix, tiptap, vitest, google (`googleapis` + `google-auth-library`), tailwind, react (`react`, `react-dom`, `@types/react*`). The rest fall into `prod-minor-patch` and `dev-minor-patch`. Family groups take minor/patch only, so majors (including family majors) arrive as individual PRs. GitHub Actions minor/patch updates are one group.
+
+**Skip list** (ignored in `dependabot.yml`; revisit when the reason changes):
+
+| Package | Ignored | Reason |
+|---|---|---|
+| typescript | major, minor | 7.x is the Go-native compiler; its stable JS API arrives only in 7.1, and typescript-eslint peers `<6.1.0` (Next build uses the TS JS API) |
+| eslint | major | 10 blocked: `eslint-plugin-react`, `jsx-a11y` and `import` (pulled by eslint-config-next) do not accept it yet |
+| ioredis | major | 6 defaults to RESP3, not verified against bullmq Lua scripts; little benefit |
+| @paypal/react-paypal-js | major | 9+ is built around PayPal JS SDK v6 (checkout rewrite, a feature plan, not a bump) |
+| @types/node | major | Stay on the Node 22 typings |
+| next-auth | major, minor | npm `latest` is v4; v5 lives on the `beta` tag and is moved by hand. Patches still flow |
+| mongodb | major, minor | Tracks mongoose's `~7.x` range and the root override |
+
+`mongoose` and `zod` are deliberately not ignored.
+
+**Security updates:** per the GitHub dependabot.yml options reference, `ignore` is a version-updates option; security updates are a separate mechanism, so ignored packages still get security PRs. Not verified end to end against this repo.
+
 ## 🔐 Webhook & integration deploy notes
 
 Applies to Docker and Vercel deployments:
