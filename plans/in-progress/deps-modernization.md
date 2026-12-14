@@ -495,8 +495,8 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Steps:**
 
-- [ ] Grep for `dotenv/config` preload, `-r dotenv` and `.env.vault`; replace any hits.
-- [ ] Bump, then `npx tsx apps/base-app/scripts/check-env.ts` (must not crash), then the GATE.
+- [x] Grep for `dotenv/config` preload, `-r dotenv` and `.env.vault`; replace any hits.
+- [x] Bump, then `npx tsx apps/base-app/scripts/check-env.ts` (must not crash), then the GATE.
 
 **Tests:**
 
@@ -508,10 +508,18 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
-- [ ] mcp-server stdout carries no dotenv banner
+- [x] GATE passes (steps 1–10)
+- [x] mcp-server stdout carries no dotenv banner
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): upgrade dotenv to 18`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 1; review rounds: 2)
+- [x] Review-driven changes reflected in plan
+- [x] Phase complete
+
+**Reflected back:** r1 fix added quiet:true to all base-app script config() calls and dotenv 18 as explicit base-app devDep (was resolving transitive 17.2.3). Proof (check): redgreen check run skipped (timeout 150s); implementer before-run on old install (dotenv 17) not re-run by closer; GATE @fb8d74dd green (tc 27/27, 10184 tests 0 fails, integ 51+1/27/8, builds ok). crosscheck skipped: timeout.
 
 ---
 
