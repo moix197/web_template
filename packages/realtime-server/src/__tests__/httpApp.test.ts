@@ -3,7 +3,8 @@ import type { AddressInfo } from "net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Server as IOServer } from "socket.io";
 import { io as connectClient, type Socket as ClientSocket } from "socket.io-client";
-import { createHttpApp } from "../httpApp";
+import express from "express";
+import { createHttpApp, jsonErrorHandler } from "../httpApp";
 import { tenantRoomFor, userIdRoomFor, userTenantRoomFor } from "../security";
 
 const SECRET = "a".repeat(32);
@@ -233,5 +234,34 @@ describe("POST /broadcast", () => {
 
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({ ok: true, recipients: 2 });
+    });
+});
+
+describe("jsonErrorHandler on async routes", () => {
+    async function getFromThrowawayApp(path: string) {
+        const app = express();
+        app.get("/plain", async () => {
+            throw new Error("boom");
+        });
+        app.get("/too-large", async () => {
+            throw Object.assign(new Error("too large"), { status: 413 });
+        });
+        app.use(jsonErrorHandler);
+        const throwaway = http.createServer(app);
+        await new Promise<void>((r) => throwaway.listen(0, "127.0.0.1", r));
+        try {
+            const res = await fetch(`http://127.0.0.1:${(throwaway.address() as AddressInfo).port}${path}`);
+            return { status: res.status, body: await res.json() };
+        } finally {
+            await new Promise((r) => throwaway.close(r));
+        }
+    }
+
+    it("answers a plain async rejection with 500 internal error", async () => {
+        expect(await getFromThrowawayApp("/plain")).toEqual({ status: 500, body: { error: "internal error" } });
+    });
+
+    it("keeps the 4xx status of an async rejection", async () => {
+        expect(await getFromThrowawayApp("/too-large")).toEqual({ status: 413, body: { error: "bad request" } });
     });
 });
