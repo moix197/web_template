@@ -24,12 +24,12 @@
     },
     "dependencies": {
         "@moix197/helpers": "*",
-        "@moix197/server-helpers": "*",
-        "googleapis": "^144.0.0",
-        "google-auth-library": "^9.0.0",
-        "jsonwebtoken": "^9.0.2",
         "@moix197/i18n": "*",
-        "@moix197/queue": "*"
+        "@moix197/queue": "*",
+        "@moix197/server-helpers": "*",
+        "google-auth-library": "^11.4.0",
+        "googleapis": "^191.0.0",
+        "jsonwebtoken": "^9.0.2"
     },
     "devDependencies": {
         "postcss": "*",
