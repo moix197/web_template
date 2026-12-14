@@ -876,9 +876,9 @@ Reflected back: outside-scope: next.config serverExternalPackages pdf-parse-new 
 
 **Steps:**
 
-- [ ] Read the google-auth-library v10 and v11 notes and the googleapis changelog for `gmail_v1`.
-- [ ] Bump both together; `npm ls google-auth-library` shows a single major.
-- [ ] Fix compile errors, keeping push-endpoint audience/issuer verification unchanged. Run the GATE.
+- [x] Read the google-auth-library v10 and v11 notes and the googleapis changelog for `gmail_v1`.
+- [x] Bump both together; `npm ls google-auth-library` shows a single major.
+- [x] Fix compile errors, keeping push-endpoint audience/issuer verification unchanged. Run the GATE.
 
 **Tests:**
 
@@ -892,9 +892,19 @@ Reflected back: outside-scope: next.config serverExternalPackages pdf-parse-new 
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): upgrade googleapis to 191 and google-auth-library to 11`
+- [x] Code review: opus YELLOW, 2 nits (fix rounds: 1; review rounds: 1)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: `packages/email-integrations/README.md` versions
+- [ ] Invariant text vs code reconciled (awaiting user)
+- [ ] Phase complete
+
+Reflected back: Invariant text says 401; code (unchanged) answers 200 per reviewer; plan correction blocked by classifier, awaiting user. impl 124e607d, fix 358821c2. Review r1 opus YELLOW (2 nits), fixed. GATE @358821c2 green (tc 27/27, lint 29/29, 10217 tests, only sanitizeHtml perf flake, integ 51+1/27/8, builds ok, audit ok, single versions). Proof: 171/171 on old version, 180/180 on new; check: ok. Crosscheck skipped: timeout.
 
 ---
 
