@@ -1896,6 +1896,12 @@ CRON_PATTERNS.WEEKLY; // 0 0 * * 0
 
 **Cron syntax:** `minute hour day-of-month month day-of-week`, evaluated in **UTC** by both queue drivers (whatever the server time zone).
 
+> **Upgrade note (UTC schedules):** cron expressions are now evaluated in UTC by both queue drivers (BullMQ job schedulers with `tz: "UTC"`, and the inline driver behind `/api/cron/tick`). The process `TZ` is ignored. Earlier releases used the server's local time zone, so on a Docker host with a non-UTC `TZ` every time-of-day schedule moves. To keep a local-time schedule, shift the cron to UTC through its schedule env var. The schedule env vars that exist today are:
+> - `DISCARD_CLEANUP_CRON` (`ai-email-cleanup`, default `0 3 * * *`; e.g. 03:00 at UTC-3 → `0 6 * * *`)
+> - `QUEUE_SUBSCRIPTION_CRON` (every subscription recurring job, default `*/15 * * * *`)
+>
+> Other jobs (`ai-stalled-recovery`, `daily-notification-digest`) have no schedule env var. They run every few minutes, so the time zone doesn't matter. A config job that sets `scheduleEnvVar` gets its own variable (see below).
+
 #### Environment Variable Overrides (Optional)
 
 You can **optionally** allow runtime overrides for schedules and enabled status:
@@ -1903,7 +1909,7 @@ You can **optionally** allow runtime overrides for schedules and enabled status:
 ```typescript
 {
     name: "daily-digest",
-    schedule: "0 9 * * *",  // Default: 9 AM
+    schedule: "0 9 * * *",  // Default: 9 AM UTC
     enabled: true,           // Default: enabled
 
     // Optional: Allow overrides via env vars
@@ -1915,7 +1921,7 @@ You can **optionally** allow runtime overrides for schedules and enabled status:
 **In .env:**
 
 ```env
-# Override schedule (run at 8 AM instead of 9 AM)
+# Override schedule (run at 8 AM UTC instead of 9 AM UTC)
 SCHEDULED_JOBS_DIGEST_CRON=0 8 * * *
 
 # Disable job in this environment
