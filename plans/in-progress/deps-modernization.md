@@ -1014,9 +1014,9 @@ Reflected back: SDK2 request budget pinned (10s/2 retries/5xx); X-Idempotency-Ke
 
 **Steps:**
 
-- [ ] Read the BullMQ "Job Schedulers" and "migration to v6" docs.
-- [ ] Scheduler key = the existing job name/id, so redeploys upsert instead of duplicating.
-- [ ] Keep the legacy-repeatable cleanup so old Redis keys don't double-fire. Run the GATE.
+- [x] Read the BullMQ "Job Schedulers" and "migration to v6" docs.
+- [x] Scheduler key = the existing job name/id, so redeploys upsert instead of duplicating.
+- [x] Keep the legacy-repeatable cleanup so old Redis keys don't double-fire. Run the GATE.
 
 **Tests:**
 
@@ -1030,9 +1030,18 @@ Reflected back: SDK2 request budget pinned (10s/2 retries/5xx); X-Idempotency-Ke
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `refactor(queue): migrate recurring jobs to BullMQ job schedulers`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 2; review rounds: 3)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: `packages/queue/README.md`
+- [x] Phase complete
+
+Reflected back: cron now UTC in both drivers (non-UTC Docker hosts shift; README upgrade callout, override via DISCARD_CLEANUP_CRON/QUEUE_SUBSCRIPTION_CRON); legacy repeatables swept once; NOT RUN: live Redis; P21 must replace getRepeatableJobs/removeRepeatableByKey. impl 9922d02b, fixes ff0cad04, 2226d527 (README only). GATE @ff0cad04 green (tc 27/27, lint 29/29, 10240/0 fails, integ 51+1/27/8, builds ok, audit 0, queue 93/93 under UTC and Caracas TZ). Proof: jobSchedulers 1/7 -> 7/7; inlineDriverCron 6/8 -> 8/8.
 
 ---
 
