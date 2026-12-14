@@ -16,5 +16,9 @@
  * retried on the next bootstrap attempt; later migrations wait.
  */
 import type { Migration } from "@moix197/db/server";
+import Comment from "@/data/models/Comment.model";
+import { unsetCommentEmailsMigration } from "./unsetCommentEmails";
 
-export const migrations: readonly Migration[] = [];
+export const migrations: readonly Migration[] = [
+    unsetCommentEmailsMigration(() => Comment),
+];

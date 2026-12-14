@@ -26,7 +26,8 @@ export interface CommentDoc {
     }>;
 
     createdBy: Types.ObjectId; // UserTenant
-    createdByDisplay?: { name?: string; email?: string };
+    // No email: createdByDisplay is returned to every reader of the comment.
+    createdByDisplay?: { name?: string };
 
     createdAt: Date;
     updatedAt: Date;
@@ -71,7 +72,7 @@ const CommentSchema = new Schema<CommentDoc>(
             ref: "UserTenant",
             required: true,
         },
-        createdByDisplay: { name: String, email: String },
+        createdByDisplay: { name: String },
     },
     { timestamps: true }
 );
