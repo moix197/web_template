@@ -82,4 +82,22 @@ describe("MentionTextarea (tiptap 3)", () => {
         ]);
         expect(screen.queryByText("ana@x.com")).toBeNull();
     });
+
+    it("suggests users from the current usersForMentions prop after it changes", async () => {
+        const noop = vi.fn();
+        const { container, rerender } = render(
+            <MentionTextarea value="" usersForMentions={[]} onChange={noop} />,
+        );
+        const dom = await waitFor(() => {
+            const el = container.querySelector(".tiptap-editor");
+            expect(el).not.toBeNull();
+            return el as HTMLElement;
+        });
+        rerender(<MentionTextarea value="" usersForMentions={users} onChange={noop} />);
+        const view = (dom as unknown as { editor: { commands: { insertContent: (c: string) => boolean } } }).editor;
+        act(() => {
+            view.commands.insertContent("hi @An");
+        });
+        await waitFor(() => expect(screen.getByText("ana@x.com")).toBeTruthy());
+    });
 });
