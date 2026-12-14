@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import Mention from "@tiptap/extension-mention";
+import { sanitizeRichTextHtml } from "@moix197/helpers/src/sanitizeHtml";
+import { CustomMention, STARTER_KIT_OPTIONS } from "../utils/mentionExtensions";
 import {
     extractMentionsFromEditor,
     extractMentionIds,
@@ -10,24 +11,12 @@ import {
     htmlToPlainText,
 } from "../utils/mentionParser";
 
-// Mirrors the email attribute added by MentionTextarea's CustomMention.
-const EmailMention = Mention.extend({
-    addAttributes() {
-        return {
-            ...this.parent?.(),
-            email: {
-                default: null,
-                parseHTML: (el: HTMLElement) => el.getAttribute("data-email"),
-                renderHTML: (attrs: Record<string, unknown>) =>
-                    attrs.email ? { "data-email": attrs.email as string } : {},
-            },
-        };
-    },
-});
-
 function makeEditor(content: string) {
     return new Editor({
-        extensions: [StarterKit, EmailMention.configure({ HTMLAttributes: { class: "mention" } })],
+        extensions: [
+            StarterKit.configure(STARTER_KIT_OPTIONS),
+            CustomMention.configure({ HTMLAttributes: { class: "mention" } }),
+        ],
         content,
     });
 }
@@ -78,5 +67,26 @@ describe("mentionParser round-trip", () => {
         vi.spyOn(console, "warn").mockImplementation(() => {});
         expect(parseMentionsFromHTML("")).toEqual([]);
         expect(htmlToPlainText(`<p>hi ${ana}</p>`)).toBe("hi @Ana");
+    });
+
+    it("sanitizeRichTextHtml keeps the mention span, data-id and data-label", () => {
+        const editor = makeEditor(`<p>hi ${ana}</p>`);
+        const clean = sanitizeRichTextHtml(editor.getHTML());
+        const doc = new DOMParser().parseFromString(clean, "text/html");
+        const span = doc.querySelector('[data-type="mention"]');
+        expect(span).not.toBeNull();
+        expect(span?.getAttribute("data-id")).toBe("u1");
+        expect(span?.getAttribute("data-label")).toBe("Ana");
+        editor.destroy();
+    });
+
+    it("does not autolink URLs or enable underline (Link/Underline off)", () => {
+        const editor = makeEditor("<p>see https://example.com now</p>");
+        expect(editor.getHTML()).not.toContain("<a");
+        expect(editor.extensionManager.extensions.map((e) => e.name)).not.toEqual(
+            expect.arrayContaining(["link"]),
+        );
+        expect(editor.extensionManager.extensions.map((e) => e.name)).not.toContain("underline");
+        editor.destroy();
     });
 });

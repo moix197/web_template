@@ -2,7 +2,7 @@
 
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import Mention from "@tiptap/extension-mention";
+import { CustomMention, STARTER_KIT_OPTIONS } from "../utils/mentionExtensions";
 import type {
     SuggestionKeyDownProps,
     SuggestionProps,
@@ -82,28 +82,6 @@ function MentionSuggestions({
         </div>
     );
 }
-
-/**
- * Extend TipTap's Mention to include email attribute
- * This ensures email is stored in the mention node and can be extracted later
- */
-const CustomMention = Mention.extend({
-    addAttributes() {
-        return {
-            ...this.parent?.(),
-            email: {
-                default: null,
-                parseHTML: (element) => element.getAttribute("data-email"),
-                renderHTML: (attributes) => {
-                    if (!attributes.email) return {};
-                    return {
-                        "data-email": attributes.email,
-                    };
-                },
-            },
-        };
-    },
-});
 
 export function MentionTextarea({
     value,
@@ -193,13 +171,7 @@ export function MentionTextarea({
     const editor = useEditor({
         immediatelyRender: false,
         extensions: [
-            StarterKit.configure({
-                // Disable features we don't need for comments
-                heading: false,
-                codeBlock: false,
-                horizontalRule: false,
-                blockquote: false,
-            }),
+            StarterKit.configure(STARTER_KIT_OPTIONS),
             CustomMention.configure({
                 HTMLAttributes: {
                     class: "mention",
