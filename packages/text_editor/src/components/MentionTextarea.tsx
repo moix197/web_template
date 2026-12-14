@@ -7,7 +7,7 @@ import type {
     SuggestionKeyDownProps,
     SuggestionProps,
 } from "@tiptap/suggestion";
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useLayoutEffect, useState, useCallback, useRef } from "react";
 import { extractMentionsFromEditor, MentionData } from "../utils/mentionParser";
 import "./MentionTextarea.css";
 
@@ -112,7 +112,9 @@ export function MentionTextarea({
     // read the latest state from a ref, never from a render-time closure.
     const suggestionStateRef = useRef<SuggestionUiState>(INITIAL_SUGGESTION_STATE);
     const usersRef = useRef(usersForMentions);
-    usersRef.current = usersForMentions;
+    useLayoutEffect(() => {
+        usersRef.current = usersForMentions;
+    }, [usersForMentions]);
     const commandRef = useRef<SuggestionProps<MentionUser>["command"] | null>(null);
 
     const setSuggestionState = useCallback(

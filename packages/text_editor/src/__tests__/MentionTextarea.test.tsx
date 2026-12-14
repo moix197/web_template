@@ -100,4 +100,24 @@ describe("MentionTextarea (tiptap 3)", () => {
         });
         await waitFor(() => expect(screen.getByText("ana@x.com")).toBeTruthy());
     });
+
+    it("calls the current onChange after the prop changes", async () => {
+        const first = vi.fn();
+        const second = vi.fn();
+        const { container, rerender } = render(
+            <MentionTextarea value="" usersForMentions={users} onChange={first} />,
+        );
+        const dom = await waitFor(() => {
+            const el = container.querySelector(".tiptap-editor");
+            expect(el).not.toBeNull();
+            return el as HTMLElement;
+        });
+        rerender(<MentionTextarea value="" usersForMentions={users} onChange={second} />);
+        const view = (dom as unknown as { editor: { commands: { insertContent: (c: string) => boolean } } }).editor;
+        act(() => {
+            view.commands.insertContent("hello");
+        });
+        await waitFor(() => expect(second).toHaveBeenCalled());
+        expect(first).not.toHaveBeenCalled();
+    });
 });
