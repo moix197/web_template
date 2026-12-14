@@ -702,10 +702,10 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Steps:**
 
-- [ ] Write the Calendar test on v9 (must pass).
-- [ ] Read the react-day-picker v10 upgrade guide. Bump, pull the registry Calendar, diff against ours, keep local customizations.
-- [ ] If the registry file still targets v9 APIs (typecheck fails) or the test fails without a design change, revert and re-skip with the reason.
-- [ ] Run the GATE.
+- [x] Write the Calendar test on v9 (must pass).
+- [x] Read the react-day-picker v10 upgrade guide. Bump, pull the registry Calendar, diff against ours, keep local customizations.
+- [x] If the registry file still targets v9 APIs (typecheck fails) or the test fails without a design change, revert and re-skip with the reason.
+- [x] Run the GATE.
 
 **Tests:**
 
@@ -718,9 +718,19 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): upgrade react-day-picker to 10 with the registry Calendar`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: `packages/base-ui/README.md`
+- [x] Phase complete
+
+**Reflected back:** calendar test 4/4 on v9.14.0 and v10.0.3. WeekNumber override renders `<td>` vs v10 `<th scope=row>`; outside scope, followup. crosscheck skipped: timeout.
+
 
 ---
 
