@@ -18,7 +18,7 @@
     "@moix197/i18n": "*",
     "@moix197/observability": "*",
     "@moix197/queue": "*",
-    "nodemailer": "^10.6.6"
+    "nodemailer": "^10.6.7"
   },
   "devDependencies": {
     "@types/nodemailer": "^8",

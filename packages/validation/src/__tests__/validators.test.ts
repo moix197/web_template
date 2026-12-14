@@ -272,7 +272,7 @@ describe("validateObjectId", () => {
 describe("validateMentionsArray", () => {
     const validMention = {
         subjectId: "507f1f77bcf86cd799439011",
-        display: { name: "Alice", email: "alice@test.com" },
+        display: { name: "Alice" },
     };
 
     it("accepts null/undefined", () => {
@@ -309,14 +309,15 @@ describe("validateMentionsArray", () => {
         expect(result.err).toBe(true);
     });
 
-    it("rejects invalid email in display", () => {
-        const result = validateMentionsArray([
+    it("does not require or check display.email (emails are not stored with mentions)", () => {
+        expect(validateMentionsArray([validMention]).err).toBe(false);
+        const legacy = validateMentionsArray([
             {
                 subjectId: "507f1f77bcf86cd799439011",
                 display: { name: "Alice", email: "not-an-email" },
             },
         ]);
-        expect(result.err).toBe(true);
+        expect(legacy.err).toBe(false);
     });
 
     it("rejects missing display object", () => {

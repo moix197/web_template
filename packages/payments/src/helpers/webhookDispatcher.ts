@@ -72,6 +72,7 @@ import {
     type PendingTenantSync,
 } from "./endedSubscriptionTenant";
 import type { SendLifecycleEmails } from "./subscriptionLifecycle";
+import { ensurePaymentIndexes } from "./paymentIndexGate";
 
 // ==================== TYPES ====================
 
@@ -192,6 +193,10 @@ export async function dispatchWebhookEvent(
         return { status: "error", message: AUTHORITY_MISMATCH_MESSAGE };
     }
     const providerEventId = scopeWebhookEventId(event.providerEventId, authority, event.tenantId);
+
+    // The dedup claim and the transaction writes below rely on unique indexes;
+    // refused (non-2xx, so the provider retries) until they exist.
+    await ensurePaymentIndexes(models);
 
     // Event-level dedup: insert a WebhookEvent record. Duplicate-key (11000)
     // means the event was seen before — see `reclaimWebhookEvent`.

@@ -25,18 +25,24 @@ const ana = `<span data-type="mention" data-id="u1" data-label="Ana" data-email=
 const bob = `<span data-type="mention" data-id="u2" data-label="Bob" data-email="bob@x.com"></span>`;
 
 describe("mentionParser round-trip", () => {
-    it("single mention survives html -> editor -> extract -> html", () => {
+    it("single mention survives html -> editor -> extract -> html, without its email", () => {
         const editor = makeEditor(`<p>hi ${ana}</p>`);
-        expect(extractMentionsFromEditor(editor)).toEqual([
-            { subjectId: "u1", display: { name: "Ana", email: "ana@x.com" } },
-        ]);
+        expect(extractMentionsFromEditor(editor)).toEqual([{ subjectId: "u1", display: { name: "Ana" } }]);
         const html = editor.getHTML();
         expect(html).toContain('data-id="u1"');
-        expect(html).toContain('data-email="ana@x.com"');
-        expect(parseMentionsFromHTML(html)).toEqual([
-            { subjectId: "u1", display: { name: "Ana", email: "ana@x.com" } },
-        ]);
+        expect(html).not.toContain("data-email");
+        expect(html).not.toContain("ana@x.com");
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        expect(parseMentionsFromHTML(html)).toEqual([{ subjectId: "u1", display: { name: "Ana" } }]);
         editor.destroy();
+    });
+
+    it("a mention re-edited after sanitizing keeps its id and name", () => {
+        const stored = sanitizeRichTextHtml(makeEditor(`<p>hi ${ana}</p>`).getHTML());
+        const reEdited = makeEditor(stored);
+        reEdited.commands.insertContent(" more");
+        expect(extractMentionsFromEditor(reEdited)).toEqual([{ subjectId: "u1", display: { name: "Ana" } }]);
+        reEdited.destroy();
     });
 
     it("text without mentions is unchanged and yields none", () => {
@@ -57,8 +63,8 @@ describe("mentionParser round-trip", () => {
 
     it("validateMentions drops unknown ids", () => {
         const mentions = [
-            { subjectId: "u1", display: { name: "Ana", email: "a" } },
-            { subjectId: "u2", display: { name: "Bob", email: "b" } },
+            { subjectId: "u1", display: { name: "Ana" } },
+            { subjectId: "u2", display: { name: "Bob" } },
         ];
         expect(validateMentions(mentions, ["u2"]).map((m) => m.subjectId)).toEqual(["u2"]);
     });

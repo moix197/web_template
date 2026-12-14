@@ -18,18 +18,18 @@
         "url": "https://github.com/moix197/web_template.git"
     },
     "dependencies": {
-        "react": "*",
-        "react-dom": "*",
-        "@moix197/notifications": "*",
         "@moix197/base-ui": "*",
         "@moix197/helpers": "*",
+        "@moix197/i18n": "*",
         "@moix197/next-ui": "*",
-        "@moix197/i18n": "*"
+        "@moix197/notifications": "*",
+        "react": "*",
+        "react-dom": "*"
     },
     "devDependencies": {
-        "tailwindcss": "*",
-        "vitest": "^5.1.2",
         "@testing-library/react": "^16.3.3",
-        "jsdom": "^31.2.0"
+        "jsdom": "^31.3.0",
+        "tailwindcss": "*",
+        "vitest": "^5.1.2"
     }
 }

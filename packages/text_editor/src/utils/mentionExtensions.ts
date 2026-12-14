@@ -16,23 +16,8 @@ export const STARTER_KIT_OPTIONS: Partial<StarterKitOptions> = {
 };
 
 /**
- * Extend TipTap's Mention to include email attribute
- * This ensures email is stored in the mention node and can be extracted later
+ * Mention node for comments: id + label only. Emails stay out of the HTML
+ * (it is stored and rendered to readers); recipients resolve them server-side
+ * by userTenant id.
  */
-export const CustomMention = Mention.extend({
-    addAttributes() {
-        return {
-            ...this.parent?.(),
-            email: {
-                default: null,
-                parseHTML: (element) => element.getAttribute("data-email"),
-                renderHTML: (attributes) => {
-                    if (!attributes.email) return {};
-                    return {
-                        "data-email": attributes.email,
-                    };
-                },
-            },
-        };
-    },
-});
+export const CustomMention = Mention;

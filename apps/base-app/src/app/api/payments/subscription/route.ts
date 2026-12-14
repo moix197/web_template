@@ -1,4 +1,5 @@
 import { requireSystemTenantId } from "@/lib/systemTenant";
+import { requirePaymentIndexes } from "@/lib/requirePaymentIndexes";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { getRequestContext } from "@moix197/next-server";
 import { isObjectIdString } from "@moix197/helpers";
@@ -457,6 +458,9 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
             message: "Your account has no email address. Add one before subscribing to a plan.",
         };
     }
+
+    // Before any write or provider call: its charges could not be recorded idempotently.
+    await requirePaymentIndexes();
 
     // DEDUPLICATION: Check for existing pending subscriptions
     const existingSession = await findOrReturnExistingPaymentSession(

@@ -188,7 +188,7 @@ const fileObject: ParityTable = [
 const SUBJECT_ID = "64b7f0c2a1b2c3d4e5f60719";
 const mentionOf = (overrides: Record<string, unknown> = {}) => ({
     subjectId: SUBJECT_ID,
-    display: { name: "Ana", email: "ana@example.com" },
+    display: { name: "Ana" },
     ...overrides,
 });
 const MENTIONS_NOT_ARRAY = { err: true, message: "Mentions must be an array" };
@@ -226,18 +226,14 @@ const mentionsArray: ParityTable = [
     },
     {
         label: "name with <",
-        input: [mentionOf({ display: { name: "<b>", email: "ana@example.com" } })],
+        input: [mentionOf({ display: { name: "<b>" } })],
         expected: [{ err: true, message: "Mention name contains invalid characters" }],
     },
+    // Emails are not part of a mention: a legacy one is ignored here and dropped by the model.
     {
-        label: "display without email",
-        input: [mentionOf({ display: { name: "Ana" } })],
-        expected: [{ err: true, message: "Mention display email is required" }],
-    },
-    {
-        label: "bad email",
+        label: "legacy display.email is ignored",
         input: [mentionOf({ display: { name: "Ana", email: "ana@x" } })],
-        expected: [{ err: true, message: "Invalid email in mention display" }],
+        expected: [],
     },
     {
         label: "first error only (second mention)",

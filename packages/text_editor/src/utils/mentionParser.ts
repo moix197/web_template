@@ -8,9 +8,9 @@ import type { Editor, JSONContent } from "@tiptap/react";
 
 export interface MentionData {
     subjectId: string;
+    /** No email: recipients resolve it server-side by subjectId. */
     display: {
         name: string;
-        email: string;
     };
 }
 
@@ -30,18 +30,15 @@ export function extractMentionsFromEditor(editor: Editor): MentionData[] {
     // Recursively traverse the document structure
     traverseNodes(json, (node) => {
         if (node.type === "mention" && node.attrs) {
-            const { id, label, email } = node.attrs;
+            const { id, label } = node.attrs;
 
             // Validate required fields
-            if (id && label && email) {
+            if (id && label) {
                 // Avoid duplicates
                 if (!mentions.find((m) => m.subjectId === id)) {
                     mentions.push({
                         subjectId: id,
-                        display: {
-                            name: label,
-                            email: email,
-                        },
+                        display: { name: label },
                     });
                 }
             }
@@ -128,17 +125,13 @@ export function parseMentionsFromHTML(html: string): MentionData[] {
     mentionElements.forEach((element) => {
         const userId = element.getAttribute("data-id");
         const userName = element.getAttribute("data-label");
-        const userEmail = element.getAttribute("data-email") || "";
 
         if (userId && userName) {
             // Avoid duplicates
             if (!mentions.find((m) => m.subjectId === userId)) {
                 mentions.push({
                     subjectId: userId,
-                    display: {
-                        name: userName,
-                        email: userEmail,
-                    },
+                    display: { name: userName },
                 });
             }
         }
