@@ -541,8 +541,8 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Steps:**
 
-- [ ] Extract the lookup unchanged and test it on v1 (must pass).
-- [ ] Bump, switch to `parseCookie`, re-run, then the GATE.
+- [x] Extract the lookup unchanged and test it on v1 (must pass).
+- [x] Bump, switch to `parseCookie`, re-run, then the GATE.
 
 **Tests:**
 
@@ -555,10 +555,18 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
-- [ ] `npm run build -w @moix197/realtime-server` passes
+- [x] GATE passes (steps 1–10)
+- [x] `npm run build -w @moix197/realtime-server` passes
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): upgrade cookie to 2 in realtime-server`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected in plan
+- [x] Phase complete
+
+**Reflected back:** none from review (opus GREEN r1). Proof (check, not green-green): redgreen check ok; before-run on old cookie 1.1.1: 5 files/109 tests (6/114 with helper), after 6/115. GATE @3b6a46cf green (tc 27/27, lint ok, integ 51+1/27/8, builds ok). sanitizeHtml and contactDetailsCheck timing tests failed once under foreign CPU load; re-run 2x on both branches all pass: load-flake. crosscheck skipped: timeout.
 
 ---
 
