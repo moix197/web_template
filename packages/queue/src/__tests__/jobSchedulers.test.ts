@@ -10,6 +10,12 @@ interface FakeRepeatEntry {
     scheduler: boolean;
 }
 
+// A pending delayed job; `repeatJobKey` links it to its repeat-set entry.
+interface FakeDelayedJob {
+    id: string;
+    repeatJobKey?: string;
+}
+
 const fake = vi.hoisted(() => ({
     constructed: [] as string[],
     entries: [] as FakeRepeatEntry[],
@@ -19,6 +25,9 @@ const fake = vi.hoisted(() => ({
     removeJobScheduler: vi.fn(),
     getJobSchedulersRange: vi.fn(),
     isJobScheduler: vi.fn(),
+    delayed: [] as FakeDelayedJob[],
+    getDelayed: vi.fn(),
+    remove: vi.fn(),
     close: vi.fn(),
 }));
 
@@ -31,10 +40,12 @@ vi.mock("bullmq", () => {
             upsertJobScheduler: fake.upsertJobScheduler,
             getJobSchedulers: fake.getJobSchedulers,
             removeJobScheduler: fake.removeJobScheduler,
-            backend: {
+            getBackend: () => ({
                 getJobSchedulersRange: fake.getJobSchedulersRange,
                 isJobScheduler: fake.isJobScheduler,
-            },
+            }),
+            getDelayed: fake.getDelayed,
+            remove: fake.remove,
             close: fake.close,
         };
     }
@@ -56,13 +67,19 @@ const LEGACY_X: FakeRepeatEntry = { key: "3f2a9c0e8b7d6a5f4e3d2c1b0a998877", nam
 const LEGACY_COLON: FakeRepeatEntry = { key: "z::::0 * * * *", name: "z", scheduler: false };
 const SCHEDULER_Y: FakeRepeatEntry = { key: "y", name: "y", scheduler: true };
 
-function resetFakes(entries: FakeRepeatEntry[]): void {
+function resetFakes(entries: FakeRepeatEntry[], delayed: FakeDelayedJob[] = []): void {
     fake.constructed.length = 0;
     fake.entries = [...entries];
+    fake.delayed = [...delayed];
     vi.clearAllMocks();
     fake.upsertJobScheduler.mockResolvedValue({});
     fake.close.mockResolvedValue(undefined);
     fake.getJobSchedulersRange.mockImplementation(async () => fake.entries.flatMap((e, i) => [e.key, String(i)]));
+    fake.getDelayed.mockImplementation(async () => [...fake.delayed]);
+    fake.remove.mockImplementation(async (id: string) => {
+        fake.delayed = fake.delayed.filter((j) => j.id !== id);
+        return 1;
+    });
     fake.isJobScheduler.mockImplementation(async (key: string) => fake.entries.some((e) => e.key === key && e.scheduler));
     fake.getJobSchedulers.mockImplementation(async () => {
         const legacy = fake.entries.find((e) => e.key.includes(":"));
@@ -146,6 +163,29 @@ describe("QueueManager recurring jobs: BullMQ job schedulers", () => {
         expect(fake.entries).toEqual([]);
     });
 
+    it("removes a legacy key's pending delayed job once, so it never runs next to the scheduler", async () => {
+        const legacyNext: FakeDelayedJob = { id: "repeat:9a8b7c:1700000000000", repeatJobKey: LEGACY_COLON.key };
+        const schedulerNext: FakeDelayedJob = { id: "repeat:y:1700000000000", repeatJobKey: "y" };
+        const plain: FakeDelayedJob = { id: "42" };
+        resetFakes([LEGACY_COLON, SCHEDULER_Y], [legacyNext, schedulerNext, plain]);
+
+        await QueueManager.addRecurringJob("q", "z", {}, "0 * * * *");
+        await QueueManager.addRecurringJob("q", "z", {}, "0 * * * *");
+
+        expect(fake.remove).toHaveBeenCalledTimes(1);
+        expect(fake.remove).toHaveBeenCalledWith(legacyNext.id);
+        expect(fake.delayed).toEqual([schedulerNext, plain]);
+    });
+
+    it("skips the delayed-job scan when no legacy key exists", async () => {
+        resetFakes([SCHEDULER_Y], [{ id: "42" }]);
+
+        await QueueManager.addRecurringJob("q", "y", {}, "0 * * * *");
+
+        expect(fake.getDelayed).not.toHaveBeenCalled();
+        expect(fake.remove).not.toHaveBeenCalled();
+    });
+
     it("throws when the upsert fails", async () => {
         fake.upsertJobScheduler.mockRejectedValueOnce(new Error("redis down"));
 
@@ -193,7 +233,7 @@ describe("QueueManager recurring jobs: inline driver", () => {
         await QueueManager.addRecurringJob("q", "x", {}, "0 * * * *");
 
         expect(fake.constructed).toEqual([]);
-        for (const fn of [fake.add, fake.upsertJobScheduler, fake.getJobSchedulers, fake.removeJobScheduler, fake.getJobSchedulersRange, fake.isJobScheduler]) {
+        for (const fn of [fake.add, fake.upsertJobScheduler, fake.getJobSchedulers, fake.removeJobScheduler, fake.getJobSchedulersRange, fake.isJobScheduler, fake.getDelayed, fake.remove]) {
             expect(fn).not.toHaveBeenCalled();
         }
         expect(QueueManager.getInlineRecurringJobs()).toHaveLength(1);
