@@ -83,6 +83,18 @@ function MentionSuggestions({
     );
 }
 
+interface SuggestionUiState {
+    items: MentionUser[];
+    selectedIndex: number;
+    isActive: boolean;
+}
+
+const INITIAL_SUGGESTION_STATE: SuggestionUiState = {
+    items: [],
+    selectedIndex: 0,
+    isActive: false,
+};
+
 export function MentionTextarea({
     value,
     onChange,
@@ -93,64 +105,52 @@ export function MentionTextarea({
     autoFocus = true,
 }: MentionTextareaProps) {
     const [isFocused, setIsFocused] = useState(false);
-    const [suggestionState, setSuggestionState] = useState<{
-        items: MentionUser[];
-        selectedIndex: number;
-        isActive: boolean;
-    }>({
-        items: [],
-        selectedIndex: 0,
-        isActive: false,
-    });
+    const [suggestionState, setSuggestionStateRaw] =
+        useState<SuggestionUiState>(INITIAL_SUGGESTION_STATE);
 
-    // Store command in ref for synchronous access (no async state updates)
+    // Tiptap builds the suggestion render callbacks once (useEditor), so they must
+    // read the latest state from a ref, never from a render-time closure.
+    const suggestionStateRef = useRef<SuggestionUiState>(INITIAL_SUGGESTION_STATE);
     const commandRef = useRef<SuggestionProps<MentionUser>["command"] | null>(null);
 
-    // Handle item selection
-    const handleSelectItem = useCallback(
-        (index: number) => {
-            const item = suggestionState.items[index];
-            if (item && commandRef.current) {
-                // Call command with proper attributes
-                // TipTap's command should handle range deletion automatically
-                commandRef.current({
-                    id: item._id,
-                    label: item?.display?.name,
-                    email: item?.display?.email,
-                });
-            }
+    const setSuggestionState = useCallback(
+        (update: (prev: SuggestionUiState) => SuggestionUiState) => {
+            suggestionStateRef.current = update(suggestionStateRef.current);
+            setSuggestionStateRaw(suggestionStateRef.current);
         },
-        [suggestionState.items],
+        [],
     );
 
-    // Handle keyboard navigation
+    const handleSelectItem = useCallback((index: number) => {
+        const item = suggestionStateRef.current.items[index];
+        if (item && commandRef.current) {
+            commandRef.current({
+                id: item._id,
+                label: item?.display?.name,
+                email: item?.display?.email,
+            });
+        }
+    }, []);
+
     const handleKeyDown = useCallback(
         (event: KeyboardEvent) => {
-            if (!suggestionState.isActive) return false;
+            const { isActive, items, selectedIndex } = suggestionStateRef.current;
+            if (!isActive) return false;
 
-            if (event.key === "ArrowUp") {
+            if (event.key === "ArrowUp" || event.key === "ArrowDown") {
                 event.preventDefault();
+                if (items.length === 0) return true;
+                const step = event.key === "ArrowUp" ? items.length - 1 : 1;
                 setSuggestionState((prev) => ({
                     ...prev,
-                    selectedIndex:
-                        (prev.selectedIndex + prev.items.length - 1) %
-                        prev.items.length,
-                }));
-                return true;
-            }
-
-            if (event.key === "ArrowDown") {
-                event.preventDefault();
-                setSuggestionState((prev) => ({
-                    ...prev,
-                    selectedIndex: (prev.selectedIndex + 1) % prev.items.length,
+                    selectedIndex: (prev.selectedIndex + step) % items.length,
                 }));
                 return true;
             }
 
             if (event.key === "Enter" || event.key === "Tab") {
                 event.preventDefault();
-                handleSelectItem(suggestionState.selectedIndex);
+                handleSelectItem(selectedIndex);
                 return true;
             }
 
@@ -161,11 +161,7 @@ export function MentionTextarea({
 
             return false;
         },
-        [
-            suggestionState.isActive,
-            suggestionState.selectedIndex,
-            handleSelectItem,
-        ],
+        [handleSelectItem, setSuggestionState],
     );
 
     const editor = useEditor({
@@ -201,11 +197,11 @@ export function MentionTextarea({
                                 // Store command in ref (synchronous, no re-render)
                                 commandRef.current = props.command;
                                 // Update UI state
-                                setSuggestionState({
+                                setSuggestionState(() => ({
                                     items: props.items,
                                     selectedIndex: 0,
                                     isActive: true,
-                                });
+                                }));
                             },
                             onUpdate: (props: SuggestionProps<MentionUser>) => {
                                 // Update command ref
@@ -214,9 +210,12 @@ export function MentionTextarea({
                                 setSuggestionState((prev) => ({
                                     ...prev,
                                     items: props.items,
-                                    selectedIndex: Math.min(
-                                        prev.selectedIndex,
-                                        props.items.length - 1,
+                                    selectedIndex: Math.max(
+                                        0,
+                                        Math.min(
+                                            prev.selectedIndex,
+                                            props.items.length - 1,
+                                        ),
                                     ),
                                 }));
                             },
