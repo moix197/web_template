@@ -1,0 +1,89 @@
+import { describe, it, expect, vi } from "vitest";
+import { useState } from "react";
+import { render, screen, act, fireEvent, waitFor } from "@testing-library/react";
+import { MentionTextarea } from "../components/MentionTextarea";
+
+const users = [
+    { _id: "u1", display: { name: "Ana", email: "ana@x.com" } },
+    { _id: "u2", display: { name: "Bob", email: "bob@x.com" } },
+];
+
+function Harness({ onChange }: { onChange: (html: string, m: unknown) => void }) {
+    const [value, setValue] = useState("");
+    return (
+        <MentionTextarea
+            value={value}
+            usersForMentions={users}
+            onChange={(html, mentions) => {
+                setValue(html);
+                onChange(html, mentions);
+            }}
+        />
+    );
+}
+
+describe("MentionTextarea (tiptap 3)", () => {
+    it("opens the suggestion list on @ and inserts a mention on click", async () => {
+        const onChange = vi.fn();
+        const { container } = render(<Harness onChange={onChange} />);
+        const dom = await waitFor(() => {
+            const el = container.querySelector(".tiptap-editor");
+            expect(el).not.toBeNull();
+            return el as HTMLElement;
+        });
+        // ProseMirror view hangs off the DOM node.
+        const view = (dom as unknown as { editor: { commands: { insertContent: (c: string) => boolean } } }).editor;
+        act(() => {
+            view.commands.insertContent("hi @An");
+        });
+        await waitFor(() => expect(screen.getByText("ana@x.com")).toBeTruthy());
+        expect(screen.queryByText("bob@x.com")).toBeNull();
+
+        fireEvent.click(screen.getByText("ana@x.com"));
+        await waitFor(() => {
+            const last = onChange.mock.calls.at(-1);
+            expect(last?.[0]).toContain('data-type="mention"');
+        });
+        const [html, mentions] = onChange.mock.calls.at(-1)!;
+        expect(html).toContain('data-id="u1"');
+        expect(mentions).toEqual([
+            { subjectId: "u1", display: { name: "Ana", email: "ana@x.com" } },
+        ]);
+        expect(screen.queryByText("ana@x.com")).toBeNull();
+    });
+
+    // KNOWN BUG (not introduced by tiptap 3): the suggestion onKeyDown closes over
+    // the first render's suggestionState (extensions are built once by useEditor),
+    // so isActive is always false and Enter/Arrows are never handled. it.fails
+    // flips to a failure when the bug is fixed.
+    it.fails("keyboard Enter selects the highlighted suggestion", async () => {
+        const onChange = vi.fn();
+        const { container } = render(<Harness onChange={onChange} />);
+        const dom = await waitFor(() => {
+            const el = container.querySelector(".tiptap-editor");
+            expect(el).not.toBeNull();
+            return el as HTMLElement;
+        });
+        // ProseMirror view hangs off the DOM node.
+        const view = (dom as unknown as { editor: { commands: { insertContent: (c: string) => boolean } } }).editor;
+        act(() => {
+            view.commands.insertContent("hi @An");
+        });
+        await waitFor(() => expect(screen.getByText("ana@x.com")).toBeTruthy());
+        expect(screen.queryByText("bob@x.com")).toBeNull();
+
+        act(() => {
+            fireEvent.keyDown(dom, { key: "Enter" });
+        });
+        await waitFor(() => {
+            const last = onChange.mock.calls.at(-1);
+            expect(last?.[0]).toContain('data-type="mention"');
+        });
+        const [html, mentions] = onChange.mock.calls.at(-1)!;
+        expect(html).toContain('data-id="u1"');
+        expect(mentions).toEqual([
+            { subjectId: "u1", display: { name: "Ana", email: "ana@x.com" } },
+        ]);
+        expect(screen.queryByText("ana@x.com")).toBeNull();
+    });
+});

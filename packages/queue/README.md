@@ -86,8 +86,8 @@ The core class, accessed as a singleton via `import { QueueManager } from "@moix
 | `registerQueue(queueName)` | Create a BullMQ Queue instance. Idempotent. |
 | `registerWorker(queueName, processor, concurrency?)` | Create a BullMQ Worker for a queue. Pass concurrency as argument (default: 5). |
 | `addJob(queueName, jobName, data, options?)` | Add a job to a queue. Auto-registers the queue if needed. |
-| `addRecurringJob(queueName, jobName, data, cronPattern)` | Add a cron-based recurring job. Auto-registers the queue. |
-| `removeAllRepeatingJobs(queueName)` | Remove all repeatable jobs from a queue. Used on startup for clean slate. |
+| `addRecurringJob(queueName, jobName, data, cronPattern)` | Add a cron-based recurring job (cron evaluated in UTC). Auto-registers the queue. BullMQ: `upsertJobScheduler(jobName, { pattern, tz: "UTC" }, { name: jobName, data, opts })`, so calling it again for the same `jobName` updates the one scheduler instead of adding a duplicate. |
+| `removeAllRepeatingJobs(queueName)` | Remove every job scheduler and legacy repeatable from a queue; returns the count. Used on startup for clean slate. |
 | `getQueue(queueName)` | Get BullMQ Queue instance by name. |
 | `getWorker(queueName)` | Get BullMQ Worker instance by name. |
 | `getQueueMetrics(queueName)` | Get job counts (waiting, active, completed, failed, delayed, paused). |
@@ -96,10 +96,12 @@ The core class, accessed as a singleton via `import { QueueManager } from "@moix
 | `shutdown()` | Gracefully close all workers, queues, and Redis connection. |
 | `isInitialized()` | Check if the queue system has been initialized. Always `true` with the inline driver. |
 | `getDriver()` | Active driver from `QUEUE_DRIVER`: `"bullmq"` (default) or `"inline"`. |
-| `runDueRecurringJobs(now?, windowMinutes?)` | Inline only. For each stored recurring job, takes the latest cron occurrence in `(now - windowMinutes - 60s, now + 30s]` (default window 5). It claims that occurrence if a claim fn is set, then runs it. Returns `RecurringJobRunResult[]` (`completed` / `failed` / `skipped`, with `occurrence`). Throws in bullmq mode. Cron is evaluated in local server time (UTC on Vercel). |
+| `runDueRecurringJobs(now?, windowMinutes?)` | Inline only. For each stored recurring job, takes the latest cron occurrence in `(now - windowMinutes - 60s, now + 30s]` (default window 5). It claims that occurrence if a claim fn is set, then runs it. Returns `RecurringJobRunResult[]` (`completed` / `failed` / `skipped`, with `occurrence`). Throws in bullmq mode. Cron is evaluated in UTC, the same as the BullMQ schedulers. |
 | `setRecurringRunClaim(fn \| null)` | Inline only. `fn(key, occurrence) => Promise<boolean>` atomically records the run (`key` = `queue:jobName`). A job runs only when the claim returns `true`; a claim that throws reports the job as `failed`. The app uses `claimRecurringJobRun` from `@moix197/db/server`. |
 | `setInlineDefer(fn \| null)` | Inline only. Hook that defers job execution, e.g. next/server `after()`. `fn(task)` returns `false` when it can't defer and the job then runs awaited. |
 | `getInlineRecurringJobs()` | Inline only. Stored recurring job definitions `{ queueName, jobName, data, cronPattern }`. |
+
+**Recurring jobs (BullMQ driver).** Recurring jobs are BullMQ job schedulers keyed by `jobName`. Cron patterns run in UTC. Older releases created legacy repeatables (`queue.add` with `repeat`, keyed by a hash). The first `addRecurringJob()` or `removeAllRepeatingJobs()` call per queue and process removes them with `removeRepeatableByKey`, so they don't fire next to the new schedulers. Legacy and scheduler entries share BullMQ's `repeat` set: any entry whose key differs from its name counts as legacy. A failed sweep is retried on the next call.
 
 ### Convenience Functions
 

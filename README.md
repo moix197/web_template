@@ -1894,7 +1894,13 @@ CRON_PATTERNS.WEEKLY; // 0 0 * * 0
 ("0 */6 * * *"); // Every 6 hours
 ```
 
-**Cron syntax:** `minute hour day-of-month month day-of-week`
+**Cron syntax:** `minute hour day-of-month month day-of-week`, evaluated in **UTC** by both queue drivers (whatever the server time zone).
+
+> **Upgrade note (UTC schedules):** cron expressions are now evaluated in UTC by both queue drivers (BullMQ job schedulers with `tz: "UTC"`, and the inline driver behind `/api/cron/tick`). The process `TZ` is ignored. Earlier releases used the server's local time zone, so on a Docker host with a non-UTC `TZ` every time-of-day schedule moves. To keep a local-time schedule, shift the cron to UTC through its schedule env var. The schedule env vars that exist today are:
+> - `DISCARD_CLEANUP_CRON` (`ai-email-cleanup`, default `0 3 * * *`; e.g. 03:00 at UTC-3 → `0 6 * * *`)
+> - `QUEUE_SUBSCRIPTION_CRON` (every subscription recurring job, default `*/15 * * * *`)
+>
+> Other jobs (`gmail-watch-renewal`, `ai-stalled-recovery`, `daily-notification-digest`) have no schedule env var. They run hourly or more often, so the time zone doesn't matter. A config job that sets `scheduleEnvVar` gets its own variable (see below).
 
 #### Environment Variable Overrides (Optional)
 
@@ -1903,7 +1909,7 @@ You can **optionally** allow runtime overrides for schedules and enabled status:
 ```typescript
 {
     name: "daily-digest",
-    schedule: "0 9 * * *",  // Default: 9 AM
+    schedule: "0 9 * * *",  // Default: 9 AM UTC
     enabled: true,           // Default: enabled
 
     // Optional: Allow overrides via env vars
@@ -1915,7 +1921,7 @@ You can **optionally** allow runtime overrides for schedules and enabled status:
 **In .env:**
 
 ```env
-# Override schedule (run at 8 AM instead of 9 AM)
+# Override schedule (run at 8 AM UTC instead of 9 AM UTC)
 SCHEDULED_JOBS_DIGEST_CRON=0 8 * * *
 
 # Disable job in this environment
@@ -4439,7 +4445,7 @@ Recurring jobs (subscription lifecycle every 15 min, AI stalled-draft recovery e
 
 The tick returns `401` without the bearer, `409` if `QUEUE_DRIVER` is not `inline`, and otherwise `200` with `{ windowMinutes, registered, ran, failed, results[] }`. For each job it takes the latest cron occurrence in `(now - window - 60s, now + 30s]`, so ticks that arrive a little early or late still match. Before running, it atomically claims that occurrence in Mongo (collection `recurringjobruns`, one `lastRunAt` per `queue:jobName`). Each occurrence therefore runs at most once, even when the 5-minute tick and the daily backstop overlap or run on different instances. Override the window per call with `?window=<minutes>` (max 1440). The tick returns `500` if worker setup failed (e.g. the system tenant id is unresolved: `SYSTEM_TENANT_ID` unset and bootstrap not completed) or no processors are registered.
 
-**Time zone:** cron expressions (`scheduledJobs.ts`, `QUEUE_SUBSCRIPTION_CRON`, etc.) are evaluated in the server's local time zone, which is **UTC on Vercel**. For example, `0 3 * * *` runs at 03:00 UTC. `GET /api/health/queue` lists the registered processors and recurring jobs.
+**Time zone:** cron expressions (`scheduledJobs.ts`, `QUEUE_SUBSCRIPTION_CRON`, etc.) are evaluated in **UTC** by both queue drivers, whatever the server time zone. For example, `0 3 * * *` runs at 03:00 UTC. `GET /api/health/queue` lists the registered processors and recurring jobs.
 
 ### Durable rate limits
 

@@ -76,6 +76,8 @@ class QueueManagerClass {
     private initialized = false;
     private _jobHistoryDeps: WriteJobHistoryDeps | null = null;
     private inline = new InlineQueueDriver();
+    /** Queues whose legacy repeatables were already swept in this process. */
+    private legacySweptQueues = new Set<string>();
 
     /** Active driver, read from QUEUE_DRIVER (bullmq | inline). */
     getDriver(): QueueDriver {
@@ -303,7 +305,10 @@ class QueueManagerClass {
     }
 
     /**
-     * Add a recurring job (cron-based)
+     * Add a recurring job (cron-based, evaluated in UTC).
+     * BullMQ: upserts a job scheduler keyed by `jobName`, so re-registering on
+     * boot updates it instead of duplicating. Legacy repeatables in the queue
+     * are swept once per process first, so old Redis keys don't double-fire.
      */
     async addRecurringJob(
         queueName: string,
@@ -325,15 +330,20 @@ class QueueManagerClass {
         const queue = this.queues[queueName];
 
         try {
-            await queue.add(jobName, data, {
-                repeat: {
-                    pattern: cronPattern,
-                },
-                jobId: `recurring-${jobName}`, // Prevents duplicates
-                removeOnComplete: true, // Clean up completed jobs
-                removeOnFail: { count: 5 }, // Keep last 5 failures for debugging
-            });
-            logger.info(`[Queue] Added recurring job ${jobName} to ${queueName}`, { jobName, queueName, cronPattern });
+            await this.sweepLegacyRepeatablesOnce(queueName);
+            await queue.upsertJobScheduler(
+                jobName,
+                { pattern: cronPattern, tz: "UTC" },
+                {
+                    name: jobName,
+                    data,
+                    opts: {
+                        removeOnComplete: true, // Clean up completed jobs
+                        removeOnFail: { count: 5 }, // Keep last 5 failures for debugging
+                    },
+                }
+            );
+            logger.info(`[Queue] Upserted job scheduler ${jobName} in ${queueName}`, { jobName, queueName, cronPattern });
         } catch (error) {
             logger.error(`[Queue] Failed to add recurring job to ${queueName}`, { jobName, queueName, error: String(error) });
             throw error;
@@ -341,11 +351,11 @@ class QueueManagerClass {
     }
 
     /**
-     * Remove all repeating jobs from a queue
-     * Used on server startup to ensure clean slate before re-registering
+     * Remove all recurring jobs from a queue: legacy repeatables and job
+     * schedulers. Used on server startup to ensure clean slate before re-registering
      *
      * @param queueName - Name of the queue to clean
-     * @returns Number of jobs removed
+     * @returns Number of recurring jobs removed
      */
     async removeAllRepeatingJobs(queueName: string): Promise<number> {
         if (this.isInline()) {
@@ -360,18 +370,49 @@ class QueueManagerClass {
         const queue = this.queues[queueName];
 
         try {
-            const repeatableJobs = await queue.getRepeatableJobs();
+            const legacyCount = await this.sweepLegacyRepeatablesOnce(queueName);
+            const schedulers = await queue.getJobSchedulers();
 
-            for (const job of repeatableJobs) {
-                await queue.removeRepeatableByKey(job.key);
+            for (const scheduler of schedulers) {
+                await queue.removeJobScheduler(scheduler.key);
             }
 
-            logger.info(`[Queue] Removed ${repeatableJobs.length} old repeating jobs from ${queueName}`, { queueName, count: repeatableJobs.length });
-            return repeatableJobs.length;
+            const count = legacyCount + schedulers.length;
+            logger.info(`[Queue] Removed ${count} old recurring jobs from ${queueName}`, { queueName, count, legacyCount });
+            return count;
         } catch (error) {
             logger.error(`[Queue] Failed to remove repeating jobs from ${queueName}`, { queueName, error: String(error) });
             throw error;
         }
+    }
+
+    /**
+     * Remove the queue's legacy `repeat:` jobs (from `queue.add` with `repeat`)
+     * once per process and queue. A failed sweep is retried on the next call.
+     * Returns how many were removed (0 when the queue was already swept).
+     */
+    private async sweepLegacyRepeatablesOnce(queueName: string): Promise<number> {
+        if (this.legacySweptQueues.has(queueName)) return 0;
+
+        const count = await this.removeLegacyRepeatables(this.queues[queueName]);
+        this.legacySweptQueues.add(queueName);
+        return count;
+    }
+
+    /**
+     * Legacy repeatables and job schedulers share BullMQ's `repeat` set. Our
+     * schedulers are keyed by their job name; legacy entries are keyed by a
+     * hash (or `name:jobId:...`), so any entry whose key differs from its name
+     * is legacy.
+     */
+    private async removeLegacyRepeatables(queue: Queue): Promise<number> {
+        const entries = await queue.getRepeatableJobs();
+        const legacy = entries.filter((entry) => entry.key !== entry.name);
+
+        for (const entry of legacy) {
+            await queue.removeRepeatableByKey(entry.key);
+        }
+        return legacy.length;
     }
 
     /**
@@ -642,6 +683,7 @@ class QueueManagerClass {
             // Reset state
             this.queues = {};
             this.workers = {};
+            this.legacySweptQueues.clear();
             this.config = null;
             this.initialized = false;
 
