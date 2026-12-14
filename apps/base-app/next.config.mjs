@@ -80,6 +80,7 @@ const nextConfig = {
         "googleapis",
         "google-auth-library",
         "gcp-metadata",
+        "pdf-parse-new",
     ],
 
     // Stub out MongoDB optional native deps at resolve time.
