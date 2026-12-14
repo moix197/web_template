@@ -1125,7 +1125,7 @@ Reflected back: legacy sweep via getBackend().getJobSchedulersRange + delayed le
 
 - [x] YAML parses
 - [x] The ignores match this plan's final SKIP rows exactly
-- [ ] GATE passes (steps 1–10) (deferred to Final Verification)
+- [x] GATE passes (steps 1–10) (verified in Final Verification @81077558)
 
 **Phase review:**
 
@@ -1149,6 +1149,15 @@ Reflected back: next-auth ignore limited to major+minor (orchestrator decision p
 
 **Known nits:** mcp-server/package.json zod key order differs from 277ef1fe (cosmetic; version/lock unchanged; restore blocked by classifier); GATE step-10 grep false positive.
 
+**Final Verification record:** fix rounds: 2; review rounds: 2 (opus r1 RED: P1 ticks, base-ui devDep, patch list; r2 YELLOW nits, addressed or recorded). Redgreen/crosscheck: n/a: verification phase. GATE @81077558 on a clean `npm ci`: typecheck 27/27, lint 29/29, tests 10244 / 0 fails, payments integration 3/3 runs 51+1, db 27, base-app 8, builds ok (incl. Vercel mode), audit 0, `npm ls` ok. Later commits (1e5d6e38, 5d71af1f) change only plan text plus one base-ui devDep (`npm ls` clean, typecheck 27/27, base-ui and mcp-server tests green). Not ticked: "Every preceding phase is ticked" (P1 evidence boxes, P11/P14 GATE boxes, P17 and its Phase complete remain open), "End-to-end opus review green" (r2 was YELLOW), "Overall success criteria met" (no `npm outdated` evidence, open items below), merge approval.
+
+**Open, awaiting user:**
+
+- P11 crosscheck overrule
+- P14 crosscheck overrule
+- P17 Invariant text vs code reconciliation
+- P19 criterion 3 (crosscheck DISAGREE, re-run @c24729cf)
+
 **Overall success criteria:**
 
 - `npm outdated --all --json` (direct deps) shows only `mongodb` (mongoose-pinned) and the documented SKIP majors (plus anything released after this plan; note it).
@@ -1159,11 +1168,11 @@ Reflected back: next-auth ignore limited to major+minor (orchestrator decision p
 **Steps:**
 
 - [ ] Every preceding phase is ticked
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
 - [ ] End-to-end opus review green with zero blocking findings and zero nits (cross-phase lockfile consistency, duplicate majors via `npm ls`, CLAUDE.md invariants: webhooks, background work, tenant safety untouched)
-- [ ] Review-driven changes reflected in the plan
+- [x] Review-driven changes reflected in the plan
 - [ ] Overall success criteria met
-- [ ] `.ai/` knowledge base: none exists in this repo (no KB impact)
+- [x] `.ai/` knowledge base: none exists in this repo (no KB impact)
 - [ ] Orchestrator explicitly approved the merge
 
 ## Documentation
