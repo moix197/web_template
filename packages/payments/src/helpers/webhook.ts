@@ -22,6 +22,7 @@ import {
 } from "../documents";
 import { assertWriteMatched } from "./assertWriteMatched";
 import { isEndedSubscriptionStatus } from "./subscriptionQueries";
+import { ensurePaymentIndexes } from "./paymentIndexGate";
 
 interface ProcessPaymentWebhookParams {
     tenantId: string;
@@ -191,6 +192,8 @@ async function upsertPaymentTransaction(
             models,
         }))?.[0];
 
+    // The insert below is idempotent only once the unique index exists.
+    await ensurePaymentIndexes(models);
     let transaction = await findExisting();
     if (!transaction) {
         try {
@@ -533,6 +536,7 @@ export async function createRecurringInvoiceAndTransaction(
     const { subscription, saleId, tenantId, models } = params;
 
     const { addItemToDb, updateItemFromDb, getDataFromDb } = deps;
+    await ensurePaymentIndexes(models);
 
     // 1. Check if transaction already exists (IDEMPOTENT)
     const existingTransactions = await getDataFromDb<TransactionDoc>({

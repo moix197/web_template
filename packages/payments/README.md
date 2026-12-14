@@ -270,6 +270,16 @@ Compact index of the remaining runtime exports (all take injected deps; none tou
 - `processPaypalWebhookEvent(params, deps)` — deprecated shim that maps a verified PayPal event onto `dispatchWebhookEvent`. Types `PayPalWebhookEvent`, `PaypalWebhookHandlerParams`, `PaypalWebhookHandlerDeps`, `PaypalWebhookHandlerResponse`.
 - `dispatchWebhookEvent`, `RetryableWebhookError`, `WEBHOOK_RETRY_WINDOW_MS` (6h), `WEBHOOK_CLAIM_STALE_MS` (10 min); authority: `resolveWebhookMerchantAccount`, `findConnectedMerchantAccountById`, `buildWebhookAuthority`, `systemOnlyWebhookAuthority`, `scopeWebhookEventId` (types `WebhookAuthority`, `WebhookMerchantAccount`, `WebhookAccountResolution`).
 - `findTransactionsByProviderPaymentId` (type `StoredTransaction`), `assertWriteMatched`.
+- `ensurePaymentIndexes(models)`, `getPaymentIndexStatus(models)` (type `PaymentIndexStatus`: `ready` / `pending` / `failed` with `failedAttempts`, `errorCode`), `PaymentIndexesUnavailableError`. See "Payment unique-index gate".
+
+**Payment unique-index gate** (`src/helpers/paymentIndexGate.ts`). Transaction and WebhookEvent writes are idempotent only through their unique indexes: Transaction `{ tenantId, transactionId }` and WebhookEvent `{ tenantId, provider, providerEventId }`. Mongoose autoIndex builds these indexes in the background. Nothing waits for that build, and a failed build is silent. So the write paths call `ensurePaymentIndexes(models)` before writing: `processPaymentWebhook`, `createRecurringInvoiceAndTransaction`, and `dispatchWebhookEvent` (which calls it before its dedupe claim). That call runs `createIndexes()` once per model per process. Until the build succeeds, these writes throw `PaymentIndexesUnavailableError`: capture gets a 500, and webhooks get a non-2xx, so the provider retries. Routes that don't create transactions or webhook events are unaffected, and so are the system bootstrap and its migrations. A failure is logged as `[payments] Payment unique index build failed` and reported as `paymentIndexes` by `GET /api/health/detailed`. A failed build is retried on a later write after a backoff (1 s, doubling, capped at 60 s). Once the duplicates are removed, payments recover without a restart. Find the duplicates (mongosh):
+
+```js
+db.transactions.aggregate([{ $group: { _id: { tenantId: "$tenantId", transactionId: "$transactionId" }, ids: { $push: "$_id" }, n: { $sum: 1 } } }, { $match: { n: { $gt: 1 } } }])
+db.webhookevents.aggregate([{ $group: { _id: { tenantId: "$tenantId", provider: "$provider", providerEventId: "$providerEventId" }, ids: { $push: "$_id" }, n: { $sum: 1 } } }, { $match: { n: { $gt: 1 } } }])
+```
+
+Keep one row per group. For transactions, keep the row the invoice's `transactions` array references. Then delete the others.
 - `formatExternalReference(tenantId, invoiceId?, subscriptionId?)` → `"<tenantId>:<id>"`; `parseExternalReference(ref)` → `{ tenantId, referenceId }` or `null`; `generateWebhookUrl(provider, baseUrl?)` → `<base>/api/webhooks/<provider>` (base falls back to `WEBHOOK_BASE_URL`, then `http://localhost:3000`).
 
 **Providers and credentials**
