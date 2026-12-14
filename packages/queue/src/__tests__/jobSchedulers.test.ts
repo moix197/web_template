@@ -2,9 +2,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // ─── Fake BullMQ Queue (no Redis) ───────────────────────────────────────────
 
+// One member of BullMQ's shared `repeat` set: `scheduler` = has job scheduler
+// metadata (the `ic` field bullmq checks in `isJobScheduler`).
 interface FakeRepeatEntry {
     key: string;
     name: string;
+    scheduler: boolean;
 }
 
 const fake = vi.hoisted(() => ({
@@ -14,8 +17,8 @@ const fake = vi.hoisted(() => ({
     upsertJobScheduler: vi.fn(),
     getJobSchedulers: vi.fn(),
     removeJobScheduler: vi.fn(),
-    getRepeatableJobs: vi.fn(),
-    removeRepeatableByKey: vi.fn(),
+    getJobSchedulersRange: vi.fn(),
+    isJobScheduler: vi.fn(),
     close: vi.fn(),
 }));
 
@@ -28,8 +31,10 @@ vi.mock("bullmq", () => {
             upsertJobScheduler: fake.upsertJobScheduler,
             getJobSchedulers: fake.getJobSchedulers,
             removeJobScheduler: fake.removeJobScheduler,
-            getRepeatableJobs: fake.getRepeatableJobs,
-            removeRepeatableByKey: fake.removeRepeatableByKey,
+            backend: {
+                getJobSchedulersRange: fake.getJobSchedulersRange,
+                isJobScheduler: fake.isJobScheduler,
+            },
             close: fake.close,
         };
     }
@@ -43,10 +48,13 @@ vi.mock("../connection", () => ({
 
 import { QueueManager } from "../QueueManager";
 
-// Legacy `queue.add(name, data, { repeat })` entries are keyed by an md5 hash;
-// job schedulers share the same Redis set, keyed by their id (= job name).
-const LEGACY_X: FakeRepeatEntry = { key: "3f2a9c0e8b7d6a5f4e3d2c1b0a998877", name: "x" };
-const SCHEDULER_Y: FakeRepeatEntry = { key: "y", name: "y" };
+// Legacy `queue.add(name, data, { repeat })` entries are keyed by an md5 hash
+// (very old ones by `name:jobId:endDate:tz:pattern`, on which bullmq 6
+// `getJobSchedulers()` throws); job schedulers share the same Redis set, keyed
+// by their id (= job name).
+const LEGACY_X: FakeRepeatEntry = { key: "3f2a9c0e8b7d6a5f4e3d2c1b0a998877", name: "x", scheduler: false };
+const LEGACY_COLON: FakeRepeatEntry = { key: "z::::0 * * * *", name: "z", scheduler: false };
+const SCHEDULER_Y: FakeRepeatEntry = { key: "y", name: "y", scheduler: true };
 
 function resetFakes(entries: FakeRepeatEntry[]): void {
     fake.constructed.length = 0;
@@ -54,11 +62,12 @@ function resetFakes(entries: FakeRepeatEntry[]): void {
     vi.clearAllMocks();
     fake.upsertJobScheduler.mockResolvedValue({});
     fake.close.mockResolvedValue(undefined);
-    fake.getRepeatableJobs.mockImplementation(async () => [...fake.entries]);
-    fake.getJobSchedulers.mockImplementation(async () => [...fake.entries]);
-    fake.removeRepeatableByKey.mockImplementation(async (key: string) => {
-        fake.entries = fake.entries.filter((e) => e.key !== key);
-        return true;
+    fake.getJobSchedulersRange.mockImplementation(async () => fake.entries.flatMap((e, i) => [e.key, String(i)]));
+    fake.isJobScheduler.mockImplementation(async (key: string) => fake.entries.some((e) => e.key === key && e.scheduler));
+    fake.getJobSchedulers.mockImplementation(async () => {
+        const legacy = fake.entries.find((e) => e.key.includes(":"));
+        if (legacy) throw new Error(`Legacy repeatable job metadata is not supported in BullMQ v6 (key: "${legacy.key}")`);
+        return fake.entries.map(({ key, name }) => ({ key, name }));
     });
     fake.removeJobScheduler.mockImplementation(async (key: string) => {
         fake.entries = fake.entries.filter((e) => e.key !== key);
@@ -107,10 +116,9 @@ describe("QueueManager recurring jobs: BullMQ job schedulers", () => {
         await QueueManager.addRecurringJob("q", "x", {}, "0 * * * *");
         await QueueManager.addRecurringJob("q", "x", {}, "0 * * * *");
 
-        expect(fake.removeRepeatableByKey).toHaveBeenCalledTimes(1);
-        expect(fake.removeRepeatableByKey).toHaveBeenCalledWith(LEGACY_X.key);
-        expect(fake.getRepeatableJobs).toHaveBeenCalledTimes(1);
-        expect(fake.removeJobScheduler).not.toHaveBeenCalled();
+        expect(fake.removeJobScheduler).toHaveBeenCalledTimes(1);
+        expect(fake.removeJobScheduler).toHaveBeenCalledWith(LEGACY_X.key);
+        expect(fake.getJobSchedulersRange).toHaveBeenCalledTimes(1);
         expect(fake.entries).toEqual([SCHEDULER_Y]);
     });
 
@@ -121,11 +129,20 @@ describe("QueueManager recurring jobs: BullMQ job schedulers", () => {
         await QueueManager.addRecurringJob("q", "x", {}, "0 * * * *");
 
         expect(removed).toBe(2);
-        expect(fake.removeRepeatableByKey).toHaveBeenCalledTimes(1);
-        expect(fake.removeRepeatableByKey).toHaveBeenCalledWith(LEGACY_X.key);
-        expect(fake.removeJobScheduler).toHaveBeenCalledTimes(1);
-        expect(fake.removeJobScheduler).toHaveBeenCalledWith("y");
-        expect(fake.getRepeatableJobs).toHaveBeenCalledTimes(1);
+        expect(fake.removeJobScheduler).toHaveBeenCalledTimes(2);
+        expect(fake.removeJobScheduler).toHaveBeenNthCalledWith(1, LEGACY_X.key);
+        expect(fake.removeJobScheduler).toHaveBeenNthCalledWith(2, "y");
+        expect(fake.getJobSchedulersRange).toHaveBeenCalledTimes(1);
+        expect(fake.entries).toEqual([]);
+    });
+
+    it("removes old colon-format legacy keys that bullmq 6 getJobSchedulers() rejects", async () => {
+        resetFakes([LEGACY_COLON, SCHEDULER_Y]);
+
+        const removed = await QueueManager.removeAllRepeatingJobs("q");
+
+        expect(removed).toBe(2);
+        expect(fake.removeJobScheduler).toHaveBeenNthCalledWith(1, LEGACY_COLON.key);
         expect(fake.entries).toEqual([]);
     });
 
@@ -137,13 +154,13 @@ describe("QueueManager recurring jobs: BullMQ job schedulers", () => {
 
     it("does not upsert when the legacy sweep fails, and retries the sweep next time", async () => {
         resetFakes([LEGACY_X]);
-        fake.getRepeatableJobs.mockRejectedValueOnce(new Error("redis down"));
+        fake.getJobSchedulersRange.mockRejectedValueOnce(new Error("redis down"));
 
         await expect(QueueManager.addRecurringJob("q", "x", {}, "0 * * * *")).rejects.toThrow("redis down");
         expect(fake.upsertJobScheduler).not.toHaveBeenCalled();
 
         await QueueManager.addRecurringJob("q", "x", {}, "0 * * * *");
-        expect(fake.removeRepeatableByKey).toHaveBeenCalledWith(LEGACY_X.key);
+        expect(fake.removeJobScheduler).toHaveBeenCalledWith(LEGACY_X.key);
         expect(fake.upsertJobScheduler).toHaveBeenCalledTimes(1);
     });
 
@@ -153,7 +170,7 @@ describe("QueueManager recurring jobs: BullMQ job schedulers", () => {
         await QueueManager.initialize();
         await QueueManager.addRecurringJob("q", "x", {}, "0 * * * *");
 
-        expect(fake.getRepeatableJobs).toHaveBeenCalledTimes(2);
+        expect(fake.getJobSchedulersRange).toHaveBeenCalledTimes(2);
     });
 });
 
@@ -176,7 +193,7 @@ describe("QueueManager recurring jobs: inline driver", () => {
         await QueueManager.addRecurringJob("q", "x", {}, "0 * * * *");
 
         expect(fake.constructed).toEqual([]);
-        for (const fn of [fake.add, fake.upsertJobScheduler, fake.getJobSchedulers, fake.removeJobScheduler, fake.getRepeatableJobs, fake.removeRepeatableByKey]) {
+        for (const fn of [fake.add, fake.upsertJobScheduler, fake.getJobSchedulers, fake.removeJobScheduler, fake.getJobSchedulersRange, fake.isJobScheduler]) {
             expect(fn).not.toHaveBeenCalled();
         }
         expect(QueueManager.getInlineRecurringJobs()).toHaveLength(1);
