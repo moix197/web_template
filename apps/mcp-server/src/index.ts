@@ -4,7 +4,7 @@ import { resolve } from "path";
 const NODE_ENV = process.env.NODE_ENV || "development";
 
 if (NODE_ENV === "development" || NODE_ENV === "local") {
-    config({ path: resolve(__dirname, "../../../apps/base-app/.env.local") });
+    config({ path: resolve(__dirname, "../../../apps/base-app/.env.local"), quiet: true });
     console.error("[MCP] Loading env from apps/base-app/.env.local");
 } else {
     console.error("[MCP] Using environment variables from process.env");

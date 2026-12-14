@@ -1,4 +1,4 @@
-import cronParser from "cron-parser";
+import { CronExpressionParser } from "cron-parser";
 import type { AddJobOptions, JobProcessor, QueueJob } from "./types";
 
 // ============================================================================
@@ -105,7 +105,7 @@ export function getLatestOccurrenceInWindow(
     windowStart: Date,
     windowEnd: Date
 ): Date | null {
-    const interval = cronParser.parseExpression(cronPattern, {
+    const interval = CronExpressionParser.parse(cronPattern, {
         currentDate: new Date(windowEnd.getTime() + 1),
     });
     const latest = interval.prev().toDate();

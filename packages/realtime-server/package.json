@@ -20,9 +20,9 @@
         "url": "https://github.com/moix197/web_template.git"
     },
     "dependencies": {
-        "cookie": "^1.1.1",
+        "cookie": "^2.0.2",
         "cors": "^2.8.6",
-        "dotenv": "^17.4.2",
+        "dotenv": "^18.0.10",
         "express": "^4.19.2",
         "jsonwebtoken": "^9.0.2",
         "socket.io": "^4.8.4",
@@ -34,6 +34,6 @@
         "@types/jsonwebtoken": "^9.0.5",
         "ts-node": "^10.9.2",
         "tsx": "^4.23.15",
-        "typescript": "^5.5.4"
+        "typescript": "~6.0.3"
     }
 }

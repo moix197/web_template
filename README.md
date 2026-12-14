@@ -16,6 +16,8 @@ Open [http://localhost:3000](http://localhost:3000) to see your app.
 
 **Requirements:** Node >= 22.22.2 (the repo pins Node 22 in `.nvmrc`) and MongoDB server >= 4.2 (Docker and tests use 7.0), both required by Mongoose 9 / MongoDB driver 7. Mongoose 9 hooks take no `next` callback: a `pre` hook returns (or awaits) to continue and throws to fail; `apps/base-app/src/__tests__/mongooseHooksNoNext.test.ts` fails on any `.pre(..., function (next` in source. Update pipelines (`updateOne(filter, [ ... ])`) are refused unless the query passes `{ updatePipeline: true }`.
 
+**Toolchain:** TypeScript `~6.0.3` (tilde because `typescript-eslint`, pulled by `eslint-config-next`, peers `<6.1.0`). No tsconfig uses the options 6.0 deprecates (`baseUrl`, `moduleResolution: "node"`) or `ignoreDeprecations`: `paths` are relative to their tsconfig, the emitted Node app (`apps/mcp-server`) uses `nodenext`, the rest `bundler`. `tsconfig.base.json` (and `packages/ai`) set `types: ["node"]`, and the base sets `noUncheckedSideEffectImports: false`, keeping the pre-6.0 behaviour. TypeScript 7 (Go-native compiler) is skipped until its JS API is stable (Next.js builds use it) and `typescript-eslint` accepts it.
+
 ## 📁 Project Structure
 
 ```
