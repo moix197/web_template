@@ -1104,18 +1104,18 @@ Reflected back: legacy sweep via getBackend().getJobSchedulersRange + delayed le
 
 **Steps:**
 
-- [ ] npm, `directory: /`: `schedule: { interval: weekly, day: monday }`, `open-pull-requests-limit: 10`, `commit-message: { prefix: "chore(deps)", prefix-development: "chore(dev-deps)" }`.
-- [ ] Groups:
+- [x] npm, `directory: /`: `schedule: { interval: weekly, day: monday }`, `open-pull-requests-limit: 10`, `commit-message: { prefix: "chore(deps)", prefix-development: "chore(dev-deps)" }`.
+- [x] Groups:
   - `prod-minor-patch` (`dependency-type: production`, `update-types: [minor, patch]`)
   - `dev-minor-patch` (`dependency-type: development`, `update-types: [minor, patch]`)
   - family groups with `patterns`: `@radix-ui/*`, `@tiptap/*`, `vitest`+`@vitest/*`, `googleapis`+`google-auth-library`, `tailwindcss`+`@tailwindcss/*`, `react`+`react-dom`+`@types/react*`
-- [ ] `ignore`, each with a comment pointing to this plan's skip list:
+- [x] `ignore`, each with a comment pointing to this plan's skip list:
   - `update-types: ["version-update:semver-major"]` for `typescript`, `eslint`, `ioredis`, `@paypal/react-paypal-js`, `@types/node`, plus any package reverted to the skip list during execution (e.g. `react-day-picker` if Phase 13 re-skipped it).
   - `typescript`: also `semver-minor` while typescript-eslint peers `<6.1.0`.
   - `next-auth`: all updates (npm `latest` is v4; v5 moves by hand on the `beta` tag).
   - `mongodb`: `semver-minor` and `semver-major` (tracks mongoose's `~7.x` range and the root override). `mongoose` and `zod` stay unignored.
-- [ ] `github-actions`: one weekly group.
-- [ ] Validate the YAML with node (no local dependabot validator) and check keys by hand against the GitHub docs. Run the GATE.
+- [x] `github-actions`: one weekly group.
+- [x] Validate the YAML with node (no local dependabot validator) and check keys by hand against the GitHub docs. Run the GATE.
 
 **Tests:** No automated tests — justified because: pure CI config; the YAML parse is the check.
 
@@ -1123,11 +1123,19 @@ Reflected back: legacy sweep via getBackend().getJobSchedulersRange + delayed le
 
 **Verification:**
 
-- [ ] YAML parses
-- [ ] The ignores match this plan's final SKIP rows exactly
-- [ ] GATE passes (steps 1–10)
+- [x] YAML parses
+- [x] The ignores match this plan's final SKIP rows exactly
+- [ ] GATE passes (steps 1–10) (deferred to Final Verification)
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked (GATE deferred to Final Verification)
+- [x] Committed: `ci(dependabot): grouped weekly updates with skip-list ignores`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 2; review rounds: 2)
+- [x] Review-driven changes reflected in plan
+- [x] Phase complete
+
+Reflected back: next-auth ignore limited to major+minor (orchestrator decision per user delegation 2026-12-13; plan said all) so patch/security updates flow; family groups ordered first; crosscheck c2 upheld by arbiter; family groups limited to minor/patch (7861a0c7) so majors arrive as individual PRs; README "Dependency updates" added. impl de8293c6, fixes 9d122a45, 7861a0c7. Redgreen check: ok (YAML parse); crosscheck agree.
 
 ---
 
