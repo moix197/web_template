@@ -13,7 +13,7 @@ cd packages/base-ui
 npx shadcn add <component-name> --dry-run
 ```
 
-The `--base radix` flag is no longer available in shadcn CLI 4. All components added from the registry default to Radix-based implementations and use our configured component paths (`@/components`, `@/lib/utils`, etc.).
+The `--base radix` flag is no longer available in shadcn CLI 4. All components added from the registry use the project's configured style (components.json) and our configured component paths (`@/components`, `@/lib/utils`, etc.).
 
 **Always review the dry-run output first** using `--diff` to inspect changes:
 
