@@ -15,6 +15,21 @@ import type { Declaration, Root } from "postcss";
  * package index so bundles that don't render HTML don't pull sanitize-html in.
  */
 
+/** Plain address only (no spaces, quotes or angle brackets); 254 = max address length. */
+const MENTION_EMAIL = /^[^\s@"'<>]+@[^\s@"'<>]+\.[^\s@"'<>]+$/;
+const MAX_MENTION_EMAIL_CHARS = 254;
+
+/** data-email (CustomMention in text_editor) is kept only on mention spans and only as a plain address. */
+function keepMentionEmailOnly(attribs: sanitizeHtml.Attributes): sanitizeHtml.Attributes {
+    const email = attribs["data-email"];
+    if (email === undefined) return attribs;
+    const isMentionEmail =
+        attribs["data-type"] === "mention" && email.length <= MAX_MENTION_EMAIL_CHARS && MENTION_EMAIL.test(email);
+    if (isMentionEmail) return attribs;
+    const { "data-email": _dropped, ...rest } = attribs;
+    return rest;
+}
+
 const RICH_TEXT_OPTIONS: sanitizeHtml.IOptions = {
     allowedTags: [
         "p", "br", "hr", "span", "div",
@@ -29,7 +44,7 @@ const RICH_TEXT_OPTIONS: sanitizeHtml.IOptions = {
         a: ["href", "target", "rel"],
         img: ["src", "alt", "title", "width", "height"],
         // TipTap mention nodes
-        span: ["data-type", "data-id", "data-label", "data-mention-suggestion-char"],
+        span: ["data-type", "data-id", "data-label", "data-mention-suggestion-char", "data-email"],
     },
     allowedSchemes: ["http", "https", "mailto"],
     allowedSchemesByTag: { img: ["http", "https"] },
@@ -41,6 +56,7 @@ const RICH_TEXT_OPTIONS: sanitizeHtml.IOptions = {
             attribs.target
                 ? { tagName, attribs: { ...attribs, rel: "noopener noreferrer nofollow" } }
                 : { tagName, attribs },
+        span: (tagName, attribs) => ({ tagName, attribs: keepMentionEmailOnly(attribs) }),
     },
 };
 
