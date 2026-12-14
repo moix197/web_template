@@ -921,9 +921,9 @@ Reflected back: Invariant text says 401; code (unchanged) answers 200 per review
 
 **Steps:**
 
-- [ ] Read the mercadopago Node SDK v3.0.0 release notes. If unavailable, or any change affects money flows ambiguously (amount units, status mapping), stop and report.
-- [ ] Bump, adapt client construction and error handling. Map the new typed errors to the existing thrown `Error` messages.
-- [ ] Keep the `mp-signature` and webhook dedupe code paths byte-identical. Run the GATE.
+- [x] Read the mercadopago Node SDK v3.0.0 release notes. If unavailable, or any change affects money flows ambiguously (amount units, status mapping), stop and report.
+- [x] Bump, adapt client construction and error handling. Map the new typed errors to the existing thrown `Error` messages.
+- [x] Keep the `mp-signature` and webhook dedupe code paths byte-identical. Run the GATE.
 
 **Tests:**
 
@@ -936,10 +936,19 @@ Reflected back: Invariant text says 401; code (unchanged) answers 200 per review
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
-- [ ] `git diff` shows no change to signature/dedupe modules
+- [x] GATE passes (steps 1–10)
+- [x] `git diff` shows no change to signature/dedupe modules
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): upgrade mercadopago SDK to 3`
+- [x] Code review: opus security GREEN (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: `packages/payments/README.md`
+- [x] Phase complete
+
+Reflected back: SDK2 request budget pinned (10s/2 retries/5xx); X-Idempotency-Key reused across retries in SDK 2 and 3; JSON error body logs-only; NOT RUN: live MP sandbox. impl a53114d1. GATE @a53114d1 green (tc 27/27, lint 29/29, 10222 tests, 0 repeat fails, integ 51+1/27/8, builds ok, audit 0, single mercadopago). Proof: payments unit 868 → 873 and integ 51/1 on both versions; check: ok. Crosscheck skipped: timeout.
 
 ---
 
