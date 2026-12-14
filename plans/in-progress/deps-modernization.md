@@ -589,8 +589,8 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Steps:**
 
-- [ ] Write route smoke tests on express 4 (must pass).
-- [ ] Bump, migrate, re-run, then the GATE.
+- [x] Write route smoke tests on express 4 (must pass).
+- [x] Bump, migrate, re-run, then the GATE.
 
 **Tests:**
 
@@ -603,7 +603,12 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
+
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 2; review rounds: 3)
+- [x] Review-driven changes reflected in plan
+
+**Reflected back:** crosscheck c1 upheld by arbiter: no async-rejection test; added test with jsonErrorHandler export (5f41586a). Proof (check): redgreen check ok; crosscheck agree. GATE @8f3946e0 green; r3 @5f41586a: tc 27/27, lint ok, realtime build ok, 126 tests.
 
 **Phase review:** standard checklist
 
@@ -647,25 +652,34 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 **Mode:** afk
 **Type:** config
 **Model:** haiku
-**Success criteria:** `npx shadcn add button --dry-run --base radix` shows no diff against our Radix components.
+**Success criteria:** `npx shadcn add button --dry-run` shows no diff against our Radix components (--base removed in CLI 4; orchestrator decision per user delegation 2026-12-13).
 **Commit message:** `chore(deps): upgrade shadcn CLI to 4`
 
 **File changes:** root `package.json`, `components.json` (only if v4 requires a schema change), `packages/base-ui/README.md` (`--base radix` in the add-component instructions).
 
 **Steps:**
 
-- [ ] Bump, then `npx shadcn view button` and `npx shadcn add button --dry-run --base radix`.
-- [ ] Document that `--base radix` is required. Run the GATE.
+- [x] Bump, then `npx shadcn view button` and `npx shadcn add button --dry-run -c packages/base-ui` (no `--base`: removed in CLI 4; a monorepo root needs `-c`).
+- [x] Document the add-component command without `--base` (removed in CLI 4; Radix stays). Run the GATE.
 
 **Tests:** No automated tests — justified because: dev-only CLI with no runtime code; the dry-run is the check.
 
-**Proof:** check — `npx shadcn add button --dry-run --base radix` → exit 0, no unexpected file changes
+**Proof:** check — `npx shadcn add button --dry-run -c packages/base-ui` → exit 0, no unexpected file changes (--base removed in CLI 4; orchestrator decision per user delegation 2026-12-13)
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): upgrade shadcn CLI to 4`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 2; review rounds: 3)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: `packages/base-ui/README.md`
+- [x] Phase complete
+
+**Reflected back:** shadcn 4.24.1; `--base` removed (no flag in CLI 4); monorepo root needs `-c packages/base-ui`; Proof run with `-c`. crosscheck skipped: timeout.
 
 ---
 

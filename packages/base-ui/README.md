@@ -4,6 +4,31 @@ Shared UI component library for the platform. Built on shadcn primitives with pr
 
 ---
 
+## Adding components from shadcn registry
+
+To add a new shadcn component to this package, run:
+
+```bash
+cd packages/base-ui
+npx shadcn add <component-name> --dry-run
+```
+
+The `--base radix` flag is no longer available in shadcn CLI 4. All components added from the registry use the project's configured style (components.json) and our configured component paths (`@/components`, `@/lib/utils`, etc.).
+
+**Always review the dry-run output first** using `--diff` to inspect changes:
+
+```bash
+npx shadcn add <component-name> --dry-run --diff <file-path>
+```
+
+**Important:** Never overwrite existing components without review. The registry may update import paths (e.g., relative `../../lib/utils` becomes absolute `@/lib/utils`) and component formatting. After confirming changes are acceptable, apply with:
+
+```bash
+npx shadcn add <component-name>
+```
+
+---
+
 ## Exports overview
 
 Everything is exported from the `@moix197/base-ui` barrel. Components with their own section below are not repeated here.
