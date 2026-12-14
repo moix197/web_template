@@ -15,24 +15,24 @@ import type { StyleDeclaration, VisibilityStyle } from "../sanitizeHtml";
 const nowMs = () => performance.now();
 
 /**
- * Asserts roughly linear scaling instead of a wall-clock bound: runs `work(size)` for `size` and 4x `size`
- * (best of several runs, after a warm-up) and requires the 4x run to cost well under the 16x a quadratic
+ * Asserts roughly linear scaling instead of a tight wall-clock bound: times `work(size)` against `work(4 * size)`
+ * (best of several batches, after a warm-up) and requires the 4x batch to cost well under the 16x a quadratic
  * algorithm would. Load slows both runs alike, so the ratio stays stable where an absolute bound does not.
+ * The batch repeats `work` until the small run takes at least MIN_BATCH_MS, so timer noise never dominates the ratio.
  */
+const MIN_BATCH_MS = 20;
+const MAX_REPS = 2048;
 function expectLinearScaling(work: (size: number) => void, size: number) {
-    const best = (n: number) => {
-        let min = Infinity;
-        for (let run = 0; run < 5; run++) {
-            const started = nowMs();
-            work(n);
-            min = Math.min(min, nowMs() - started);
-        }
-        return min;
+    const batch = (n: number, reps: number) => {
+        const started = nowMs();
+        for (let i = 0; i < reps; i++) work(n);
+        return nowMs() - started;
     };
+    const best = (n: number, reps: number) => Math.min(...Array.from({ length: 5 }, () => batch(n, reps)));
     work(size);
-    const small = Math.max(best(size), 2);
-    const large = best(size * 4);
-    expect(large / small).toBeLessThan(10);
+    let reps = 1;
+    while (reps < MAX_REPS && batch(size, reps) < MIN_BATCH_MS) reps *= 2;
+    expect(best(size * 4, reps) / best(size, reps)).toBeLessThan(10);
 }
 
 describe("sanitizeRichTextHtml", () => {
@@ -621,6 +621,7 @@ describe("parseVisibilityStyle differential fuzz", () => {
         const random = makeRandom(1234);
         const mismatches: string[] = [];
         let compared = 0;
+        const started = performance.now();
         for (let i = 0; i < 6000; i++) {
             const length = 1 + Math.floor(random() * 14);
             let style = "";
@@ -630,6 +631,7 @@ describe("parseVisibilityStyle differential fuzz", () => {
             compared++;
             if (JSON.stringify(actual) !== JSON.stringify(referenceStyle(style))) mismatches.push(style);
         }
+        expect(performance.now() - started).toBeLessThan(5000);
         expect(mismatches).toEqual([]);
         expect(compared).toBeGreaterThan(500);
     });
@@ -641,6 +643,8 @@ describe("extractTextFromHtml adversarial input (ReDoS / parser blow-up)", () =>
     // (MAX_EXTRACT_HTML_CHARS) so the cap cannot mask a superlinear parse; the full-size run proves bounded output.
     const N = 1_000_000;
     const SCALE = 40_000;
+    // Loose absolute ceiling for the full-size run: catches per-unit quadratic cost the 4x ratio cannot (e.g. per-style), survives load.
+    const FULL_SIZE_CEILING_MS = 5000;
     const fill = (unit: string, size: number) => unit.repeat(Math.max(1, Math.ceil(size / unit.length))).slice(0, size);
     const capStyle = (unit: string) => unit.repeat(Math.floor((MAX_PARSED_STYLE_CHARS - 1) / unit.length));
     const cases: Array<[string, (size: number) => string]> = [
@@ -671,7 +675,10 @@ describe("extractTextFromHtml adversarial input (ReDoS / parser blow-up)", () =>
     ];
 
     it.each(cases)("%s scales linearly with bounded output", (_name, build) => {
-        expect(extractTextFromHtml(build(N)).length).toBeLessThanOrEqual(MAX_EXTRACT_HTML_CHARS);
+        const started = performance.now();
+        const out = extractTextFromHtml(build(N));
+        expect(performance.now() - started).toBeLessThan(FULL_SIZE_CEILING_MS);
+        expect(out.length).toBeLessThanOrEqual(MAX_EXTRACT_HTML_CHARS);
         expectLinearScaling((n) => extractTextFromHtml(build(n)), SCALE);
     }, 60_000);
 
