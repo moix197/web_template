@@ -407,16 +407,33 @@ class QueueManagerClass {
      * `removeJobScheduler` drops its set entry, metadata and next delayed job.
      */
     private async removeLegacyRepeatables(queue: Queue): Promise<number> {
-        const range = await queue.backend.getJobSchedulersRange(0, -1, true);
-        let removed = 0;
+        const backend = queue.getBackend();
+        const range = await backend.getJobSchedulersRange(0, -1, true);
+        const legacyKeys = new Set<string>();
 
         for (let i = 0; i < range.length; i += 2) {
             const id = range[i];
-            if (await queue.backend.isJobScheduler(id)) continue;
+            if (await backend.isJobScheduler(id)) continue;
             await queue.removeJobScheduler(id);
-            removed++;
+            legacyKeys.add(id);
         }
-        return removed;
+        if (legacyKeys.size > 0) await this.removeLegacyDelayedJobs(queue, legacyKeys);
+        return legacyKeys.size;
+    }
+
+    /**
+     * An old `name:jobId:...` key's next delayed job has a hashed id that
+     * `removeJobScheduler` doesn't find; remove it by its `repeatJobKey` so it
+     * doesn't run once more next to the new scheduler.
+     */
+    private async removeLegacyDelayedJobs(queue: Queue, legacyKeys: Set<string>): Promise<void> {
+        const delayed = await queue.getDelayed();
+
+        for (const job of delayed) {
+            if (job.id && job.repeatJobKey && legacyKeys.has(job.repeatJobKey)) {
+                await queue.remove(job.id);
+            }
+        }
     }
 
     /**

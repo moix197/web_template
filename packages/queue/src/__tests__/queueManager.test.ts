@@ -26,7 +26,7 @@ vi.mock("bullmq", () => {
             opts,
             add: mockQueueAdd,
             upsertJobScheduler: mockUpsertJobScheduler,
-            backend: { getJobSchedulersRange: vi.fn().mockResolvedValue([]), isJobScheduler: vi.fn() },
+            getBackend: () => ({ getJobSchedulersRange: vi.fn().mockResolvedValue([]), isJobScheduler: vi.fn() }),
             getJobs: mockGetJobs,
             close: vi.fn().mockResolvedValue(undefined),
         };
