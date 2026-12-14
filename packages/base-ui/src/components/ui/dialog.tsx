@@ -1,6 +1,6 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { XIcon } from "lucide-react";
+import { X } from "lucide-react";
 import { cn, isEventInsideToaster } from "../../lib/utils";
 
 function Dialog({
@@ -87,7 +87,7 @@ function DialogContent({
                             closeButtonClassName
                         )}
                     >
-                        <XIcon />
+                        <X />
                         <span className="sr-only">Close</span>
                     </DialogPrimitive.Close>
                 )}
