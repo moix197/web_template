@@ -400,19 +400,23 @@ class QueueManagerClass {
     }
 
     /**
-     * Legacy repeatables and job schedulers share BullMQ's `repeat` set. Our
-     * schedulers are keyed by their job name; legacy entries are keyed by a
-     * hash (or `name:jobId:...`), so any entry whose key differs from its name
-     * is legacy.
+     * Legacy repeatables (bullmq 5 `queue.add` with `repeat`) and job schedulers
+     * share BullMQ's `repeat` set. bullmq 6 removed the repeatable API and its
+     * `getJobSchedulers()` throws on old `name:jobId:...` keys, so read the raw
+     * ids from the backend: an id without scheduler metadata is legacy.
+     * `removeJobScheduler` drops its set entry, metadata and next delayed job.
      */
     private async removeLegacyRepeatables(queue: Queue): Promise<number> {
-        const entries = await queue.getRepeatableJobs();
-        const legacy = entries.filter((entry) => entry.key !== entry.name);
+        const range = await queue.backend.getJobSchedulersRange(0, -1, true);
+        let removed = 0;
 
-        for (const entry of legacy) {
-            await queue.removeRepeatableByKey(entry.key);
+        for (let i = 0; i < range.length; i += 2) {
+            const id = range[i];
+            if (await queue.backend.isJobScheduler(id)) continue;
+            await queue.removeJobScheduler(id);
+            removed++;
         }
-        return legacy.length;
+        return removed;
     }
 
     /**
