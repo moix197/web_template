@@ -4,7 +4,6 @@ import StarterKit from "@tiptap/starter-kit";
 import { sanitizeRichTextHtml } from "@moix197/helpers/src/sanitizeHtml";
 import { CustomMention, STARTER_KIT_OPTIONS } from "../utils/mentionExtensions";
 import {
-    attachMentionEmails,
     extractMentionsFromEditor,
     extractMentionIds,
     validateMentions,
@@ -34,28 +33,16 @@ describe("mentionParser round-trip", () => {
         expect(html).not.toContain("data-email");
         expect(html).not.toContain("ana@x.com");
         vi.spyOn(console, "warn").mockImplementation(() => {});
-        expect(parseMentionsFromHTML(html)).toEqual([{ subjectId: "u1", display: { name: "Ana", email: "" } }]);
+        expect(parseMentionsFromHTML(html)).toEqual([{ subjectId: "u1", display: { name: "Ana" } }]);
         editor.destroy();
     });
 
-    it("a mention re-edited after sanitizing keeps its id, and its email comes from the user list", () => {
+    it("a mention re-edited after sanitizing keeps its id and name", () => {
         const stored = sanitizeRichTextHtml(makeEditor(`<p>hi ${ana}</p>`).getHTML());
         const reEdited = makeEditor(stored);
         reEdited.commands.insertContent(" more");
-        const users = [
-            { _id: "u1", display: { email: "ana@x.com" } },
-            { _id: "u2", display: { email: "bob@x.com" } },
-        ];
-        expect(attachMentionEmails(extractMentionsFromEditor(reEdited), users)).toEqual([
-            { subjectId: "u1", display: { name: "Ana", email: "ana@x.com" } },
-        ]);
+        expect(extractMentionsFromEditor(reEdited)).toEqual([{ subjectId: "u1", display: { name: "Ana" } }]);
         reEdited.destroy();
-    });
-
-    it("attachMentionEmails drops mentions of users not in the list", () => {
-        const mentions = [{ subjectId: "u9", display: { name: "Gone" } }];
-        expect(attachMentionEmails(mentions, [{ _id: "u1", display: { email: "a@x.com" } }])).toEqual([]);
-        expect(attachMentionEmails(mentions, [{ _id: "u9", display: {} }])).toEqual([]);
     });
 
     it("text without mentions is unchanged and yields none", () => {
@@ -76,8 +63,8 @@ describe("mentionParser round-trip", () => {
 
     it("validateMentions drops unknown ids", () => {
         const mentions = [
-            { subjectId: "u1", display: { name: "Ana", email: "a" } },
-            { subjectId: "u2", display: { name: "Bob", email: "b" } },
+            { subjectId: "u1", display: { name: "Ana" } },
+            { subjectId: "u2", display: { name: "Bob" } },
         ];
         expect(validateMentions(mentions, ["u2"]).map((m) => m.subjectId)).toEqual(["u2"]);
     });

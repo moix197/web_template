@@ -8,17 +8,10 @@ import type { Editor, JSONContent } from "@tiptap/react";
 
 export interface MentionData {
     subjectId: string;
+    /** No email: recipients resolve it server-side by subjectId. */
     display: {
         name: string;
-        /** Filled from the in-memory user list (attachMentionEmails), never from HTML. */
-        email?: string;
     };
-}
-
-/** User shape needed to resolve a mention's email by id. */
-export interface MentionEmailSource {
-    _id?: string;
-    display?: { email?: string };
 }
 
 /**
@@ -53,24 +46,6 @@ export function extractMentionsFromEditor(editor: Editor): MentionData[] {
     });
 
     return mentions;
-}
-
-/**
- * Add each mention's email from the known users (by id). Mentions of users not
- * in the list are dropped: stored mentions require an email.
- */
-export function attachMentionEmails(
-    mentions: MentionData[],
-    users: readonly MentionEmailSource[],
-): MentionData[] {
-    const emailById = new Map<string, string>();
-    for (const user of users) {
-        if (user._id && user.display?.email) emailById.set(user._id, user.display.email);
-    }
-    return mentions.flatMap((mention) => {
-        const email = emailById.get(mention.subjectId);
-        return email ? [{ ...mention, display: { ...mention.display, email } }] : [];
-    });
 }
 
 /**
@@ -150,17 +125,13 @@ export function parseMentionsFromHTML(html: string): MentionData[] {
     mentionElements.forEach((element) => {
         const userId = element.getAttribute("data-id");
         const userName = element.getAttribute("data-label");
-        const userEmail = element.getAttribute("data-email") || "";
 
         if (userId && userName) {
             // Avoid duplicates
             if (!mentions.find((m) => m.subjectId === userId)) {
                 mentions.push({
                     subjectId: userId,
-                    display: {
-                        name: userName,
-                        email: userEmail,
-                    },
+                    display: { name: userName },
                 });
             }
         }

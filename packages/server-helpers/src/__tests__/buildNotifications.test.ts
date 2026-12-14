@@ -21,7 +21,7 @@ const TENANT_ID = new Types.ObjectId();
  * Captures the query filter for assertions.
  */
 function makeUserTenantsModel(
-	findResults: Array<{ _id: Types.ObjectId; display?: { name?: string; email?: string }; role?: string }>
+	findResults: Array<{ _id: Types.ObjectId; display?: { name?: string; email?: string }; role?: string; status?: string }>
 ) {
 	const findSpy = vi.fn().mockResolvedValue(findResults);
 
@@ -216,6 +216,7 @@ describe("buildNotifications", () => {
 		expect(model.find).toHaveBeenCalledWith({
 			_id: { $in: [targetId] },
 			tenantId: TENANT_ID,
+			status: "active",
 		});
 	});
 
@@ -240,6 +241,28 @@ describe("buildNotifications", () => {
 		const filter = model.find.mock.calls[0][0];
 		expect(filter.tenantId).toEqual(TENANT_ID);
 		expect(filter._id.$in.map(String)).toEqual([String(ana), String(foreign)]);
+	});
+
+	it("specificUsers: an inactive member is not a recipient", async () => {
+		const active = new Types.ObjectId();
+		const invited = new Types.ObjectId();
+		const members = [
+			{ _id: active, status: "active", display: { name: "A", email: "a@x.com" } },
+			{ _id: invited, status: "invited", display: { name: "I", email: "i@x.com" } },
+		];
+		const model = makeUserTenantsModel(members);
+		// Apply the status filter like Mongo would.
+		model.find.mockImplementation((filter: { status?: string }) =>
+			Promise.resolve(members.filter((m) => m.status === filter.status))
+		);
+		const args = makeArgs({
+			recipients: { type: "specificUsers", fields: ["mentions.*.subjectId"] },
+			models: { userTenants: model },
+		});
+		args.itemValues.mentions = [{ subjectId: String(active) }, { subjectId: String(invited) }];
+
+		const result = await buildNotifications(args);
+		expect(result.map((n) => n.recipientId)).toEqual([active]);
 	});
 
 	it("specificUsers: no tenantId means no recipients and no lookup", async () => {

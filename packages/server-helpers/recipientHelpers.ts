@@ -1,5 +1,5 @@
 import { Types } from "mongoose";
-import type { HookRecipients, IdLike, MembershipModel } from "@moix197/helpers";
+import type { HookRecipients, IdLike, MembershipModel, MembershipStatus } from "@moix197/helpers";
 import { getByPathStrict } from "@moix197/helpers/src/utils";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
 import { readProperty, readPropertyStrict } from "@moix197/helpers/src/propertyAccess";
@@ -67,7 +67,10 @@ function readSpecificUserIds(fields: readonly string[], workingValues: Record<st
 	return ids;
 }
 
-/** The subset of `ids` that are userTenants of `tenantId` (tenant-scoped lookup). */
+/** Only active memberships receive notifications and emails (invited/paused/banned don't). */
+const RECIPIENT_MEMBERSHIP_STATUS: MembershipStatus = "active";
+
+/** The subset of `ids` that are active userTenants of `tenantId` (tenant-scoped lookup). */
 async function findTenantUserTenantIds(
 	ids: string[],
 	tenantId: unknown,
@@ -88,6 +91,7 @@ async function findTenantUserTenantIds(
 	const userTenants = await UserTenantModel.find({
 		_id: { $in: ids.map((id) => new Types.ObjectId(id)) },
 		tenantId: tenantObjectId,
+		status: RECIPIENT_MEMBERSHIP_STATUS,
 	});
 	return userTenants.map((ut) => ut._id);
 }
