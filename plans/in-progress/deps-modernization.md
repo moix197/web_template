@@ -652,7 +652,7 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 **Mode:** afk
 **Type:** config
 **Model:** haiku
-**Success criteria:** `npx shadcn add button --dry-run --base radix` shows no diff against our Radix components.
+**Success criteria:** `npx shadcn add button --dry-run` shows no diff against our Radix components (--base removed in CLI 4; orchestrator decision per user delegation 2026-12-13).
 **Commit message:** `chore(deps): upgrade shadcn CLI to 4`
 
 **File changes:** root `package.json`, `components.json` (only if v4 requires a schema change), `packages/base-ui/README.md` (`--base radix` in the add-component instructions).
@@ -664,7 +664,7 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Tests:** No automated tests — justified because: dev-only CLI with no runtime code; the dry-run is the check.
 
-**Proof:** check — `npx shadcn add button --dry-run --base radix` → exit 0, no unexpected file changes
+**Proof:** check — `npx shadcn add button --dry-run` → exit 0, no unexpected file changes (--base removed in CLI 4; orchestrator decision per user delegation 2026-12-13)
 
 **Verification:**
 
