@@ -20,7 +20,7 @@
         "url": "https://github.com/moix197/web_template.git"
     },
     "dependencies": {
-        "cookie": "^1.1.1",
+        "cookie": "^2.0.2",
         "cors": "^2.8.6",
         "dotenv": "^18.0.10",
         "express": "^4.19.2",
