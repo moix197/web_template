@@ -35,6 +35,7 @@ const payments = vi.hoisted(() => ({
     calculateProratedCharge: vi.fn(),
     calculatePeriodEnd: vi.fn(() => new Date("2030-01-01")),
     expireAwaitingCheckoutSubscriptions: vi.fn(async () => 0),
+    ensurePaymentIndexes: vi.fn(async (): Promise<void> => undefined),
 }));
 
 vi.mock("@/lib/customApiHandler", async () => {
@@ -43,7 +44,10 @@ vi.mock("@/lib/customApiHandler", async () => {
         customApiHandler: (handlers: Parameters<typeof apiHandler>[0]) => apiHandler(handlers),
     };
 });
-vi.mock("@moix197/next-server", () => ({ getRequestContext: () => ctx.current }));
+vi.mock("@moix197/next-server", async () => ({
+    getRequestContext: () => ctx.current,
+    UserFacingError: (await import("@moix197/next-server/src/api/handlers/UserFacingError")).UserFacingError,
+}));
 vi.mock("@moix197/helpers", async () => ({
     ...(await import("@moix197/helpers/src/utils")),
     ...(await import("@moix197/helpers/src/types/statusTypes")),
@@ -64,8 +68,10 @@ vi.mock("@moix197/payments/server", async () => {
     const status = await import("@moix197/payments/src/helpers/invoiceStatus");
     const checkoutParent = await import("@moix197/payments/src/helpers/checkoutParent");
     const writeMatched = await import("@moix197/payments/src/helpers/assertWriteMatched");
+    const indexGate = await import("@moix197/payments/src/helpers/paymentIndexGate");
     return {
         ...payments,
+        PaymentIndexesUnavailableError: indexGate.PaymentIndexesUnavailableError,
         assertWriteMatched: writeMatched.assertWriteMatched,
         assertInvoiceChargeable: status.assertInvoiceChargeable,
         resolveCheckoutParent: checkoutParent.resolveCheckoutParent,
@@ -795,5 +801,61 @@ describe("POST /api/payments/subscription body", () => {
         expect(res.status).toBe(500);
         expect(json.message).toBe("An error occurred, please try again later");
         expect(db.getDataFromDb).not.toHaveBeenCalled();
+    });
+});
+
+// Payment unique indexes unavailable: no provider call may charge the buyer,
+// since the charge could not be recorded idempotently.
+describe("payment routes refuse before any charge while the payment indexes are unavailable", () => {
+    const refuseIndexes = async () => {
+        const { PaymentIndexesUnavailableError } = await import("@moix197/payments/src/helpers/paymentIndexGate");
+        payments.ensurePaymentIndexes.mockRejectedValueOnce(new PaymentIndexesUnavailableError(new Error("E11000")));
+    };
+
+    it("capture: 503 and capturePayment is NOT called", async () => {
+        await refuseIndexes();
+        routeDb({
+            checkoutSessions: [{ _id: "s1", provider: "paypal", targetId: INVOICE_ID, merchantAccountId: MA_ID }],
+            invoices: [makeInvoice()],
+            merchantAccounts: [merchantAccount],
+        });
+
+        const res = await post(capturePOST, { orderId: "ORDER-1" });
+
+        expect(res.status).toBe(503);
+        expect(provider.capturePayment).not.toHaveBeenCalled();
+        expect(payments.processPaymentWebhook).not.toHaveBeenCalled();
+    });
+
+    it("checkout: 503 before any write and createOneTimePayment is NOT called", async () => {
+        await refuseIndexes();
+        routeDb({
+            plans: [{ _id: PLAN_ID, name: "Pack", price: 10, totalPrice: 10, currency: "USD", interval: "once" }],
+            merchantAccounts: [merchantAccount],
+        });
+
+        const res = await post(checkoutPOST, { planId: PLAN_ID, merchantAccountId: MA_ID, invoiceId: INVOICE_ID });
+
+        expect(res.status).toBe(503);
+        expect(provider.createOneTimePayment).not.toHaveBeenCalled();
+        expect(payments.findOrCreatePaymentContact).not.toHaveBeenCalled();
+        expect(db.addItemToDb).not.toHaveBeenCalled();
+    });
+
+    it("subscription: 503 before any write and no provider plan/subscription is created", async () => {
+        await refuseIndexes();
+        routeDb({
+            tenants: [{ _id: TENANT }],
+            plans: [{ _id: PLAN_ID, name: "Pro", price: 10, currency: "USD", interval: "month" }],
+            merchantAccounts: [merchantAccount],
+        });
+
+        const res = await post(subscriptionPOST, { newPlanId: PLAN_ID, merchantAccountId: MA_ID, activeTenant: { _id: TENANT } });
+
+        expect(res.status).toBe(503);
+        expect(provider.createSubscriptionPlan).not.toHaveBeenCalled();
+        expect(provider.createSubscription).not.toHaveBeenCalled();
+        expect(db.addItemToDb).not.toHaveBeenCalled();
+        expect(db.updateItemFromDb).not.toHaveBeenCalled();
     });
 });

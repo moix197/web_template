@@ -1,5 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { requireRouteUserTenant } from "@/lib/routeContext";
+import { requirePaymentIndexes } from "@/lib/requirePaymentIndexes";
 import { getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
@@ -107,6 +108,8 @@ async function captureCheckout(): Promise<CaptureResponse> {
 
     // A settled invoice is never captured again (no double charge).
     assertInvoiceChargeable(invoice);
+    // Never charge while the transaction could not be recorded idempotently.
+    await requirePaymentIndexes();
 
     // Resolve provider from the registry (provider-agnostic)
     const provider = providerRegistry.resolve(providerName)({
