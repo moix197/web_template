@@ -4,13 +4,103 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+      day: monday
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore(deps)"
+      prefix-development: "chore(dev-deps)"
     groups:
-      minor-and-patch:
+      # Order matters: a dependency joins the first group it matches
+      radix-ui-family:
+        patterns:
+          - "@radix-ui/*"
         update-types:
           - minor
           - patch
+      tiptap-family:
+        patterns:
+          - "@tiptap/*"
+        update-types:
+          - minor
+          - patch
+      vitest-family:
+        patterns:
+          - "vitest"
+          - "@vitest/*"
+        update-types:
+          - minor
+          - patch
+      google-family:
+        patterns:
+          - "googleapis"
+          - "google-auth-library"
+        update-types:
+          - minor
+          - patch
+      tailwind-family:
+        patterns:
+          - "tailwindcss"
+          - "@tailwindcss/*"
+        update-types:
+          - minor
+          - patch
+      react-family:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react*"
+        update-types:
+          - minor
+          - patch
+      prod-minor-patch:
+        dependency-type: production
+        update-types:
+          - minor
+          - patch
+      dev-minor-patch:
+        dependency-type: development
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # Skip list: typescript 7 (Plan Phase 22)
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+      # Skip list: eslint 10 (Plan Phase 22)
+      - dependency-name: eslint
+        update-types:
+          - version-update:semver-major
+      # Skip list: ioredis 6 (Plan Phase 22)
+      - dependency-name: ioredis
+        update-types:
+          - version-update:semver-major
+      # Skip list: @paypal/react-paypal-js 10 (Plan Phase 22)
+      - dependency-name: "@paypal/react-paypal-js"
+        update-types:
+          - version-update:semver-major
+      # Skip list: @types/node majors (Plan Phase 22)
+      - dependency-name: "@types/node"
+        update-types:
+          - version-update:semver-major
+      # next-auth: npm latest is v4, v5 is on the beta tag only; patches still flow
+      - dependency-name: next-auth
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+      # mongodb held by mongoose ~7.x range (Plan Phase 22)
+      - dependency-name: mongodb
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+      day: monday
+    groups:
+      actions:
+        update-types:
+          - minor
+          - patch

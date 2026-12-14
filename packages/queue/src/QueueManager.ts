@@ -36,6 +36,8 @@ const FAILED_REASON_MAX_LEN = 500;
 // Max jobs returned per state by `getJobsByQueue` — prevents accidental
 // dashboard fetches from pulling thousands of records.
 const JOB_LIST_LIMIT = 50;
+// Delayed jobs read per page by the one-time legacy repeatable sweep.
+const LEGACY_DELAYED_PAGE_SIZE = 500;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null;
@@ -400,19 +402,44 @@ class QueueManagerClass {
     }
 
     /**
-     * Legacy repeatables and job schedulers share BullMQ's `repeat` set. Our
-     * schedulers are keyed by their job name; legacy entries are keyed by a
-     * hash (or `name:jobId:...`), so any entry whose key differs from its name
-     * is legacy.
+     * Legacy repeatables (bullmq 5 `queue.add` with `repeat`) and job schedulers
+     * share BullMQ's `repeat` set. bullmq 6 removed the repeatable API and its
+     * `getJobSchedulers()` throws on old `name:jobId:...` keys, so read the raw
+     * ids from the backend: an id without scheduler metadata is legacy.
+     * `removeJobScheduler` drops its set entry, metadata and next delayed job.
      */
     private async removeLegacyRepeatables(queue: Queue): Promise<number> {
-        const entries = await queue.getRepeatableJobs();
-        const legacy = entries.filter((entry) => entry.key !== entry.name);
+        const backend = queue.getBackend();
+        const range = await backend.getJobSchedulersRange(0, -1, true);
+        const legacyKeys = new Set<string>();
 
-        for (const entry of legacy) {
-            await queue.removeRepeatableByKey(entry.key);
+        for (let i = 0; i < range.length; i += 2) {
+            const id = range[i];
+            if (await backend.isJobScheduler(id)) continue;
+            await queue.removeJobScheduler(id);
+            legacyKeys.add(id);
         }
-        return legacy.length;
+        if (legacyKeys.size > 0) await this.removeLegacyDelayedJobs(queue, legacyKeys);
+        return legacyKeys.size;
+    }
+
+    /**
+     * An old `name:jobId:...` key's next delayed job has a hashed id that
+     * `removeJobScheduler` doesn't find; remove it by its `repeatJobKey` so it
+     * doesn't run once more next to the new scheduler. Pages through the
+     * delayed set and removes only after the scan, so indices stay stable.
+     */
+    private async removeLegacyDelayedJobs(queue: Queue, legacyKeys: Set<string>): Promise<void> {
+        const matches: string[] = [];
+
+        for (let start = 0; ; start += LEGACY_DELAYED_PAGE_SIZE) {
+            const page = await queue.getDelayed(start, start + LEGACY_DELAYED_PAGE_SIZE - 1);
+            for (const job of page) {
+                if (job.id && job.repeatJobKey && legacyKeys.has(job.repeatJobKey)) matches.push(job.id);
+            }
+            if (page.length < LEGACY_DELAYED_PAGE_SIZE) break;
+        }
+        for (const id of matches) await queue.remove(id);
     }
 
     /**
