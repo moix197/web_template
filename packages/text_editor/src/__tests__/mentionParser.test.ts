@@ -89,4 +89,19 @@ describe("mentionParser round-trip", () => {
         expect(editor.extensionManager.extensions.map((e) => e.name)).not.toContain("underline");
         editor.destroy();
     });
+
+    // The Invariant's "hi @[Ana](u1)" notation does not exist in this package:
+    // mentions are HTML spans (data-id/data-label) and render as "@Ana" text.
+    // This is the same lossless check on the real formats.
+    it("'hi @Ana' (id u1) is lossless: html -> editor -> html -> editor", () => {
+        const first = makeEditor(`<p>hi ${ana}</p>`);
+        expect(first.getText()).toBe("hi @Ana");
+        const second = makeEditor(first.getHTML());
+        expect(second.getText()).toBe("hi @Ana");
+        expect(second.getHTML()).toBe(first.getHTML());
+        expect(extractMentionIds(second)).toEqual(["u1"]);
+        expect(htmlToPlainText(second.getHTML())).toBe("hi @Ana");
+        first.destroy();
+        second.destroy();
+    });
 });
