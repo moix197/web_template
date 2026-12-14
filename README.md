@@ -1894,7 +1894,7 @@ CRON_PATTERNS.WEEKLY; // 0 0 * * 0
 ("0 */6 * * *"); // Every 6 hours
 ```
 
-**Cron syntax:** `minute hour day-of-month month day-of-week`
+**Cron syntax:** `minute hour day-of-month month day-of-week`, evaluated in **UTC** by both queue drivers (whatever the server time zone).
 
 #### Environment Variable Overrides (Optional)
 
@@ -4439,7 +4439,7 @@ Recurring jobs (subscription lifecycle every 15 min, AI stalled-draft recovery e
 
 The tick returns `401` without the bearer, `409` if `QUEUE_DRIVER` is not `inline`, and otherwise `200` with `{ windowMinutes, registered, ran, failed, results[] }`. For each job it takes the latest cron occurrence in `(now - window - 60s, now + 30s]`, so ticks that arrive a little early or late still match. Before running, it atomically claims that occurrence in Mongo (collection `recurringjobruns`, one `lastRunAt` per `queue:jobName`). Each occurrence therefore runs at most once, even when the 5-minute tick and the daily backstop overlap or run on different instances. Override the window per call with `?window=<minutes>` (max 1440). The tick returns `500` if worker setup failed (e.g. the system tenant id is unresolved: `SYSTEM_TENANT_ID` unset and bootstrap not completed) or no processors are registered.
 
-**Time zone:** cron expressions (`scheduledJobs.ts`, `QUEUE_SUBSCRIPTION_CRON`, etc.) are evaluated in the server's local time zone, which is **UTC on Vercel**. For example, `0 3 * * *` runs at 03:00 UTC. `GET /api/health/queue` lists the registered processors and recurring jobs.
+**Time zone:** cron expressions (`scheduledJobs.ts`, `QUEUE_SUBSCRIPTION_CRON`, etc.) are evaluated in **UTC** by both queue drivers, whatever the server time zone. For example, `0 3 * * *` runs at 03:00 UTC. `GET /api/health/queue` lists the registered processors and recurring jobs.
 
 ### Durable rate limits
 

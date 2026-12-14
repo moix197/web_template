@@ -98,7 +98,7 @@ function createInlineJob(
 
 /**
  * Latest occurrence of the cron pattern in (windowStart, windowEnd], or null.
- * Patterns are evaluated in the server's local time zone (UTC on Vercel).
+ * Patterns are evaluated in UTC, the same as the BullMQ job schedulers.
  */
 export function getLatestOccurrenceInWindow(
     cronPattern: string,
@@ -107,6 +107,7 @@ export function getLatestOccurrenceInWindow(
 ): Date | null {
     const interval = CronExpressionParser.parse(cronPattern, {
         currentDate: new Date(windowEnd.getTime() + 1),
+        tz: "UTC",
     });
     const latest = interval.prev().toDate();
     return latest.getTime() > windowStart.getTime() ? latest : null;
