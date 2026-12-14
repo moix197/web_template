@@ -52,11 +52,7 @@ describe("MentionTextarea (tiptap 3)", () => {
         expect(screen.queryByText("ana@x.com")).toBeNull();
     });
 
-    // KNOWN BUG (not introduced by tiptap 3): the suggestion onKeyDown closes over
-    // the first render's suggestionState (extensions are built once by useEditor),
-    // so isActive is always false and Enter/Arrows are never handled. it.fails
-    // flips to a failure when the bug is fixed.
-    it.fails("keyboard Enter selects the highlighted suggestion", async () => {
+    it("keyboard Enter selects the highlighted suggestion", async () => {
         const onChange = vi.fn();
         const { container } = render(<Harness onChange={onChange} />);
         const dom = await waitFor(() => {
