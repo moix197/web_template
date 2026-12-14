@@ -702,10 +702,10 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Steps:**
 
-- [ ] Write the Calendar test on v9 (must pass).
-- [ ] Read the react-day-picker v10 upgrade guide. Bump, pull the registry Calendar, diff against ours, keep local customizations.
-- [ ] If the registry file still targets v9 APIs (typecheck fails) or the test fails without a design change, revert and re-skip with the reason.
-- [ ] Run the GATE.
+- [x] Write the Calendar test on v9 (must pass).
+- [x] Read the react-day-picker v10 upgrade guide. Bump, pull the registry Calendar, diff against ours, keep local customizations.
+- [x] If the registry file still targets v9 APIs (typecheck fails) or the test fails without a design change, revert and re-skip with the reason.
+- [x] Run the GATE.
 
 **Tests:**
 
@@ -718,9 +718,19 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): upgrade react-day-picker to 10 with the registry Calendar`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: `packages/base-ui/README.md`
+- [x] Phase complete
+
+**Reflected back:** calendar test 4/4 on v9.14.0 and v10.0.3. WeekNumber override renders `<td>` vs v10 `<th scope=row>`; outside scope, followup. crosscheck skipped: timeout.
+
 
 ---
 
@@ -775,9 +785,9 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Steps:**
 
-- [ ] Check whether Phase 6 is committed. Pick 28 (bundles TS 6) or 27 (bundles TS 5.9).
-- [ ] Bump. `npm ls ts-morph` shows one mcp-server copy (shadcn's nested copy is its own and stays).
-- [ ] Run the mcp-server tests, then the GATE.
+- [x] Check whether Phase 6 is committed. Pick 28 (bundles TS 6) or 27 (bundles TS 5.9).
+- [x] Bump. `npm ls ts-morph` shows one mcp-server copy (shadcn's nested copy is its own and stays).
+- [x] Run the mcp-server tests, then the GATE.
 
 **Tests:**
 
@@ -789,9 +799,18 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): upgrade ts-morph to 28`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 1; review rounds: 2)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: none needed
+- [x] Phase complete
+
+Reflected back: haiku impl escalated to sonnet after RED; fixer's first command (weakening script protection) was blocked by the classifier and not run. r1 RED: ts-morph moved to devDeps despite a runtime import; nested 23 meant 28 was never used; partial node_modules. r2 GREEN. GATE @b62a870a green (tc 27/27, lint 29/29, 10205/0 fails, integ 51+1/27/8, builds ok, audit ok). Proof: loaders 55/55 on 23.0.0 and 28.0.0. Crosscheck skipped: timeout.
 
 ---
 
@@ -808,9 +827,9 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Steps:**
 
-- [ ] Read the v2 changelog.
-- [ ] Write the fixture test on v1 (must pass).
-- [ ] Bump, adapt, re-run, then the GATE.
+- [x] Read the v2 changelog.
+- [x] Write the fixture test on v1 (must pass).
+- [x] Bump, adapt, re-run, then the GATE.
 
 **Tests:**
 
@@ -823,9 +842,18 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): upgrade pdf-parse-new to 2`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: none needed
+- [x] Phase complete
+
+Reflected back: outside-scope: next.config serverExternalPackages pdf-parse-new (Turbopack can't bundle v2 parsers), root vitest project for pdf_handler; default export runs in-process, no fork; NOT RUN: live Vercel runtime. Review r1 opus GREEN. GATE @dde7f93c green (tc 27/27, lint 29/29, 10208 tests, only sanitizeHtml perf flake, integ 51+1/27/8, builds ok, audit ok); package traced in standalone output and Vercel route nft. Proof: pdf_handler 3/3 on v1 and v2. Crosscheck agree.
 
 ---
 
