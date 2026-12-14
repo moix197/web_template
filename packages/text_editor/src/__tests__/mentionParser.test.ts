@@ -4,6 +4,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { sanitizeRichTextHtml } from "@moix197/helpers/src/sanitizeHtml";
 import { CustomMention, STARTER_KIT_OPTIONS } from "../utils/mentionExtensions";
 import {
+    attachMentionEmails,
     extractMentionsFromEditor,
     extractMentionIds,
     validateMentions,
@@ -25,18 +26,36 @@ const ana = `<span data-type="mention" data-id="u1" data-label="Ana" data-email=
 const bob = `<span data-type="mention" data-id="u2" data-label="Bob" data-email="bob@x.com"></span>`;
 
 describe("mentionParser round-trip", () => {
-    it("single mention survives html -> editor -> extract -> html", () => {
+    it("single mention survives html -> editor -> extract -> html, without its email", () => {
         const editor = makeEditor(`<p>hi ${ana}</p>`);
-        expect(extractMentionsFromEditor(editor)).toEqual([
-            { subjectId: "u1", display: { name: "Ana", email: "ana@x.com" } },
-        ]);
+        expect(extractMentionsFromEditor(editor)).toEqual([{ subjectId: "u1", display: { name: "Ana" } }]);
         const html = editor.getHTML();
         expect(html).toContain('data-id="u1"');
-        expect(html).toContain('data-email="ana@x.com"');
-        expect(parseMentionsFromHTML(html)).toEqual([
+        expect(html).not.toContain("data-email");
+        expect(html).not.toContain("ana@x.com");
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        expect(parseMentionsFromHTML(html)).toEqual([{ subjectId: "u1", display: { name: "Ana", email: "" } }]);
+        editor.destroy();
+    });
+
+    it("a mention re-edited after sanitizing keeps its id, and its email comes from the user list", () => {
+        const stored = sanitizeRichTextHtml(makeEditor(`<p>hi ${ana}</p>`).getHTML());
+        const reEdited = makeEditor(stored);
+        reEdited.commands.insertContent(" more");
+        const users = [
+            { _id: "u1", display: { email: "ana@x.com" } },
+            { _id: "u2", display: { email: "bob@x.com" } },
+        ];
+        expect(attachMentionEmails(extractMentionsFromEditor(reEdited), users)).toEqual([
             { subjectId: "u1", display: { name: "Ana", email: "ana@x.com" } },
         ]);
-        editor.destroy();
+        reEdited.destroy();
+    });
+
+    it("attachMentionEmails drops mentions of users not in the list", () => {
+        const mentions = [{ subjectId: "u9", display: { name: "Gone" } }];
+        expect(attachMentionEmails(mentions, [{ _id: "u1", display: { email: "a@x.com" } }])).toEqual([]);
+        expect(attachMentionEmails(mentions, [{ _id: "u9", display: {} }])).toEqual([]);
     });
 
     it("text without mentions is unchanged and yields none", () => {

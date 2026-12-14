@@ -46,6 +46,7 @@ describe("MentionTextarea (tiptap 3)", () => {
         });
         const [html, mentions] = onChange.mock.calls.at(-1)!;
         expect(html).toContain('data-id="u1"');
+        expect(html).not.toContain("ana@x.com");
         expect(mentions).toEqual([
             { subjectId: "u1", display: { name: "Ana", email: "ana@x.com" } },
         ]);
@@ -99,6 +100,27 @@ describe("MentionTextarea (tiptap 3)", () => {
             view.commands.insertContent("hi @An");
         });
         await waitFor(() => expect(screen.getByText("ana@x.com")).toBeTruthy());
+    });
+
+    it("re-editing a sanitized comment keeps its mention, with the email from usersForMentions", async () => {
+        const onChange = vi.fn();
+        const stored = '<p>hi <span class="mention" data-type="mention" data-id="u1" data-label="Ana">@Ana</span></p>';
+        const { container } = render(
+            <MentionTextarea value={stored} usersForMentions={users} onChange={onChange} />,
+        );
+        const dom = await waitFor(() => {
+            const el = container.querySelector(".tiptap-editor");
+            expect(el).not.toBeNull();
+            return el as HTMLElement;
+        });
+        const view = (dom as unknown as { editor: { commands: { insertContent: (c: string) => boolean } } }).editor;
+        act(() => {
+            view.commands.insertContent(" again");
+        });
+        await waitFor(() => expect(onChange).toHaveBeenCalled());
+        const [html, mentions] = onChange.mock.calls.at(-1)!;
+        expect(html).not.toContain("data-email");
+        expect(mentions).toEqual([{ subjectId: "u1", display: { name: "Ana", email: "ana@x.com" } }]);
     });
 
     it("calls the current onChange after the prop changes", async () => {

@@ -8,7 +8,7 @@ import type {
     SuggestionProps,
 } from "@tiptap/suggestion";
 import { useEffect, useLayoutEffect, useState, useCallback, useRef } from "react";
-import { extractMentionsFromEditor, MentionData } from "../utils/mentionParser";
+import { attachMentionEmails, extractMentionsFromEditor, MentionData } from "../utils/mentionParser";
 import "./MentionTextarea.css";
 
 export interface MentionUser {
@@ -131,7 +131,6 @@ export function MentionTextarea({
             commandRef.current({
                 id: item._id,
                 label: item?.display?.name,
-                email: item?.display?.email,
             });
         }
     }, []);
@@ -249,7 +248,7 @@ export function MentionTextarea({
         },
         onUpdate: ({ editor }) => {
             const html = editor.getHTML();
-            const mentions = extractMentionsFromEditor(editor);
+            const mentions = attachMentionEmails(extractMentionsFromEditor(editor), usersRef.current);
             onChange(html, mentions);
         },
         onFocus: () => setIsFocused(true),

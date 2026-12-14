@@ -67,38 +67,17 @@ describe("sanitizeRichTextHtml", () => {
         expect(sanitizeRichTextHtml(html)).toBe(html);
     });
 
-    it("keeps data-email on mention spans", () => {
-        const html =
-            '<p><span class="mention" data-type="mention" data-id="u1" data-label="Ana" data-email="ana@example.com">@Ana</span></p>';
-        expect(sanitizeRichTextHtml(html)).toBe(html);
-    });
-
-    it("strips data-email outside mention spans", () => {
+    it("strips data-email everywhere, mention spans included (no PII in stored HTML)", () => {
+        expect(
+            sanitizeRichTextHtml(
+                '<p><span class="mention" data-type="mention" data-id="u1" data-label="Ana" data-email="ana@example.com">@Ana</span></p>',
+            ),
+        ).toBe('<p><span class="mention" data-type="mention" data-id="u1" data-label="Ana">@Ana</span></p>');
         expect(sanitizeRichTextHtml('<span data-email="a@example.com">x</span>')).toBe("<span>x</span>");
-        expect(sanitizeRichTextHtml('<span data-type="other" data-email="a@example.com">x</span>')).toBe(
-            '<span data-type="other">x</span>',
-        );
         expect(sanitizeRichTextHtml('<p data-email="a@example.com">x</p>')).toBe("<p>x</p>");
-        expect(sanitizeRichTextHtml('<a href="https://x.example" data-email="a@example.com">x</a>')).not.toContain(
-            "data-email",
+        expect(sanitizeBookHtml('<span data-type="mention" data-email="a@example.com">x</span>')).toBe(
+            '<span data-type="mention">x</span>',
         );
-    });
-
-    it("drops a mention data-email that is not a plain email address", () => {
-        const payloads = [
-            '"><script>alert(1)</script>',
-            "<img src=x onerror=alert(1)>@x.com",
-            "javascript:alert(1)",
-            "a b@example.com",
-            `${"a".repeat(250)}@example.com`,
-        ];
-        for (const payload of payloads) {
-            const escaped = payload.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
-            const out = sanitizeRichTextHtml(
-                `<span data-type="mention" data-id="u1" data-email="${escaped}">@x</span>`,
-            );
-            expect(out).toBe('<span data-type="mention" data-id="u1">@x</span>');
-        }
     });
 
     it("keeps https links and forces rel on target=_blank", () => {
