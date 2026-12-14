@@ -1,6 +1,6 @@
 # @moix197/realtime-server
 
-Standalone Socket.io + Express process for live dashboard updates (Docker mode only; with `NEXT_PUBLIC_REALTIME_DRIVER=none` it is not deployed). Security model, env vars and deploy rules: root README, "Realtime server security".
+Standalone Socket.io + Express 5 process for live dashboard updates (Docker mode only; with `NEXT_PUBLIC_REALTIME_DRIVER=none` it is not deployed). Security model, env vars and deploy rules: root README, "Realtime server security".
 
 ## Process (`src/index.ts`)
 
@@ -12,7 +12,7 @@ Standalone Socket.io + Express process for live dashboard updates (Docker mode o
 
 ### `httpApp.ts`
 
-- `createHttpApp({ getIo, wsSecret, corsOrigin, debug? })`: Express app with `GET /health`, `POST /broadcast` and `POST /disconnect` (both `x-ws-secret`, constant-time; 401 on a missing/wrong secret, 400 on a malformed body, JSON errors only). `/disconnect` takes exactly one of `{ userId }`, `{ userTenantId }`, `{ tenantId }`.
+- `createHttpApp({ getIo, wsSecret, corsOrigin, debug? })`: Express app with `GET /health`, `POST /broadcast` and `POST /disconnect` (both `x-ws-secret`, constant-time; 401 on a missing/wrong secret, 400 on a malformed body, JSON errors only; a body-less POST reaches the handler with `req.body` undefined on Express 5 and answers 400). `/disconnect` takes exactly one of `{ userId }`, `{ userTenantId }`, `{ tenantId }`.
 
 ### `appSecret.ts`
 
@@ -39,4 +39,4 @@ Standalone Socket.io + Express process for live dashboard updates (Docker mode o
 
 ## Tests
 
-`src/__tests__/`: `appSecret.test.ts` (KAT + `resolveWsSecret`), `security.test.ts`, `sessionCookie.test.ts`, `sessionRecheck.test.ts` (fake timers), `httpApp.test.ts` (real Socket.io server + client against `/disconnect`).
+`src/__tests__/`: `appSecret.test.ts` (KAT + `resolveWsSecret`), `security.test.ts`, `sessionCookie.test.ts`, `sessionRecheck.test.ts` (fake timers), `httpApp.test.ts` (real Socket.io server + client against `/health`, `/broadcast` and `/disconnect`: auth, bad bodies, delivery).

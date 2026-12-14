@@ -23,6 +23,13 @@ export type RealtimeServer = IOServer<
     RealtimeSocketData
 >;
 
+/** Answers errors with JSON (4xx keeps its status, anything else is a 500) instead of express's default HTML page. */
+export const jsonErrorHandler: express.ErrorRequestHandler = (error: unknown, _req, res, _next) => {
+    const status: unknown = readOptionalField(error, "status");
+    const isClientError = typeof status === "number" && status >= 400 && status < 500;
+    res.status(isClientError ? status : 500).json({ error: isClientError ? "bad request" : "internal error" });
+};
+
 /**
  * HTTP side of the realtime server: /health plus the WS_SECRET-protected
  * server-to-server control routes (/broadcast, /disconnect). `getIo` is lazy
@@ -123,12 +130,7 @@ export function createHttpApp({
     });
 
     // Malformed / oversized JSON: answer without express's default HTML page (stack trace outside production).
-    const onError: express.ErrorRequestHandler = (error: unknown, _req, res, _next) => {
-        const status: unknown = readOptionalField(error, "status");
-        const isClientError = typeof status === "number" && status >= 400 && status < 500;
-        res.status(isClientError ? status : 500).json({ error: isClientError ? "bad request" : "internal error" });
-    };
-    app.use(onError);
+    app.use(jsonErrorHandler);
 
     return app;
 }
