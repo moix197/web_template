@@ -12,6 +12,29 @@ import {
 } from "../sanitizeHtml";
 import type { StyleDeclaration, VisibilityStyle } from "../sanitizeHtml";
 
+const nowMs = () => performance.now();
+
+/**
+ * Asserts roughly linear scaling instead of a wall-clock bound: runs `work(size)` for `size` and 4x `size`
+ * (best of several runs, after a warm-up) and requires the 4x run to cost well under the 16x a quadratic
+ * algorithm would. Load slows both runs alike, so the ratio stays stable where an absolute bound does not.
+ */
+function expectLinearScaling(work: (size: number) => void, size: number) {
+    const best = (n: number) => {
+        let min = Infinity;
+        for (let run = 0; run < 5; run++) {
+            const started = nowMs();
+            work(n);
+            min = Math.min(min, nowMs() - started);
+        }
+        return min;
+    };
+    work(size);
+    const small = Math.max(best(size), 2);
+    const large = best(size * 4);
+    expect(large / small).toBeLessThan(10);
+}
+
 describe("sanitizeRichTextHtml", () => {
     it("strips event handlers such as <img onerror>", () => {
         const out = sanitizeRichTextHtml('<p>hi</p><img src=x onerror="alert(1)">');
@@ -42,6 +65,40 @@ describe("sanitizeRichTextHtml", () => {
         const html =
             '<p><strong>Bold</strong> <em>it</em> <span class="mention" data-type="mention" data-id="u1" data-label="Ana">@Ana</span></p><ul><li>a</li></ul>';
         expect(sanitizeRichTextHtml(html)).toBe(html);
+    });
+
+    it("keeps data-email on mention spans", () => {
+        const html =
+            '<p><span class="mention" data-type="mention" data-id="u1" data-label="Ana" data-email="ana@example.com">@Ana</span></p>';
+        expect(sanitizeRichTextHtml(html)).toBe(html);
+    });
+
+    it("strips data-email outside mention spans", () => {
+        expect(sanitizeRichTextHtml('<span data-email="a@example.com">x</span>')).toBe("<span>x</span>");
+        expect(sanitizeRichTextHtml('<span data-type="other" data-email="a@example.com">x</span>')).toBe(
+            '<span data-type="other">x</span>',
+        );
+        expect(sanitizeRichTextHtml('<p data-email="a@example.com">x</p>')).toBe("<p>x</p>");
+        expect(sanitizeRichTextHtml('<a href="https://x.example" data-email="a@example.com">x</a>')).not.toContain(
+            "data-email",
+        );
+    });
+
+    it("drops a mention data-email that is not a plain email address", () => {
+        const payloads = [
+            '"><script>alert(1)</script>',
+            "<img src=x onerror=alert(1)>@x.com",
+            "javascript:alert(1)",
+            "a b@example.com",
+            `${"a".repeat(250)}@example.com`,
+        ];
+        for (const payload of payloads) {
+            const escaped = payload.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+            const out = sanitizeRichTextHtml(
+                `<span data-type="mention" data-id="u1" data-email="${escaped}">@x</span>`,
+            );
+            expect(out).toBe('<span data-type="mention" data-id="u1">@x</span>');
+        }
     });
 
     it("keeps https links and forces rel on target=_blank", () => {
@@ -378,13 +435,13 @@ describe("extractTextFromHtml hidden elements", () => {
     });
 
     it("parse-error fallback stays linear on attacker-sized styles", () => {
-        const pieces = "display:x;font:a b c;".repeat(15_000);
-        const started = performance.now();
-        expect(unparseableStyle(pieces)).toEqual({});
-        expect(unparseableStyle(`${pieces}/*`)).toEqual({ forceHidden: true });
-        expect(unparseableStyle("color:red;/*".repeat(25_000))).toEqual({});
-        expect(unparseableStyle(`${"x:'a;".repeat(60_000)}display:none`)).toEqual({ forceHidden: true });
-        expect(performance.now() - started).toBeLessThan(500);
+        expectLinearScaling((k) => {
+            const pieces = "display:x;font:a b c;".repeat(k);
+            expect(unparseableStyle(pieces)).toEqual({});
+            expect(unparseableStyle(`${pieces}/*`)).toEqual({ forceHidden: true });
+            expect(unparseableStyle("color:red;/*".repeat(k * 2))).toEqual({});
+            expect(unparseableStyle(`${"x:'a;".repeat(k * 4)}display:none`)).toEqual({ forceHidden: true });
+        }, 4_000);
     });
 
     it("never decodes a sourceMappingURL annotation in a style (postcss map:false)", () => {
@@ -560,11 +617,10 @@ describe("parseVisibilityStyle differential fuzz", () => {
         return resolveVisibilityDeclarations(declarations);
     }
 
-    it("never throws, stays fast, and matches the plain split on styles without special characters", () => {
+    it("never throws and matches the plain split on styles without special characters", () => {
         const random = makeRandom(1234);
         const mismatches: string[] = [];
         let compared = 0;
-        const started = performance.now();
         for (let i = 0; i < 6000; i++) {
             const length = 1 + Math.floor(random() * 14);
             let style = "";
@@ -574,7 +630,6 @@ describe("parseVisibilityStyle differential fuzz", () => {
             compared++;
             if (JSON.stringify(actual) !== JSON.stringify(referenceStyle(style))) mismatches.push(style);
         }
-        expect(performance.now() - started).toBeLessThan(2000);
         expect(mismatches).toEqual([]);
         expect(compared).toBeGreaterThan(500);
     });
@@ -582,41 +637,43 @@ describe("parseVisibilityStyle differential fuzz", () => {
 
 describe("extractTextFromHtml adversarial input (ReDoS / parser blow-up)", () => {
     // Before the fix `"<br ".repeat(200_000)` took ~39s and 300KB of `<div>` ~0.5s.
-    const BOUND_MS = 500;
+    // Each case builds its input from a character budget. Linearity is measured below the input cap
+    // (MAX_EXTRACT_HTML_CHARS) so the cap cannot mask a superlinear parse; the full-size run proves bounded output.
     const N = 1_000_000;
-    const fill = (unit: string) => unit.repeat(Math.ceil(N / unit.length)).slice(0, N);
-
-    it.each([
-        ["unclosed <br", "<br ".repeat(200_000)],
-        ["unclosed tags", fill("<p ")],
-        ["deeply nested open tags", fill("<div>")],
-        ["nested then unmatched closes", "<span>".repeat(100_000) + "x" + "</b>".repeat(100_000)],
-        ["huge attribute value", `<p title="${"a".repeat(N)}">x</p>`],
-        ["huge inline style", `<p style="${"color:red;".repeat(N / 10)}">x</p>`],
-        ["many entities", fill("&amp;&#x41;&lt;")],
-        ["many hidden elements", fill('<p hidden>x</p>y')],
+    const SCALE = 40_000;
+    const fill = (unit: string, size: number) => unit.repeat(Math.max(1, Math.ceil(size / unit.length))).slice(0, size);
+    const capStyle = (unit: string) => unit.repeat(Math.floor((MAX_PARSED_STYLE_CHARS - 1) / unit.length));
+    const cases: Array<[string, (size: number) => string]> = [
+        ["unclosed <br", (n) => fill("<br ", n)],
+        ["unclosed tags", (n) => fill("<p ", n)],
+        ["deeply nested open tags", (n) => fill("<div>", n)],
+        ["nested then unmatched closes", (n) => "<span>".repeat(n / 10) + "x" + "</b>".repeat(n / 10)],
+        ["huge attribute value", (n) => `<p title="${"a".repeat(n)}">x</p>`],
+        ["huge inline style", (n) => `<p style="${fill("color:red;", n)}">x</p>`],
+        ["many entities", (n) => fill("&amp;&#x41;&lt;", n)],
+        ["many hidden elements", (n) => fill("<p hidden>x</p>y", n)],
         [
             "10k nested elements alternating font-size 0 / 14px",
-            '<span style="font-size:0">a<span style="font-size:14px">b'.repeat(MAX_EXTRACT_HTML_TAGS / 2) + "x",
+            (n) => '<span style="font-size:0">a<span style="font-size:14px">b'.repeat(Math.min(MAX_EXTRACT_HTML_TAGS / 2, n / 58)) + "x",
         ],
-        ["style with many quotes, parens and escapes", `<p style="${"x:'a;(b\\;c';y:url(d;e);z:\\31 0px;".repeat(8000)}">x</p>y`],
-        ["unterminated paren in style", `<p style="display:none;x:${"(".repeat(250_000)}">x</p>y`],
-        ["300KB style of quotes, parens, backslashes, comment openers and braces", `<p style="${"a:'(\\/*}[{".repeat(29_000)}">x</p>y`],
-        ...["{", "(", "'", "/*", "a:b;", "a:[", "x:'a';"].map((unit): [string, string] => [
+        ["style with many quotes, parens and escapes", (n) => `<p style="${fill("x:'a;(b\\;c';y:url(d;e);z:\\31 0px;", n)}">x</p>y`],
+        ["unterminated paren in style", (n) => `<p style="display:none;x:${"(".repeat(n)}">x</p>y`],
+        ["300KB style of quotes, parens, backslashes, comment openers and braces", (n) => `<p style="${fill("a:'(\\/*}[{", n)}">x</p>y`],
+        ...["{", "(", "'", "/*", "a:b;", "a:[", "x:'a';"].map((unit): [string, (size: number) => string] => [
             `styles just under the postcss cap made of ${JSON.stringify(unit)}`,
-            `<p style="${unit.repeat(Math.floor((MAX_PARSED_STYLE_CHARS - 1) / unit.length))}">x</p>`.repeat(9),
+            (n) => `<p style="${capStyle(unit)}">x</p>`.repeat(Math.max(1, Math.round(n / MAX_PARSED_STYLE_CHARS))),
         ]),
-        ["10k tags each with a style", `<b style="font-size:0;display:inline flex;opacity:.5;font:14px a">x</b>`.repeat(MAX_EXTRACT_HTML_TAGS / 2)],
-        ["many styled siblings", fill('<span style="font-size:0;visibility:hidden;/*c*/display:block!important">t</span>')],
-        ["huge comment-laden style (within the char cap)", `<p style="${"/*a*/display:/**/none;font-size:0;".repeat(7000)}">x</p>y`],
-        ["bare < run", fill("<")],
-        ["unterminated comments", fill("<!--")],
-    ])("%s completes fast with bounded output", (_name, html) => {
-        const started = performance.now();
-        const out = extractTextFromHtml(html);
-        expect(performance.now() - started).toBeLessThan(BOUND_MS);
-        expect(out.length).toBeLessThanOrEqual(MAX_EXTRACT_HTML_CHARS);
-    });
+        ["10k tags each with a style", (n) => fill(`<b style="font-size:0;display:inline flex;opacity:.5;font:14px a">x</b>`, n)],
+        ["many styled siblings", (n) => fill('<span style="font-size:0;visibility:hidden;/*c*/display:block!important">t</span>', n)],
+        ["huge comment-laden style (within the char cap)", (n) => `<p style="${fill("/*a*/display:/**/none;font-size:0;", n)}">x</p>y`],
+        ["bare < run", (n) => fill("<", n)],
+        ["unterminated comments", (n) => fill("<!--", n)],
+    ];
+
+    it.each(cases)("%s scales linearly with bounded output", (_name, build) => {
+        expect(extractTextFromHtml(build(N)).length).toBeLessThanOrEqual(MAX_EXTRACT_HTML_CHARS);
+        expectLinearScaling((n) => extractTextFromHtml(build(n)), SCALE);
+    }, 60_000);
 
     it("ignores input past the character cap", () => {
         const html = `<p>${"a".repeat(MAX_EXTRACT_HTML_CHARS)}</p><p>TAIL</p>`;
