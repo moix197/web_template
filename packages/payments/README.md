@@ -335,6 +335,7 @@ All routes live under `apps/base-app/src/app/api/`. The payment routes resolve t
 
 - **One-time payments are unsupported.** `createOneTimePayment`, `capturePayment`, and `getPaymentDetails` all `throw new Error("MercadoPago: one-time payments not supported in v1")`.
 - **ARS-only.** `createSubscriptionPlan` retains the ARS guard and throws `MercadoPago subscriptions require ARS currency` immediately for any non-ARS plan currency.
+- **SDK (`mercadopago` 3.x, native `fetch`, no runtime deps).** Every client is built with `MERCADOPAGO_REQUEST_OPTIONS` (module-private): 10 s timeout, 2 retries on 500/502/503/504 only, the SDK 2 budget (SDK 3 defaults to 60 s, 3 retries and retries 429). Write retries reuse one SDK-generated `X-Idempotency-Key`. SDK 3 throws typed `MercadoPagoError` subclasses (`MPNotFoundError`, `MPAuthenticationError`, ...); the provider reads their `message`, so its thrown error texts are unchanged. The SDK's own `WebhookSignatureValidator` is not used: `verifyWebhookSignature` stays the only signature check.
 
 ### No-plan hosted subscription flow
 

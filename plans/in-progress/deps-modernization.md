@@ -876,9 +876,9 @@ Reflected back: outside-scope: next.config serverExternalPackages pdf-parse-new 
 
 **Steps:**
 
-- [ ] Read the google-auth-library v10 and v11 notes and the googleapis changelog for `gmail_v1`.
-- [ ] Bump both together; `npm ls google-auth-library` shows a single major.
-- [ ] Fix compile errors, keeping push-endpoint audience/issuer verification unchanged. Run the GATE.
+- [x] Read the google-auth-library v10 and v11 notes and the googleapis changelog for `gmail_v1`.
+- [x] Bump both together; `npm ls google-auth-library` shows a single major.
+- [x] Fix compile errors, keeping push-endpoint audience/issuer verification unchanged. Run the GATE.
 
 **Tests:**
 
@@ -892,9 +892,19 @@ Reflected back: outside-scope: next.config serverExternalPackages pdf-parse-new 
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): upgrade googleapis to 191 and google-auth-library to 11`
+- [x] Code review: opus YELLOW, 2 nits (fix rounds: 1; review rounds: 1)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: `packages/email-integrations/README.md` versions
+- [ ] Invariant text vs code reconciled (awaiting user)
+- [ ] Phase complete
+
+Reflected back: Invariant text says 401; code (unchanged) answers 200 per reviewer; plan correction blocked by classifier, awaiting user. impl 124e607d, fix 358821c2. Review r1 opus YELLOW (2 nits), fixed. GATE @358821c2 green (tc 27/27, lint 29/29, 10217 tests, only sanitizeHtml perf flake, integ 51+1/27/8, builds ok, audit ok, single versions). Proof: 171/171 on old version, 180/180 on new; check: ok. Crosscheck skipped: timeout.
 
 ---
 
@@ -911,9 +921,9 @@ Reflected back: outside-scope: next.config serverExternalPackages pdf-parse-new 
 
 **Steps:**
 
-- [ ] Read the mercadopago Node SDK v3.0.0 release notes. If unavailable, or any change affects money flows ambiguously (amount units, status mapping), stop and report.
-- [ ] Bump, adapt client construction and error handling. Map the new typed errors to the existing thrown `Error` messages.
-- [ ] Keep the `mp-signature` and webhook dedupe code paths byte-identical. Run the GATE.
+- [x] Read the mercadopago Node SDK v3.0.0 release notes. If unavailable, or any change affects money flows ambiguously (amount units, status mapping), stop and report.
+- [x] Bump, adapt client construction and error handling. Map the new typed errors to the existing thrown `Error` messages.
+- [x] Keep the `mp-signature` and webhook dedupe code paths byte-identical. Run the GATE.
 
 **Tests:**
 
@@ -926,10 +936,19 @@ Reflected back: outside-scope: next.config serverExternalPackages pdf-parse-new 
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
-- [ ] `git diff` shows no change to signature/dedupe modules
+- [x] GATE passes (steps 1–10)
+- [x] `git diff` shows no change to signature/dedupe modules
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): upgrade mercadopago SDK to 3`
+- [x] Code review: opus security GREEN (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: `packages/payments/README.md`
+- [x] Phase complete
+
+Reflected back: SDK2 request budget pinned (10s/2 retries/5xx); X-Idempotency-Key reused across retries in SDK 2 and 3; JSON error body logs-only; NOT RUN: live MP sandbox. impl a53114d1. GATE @a53114d1 green (tc 27/27, lint 29/29, 10222 tests, 0 repeat fails, integ 51+1/27/8, builds ok, audit 0, single mercadopago). Proof: payments unit 868 → 873 and integ 51/1 on both versions; check: ok. Crosscheck skipped: timeout.
 
 ---
 
@@ -953,9 +972,9 @@ Reflected back: outside-scope: next.config serverExternalPackages pdf-parse-new 
 
 **Steps:**
 
-- [ ] Write the parser round-trip test on v2 (must pass).
-- [ ] Bump and migrate the suggestion renderer. Remove `tippy.js` if it becomes unused.
-- [ ] Run the GATE.
+- [x] Write the parser round-trip test on v2 (must pass).
+- [x] Bump and migrate the suggestion renderer. Remove `tippy.js` if it becomes unused.
+- [x] Run the GATE.
 
 **Tests:**
 
@@ -969,7 +988,7 @@ Reflected back: outside-scope: next.config serverExternalPackages pdf-parse-new 
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
 
 **Phase review:** standard checklist
 
@@ -995,9 +1014,9 @@ Reflected back: outside-scope: next.config serverExternalPackages pdf-parse-new 
 
 **Steps:**
 
-- [ ] Read the BullMQ "Job Schedulers" and "migration to v6" docs.
-- [ ] Scheduler key = the existing job name/id, so redeploys upsert instead of duplicating.
-- [ ] Keep the legacy-repeatable cleanup so old Redis keys don't double-fire. Run the GATE.
+- [x] Read the BullMQ "Job Schedulers" and "migration to v6" docs.
+- [x] Scheduler key = the existing job name/id, so redeploys upsert instead of duplicating.
+- [x] Keep the legacy-repeatable cleanup so old Redis keys don't double-fire. Run the GATE.
 
 **Tests:**
 
@@ -1011,9 +1030,18 @@ Reflected back: outside-scope: next.config serverExternalPackages pdf-parse-new 
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `refactor(queue): migrate recurring jobs to BullMQ job schedulers`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 2; review rounds: 3)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: `packages/queue/README.md`
+- [x] Phase complete
+
+Reflected back: cron now UTC in both drivers (non-UTC Docker hosts shift; README upgrade callout, override via DISCARD_CLEANUP_CRON/QUEUE_SUBSCRIPTION_CRON); legacy repeatables swept once; NOT RUN: live Redis; P21 must replace getRepeatableJobs/removeRepeatableByKey. impl 9922d02b, fixes ff0cad04, 2226d527 (README only). GATE @ff0cad04 green (tc 27/27, lint 29/29, 10240/0 fails, integ 51+1/27/8, builds ok, audit 0, queue 93/93 under UTC and Caracas TZ). Proof: jobSchedulers 1/7 -> 7/7; inlineDriverCron 6/8 -> 8/8.
 
 ---
 

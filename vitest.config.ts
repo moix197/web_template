@@ -51,6 +51,7 @@ export default defineConfig({
             "packages/payments",
             "packages/pdf_handler",
             "packages/queue",
+            "packages/text_editor",
             "packages/rate-limit",
             "packages/realtime-server",
             "packages/server-helpers",
