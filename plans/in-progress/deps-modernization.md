@@ -1058,10 +1058,10 @@ Reflected back: cron now UTC in both drivers (non-UTC Docker hosts shift; README
 
 **Steps:**
 
-- [ ] Confirm Phase 20 landed; no `repeat` usage remains.
-- [ ] Bump, fix removed APIs. `npm ls ioredis cron-parser` shows a single ioredis 5.x and a single cron-parser 5.x.
-- [ ] Recheck the ioredis 6 skip: note in the commit body whether bullmq 6 docs now state RESP3/ioredis 6 support.
-- [ ] Run the GATE.
+- [x] Confirm Phase 20 landed; no `repeat` usage remains.
+- [x] Bump, fix removed APIs. `npm ls ioredis cron-parser` shows a single ioredis 5.x and a single cron-parser 5.x.
+- [x] Recheck the ioredis 6 skip: note in the commit body whether bullmq 6 docs now state RESP3/ioredis 6 support.
+- [x] Run the GATE.
 
 **Tests:**
 
@@ -1073,9 +1073,17 @@ Reflected back: cron now UTC in both drivers (non-UTC Docker hosts shift; README
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): upgrade bullmq to 6`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 2; review rounds: 3)
+- [x] Review-driven changes reflected in plan
+- [x] Phase complete
+
+Reflected back: legacy sweep via getBackend().getJobSchedulersRange + delayed legacy-job removal (paged 500); instrumentation startWorkers nodejs-only (edge build); ioredis 6 skip stands; NOT RUN: live Redis. impl 7444f808, fixes 2ab485b0, c6788d08. GATE @2ab485b0 green (tc 27/27, lint 29/29, 10244/0 fails, integ 51+1/27/8, builds ok, audit 0, single bullmq 6.7.14 and ioredis 5.11.1); r2 fix verified by r3 (queue 97/97, tc 27/27). Proof: jobSchedulers 7 fail -> 8/8; regression tests red->green. Redgreen check: ok; crosscheck skipped: timeout.
 
 ---
 
