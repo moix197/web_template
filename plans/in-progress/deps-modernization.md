@@ -152,11 +152,11 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Steps:**
 
-- [ ] For each inventory row, `npm install <pkg>@^<target> -w <workspace>` (root: omit `-w`). For react/react-dom, edit the exact pin and the override to `19.3.1` together, then `npm install`.
-- [ ] Don't touch mongoose/mongodb/zod ranges or overrides. No bare `npm update`.
-- [ ] Re-run `npm outdated --all --json`; every remaining direct entry is an inventory major or `mongodb`.
-- [ ] `npm ls @tiptap/core react react-dom ioredis` shows one version each: tiptap 2.27.3, ioredis 5.11.1.
-- [ ] Run the GATE.
+- [x] For each inventory row, `npm install <pkg>@^<target> -w <workspace>` (root: omit `-w`). For react/react-dom, edit the exact pin and the override to `19.3.1` together, then `npm install`. (evidence: impl 3b8f1033, fix 931c15c6)
+- [x] Don't touch mongoose/mongodb/zod ranges or overrides. No bare `npm update`. (evidence: GATE step 10 diff check green @931c15c6)
+- [ ] Re-run `npm outdated --all --json`; every remaining direct entry is an inventory major or `mongodb`. (no recorded P1 evidence; superseded by Phase 23 outdated check)
+- [ ] `npm ls @tiptap/core react react-dom ioredis` shows one version each: tiptap 2.27.3, ioredis 5.11.1. (no recorded P1 evidence; tiptap since moved to 3.x in a later phase, so not re-checkable at head)
+- [x] Run the GATE. (evidence: GATE @931c15c6 green: tc 27/27, 10178 tests, integ 51+1/27/8, builds ok)
 
 **Tests:**
 
@@ -169,8 +169,8 @@ Reply: `GATE <where>@<sha> | tc | lint | tests files/tests | integ payments/db/b
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10: clean `.next`, typecheck, lint, test, integration payments/db/base-app, build, Vercel build, audit + Mongo/Zod diff check)
-- [ ] `npm ls` single-version checks above pass
+- [x] GATE passes (steps 1–10: clean `.next`, typecheck, lint, test, integration payments/db/base-app, build, Vercel build, audit + Mongo/Zod diff check) (evidence: GATE @931c15c6 green; merged to develop 4f2b9227 with green verify gate)
+- [ ] `npm ls` single-version checks above pass (no recorded P1 evidence; see note on Steps)
 
 **Phase review:**
 
@@ -1144,6 +1144,8 @@ Reflected back: next-auth ignore limited to major+minor (orchestrator decision p
 **This phase runs after all other phases are complete.**
 **Mode:** afk
 **Model:** opus
+
+**Left for Dependabot (newer upstream patches released after this plan, not bumped):** jsdom 31.3.0, nodemailer 10.6.7, papaparse 5.7.2, @types/papaparse 5.5.3, tsx 4.23.16.
 
 **Overall success criteria:**
 
