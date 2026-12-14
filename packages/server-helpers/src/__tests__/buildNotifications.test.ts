@@ -212,7 +212,48 @@ describe("buildNotifications", () => {
 		const result = await buildNotifications(args);
 		expect(result).toHaveLength(1);
 		expect(result[0].recipientId).toBe(targetId);
-		// specificUsers does not hit the roles query
+		// specificUsers ids are confirmed with a tenant-scoped lookup
+		expect(model.find).toHaveBeenCalledWith({
+			_id: { $in: [targetId] },
+			tenantId: TENANT_ID,
+		});
+	});
+
+	it("specificUsers: comment mentions notify only memberships of the item's tenant", async () => {
+		const ana = new Types.ObjectId();
+		const foreign = new Types.ObjectId();
+		// The tenant-scoped find returns only Ana: `foreign` belongs to another tenant.
+		const model = makeUserTenantsModel([{ _id: ana, display: { name: "Ana", email: "ana@x.com" } }]);
+		const args = makeArgs({
+			recipients: { type: "specificUsers", fields: ["mentions.*.subjectId"] },
+			models: { userTenants: model },
+		});
+		args.itemValues.tenantId = String(TENANT_ID);
+		args.itemValues.mentions = [
+			{ subjectId: String(ana), display: { name: "Ana" } },
+			{ subjectId: String(foreign), display: { name: "Eve" } },
+			{ subjectId: "not-an-id", display: { name: "Bad" } },
+		];
+
+		const result = await buildNotifications(args);
+		expect(result.map((n) => String(n.recipientId))).toEqual([String(ana)]);
+		const filter = model.find.mock.calls[0][0];
+		expect(filter.tenantId).toEqual(TENANT_ID);
+		expect(filter._id.$in.map(String)).toEqual([String(ana), String(foreign)]);
+	});
+
+	it("specificUsers: no tenantId means no recipients and no lookup", async () => {
+		const target = new Types.ObjectId();
+		const model = makeUserTenantsModel([{ _id: target, display: { name: "T", email: "t@x.com" } }]);
+		const args = makeArgs({
+			recipients: { type: "specificUsers", fields: ["assignedTo"] },
+			models: { userTenants: model },
+		});
+		args.itemValues.assignedTo = target;
+		args.itemValues.tenantId = undefined;
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+
+		expect(await buildNotifications(args)).toEqual([]);
 		expect(model.find).not.toHaveBeenCalled();
 	});
 

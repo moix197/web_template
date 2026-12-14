@@ -7,7 +7,7 @@ Built on Tiptap 3 (`@tiptap/core`, `@tiptap/pm`, `@tiptap/react`, `@tiptap/start
 ## API / Available Methods & Components
 
 - `MentionTextarea` (props: `value`, `onChange(html, mentions)`, `usersForMentions`, `placeholder`, `className`, `rows`, `autoFocus`)
-- `extractMentionsFromEditor(editor)`, `extractMentionIds(editor)`, `validateMentions(mentions, validIds)`
+- `extractMentionsFromEditor(editor)` (id + name only; mention HTML carries no email), `attachMentionEmails(mentions, users)` (adds emails by id from the in-memory user list, drops unknown users), `extractMentionIds(editor)`, `validateMentions(mentions, validIds)`
 - Deprecated: `parseMentionsFromHTML(html)`, `htmlToPlainText(html)`
 
 Output HTML must still be rendered through `sanitizeRichTextHtml`.
