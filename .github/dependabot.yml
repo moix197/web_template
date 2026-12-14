@@ -14,26 +14,44 @@ updates:
       radix-ui-family:
         patterns:
           - "@radix-ui/*"
+        update-types:
+          - minor
+          - patch
       tiptap-family:
         patterns:
           - "@tiptap/*"
+        update-types:
+          - minor
+          - patch
       vitest-family:
         patterns:
           - "vitest"
           - "@vitest/*"
+        update-types:
+          - minor
+          - patch
       google-family:
         patterns:
           - "googleapis"
           - "google-auth-library"
+        update-types:
+          - minor
+          - patch
       tailwind-family:
         patterns:
           - "tailwindcss"
           - "@tailwindcss/*"
+        update-types:
+          - minor
+          - patch
       react-family:
         patterns:
           - "react"
           - "react-dom"
           - "@types/react*"
+        update-types:
+          - minor
+          - patch
       prod-minor-patch:
         dependency-type: production
         update-types:

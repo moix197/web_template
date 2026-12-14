@@ -4380,7 +4380,7 @@ rs.status()                         # Then, inside mongosh: replica set status
 
 ## Dependency updates
 
-Dependabot (`.github/dependabot.yml`) runs weekly (Monday) for npm and GitHub Actions. Family groups come first because a dependency joins the first group it matches: radix, tiptap, vitest, google (`googleapis` + `google-auth-library`), tailwind, react (`react`, `react-dom`, `@types/react*`). The rest fall into `prod-minor-patch` and `dev-minor-patch`. Majors arrive as individual PRs. GitHub Actions minor/patch updates are one group.
+Dependabot (`.github/dependabot.yml`) runs weekly (Monday) for npm and GitHub Actions. Family groups come first because a dependency joins the first group it matches: radix, tiptap, vitest, google (`googleapis` + `google-auth-library`), tailwind, react (`react`, `react-dom`, `@types/react*`). The rest fall into `prod-minor-patch` and `dev-minor-patch`. Family groups take minor/patch only, so majors (including family majors) arrive as individual PRs. GitHub Actions minor/patch updates are one group.
 
 **Skip list** (ignored in `dependabot.yml`; revisit when the reason changes):
 
