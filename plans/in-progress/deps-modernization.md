@@ -972,9 +972,9 @@ Reflected back: SDK2 request budget pinned (10s/2 retries/5xx); X-Idempotency-Ke
 
 **Steps:**
 
-- [ ] Write the parser round-trip test on v2 (must pass).
-- [ ] Bump and migrate the suggestion renderer. Remove `tippy.js` if it becomes unused.
-- [ ] Run the GATE.
+- [x] Write the parser round-trip test on v2 (must pass).
+- [x] Bump and migrate the suggestion renderer. Remove `tippy.js` if it becomes unused.
+- [x] Run the GATE.
 
 **Tests:**
 
@@ -988,7 +988,7 @@ Reflected back: SDK2 request budget pinned (10s/2 retries/5xx); X-Idempotency-Ke
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
 
 **Phase review:** standard checklist
 
