@@ -10,9 +10,9 @@ import {
     getPaymentIndexStatus,
     PaymentIndexesUnavailableError,
 } from "../helpers/paymentIndexGate";
-import { processPaymentWebhook } from "../helpers/webhook";
+import { createRecurringInvoiceAndTransaction, processPaymentWebhook } from "../helpers/webhook";
 import { dispatchWebhookEvent } from "../helpers/webhookDispatcher";
-import type { ModelRegistry } from "../documents";
+import type { ModelRegistry, SubscriptionDoc } from "../documents";
 
 const TENANT_ID = "aaaaaaaaaaaaaaaaaaaaaaaa";
 const DUPLICATE_KEY = Object.assign(new Error("E11000 duplicate key error"), { code: 11000, codeName: "DuplicateKey" });
@@ -109,8 +109,10 @@ describe("ensurePaymentIndexes", () => {
         );
         expect(getPaymentIndexStatus(models)).toEqual({ status: "failed", failedAttempts: 1, errorCode: "DuplicateKey" });
 
-        // Inside the backoff window: refused without touching the DB.
-        await expect(ensurePaymentIndexes(models)).rejects.toBeInstanceOf(PaymentIndexesUnavailableError);
+        // Inside the backoff window: refused without touching the DB, carrying the last build error.
+        const refused = await ensurePaymentIndexes(models).catch((error: unknown) => error);
+        expect(refused).toBeInstanceOf(PaymentIndexesUnavailableError);
+        expect((refused as Error).cause).toBe(DUPLICATE_KEY);
         expect(transactions.createIndexes).toHaveBeenCalledTimes(1);
 
         // Duplicates removed (createIndexes now succeeds); the next attempt after the window recovers.
@@ -147,6 +149,21 @@ describe("payment write paths", () => {
         deps.getDataFromDb.mockResolvedValueOnce([{ _id: "bbbbbbbbbbbbbbbbbbbbbbbb", amountDue: 10, currency: "USD" }] as never[]);
 
         await expect(processPaymentWebhook(captureParams(models), deps)).rejects.toBeInstanceOf(PaymentIndexesUnavailableError);
+        expect(deps.addItemToDb).not.toHaveBeenCalled();
+        expect(deps.updateItemFromDb).not.toHaveBeenCalled();
+    });
+
+    it("a recurring charge is refused with no invoice or transaction write while the index build fails", async () => {
+        const { transactions, models } = makeRegistry();
+        transactions.createIndexes.mockRejectedValue(DUPLICATE_KEY);
+        const deps = makeWriteDeps();
+        const subscription = { _id: "dddddddddddddddddddddddd", tenantId: TENANT_ID, status: "active" } as unknown as SubscriptionDoc;
+
+        await expect(createRecurringInvoiceAndTransaction(
+            { subscription, saleId: "SALE-1", amount: 10, currency: "USD", tenantId: TENANT_ID, provider: "paypal", meta: {}, models },
+            deps,
+        )).rejects.toBeInstanceOf(PaymentIndexesUnavailableError);
+        expect(deps.getDataFromDb).not.toHaveBeenCalled();
         expect(deps.addItemToDb).not.toHaveBeenCalled();
         expect(deps.updateItemFromDb).not.toHaveBeenCalled();
     });

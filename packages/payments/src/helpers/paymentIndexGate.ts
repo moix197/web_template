@@ -26,6 +26,7 @@ interface GateState {
     attempt: number;
     failedAt?: number;
     lastErrorCode?: string;
+    lastError?: unknown;
     inflight?: Promise<void>;
 }
 
@@ -82,10 +83,12 @@ async function buildIndexes(model: IndexModel, state: GateState): Promise<void> 
         state.ready = true;
         state.attempt = 0;
         state.lastErrorCode = undefined;
+        state.lastError = undefined;
     } catch (error) {
         state.attempt += 1;
         state.failedAt = Date.now();
         state.lastErrorCode = errorCodeOf(error);
+        state.lastError = error;
         console.error("[payments] Payment unique index build failed; payment writes refused until it succeeds", {
             model: Reflect.get(model, "modelName"),
             errorCode: state.lastErrorCode,
@@ -99,7 +102,7 @@ function ensureModelIndexes(model: IndexModel): Promise<void> {
     const state = gateState(model);
     if (state.ready) return Promise.resolve();
     if (state.inflight) return state.inflight;
-    if (isInBackoff(state)) return Promise.reject(new PaymentIndexesUnavailableError(state.lastErrorCode));
+    if (isInBackoff(state)) return Promise.reject(new PaymentIndexesUnavailableError(state.lastError));
     const inflight = buildIndexes(model, state).finally(() => {
         if (state.inflight === inflight) state.inflight = undefined;
     });
