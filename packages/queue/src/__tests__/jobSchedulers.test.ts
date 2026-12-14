@@ -75,7 +75,10 @@ function resetFakes(entries: FakeRepeatEntry[], delayed: FakeDelayedJob[] = []):
     fake.upsertJobScheduler.mockResolvedValue({});
     fake.close.mockResolvedValue(undefined);
     fake.getJobSchedulersRange.mockImplementation(async () => fake.entries.flatMap((e, i) => [e.key, String(i)]));
-    fake.getDelayed.mockImplementation(async () => [...fake.delayed]);
+    // BullMQ ranges are inclusive; end -1 means "to the end".
+    fake.getDelayed.mockImplementation(async (start = 0, end = -1) =>
+        fake.delayed.slice(start, end === -1 ? undefined : end + 1)
+    );
     fake.remove.mockImplementation(async (id: string) => {
         fake.delayed = fake.delayed.filter((j) => j.id !== id);
         return 1;
@@ -175,6 +178,20 @@ describe("QueueManager recurring jobs: BullMQ job schedulers", () => {
         expect(fake.remove).toHaveBeenCalledTimes(1);
         expect(fake.remove).toHaveBeenCalledWith(legacyNext.id);
         expect(fake.delayed).toEqual([schedulerNext, plain]);
+    });
+
+    it("pages the delayed set in batches of 500 and removes a legacy match beyond the first page", async () => {
+        const plain = Array.from({ length: 1000 }, (_, i): FakeDelayedJob => ({ id: String(i) }));
+        const legacyNext: FakeDelayedJob = { id: "repeat:9a8b7c:1700000000000", repeatJobKey: LEGACY_COLON.key };
+        const delayed = [...plain.slice(0, 700), legacyNext, ...plain.slice(700)];
+        resetFakes([LEGACY_COLON], delayed);
+
+        await QueueManager.removeAllRepeatingJobs("q");
+
+        expect(fake.getDelayed.mock.calls).toEqual([[0, 499], [500, 999], [1000, 1499]]);
+        expect(fake.remove).toHaveBeenCalledTimes(1);
+        expect(fake.remove).toHaveBeenCalledWith(legacyNext.id);
+        expect(fake.delayed).toEqual(plain);
     });
 
     it("skips the delayed-job scan when no legacy key exists", async () => {

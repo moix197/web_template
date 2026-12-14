@@ -36,6 +36,8 @@ const FAILED_REASON_MAX_LEN = 500;
 // Max jobs returned per state by `getJobsByQueue` — prevents accidental
 // dashboard fetches from pulling thousands of records.
 const JOB_LIST_LIMIT = 50;
+// Delayed jobs read per page by the one-time legacy repeatable sweep.
+const LEGACY_DELAYED_PAGE_SIZE = 500;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null;
@@ -424,16 +426,20 @@ class QueueManagerClass {
     /**
      * An old `name:jobId:...` key's next delayed job has a hashed id that
      * `removeJobScheduler` doesn't find; remove it by its `repeatJobKey` so it
-     * doesn't run once more next to the new scheduler.
+     * doesn't run once more next to the new scheduler. Pages through the
+     * delayed set and removes only after the scan, so indices stay stable.
      */
     private async removeLegacyDelayedJobs(queue: Queue, legacyKeys: Set<string>): Promise<void> {
-        const delayed = await queue.getDelayed();
+        const matches: string[] = [];
 
-        for (const job of delayed) {
-            if (job.id && job.repeatJobKey && legacyKeys.has(job.repeatJobKey)) {
-                await queue.remove(job.id);
+        for (let start = 0; ; start += LEGACY_DELAYED_PAGE_SIZE) {
+            const page = await queue.getDelayed(start, start + LEGACY_DELAYED_PAGE_SIZE - 1);
+            for (const job of page) {
+                if (job.id && job.repeatJobKey && legacyKeys.has(job.repeatJobKey)) matches.push(job.id);
             }
+            if (page.length < LEGACY_DELAYED_PAGE_SIZE) break;
         }
+        for (const id of matches) await queue.remove(id);
     }
 
     /**
