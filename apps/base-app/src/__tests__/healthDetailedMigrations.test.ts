@@ -17,6 +17,13 @@ vi.mock("@moix197/queue/server", () => ({
     getRedisOptionsFromEnv: vi.fn(() => ({})),
     isInlineQueueDriver: vi.fn(() => true),
 }));
+const paymentMocks = vi.hoisted(() => ({
+    ensurePaymentIndexes: vi.fn(async () => undefined),
+    getPaymentIndexStatus: vi.fn((): { status: string; failedAttempts?: number; errorCode?: string } => ({ status: "ready" })),
+}));
+
+vi.mock("@moix197/payments/server", () => paymentMocks);
+vi.mock("@/data/models/models", () => ({ basicModels: { transactions: {}, webhookEvents: {} } }));
 vi.mock("@/data/models/MigrationRun.model", () => ({ default: { name: "MigrationRun" } }));
 vi.mock("@/migrations", () => ({ migrations: [{ id: "2026-01-01-example", up: async () => undefined }] }));
 
@@ -32,6 +39,8 @@ beforeEach(() => {
     vi.stubEnv("HEALTH_SECRET", "s3cret");
     dbMocks.getMigrationsStatus.mockReset();
     dbMocks.getSystemTenantId.mockReturnValue(TENANT_ID);
+    paymentMocks.ensurePaymentIndexes.mockReset().mockResolvedValue(undefined);
+    paymentMocks.getPaymentIndexStatus.mockReset().mockReturnValue({ status: "ready" });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
@@ -105,5 +114,39 @@ describe("GET /api/health/detailed: migrations", () => {
 
         expect(res.status).toBe(503);
         expect(body.migrations).toBeUndefined();
+    });
+});
+
+describe("GET /api/health/detailed: payment unique indexes", () => {
+    it("no bearer → 401, the index build is NOT tried", async () => {
+        const res = await GET(makeRequest());
+
+        expect(res.status).toBe(401);
+        expect(paymentMocks.ensurePaymentIndexes).not.toHaveBeenCalled();
+    });
+
+    it("a failed build is reported (no error detail) and degrades the check", async () => {
+        dbMocks.getMigrationsStatus.mockResolvedValue({ status: "ok" });
+        paymentMocks.ensurePaymentIndexes.mockRejectedValue(new Error("E11000 duplicate key { transactionId: 'X' }"));
+        paymentMocks.getPaymentIndexStatus.mockReturnValue({ status: "failed", failedAttempts: 2, errorCode: "DuplicateKey" });
+
+        const res = await GET(makeRequest("Bearer s3cret"));
+        const body = await res.json();
+
+        expect(res.status).toBe(503);
+        expect(body).toEqual(expect.objectContaining({
+            status: "degraded",
+            paymentIndexes: { status: "failed", failedAttempts: 2, errorCode: "DuplicateKey" },
+            migrations: { status: "ok" },
+        }));
+        expect(JSON.stringify(body)).not.toContain("transactionId");
+    });
+
+    it("ready indexes keep the check healthy", async () => {
+        dbMocks.getMigrationsStatus.mockResolvedValue({ status: "ok" });
+
+        const body = await (await GET(makeRequest("Bearer s3cret"))).json();
+
+        expect(body).toEqual(expect.objectContaining({ status: "healthy", paymentIndexes: { status: "ready" } }));
     });
 });

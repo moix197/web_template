@@ -7,7 +7,9 @@ import {
     type MigrationsStatus,
 } from "@moix197/db/server";
 import { getRedisOptionsFromEnv, isInlineQueueDriver } from "@moix197/queue/server";
+import { ensurePaymentIndexes, getPaymentIndexStatus, type PaymentIndexStatus } from "@moix197/payments/server";
 import { rejectUnauthorizedHealthRequest } from "@/lib/healthAuth";
+import { basicModels } from "@/data/models/models";
 import MigrationRun from "@/data/models/MigrationRun.model";
 import { migrations } from "@/migrations";
 
@@ -15,6 +17,7 @@ import { migrations } from "@/migrations";
  * Detailed health check endpoint
  * Verifies MongoDB and Redis connectivity (Redis is skipped with QUEUE_DRIVER=inline)
  * and the database migrations (degraded while one is pending or failed)
+ * and the payment unique indexes (degraded until built; payment writes are refused meanwhile)
  * Returns 200 OK if all dependencies are healthy, 503 if any are unhealthy
  * Auth: `Authorization: Bearer ${HEALTH_SECRET}` (401 otherwise; public liveness is /api/health)
  */
@@ -32,6 +35,13 @@ interface HealthChecks {
         | { status: "skipped"; driver: "inline" };
     realtime?: { driver: string };
     migrations?: MigrationsStatus;
+    paymentIndexes?: PaymentIndexStatus;
+}
+
+/** Tries the payment index build (memoised; no DB call inside a failure backoff) and reports this process's state. */
+async function readPaymentIndexStatus(): Promise<PaymentIndexStatus> {
+    await ensurePaymentIndexes(basicModels).catch(() => undefined);
+    return getPaymentIndexStatus(basicModels);
 }
 
 /** Migration state for this database; pending when this instance has no system tenant resolved yet. */
@@ -91,6 +101,8 @@ export async function GET(req: Request) {
             console.error("[HealthCheck] Migrations check failed:", error);
             overallHealthy = false;
         }
+        checks.paymentIndexes = await readPaymentIndexStatus();
+        if (checks.paymentIndexes.status !== "ready") overallHealthy = false;
     }
 
     // Check Redis connection (not used by the inline queue driver)
