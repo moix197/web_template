@@ -827,9 +827,9 @@ Reflected back: haiku impl escalated to sonnet after RED; fixer's first command 
 
 **Steps:**
 
-- [ ] Read the v2 changelog.
-- [ ] Write the fixture test on v1 (must pass).
-- [ ] Bump, adapt, re-run, then the GATE.
+- [x] Read the v2 changelog.
+- [x] Write the fixture test on v1 (must pass).
+- [x] Bump, adapt, re-run, then the GATE.
 
 **Tests:**
 
@@ -842,9 +842,18 @@ Reflected back: haiku impl escalated to sonnet after RED; fixer's first command 
 
 **Verification:**
 
-- [ ] GATE passes (steps 1–10)
+- [x] GATE passes (steps 1–10)
 
-**Phase review:** standard checklist
+**Phase review:**
+
+- [x] All Steps and Verification ticked
+- [x] Committed: `chore(deps): upgrade pdf-parse-new to 2`
+- [x] Code review green, zero blocking findings and zero nits (fix rounds: 0; review rounds: 1)
+- [x] Review-driven changes reflected in plan
+- [x] Documentation: none needed
+- [x] Phase complete
+
+Reflected back: outside-scope: next.config serverExternalPackages pdf-parse-new (Turbopack can't bundle v2 parsers), root vitest project for pdf_handler; default export runs in-process, no fork; NOT RUN: live Vercel runtime. Review r1 opus GREEN. GATE @dde7f93c green (tc 27/27, lint 29/29, 10208 tests, only sanitizeHtml perf flake, integ 51+1/27/8, builds ok, audit ok); package traced in standalone output and Vercel route nft. Proof: pdf_handler 3/3 on v1 and v2. Crosscheck agree.
 
 ---
 
