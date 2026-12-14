@@ -1900,7 +1900,7 @@ CRON_PATTERNS.WEEKLY; // 0 0 * * 0
 > - `DISCARD_CLEANUP_CRON` (`ai-email-cleanup`, default `0 3 * * *`; e.g. 03:00 at UTC-3 → `0 6 * * *`)
 > - `QUEUE_SUBSCRIPTION_CRON` (every subscription recurring job, default `*/15 * * * *`)
 >
-> Other jobs (`ai-stalled-recovery`, `daily-notification-digest`) have no schedule env var. They run every few minutes, so the time zone doesn't matter. A config job that sets `scheduleEnvVar` gets its own variable (see below).
+> Other jobs (`gmail-watch-renewal`, `ai-stalled-recovery`, `daily-notification-digest`) have no schedule env var. They run hourly or more often, so the time zone doesn't matter. A config job that sets `scheduleEnvVar` gets its own variable (see below).
 
 #### Environment Variable Overrides (Optional)
 
