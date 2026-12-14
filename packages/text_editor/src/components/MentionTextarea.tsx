@@ -284,7 +284,7 @@ export function MentionTextarea({
     // Update editor content when value prop changes (external updates)
     useEffect(() => {
         if (editor && value !== editor.getHTML()) {
-            editor.commands.setContent(value, false);
+            editor.commands.setContent(value, { emitUpdate: false });
         }
     }, [value, editor]);
 

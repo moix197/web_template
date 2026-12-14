@@ -18,11 +18,13 @@
         "url": "https://github.com/moix197/web_template.git"
     },
     "dependencies": {
+        "@tiptap/core": "^3.35.2",
+        "@tiptap/extension-mention": "^3.35.2",
+        "@tiptap/pm": "^3.35.2",
+        "@tiptap/react": "^3.35.2",
+        "@tiptap/starter-kit": "^3.35.2",
+        "@tiptap/suggestion": "^3.35.2",
         "react": "*",
-        "react-dom": "*",
-        "@tiptap/react": "^2.27.3",
-        "@tiptap/starter-kit": "^2.27.3",
-        "@tiptap/extension-mention": "^2.27.3",
-        "@tiptap/suggestion": "^2.27.3"
+        "react-dom": "*"
     }
 }
