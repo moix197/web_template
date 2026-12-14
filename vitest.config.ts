@@ -49,6 +49,7 @@ export default defineConfig({
             "packages/notifications",
             "packages/observability",
             "packages/payments",
+            "packages/pdf_handler",
             "packages/queue",
             "packages/rate-limit",
             "packages/realtime-server",

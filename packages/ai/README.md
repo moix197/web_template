@@ -2,6 +2,8 @@
 
 Provider-agnostic AI service — classification, generation, and validation via LLM. Any consumer can define their own intents, format their own context, and get intelligent responses back without coupling to a specific domain (email, chat, etc.).
 
+Built on the `openai` SDK v7 (`^7.0.0`).
+
 ---
 
 ## Exports

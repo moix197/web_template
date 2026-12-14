@@ -30,7 +30,7 @@
         "@moix197/email-integrations": "*"
     },
     "peerDependencies": {
-        "openai": "^4.0.0"
+        "openai": "^7.0.0"
     },
     "devDependencies": {
         "typescript": "~6.0.3",
