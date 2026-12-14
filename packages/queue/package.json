@@ -26,11 +26,11 @@
         "@moix197/helpers": "*",
         "@moix197/observability": "*",
         "bullmq": "^5.81.6",
-        "cron-parser": "^4.9.0",
+        "cron-parser": "^5.10.7",
         "ioredis": "^5.11.1"
     },
     "devDependencies": {
-        "typescript": "^5.0.0",
+        "typescript": "~6.0.3",
         "vitest": "^5.1.2"
     }
 }

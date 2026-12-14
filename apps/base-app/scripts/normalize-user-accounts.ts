@@ -21,7 +21,7 @@
 // Load environment variables FIRST, before any other imports
 import * as dotenv from "dotenv";
 import * as path from "path";
-dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../.env"), quiet: true });
 
 import { connectToDatabase, getDataFromDb, setDatabaseConfig, updateItemFromDb } from "@moix197/db/server";
 import { basicModels } from "../src/data/models/models";

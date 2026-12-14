@@ -25,6 +25,10 @@ Standalone Socket.io + Express process for live dashboard updates (Docker mode o
 - `parseBroadcastRequest(body)`, `parseDisconnectRequest(body)`, `disconnectRoomFor(request)`.
 - Rooms: `tenantRoomFor(tenantId)`, `userTenantRoomFor(userTenantId)`, `userIdRoomFor(userId)`.
 
+### `sessionCookie.ts`
+
+- `getSessionTokenFromCookieHeader(header)`: the Auth.js session token from a raw `Cookie` header (`cookie` 2 `parseCookie`), in priority order `authjs.session-token`, `__Secure-authjs.session-token`, then the v4 names `next-auth.session-token`, `__Secure-next-auth.session-token`; an empty value falls through, a repeated name keeps its first value; `null` when none (the handshake rejects the connection).
+
 ### `sessionRecheck.ts`
 
 - `parseRecheckIntervalMs(raw)`: validates `REALTIME_SESSION_RECHECK_MS`.
@@ -35,4 +39,4 @@ Standalone Socket.io + Express process for live dashboard updates (Docker mode o
 
 ## Tests
 
-`src/__tests__/`: `appSecret.test.ts` (KAT + `resolveWsSecret`), `security.test.ts`, `sessionRecheck.test.ts` (fake timers), `httpApp.test.ts` (real Socket.io server + client against `/disconnect`).
+`src/__tests__/`: `appSecret.test.ts` (KAT + `resolveWsSecret`), `security.test.ts`, `sessionCookie.test.ts`, `sessionRecheck.test.ts` (fake timers), `httpApp.test.ts` (real Socket.io server + client against `/disconnect`).
