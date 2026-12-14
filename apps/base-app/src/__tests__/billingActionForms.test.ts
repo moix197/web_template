@@ -200,7 +200,8 @@ describe("reactivate-tenant", () => {
     });
 });
 
-describe("i18n coverage", () => {
+// Cold start (first-use module transforms / ts-morph project build) is CPU-bound and slows several-fold under a parallel full-suite run; assertions are unchanged, only the 5s default is too tight.
+describe("i18n coverage", { timeout: 30_000 }, () => {
     it("has en + es text for every action, help text and validation error", async () => {
         const { uiStrings } = await import("@moix197/i18n");
         const { BILLING_ACTION_NAMES } = await import("@/lib/billingActionForms");

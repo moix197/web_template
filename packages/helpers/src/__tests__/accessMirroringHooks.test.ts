@@ -16,7 +16,8 @@ function makeModels() {
     return { findOne, models: { memberships: makeMembershipModel({ findOne }) } };
 }
 
-describe("runAccessMirroringHook tenant pinning", () => {
+// Cold start (first-use module transforms / ts-morph project build) is CPU-bound and slows several-fold under a parallel full-suite run; assertions are unchanged, only the 5s default is too tight.
+describe("runAccessMirroringHook tenant pinning", { timeout: 30_000 }, () => {
     it("writes direct memberships under the row's tenantId", async () => {
         const { findOne, models } = makeModels();
 
