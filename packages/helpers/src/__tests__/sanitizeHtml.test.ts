@@ -15,24 +15,30 @@ import type { StyleDeclaration, VisibilityStyle } from "../sanitizeHtml";
 const nowMs = () => performance.now();
 
 /**
- * Asserts roughly linear scaling instead of a tight wall-clock bound: times `work(size)` against `work(4 * size)`
- * (best of several batches, after a warm-up) and requires the 4x batch to cost well under the 16x a quadratic
- * algorithm would. Load slows both runs alike, so the ratio stays stable where an absolute bound does not.
- * The batch repeats `work` until the small run takes at least MIN_BATCH_MS, so timer noise never dominates the ratio.
+ * Asserts roughly linear scaling instead of a tight wall-clock bound: times `work(size)` against `work(8 * size)`
+ * and requires the cost ratio to stay well under the 64x a quadratic algorithm would show (linear is about 8x).
+ * Small and large samples are interleaved and the lower-quartile ratio of the pairs is used: load only ever inflates a sample, and a quadratic algorithm keeps
+ * every pair far above the limit, so one clean pair is enough evidence of linear cost. Each sample repeats `work` until the small one takes at least MIN_BATCH_MS.
  */
 const MIN_BATCH_MS = 20;
 const MAX_REPS = 2048;
+const SIZE_FACTOR = 8;
+const MAX_RATIO = 24;
+const PAIRS = 9;
 function expectLinearScaling(work: (size: number) => void, size: number) {
-    const batch = (n: number, reps: number) => {
+    const sample = (n: number, reps: number) => {
         const started = nowMs();
         for (let i = 0; i < reps; i++) work(n);
         return nowMs() - started;
     };
-    const best = (n: number, reps: number) => Math.min(...Array.from({ length: 5 }, () => batch(n, reps)));
     work(size);
     let reps = 1;
-    while (reps < MAX_REPS && batch(size, reps) < MIN_BATCH_MS) reps *= 2;
-    expect(best(size * 4, reps) / best(size, reps)).toBeLessThan(10);
+    while (reps < MAX_REPS && sample(size, reps) < MIN_BATCH_MS) reps *= 2;
+    const ratios = Array.from({ length: PAIRS }, () => {
+        const small = sample(size, reps);
+        return sample(size * SIZE_FACTOR, reps) / small;
+    }).sort((x, y) => x - y);
+    expect(ratios[Math.floor(PAIRS / 4)]).toBeLessThan(MAX_RATIO);
 }
 
 describe("sanitizeRichTextHtml", () => {
@@ -619,9 +625,9 @@ describe("parseVisibilityStyle differential fuzz", () => {
 describe("extractTextFromHtml adversarial input (ReDoS / parser blow-up)", () => {
     // Before the fix `"<br ".repeat(200_000)` took ~39s and 300KB of `<div>` ~0.5s.
     // Each case builds its input from a character budget. Linearity is measured below the input cap
-    // (MAX_EXTRACT_HTML_CHARS) so the cap cannot mask a superlinear parse; the full-size run proves bounded output.
+    // (MAX_EXTRACT_HTML_CHARS; 8 x SCALE = 240k) so the cap cannot mask a superlinear parse; the full-size run proves bounded output.
     const N = 1_000_000;
-    const SCALE = 40_000;
+    const SCALE = 30_000;
     // Loose absolute ceiling for the full-size run: catches per-unit quadratic cost the 4x ratio cannot (e.g. per-style), survives load.
     const FULL_SIZE_CEILING_MS = 5000;
     const fill = (unit: string, size: number) => unit.repeat(Math.max(1, Math.ceil(size / unit.length))).slice(0, size);
