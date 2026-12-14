@@ -48,7 +48,7 @@ describe("MentionTextarea (tiptap 3)", () => {
         expect(html).toContain('data-id="u1"');
         expect(html).not.toContain("ana@x.com");
         expect(mentions).toEqual([
-            { subjectId: "u1", display: { name: "Ana", email: "ana@x.com" } },
+            { subjectId: "u1", display: { name: "Ana" } },
         ]);
         expect(screen.queryByText("ana@x.com")).toBeNull();
     });
@@ -79,7 +79,7 @@ describe("MentionTextarea (tiptap 3)", () => {
         const [html, mentions] = onChange.mock.calls.at(-1)!;
         expect(html).toContain('data-id="u1"');
         expect(mentions).toEqual([
-            { subjectId: "u1", display: { name: "Ana", email: "ana@x.com" } },
+            { subjectId: "u1", display: { name: "Ana" } },
         ]);
         expect(screen.queryByText("ana@x.com")).toBeNull();
     });
@@ -102,7 +102,7 @@ describe("MentionTextarea (tiptap 3)", () => {
         await waitFor(() => expect(screen.getByText("ana@x.com")).toBeTruthy());
     });
 
-    it("re-editing a sanitized comment keeps its mention, with the email from usersForMentions", async () => {
+    it("re-editing a sanitized comment keeps its mention (id + name, no email)", async () => {
         const onChange = vi.fn();
         const stored = '<p>hi <span class="mention" data-type="mention" data-id="u1" data-label="Ana">@Ana</span></p>';
         const { container } = render(
@@ -120,7 +120,7 @@ describe("MentionTextarea (tiptap 3)", () => {
         await waitFor(() => expect(onChange).toHaveBeenCalled());
         const [html, mentions] = onChange.mock.calls.at(-1)!;
         expect(html).not.toContain("data-email");
-        expect(mentions).toEqual([{ subjectId: "u1", display: { name: "Ana", email: "ana@x.com" } }]);
+        expect(mentions).toEqual([{ subjectId: "u1", display: { name: "Ana" } }]);
     });
 
     it("calls the current onChange after the prop changes", async () => {

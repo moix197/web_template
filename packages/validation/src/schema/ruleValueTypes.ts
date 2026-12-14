@@ -22,7 +22,8 @@ interface FileObjectValue {
 /** One rich-text mention checked by the `mentionsArray` rule. */
 interface MentionValue {
     readonly subjectId: string;
-    readonly display: { readonly name: string; readonly email: string };
+    /** No email: it is resolved by subjectId server-side, never stored with the mention. */
+    readonly display: { readonly name: string };
 }
 
 /**

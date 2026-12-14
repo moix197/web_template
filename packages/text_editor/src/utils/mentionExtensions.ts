@@ -17,7 +17,7 @@ export const STARTER_KIT_OPTIONS: Partial<StarterKitOptions> = {
 
 /**
  * Mention node for comments: id + label only. Emails stay out of the HTML
- * (it is stored and rendered to readers); they are looked up by id instead
- * (attachMentionEmails on the client, userTenant lookups on the server).
+ * (it is stored and rendered to readers); recipients resolve them server-side
+ * by userTenant id.
  */
 export const CustomMention = Mention;
