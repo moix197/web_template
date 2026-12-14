@@ -16,6 +16,10 @@ export interface CommentEmailsModel {
  * `strict: false` because the paths are no longer in the schema, and Mongoose
  * would otherwise drop them from the `$unset`. Two updates: `$[]` fails on a
  * document without a `mentions` array.
+ * Runtime: two server-side updateMany calls with no per-document round trips,
+ * well inside the 60 s invocation for typical comment collections. The fields
+ * are not indexed, so each call scans `comments`. If one is too large, follow
+ * the registry rule: split it over several migrations, or move it to a queue job.
  */
 export function unsetCommentEmailsMigration(getModel: () => CommentEmailsModel): Migration {
     return {
