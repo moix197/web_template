@@ -8,8 +8,8 @@
  *
  * Dry run by default; idempotent (a second --apply finds nothing to do).
  * Prints user ids and normalised addresses only (never the stored value).
- * Once it reports 0 collisions and 0 rewrites, sign-in's per-request
- * duplicate check can be switched off with AUTH_LEGACY_ACCOUNT_CHECK=off.
+ * While it still reports any, set AUTH_LEGACY_ACCOUNT_CHECK=on so sign-in
+ * looks for a colliding twin; at 0 collisions and 0 rewrites it can go.
  *
  *   npx tsx scripts/normalize-user-accounts.ts            # report only
  *   npx tsx scripts/normalize-user-accounts.ts --apply    # report + rewrite
