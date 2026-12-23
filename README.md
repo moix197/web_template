@@ -3171,7 +3171,7 @@ AWS_SES_REGION=us-east-2
 EMAIL_FROM=noreply@yourdomain.com
 
 # Security
-PAYMENT_ENCRYPTION_KEY=your-256-bit-key
+APP_SECRET=                              # openssl rand -hex 32; the session secret and payment keys are derived from it
 SYSTEM_TENANT_ID=your-system-tenant-id   # optional: else resolved from the DB by the system bootstrap
 
 # File Uploads
@@ -4068,7 +4068,7 @@ DB_NAME=your_database_name
 APP_SECRET=                                         # One root secret (openssl rand -hex 32; >=32 chars, >=8 distinct); unset internal secrets are derived from it. NEVER change it on a live deployment
 GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
-NEXTAUTH_SECRET=your_nextauth_secret                # Optional with APP_SECRET (derived when unset)
+# NEXTAUTH_SECRET=                                  # Optional with APP_SECRET (derived when unset); if set, a random value (openssl rand -hex 32)
 NEXTAUTH_URL=http://localhost:3000
 
 # Email (Amazon SES)
@@ -4090,8 +4090,8 @@ QUEUE_BACKOFF_DELAY=5000                           # Retry delay in milliseconds
 QUEUE_SUBSCRIPTION_CRON=*/15 * * * *              # Subscription worker schedule (every 15 min)
 
 # Security
-PAYMENT_ENCRYPTION_KEY=your-256-bit-encryption-key  # For merchant account credentials (pair with _SALT; both derived from APP_SECRET when both unset)
-PAYMENT_ENCRYPTION_SALT=your-encryption-salt
+# PAYMENT_ENCRYPTION_KEY=                           # For merchant account credentials (pair with _SALT, both random; both derived from APP_SECRET when both unset)
+# PAYMENT_ENCRYPTION_SALT=
 
 # System
 SYSTEM_TENANT_ID=your-system-tenant-id              # Optional: admin tenant ID; else resolved from the DB by the system bootstrap
@@ -4217,12 +4217,13 @@ MCP_PORT=5050                                       # http transport port
 
 **Modes.** `ENV_CHECK=strict|warn|off`. Default: `strict` when `NODE_ENV=production`, else `warn`. In `strict`, startup throws once with the full report if any rule is an error; in `warn` the report is only logged; `off` skips it. An unrecognised value warns and falls back to the default. Run the same report by hand with `npm run env:check -w apps/base-app` (exit 1 when it has errors).
 
-**Rollout rule.** A rule is an error only if the variable's absence already breaks startup or sign-in today; everything else warns. Errors count only in production. The error rules:
+**Rollout rule.** A rule is an error only if the variable's absence already breaks startup or sign-in today; everything else warns. The one exception is a published placeholder secret: it would start, but anyone could sign in as anyone. Errors count only in production. The error rules:
 
 | Rule | Error when (production) |
 |---|---|
 | Database | `DB_CONN_STRING` missing or not `mongodb://` / `mongodb+srv://`; `DB_NAME` missing |
 | Session secret | none of `AUTH_SECRET`, `NEXTAUTH_SECRET` or a usable `APP_SECRET` |
+| Placeholder secrets | any internal secret (`APP_SECRET`, `AUTH_SECRET`, `NEXTAUTH_SECRET`, `PAYMENT_ENCRYPTION_*`, `EMAIL_ENCRYPTION_*`, `EMAIL_INTEGRATION_STATE_SECRET`, `WS_SECRET`, `CRON_SECRET`, `HEALTH_SECRET`) still holds an example value such as `your-...`, `change-me` or `<...>`. An explicit value beats the derived one, so a kept example is a public key to forge sessions |
 | System ids | `SYSTEM_TENANT_ID` / `SYSTEM_DEFAULT_PLAN_ID` set but not 24 hex characters |
 | Industries | `ENABLED_INDUSTRIES` contains a key not in the industry registry |
 | Mail | no `SMTP_URL`, no SES triple (`AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, `AWS_SES_REGION`) and no Google sign-in (`GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET`) |
