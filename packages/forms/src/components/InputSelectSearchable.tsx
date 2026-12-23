@@ -36,7 +36,10 @@ import type {
 } from "../types";
 import { callFormSetter, valueIncludes } from "../utils";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
-import FormModal from "./FormModal";
+import dynamic from "next/dynamic";
+
+// Loaded only where "add new" is offered: it brings the whole form and validation stack
+const FormModal = dynamic(() => import("./FormModal"), { ssr: false });
 
 /** A combobox entry that keeps the option it was built from. */
 interface SearchableOption extends ComboboxOption {
