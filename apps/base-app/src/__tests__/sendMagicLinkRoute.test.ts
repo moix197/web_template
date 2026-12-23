@@ -124,6 +124,13 @@ describe("POST /api/auth/send-magic-link", () => {
         expect(sendVerificationEmail.mock.calls[0][0].otpCode).toMatch(/^[1-9]\d{5}$/);
     });
 
+    // Regression: the mail said 24 hours whatever the real lifetime was.
+    it.each([[undefined, 30], ["10", 10]])("tells the mail the real lifetime (MAGIC_LINK_TTL_MINUTES=%s)", async (raw, minutes) => {
+        vi.stubEnv("MAGIC_LINK_TTL_MINUTES", raw);
+        await send();
+        expect(sendVerificationEmail.mock.calls[0][0].expiresInMinutes).toBe(minutes);
+    });
+
     // Regression: the mailed code was stored in clear.
     it("stores only a keyed hash of the code, bound to the address", async () => {
         await send();

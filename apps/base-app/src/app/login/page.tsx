@@ -183,7 +183,7 @@ function LoginContent() {
                 </p>
                 <p className="font-medium">{email}</p>
                 <p className="text-xs text-muted-foreground mt-3">
-                    {uiStrings.auth.linkExpiresIn24h[locale]}
+                    {uiStrings.auth.linkExpiresSoon[locale]}
                 </p>
                 <SolidButton
                     onClick={handleTryDifferentEmail}

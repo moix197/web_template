@@ -303,7 +303,7 @@ const auth = {
     gmailConnected:              { en: "Gmail connected",                               es: "Gmail conectado" },
     gmailConnectSessionExpired:  { en: "Gmail connect session expired",                 es: "La sesión de conexión con Gmail expiró" },
     invalidExpiredLink:          { en: "Invalid or expired link",                       es: "Enlace inválido o expirado" },
-    linkExpiresIn24h:            { en: "The link expires in 24 hours",                  es: "El enlace expira en 24 horas" },
+    linkExpiresSoon:             { en: "The link expires soon; the email says when",    es: "El enlace expira pronto; el correo indica cuándo" },
     logOut:                      { en: "Log out",                                       es: "Cerrar sesión" },
     pleaseWaitSigningIn:         { en: "Please wait, signing you in...",                es: "Por favor espera, iniciando sesión..." },
     redirectingNow:              { en: "Redirecting now...",                            es: "Redirigiendo ahora..." },

@@ -15,6 +15,7 @@ import { isSafeRelativePath, normalizeEmail } from "@moix197/helpers";
 import {
     generateMagicLinkToken,
     hashMagicLinkToken,
+    resolveMagicLinkTtlMs,
 } from "@moix197/auth/src/server/magicLinkToken";
 import { consumeMagicLinkEmailBudget } from "@/lib/magicLinkRateLimit";
 import { durableIpRateLimit, noIpSiteWideLimit } from "@/lib/durableIpRateLimit";
@@ -110,6 +111,7 @@ async function sendMagicLink(req: Request) {
         to: email,
         magicLink: magicLink,
         otpCode: otpCode,
+        expiresInMinutes: resolveMagicLinkTtlMs() / 60_000,
         appName: process.env.SYSTEM_TENANT_NAME || "Timioo",
     });
 
