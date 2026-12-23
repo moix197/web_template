@@ -2,7 +2,7 @@ import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import {
     REALTIME_SYSTEM_ROLES,
-    REALTIME_TENANT_ROLES,
+    realtimeTenantRoles,
     isRealtimeSessionAdmissible,
     realtimeAdmissionFromAuth,
 } from "@moix197/web_auth/src/server/realtimeSessions";
@@ -43,7 +43,8 @@ export const GET = apiHandler(
         auth: {
             action: "read",
             systemRoles: [...REALTIME_SYSTEM_ROLES],
-            tenantRoles: [...REALTIME_TENANT_ROLES],
+            // At request time: the role registry is set up lazily.
+            tenantRolesFrom: () => realtimeTenantRoles(),
             tenantIdFrom: (ctx) => {
                 const t = ctx.searchParams.get("tenantId");
                 if (!t) throw new UserFacingError({ key: "errors.tenantIdRequired", statusCode: 400 });

@@ -8,14 +8,29 @@ import { getToken } from "next-auth/jwt";
 import { requireUserWithRole, type RequireUserResult } from "../server/guard";
 import {
     REALTIME_SYSTEM_ROLES,
-    REALTIME_TENANT_ROLES,
     findInvalidRealtimeSessions,
     isRealtimeSessionAdmissible,
     realtimeAdmissionFromAuth,
+    realtimeTenantRoles,
     type GetDataFromDb,
 } from "../server/realtimeSessions";
+import { setAuthConfig } from "@moix197/auth/config";
 import type { AuthenticatedUserTenant } from "../types";
 import { TEST_TENANT_ID as TENANT, TEST_USER_ID as USER, makeItemLookup, makeMembership, makeUser } from "./lookupMocks";
+
+setAuthConfig({
+    checkIfItemExistsOnDb: null,
+    basicModels: null,
+    basicConfigs: null,
+    industryRoleRegistry: {
+        weddings: {
+            owner: { permissions: ["*"] },
+            videographer: { permissions: ["tasks:read"] },
+            guest: { permissions: [] },
+        },
+    },
+    secret: "",
+});
 
 const USER_TENANT = "64b7f0c2a1b2c3d4e5f60730";
 
@@ -31,7 +46,7 @@ function makeFixtures(): Fixture[] {
     const out: Fixture[] = [];
     for (const userExists of [true, false])
         for (const systemRole of ["owner", "user", "viewer", "Owner", "banned", "guest", undefined])
-            for (const tenantRole of ["owner", "videographer", "client", undefined])
+            for (const tenantRole of ["owner", "videographer", "guest", "client", undefined])
                 for (const status of ["active", "paused", "invited"] as const)
                     for (const tenantExists of [true, false])
                         out.push({ userExists, systemRole, tenantRole, status, tenantExists });
@@ -52,7 +67,7 @@ function runHandshakeGuard(f: Fixture): Promise<RequireUserResult> {
     return requireUserWithRole({
         req: new Request("http://localhost/api/getUserTenantForSocket"),
         allowedSystemRoles: [...REALTIME_SYSTEM_ROLES],
-        allowedTenantRoles: [...REALTIME_TENANT_ROLES],
+        allowedTenantRoles: realtimeTenantRoles(),
         action: "read",
         category: "userTenants",
         configsForCategory: {},
