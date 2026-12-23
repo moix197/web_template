@@ -18,10 +18,23 @@
 import type { Migration } from "@moix197/db/server";
 import Comment from "@/data/models/Comment.model";
 import Notification from "@/data/models/Notification.model";
+import CheckoutSession from "@/data/models/CheckoutSession.model";
+import Invoice from "@/data/models/Invoice.model";
+import MerchantAccount from "@/data/models/MerchantAccounts.model";
+import Subscription from "@/data/models/Subscription.model";
+import Transaction from "@/data/models/Transactions.model";
 import { notificationDedupIndexMigration } from "./notificationDedupIndex";
+import { storeProviderSubscriptionIdsMigration } from "./storeProviderSubscriptionIds";
 import { unsetCommentEmailsMigration } from "./unsetCommentEmails";
 
 export const migrations: readonly Migration[] = [
     unsetCommentEmailsMigration(() => Comment),
     notificationDedupIndexMigration(() => Notification.collection),
+    storeProviderSubscriptionIdsMigration(() => ({
+        subscriptions: Subscription.collection,
+        checkoutSessions: CheckoutSession.collection,
+        invoices: Invoice.collection,
+        transactions: Transaction.collection,
+        merchantAccounts: MerchantAccount.collection,
+    })),
 ];

@@ -15,6 +15,7 @@
         "users:normalize-accounts": "tsx scripts/normalize-user-accounts.ts",
         "subscriptions:find-duplicate-scheduled": "tsx scripts/find-duplicate-scheduled-subscriptions.ts",
         "subscriptions:find-unpaid-active": "tsx scripts/find-unpaid-active-subscriptions.ts",
+        "subscriptions:find-missing-provider-id": "tsx scripts/find-missing-provider-id.ts",
         "test": "vitest run",
         "test:integration": "vitest run --config vitest.integration.config.ts"
     },
