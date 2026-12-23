@@ -5067,7 +5067,7 @@ in order to run the replica set the first tmie you need to :
 
 ### Connect to mongo replica set in server,
 
-1. Create a tunnel by runing this command in a terminal ssh -L 27018:localhost:27017 deploy-staging@94.72.117.179 -N
+1. Create a tunnel by running this command in a terminal: `ssh -L 27018:localhost:27017 <ssh-user>@<server-host> -N`
 2. Then connect trough mongoDB compass witht the correct conneciton string.
 
 ---
