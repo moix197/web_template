@@ -46,7 +46,7 @@ describe("notifyDisconnected", () => {
 
         await notifyDisconnected("tenant1", `<script>x</script>"a"&b@gmail.com`, deps);
 
-        const { body } = deps.sendEmails.mock.calls[0][0];
+        const { body } = deps.sendEmails.mock.calls[0]![0];
         expect(body).toContain("&lt;script&gt;x&lt;/script&gt;&quot;a&quot;&amp;b@gmail.com");
         expect(body).not.toContain("<script>");
     });

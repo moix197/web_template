@@ -64,12 +64,12 @@ async function processEmailIngest(
         models,
     });
 
-    if (!integrations || integrations.length === 0) {
+    const integration = integrations?.[0];
+    if (!integration) {
         console.warn(`[EmailIngestWorker] Integration ${integrationId} not found or disconnected`);
         return;
     }
 
-    const integration = integrations[0];
     const tenantId = integration.tenantId.toString();
     // Gmail off for the tenant's industry: drop the push (no fetch, no write, no retry).
     if (config.isTenantFeatureEnabled && !(await config.isTenantFeatureEnabled(tenantId))) {

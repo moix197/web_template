@@ -87,7 +87,7 @@ async function revokeOtherTokens(
     try {
         await tokenModel.deleteMany({ identifier });
     } catch (error) {
-        console.error("[auth] could not revoke the other pending magic-link tokens:", (error as Error)?.name);
+        console.error("[auth] could not revoke the other pending magic-link tokens:", readProperty(error, "name"));
     }
 }
 

@@ -1,4 +1,5 @@
 import { OAuth2Client } from "google-auth-library";
+import { isRecord, readProperty } from "@moix197/helpers";
 import { decodePubSubPayload, enqueueEmailIngest } from "@moix197/email-integrations/server";
 import { logger, sanitizeObject } from "@moix197/observability/server";
 import type { Models, ReadModel } from "@moix197/db/server";
@@ -57,8 +58,10 @@ export async function handleGmailPush(
     let emailAddress: string;
     let historyId: string;
     try {
-        const body = JSON.parse(rawBody);
-        const message = decodePubSubPayload(body.message?.data ?? "");
+        const body: unknown = JSON.parse(rawBody);
+        const data = readProperty(readProperty(body, "message"), "data") ?? "";
+        if (typeof data !== "string") throw new TypeError("Pub/Sub message data is not a string");
+        const message = decodePubSubPayload(data);
         emailAddress = message.emailAddress;
         historyId = message.historyId;
     } catch (err) {
@@ -77,7 +80,7 @@ export async function handleGmailPush(
         if (!integrations || integrations.length === 0) {
             logger.warn(
                 "[GmailWebhook] No connected integration for email address",
-                sanitizeObject({ email: emailAddress }) as Record<string, unknown>,
+                sanitizeLogContext({ email: emailAddress }),
             );
             return { status: 200 };
         }
@@ -90,6 +93,12 @@ export async function handleGmailPush(
     }
 
     return { status: 200 };
+}
+
+/** `sanitizeObject` for a log context; it returns an object for an object. */
+function sanitizeLogContext(context: Record<string, unknown>): Record<string, unknown> {
+    const sanitized = sanitizeObject(context);
+    return isRecord(sanitized) ? sanitized : {};
 }
 
 /**

@@ -264,7 +264,7 @@ describe("parseEmailAddress", () => {
     const legacy = (raw: string) => {
         const match = raw.match(/^(.*?)\s*<([^>]+)>$/);
         return match
-            ? { name: match[1].trim().replace(/^"|"$/g, ""), email: match[2].trim() }
+            ? { name: match[1]!.trim().replace(/^"|"$/g, ""), email: match[2]!.trim() }
             : { name: "", email: raw.trim() };
     };
 
