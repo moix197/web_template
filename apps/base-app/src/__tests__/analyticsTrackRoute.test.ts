@@ -108,6 +108,15 @@ describe("/api/analytics/track", () => {
         expect(m.writeUserActivity).toHaveBeenCalledWith(expect.objectContaining({ category: "click" }), expect.anything());
     });
 
+    it("skips entries that are not objects and keeps the rest of the batch", async () => {
+        m.ctx = {
+            body: { activeTenant: { _id: TENANT }, events: [null, "x", { name: "click" }] },
+            userTenant: makeMember(),
+        };
+
+        await expect(run()).resolves.toEqual({ received: 1 });
+    });
+
     it("rejects a caller without a membership in the active tenant, writing nothing", async () => {
         m.ctx = { body: { activeTenant: { _id: TENANT }, events: [{ name: "click" }] }, userTenant: null };
 

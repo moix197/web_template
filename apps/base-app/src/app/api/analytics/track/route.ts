@@ -5,6 +5,7 @@ import { basicConfigs } from "@/data/config/configs";
 import { activeTenantIdFromBody, requireRouteUserTenant } from "@/lib/routeContext";
 import { addItemToDb, getDataFromDb } from "@moix197/db/server";
 import { readProperty } from "@moix197/helpers/src/propertyAccess";
+import { isRecord } from "@moix197/helpers/src/configHelpers/readFormFields";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import {
     writeUserActivity,
@@ -82,7 +83,8 @@ async function trackRoute(): Promise<{ received: number }> {
 
     const writes: Promise<unknown>[] = [];
 
-    const clientEvents: ClientEvent[] = events;
+    // Entries that are not objects are skipped like events without a name.
+    const clientEvents: ClientEvent[] = events.filter(isRecord);
     for (const event of clientEvents) {
         // Destructure to strip server-controlled fields
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
