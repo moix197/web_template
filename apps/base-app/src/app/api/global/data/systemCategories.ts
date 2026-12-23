@@ -10,16 +10,44 @@ import { getDataFromDb } from "@moix197/db/server";
 import { toPublicMerchantAccount } from "@moix197/payments/server";
 import type { DbDocument } from "@moix197/db/server";
 
+/** What a price list shows. Not `meta`, internal references or anything added to the model later. */
+const PUBLIC_PLAN_FIELDS = [
+    "_id",
+    "tenantId",
+    "seqId",
+    "code",
+    "name",
+    "desc",
+    "price",
+    "discount",
+    "tax",
+    "totalPrice",
+    "currency",
+    "interval",
+    "intervalCount",
+    "status",
+    "ownerType",
+    "targetType",
+    "features",
+    "entitlements",
+    "limits",
+] as const;
+
+function toPublicPlan(plan: DbDocument): DbDocument {
+    const present = PUBLIC_PLAN_FIELDS.filter((field) => plan[field] !== undefined);
+    return Object.fromEntries(present.map((field) => [field, plan[field]]));
+}
+
 // Categories served from the platform-wide system tenant. Reads are intentionally
 // unauthenticated at the category level (global plans/processors are catalogs)
 // but are pinned to the system tenant id (requireSystemTenantId) so a tenant-scoped caller
 // cannot exfiltrate data from their own tenant via this endpoint.
 //
 // Every category here is readable by anyone, so each one needs a projection
-// that drops secrets (merchant accounts carry decrypted provider credentials).
+// that lists its public fields (merchant accounts carry decrypted provider credentials).
 // Don't add a category without one.
 const PUBLIC_SYSTEM_PROJECTIONS = {
-    plans: (item: DbDocument) => item,
+    plans: toPublicPlan,
     merchantAccounts: toPublicMerchantAccount,
 } as const;
 
