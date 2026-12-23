@@ -4,6 +4,7 @@
     "version": "0.0.8",
     "description": "Text editor package for different projects",
     "main": "index.ts",
+    "sideEffects": ["**/*.css"],
     "scripts": {
         "lint": "eslint .",
         "typecheck": "tsc --noEmit --incremental false -p .",
