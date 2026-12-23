@@ -1,7 +1,7 @@
 "use client";
 import { BasicForm } from "@moix197/forms";
 import { useParams, useRouter } from "next/navigation";
-import React, { useContext } from "react";
+import React, { useContext, useEffect, useRef } from "react";
 import { postCall, SectionBorder } from "@moix197/base-ui";
 import {
     notificationFromResponse,
@@ -19,7 +19,16 @@ function Dashboard() {
     };
     const { locale } = useLocale();
     const router = useRouter();
-    const { showNotification } = useNotificationActions();
+    const { showNotification, dismissNotification } = useNotificationActions();
+    const redirectNotice = useRef<number | undefined>(undefined);
+
+    // Leaving the page cancels a pending redirect: the notifications outlive this page
+    useEffect(
+        () => () => {
+            if (redirectNotice.current !== undefined) dismissNotification(redirectNotice.current);
+        },
+        [dismissNotification],
+    );
     const { config } = useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
 
@@ -62,7 +71,7 @@ function Dashboard() {
             if (action === "redirect") {
                 // Show toast with countdown and redirect
                 if (showToast && delay > 0) {
-                    showNotification({
+                    redirectNotice.current = showNotification({
                         err: false,
                         message:
                             notificationFromResponse(result).message ||

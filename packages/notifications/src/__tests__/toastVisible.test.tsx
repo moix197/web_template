@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { StrictMode } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
@@ -75,6 +76,39 @@ describe("showNotification", () => {
         expect(redirect.onCountdownComplete).toHaveBeenCalledTimes(1);
         await passSeconds(1);
         expect(screen.queryByText("Item created")).toBeNull();
+    });
+
+    it("completes a countdown once in StrictMode", async () => {
+        vi.useFakeTimers();
+        const redirect = makeRedirect({ countdown: 2 });
+        render(
+            <StrictMode>
+                <NotificationContainer>
+                    <Notification />
+                    <Trigger inputs={[redirect]} />
+                </NotificationContainer>
+            </StrictMode>,
+        );
+        fireEvent.click(screen.getByText("trigger"));
+        await passSeconds(1);
+        expect(screen.getAllByText("Item created")).toHaveLength(1);
+        await passSeconds(3);
+        expect(redirect.onCountdownComplete).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText("Item created")).toBeNull();
+    });
+
+    it("takes its open toasts along when it unmounts", async () => {
+        vi.useFakeTimers();
+        const redirect = makeRedirect();
+        renderAndTrigger(redirect);
+        await passSeconds(1);
+        expect(screen.getByText("Item created")).toBeTruthy();
+        cleanup();
+        await passSeconds(1);
+        render(<NotificationContainer><Notification /></NotificationContainer>);
+        await passSeconds(8);
+        expect(screen.queryByText("Item created")).toBeNull();
+        expect(redirect.onCountdownComplete).not.toHaveBeenCalled();
     });
 
     it("offers both actions, and staying cancels the countdown", async () => {

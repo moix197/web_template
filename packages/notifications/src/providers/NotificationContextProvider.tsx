@@ -30,7 +30,8 @@ interface NotificationInput {
 }
 
 interface NotificationActions {
-    showNotification: (result: NotificationInput) => void;
+    /** Returns the id to pass to `dismissNotification`. */
+    showNotification: (result: NotificationInput) => number;
     dismissNotification: (id: number) => void;
 }
 
@@ -108,6 +109,7 @@ export default function NotificationContainer({
                     );
                 }, autoHideDuration);
             }
+            return id;
         },
         []
     );
@@ -125,54 +127,26 @@ export default function NotificationContainer({
 
     // Handle countdown timer
     useEffect(() => {
-        // Check if any notification has an active countdown
-        const hasActiveCountdown = notifications.some(
-            (n) =>
-                n.countdown &&
-                n.visible &&
-                n.currentCountdown !== undefined &&
-                n.currentCountdown > 0
+        const counting = notifications.filter(
+            (n) => n.countdown && n.visible && n.currentCountdown !== undefined && n.currentCountdown > 0
         );
+        if (counting.length === 0) return;
 
-        // Don't create interval if no countdowns are active
-        if (!hasActiveCountdown) {
-            return;
-        }
-
+        // Every change of `notifications` restarts the interval, so `counting` is current
         const interval = setInterval(() => {
-            setNotifications((prevNotifications) => {
-                let changed = false;
-                const updated = prevNotifications.map((notification) => {
-                    // Only process if notification has countdown and is still visible
-                    if (
-                        !notification.countdown ||
-                        !notification.visible ||
-                        notification.currentCountdown === undefined
-                    ) {
-                        return notification;
-                    }
-
-                    const newCountdown = notification.currentCountdown - 1;
-
-                    // If countdown reaches 0, execute callback
-                    if (newCountdown <= 0) {
-                        changed = true;
-                        if (notification.onCountdownComplete) {
-                            notification.onCountdownComplete();
-                        }
-                        // Hide the notification after callback
-                        return { ...notification, visible: false };
-                    }
-
-                    // Otherwise, just decrement
-                    if (newCountdown !== notification.currentCountdown) {
-                        changed = true;
-                    }
-                    return { ...notification, currentCountdown: newCountdown };
-                });
-
-                // Only update state if something actually changed
-                return changed ? updated : prevNotifications;
+            const secondsLeft = new Map(counting.map((n) => [n.id, (n.currentCountdown ?? 0) - 1]));
+            setNotifications((prevNotifications) =>
+                prevNotifications.map((notification) => {
+                    const left = secondsLeft.get(notification.id);
+                    if (left === undefined || !notification.visible) return notification;
+                    return left > 0
+                        ? { ...notification, currentCountdown: left }
+                        : { ...notification, visible: false };
+                })
+            );
+            // Outside the updater, which React may run twice
+            counting.forEach((n) => {
+                if (secondsLeft.get(n.id) === 0) n.onCountdownComplete?.();
             });
         }, 1000); // Run every second
 

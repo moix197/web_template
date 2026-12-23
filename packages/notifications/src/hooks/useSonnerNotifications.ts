@@ -23,6 +23,15 @@ export function useSonnerNotifications() {
     // Description last displayed, per open toast
     const shown = useRef(new Map<number, string | undefined>());
 
+    // Sonner keeps open toasts for the next toaster, where nothing would close a counting one
+    useEffect(() => {
+        const open = shown.current;
+        return () => {
+            open.forEach((_, id) => toast.dismiss(`${containerId}-${id}`));
+            open.clear();
+        };
+    }, [containerId]);
+
     useEffect(() => {
         const toButton = (id: number, action: NotificationAction | undefined) =>
             action && {
