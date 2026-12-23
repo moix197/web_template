@@ -16,14 +16,14 @@ export function getLastCallArg<T = unknown>(
     mock: Mock,
     argIndex = 0,
 ): T {
-    const { calls } = mock.mock;
-    if (calls.length === 0) {
+    const lastCall = mock.mock.calls.at(-1);
+    if (!lastCall) {
         throw new Error(
             "getLastCallArg: mock has not been called yet. " +
                 "Did you forget to await the function under test?",
         );
     }
-    return calls[calls.length - 1][argIndex] as T;
+    return lastCall[argIndex] as T;
 }
 
 /**

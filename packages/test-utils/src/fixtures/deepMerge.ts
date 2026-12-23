@@ -1,3 +1,10 @@
+/** Nested plain objects may be partial too; arrays, dates and functions are replaced whole. */
+export type DeepPartial<T> = T extends readonly unknown[] | Date | ((...args: never[]) => unknown)
+    ? T
+    : T extends object
+      ? { [K in keyof T]?: DeepPartial<T[K]> }
+      : T;
+
 /**
  * Recursively merges `override` into `base`. Plain objects are merged
  * key-by-key; arrays and primitives are replaced. Intentionally tiny and
@@ -8,7 +15,7 @@
  */
 export function deepMerge<T extends object>(
     base: T,
-    override?: Partial<T>,
+    override?: DeepPartial<NoInfer<T>>,
 ): T {
     if (!override) return { ...base };
 
@@ -21,7 +28,7 @@ export function deepMerge<T extends object>(
         if (ov === undefined) continue;
 
         if (isPlainObject(ov) && isPlainObject(bv)) {
-            result[key] = deepMerge(bv, ov as Partial<typeof bv>);
+            result[key] = deepMerge(bv, ov);
         } else {
             result[key] = ov;
         }

@@ -125,7 +125,7 @@ describe("Phase 3 CRUD/admin/verifyOtp errors — ES strings (non-empty, not the
             const ns = parts[0] as keyof typeof uiStrings;
             const subKey = parts[1] as string;
             const nsObj = uiStrings[ns] as Record<string, { en: string; es: string }>;
-            expect(result).toBe(nsObj[subKey].es);
+            expect(result).toBe(nsObj[subKey]!.es);
         });
     }
 });
