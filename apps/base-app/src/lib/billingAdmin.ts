@@ -4,7 +4,7 @@
 import { Types } from "mongoose";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
-import { addItemsWithTransaction, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
+import { addItemsWithTransaction, checkIfItemExistsOnDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { idToString } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { sendEmails } from "@moix197/mailer/server";
@@ -36,6 +36,8 @@ export async function requireSystemOwner(req: Request) {
         secret: getSessionSecret(),
         category: "userTenants",
         models: basicModels,
+        // Passed here: the billing page calls this outside any API route, where setupAuth never ran.
+        checkIfItemExistsOnDb,
         data: { tenantId: requireSystemTenantId() },
         populate: { path: "tenantId" },
     });
