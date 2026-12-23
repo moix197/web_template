@@ -101,12 +101,12 @@ export function composeMiddleware({
         };
 
         try {
-            return (await runMiddlewareChain({
+            return await runMiddlewareChain<Response>({
                 modules: [capture, ...modules],
                 configs: buildConfigs(routeConfig),
                 handler: async (innerReq) => dispatch(innerReq),
                 req,
-            })) as Response;
+            });
         } catch (error) {
             console.error("[compose] chain error", error);
             const response = NextResponse.json(
@@ -121,13 +121,14 @@ export function composeMiddleware({
             // the framework's request id is always the last writer and cannot
             // be overwritten by caller-supplied headers.
             if (error != null && typeof error === "object" && "headers" in error) {
-                const extraHeaders = (error as { headers: unknown }).headers;
+                const extraHeaders: unknown = error.headers;
                 try {
                     if (extraHeaders instanceof Headers) {
                         extraHeaders.forEach((value: string, key: string) => {
                             response.headers.set(key, value);
                         });
                     } else if (extraHeaders !== null && typeof extraHeaders === "object") {
+                        // Unchecked: values are not verified as strings; Headers.set coerces them (errors swallowed below).
                         for (const [key, value] of Object.entries(extraHeaders as Record<string, string>)) {
                             response.headers.set(key, value);
                         }

@@ -64,14 +64,15 @@ function walk(
 
     // Array
     if (Array.isArray(value)) {
-        const result = value.map((item) => walk(item, fieldsToStrip, seen));
+        const result = value.map((item: unknown) => walk(item, fieldsToStrip, seen));
         seen.delete(value);
         return result;
     }
 
     // Plain object
     const result: Record<string, unknown> = {};
-    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+    const entries: [string, unknown][] = Object.entries(value);
+    for (const [key, val] of entries) {
         if (fieldsToStrip.has(key)) {
             result[key] = "[REDACTED]";
         } else {
@@ -80,6 +81,10 @@ function walk(
     }
     seen.delete(value);
     return result;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+    return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 /**
@@ -93,28 +98,22 @@ function walk(
 export function sanitizeWebhookPayload(payload: unknown): unknown {
     const sanitized = sanitizeObject(payload);
 
-    if (sanitized === null || typeof sanitized !== "object" || Array.isArray(sanitized)) {
+    if (!isPlainRecord(sanitized)) {
         return sanitized;
     }
 
-    const result = { ...(sanitized as Record<string, unknown>) };
+    const result = { ...sanitized };
 
-    if (
-        result["amount"] !== null &&
-        typeof result["amount"] === "object" &&
-        !Array.isArray(result["amount"])
-    ) {
-        const amount = { ...(result["amount"] as Record<string, unknown>) };
+    const amountValue = result["amount"];
+    if (isPlainRecord(amountValue)) {
+        const amount = { ...amountValue };
         delete amount["value"];
         result["amount"] = amount;
     }
 
-    if (
-        result["resource"] !== null &&
-        typeof result["resource"] === "object" &&
-        !Array.isArray(result["resource"])
-    ) {
-        const resource = { ...(result["resource"] as Record<string, unknown>) };
+    const resourceValue = result["resource"];
+    if (isPlainRecord(resourceValue)) {
+        const resource = { ...resourceValue };
         delete resource["id"];
         result["resource"] = resource;
     }

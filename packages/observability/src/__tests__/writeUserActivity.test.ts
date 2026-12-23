@@ -158,7 +158,7 @@ describe("writeUserActivity", () => {
 
         await writeUserActivity(params, deps);
 
-        const validateCall = vi.mocked(deps.validateValues).mock.calls[0][0];
+        const validateCall = vi.mocked(deps.validateValues).mock.calls[0]![0];
         expect(validateCall.values.source).toBe("client");
     });
 
@@ -168,7 +168,7 @@ describe("writeUserActivity", () => {
 
         await writeUserActivity(params, deps);
 
-        const validateCall = vi.mocked(deps.validateValues).mock.calls[0][0];
+        const validateCall = vi.mocked(deps.validateValues).mock.calls[0]![0];
         expect(validateCall.values.source).toBe("server");
     });
 
@@ -227,7 +227,7 @@ describe("writeUserActivity", () => {
 
         await writeUserActivity(params, deps);
 
-        const validateCall = vi.mocked(deps.validateValues).mock.calls[0][0];
+        const validateCall = vi.mocked(deps.validateValues).mock.calls[0]![0];
         expect(validateCall.values.tenantId).toBe("t-123");
         expect(validateCall.values.userTenantId).toBe("ut-456");
         expect(validateCall.values.userId).toBe("u-789");
@@ -239,7 +239,7 @@ describe("writeUserActivity", () => {
 
         await writeUserActivity(params, deps);
 
-        const validateCall = vi.mocked(deps.validateValues).mock.calls[0][0];
+        const validateCall = vi.mocked(deps.validateValues).mock.calls[0]![0];
         // userTenantId should not be in the record when undefined
         expect(validateCall.values.userTenantId).toBeUndefined();
     });

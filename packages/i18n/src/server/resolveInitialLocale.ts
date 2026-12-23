@@ -3,7 +3,7 @@
 // erases the import at compile time so no client/React code is dragged into the
 // backend-only `@moix197/i18n/server` bundle. Do not drop the `type` keyword.
 import type { Locale } from "../context";
-import { SUPPORTED_LOCALES } from "../supportedLocales";
+import { isLocale } from "../supportedLocales";
 import { parseAcceptLanguage } from "./parseAcceptLanguage";
 
 /**
@@ -27,5 +27,5 @@ export function resolveInitialLocale(header: string | null | undefined): Locale 
     // `SUPPORTED_LOCALES` (supportedLocales.ts) are independent sources of truth.
     // Guard the narrowing against drift: if the two ever diverge, fall back to
     // "en" instead of asserting an invalid `Locale`.
-    return (SUPPORTED_LOCALES as readonly string[]).includes(parsed) ? (parsed as Locale) : "en";
+    return isLocale(parsed) ? parsed : "en";
 }

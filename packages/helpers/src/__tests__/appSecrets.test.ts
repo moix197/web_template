@@ -195,7 +195,7 @@ describe("warnIfDerivedEncryptionKeyInUse", () => {
         const log = vi.fn();
         expect(warnIfDerivedEncryptionKeyInUse(undefined, DERIVED, log)).toBe(true);
         expect(log).toHaveBeenCalledTimes(1);
-        const message = String(log.mock.calls[0][0]);
+        const message = String(log.mock.calls[0]![0]);
         expect(message).toContain("npm run secrets:print");
         expect(message).toContain("never change APP_SECRET");
         for (const secret of [V, KAT["payment-encryption-key"], KAT["payment-encryption-salt"]]) {
@@ -212,7 +212,7 @@ describe("warnIfDerivedEncryptionKeyInUse", () => {
     it("derived pair, named features → the warning names them", () => {
         const log = vi.fn();
         expect(warnIfDerivedEncryptionKeyInUse(["billing", "gmail"], DERIVED, log)).toBe(true);
-        expect(String(log.mock.calls[0][0])).toMatch(/billing, gmail/);
+        expect(String(log.mock.calls[0]![0])).toMatch(/billing, gmail/);
     });
 
     it.each([
@@ -263,7 +263,7 @@ describe("reportAppSecretStatus", () => {
         const { log } = await freshReport({ APP_SECRET: V });
         expect(log.error).not.toHaveBeenCalled();
         expect(log.warn).toHaveBeenCalledTimes(1);
-        expect(String(log.warn.mock.calls[0][0])).toContain("PAYMENT_ENCRYPTION_KEY");
+        expect(String(log.warn.mock.calls[0]![0])).toContain("PAYMENT_ENCRYPTION_KEY");
     });
 
     it("derivedKeyWarning: true → one warning (same as omitted)", async () => {

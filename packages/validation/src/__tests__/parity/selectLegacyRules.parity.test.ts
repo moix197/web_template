@@ -138,7 +138,7 @@ describe("select overlay parity", () => {
     });
 
     it("does not read validationsPerField", () => {
-        const chain = validationsPerField.text;
+        const chain = validationsPerField.text!;
         validationsPerField.text = [];
         try {
             const rule = { validation: "text", type: "select", options: STRING_OPTIONS };

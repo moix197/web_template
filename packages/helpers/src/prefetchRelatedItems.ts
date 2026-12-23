@@ -51,7 +51,8 @@ export function prefetchRelatedItems<TData>(
 
         // Filter for items that are shown immediately on the detail page
         // These are displayed in the main view (not in tabs)
-        const showAtMainItems = relatedConfig.filter(
+        const relatedEntries: readonly PrefetchRelatedEntry[] = relatedConfig;
+        const showAtMainItems = relatedEntries.filter(
             (item) => item.showAtMain || item.showAtMainTop
         );
 

@@ -20,7 +20,7 @@ const FIELD = "field";
 /** The engine's legacy loop for a required field: every step runs, failing responses are kept. */
 function runLegacyChain(rule: ValidationRuleName, value: unknown): ValidationResponse[] {
     const results: ValidationResponse[] = [];
-    for (const step of validationsPerField[rule]) {
+    for (const step of validationsPerField[rule]!) {
         const response = step(value, {});
         if (response?.err) results.push(response);
     }
@@ -70,7 +70,7 @@ export function expectZod(rule: ValidationRuleName, rows: ParityTable): void {
     }
 
     it(`zod ${rule}: validate() dispatches to the registry, not the legacy chain`, () => {
-        const legacyChain = validationsPerField[rule];
+        const legacyChain = validationsPerField[rule]!;
         validationsPerField[rule] = [];
         try {
             for (const row of rows) {

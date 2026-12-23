@@ -116,6 +116,7 @@ type RequestCtor = new (input: Request, init: RequestInit & { duplex: "half" }) 
 export function withCappedBody(req: Request, maxBytes: number): Request {
     if (!req.body) return req;
     const body = capStream(req.body, maxBytes, () => undefined);
+    // Unchecked: `constructor` is typed Function; any Request subclass (e.g. NextRequest) accepts (Request, init).
     const Ctor = req.constructor as RequestCtor;
     return new Ctor(req, { body, duplex: "half" });
 }

@@ -72,17 +72,16 @@ export function resolveUpcomingConfig(
     cfgForCat: unknown,
     category: string,
 ): UpcomingConfig | undefined {
-    const raw = (cfgForCat as { filters?: { upcoming?: unknown } } | null | undefined)
-        ?.filters?.upcoming as
-        | { dateField?: unknown; excludeStatuses?: unknown }
-        | undefined;
+    const raw = readProperty(readProperty(cfgForCat, "filters"), "upcoming");
     if (!raw) return undefined;
-    if (typeof raw.dateField !== "string" || raw.dateField.length === 0) {
+    const dateField = readProperty(raw, "dateField");
+    if (typeof dateField !== "string" || dateField.length === 0) {
         console.warn(
             `[resolveUpcomingConfig] Category "${category}" has filters.upcoming but no valid dateField — ignoring.`,
         );
         return undefined;
     }
+    // dateField is checked above; excludeStatuses is developer-authored config, passed through as-is.
     return raw as UpcomingConfig;
 }
 
@@ -172,7 +171,7 @@ const SYSTEM_FILTER_KEYS = new Set(["_id", "tenantId", "createdAt", "updatedAt"]
 type KeyAccess = "full" | "exactOnly" | "denied";
 
 function rootOf(key: string): string {
-    return key.split(".")[0];
+    return key.split(".")[0] ?? key; // split always yields at least one element
 }
 
 function classifyKey(
@@ -212,7 +211,7 @@ export function getDeclaredCategoryFields(cfgForCat: unknown): Set<string> {
         ];
         for (const list of lists) {
             if (!Array.isArray(list)) continue;
-            for (const field of list) {
+            for (const field of list as unknown[]) { // Array.isArray yields any[]
                 const name = readProperty(field, "name");
                 if (typeof name === "string") out.add(rootOf(name));
             }
@@ -290,16 +289,15 @@ export function parseFiltersAndSort(
     }
 
     try {
-        const parsedFilters = JSON.parse(filtersParam);
+        const parsedFilters: unknown = JSON.parse(filtersParam);
         if (!isPlainObject(parsedFilters)) {
             return { filterQuery, sortObject };
         }
 
         // Extract field type metadata (sent by frontend for type-aware filtering)
-        const fieldTypes: Record<string, string> = isPlainObject(
-            parsedFilters._fieldTypes,
-        )
-            ? (parsedFilters._fieldTypes as Record<string, string>)
+        const rawFieldTypes = parsedFilters._fieldTypes;
+        const fieldTypes: Record<string, unknown> = isPlainObject(rawFieldTypes)
+            ? rawFieldTypes
             : {};
 
         // Extract sorting parameters (_sort and _order)
@@ -371,7 +369,7 @@ export function parseFiltersAndSort(
             if (Array.isArray(filterValue) && filterValue.length > 0) {
                 // Security: validate array only contains primitives (no objects/nested queries)
                 const isValid = filterValue.every(
-                    (v) =>
+                    (v: unknown) =>
                         typeof v === "string" ||
                         typeof v === "number" ||
                         typeof v === "boolean"

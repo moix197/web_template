@@ -41,6 +41,8 @@ interface VestingPayload {
     nextDate?: unknown;
 }
 
+// The `as string` casts below are unchecked on purpose: the legacy leaves are typed `string`
+// but receive any payload value, and their behaviour on non-strings is kept as it was.
 const isInvalidAmount = (value: unknown) =>
     validateEmptyString(value as string).err || validateNumbers(value as string).err;
 
@@ -56,6 +58,7 @@ function isInvalidNextDate(value: unknown, ctx: RuleContext): boolean {
 // `nextDate` can never pass (length 8 vs ISO length 10) so an active vesting always fails.
 function validateVesting(ctx: RuleContext): FieldValidator {
     return (payload) => {
+        // Unchecked: a null/undefined payload throws on the property read, as before; fields are validated below.
         const vesting = payload as VestingPayload;
         if (vesting.value == false) return OK;
         if (isInvalidAmount(vesting.parts)) return fail("Please check the vesting parts");

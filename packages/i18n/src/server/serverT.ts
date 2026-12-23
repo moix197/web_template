@@ -1,8 +1,8 @@
 import { getByPath } from "@moix197/helpers";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import { interpolate } from "../interpolate";
 import { uiStrings } from "../uiStrings";
 import { getRequestLocale } from "./als";
-import type { LocaleValue } from "../uiStrings";
 
 /**
  * Server-side translation function.
@@ -35,17 +35,15 @@ export function serverT(
 ): string {
     const locale = localeOverride ?? getRequestLocale();
 
-    const localeValue = getByPath(uiStrings, key) as LocaleValue | undefined;
+    const localeValue = getByPath(uiStrings, key);
 
     if (!localeValue || typeof localeValue !== "object") return key;
 
-    const raw: string | undefined =
-        (localeValue as Record<string, string>)[locale] ??
-        (localeValue as Record<string, string>)["en"];
+    const raw = readProperty(localeValue, locale) ?? readProperty(localeValue, "en");
 
     if (typeof raw !== "string") return key;
 
     if (!args || Object.keys(args).length === 0) return raw;
 
-    return interpolate(raw, args as Record<string, string | number>);
+    return interpolate(raw, args);
 }

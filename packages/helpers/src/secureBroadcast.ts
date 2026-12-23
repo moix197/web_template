@@ -1,3 +1,9 @@
+const CHANGE_TYPE_BY_EVENT = {
+    "category:itemCreated": "created",
+    "category:itemUpdated": "updated",
+    "category:itemDeleted": "deleted",
+} as const;
+
 /**
  * Secure broadcast wrapper - broadcasts minimal notification data only
  * No sensitive data is broadcast - clients refetch via API which enforces all security layers
@@ -27,9 +33,7 @@ export async function secureBroadcast({
     const { broadcastRealtimeEvent } = await import("./realtimeBroadcast");
 
     // Extract change type from event name
-    const changeType = event
-        .replace("category:item", "")
-        .toLowerCase() as "created" | "updated" | "deleted";
+    const changeType = CHANGE_TYPE_BY_EVENT[event];
 
     // Broadcast minimal notification - NO item data, NO patch data
     await broadcastRealtimeEvent({

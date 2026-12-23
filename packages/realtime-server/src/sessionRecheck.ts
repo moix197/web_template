@@ -83,9 +83,9 @@ function chunk<T>(items: T[], size: number): T[][] {
 }
 
 async function runWithConcurrency<T>(items: T[], limit: number, worker: (item: T) => Promise<void>): Promise<void> {
-    let next = 0;
+    const pending = items.values(); // shared by all lanes: each item is taken once, in order
     const lanes = Array.from({ length: Math.min(limit, items.length) }, async () => {
-        while (next < items.length) await worker(items[next++]);
+        for (let step = pending.next(); !step.done; step = pending.next()) await worker(step.value);
     });
     await Promise.all(lanes);
 }

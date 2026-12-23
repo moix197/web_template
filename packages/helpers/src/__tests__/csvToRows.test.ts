@@ -116,7 +116,7 @@ describe("csvToRows", () => {
             const result = csvToRows(data, meta, knownFields);
 
             expect(result.rows).toHaveLength(1);
-            expect(result.rows[0].displayName).toBe("Alice");
+            expect(result.rows[0]!.displayName).toBe("Alice");
         });
 
         it("skips a row where every field is whitespace-only", () => {
@@ -129,7 +129,7 @@ describe("csvToRows", () => {
             const result = csvToRows(data, meta, knownFields);
 
             expect(result.rows).toHaveLength(1);
-            expect(result.rows[0].displayName).toBe("Bob");
+            expect(result.rows[0]!.displayName).toBe("Bob");
         });
 
         it("does NOT skip a row where at least one field has a non-empty value", () => {

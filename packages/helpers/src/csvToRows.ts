@@ -47,7 +47,7 @@ export function csvToRows(
     meta: { fields?: string[] },
     knownFieldKeys: Set<string>,
 ): CsvToRowsResult {
-    const csvHeaders: string[] = meta.fields ?? (data.length > 0 ? Object.keys(data[0]) : []);
+    const csvHeaders: string[] = meta.fields ?? (data[0] ? Object.keys(data[0]) : []);
 
     const unrecognizedHeaders = csvHeaders.filter((h) => !knownFieldKeys.has(h));
 

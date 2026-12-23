@@ -12,7 +12,7 @@ const HTML_ESCAPES: Record<string, string> = {
  */
 export function escapeHtml(value: unknown): string {
     if (value === null || value === undefined) return "";
-    return String(value).replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch]!);
+    return String(value).replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch] ?? ch); // regex only matches mapped chars
 }
 
 const SAFE_URL_SCHEMES = /^(https?:|mailto:)/i;

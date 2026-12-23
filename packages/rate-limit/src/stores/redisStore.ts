@@ -61,8 +61,8 @@ export function parseEvalResult(
   raw: unknown
 ): { count: number; expiresAt: number } | null {
   if (!Array.isArray(raw) || raw.length < 2) return null;
-  const r0 = raw[0];
-  const r1 = raw[1];
+  const r0: unknown = raw[0];
+  const r1: unknown = raw[1];
   // Reject null, undefined, boolean — Number(null) === 0 which is misleadingly
   // finite, so we guard against these explicitly before converting.
   if (r0 == null || r1 == null) return null;
