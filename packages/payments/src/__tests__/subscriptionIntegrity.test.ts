@@ -577,6 +577,24 @@ describe("C — superseded subscription on upgrade", () => {
         ]);
     });
 
+    it("a charge without an id is refused before the subscription changes", async () => {
+        const { db, deps } = dispatchDeps({
+            subscriptions: [makeSub({ _id: OLD_SUB, status: "payment_session_pending" })],
+            checkoutSessions: sessions(),
+        });
+
+        await expect(
+            dispatchWebhookEvent(
+                event({ type: "subscription.payment_completed", providerSubscriptionId: "I-OLD", amount: 10, currency: "USD" }),
+                deps,
+                "paypal",
+            ),
+        ).rejects.toThrow("no charge id");
+
+        expect(db.find("subscriptions", OLD_SUB)!.status).toBe("payment_session_pending");
+        expect(deps.secureBroadcast).not.toHaveBeenCalled();
+    });
+
     describe("a redelivered charge whose invoice was deleted", () => {
         const charge = (providerEventId: string) =>
             event({ type: "subscription.payment_completed", providerSubscriptionId: "I-OLD", amount: 10, currency: "USD", captureId: "SALE-1", providerEventId });

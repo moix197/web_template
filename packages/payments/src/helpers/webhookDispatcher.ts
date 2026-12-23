@@ -1078,6 +1078,8 @@ async function dispatchSubscriptionPaymentCompleted(
         models,
     } = deps;
     const systemTenantId = event.tenantId;
+    // Refused before the status change below: the charge could never be recorded.
+    if (!event.captureId) throw new Error("subscription.payment_completed event carries no charge id");
 
     // Resolve the subscription record.
     //
