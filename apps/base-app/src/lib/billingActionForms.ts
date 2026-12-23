@@ -255,10 +255,3 @@ export function buildActionRequest(
 
 export const BILLING_ACTION_URL_BASE = "/api/admin/billing/actions";
 export const BILLING_AUDIT_LOG_URL = "/api/admin/billing/audit-log";
-
-/** Subset of the server response used by the UI. */
-export interface BillingActionResponse {
-    err?: boolean;
-    message?: string;
-    result?: { applied: boolean; status: string; auditLogIds: string[] };
-}

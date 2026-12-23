@@ -10,7 +10,7 @@ import { resolveMagicLinkTtlMs } from "@moix197/auth/src/server/magicLinkToken";
 import { isBannedSystemRole } from "@moix197/auth/src/server/sessionUser";
 import { normalizeEmail } from "@moix197/helpers/src/normalizeEmail";
 import { timingSafeEqual } from "@moix197/helpers/src/utils";
-import { callToString } from "@moix197/helpers/src/propertyAccess";
+import { callToString, readProperty } from "@moix197/helpers/src/propertyAccess";
 import { AmbiguousAccountError, type UserAccountRecord } from "@/lib/userAccountResolver";
 
 /**
@@ -91,7 +91,7 @@ async function revokeOtherTokens(email: string, deps: VerifyOtpDeps): Promise<vo
     try {
         await deps.deleteTokensForIdentifier(email);
     } catch (error) {
-        console.error("[verify-otp] could not revoke the other pending tokens:", (error as Error)?.name);
+        console.error("[verify-otp] could not revoke the other pending tokens:", readProperty(error, "name"));
     }
 }
 
@@ -196,7 +196,7 @@ export async function verifyOtpCode(
         role: userDbData.role,
         account: userDbData.account,
         email: email,
-        name: userDbData.name || email.split("@")[0],
+        name: userDbData.name || (email.split("@")[0] ?? email),
         image: userDbData.image || "",
     };
 

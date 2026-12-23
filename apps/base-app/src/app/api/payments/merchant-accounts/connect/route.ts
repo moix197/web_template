@@ -52,11 +52,10 @@ async function connectMerchantAccount(req: Request): Promise<{ err: boolean; mes
         models: basicModels,
     });
 
-    if (!accounts || accounts.length === 0) {
+    const account = accounts?.[0];
+    if (!account) {
         throw new Error("Merchant account not found");
     }
-
-    const account = accounts[0];
 
     // Idempotency guard: already connected → return success without a provider call
     if (account.status === CONNECTED) {

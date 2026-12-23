@@ -27,7 +27,7 @@ async function startWorkers(): Promise<void> {
     // Inline driver registers processors without network I/O; wait for it
     // so the first request on a fresh instance can already enqueue jobs
     if (isInlineQueueDriver()) {
-        await ensureWorkersReady().catch((error) =>
+        await ensureWorkersReady().catch((error: unknown) =>
             console.error("[Setup] Inline workers not ready:", error)
         );
     }

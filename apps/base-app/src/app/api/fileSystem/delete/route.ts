@@ -17,6 +17,7 @@ import {
 import {
     roleHasGlobalVisibilityForCategory,
     isObjectIdString,
+    readProperty,
 } from "@moix197/helpers";
 import { getMembershipTenantId } from "@moix197/server-helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
@@ -31,11 +32,6 @@ interface StoredFileSystemDoc extends FileDoc {
     name?: string;
 }
 
-interface DeleteFileRequest {
-    fileId: string;
-    activeTenantId: string;
-}
-
 interface DeleteFileResponse {
     err?: boolean;
     message: string;
@@ -43,8 +39,7 @@ interface DeleteFileResponse {
 
 async function deleteFile(): Promise<DeleteFileResponse> {
     const ctx = getRequestContext();
-    const body = ctx.body as DeleteFileRequest;
-    const { fileId } = body;
+    const fileId = readProperty(ctx.body, "fileId");
     const userTenant = requireRouteUserTenant(ctx);
     // A paused tenant is read-only (ended subscription or trial).
     assertWorkspaceWritable(userTenant);
@@ -168,8 +163,10 @@ export const POST = apiHandler(
             action: "delete",
             systemRoles: ["owner", "user"],
             requiredPermissions: ["fileSystem:delete"],
-            tenantIdFrom: (ctx) =>
-                (ctx.body as DeleteFileRequest | null)?.activeTenantId,
+            tenantIdFrom: (ctx) => {
+                const id = readProperty(ctx.body, "activeTenantId");
+                return typeof id === "string" ? id : undefined;
+            },
         },
     },
 );

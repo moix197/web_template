@@ -189,15 +189,14 @@ export function assertIndustryFeature(
     if (!industryHasFeature(userTenant?.tenantId?.industry, feature)) throw new FeatureNotEnabledError(403);
 }
 
-function segmentMatches(pattern: string, segment: string): boolean {
+function segmentMatches(pattern: string, segment: string | undefined): boolean {
     return (pattern.startsWith("[") && pattern.endsWith("]")) || pattern === segment;
 }
 
 /** `[x]` matches one segment, `[...x]` the rest (one or more). */
 function routeKeyMatches(key: string, segments: readonly string[]): boolean {
     const parts = key.split("/");
-    const last = parts[parts.length - 1];
-    if (last.startsWith("[...")) {
+    if (parts.at(-1)?.startsWith("[...")) {
         const fixed = parts.slice(0, -1);
         return segments.length > fixed.length && fixed.every((part, i) => segmentMatches(part, segments[i]));
     }
@@ -214,9 +213,9 @@ const ROUTE_KEYS_BY_PRECEDENCE = Object.keys(ROUTE_FEATURES).sort((a, b) => rout
 
 /** The route entry for an `/api/...` pathname; `undefined` when no route file matches. */
 export function featureForRoute(pathname: string): RouteFeature | undefined {
-    const match = /^\/api\/(.+?)\/?$/.exec(pathname);
-    if (!match) return undefined;
-    const segments = match[1].split("/");
+    const routePath = /^\/api\/(.+?)\/?$/.exec(pathname)?.[1];
+    if (routePath === undefined) return undefined;
+    const segments = routePath.split("/");
     const key = ROUTE_KEYS_BY_PRECEDENCE.find((candidate) => routeKeyMatches(candidate, segments));
     return key === undefined ? undefined : ROUTE_FEATURES[key];
 }

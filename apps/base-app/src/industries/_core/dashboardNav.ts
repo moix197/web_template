@@ -50,7 +50,7 @@ export const COMMON_NAV_CATEGORIES: readonly string[] = [
 
 /** Local actions are re-merged only when the API could not serialize them (a component-valued field). */
 function hasFunctionValue(actions: readonly CustomActionDef[] | undefined): boolean {
-    return !!actions?.some((action) => Object.values(action).some((value) => typeof value === "function"));
+    return !!actions?.some((action) => Object.values(action).some((value: unknown) => typeof value === "function"));
 }
 
 /**

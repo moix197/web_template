@@ -26,6 +26,8 @@ interface CreateFolderRequestBody {
 
 async function createFolderRoute(): Promise<{ message: string }> {
 	const ctx = getRequestContext();
+	// Unchecked here: createFolder() refuses a `name`, `parentId` or folder target
+	// of the wrong type; authorizeFolderTarget takes them as unknown.
 	const body = ctx.body as CreateFolderRequestBody;
 	const { name, parentId, parentCategory, parentFolderId } = body;
 	// requiredPermissions below: the guard resolved the membership or threw.

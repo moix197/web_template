@@ -107,7 +107,7 @@ export interface ResolvedContext {
 }
 
 export function resolveContext(
-    params: Record<string, string>,
+    params: { category: string; filters: string | undefined; parentCategory?: string },
     userTenant: ReadUserTenant,
     userToken: ReadUserToken,
 ): ResolvedContext {
@@ -189,8 +189,9 @@ export function resolveContext(
 export interface FetchDataParams {
     category: string;
     data: string | undefined;
-    activeTenantId: string;
-    filters: string;
+    /** Missing when the client sent none (only possible for `SKIPPED_CATEGORIES`). */
+    activeTenantId: string | undefined;
+    filters: string | undefined;
     userToken: ReadUserToken;
     userTenant: ReadUserTenant;
     cfgForCat: ReadCategoryConfig | undefined;
@@ -363,7 +364,7 @@ async function fetchFileSystemWithParent({
     parentCategory: string;
     parentItemId: string;
     otherFilters: Record<string, string | number | boolean>;
-    activeTenantId: string;
+    activeTenantId: string | undefined;
     select: string;
     userTenant: ReadUserTenant;
     limit: number | undefined;
@@ -507,7 +508,7 @@ export async function applyArrayFiltering<TItem extends DataRecord>(
     parentItemId: string | undefined,
     parentCategory: string | undefined,
     activeTenantConfigs: CategoryConfigs,
-    activeTenantId: string,
+    activeTenantId: string | undefined,
 ): Promise<TItem[]> {
     if (!parentItemId || !parentCategory || !dataFromDb) return dataFromDb;
 
@@ -529,12 +530,13 @@ export async function applyArrayFiltering<TItem extends DataRecord>(
             models: basicModels,
         });
 
-        if (!parentItem || parentItem.length === 0) return dataFromDb;
+        const parent = parentItem?.[0];
+        if (!parent) return dataFromDb;
 
         return filterNestedArrays(
             dataFromDb,
             relatedConfig.arrayFilter, // ✅ Trusted config, not user input
-            parentItem[0],
+            parent,
             basicModels,
         );
     } catch (error) {
@@ -559,8 +561,9 @@ export async function applyArrayFiltering<TItem extends DataRecord>(
 export interface FetchCategoryDataParams {
     category: string;
     data?: string;
-    activeTenantId: string;
-    filters: string;
+    /** Missing when the client sent none (only possible for `SKIPPED_CATEGORIES`). */
+    activeTenantId: string | undefined;
+    filters: string | undefined;
     parentItemId?: string;
     parentCategory?: string;
     userToken: ReadUserToken;
@@ -593,7 +596,7 @@ export async function fetchCategoryData(
     }
 
     const ctx = resolveContext(
-        { category, filters, parentCategory: parentCategory as string },
+        { category, filters, parentCategory },
         userTenant,
         userToken,
     );
@@ -660,7 +663,7 @@ export async function fetchCategoryData(
     };
 }
 
-function isMembershipOf(userTenant: ReadUserTenant, activeTenantId: string): boolean {
+function isMembershipOf(userTenant: ReadUserTenant, activeTenantId: string | undefined): boolean {
     const tenantId = userTenant?.tenantId;
     return !!tenantId && String(tenantId._id ?? tenantId) === activeTenantId;
 }

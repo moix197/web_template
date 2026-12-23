@@ -77,7 +77,7 @@ export async function assertParentItemUpdateAccess(
         models: deps.models,
         modelKey: categoryConfig?.data?.model,
     });
-    const item = Array.isArray(rows) ? rows[0] : rows;
+    const item: DataRecord | null | undefined = Array.isArray(rows) ? rows[0] : rows;
     if (!item) {
         throw new Error("Parent item not found");
     }

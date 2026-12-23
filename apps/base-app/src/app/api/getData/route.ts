@@ -11,7 +11,7 @@ import {
  * `Object.fromEntries(searchParams)` keeps the last, so a repeated
  * `activeTenantId` would read a workspace nobody authorized.
  */
-function readFirstValues(searchParams: URLSearchParams): Record<string, string> {
+function readFirstValues(searchParams: URLSearchParams): Partial<Record<string, string>> {
     return Object.fromEntries(
         [...searchParams.keys()].map((name) => [name, searchParams.get(name) ?? ""]),
     );

@@ -2,6 +2,7 @@
 // Rate limit: consider IP-based throttling if publicly exposed.
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import { fetchCategoryData } from "../getData/fetchers";
 import { fetchSystemCategory } from "../global/data/systemCategories";
 import type {
@@ -29,10 +30,18 @@ export interface BulkDataRequestItem {
     parentItemId?: string;
 }
 
+/**
+ * The body once `validateRequestShape` passed. It checks the array and the
+ * tenant id, NOT the items: one without a string `category` comes back as an
+ * entry with an error, a null one fails the whole request.
+ */
 export interface BulkDataRequestBody {
     requests: BulkDataRequestItem[];
     activeTenantId: string;
 }
+
+/** The parsed JSON body before any check. */
+type RawBulkDataBody = { [K in keyof BulkDataRequestBody]?: unknown } | null;
 
 export interface BulkDataResultEntry {
     value: unknown[];
@@ -73,7 +82,7 @@ export interface BulkDataResponse {
 // `checkIfItemExistsOnDb` returns null when the user has no membership in
 // `body.activeTenantId`.
 export async function runBulkData(
-    body: Partial<BulkDataRequestBody> | null,
+    body: RawBulkDataBody,
     userToken: BulkUserToken,
     userTenant: BulkUserTenant,
 ): Promise<{ result: BulkDataResponse }> {
@@ -86,14 +95,14 @@ export async function runBulkData(
 export async function getBulkDataRoute(): Promise<{ result: BulkDataResponse }> {
     const ctx = getRequestContext();
     return runBulkData(
-        ctx.body as Partial<BulkDataRequestBody> | null,
+        ctx.body as RawBulkDataBody,
         ctx.userToken,
         ctx.userTenant,
     );
 }
 
 function validateRequestShape(
-    body: Partial<BulkDataRequestBody> | null,
+    body: RawBulkDataBody,
 ): asserts body is BulkDataRequestBody {
     if (!body || !Array.isArray(body.requests)) {
         throw new UserFacingError({ key: "errors.bulkRequestsMustBeArray", statusCode: 400 });
@@ -134,7 +143,10 @@ async function fetchAllCategories(
 
     const results: Record<string, BulkDataResultEntry> = {};
     body.requests.forEach((item, index) => {
-        results[item.category] = normalizeSettled(settled[index]);
+        const outcome = settled[index];
+        // Unreachable: `allSettled` answers one outcome per request.
+        if (!outcome) throw new Error(`No result for request #${index}`);
+        results[item.category] = normalizeSettled(outcome);
     });
     return results;
 }
@@ -213,8 +225,10 @@ export const POST = apiHandler(
             // userTenant lookup without imposing a per-category perm check.
             tenantRolesFrom: () => ["*"],
             requiredPermissions: [],
-            tenantIdFrom: (ctx) =>
-                (ctx.body as BulkDataRequestBody | null)?.activeTenantId,
+            tenantIdFrom: (ctx) => {
+                const id = readProperty(ctx.body, "activeTenantId");
+                return typeof id === "string" ? id : undefined;
+            },
         },
     },
 );

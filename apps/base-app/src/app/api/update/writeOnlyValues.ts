@@ -12,7 +12,12 @@ export function applyWriteOnlyValues(values: DataRecord, cfgForCat: unknown): Da
     const { values: rest, typed } = splitWriteOnlyValues(values, cfgForCat);
     for (const { path, value, validation } of typed) {
         const [error] = bulkValidate({ value }, { value: { validation } });
-        if (error) throw new Error(`- ${path} ${error.result[0].message}`);
+        if (error) {
+            const [failure] = error.result;
+            // Unreachable: a reported field carries at least one failure.
+            if (!failure) throw new Error(`- ${path} is not valid`);
+            throw new Error(`- ${path} ${failure.message}`);
+        }
         rest[path] = value;
     }
     return rest;

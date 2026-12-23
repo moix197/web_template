@@ -1,5 +1,6 @@
 import { requireSystemTenantId } from "@/lib/systemTenant";
 import { requirePaymentIndexes } from "@/lib/requirePaymentIndexes";
+import { activeTenantIdFromBody } from "@/lib/routeContext";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { getRequestContext } from "@moix197/next-server";
 import { isObjectIdString } from "@moix197/helpers";
@@ -232,11 +233,10 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         models: basicModels,
     });
 
-    if (!plans || plans.length === 0) {
+    const plan = plans?.[0];
+    if (!plan) {
         return { err: true, message: "Plan not found in system" };
     }
-
-    const plan = plans[0];
 
     // SECURITY: Validate plan is for recurring subscriptions
     if (!["unlimited", "month", "year"].includes(plan.interval)) {
@@ -281,13 +281,10 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         models: basicModels,
     });
 
-    if (
-        isUpgrade &&
-        scheduledSubscriptions &&
-        scheduledSubscriptions.length > 0
-    ) {
+    const scheduledSubscription = scheduledSubscriptions?.[0];
+    if (isUpgrade && scheduledSubscription) {
         const scheduledPlanName =
-            scheduledSubscriptions[0].planName || "another plan";
+            scheduledSubscription.planName || "another plan";
         return {
             err: true,
             message: `You have a scheduled subscription change to ${scheduledPlanName}. Please cancel it before upgrading your plan.`,
@@ -363,7 +360,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         // partial unique index (tenantId, parent_id | status "scheduled")
         // makes a concurrent second insert fail; it then reuses the winner.
         const write = await writeScheduledDowngrade({
-            existingId: scheduledSubscriptions?.[0]?._id.toString(),
+            existingId: scheduledSubscription?._id.toString(),
             scheduledData,
             systemTenantId,
             userTenantId,
@@ -410,7 +407,8 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         models: basicModels,
     });
 
-    if (!merchantAccounts || merchantAccounts.length === 0) {
+    const merchantAccount = merchantAccounts?.[0];
+    if (!merchantAccount) {
         return {
             err: true,
             message:
@@ -418,7 +416,6 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         };
     }
 
-    const merchantAccount = merchantAccounts[0];
     const providerName = merchantAccount.provider;
 
     // EARLY GUARD: Reject currency mismatches before any DB write.
@@ -753,11 +750,7 @@ export const POST = apiHandler(
             requiredPermissions: ["subscriptions:update"],
             // Membership (and its permissions) must be checked against the
             // workspace the request acts on, not the user's first membership.
-            tenantIdFrom: (ctx) => {
-                const id = (ctx.body as { activeTenant?: { _id?: unknown } } | null)
-                    ?.activeTenant?._id;
-                return typeof id === "string" ? id : undefined;
-            },
+            tenantIdFrom: activeTenantIdFromBody,
         },
     },
 );

@@ -1,12 +1,12 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { requireRouteUserTenant } from "@/lib/routeContext";
+import { activeTenantIdFromBody, requireRouteUserTenant } from "@/lib/routeContext";
 import { requirePaymentIndexes } from "@/lib/requirePaymentIndexes";
 import { getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
-import { createFormValues, isObjectIdString } from "@moix197/helpers";
+import { createFormValues, isObjectIdString, isRecord } from "@moix197/helpers";
 import {
     providerRegistry,
     findOrCreatePaymentContact,
@@ -27,16 +27,6 @@ const ONE_TIME_PLAN_INTERVALS = ["once", "unit", "hour", "one_time", "per_unit",
 
 /** Optional ids must be absent/empty or a plain ObjectId string. */
 const isOptionalObjectId = (v: unknown) => v === undefined || v === "" || isObjectIdString(v);
-
-interface CheckoutRequest {
-    planId: string;
-    merchantAccountId: string;
-    invoiceId?: string; // Optional: use existing invoice
-    contactId?: string; // Optional: for B2B admin flow
-    parentModel?: string; // Optional: defaults to "Plan"
-    parentId?: string; // Optional: defaults to planId
-    activeTenant?: { _id?: string };
-}
 
 /** `plans` row as stored (`interval` has a schema default). */
 type CheckoutPlanRow = PlanDoc & { interval: string };
@@ -69,7 +59,11 @@ interface CheckoutResponse {
  */
 async function createCheckout(req: Request): Promise<CheckoutResponse> {
     const ctx = getRequestContext();
-    const body = ctx.body as CheckoutRequest;
+    // planId, merchantAccountId; optional: invoiceId (reuse it), contactId (B2B admin
+    // flow), parentModel (defaults to "Plan"), parentId (defaults to planId).
+    const { body } = ctx;
+    // Unreachable: the membership above was resolved from body.activeTenant._id.
+    if (!isRecord(body)) throw new Error("A request body is required.");
     const userToken = ctx.userToken;
     const userTenant = requireRouteUserTenant(ctx);
 
@@ -119,11 +113,10 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
         models: basicModels,
     });
 
-    if (!plans || plans.length === 0) {
+    const plan = plans?.[0];
+    if (!plan) {
         return { err: true, message: "Plan not found or not accessible" };
     }
-
-    const plan = plans[0];
 
     // SECURITY: a non-plan parent must be a record of the caller's own tenant.
     if (!(await isParentInTenant(parent, tenantId))) {
@@ -151,14 +144,14 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
         models: basicModels,
     });
 
-    if (!merchantAccounts || merchantAccounts.length === 0) {
+    const merchantAccount = merchantAccounts?.[0];
+    if (!merchantAccount) {
         return {
             err: true,
             message: "Payment provider not found or not connected",
         };
     }
 
-    const merchantAccount = merchantAccounts[0];
     const providerName = merchantAccount.provider;
 
     // Before any write or provider order: its charge could not be recorded idempotently.
@@ -194,9 +187,8 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
             models: basicModels,
         });
 
-        if (existingInvoices && existingInvoices.length > 0) {
-            const existingInvoice = existingInvoices[0];
-
+        const existingInvoice = existingInvoices?.[0];
+        if (existingInvoice) {
             const existingCheckoutSessions = await getDataFromDb<CheckoutSessionRow>({
                 category: "checkoutSessions",
                 data: {
@@ -341,8 +333,7 @@ export const POST = apiHandler(
             action: "create",
             systemRoles: ["owner", "user"],
             requiredPermissions: ["checkoutSessions:create"],
-            tenantIdFrom: (ctx) =>
-                (ctx.body as CheckoutRequest | null)?.activeTenant?._id,
+            tenantIdFrom: activeTenantIdFromBody,
         },
         rateLimit: {
             strategy: "fixed-window",

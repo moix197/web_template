@@ -157,9 +157,10 @@ export async function findUserByEmail(
     if (exact) return confirmExactMatch(exact, normalized, deps, checkDuplicates);
 
     const legacy = await findLegacyMatches(normalized, deps);
-    if (legacy.length === 0) return null;
+    const [match] = legacy;
+    if (!match) return null;
     if (legacy.length > 1) refuseAmbiguous(legacy, deps);
-    return adoptLegacyUser(legacy[0], normalized, deps);
+    return adoptLegacyUser(match, normalized, deps);
 }
 
 /**

@@ -276,7 +276,7 @@ function setupWorkers() {
                 await initializeAllWorkers(systemTenantId);
                 console.log("[Setup] All workers initialized successfully");
             })
-            .catch((error) => {
+            .catch((error: unknown) => {
                 console.error("[Setup] Failed to initialize workers:", error);
                 // Forget the failed attempt so ensureWorkersReady() retries,
                 // and surface the error to anyone awaiting it

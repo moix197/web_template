@@ -47,7 +47,10 @@ async function readPaymentIndexStatus(): Promise<PaymentIndexStatus> {
 /** Migration state for this database; pending when this instance has no system tenant resolved yet. */
 async function readMigrationsStatus(): Promise<MigrationsStatus> {
     const tenantId = getSystemTenantId();
-    if (!tenantId) return migrations.length ? { status: "pending", id: migrations[0].id } : { status: "ok" };
+    if (!tenantId) {
+        const [firstMigration] = migrations;
+        return firstMigration ? { status: "pending", id: firstMigration.id } : { status: "ok" };
+    }
     return getMigrationsStatus({ tenantId, migrations, runModel: MigrationRun });
 }
 

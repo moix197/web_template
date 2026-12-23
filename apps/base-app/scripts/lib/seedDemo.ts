@@ -15,7 +15,7 @@
  * driver errors through `sanitizeError`.
  */
 import { Types } from "mongoose";
-import { createFormValues, type CategoryConfig, type FieldDef } from "@moix197/helpers";
+import { createFormValues, type CategoryConfig } from "@moix197/helpers";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import type { DemoSeed, DemoSeedItem } from "../../src/industries/_seed/defineDemoSeed";
 import { INDUSTRY_KEY_RULE } from "./scaffoldIndustry";
@@ -69,12 +69,17 @@ interface Workspace {
 
 // ---------------------------------------------------------------- target guard
 
+/** The part of a `mongodb://` / `mongodb+srv://` URI between the scheme and any `?` or `#`. */
+function uriBeforeQuery(uri: string): string | undefined {
+    const match = /^mongodb(?:\+srv)?:\/\/(.*)$/i.exec(uri.trim());
+    return match?.[1]?.split(/[?#]/)[0];
+}
+
 /** Host names of a `mongodb://` / `mongodb+srv://` URI; `null` when it cannot be parsed. */
 export function extractMongoHosts(uri: string): string[] | null {
-    const match = /^mongodb(?:\+srv)?:\/\/(.*)$/i.exec(uri.trim());
-    if (!match) return null;
-    const beforeQuery = match[1].split(/[?#]/)[0];
-    const authority = beforeQuery.slice(beforeQuery.lastIndexOf("@") + 1).split("/")[0];
+    const beforeQuery = uriBeforeQuery(uri);
+    if (beforeQuery === undefined) return null;
+    const [authority = ""] = beforeQuery.slice(beforeQuery.lastIndexOf("@") + 1).split("/");
     const hosts = authority.split(",").map(stripPort).filter(Boolean);
     return hosts.length > 0 ? hosts : null;
 }
@@ -82,7 +87,8 @@ export function extractMongoHosts(uri: string): string[] | null {
 function stripPort(hostWithPort: string): string {
     const host = hostWithPort.trim().toLowerCase();
     if (host.startsWith("[")) return host.slice(0, host.indexOf("]") + 1);
-    return host.split(":")[0];
+    const [name = ""] = host.split(":");
+    return name;
 }
 
 /** `local` only when every host is a known local name; anything unparseable is `remote`. */
@@ -105,9 +111,8 @@ export function describeTarget(target: { hostClass: HostClass; dbName: string; t
 // ---------------------------------------------------------------- redaction
 
 function userInfoOf(uri: string): string | undefined {
-    const match = /^mongodb(?:\+srv)?:\/\/(.*)$/i.exec(uri.trim());
-    if (!match) return undefined;
-    const beforeQuery = match[1].split(/[?#]/)[0];
+    const beforeQuery = uriBeforeQuery(uri);
+    if (beforeQuery === undefined) return undefined;
     const at = beforeQuery.lastIndexOf("@");
     return at > 0 ? beforeQuery.slice(0, at) : undefined;
 }
@@ -152,7 +157,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isStringArray(value: unknown): value is string[] {
-    return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+    return Array.isArray(value) && value.every((entry: unknown) => typeof entry === "string");
+}
+
+function isDemoSeedItem(item: unknown): item is DemoSeedItem {
+    return (
+        isRecord(item) &&
+        typeof item.category === "string" &&
+        isStringArray(item.matchOn) &&
+        isRecord(item.data) &&
+        (item.ref === undefined || typeof item.ref === "string") &&
+        (item.refs === undefined || (isRecord(item.refs) && Object.values(item.refs).every((v) => typeof v === "string")))
+    );
 }
 
 /** Runtime check of the loaded module's default export (the seed file is code, but still checked). */
@@ -161,17 +177,12 @@ export function readDemoSeed(moduleValue: unknown, industry: string): DemoSeed {
     if (!isRecord(seed) || !Array.isArray(seed.items)) {
         throw new Error(`industries/${industry}/seed/demo.ts must default-export defineDemoSeed({ items: [...] }).`);
     }
-    seed.items.forEach((item, index) => {
-        const valid =
-            isRecord(item) &&
-            typeof item.category === "string" &&
-            isStringArray(item.matchOn) &&
-            isRecord(item.data) &&
-            (item.ref === undefined || typeof item.ref === "string") &&
-            (item.refs === undefined || (isRecord(item.refs) && Object.values(item.refs).every((v) => typeof v === "string")));
-        if (!valid) throw new Error(`Seed item #${index} is malformed (category, matchOn, data required).`);
+    const rawItems: unknown[] = seed.items;
+    const items = rawItems.map((item, index) => {
+        if (!isDemoSeedItem(item)) throw new Error(`Seed item #${index} is malformed (category, matchOn, data required).`);
+        return item;
     });
-    return seed as unknown as DemoSeed;
+    return { ...seed, items };
 }
 
 /** Structural checks over the whole seed before any read or write. */
@@ -238,7 +249,9 @@ async function assertActiveOwner(workspace: Workspace, tenantSlug: string, deps:
 
 function validateItem(item: DemoSeedItem, index: number, industry: SeedIndustry, refIds: Readonly<Record<string, unknown>>) {
     const config = industry.categories[item.category];
-    const validFields = (createFormValues(config.forms?.create) ?? []) as readonly FieldDef[];
+    // `assertSeedStructure` already refused an unknown category.
+    if (!config) throw new Error(`Seed item #${index}: category "${item.category}" is not a category of industry "${industry.key}".`);
+    const validFields = createFormValues(config.forms?.create) ?? [];
     const values = { ...item.data, ...refIds };
     try {
         return validateValuesFromDataModelAndReturnOnlyValidOnes({ configs: industry.categories, category: item.category, values, validFields });
@@ -275,7 +288,7 @@ function prevalidateSeed(seed: DemoSeed, industry: SeedIndustry): void {
     const placeholder = String(new Types.ObjectId());
     seed.items.forEach((item, index) => {
         const refIds = Object.fromEntries(Object.keys(item.refs ?? {}).map((field) => [field, placeholder]));
-        pickMatchValues(item, index, validateItem(item, index, industry, refIds) as Record<string, unknown>);
+        pickMatchValues(item, index, validateItem(item, index, industry, refIds));
     });
 }
 
@@ -300,7 +313,7 @@ export async function seedDemo({ industry: key, tenantSlug, dryRun, deps }: Seed
             created++;
             continue;
         }
-        const values = validateItem(item, index, industry, refIds) as Record<string, unknown>;
+        const values = validateItem(item, index, industry, refIds);
         const [existing] = await deps.getDataFromDb({ category: item.category, data: { ...pickMatchValues(item, index, values), tenantId: workspace.tenantId }, limit: 1 });
         if (existing) {
             skipped++;

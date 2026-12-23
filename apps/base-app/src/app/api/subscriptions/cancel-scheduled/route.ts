@@ -8,6 +8,7 @@ import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { isObjectIdString } from "@moix197/helpers";
 import type { CheckoutSessionDoc, SubscriptionDoc } from "@moix197/payments/server";
 import { parseRequestBody } from "@/lib/parseRequestBody";
+import { activeTenantIdFromBody, requireRouteTenantId } from "@/lib/routeContext";
 import { z } from "zod";
 
 // activeTenant is read only by tenantIdFrom (raw body); the handler uses ctx.tenantId.
@@ -37,7 +38,7 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
     const systemTenantId = requireSystemTenantId();
     // Tenant of the membership the auth middleware verified (resolved from
     // body.activeTenant._id via tenantIdFrom) — never the raw body value.
-    const userTenantId = ctx.tenantId as string;
+    const userTenantId = requireRouteTenantId(ctx);
 
     // 2. SECURITY: Verify subscription exists and belongs to this tenant
     const subscriptions = await getDataFromDb<ScheduledSubscriptionRow>({
@@ -50,11 +51,10 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
         models: basicModels,
     });
 
-    if (!subscriptions || subscriptions.length === 0) {
+    const subscription = subscriptions?.[0];
+    if (!subscription) {
         throw new UserFacingError({ key: "errors.subscriptionNotFound", statusCode: 404 });
     }
-
-    const subscription = subscriptions[0];
 
     // 3. SECURITY: ONLY allow canceling scheduled subscriptions
     if (subscription.status !== "scheduled") {
@@ -85,10 +85,11 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
         models: basicModels,
     });
 
-    if (activeSubscriptions && activeSubscriptions.length > 0) {
+    const activeSubscription = activeSubscriptions?.[0];
+    if (activeSubscription) {
         await updateItemFromDb({
             category: "subscriptions",
-            id: activeSubscriptions[0]._id.toString(),
+            id: activeSubscription._id.toString(),
             data: {
                 cancelAt: null, // Clear the cancellation date
             },
@@ -100,12 +101,12 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
         await secureBroadcast({
             event: "category:itemUpdated",
             category: "subscriptions",
-            itemId: activeSubscriptions[0]._id.toString(),
+            itemId: activeSubscription._id.toString(),
             tenantId: userTenantId,
         });
 
         console.log(
-            `Cleared cancelAt on active subscription ${activeSubscriptions[0]._id} - user retains access`
+            `Cleared cancelAt on active subscription ${activeSubscription._id} - user retains access`
         );
     }
 
@@ -120,7 +121,8 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
         models: basicModels,
     });
 
-    if (relatedCheckoutSessions && relatedCheckoutSessions.length > 0) {
+    const firstRelatedSession = relatedCheckoutSessions?.[0];
+    if (firstRelatedSession) {
         for (const session of relatedCheckoutSessions) {
             await deleteItemFromDb({
                 category: "checkoutSessions",
@@ -137,7 +139,7 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
         await secureBroadcast({
             event: "category:itemDeleted",
             category: "checkoutSessions",
-            itemId: relatedCheckoutSessions[0]._id.toString(),
+            itemId: firstRelatedSession._id.toString(),
             tenantId: userTenantId,
         });
     }
@@ -174,11 +176,7 @@ export const POST = apiHandler(
             requiredPermissions: ["subscriptions:delete"],
             // Membership is checked against the workspace the request acts on
             // (same source as /api/payments/subscription); the handler reads ctx.tenantId.
-            tenantIdFrom: (ctx) => {
-                const id = (ctx.body as { activeTenant?: { _id?: unknown } } | null)
-                    ?.activeTenant?._id;
-                return typeof id === "string" ? id : undefined;
-            },
+            tenantIdFrom: activeTenantIdFromBody,
         },
     },
 );

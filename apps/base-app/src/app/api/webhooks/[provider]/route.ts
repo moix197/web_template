@@ -76,7 +76,7 @@ async function handleWebhook(
 
     const rawBody = await readWebhookBody(req);
     if (rawBody instanceof Response) return rawBody;
-    const body = JSON.parse(rawBody);
+    const body: unknown = JSON.parse(rawBody);
     const systemTenantId = requireSystemTenantId();
 
     // Convert Next.js Headers to a plain object (providers use bracket access).
@@ -148,12 +148,7 @@ async function handleWebhook(
             updateItemFromDb,
             // Releases the dedup claim on processing failure so retries reprocess.
             deleteItemFromDb,
-            // The dispatcher only emits the known category:item* events;
-            // adapt the wider dep signature to secureBroadcast's narrow union.
-            secureBroadcast: (args) =>
-                secureBroadcast(
-                    args as Parameters<typeof secureBroadcast>[0],
-                ),
+            secureBroadcast: (args) => secureBroadcast(args),
             mapPaymentStatus,
             models: basicModels,
             // Platform events never change a billing-off workspace's status.

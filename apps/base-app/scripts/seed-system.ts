@@ -32,6 +32,7 @@ function assertRequiredEnv(): void {
 async function main() {
     try {
         assertRequiredEnv();
+        // Present: `assertRequiredEnv` exits otherwise.
         setDatabaseConfig(process.env.DB_NAME as string);
         await connectToDatabase();
 
