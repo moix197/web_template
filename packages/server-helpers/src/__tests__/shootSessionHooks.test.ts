@@ -173,7 +173,7 @@ describe("shoot_sessions afterNew hook — create filming task", () => {
         });
 
         expect(cb).toHaveBeenCalledTimes(1);
-        const callArgs = cb.mock.calls[0][0];
+        const callArgs = cb.mock.calls[0]![0];
 
         expect(callArgs).toEqual(
             expect.objectContaining({
@@ -236,7 +236,7 @@ describe("shoot_sessions afterNew hook — create filming task", () => {
         });
 
         expect(cb).toHaveBeenCalledTimes(1);
-        expect(cb.mock.calls[0][0].data.title).toBe("Smith Wedding -  - shoot session");
+        expect(cb.mock.calls[0]![0].data.title).toBe("Smith Wedding -  - shoot session");
     });
 });
 
@@ -319,7 +319,7 @@ describe("shoot_sessions afterUpdate hook — mirror times to task", () => {
         });
 
         expect(cb).toHaveBeenCalledTimes(1);
-        const callArgs = cb.mock.calls[0][0];
+        const callArgs = cb.mock.calls[0]![0];
 
         expect(callArgs.isUpdate).toBe(true);
         expect(callArgs.filter).toEqual(

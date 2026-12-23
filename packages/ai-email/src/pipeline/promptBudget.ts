@@ -79,14 +79,16 @@ function planContextDrops(context: ContextData): DropPlan {
 /** Categories without their last `drops` steps (see DropPlan). */
 function dropCategorySteps(categories: ContextData["categories"], drops: number): ContextData["categories"] {
     let remaining = drops;
-    let end = categories.length;
-    while (end > 0 && remaining >= Math.max(categories[end - 1].items.length, 1)) {
-        remaining -= Math.max(categories[end - 1].items.length, 1);
-        end--;
+    for (const [index, last] of [...categories.entries()].reverse()) {
+        const steps = Math.max(last.items.length, 1);
+        if (remaining >= steps) {
+            remaining -= steps;
+            continue;
+        }
+        if (remaining === 0) return categories.slice(0, index + 1);
+        return [...categories.slice(0, index), { ...last, items: last.items.slice(0, last.items.length - remaining) }];
     }
-    if (remaining === 0 || end === 0) return categories.slice(0, end);
-    const last = categories[end - 1];
-    return [...categories.slice(0, end - 1), { ...last, items: last.items.slice(0, last.items.length - remaining) }];
+    return [];
 }
 
 /** `context` after its first `drops` drop steps, built directly (no step-by-step rebuild). */

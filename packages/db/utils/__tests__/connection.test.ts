@@ -56,7 +56,7 @@ describe("connectToDatabase", () => {
         vi.stubEnv("DB_SERVER_SELECTION_TIMEOUT_MS", "");
         mockConnect.mockResolvedValue(connected());
         await connectToDatabase();
-        const options = mockConnect.mock.calls[0][1];
+        const options = mockConnect.mock.calls[0]![1];
         expect(options).toEqual(
             expect.objectContaining({ dbName: "test_db", serverSelectionTimeoutMS: 30000 })
         );
@@ -68,7 +68,7 @@ describe("connectToDatabase", () => {
         vi.stubEnv("DB_SERVER_SELECTION_TIMEOUT_MS", "8000");
         mockConnect.mockResolvedValue(connected());
         await connectToDatabase();
-        expect(mockConnect.mock.calls[0][1]).toEqual(
+        expect(mockConnect.mock.calls[0]![1]).toEqual(
             expect.objectContaining({ maxPoolSize: 5, serverSelectionTimeoutMS: 8000 })
         );
     });

@@ -2,15 +2,24 @@ import type { LlmClient } from "./client";
 import type { LlmPrompt, LlmJsonResult } from "./types";
 import { promptChars, resolveMaxInputChars, resolveMaxOutputTokens } from "./limits";
 
+/** The parsed reply when it is a JSON object (or array), else null; its fields are still unchecked. */
+export function asReplyObject(parsed: unknown): Record<string, unknown> | null {
+    return isObject(parsed) ? parsed : null;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null;
+}
+
 /**
  * Throws, without calling the provider, when the prompt is larger than
  * `AI_LLM_MAX_INPUT_CHARS`: callers fit their input first, this is the backstop.
  */
-export async function requestJsonCompletion<T = unknown>(
+export async function requestJsonCompletion(
     client: LlmClient,
     prompt: LlmPrompt,
     options: { model: string; temperature?: number; maxTokens?: number },
-): Promise<LlmJsonResult<T>> {
+): Promise<LlmJsonResult> {
     const size = promptChars(prompt);
     const maxInputChars = resolveMaxInputChars();
     if (size > maxInputChars) {
@@ -32,9 +41,9 @@ export async function requestJsonCompletion<T = unknown>(
     const raw = completion.choices[0]?.message?.content ?? "";
     const tokensUsed = completion.usage?.total_tokens ?? 0;
 
-    let parsed: T | null;
+    let parsed: unknown;
     try {
-        parsed = JSON.parse(raw) as T;
+        parsed = JSON.parse(raw);
     } catch {
         parsed = null;
     }

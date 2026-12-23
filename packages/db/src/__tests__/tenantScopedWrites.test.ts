@@ -32,7 +32,7 @@ describe("updateItemFromDb", () => {
             models: { tasks },
             filterValues: { tenantId: TENANT, _id: "aaaaaaaaaaaaaaaaaaaaaaaa" },
         });
-        const [filter] = tasks.updateOne.mock.calls[0];
+        const [filter] = tasks.updateOne.mock.calls[0]!;
         expect(filter.tenantId).toBe(TENANT);
         expect(filter._id).toEqual(new ObjectId(ITEM));
     });

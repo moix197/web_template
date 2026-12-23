@@ -59,8 +59,8 @@ describe("enqueueAiClassify", () => {
         vi.advanceTimersByTime(1);
         await enqueueAiClassify(BASE_PARAMS);
 
-        const firstJobId = addJob.mock.calls[0][3].jobId;
-        const secondJobId = addJob.mock.calls[1][3].jobId;
+        const firstJobId = addJob.mock.calls[0]![3].jobId;
+        const secondJobId = addJob.mock.calls[1]![3].jobId;
         expect(firstJobId).not.toBe(secondJobId);
     });
 });
@@ -84,7 +84,7 @@ describe("enqueueAiBuildContext", () => {
         vi.advanceTimersByTime(1);
         await enqueueAiBuildContext(BASE_PARAMS);
 
-        expect(addJob.mock.calls[0][3].jobId).not.toBe(addJob.mock.calls[1][3].jobId);
+        expect(addJob.mock.calls[0]![3].jobId).not.toBe(addJob.mock.calls[1]![3].jobId);
     });
 });
 
@@ -107,7 +107,7 @@ describe("enqueueAiGenerateDraft", () => {
         vi.advanceTimersByTime(1);
         await enqueueAiGenerateDraft(BASE_PARAMS);
 
-        expect(addJob.mock.calls[0][3].jobId).not.toBe(addJob.mock.calls[1][3].jobId);
+        expect(addJob.mock.calls[0]![3].jobId).not.toBe(addJob.mock.calls[1]![3].jobId);
     });
 });
 
@@ -131,8 +131,8 @@ describe("enqueueAiValidate", () => {
         vi.advanceTimersByTime(1);
         await enqueueAiValidate(BASE_PARAMS);
 
-        const firstJobId = addJob.mock.calls[0][3].jobId;
-        const secondJobId = addJob.mock.calls[1][3].jobId;
+        const firstJobId = addJob.mock.calls[0]![3].jobId;
+        const secondJobId = addJob.mock.calls[1]![3].jobId;
         expect(firstJobId).not.toBe(secondJobId);
     });
 });
@@ -157,6 +157,6 @@ describe("enqueueAiSendReply", () => {
         vi.advanceTimersByTime(1);
         await enqueueAiSendReply(BASE_PARAMS);
 
-        expect(addJob.mock.calls[0][3].jobId).not.toBe(addJob.mock.calls[1][3].jobId);
+        expect(addJob.mock.calls[0]![3].jobId).not.toBe(addJob.mock.calls[1]![3].jobId);
     });
 });

@@ -122,7 +122,7 @@ describe("buildContext", () => {
     it("checks the integration within the tenant", async () => {
         routeDb(mockGetDataFromDb, {});
         await buildContext(makeParams(), makeConfig(), deps);
-        expect(callsFor(mockGetDataFromDb, "emailIntegrations")[0].data).toEqual({
+        expect(callsFor(mockGetDataFromDb, "emailIntegrations")[0]!.data).toEqual({
             _id: INTEGRATION_ID,
             tenantId: TENANT_ID,
             status: "connected",
@@ -166,14 +166,14 @@ describe("buildContext", () => {
         await buildContext(makeParams({ intent: "booking_request" }), makeConfig(), deps);
 
         const contactsCategory = callsFor(mockGetDataFromDb, "contacts").filter((a) => a.data.email === undefined);
-        expect(contactsCategory[0].data).toEqual({ _id: CONTACT_ID, tenantId: TENANT_ID });
+        expect(contactsCategory[0]!.data).toEqual({ _id: CONTACT_ID, tenantId: TENANT_ID });
 
         for (const args of callsFor(mockGetDataFromDb, "weddings")) {
             expect(args.data).toEqual({ "contacts.contactId": CONTACT_ID, tenantId: TENANT_ID });
         }
         for (const category of ["applied_plans", "tasks"]) {
             const [args] = callsFor(mockGetDataFromDb, category);
-            expect(args.data).toEqual({ scope: "weddings", scopeId: { $in: ["w1", "w2"] }, tenantId: TENANT_ID });
+            expect(args!.data).toEqual({ scope: "weddings", scopeId: { $in: ["w1", "w2"] }, tenantId: TENANT_ID });
         }
         // No category query is a bare { tenantId } (the old tenant-wide leak)
         for (const [args] of mockGetDataFromDb.mock.calls) {
@@ -189,8 +189,8 @@ describe("buildContext", () => {
 
         const result = await buildContextData(makeParams({ intent: "payment_question" }), makeConfig(), deps);
 
-        expect(callsFor(mockGetDataFromDb, "invoices")[0].data).toEqual({ billToEmail: SENDER_EMAIL, tenantId: TENANT_ID });
-        expect(callsFor(mockGetDataFromDb, "plans")[0].data).toEqual({ tenantId: TENANT_ID });
+        expect(callsFor(mockGetDataFromDb, "invoices")[0]!.data).toEqual({ billToEmail: SENDER_EMAIL, tenantId: TENANT_ID });
+        expect(callsFor(mockGetDataFromDb, "plans")[0]!.data).toEqual({ tenantId: TENANT_ID });
         expect(itemsOf(result, "plans")).toEqual([{ _id: "p1", name: "Gold" }]);
     });
 
@@ -240,7 +240,7 @@ describe("buildContext", () => {
         });
         await buildContext(makeParams({ industry: "gyms" }), config, deps);
 
-        expect(callsFor(mockGetDataFromDb, "memberships")[0].data).toEqual({ contactId: CONTACT_ID, tenantId: TENANT_ID });
+        expect(callsFor(mockGetDataFromDb, "memberships")[0]!.data).toEqual({ contactId: CONTACT_ID, tenantId: TENANT_ID });
     });
 
     it("exposes default scope rules for every category used by the shipped aiEmailConfig", () => {
@@ -340,8 +340,8 @@ describe("buildContext", () => {
         const result = await buildContextData(makeParams(), makeConfig({ maxCharsPerItem: 100 }), deps);
 
         const [contactItem] = itemsOf(result, "contacts");
-        expect(contactItem.notes).toHaveLength(100);
-        expect(contactItem.title).toBe("Short");
+        expect(contactItem!.notes).toHaveLength(100);
+        expect(contactItem!.title).toBe("Short");
     });
 
     it("does not truncate non-string fields", async () => {
@@ -351,9 +351,9 @@ describe("buildContext", () => {
         const result = await buildContextData(makeParams(), makeConfig({ maxCharsPerItem: 5 }), deps);
 
         const [fetched] = itemsOf(result, "contacts");
-        expect(fetched.count).toBe(42);
-        expect(fetched.active).toBe(true);
-        expect(fetched.nested).toEqual({ key: "val" });
+        expect(fetched!.count).toBe(42);
+        expect(fetched!.active).toBe(true);
+        expect(fetched!.nested).toEqual({ key: "val" });
     });
 
     // ── Thread history ────────────────────────────────────────────────────────
@@ -385,8 +385,8 @@ describe("buildContext", () => {
         const result = await buildContextData(makeParams(), makeConfig(), deps);
 
         expect(result.threadHistory).toHaveLength(5);
-        expect(result.threadHistory[0].subject).toBe("Email 3");
-        expect(result.threadHistory[4].subject).toBe("Email 7");
+        expect(result.threadHistory[0]!.subject).toBe("Email 3");
+        expect(result.threadHistory[4]!.subject).toBe("Email 7");
     });
 
     it("returns empty thread history when threadId is not provided", async () => {
@@ -399,7 +399,7 @@ describe("buildContext", () => {
     it("queries thread history with tenantId and integrationId", async () => {
         routeDb(mockGetDataFromDb, {});
         await buildContext(makeParams(), makeConfig(), deps);
-        expect(callsFor(mockGetDataFromDb, "incomingEmails")[0].data).toEqual({
+        expect(callsFor(mockGetDataFromDb, "incomingEmails")[0]!.data).toEqual({
             tenantId: TENANT_ID,
             integrationId: INTEGRATION_ID,
             threadId: THREAD_ID,
@@ -412,8 +412,8 @@ describe("buildContext", () => {
 
         const result = await buildContextData(makeParams(), makeConfig({ maxCharsPerItem: 100 }), deps);
 
-        expect(result.threadHistory[0].subject.length).toBe(100);
-        expect(result.threadHistory[0].snippet.length).toBe(100);
+        expect(result.threadHistory[0]!.subject.length).toBe(100);
+        expect(result.threadHistory[0]!.snippet.length).toBe(100);
     });
 
     // ── Unknown intent / industry ─────────────────────────────────────────────

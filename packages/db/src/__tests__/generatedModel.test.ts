@@ -183,28 +183,28 @@ describe("tenant scoping (Invariant row 3)", () => {
     }));
 
     it("declares the tenantId-first compound indexes", () => {
-        const indexes = model.schema.indexes();
+        const indexes = model!.schema.indexes();
         expect(indexes).toContainEqual([{ tenantId: 1, seqId: 1 }, expect.objectContaining({ unique: true })]);
         expect(indexes).toContainEqual([{ tenantId: 1, createdAt: -1 }, expect.anything()]);
     });
 
     it("requires an immutable tenantId", () => {
-        const path = model.schema.path("tenantId") as unknown as { isRequired: boolean; options: { immutable?: boolean; ref?: string } };
+        const path = model!.schema.path("tenantId") as unknown as { isRequired: boolean; options: { immutable?: boolean; ref?: string } };
         expect(path.isRequired).toBe(true);
         expect(path.options).toEqual(expect.objectContaining({ immutable: true, ref: "Tenant" }));
     });
 
     it("fails validation without tenantId", () => {
-        const error = new model({ name: "x" }).validateSync();
+        const error = new model!({ name: "x" }).validateSync();
         expect(error?.errors.tenantId).toBeDefined();
     });
 
     it("strips unknown paths (strict schema) and keeps the collection name", () => {
-        expect(new model({ name: "x", tenantId: TENANT_A, extra: 1 }).get("extra")).toBeUndefined();
-        expect(model.schema.get("strict")).toBe(true);
-        expect(model.schema.get("timestamps")).toBe(true);
-        expect(model.collection.collectionName).toBe(category);
-        expect(model.modelName).toBe(`GeneratedCategory_${category}`);
+        expect(new model!({ name: "x", tenantId: TENANT_A, extra: 1 }).get("extra")).toBeUndefined();
+        expect(model!.schema.get("strict")).toBe(true);
+        expect(model!.schema.get("timestamps")).toBe(true);
+        expect(model!.collection.collectionName).toBe(category);
+        expect(model!.modelName).toBe(`GeneratedCategory_${category}`);
     });
 
     it("fills seqId per tenant in pre-validate and skips the counter without a tenant", async () => {
@@ -212,7 +212,7 @@ describe("tenant scoping (Invariant row 3)", () => {
         const key = nextCategory();
         const { [key]: M } = buildGeneratedModels({ specs: [{ category: key, config: makeConfig() }], existingModels: {}, counterModel });
 
-        const withTenant = new M({ name: "x", tenantId: TENANT_A });
+        const withTenant = new M!({ name: "x", tenantId: TENANT_A });
         await withTenant.validate();
         expect(withTenant.get("seqId")).toBe(1);
         expect(counterModel.findOneAndUpdate).toHaveBeenCalledWith(
@@ -222,7 +222,7 @@ describe("tenant scoping (Invariant row 3)", () => {
         );
 
         vi.mocked(counterModel.findOneAndUpdate).mockClear();
-        await expect(new M({ name: "x" }).validate()).rejects.toThrow(/tenantId/);
+        await expect(new M!({ name: "x" }).validate()).rejects.toThrow(/tenantId/);
         expect(counterModel.findOneAndUpdate).not.toHaveBeenCalled();
     });
 });
@@ -263,7 +263,7 @@ describe("collisions and caching (Invariant row 4)", () => {
         const specs: GeneratedModelSpec[] = [{ category: nextCategory(), config: makeConfig() }];
         const first = buildGeneratedModels({ specs, existingModels: {}, counterModel });
         const second = buildGeneratedModels({ specs, existingModels: {}, counterModel });
-        expect(second[specs[0].category]).toBe(first[specs[0].category]);
+        expect(second[specs[0]!.category]).toBe(first[specs[0]!.category]);
     });
 
     it("throws when a mongoose-registered model outside existingModels owns the collection", () => {

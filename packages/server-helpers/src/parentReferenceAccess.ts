@@ -49,7 +49,8 @@ function plainIdString(value: unknown): string | undefined {
     if (typeof value === "string") return value;
     const bson = value as { _bsontype?: unknown; toHexString?: unknown } | null;
     if (bson && typeof bson === "object" && bson._bsontype === "ObjectId" && typeof bson.toHexString === "function") {
-        return (bson.toHexString as () => string).call(value);
+        const hex: unknown = bson.toHexString.call(value);
+        return typeof hex === "string" ? hex : undefined;
     }
     return undefined;
 }

@@ -59,7 +59,8 @@ function readSpecificUserIds(fields: readonly string[], workingValues: Record<st
 	const ids: string[] = [];
 	for (const field of fields) {
 		const result = getByPathStrict(workingValues, field);
-		for (const value of Array.isArray(result) ? result : [result]) {
+		const values: unknown[] = Array.isArray(result) ? result : [result];
+		for (const value of values) {
 			const id = idToString(value);
 			if (isObjectIdString(id)) ids.push(id);
 		}
@@ -302,6 +303,7 @@ export async function resolveRecipients(
 			// Target the current user
 			const selfId = readProperty(readProperty(user, "userTenant"), "_id");
 			if (selfId) {
+				// Unchecked: the membership id (ObjectId, or string in job payloads) set by the server.
 				recipients.push(selfId as Types.ObjectId);
 			} else {
 				console.warn(

@@ -96,6 +96,7 @@ export function buildScopedItemFilter({
         userId: readProperty(userToken, "id"),
     });
     if (category === "tenants" || category === "users") return base;
+    // The result is `base` itself or a copy with the scope field added, so `_id` / `tenantId` are still there.
     return buildDataScopeFilter(category, cfgForCat, userTenant, userToken, base) as ScopedItemFilter;
 }
 
@@ -125,6 +126,7 @@ export async function buildCallerVisibility({
     models: VisibilityReadModels;
 }): Promise<CallerVisibility> {
     if (category === "tenants" || category === "users") return { filter: null };
+    // Unchecked: `cfgForCat` is developer config; a membership without `_id` is rejected right below.
     const { visibilityContext, visibilityConfig } = prepareVisibilityContext(
         category,
         cfgForCat as VisibilityCategoryConfig | null | undefined,
@@ -210,6 +212,7 @@ export function resolveTenantId(
 ): string {
     const resolved =
         activeTenant?._id ||
+        // Not a string for a populated tenant: `_id` is then the ObjectId itself, returned as-is.
         (userTenant?.tenantId as { _id?: string } | undefined)?._id ||
         callOptionalToString(userTenant?.tenantId) ||
         fallback;

@@ -271,10 +271,10 @@ export const QuickEmails = {
         actionLabel?: string;
     }) => {
         const details = [
-            params.projectTitle && { label: 'Project', value: params.projectTitle },
-            params.dueDate && { label: 'Due Date', value: params.dueDate },
-            params.priority && { label: 'Priority', value: params.priority },
-        ].filter(Boolean) as Array<{ label: string; value: string }>;
+            ...(params.projectTitle ? [{ label: 'Project', value: params.projectTitle }] : []),
+            ...(params.dueDate ? [{ label: 'Due Date', value: params.dueDate }] : []),
+            ...(params.priority ? [{ label: 'Priority', value: params.priority }] : []),
+        ];
 
         const content = `
             ${EmailBlocks.heading('New Task Available', 'A new task has been added')}

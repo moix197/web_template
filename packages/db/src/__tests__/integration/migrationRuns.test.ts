@@ -3,13 +3,12 @@
  * lease ordering, expired-lease reclaim and failed-row rerun.
  */
 import { beforeAll, afterAll, beforeEach, describe, it, expect, vi } from "vitest";
-import { Schema, Types, model, models } from "mongoose";
+import { Schema, Types, model } from "mongoose";
 import { setupTestDb, teardownTestDb, type TestDbHandle } from "@moix197/test-utils/db";
 import { runPendingMigrations, type Migration } from "../../../utils/migrationRuns";
 
 // Test-local model with the app model's unique index
 const TestMigrationRun =
-    models.TestMigrationRun ||
     model(
         "TestMigrationRun",
         new Schema({

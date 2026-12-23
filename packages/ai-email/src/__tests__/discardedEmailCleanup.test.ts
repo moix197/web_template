@@ -87,10 +87,10 @@ describe("discardedEmailCleanup", () => {
 
         // Drafts deleted before their parent emails
         const calls = deps.deleteItemFromDb.mock.calls;
-        expect(calls[0][0]).toEqual(expect.objectContaining({ id: "d1", category: "aiEmailDrafts" }));
-        expect(calls[1][0]).toEqual(expect.objectContaining({ id: "e1", category: "incomingEmails" }));
-        expect(calls[2][0]).toEqual(expect.objectContaining({ id: "d2", category: "aiEmailDrafts" }));
-        expect(calls[3][0]).toEqual(expect.objectContaining({ id: "e2", category: "incomingEmails" }));
+        expect(calls[0]![0]).toEqual(expect.objectContaining({ id: "d1", category: "aiEmailDrafts" }));
+        expect(calls[1]![0]).toEqual(expect.objectContaining({ id: "e1", category: "incomingEmails" }));
+        expect(calls[2]![0]).toEqual(expect.objectContaining({ id: "d2", category: "aiEmailDrafts" }));
+        expect(calls[3]![0]).toEqual(expect.objectContaining({ id: "e2", category: "incomingEmails" }));
     });
 
     it("skips parent email when draft deletion fails", async () => {
@@ -145,7 +145,7 @@ describe("discardedEmailCleanup", () => {
 
         await discardedEmailCleanup(deps);
 
-        const queryArgs = deps.getDataFromDb.mock.calls[0][0];
+        const queryArgs = deps.getDataFromDb.mock.calls[0]![0];
         const expectedCutoff = new Date("2025-06-15T12:00:00Z").getTime() - 7 * 24 * 60 * 60 * 1000;
         expect(queryArgs.data.receivedAt.$lt.getTime()).toBe(expectedCutoff);
     });
@@ -156,7 +156,7 @@ describe("discardedEmailCleanup", () => {
 
         await discardedEmailCleanup(deps);
 
-        const queryArgs = deps.getDataFromDb.mock.calls[0][0];
+        const queryArgs = deps.getDataFromDb.mock.calls[0]![0];
         expect(queryArgs.limit).toBe(50);
     });
 
@@ -165,7 +165,7 @@ describe("discardedEmailCleanup", () => {
 
         await discardedEmailCleanup(deps);
 
-        const queryArgs = deps.getDataFromDb.mock.calls[0][0];
+        const queryArgs = deps.getDataFromDb.mock.calls[0]![0];
         const expectedCutoff = new Date("2025-06-15T12:00:00Z").getTime() - 1 * 24 * 60 * 60 * 1000;
         expect(queryArgs.data.receivedAt.$lt.getTime()).toBe(expectedCutoff);
     });
@@ -175,7 +175,7 @@ describe("discardedEmailCleanup", () => {
 
         await discardedEmailCleanup(deps);
 
-        const queryArgs = deps.getDataFromDb.mock.calls[0][0];
+        const queryArgs = deps.getDataFromDb.mock.calls[0]![0];
         expect(queryArgs.sort).toEqual({ receivedAt: 1 });
     });
 
@@ -184,7 +184,7 @@ describe("discardedEmailCleanup", () => {
 
         await discardedEmailCleanup(deps);
 
-        const queryArgs = deps.getDataFromDb.mock.calls[0][0];
+        const queryArgs = deps.getDataFromDb.mock.calls[0]![0];
         expect(queryArgs.data.aiDraftStatus).toEqual({ $in: ["sent", "rejected", "failed", "skipped"] });
     });
 
@@ -193,7 +193,7 @@ describe("discardedEmailCleanup", () => {
 
         await discardedEmailCleanup(deps);
 
-        const targeted: string[] = deps.getDataFromDb.mock.calls[0][0].data.aiDraftStatus.$in;
+        const targeted: string[] = deps.getDataFromDb.mock.calls[0]![0].data.aiDraftStatus.$in;
         for (const status of ["pending", "classifying", "generating", "sending", "sending_in_progress", "regenerating", "ready", "approved"]) {
             expect(targeted).not.toContain(status);
         }
@@ -215,7 +215,7 @@ describe("discardedEmailCleanup", () => {
         await discardedEmailCleanup(deps);
 
         // Both emails processed — no tenantId filter in the initial query
-        const queryArgs = deps.getDataFromDb.mock.calls[0][0];
+        const queryArgs = deps.getDataFromDb.mock.calls[0]![0];
         expect(queryArgs.data.tenantId).toBeUndefined();
 
         // Both deleted, each pinned to its own tenant

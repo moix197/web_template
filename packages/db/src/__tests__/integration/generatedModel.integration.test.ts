@@ -78,7 +78,7 @@ let db: TestDbHandle;
 
 beforeAll(async () => {
     db = await setupTestDb();
-    await Promise.all([Patients.syncIndexes(), Visits.syncIndexes(), Counter.syncIndexes()]);
+    await Promise.all([Patients!.syncIndexes(), Visits!.syncIndexes(), Counter.syncIndexes()]);
 });
 
 afterAll(async () => {
@@ -90,47 +90,47 @@ describe("generated models against MongoDB", () => {
         await verifyCompoundIndex(Patients as unknown as Model<unknown>, ["tenantId", "seqId"]);
         await verifyCompoundIndex(Patients as unknown as Model<unknown>, ["tenantId", "createdAt"]);
         await verifyCompoundIndex(Visits as unknown as Model<unknown>, ["tenantId", "seqId"]);
-        const indexes = (await Patients.collection.indexes()) as Array<{ name?: string; unique?: boolean }>;
+        const indexes = (await Patients!.collection.indexes()) as Array<{ name?: string; unique?: boolean }>;
         expect(indexes.find((i) => i.name === "tenantId_1_seqId_1")?.unique).toBe(true);
     });
 
     it("stores each category in its own collection named by the key", () => {
-        expect(Patients.collection.collectionName).toBe("genPatients");
-        expect(Visits.collection.collectionName).toBe("genVisits");
+        expect(Patients!.collection.collectionName).toBe("genPatients");
+        expect(Visits!.collection.collectionName).toBe("genVisits");
     });
 
     it("counts seqId per tenant and reads per tenant through the CRUD helpers", async () => {
-        const a1 = await insertDocument<Row>(Patients, { name: "Ana", tenantId: TENANT_A });
-        const a2 = await insertDocument<Row>(Patients, { name: "Bea", tenantId: TENANT_A });
-        const b1 = await insertDocument<Row>(Patients, { name: "Cid", tenantId: TENANT_B });
+        const a1 = await insertDocument<Row>(Patients!, { name: "Ana", tenantId: TENANT_A });
+        const a2 = await insertDocument<Row>(Patients!, { name: "Bea", tenantId: TENANT_A });
+        const b1 = await insertDocument<Row>(Patients!, { name: "Cid", tenantId: TENANT_B });
 
         expect([a1.seqId, a2.seqId, b1.seqId]).toEqual([1, 2, 1]);
 
-        const rowsA = await findDocuments<Row>(Patients, { tenantId: TENANT_A }, { seqId: 1 });
+        const rowsA = await findDocuments<Row>(Patients!, { tenantId: TENANT_A }, { seqId: 1 });
         expect(rowsA).toHaveLength(2);
         expect(rowsA.map((r) => r.name)).toEqual(["Ana", "Bea"]);
         expect(rowsA.every((r) => r.tenantId.equals(TENANT_A))).toBe(true);
     });
 
     it("keeps seqId counters separate per category", async () => {
-        const visit = await insertDocument<Row>(Visits, { patientId: new Types.ObjectId(), fee: 10, paid: true, tenantId: TENANT_A });
+        const visit = await insertDocument<Row>(Visits!, { patientId: new Types.ObjectId(), fee: 10, paid: true, tenantId: TENANT_A });
         expect(visit.seqId).toBe(1);
-        expect(await findDocuments<Row>(Visits, { tenantId: TENANT_B })).toHaveLength(0);
+        expect(await findDocuments<Row>(Visits!, { tenantId: TENANT_B })).toHaveLength(0);
     });
 
     it("rejects an insert without tenantId and leaves the collection unchanged", async () => {
-        const before = await Patients.countDocuments({});
+        const before = await Patients!.countDocuments({});
         const countersBefore = await Counter.countDocuments({});
 
-        await expect(insertDocument(Patients, { name: "No tenant" })).rejects.toThrow(/tenantId/);
+        await expect(insertDocument(Patients!, { name: "No tenant" })).rejects.toThrow(/tenantId/);
 
-        expect(await Patients.countDocuments({})).toBe(before);
+        expect(await Patients!.countDocuments({})).toBe(before);
         expect(await Counter.countDocuments({})).toBe(countersBefore);
     });
 
     it("never stores unknown paths", async () => {
-        await insertDocument(Patients, { name: "Strict", tenantId: TENANT_B, evil: "x" });
-        const raw = await Patients.collection.findOne({ name: "Strict" });
+        await insertDocument(Patients!, { name: "Strict", tenantId: TENANT_B, evil: "x" });
+        const raw = await Patients!.collection.findOne({ name: "Strict" });
         expect(raw).not.toHaveProperty("evil");
     });
 });

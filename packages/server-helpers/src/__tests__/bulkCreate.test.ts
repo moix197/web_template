@@ -428,11 +428,11 @@ describe("partial failure (continueOnError)", () => {
 
     expect(succeeded).toBe(2);
     expect(failed).toBe(1);
-    expect(results[0].success).toBe(true);
-    expect(results[1].success).toBe(false);
-    expect(results[1].error).toContain("Validation failed");
+    expect(results[0]!.success).toBe(true);
+    expect(results[1]!.success).toBe(false);
+    expect(results[1]!.error).toContain("Validation failed");
     // item 2 succeeded — error on item 1 did NOT halt the loop
-    expect(results[2].success).toBe(true);
+    expect(results[2]!.success).toBe(true);
   });
 });
 

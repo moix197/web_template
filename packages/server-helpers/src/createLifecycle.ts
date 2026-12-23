@@ -46,7 +46,7 @@ import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import { readSessionRole } from "@moix197/helpers/src/sessionRole";
 import { runPostCommit } from "./postCommit";
 import { assertParentReferencesReadable, type ParentReadArgs } from "./parentReferenceAccess";
-import { buildTenantPinnedRead, type HookRead } from "./tenantPinnedRead";
+import { buildTenantPinnedRead, type HookRead, type HookReadInput } from "./tenantPinnedRead";
 import { idToString } from "@moix197/helpers/src/objectId";
 import { trackDuration } from "@moix197/observability/server";
 
@@ -77,7 +77,7 @@ export function assertValidItemsArray(
     );
   }
   for (let i = 0; i < items.length; i++) {
-    const item = items[i];
+    const item: unknown = items[i];
     if (
       item === null ||
       typeof item !== "object" ||
@@ -149,7 +149,8 @@ export function readCreateFormValues(
  */
 function buildHookRead(cfgForCat: CfgWithTenantFlag, userTenant: unknown): HookRead {
   if (canCreateWithoutActiveTenant(cfgForCat)) {
-    return checkIfItemExistsOnDb as unknown as HookRead;
+    const read: HookReadInput = checkIfItemExistsOnDb;
+    return read;
   }
   // Tenant resolved per read: a membership without a valid tenant fails the lookup, not the setup.
   return (args) => buildTenantPinnedRead(checkIfItemExistsOnDb, getMembershipTenantId(userTenant))(args);
@@ -258,6 +259,7 @@ export async function resolveContext<TConfig extends CreateLifecycleConfig>(
   const { getConfigByCategory, validateValues, allowedFieldsForAction } = deps;
 
   const activeTenantId = body?.activeTenant?._id ?? body?.data?.tenantId;
+  // Unchecked here: the route guard resolves the same value and only accepts an ObjectId string.
   const tenantIdObj: { tenantId?: string } = activeTenantId
     ? { tenantId: activeTenantId as string }
     : {};
@@ -271,6 +273,7 @@ export async function resolveContext<TConfig extends CreateLifecycleConfig>(
   // assertTenantActive call sites in other routes are untouched.
   const tenantId = !canCreateWithoutActiveTenant(cfgForCat) ? tenantIdObj : {};
 
+  // Unchecked client value: allowedFieldsForAction only uses it as an own-key lookup.
   const parentCategory = body.data?.scope as string | undefined;
   const allowed = allowedFieldsForAction(
     cfgForCat,

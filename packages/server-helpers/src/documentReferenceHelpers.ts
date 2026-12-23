@@ -1,4 +1,4 @@
-import { readProperty } from "@moix197/helpers/src/propertyAccess";
+import { callToString, readProperty } from "@moix197/helpers/src/propertyAccess";
 import { callToStringIfPresent } from "./untypedAccess";
 import type { DbModel, Models, ReadModel } from "@moix197/db/server";
 
@@ -189,7 +189,7 @@ export async function detachDocumentReference(
     deps?: DetachDeps,
 ): Promise<DetachResult> {
     if (file.documentRef) {
-        return detachViaDocumentRef(file, models, deps);
+        return detachViaDocumentRef(file, file.documentRef, models, deps);
     }
 
     const pathParts = file.path.split("/");
@@ -219,6 +219,7 @@ export async function detachDocumentReference(
  */
 async function detachViaDocumentRef(
     file: FileDoc,
+    documentRef: NonNullable<FileDoc["documentRef"]>,
     models: BasicModels,
     deps?: DetachDeps,
 ): Promise<DetachResult> {
@@ -226,7 +227,7 @@ async function detachViaDocumentRef(
         return { detached: false, reason: "update-failed" };
     }
 
-    const { parentCollection, parentId, refKey } = file.documentRef!;
+    const { parentCollection, parentId, refKey } = documentRef;
     const fileTenantId = file.tenantId.toString();
     const fileId = file._id.toString();
 
@@ -244,9 +245,7 @@ async function detachViaDocumentRef(
         return { detached: false, reason: "update-failed" };
     }
 
-    const parent = parents[0] as
-        | { tenantId?: unknown; documentReferences?: Record<string, { fileId?: string }> }
-        | undefined;
+    const parent = parents[0];
 
     if (!parent) {
         return { detached: false, reason: "not-found-on-parent" };
@@ -263,8 +262,8 @@ async function detachViaDocumentRef(
 
     // Verify this file is the one recorded on the parent — guards against
     // stale documentRef after a file replacement.
-    const refFileId = parent.documentReferences?.[refKey]?.fileId;
-    if (!refFileId || refFileId.toString() !== fileId) {
+    const refFileId = readRefFileId(parent, refKey);
+    if (!refFileId || callToString(refFileId) !== fileId) {
         return { detached: false, reason: "id-mismatch" };
     }
 
@@ -291,17 +290,23 @@ async function detachViaDocumentRef(
     return { detached: true, reason: "documentRef" };
 }
 
+/** `documentReferences.<refKey>.fileId` of a parent row. */
+function readRefFileId(parent: Record<string, unknown>, refKey: string): unknown {
+    return readProperty(readProperty(parent.documentReferences, refKey), "fileId");
+}
+
 /** Parse path segments into the three identifiers needed for the parent query. */
 function parseRefPath(pathParts: string[]): {
     parentCollection: string;
     parentId: string;
     refKey: string;
 } {
-    return {
-        parentCollection: pathParts[0],
-        parentId: pathParts[1],
-        refKey: pathParts[2],
-    };
+    const [parentCollection, parentId, refKey] = pathParts;
+    // Unreachable: detachDocumentReference only gets here with 3+ segments.
+    if (parentCollection === undefined || parentId === undefined || refKey === undefined) {
+        throw new Error("A document path needs a collection, an item id and a reference key");
+    }
+    return { parentCollection, parentId, refKey };
 }
 
 /**
@@ -357,9 +362,8 @@ async function attemptLegacyDetach(
     }
 
     // Verify the reference on the parent actually points to this file.
-    const refs = parent.documentReferences as Record<string, { fileId?: string }> | undefined;
-    const refFileId = refs?.[refKey]?.fileId;
-    if (!refFileId || refFileId.toString() !== fileId) {
+    const refFileId = readRefFileId(parent, refKey);
+    if (!refFileId || callToString(refFileId) !== fileId) {
         return { detached: false, reason: "not-found-on-parent" };
     }
 

@@ -61,13 +61,13 @@ describe("aiEmailDrafts beforeUpdate hooks", () => {
                     prefix: "ai-draft-regenerate",
                 }),
             );
-            expect(limitHooks[0].limit).toBeGreaterThan(0);
-            expect(limitHooks[0].windowMs).toBeGreaterThan(0);
+            expect(limitHooks[0]!.limit).toBeGreaterThan(0);
+            expect(limitHooks[0]!.windowMs).toBeGreaterThan(0);
         });
     });
 
     describe("status transition guard", () => {
-        const guard = beforeUpdateHooks[0];
+        const guard = beforeUpdateHooks[0]!;
 
         it("is the first beforeUpdate hook and validates status transitions", () => {
             expect(guard.type).toBe("validateStatusTransition");
@@ -98,21 +98,21 @@ describe("aiEmailDrafts beforeUpdate hooks", () => {
 
         it("exists and is an addValue hook", () => {
             expect(approveHooks).toHaveLength(1);
-            expect(approveHooks[0].type).toBe("addValue");
+            expect(approveHooks[0]!.type).toBe("addValue");
         });
 
         it("triggers only on status field changes", () => {
-            expect(approveHooks[0].triggerFields).toEqual(["status"]);
+            expect(approveHooks[0]!.triggerFields).toEqual(["status"]);
         });
 
         it("sets approvedBy from userTenant._id", () => {
-            expect(approveHooks[0].userValues).toEqual(
+            expect(approveHooks[0]!.userValues).toEqual(
                 expect.objectContaining({ approvedBy: "userTenant._id" }),
             );
         });
 
         it("sets approvedAt via 'now' rule", () => {
-            expect(approveHooks[0].modifiedValues).toEqual(
+            expect(approveHooks[0]!.modifiedValues).toEqual(
                 expect.arrayContaining([
                     expect.objectContaining({ name: "approvedAt", rule: "now" }),
                 ]),
@@ -126,11 +126,11 @@ describe("aiEmailDrafts beforeUpdate hooks", () => {
 
         it("exists and is an addValue hook", () => {
             expect(regenHooks).toHaveLength(1);
-            expect(regenHooks[0].type).toBe("addValue");
+            expect(regenHooks[0]!.type).toBe("addValue");
         });
 
         it("triggers only on status field changes", () => {
-            expect(regenHooks[0].triggerFields).toEqual(["status"]);
+            expect(regenHooks[0]!.triggerFields).toEqual(["status"]);
         });
 
         it("clears all draft fields to null", () => {
@@ -147,12 +147,12 @@ describe("aiEmailDrafts beforeUpdate hooks", () => {
                 "sendClaimedAt",
             ];
             for (const field of nullFields) {
-                expect(regenHooks[0].staticValues?.[field]).toBeNull();
+                expect(regenHooks[0]!.staticValues?.[field]).toBeNull();
             }
         });
 
         it("resets the cross-stage stalled-retry counter", () => {
-            expect(regenHooks[0].staticValues?.totalRetryCount).toBe(0);
+            expect(regenHooks[0]!.staticValues?.totalRetryCount).toBe(0);
         });
     });
 
@@ -184,20 +184,20 @@ describe("aiEmailDrafts afterUpdate hooks", () => {
 
         it("exists and is a scheduleJob hook", () => {
             expect(sendHooks).toHaveLength(1);
-            expect(sendHooks[0].type).toBe("scheduleJob");
+            expect(sendHooks[0]!.type).toBe("scheduleJob");
         });
 
         it("triggers only on status field changes", () => {
-            expect(sendHooks[0].triggerFields).toEqual(["status"]);
+            expect(sendHooks[0]!.triggerFields).toEqual(["status"]);
         });
 
         it("enqueues AI_SEND_REPLY job", () => {
-            expect(sendHooks[0].jobName).toBe("AI_SEND_REPLY");
-            expect(sendHooks[0].queueName).toBe("ai_pipeline");
+            expect(sendHooks[0]!.jobName).toBe("AI_SEND_REPLY");
+            expect(sendHooks[0]!.queueName).toBe("ai_pipeline");
         });
 
         it("passes draftId, tenantId, incomingEmailId, integrationId via insertedItemValues", () => {
-            const ivs = sendHooks[0].data?.insertedItemValues;
+            const ivs = sendHooks[0]!.data?.insertedItemValues;
             expect(ivs).toEqual(
                 expect.objectContaining({
                     draftId: "_id",
@@ -214,11 +214,11 @@ describe("aiEmailDrafts afterUpdate hooks", () => {
 
         it("exists and is a scheduleJob hook", () => {
             expect(regenHooks).toHaveLength(1);
-            expect(regenHooks[0].type).toBe("scheduleJob");
+            expect(regenHooks[0]!.type).toBe("scheduleJob");
         });
 
         it("enqueues AI_GENERATE_DRAFT job (context snapshot already exists on regenerating draft)", () => {
-            expect(regenHooks[0].jobName).toBe("AI_GENERATE_DRAFT");
+            expect(regenHooks[0]!.jobName).toBe("AI_GENERATE_DRAFT");
         });
     });
 
@@ -230,7 +230,7 @@ describe("aiEmailDrafts afterUpdate hooks", () => {
         });
 
         it("syncs status to incomingEmails.aiDraftStatus", () => {
-            const hook = updateItemHooks[0];
+            const hook = updateItemHooks[0]!;
             expect(hook.category).toBe("incomingEmails");
             expect(hook.insertedItemValues).toEqual(
                 expect.objectContaining({ aiDraftStatus: "status" }),
@@ -238,12 +238,12 @@ describe("aiEmailDrafts afterUpdate hooks", () => {
         });
 
         it("triggers on any status field change (no specific condition)", () => {
-            expect(updateItemHooks[0].triggerFields).toEqual(["status"]);
-            expect(updateItemHooks[0].condition).toBeUndefined();
+            expect(updateItemHooks[0]!.triggerFields).toEqual(["status"]);
+            expect(updateItemHooks[0]!.condition).toBeUndefined();
         });
 
         it("filters by incomingEmailId", () => {
-            expect(updateItemHooks[0].filter).toEqual({ _id: "incomingEmailId" });
+            expect(updateItemHooks[0]!.filter).toEqual({ _id: "incomingEmailId" });
         });
     });
 

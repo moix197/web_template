@@ -58,6 +58,9 @@ interface DigestTask {
     assignees?: Array<{ subjectId?: DigestUser }>;
 }
 
+/** A digest group always holds at least the row that created it. */
+type NonEmptyArray<T> = [T, ...T[]];
+
 /** Optional job options (`data` of the scheduled job); numbers may arrive as strings. */
 type DigestJobData = Record<string, unknown>;
 
@@ -223,16 +226,15 @@ export async function sendDailyNotificationDigest(
         logger.info("[ScheduledJobs] Found unread notifications", { count: unreadNotifications.length });
 
         // Step 2: Group notifications by user (recipientId)
-        const notificationsByUser = new Map<string, DigestNotification[]>();
+        const notificationsByUser = new Map<string, NonEmptyArray<DigestNotification>>();
 
         for (const notification of unreadNotifications) {
             const userId = notification.recipientId?._id?.toString();
             if (!userId) continue; // Skip if recipient not found
 
-            if (!notificationsByUser.has(userId)) {
-                notificationsByUser.set(userId, []);
-            }
-            notificationsByUser.get(userId)!.push(notification);
+            const userNotifications = notificationsByUser.get(userId);
+            if (userNotifications) userNotifications.push(notification);
+            else notificationsByUser.set(userId, [notification]);
         }
 
         logger.info("[ScheduledJobs] Grouped notifications by user", { userCount: notificationsByUser.size });
@@ -242,7 +244,7 @@ export async function sendDailyNotificationDigest(
             userId: string;
             user: DigestUser;
             email: string;
-            notifications: DigestNotification[];
+            notifications: NonEmptyArray<DigestNotification>;
         }> = [];
 
         for (const [userId, notifications] of notificationsByUser.entries()) {
@@ -406,7 +408,7 @@ export async function sendDailyTasksDigest(
         logger.info("[ScheduledJobs] Found upcoming tasks", { count: upcomingTasks.length });
 
         // Step 2: Group tasks by assignee
-        const tasksByUser = new Map<string, DigestTask[]>();
+        const tasksByUser = new Map<string, NonEmptyArray<DigestTask>>();
 
         for (const task of upcomingTasks) {
             // Add task for each assignee
@@ -415,10 +417,9 @@ export async function sendDailyTasksDigest(
                     const userId = assignee.subjectId?._id?.toString();
                     if (!userId) continue;
 
-                    if (!tasksByUser.has(userId)) {
-                        tasksByUser.set(userId, []);
-                    }
-                    tasksByUser.get(userId)!.push(task);
+                    const userTasks = tasksByUser.get(userId);
+                    if (userTasks) userTasks.push(task);
+                    else tasksByUser.set(userId, [task]);
                 }
             }
         }
@@ -426,7 +427,7 @@ export async function sendDailyTasksDigest(
         logger.info("[ScheduledJobs] Grouped tasks by user", { userCount: tasksByUser.size });
 
         // Step 3: Prepare users for batch processing
-        const usersToEmail: Array<{ userId: string; user: DigestUser; email: string; tasks: DigestTask[] }> = [];
+        const usersToEmail: Array<{ userId: string; user: DigestUser; email: string; tasks: NonEmptyArray<DigestTask> }> = [];
 
         for (const [userId, tasks] of tasksByUser.entries()) {
             const user = tasks[0].assignees?.find(

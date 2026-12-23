@@ -33,7 +33,7 @@ Never import `@moix197/ai/server` in client components.
 | Export | Description |
 |---|---|
 | `createLlmClient(config)` | Creates a provider-agnostic LLM client (OpenAI-compatible API) with a request timeout (`AI_LLM_TIMEOUT_MS`, default 30000) |
-| `requestJsonCompletion<T>(client, prompt, options)` | Sends a prompt to the LLM and parses a structured JSON response. Always sends `max_tokens = min(options.maxTokens, AI_LLM_MAX_OUTPUT_TOKENS)` (default 1500). Rethrows network errors (429, timeout); returns `{ parsed: null }` on JSON parse failure |
+| `requestJsonCompletion(client, prompt, options)` | Sends a prompt to the LLM and parses a structured JSON response; `parsed` is `unknown` (unvalidated model output), so narrow it before use. Always sends `max_tokens = min(options.maxTokens, AI_LLM_MAX_OUTPUT_TOKENS)` (default 1500). Rethrows network errors (429, timeout); returns `{ parsed: null }` on JSON parse failure |
 | `resolveMaxOutputTokens()` / `resolveLlmTimeoutMs()` | Read the env limits above (invalid/non-positive values → defaults `DEFAULT_MAX_OUTPUT_TOKENS` / `DEFAULT_LLM_TIMEOUT_MS`) |
 | `resolveMaxInputChars(raw?)` / `promptChars(prompt)` | `AI_LLM_MAX_INPUT_CHARS` (integer `MIN_MAX_INPUT_CHARS`..`MAX_MAX_INPUT_CHARS`, else `DEFAULT_MAX_INPUT_CHARS` + warning) and the size it is compared with (`system.length + user.length`). `requestJsonCompletion` throws, without calling the provider, when a prompt is larger: callers fit their input first (see `@moix197/ai-email` `promptBudget.ts`) |
 
@@ -69,7 +69,7 @@ Never import `@moix197/ai/server` in client components.
 |---|---|
 | `AiConfig` | LLM connection config (`apiKey`, `baseUrl`) |
 | `LlmPrompt` | System + user prompt pair |
-| `LlmJsonResult<T>` | Structured JSON completion result (`parsed`, `tokensUsed`, `raw`) |
+| `LlmJsonResult` | Structured JSON completion result (`parsed`: `unknown`, `tokensUsed`, `raw`) |
 | `LlmClient` | OpenAI-compatible client instance |
 | `IntentDefinition` | Consumer-defined intent (`name`, `description`) |
 | `ClassifyInput` | Input for classification (`text`, `from?`, `subject?`, `hints?`, `intents`) |

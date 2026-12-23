@@ -19,7 +19,7 @@ import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
 import type { ClientSession } from "mongoose";
 
 function assertResolvedFilter(filter: unknown, category: string): asserts filter is Record<string, unknown> {
-    const entries =
+    const entries: [string, unknown][] =
         filter && typeof filter === "object" && !Array.isArray(filter)
             ? Object.entries(filter)
             : [];

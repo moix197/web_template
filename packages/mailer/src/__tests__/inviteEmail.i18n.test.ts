@@ -135,7 +135,7 @@ describe("sendWorkspaceInviteEmail receives plain-string subject/body", () => {
         });
 
         expect(sendWorkspaceInviteEmail).toHaveBeenCalledOnce();
-        const call = (sendWorkspaceInviteEmail as ReturnType<typeof vi.fn>).mock.calls[0][0];
+        const call = (sendWorkspaceInviteEmail as ReturnType<typeof vi.fn>).mock.calls[0]![0];
         expect(call.subject).toBe("Te invitaron a unirte a Acme Weddings");
         expect(typeof call.subject).toBe("string");
         expect(typeof call.body).toBe("string");
@@ -156,7 +156,7 @@ describe("sendWorkspaceInviteEmail receives plain-string subject/body", () => {
         });
 
         expect(sendWorkspaceInviteEmail).toHaveBeenCalledOnce();
-        const call = (sendWorkspaceInviteEmail as ReturnType<typeof vi.fn>).mock.calls[0][0];
+        const call = (sendWorkspaceInviteEmail as ReturnType<typeof vi.fn>).mock.calls[0]![0];
         expect(call.subject).toBe("You're invited to join Acme Weddings");
         expect(typeof call.subject).toBe("string");
         expect(typeof call.body).toBe("string");

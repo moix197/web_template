@@ -37,7 +37,7 @@ describe("runPendingMigrations: id validation", () => {
             "duplicate migration id 2026-01-01-a",
         );
         expect(runModel.findOneAndUpdate).not.toHaveBeenCalled();
-        expect(migrations[0].up).not.toHaveBeenCalled();
+        expect(migrations[0]!.up).not.toHaveBeenCalled();
     });
 
     it("an empty id throws and the model is NOT called", async () => {
@@ -63,7 +63,7 @@ describe("runPendingMigrations: claims and failures", () => {
 
         await runPendingMigrations({ tenantId: TENANT_ID, migrations: [m1], runModel, now: () => 1_000, leaseMs: 500 });
 
-        const [filter, update, options] = runModel.findOneAndUpdate.mock.calls[0];
+        const [filter, update, options] = runModel.findOneAndUpdate.mock.calls[0]!;
         expect(filter).toEqual(
             expect.objectContaining({
                 migrationId: "2026-01-01-a",

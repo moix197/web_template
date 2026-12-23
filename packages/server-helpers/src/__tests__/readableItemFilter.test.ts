@@ -63,8 +63,8 @@ const build = (
 /** `$in` ids of the membership path inside the ANDed visibility filter, as strings. */
 function membershipIds(filter: Record<string, unknown>): string[] {
     const and = filter.$and as Array<Record<string, unknown>>;
-    const or = and[0].$or as Array<Record<string, { $in: Types.ObjectId[] }>>;
-    return or[0]._id.$in.map(String);
+    const or = and[0]!.$or as Array<Record<string, { $in: Types.ObjectId[] }>>;
+    return or[0]!._id!.$in.map(String);
 }
 
 beforeEach(() => {

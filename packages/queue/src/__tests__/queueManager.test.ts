@@ -82,7 +82,7 @@ describe("QueueManager — registerQueue & lazy registration", () => {
 
         const newInstances = mockQueueInstances.slice(countBeforeRegister);
         expect(newInstances).toHaveLength(1);
-        expect(newInstances[0].name).toBe("test_queue");
+        expect(newInstances[0]!.name).toBe("test_queue");
         expect(QueueManager.getQueue("test_queue")).toBeDefined();
     });
 
@@ -196,6 +196,6 @@ describe("QueueManager.getJobsByQueue — admin listing redaction", () => {
         const serialized = JSON.stringify(summary);
         expect(serialized).not.toContain("SECRET_MARKER");
         expect(serialized).not.toContain("user@example.com");
-        expect(summary.data).toEqual(expect.objectContaining({ jobType: "verification" }));
+        expect(summary!.data).toEqual(expect.objectContaining({ jobType: "verification" }));
     });
 });

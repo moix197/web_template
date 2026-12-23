@@ -599,23 +599,23 @@ async function runBroadcastUpdateSideEffect(
     const { checkIfItemExistsOnDb } =
         await import("@moix197/db/server");
     const read = buildTenantPinnedRead(checkIfItemExistsOnDb, pinTenantId);
-    const updatedDoc = (await read({
+    const updatedDoc = await read({
         category: sideEffect.category,
         data: sideEffect.filter,
         models,
         modelKey: sideEffect.modelKey,
         skipNotFound: true,
-    })) as DataRecord | null;
+    });
 
     if (updatedDoc) {
         const tenantId =
-            callOptionalToString(updatedDoc.tenantId) ||
+            callOptionalToString(readProperty(updatedDoc, "tenantId")) ||
             callOptionalToString(itemData.tenantId) ||
             "";
 
         await broadcastCb({
             category: sideEffect.category,
-            itemId: callToStringIfPresent(updatedDoc._id) || "",
+            itemId: callToStringIfPresent(readProperty(updatedDoc, "_id")) || "",
             item: updatedDoc,
             tenantId,
         });
@@ -690,7 +690,8 @@ async function runSendNotificationSideEffect(
             await import("@moix197/db/server");
 
         // Same JSON round-trip a queued job gets, so the processor
-        // sees identical data (ObjectIds/Dates as strings) either way.
+        // sees identical data (ObjectIds/Dates as strings) either way. The cast
+        // holds: only `unknown` item values change type in the round-trip.
         await processNotificationJob(toSerializedJobData(jobPayload) as typeof jobPayload, {
             models,
             addItemToDb,
@@ -1390,6 +1391,7 @@ async function handleValidateStatusTransition<TModels extends HookDbModels>(
 
     const currentStatus = readProperty(currentDoc, action.field || "status");
 
+    // Unchecked statuses: only compared with the config's lists, so anything unexpected is not allowed.
     if (!isTransitionAllowed(action.allowedTransitions || {}, currentStatus as string, newStatus as string)) {
         const errorMessage =
             action.errorMessage ||
@@ -1399,6 +1401,7 @@ async function handleValidateStatusTransition<TModels extends HookDbModels>(
 }
 
 function handleValidateProviderCurrencyConstraint(resultValues: DataRecord): void {
+    // Unchecked item values: only `supportedCurrencies` being an array is verified below.
     const provider = resultValues.provider as string | undefined;
     const currencies = resultValues.supportedCurrencies as
         | string[]
@@ -1670,6 +1673,13 @@ function insertedItemTenantId(insertedItem: unknown, values: DataRecord): string
     );
 }
 
+/** The insert operation behind the transaction result at `index` (results keep the operations' order). */
+function insertOpAt(insertOps: InsertOperation[], index: number): InsertOperation {
+    const operation = insertOps[index];
+    if (!operation) throw new Error(`[runConfigActions] transaction result ${index} has no insert operation`);
+    return operation;
+}
+
 /** Inserts the collected operations in one transaction; maps `<category>Id` -> inserted id. */
 async function runInsertTransaction<TModels extends HookDbModels>(
     insertOps: InsertOperation[],
@@ -1687,7 +1697,7 @@ async function runInsertTransaction<TModels extends HookDbModels>(
     let mainOperationResult: unknown = null;
 
     insertResults.forEach((result, index: number) => {
-        const operation = insertOps[index];
+        const operation = insertOpAt(insertOps, index);
         resultMap.set(`${operation.category}Id`, readProperty(result, "id"));
 
         // Store main operation result for return value
@@ -1699,9 +1709,8 @@ async function runInsertTransaction<TModels extends HookDbModels>(
     });
 
     // Defer broadcast side-effects for inserted items (fires after transaction commits)
-    for (let index = 0; index < insertResults.length; index++) {
-        const result = insertResults[index];
-        const operation = insertOps[index];
+    for (const [index, result] of insertResults.entries()) {
+        const operation = insertOpAt(insertOps, index);
 
         // Skip main operation - it's broadcast separately in the route
         if (operation.isMainOperation) continue;
@@ -1732,9 +1741,8 @@ async function runTriggeredAfterNewHooks<TModels extends HookDbModels>(
 ): Promise<void> {
     const { getConfigByCategoryCb } = options;
     if (!getConfigByCategoryCb) return;
-    for (let index = 0; index < insertResults.length; index++) {
-        const result = insertResults[index];
-        const operation = insertOps[index];
+    for (const [index, result] of insertResults.entries()) {
+        const operation = insertOpAt(insertOps, index);
 
         // Check if this operation should trigger afterNew hooks
         if (operation.originalConfig?.triggerAfterHooks) {
@@ -1849,9 +1857,7 @@ async function runTransactionalOperations<TModels extends HookDbModels>(
     }
 
     // Defer broadcast side-effects for updated items (fires after transaction commits)
-    for (let index = 0; index < updateOps.length; index++) {
-        const operation = updateOps[index];
-
+    for (const operation of updateOps) {
         // Skip main operation - it's broadcast separately in the route
         if (operation.isMainOperation) continue;
 
@@ -2129,9 +2135,7 @@ async function runFieldListHooks(options: {
         // Sub-document items of a validated array field.
         const items: DataRecord[] = sectionItems;
 
-        for (let i = 0; i < items.length; i++) {
-            const item = items[i];
-
+        for (const item of items) {
             // Skip items with no field changes (only _id)
             const fieldKeys = Object.keys(item).filter((k) => k !== "_id");
             if (fieldKeys.length === 0) continue;
@@ -2149,7 +2153,7 @@ async function runFieldListHooks(options: {
 
             // Merge back, removing the injected tenantId
             const { tenantId: _removed, ...enriched } = resultValues;
-            Object.assign(items[i], enriched);
+            Object.assign(item, enriched);
         }
     }
 }

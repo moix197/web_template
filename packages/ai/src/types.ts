@@ -10,9 +10,9 @@ export interface LlmPrompt {
     user: string;
 }
 
-/** Result of a structured JSON completion */
-export interface LlmJsonResult<T = unknown> {
-    parsed: T | null;
+/** Result of a structured JSON completion. `parsed` is unvalidated model output, null when it is not JSON. */
+export interface LlmJsonResult {
+    parsed: unknown;
     tokensUsed: number;
     raw: string;
 }

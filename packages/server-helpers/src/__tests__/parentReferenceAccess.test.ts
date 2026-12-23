@@ -153,7 +153,7 @@ describe("assertParentReferencesReadable", () => {
     it("owner/admin bypasses the parent's user scope but stays pinned to the tenant", async () => {
         const { ctx, getDataFromDb } = makeCtx([{ _id: PROJECT }], "owner");
         await assertParentReferencesReadable({ ...ctx, cfgForCat: weddingsCfg, values: { scope: "projects", scopeId: PROJECT } });
-        expect(getDataFromDb.mock.calls[0][0].data).toEqual({ _id: PROJECT, tenantId: TENANT });
+        expect(getDataFromDb.mock.calls[0]![0].data).toEqual({ _id: PROJECT, tenantId: TENANT });
     });
 
     it.each([
@@ -190,7 +190,7 @@ describe("assertParentReferencesReadable", () => {
             cfgForCat: weddingsCfg,
             values: { scope: "projects", scopeId: new Types.ObjectId(PROJECT) },
         });
-        expect(getDataFromDb.mock.calls[0][0].data).toEqual(expect.objectContaining({ _id: PROJECT }));
+        expect(getDataFromDb.mock.calls[0]![0].data).toEqual(expect.objectContaining({ _id: PROJECT }));
     });
 
     it("rejects an unknown client scope when scopeId is a hook target", () => {

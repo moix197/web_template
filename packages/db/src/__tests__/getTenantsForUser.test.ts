@@ -46,13 +46,13 @@ function stageValues(pipeline: unknown, op: string): Stage[] {
 function tenantLookupProjection(pipeline: unknown[]): Stage {
     const [lookup] = stageValues(pipeline, "$lookup");
     const [innerProject] = stageValues(lookup?.pipeline, "$project");
-    return innerProject;
+    return innerProject!;
 }
 
 /** Returns the final top-level $project (the reshape carrying role + tenant fields). */
 function finalProjection(pipeline: unknown[]): Stage {
     const projects = stageValues(pipeline, "$project");
-    return projects[projects.length - 1];
+    return projects[projects.length - 1]!;
 }
 
 describe("getTenantsForUser — projection contract", () => {
@@ -74,12 +74,12 @@ describe("getTenantsForUser — projection contract", () => {
         ]);
 
         await getTenantsForUser("507f1f77bcf86cd799439011");
-        pipeline = joinDocumentsMock.mock.calls[0][1];
+        pipeline = joinDocumentsMock.mock.calls[0]![1];
     });
 
     it("queries the usertenants collection", () => {
         expect(joinDocumentsMock).toHaveBeenCalledTimes(1);
-        expect(joinDocumentsMock.mock.calls[0][0]).toBe("usertenants");
+        expect(joinDocumentsMock.mock.calls[0]![0]).toBe("usertenants");
     });
 
     it("tenant $lookup projection includes language and timezone", () => {

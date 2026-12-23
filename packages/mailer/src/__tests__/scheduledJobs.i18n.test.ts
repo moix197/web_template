@@ -227,7 +227,7 @@ describe("sendDailyNotificationDigest", () => {
 
         expect(sendCustomEmail).toHaveBeenCalledOnce();
         expect(
-            (sendCustomEmail as ReturnType<typeof vi.fn>).mock.calls[0][0].subject
+            (sendCustomEmail as ReturnType<typeof vi.fn>).mock.calls[0]![0].subject
         ).toBe("Tienes 1 notificación sin leer");
     });
 
@@ -242,7 +242,7 @@ describe("sendDailyNotificationDigest", () => {
 
         expect(sendCustomEmail).toHaveBeenCalledOnce();
         expect(
-            (sendCustomEmail as ReturnType<typeof vi.fn>).mock.calls[0][0].subject
+            (sendCustomEmail as ReturnType<typeof vi.fn>).mock.calls[0]![0].subject
         ).toBe("You have 1 unread notification");
     });
 
@@ -263,7 +263,7 @@ describe("sendDailyNotificationDigest", () => {
 
         expect(sendCustomEmail).toHaveBeenCalledOnce();
         expect(
-            (sendCustomEmail as ReturnType<typeof vi.fn>).mock.calls[0][0].subject
+            (sendCustomEmail as ReturnType<typeof vi.fn>).mock.calls[0]![0].subject
         ).toBe("You have 3 unread notifications");
     });
 
@@ -309,7 +309,7 @@ describe("sendDailyTasksDigest", () => {
 
         expect(sendCustomEmail).toHaveBeenCalledOnce();
         expect(
-            (sendCustomEmail as ReturnType<typeof vi.fn>).mock.calls[0][0].subject
+            (sendCustomEmail as ReturnType<typeof vi.fn>).mock.calls[0]![0].subject
         ).toBe("Tienes 1 tarea próxima");
     });
 
@@ -324,7 +324,7 @@ describe("sendDailyTasksDigest", () => {
 
         expect(sendCustomEmail).toHaveBeenCalledOnce();
         expect(
-            (sendCustomEmail as ReturnType<typeof vi.fn>).mock.calls[0][0].subject
+            (sendCustomEmail as ReturnType<typeof vi.fn>).mock.calls[0]![0].subject
         ).toBe("You have 1 upcoming task");
     });
 
@@ -340,7 +340,7 @@ describe("sendDailyTasksDigest", () => {
 
         expect(sendCustomEmail).toHaveBeenCalledOnce();
         expect(
-            (sendCustomEmail as ReturnType<typeof vi.fn>).mock.calls[0][0].subject
+            (sendCustomEmail as ReturnType<typeof vi.fn>).mock.calls[0]![0].subject
         ).toBe("Tienes 3 tareas próximas");
     });
 

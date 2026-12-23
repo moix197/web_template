@@ -1,5 +1,5 @@
 import type { LlmClient } from "./client";
-import { requestJsonCompletion } from "./completion";
+import { asReplyObject, requestJsonCompletion } from "./completion";
 import { buildClassificationPrompt } from "./prompts/classificationPrompt";
 import type { ClassifyInput, ClassificationResult } from "./types";
 
@@ -20,30 +20,31 @@ export async function classify(
 ): Promise<ClassificationResult> {
     const prompt = buildClassificationPrompt(input, input.intents);
 
-    const { parsed, tokensUsed } = await requestJsonCompletion<Record<string, unknown>>(
+    const { parsed, tokensUsed } = await requestJsonCompletion(
         client,
         prompt,
         { model, temperature: 0.1, maxTokens: CLASSIFY_MAX_TOKENS },
     );
 
+    const reply = asReplyObject(parsed);
     if (
-        !parsed ||
-        typeof parsed.intent !== "string" ||
-        typeof parsed.confidence !== "number" ||
-        typeof parsed.language !== "string"
+        !reply ||
+        typeof reply.intent !== "string" ||
+        typeof reply.confidence !== "number" ||
+        typeof reply.language !== "string"
     ) {
         return { ...FALLBACK_RESULT };
     }
 
     // The model's output is clamped to the caller's enum: anything else is "unknown".
-    if (!input.intents.some((i) => i.name === parsed.intent)) {
-        return { ...FALLBACK_RESULT, language: parsed.language, tokensUsed };
+    if (!input.intents.some((i) => i.name === reply.intent)) {
+        return { ...FALLBACK_RESULT, language: reply.language, tokensUsed };
     }
 
     return {
-        intent: parsed.intent,
-        confidence: Number.isFinite(parsed.confidence) ? Math.min(Math.max(parsed.confidence, 0), 1) : 0,
-        language: parsed.language,
+        intent: reply.intent,
+        confidence: Number.isFinite(reply.confidence) ? Math.min(Math.max(reply.confidence, 0), 1) : 0,
+        language: reply.language,
         tokensUsed,
     };
 }
