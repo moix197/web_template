@@ -56,6 +56,10 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Run integration tests
+        # Every workspace that defines the script; needs only the mongod binary the unit tests fetched
+        run: npm run test:integration --workspaces --if-present
+
       - name: Build all apps and packages
         # Turbo build — excludes mcp-server explicitly
         run: npx turbo run build --filter='!@moix197/mcp-server'
