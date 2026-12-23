@@ -101,6 +101,7 @@ const forms = {
     noFiltersApplied:   { en: "No filters applied",    es: "Sin filtros aplicados" },
     required:           { en: "Required",              es: "Requerido" },
     optional:           { en: "Optional",              es: "Opcional" },
+    savedTypeToReplace: { en: "Saved. Type a new value to replace it", es: "Guardado. Escribe un valor nuevo para reemplazarlo" },
     orContinueWith:     { en: "or continue with",      es: "o continuar con" },
 };
 

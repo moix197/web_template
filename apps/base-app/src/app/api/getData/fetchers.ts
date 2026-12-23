@@ -27,6 +27,7 @@ import {
     scopeFilterToTenant,
 } from "@moix197/helpers";
 import { getRoleOptionsForIndustry } from "@/data/roles/utils";
+import { redactWriteOnlyFields } from "@moix197/helpers/src/writeOnlyFields";
 import { filterNestedArrays } from "@moix197/helpers/src/arrayFiltering";
 import type {
     DataRecord,
@@ -646,7 +647,7 @@ export async function fetchCategoryData(
     );
 
     return {
-        value: dataFromDb,
+        value: dataFromDb.map((row) => redactWriteOnlyFields(row, ctx.cfgForCat)),
         allowed: true,
         message: `${category} data retrieved successfully`,
     };

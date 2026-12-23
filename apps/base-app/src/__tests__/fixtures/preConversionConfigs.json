@@ -6200,7 +6200,8 @@
      {
       "name": "credentials",
       "type": "setFromExistingField",
-      "validation": "content"
+      "validation": "content",
+      "writeOnly": true
      },
      {
       "name": "supportedCurrencies",

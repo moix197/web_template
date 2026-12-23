@@ -7,6 +7,7 @@ import { checkIfItemExistsOnDb, getDataFromDb } from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
 import { hasCustomFetcher } from "@/app/api/getData/fetchers";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
+import { redactWriteOnlyFields } from "@moix197/helpers/src/writeOnlyFields";
 import { getUserMemberships } from "@moix197/helpers/src/membershipOperations";
 import {
     mergeVisibilityConfig,
@@ -21,7 +22,7 @@ import {
     roleHasAnyGlobalVisibility,
     scopeFilterToTenant,
 } from "@moix197/helpers";
-import type { IdLike } from "@moix197/helpers";
+import type { DataRecord, IdLike } from "@moix197/helpers";
 import type { DbDocument } from "@moix197/db/server";
 import type {
     AuthenticatedUserTenant,
@@ -30,7 +31,7 @@ import type {
 } from "@moix197/auth/src/types";
 
 interface AssignedItemsResponse {
-    result: { message: string; value: DbDocument[]; allowed?: boolean };
+    result: { message: string; value: DataRecord[]; allowed?: boolean };
 }
 
 function resolveContext(
@@ -222,7 +223,7 @@ async function getAssignedItemsRoute(): Promise<AssignedItemsResponse> {
     return {
         result: {
             message: serverT("success.assignedItemsRetrieved", { category }),
-            value: dataFromDb,
+            value: dataFromDb.map((row) => redactWriteOnlyFields(row, cfgForCat)),
             allowed: true,
         },
     };

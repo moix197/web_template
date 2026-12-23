@@ -1370,6 +1370,14 @@ All bulk-create validation and example generators now accept `readonly` field li
 
 ---
 
+### `writeOnlyFields.ts` — stored secrets that never reach the browser
+
+For an update-form field marked `writeOnly: true` (merchant account `credentials`). Its sub-fields are the form's radio children whose `parentName` is that field.
+
+- `redactWriteOnlyFields(row, cfgForCat)` — the row with the field replaced by `{}` plus `<name>Set` flags (`credentialsSet: { mp_access_token: true }`). `/api/getData`, `/api/getBulkData`, `/api/getAssignedItems` and realtime payloads apply it; any new route that returns category rows must too.
+- `splitWriteOnlyValues(values, cfgForCat)` — `{ values, typed }`: the update without the field, and only the known sub-values the user filled in as dotted paths. Blank, unknown and non-string entries are dropped, so an untouched form keeps the stored secrets and a secret is replaced by typing a new one, never cleared.
+- `listWriteOnlyFields(cfgForCat)`, `writeOnlyFlagsKey(name)`.
+
 ### `realtimeDisconnect.ts` — `disconnectRealtimeUser`
 
 ```ts
