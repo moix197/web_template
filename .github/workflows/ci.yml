@@ -114,10 +114,8 @@ jobs:
           node-version: 22.x
           cache: 'npm'
 
-      # TODO: make blocking (drop continue-on-error) once the current high/critical prod advisories are fixed.
-      - name: Audit production dependencies (high/critical, non-blocking for now)
+      - name: Audit production dependencies (high/critical, blocking)
         run: npm audit --omit=dev --audit-level=high
-        continue-on-error: true
 
       - name: Audit report (moderate+, non-blocking)
         run: npm audit --audit-level=moderate
