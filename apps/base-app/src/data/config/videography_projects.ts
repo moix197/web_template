@@ -229,7 +229,7 @@ const videography_projects = defineCategoryConfig({
           name: "client",
           label: { en: "Customer", es: "Cliente" },
           type: "searchableSelect",
-          validation: "textAllowEmptyString",
+          validation: "text",
           keyToUseAsValue: "_id",
           keyToDisplay: "email",
           optionsFilter: {

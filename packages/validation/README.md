@@ -57,7 +57,7 @@ Unchanged by the registry work, plus `buildCategorySchema` and the type `InferCa
 
 | Module | Exports |
 |---|---|
-| `formSubmission.ts` | `validate`, `bulkValidate`, `validationsPerField` (`@deprecated`: legacy rule table, no longer read by the engine, kept as the parity oracle), `validateSafeObject`; types `FieldValidationRule`, `ValidationRules`, `FieldValidationError` |
+| `formSubmission.ts` | `validate`, `bulkValidate`, `validationsPerField` (`@deprecated`: legacy rule table, no longer read by the engine, kept as the parity oracle), `validateSafeObject`; types `FieldValidationRule` (`emptyMessage`: what a form shows when the field was left empty), `ValidationRules`, `FieldValidationError` |
 | `validations.ts` | `validateFormAndLaunchActions`, `validateValuesFromDataModelAndReturnOnlyValidOnes` (server write path: whitelist + all-or-throw), `convertStringDatesToDateObjects`; types `FormActionResult`, `FieldDef`, `OptionsResolver` |
 | `formTyping.ts` | leaf validators (`validateEmptyString`, `validateAmpleText`, `validatePlainText`, `validateRichText`, `validateNumbers`, `validateDate`, `validateEmail`, `validateObjectId`, `validateFileObject`, `validateBoolean`, ...), `isAllowedFileUrl`, `createSelectValidator`, `createMultiSelectValidator` |
 | `schema/buildCategorySchema.ts` | `buildCategorySchema(config, { valueType, ctx?, resolveOptions? })` |

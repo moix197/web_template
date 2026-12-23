@@ -6,6 +6,7 @@ import {
 import { isRecord as isObjectLike } from "@moix197/helpers/src/configHelpers/readFormFields";
 import { getNestedValue, setNestedValue, zonedWallClockToUtc, type ValidatedFieldDef } from "@moix197/helpers";
 import { sanitizeRichTextHtml } from "@moix197/helpers/src/sanitizeHtml";
+import { isValueEmpty } from "../rules/fieldRule";
 import { defaultRuleContext } from "../rules/ruleContext";
 import {
     buildFieldRulesSchema,
@@ -67,7 +68,11 @@ async function validateFormAndLaunchActions<
 
     const errorObj = {
         err: true as const,
-        message: buildErrorMessageFromArray(errResult),
+        message: buildErrorMessageFromArray(errResult, (name) =>
+            isValueEmpty(getNestedValue(state, name))
+                ? validationValues[name]?.emptyMessage
+                : undefined,
+        ),
         title: "Validation Error",
     };
 
@@ -78,7 +83,11 @@ async function validateFormAndLaunchActions<
     return errorObj;
 }
 
-function buildErrorMessageFromArray(errResult: FieldValidationError[]) {
+/** One line per failed field: `messageFor` it, else its name and its first failing rule. */
+function buildErrorMessageFromArray(
+    errResult: FieldValidationError[],
+    messageFor?: (fieldName: string) => string | undefined,
+) {
     const messageToShow: string[] = [];
 
     for (const item of errResult) {
@@ -87,7 +96,8 @@ function buildErrorMessageFromArray(errResult: FieldValidationError[]) {
             if (!firstResult) {
                 throw new TypeError("Cannot read properties of undefined (reading 'message')");
             }
-            messageToShow.push(`- ${item.name} ${firstResult.message}\n`);
+            const line = messageFor?.(item.name) ?? `${item.name} ${firstResult.message}`;
+            messageToShow.push(`- ${line}\n`);
         }
     }
 

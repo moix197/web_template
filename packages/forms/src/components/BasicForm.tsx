@@ -33,6 +33,7 @@ import {
   isRecord,
   type DataRecord,
 } from "@moix197/helpers";
+import { interpolate, uiStrings, useLocale } from "@moix197/i18n";
 import type { ValidationRules } from "@moix197/validation";
 import type {
   AutoSaveCallback,
@@ -124,6 +125,7 @@ function BasicForm({
   const [validationValues, setValidationValues] = useState<ValidationRules>({});
   const [formFields, setFormFields] = useState(formValues || []);
   const { showNotification } = useNotificationActions();
+  const { locale } = useLocale();
 
   // Track if data has been loaded in update mode
   // In create mode, no data to wait for, so default to true
@@ -223,10 +225,13 @@ function BasicForm({
         required: item.required !== false, // Default to true if undefined
         options: "options" in item ? item.options : undefined,
         type: item.type,
+        emptyMessage: item.label
+          ? interpolate(uiStrings.forms.fieldRequired[locale], { field: item.label })
+          : undefined,
       };
     });
     setValidationValues(newTempObj);
-  }, [formFields, setters]);
+  }, [formFields, setters, locale]);
 
   useEffect(() => {
     // Mark data as received when existingValues has content in update mode

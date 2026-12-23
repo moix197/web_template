@@ -15166,7 +15166,7 @@
        "es": "Cliente"
       },
       "type": "searchableSelect",
-      "validation": "textAllowEmptyString",
+      "validation": "text",
       "keyToUseAsValue": "_id",
       "keyToDisplay": "email",
       "optionsFilter": {
