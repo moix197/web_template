@@ -122,13 +122,14 @@ export async function writeUserActivity(
             }
         }
 
+        // Optional values are left out when unset: validation refuses a present `undefined`.
         const recordValues: Record<string, unknown> = {
             category: params.category,
             action: params.action,
             source: params.source ?? "server",
-            durationMs: params.durationMs,
+            ...(params.durationMs !== undefined ? { durationMs: params.durationMs } : {}),
             ...(params.outcome ? { outcome: params.outcome } : {}),
-            metadata: params.metadata,
+            ...(params.metadata !== undefined ? { metadata: params.metadata } : {}),
             recordedAt: new Date(),
             tenantId: params.tenantId,
             ...(params.userTenantId
