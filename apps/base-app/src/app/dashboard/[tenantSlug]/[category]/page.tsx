@@ -11,7 +11,6 @@ import { useTenantTimezone } from "@moix197/dashboard";
 import { useUrlState } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
 import type {
-    BulkFetchRequest,
     DashboardItem,
     ResolvedClientCategoryConfig,
 } from "@moix197/dashboard";
@@ -32,10 +31,15 @@ import {
     getLocalStorage,
     previousOffset,
     shouldShowPagerControls,
-    type CustomActionDisableConditionDef,
 } from "@moix197/helpers";
 import { useNotificationActions } from "@moix197/notifications";
 import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
+
+import {
+    buildListBulkRequests,
+    buildListFilters,
+    disableConditionCategories,
+} from "@/lib/listPageRequests";
 
 type DateFilter = "all" | "upcoming" | "past";
 
@@ -211,9 +215,11 @@ const CategoryPage = () => {
     const { set: setUrlParam, applyBulk: applyUrlBulk } = url;
 
     // State for server-fetched data (not URL-derived)
-    const [data, setData] = useState<DashboardItem[] | null>(null);
+    const { getCachedData } = ctx;
     const [assignedData, setAssignedData] = useState<DashboardItem[] | null>(null);
-    const [teamMembers, setTeamMembers] = useState<DashboardItem[]>([]);
+    const [teamMembers, setTeamMembers] = useState<DashboardItem[]>(
+        () => getCachedData("userTenants") ?? [],
+    );
 
     // Load default preset on mount if no URL-managed params are present.
     // Uses `hasAnyManagedParam` from `useUrlState` so that ANY managed param
@@ -277,17 +283,6 @@ const CategoryPage = () => {
             .map((field) => field?.value);
     }, [categoryConfig]);
 
-    // Build field types map for non-text fields (used by backend for type-aware filtering)
-    const fieldTypesMap = useMemo(() => {
-        const types: Record<string, string> = {};
-        filterFields.forEach((field: { name: string; type: string }) => {
-            if (field.type && field.type !== "text") {
-                types[field.name] = field.type;
-            }
-        });
-        return Object.keys(types).length > 0 ? types : null;
-    }, [filterFields]);
-
     // URL-driven pagination — opt-in via `itemsTable.pageSize`. `pageSize`
     // is undefined for non-paginated categories (existing behavior, full
     // collection load). `currentOffset` re-derives from the URL on every
@@ -295,62 +290,30 @@ const CategoryPage = () => {
     const pageSize = categoryConfig?.itemsTable?.pageSize;
 
     // Merge sorting and field type metadata into filters for API calls
-    const filtersWithSorting = useMemo(() => {
-        const merged: Record<string, unknown> = { ...filters };
-        if (sortField) {
-            merged._sort = sortField;
-            merged._order = sortOrder;
-        }
-        if (fieldTypesMap) {
-            merged._fieldTypes = fieldTypesMap;
-        }
-        // _dateFilter is the server-side reserved token consumed by
-        // parseFiltersAndSort. Only inject for non-"all" so an idle toggle
-        // produces no key (preserves bulk-fetch eligibility / cache key).
-        if (dateFilter !== "all") {
-            merged._dateFilter = dateFilter;
-        }
-        // _limit/_offset are reserved tokens consumed by parseFiltersAndSort.
-        // Only inject when the category opts in via `itemsTable.pageSize`,
-        // so non-paginated categories keep their existing bulk-fetch
-        // eligibility and cache key shape.
-        if (pageSize) {
-            merged._limit = String(pageSize);
-            merged._offset = String(currentOffset);
-        }
-        return merged;
-    }, [
-        filters,
-        sortField,
-        sortOrder,
-        fieldTypesMap,
-        dateFilter,
-        pageSize,
-        currentOffset,
-    ]);
+    const filtersWithSorting = useMemo(
+        () =>
+            buildListFilters(categoryConfig, {
+                filters,
+                sortField,
+                sortOrder,
+                dateFilter,
+                offset: currentOffset,
+            }),
+        [categoryConfig, filters, sortField, sortOrder, dateFilter, currentOffset],
+    );
 
-    // Extract categories needed for disable conditions (similar to MainWithTabs pattern)
-    // Supports both single object and array of disableCondition
-    const categoriesToLoad = useMemo(() => {
-        if (!categoryConfig?.itemsTable?.customActions) return [];
+    // Starts from the cache when the list is already there (seeded by the server).
+    const [data, setData] = useState<DashboardItem[] | null>(() =>
+        currentView === "all" && !filters.memberId
+            ? getCachedData(category, filtersWithSorting)
+            : null,
+    );
 
-        const categories = new Set<string>();
-        categoryConfig.itemsTable.customActions.forEach((action) => {
-            if (action.disableCondition) {
-                // Support both single object and array of conditions
-                const conditions: readonly CustomActionDisableConditionDef[] = Array.isArray(action.disableCondition)
-                    ? action.disableCondition
-                    : [action.disableCondition];
-                conditions.forEach((condition) => {
-                    if (condition?.category) {
-                        categories.add(condition.category);
-                    }
-                });
-            }
-        });
-
-        return Array.from(categories);
-    }, [categoryConfig]);
+    // Categories needed for disable conditions (similar to MainWithTabs pattern)
+    const categoriesToLoad = useMemo(
+        () => disableConditionCategories(categoryConfig),
+        [categoryConfig],
+    );
 
     // Pre-allocate 3 stable slots for disable condition categories
     // This allows us to use hooks without violating Rules of Hooks
@@ -359,9 +322,9 @@ const CategoryPage = () => {
     const cat1 = categoriesToLoad[1] || null;
     const cat2 = categoriesToLoad[2] || null;
 
-    const [data0, setData0] = useState<DashboardItem[] | null>(null);
-    const [data1, setData1] = useState<DashboardItem[] | null>(null);
-    const [data2, setData2] = useState<DashboardItem[] | null>(null);
+    const [data0, setData0] = useState<DashboardItem[] | null>(() => (cat0 ? getCachedData(cat0) : null));
+    const [data1, setData1] = useState<DashboardItem[] | null>(() => (cat1 ? getCachedData(cat1) : null));
+    const [data2, setData2] = useState<DashboardItem[] | null>(() => (cat2 ? getCachedData(cat2) : null));
 
     const allowMemberFilter =
         categoryConfig?.filters?.allowFilterByMember === true;
@@ -384,25 +347,15 @@ const CategoryPage = () => {
         !filters.memberId &&
         Object.keys(filtersWithSorting).length === 0;
     useEffect(() => {
-        const requests: BulkFetchRequest[] = [];
-        if (cat0) requests.push({ category: cat0 });
-        if (cat1) requests.push({ category: cat1 });
-        if (cat2) requests.push({ category: cat2 });
-        if (allowMemberFilter && activeTenant?._id) {
-            requests.push({ category: "userTenants" });
-        }
-        if (mainCategoryBulkEligible) {
-            requests.push({ category });
-        }
+        const requests = buildListBulkRequests(
+            categoryConfig,
+            mainCategoryBulkEligible ? category : null,
+        );
         if (requests.length === 0) return;
         bulkFetch(requests);
     }, [
         bulkFetch,
-        cat0,
-        cat1,
-        cat2,
-        allowMemberFilter,
-        activeTenant?._id,
+        categoryConfig,
         category,
         mainCategoryBulkEligible,
     ]);
@@ -512,7 +465,7 @@ const CategoryPage = () => {
         };
 
         fetchAssigned();
-        // ctx is a fresh object each render (would refetch in a loop); ctx.getAssignedItems/cacheVersion are tracked, fieldTypesMap derives from categoryConfig
+        // ctx is a fresh object each render (would refetch in a loop); ctx.getAssignedItems/cacheVersion are tracked, filtersWithSorting derives from categoryConfig
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
         currentView,
