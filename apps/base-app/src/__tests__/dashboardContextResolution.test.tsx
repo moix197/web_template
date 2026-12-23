@@ -90,12 +90,15 @@ vi.mock("@moix197/workspaces", async () => {
 import { UserSessionDataContext } from "@moix197/auth";
 import { setCachedConfigs } from "@moix197/helpers";
 import { DashboardContext } from "@/DashboardContext";
+import type { DashboardPageSeed } from "@/lib/dashboardSeed";
+
+const seedRef: { value: DashboardPageSeed | null } = { value: null };
 
 function tree(strict = false) {
     const inner = React.createElement(
         UserSessionDataContext.Provider,
         { value: { session: session.value } as never },
-        React.createElement(DashboardContext, null, React.createElement("span")),
+        <DashboardContext seed={seedRef.value}><span /></DashboardContext>,
     );
     return strict ? React.createElement(React.StrictMode, null, inner) : inner;
 }
@@ -174,6 +177,7 @@ beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
     commits.length = 0;
+    seedRef.value = null;
     nav.params = {};
     nav.pathname = "/dashboard";
     session.value = { user: { id: "u1" } };
@@ -427,5 +431,98 @@ describe("DashboardContext latest-wins resolution", () => {
 
         expect(probe()).toBe("acme|success");
         expect(nav.replace).not.toHaveBeenCalled();
+    });
+});
+
+describe("DashboardContext with data the server already read", () => {
+    const makeSeed = (overrides: Partial<DashboardPageSeed> = {}): DashboardPageSeed => ({
+        id: "seed-1",
+        userId: "u1",
+        session: { user: { id: "u1" }, expires: "" } as DashboardPageSeed["session"],
+        tenants: [{ _id: "t1", slug: "acme" }],
+        workspace: {
+            tenantId: "t1",
+            slug: "acme",
+            configs: configsFor("acme").value as never,
+            lists: [],
+            rendersPage: true,
+        },
+        ...overrides,
+    });
+
+    it("shows the workspace on the first render and requests nothing", async () => {
+        goTo("acme");
+        seedRef.value = makeSeed();
+        mount();
+
+        expect(commits[0]).toMatchObject({ active: "acme", status: "success", marker: "acme", tenants: "acme" });
+        await act(async () => {});
+        expect(getCall).not.toHaveBeenCalled();
+        expect(nav.replace).not.toHaveBeenCalled();
+    });
+
+    it("ignores a seed made for another user", async () => {
+        goTo("acme");
+        mockApi([{ slug: "acme" }]);
+        seedRef.value = makeSeed({ userId: "someone-else" });
+        mount();
+
+        expect(commits[0]).toMatchObject({ status: "loading", tenants: "" });
+        await waitFor(() => expect(getCall).toHaveBeenCalledWith("/api/getData", { category: "tenants" }));
+    });
+
+    it("ignores a seeded workspace that is not the one in the URL", async () => {
+        goTo("other");
+        mockApi([{ slug: "other" }]);
+        seedRef.value = makeSeed({ tenants: undefined });
+        mount();
+
+        await waitFor(() => expect(probe()).toBe("other|success"));
+        expectNoCrossTenantCommit();
+    });
+
+    it("uses the seeded tenants to redirect a slug that is not the user's", async () => {
+        goTo("not-mine");
+        mockApi([]);
+        seedRef.value = makeSeed({ workspace: undefined });
+        mount();
+
+        await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/dashboard/acme"));
+        expect(getCall).not.toHaveBeenCalledWith("/api/getData", expect.anything());
+    });
+
+    it("fetches again after switching to another workspace and back", async () => {
+        const api = queueApi();
+        goTo("acme");
+        seedRef.value = makeSeed({ tenants: [{ _id: "t1", slug: "acme" }, { _id: "t2", slug: "other" }] });
+        const { update } = mount();
+        goTo("other");
+        update();
+        await waitFor(() => expect(api.count("/api/getData")).toBe(1));
+        await act(async () => api.tenants(0)!.resolve(tenantsResponse("acme", "other")));
+        await act(async () => api.configs(0)!.resolve(configsFor("other")));
+        expect(probe()).toBe("other|success");
+        goTo("acme");
+        update();
+        await waitFor(() => expect(api.count("/api/getData")).toBe(2));
+        await act(async () => api.tenants(1)!.resolve(tenantsResponse("acme", "other")));
+        await waitFor(() => expect(api.count("/api/getFilteredConfigs")).toBe(2));
+        expectNoCrossTenantCommit();
+    });
+
+    it("does not show the seeded workspace to the next user", async () => {
+        const api = queueApi();
+        goTo("acme");
+        seedRef.value = makeSeed();
+        const { update } = mount();
+        const before = commits.length;
+        session.value = { user: { id: "u2" } };
+        update();
+
+        await waitFor(() => expect(api.count("/api/getData")).toBe(1));
+        for (const commit of commits.slice(before)) {
+            expect(commit.status).not.toBe("success");
+            expect(commit.tenants).toBe("");
+        }
     });
 });

@@ -547,7 +547,7 @@ export function MyComponent() {
 
 - `useLocale()` must only be called inside Client Components (`'use client'` directive required).
 - All translatable strings are sourced from `uiStrings` — no inline `{ en, es }` literals in component files.
-- The locale context is provided by `LocaleProvider` (from `@moix197/i18n`), which is mounted in `apps/base-app/src/app/dashboard/layout.tsx`.
+- The locale context is provided by `LocaleProvider` (from `@moix197/i18n`), which is mounted in `apps/base-app/src/components/dashboard/DashboardShell.tsx`.
 
 ---
 

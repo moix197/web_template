@@ -2,7 +2,7 @@ import { NotificationContainer } from "@moix197/notifications";
 import { DashboardDataContainer } from "@moix197/dashboard";
 import { TenantDataContainer } from "@moix197/workspaces";
 import { useParams, useRouter, usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { getCall } from "@moix197/base-ui";
 import { useUserSessionData } from "@moix197/auth";
 import {
@@ -15,27 +15,11 @@ import {
     readProperty,
 } from "@moix197/helpers";
 import type { ClientCategoryConfig } from "@moix197/helpers";
+import type { AvailableTenant, DashboardPageSeed, FilteredConfigsValue } from "@/lib/dashboardSeed";
 import { resolveConfigLocales, useLocale } from "@moix197/i18n";
 import { DEFAULT_BRANDING, type ResolvedBranding } from "@/industries/_core/branding";
 
-/**
- * A `tenants` row from `/api/getData` (server JSON, not validated here): the
- * fields the dashboard reads.
- */
-export type AvailableTenant = {
-    _id: string;
-    slug: string;
-    name?: string;
-    status?: string;
-    industry?: string;
-};
-
-/** `value` of the `/api/getFilteredConfigs` response (server JSON): role-filtered configs by category. */
-type FilteredConfigsValue = {
-    industry?: string;
-    branding?: ResolvedBranding;
-    configs?: Readonly<Record<string, ClientCategoryConfig>>;
-};
+export type { AvailableTenant };
 
 // Context for user-level dashboard data (not tenant-specific)
 // This exposes the list of tenants the user has access to
@@ -59,6 +43,7 @@ export function useDashboardRoot() {
 // Import configs for metadata only (icons, etc.) - not for filtering
 import tenantsConfig from "./data/config/tenants";
 import { getConfigByCategory } from "@/data/config/configs";
+import { isGlobalRoute } from "@/lib/dashboardRoutes";
 import { industryRegistry } from "@/industries/registry";
 import {
     buildConfigByTenant,
@@ -66,54 +51,110 @@ import {
     emptyConfigByTenant,
 } from "@/industries/_core/dashboardNav";
 
-// Reserved paths that don't belong to a tenant (global routes)
-const GLOBAL_ROUTE_PREFIXES = [
-    "/dashboard/workspaces", // Create new workspace
-    "/dashboard/acceptinvite", // Accept invite
-    "/dashboard/settings", // User settings (future)
-    "/dashboard/profile", // User profile (future)
-];
-
-function isGlobalRoute(pathname: string | null): boolean {
-    if (!pathname) return false;
-    return GLOBAL_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+/** The filtered configs merged with local metadata (icons, customActions, navParentDef), as `TenantDataContainer` takes them. */
+function buildTenantConfigs(filtered: FilteredConfigsValue | undefined) {
+    const configMetadata = buildConfigMetadata(getConfigByCategory(filtered?.industry));
+    const enrichedConfigs: Record<string, ClientCategoryConfig> = {};
+    for (const [name, config] of Object.entries(filtered?.configs || {})) {
+        const metadata = configMetadata[name];
+        enrichedConfigs[name] = {
+            ...config,
+            data: {
+                ...config.data,
+                icon: metadata?.icon,
+                ...(metadata?.navParentDef && { navParentDef: metadata.navParentDef }),
+            },
+            itemsTable: config.itemsTable
+                ? {
+                      ...config.itemsTable,
+                      customActions: metadata?.customActions || config.itemsTable.customActions,
+                  }
+                : config.itemsTable,
+        };
+    }
+    return buildConfigByTenant(enrichedConfigs, industryRegistry);
 }
 
-function DashboardContext({ children }: { children: React.ReactNode }) {
+type InitialState = {
+    resolveKey: string | null;
+    userId: string | undefined;
+    tenantState: TenantState;
+    configState: ConfigState;
+    branding: { slug: string; value: ResolvedBranding } | null;
+};
+
+/** The state after the seeded workspace has resolved, or the empty start when there is none for this user and URL. */
+function initialState(
+    seed: DashboardPageSeed | null,
+    userId: string | undefined,
+    tenantSlug: unknown,
+    resolveKey: string | null,
+): InitialState {
+    const workspace = seed?.workspace;
+    if (!workspace || seed.userId !== userId || workspace.slug !== tenantSlug) {
+        return {
+            resolveKey: null,
+            userId: undefined,
+            tenantState: { status: "idle" },
+            configState: { status: "idle" },
+            branding: null,
+        };
+    }
+    return {
+        resolveKey,
+        userId,
+        tenantState: { status: "resolved", tenantSlug: workspace.slug },
+        configState: { status: "success", data: buildTenantConfigs(workspace.configs) },
+        branding: { slug: workspace.slug, value: workspace.configs.branding ?? DEFAULT_BRANDING },
+    };
+}
+
+/** `seed`: what the server read for this page load; used for the first render only. */
+function DashboardContext({
+    children,
+    seed = null,
+}: {
+    children: React.ReactNode;
+    seed?: DashboardPageSeed | null;
+}) {
     const { tenantSlug } = useParams();
     const { session } = useUserSessionData();
     const router = useRouter();
     const pathname = usePathname();
     const { locale } = useLocale();
 
+    const userId = session?.user?.id;
+    const resolveKey = userId ? `${userId}|${tenantSlug}|${pathname}` : null;
+    const [initial] = useState(() => initialState(seed, userId, tenantSlug, resolveKey));
+
     // Tenant resolution state (discriminated union)
-    const [tenantState, setTenantState] = useState<TenantState>({
-        status: "idle",
-    });
+    const [tenantState, setTenantState] = useState<TenantState>(initial.tenantState);
 
     // Config loading state
-    const [configState, setConfigState] = useState<ConfigState>({
-        status: "idle",
-    });
+    const [configState, setConfigState] = useState<ConfigState>(initial.configState);
 
     // Available tenants - list of tenants the user has access to (single source of truth)
     // Note: This is different from "userTenants" collection which stores membership records
-    const [availableTenants, setAvailableTenants] = useState<AvailableTenant[]>([]);
+    const [availableTenants, setAvailableTenants] = useState<AvailableTenant[]>(
+        () => (initial.resolveKey && seed?.tenants) || [],
+    );
+    // Tenants the server read when it could not pick the workspace: spares step 2 its first request.
+    const seededTenantsRef = useRef(
+        !initial.resolveKey && seed?.tenants ? { userId: seed.userId, rows: seed.tenants } : null,
+    );
 
     // Branding comes with the filtered configs; keyed by slug so a workspace switch never shows the previous one.
-    const [brandingState, setBrandingState] = useState<{ slug: string; value: ResolvedBranding } | null>(null);
+    const [brandingState, setBrandingState] = useState(initial.branding);
 
     // Tenant Resolution, step 1 (synchronous transitions, adjusted during render
     // when the inputs change instead of in an effect).
     // Priority: Global routes > skip when already resolved > resolving (fetch in Effect 1)
-    const userId = session?.user?.id;
-    const resolveKey = userId ? `${userId}|${tenantSlug}|${pathname}` : null;
     // lastResolve.userId survives a logout (null key) so the next sign-in can tell
     // whether the user changed.
     const [lastResolve, setLastResolve] = useState<{
         key: string | null;
         userId: string | undefined;
-    }>({ key: null, userId: undefined });
+    }>({ key: initial.resolveKey, userId: initial.userId });
     if (resolveKey !== lastResolve.key) {
         const userChanged = !!userId && userId !== lastResolve.userId;
         setLastResolve({ key: resolveKey, userId: userId ?? lastResolve.userId });
@@ -156,10 +197,12 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
 
         async function resolveAndValidateTenant() {
             try {
-                const response: unknown = await getCall(
-                    "/api/getData",
-                    { category: "tenants" },
-                );
+                const seeded = seededTenantsRef.current;
+                seededTenantsRef.current = null;
+                const response: unknown =
+                    seeded && seeded.userId === sessionUserId
+                        ? { result: { value: seeded.rows } }
+                        : await getCall("/api/getData", { category: "tenants" });
                 if (cancelled) return;
 
                 // Detect a genuine error response BEFORE coercing tenants.
@@ -270,7 +313,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
     const [seededFor, setSeededFor] = useState<{
         tenantState: TenantState;
         userId: string | undefined;
-    } | null>(null);
+    } | null>(initial.resolveKey ? { tenantState: initial.tenantState, userId } : null);
     if (
         seededFor?.tenantState !== tenantState ||
         seededFor?.userId !== userId
@@ -298,6 +341,15 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
 
         // Wait for session to be ready
         if (!session?.user?.id) {
+            return;
+        }
+
+        // The server already resolved this workspace: only remember it, as the paths below do.
+        if (tenantState === initial.tenantState && session.user.id === initial.userId) {
+            setUserLastTenantSlug(initial.userId, resolvedSlug);
+            if (initial.configState.status === "success" && initial.configState.data) {
+                setCachedConfigs(resolvedSlug, initial.userId, initial.configState.data);
+            }
             return;
         }
 
@@ -336,44 +388,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
 
                 // Unchecked: server JSON, role-filtered configs the server built; not validated here.
                 const filtered = readProperty(response, "value") as FilteredConfigsValue | undefined;
-                const configs = filtered?.configs || {};
-                const configMetadata = buildConfigMetadata(
-                    getConfigByCategory(filtered?.industry),
-                );
-
-                // Merge filtered configs with local metadata (icons, customActions, navParentDef)
-                const enrichedConfigs = Object.entries(configs).reduce<
-                    Record<string, ClientCategoryConfig>
-                >(
-                    (acc, [name, config]) => {
-                        acc[name] = {
-                            ...config,
-                            data: {
-                                ...config.data,
-                                icon: configMetadata[name]?.icon,
-                                ...(configMetadata[name]?.navParentDef && {
-                                    navParentDef: configMetadata[name].navParentDef,
-                                }),
-                            },
-                            itemsTable: config.itemsTable
-                                ? {
-                                      ...config.itemsTable,
-                                      customActions:
-                                          configMetadata[name]?.customActions ||
-                                          config.itemsTable.customActions,
-                                  }
-                                : config.itemsTable,
-                        };
-                        return acc;
-                    },
-                    {},
-                );
-
-                // Transform enriched configs into the format expected by TenantDataContainer
-                const configByTenant = buildConfigByTenant(
-                    enrichedConfigs,
-                    industryRegistry,
-                );
+                const configByTenant = buildTenantConfigs(filtered);
 
                 setBrandingState({
                     slug: resolvedSlug,
@@ -407,7 +422,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
         return () => {
             cancelled = true;
         };
-    }, [tenantState, session?.user?.id]);
+    }, [tenantState, session?.user?.id, initial]);
 
     const resolvedConfigData = useMemo(() => {
         if (configState.status !== "success" || !configState.data) return null;

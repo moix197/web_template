@@ -28,6 +28,10 @@ export default defineConfig({
             // Packages that place their subpath barrel under src/ (not the
             // package root) need an explicit entry here.
             {
+                find: "@moix197/next-server/user-facing-error",
+                replacement: path.resolve(__dirname, "../../packages/next-server/src/api/handlers/UserFacingError.ts"),
+            },
+            {
                 find: "@moix197/rate-limit/server",
                 replacement: path.resolve(__dirname, "../../packages/rate-limit/src/server.ts"),
             },

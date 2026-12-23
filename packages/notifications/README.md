@@ -56,4 +56,4 @@ new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-5, "minute")
 ```
 
 - `useLocale()` must only be called inside Client Components.
-- The locale context is provided by `LocaleProvider` from `@moix197/i18n`, mounted in `apps/base-app/src/app/dashboard/layout.tsx`.
+- The locale context is provided by `LocaleProvider` from `@moix197/i18n`, mounted in `apps/base-app/src/components/dashboard/DashboardShell.tsx`.

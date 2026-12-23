@@ -149,6 +149,16 @@ const projects = {
 -   ✅ Data validation and security checks
 -   ✅ Search, filter, and pagination
 
+### 3. How a Dashboard Page Loads
+
+When a browser opens a `/dashboard` page, the server sends it with its data already in the HTML, so nothing has to be requested before the content shows:
+
+1. `app/dashboard/layout.tsx` calls `preloadDashboard()` (`src/lib/dashboardPreload.ts`) with the request's headers. It reads the session, workspaces, role-filtered configs, membership, preferences, notifications and the lists of the page itself (home widgets, or the first page of a category list without URL params).
+2. Every read goes **through the real API route handler** with the user's own cookie, so access checks and field filtering are the API's; never query the database here. The URL only selects among the workspaces the API returned for that user. Nothing is cached between requests.
+3. `DashboardShell` starts its providers from that result (`DashboardPageSeed`). From then on the client data layer works as always: edits, live updates, workspace switches and in-app navigation fetch from the API.
+
+A read that is denied, fails or is slow (`ESSENTIALS_DEADLINE_MS`, `LISTS_GRACE_MS`) is left out and the browser requests it as usual. Only the home and plain list pages are rendered on the server; other pages get the data around them and render in the browser. Code in those rendered pages must give the same first render on the server and in the browser: no `localStorage`, `window` or browser-locale formatting outside effects.
+
 ## 🔧 Advanced Features
 
 ### Multi-Config Single Database
