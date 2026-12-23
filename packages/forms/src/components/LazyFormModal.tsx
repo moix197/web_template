@@ -20,7 +20,8 @@ function LazyFormModal(props: LazyFormModalProps) {
     const { showNotification } = useNotificationActions();
     const { locale } = useLocale();
 
-    const handleFailure = useEffectEvent(() => {
+    const handleFailure = useEffectEvent((error: unknown) => {
+        console.error("[LazyFormModal] Failed to load the popup:", error);
         if (!show) return; // Early download only: nobody asked for the popup yet
         showNotification({ err: true, message: uiStrings.auth.somethingWentWrongTryAgain[locale] });
         onClose();
@@ -31,7 +32,7 @@ function LazyFormModal(props: LazyFormModalProps) {
         let active = true;
         import("./FormModal").then(
             (module) => active && setLoaded(() => module.default),
-            () => active && handleFailure(),
+            (error: unknown) => active && handleFailure(error),
         );
         return () => {
             active = false;

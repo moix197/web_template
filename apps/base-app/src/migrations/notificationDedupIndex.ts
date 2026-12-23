@@ -40,7 +40,7 @@ async function unsetRepeatedKeys(collection: NotificationIndexCollection): Promi
             [
                 { $match: { deduplicationKey: { $exists: true } } },
                 { $sort: { _id: 1 } },
-                { $group: { _id: { recipientId: "$recipientId", key: "$deduplicationKey" }, ids: { $push: "$_id" } } },
+                { $group: { _id: { recipientId: { $ifNull: ["$recipientId", null] }, key: "$deduplicationKey" }, ids: { $push: "$_id" } } },
                 { $match: { "ids.1": { $exists: true } } },
                 { $project: { _id: 0, laterIds: { $slice: ["$ids", 1, { $size: "$ids" }] } } },
                 { $unwind: "$laterIds" },
