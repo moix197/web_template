@@ -160,7 +160,7 @@ describe("generateResponse", () => {
 
         await generateResponse(inputWithContext, client, "test-model");
 
-        const callArgs = mockCreate.mock.calls[0][0];
+        const callArgs = mockCreate.mock.calls[0]![0];
         const userMessage = callArgs.messages.find(
             (m: { role: string }) => m.role === "user",
         );

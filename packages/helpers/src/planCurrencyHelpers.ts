@@ -47,7 +47,7 @@ function deriveUniqueCurrencies(plans: PlanRecord[]): string[] {
     for (const plan of plans) {
         const raw = plan.currency;
         if (raw != null && raw !== "") {
-            seen.add((raw as string).toUpperCase());
+            seen.add(raw.toUpperCase());
         }
     }
     return Array.from(seen);
@@ -66,7 +66,7 @@ function buildCurrencyGroups<T extends PlanRecord>(
             (p) =>
                 p[priceField] !== 0 &&
                 p.currency != null &&
-                (p.currency as string).toUpperCase() === currency,
+                p.currency.toUpperCase() === currency,
         );
         groups[currency] = [...paidForCurrency, ...freePlans];
     }
@@ -89,5 +89,5 @@ export function resolveDefaultPlanCurrency(currencies: string[]): string {
     if (currencies.includes("USD")) {
         return "USD";
     }
-    return currencies[0];
+    return currencies[0] ?? ""; // non-empty here
 }

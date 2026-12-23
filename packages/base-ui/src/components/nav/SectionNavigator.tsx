@@ -112,11 +112,11 @@ function SectionNavigator({
             });
 
             // If section is collapsed, expand it
-            const button = element.querySelector(
+            const button = element.querySelector<HTMLButtonElement>(
                 "button[aria-expanded='false']"
             );
             if (button) {
-                (button as HTMLButtonElement).click();
+                button.click();
             }
 
             // Close drawer after scrolling

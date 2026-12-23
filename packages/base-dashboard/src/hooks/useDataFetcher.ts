@@ -230,7 +230,7 @@ export function useDataFetcher(
 
     useEffect(() => {
         if (!Array.isArray(preloadSystemCategories)) return;
-        preloadSystemCategories.forEach((categoryName) => {
+        preloadSystemCategories.forEach((categoryName: string) => {
             getSystemItems(categoryName);
         });
     }, [preloadSystemCategories, getSystemItems]);

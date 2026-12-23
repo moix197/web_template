@@ -1,13 +1,13 @@
 import { runWithRequestContext } from "./context";
 import type { MiddlewareModule, RequestContext } from "./types";
 
-export interface RunMiddlewareChainArgs {
+export interface RunMiddlewareChainArgs<TResult = unknown> {
     /** Module list in registration order (forward pass order). */
     modules: MiddlewareModule[];
     /** Per-module config keyed by `module.name`. */
     configs: Record<string, unknown>;
     /** The actual route handler. May read `ctx` via `getRequestContext()`. */
-    handler: (req: Request, ctx: RequestContext) => Promise<unknown>;
+    handler: (req: Request, ctx: RequestContext) => Promise<TResult>;
     /** The incoming request. */
     req: Request;
 }
@@ -33,12 +33,12 @@ export interface RunMiddlewareChainArgs {
  * whose `before` was never reached (because an earlier `before` threw)
  * does not get its `error` hook fired.
  */
-export async function runMiddlewareChain({
+export async function runMiddlewareChain<TResult = unknown>({
     modules,
     configs,
     handler,
     req,
-}: RunMiddlewareChainArgs): Promise<unknown> {
+}: RunMiddlewareChainArgs<TResult>): Promise<TResult> {
     const ctx = buildInitialContext(req);
 
     return runWithRequestContext(ctx, async () => {
@@ -64,7 +64,7 @@ export async function runMiddlewareChain({
         }
 
         // Handler
-        let result: unknown;
+        let result: TResult;
         try {
             // ctx.req, not req: bodyParse swaps in a body-capped request.
             result = await handler(ctx.req, ctx);
@@ -74,8 +74,7 @@ export async function runMiddlewareChain({
         }
 
         // Reverse `after` pass
-        for (let i = visited.length - 1; i >= 0; i--) {
-            const mod = visited[i];
+        for (const mod of [...visited].reverse()) {
             try {
                 await mod.after?.(ctx, result, configs[mod.name]);
             } catch (err) {
@@ -119,8 +118,7 @@ async function runErrorPass(
     err: unknown,
     configs: Record<string, unknown>
 ): Promise<void> {
-    for (let i = visited.length - 1; i >= 0; i--) {
-        const mod = visited[i];
+    for (const mod of [...visited].reverse()) {
         if (!mod.error) continue;
         await mod.error(ctx, err, configs[mod.name]);
     }

@@ -48,7 +48,9 @@ describe("writeUserActivity with the real config and validation", () => {
             },
         );
         expect(addItemToDb).toHaveBeenCalledTimes(1);
-        const { data } = addItemToDb.mock.calls[0][0];
+        const [call] = addItemToDb.mock.calls;
+        if (!call) throw new Error("no activity row was written");
+        const { data } = call[0];
         await expect(new UserActivityModel(data).validate()).resolves.not.toThrow();
         return data;
     }

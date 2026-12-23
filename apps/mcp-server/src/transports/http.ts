@@ -31,7 +31,7 @@ export function createHttpServer(): http.Server {
             res.end(JSON.stringify({ ok: true }));
             return;
         }
-        handleMcpRequest(req, res).catch((err) => {
+        handleMcpRequest(req, res).catch((err: unknown) => {
             console.error("[MCP] http request failed:", err);
             if (!res.headersSent) res.writeHead(500);
             res.end();

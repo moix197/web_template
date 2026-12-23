@@ -17,7 +17,7 @@ const SEED_COMMAND = /seed:demo|seed-demo/;
 /** Import specifiers that reach the seed scripts or a demo seed file. */
 function forbiddenImports(source: string): string[] {
     return [...source.matchAll(IMPORT_SPECIFIER)]
-        .map((match) => match[1])
+        .map((match) => match[1]!)
         .filter((specifier) => /(^|\/)scripts(\/|$)/.test(specifier) || /(^|\/)seed\/demo(\.[a-z]+)?$/.test(specifier) || /seed-demo/.test(specifier));
 }
 

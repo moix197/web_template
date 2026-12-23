@@ -22,15 +22,16 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
     const positional: string[] = [];
     let label: string | undefined;
     let updateSnapshots = true;
-    for (let i = 0; i < argv.length; i++) {
-        const arg = argv[i];
-        if (arg === "--label") label = argv[++i];
+    const args = argv.values();
+    for (const arg of args) {
+        if (arg === "--label") label = args.next().value;
         else if (arg === "--no-snapshot") updateSnapshots = false;
         else if (arg.startsWith("--")) throw new Error(`Unknown option ${arg}. ${USAGE}`);
         else positional.push(arg);
     }
-    if (positional.length !== 1 || label === undefined) throw new Error(USAGE);
-    return { key: positional[0], label, updateSnapshots };
+    const [key] = positional;
+    if (key === undefined || positional.length !== 1 || label === undefined) throw new Error(USAGE);
+    return { key, label, updateSnapshots };
 }
 
 function main(): void {

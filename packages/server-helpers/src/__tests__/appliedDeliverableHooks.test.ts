@@ -140,7 +140,7 @@ describe("applied_deliverables afterNew — create edit task", () => {
         // cb called 2x: once for task, once for relationship
         expect(cb).toHaveBeenCalledTimes(2);
 
-        const taskCall = cb.mock.calls[0][0];
+        const taskCall = cb.mock.calls[0]![0];
         expect(taskCall).toEqual(
             expect.objectContaining({
                 category: "wedding_videography_tasks",
@@ -197,7 +197,7 @@ describe("applied_deliverables afterNew — create edit task", () => {
 
         expect(cb).toHaveBeenCalledTimes(2);
 
-        const relCall = cb.mock.calls[1][0];
+        const relCall = cb.mock.calls[1]![0];
         expect(relCall).toEqual(
             expect.objectContaining({
                 category: "relationships",
@@ -283,7 +283,7 @@ describe("applied_deliverables beforeUpdate — assignedTo display snapshot", ()
     });
 
     it("includes tenantId in dynamicData for cross-tenant guard on contacts", () => {
-        const fromDbConfig = beforeUpdateConfig[0].fromDbValues![0];
+        const fromDbConfig = beforeUpdateConfig[0]!.fromDbValues![0]!;
 
         expect(fromDbConfig.name).toBe("contacts");
 

@@ -122,7 +122,7 @@ describe("industries with generated models", () => {
 
             await updateItemFromDb({ id: String(created._id), category, models, filterValues: { tenantId: TENANT_A }, data: { [field]: "changed" } });
             const [row] = await getDataFromDb<Doc>({ category, models, data: { _id: created._id, tenantId: TENANT_A } });
-            expect(row[field]).toBe("changed");
+            expect(row![field]).toBe("changed");
 
             const foreign = await updateItemFromDb({
                 id: String(created._id),
@@ -133,7 +133,7 @@ describe("industries with generated models", () => {
             });
             expect(foreign.matchedCount).toBe(0);
             const [after] = await getDataFromDb<Doc>({ category, models, data: { _id: created._id, tenantId: TENANT_A } });
-            expect(after[field]).toBe("changed");
+            expect(after![field]).toBe("changed");
         });
 
         it("deletes the row within its tenant only", async () => {

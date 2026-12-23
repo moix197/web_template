@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import type { InferSchemaType, Model } from "mongoose";
 
 const fileSystemSchema = new mongoose.Schema(
     {
@@ -63,7 +64,7 @@ fileSystemSchema.index({ tenantId: 1, parentId: 1 });
 fileSystemSchema.index({ tenantId: 1, path: 1 }, { unique: true });
 fileSystemSchema.index({ tenantId: 1, name: 1 });
 
-const FileSystemModel =
+const FileSystemModel: Model<InferSchemaType<typeof fileSystemSchema>> =
     mongoose.models.FileSystem ||
     mongoose.model("FileSystem", fileSystemSchema);
 

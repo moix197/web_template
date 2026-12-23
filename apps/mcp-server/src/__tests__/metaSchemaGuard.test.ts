@@ -127,7 +127,7 @@ function configObjectLiteral(expr: ts.Expression): ts.ObjectLiteralExpression | 
         ts.isIdentifier(expr.expression) &&
         expr.expression.text === "defineCategoryConfig" &&
         expr.arguments.length === 1 &&
-        ts.isObjectLiteralExpression(expr.arguments[0])
+        ts.isObjectLiteralExpression(expr.arguments[0]!)
     ) {
         return expr.arguments[0];
     }

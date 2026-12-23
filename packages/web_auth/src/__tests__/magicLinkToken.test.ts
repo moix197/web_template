@@ -112,7 +112,7 @@ describe("authorizeMagicLink: other pending tokens", () => {
         expect(model.deleteOne).toHaveBeenCalledWith({ _id: "tok1" });
         expect(model.deleteMany).toHaveBeenCalledWith({ identifier: EMAIL });
         expect(model.deleteOne.mock.invocationCallOrder[0]).toBeLessThan(
-            model.deleteMany.mock.invocationCallOrder[0],
+            model.deleteMany.mock.invocationCallOrder[0]!,
         );
     });
 

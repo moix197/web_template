@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type Model } from "mongoose";
 import {
     MembershipStatusValues,
     MembershipStatus,
@@ -45,7 +45,7 @@ UserTenantSchema.index({ userId: 1, tenantId: 1 }, { unique: true });
 
 UserTenantSchema.index({ tenantId: 1, "display.email": 1 }, { unique: true }); // per-tenant unique
 
-const UserTenant =
+const UserTenant: Model<UserTenantDoc> =
     models.UserTenant || model<UserTenantDoc>("UserTenant", UserTenantSchema);
 
 export default UserTenant;

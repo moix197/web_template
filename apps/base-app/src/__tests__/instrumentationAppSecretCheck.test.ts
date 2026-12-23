@@ -38,7 +38,7 @@ describe("instrumentation: APP_SECRET startup report", () => {
         expect(reportAppSecretStatus).toHaveBeenCalledTimes(1);
         expect(reportAppSecretStatus).toHaveBeenCalledWith(process.env, console, { derivedKeyWarning });
         expect(warnIfDerivedKeyUsedByEnabledFeatures.mock.invocationCallOrder[0])
-            .toBeLessThan(reportAppSecretStatus.mock.invocationCallOrder[0]);
+            .toBeLessThan(reportAppSecretStatus.mock.invocationCallOrder[0]!);
     });
 
     it("skips the report during next build", async () => {

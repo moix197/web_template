@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type Model } from "mongoose";
 import { ActivityOutcomeValues, type ActivityOutcome } from "@moix197/helpers/src/types/statusTypes";
 
 export interface UserActivityDoc {
@@ -68,7 +68,7 @@ UserActivitySchema.index({ requestId: 1 }, { sparse: true });
 // TTL index: auto-delete records after 90 days (7,776,000 seconds)
 UserActivitySchema.index({ recordedAt: 1 }, { expireAfterSeconds: 7776000 });
 
-const UserActivity =
+const UserActivity: Model<UserActivityDoc> =
     models.UserActivity ||
     model<UserActivityDoc>("UserActivity", UserActivitySchema);
 

@@ -224,7 +224,7 @@ describe("createSessionRechecker", () => {
             maxInFlight = Math.max(maxInFlight, inFlight);
             await new Promise((r) => setTimeout(r, CONNECT_RECHECK_DELAY_MS * 2));
             inFlight--;
-            order.push(reconnects.some((s) => s.userTenantId === batch[0].userTenantId) ? "flush" : "pass");
+            order.push(reconnects.some((s) => s.userTenantId === batch[0]!.userTenantId) ? "flush" : "pass");
             return { ok: true, invalidUserTenantIds: [] };
         });
         const { rechecker } = makeRechecker(sessions, checkSessions);
@@ -314,11 +314,11 @@ describe("createAppSessionChecker", () => {
         const fetchImpl = makeFetch({
             ok: true,
             status: 200,
-            json: async () => ({ err: false, result: { invalidUserTenantIds: [batch[0].userTenantId] } }),
+            json: async () => ({ err: false, result: { invalidUserTenantIds: [batch[0]!.userTenantId] } }),
         });
         const check = createAppSessionChecker({ apiUrl: "http://app.local", wsSecret: SECRET, fetchImpl });
 
-        await expect(check(batch)).resolves.toEqual({ ok: true, invalidUserTenantIds: [batch[0].userTenantId] });
+        await expect(check(batch)).resolves.toEqual({ ok: true, invalidUserTenantIds: [batch[0]!.userTenantId] });
         expect(fetchImpl).toHaveBeenCalledWith(
             `http://app.local${SESSIONS_PATH}`,
             expect.objectContaining({

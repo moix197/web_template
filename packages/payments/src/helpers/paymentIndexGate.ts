@@ -73,7 +73,7 @@ function isInBackoff(state: GateState): boolean {
 
 function errorCodeOf(error: unknown): string | undefined {
     if (typeof error !== "object" || error === null) return undefined;
-    const code = Reflect.get(error, "codeName") ?? Reflect.get(error, "code");
+    const code: unknown = Reflect.get(error, "codeName") ?? Reflect.get(error, "code");
     return code === undefined ? undefined : String(code);
 }
 
@@ -119,9 +119,10 @@ export async function ensurePaymentIndexes(models: ModelRegistry): Promise<void>
 export function getPaymentIndexStatus(models: ModelRegistry): PaymentIndexStatus {
     const states = paymentIndexModels(models).map(gateState);
     const failed = states.filter((state) => !state.ready && state.attempt > 0);
-    if (failed.length) {
+    const [firstFailed] = failed;
+    if (firstFailed) {
         const failedAttempts = Math.max(...failed.map((state) => state.attempt));
-        return { status: "failed", failedAttempts, errorCode: failed[0].lastErrorCode };
+        return { status: "failed", failedAttempts, errorCode: firstFailed.lastErrorCode };
     }
     return states.every((state) => state.ready) ? { status: "ready" } : { status: "pending" };
 }

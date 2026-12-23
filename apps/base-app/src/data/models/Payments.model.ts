@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import type { InferSchemaType, Model } from "mongoose";
 import { PaymentStatusValues } from "@moix197/helpers";
 
 const paymentSchema = new mongoose.Schema(
@@ -65,7 +66,7 @@ paymentSchema.index(
 );
 paymentSchema.index({ tenantId: 1, status: 1 });
 
-const PaymentModel =
-	mongoose.models.Payment || mongoose.model("Payment", paymentSchema);
+const PaymentModel: Model<InferSchemaType<typeof paymentSchema>> =
+    mongoose.models.Payment || mongoose.model("Payment", paymentSchema);
 
 export default PaymentModel;

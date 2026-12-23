@@ -3,8 +3,12 @@ import { BasicForm } from "@moix197/forms";
 import { useParams, useRouter } from "next/navigation";
 import React, { useContext } from "react";
 import { postCall, SectionBorder } from "@moix197/base-ui";
-import { useNotificationActions } from "@moix197/notifications";
-import { DashboardDataContext } from "@moix197/dashboard";
+import {
+    notificationFromResponse,
+    useNotificationActions,
+} from "@moix197/notifications";
+import { DashboardDataContext, toAutoSaveResult } from "@moix197/dashboard";
+import { readProperty, readPropertyStrict } from "@moix197/helpers";
 import { useTenantData } from "@moix197/workspaces";
 import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 
@@ -28,8 +32,11 @@ function Dashboard() {
         const result = await postCall("/api/create", postItem);
 
         // Check if creation was successful
-        if (!result.err && result.value?._id) {
-            const itemId = result?.value?.seqId || result?.value?._id;
+        const failed = readPropertyStrict(result, "err");
+        const created = readProperty(result, "value");
+        const createdId = readProperty(created, "_id");
+        if (!failed && createdId) {
+            const itemId = readProperty(created, "seqId") || createdId;
             const redirectUrl = `/dashboard/${tenantSlug}/${category}/${itemId}`;
 
             // Get post-creation behavior from config
@@ -38,7 +45,7 @@ function Dashboard() {
             // Default behavior: immediate redirect without toast
             if (!postCreationBehavior) {
                 router.push(redirectUrl);
-                return result;
+                return toAutoSaveResult(result);
             }
 
             // Config-driven behavior
@@ -57,7 +64,9 @@ function Dashboard() {
                 if (showToast && delay > 0) {
                     showNotification({
                         err: false,
-                        message: result.message || "Item created successfully",
+                        message:
+                            notificationFromResponse(result).message ||
+                            "Item created successfully",
                         countdown: Math.ceil(delay / 1000),
                         onCountdownComplete: () => {
                             router.push(redirectUrl);
@@ -81,16 +90,16 @@ function Dashboard() {
             } else if (action === "stay") {
                 // Stay on page, show notification
                 if (showToast) {
-                    showNotification(result);
+                    showNotification(notificationFromResponse(result));
                 }
                 // Form clearing is handled by BasicForm's resetFormOnSubmit prop
             }
         } else {
             // Show error notification
-            showNotification(result);
+            showNotification(notificationFromResponse(result));
         }
 
-        return result;
+        return toAutoSaveResult(result);
     }
 
     // Determine if form should reset based on config

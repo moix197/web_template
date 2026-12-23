@@ -433,12 +433,13 @@ export function registerConfigTools(server: McpServer): void {
 
         // Validate lifecycle hook types
         for (const hookEnum of categoryConfigMetaSchema.hookTypeEnums) {
-            const hookArray = cfg[hookEnum.phase];
-            if (!Array.isArray(hookArray)) continue;
+            const phaseHooks = cfg[hookEnum.phase];
+            if (!Array.isArray(phaseHooks)) continue;
+            const hookArray: unknown[] = phaseHooks;
 
             const validTypes = new Set(hookEnum.types.map((t) => t.name));
             for (const hook of hookArray) {
-                const hookType = (hook as Record<string, unknown>)?.type as string | undefined;
+                const hookType = (hook as { type?: string } | null | undefined)?.type;
                 if (hookType && !validTypes.has(hookType)) {
                     messages.push(
                         `warning: unknown hook type "${hookType}" in ${hookEnum.phase} — valid types: ${[...validTypes].join(", ")}`

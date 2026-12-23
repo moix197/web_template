@@ -180,7 +180,8 @@ async function findOwnerUser(deps: SystemBootstrapDeps, email: string): Promise<
 }
 
 function ownerName(env: SystemBootstrapDeps["env"], email: string): string {
-    return readEnv(env, "SYSTEM_OWNER_NAME") ?? normalizeEmail(email).split("@")[0];
+    const [localPart = ""] = normalizeEmail(email).split("@");
+    return readEnv(env, "SYSTEM_OWNER_NAME") ?? localPart;
 }
 
 function assertNotBanned(user: UserAccountRecord | null): void {
@@ -345,7 +346,7 @@ function gateState(): GateState {
 
 /** The bootstrap itself succeeded: a listener failure is logged, never fails the gate. */
 function runSuccessListener(listener: () => Promise<void>): Promise<void> {
-    return listener().catch((error) => console.error("[Bootstrap] Post-bootstrap step failed:", error));
+    return listener().catch((error: unknown) => console.error("[Bootstrap] Post-bootstrap step failed:", error));
 }
 
 async function runSuccessListeners(state: GateState): Promise<void> {

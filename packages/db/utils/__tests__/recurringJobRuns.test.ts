@@ -25,7 +25,7 @@ describe("claimRecurringJobRun", () => {
             claimRecurringJobRun({ tenantId: TENANT_ID, key: "subscriptions:cancel-paypal", occurrence: OCCURRENCE, runModel })
         ).resolves.toBe(true);
 
-        const [filter, update, options] = runModel.findOneAndUpdate.mock.calls[0];
+        const [filter, update, options] = runModel.findOneAndUpdate.mock.calls[0]!;
         expect(filter).toEqual(
             expect.objectContaining({
                 key: "subscriptions:cancel-paypal",

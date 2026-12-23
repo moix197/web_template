@@ -6,7 +6,8 @@ import { SolidButton } from "@moix197/base-ui";
 import {
     MP_PENDING_APPROVAL_KEY,
     MP_PENDING_APPROVAL_TTL_MS,
-    type MpPendingApprovalEntry,
+    readProperty,
+    readPropertyStrict,
 } from "@moix197/helpers";
 
 /**
@@ -82,9 +83,10 @@ function readApprovalDecision(): ApprovalDecision {
         return { state: "success", hasEntry: false };
     }
 
-    let entry: MpPendingApprovalEntry;
+    // sessionStorage JSON: read field by field (a `null` value throws on `ts`, as before).
+    let entry: unknown;
     try {
-        entry = JSON.parse(raw) as MpPendingApprovalEntry;
+        entry = JSON.parse(raw);
     } catch {
         // Unparseable value — treat as invalid (consistent with the
         // host-allowlist failure branch below).
@@ -92,19 +94,20 @@ function readApprovalDecision(): ApprovalDecision {
     }
 
     // Stale-entry guard: if the entry is older than the TTL, show normal success.
-    const ageMs = Date.now() - (entry.ts ?? 0);
+    const ageMs = Date.now() - Number(readPropertyStrict(entry, "ts") ?? 0);
     if (ageMs > MP_PENDING_APPROVAL_TTL_MS) {
         return { state: "stale", hasEntry: true };
     }
 
     // Open-redirect guard: validate the URL before navigating.
-    if (!isMpApprovalUrlSafe(entry.url)) {
+    const url = readProperty(entry, "url");
+    if (typeof url !== "string" || !isMpApprovalUrlSafe(url)) {
         // Tampered or unexpected URL — do not redirect; show error fallback.
         return { state: "invalid", hasEntry: true };
     }
 
     // Leg 1 complete: prorated charge paid; continue to the PreApproval URL.
-    return { state: "redirecting", hasEntry: true, url: entry.url };
+    return { state: "redirecting", hasEntry: true, url };
 }
 
 const subscribeNoop = () => () => {};

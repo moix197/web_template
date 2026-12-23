@@ -530,6 +530,6 @@ describe("Phase 7: MP payment.refunded routing (integration)", () => {
             transactionId: MP_IDEM_CAPTURE_ID,
         }).lean();
         expect(txns).toHaveLength(1);
-        expect(txns[0].status).toBe("refunded");
+        expect(txns[0]!.status).toBe("refunded");
     });
 });

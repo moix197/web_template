@@ -45,8 +45,10 @@ export default function TestPayPalPage() {
         null
     );
 
-    const testPlanId = plans?.[0]?._id;
-    const testMerchantAccountId = merchantAccounts?.[0]?._id;
+    const testPlan = plans?.[0];
+    const testMerchantAccount = merchantAccounts?.[0];
+    const testPlanId = testPlan?._id;
+    const testMerchantAccountId = testMerchantAccount?._id;
 
     const handleSuccess = (orderId: string) => {
         setResult({ success: true, orderId });
@@ -72,7 +74,7 @@ export default function TestPayPalPage() {
         });
     };
 
-    if (!testPlanId || !testMerchantAccountId) {
+    if (!testPlan || !testMerchantAccount || !testPlanId || !testMerchantAccountId) {
         return (
             <div className="p-8">
                 <h1 className="text-2xl font-bold mb-4">PayPal Payment Test</h1>
@@ -101,16 +103,16 @@ export default function TestPayPalPage() {
                 <h2 className="font-bold mb-2">Test Configuration</h2>
                 <div className="text-sm space-y-1">
                     <p>
-                        <strong>Plan:</strong> {plans[0].name}
+                        <strong>Plan:</strong> {testPlan.name}
                     </p>
                     <p>
                         <strong>Price:</strong> $
-                        {plans[0].totalPrice || plans[0].price}{" "}
-                        {plans[0].currency || "USD"}
+                        {testPlan.totalPrice || testPlan.price}{" "}
+                        {testPlan.currency || "USD"}
                     </p>
                     <p>
                         <strong>Merchant Account:</strong>{" "}
-                        {merchantAccounts[0].credentials.pp_client_id?.substring(
+                        {testMerchantAccount.credentials.pp_client_id?.substring(
                             0,
                             20
                         )}
@@ -118,7 +120,7 @@ export default function TestPayPalPage() {
                     </p>
                     <p>
                         <strong>Mode:</strong>{" "}
-                        {merchantAccounts[0].mode || "sandbox"}
+                        {testMerchantAccount.mode || "sandbox"}
                     </p>
                 </div>
             </div>
@@ -129,7 +131,7 @@ export default function TestPayPalPage() {
                     <PayPalScriptProvider
                         options={{
                             clientId:
-                                merchantAccounts[0].credentials.pp_client_id,
+                                testMerchantAccount.credentials.pp_client_id,
                             currency: "USD",
                             vault: true,
                             components: "buttons",

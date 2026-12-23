@@ -105,7 +105,8 @@ function resolveFieldDisplayValue<TValue>(
     // `.find` — it returns the raw value, exactly like an array-miss.
     if (!Array.isArray(field.options)) return rawValue;
     // A bare-string entry has no `value`/`name` (as the property read gave).
-    const option = field.options.find(
+    const options: readonly ResolverOptionEntry[] = field.options;
+    const option = options.find(
         (o) => (typeof o === "string" ? undefined : o.value) === rawValue
     );
     if (!option) return rawValue;

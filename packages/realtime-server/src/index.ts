@@ -51,7 +51,7 @@ try {
     ALLOWED_ORIGINS = resolveAllowedOrigins(process.env);
     RECHECK_INTERVAL_MS = parseRecheckIntervalMs(process.env.REALTIME_SESSION_RECHECK_MS);
 } catch (e) {
-    console.error("[WS] Refusing to start:", (e as Error).message);
+    console.error("[WS] Refusing to start:", e instanceof Error ? e.message : String(e));
     process.exit(1);
 }
 if (ALLOWED_ORIGINS === null) {

@@ -249,13 +249,13 @@ describe("industryRegistry (the real registration list)", () => {
         const { industryRegistry } = await loadRegistry();
         const { categoriesByIndustry, homeByIndustry } = industryRegistry;
         expect(Object.keys(categoriesByIndustry)).toEqual(["weddings", "gyms", "system"]);
-        expect(Object.keys(categoriesByIndustry.weddings)).toEqual(Object.keys(WEDDINGS_CATEGORIES));
+        expect(Object.keys(categoriesByIndustry.weddings!)).toEqual(Object.keys(WEDDINGS_CATEGORIES));
         for (const [key, config] of Object.entries(WEDDINGS_CATEGORIES)) {
-            expect(categoriesByIndustry.weddings[key], key).toBe(config);
+            expect(categoriesByIndustry.weddings![key], key).toBe(config);
         }
         expect(categoriesByIndustry.gyms).toEqual({});
-        expect(Object.keys(categoriesByIndustry.system)).toEqual(["books"]);
-        expect(categoriesByIndustry.system.books).toBe(books);
+        expect(Object.keys(categoriesByIndustry.system!)).toEqual(["books"]);
+        expect(categoriesByIndustry.system!.books).toBe(books);
         expect(homeByIndustry).toEqual({ weddings: homeWeddings, gyms: homeGyms, system: homeSystem });
         expect(homeByIndustry.gyms).toBe(homeGyms);
     });

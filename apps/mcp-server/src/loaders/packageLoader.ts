@@ -161,11 +161,12 @@ export function getPackageExports(
     let filteredExports = rawExports;
     let note: string | undefined;
 
-    if (entry.exportGroups) {
+    const { exportGroups } = entry;
+    if (exportGroups) {
         const requestedGroup = options?.group ?? "first-party";
         if (requestedGroup !== "all") {
             filteredExports = rawExports.filter(
-                (e) => classifyGroup(e.sourceFile, entry.exportGroups!) === requestedGroup
+                (e) => classifyGroup(e.sourceFile, exportGroups) === requestedGroup
             );
             const totalCount = rawExports.length;
             const firstPartyCount = filteredExports.length;

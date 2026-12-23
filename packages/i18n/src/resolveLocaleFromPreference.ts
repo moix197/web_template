@@ -1,5 +1,5 @@
 import { type Locale } from "./context";
-import { SUPPORTED_LOCALES } from "./supportedLocales";
+import { isLocale } from "./supportedLocales";
 
 /**
  * Resolves a raw locale string from user preferences into a valid `Locale`.
@@ -13,5 +13,5 @@ export function resolveLocaleFromPreference(
     raw: string | null | undefined,
 ): Locale {
     if (!raw) return "en";
-    return SUPPORTED_LOCALES.includes(raw) ? (raw as Locale) : "en";
+    return isLocale(raw) ? raw : "en";
 }

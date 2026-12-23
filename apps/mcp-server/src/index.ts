@@ -22,7 +22,7 @@ async function main() {
     }
 }
 
-main().catch((err) => {
+main().catch((err: unknown) => {
     console.error("[MCP] Fatal error:", err);
     process.exit(1);
 });

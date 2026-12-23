@@ -72,7 +72,7 @@ describe("broadcastRealtimeEvent WS_SECRET resolution", () => {
         vi.restoreAllMocks();
     });
 
-    const sentSecret = () => fetchSpy.mock.calls[0][1].headers["x-ws-secret"];
+    const sentSecret = () => fetchSpy.mock.calls[0]![1].headers["x-ws-secret"];
 
     it("APP_SECRET only → sends the derived WS_SECRET", async () => {
         vi.stubEnv("APP_SECRET", V);

@@ -70,7 +70,7 @@ describe("system bootstrap (auto mode)", () => {
         expect(new Set(results.map((r) => `${r.tenantId}:${r.defaultPlanId}`)).size).toBe(1);
         const membership = await collection("usertenants").findOne({ role: "owner" });
         expect(membership).toEqual(expect.objectContaining({ status: "active" }));
-        expect(String(membership?.tenantId)).toBe(results[0].tenantId);
+        expect(String(membership?.tenantId)).toBe(results[0]!.tenantId);
         // Counter index awaited before the plans' seqId upserts: one counter, distinct seqIds
         expect(await collection("counters").countDocuments({ category: "plans" })).toBe(1);
         const seqIds = (await collection("plans").find({ ownerType: "system" }).toArray()).map((p) => p.seqId);

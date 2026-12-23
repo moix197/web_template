@@ -35,7 +35,7 @@ describe("derived payment encryption key warning", () => {
         const log = vi.fn();
         expect(warnIfDerivedKeyUsedByEnabledFeatures(DERIVED, log)).toBe(true);
         expect(log).toHaveBeenCalledTimes(1);
-        const message = String(log.mock.calls[0][0]);
+        const message = String(log.mock.calls[0]![0]);
         expect(message).toContain("billing, payments, gmail");
         expect(message).toContain("secrets:print");
         expect(message).not.toContain(APP_SECRET);
@@ -54,7 +54,7 @@ describe("derived payment encryption key warning", () => {
         const log = vi.fn();
         expect(featuresUsingEncryptionKey({ ...DERIVED })).toEqual(["billing", "payments", "gmail"]);
         expect(warnIfDerivedKeyUsedByEnabledFeatures({ ...DERIVED }, log)).toBe(true);
-        expect(String(log.mock.calls[0][0])).toContain("billing, payments, gmail");
+        expect(String(log.mock.calls[0]![0])).toContain("billing, payments, gmail");
     });
 
     it("invalid ENABLED_INDUSTRIES: null features, one generic warning (no feature names)", () => {
@@ -63,7 +63,7 @@ describe("derived payment encryption key warning", () => {
         expect(featuresUsingEncryptionKey(env)).toBeNull();
         expect(warnIfDerivedKeyUsedByEnabledFeatures(env, log)).toBe(true);
         expect(log).toHaveBeenCalledTimes(1);
-        expect(String(log.mock.calls[0][0])).not.toContain("used by");
+        expect(String(log.mock.calls[0]![0])).not.toContain("used by");
     });
 
     it("an explicit pair never warns", () => {

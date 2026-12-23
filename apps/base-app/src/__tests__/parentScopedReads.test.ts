@@ -130,9 +130,9 @@ describe("parent-scoped comments (videographer/editor: comments.read { tasks: ['
     it("checks the parent through the normal read path (tenant, id, visibility)", async () => {
         await readAs("videographer", "comments", { parentCategory: "tasks", parentItemId: TASK });
         const [parentQuery] = dbCalls("tasks");
-        expect(parentQuery.data).toEqual(expect.objectContaining({ _id: TASK, tenantId: TENANT }));
-        expect(parentQuery.visibilityContext).toEqual(expect.objectContaining({ tenantId: TENANT, userRole: "videographer" }));
-        expect((parentQuery.visibilityContext as { isTenantOwner?: boolean }).isTenantOwner).toBeFalsy();
+        expect(parentQuery!.data).toEqual(expect.objectContaining({ _id: TASK, tenantId: TENANT }));
+        expect(parentQuery!.visibilityContext).toEqual(expect.objectContaining({ tenantId: TENANT, userRole: "videographer" }));
+        expect((parentQuery!.visibilityContext as { isTenantOwner?: boolean }).isTenantOwner).toBeFalsy();
     });
 
     it("pins the child query to the verified parent; client filters cannot widen it", async () => {
@@ -143,7 +143,7 @@ describe("parent-scoped comments (videographer/editor: comments.read { tasks: ['
         });
         expect(result.allowed).toBe(true);
         const [childQuery] = dbCalls("comments");
-        expect(childQuery.data).toEqual(
+        expect(childQuery!.data).toEqual(
             expect.objectContaining({ tenantId: TENANT, scope: "tasks", scopeId: TASK }),
         );
     });
@@ -152,7 +152,7 @@ describe("parent-scoped comments (videographer/editor: comments.read { tasks: ['
         const result = await readAs("admin", "comments");
         expect(result.allowed).toBe(true);
         expect(dbCalls("tasks")).toEqual([]);
-        expect(dbCalls("comments")[0].data).not.toHaveProperty("scopeId");
+        expect(dbCalls("comments")[0]!.data).not.toHaveProperty("scopeId");
     });
 });
 
@@ -175,7 +175,7 @@ describe("parent-scoped fileSystem (fileSystem.read { tasks: ['*'], weddings: []
         });
         expect(result.allowed).toBe(true);
         const [fileQuery] = dbCalls("fileSystems");
-        expect(fileQuery.data).toEqual({ tenantId: TENANT, isDirectory: false, rootName: TASK });
+        expect(fileQuery!.data).toEqual({ tenantId: TENANT, isDirectory: false, rootName: TASK });
     });
 
     it("denies files of a parent the caller cannot read", async () => {

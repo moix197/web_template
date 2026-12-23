@@ -49,15 +49,15 @@ describe("uiStrings flat-alias completeness", () => {
     for (const key of flatKeys) {
         describe(`flat key: "${key}"`, () => {
             it("has an English value", () => {
-                const entry = (uiStrings as unknown as Record<string, Record<string, string>>)[key];
+                const entry = (uiStrings as unknown as Record<string, Record<string, string>>)[key]!;
                 expect(typeof entry.en).toBe("string");
-                expect(entry.en.length).toBeGreaterThan(0);
+                expect(entry.en!.length).toBeGreaterThan(0);
             });
 
             it("has a Spanish value", () => {
-                const entry = (uiStrings as unknown as Record<string, Record<string, string>>)[key];
+                const entry = (uiStrings as unknown as Record<string, Record<string, string>>)[key]!;
                 expect(typeof entry.es).toBe("string");
-                expect(entry.es.length).toBeGreaterThan(0);
+                expect(entry.es!.length).toBeGreaterThan(0);
             });
         });
     }

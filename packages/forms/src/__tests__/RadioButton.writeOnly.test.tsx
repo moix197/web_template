@@ -53,17 +53,17 @@ describe("RadioButton write-only children", () => {
     it("shows an empty input that says a value is saved, only where one is", () => {
         renderForm();
         const [token, webhook] = screen.getAllByRole("textbox") as HTMLInputElement[];
-        expect(token.value).toBe("");
-        expect(token.placeholder).toMatch(/saved/i);
-        expect(webhook.placeholder).not.toMatch(/saved/i);
+        expect(token!.value).toBe("");
+        expect(token!.placeholder).toMatch(/saved/i);
+        expect(webhook!.placeholder).not.toMatch(/saved/i);
     });
 
     it("lets the user type a new value and does not save an untouched one", () => {
         const { setCredentials, cb } = renderForm();
         const [token] = screen.getAllByRole("textbox");
-        fireEvent.blur(token);
+        fireEvent.blur(token!);
         expect(cb).not.toHaveBeenCalled();
-        fireEvent.change(token, { target: { value: "new-token" } });
+        fireEvent.change(token!, { target: { value: "new-token" } });
         expect(setCredentials).toHaveBeenCalledWith({ mp_access_token: "new-token" });
     });
 });

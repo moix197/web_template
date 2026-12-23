@@ -17,7 +17,7 @@ describe("Comment model mentions", () => {
         });
         expect(doc.toObject().createdByDisplay).toEqual({ name: "Bo" });
         const [mention] = doc.toObject().mentions ?? [];
-        expect(String(mention.subjectId)).toBe(String(subjectId));
-        expect(mention.display).toEqual({ name: "Ana" });
+        expect(String(mention!.subjectId)).toBe(String(subjectId));
+        expect(mention!.display).toEqual({ name: "Ana" });
     });
 });

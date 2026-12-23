@@ -55,9 +55,11 @@ export interface CreateCheckoutSessionParams {
 }
 
 export interface CheckoutSessionResponse {
-    sessionId: string;
+    /** Undefined only when PayPal's create-order response carried no id. */
+    sessionId: string | undefined;
     approvalUrl: string;
-    providerSessionId: string;
+    /** Same id as `sessionId`. */
+    providerSessionId: string | undefined;
 }
 
 export interface PaymentWebhookData {

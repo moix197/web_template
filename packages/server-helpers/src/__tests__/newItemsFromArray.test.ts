@@ -158,7 +158,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
 
         // transactionCb should have been called with 2 insert operations
         expect(transactionCb).toHaveBeenCalledTimes(1);
-        const insertOps = transactionCb.mock.calls[0][0];
+        const insertOps = transactionCb.mock.calls[0]![0];
         expect(insertOps).toHaveLength(2);
 
         // First entry
@@ -217,7 +217,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
             models: fakeModels,
         });
 
-        const insertOps = transactionCb.mock.calls[0][0];
+        const insertOps = transactionCb.mock.calls[0]![0];
         expect(insertOps).toHaveLength(3);
         // All 3 should have the same values
         for (const op of insertOps) {
@@ -264,7 +264,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
             models: fakeModels,
         });
 
-        const insertOps = transactionCb.mock.calls[0][0];
+        const insertOps = transactionCb.mock.calls[0]![0];
         expect(insertOps).toHaveLength(2);
         expect(dataOf(insertOps[0]).appliedAt).toBeInstanceOf(Date);
         expect(dataOf(insertOps[1]).appliedAt).toBeInstanceOf(Date);
@@ -409,7 +409,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
         );
 
         // Should have created 2 items from the array
-        const insertOps = transactionCb.mock.calls[0][0];
+        const insertOps = transactionCb.mock.calls[0]![0];
         expect(insertOps).toHaveLength(2);
         expect(dataOf(insertOps[0])).toEqual(
             expect.objectContaining({
@@ -539,7 +539,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
 
         // Hook fired — transactionCb was called with 2 items
         expect(transactionCb).toHaveBeenCalledTimes(1);
-        const insertOps = transactionCb.mock.calls[0][0];
+        const insertOps = transactionCb.mock.calls[0]![0];
         expect(insertOps).toHaveLength(2);
     });
 
@@ -656,7 +656,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
 
         // Guard found nothing → _guard_existingPlanId not set → condition exists: false IS met → hook fires
         expect(transactionCb).toHaveBeenCalledTimes(1);
-        const insertOps = transactionCb.mock.calls[0][0];
+        const insertOps = transactionCb.mock.calls[0]![0];
         expect(insertOps).toHaveLength(2);
         expect(dataOf(insertOps[0])).toEqual(
             expect.objectContaining({

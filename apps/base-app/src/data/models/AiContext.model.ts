@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type Model } from "mongoose";
 import { LifecycleStatusValues, type LifecycleStatus } from "@moix197/helpers";
 
 export interface AiContextDoc {
@@ -50,7 +50,7 @@ AiContextSchema.index({ tenantId: 1, scope: 1, scopeId: 1, status: 1 });
 // List all contexts for a scope type
 AiContextSchema.index({ tenantId: 1, scope: 1 });
 
-const AiContextModel =
+const AiContextModel: Model<AiContextDoc> =
     models.AiContext || model<AiContextDoc>("AiContext", AiContextSchema);
 
 export default AiContextModel;

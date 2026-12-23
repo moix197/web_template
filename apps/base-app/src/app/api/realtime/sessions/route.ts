@@ -7,6 +7,7 @@ import {
     parseRealtimeSessionBatch,
 } from "@moix197/web_auth/src/server/realtimeSessions";
 import { getInternalSecret } from "@moix197/helpers/src/server/appSecrets";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import { BodyTooLargeError, bodyTooLargeResponse, readBoundedText } from "@/lib/boundedRequestBody";
 
 // At most 100 sessions of three ObjectIds: a few KB. Not behind the middleware
@@ -48,7 +49,7 @@ export async function POST(req: Request) {
         const invalidUserTenantIds = await findInvalidRealtimeSessions(sessions, { models: basicModels, getDataFromDb });
         return NextResponse.json({ err: false, result: { invalidUserTenantIds } });
     } catch (error) {
-        console.error("[RealtimeSessions] re-check failed:", (error as Error)?.message);
+        console.error("[RealtimeSessions] re-check failed:", readProperty(error, "message"));
         return NextResponse.json({ err: true, message: "Unavailable" }, { status: 503 });
     }
 }

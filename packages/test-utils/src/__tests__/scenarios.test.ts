@@ -31,21 +31,22 @@ describe("fixtures/seedTwoIsolatedTenants", () => {
 
     describe("DB round-trip", () => {
         let db: TestDbHandle;
-        let TenantModel: mongoose.Model<{
+        interface TenantRow {
             _id: mongoose.Types.ObjectId;
             slug: string;
             industry: string;
             status: string;
-        }>;
+        }
+        let TenantModel: mongoose.Model<TenantRow>;
 
         beforeAll(async () => {
             db = await setupTestDb();
-            const schema = new Schema({
+            const schema = new Schema<TenantRow>({
                 slug: { type: String, required: true },
                 industry: { type: String, required: true },
                 status: { type: String, required: true },
             });
-            TenantModel = mongoose.model("ScenarioTenant", schema);
+            TenantModel = mongoose.model<TenantRow>("ScenarioTenant", schema);
         });
 
         afterAll(async () => {

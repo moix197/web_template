@@ -35,7 +35,7 @@ describe("sendNotification inline fallback", () => {
         );
 
         expect(processNotificationJob).toHaveBeenCalledTimes(1);
-        const [payload] = processNotificationJob.mock.calls[0];
+        const [payload] = processNotificationJob.mock.calls[0]!;
         expect(payload.itemData).toEqual({
             _id: "64b0000000000000000000a1",
             tenantId: "64b000000000000000000001",

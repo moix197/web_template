@@ -496,7 +496,7 @@ async function dispatchSubscriptionActivated(
     // old active sub still exists.
     const resolved = await updateSubscriptionFromWebhook(
         {
-            providerSubscriptionId: event.providerSubscriptionId!,
+            providerSubscriptionId: event.providerSubscriptionId,
             subscriptionData: {},
             tenantId: systemTenantId,
             models,
@@ -532,7 +532,7 @@ async function dispatchSubscriptionActivated(
                 message: "Authorization recorded; a suspended subscription reactivates only with a payment covering the current period",
             };
         }
-        return activateResolvedSubscription(resolved, others, event.providerSubscriptionId!, systemTenantId, deps);
+        return activateResolvedSubscription(resolved, others, event.providerSubscriptionId, systemTenantId, deps);
     }
 
     if (awaitsProrationPayment(resolved.subscription)) {
@@ -554,7 +554,7 @@ async function dispatchSubscriptionActivated(
         };
     }
 
-    return activateResolvedSubscription(resolved, others, event.providerSubscriptionId!, systemTenantId, deps);
+    return activateResolvedSubscription(resolved, others, event.providerSubscriptionId, systemTenantId, deps);
 }
 
 /** An awaiting subscription whose charge failed (`meta.lastPaymentFailure`) and that has no verified payment. */
@@ -639,7 +639,7 @@ async function activateAuthorizedAwaitingPayment(
 async function activateResolvedSubscription(
     resolved: { subscription: SubscriptionDoc; checkoutSession?: CheckoutSessionDoc | null },
     oldSubscriptions: SubscriptionDoc[],
-    providerSubscriptionId: string,
+    providerSubscriptionId: string | undefined,
     systemTenantId: string,
     deps: WebhookDispatchDeps
 ): Promise<WebhookDispatchResult> {
@@ -759,7 +759,7 @@ async function dispatchSubscriptionCancelled(
 
     const result = await updateSubscriptionFromWebhook(
         {
-            providerSubscriptionId: event.providerSubscriptionId!,
+            providerSubscriptionId: event.providerSubscriptionId,
             subscriptionData: {},
             tenantId: systemTenantId,
             models,
@@ -810,7 +810,7 @@ async function dispatchSubscriptionExpired(
     const systemTenantId = event.tenantId;
 
     const lookup = {
-        providerSubscriptionId: event.providerSubscriptionId!,
+        providerSubscriptionId: event.providerSubscriptionId,
         tenantId: systemTenantId,
         models,
     };
@@ -862,13 +862,14 @@ async function resolveEventSubscription(event: CanonicalPaymentEvent, deps: Webh
             data: { _id: event.subscriptionId, tenantId: event.tenantId },
             models,
         });
-        if (!subs || subs.length === 0) {
+        const subscription = subs?.[0];
+        if (!subscription) {
             throw new Error(`Subscription not found for ${event.type} event: ${event.subscriptionId}`);
         }
-        return subs[0];
+        return subscription;
     }
     const resolved = await updateSubscriptionFromWebhook(
-        { providerSubscriptionId: event.providerSubscriptionId!, subscriptionData: {}, tenantId: event.tenantId, models, readOnly: true },
+        { providerSubscriptionId: event.providerSubscriptionId, subscriptionData: {}, tenantId: event.tenantId, models, readOnly: true },
         { getDataFromDb, updateItemFromDb }
     );
     return resolved.subscription;
@@ -1116,14 +1117,15 @@ async function dispatchSubscriptionPaymentCompleted(
             },
             models,
         });
-        if (!subs || subs.length === 0) {
+        const found = subs?.[0];
+        if (!found) {
             // Explicit check — webhook arrived before CheckoutSession/Subscription
             // was committed. Non-2xx response triggers MP retry.
             throw new Error(
                 `CheckoutSession not found: ${event.subscriptionId} (webhook-before-session race — MP will retry)`
             );
         }
-        subscription = subs[0];
+        subscription = found;
     } else {
         throw new Error(
             "subscription.payment_completed event is missing both providerSubscriptionId and subscriptionId"
@@ -1152,11 +1154,11 @@ async function dispatchSubscriptionPaymentCompleted(
         );
     }
 
-    const { invoice, transaction, chargeKind, refundReview } =
+    const { invoice: recordedInvoice, transaction, chargeKind, refundReview } =
         await createRecurringInvoiceAndTransaction(
             {
                 subscription,
-                saleId: event.captureId!,
+                saleId: event.captureId,
                 amount: event.amount ?? 0,
                 currency: event.currency ?? "USD",
                 tenantId: systemTenantId,
@@ -1170,14 +1172,15 @@ async function dispatchSubscriptionPaymentCompleted(
         );
 
     if (refundReview) {
-        await flagChargeForRefundReview({ subscription, transaction, invoice, providerName, systemTenantId }, deps);
+        await flagChargeForRefundReview({ subscription, transaction, invoice: recordedInvoice, providerName, systemTenantId }, deps);
         return {
             status: "processed",
             transactionId: transaction._id.toString(),
-            invoiceStatus: invoice.status,
+            invoiceStatus: requireChargeInvoice(recordedInvoice, transaction).status,
             message: "Charge on an ended subscription recorded for refund review",
         };
     }
+    const invoice = requireChargeInvoice(recordedInvoice, transaction);
 
     if (invoice.status === "paid" && chargeKind === "full") {
         // Re-read: a failure may have suspended the row while this payment was recorded.
@@ -1203,6 +1206,16 @@ async function dispatchSubscriptionPaymentCompleted(
 }
 
 /**
+ * The invoice of a recorded charge. It is missing only when a redelivered
+ * charge's transaction exists but its invoice row is gone: the event fails
+ * (non-2xx) so the inconsistency is never answered as processed.
+ */
+function requireChargeInvoice(invoice: InvoiceDoc | undefined, transaction: TransactionDoc): InvoiceDoc {
+    if (!invoice) throw new Error(`Invoice not found for recorded transaction ${transaction._id}`);
+    return invoice;
+}
+
+/**
  * A provider charged a cancelled / expired subscription (e.g. superseded on
  * upgrade, provider cancellation still pending): the money is recorded but
  * grants nothing. Flag it once per transaction in the audit log for an
@@ -1212,13 +1225,13 @@ async function flagChargeForRefundReview(
     params: {
         subscription: SubscriptionDoc;
         transaction: TransactionDoc;
-        invoice: InvoiceDoc;
+        invoice: InvoiceDoc | undefined;
         providerName: string;
         systemTenantId: string;
     },
     deps: WebhookDispatchDeps
 ): Promise<void> {
-    const { subscription, transaction, invoice, providerName, systemTenantId } = params;
+    const { subscription, transaction, providerName, systemTenantId } = params;
     const action = SYSTEM_BILLING_AUDIT_ACTIONS.paymentRefundReview;
     const existing = await deps.getDataFromDb({
         category: "auditLogs",
@@ -1236,6 +1249,7 @@ async function flagChargeForRefundReview(
     };
     console.error("[payments] Charge on an ended subscription; flagged for refund review", details);
     if ((existing ?? []).length > 0) return;
+    const invoice = requireChargeInvoice(params.invoice, transaction);
     await writeSystemAuditLog(
         {
             systemTenantId,
@@ -1397,11 +1411,11 @@ async function dispatchPaymentCompleted(
         models,
     });
 
-    if (!invoices || invoices.length === 0) {
+    const invoice = invoices?.[0];
+    if (!invoice) {
         return { status: "error", message: "Invoice not found", retryable: true };
     }
 
-    const invoice = invoices[0];
     const captureStatus = resource?.status ?? resource?.purchase_units?.[0]?.payments?.captures?.[0]?.status ?? "COMPLETED";
     const transactionStatus = mapPaymentStatus(captureStatus);
 
@@ -1409,7 +1423,7 @@ async function dispatchPaymentCompleted(
         {
             tenantId,
             invoiceId,
-            captureId: event.captureId!,
+            captureId: event.captureId,
             amount: event.amount ?? 0,
             currency: event.currency ?? "USD",
             status: transactionStatus,
@@ -1467,11 +1481,11 @@ async function dispatchPaymentFailed(
         models,
     });
 
-    if (!invoices || invoices.length === 0) {
+    const invoice = invoices?.[0];
+    if (!invoice) {
         return { status: "error", message: "Invoice not found", retryable: true };
     }
 
-    const invoice = invoices[0];
     const captureStatus = resource?.status ?? "DENIED";
     const transactionStatus = mapPaymentStatus(captureStatus);
 
@@ -1479,7 +1493,7 @@ async function dispatchPaymentFailed(
         {
             tenantId,
             invoiceId,
-            captureId: event.captureId!,
+            captureId: event.captureId,
             amount: event.amount ?? 0,
             currency: event.currency ?? "USD",
             status: transactionStatus,
@@ -1533,7 +1547,8 @@ async function resolveRefundTarget(
         { provider: providerName, providerPaymentId: captureTxnId },
         { getDataFromDb: deps.getDataFromDb, models: deps.models }
     );
-    if (matches.length === 0) {
+    const [transaction] = matches;
+    if (!transaction) {
         return { status: "error", message: `Transaction not found for ${label}`, retryable: true };
     }
     if (matches.length > 1) {
@@ -1545,7 +1560,6 @@ async function resolveRefundTarget(
         return { status: "error", message: `Ambiguous transaction for ${label}` };
     }
 
-    const transaction = matches[0];
     const tenantId = String(transaction.tenantId);
     const claimedTenantId = referenceTenantId(event.paymentReference, providerName);
     const claimMismatch = claimedTenantId !== null && isObjectIdString(claimedTenantId) && claimedTenantId !== tenantId;

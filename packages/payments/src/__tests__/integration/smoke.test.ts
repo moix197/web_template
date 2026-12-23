@@ -12,7 +12,6 @@ useIntegrationDb();
 // Minimal inline schema — just enough to prove the harness works.
 // Real integration tests will import app models.
 const TenantStub =
-    mongoose.models.TenantStub ??
     mongoose.model(
         "TenantStub",
         new mongoose.Schema({

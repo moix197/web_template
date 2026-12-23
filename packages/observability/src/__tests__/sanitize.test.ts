@@ -35,9 +35,9 @@ describe("sanitizeObject", () => {
             { email: "a@b.com", name: "Alice" },
             { email: "b@c.com", name: "Bob" },
         ]) as Array<Record<string, unknown>>;
-        expect(result[0]["email"]).toBe("[REDACTED]");
-        expect(result[0]["name"]).toBe("Alice");
-        expect(result[1]["email"]).toBe("[REDACTED]");
+        expect(result[0]!["email"]).toBe("[REDACTED]");
+        expect(result[0]!["name"]).toBe("Alice");
+        expect(result[1]!["email"]).toBe("[REDACTED]");
     });
 
     it("merges extraFields with PII_STRIP_FIELDS", () => {
@@ -103,8 +103,8 @@ describe("sanitizeObject", () => {
             },
         }) as Record<string, unknown>;
         const lvl2 = ((result["level1"] as Record<string, unknown>)["level2"] as Array<Record<string, unknown>>);
-        expect(lvl2[0]["password"]).toBe("[REDACTED]");
-        expect(lvl2[0]["value"]).toBe(42);
+        expect(lvl2[0]!["password"]).toBe("[REDACTED]");
+        expect(lvl2[0]!["value"]).toBe(42);
     });
 });
 

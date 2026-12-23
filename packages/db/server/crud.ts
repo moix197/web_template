@@ -31,6 +31,7 @@ import {
     VisibilityContext,
     VisibilityConfig,
 } from "@moix197/helpers/src/visibilitySystem";
+import { asIndexable } from "@moix197/helpers/src/propertyAccess";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
 import type { ModelRegistry } from "@moix197/helpers/src/types/modelTypes";
 
@@ -70,6 +71,13 @@ export type GetDataFromDbProps = GetDataFromDbBaseProps &
         | { models: Models<ReadModel>; visibilityContext?: undefined }
         | { models: VisibilityReadModels; visibilityContext?: VisibilityContext }
     );
+
+/** The registry's model for `key`; throws when the registry has none. */
+function requireModel<M>(models: Models<M>, key: string): M {
+    const model = models[key];
+    if (!model) throw new Error(`No model found for "${key}"`);
+    return model;
+}
 
 /** Parses the JSON-string form of a read filter. */
 function parseReadFilter(data: string): Filter {
@@ -118,13 +126,13 @@ async function getDataFromDb<T = DbDocument>(props: GetDataFromDbProps): Promise
     const resolved = resolveQueryLimit(limit, unbounded);
 
     const dataFromDb = await findDocuments<T>(
-        registry[actualModelKey],
+        requireModel(registry, actualModelKey),
         filter,
         sort,
         select,
         populate,
         // fetch one extra row when capped so truncation can be detected
-        resolved.capped ? resolved.limit! + 1 : resolved.limit,
+        resolved.capped ? resolved.limit + 1 : resolved.limit,
         skip,
     );
 
@@ -132,8 +140,8 @@ async function getDataFromDb<T = DbDocument>(props: GetDataFromDbProps): Promise
         throw new Error("We couldn't get the data, please try again later");
     }
 
-    if (resolved.capped && dataFromDb.length > resolved.limit!) {
-        warnQueryTruncated(category, resolved.limit!);
+    if (resolved.capped && dataFromDb.length > resolved.limit) {
+        warnQueryTruncated(category, resolved.limit);
         return dataFromDb.slice(0, resolved.limit);
     }
 
@@ -207,9 +215,10 @@ async function updateItemFromDb({
     }
     // filterValues may add constraints (e.g. tenantId) but never replace _id
     const filter = { ...filterValues, _id: new ObjectId(idString) };
-    checkTenantScopedWrite(registry[actualModelKey], filter, "updateItemFromDb", category);
+    const model = requireModel(registry, actualModelKey);
+    checkTenantScopedWrite(model, filter, "updateItemFromDb", category);
     const updatedItem = await updateDocument(
-        registry[actualModelKey],
+        model,
         filter,
         data,
         customUpdateField, // Pass through custom update field
@@ -241,7 +250,7 @@ async function addItemToDb<T extends object = DbDocument>({
 }: AddItemToDbProps): Promise<T> {
     const registry: Models<InsertModel> = models;
     const actualModelKey = modelKey || category;
-    const insertItem = await insertDocument<T>(registry[actualModelKey], data, undefined, session);
+    const insertItem = await insertDocument<T>(requireModel(registry, actualModelKey), data, undefined, session);
 
     if (!insertItem) {
         throw new Error("Failed to create the item.");
@@ -285,6 +294,13 @@ function assertTransactionOperationFilter(operation: TransactionInputOperation):
     );
 }
 
+/** `requireModel` for a transaction step, reported like any other failed step. */
+function requireTransactionModel(models: Models, key: string): DbModel {
+    const model = models[key];
+    if (!model) throw new Error(`Transaction failed: No model found for "${key}"`);
+    return model;
+}
+
 interface AddItemsWithTransactionProps {
     operations: TransactionInputOperation[];
     models: Models;
@@ -307,25 +323,27 @@ async function addItemsWithTransaction({
             return {
                 type: "insert",
                 category: operation.category,
-                model: models[actualModelKey],
+                model: requireTransactionModel(models, actualModelKey),
                 data: operation.data,
             };
         } else if (type === "update") {
-            checkTenantScopedWrite(models[actualModelKey], operation.filter, "addItemsWithTransaction.update", operation.category);
+            const collection = requireTransactionModel(models, actualModelKey);
+            checkTenantScopedWrite(collection, operation.filter, "addItemsWithTransaction.update", operation.category);
             return {
                 type: "update",
                 category: operation.category,
-                collection: models[actualModelKey],
+                collection,
                 filter: operation.filter,
                 update: operation.update,
                 rawUpdate: operation.rawUpdate,
             };
         } else if (type === "delete") {
-            checkTenantScopedWrite(models[actualModelKey], operation.filter, "addItemsWithTransaction.delete", operation.category);
+            const collection = requireTransactionModel(models, actualModelKey);
+            checkTenantScopedWrite(collection, operation.filter, "addItemsWithTransaction.delete", operation.category);
             return {
                 type: "delete",
                 category: operation.category,
-                collection: models[actualModelKey],
+                collection,
                 filter: operation.filter,
                 single: operation.single === true,
             };
@@ -365,8 +383,9 @@ async function findOneAndUpdateInDb<T = DbDocument>({
     const actualModelKey = modelKey || category;
     assertNonEmptyFilter(filter, `findOneAndUpdateInDb("${category}")`);
     transformObjectIds(filter);
-    checkTenantScopedWrite(models[actualModelKey], filter, "findOneAndUpdateInDb", category);
-    return models[actualModelKey].findOneAndUpdate<T>(
+    const model = requireModel(models, actualModelKey);
+    checkTenantScopedWrite(model, filter, "findOneAndUpdateInDb", category);
+    return model.findOneAndUpdate<T>(
         filter,
         { $set: update },
         { returnDocument: "before", runValidators: true },
@@ -390,7 +409,8 @@ function assertValidIncrement(field: string, amount: number, filter: Record<stri
     if (typeof field !== "string" || !INCREMENT_FIELD_PATH.test(field)) {
         throw new Error("incrementItemFieldInDb: field must be a plain field path");
     }
-    if (PROTECTED_INCREMENT_FIELDS.has(field.split(".")[0])) {
+    const [rootField = field] = field.split(".");
+    if (PROTECTED_INCREMENT_FIELDS.has(rootField)) {
         throw new Error(`incrementItemFieldInDb: refusing to increment "${field}"`);
     }
     if (!Number.isSafeInteger(amount)) {
@@ -400,11 +420,14 @@ function assertValidIncrement(field: string, amount: number, filter: Record<stri
 }
 
 /** Copy of plain objects / arrays (ObjectId, Date, ... kept by reference) so callers' filters aren't mutated. */
-function clonePlainFilter<T>(value: T): T {
-    if (Array.isArray(value)) return value.map(clonePlainFilter) as T;
-    if (value === null || typeof value !== "object" || Object.getPrototypeOf(value) !== Object.prototype) return value;
-    const entries = Object.entries(value).map(([key, inner]) => [key, clonePlainFilter(inner)]);
-    return Object.fromEntries(entries) as T;
+function clonePlainFilter(filter: Filter): Filter {
+    if (Object.getPrototypeOf(filter) !== Object.prototype) return filter;
+    return Object.fromEntries(Object.entries(filter).map(([key, inner]) => [key, clonePlainValue(inner)]));
+}
+
+function clonePlainValue(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(clonePlainValue);
+    return value !== null && typeof value === "object" ? clonePlainFilter(asIndexable(value)) : value;
 }
 
 /**
@@ -427,8 +450,9 @@ async function incrementItemFieldInDb<T = DbDocument>({
     const actualModelKey = modelKey || category;
     const query = clonePlainFilter(filter);
     transformObjectIds(query);
-    checkTenantScopedWrite(models[actualModelKey], query, "incrementItemFieldInDb", category);
-    return models[actualModelKey].findOneAndUpdate<T>(
+    const model = requireModel(models, actualModelKey);
+    checkTenantScopedWrite(model, query, "incrementItemFieldInDb", category);
+    return model.findOneAndUpdate<T>(
         query,
         { $inc: { [field]: amount } },
         { returnDocument: "after" },
@@ -501,7 +525,7 @@ async function checkIfItemExistsOnDb<T = DbDocument>({
         throw new TypeError(`Cannot read properties of undefined (reading '${actualModelKey}')`);
     }
     const dataFromDb = await findSingleDocument<T>(
-        models[actualModelKey],
+        requireModel(models, actualModelKey),
         filter,
         {},
         populate,
@@ -535,8 +559,9 @@ async function deleteItemFromDb({
 }: DeleteItemFromDbProps): Promise<DeleteResult> {
     const actualModelKey = modelKey || category;
     const filter = { ...filterValues, _id: new ObjectId(id) };
-    checkTenantScopedWrite(models[actualModelKey], filter, "deleteItemFromDb", category);
-    const result = await models[actualModelKey].deleteOne(filter);
+    const model = requireModel(models, actualModelKey);
+    checkTenantScopedWrite(model, filter, "deleteItemFromDb", category);
+    const result = await model.deleteOne(filter);
 
     if (!result || result.deletedCount === 0) {
         throw new Error(`We couldn't delete the ${category} item`);

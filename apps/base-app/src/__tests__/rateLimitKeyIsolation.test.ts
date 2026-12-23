@@ -82,7 +82,7 @@ beforeAll(async () => {
     for (const route of ROUTES) {
         routeConfigs.length = 0;
         await ROUTE_MODULES[route]();
-        routePolicies[route] = routeConfigs[0].rateLimit as RateLimitPolicy;
+        routePolicies[route] = routeConfigs[0]!.rateLimit as RateLimitPolicy;
     }
 });
 
@@ -109,7 +109,7 @@ describe("durable per-IP auth limits: bucket keys are isolated per route", () =>
         };
 
         const routeKeys = [];
-        for (const route of ROUTES) routeKeys.push(...(await keysFor(routePolicies[route], deps, seen)));
+        for (const route of ROUTES) routeKeys.push(...(await keysFor(routePolicies[route]!, deps, seen)));
         const defaultKeys = await keysFor(DEFAULT_RATE_LIMIT_POLICY, deps, seen);
 
         expect(routeKeys).toHaveLength(ROUTES.length * 2);
@@ -129,7 +129,7 @@ describe("durable per-IP auth limits: bucket keys are isolated per route", () =>
         };
 
         const routeKeys = [];
-        for (const route of ROUTES) routeKeys.push(...(await keysFor(routePolicies[route], deps, seen)));
+        for (const route of ROUTES) routeKeys.push(...(await keysFor(routePolicies[route]!, deps, seen)));
         const memoryKeys: string[] = [];
         const defaultKeys = await keysFor(DEFAULT_RATE_LIMIT_POLICY, {
             ...deps,

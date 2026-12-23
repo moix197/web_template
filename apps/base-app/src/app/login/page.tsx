@@ -15,7 +15,11 @@ import {
 } from "@moix197/base-ui";
 import { HiOutlineMail } from "@react-icons/all-files/hi/HiOutlineMail";
 import { HiCheckCircle } from "@react-icons/all-files/hi/HiCheckCircle";
-import { isPwaStandaloneMode, toSafeRelativePath } from "@moix197/helpers";
+import {
+    isPwaStandaloneMode,
+    readPropertyStrict,
+    toSafeRelativePath,
+} from "@moix197/helpers";
 import {
     NotificationContainer,
     useNotificationActions,
@@ -57,14 +61,17 @@ function LoginContent() {
                 }),
             });
 
-            const data = await response.json();
+            const data: unknown = await response.json();
 
             if (response.ok) {
                 setEmailSent(true);
             } else {
                 showNotification({
                     type: "error",
-                    message: data.message || "Failed to send magic link",
+                    message: String(
+                        readPropertyStrict(data, "message") ||
+                            "Failed to send magic link",
+                    ),
                 });
             }
         } catch {
@@ -93,14 +100,17 @@ function LoginContent() {
                 }),
             });
 
-            const data = await response.json();
+            const data: unknown = await response.json();
 
-            if (response.ok && data.ok) {
+            if (response.ok && readPropertyStrict(data, "ok")) {
                 router.push(callbackUrl);
             } else {
                 showNotification({
                     type: "error",
-                    message: data.message || "Invalid verification code",
+                    message: String(
+                        readPropertyStrict(data, "message") ||
+                            "Invalid verification code",
+                    ),
                 });
                 setOtpValue("");
             }

@@ -15,6 +15,8 @@ interface Handlers {
     DELETE?: HandlerFunction;
 }
 
+const HANDLER_METHODS = ["GET", "POST", "PUT", "DELETE"] as const satisfies readonly (keyof Handlers)[];
+
 /**
  * Wraps Next.js route handlers with consistent JSON responses and error handling.
  *
@@ -41,14 +43,15 @@ interface Handlers {
  */
 function apiHandler(handlers: Handlers) {
     return async function (req: Request) {
-        const method = req.method as keyof Handlers;
+        const method = HANDLER_METHODS.find((name) => name === req.method);
 
         // Resolve locale from Accept-Language header; default "en".
         // No auth logic performed here — this is a pure header parse.
         const acceptLanguage = req.headers.get("accept-language") ?? "";
         const locale = parseAcceptLanguage(acceptLanguage);
 
-        if (!handlers[method]) {
+        const handler = method === undefined ? undefined : handlers[method];
+        if (!handler) {
             return NextResponse.json(
                 {
                     err: true,
@@ -60,7 +63,8 @@ function apiHandler(handlers: Handlers) {
 
         return runWithLocale(locale, async () => {
             try {
-                const result = await handlers[method]!(req);
+                // `.call(handlers, ...)` keeps `this` as the handlers object, as the direct call did.
+                const result = await handler.call(handlers, req);
                 // Pass through Response / NextResponse returns unchanged so that
                 // handlers which set custom headers (e.g. Set-Cookie) or use a
                 // non-JSON content type are not re-wrapped and lose those headers.

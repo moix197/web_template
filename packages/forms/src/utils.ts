@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { DataRecord } from "@moix197/helpers";
 import type {
     CreateFormValues,
+    FormSetter,
     FormSetters,
     ResolvedFieldDef,
     SectionValues,
@@ -19,7 +20,25 @@ export function callFormSetter(
     if (!setters) {
         throw new TypeError(`Cannot read properties of ${setters} (reading '${key}')`);
     }
-    setters[key](value);
+    const setter = setters[key];
+    if (!setter) {
+        throw new TypeError(`setters[${key}] is not a function`);
+    }
+    setter(value);
+}
+
+/**
+ * The setter registered for `key`, to hand to an input as its `setValue`. A
+ * missing entry yields a function that throws when called, as calling the
+ * `undefined` entry did.
+ */
+export function getFormSetter(setters: FormSetters, key: string): FormSetter {
+    return (
+        setters[key] ??
+        (() => {
+            throw new TypeError("setValue is not a function");
+        })
+    );
 }
 
 /** A Date, or the Date a string / number timestamp denotes; anything else is not a date. */

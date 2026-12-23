@@ -42,7 +42,7 @@ describe("self-hosted realtime", () => {
     it("WS_SECRET unset warns when derivation is unavailable", () => {
         const found = ruleIssues(realtime(), "realtime-ws-secret", false);
         expect(found).toHaveLength(1);
-        expect(found[0].names).toContain("WS_SECRET");
+        expect(found[0]!.names).toContain("WS_SECRET");
     });
 
     it("WS_SECRET: 31 chars warns, 32 does not", () => {

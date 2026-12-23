@@ -262,7 +262,7 @@ describe("Cross-provider subscription switch (integration)", () => {
 
         const cancelledSubs = allSubs.filter((s) => s.status === "cancelled");
         expect(cancelledSubs).toHaveLength(1);
-        expect(cancelledSubs[0]._id.toString()).toBe(paypalSub._id.toString());
+        expect(cancelledSubs[0]!._id.toString()).toBe(paypalSub._id.toString());
     });
 
     it("activation sweep does not cancel a subscription belonging to a different owner", async () => {

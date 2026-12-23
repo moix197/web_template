@@ -81,20 +81,20 @@ describe("getBulkData per-category read permission", () => {
 
     it("still serves a role holding 'cat:*' (weddings admin, plans:*)", async () => {
         const results = await bulkRead("admin", ["plans", "addons"]);
-        expect(results.plans.allowed).toBe(true);
-        expect(results.addons.allowed).toBe(true);
+        expect(results.plans!.allowed).toBe(true);
+        expect(results.addons!.allowed).toBe(true);
     });
 
     it("still serves a role holding '*' (gyms owner)", async () => {
         const results = await bulkRead("owner", ["plans", "contacts"], "gyms");
-        expect(results.plans.allowed).toBe(true);
-        expect(results.contacts.allowed).toBe(true);
+        expect(results.plans!.allowed).toBe(true);
+        expect(results.contacts!.allowed).toBe(true);
     });
 
     it("still serves a fieldPermissions-only read (videographer projects)", async () => {
         const results = await bulkRead("videographer", ["projects"]);
-        expect(results.projects.allowed).toBe(true);
-        const select = vi.mocked(getDataFromDb).mock.calls[0][0] as { select: string };
+        expect(results.projects!.allowed).toBe(true);
+        const select = vi.mocked(getDataFromDb).mock.calls[0]![0] as { select: string };
         expect(select.select.split(" ").sort()).toEqual(["_id", "seqId", "title"]);
     });
 });

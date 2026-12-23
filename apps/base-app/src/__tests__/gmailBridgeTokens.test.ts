@@ -57,7 +57,7 @@ describe("gmailBridgeTokens encryption", () => {
     it("returns null for another tenant, a tampered blob or nothing", () => {
         const encrypted = encryptGmailBridgeTokens(TOKENS, BINDING);
         const [iv, tag, data] = encrypted.split(":");
-        const tampered = `${iv}:${tag}:${data.slice(0, -2)}${data.endsWith("00") ? "11" : "00"}`;
+        const tampered = `${iv}:${tag}:${data!.slice(0, -2)}${data!.endsWith("00") ? "11" : "00"}`;
 
         expect(decryptGmailBridgeTokens(encrypted, { ...BINDING, tenantId: "64b000000000000000000009" })).toBeNull();
         expect(decryptGmailBridgeTokens(tampered, BINDING)).toBeNull();

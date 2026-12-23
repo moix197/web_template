@@ -7,8 +7,10 @@ const { handlers } = createAuth({
     basicModels,
     userAccounts: authUserAccounts,
     env: {
-        GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID!,
-        GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET!,
+        // May be undefined at run time (Google sign-in is then not configured); passed on
+        // as-is, because "" would stop Auth.js from reading its own env fallback.
+        GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID as string,
+        GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET as string,
         SYSTEM_TENANT_NAME: process.env.SYSTEM_TENANT_NAME,
         AUTH_SESSION_MAX_AGE_SECONDS: process.env.AUTH_SESSION_MAX_AGE_SECONDS,
         AUTH_ROLE_REFRESH_SECONDS: process.env.AUTH_ROLE_REFRESH_SECONDS,

@@ -2,6 +2,7 @@ import { Label, RadioGroup, RadioGroupItem } from "@moix197/base-ui";
 import InputText from "./InputText";
 import { readProperty, writeOnlyFlagsKey, type DataRecord } from "@moix197/helpers";
 import { uiStrings, useLocale } from "@moix197/i18n";
+import { getFormSetter } from "../utils";
 import type {
     AutoSaveCallback,
     FormExistingValues,
@@ -121,7 +122,7 @@ function RadioButton({
                                             >
                                                 <InputText
                                                     value={state[parentKey]}
-                                                    setValue={setters[parentKey]}
+                                                    setValue={getFormSetter(setters, parentKey)}
                                                     name={parentKey}
                                                     label={childItem.label}
                                                     placeholder={

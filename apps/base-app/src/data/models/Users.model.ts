@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import type { InferSchemaType, Model } from "mongoose";
 
 const userSchema = new mongoose.Schema(
     {
@@ -47,6 +48,7 @@ const userSchema = new mongoose.Schema(
 userSchema.index({ role: 1 });
 userSchema.index({ lastSelectedTenantId: 1 });
 
-const UserModel = mongoose.models.User || mongoose.model("User", userSchema);
+const UserModel: Model<InferSchemaType<typeof userSchema>> =
+    mongoose.models.User || mongoose.model("User", userSchema);
 
 export default UserModel;

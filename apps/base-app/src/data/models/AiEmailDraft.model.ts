@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type InferSchemaType, type Model } from "mongoose";
 import { AiDraftStatusValues, AiIntentValues } from "@moix197/helpers";
 
 const AiEmailDraftSchema = new Schema(
@@ -76,7 +76,7 @@ AiEmailDraftSchema.index({ tenantId: 1, status: 1, createdAt: -1 });
 AiEmailDraftSchema.index({ tenantId: 1, intent: 1 });
 AiEmailDraftSchema.index({ tenantId: 1, createdAt: -1 });
 
-const AiEmailDraftModel =
+const AiEmailDraftModel: Model<InferSchemaType<typeof AiEmailDraftSchema>> =
     models.AiEmailDraft || model("AiEmailDraft", AiEmailDraftSchema);
 
 export default AiEmailDraftModel;

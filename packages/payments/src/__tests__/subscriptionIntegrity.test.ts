@@ -210,7 +210,7 @@ describe("B — upgrade proration payment", () => {
 
         const after = db.find("subscriptions", NEW_SUB)!;
         expect(after.currentPeriodEnd).toEqual(periodEnd);
-        const invoice = db.tables.invoices[0];
+        const invoice = db.tables.invoices![0]!;
         expect(invoice.status).toBe("paid");
         expect(invoice.amountDue).toBe(PRORATION);
     });
@@ -243,7 +243,7 @@ describe("B — upgrade proration payment", () => {
 
         expect(await verify()).toBe(false);
 
-        db.tables.checkoutSessions[0].status = "approved"; // PreApproval `authorized` webhook
+        db.tables.checkoutSessions![0]!.status = "approved"; // PreApproval `authorized` webhook
         expect(await verify()).toBe(true);
     });
 

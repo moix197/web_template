@@ -139,7 +139,7 @@ describe("renewExpiringWatches", () => {
 
         await renewExpiringWatches(deps);
 
-        const callArg = deps.getDataFromDb.mock.calls[0][0];
+        const callArg = deps.getDataFromDb.mock.calls[0]![0];
         expect(callArg.category).toBe("emailIntegrations");
         const cutoff: Date = callArg.data.watchExpiry.$lt;
         expect(cutoff).toBeInstanceOf(Date);

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SanitizedJobSummary } from "@moix197/queue";
+import { readProperty } from "@moix197/helpers";
 
 /**
  * Custom polling hook for the queue management dashboard.
@@ -52,15 +53,16 @@ async function requestQueue(): Promise<PollOutcome> {
         if (!res.ok) {
             throw new Error(`Queue request failed: ${res.status}`);
         }
-        const json = await res.json();
+        const json: unknown = await res.json();
         // apiHandler envelope: { result: {...}, err?: boolean, message?: string }
-        if (json?.err) {
+        if (readProperty(json, "err")) {
             return {
                 kind: "error",
-                message: String(json.message ?? "Queue request failed"),
+                message: String(readProperty(json, "message") ?? "Queue request failed"),
             };
         }
-        return { kind: "data", data: (json?.result ?? json) as QueuePollingData };
+        // Unchecked: server JSON from the admin queue route, handed to the dashboard as declared.
+        return { kind: "data", data: (readProperty(json, "result") ?? json) as QueuePollingData };
     } catch (e) {
         return {
             kind: "error",

@@ -47,11 +47,12 @@ export async function activateGmailIntegration({
         tokenExpiry: tokens.tokenExpiry,
     };
 
-    if (existing && existing.length > 0) {
+    const existingRow = existing?.[0];
+    if (existingRow) {
         // Reconnect: upsert existing doc
         await updateItemFromDb({
             category: "emailIntegrations",
-            id: existing[0]._id.toString(),
+            id: existingRow._id.toString(),
             data: {
                 status: "connected",
                 credentials: credentialData,
@@ -64,7 +65,7 @@ export async function activateGmailIntegration({
             models: basicModels,
             filterValues: { tenantId },
         });
-        await secureBroadcast({ event: "category:itemUpdated", category: "emailIntegrations", itemId: existing[0]._id.toString(), tenantId }).catch(() => {});
+        await secureBroadcast({ event: "category:itemUpdated", category: "emailIntegrations", itemId: existingRow._id.toString(), tenantId }).catch(() => {});
         return;
     }
 

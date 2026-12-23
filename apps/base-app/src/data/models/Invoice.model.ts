@@ -1,5 +1,5 @@
 import mongoose, { Schema, Types } from "mongoose";
-import type { HydratedDocument } from "mongoose";
+import type { HydratedDocument, InferSchemaType, Model } from "mongoose";
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
 import { PaymentStatusValues } from "@moix197/helpers";
@@ -120,7 +120,7 @@ invoiceSchema.pre<HydratedDocument<InvoiceSeqIdFields>>("validate", async functi
     }
 });
 
-const Invoice =
+const Invoice: Model<InferSchemaType<typeof invoiceSchema>> =
     mongoose.models.Invoice || mongoose.model("Invoice", invoiceSchema);
 
 export default Invoice;

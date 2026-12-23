@@ -5,15 +5,15 @@ export function sanitize(obj: unknown, visited = new WeakSet()): unknown {
     if (typeof obj === "symbol") return "[Symbol]";
     if (typeof obj !== "object") return obj;
 
-    if (visited.has(obj as object)) return "[Circular]";
-    visited.add(obj as object);
+    if (visited.has(obj)) return "[Circular]";
+    visited.add(obj);
 
     if (Array.isArray(obj)) {
-        return obj.map((item) => sanitize(item, visited));
+        return obj.map((item: unknown) => sanitize(item, visited));
     }
 
     const result: Record<string, unknown> = {};
-    for (const key of Object.keys(obj as object)) {
+    for (const key of Object.keys(obj)) {
         result[key] = sanitize((obj as Record<string, unknown>)[key], visited);
     }
     return result;

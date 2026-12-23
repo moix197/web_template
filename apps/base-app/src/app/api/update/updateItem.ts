@@ -63,9 +63,16 @@ import { trackDuration } from "@moix197/observability/server";
 
 export interface UpdateRequestBody {
   category: string;
-  id: string;
+  /** Client value: `updateItemForCaller` refuses anything but an ObjectId string. */
+  id: unknown;
   data: Record<string, unknown>;
   activeTenant?: { _id?: string };
+}
+
+type CheckedUpdateBody = UpdateRequestBody & { id: string };
+
+function hasItemId(body: UpdateRequestBody): body is CheckedUpdateBody {
+  return isObjectIdString(body?.id);
 }
 
 const SKIPPED_CATEGORIES = ["tenants", "users", "userTenants"];
@@ -110,7 +117,7 @@ export async function updateItemForCaller(
   visibility?: CallerVisibility,
 ): Promise<DataRecord> {
   // Ids must be plain ObjectId strings: an object here would act as a query operator.
-  if (!isObjectIdString(body?.id)) {
+  if (!hasItemId(body)) {
     throw new UserFacingError({ key: "errors.itemIdRequired", statusCode: 400 });
   }
   assertWorkspaceWritable(userTenant, body.category, SKIPPED_CATEGORIES);
@@ -205,7 +212,7 @@ async function findItemOrThrow(
 }
 
 async function resolveContext(
-  body: UpdateRequestBody,
+  body: CheckedUpdateBody,
   userToken: CallerToken,
   userTenant: CallerMembership,
   {
@@ -285,7 +292,7 @@ async function resolveContext(
 async function assertMembershipPermission(
   cfgForCat: UpdateCategoryConfig | undefined,
   callerMembership: CallerMembership,
-  body: UpdateRequestBody,
+  body: CheckedUpdateBody,
   currentItem: DataRecord,
 ) {
   if (!cfgForCat?.requireMembershipToUpdate) return;
@@ -376,7 +383,7 @@ function buildParentHookOperationCallback(
         undefined,
         undefined,
         activeTenantConfigs,
-      ).catch((err) =>
+      ).catch((err: unknown) =>
         console.error(
           `Failed to run access mirroring for hook-created ${args.category}:`,
           err,
@@ -402,7 +409,7 @@ async function runUpdateLifecycle({
   broadcastCallback,
   buildCallerFilterAfterWrite,
 }: {
-  body: UpdateRequestBody;
+  body: CheckedUpdateBody;
   userToken: CallerToken;
   userTenant: CallerMembership;
   cfgForCat: UpdateCategoryConfig | undefined;
@@ -564,7 +571,7 @@ async function runUpdateLifecycle({
       Object.keys(validatedValues),
       oldDoc,
       activeTenantConfigs,
-    ).catch((err) =>
+    ).catch((err: unknown) =>
       console.error(
         `Failed to run access mirroring hook for ${body.category}:`,
         err,
@@ -579,7 +586,7 @@ async function runUpdateLifecycle({
       changedFields,
       updatedDoc,
       broadcastCallback,
-    }).catch((err) =>
+    }).catch((err: unknown) =>
       console.error(`Failed to run parent hooks for ${body.category}:`, err),
     );
 
@@ -626,7 +633,7 @@ async function resolveCallerDoc({
   writtenValues,
   tenantId,
 }: {
-  body: UpdateRequestBody;
+  body: CheckedUpdateBody;
   buildCallerFilter: (() => Promise<ItemFilter>) | null;
   trustedFilter: TrustedItemFilter;
   serverDoc: Record<string, unknown>;
@@ -661,7 +668,7 @@ async function resolveCallerDoc({
 }
 
 /** The update committed but its reload failed: post-commit hooks that need the document are skipped. */
-function logReloadAfterCommitFailed(body: UpdateRequestBody, tenantId: string | undefined): void {
+function logReloadAfterCommitFailed(body: CheckedUpdateBody, tenantId: string | undefined): void {
   console.error(
     "[update] reload after commit failed; access mirroring and parent hooks skipped",
     { category: body.category, itemId: body.id, tenantId: tenantId ?? null },
@@ -686,7 +693,7 @@ async function runTriggerParentHooks({
   updatedDoc,
   broadcastCallback,
 }: {
-  body: UpdateRequestBody;
+  body: CheckedUpdateBody;
   userContext: HookUserContext;
   cfgForCat: UpdateCategoryConfig | undefined;
   activeTenantConfigs: UpdateCategoryConfigs;

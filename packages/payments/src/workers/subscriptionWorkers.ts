@@ -67,7 +67,7 @@ async function subscriptionProcessor(
     };
 
     try {
-        let result;
+        let result: unknown;
 
         switch (jobType) {
             case "cancel-expired":

@@ -104,7 +104,7 @@ describe("Phase 5 errors — ES strings (non-empty, not the key)", () => {
             expect(result).not.toBe(key);
             const subKey = key.split(".")[1] as keyof typeof uiStrings.errors;
             const nsObj = uiStrings.errors as Record<string, { en: string; es: string }>;
-            expect(result).toBe(nsObj[subKey].es);
+            expect(result).toBe(nsObj[subKey]!.es);
         });
     }
 });

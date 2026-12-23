@@ -4,7 +4,7 @@
 // affected tenant is targetTenantId. Written with `auditLogInsertOperation` /
 // `writeAuditLog` (@moix197/db/server) in the same transaction as the change.
 // No category config exists, so the generic CRUD routes can't touch it.
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type InferSchemaType, type Model } from "mongoose";
 import { auditLogRetentionSeconds } from "@moix197/db";
 
 const AuditLogSchema = new Schema(
@@ -46,6 +46,7 @@ AuditLogSchema.pre(
     rejectAuditLogUpdate
 );
 
-const AuditLog = models.AuditLog || model("AuditLog", AuditLogSchema);
+const AuditLog: Model<InferSchemaType<typeof AuditLogSchema>> =
+    models.AuditLog || model("AuditLog", AuditLogSchema);
 
 export default AuditLog;

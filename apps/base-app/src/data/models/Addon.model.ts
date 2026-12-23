@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type Model } from "mongoose";
 import { getNextSeqId } from "@moix197/db";
 import { basicModels } from "./models";
 import { LifecycleStatus, LifecycleStatusValues } from "@moix197/helpers";
@@ -82,6 +82,7 @@ AddonSchema.pre("validate", async function () {
     }
 });
 
-const Addon = models.Addon || model<AddonDoc>("Addon", AddonSchema);
+const Addon: Model<AddonDoc> =
+    models.Addon || model<AddonDoc>("Addon", AddonSchema);
 
 export default Addon;

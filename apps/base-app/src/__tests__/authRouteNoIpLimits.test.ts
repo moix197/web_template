@@ -18,7 +18,7 @@ describe("unauthenticated auth routes: no-IP site-wide backstop", () => {
     it("verify-otp counts no-IP requests in a 30/min site-wide bucket", async () => {
         routeConfigs.length = 0;
         await import("../app/api/auth/verify-otp/route");
-        expect(routeConfigs[0].rateLimit).toEqual(
+        expect(routeConfigs[0]!.rateLimit).toEqual(
             expect.objectContaining({ keyBy: ["ip"], limit: 5, durable: true, noIpFallback: { siteWideLimit: 30 } }),
         );
     });
@@ -26,7 +26,7 @@ describe("unauthenticated auth routes: no-IP site-wide backstop", () => {
     it("pwa-bridge/create counts no-IP requests in a 60/min site-wide bucket", async () => {
         routeConfigs.length = 0;
         await import("../app/api/auth/pwa-bridge/create/route");
-        expect(routeConfigs[0].rateLimit).toEqual(
+        expect(routeConfigs[0]!.rateLimit).toEqual(
             expect.objectContaining({ keyBy: ["ip"], limit: 10, durable: true, noIpFallback: { siteWideLimit: 60 } }),
         );
     });

@@ -146,7 +146,7 @@ export function BulkCreateForm() {
         }
 
         const hasNonObject = parsed.some(
-            (el) => el === null || typeof el !== "object" || Array.isArray(el),
+            (el: unknown) => el === null || typeof el !== "object" || Array.isArray(el),
         );
         if (hasNonObject) {
             setParseError(uiStrings.creation.everyElementMustBeObject[locale]);
@@ -156,6 +156,7 @@ export function BulkCreateForm() {
             return;
         }
 
+        // Every element was just checked to be a non-null, non-array object.
         const parsedRows = parsed as Record<string, unknown>[];
         applyParsedRows(parsedRows);
     }
@@ -183,7 +184,7 @@ export function BulkCreateForm() {
             complete(result) {
                 if (result.errors.length > 0) {
                     setParseError(
-                        interpolate(uiStrings.creation.csvParseError[locale], { message: result.errors[0].message }),
+                        interpolate(uiStrings.creation.csvParseError[locale], { message: result.errors[0]?.message }),
                     );
                     setCsvFileName(null);
                     return;
@@ -193,7 +194,7 @@ export function BulkCreateForm() {
                     csvToRows(result.data, result.meta, knownFieldKeys);
 
                 setUnrecognizedHeaders(unknownHeaders);
-                applyParsedRows(csvRows as Record<string, unknown>[]);
+                applyParsedRows(csvRows);
             },
         });
     }
@@ -244,6 +245,8 @@ export function BulkCreateForm() {
 
         setIsSubmitting(true);
         try {
+            // Unchecked: the body is server JSON. Error bodies are `{ err: true, message }`
+            // and are shown from `err` before the success-only fields are read.
             const result = await postCall("/api/bulkCreate", {
                 category,
                 activeTenant: activeTenant ?? null,
@@ -264,15 +267,16 @@ export function BulkCreateForm() {
                 });
             }
         } catch {
+            const message = uiStrings.creation.unexpectedError[locale];
             const fallback: BulkCreateResponse = {
                 results: [],
                 succeeded: 0,
                 failed: rows.length,
                 err: true,
-                message: uiStrings.creation.unexpectedError[locale],
+                message,
             };
             setSubmitResponse(fallback);
-            showNotification({ err: true, message: fallback.message! });
+            showNotification({ err: true, message });
         } finally {
             setIsSubmitting(false);
         }

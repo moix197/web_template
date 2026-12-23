@@ -53,9 +53,9 @@ export async function classifyIntent(
 ): Promise<EmailClassificationResult> {
     const generic = await classify(buildEmailClassifyInput(email, hints), client, model);
 
-    const isValidIntent = (AiIntentValues as readonly string[]).includes(generic.intent);
-    const intent: AiIntent = isValidIntent ? (generic.intent as AiIntent) : "unknown";
-    const intentConfidence = isValidIntent ? generic.confidence : 0;
+    const knownIntent = AiIntentValues.find((value) => value === generic.intent);
+    const intent: AiIntent = knownIntent ?? "unknown";
+    const intentConfidence = knownIntent !== undefined ? generic.confidence : 0;
 
     const language = (SUPPORTED_LANGUAGES as readonly string[]).includes(generic.language)
         ? generic.language

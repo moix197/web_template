@@ -64,7 +64,7 @@ describe("notifyDisconnected — locale resolution (C05)", () => {
                 body: expect.stringContaining("Your Gmail account"),
             })
         );
-        const call = deps.sendEmails.mock.calls[0][0];
+        const call = deps.sendEmails.mock.calls[0]![0];
         expect(call.body).toContain("<strong>user@gmail.com</strong>");
         expect(call.body).toContain("Please reconnect it from your dashboard");
     });
@@ -80,7 +80,7 @@ describe("notifyDisconnected — locale resolution (C05)", () => {
                 body: expect.stringContaining("Tu cuenta de Gmail"),
             })
         );
-        const call = deps.sendEmails.mock.calls[0][0];
+        const call = deps.sendEmails.mock.calls[0]![0];
         expect(call.body).toContain("<strong>usuario@gmail.com</strong>");
         expect(call.body).toContain("vuelve a conectarla desde tu panel de control");
     });
@@ -90,7 +90,7 @@ describe("notifyDisconnected — locale resolution (C05)", () => {
 
         await notifyDisconnected("tenant_abc123", "x@gmail.com", deps);
 
-        const call = deps.sendEmails.mock.calls[0][0];
+        const call = deps.sendEmails.mock.calls[0]![0];
         expect(call.subject).not.toMatch(/TODO/i);
         expect(call.body).not.toMatch(/TODO/i);
     });
@@ -118,7 +118,7 @@ describe("notifyDisconnected — locale resolution (C05)", () => {
 
         await notifyDisconnected("tenant_abc123", "fr@gmail.com", deps);
 
-        const call = deps.sendEmails.mock.calls[0][0];
+        const call = deps.sendEmails.mock.calls[0]![0];
         expect(call.subject).toBe("Gmail connection disconnected");
         expect(call.body).toContain("Your Gmail account");
     });
@@ -128,7 +128,7 @@ describe("notifyDisconnected — locale resolution (C05)", () => {
 
         await notifyDisconnected("tenant_abc123", "test@gmail.com", deps);
 
-        const call = deps.sendEmails.mock.calls[0][0];
+        const call = deps.sendEmails.mock.calls[0]![0];
         expect(typeof call.subject).toBe("string");
         expect(typeof call.body).toBe("string");
     });

@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type Model } from "mongoose";
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
 
@@ -137,7 +137,7 @@ NotificationSchema.pre("validate", async function () {
     }
 });
 
-const Notification =
+const Notification: Model<NotificationDoc> =
     models.Notification ||
     model<NotificationDoc>("Notification", NotificationSchema);
 export default Notification;

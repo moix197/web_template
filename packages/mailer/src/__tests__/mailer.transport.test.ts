@@ -38,7 +38,7 @@ describe("mailer SES transport (real nodemailer)", () => {
         });
 
         expect(send).toHaveBeenCalledTimes(1);
-        const command = send.mock.calls[0][0];
+        const command = send.mock.calls[0]![0];
         expect(command).toBeInstanceOf(SendEmailCommand);
         expect(command.input.Destination.ToAddresses).toEqual(["to@example.com"]);
         expect(command.input.Content.Raw.Data.toString()).toContain("Subject: Hello");

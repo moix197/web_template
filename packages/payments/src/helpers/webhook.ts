@@ -27,7 +27,8 @@ import { ensurePaymentIndexes } from "./paymentIndexGate";
 interface ProcessPaymentWebhookParams {
     tenantId: string;
     invoiceId: string;
-    captureId: string; // Provider's transaction ID
+    /** Provider's transaction ID; undefined only when the event carried none (the insert then fails schema validation). */
+    captureId: string | undefined;
     amount: number;
     currency: string;
     status: PaymentStatus;
@@ -86,11 +87,10 @@ export async function processPaymentWebhook(
         models: models,
     });
 
-    if (!invoices || invoices.length === 0) {
+    const invoice = invoices?.[0];
+    if (!invoice) {
         throw new Error("Invoice not found or not accessible");
     }
-
-    const invoice = invoices[0];
 
     // 2. Idempotent transaction upsert
     const { transaction, isNewTransaction } = await upsertPaymentTransaction(
@@ -333,7 +333,8 @@ export function parsePaymentReference(
 // ==================== SUBSCRIPTION WEBHOOK HELPERS ====================
 
 interface UpdateSubscriptionFromWebhookParams {
-    providerSubscriptionId: string;
+    /** Undefined only when the event carried no provider subscription id. */
+    providerSubscriptionId: string | undefined;
     subscriptionData: Record<string, unknown>;
     updateCheckoutSession?: boolean;
     tenantId: string;
@@ -386,6 +387,13 @@ export async function updateSubscriptionFromWebhook(
     let checkoutSession: CheckoutSessionDoc | null = preResolved?.checkoutSession ?? null;
 
     if (!subscription) {
+        // Mongo matches a missing id against sessions whose providerSessionId is still null.
+        if (!providerSubscriptionId) {
+            throw new Error(
+                `Subscription not found for provider subscription ID: ${providerSubscriptionId}`
+            );
+        }
+
         // Fast path (Phase 3): single-doc lookup via the
         // { tenantId, providerSessionId } sparse index on CheckoutSession.
         const sessions = await getDataFromDb<CheckoutSessionDoc>({
@@ -397,19 +405,18 @@ export async function updateSubscriptionFromWebhook(
             models: models,
         });
 
-        if (sessions && sessions.length > 0) {
-            checkoutSession = sessions[0];
+        const session = sessions?.[0];
+        if (session) {
+            checkoutSession = session;
             const subs = await getDataFromDb<SubscriptionDoc>({
                 category: "subscriptions",
                 data: {
-                    _id: checkoutSession.targetId,
+                    _id: session.targetId,
                     tenantId: tenantId,
                 },
                 models: models,
             });
-            if (subs && subs.length > 0) {
-                subscription = subs[0];
-            }
+            subscription = subs?.[0] ?? null;
         }
 
         // Fallback: iterate-all for legacy records that don't carry
@@ -437,9 +444,10 @@ export async function updateSubscriptionFromWebhook(
                     models: models,
                 });
 
-                if (fallbackSessions && fallbackSessions.length > 0) {
+                const fallbackSession = fallbackSessions?.[0];
+                if (fallbackSession) {
                     subscription = sub;
-                    checkoutSession = fallbackSessions[0];
+                    checkoutSession = fallbackSession;
                     break;
                 }
             }
@@ -484,7 +492,8 @@ export async function updateSubscriptionFromWebhook(
 
 interface CreateRecurringInvoiceAndTransactionParams {
     subscription: SubscriptionDoc;
-    saleId: string;
+    /** Undefined only when the event carried no charge id (refused before any write). */
+    saleId: string | undefined;
     amount: number;
     currency: string;
     tenantId: string;
@@ -494,7 +503,8 @@ interface CreateRecurringInvoiceAndTransactionParams {
 }
 
 interface CreateRecurringInvoiceAndTransactionResult {
-    invoice: InvoiceDoc;
+    /** Undefined only when an already-recorded transaction's invoice row is gone. */
+    invoice: InvoiceDoc | undefined;
     transaction: TransactionDoc;
     /** What the charge paid for (see `RecurringChargeKind`). */
     chargeKind: RecurringChargeKind;
@@ -536,6 +546,10 @@ export async function createRecurringInvoiceAndTransaction(
     const { subscription, saleId, tenantId, models } = params;
 
     const { addItemToDb, updateItemFromDb, getDataFromDb } = deps;
+    // Without an id the transaction cannot be saved, which would orphan the invoice inserted first.
+    if (!saleId) {
+        throw new Error(`Recurring charge for subscription ${subscription._id} carries no charge id`);
+    }
     await ensurePaymentIndexes(models);
 
     // 1. Check if transaction already exists (IDEMPOTENT)
@@ -548,10 +562,11 @@ export async function createRecurringInvoiceAndTransaction(
         models: models,
     });
 
-    if (existingTransactions && existingTransactions.length > 0) {
+    const existingTransaction = existingTransactions?.[0];
+    if (existingTransaction) {
         // Transaction already recorded: finish any step a failed attempt left
         // undone (invoice link, period advance) instead of returning early.
-        const transaction = existingTransactions[0];
+        const transaction = existingTransaction;
         const invoices = await getDataFromDb<InvoiceDoc>({
             category: "invoices",
             data: {
@@ -713,7 +728,7 @@ function recordedChargeFlags(
 
 /** Recurring invoice an earlier attempt created for this provider sale, if any. */
 async function findRecurringInvoiceForSale(
-    params: { subscription: SubscriptionDoc; saleId: string; tenantId: string; models: ModelRegistry },
+    params: { subscription: SubscriptionDoc; saleId: string | undefined; tenantId: string; models: ModelRegistry },
     getDataFromDb: GetDataFromDb
 ): Promise<InvoiceDoc | undefined> {
     const invoices = await getDataFromDb<InvoiceDoc>({
@@ -841,7 +856,8 @@ export function resolveRecurringChargeExpectation(
         (c): c is { amountDue: number; kind: RecurringChargeKind } =>
             typeof c.amountDue === "number" && Number.isFinite(c.amountDue)
     );
-    if (valid.length === 0) return { sufficient: false, amountDue: 0, kind: "full" };
+    const [firstValid] = valid;
+    if (!firstValid) return { sufficient: false, amountDue: 0, kind: "full" };
 
     for (const { amountDue, kind } of valid) {
         const check = evaluatePaymentSufficiency({
@@ -852,5 +868,5 @@ export function resolveRecurringChargeExpectation(
         });
         if (check.sufficient) return { sufficient: true, amountDue, kind };
     }
-    return { sufficient: false, amountDue: valid[0].amountDue, kind: valid[0].kind };
+    return { sufficient: false, amountDue: firstValid.amountDue, kind: firstValid.kind };
 }

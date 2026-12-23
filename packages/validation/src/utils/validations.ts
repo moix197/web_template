@@ -82,8 +82,12 @@ function buildErrorMessageFromArray(errResult: FieldValidationError[]) {
     const messageToShow: string[] = [];
 
     for (const item of errResult) {
-        if (errResult[0].err) {
-            messageToShow.push(`- ${item.name} ${item.result[0].message}\n`);
+        if (errResult[0]?.err) {
+            const firstResult = item.result[0];
+            if (!firstResult) {
+                throw new TypeError("Cannot read properties of undefined (reading 'message')");
+            }
+            messageToShow.push(`- ${item.name} ${firstResult.message}\n`);
         }
     }
 
@@ -166,7 +170,8 @@ function convertStringDatesToDateObjects(
                     // If it's an ISO string (YYYY-MM-DD), parse it as UTC at noon to avoid timezone shifts
                     if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
                         // date-only: YYYY-MM-DD stored as UTC-noon, tenant-tz not applied
-                        const [year, month, day] = value.split("-").map(Number);
+                        // The regex above guarantees three numeric parts.
+                        const [year = NaN, month = NaN, day = NaN] = value.split("-").map(Number);
                         date = new Date(
                             Date.UTC(year, month - 1, day, 12, 0, 0),
                         );
@@ -234,7 +239,7 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
     // 1) Partition payload into: top-level candidates and array candidates
     // ------------------------------------------------------------
     const topFieldNames = [
-        ...(Array.isArray(validFields) ? validFields.map((f) => f.name) : []),
+        ...(Array.isArray(validFields) ? validFields.map((f: FieldDef) => f.name) : []),
         ...(allowIsActiveToggle ? ["isActive"] : []),
     ];
 
@@ -339,8 +344,8 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
         // Only create validation rules for fields that are actually provided
 
         const topFields: SchemaField[] = validFields
-            .filter((f) => f.name in providedTop)
-            .map((f) => toSchemaField(f, resolveOptions));
+            .filter((f: FieldDef) => f.name in providedTop)
+            .map((f: FieldDef) => toSchemaField(f, resolveOptions));
 
         if (allowIsActiveToggle && "isActive" in providedTop) {
             topFields.push(ACTIVE_TOGGLE_FIELD); // accept { isActive: true/false }

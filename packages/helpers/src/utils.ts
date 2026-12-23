@@ -37,9 +37,7 @@ function getByPathStrict(source: unknown, path: string | undefined): unknown {
     const keys = path.split(".");
     let current: unknown = source;
 
-    for (let i = 0; i < keys.length; i++) {
-        const key = keys[i];
-
+    for (const [i, key] of keys.entries()) {
         if (key === "*") {
             // Wildcard: current must be an array
             if (!Array.isArray(current)) {
@@ -242,14 +240,18 @@ function decryptCredentials(
     }
 
     try {
-        const parts = encryptedData.split(":");
-        if (parts.length !== 3) {
+        const [ivHex, authTagHex, encrypted, ...rest] = encryptedData.split(":");
+        if (
+            ivHex === undefined ||
+            authTagHex === undefined ||
+            encrypted === undefined ||
+            rest.length > 0
+        ) {
             throw new Error("Invalid encrypted data format");
         }
 
-        const iv = Buffer.from(parts[0], "hex");
-        const authTag = Buffer.from(parts[1], "hex");
-        const encrypted = parts[2];
+        const iv = Buffer.from(ivHex, "hex");
+        const authTag = Buffer.from(authTagHex, "hex");
 
         const key = deriveEncryptionKey(masterKey, salt, tenantId);
         const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
@@ -310,7 +312,9 @@ function getLocalStorage<T = unknown>(
         const item = window.localStorage.getItem(key);
         if (item === null) return defaultValue ?? null;
 
-        return JSON.parse(item) as T;
+        // Unchecked: caller-asserted T; ~15 callers across apps/packages pass T explicitly.
+        const parsed: unknown = JSON.parse(item);
+        return parsed as T;
     } catch {
         // parse failure — return default silently (raw/legacy value)
         return defaultValue ?? null;
@@ -344,6 +348,8 @@ function parseDate(dateStr: string): Date | null {
         if (match) {
             // Try to determine date format context
             const [, a, b, c] = match;
+            // Every format has three capture groups, so all are set on a match.
+            if (a === undefined || b === undefined || c === undefined) continue;
 
             // If year is first (YYYY-MM-DD)
             if (c.length === 2 || parseInt(a) > 31) {
@@ -392,7 +398,7 @@ function interpolateString(
 ): string {
     if (!template) return "";
 
-    return template.replace(/\{([^}]+)\}/g, (match, path) => {
+    return template.replace(/\{([^}]+)\}/g, (match: string, path: string) => {
         const value = getByPathStrict(data, path.trim());
         return value !== undefined ? String(value) : match;
     });

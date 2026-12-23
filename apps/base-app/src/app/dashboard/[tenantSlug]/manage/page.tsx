@@ -3,7 +3,7 @@ import {
     DashboardDataContext,
     useDashboardData,
 } from "@moix197/base-dashboard";
-import { MainWithTabs } from "@moix197/dashboard";
+import { MainWithTabs, toAutoSaveResult } from "@moix197/dashboard";
 import type {
     DashboardItem,
     DashboardRelatedSection,
@@ -12,7 +12,10 @@ import type {
 } from "@moix197/dashboard";
 import { getByPath } from "@moix197/helpers";
 import { postCall, TitleXl } from "@moix197/base-ui";
-import { useNotificationActions } from "@moix197/notifications";
+import {
+    notificationFromResponse,
+    useNotificationActions,
+} from "@moix197/notifications";
 import { useTenantData } from "@moix197/workspaces";
 import { useParams } from "next/navigation";
 import { useContext, useEffect, useState, useCallback, useMemo } from "react";
@@ -177,8 +180,8 @@ function OptionsPage() {
                 id: item_id || existingValues?._id,
             };
             const result = await postCall("/api/update", postItem);
-            showNotification(result);
-            return result;
+            showNotification(notificationFromResponse(result));
+            return toAutoSaveResult(result);
         },
         [activeTenant, existingValues?._id, showNotification],
     );

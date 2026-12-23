@@ -22,7 +22,7 @@
  * flow control. No redirects or DOM manipulation.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isPwaStandaloneMode, RequestStatusValues } from "@moix197/helpers";
+import { isPwaStandaloneMode, readProperty, RequestStatusValues } from "@moix197/helpers";
 import { useNotificationActions } from "@moix197/notifications";
 import { SolidButton } from "@moix197/base-ui";
 import { uiStrings, useLocale } from "@moix197/i18n";
@@ -43,6 +43,12 @@ type ConnectGmailButtonProps = {
 };
 
 type BridgeHandle = { loginSessionId: string; pollSecret: string };
+
+/** `body.message` when it is non-empty text, else `fallback`. */
+function errorMessageOr(body: unknown, fallback: string): string {
+    const message = readProperty(body, "message");
+    return typeof message === "string" && message ? message : fallback;
+}
 
 export function ConnectGmailButton({
     tenantId,
@@ -113,10 +119,10 @@ export function ConnectGmailButton({
                             return;
                         }
 
-                        return res.json().then((data) => {
+                        return res.json().then((data: unknown) => {
                             if (abortedRef.current) return;
 
-                            if (data.status === STATUS_ACCEPTED) {
+                            if (readProperty(data, "status") === STATUS_ACCEPTED) {
                                 setPairingCode(null);
                                 setIsLoading(false);
                                 showNotification({
@@ -160,15 +166,24 @@ export function ConnectGmailButton({
 
             if (!res.ok) {
                 popup?.close();
-                const data = await res.json().catch(() => ({}));
-                handleError(data.message || uiStrings.auth.failedToStartGmailConnect[locale]);
+                const data: unknown = await res.json().catch(() => ({}));
+                handleError(errorMessageOr(data, uiStrings.auth.failedToStartGmailConnect[locale]));
                 return;
             }
 
-            const body = await res.json();
-            const { authUrl, loginSessionId, pollSecret, pairingCode: code } = body.data ?? {};
+            const body: unknown = await res.json();
+            const created = readProperty(body, "data");
+            const authUrl = readProperty(created, "authUrl");
+            const loginSessionId = readProperty(created, "loginSessionId");
+            const pollSecret = readProperty(created, "pollSecret");
+            const code = readProperty(created, "pairingCode");
 
-            if (!authUrl || !loginSessionId || !pollSecret || !code) {
+            if (
+                typeof authUrl !== "string" || !authUrl ||
+                typeof loginSessionId !== "string" || !loginSessionId ||
+                typeof pollSecret !== "string" || !pollSecret ||
+                typeof code !== "string" || !code
+            ) {
                 popup?.close();
                 handleError(uiStrings.auth.failedToStartGmailConnect[locale]);
                 return;
@@ -203,15 +218,15 @@ export function ConnectGmailButton({
             );
 
             if (!res.ok) {
-                const data = await res.json().catch(() => ({}));
-                handleError(data.message || uiStrings.auth.failedToStartGmailConnect[locale]);
+                const data: unknown = await res.json().catch(() => ({}));
+                handleError(errorMessageOr(data, uiStrings.auth.failedToStartGmailConnect[locale]));
                 return;
             }
 
-            const body = await res.json();
-            const { authUrl } = body.data ?? {};
+            const body: unknown = await res.json();
+            const authUrl = readProperty(readProperty(body, "data"), "authUrl");
 
-            if (!authUrl) {
+            if (typeof authUrl !== "string" || !authUrl) {
                 handleError(uiStrings.auth.failedToStartGmailConnect[locale]);
                 return;
             }

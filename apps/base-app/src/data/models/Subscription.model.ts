@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type InferSchemaType, type Model } from "mongoose";
 
 // Subscription (recurring only)
 const subscriptionSchema = new Schema(
@@ -134,7 +134,7 @@ subscriptionSchema.index(
     next();
 });*/
 
-const Subscription =
+const Subscription: Model<InferSchemaType<typeof subscriptionSchema>> =
     models.Subscription || model("Subscription", subscriptionSchema);
 
 export default Subscription;

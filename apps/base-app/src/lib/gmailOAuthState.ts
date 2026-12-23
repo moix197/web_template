@@ -1,5 +1,5 @@
 import jwt from "jsonwebtoken";
-import { timingSafeEqual } from "@moix197/helpers";
+import { readProperty, timingSafeEqual } from "@moix197/helpers";
 
 // Binds the OAuth `state` to the browser that started the connect flow
 export const GMAIL_OAUTH_NONCE_COOKIE = "gmail_oauth_nonce";
@@ -51,10 +51,19 @@ export function getGmailOAuthNonceCookieOptions() {
     };
 }
 
+/** A required claim of the signed state: a non-empty string. */
+function readStateString(payload: unknown, key: keyof GmailOAuthState): string {
+    const value = readProperty(payload, key);
+    if (typeof value !== "string" || !value) throw new Error("Malformed OAuth state");
+    return value;
+}
+
 function decodeState(state: string, stateSecret: string): GmailOAuthState {
-    const payload = jwt.verify(state, stateSecret) as Partial<GmailOAuthState>;
-    const { tenantId, userTenantId, nonce, loginSessionId } = payload;
-    if (!tenantId || !userTenantId || !nonce) throw new Error("Malformed OAuth state");
+    const payload: unknown = jwt.verify(state, stateSecret);
+    const tenantId = readStateString(payload, "tenantId");
+    const userTenantId = readStateString(payload, "userTenantId");
+    const nonce = readStateString(payload, "nonce");
+    const loginSessionId = readProperty(payload, "loginSessionId");
     if (loginSessionId !== undefined && typeof loginSessionId !== "string") {
         throw new Error("Malformed OAuth state");
     }

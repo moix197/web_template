@@ -5,7 +5,7 @@
  * @package @moix197/payments
  */
 
-import { isTerminalStatus, type PaymentStatus } from "@moix197/helpers";
+import { PaymentStatusValues, isTerminalStatus, type PaymentStatus } from "@moix197/helpers";
 
 // ==================== PAYMENT SUFFICIENCY ====================
 
@@ -81,11 +81,14 @@ export const INVOICE_STATUS_TRANSITIONS: Record<PaymentStatus, PaymentStatus[]> 
     refunded: [],
 };
 
+function isPaymentStatus(value: string): value is PaymentStatus {
+    return PaymentStatusValues.some((status) => status === value);
+}
+
 /** True when an invoice may move from `from` to `to` (or stays the same). */
 export function isInvoiceTransitionAllowed(from: string, to: string): boolean {
     if (from === to) return true;
-    const allowed = INVOICE_STATUS_TRANSITIONS[from as PaymentStatus];
-    return !!allowed && allowed.includes(to as PaymentStatus);
+    return isPaymentStatus(from) && isPaymentStatus(to) && INVOICE_STATUS_TRANSITIONS[from].includes(to);
 }
 
 /**
@@ -101,10 +104,10 @@ export function invoiceStatusesAllowedToReach(to: PaymentStatus): PaymentStatus[
 
 /** The status an invoice ends in: `proposed` when allowed, else `current`. */
 export function resolveInvoiceStatus(
-    current: string | undefined,
+    current: PaymentStatus | undefined,
     proposed: PaymentStatus
 ): PaymentStatus {
-    const from = (current || "pending") as PaymentStatus;
+    const from = current || "pending";
     return isInvoiceTransitionAllowed(from, proposed) ? proposed : from;
 }
 

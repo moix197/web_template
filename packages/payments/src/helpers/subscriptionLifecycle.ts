@@ -1032,8 +1032,9 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                 );
             }
             // Case 2: Trial expires in N days - send warning email using generic helper
-            else if (notificationCheck.shouldNotify && trialEndDate > now) {
-                const interval = notificationCheck.interval!;
+            // (`interval` is always set when `shouldNotify` is true).
+            else if (notificationCheck.shouldNotify && notificationCheck.interval !== null && trialEndDate > now) {
+                const interval = notificationCheck.interval;
                 const daysRemaining = notificationCheck.daysRemaining;
 
                 console.log(
@@ -1448,10 +1449,9 @@ export async function cleanupDuplicateActiveSubscriptions(
             const parentId = subscription.parent_id?.toString();
             if (!parentId) continue;
 
-            if (!groupedByParent.has(parentId)) {
-                groupedByParent.set(parentId, []);
-            }
-            groupedByParent.get(parentId)!.push(subscription);
+            const group = groupedByParent.get(parentId);
+            if (group) group.push(subscription);
+            else groupedByParent.set(parentId, [subscription]);
         }
 
         console.log(
@@ -1475,8 +1475,8 @@ export async function cleanupDuplicateActiveSubscriptions(
             );
 
             // Keep the first one (most recent), cancel the rest
-            const keeper = parentSubscriptions[0];
-            const duplicates = parentSubscriptions.slice(1);
+            const [keeper, ...duplicates] = parentSubscriptions;
+            if (!keeper) continue; // never empty: checked above
 
             console.log(
                 `[cleanupDuplicateActiveSubscriptions] Keeping most recent subscription: ${keeper._id}`,

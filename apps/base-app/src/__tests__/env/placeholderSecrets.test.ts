@@ -27,8 +27,8 @@ describe("placeholder secrets", () => {
     ])("%s=%s is a production error that never prints the value", (name, value) => {
         const [error, ...rest] = errorsFor(makeEnv({ [name]: value }));
         expect(rest).toEqual([]);
-        expect(error.names).toEqual([name]);
-        expect(error.message).not.toContain(value.trim());
+        expect(error!.names).toEqual([name]);
+        expect(error!.message).not.toContain(value.trim());
     });
 
     it("only warns outside production", () => {

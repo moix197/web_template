@@ -15,7 +15,7 @@ export interface HookReadArgs {
     models?: Readonly<Record<string, unknown>>;
     modelKey?: string;
     skipNotFound?: boolean;
-    session?: ClientSession;
+    session?: ClientSession | null;
 }
 
 export type HookRead = (args: HookReadArgs) => Promise<unknown>;
@@ -31,8 +31,9 @@ export type HookReadInput = {
 }["read"];
 
 function toFilter(data: unknown): Record<string, unknown> {
+    // Unchecked: a JSON-string filter comes from a hook; scopeFilterToTenant only spreads it.
     if (typeof data === "string") return JSON.parse(data) as Record<string, unknown>;
-    return data && typeof data === "object" ? { ...(data as Record<string, unknown>) } : {};
+    return data && typeof data === "object" ? { ...data } : {};
 }
 
 /**
@@ -41,10 +42,10 @@ function toFilter(data: unknown): Record<string, unknown> {
  * `tenantId` path (tenants, users, ...) are read as-is.
  */
 export function buildTenantPinnedRead(
-    read: (args: never) => Promise<unknown>,
+    read: HookReadInput,
     tenantId: string,
 ): HookRead {
-    const run = read as unknown as HookRead;
+    const run: HookRead = read;
     return (args) => {
         const key = args.modelKey || (typeof args.category === "string" ? args.category : "");
         if (!isTenantScopedModel(args.models?.[key])) return run(args);

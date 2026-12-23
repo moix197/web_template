@@ -57,7 +57,7 @@ describe("fetchSystemCategory", () => {
 
         const [account] = await fetchSystemCategory("merchantAccounts");
 
-        expect(account.credentials).toEqual({ pp_client_id: "public-client-id" });
+        expect(account!.credentials).toEqual({ pp_client_id: "public-client-id" });
         expect(account).not.toHaveProperty("webhookSecret");
         expect(account).not.toHaveProperty("meta");
         expect(account).toEqual(
@@ -81,7 +81,7 @@ describe("fetchSystemCategory", () => {
     it("pins reads to the system tenant", async () => {
         vi.mocked(getDataFromDb).mockResolvedValueOnce([]);
         await fetchSystemCategory("plans");
-        expect(vi.mocked(getDataFromDb).mock.calls[0][0].data).toEqual({
+        expect(vi.mocked(getDataFromDb).mock.calls[0]![0].data).toEqual({
             tenantId: SYSTEM_TENANT_ID,
         });
     });

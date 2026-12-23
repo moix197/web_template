@@ -157,7 +157,7 @@ function FlipSection({
                                 isBookCoverActive ? "lg:-translate-x-1/4" : ""
                             } `}
                         >
-                            {/* @ts-expect-error */}
+                            {/* @ts-expect-error react-pageflip's prop types require every option (TS2740) though this usage omits many of them */}
                             <HTMLFlipBook
                                 width={dimensions.width}
                                 height={dimensions.height}

@@ -24,6 +24,7 @@ import * as path from "path";
 dotenv.config({ path: path.resolve(__dirname, "../../../.env"), quiet: true });
 
 import { connectToDatabase, getDataFromDb, setDatabaseConfig, updateItemFromDb } from "@moix197/db/server";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import { basicModels } from "../src/data/models/models";
 import {
     formatAccountNormalisationPlan,
@@ -46,7 +47,7 @@ async function applyRewrites(plan: AccountNormalisationPlan): Promise<void> {
             done += 1;
         } catch (error) {
             // e.g. a user with the normalised account was created meanwhile
-            console.error(`  skipped ${r.userId}: ${(error as Error)?.message}`);
+            console.error(`  skipped ${r.userId}: ${readProperty(error, "message")}`);
         }
     }
     console.log(`Rewrote ${done} of ${plan.rewrites.length}.`);
@@ -77,7 +78,7 @@ async function main(): Promise<void> {
 
 main()
     .then(() => process.exit(0))
-    .catch((error) => {
+    .catch((error: unknown) => {
         console.error(error);
         process.exit(1);
     });

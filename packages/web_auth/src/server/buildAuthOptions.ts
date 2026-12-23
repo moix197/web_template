@@ -12,6 +12,7 @@ import {
 } from "./sessionPolicy";
 import { isBannedSystemRole } from "./sessionUser";
 import { normalizeEmail } from "@moix197/helpers/src/normalizeEmail";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 
 export interface AuthUserRecord {
@@ -142,7 +143,7 @@ export function buildAuthOptions({
             async redirect({ url, baseUrl }) {
                 return resolveAuthRedirect(url, baseUrl);
             },
-            async jwt({ token, user, trigger, session }) {
+            async jwt({ token, user, trigger }) {
                 // When user logs in
                 if (user) {
                     // Runs only at sign-in, right after `signIn` resolved this
@@ -240,7 +241,7 @@ export function buildAuthOptions({
                     userDbData = await userAccounts.findOrCreateByEmail(email, userData);
                 } catch (error) {
                     // e.g. several legacy accounts match: refuse, never guess
-                    console.error("[auth] sign-in refused: user account lookup failed:", (error as Error)?.name);
+                    console.error("[auth] sign-in refused: user account lookup failed:", readProperty(error, "name"));
                     return false;
                 }
 

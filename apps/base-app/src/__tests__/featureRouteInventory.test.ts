@@ -56,7 +56,7 @@ function source(route: string): string {
 function usesCustomApiHandler(code: string): boolean {
     if (!CUSTOM_HANDLER_IMPORT.test(code)) return false;
     const exports = [...code.matchAll(METHOD_EXPORT)];
-    return exports.length > 0 && exports.every(([, , rest]) => WRAPPED_EXPORT.test(rest));
+    return exports.length > 0 && exports.every(([, , rest]) => WRAPPED_EXPORT.test(rest!));
 }
 
 /** Why a feature route escapes the gate, or null when it is gated. */

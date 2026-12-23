@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type Model } from "mongoose";
 
 export interface QueueJobHistoryDoc {
     _id: Types.ObjectId;
@@ -52,7 +52,7 @@ QueueJobHistorySchema.index({ completedAt: 1 }, { expireAfterSeconds: 1209600 })
 // Idempotency: prevent duplicate records for the same job + status
 QueueJobHistorySchema.index({ jobId: 1, status: 1 }, { unique: true });
 
-const QueueJobHistory =
+const QueueJobHistory: Model<QueueJobHistoryDoc> =
     models.QueueJobHistory ||
     model<QueueJobHistoryDoc>("QueueJobHistory", QueueJobHistorySchema);
 

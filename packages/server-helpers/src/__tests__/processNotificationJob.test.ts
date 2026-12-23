@@ -196,7 +196,7 @@ describe("processNotificationJob (regression after buildNotifications refactor)"
 
 		await processNotificationJob(job, config);
 
-		const findCall = config.models.userTenants.find.mock.calls[0][0];
+		const findCall = config.models.userTenants.find.mock.calls[0]![0];
 		expect(findCall.status).toBe("active");
 		expect(findCall.tenantId).toBeInstanceOf(Types.ObjectId);
 		expect(String(findCall.tenantId)).toBe(TENANT_ID.toString());
@@ -431,7 +431,7 @@ describe("processNotificationJob (regression after buildNotifications refactor)"
 
 		await processNotificationJob(job, config);
 
-		const findCall = config.models.userTenants.find.mock.calls[0][0];
+		const findCall = config.models.userTenants.find.mock.calls[0]![0];
 		expect(String(findCall.tenantId)).toBe(TENANT_ID.toString());
 
 		const insertedArg = getLastCallArg<{ data: { tenantId: unknown } }>(
@@ -529,7 +529,7 @@ describe("processNotificationJob — i18n (Phase 2)", () => {
 			expect.objectContaining({ getDataFromDb: expect.any(Function) }),
 		);
 		// Verify tenantId value matches TENANT_ID regardless of type
-		const actualTenantId = mockLocalizeFieldsForTenant.mock.calls[0][2];
+		const actualTenantId = mockLocalizeFieldsForTenant.mock.calls[0]![2];
 		expect(String(actualTenantId)).toBe(TENANT_ID.toString());
 	});
 

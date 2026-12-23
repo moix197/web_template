@@ -23,7 +23,7 @@ describe("incrementItemFieldInDb", () => {
 
         expect(result).toBe(updated);
         expect(tokens.findOneAndUpdate).toHaveBeenCalledTimes(1);
-        const [filter, update, options] = tokens.findOneAndUpdate.mock.calls[0];
+        const [filter, update, options] = tokens.findOneAndUpdate.mock.calls[0]!;
         expect(filter).toEqual({ _id: new ObjectId(ITEM), attempts: { $lt: 5 } });
         expect(update).toEqual({ $inc: { attempts: 1 } });
         expect(options).toEqual(expect.objectContaining({ returnDocument: "after" }));
@@ -40,7 +40,7 @@ describe("incrementItemFieldInDb", () => {
                 models: { verificationTokens: tokens },
             }),
         ).resolves.toBeNull();
-        expect(tokens.findOneAndUpdate.mock.calls[0][1]).toEqual({ $inc: { attempts: 2 } });
+        expect(tokens.findOneAndUpdate.mock.calls[0]![1]).toEqual({ $inc: { attempts: 2 } });
     });
 });
 
@@ -105,7 +105,7 @@ describe("incrementItemFieldInDb input validation", () => {
     it("accepts nested paths and negative integers", async () => {
         const models = makeModels();
         await call({ field: "stats.count", amount: -2 }, models);
-        expect(models.verificationTokens.findOneAndUpdate.mock.calls[0][1]).toEqual({ $inc: { "stats.count": -2 } });
+        expect(models.verificationTokens.findOneAndUpdate.mock.calls[0]![1]).toEqual({ $inc: { "stats.count": -2 } });
     });
 
     // Regression: transformObjectIds rewrote the caller's filter in place.
@@ -116,6 +116,6 @@ describe("incrementItemFieldInDb input validation", () => {
         await call({ filter }, models);
         expect(filter).toEqual(snapshot);
         expect(typeof filter._id).toBe("string");
-        expect(models.verificationTokens.findOneAndUpdate.mock.calls[0][0]._id).toEqual(new ObjectId(ITEM));
+        expect(models.verificationTokens.findOneAndUpdate.mock.calls[0]![0]._id).toEqual(new ObjectId(ITEM));
     });
 });

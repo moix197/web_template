@@ -80,8 +80,8 @@ export function buildDraftGenerateInput(params: DraftGeneratorParams): GenerateI
         },
     ];
 
-    const hasAttachments = email.attachments && email.attachments.length > 0;
-    const attachmentNote = hasAttachments ? buildAttachmentNote(email.attachments!) : undefined;
+    const { attachments } = email;
+    const attachmentNote = attachments && attachments.length > 0 ? buildAttachmentNote(attachments) : undefined;
 
     return {
         content: email.body,

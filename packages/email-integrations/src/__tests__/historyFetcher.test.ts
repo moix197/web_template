@@ -83,7 +83,7 @@ describe("fetchHistorySince", () => {
 
         expect(result.messageIds).toEqual(["msg1", "msg2"]);
         expect(mockHistoryList).toHaveBeenCalledTimes(2);
-        const secondCall = mockHistoryList.mock.calls[1][0];
+        const secondCall = mockHistoryList.mock.calls[1]![0];
         expect(secondCall.pageToken).toBe("page2");
     });
 

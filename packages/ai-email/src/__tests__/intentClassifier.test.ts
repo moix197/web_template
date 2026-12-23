@@ -169,7 +169,7 @@ describe("classifyIntent", () => {
 
         await classifyIntent(TEST_EMAIL, STUB_CLIENT, STUB_MODEL);
 
-        const callArgs = mockClassify.mock.calls[0][0];
+        const callArgs = mockClassify.mock.calls[0]![0];
         expect(callArgs.intents).toHaveLength(14);
 
         const intentNames = callArgs.intents.map((i: { name: string }) => i.name);

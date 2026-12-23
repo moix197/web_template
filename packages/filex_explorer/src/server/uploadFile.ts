@@ -39,7 +39,7 @@ async function uploadFile({
     uploadedByDisplay,
     tenantId,
 }: UploadFileProps) {
-    assertValidUploadInput({ file, imageCategory, parentFolderId, subFolder, tenantId });
+    const verifiedTenantId = assertValidUploadInput({ file, imageCategory, parentFolderId, subFolder, tenantId });
 
     const sanitizedFileName = sanitizeFileName(file.name);
     const mimeType = getStoredMimeType(file.type);
@@ -56,7 +56,7 @@ async function uploadFile({
     // parentId comes from the client: only a folder of this tenant inside the
     // authorized item folder (never a bare findById on the client value).
     const parentFolder = parentId
-        ? await findTenantParentFolder(fileSystemModel, parentId, tenantId as string, rootParent?.path)
+        ? await findTenantParentFolder(fileSystemModel, parentId, verifiedTenantId, rootParent?.path)
         : null;
 
     // If subFolder is provided, create/get subfolder within parent
@@ -123,14 +123,14 @@ async function uploadFile({
     return fileDoc;
 }
 
-// Rejects client input before any DB or storage side effect.
+// Rejects client input before any DB or storage side effect; returns the verified tenant id.
 function assertValidUploadInput({
     file,
     imageCategory,
     parentFolderId,
     subFolder,
     tenantId,
-}: Pick<UploadFileProps, "file" | "imageCategory" | "parentFolderId" | "subFolder" | "tenantId">) {
+}: Pick<UploadFileProps, "file" | "imageCategory" | "parentFolderId" | "subFolder" | "tenantId">): string {
     if (!file) {
         throw new Error("Couldn't upload the file");
     }
@@ -144,6 +144,7 @@ function assertValidUploadInput({
     if (subFolder !== undefined && subFolder !== "" && !isSafeStorageSegment(subFolder)) {
         throw new Error("Invalid sub folder");
     }
+    return tenantId;
 }
 
 interface uploadFileToSupabase {

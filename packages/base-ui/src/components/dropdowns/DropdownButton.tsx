@@ -65,6 +65,7 @@ export function DropdownButton({
 
         // If action requires confirmation, show modal
         if (action.confirmModal && !action.disabled) {
+            // Unchecked: `e` is only omitted by callers outside click handlers.
             setPendingAction({ index, action, event: e as React.MouseEvent });
             setConfirmModalOpen(true);
             return;
@@ -82,6 +83,7 @@ export function DropdownButton({
         setLoadingStates((prev) => ({ ...prev, [index]: true }));
 
         try {
+            // Unchecked: same as above; onClick's signature requires an event.
             await action.onClick(e as React.MouseEvent);
         } catch (error) {
             console.error("Error executing dropdown action:", error);

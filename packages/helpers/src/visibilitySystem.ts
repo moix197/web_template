@@ -156,8 +156,9 @@ export function buildVisibilityRulesQuery(
         return { visibility: { $in: [] } }; // No accessible visibilities
     }
 
-    return visibilityConditions.length === 1
-        ? visibilityConditions[0]
+    const [onlyCondition] = visibilityConditions;
+    return visibilityConditions.length === 1 && onlyCondition
+        ? onlyCondition
         : { $or: visibilityConditions };
 }
 

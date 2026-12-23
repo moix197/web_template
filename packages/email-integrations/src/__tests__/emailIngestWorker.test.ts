@@ -163,7 +163,7 @@ function makeJob(id: string, data: unknown): QueueJob<unknown> {
 function registerAndGetCallback(config: ReturnType<typeof makeConfig>) {
     initializeEmailIngestWorker(config);
     expect(mockRegisterWorker).toHaveBeenCalledWith("email_ingest", expect.any(Function));
-    return mockRegisterWorker.mock.calls[mockRegisterWorker.mock.calls.length - 1][1];
+    return mockRegisterWorker.mock.calls[mockRegisterWorker.mock.calls.length - 1]![1];
 }
 
 describe("emailIngestWorker — EMAIL_INGEST job type", () => {
@@ -487,7 +487,7 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
 
         await handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }));
 
-        const lastUpdate = config.updateItemFromDb.mock.calls[config.updateItemFromDb.mock.calls.length - 1][0];
+        const lastUpdate = config.updateItemFromDb.mock.calls[config.updateItemFromDb.mock.calls.length - 1]![0];
         expect(lastUpdate.data.syncStatus).toBe("ok");
         expect(lastUpdate.data.historyId).toBe(HISTORY_ID);
     });
@@ -542,7 +542,7 @@ describe("emailIngestWorker — afterNew hook lookups", () => {
 
         await handler(makeJob("j1", { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID }));
 
-        const getCb = mockRunConfigActions.mock.calls[0][0].getCb;
+        const getCb = mockRunConfigActions.mock.calls[0]![0].getCb;
         config.getDataFromDb.mockClear();
         const projects = { schema: { path: (p: string) => (p === "tenantId" ? {} : undefined) } };
         await getCb({ category: "projects", data: { _id: "p1", tenantId: "other" }, models: { projects } });

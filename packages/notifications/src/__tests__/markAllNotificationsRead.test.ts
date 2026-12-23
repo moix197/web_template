@@ -11,7 +11,7 @@ function sentBody(
     fetchFn: Mock<(url: string, init: { body: string }) => Promise<unknown>>,
     call: number,
 ): { ids: string[]; category: string; activeTenant: { _id: string } } {
-    return JSON.parse(fetchFn.mock.calls[call][1].body);
+    return JSON.parse(fetchFn.mock.calls[call]![1].body);
 }
 
 describe("markAllNotificationsRead", () => {

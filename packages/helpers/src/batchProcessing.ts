@@ -54,8 +54,7 @@ export async function processInBatches<T, R>(
         );
 
         // Collect results and log errors
-        for (let j = 0; j < batchResults.length; j++) {
-            const result = batchResults[j];
+        for (const [j, result] of batchResults.entries()) {
             const globalIndex = i + j;
 
             if (result.status === "fulfilled") {
@@ -65,7 +64,8 @@ export async function processInBatches<T, R>(
                     `[BatchProcessing] Item ${globalIndex} failed:`,
                     result.reason
                 );
-                // Push error as result (or could push null/undefined)
+                // Push error as result (or could push null/undefined).
+                // Unchecked: the rejection reason is untyped; callers get it in R[] by design.
                 results.push(result.reason as R);
             }
         }
@@ -144,8 +144,7 @@ export async function processInBatchesWithProgress<T, R>(
         );
 
         // Collect results and count success/failures
-        for (let j = 0; j < batchResults.length; j++) {
-            const result = batchResults[j];
+        for (const [j, result] of batchResults.entries()) {
             const globalIndex = i + j;
 
             if (result.status === "fulfilled") {
@@ -156,6 +155,7 @@ export async function processInBatchesWithProgress<T, R>(
                     `[BatchProcessing] Item ${globalIndex} failed:`,
                     result.reason
                 );
+                // Unchecked: the rejection reason is untyped; callers get it in R[] by design.
                 results.push(result.reason as R);
                 failed++;
             }

@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { useNotificationActions } from "@moix197/notifications";
+import {
+    useNotificationActions,
+    notificationFromResponse,
+} from "@moix197/notifications";
+import { isRecord, readProperty } from "@moix197/helpers";
 import { getCall, postCall } from "@moix197/base-ui";
 import { usePathname } from "@moix197/next-ui";
 import React from "react";
@@ -59,21 +63,24 @@ function FileExplorer({
             data: JSON.stringify(newValObj),
         });
 
-        data?.result?.value?.push({
+        const value = readProperty(readProperty(data, "result"), "value");
+        const entries: unknown[] | undefined = Array.isArray(value) ? value : undefined;
+
+        entries?.push({
             name: imageCategory,
             isDirectory: true,
             path: imageCategory,
         });
 
         if (useItemIdAsImageParent) {
-            data?.result?.value?.push({
+            entries?.push({
                 name: getParentFolderIdFromURL(),
                 isDirectory: true,
                 path: `${imageCategory}/${getParentFolderIdFromURL()}`,
             });
         }
 
-        setFiles(data?.result?.value);
+        setFiles((entries ?? []).filter(isRecord));
         setIsLoading(false);
     }
 
@@ -114,7 +121,7 @@ function FileExplorer({
             tenantId: activeTenantId,
         });
 
-        showNotification(result);
+        showNotification(notificationFromResponse(result));
         setIsLoading(false);
         loadContentData();
     };
@@ -124,8 +131,8 @@ function FileExplorer({
     }
 
     async function handleFileUploaded(response: string) {
-        const result = JSON.parse(response);
-        showNotification(result);
+        const result: unknown = JSON.parse(response);
+        showNotification(notificationFromResponse(result));
         loadContentData();
     }
 
@@ -135,14 +142,18 @@ function FileExplorer({
             id: item?._id,
             tenantId: activeTenantId,
         });
-        showNotification(result);
+        showNotification(notificationFromResponse(result));
     }
 
     function confirmSelectionAndReturnValue(selectedValue: FileEntry[]) {
-        if (selectedValue[0].isDirectory) return;
+        const selected = selectedValue[0];
+        if (!selected) {
+            throw new TypeError("Cannot read properties of undefined (reading 'isDirectory')");
+        }
+        if (selected.isDirectory) return;
         if (confirm("Do you want to use this image?")) {
             setValue(
-                `${process.env.NEXT_PUBLIC_IMAGE_BASE_URL}/${selectedValue[0].path}`
+                `${process.env.NEXT_PUBLIC_IMAGE_BASE_URL}/${selected.path}`
             );
             setIsModalOpen(false);
         }
@@ -159,9 +170,7 @@ function FileExplorer({
                     enableFilePreview
                     filePreviewPath={`${process.env.NEXT_PUBLIC_IMAGE_BASE_URL}${imageCategory}`}
                     onCreateFolder={handleCreateFolder}
-                    // @ts-ignore
                     onFileUploading={handleFileUploading}
-                    // @ts-ignore
                     onFileUploaded={handleFileUploaded}
                     onLayoutChange={handleLayoutChange}
                     onRename={handleRename}

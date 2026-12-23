@@ -495,7 +495,8 @@ function validateMentionsArray(value: unknown) {
     }
 
     // Validate each mention object
-    for (const mention of value as unknown[]) {
+    const mentions: unknown[] = value;
+    for (const mention of mentions) {
         // Each mention must be an object
         if (!isObjectLike(mention)) {
             return {
@@ -584,7 +585,8 @@ function createMultiSelectValidator(options: readonly SelectOption[]) {
         if (!Array.isArray(value)) {
             return { err: true, message: "Invalid options selected" };
         }
-        for (const item of value) {
+        const items: unknown[] = value;
+        for (const item of items) {
             if (typeof item !== "string") {
                 return { err: true, message: "Invalid options selected" };
             }

@@ -31,7 +31,7 @@ function parseActiveVarNames(body: string): string[] {
         const line = rawLine.trim();
         if (line === "" || line.startsWith("#")) continue; // skip blanks + comments
         const match = line.match(/^([A-Z0-9_]+)\s*=/);
-        if (match) names.push(match[1]);
+        if (match) names.push(match[1]!);
     }
     return names;
 }

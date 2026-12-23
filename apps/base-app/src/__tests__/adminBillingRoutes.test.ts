@@ -98,7 +98,7 @@ describe("POST /api/admin/billing/actions/[action]", () => {
         expect(json).toEqual(
             expect.objectContaining({ err: false, result: expect.objectContaining({ applied: true, status: "void" }) }),
         );
-        const { operations } = db.addItemsWithTransaction.mock.calls[0][0];
+        const { operations } = db.addItemsWithTransaction.mock.calls[0]![0];
         expect(operations.map((o: { type: string; category: string }) => `${o.type}:${o.category}`)).toEqual(["update:invoices", "insert:auditLogs"]);
         expect(operations[1].data).toEqual(
             expect.objectContaining({ tenantId: SYSTEM, reason: REASON, actorUserId: "64b0000000000000000000e1" }),

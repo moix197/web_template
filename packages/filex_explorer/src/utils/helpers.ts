@@ -4,6 +4,7 @@ import { getStorageClient, getFileExplorerConfig } from "../../config";
 import fs from "fs";
 import type { FileSystemEntry, FileSystemDoc, FolderRef } from "../types";
 import { assertFileSystemModel, isFileSystemDoc, isFolderRef } from "./fileSystemDoc";
+import { requireUploadsRoot } from "./uploadsRoot";
 const config = getFileExplorerConfig();
 
 async function getRelatedPaths(
@@ -28,21 +29,15 @@ async function getRelatedPaths(
 		itemPath = `${parentDbItem.path}/${name}`;
 	}
 
-	let fullItemPath, fullParentFolderPath;
+	let fullItemPath: string, fullParentFolderPath: string;
 
 	if (process.env.STORAGE_ENVIROMENT == "supabase") {
 		fullItemPath = `${process.env.UPLOADS_ROOT_PATH}/${itemPath}`;
 		fullParentFolderPath = `${process.env.UPLOADS_ROOT_PATH}/${parentFolderPath}`;
 	} else {
 		//this one adds the BASE route in
-		fullItemPath = path.resolve(
-			process.env.UPLOADS_ROOT_PATH as string,
-			itemPath
-		);
-		fullParentFolderPath = path.resolve(
-			process.env.UPLOADS_ROOT_PATH as string,
-			parentFolderPath
-		);
+		fullItemPath = path.resolve(requireUploadsRoot(), itemPath);
+		fullParentFolderPath = path.resolve(requireUploadsRoot(), parentFolderPath);
 	}
 
 	return { itemPath, fullItemPath, parentFolderPath, fullParentFolderPath };

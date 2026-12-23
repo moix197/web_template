@@ -93,7 +93,7 @@ function interpolateWithEmptyFallback(
 	data: Record<string, unknown>
 ): string {
 	if (!template) return "";
-	return template.replace(/\{([^}]+)\}/g, (_match, path) => {
+	return template.replace(/\{([^}]+)\}/g, (_match, path: string) => {
 		const value = getByPathStrict(data, String(path).trim());
 		if (value === undefined || value === null || value === "") return "";
 		return String(value);
@@ -176,6 +176,7 @@ export async function buildNotifications(
 		itemValues
 	);
 	const linkItemId = getByPathStrict(itemValues, notification.linkTo.itemId);
+	// Unchecked item values: the notifications model casts the title to a string on insert.
 	const itemTitle =
 		(getByPathStrict(itemValues, "title") as string | undefined) ||
 		(getByPathStrict(itemValues, "name") as string | undefined) ||

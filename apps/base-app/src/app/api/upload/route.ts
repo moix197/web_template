@@ -73,7 +73,7 @@ async function uploadFileRoute(req: Request) {
         requiredPermissions: [`fileSystem:create`],
         category: "userTenants",
         models: basicModels,
-        data: tenantId ? { tenantId: tenantId as string } : undefined,
+        data: tenantId ? { tenantId } : undefined,
         populate: { path: "tenantId" },
     });
 
@@ -134,14 +134,21 @@ async function uploadFileRoute(req: Request) {
         };
     }
 
+    // Unreachable: the access check above refuses anything but strings.
+    if (typeof imageCategory !== "string" || typeof parentFolderId !== "string") {
+        throw new Error("Invalid parent item");
+    }
+
     // STEP 4: Upload file with user info
-    let uploadedFile;
+    let uploadedFile: Awaited<ReturnType<typeof uploadFile>>;
     try {
         uploadedFile = await uploadFile({
+            // Multipart fields may be missing, text or a file: uploadFile refuses a
+            // `file` without a size, a `parentId` that is no folder id and an unsafe `subFolder`.
             file: file as File,
-            parentId: parentId as string,
-            imageCategory: imageCategory as string,
-            parentFolderId: parentFolderId as string,
+            parentId: parentId as string | undefined,
+            imageCategory,
+            parentFolderId,
             subFolder: subFolder as string | undefined,
             uploadedBy: userTenant._id.toString(),
             uploadedByDisplay: {
@@ -167,16 +174,16 @@ async function uploadFileRoute(req: Request) {
     // attachDocumentReference writes the file metadata onto the parent item and
     // stores the back-reference on the filesystem doc for O(1) delete cleanup.
     // On failure the helper rolls back the parent write; we then roll back the upload.
-    if (subFolder && uploadedFile) {
+    if (typeof subFolder === "string" && subFolder && uploadedFile) {
         const activeTenantId = userTenant.tenantId._id
             ? userTenant.tenantId._id.toString()
             : userTenant.tenantId.toString();
 
         const attachResult = await attachDocumentReference(
             uploadedFile._id.toString(),
-            imageCategory as string,
-            parentFolderId as string,
-            subFolder as string,
+            imageCategory,
+            parentFolderId,
+            subFolder,
             {
                 fileId: uploadedFile._id.toString(),
                 name: uploadedFile.name,

@@ -41,12 +41,12 @@ describe("disconnectRealtimeUser", () => {
 
     it("posts only the membership id for a userTenant target", async () => {
         await disconnectRealtimeUser({ userTenantId: USER_TENANT_ID });
-        expect(fetchSpy.mock.calls[0][1].body).toBe(JSON.stringify({ userTenantId: USER_TENANT_ID }));
+        expect(fetchSpy.mock.calls[0]![1].body).toBe(JSON.stringify({ userTenantId: USER_TENANT_ID }));
     });
 
     it("posts only the tenant id for a deleted-tenant target", async () => {
         await expect(disconnectRealtimeUser({ tenantId: TENANT_ID })).resolves.toBe(true);
-        expect(fetchSpy.mock.calls[0][1].body).toBe(JSON.stringify({ tenantId: TENANT_ID }));
+        expect(fetchSpy.mock.calls[0]![1].body).toBe(JSON.stringify({ tenantId: TENANT_ID }));
     });
 
     it("is a no-op when realtime is disabled (Vercel mode)", async () => {
@@ -95,7 +95,7 @@ describe("disconnectRealtimeUser WS_SECRET resolution", () => {
         vi.unstubAllGlobals();
     });
 
-    const sentSecret = () => fetchSpy.mock.calls[0][1].headers["x-ws-secret"];
+    const sentSecret = () => fetchSpy.mock.calls[0]![1].headers["x-ws-secret"];
 
     it("APP_SECRET only → sends the derived WS_SECRET", async () => {
         vi.stubEnv("APP_SECRET", V);

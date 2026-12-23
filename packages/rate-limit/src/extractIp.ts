@@ -27,7 +27,9 @@ function canonicalIpv6(ip: string): string {
   const canonical = new URL(`http://[${ip}]/`).hostname.slice(1, -1);
   const mapped = IPV4_MAPPED_HEX.exec(canonical);
   if (!mapped) return canonical;
-  const [high, low] = [parseInt(mapped[1], 16), parseInt(mapped[2], 16)];
+  // Both capture groups always participate in a match.
+  const [, highHex = "", lowHex = ""] = mapped;
+  const [high, low] = [parseInt(highHex, 16), parseInt(lowHex, 16)];
   return [high >> 8, high & 255, low >> 8, low & 255].join(".");
 }
 
@@ -39,7 +41,7 @@ export function normalizeIp(raw: string | null | undefined): string | null {
   let value = raw?.trim() ?? "";
   if (value.length === 0 || value.length > MAX_IP_TEXT_LENGTH) return null;
   const bracketed = BRACKETED_IPV6.exec(value);
-  if (bracketed) value = bracketed[1];
+  if (bracketed) value = bracketed[1] ?? value; // the group always participates
   else value = IPV4_WITH_PORT.exec(value)?.[1] ?? value;
   value = value.replace(/%.*$/, "");
   const version = isIP(value);

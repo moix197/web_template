@@ -28,10 +28,11 @@ function groupByNormalisedAccount(rows: AccountRow[]): Map<string, Array<{ userI
 export function planAccountNormalisation(rows: AccountRow[]): AccountNormalisationPlan {
     const plan: AccountNormalisationPlan = { collisions: [], rewrites: [] };
     for (const [normalized, group] of groupByNormalisedAccount(rows)) {
+        const [first] = group;
         if (group.length > 1) {
             plan.collisions.push({ normalized, userIds: group.map((g) => g.userId) });
-        } else if (group[0].account !== normalized) {
-            plan.rewrites.push({ userId: group[0].userId, from: group[0].account, to: normalized });
+        } else if (first && first.account !== normalized) {
+            plan.rewrites.push({ userId: first.userId, from: first.account, to: normalized });
         }
     }
     return plan;

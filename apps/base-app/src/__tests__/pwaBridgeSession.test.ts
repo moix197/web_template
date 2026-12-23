@@ -75,7 +75,7 @@ describe("createBridgeSession", () => {
 
         expect(created.pollSecret).toMatch(/^[a-f0-9]{64}$/);
         expect(created.pairingCode).toMatch(/^[2-9A-HJ-NP-Z]{8}$/);
-        const stored = fns.addItemToDb.mock.calls[0][0].data;
+        const stored = fns.addItemToDb.mock.calls[0]![0].data;
         expect(stored).toEqual(expect.objectContaining({
             loginSessionId: created.loginSessionId,
             provider: "google",
@@ -91,7 +91,7 @@ describe("createBridgeSession", () => {
     it("records the owner of a gmail bridge and refuses one without owner", async () => {
         const { fns, db } = makeDb();
         await createBridgeSession("gmail", MODELS, { userId: USER_ID, tenantId: TENANT_ID, userTenantId: USER_TENANT_ID }, db, NOW);
-        expect(fns.addItemToDb.mock.calls[0][0].data).toEqual(expect.objectContaining({
+        expect(fns.addItemToDb.mock.calls[0]![0].data).toEqual(expect.objectContaining({
             gmailUserId: USER_ID, gmailTenantId: TENANT_ID, gmailUserTenantId: USER_TENANT_ID,
         }));
 
@@ -223,7 +223,7 @@ describe("captureGmailBridgeTokens / isPendingBridgeSession", () => {
         }, MODELS, db, NOW);
 
         expect(captured).toBe(true);
-        const call = fns.findOneAndUpdateInDb.mock.calls[0][0];
+        const call = fns.findOneAndUpdateInDb.mock.calls[0]![0];
         expect(call.filter).toEqual(expect.objectContaining({
             provider: "gmail",
             status: "pending",

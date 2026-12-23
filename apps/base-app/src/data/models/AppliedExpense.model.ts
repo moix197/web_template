@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type Model } from "mongoose";
 import { getNextSeqId } from "@moix197/db";
 import Counter from "./Counter.model";
 
@@ -132,7 +132,7 @@ AppliedExpenseSchema.pre("validate", async function () {
     }
 });
 
-const AppliedExpense =
+const AppliedExpense: Model<AppliedExpenseDoc> =
     models.AppliedExpense ||
     model<AppliedExpenseDoc>("AppliedExpense", AppliedExpenseSchema);
 

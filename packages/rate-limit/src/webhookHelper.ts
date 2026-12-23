@@ -38,6 +38,7 @@ export async function rateLimitWebhook(
 ): Promise<void> {
   const config = WEBHOOK_CONFIGS[opts.source];
   if (!config) throw new Error(`rateLimitWebhook: unknown source "${opts.source}"`);
+  // Unchecked: spreading a Partial over a union loses the discriminant; a caller-supplied `strategy` can mismatch the default's fields.
   const merged: RateLimitPolicy = { ...config.defaultPolicy, ...opts.policy } as RateLimitPolicy;
   const derivedKey = config.deriveKey(req);
   merged.key = derivedKey;

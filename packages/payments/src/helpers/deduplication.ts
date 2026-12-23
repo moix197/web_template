@@ -71,11 +71,10 @@ export async function findOrReturnExistingPaymentSession(
         models,
     });
 
-    if (!existingSubscriptions || existingSubscriptions.length === 0) {
+    const subscription = existingSubscriptions?.[0];
+    if (!subscription) {
         return { shouldCreateNew: true };
     }
-
-    const subscription = existingSubscriptions[0];
 
     // Check for valid checkout session linked to this subscription
     const existingCheckoutSessions: DedupCheckoutSession[] = await getDataFromDb({
@@ -91,16 +90,12 @@ export async function findOrReturnExistingPaymentSession(
         models,
     });
 
-    if (
-        !existingCheckoutSessions ||
-        existingCheckoutSessions.length === 0
-    ) {
+    const session = existingCheckoutSessions?.[0];
+    if (!session) {
         return { shouldCreateNew: true };
     }
 
-    const session = existingCheckoutSessions[0];
-
-    if (session?.status == "expired") {
+    if (session.status == "expired") {
         // Clean up: Mark subscription as expired to prevent orphaned records
         if (deps?.updateItemFromDb) {
             try {

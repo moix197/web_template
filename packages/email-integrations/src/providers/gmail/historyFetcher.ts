@@ -50,7 +50,9 @@ export async function fetchHistorySince(
                 for (const added of record.messagesAdded ?? []) {
                     const labelIds = added.message?.labelIds ?? [];
                     if (shouldIngestMessage(labelIds, excludedLabels)) {
-                        messageIds.push(added.message!.id!);
+                        const messageId = added.message?.id;
+                        if (!messageId) throw new Error("Gmail history entry has no message id");
+                        messageIds.push(messageId);
                     }
                 }
             }

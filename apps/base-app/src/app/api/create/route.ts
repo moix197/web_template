@@ -45,6 +45,8 @@ const deps = {
 
 async function create(): Promise<CreateResponse> {
   const ctx = getRequestContext();
+  // The auth config below only accepts a known `category`, and an ObjectId
+  // workspace unless it is "tenants". `data` is unchecked here.
   const body = ctx.body as CreateRequestBody;
   const { userToken, userTenant } = ctx;
   // Option B: only this write guard skips for bootstrap categories (no active tenant yet).
@@ -89,7 +91,7 @@ async function create(): Promise<CreateResponse> {
     undefined,
     undefined,
     activeTenantConfigs,
-  ).catch((err) =>
+  ).catch((err: unknown) =>
     console.error(
       `Failed to run access mirroring hook for ${body.category}:`,
       err,
@@ -121,10 +123,8 @@ export const POST = apiHandler(
         const b = ctx.body as CreateRequestBody | null;
         // Creating a workspace is not an action in the active one: no membership check, no tenant.
         if (b?.category === "tenants") return undefined;
-        return (
-          b?.activeTenant?._id ??
-          (b?.data?.tenantId as string | undefined)
-        );
+        const id: unknown = b?.activeTenant?._id ?? b?.data?.tenantId;
+        return typeof id === "string" ? id : undefined;
       },
       permissionsFrom: (ctx) => {
         const b = ctx.body as CreateRequestBody | null;

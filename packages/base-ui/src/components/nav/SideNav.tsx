@@ -126,10 +126,12 @@ function SideNav({
     const childMap = navItems.reduce(
       (acc, item) => {
         if (item.navParent) {
-          if (!acc[item.navParent]) {
-            acc[item.navParent] = [];
+          let siblings = acc[item.navParent];
+          if (!siblings) {
+            siblings = [];
+            acc[item.navParent] = siblings;
           }
-          acc[item.navParent].push(item);
+          siblings.push(item);
         }
         return acc;
       },
@@ -377,8 +379,9 @@ function SideNav({
                           const isChildActive = child.routeCategory
                             ? params?.category === child.routeCategory
                             : false;
+                          const childHref = child?.href;
 
-                          return child?.href ? (
+                          return childHref ? (
                             <SidebarMenuSubItem key={`nav-child-${childIndex}`}>
                               <SidebarMenuSubButton
                                 asChild
@@ -390,16 +393,16 @@ function SideNav({
                                 }
                               >
                                 <Link
-                                  href={child.href}
+                                  href={childHref}
                                   onClick={handleNavigationClick}
                                   onMouseEnter={
                                     !isTouch
-                                      ? () => handlePrefetch(child.href!)
+                                      ? () => handlePrefetch(childHref)
                                       : undefined
                                   }
                                   onTouchStart={
                                     isTouch
-                                      ? () => handlePrefetch(child.href!)
+                                      ? () => handlePrefetch(childHref)
                                       : undefined
                                   }
                                   className={cn(
@@ -453,17 +456,18 @@ function SideNav({
               : false;
 
             // Regular items without children
-            return item?.href ? (
+            const itemHref = item?.href;
+            return itemHref ? (
               <SidebarMenuItem key={`nav-item-${index}`} className="mb-0.5">
                 <SidebarMenuButton asChild isActive={isActive}>
                   <Link
-                    href={item.href}
+                    href={itemHref}
                     onClick={handleNavigationClick}
                     onMouseEnter={
-                      !isTouch ? () => handlePrefetch(item.href!) : undefined
+                      !isTouch ? () => handlePrefetch(itemHref) : undefined
                     }
                     onTouchStart={
-                      isTouch ? () => handlePrefetch(item.href!) : undefined
+                      isTouch ? () => handlePrefetch(itemHref) : undefined
                     }
                     className={cn(
                       "border-l-[2.5px] rounded-l-none uppercase",

@@ -88,7 +88,7 @@ describe("uiStrings namespaces — existence", () => {
 describe("uiStrings namespaces — bilingual completeness", () => {
     for (const ns of EXPECTED_NAMESPACES) {
         describe(`namespace: "${ns}"`, () => {
-            const nsObj = (uiStrings as Record<string, Record<string, unknown>>)[ns];
+            const nsObj = (uiStrings as Record<string, Record<string, unknown>>)[ns]!;
 
             const subKeys = Object.keys(nsObj ?? {});
 
@@ -101,13 +101,13 @@ describe("uiStrings namespaces — bilingual completeness", () => {
                     it(`has a non-empty English value`, () => {
                         const entry = nsObj[key] as Record<string, string>;
                         expect(typeof entry.en).toBe("string");
-                        expect(entry.en.length).toBeGreaterThan(0);
+                        expect(entry.en!.length).toBeGreaterThan(0);
                     });
 
                     it(`has a non-empty Spanish value`, () => {
                         const entry = nsObj[key] as Record<string, string>;
                         expect(typeof entry.es).toBe("string");
-                        expect(entry.es.length).toBeGreaterThan(0);
+                        expect(entry.es!.length).toBeGreaterThan(0);
                     });
                 });
             }

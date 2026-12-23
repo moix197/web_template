@@ -168,6 +168,14 @@ class QueueManagerClass {
         }
     }
 
+    /** The queue instance (BullMQ driver only), registered on first use. */
+    private getOrRegisterQueue(queueName: string): Queue {
+        this.registerQueue(queueName);
+        const queue = this.queues[queueName];
+        if (!queue) throw new Error(`Queue not registered locally: ${queueName}`);
+        return queue;
+    }
+
     /**
      * Register a worker for a specific queue
      */
@@ -289,8 +297,7 @@ class QueueManagerClass {
             throw new Error("Queue system not initialized");
         }
 
-        this.registerQueue(queueName);
-        const queue = this.queues[queueName];
+        const queue = this.getOrRegisterQueue(queueName);
 
         try {
             const jobOptions = {
@@ -328,11 +335,10 @@ class QueueManagerClass {
             throw new Error("Queue system not initialized");
         }
 
-        this.registerQueue(queueName);
-        const queue = this.queues[queueName];
+        const queue = this.getOrRegisterQueue(queueName);
 
         try {
-            await this.sweepLegacyRepeatablesOnce(queueName);
+            await this.sweepLegacyRepeatablesOnce(queueName, queue);
             await queue.upsertJobScheduler(
                 jobName,
                 { pattern: cronPattern, tz: "UTC" },
@@ -368,11 +374,10 @@ class QueueManagerClass {
             throw new Error("Queue system not initialized");
         }
 
-        this.registerQueue(queueName);
-        const queue = this.queues[queueName];
+        const queue = this.getOrRegisterQueue(queueName);
 
         try {
-            const legacyCount = await this.sweepLegacyRepeatablesOnce(queueName);
+            const legacyCount = await this.sweepLegacyRepeatablesOnce(queueName, queue);
             const schedulers = await queue.getJobSchedulers();
 
             for (const scheduler of schedulers) {
@@ -393,10 +398,10 @@ class QueueManagerClass {
      * once per process and queue. A failed sweep is retried on the next call.
      * Returns how many were removed (0 when the queue was already swept).
      */
-    private async sweepLegacyRepeatablesOnce(queueName: string): Promise<number> {
+    private async sweepLegacyRepeatablesOnce(queueName: string, queue: Queue): Promise<number> {
         if (this.legacySweptQueues.has(queueName)) return 0;
 
-        const count = await this.removeLegacyRepeatables(this.queues[queueName]);
+        const count = await this.removeLegacyRepeatables(queue);
         this.legacySweptQueues.add(queueName);
         return count;
     }
@@ -411,10 +416,10 @@ class QueueManagerClass {
     private async removeLegacyRepeatables(queue: Queue): Promise<number> {
         const backend = queue.getBackend();
         const range = await backend.getJobSchedulersRange(0, -1, true);
+        const ids = range.filter((_, index) => index % 2 === 0); // [id, score, id, score, ...]
         const legacyKeys = new Set<string>();
 
-        for (let i = 0; i < range.length; i += 2) {
-            const id = range[i];
+        for (const id of ids) {
             if (await backend.isJobScheduler(id)) continue;
             await queue.removeJobScheduler(id);
             legacyKeys.add(id);

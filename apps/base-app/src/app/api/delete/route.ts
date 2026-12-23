@@ -1,6 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { assertWorkspaceWritable } from "@/lib/workspaceWritable";
-import { requireRouteUserTenant } from "@/lib/routeContext";
+import { activeTenantIdFromBody, requireRouteUserTenant } from "@/lib/routeContext";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import {
@@ -35,9 +35,6 @@ import { z } from "zod";
 
 // Same exemptions as /api/update: membership and tenant rows stay manageable while paused.
 const SKIPPED_CATEGORIES = ["tenants", "users", "userTenants"];
-
-/** What tenantIdFrom reads from the raw body (before the handler parses it). */
-type DeleteBodyTenant = { activeTenant?: { _id?: string } };
 
 // category mirrors the auth middleware's requireCategory (`permissionsFrom: "body.category"`
 // already answers 400 errors.invalidCategory first). The ids never fail the parse: they are
@@ -289,8 +286,7 @@ export const POST = apiHandler(
             action: "delete",
             systemRoles: ["owner", "user"],
             permissionsFrom: "body.category",
-            tenantIdFrom: (ctx) =>
-                (ctx.body as DeleteBodyTenant | null)?.activeTenant?._id,
+            tenantIdFrom: activeTenantIdFromBody,
         },
         observability: {
             category: "body.category",

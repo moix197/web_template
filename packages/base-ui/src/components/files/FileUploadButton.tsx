@@ -5,6 +5,7 @@ import { SolidButton } from "../buttons/GeneralButtons";
 import { FaUpload } from "@react-icons/all-files/fa/FaUpload";
 import { useNotificationActions } from "@moix197/notifications";
 import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
+import { isRecord, readProperty, readPropertyStrict } from "@moix197/helpers";
 import type { DataRecord } from "@moix197/helpers";
 
 interface FileUploadButtonProps {
@@ -100,22 +101,24 @@ export function FileUploadButton({
                     body: formData,
                 });
 
-                const result = await response.json();
+                const result: unknown = await response.json();
 
-                if (result.err) {
+                // Strict read: a null body throws here, as before.
+                if (readPropertyStrict(result, "err")) {
                     errorCount++;
                     showNotification({
                         err: true,
                         message: interpolate(uiStrings.files.uploadFailedNamed[locale], {
                             name: file.name,
-                            reason: result.message,
+                            reason: readProperty(result, "message"),
                         }),
                     });
                 } else {
                     successCount++;
                     // Collect uploaded file data for callback
-                    if (result.value) {
-                        uploadedFiles.push(result.value);
+                    const uploaded = readProperty(result, "value");
+                    if (isRecord(uploaded)) {
+                        uploadedFiles.push(uploaded);
                     }
                 }
             } catch (error) {

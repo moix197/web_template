@@ -547,7 +547,7 @@ describe("/api/delete data scope", () => {
 
         await run(deletePost);
 
-        const [{ operations }] = m.addItemsWithTransaction.mock.calls[0];
+        const [{ operations }] = m.addItemsWithTransaction.mock.calls[0]!;
         expect(readProperty(operations[0], "filter")).toEqual({ _id: ITEM_A, tenantId: TENANT, recipientId: ME });
     });
 
@@ -561,7 +561,7 @@ describe("/api/delete data scope", () => {
             expect.objectContaining({ item: expect.objectContaining({ _id: ITEM_A }) }),
         );
         expect(m.session.commitTransaction.mock.invocationCallOrder[0]).toBeLessThan(
-            m.runAfterDeleteHooks.mock.invocationCallOrder[0],
+            m.runAfterDeleteHooks.mock.invocationCallOrder[0]!,
         );
     });
 
@@ -599,7 +599,7 @@ describe("/api/delete data scope", () => {
 // coalescing (id || _id || itemId), its id check and its check order.
 describe("/api/delete body", () => {
     function deletedFilter() {
-        const [{ operations }] = m.addItemsWithTransaction.mock.calls[0];
+        const [{ operations }] = m.addItemsWithTransaction.mock.calls[0]!;
         return readProperty(operations[0], "filter");
     }
 
@@ -708,7 +708,7 @@ describe("/api/bulkUpdate uses the /update per-item path", () => {
 
         await run(bulkUpdatePost);
 
-        const [{ data }] = m.updateItemFromDb.mock.calls[0];
+        const [{ data }] = m.updateItemFromDb.mock.calls[0]!;
         expect(data).toEqual(expect.objectContaining({ read: true }));
         expect(data).not.toHaveProperty("title");
     });
@@ -821,7 +821,7 @@ describe("writes by id require read visibility", () => {
         expect(result).not.toHaveProperty("scope");
         expect(m.buildReadVisibilityFilter).toHaveBeenCalledTimes(2);
         expect(m.runAccessMirroringHook.mock.invocationCallOrder[0]).toBeLessThan(
-            m.buildReadVisibilityFilter.mock.invocationCallOrder[1],
+            m.buildReadVisibilityFilter.mock.invocationCallOrder[1]!,
         );
     });
 
@@ -879,7 +879,7 @@ describe("writes by id require read visibility", () => {
 
         await run(deletePost);
 
-        const [{ operations }] = m.addItemsWithTransaction.mock.calls[0];
+        const [{ operations }] = m.addItemsWithTransaction.mock.calls[0]!;
         expect(readProperty(operations[0], "filter")).toEqual({ _id: ITEM_A, tenantId: TENANT, $and: [READABLE] });
     });
 

@@ -565,7 +565,7 @@ describe("useOptimisticUpdate", () => {
             await vi.advanceTimersByTimeAsync(300);
         });
 
-        const payload = vi.mocked(postCall).mock.calls[0][1];
+        const payload = vi.mocked(postCall).mock.calls[0]![1];
         expect(payload).not.toHaveProperty("_isPending");
         expect(payload).toEqual({ name: "New" });
     });

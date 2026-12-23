@@ -15,3 +15,8 @@ const LOCALE_VALUES = ["en", "es"] as const;
 export type Locale = (typeof LOCALE_VALUES)[number];
 
 export const SUPPORTED_LOCALES: readonly string[] = LOCALE_VALUES;
+
+/** Narrows a raw string to `Locale` (membership in `SUPPORTED_LOCALES`). */
+export function isLocale(value: string): value is Locale {
+    return SUPPORTED_LOCALES.includes(value);
+}

@@ -133,14 +133,14 @@ describe("templates", () => {
     it("industry.ts imports nothing from seed/ or custom/", () => {
         const imports = [...industryTs("acme", "Acme").matchAll(/from "([^"]+)"/g)].map((match) => match[1]);
         expect(imports.length).toBeGreaterThan(0);
-        expect(imports.filter((specifier) => /seed|custom/.test(specifier))).toEqual([]);
+        expect(imports.filter((specifier) => /seed|custom/.test(specifier!))).toEqual([]);
     });
 
     it("category configs use the key as data.name and v1 field types only", () => {
         for (const rel of ["config/acme_items.ts", "config/acme_activities.ts"]) {
             const name = path.basename(rel, ".ts");
             expect(byPath[rel]).toContain(`name: "${name}"`);
-            const types = [...byPath[rel].matchAll(/type: "([a-zA-Z]+)"/g)].map((match) => match[1]);
+            const types = [...byPath[rel]!.matchAll(/type: "([a-zA-Z]+)"/g)].map((match) => match[1]);
             expect(types.length).toBeGreaterThan(0);
             for (const type of types) expect(["text", "textarea", "number", "checkbox", "date", "select", "searchableSelect"]).toContain(type);
         }
@@ -148,7 +148,7 @@ describe("templates", () => {
     });
 
     it("the seed has 3 items and 2 activities with natural keys", () => {
-        const seed = byPath["seed/demo.ts"];
+        const seed = byPath["seed/demo.ts"]!;
         expect(seed.match(/category: "acme_items"/g)).toHaveLength(3);
         expect(seed.match(/category: "acme_activities"/g)).toHaveLength(2);
         expect(seed.match(/matchOn:/g)).toHaveLength(5);

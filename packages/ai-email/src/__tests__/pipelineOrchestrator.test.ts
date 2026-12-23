@@ -1009,7 +1009,7 @@ describe("runDraftGeneration", () => {
     });
 
     function sentBody(): string {
-        const [params] = vi.mocked(generateDraft).mock.calls[0];
+        const [params] = vi.mocked(generateDraft).mock.calls[0]!;
         return params.email.body;
     }
 
@@ -1038,9 +1038,9 @@ describe("runDraftGeneration", () => {
         await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
 
         const [kept, marker] = sentBody().split("\n\n[Message truncated");
-        expect(kept.length).toBeLessThanOrEqual(2000);
-        expect(kept.endsWith("word")).toBe(true);
-        expect(marker).toContain(`first ${kept.length} of ${longBody.trim().length} characters`);
+        expect(kept!.length).toBeLessThanOrEqual(2000);
+        expect(kept!.endsWith("word")).toBe(true);
+        expect(marker).toContain(`first ${kept!.length} of ${longBody.trim().length} characters`);
     });
 
     // Only deduplicated MIME types are stored (no filenames / disposition), which cannot
@@ -1477,7 +1477,7 @@ describe("runValidation", () => {
         const set = readyCall![0].customUpdateField.$set;
         expect(set.draftReply).toBe("Hi Ana,\nThanks for your message.");
         expect(set.policyViolations).toEqual([expect.stringContaining("untrusted_marker_in_reply: ")]);
-        expect(vi.mocked(validateResponse).mock.calls[0][0].response).toBe("Hi Ana,\nThanks for your message.");
+        expect(vi.mocked(validateResponse).mock.calls[0]![0].response).toBe("Hi Ana,\nThanks for your message.");
     });
 
     it("leaves a draft without marker lines untouched", async () => {
@@ -1652,7 +1652,7 @@ describe("runValidation", () => {
 
             await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
 
-            const payload = vi.mocked(QueueManager.addJob).mock.calls[0][2];
+            const payload = vi.mocked(QueueManager.addJob).mock.calls[0]![2];
             expect(payload).not.toHaveProperty("userContext.senderId");
             expect(payload).toHaveProperty("userContext.tenantId", TENANT_ID);
         });
@@ -2794,9 +2794,9 @@ describe("prompt size budget (AI_LLM_MAX_INPUT_CHARS) and leak-check sources", (
 
         await runClassification(makeJobData(), deps);
 
-        const [input] = vi.mocked(classifyIntent).mock.calls[0];
+        const [input] = vi.mocked(classifyIntent).mock.calls[0]!;
         const [kept, marker] = input.body.split("\n\n[Message truncated");
-        expect(kept.length).toBeLessThanOrEqual(mockAiConfig.classifyMaxBodyChars);
+        expect(kept!.length).toBeLessThanOrEqual(mockAiConfig.classifyMaxBodyChars);
         expect(marker).toContain("of 2999 characters");
         expect(input.subject).toHaveLength(MAX_PROMPT_SUBJECT_CHARS);
     });
@@ -2823,7 +2823,7 @@ describe("prompt size budget (AI_LLM_MAX_INPUT_CHARS) and leak-check sources", (
 
         await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
 
-        const [params] = vi.mocked(generateDraft).mock.calls[0];
+        const [params] = vi.mocked(generateDraft).mock.calls[0]!;
         expect(draftPromptChars(params)).toBeLessThanOrEqual(8000);
         expect(params.contextData.threadHistory.length).toBeLessThan(5);
         expect(params.contextData.categories).toEqual(contextSnapshot.categories);

@@ -22,7 +22,7 @@ export const AWAITING_ACTIVATION_STATUSES: readonly SubscriptionStatus[] = [
 ];
 
 export function isAwaitingActivation(status: unknown): boolean {
-    return AWAITING_ACTIVATION_STATUSES.includes(status as SubscriptionStatus);
+    return AWAITING_ACTIVATION_STATUSES.some((awaiting) => awaiting === status);
 }
 
 interface GuardDeps {

@@ -143,7 +143,7 @@ describe("setupWorkers (inline driver)", () => {
 
         await ensureWorkersReady();
 
-        const claim = mocks.setRecurringRunClaim.mock.calls[0][0] as (key: string, occurrence: Date) => Promise<boolean>;
+        const claim = mocks.setRecurringRunClaim.mock.calls[0]![0] as (key: string, occurrence: Date) => Promise<boolean>;
         const occurrence = new Date("2026-12-09T00:00:00Z");
         await claim("queue:job", occurrence);
         expect(mocks.claimRecurringJobRun).toHaveBeenCalledWith(

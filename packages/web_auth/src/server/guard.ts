@@ -297,14 +297,12 @@ function allowedFieldsForAction(
   const base = new Set<string>();
 
   for (const formValue of formValues) {
-    const fieldRoleList = formValue?.access?.[action] as string[] | undefined;
-    const explicitPerms = formValue?.access?.[`${action}Perms` as const] as
-      | string[]
-      | undefined;
+    const fieldRoleList = formValue?.access?.[action];
+    const explicitPerms = formValue?.access?.[`${action}Perms`];
 
     const cfgPass = fieldRoleList
       ? roleAllowed(fieldRoleList, roles.tenantRole)
-      : canDoCategory(configForCategory, action as "read" | "update", roles);
+      : canDoCategory(configForCategory, action, roles);
 
     const implicitPerms = [
       `${categoryName}.fields:${formValue.name}:${action}`,

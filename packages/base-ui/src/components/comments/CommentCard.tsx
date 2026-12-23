@@ -11,7 +11,10 @@ import { SolidButton } from "../buttons/GeneralButtons";
 import { FaEdit } from "@react-icons/all-files/fa/FaEdit";
 import { FaTrash } from "@react-icons/all-files/fa/FaTrash";
 import { postCall } from "@moix197/base-ui";
-import { useNotificationActions } from "@moix197/notifications";
+import {
+    useNotificationActions,
+    notificationFromResponse,
+} from "@moix197/notifications";
 import type { MentionData } from "@moix197/text-editor";
 import { useDashboardData } from "@moix197/dashboard";
 import { uiStrings, useLocale } from "@moix197/i18n";
@@ -134,12 +137,14 @@ export function CommentCard({
 
         setIsSaving(false);
 
-        if (!result.err) {
+        const notice = notificationFromResponse(result);
+
+        if (!notice.err) {
             setIsEditing(false);
             onReload();
         }
 
-        showNotification(result);
+        showNotification(notice);
     };
 
     const handleCancelEdit = () => {
@@ -156,9 +161,10 @@ export function CommentCard({
             activeTenant,
         });
 
-        showNotification(result);
+        const notice = notificationFromResponse(result);
+        showNotification(notice);
 
-        if (!result.err) {
+        if (!notice.err) {
             onReload();
         }
     };

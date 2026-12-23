@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type Model } from "mongoose";
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
 import { RequestStatusValues, RequestStatus } from "@moix197/helpers";
@@ -79,6 +79,6 @@ InterestSchema.pre("validate", async function () {
     }
 });
 
-const Interest =
+const Interest: Model<InterestDoc> =
     models.Interest || model<InterestDoc>("Interest", InterestSchema);
 export default Interest;

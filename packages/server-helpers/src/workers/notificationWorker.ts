@@ -198,6 +198,7 @@ export async function processNotificationJob(
     const localizedPayload = await localizeFieldsForTenant(
         notifConfig,
         ["title", "message"],
+        // Unchecked: string or ObjectId; only used as the `_id` of the tenant lookup.
         enrichedData.tenantId as string,
         { getDataFromDb: getCb, models },
     );

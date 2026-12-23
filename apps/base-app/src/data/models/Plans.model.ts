@@ -1,6 +1,6 @@
 // models/Plan.model.ts (or .js)
 import mongoose from "mongoose";
-import type { HydratedDocument, Types as MongooseTypes } from "mongoose";
+import type { HydratedDocument, Types as MongooseTypes, InferSchemaType, Model } from "mongoose";
 const { Schema, model, models, Types } = mongoose;
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
@@ -131,5 +131,6 @@ planSchema.pre<HydratedDocument<PlanSeqIdFields>>("validate", async function () 
     }
 });
 
-const Plan = models.Plan || model("Plan", planSchema);
+const Plan: Model<InferSchemaType<typeof planSchema>> =
+    models.Plan || model("Plan", planSchema);
 export default Plan;

@@ -83,12 +83,12 @@ describe("logger — JSON output shape", () => {
         logger.info("test message");
         expect(capturedLines).toHaveLength(1);
         expect(capturedLines[0]).toMatch(/\n$/);
-        expect(() => JSON.parse(capturedLines[0].trim())).not.toThrow();
+        expect(() => JSON.parse(capturedLines[0]!.trim())).not.toThrow();
     });
 
     it("JSON entry contains level, message, and timestamp", () => {
         logger.info("hello world");
-        const entry = parseLine(capturedLines[0]);
+        const entry = parseLine(capturedLines[0]!);
         expect(entry["level"]).toBe("info");
         expect(entry["message"]).toBe("hello world");
         expect(typeof entry["timestamp"]).toBe("string");
@@ -97,21 +97,21 @@ describe("logger — JSON output shape", () => {
     it("JSON entry does NOT contain requestId or tenantId when no ALS context", () => {
         mockTryGet.mockReturnValue(undefined);
         logger.info("no context");
-        const entry = parseLine(capturedLines[0]);
+        const entry = parseLine(capturedLines[0]!);
         expect(Object.keys(entry)).not.toContain("requestId");
         expect(Object.keys(entry)).not.toContain("tenantId");
     });
 
     it("attaches meta fields to the JSON entry", () => {
         logger.info("with meta", { userId: "u1", action: "login" });
-        const entry = parseLine(capturedLines[0]);
+        const entry = parseLine(capturedLines[0]!);
         expect(entry["userId"]).toBe("u1");
         expect(entry["action"]).toBe("login");
     });
 
     it("log entry does NOT include route or routeConfig when called outside ALS scope", () => {
         logger.info("outside scope");
-        const entry = parseLine(capturedLines[0]);
+        const entry = parseLine(capturedLines[0]!);
         expect(Object.keys(entry)).not.toContain("route");
         expect(Object.keys(entry)).not.toContain("routeConfig");
     });
@@ -150,7 +150,7 @@ describe("logger — ALS context attachment (acid test)", () => {
         });
 
         logger.info("inside request scope");
-        const entry = parseLine(capturedLines[0]);
+        const entry = parseLine(capturedLines[0]!);
 
         // ALS acid test: the parsed JSON must contain the mocked requestId
         expect(entry["requestId"]).toBe("req-abc-123");
@@ -170,7 +170,7 @@ describe("logger — ALS context attachment (acid test)", () => {
         });
 
         logger.info("no tenantId");
-        const entry = parseLine(capturedLines[0]);
+        const entry = parseLine(capturedLines[0]!);
 
         expect(entry["requestId"]).toBe("req-no-tenant");
         // Key must be absent, not just undefined
@@ -181,7 +181,7 @@ describe("logger — ALS context attachment (acid test)", () => {
         mockTryGet.mockReturnValue(undefined);
 
         logger.info("BullMQ worker context");
-        const entry = parseLine(capturedLines[0]);
+        const entry = parseLine(capturedLines[0]!);
 
         expect(Object.keys(entry)).not.toContain("requestId");
         expect(Object.keys(entry)).not.toContain("tenantId");
@@ -213,7 +213,7 @@ describe("logger — pretty format in development", () => {
         logger.info("dev message");
         expect(capturedLines).toHaveLength(1);
         // Should NOT be valid JSON
-        expect(() => JSON.parse(capturedLines[0].trim())).toThrow();
+        expect(() => JSON.parse(capturedLines[0]!.trim())).toThrow();
         // Should contain [INFO] prefix
         expect(capturedLines[0]).toContain("[INFO]");
         expect(capturedLines[0]).toContain("dev message");

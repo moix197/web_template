@@ -186,7 +186,7 @@ describe("/api/upload size cap", () => {
             expect.objectContaining({ data: { tenantId: TENANT }, category: "userTenants" }),
         );
         expect(m.getVerifiedSessionUser.mock.invocationCallOrder[0]).toBeLessThan(
-            m.requireUserWithRole.mock.invocationCallOrder[0],
+            m.requireUserWithRole.mock.invocationCallOrder[0]!,
         );
     });
 });

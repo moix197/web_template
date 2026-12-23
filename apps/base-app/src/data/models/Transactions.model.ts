@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type InferSchemaType, type Model } from "mongoose";
 import { PaymentStatusValues } from "@moix197/helpers";
 
 const TransactionSchema = new Schema(
@@ -71,7 +71,7 @@ TransactionSchema.index({ tenantId: 1, transactionId: 1 }, { unique: true });
 // per tenant, so a second match is treated as ambiguous by the caller.
 TransactionSchema.index({ provider: 1, transactionId: 1 });
 
-const TransactionModel =
+const TransactionModel: Model<InferSchemaType<typeof TransactionSchema>> =
     models.Transaction || model("Transaction", TransactionSchema);
 
 export default TransactionModel;

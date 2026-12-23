@@ -167,7 +167,7 @@ describe("updateItemFromHook", () => {
             TENANT,
         );
         expect(warn).toHaveBeenCalledTimes(1);
-        const message = String(warn.mock.calls[0][0]);
+        const message = String(warn.mock.calls[0]![0]);
         expect(message).toContain('"weddings"');
         expect(message).toContain(TENANT);
         expect(message).not.toContain("s3cr3t");

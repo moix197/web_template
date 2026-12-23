@@ -4,6 +4,8 @@
  * to eliminate loading screens on tenant switches
  */
 
+import { readProperty, readPropertyStrict } from "./propertyAccess";
+
 interface CachedConfigData {
     timestamp: number;
     tenantSlug: string;
@@ -34,19 +36,22 @@ export function getCachedConfigs(
     if (!cached) return null;
 
     try {
-        const data = JSON.parse(cached) as CachedConfigData;
+        const data: unknown = JSON.parse(cached);
+        // Strict read: a cached JSON `null` throws here and lands in the catch, as before.
+        const configs = readPropertyStrict(data, "configs");
 
         // Validate structure
         if (
-            data.tenantSlug !== tenantSlug ||
-            data.userId !== userId ||
-            !data.configs
+            readProperty(data, "tenantSlug") !== tenantSlug ||
+            readProperty(data, "userId") !== userId ||
+            !configs
         ) {
             sessionStorage.removeItem(cacheKey);
             return null;
         }
 
-        return data.configs;
+        // Unchecked: only truthiness is verified; the entry is written by setCachedConfigs in this tab's storage.
+        return configs as CachedConfigData["configs"];
     } catch (error) {
         console.error("Failed to parse cached configs:", error);
         sessionStorage.removeItem(cacheKey);

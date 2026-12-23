@@ -8,11 +8,11 @@ import { useCallback, useEffect, useState } from "react";
 import { getCall, postCall } from "@moix197/base-ui";
 import { useNotificationActions } from "@moix197/notifications";
 import { interpolate, uiStrings, useLocale } from "@moix197/i18n";
+import { readProperty, readPropertyStrict } from "@moix197/helpers";
 import {
     BILLING_ACTION_URL_BASE,
     BILLING_AUDIT_LOG_URL,
     type BillingActionName,
-    type BillingActionResponse,
 } from "@/lib/billingActionForms";
 import {
     AUDIT_LOG_LIMIT,
@@ -103,16 +103,19 @@ function useActionRunner(onDone: () => void) {
     const runAction = useCallback(
         async (action: BillingActionName, body: Record<string, unknown>): Promise<boolean> => {
             setRunning(true);
-            const res: BillingActionResponse = await postCall(`${BILLING_ACTION_URL_BASE}/${action}`, body);
+            const res: unknown = await postCall(`${BILLING_ACTION_URL_BASE}/${action}`, body);
             setRunning(false);
-            const applied = !res.err && res.result?.applied === true;
-            if (res.err) {
-                showNotification({ err: true, message: res.message ?? uiStrings.billingAdmin.actionFailed[locale] });
+            const failed = readPropertyStrict(res, "err");
+            const result = readProperty(res, "result");
+            const message = readProperty(res, "message");
+            const applied = !failed && readProperty(result, "applied") === true;
+            if (failed) {
+                showNotification({ err: true, message: String(message ?? uiStrings.billingAdmin.actionFailed[locale]) });
             } else if (!applied) {
-                const status = res.result?.status ?? "";
+                const status = String(readProperty(result, "status") ?? "");
                 showNotification({ err: true, message: interpolate(uiStrings.billingAdmin.resultNotApplied[locale], { status }) });
             } else {
-                showNotification({ err: false, message: res.message ?? "" });
+                showNotification({ err: false, message: String(message ?? "") });
             }
             onDone();
             return applied;

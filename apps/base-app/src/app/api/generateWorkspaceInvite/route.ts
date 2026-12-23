@@ -6,7 +6,9 @@ import { addItemToDb, checkIfItemExistsOnDb, getDataFromDb, findOneAndUpdateInDb
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import { buildOptionsResolver } from "@/data/roles/utils";
+import { requireRouteTenantId } from "@/lib/routeContext";
 import { createFormValues, generateInviteToken, normalizeEmail, type IdLike } from "@moix197/helpers";
+import { idToString } from "@moix197/helpers/src/objectId";
 import { emailEqualsIgnoringCase } from "@/lib/userAccountResolver";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions, runFieldListHooks } from "@moix197/helpers/server";
@@ -36,11 +38,12 @@ interface CreateResponse {
 
 async function create(): Promise<CreateResponse> {
     const ctx = getRequestContext();
+    // `data` is unchecked: the validator below keeps only the invite form's fields.
     const body = ctx.body as CreateRequestBody;
     const userToken = ctx.userToken;
     const { userTenant } = ctx;
     // Server-resolved tenant (membership checked by the auth middleware).
-    const tenantId = { tenantId: ctx.tenantId as string };
+    const tenantId = { tenantId: requireRouteTenantId(ctx) };
 
     const activeTenantConfigs = getConfigByCategory(
         userTenant?.tenantId?.industry,
@@ -125,6 +128,7 @@ async function create(): Promise<CreateResponse> {
     );
 
     const email = await sendWorkspaceInviteEmail({
+        // Unchecked beyond the invite form's own validation rule.
         to: finalValues.account as string,
         workspaceName: userTenant?.tenantId?.name || "Workspace",
         approveUrl,
@@ -145,7 +149,7 @@ async function create(): Promise<CreateResponse> {
         event: "category:itemCreated",
         category: INVITES_CATEGORY,
         itemId: insertedItem._id?.toString() || "",
-        tenantId: (finalValues.tenantId as string) || "",
+        tenantId: idToString(finalValues.tenantId) || "",
     });
 
     //TODO RETURN TOKEN AND JOIN CLAIM URL
@@ -164,10 +168,8 @@ export const POST = apiHandler(
             tenantRoles: ["owner"],
             tenantIdFrom: (ctx) => {
                 const b = ctx.body as CreateRequestBody | null;
-                return (
-                    b?.activeTenant?._id ||
-                    (b?.data?.tenantId as string | undefined)
-                );
+                const id: unknown = b?.activeTenant?._id || b?.data?.tenantId;
+                return typeof id === "string" ? id : undefined;
             },
         },
         rateLimit: {

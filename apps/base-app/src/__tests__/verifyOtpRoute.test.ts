@@ -9,7 +9,7 @@ const { tokens, deleteOne, deleteMany, getDataFromDb, incrementItemFieldInDb, us
     type TokenDoc = { _id: string; identifier: string; otpCode: string; failedOtpAttempts: number; createdAt: Date };
     const tokens: TokenDoc[] = [];
     const remove = (match: (t: TokenDoc) => boolean) => {
-        for (let i = tokens.length - 1; i >= 0; i--) if (match(tokens[i])) tokens.splice(i, 1);
+        for (let i = tokens.length - 1; i >= 0; i--) if (match(tokens[i]!)) tokens.splice(i, 1);
     };
     return {
         tokens,
@@ -73,7 +73,7 @@ function addToken(id: string, otpCode: string, ageMs: number, identifier = EMAIL
     tokens.push({ _id: id, identifier, otpCode: stored, failedOtpAttempts: 0, createdAt: new Date(Date.now() - ageMs) });
 }
 
-const sessionPayload = () => vi.mocked(encode).mock.calls[0][0].token as Record<string, unknown>;
+const sessionPayload = () => vi.mocked(encode).mock.calls[0]![0].token as Record<string, unknown>;
 
 describe("POST /api/auth/verify-otp", () => {
     beforeEach(() => {
@@ -103,7 +103,7 @@ describe("POST /api/auth/verify-otp", () => {
     // Regression: the exact lookup on the normalised email missed the legacy
     // `Bob@X.com` row and created a new, empty user.
     it("signs a legacy mixed-case account in to the SAME user and revokes the other pending tokens", async () => {
-        const legacyId = userCollection.current!.users[0]._id;
+        const legacyId = userCollection.current!.users[0]!._id;
         addToken("old", "111111", 5 * 60_000);
         addToken("new", "222222", 60_000);
         addToken("other", "333333", 60_000, "someone@x.com");
@@ -144,21 +144,21 @@ describe("POST /api/auth/verify-otp", () => {
             const response = await verify(EMAIL, "222222");
             expect(response.status).toBe(200);
             const [pair] = (response.headers.get("set-cookie") ?? "").split(";");
-            const [name, value] = pair.split("=");
+            const [name, value] = pair!.split("=");
             expect(name).toBe("authjs.session-token");
             return { name, value, decode: actual.decode };
         }
 
         it("APP_SECRET only: issues a session cookie encoded with the derived secret", async () => {
             const { name, value, decode } = await issueRealCookie({ APP_SECRET: V });
-            expect(await decode({ token: value, secret: DERIVED_SESSION, salt: name })).toEqual(
+            expect(await decode({ token: value, secret: DERIVED_SESSION, salt: name! })).toEqual(
                 expect.objectContaining({ email: EMAIL }),
             );
         });
 
         it("explicit AUTH_SECRET: the issued cookie decodes with \"a\"", async () => {
             const { name, value, decode } = await issueRealCookie({ AUTH_SECRET: "a", NEXTAUTH_SECRET: "n", APP_SECRET: V });
-            expect(await decode({ token: value, secret: "a", salt: name })).toEqual(
+            expect(await decode({ token: value, secret: "a", salt: name! })).toEqual(
                 expect.objectContaining({ email: EMAIL }),
             );
         });

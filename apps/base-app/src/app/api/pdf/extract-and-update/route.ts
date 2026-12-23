@@ -1,6 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { assertWorkspaceWritable } from "@/lib/workspaceWritable";
-import { requireRouteUserTenant } from "@/lib/routeContext";
+import { activeTenantIdFromBody, requireRouteUserTenant } from "@/lib/routeContext";
 import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
@@ -40,9 +40,9 @@ function readModelKey(cfg: PdfRouteCategoryConfig | undefined): string | undefin
 }
 
 interface ExtractAndUpdateRequestBody {
-    itemId: string;
+    itemId?: unknown;
+    /** A non-blank string: `permissionsFrom: "body.category"` refuses anything else. */
     category: string;
-    activeTenant?: { _id?: string };
 }
 
 // Same exemptions as /api/update: membership and tenant rows stay manageable while paused.
@@ -56,11 +56,11 @@ async function extractAndUpdateRoute() {
     try {
         const ctx = getRequestContext();
         const body = ctx.body as ExtractAndUpdateRequestBody;
-        const { itemId, category } = body;
+        const { itemId: requestedItemId, category } = body;
         const userToken = ctx.userToken;
 
         // Validate required fields
-        if (!itemId || !category) {
+        if (!requestedItemId || !category) {
             throw new UserFacingError({ key: "errors.pdfMissingRequiredFields", statusCode: 400 });
         }
         // `category` is set, so auth required `<category>:update`: membership resolved.
@@ -75,12 +75,14 @@ async function extractAndUpdateRoute() {
         const categoryConfig = allConfigs[category];
         const itemFilter = await buildReadableItemFilter({
             category,
-            id: itemId,
+            id: requestedItemId,
             cfgForCat: categoryConfig,
             userTenant,
             userToken,
             models: basicModels,
         });
+        // The requested id, now checked to be an ObjectId string.
+        const itemId = itemFilter._id;
         const [parentItem] = await getDataFromDb<DataRecord>({
             category,
             data: { ...itemFilter },
@@ -319,8 +321,7 @@ export const POST = apiHandler(
             action: "update",
             systemRoles: ["owner", "user"],
             permissionsFrom: "body.category",
-            tenantIdFrom: (ctx) =>
-                (ctx.body as ExtractAndUpdateRequestBody | null)?.activeTenant?._id,
+            tenantIdFrom: activeTenantIdFromBody,
         },
         rateLimit: {
             strategy: "fixed-window",

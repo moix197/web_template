@@ -30,10 +30,11 @@ export function extractMentionsFromEditor(editor: Editor): MentionData[] {
     // Recursively traverse the document structure
     traverseNodes(json, (node) => {
         if (node.type === "mention" && node.attrs) {
-            const { id, label } = node.attrs;
+            const id: unknown = node.attrs.id;
+            const label: unknown = node.attrs.label;
 
-            // Validate required fields
-            if (id && label) {
+            // Validate required fields (mention attrs are strings)
+            if (typeof id === "string" && typeof label === "string" && id && label) {
                 // Avoid duplicates
                 if (!mentions.find((m) => m.subjectId === id)) {
                     mentions.push({

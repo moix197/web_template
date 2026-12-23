@@ -53,7 +53,7 @@ const send = (email?: unknown, callbackUrl?: unknown) =>
     );
 
 const mailedCallbackUrl = () =>
-    new URL(sendVerificationEmail.mock.calls[0][0].magicLink).searchParams.get(
+    new URL(sendVerificationEmail.mock.calls[0]![0].magicLink).searchParams.get(
         "callbackUrl",
     );
 
@@ -87,8 +87,8 @@ describe("POST /api/auth/send-magic-link", () => {
     it("stores only the token hash and mails the raw token", async () => {
         await expect(send()).resolves.toEqual(GENERIC_RESPONSE);
 
-        const stored = addItemToDb.mock.calls[0][0].data;
-        const { magicLink } = sendVerificationEmail.mock.calls[0][0];
+        const stored = addItemToDb.mock.calls[0]![0].data;
+        const { magicLink } = sendVerificationEmail.mock.calls[0]![0];
         const rawToken = new URL(magicLink).searchParams.get("token")!;
 
         expect(rawToken).toMatch(/^[a-f0-9]{64}$/);
@@ -110,8 +110,8 @@ describe("POST /api/auth/send-magic-link", () => {
     it("stores, mails and rate-limits the normalised email", async () => {
         await expect(send("  Victim@Example.COM ")).resolves.toEqual(GENERIC_RESPONSE);
         expect(consumeMagicLinkEmailBudget).toHaveBeenCalledWith(expect.any(Request), "victim@example.com");
-        expect(addItemToDb.mock.calls[0][0].data.identifier).toBe("victim@example.com");
-        const { to, magicLink } = sendVerificationEmail.mock.calls[0][0];
+        expect(addItemToDb.mock.calls[0]![0].data.identifier).toBe("victim@example.com");
+        const { to, magicLink } = sendVerificationEmail.mock.calls[0]![0];
         expect(to).toBe("victim@example.com");
         expect(new URL(magicLink).searchParams.get("email")).toBe("victim@example.com");
     });
@@ -121,21 +121,21 @@ describe("POST /api/auth/send-magic-link", () => {
         const randomInt = vi.spyOn(crypto, "randomInt");
         await send();
         expect(randomInt).toHaveBeenCalledWith(100000, 1000000);
-        expect(sendVerificationEmail.mock.calls[0][0].otpCode).toMatch(/^[1-9]\d{5}$/);
+        expect(sendVerificationEmail.mock.calls[0]![0].otpCode).toMatch(/^[1-9]\d{5}$/);
     });
 
     // Regression: the mail said 24 hours whatever the real lifetime was.
     it.each([[undefined, 30], ["10", 10]])("tells the mail the real lifetime (MAGIC_LINK_TTL_MINUTES=%s)", async (raw, minutes) => {
         vi.stubEnv("MAGIC_LINK_TTL_MINUTES", raw);
         await send();
-        expect(sendVerificationEmail.mock.calls[0][0].expiresInMinutes).toBe(minutes);
+        expect(sendVerificationEmail.mock.calls[0]![0].expiresInMinutes).toBe(minutes);
     });
 
     // Regression: the mailed code was stored in clear.
     it("stores only a keyed hash of the code, bound to the address", async () => {
         await send();
-        const { otpCode } = sendVerificationEmail.mock.calls[0][0];
-        const stored = addItemToDb.mock.calls[0][0].data;
+        const { otpCode } = sendVerificationEmail.mock.calls[0]![0];
+        const stored = addItemToDb.mock.calls[0]![0].data;
         expect(JSON.stringify(stored)).not.toContain(otpCode);
         expect(stored.otpCode).toBe(hashOtpCode("victim@example.com", otpCode, "test-secret"));
     });

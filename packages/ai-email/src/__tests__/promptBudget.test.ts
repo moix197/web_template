@@ -72,7 +72,7 @@ describe("fitDraftParamsToInputBudget", () => {
         const kept = fitted.contextData.threadHistory;
         expect(kept.length).toBeGreaterThan(0);
         expect(kept.length).toBeLessThan(5);
-        expect(kept[kept.length - 1].subject).toBe("Earlier 4");
+        expect(kept[kept.length - 1]!.subject).toBe("Earlier 4");
         expect(fitted.contextData.categories).toEqual(context.categories);
         expect(fitted.email.body).toBe("Body text");
     });
@@ -90,7 +90,7 @@ describe("fitDraftParamsToInputBudget", () => {
 
         expect(draftChars(fitted)).toBeLessThanOrEqual(BUDGET);
         expect(fitted.contextData.threadHistory).toEqual([]);
-        expect(fitted.contextData.categories[0].items[0]).toEqual({ notes: "a".repeat(1500) });
+        expect(fitted.contextData.categories[0]!.items[0]).toEqual({ notes: "a".repeat(1500) });
         expect(JSON.stringify(fitted.contextData.categories)).not.toContain("dddd");
         expect(fitted.contextData.contactInfo).toEqual({ email: "client@example.com" });
         expect(fitted.email.body).toBe("Body text");
@@ -126,7 +126,7 @@ describe("fitDraftParamsToInputBudget", () => {
 
         expect(draftChars(fitted)).toBeLessThanOrEqual(BUDGET);
         expect(fitted.contextData.contactInfo).toEqual({ email: "client@example.com" });
-        const items = fitted.contextData.categories[0].items;
+        const items = fitted.contextData.categories[0]!.items;
         expect(items.length).toBeGreaterThan(0);
         expect(items.length).toBeLessThan(3);
         expect(fitted.email.body.length).toBeGreaterThanOrEqual(floor - 200);
@@ -160,9 +160,9 @@ function referenceDropLowestPriorityContext(context: ContextData): ContextData |
     if (context.threadHistory.length > 0) return { ...context, threadHistory: context.threadHistory.slice(1) };
     const last = context.categories.length - 1;
     if (last >= 0) {
-        const items = context.categories[last].items.slice(0, -1);
+        const items = context.categories[last]!.items.slice(0, -1);
         const categories = items.length > 0
-            ? [...context.categories.slice(0, last), { ...context.categories[last], items }]
+            ? [...context.categories.slice(0, last), { ...context.categories[last]!, items }]
             : context.categories.slice(0, last);
         return { ...context, categories };
     }
@@ -252,7 +252,7 @@ describe("fitDraftParamsToInputBudget matches the previous algorithm when the bo
         const fitted = fitDraftParamsToInputBudget(makeParams(context), "Hello", 8000, 50_000);
         expect(performance.now() - started).toBeLessThan(500);
         expect(draftChars(fitted)).toBeLessThanOrEqual(50_000);
-        expect(fitted.contextData.categories[0].items.length).toBeGreaterThan(100);
+        expect(fitted.contextData.categories[0]!.items.length).toBeGreaterThan(100);
     });
 });
 

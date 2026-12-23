@@ -158,7 +158,7 @@ describe("deliverable versioning — afterNew pushes v1 entry", () => {
         // cb called once for the updateItem
         expect(cb).toHaveBeenCalledTimes(1);
 
-        const updateCall = cb.mock.calls[0][0];
+        const updateCall = cb.mock.calls[0]![0];
         expect(updateCall).toEqual(
             expect.objectContaining({
                 isUpdate: true,
@@ -305,7 +305,7 @@ describe("deliverable versioning — atomic version creation", () => {
 
         expect(mockFindOneAndUpdate).toHaveBeenCalledTimes(1);
 
-        const [filter, pipeline] = mockFindOneAndUpdate.mock.calls[0];
+        const [filter, pipeline] = mockFindOneAndUpdate.mock.calls[0]!;
         expect(filter).toEqual({ _id: "del_atomic_1", tenantId });
 
         // Verify pipeline shape — $add for currentVersion, $concatArrays for versions

@@ -123,7 +123,7 @@ describe("observabilityMiddleware", () => {
                 expect(deps.writeActivityDeps.addItemToDb).toHaveBeenCalled();
             });
 
-            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0][0];
+            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0]![0];
             expect(validateCall.values).toEqual(
                 expect.objectContaining({
                     requestId: "req-123",
@@ -158,7 +158,7 @@ describe("observabilityMiddleware", () => {
             createObservabilityMiddleware(deps).after(ctx, result, makeCfg());
 
             await vi.waitFor(() => expect(deps.writeActivityDeps.addItemToDb).toHaveBeenCalled());
-            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0][0];
+            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0]![0];
             expect(validateCall.values.outcome).toBe(outcome);
         });
 
@@ -174,7 +174,7 @@ describe("observabilityMiddleware", () => {
                 expect(deps.writeActivityDeps.addItemToDb).toHaveBeenCalled();
             });
 
-            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0][0];
+            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0]![0];
             expect(validateCall.values.category).toBe("tasks");
         });
     });
@@ -193,7 +193,7 @@ describe("observabilityMiddleware", () => {
                 expect(deps.writeActivityDeps.addItemToDb).toHaveBeenCalled();
             });
 
-            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0][0];
+            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0]![0];
             expect(validateCall.values.category).toBe("contacts");
             expect(validateCall.values.action).toBe("delete");
             expect(validateCall.values.metadata).toEqual(
@@ -215,7 +215,7 @@ describe("observabilityMiddleware", () => {
             createObservabilityMiddleware(deps).error(makeCtx(), err, makeCfg());
 
             await vi.waitFor(() => expect(deps.writeActivityDeps.addItemToDb).toHaveBeenCalled());
-            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0][0];
+            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0]![0];
             expect(validateCall.values.outcome).toBe(outcome);
         });
 
@@ -231,7 +231,7 @@ describe("observabilityMiddleware", () => {
                 expect(deps.writeActivityDeps.addItemToDb).toHaveBeenCalled();
             });
 
-            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0][0];
+            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0]![0];
             expect(validateCall.values.metadata).toEqual(
                 expect.objectContaining({
                     error: expect.objectContaining({
@@ -267,7 +267,7 @@ describe("observabilityMiddleware", () => {
                 expect(deps.writeActivityDeps.addItemToDb).toHaveBeenCalled();
             });
 
-            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0][0];
+            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0]![0];
             expect(validateCall.values.metadata).toEqual(
                 expect.objectContaining({
                     routeId: "custom-route",

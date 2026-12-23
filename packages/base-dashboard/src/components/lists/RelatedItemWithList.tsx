@@ -12,7 +12,10 @@ import {
     CommentList,
 } from "@moix197/base-ui";
 import { SolidButton } from "@moix197/base-ui";
-import { useNotificationActions } from "@moix197/notifications";
+import {
+    notificationFromResponse,
+    useNotificationActions,
+} from "@moix197/notifications";
 import { useEffect, useMemo, useCallback } from "react";
 import { readPropertyStrict } from "@moix197/helpers";
 import type { DataRecord } from "@moix197/helpers";
@@ -234,7 +237,7 @@ function RelatedItemWithList({
             config[category]?.dataSource?.create || "/api/create",
             postItem,
         );
-        showNotification(result);
+        showNotification(notificationFromResponse(result));
         //reloadData();
     }
 
@@ -245,7 +248,7 @@ function RelatedItemWithList({
         const postItem = { data: tempObj, category };
 
         const result = await postCall("/api/create", postItem);
-        showNotification(result);
+        showNotification(notificationFromResponse(result));
         //reloadData();
     }
 

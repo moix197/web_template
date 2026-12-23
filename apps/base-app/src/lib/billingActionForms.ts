@@ -42,8 +42,14 @@ export interface BillingActionDef {
     destructive: boolean;
 }
 
+const COMP_SUBSCRIPTION_ACTION: BillingActionDef = {
+    name: "comp-subscription",
+    target: "subscription",
+    destructive: true,
+};
+
 export const BILLING_ACTIONS: readonly BillingActionDef[] = [
-    { name: "comp-subscription", target: "subscription", destructive: true },
+    COMP_SUBSCRIPTION_ACTION,
     { name: "cancel-subscription", target: "subscription", destructive: true },
     { name: "mark-invoice-paid", target: "invoice", destructive: true },
     { name: "void-invoice", target: "invoice", destructive: true },
@@ -52,7 +58,7 @@ export const BILLING_ACTIONS: readonly BillingActionDef[] = [
 ];
 
 export function getBillingAction(name: BillingActionName): BillingActionDef {
-    return BILLING_ACTIONS.find((a) => a.name === name) ?? BILLING_ACTIONS[0];
+    return BILLING_ACTIONS.find((a) => a.name === name) ?? COMP_SUBSCRIPTION_ACTION;
 }
 
 export interface BillingTargetRef {
@@ -203,7 +209,11 @@ function requestBody(
     const base = { expectedStatus: target.status, reason: values.reason.trim() };
     switch (action) {
         case "comp-subscription": {
-            const periodEnd = parseFutureDate(values.periodEnd, now)!.toISOString();
+            const periodEndDate = parseFutureDate(values.periodEnd, now);
+            if (!periodEndDate) {
+                throw new TypeError("comp-subscription requires a future periodEnd");
+            }
+            const periodEnd = periodEndDate.toISOString();
             return { subscriptionId: target.id, periodEnd, ...base };
         }
         case "cancel-subscription":
@@ -245,10 +255,3 @@ export function buildActionRequest(
 
 export const BILLING_ACTION_URL_BASE = "/api/admin/billing/actions";
 export const BILLING_AUDIT_LOG_URL = "/api/admin/billing/audit-log";
-
-/** Subset of the server response used by the UI. */
-export interface BillingActionResponse {
-    err?: boolean;
-    message?: string;
-    result?: { applied: boolean; status: string; auditLogIds: string[] };
-}

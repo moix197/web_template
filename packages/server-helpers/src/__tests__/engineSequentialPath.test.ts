@@ -68,7 +68,7 @@ describe("updateItem '<category>Id' placeholders", () => {
 
     it("throws instead of writing a placeholder object when nothing was inserted", async () => {
         const cb = vi.fn<HookWrite>().mockResolvedValue({});
-        await expect(runSequential([insertThenLink[1]], cb)).rejects.toThrow(/"dataId" references "weddingsId"/);
+        await expect(runSequential([insertThenLink[1]!], cb)).rejects.toThrow(/"dataId" references "weddingsId"/);
         expect(cb).not.toHaveBeenCalled();
     });
 
@@ -77,7 +77,7 @@ describe("updateItem '<category>Id' placeholders", () => {
         const transactionCb = vi.fn().mockResolvedValue([{ category: "tasks", id: INSERTED, data: { _id: INSERTED } }]);
         await expect(
             runConfigActions({
-                config: [{ type: "newItem", category: "tasks" }, insertThenLink[1]],
+                config: [{ type: "newItem", category: "tasks" }, insertThenLink[1]!],
                 values: makeValues(),
                 user,
                 cb,

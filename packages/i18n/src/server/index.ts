@@ -1,5 +1,5 @@
 import { type Locale } from "../context";
-import { SUPPORTED_LOCALES } from "../supportedLocales";
+import { isLocale } from "../supportedLocales";
 
 export { runWithLocale, getRequestLocale, setRequestLocale } from "./als";
 export { parseAcceptLanguage } from "./parseAcceptLanguage";
@@ -22,8 +22,8 @@ interface TenantLanguageSource {
  */
 export function resolveTenantLanguage(tenant: TenantLanguageSource | null | undefined): Locale {
     const language = tenant?.language;
-    if (language && SUPPORTED_LOCALES.includes(language)) {
-        return language as Locale;
+    if (language && isLocale(language)) {
+        return language;
     }
     return "en";
 }

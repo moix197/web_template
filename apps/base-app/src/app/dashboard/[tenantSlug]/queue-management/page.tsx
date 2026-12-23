@@ -12,7 +12,10 @@
 // (requireUserWithRole with allowedSystemRoles: ["owner"]).
 
 import { useState } from "react";
-import { useNotificationActions } from "@moix197/notifications";
+import {
+    notificationFromResponse,
+    useNotificationActions,
+} from "@moix197/notifications";
 import { useQueuePolling } from "@/hooks/useQueuePolling";
 import { QueueDashboard } from "@/components/queue/QueueDashboard";
 import type { QueueActionRequest } from "@/components/queue/QueueDashboard";
@@ -79,11 +82,11 @@ export default function QueueManagementPage() {
                     ...(req.jobId ? { jobId: req.jobId } : {}),
                 }),
             });
-            const body = await res.json().catch(() => ({
+            const body: unknown = await res.json().catch(() => ({
                 err: true,
                 message: "Unexpected response from server",
             }));
-            showNotification(body);
+            showNotification(notificationFromResponse(body));
             refetch();
         } catch (err) {
             showNotification({

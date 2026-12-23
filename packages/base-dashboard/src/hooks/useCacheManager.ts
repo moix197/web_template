@@ -183,7 +183,9 @@ export function useCacheManager(
     const putItems = useCallback(
         (category: string, items: readonly DashboardItem[] | null | undefined): void => {
             if (!category || !Array.isArray(items) || items.length === 0) return;
-            for (const item of items) {
+            // Array.isArray narrows to any[]; restore the declared element type.
+            const rows: readonly DashboardItem[] = items;
+            for (const item of rows) {
                 if (!item || !item._id) continue;
                 const idKey = buildIdKey(category, String(item._id));
                 itemIndexRef.current.set(idKey, item);
@@ -260,7 +262,7 @@ export function useCacheManager(
                 );
                 if (idx === -1) continue;
                 const updatedArray = [...cachedArray];
-                updatedArray[idx] = mergeObjects(updatedArray[idx], data);
+                updatedArray[idx] = mergeObjects(updatedArray[idx] ?? {}, data);
                 filteredDataCacheRef.current.set(key, updatedArray);
             }
         },
@@ -277,7 +279,7 @@ export function useCacheManager(
                 if (idx === -1) return [...list];
                 const next = list.slice();
                 const oldItem = next[idx];
-                const merged = mergeObjects(oldItem, data);
+                const merged = mergeObjects(oldItem ?? {}, data);
                 next[idx] = merged;
                 // Keep the item index in sync with the merged reference.
                 // If seqId changed (rare; defensive), drop the stale

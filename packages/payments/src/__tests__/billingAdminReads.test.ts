@@ -162,10 +162,10 @@ describe("searchTenantsForOperator", () => {
 describe("buildTenantSearchFilter", () => {
     it("escapes regex metacharacters (no injection / ReDoS)", () => {
         const { $or } = buildTenantSearchFilter("a.*(b") as { $or: Row[] };
-        const name = $or[0].name as RegExp;
+        const name = $or[0]!.name as RegExp;
         expect(name.test("xa.*(by")).toBe(true);
         expect(name.test("aXXb")).toBe(false);
-        expect(($or[1].slug as RegExp).source).toBe("^a\\.\\*\\(b");
+        expect(($or[1]!.slug as RegExp).source).toBe("^a\\.\\*\\(b");
         expect($or).toHaveLength(2);
     });
 
@@ -189,8 +189,8 @@ describe("getTenantBillingOverview", () => {
 
     it("scopes every query to SYSTEM + the target tenant", async () => {
         await overview({ tenantId: TENANT });
-        expect(calls("tenants")[0].data).toEqual({ _id: TENANT });
-        expect(calls("subscriptions")[0].data).toEqual({ tenantId: SYSTEM, parentModel: "Tenant", parent_id: TENANT });
+        expect(calls("tenants")[0]!.data).toEqual({ _id: TENANT });
+        expect(calls("subscriptions")[0]!.data).toEqual({ tenantId: SYSTEM, parentModel: "Tenant", parent_id: TENANT });
         expect(calls("invoices")[0]).toEqual(
             expect.objectContaining({
                 data: { tenantId: SYSTEM, payerCustomerId: TENANT },
@@ -213,7 +213,7 @@ describe("getTenantBillingOverview", () => {
                 limit: 10,
             }),
         );
-        expect(calls("auditLogs")[0].data).toEqual({
+        expect(calls("auditLogs")[0]!.data).toEqual({
             tenantId: SYSTEM,
             action: "billing.invoice.refund",
             targetId: { $in: [INV_ID] },
@@ -310,8 +310,8 @@ describe("getTenantBillingOverview", () => {
             },
         ];
         const [invoice] = (await overview({ tenantId: TENANT })).invoices.value;
-        expect(invoice.paidAt).toBe("2026-11-02T00:00:00.000Z");
-        expect(invoice.refundedAt).toBe("2026-11-04T00:00:00.000Z");
+        expect(invoice!.paidAt).toBe("2026-11-02T00:00:00.000Z");
+        expect(invoice!.refundedAt).toBe("2026-11-04T00:00:00.000Z");
     });
 
     it("falls back to the refunded invoice's updatedAt", async () => {
@@ -319,7 +319,7 @@ describe("getTenantBillingOverview", () => {
         store.transactions = [];
         store.invoices = [makeInvoice({ updatedAt: new Date("2026-11-06T00:00:00Z") })];
         const [invoice] = (await overview({ tenantId: TENANT })).invoices.value;
-        expect(invoice.refundedAt).toBe("2026-11-06T00:00:00.000Z");
+        expect(invoice!.refundedAt).toBe("2026-11-06T00:00:00.000Z");
     });
 
     it("prefers the operator refund's audit record", async () => {
@@ -328,7 +328,7 @@ describe("getTenantBillingOverview", () => {
         ];
         store.invoices = [makeInvoice({ updatedAt: new Date("2026-11-10T00:00:00Z") })];
         const [invoice] = (await overview({ tenantId: TENANT })).invoices.value;
-        expect(invoice.refundedAt).toBe("2026-11-03T00:00:00.000Z");
+        expect(invoice!.refundedAt).toBe("2026-11-03T00:00:00.000Z");
     });
 
     it("pages invoices with hasMore from one extra row", async () => {
