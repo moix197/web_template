@@ -17,6 +17,9 @@ describe("placeholder secrets", () => {
         ["PAYMENT_ENCRYPTION_SALT", "your-encryption-salt"],
         ["APP_SECRET", "<openssl rand -hex 32>"],
         ["APP_SECRET", "<openssl rand -hex 32>   # derives the session secret"],
+        // The test vector of the suite and of plans/completed/app-secret.md.
+        ["APP_SECRET", "0123456789abcdef0123456789abcdef"],
+        ["APP_SECRET", "0123456789ABCDEF".repeat(4)],
         ["WS_SECRET", "please-change-me-0123456789-abcdefgh"],
         ["CRON_SECRET", " CHANGEME "],
         ["HEALTH_SECRET", "replace-with-a-random-value"],

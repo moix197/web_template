@@ -4278,7 +4278,7 @@ MCP_PORT=5050                                       # http transport port
 |---|---|
 | Database | `DB_CONN_STRING` missing or not `mongodb://` / `mongodb+srv://`; `DB_NAME` missing |
 | Session secret | none of `AUTH_SECRET`, `NEXTAUTH_SECRET` or a usable `APP_SECRET` |
-| Placeholder secrets | any internal secret (`APP_SECRET`, `AUTH_SECRET`, `NEXTAUTH_SECRET`, `PAYMENT_ENCRYPTION_*`, `EMAIL_ENCRYPTION_*`, `EMAIL_INTEGRATION_STATE_SECRET`, `WS_SECRET`, `CRON_SECRET`, `HEALTH_SECRET`) still holds an example value such as `your-...`, `change-me` or `<...>`. An explicit value beats the derived one, so a kept example is a public key to forge sessions |
+| Placeholder secrets | any internal secret (`APP_SECRET`, `AUTH_SECRET`, `NEXTAUTH_SECRET`, `PAYMENT_ENCRYPTION_*`, `EMAIL_ENCRYPTION_*`, `EMAIL_INTEGRATION_STATE_SECRET`, `WS_SECRET`, `CRON_SECRET`, `HEALTH_SECRET`) still holds an example value such as `your-...`, `change-me`, `<...>` or the `0123456789abcdef...` sequence the tests use. An explicit value beats the derived one, so a kept example is a public key to forge sessions |
 | System ids | `SYSTEM_TENANT_ID` / `SYSTEM_DEFAULT_PLAN_ID` set but not 24 hex characters |
 | Industries | `ENABLED_INDUSTRIES` contains a key not in the industry registry |
 | Mail | no `SMTP_URL`, no SES triple (`AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, `AWS_SES_REGION`) and no Google sign-in (`GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET`) |

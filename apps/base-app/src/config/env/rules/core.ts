@@ -91,10 +91,11 @@ const SECRET_NAMES = [
 /**
  * Documentation placeholders ("your_nextauth_secret", "your-256-bit-key",
  * "change-me", "<openssl rand -hex 32>"), matched by shape so a new example
- * value is covered too. Real random values never look like this.
+ * value is covered too, and the repeated 0-f sequence the tests and plans use as
+ * APP_SECRET. Real random values never look like this.
  */
 const PLACEHOLDER_SECRET =
-    /^<[^>]*>|^(your|insert|enter|replace|change)[-_ ]|change[-_ ]?(me|this|it)|replace[-_ ]?(me|this|it|with)|placeholder/i;
+    /^<[^>]*>|^(0123456789abcdef)+$|^(your|insert|enter|replace|change)[-_ ]|change[-_ ]?(me|this|it)|replace[-_ ]?(me|this|it|with)|placeholder/i;
 
 const placeholderSecrets = defineEnvRule({
     id: "placeholder-secret",
