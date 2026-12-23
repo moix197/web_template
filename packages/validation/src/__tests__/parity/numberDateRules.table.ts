@@ -105,7 +105,8 @@ const end: ParityTable = [
     { label: '"2026-01-02"', input: "2026-01-02", expected: [] },
     { label: '""', input: "", expected: [EMPTY, REQUIRED, PAST] },
     { label: '"   "', input: "   ", expected: [PAST] },
-    { label: '"01/01/2026"', input: "01/01/2026", expected: [BAD_FORMAT] },
+    // Slash dates parse as local time: keep this one days away from NOW so it is future in every timezone.
+    { label: '"01/06/2026"', input: "01/06/2026", expected: [BAD_FORMAT] },
     { label: '"2026-13-45"', input: "2026-13-45", expected: [BAD_DATE, PAST] },
     { label: "undefined", input: undefined, expected: [REQUIRED, PAST] },
     { label: "null", input: null, expected: [REQUIRED, PAST] },
