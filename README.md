@@ -4295,6 +4295,8 @@ Small one-time data migrations live in `apps/base-app/src/migrations/index.ts` (
 -   append-only; ids are `YYYY-MM-DD-slug`; never edit or reorder a shipped migration.
 
 One bad migration returns `503` on every deployment that runs it (fail closed). **Status:** `GET /api/health/detailed` (behind `HEALTH_SECRET`) reports `migrations: { status: "ok" | "pending" | "failed", id? }` and is `degraded` (`503`) while one is pending or failed; the public `/api/health` shows nothing about migrations.
+**Public site URL.** `sitemap.xml`, `robots.txt` and the landing page's canonical link use the first valid one of `NEXT_PUBLIC_APP_URL`, `BASE_URL`, `NEXTAUTH_URL` (`getSiteUrl`, `apps/base-app/src/lib/siteUrl.ts`). With none set they name no site. In Docker the canonical link appears once the prebuilt landing page is regenerated (up to 4 hours after start), because the image is built without the URL.
+
 
 **Manual recovery:**
 
@@ -4429,7 +4431,7 @@ Free-tier alternative to the Docker stack: **Vercel Hobby + MongoDB Atlas M0 + S
 ### 1. Create the services
 
 1. **MongoDB Atlas M0** (free): create a cluster and a database user. Under Network Access allow `0.0.0.0/0` (Vercel has no fixed egress IPs). Copy the `mongodb+srv://` URI.
-2. **Supabase** (free): create a project and a storage bucket named `files`. Copy the project URL, anon key and service role key. If you render Supabase images with `next/image`, add your project host to `images.domains` in `apps/base-app/next.config.mjs` (it currently lists the template's host).
+2. **Supabase** (free): create a project and a storage bucket named `files`. Copy the project URL, anon key and service role key. `next/image` accepts the hosts of `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_IMAGE_BASE_URL`, read at build time (`apps/base-app/imageRemotePatterns.mjs`).
 3. **System tenant: nothing to seed.** Set `SYSTEM_OWNER_EMAIL` in the Vercel env; the first request (any API route, sign-in or the cron tick) creates the system tenant, owner and plans exactly once, even when several instances cold-start together (see [System seed: automatic first-boot bootstrap](#system-seed-automatic-first-boot-bootstrap)). The cold start that bootstraps pays up to 8 s extra. `npm run seed:system` is optional; an already set `SYSTEM_TENANT_ID` / `SYSTEM_DEFAULT_PLAN_ID` keeps working unchanged.
 4. **Google OAuth**: add `https://<your-domain>/api/auth/callback/google` as an authorized redirect URI.
 5. **Email**: set `SMTP_URL` (`smtp://user:pass@host:587` or `smtps://user:pass@host:465`, no bundled inbox on Vercel) or the `AWS_SES_*` triple; see [`packages/mailer/README.md`](packages/mailer/README.md#transport-configuration-smtp_url-or-aws-ses). Vercel functions need an outbound SMTP port 587 or 465.
