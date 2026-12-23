@@ -5542,7 +5542,7 @@ const siblings = allProjects
 
 ### Notification dedup: MongoDB error 11000 is expected
 
-The `Notification` model declares a sparse-unique index on `{ recipientId: 1, deduplicationKey: 1 }`. When a notification insert fails with MongoDB error code **11000** on the `recipientId_1_deduplicationKey_1` index, treat it as **"already sent"** (idempotent worker retry). Do **not** surface it as an application error and do **not** page on-call — this is the expected behavior of the notification dedup guard.
+The `Notification` model declares a unique index on `{ recipientId: 1, deduplicationKey: 1 }` that covers only notifications with a `deduplicationKey`. When a notification insert fails with MongoDB error code **11000** on the `recipientId_1_deduplicationKey_1` index, treat it as **"already sent"** (idempotent worker retry). Do **not** surface it as an application error and do **not** page on-call — this is the expected behavior of the notification dedup guard.
 
 ### Operator billing actions (fixing platform billing by hand)
 

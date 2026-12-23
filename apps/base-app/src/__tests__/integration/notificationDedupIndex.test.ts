@@ -68,6 +68,24 @@ describe("notification dedup index on a fresh database", () => {
     });
 });
 
+describe("notification dedup index on a database where the older index never built", () => {
+    it("keeps every stored notification, leaves a repeated key on the first one only, and applies the new rules", async () => {
+        const [first, repeat, , , single] = await Notification.create([
+            makeNotification({ deduplicationKey: "repeated" }),
+            makeNotification({ deduplicationKey: "repeated" }),
+            makeNotification({ deduplicationKey: null }),
+            makeNotification({ deduplicationKey: null }),
+            makeNotification({ deduplicationKey: "single" }),
+        ], { ordered: true });
+        await runMigrations();
+        expect(await Notification.countDocuments({ tenantId })).toBe(5);
+        expect((await Notification.findById(first!._id))?.deduplicationKey).toBe("repeated");
+        expect((await Notification.findById(repeat!._id))?.deduplicationKey).toBeUndefined();
+        expect((await Notification.findById(single!._id))?.deduplicationKey).toBe("single");
+        await expectKeyRules();
+    });
+});
+
 describe("notification dedup index on a database with the older index", () => {
     beforeEach(async () => {
         await Notification.collection.createIndex(DEDUP_KEYS, { unique: true, sparse: true });
