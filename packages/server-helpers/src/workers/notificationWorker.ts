@@ -36,7 +36,7 @@ export interface NotificationJobData {
     };
     /**
      * Optional idempotency key. When provided, included on each built
-     * notification and paired with the sparse unique compound index
+     * notification and paired with the partial unique compound index
      * `(recipientId, deduplicationKey)` on the notifications collection.
      * Use for notifications that may be re-enqueued (e.g. after stall recovery
      * or worker retries).
@@ -235,7 +235,7 @@ export async function processNotificationJob(
                 models,
             });
         } catch (err: unknown) {
-            // Duplicate key on (recipientId, deduplicationKey) sparse unique
+            // Duplicate key on (recipientId, deduplicationKey) partial unique
             // index means the notification has already been delivered — silently
             // skip. Matches the idempotency guarantee described in the plan.
             if (readProperty(err, "code") === 11000) {

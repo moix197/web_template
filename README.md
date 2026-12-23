@@ -4343,7 +4343,7 @@ A failed attempt is retried by later requests after a backoff (1 s, doubling, ca
 
 ### Database migrations
 
-Small one-time data migrations live in `apps/base-app/src/migrations/index.ts` (`export const migrations: readonly Migration[]`; first entry: `2026-12-14-unset-comment-emails`, which removes stored user emails from comments). After the system ids are cached (both bootstrap modes), the bootstrap runs them in order with `runPendingMigrations` (`@moix197/db/server`). Each one runs **exactly once per database**, on whichever instance bootstraps first, under Docker and Vercel and with either queue driver (the runner uses no queue):
+Small one-time data and index migrations live in `apps/base-app/src/migrations/index.ts` (`export const migrations: readonly Migration[]`; `2026-12-14-unset-comment-emails` removes stored user emails from comments; `2026-12-23-notification-dedup-index` limits the notification dedup index to rows that have a `deduplicationKey`). After the system ids are cached (both bootstrap modes), the bootstrap runs them in order with `runPendingMigrations` (`@moix197/db/server`). Each one runs **exactly once per database**, on whichever instance bootstraps first, under Docker and Vercel and with either queue driver (the runner uses no queue):
 
 -   Each migration is claimed in the `migrationruns` collection (`MigrationRun` model: `tenantId` = system tenant, `migrationId`, `status` `running | completed | failed`, `leaseUntil`, `completedAt?`, `error?`; unique `{ tenantId, migrationId }`; no TTL, rows are permanent history). The claim is an upsert that only matches a `failed` row or a `running` row whose 5-minute lease expired; a concurrent claim hits the unique index.
 -   A migration held by another instance under a live lease stops the run: later migrations never run before an earlier one completes. This instance keeps serving and does not retry them until its next bootstrap (new instance, restart or redeploy).
@@ -4354,6 +4354,7 @@ Small one-time data migrations live in `apps/base-app/src/migrations/index.ts` (
 -   every `up` is idempotent and safe to re-run after a partial run: use `$set` or conditional filters, never a blind `$inc` or an insert without a unique key;
 -   backward-compatible with the previous release (expand/contract): other instances may still run the old code;
 -   finishes well inside one serverless invocation (60 s): split large backfills over several migrations, or move them to a queue job;
+-   an index whose options change needs a migration: `autoIndex` only adds missing indexes and never replaces one that exists under the same name;
 -   append-only; ids are `YYYY-MM-DD-slug`; never edit or reorder a shipped migration.
 
 One bad migration returns `503` on every deployment that runs it (fail closed). **Status:** `GET /api/health/detailed` (behind `HEALTH_SECRET`) reports `migrations: { status: "ok" | "pending" | "failed", id? }` and is `degraded` (`503`) while one is pending or failed; the public `/api/health` shows nothing about migrations.

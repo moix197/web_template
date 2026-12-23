@@ -17,8 +17,11 @@
  */
 import type { Migration } from "@moix197/db/server";
 import Comment from "@/data/models/Comment.model";
+import Notification from "@/data/models/Notification.model";
+import { notificationDedupIndexMigration } from "./notificationDedupIndex";
 import { unsetCommentEmailsMigration } from "./unsetCommentEmails";
 
 export const migrations: readonly Migration[] = [
     unsetCommentEmailsMigration(() => Comment),
+    notificationDedupIndexMigration(() => Notification.collection),
 ];

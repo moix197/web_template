@@ -35,7 +35,7 @@ export interface NotificationDoc {
     };
 
     /**
-     * Optional idempotency key. When set, pair with the sparse unique
+     * Optional idempotency key. When set, pair with the partial unique
      * compound index on `(recipientId, deduplicationKey)` to prevent duplicate
      * notifications from worker retries or stalled-job recovery.
      */
@@ -118,12 +118,14 @@ NotificationSchema.index({ recipientId: 1, tenantId: 1, read: 1 });
 NotificationSchema.index({ tenantId: 1, type: 1, createdAt: -1 });
 
 // Idempotency guard: a recipient may only have one notification per
-// deduplicationKey. Sparse so notifications without a key are unaffected.
+// deduplicationKey. Partial, so notifications without a key are unaffected (a
+// sparse compound index would still hold them, because recipientId is set).
+// Databases with the older sparse index: src/migrations/notificationDedupIndex.ts.
 // Inserts that violate this hit MongoDB error code 11000, which callers
 // must treat as "already sent" rather than a failure.
 NotificationSchema.index(
     { recipientId: 1, deduplicationKey: 1 },
-    { unique: true, sparse: true }
+    { unique: true, partialFilterExpression: { deduplicationKey: { $type: "string" } } }
 );
 
 // Auto-generate seqId

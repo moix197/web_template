@@ -69,7 +69,7 @@ export interface BuildNotificationsArgs {
 	};
 	/**
 	 * When provided, included on each built notification for idempotency. Pair
-	 * with the sparse unique compound index `(recipientId, deduplicationKey)`
+	 * with the partial unique compound index `(recipientId, deduplicationKey)`
 	 * on the notifications collection.
 	 */
 	deduplicationKey?: string;
