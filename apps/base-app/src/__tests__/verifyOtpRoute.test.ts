@@ -53,6 +53,8 @@ vi.mock("next-auth/jwt", () => ({ encode: vi.fn(async ({ token }: { token: Recor
 
 import { POST } from "../app/api/auth/verify-otp/route";
 import { encode } from "next-auth/jwt";
+import { hashOtpCode } from "../lib/otpCodeHash";
+import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 import { makeFakeUsersCollection } from "./fakeUsersCollection";
 
 const EMAIL = "bob@x.com";
@@ -66,7 +68,9 @@ const verify = (email: string, otpCode: string, origin = "http://localhost") =>
     );
 
 function addToken(id: string, otpCode: string, ageMs: number, identifier = EMAIL) {
-    tokens.push({ _id: id, identifier, otpCode, failedOtpAttempts: 0, createdAt: new Date(Date.now() - ageMs) });
+    // As send-magic-link stores it, with the secret of the running test.
+    const stored = hashOtpCode(identifier, otpCode, getSessionSecret() ?? "");
+    tokens.push({ _id: id, identifier, otpCode: stored, failedOtpAttempts: 0, createdAt: new Date(Date.now() - ageMs) });
 }
 
 const sessionPayload = () => vi.mocked(encode).mock.calls[0][0].token as Record<string, unknown>;

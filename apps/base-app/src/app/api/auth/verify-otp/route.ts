@@ -41,6 +41,7 @@ import type { VerificationTokenRecord, OtpSessionPayload } from "@/lib/verifyOtp
 import { connectToDatabase, getDataFromDb, incrementItemFieldInDb } from "@moix197/db/server";
 import { findOrCreateUserByEmail } from "@/lib/userAccountResolver";
 import { userAccountDeps } from "@/lib/userAccounts";
+import { hashOtpCode } from "@/lib/otpCodeHash";
 import { verifyOtpCode, type VerifyOtpDeps, type VerifyOtpResult } from "@/lib/verifyOtp";
 import { encode as encodeJwt } from "next-auth/jwt";
 import { NextResponse } from "next/server";
@@ -97,6 +98,7 @@ async function handleVerifyOtp(req: Request) {
 
     // Wire up dependencies for the pure verification function
     const deps: VerifyOtpDeps = {
+        hashOtpCode: (emailAddr, code) => hashOtpCode(emailAddr, code, secret),
         findVerificationToken: async (emailAddr: string) => {
             const docs = await getDataFromDb<VerificationTokenRecord>({
                 category: "verificationTokens",

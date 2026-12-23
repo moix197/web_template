@@ -18,6 +18,8 @@ import {
 } from "@moix197/auth/src/server/magicLinkToken";
 import { consumeMagicLinkEmailBudget } from "@/lib/magicLinkRateLimit";
 import { durableIpRateLimit, noIpSiteWideLimit } from "@/lib/durableIpRateLimit";
+import { hashOtpCode } from "@/lib/otpCodeHash";
+import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 import { parseRequestBody } from "@/lib/parseRequestBody";
 import { z } from "zod";
 
@@ -57,6 +59,13 @@ async function sendMagicLink(req: Request) {
         return successResponse;
     }
 
+    // Same check as verify-otp, which needs this secret to compare the code.
+    const secret = getSessionSecret();
+    if (!secret) {
+        console.error("[send-magic-link] no session secret (AUTH_SECRET/NEXTAUTH_SECRET/APP_SECRET)");
+        throw new UserFacingError({ key: "errors.serverConfigError", statusCode: 500 });
+    }
+
     // Only the hash is stored; the raw token travels in the email link, so a
     // leaked verificationTokens collection can't be replayed as login links.
     const token = generateMagicLinkToken();
@@ -72,13 +81,13 @@ async function sendMagicLink(req: Request) {
     // must not invalidate the link the owner already received. They expire
     // with their TTL; the per-email ceiling bounds how many are issued, and
     // verify-otp only checks the newest one's OTP.
-    // Store token in database with OTP code
+    // Only hashes of the token and the code are stored.
     await addItemToDb({
         category: "verificationTokens",
         data: {
             identifier: email,
             token: tokenHash,
-            otpCode: otpCode,
+            otpCode: hashOtpCode(email, otpCode, secret),
             failedOtpAttempts: 0,
             createdAt: new Date(),
         },
