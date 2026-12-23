@@ -5,13 +5,15 @@ function Link({
 	href,
 	children,
 	className,
+	tabIndex,
 }: {
 	href: string;
 	children: React.ReactNode;
 	className?: string;
+	tabIndex?: number;
 }) {
 	return (
-		<NextLink href={href} className={className}>
+		<NextLink href={href} className={className} tabIndex={tabIndex}>
 			{children}
 		</NextLink>
 	);

@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { useWidgetData } from "../../hooks/useWidgetData";
 import { SectionBorder } from "@moix197/base-ui";
 import { getByPath, slugify } from "@moix197/helpers";
+import { useLocale } from "@moix197/i18n";
 import type { DashboardFilters, DashboardItem } from "../../types/dashboard.types";
 import { WidgetSkeleton } from "./WidgetSkeleton";
 import { getWidgetIcon } from "./widgetIcons";
@@ -34,6 +35,7 @@ export function StatsWidget({
     // Stable sectionId derived from the widget title so box state is keyed consistently.
     const sectionId = slugify(title);
     const state = useWidgetData(category, filters);
+    const { locale } = useLocale();
 
     // Calculate stat
     const statValue = useMemo(() => {
@@ -99,7 +101,7 @@ export function StatsWidget({
             <div className="flex items-center justify-between py-0">
                 <div className="flex-1">
                     <div className="flex items-center  text-8xl font-bold text-gray-900 dark:text-white">
-                        {statValue.toLocaleString()}
+                        {statValue.toLocaleString(locale)}
                     </div>
                     <div className="text-sm text-gray-500 dark:text-gray-400 mt-1">
                         {statType === "count" && "Total items"}

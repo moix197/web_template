@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { useWidgetData } from "../../hooks/useWidgetData";
 import { useTenantTimezone } from "../../hooks/useTenantTimezone";
 import { SectionBorder, toDateValue, toRenderableNode } from "@moix197/base-ui";
@@ -92,6 +92,14 @@ export function UpcomingItemsWidget({
         );
     }
 
+    const displayValue = (item: DashboardItem, field: { key: string; type?: string }) => {
+        const raw = getByPath(item, field.key);
+        if (field.type === "date" && raw) {
+            return formatInTenantTimezone(toDateValue(raw), tenantTz, locale);
+        }
+        return toRenderableNode(raw) || "-";
+    };
+
     const isEmpty =
         state.status === "empty" || displayItems.length === 0;
 
@@ -122,51 +130,37 @@ export function UpcomingItemsWidget({
                                     ? buildRowLink(linkPattern, item)
                                     : null;
 
-                                const rowContent = (
-                                    <tr>
-                                        {displayFields.map((field) => (
-                                            <td
-                                                key={field.key}
-                                                className="py-3 px-3 text-secondary"
-                                            >
-                                                {(() => {
-                                                    const raw = getByPath(
-                                                        item,
-                                                        field.key,
-                                                    );
-                                                    if (
-                                                        field.type === "date" &&
-                                                        raw
-                                                    ) {
-                                                        return formatInTenantTimezone(
-                                                            toDateValue(raw),
-                                                            tenantTz,
-                                                            locale,
-                                                        );
-                                                    }
-                                                    return toRenderableNode(raw) || "-";
-                                                })()}
-                                            </td>
-                                        ))}
-                                    </tr>
-                                );
-
-                                if (itemLink) {
-                                    return (
-                                        <Link
-                                            key={item._id || index}
-                                            href={itemLink}
-                                            className="hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer border-b border-gray-100 dark:border-gray-800"
-                                        >
-                                            {rowContent}
-                                        </Link>
-                                    );
-                                }
-
+                                // The link goes inside each cell: a table row can't sit in an <a>
+                                // (browsers move it out of the table when they parse the HTML).
                                 return (
-                                    <React.Fragment key={item._id || index}>
-                                        {rowContent}
-                                    </React.Fragment>
+                                    <tr
+                                        key={item._id || index}
+                                        className={
+                                            itemLink
+                                                ? "hover:bg-gray-50 dark:hover:bg-gray-800 border-b border-gray-100 dark:border-gray-800"
+                                                : undefined
+                                        }
+                                    >
+                                        {displayFields.map((field, fieldIndex) => {
+                                            const content = displayValue(item, field);
+                                            return (
+                                                <td key={field.key} className={itemLink ? "p-0 text-secondary" : "py-3 px-3 text-secondary"}>
+                                                    {itemLink ? (
+                                                        <Link
+                                                            href={itemLink}
+                                                            className="block py-3 px-3"
+                                                            // One stop per row for the keyboard.
+                                                            tabIndex={fieldIndex === 0 ? undefined : -1}
+                                                        >
+                                                            {content}
+                                                        </Link>
+                                                    ) : (
+                                                        content
+                                                    )}
+                                                </td>
+                                            );
+                                        })}
+                                    </tr>
                                 );
                             })}
                         </tbody>
