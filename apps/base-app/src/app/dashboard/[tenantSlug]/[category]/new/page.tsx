@@ -20,15 +20,17 @@ function Dashboard() {
     const { locale } = useLocale();
     const router = useRouter();
     const { showNotification, dismissNotification } = useNotificationActions();
-    const redirectNotice = useRef<number | undefined>(undefined);
+    const isOpen = useRef(true);
+    const redirectNotices = useRef<number[]>([]);
 
     // Leaving the page cancels a pending redirect: the notifications outlive this page
-    useEffect(
-        () => () => {
-            if (redirectNotice.current !== undefined) dismissNotification(redirectNotice.current);
-        },
-        [dismissNotification],
-    );
+    useEffect(() => {
+        isOpen.current = true;
+        return () => {
+            isOpen.current = false;
+            redirectNotices.current.splice(0).forEach(dismissNotification);
+        };
+    }, [dismissNotification]);
     const { config } = useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
 
@@ -44,7 +46,10 @@ function Dashboard() {
         const failed = readPropertyStrict(result, "err");
         const created = readProperty(result, "value");
         const createdId = readProperty(created, "_id");
-        if (!failed && createdId) {
+        if (!failed && createdId && !isOpen.current) {
+            // Left while saving: report the item, but don't pull the user away
+            showNotification(notificationFromResponse(result));
+        } else if (!failed && createdId) {
             const itemId = readProperty(created, "seqId") || createdId;
             const redirectUrl = `/dashboard/${tenantSlug}/${category}/${itemId}`;
 
@@ -71,7 +76,7 @@ function Dashboard() {
             if (action === "redirect") {
                 // Show toast with countdown and redirect
                 if (showToast && delay > 0) {
-                    redirectNotice.current = showNotification({
+                    const noticeId = showNotification({
                         err: false,
                         message:
                             notificationFromResponse(result).message ||
@@ -92,6 +97,7 @@ function Dashboard() {
                             },
                         ],
                     });
+                    redirectNotices.current.push(noticeId);
                 } else {
                     // Immediate redirect without toast
                     router.push(redirectUrl);

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 
 const form = vi.hoisted(() => ({ submit: undefined as ((item: object) => Promise<unknown>) | undefined }));
 const push = vi.hoisted(() => vi.fn());
@@ -29,6 +30,7 @@ vi.mock("next/navigation", () => ({
     useParams: () => ({ category: "contacts", tenantSlug: "studio" }),
 }));
 
+import { postCall } from "@moix197/base-ui";
 import { Notification, NotificationContainer } from "@moix197/notifications";
 import NewItemPage from "@/app/dashboard/[tenantSlug]/[category]/new/page";
 
@@ -73,4 +75,38 @@ it("does not pull the user back once they opened another page", async () => {
     await passSeconds(8);
     expect(push).not.toHaveBeenCalled();
     expect(queryByText("Created")).toBeNull();
+});
+
+it("cancels every pending redirect when two items were created", async () => {
+    const { rerender } = render(<App onCreatePage />);
+    await act(() => form.submit!({}));
+    await passSeconds(1);
+    await act(() => form.submit!({}));
+    rerender(<App onCreatePage={false} />);
+    await passSeconds(8);
+    expect(push).not.toHaveBeenCalled();
+});
+
+it("only reports the new item when the user left while it was being saved", async () => {
+    let finishSave = (_result: unknown) => {};
+    vi.mocked(postCall).mockImplementationOnce(() => new Promise((resolve) => (finishSave = resolve)));
+    const { rerender } = render(<App onCreatePage />);
+    const saving = form.submit!({});
+    rerender(<App onCreatePage={false} />);
+    await act(async () => {
+        finishSave({ err: false, message: "Created", value: { _id: "i1", seqId: 7 } });
+        await saving;
+    });
+    await passSeconds(1);
+    expect(screen.getByText("Created")).toBeTruthy();
+    expect(screen.queryByText(/Redirecting/)).toBeNull();
+    await passSeconds(8);
+    expect(push).not.toHaveBeenCalled();
+});
+
+it("still redirects in StrictMode, which runs effects twice", async () => {
+    render(<StrictMode><App onCreatePage /></StrictMode>);
+    await act(() => form.submit!({}));
+    await passSeconds(6);
+    expect(push).toHaveBeenCalledTimes(1);
 });

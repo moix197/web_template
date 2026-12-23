@@ -78,6 +78,14 @@ describe("showNotification", () => {
         expect(screen.queryByText("Item created")).toBeNull();
     });
 
+    it("completes a countdown that is not a whole number", async () => {
+        vi.useFakeTimers();
+        const redirect = makeRedirect({ countdown: 1.5 });
+        renderAndTrigger(redirect);
+        await passSeconds(3);
+        expect(redirect.onCountdownComplete).toHaveBeenCalledTimes(1);
+    });
+
     it("completes a countdown once in StrictMode", async () => {
         vi.useFakeTimers();
         const redirect = makeRedirect({ countdown: 2 });

@@ -146,7 +146,7 @@ export default function NotificationContainer({
             );
             // Outside the updater, which React may run twice
             counting.forEach((n) => {
-                if (secondsLeft.get(n.id) === 0) n.onCountdownComplete?.();
+                if ((secondsLeft.get(n.id) ?? 0) <= 0) n.onCountdownComplete?.();
             });
         }, 1000); // Run every second
 
