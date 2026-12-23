@@ -97,6 +97,8 @@ jobs:
             # Navigate to application directory
             cd ${{ secrets.SERVER_PATH || '/home/deploy-staging' }}
 
+            previous_env="$(cat .env 2>/dev/null || true)"
+
             # Create .env file with all secrets (idempotent)
             cat > .env <<'ENV_EOF'
             # Database
@@ -193,6 +195,28 @@ jobs:
             BASE_URL=${{ secrets.BASE_URL || vars.BASE_URL }}
             NODE_ENV=${{ vars.NODE_ENV || 'staging' }}
             ENV_EOF
+
+            # Values that may live in GitHub or only on the server. An empty one is
+            # never written: the server's previous value is kept, else the line is
+            # left out and the app uses its default.
+            while IFS= read -r line; do
+              name="${line%%=*}"
+              if [ -n "${line#*=}" ]; then
+                printf '%s\n' "$line" >> .env
+              elif kept="$(printf '%s\n' "$previous_env" | grep "^${name}=." | tail -n 1)" && [ -n "$kept" ]; then
+                printf '%s\n' "$kept" >> .env
+                echo "$name is not set in GitHub: kept the server's value"
+              else
+                echo "WARNING: $name is not set in GitHub or on the server"
+              fi
+            done <<'OPTIONAL_ENV_EOF'
+            APP_SECRET=${{ secrets.APP_SECRET }}
+            CRON_SECRET=${{ secrets.CRON_SECRET }}
+            HEALTH_SECRET=${{ secrets.HEALTH_SECRET }}
+            RATE_LIMIT_TRUSTED_PROXY=${{ vars.RATE_LIMIT_TRUSTED_PROXY }}
+            RATE_LIMIT_REQUIRE_CLIENT_IP=${{ vars.RATE_LIMIT_REQUIRE_CLIENT_IP }}
+            APP_BIND_ADDRESS=${{ vars.APP_BIND_ADDRESS }}
+            OPTIONAL_ENV_EOF
 
             # Secure the .env file (only deploy-staging can read)
             chmod 600 .env

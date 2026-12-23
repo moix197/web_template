@@ -4959,6 +4959,16 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f
 
 **GitHub repository/environment variables for deploys:** set `STAGING_URL` (staging environment) and `PRODUCTION_URL` (production environment), e.g. `https://app.example.com`. They populate the environment URL shown on deployments.
 
+Every deploy rewrites the server's `.env`. Set these per environment (staging and production); when one is missing in GitHub the deploy keeps the value already in the server's `.env`, or leaves the line out and logs a warning, and never writes an empty value:
+
+| Name | Kind | Value |
+|---|---|---|
+| `APP_SECRET` | secret | `openssl rand -hex 32`; never change it once live |
+| `CRON_SECRET`, `HEALTH_SECRET` | secret | optional with `APP_SECRET` (derived from it) |
+| `RATE_LIMIT_TRUSTED_PROXY` | variable | number of reverse proxies that append `X-Forwarded-For`, e.g. `1` |
+| `APP_BIND_ADDRESS` | variable | `127.0.0.1` when the reverse proxy runs on the same host |
+| `RATE_LIMIT_REQUIRE_CLIENT_IP` | variable | `true` to refuse to start without a known client IP; set it only after `RATE_LIMIT_TRUSTED_PROXY` |
+
 **Future Enhancement:** Update deployment workflows to build and push Docker images to GitHub Container Registry (ghcr.io)
 
 ### Monitoring & Health Checks
