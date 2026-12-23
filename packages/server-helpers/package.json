@@ -19,7 +19,7 @@
     "@moix197/db": "*",
     "@moix197/mailer": "*",
     "@moix197/rate-limit": "*",
-    "mongoose": "^9.13.4",
+    "mongoose": "^9.13.6",
     "@moix197/queue": "*",
     "@moix197/observability": "*",
     "@moix197/i18n": "*",

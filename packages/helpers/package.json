@@ -18,8 +18,8 @@
         "url": "https://github.com/moix197/web_template.git"
     },
     "dependencies": {
-        "postcss": "^8.5.27",
-        "sanitize-html": "^2.18.2"
+        "postcss": "^8.5.35",
+        "sanitize-html": "^2.19.0"
     },
     "devDependencies": {
         "@types/sanitize-html": "^2.16.2"
