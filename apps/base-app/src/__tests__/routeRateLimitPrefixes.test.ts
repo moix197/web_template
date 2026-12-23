@@ -41,7 +41,7 @@ function allPrefixLiterals(): string[] {
         ...listFiles(join(REPO_ROOT, "packages"), isSource),
     ];
     const pattern = new RegExp(`(?:\\bprefix:\\s*|durableIpRateLimit\\(\\s*)${STRING}`, "g");
-    return files.flatMap((file) => [...readFileSync(file, "utf8").matchAll(pattern)].map((m) => m[1]));
+    return files.flatMap((file) => [...readFileSync(file, "utf8").matchAll(pattern)].map((m) => m[1]!));
 }
 
 const routes = listFiles(API_DIR, (name) => name === "route.ts").map((file) => ({

@@ -27,7 +27,7 @@ function uncappedBodyReadReason(source: string): string | null {
     if (!RAW_BODY_READ.test(source)) return null;
     if (!CUSTOM_HANDLER_IMPORT.test(source)) return "reads the body raw without importing customApiHandler";
     const unwrapped = [...source.matchAll(METHOD_EXPORT)]
-        .filter(([, , rest]) => !WRAPPED_EXPORT.test(rest))
+        .filter(([, , rest]) => !WRAPPED_EXPORT.test(rest!))
         .map(([, method]) => method);
     if (unwrapped.length > 0) return `reads the body raw in an unwrapped export (${unwrapped.join(", ")})`;
     return null;

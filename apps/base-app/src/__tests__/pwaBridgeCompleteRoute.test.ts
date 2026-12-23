@@ -119,7 +119,7 @@ describe("POST /api/auth/pwa-bridge/complete", () => {
 
         expect(await statusOf(res)).toBe("accepted");
         expect(mocks.findOneAndUpdateInDb).toHaveBeenCalledTimes(1);
-        const { filter, update } = mocks.findOneAndUpdateInDb.mock.calls[0][0];
+        const { filter, update } = mocks.findOneAndUpdateInDb.mock.calls[0]![0];
         expect(filter).toEqual(expect.objectContaining({ status: "pending", provider: "google", expiresAt: { $gt: expect.any(Date) } }));
         expect(update).toEqual(expect.objectContaining({
             status: "accepted",
@@ -201,7 +201,7 @@ describe("POST /api/auth/pwa-bridge/complete", () => {
             const res = await POST(makeRequest());
 
             expect(await statusOf(res)).toBe("accepted");
-            expect(mocks.findOneAndUpdateInDb.mock.calls[0][0].filter).toEqual(expect.objectContaining({ provider: "gmail", status: "pending" }));
+            expect(mocks.findOneAndUpdateInDb.mock.calls[0]![0].filter).toEqual(expect.objectContaining({ provider: "gmail", status: "pending" }));
         });
     });
 });

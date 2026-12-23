@@ -452,7 +452,7 @@ describe("POST /api/payments/subscription upgrade", () => {
         );
         expect(metaCall).toBeGreaterThanOrEqual(0);
         expect(db.updateItemFromDb.mock.invocationCallOrder[metaCall]).toBeLessThan(
-            provider.createSubscription.mock.invocationCallOrder[0],
+            provider.createSubscription.mock.invocationCallOrder[0]!,
         );
         // The insert result has no meta: the response uses the computed proration.
         expect(json.message).toBe("Upgrade initiated. Prorated amount: USD 12.00 for 15 days remaining.");
@@ -463,7 +463,7 @@ describe("POST /api/payments/subscription upgrade", () => {
             expect.any(Object),
         );
         expect(payments.expireAwaitingCheckoutSubscriptions.mock.invocationCallOrder[0]).toBeLessThan(
-            db.addItemToDb.mock.invocationCallOrder[0],
+            db.addItemToDb.mock.invocationCallOrder[0]!,
         );
     });
 });

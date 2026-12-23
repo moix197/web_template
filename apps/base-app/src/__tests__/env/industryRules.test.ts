@@ -25,7 +25,7 @@ describe("enabled-industries rule", () => {
     it("unknown key in development is one warning", () => {
         const { issues } = check("weddings,nope", "development");
         expect(issues).toHaveLength(1);
-        expect(issues[0].severity).toBe("warn");
+        expect(issues[0]!.severity).toBe("warn");
     });
 
     it("report names the variable and known keys but never the value", () => {

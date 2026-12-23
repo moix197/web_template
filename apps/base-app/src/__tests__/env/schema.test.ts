@@ -140,7 +140,7 @@ describe("validateEnv", () => {
             for (const flags of [flagsOn, flagsOff]) {
                 const found = warns(makeEnv(half), flags);
                 expect(found).toHaveLength(1);
-                expect(found[0].message).toContain("half-set key/salt pair: encryption will fail");
+                expect(found[0]!.message).toContain("half-set key/salt pair: encryption will fail");
             }
         });
     });
@@ -173,7 +173,7 @@ describe("validateEnv", () => {
             const report = validateEnv(vercel({ CRON_SECRET: undefined }));
             expect(report.errors).toEqual([]);
             expect(report.warnings).toHaveLength(1);
-            expect(report.warnings[0].message).toContain("scheduled jobs will not run");
+            expect(report.warnings[0]!.message).toContain("scheduled jobs will not run");
         });
     });
 

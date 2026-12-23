@@ -114,7 +114,7 @@ function makeUserTenant(
 
 /** First argument of the `index`-th getDataFromDb call. */
 function dbCall(index = 0) {
-    return vi.mocked(getDataFromDb).mock.calls[index][0];
+    return vi.mocked(getDataFromDb).mock.calls[index]![0];
 }
 
 beforeEach(() => {
@@ -167,7 +167,7 @@ describe("resolveContext", () => {
             userToken,
         );
 
-        const access = vi.mocked(parseFiltersAndSort).mock.calls[0][2];
+        const access = vi.mocked(parseFiltersAndSort).mock.calls[0]![2];
         expect([...(access?.readable ?? [])]).toEqual(["title"]);
         expect([...(access?.declared ?? [])].sort()).toEqual(["salary", "title"]);
     });
@@ -235,7 +235,7 @@ describe("resolveContext", () => {
 
         expect(parseFiltersAndSort).toHaveBeenCalledWith("{}", undefined, expect.anything());
         expect(warnSpy).toHaveBeenCalledTimes(1);
-        expect(warnSpy.mock.calls[0][0]).toContain("weddings");
+        expect(warnSpy.mock.calls[0]![0]).toContain("weddings");
         warnSpy.mockRestore();
     });
 
@@ -394,7 +394,7 @@ describe("fetchCategoryData", () => {
         vi.mocked(allowedFieldsForAction).mockReturnValueOnce(new Set());
 
         const result = await fetchCategoryData({
-            category: SKIPPED_CATEGORIES[0],
+            category: SKIPPED_CATEGORIES[0]!,
             activeTenantId: "tenant1",
             filters: "{}",
             userToken,
@@ -553,7 +553,7 @@ describe("tenant isolation", () => {
             category: "fileSystem",
             filters: JSON.stringify({ parentCategory: "projects", parentItemId: "p1" }),
         });
-        expect(vi.mocked(checkIfItemExistsOnDb).mock.calls[0][0].data).toEqual({
+        expect(vi.mocked(checkIfItemExistsOnDb).mock.calls[0]![0].data).toEqual({
             _id: "p1",
             tenantId: "tenant1",
         });

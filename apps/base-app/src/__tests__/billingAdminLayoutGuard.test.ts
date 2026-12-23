@@ -27,7 +27,7 @@ describe("billing-admin layout guard", () => {
         const children = "page";
         const result = await BillingAdminLayout({ children });
         expect(result).toBe(children);
-        const req = guard.requireBillingOperator.mock.calls[0][0] as Request;
+        const req = guard.requireBillingOperator.mock.calls[0]![0] as Request;
         expect(req.headers.get("cookie")).toBe("authjs.session-token=abc");
         expect(nav.notFound).not.toHaveBeenCalled();
     });

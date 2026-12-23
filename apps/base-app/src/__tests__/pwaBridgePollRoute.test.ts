@@ -117,7 +117,7 @@ describe("POST /api/auth/pwa-bridge/poll", () => {
         expect(mocks.encodeSessionToken).toHaveBeenCalledWith(expect.objectContaining({
             token: expect.objectContaining({ id: USER_ID, role: "user", authTime: CLAIMS.authTime }),
         }));
-        expect(mocks.findOneAndUpdateInDb.mock.calls[0][0]).toEqual(expect.objectContaining({
+        expect(mocks.findOneAndUpdateInDb.mock.calls[0]![0]).toEqual(expect.objectContaining({
             filter: expect.objectContaining({ status: "accepted", pollSecretHash: sha256(POLL_SECRET) }),
             update: expect.objectContaining({ status: "revoked", sessionClaims: null }),
         }));
@@ -134,7 +134,7 @@ describe("POST /api/auth/pwa-bridge/poll", () => {
             mocks.findOneAndUpdateInDb.mockResolvedValue(makeDoc({ status: "accepted", sessionClaims: CLAIMS }));
             const res = await POST(makeRequest({}, origin));
             expect(res.status).toBe(200);
-            return mocks.encodeSessionToken.mock.calls[0][0].secureCookie as boolean;
+            return mocks.encodeSessionToken.mock.calls[0]![0].secureCookie as boolean;
         };
         afterEach(() => vi.unstubAllEnvs());
 

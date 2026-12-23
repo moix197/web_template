@@ -186,8 +186,8 @@ describe("POST /api/admin/workspaces", () => {
         expect(json.value).toEqual(expect.objectContaining({ slug: "acme", industry: "pocA", status: "active" }));
         const ops = insertedOps();
         expect(ops.map((op) => op.category)).toEqual(["tenants", "userTenants"]);
-        expect(ops[1].data).toEqual(
-            expect.objectContaining({ userId: OPERATOR, role: "owner", status: "active", tenantId: ops[0].data._id }),
+        expect(ops[1]!.data).toEqual(
+            expect.objectContaining({ userId: OPERATOR, role: "owner", status: "active", tenantId: ops[0]!.data._id }),
         );
     });
 

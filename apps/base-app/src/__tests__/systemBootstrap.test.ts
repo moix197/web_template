@@ -233,7 +233,7 @@ describe("runSystemBootstrap: transitive writes", () => {
 
         expect(deps.logWarn).toHaveBeenCalledTimes(1);
         expect(deps.logWarn).toHaveBeenCalledWith(expect.stringContaining("not an active owner membership"));
-        expect(String(deps.logWarn.mock.calls[0][0])).not.toContain("a@x.com");
+        expect(String(deps.logWarn.mock.calls[0]![0])).not.toContain("a@x.com");
     });
 
     it("an active owner membership logs no warning", async () => {

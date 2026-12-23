@@ -268,15 +268,15 @@ describe("fixture_clinic create through resolveContext + runCreateLifecycle", ()
 
         expect(db.inserts).toHaveLength(1);
         const [insert] = db.inserts;
-        expect(insert.category).toBe("patients");
-        expect(insert.data).toEqual({ ...ANA_VALIDATED, tenantId: TENANT, _id: expect.anything() });
+        expect(insert!.category).toBe("patients");
+        expect(insert!.data).toEqual({ ...ANA_VALIDATED, tenantId: TENANT, _id: expect.anything() });
 
         // validate() runs the seqId hook (fake counter), as a real insert would.
-        const doc = new generatedModels.patients(insert.data);
+        const doc = new generatedModels.patients!(insert!.data);
         await expect(doc.validate()).resolves.toBeUndefined();
         expect(doc.seqId).toBe(7);
         expect(String(doc.tenantId)).toBe(TENANT);
-        expect(new generatedModels.patients({ ...insert.data, seqId: doc.seqId }).validateSync()).toBeUndefined();
+        expect(new generatedModels.patients!({ ...insert!.data, seqId: doc.seqId }).validateSync()).toBeUndefined();
     });
 
     it("rejects a viewer's create before any write", async () => {
@@ -305,7 +305,7 @@ describe("Invariant: generated and hand-written models validate identically", ()
     });
 
     it("the validated output plus the server tenantId passes the generated model", () => {
-        const doc = new generatedModels.patients({ ...ANA_VALIDATED, tenantId: TENANT, seqId: 1 });
+        const doc = new generatedModels.patients!({ ...ANA_VALIDATED, tenantId: TENANT, seqId: 1 });
         expect(doc.validateSync()).toBeUndefined();
     });
 

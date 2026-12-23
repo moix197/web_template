@@ -28,7 +28,7 @@ describe("setupDurableRateLimitStore", () => {
         expect(createMongoRateLimitStore).toHaveBeenCalledWith(
             expect.objectContaining({ tenantId: SYSTEM_TENANT_ID, bucketModel: { modelName: "RateLimitBucket" } }),
         );
-        expect(setDurableRateLimitStore).toHaveBeenCalledWith(createMongoRateLimitStore.mock.results[0].value);
+        expect(setDurableRateLimitStore).toHaveBeenCalledWith(createMongoRateLimitStore.mock.results[0]!.value);
     });
 
     it("registers nothing without SYSTEM_TENANT_ID (durable limits then fail closed)", () => {
