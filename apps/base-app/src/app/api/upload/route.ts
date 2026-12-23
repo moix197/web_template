@@ -22,7 +22,7 @@ import {
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { attachDocumentReference } from "@moix197/server-helpers";
 import { getConfigByCategory } from "@/data/config/configs";
-import { assertParentItemUpdateAccess } from "@/lib/fileSystemParentAccess";
+import { assertDocumentFieldUpdateAccess, assertParentItemUpdateAccess } from "@/lib/fileSystemParentAccess";
 import { assertIndustryFeature } from "@/lib/industryFeatures";
 import type { DataRecord } from "@moix197/helpers";
 import {
@@ -110,7 +110,7 @@ async function uploadFileRoute(req: Request) {
     // Case 1: Uploading to a specific item's folder - MUST check item access
     // (known config key, tenant-scoped lookup, per-item update permission).
     try {
-        await assertParentItemUpdateAccess(
+        const item = await assertParentItemUpdateAccess(
             {
                 category: imageCategory,
                 itemId: parentFolderId,
@@ -124,6 +124,16 @@ async function uploadFileRoute(req: Request) {
                 models: basicModels,
             },
         );
+        // `subFolder` also writes a document reference onto the item (STEP 5).
+        if (subFolder) {
+            assertDocumentFieldUpdateAccess({
+                category: String(imageCategory),
+                documentFolder: String(subFolder),
+                item,
+                userTenant,
+                systemRole: userToken?.role,
+            });
+        }
     } catch (error) {
         return {
             err: true,

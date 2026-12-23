@@ -13,6 +13,8 @@ import {
 } from "@moix197/server-helpers/src/routeHelpers";
 import type { TenantItemRead } from "@moix197/server-helpers/src/routeHelpers";
 import type { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
+import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
+import { getConfigByCategory } from "@/data/config/configs";
 
 /** The slice of a category config read here (`data.model` picks the model key). */
 export interface ParentCategoryConfig {
@@ -96,6 +98,41 @@ export async function assertParentItemUpdateAccess(
         throw new Error("You don't have access to this item");
     }
     return item;
+}
+
+/**
+ * Throws unless the caller's role may update the item's document field stored
+ * under `documentFolder`: the upload writes a reference to the file there.
+ */
+export function assertDocumentFieldUpdateAccess({
+    category,
+    documentFolder,
+    item,
+    userTenant,
+    systemRole,
+}: {
+    category: string;
+    documentFolder: string;
+    item: DataRecord;
+    userTenant: AuthenticatedUserTenant;
+    systemRole?: string | null;
+}): void {
+    const { industry } = userTenant.tenantId;
+    const categoryConfig = getConfigByCategory(industry)[category];
+    const allowed = allowedFieldsForAction(
+        categoryConfig,
+        "update",
+        { tenantRole: userTenant.role, systemRole },
+        {
+            categoryName: category,
+            industry,
+            tenantRoleKey: userTenant.role,
+            parentCategory: typeof item.scope === "string" ? item.scope : undefined,
+        },
+    );
+    const fields = categoryConfig?.forms?.update?.values ?? [];
+    const isAllowed = fields.some((f) => f.type === "file" && f.documentFolder === documentFolder && allowed.has(f.name));
+    if (!isAllowed) throw new Error("You don't have permission to update this document");
 }
 
 /**
