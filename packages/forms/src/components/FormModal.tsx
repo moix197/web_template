@@ -38,7 +38,7 @@ type FormModalItemValues =
       })
     | LegacyEmptyCreateForm["values"];
 
-interface FormModalProps {
+export interface FormModalProps {
     itemValues: FormModalItemValues | undefined;
     category?: string;
     sectionTitle?: string;
