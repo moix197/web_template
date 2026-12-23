@@ -11,6 +11,7 @@
  * @package @moix197/payments
  */
 import { isObjectIdString, type SubscriptionStatus } from "@moix197/helpers";
+import { isPaidPeriodSwitch } from "@moix197/helpers/src/billingPeriod";
 import { hasVerifiedPlatformPayment } from "./platformPaymentVerification";
 import type { GetDataFromDb, ModelRegistry, SubscriptionDoc } from "../documents";
 
@@ -83,12 +84,17 @@ export async function findOtherActiveSubscriptions(
  * tenant has no other active subscription (the caller then also requires a
  * payment covering the current period). A newer active subscription of the
  * tenant always wins; ended / paused / scheduled rows are refused.
+ *
+ * A never-activated row that would change a paid plan between monthly and
+ * yearly is refused too, with `periodSwitchFrom` = the plan that stays: the
+ * caller must end the row (`endRefusedPeriodSwitch`), because the provider
+ * may already have accepted its checkout.
  */
 export async function checkActivation(
     subscription: SubscriptionDoc,
     systemTenantId: string,
     deps: GuardDeps
-): Promise<{ refusal: string | null; others: SubscriptionDoc[] }> {
+): Promise<{ refusal: string | null; others: SubscriptionDoc[]; periodSwitchFrom?: SubscriptionDoc }> {
     const status = subscription.status;
     if (!isAwaitingActivation(status) && status !== "active" && status !== "suspended") {
         return { refusal: `Subscription is ${status}; activation refused`, others: [] };
@@ -96,6 +102,12 @@ export async function checkActivation(
     const others = await findOtherActiveSubscriptions(subscription, systemTenantId, deps);
     if (status === "suspended" && others.length > 0) {
         return { refusal: "Suspended subscription while the tenant has another active one; activation refused", others };
+    }
+    const periodSwitchFrom = isAwaitingActivation(status)
+        ? others.find((other) => isPaidPeriodSwitch(other, subscription))
+        : undefined;
+    if (periodSwitchFrom) {
+        return { refusal: "Switching between monthly and yearly billing is not available; activation refused", others, periodSwitchFrom };
     }
     const mine = createdAtMs(subscription);
     if (others.some((other) => createdAtMs(other) > mine)) {

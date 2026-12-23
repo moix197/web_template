@@ -330,3 +330,63 @@ describe("Cross-provider subscription switch (integration)", () => {
         expect(stillSuspended!.status).toBe("suspended");
     });
 });
+
+describe("billing period switch (integration)", () => {
+    const auditLog = vi.fn(async (data: unknown) => data);
+
+    // A yearly checkout opened while the workspace was free, approved after a
+    // monthly plan became active: there is no billing for that switch.
+    async function seedYearlyCheckout(interval: "month" | "year") {
+        await ensureTenant();
+        const { paypalSub, userTenantId, merchantAccountId } = await seedActivePayPalSubscription();
+        const { mpSub } = await seedPendingMpSubscription(userTenantId, merchantAccountId);
+        await SubscriptionModel.updateOne({ _id: mpSub._id }, { $set: { interval } });
+        return { paypalSub, mpSub };
+    }
+
+    function dispatchApproval(mpSub: { _id: unknown }) {
+        const event: CanonicalPaymentEvent = {
+            type: "subscription.activated",
+            tenantId: SYSTEM_TENANT_ID,
+            providerEventId: MP_PREAPPROVAL_ID,
+            providerSubscriptionId: MP_PREAPPROVAL_ID,
+            subscriptionId: String(mpSub._id),
+            raw: {},
+        };
+        const deps = {
+            ...makeDispatchDeps(),
+            // The integration models have no auditLogs collection.
+            addItemToDb: ((args) =>
+                args.category === "auditLogs" ? auditLog(args.data) : addItemToDb(args)) as typeof addItemToDb,
+        };
+        return dispatchWebhookEvent(event, deps, "mercadopago");
+    }
+
+    it("a late yearly approval ends that checkout and leaves the monthly plan active", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const { paypalSub, mpSub } = await seedYearlyCheckout("year");
+
+        const result = await dispatchApproval(mpSub);
+
+        expect(result.status).toBe("ignored");
+        expect((await SubscriptionModel.findById(paypalSub._id).lean())!.status).toBe("active");
+        const refused = await SubscriptionModel.findById(mpSub._id).lean();
+        expect(refused!.status).toBe("cancelled");
+        // The cancel-superseded job stops the provider subscription.
+        expect(refused!.meta).toMatchObject({
+            pendingProviderCancel: { supersededBy: String(paypalSub._id), reason: "billing_period_switch_refused" },
+        });
+        expect(auditLog).toHaveBeenCalledWith(
+            expect.objectContaining({ action: "billing.subscription.period_switch_refused" }),
+        );
+    });
+
+    it("the same approval with an equal period still replaces the old plan", async () => {
+        const { paypalSub, mpSub } = await seedYearlyCheckout("month");
+
+        expect((await dispatchApproval(mpSub)).status).toBe("processed");
+
+        expect((await SubscriptionModel.findById(paypalSub._id).lean())!.status).toBe("cancelled");
+        expect((await SubscriptionModel.findById(mpSub._id).lean())!.status).toBe("active");
+    });
+});

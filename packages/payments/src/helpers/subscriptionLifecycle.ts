@@ -14,7 +14,7 @@ import {
 import { cancelProviderSubscription, findProviderSubscriptionSession } from "./subscription";
 import { updateTenantStatusFromPlan, type UpdateTenantStatusDeps } from "./tenantStatus";
 import { hasVerifiedPlatformPayment } from "./platformPaymentVerification";
-import { markSubscriptionSuperseded, restoreSupersededSubscriptions } from "./supersededSubscriptions";
+import { endRefusedPeriodSwitch, markSubscriptionSuperseded, restoreSupersededSubscriptions } from "./supersededSubscriptions";
 import { checkActivation } from "./activationGuard";
 import { writeSystemAuditLog } from "./systemAudit";
 import { SYSTEM_BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
@@ -1258,7 +1258,11 @@ export async function activatePaidSubscriptions(
 
                 // Same rule as the activation webhook: never supersede a NEWER
                 // active subscription (e.g. a later checkout or an operator comp).
-                const { refusal, others: oldSubscriptions } = await checkActivation(subscription, systemTenantId, deps);
+                const { refusal, others: oldSubscriptions, periodSwitchFrom } = await checkActivation(subscription, systemTenantId, deps);
+                if (periodSwitchFrom) {
+                    await endRefusedPeriodSwitch({ subscription, activeSubscription: periodSwitchFrom, systemTenantId, models }, deps);
+                    continue;
+                }
                 if (refusal) {
                     await recordRefusedPaidActivation(subscription, refusal, deps);
                     continue;

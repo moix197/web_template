@@ -23,6 +23,7 @@ const NAMESPACE_KEYS = new Set([
     "billingAdmin",
     "workspace",
     "quickMenu",
+    "planPicker",
     "files",
     "filters",
     "comments",

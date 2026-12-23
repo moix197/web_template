@@ -81,13 +81,15 @@ interface MarkSupersededParams {
     systemTenantId: string;
     models: ModelRegistry;
     now?: Date;
+    /** Status the row must still have. Default `active`. */
+    fromStatus?: SubscriptionDoc["status"];
 }
 
 /**
  * Ends a still-active subscription that another one replaces, and queues its
  * provider cancellation (`meta.pendingProviderCancel`) unless the provider
  * subscription was already cancelled (`paypalCancelledAt`). Compare-and-set on
- * `status: "active"`: false when the row was no longer active (no write).
+ * `fromStatus`: false when the row no longer had it (no write).
  */
 export async function markSubscriptionSuperseded(
     params: MarkSupersededParams,
@@ -114,7 +116,7 @@ export async function markSubscriptionSuperseded(
             },
         },
         models,
-        filterValues: { tenantId: systemTenantId, status: "active" },
+        filterValues: { tenantId: systemTenantId, status: params.fromStatus ?? "active" },
     });
     if (readMatchedCount(result) === 0) return false;
     await deps.secureBroadcast({
@@ -124,6 +126,53 @@ export async function markSubscriptionSuperseded(
         tenantId: subscription.parent_id.toString(),
     });
     return true;
+}
+
+interface EndRefusedPeriodSwitchParams {
+    /** The never-activated row, as read by the caller. */
+    subscription: SubscriptionDoc;
+    /** The active plan that stays (`checkActivation().periodSwitchFrom`). */
+    activeSubscription: SubscriptionDoc;
+    systemTenantId: string;
+    models: ModelRegistry;
+}
+
+/**
+ * Ends a checkout that `checkActivation` refused because it would change a
+ * paid plan between monthly and yearly. Like a superseded row: the
+ * `cancel-superseded` job stops the provider subscription, and a charge that
+ * still arrives is recorded and flagged for refund review. Writes an audit
+ * record, since the customer may have paid already. No-op when the row changed.
+ */
+export async function endRefusedPeriodSwitch(
+    params: EndRefusedPeriodSwitchParams,
+    deps: { updateItemFromDb: UpdateItemFromDb; secureBroadcast: SecureBroadcast; addItemToDb?: AddItemToDb }
+): Promise<void> {
+    const { subscription, activeSubscription, systemTenantId, models } = params;
+    const reason = "billing_period_switch_refused";
+    const ended = await markSubscriptionSuperseded(
+        { subscription, supersededBy: activeSubscription._id, reason, systemTenantId, models, fromStatus: subscription.status },
+        deps
+    );
+    if (!ended) return;
+    console.error("[payments] ALERT: monthly/yearly switch refused after checkout; refund any payment of the ended subscription", {
+        subscriptionId: subscription._id.toString(),
+        activeSubscriptionId: activeSubscription._id.toString(),
+    });
+    if (!deps.addItemToDb) return;
+    await writeSystemAuditLog(
+        {
+            systemTenantId,
+            action: SYSTEM_BILLING_AUDIT_ACTIONS.periodSwitchRefused,
+            targetModel: "Subscription",
+            targetId: subscription._id.toString(),
+            targetTenantId: subscription.parent_id.toString(),
+            reason: "Switching between monthly and yearly billing is not available: the checkout was ended; refund any payment",
+            before: { status: subscription.status },
+            after: { status: "cancelled", activeSubscriptionId: activeSubscription._id.toString() },
+        },
+        { addItemToDb: deps.addItemToDb, models }
+    );
 }
 
 interface RestoreSupersededParams {

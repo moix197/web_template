@@ -59,7 +59,7 @@ import {
     isAwaitingActivation,
 } from "./activationGuard";
 import { findProviderSubscriptionSession } from "./subscription";
-import { markSubscriptionSuperseded, restoreSupersededSubscriptions } from "./supersededSubscriptions";
+import { endRefusedPeriodSwitch, markSubscriptionSuperseded, restoreSupersededSubscriptions } from "./supersededSubscriptions";
 import { writeSystemAuditLog } from "./systemAudit";
 import { SYSTEM_BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
 import {
@@ -516,7 +516,13 @@ async function dispatchSubscriptionActivated(
         };
     }
 
-    const { refusal, others } = await checkActivation(resolved.subscription, systemTenantId, deps);
+    const { refusal, others, periodSwitchFrom } = await checkActivation(resolved.subscription, systemTenantId, deps);
+    if (periodSwitchFrom) {
+        await endRefusedPeriodSwitch(
+            { subscription: resolved.subscription, activeSubscription: periodSwitchFrom, systemTenantId, models },
+            deps
+        );
+    }
     if (refusal) {
         console.warn("[Webhook] Activation refused", { subscriptionId: resolved.subscription._id.toString(), reason: refusal });
         return { status: "ignored", message: refusal };
@@ -623,7 +629,10 @@ async function activateAuthorizedAwaitingPayment(
     const { getDataFromDb, models } = deps;
     const verify = { subscription, systemTenantId, getDataFromDb, models };
     if (!(await isProviderSubscriptionAuthorized(verify)) || !(await hasVerifiedPlatformPayment(verify))) return;
-    const { refusal, others } = await checkActivation(subscription, systemTenantId, deps);
+    const { refusal, others, periodSwitchFrom } = await checkActivation(subscription, systemTenantId, deps);
+    if (periodSwitchFrom) {
+        await endRefusedPeriodSwitch({ subscription, activeSubscription: periodSwitchFrom, systemTenantId, models }, deps);
+    }
     if (refusal) return;
     const checkoutSession = await findProviderSubscriptionSession(subscription._id, systemTenantId, getDataFromDb, models);
     await activateResolvedSubscription(

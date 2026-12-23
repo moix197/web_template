@@ -539,6 +539,87 @@ describe("a paused (read-only) tenant can still check out and pay", () => {
     });
 });
 
+// There is no billing yet for changing a paid plan between monthly and yearly.
+describe("POST /api/payments/subscription billing period switch", () => {
+    const makeActive = (overrides: Record<string, unknown> = {}) => ({
+        _id: "64b0000000000000000000f1",
+        tenantId: SYSTEM_TENANT,
+        status: "active",
+        price: 20,
+        interval: "month",
+        intervalCount: 1,
+        currentPeriodStart: new Date("2030-05-01T00:00:00Z"),
+        currentPeriodEnd: new Date("2030-06-01T00:00:00Z"),
+        ...overrides,
+    });
+    const route = (active: unknown[], plan: Record<string, unknown>, providerName = "paypal") => {
+        db.getDataFromDb.mockImplementation(
+            async ({ category, data }: { category: string; data: { status?: unknown; planId?: unknown } }) => {
+                if (category === "tenants") return [{ _id: TENANT }];
+                if (category === "plans") return [{ _id: PLAN_ID, name: "Target", currency: "USD", ...plan }];
+                if (category === "merchantAccounts") {
+                    return [{ ...merchantAccount, provider: providerName, supportedCurrencies: ["USD"] }];
+                }
+                return category === "subscriptions" && data.status === "active" && !data.planId ? active : [];
+            },
+        );
+        vi.stubEnv("PAYMENTS_PUBLIC_BASE_URL", "https://app.example.com");
+        payments.findOrReturnExistingPaymentSession.mockResolvedValue(null);
+        payments.calculateProratedCharge.mockReturnValue({ proratedAmount: 12, daysRemaining: 15, totalDays: 30 });
+        db.addItemToDb.mockResolvedValue({ _id: "64b0000000000000000000f3", price: 30, currency: "USD" });
+        provider.createSubscriptionPlan.mockResolvedValue({ billingPlanId: "P-1" });
+        provider.createSubscription.mockResolvedValue({ subscriptionId: "I-1", approvalUrl: "https://p.test" });
+        return post(subscriptionPOST, { newPlanId: PLAN_ID, merchantAccountId: MA_ID, activeTenant: { _id: TENANT } });
+    };
+
+    beforeEach(() => {
+        db.addItemToDb.mockReset();
+        db.updateItemFromDb.mockReset();
+    });
+
+    describe.each(["paypal", "mercadopago"])("%s", (providerName) => {
+        it.each([
+            ["monthly to a dearer yearly plan", makeActive(), { price: 200, interval: "year" }],
+            ["monthly to a cheaper yearly plan", makeActive(), { price: 10, interval: "year" }],
+            ["monthly to a yearly plan of the same price", makeActive(), { price: 20, interval: "year" }],
+            ["yearly to monthly", makeActive({ price: 200, interval: "year" }), { price: 20, interval: "month" }],
+            ["every month to every 12 months", makeActive(), { price: 200, interval: "month", intervalCount: 12 }],
+        ])("refuses %s before any write or provider call", async (_label, active, plan) => {
+            const res = await route([active], plan, providerName);
+
+            expect(res.status).toBe(409);
+            expect(await res.json()).toEqual(
+                expect.objectContaining({ err: true, message: expect.stringContaining("isn't available yet") }),
+            );
+            expect(db.addItemToDb).not.toHaveBeenCalled();
+            expect(db.updateItemFromDb).not.toHaveBeenCalled();
+            expect(provider.createSubscriptionPlan).not.toHaveBeenCalled();
+            expect(provider.createSubscription).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ["an upgrade with the same period", [makeActive({ price: 200, interval: "year" })], { price: 300, interval: "year" }],
+            ["a free plan to a yearly one", [makeActive({ price: 0, interval: "unlimited" })], { price: 200, interval: "year" }],
+            ["no active plan to a yearly one", [], { price: 200, interval: "year" }],
+        ])("still opens the checkout for %s", async (_label, active, plan) => {
+            const json = await (await route(active, plan, providerName)).json();
+
+            expect(json.err).toBeFalsy();
+            expect(provider.createSubscription).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    it.each([
+        ["going back to the free plan", { price: 0, interval: "unlimited" }],
+        ["a cheaper plan with the same period", { price: 5, interval: "month" }],
+    ])("still schedules %s", async (_label, plan) => {
+        const json = await (await route([makeActive()], plan)).json();
+
+        expect(json.err).toBeFalsy();
+        expect(json.data.scheduledDate).toBeTruthy();
+    });
+});
+
 describe("POST /api/payments/subscription downgrade", () => {
     const CURRENT_ID = "64b0000000000000000000f1";
     const SCHEDULED_ID = "64b0000000000000000000f2";

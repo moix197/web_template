@@ -236,3 +236,48 @@ describe("hasVerifiedPlatformPayment", () => {
         expect(await verify(db, sub)).toBe(true);
     });
 });
+
+describe("activatePaidSubscriptions — billing period switch", () => {
+    const ACTIVE_ID = "0000000000000000000000b0";
+
+    async function run(interval: string) {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const base = makeDeps({
+            subscriptions: [
+                makeSubscription({ interval } as Partial<SubscriptionDoc>),
+                makeSubscription({ _id: ACTIVE_ID, status: "active", interval: "month" } as Partial<SubscriptionDoc>),
+            ],
+            invoices: [makePlatformInvoice()],
+            transactions: [makeTransaction()],
+        });
+        const deps = { ...base, addItemToDb: vi.fn().mockResolvedValue({}) };
+        await activatePaidSubscriptions(deps);
+        const statusOf = (id: string) =>
+            subscriptionWrites(deps)
+                .filter(([arg]) => arg.id === id)
+                .map(([arg]) => ({ ...arg.data, ...(isRecord(arg.customUpdateField) ? arg.customUpdateField.$set as object : {}) }))
+                .map((data) => Reflect.get(data, "status"))
+                .filter(Boolean);
+        return { deps, statusOf };
+    }
+
+    it("ends a paid yearly checkout, keeps the monthly plan and leaves an audit record", async () => {
+        const { deps, statusOf } = await run("year");
+
+        expect(statusOf(SUB_ID)).toEqual(["cancelled"]);
+        expect(statusOf(ACTIVE_ID)).toEqual([]);
+        expect(deps.addItemToDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "auditLogs",
+                data: expect.objectContaining({ action: "billing.subscription.period_switch_refused" }),
+            }),
+        );
+    });
+
+    it("still activates a paid checkout with the same period", async () => {
+        const { statusOf } = await run("month");
+
+        expect(statusOf(SUB_ID)).toEqual(["active"]);
+        expect(statusOf(ACTIVE_ID)).toEqual(["cancelled"]);
+    });
+});

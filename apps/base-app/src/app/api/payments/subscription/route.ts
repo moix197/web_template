@@ -2,7 +2,7 @@ import { requireSystemTenantId } from "@/lib/systemTenant";
 import { requirePaymentIndexes } from "@/lib/requirePaymentIndexes";
 import { activeTenantIdFromBody } from "@/lib/routeContext";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { getRequestContext } from "@moix197/next-server";
+import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { isObjectIdString } from "@moix197/helpers";
 import { basicModels } from "@/data/models/models";
 import {
@@ -32,6 +32,7 @@ import type {
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { isCurrencySupportedByAccount, resolvePaymentBaseUrl } from "@moix197/helpers";
 import { readProperty } from "@moix197/helpers/src/propertyAccess";
+import { isPaidPeriodSwitch } from "@moix197/helpers/src/billingPeriod";
 import { z } from "zod";
 
 // Ids reach DB filters: plain ObjectId strings only (an object would act as a
@@ -180,6 +181,8 @@ function readProviderErrorMessage(error: unknown): unknown {
  * plan (PayPal: dynamic billing plan; MercadoPago: dynamic PreApprovalPlan with
  * free_trial cycle). No provider branching remains in this route for proration.
  *
+ * PERIOD SWITCH: a paid plan can't change between monthly and yearly yet (409).
+ *
  * DOWNGRADE: fully provider-agnostic — sets `cancelAt` on the current subscription
  * and creates a `scheduled` subscription. No provider API is called. At its
  * date a FREE scheduled plan activates; a PAID one becomes
@@ -260,6 +263,13 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
     });
 
     const currentSubscription = currentSubscriptions?.[0] || null;
+
+    // Monthly <-> yearly has no billing yet: refused before any write, for every
+    // provider and whichever way the price moves. `checkActivation` refuses a
+    // checkout that was already open.
+    if (isPaidPeriodSwitch(currentSubscription, plan)) {
+        throw new UserFacingError({ key: "errors.planPeriodSwitchUnavailable", statusCode: 409 });
+    }
 
     // Detect scenario
     const isUpgrade =

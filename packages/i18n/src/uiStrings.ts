@@ -604,6 +604,16 @@ const quickMenu = {
 };
 
 // ---------------------------------------------------------------------------
+// Namespace: planPicker — subscription plan cards
+// ---------------------------------------------------------------------------
+const planPicker = {
+    /** Button of a plan billed with another period than the current paid plan */
+    periodSwitchButton: { en: "Not available yet", es: "Aún no disponible" },
+    /** Text under that button */
+    periodSwitchNote:   { en: "Switching between monthly and yearly billing isn't available yet.", es: "El cambio entre facturación mensual y anual aún no está disponible." },
+};
+
+// ---------------------------------------------------------------------------
 // Namespace: files — file-management component strings
 // ---------------------------------------------------------------------------
 const files = {
@@ -865,6 +875,9 @@ const errors = {
      */
     subscriptionCancelWindowExpired: { en: "Cannot cancel scheduled change - less than 48 hours until activation ({{hours}} hours)", es: "No se puede cancelar el cambio programado: faltan menos de 48 horas para la activación ({{hours}} horas)" },
 
+    /** Thrown when a paid plan would change between monthly and yearly billing: there is no billing for it yet */
+    planPeriodSwitchUnavailable: { en: "Switching between monthly and yearly billing isn't available yet. You can choose a plan with your current billing period.", es: "El cambio entre facturación mensual y anual aún no está disponible. Puedes elegir un plan con tu período de facturación actual." },
+
     // --- Phase 5: Category B — pwa-bridge/poll ---
 
     /** Returned when the PWA bridge session is not found or has expired */
@@ -983,6 +996,8 @@ type UiStrings = {
     billingAdmin: typeof billingAdmin;
     workspace: typeof workspace;
     quickMenu: typeof quickMenu;
+    /** Subscription plan cards */
+    planPicker: typeof planPicker;
     files: typeof files;
     /** Filter panel chrome strings */
     filters: typeof filters;
@@ -1042,6 +1057,7 @@ export const uiStrings: UiStrings = {
     billingAdmin,
     workspace,
     quickMenu,
+    planPicker,
     files,
     filters,
     comments,

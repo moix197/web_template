@@ -31,6 +31,8 @@ export const SYSTEM_BILLING_AUDIT_ACTIONS = {
     subscriptionProviderCancelSkipped: "billing.subscription.provider_cancel_skipped",
     /** A paid pending_activation row was not activated: the tenant has a newer active subscription. */
     paidActivationRefused: "billing.subscription.paid_activation_refused",
+    /** An approved checkout would have changed a paid plan between monthly and yearly: ended, refund any payment. */
+    periodSwitchRefused: "billing.subscription.period_switch_refused",
 } as const;
 
 /**

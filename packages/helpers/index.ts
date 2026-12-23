@@ -48,6 +48,7 @@ export * from "./src/pwa/isPwaStandaloneMode";
 export * from "./src/mercadopagoKeys";
 export * from "./src/planCurrencyHelpers";
 export * from "./src/providerCurrencyHelpers";
+export * from "./src/billingPeriod";
 export * from "./src/merchantAccountStateMachine";
 export * from "./src/paymentRedirectUrl";
 export * from "./src/safeRelativePath";
