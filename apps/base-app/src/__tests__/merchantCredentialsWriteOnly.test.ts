@@ -16,6 +16,7 @@ const m = vi.hoisted(() => ({
     checkIfItemExistsOnDb: vi.fn(),
     updateItemFromDb: vi.fn(async () => ({})),
     broadcastItemEvent: vi.fn(async () => undefined),
+    runCreateLifecycle: vi.fn(),
     getUserMemberships: vi.fn(),
     requestContext: vi.fn(),
     session: {
@@ -39,6 +40,7 @@ vi.mock("@moix197/helpers/src/secureBroadcast", () => ({ secureBroadcast: vi.fn(
 vi.mock("@moix197/server-helpers", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@moix197/server-helpers")>()),
     broadcastItemEvent: m.broadcastItemEvent,
+    runCreateLifecycle: m.runCreateLifecycle,
 }));
 vi.mock("@moix197/helpers/src/membershipOperations", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@moix197/helpers/src/membershipOperations")>()),
@@ -49,14 +51,17 @@ vi.mock("@moix197/next-server", async (importOriginal) => ({
     getRequestContext: m.requestContext,
 }));
 vi.mock("@/lib/customApiHandler", () => ({
-    customApiHandler: (handlers: { GET: unknown }) => handlers.GET,
+    customApiHandler: (handlers: { GET?: unknown; POST?: unknown }) => handlers.GET ?? handlers.POST,
 }));
 
 import { GET as getAssignedItems } from "../app/api/getAssignedItems/route";
+import { POST as bulkCreate } from "../app/api/bulkCreate/route";
+import { POST as create } from "../app/api/create/route";
 import { fetchCategoryData } from "../app/api/getData/fetchers";
 import { updateItemForCaller } from "../app/api/update/updateItem";
 import { setAuthConfig } from "@moix197/auth/config";
 import { industryRoleRegistry } from "@/data/roles/registry";
+import merchantAccount from "@/data/config/merchantAccount";
 
 function makeAccount(overrides: Record<string, unknown> = {}) {
     return {
@@ -159,6 +164,40 @@ describe("other ways out", () => {
         expect(m.broadcastItemEvent).toHaveBeenCalledTimes(1);
         const event = JSON.stringify(m.broadcastItemEvent.mock.calls);
         for (const secret of [...SECRETS, "typed-token"]) expect(event).not.toContain(secret);
+    });
+});
+
+describe("creating", () => {
+    // The create form has no credential field today; a hook or a later form field may set one.
+    const callCreate = async (route: unknown, body: Record<string, unknown>) => {
+        m.runCreateLifecycle.mockResolvedValue(makeAccount());
+        m.requestContext.mockReturnValue({
+            body: { category: "merchantAccounts", activeTenant: { _id: TENANT }, ...body },
+            userToken,
+            userTenant: makeMember(),
+            state: new Map(),
+        });
+        return JSON.stringify(await (route as () => Promise<unknown>)());
+    };
+    const data = { provider: "mercadopago", supportedCurrencies: ["ARS"], defaultCurrency: "ARS" };
+
+    it("/api/create answers and broadcasts the flags, never the values", async () => {
+        const answer = await callCreate(create, { data });
+
+        expect(answer).toContain('"mp_access_token":true');
+        expect(m.broadcastItemEvent).toHaveBeenCalledTimes(1);
+        const out = answer + JSON.stringify(m.broadcastItemEvent.mock.calls);
+        for (const secret of SECRETS) expect(out).not.toContain(secret);
+    });
+
+    it("/api/bulkCreate does not broadcast the values", async () => {
+        const config = merchantAccount as { allowCreateInBulk?: boolean };
+        config.allowCreateInBulk = true;
+        const answer = await callCreate(bulkCreate, { items: [data] }).finally(() => delete config.allowCreateInBulk);
+
+        expect(m.broadcastItemEvent).toHaveBeenCalledTimes(1);
+        const out = answer + JSON.stringify(m.broadcastItemEvent.mock.calls);
+        for (const secret of SECRETS) expect(out).not.toContain(secret);
     });
 });
 

@@ -11,6 +11,7 @@ import { getConfigByCategory } from "@/data/config/configs";
 import { getRequestContext } from "@moix197/next-server";
 import { canCreateWithoutActiveTenant } from "@moix197/helpers";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
+import { redactWriteOnlyFields } from "@moix197/helpers/src/writeOnlyFields";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import {
   broadcastItemEvent,
@@ -94,17 +95,19 @@ async function create(): Promise<CreateResponse> {
       err,
     ),
   );
+  // The caller and the realtime event never get write-only values (stored credentials).
+  const clientItem = redactWriteOnlyFields(insertedItem, cfgForCat);
   await broadcastItemEvent({
     event: "category:itemCreated",
     category: body.category,
     itemId: insertedItem._id?.toString() || "",
     tenantId: webhookTenantId,
     cfgForCat,
-    item: insertedItem,
+    item: clientItem,
   });
   return {
     message: serverT("success.itemCreated", { category: body.category }),
-    value: insertedItem,
+    value: clientItem,
   };
 }
 

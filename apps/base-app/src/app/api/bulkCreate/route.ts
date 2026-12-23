@@ -10,6 +10,7 @@ import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/vali
 import { getConfigByCategory } from "@/data/config/configs";
 import { getRequestContext } from "@moix197/next-server";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
+import { redactWriteOnlyFields } from "@moix197/helpers/src/writeOnlyFields";
 import { ACTIVITY_OUTCOME_STATE_KEY } from "@moix197/observability/server";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import {
@@ -169,7 +170,7 @@ async function bulkCreate(): Promise<BulkCreateResponse> {
         itemId: insertedItem._id?.toString() || "",
         tenantId: webhookTenantId,
         cfgForCat: itemCfg,
-        item: insertedItem,
+        item: redactWriteOnlyFields(insertedItem, itemCfg),
       });
 
       results.push({
