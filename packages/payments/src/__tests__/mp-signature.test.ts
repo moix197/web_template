@@ -216,7 +216,7 @@ describe("MercadoPagoProvider.verifyWebhookSignature", () => {
         expect(safeEqualSpy).toHaveBeenCalledTimes(1);
         // Both arguments must be Buffers (hex-decoded), proving constant-time
         // comparison of raw bytes rather than a string equality check.
-        const [argA, argB] = safeEqualSpy.mock.calls[0];
+        const [argA, argB] = safeEqualSpy.mock.calls[0]!;
         expect(Buffer.isBuffer(argA)).toBe(true);
         expect(Buffer.isBuffer(argB)).toBe(true);
     });

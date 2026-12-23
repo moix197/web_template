@@ -128,7 +128,8 @@ export async function updateTenantStatusFromPlan(
         models,
     });
 
-    if (!tenants || tenants.length === 0) {
+    const tenant = tenants?.[0];
+    if (!tenant) {
         console.warn(
             `[updateTenantStatusFromPlan] Tenant not found: ${tenantId}`,
         );
@@ -140,7 +141,6 @@ export async function updateTenantStatusFromPlan(
         };
     }
 
-    const tenant = tenants[0];
     const previousStatus = tenant.status;
 
     if (deps.isBillingEnabledForIndustry && !deps.isBillingEnabledForIndustry(tenant.industry)) {

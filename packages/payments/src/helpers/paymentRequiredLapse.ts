@@ -45,7 +45,10 @@ const COPY = {
     },
 } as const;
 
-function paymentRequiredBody(lang: "en" | "es", p: PaymentRequiredContentParams, h: Record<string, string>): string {
+/** The user-controlled names of the email, HTML-escaped. */
+type EscapedNames = Record<"tenantName" | "tenantSlug" | "tenantId" | "recipientName" | "planName", string>;
+
+function paymentRequiredBody(lang: "en" | "es", p: PaymentRequiredContentParams, h: EscapedNames): string {
     const t = lang === "en"
         ? { hi: "Hi", banner: "Your workspace is now in read-only mode", detail: "You can <strong>view existing data</strong> but cannot create, edit, or delete anything until the plan is paid.", cta: "Complete Payment" }
         : { hi: "Hola", banner: "Tu espacio de trabajo está ahora en modo de solo lectura", detail: "Puedes <strong>ver los datos existentes</strong> pero no puedes crear, editar ni eliminar nada hasta que el plan esté pagado.", cta: "Completar el Pago" };

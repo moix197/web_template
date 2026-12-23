@@ -350,11 +350,10 @@ export async function cancelProviderSubscription(
             models,
         });
 
-        if (!subscriptions || subscriptions.length === 0) {
+        const subscription = subscriptions?.[0];
+        if (!subscription) {
             return { success: false, code: "not_found", message: "Subscription not found" };
         }
-
-        const subscription = subscriptions[0];
 
         // 2. The CheckoutSession holding the provider subscription ID (any status)
         const checkoutSession = await findProviderSubscriptionSession(subscription._id, systemTenantId, getDataFromDb, models);
@@ -378,14 +377,15 @@ export async function cancelProviderSubscription(
             models,
         });
 
-        if (!merchantAccounts || merchantAccounts.length === 0) {
+        const merchantAccount = merchantAccounts?.[0];
+        if (!merchantAccount) {
             return { success: false, code: "merchant_account_not_found", message: "Merchant account not found" };
         }
 
         // 5. Initialize provider via registry (resolves any registered provider)
         const provider = initializePaymentProvider({
             provider: providerName,
-            merchantAccount: merchantAccounts[0],
+            merchantAccount,
             tenantId: systemTenantId,
         });
 

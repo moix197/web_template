@@ -284,7 +284,7 @@ describe("legitimate MercadoPago events", () => {
         expect(db.tables.transactions).toEqual([
             expect.objectContaining({ tenantId: SYSTEM_TENANT_ID, transactionId: "5550001", status: "paid" }),
         ]);
-        expect(db.tables.subscriptions[0]).toEqual(expect.objectContaining({ currentPeriodEnd: expect.any(Date) }));
+        expect(db.tables.subscriptions![0]).toEqual(expect.objectContaining({ currentPeriodEnd: expect.any(Date) }));
         expect(db.tables.webhookEvents).toEqual([
             expect.objectContaining({ providerEventId: `5550001:approved:${UPDATED_AT}`, resultStatus: "success" }),
         ]);
@@ -292,7 +292,7 @@ describe("legitimate MercadoPago events", () => {
 
     it("tenant account: a refund of that tenant's own payment is processed in that tenant only", async () => {
         const db = seedPlatform();
-        db.tables.transactions.push({
+        db.tables.transactions!.push({
             _id: "64b0000000000000000000d1",
             tenantId: TENANT_A,
             provider: "mercadopago",
@@ -300,7 +300,7 @@ describe("legitimate MercadoPago events", () => {
             invoiceId: TENANT_A_INVOICE_ID,
             status: "paid",
         });
-        db.tables.invoices.push({ _id: TENANT_A_INVOICE_ID, tenantId: TENANT_A, status: "paid" });
+        db.tables.invoices!.push({ _id: TENANT_A_INVOICE_ID, tenantId: TENANT_A, status: "paid" });
         givenMpPayment("a-token", makePayment({ id: 7770001, status: "refunded", external_reference: `${TENANT_A}:${TENANT_A_INVOICE_ID}` }));
 
         const outcome = await runMpWebhook({
@@ -314,12 +314,12 @@ describe("legitimate MercadoPago events", () => {
         for (const [args] of db.updateItemFromDb.mock.calls.filter(([a]) => a.category !== "webhookEvents")) {
             expect(args.filterValues).toEqual(expect.objectContaining({ tenantId: TENANT_A }));
         }
-        expect(db.tables.invoices[0]).toEqual(expect.objectContaining({ status: "refunded" }));
+        expect(db.tables.invoices![0]).toEqual(expect.objectContaining({ status: "refunded" }));
     });
 
     it("tenant account: a refund whose stored transaction belongs to the system tenant is rejected", async () => {
         const db = seedPlatform();
-        db.tables.transactions.push({
+        db.tables.transactions!.push({
             _id: "64b0000000000000000000d2",
             tenantId: SYSTEM_TENANT_ID,
             provider: "mercadopago",
@@ -369,7 +369,7 @@ describe("dedupe key is scoped to the verifying account", () => {
         const rawId = `5550001:approved:${UPDATED_AT}`;
         expect(tenantOutcome).toEqual({ stage: "dispatched", result: expect.objectContaining({ status: "ignored" }) });
         expect(systemOutcome).toEqual({ stage: "dispatched", result: expect.objectContaining({ status: "processed" }) });
-        expect(db.tables.webhookEvents.map((r) => r.providerEventId)).toEqual([
+        expect(db.tables.webhookEvents!.map((r) => r.providerEventId)).toEqual([
             `acct:${TENANT_A_ACCOUNT_ID}:${rawId}`,
             rawId,
         ]);

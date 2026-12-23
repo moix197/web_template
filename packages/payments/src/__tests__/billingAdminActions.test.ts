@@ -275,7 +275,7 @@ describe("compPlatformSubscription", () => {
 
         expect(result).toEqual(expect.objectContaining({ applied: true, status: "active" }));
         expect(deps.addItemsWithTransaction).toHaveBeenCalledTimes(1);
-        const { operations } = deps.addItemsWithTransaction.mock.calls[0][0];
+        const { operations } = deps.addItemsWithTransaction.mock.calls[0]![0];
         expect(operations.map((o) => `${o.type}:${o.category}`)).toEqual([
             "update:subscriptions",
             "insert:auditLogs",
@@ -284,7 +284,7 @@ describe("compPlatformSubscription", () => {
             expect.objectContaining({ filter: { tenantId: SYSTEM, _id: SUB_ID, status: "pending_activation" } }),
         );
 
-        const sub = db.subscriptions[0];
+        const sub = db.subscriptions![0]!;
         expect(sub.status).toBe("active");
         expect(sub.currentPeriodEnd).toEqual(new Date(FUTURE));
         expect(sub.currentPeriodStart).toEqual(NOW);
@@ -312,7 +312,7 @@ describe("compPlatformSubscription", () => {
         const db = seed();
         const deps = makeDeps(db);
         await compPlatformSubscription(input, makeOperator(), deps);
-        expect(db.tenants[0].status).toBe("active");
+        expect(db.tenants![0]!.status).toBe("active");
         expect(deps.secureBroadcast).toHaveBeenCalledWith(expect.objectContaining({ category: "tenants", itemId: TENANT }));
         vi.unstubAllEnvs();
     });
@@ -323,7 +323,7 @@ describe("compPlatformSubscription", () => {
         const deps = makeDeps(db);
         deps.addItemsWithTransaction.mockRejectedValueOnce(new Error("Transaction failed"));
         await expect(compPlatformSubscription(input, makeOperator(), deps)).rejects.toThrow("Transaction failed");
-        expect(db.tenants[0].status).toBe("paused");
+        expect(db.tenants![0]!.status).toBe("paused");
         expect(deps.updateItemFromDb).not.toHaveBeenCalled();
         vi.unstubAllEnvs();
     });
@@ -332,24 +332,24 @@ describe("compPlatformSubscription", () => {
     // `$set meta.compedBy.userId` under null fails in Mongo.
     it("comps a subscription whose comp marker a renewal cleared to null", async () => {
         const db = seed();
-        db.subscriptions[0] = makeSubscription({ status: "active", meta: { compedBy: null } });
+        db.subscriptions![0] = makeSubscription({ status: "active", meta: { compedBy: null } });
         const deps = makeDeps(db);
         const result = await compPlatformSubscription({ ...input, expectedStatus: "active" }, makeOperator(), deps);
         expect(result.applied).toBe(true);
-        expect(pathOf(db.subscriptions[0], "meta", "compedBy")).toEqual(
+        expect(pathOf(db.subscriptions![0], "meta", "compedBy")).toEqual(
             expect.objectContaining({ userId: makeOperator().userId, until: new Date(FUTURE) }),
         );
     });
 
     it("extends an active trial and moves its trial end to the comp end", async () => {
         const db = seed();
-        db.subscriptions[0] = makeSubscription({
+        db.subscriptions![0] = makeSubscription({
             status: "active",
             currentPeriodStart: new Date("2026-11-01"),
             meta: { trial: { isTrial: true, endDate: new Date("2026-12-01") } },
         });
         await compPlatformSubscription({ ...input, expectedStatus: "active" }, makeOperator(), makeDeps(db));
-        const sub = db.subscriptions[0];
+        const sub = db.subscriptions![0];
         expect(sub.currentPeriodStart).toEqual(new Date("2026-11-01"));
         expect(pathOf(sub, "meta", "trial")).toEqual(expect.objectContaining({ isTrial: true, endDate: new Date(FUTURE), expiredAt: null }));
     });
@@ -374,7 +374,7 @@ describe("compPlatformSubscription", () => {
 
     it("only finds subscriptions pinned to the SYSTEM tenant", async () => {
         const db = seed();
-        db.subscriptions[0] = makeSubscription({ tenantId: TENANT });
+        db.subscriptions![0] = makeSubscription({ tenantId: TENANT });
         const deps = makeDeps(db);
         await expect(compPlatformSubscription(input, makeOperator(), deps)).rejects.toThrow(/not found/);
         expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
@@ -385,9 +385,9 @@ describe("compPlatformSubscription", () => {
         const deps = makeDeps(db);
         // Read sees the expected status, but the row changes before the write.
         deps.getDataFromDb.mockImplementationOnce(async () => [makeSubscription()]);
-        db.subscriptions[0].status = "cancelled";
+        db.subscriptions![0]!.status = "cancelled";
         await expect(compPlatformSubscription(input, makeOperator(), deps)).rejects.toThrow(/Transaction failed/);
-        expect(db.subscriptions[0].status).toBe("cancelled");
+        expect(db.subscriptions![0]!.status).toBe("cancelled");
         expect(db.auditLogs).toEqual([]);
     });
 });
@@ -410,14 +410,14 @@ describe("markPlatformInvoicePaid", () => {
         const result = await markPlatformInvoicePaid(input, makeOperator(), deps);
 
         expect(result).toEqual(expect.objectContaining({ applied: true, status: "paid" }));
-        const { operations } = deps.addItemsWithTransaction.mock.calls[0][0];
+        const { operations } = deps.addItemsWithTransaction.mock.calls[0]![0];
         expect(operations.map((o) => `${o.type}:${o.category}`)).toEqual([
             "update:invoices",
             "insert:transactions",
             "insert:auditLogs",
         ]);
-        const [tx] = db.transactions;
-        const [audit] = db.auditLogs;
+        const [tx] = db.transactions!;
+        const [audit] = db.auditLogs!;
         expect(tx).toEqual(
             expect.objectContaining({
                 tenantId: SYSTEM,
@@ -426,12 +426,12 @@ describe("markPlatformInvoicePaid", () => {
                 amount: 20,
                 currency: "USD",
                 invoiceId: INV_ID,
-                transactionId: `manual:${audit._id}`,
-                meta: expect.objectContaining({ auditLogId: audit._id, externalReference: "BANK-REF-77" }),
+                transactionId: `manual:${audit!._id}`,
+                meta: expect.objectContaining({ auditLogId: audit!._id, externalReference: "BANK-REF-77" }),
             }),
         );
-        expect(audit.after).toEqual(expect.objectContaining({ status: "paid", transactionId: tx._id }));
-        expect(db.invoices[0]).toEqual(expect.objectContaining({ status: "paid", transactions: [tx._id] }));
+        expect(audit!.after).toEqual(expect.objectContaining({ status: "paid", transactionId: tx!._id }));
+        expect(db.invoices![0]).toEqual(expect.objectContaining({ status: "paid", transactions: [tx!._id] }));
     });
 
     it("is accepted by activation: the pending subscription activates", async () => {
@@ -462,16 +462,16 @@ describe("markPlatformInvoicePaid", () => {
         const db = seed();
         const deps = makeDeps(db);
         await markPlatformInvoicePaid(input, makeOperator(), deps);
-        const { operations } = deps.addItemsWithTransaction.mock.calls[0][0];
+        const { operations } = deps.addItemsWithTransaction.mock.calls[0]![0];
         expect(operations.some((o) => o.category === "subscriptions")).toBe(false);
-        expect(pathOf(db.auditLogs[0], "after", "subscriptionPeriodAdvanced")).toBe(false);
+        expect(pathOf(db.auditLogs![0], "after", "subscriptionPeriodAdvanced")).toBe(false);
     });
 
     it("manual renewal of an active subscription advances the period once, like a provider renewal", async () => {
         const db = seed();
         const oldStart = new Date("2026-11-01T00:00:00Z");
         const oldEnd = new Date("2026-12-01T00:00:00Z");
-        db.subscriptions[0] = makeSubscription({
+        db.subscriptions![0] = makeSubscription({
             status: "active",
             currentPeriodStart: oldStart,
             currentPeriodEnd: oldEnd,
@@ -482,49 +482,49 @@ describe("markPlatformInvoicePaid", () => {
 
         const expectedEnd = calculatePeriodEnd("month", 1, NOW);
         expect(deps.addItemsWithTransaction).toHaveBeenCalledTimes(1);
-        const { operations } = deps.addItemsWithTransaction.mock.calls[0][0];
+        const { operations } = deps.addItemsWithTransaction.mock.calls[0]![0];
         expect(operations.find((o) => o.category === "subscriptions")).toEqual(
             expect.objectContaining({ filter: { tenantId: SYSTEM, _id: SUB_ID, status: "active" } }),
         );
-        expect(db.subscriptions[0]).toEqual(
+        expect(db.subscriptions![0]).toEqual(
             expect.objectContaining({ currentPeriodStart: NOW, currentPeriodEnd: expectedEnd, lastBilledAt: NOW }),
         );
-        expect(pathOf(db.subscriptions[0], "meta", "compedBy")).toBeNull();
-        const subAudit = db.auditLogs.find((a) => a.targetModel === "Subscription")!;
+        expect(pathOf(db.subscriptions![0], "meta", "compedBy")).toBeNull();
+        const subAudit = db.auditLogs!.find((a) => a.targetModel === "Subscription")!;
         expect(subAudit.before).toEqual(expect.objectContaining({ currentPeriodStart: oldStart, currentPeriodEnd: oldEnd }));
         expect(subAudit.after).toEqual(expect.objectContaining({ currentPeriodStart: NOW, currentPeriodEnd: expectedEnd }));
-        expect(pathOf(db.auditLogs.find((a) => a.targetModel === "Invoice"), "after", "subscriptionPeriodAdvanced")).toBe(true);
+        expect(pathOf(db.auditLogs!.find((a) => a.targetModel === "Invoice"), "after", "subscriptionPeriodAdvanced")).toBe(true);
 
         // Same invoice again: no second advance.
         const again = await markPlatformInvoicePaid(input, makeOperator(), deps);
         expect(again.applied).toBe(false);
         expect(deps.addItemsWithTransaction).toHaveBeenCalledTimes(1);
-        expect(db.subscriptions[0].currentPeriodEnd).toEqual(expectedEnd);
+        expect(db.subscriptions![0].currentPeriodEnd).toEqual(expectedEnd);
     });
 
     it("late payment of a sweep-suspended subscription advances, reactivates and unpauses", async () => {
         vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
         const db = seed();
-        db.subscriptions[0] = makeSubscription({
+        db.subscriptions![0] = makeSubscription({
             status: "suspended",
             currentPeriodEnd: new Date("2026-11-01T00:00:00Z"),
             meta: { compedBy: null, unpaidLapse: { at: new Date("2026-11-05T00:00:00Z"), graceDays: 3 } },
         });
-        db.invoices[0] = renewalInvoiceFor(new Date("2026-11-01T00:00:00Z"));
+        db.invoices![0] = renewalInvoiceFor(new Date("2026-11-01T00:00:00Z"));
         const deps = makeDeps(db);
         await markPlatformInvoicePaid(input, makeOperator(), deps);
 
-        const sub = db.subscriptions[0];
+        const sub = db.subscriptions![0];
         expect(sub).toEqual(
             expect.objectContaining({ status: "active", currentPeriodStart: NOW, currentPeriodEnd: calculatePeriodEnd("month", 1, NOW) }),
         );
         expect(sub.meta).not.toHaveProperty("unpaidLapse");
-        expect(db.tenants[0].status).toBe("active");
-        const { operations } = deps.addItemsWithTransaction.mock.calls[0][0];
+        expect(db.tenants![0]!.status).toBe("active");
+        const { operations } = deps.addItemsWithTransaction.mock.calls[0]![0];
         expect(operations.find((o) => o.category === "subscriptions")).toEqual(
             expect.objectContaining({ filter: { tenantId: SYSTEM, _id: SUB_ID, status: "suspended" } }),
         );
-        expect(pathOf(db.auditLogs.find((a) => a.targetModel === "Invoice"), "after", "subscriptionReactivated")).toBe(true);
+        expect(pathOf(db.auditLogs!.find((a) => a.targetModel === "Invoice"), "after", "subscriptionReactivated")).toBe(true);
         vi.unstubAllEnvs();
     });
 
@@ -536,8 +536,8 @@ describe("markPlatformInvoicePaid", () => {
         ];
         const deps = makeDeps(db);
         await markPlatformInvoicePaid(input, makeOperator(), deps);
-        expect(db.subscriptions[0].status).toBe("suspended");
-        expect(db.invoices[0].status).toBe("paid");
+        expect(db.subscriptions[0]!.status).toBe("suspended");
+        expect(db.invoices![0]!.status).toBe("paid");
         expect(deps.updateItemFromDb).not.toHaveBeenCalled();
     });
 
@@ -546,18 +546,18 @@ describe("markPlatformInvoicePaid", () => {
     it("late payment of a failure-suspended subscription (no unpaid lapse) reactivates and unpauses", async () => {
         vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
         const db = seed();
-        db.subscriptions[0] = makeSubscription({
+        db.subscriptions![0] = makeSubscription({
             status: "suspended",
             currentPeriodEnd: new Date("2026-11-01T00:00:00Z"),
             meta: { pendingTenantSync: { at: NOW, reason: "payment_failed", notBefore: NOW } },
         });
-        db.invoices[0] = renewalInvoiceFor(new Date("2026-11-01T00:00:00Z"));
+        db.invoices![0] = renewalInvoiceFor(new Date("2026-11-01T00:00:00Z"));
         const deps = makeDeps(db);
         await markPlatformInvoicePaid(input, makeOperator(), deps);
-        expect(db.subscriptions[0].status).toBe("active");
-        expect(db.subscriptions[0].meta).not.toHaveProperty("pendingTenantSync");
-        expect(db.tenants[0].status).toBe("active");
-        expect(pathOf(db.auditLogs.find((a) => a.targetModel === "Invoice"), "after", "subscriptionReactivated")).toBe(true);
+        expect(db.subscriptions![0].status).toBe("active");
+        expect(db.subscriptions![0].meta).not.toHaveProperty("pendingTenantSync");
+        expect(db.tenants![0]!.status).toBe("active");
+        expect(pathOf(db.auditLogs!.find((a) => a.targetModel === "Invoice"), "after", "subscriptionReactivated")).toBe(true);
         vi.unstubAllEnvs();
     });
 
@@ -572,19 +572,19 @@ describe("markPlatformInvoicePaid", () => {
     ])("marking an invoice for %s paid records it without reactivating the suspended row", async (_label, invoice) => {
         vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
         const db = seed();
-        db.subscriptions[0] = makeSubscription({
+        db.subscriptions![0] = makeSubscription({
             status: "suspended",
             currentPeriodEnd: new Date("2026-11-01T00:00:00Z"),
             meta: { pendingTenantSync: { at: NOW, reason: "payment_failed", notBefore: NOW } },
         });
-        db.invoices[0] = invoice();
+        db.invoices![0] = invoice();
         const deps = makeDeps(db);
         await markPlatformInvoicePaid(input, makeOperator(), deps);
-        expect(db.invoices[0].status).toBe("paid");
-        expect(db.subscriptions[0].status).toBe("suspended");
-        expect(db.subscriptions[0].currentPeriodEnd).toEqual(new Date("2026-11-01T00:00:00Z"));
-        expect(db.tenants[0].status).toBe("paused");
-        expect(pathOf(db.auditLogs.find((a) => a.targetModel === "Invoice"), "after", "subscriptionReactivated")).not.toBe(true);
+        expect(db.invoices![0].status).toBe("paid");
+        expect(db.subscriptions![0].status).toBe("suspended");
+        expect(db.subscriptions![0].currentPeriodEnd).toEqual(new Date("2026-11-01T00:00:00Z"));
+        expect(db.tenants![0]!.status).toBe("paused");
+        expect(pathOf(db.auditLogs!.find((a) => a.targetModel === "Invoice"), "after", "subscriptionReactivated")).not.toBe(true);
         vi.unstubAllEnvs();
     });
 
@@ -652,14 +652,14 @@ describe("hasVerifiedPlatformPayment with manual transactions", () => {
     it("rejects a manual transaction pointing at an audit for another action or invoice", async () => {
         for (const tamper of [{ action: "billing.invoice.void" }, { targetId: "64b0000000000000000000c9" }, { tenantId: TENANT }]) {
             const db = await paidManually();
-            Object.assign(db.auditLogs[0], tamper);
+            Object.assign(db.auditLogs![0]!, tamper);
             expect(await verify(db), JSON.stringify(tamper)).toBe(false);
         }
     });
 
     it("rejects a manual transaction whose transactionId is not bound to its audit", async () => {
         const db = await paidManually();
-        db.transactions[0].transactionId = "manual:forged";
+        db.transactions![0]!.transactionId = "manual:forged";
         expect(await verify(db)).toBe(false);
     });
 });
@@ -673,7 +673,7 @@ describe("voidPlatformInvoice", () => {
         const db = seed();
         const result = await voidPlatformInvoice(input, makeOperator(), makeDeps(db));
         expect(result).toEqual(expect.objectContaining({ applied: true, status: "void" }));
-        expect(db.invoices[0].status).toBe("void");
+        expect(db.invoices![0]!.status).toBe("void");
         expect(db.auditLogs).toEqual([
             expect.objectContaining({ action: "billing.invoice.void", before: { status: "pending" }, after: { status: "void" } }),
         ]);
@@ -700,7 +700,7 @@ describe("cancelPlatformSubscription", () => {
 
     function activeSeed(): Db {
         const db = seed();
-        db.subscriptions[0].status = "active";
+        db.subscriptions![0]!.status = "active";
         return db;
     }
 
@@ -709,8 +709,8 @@ describe("cancelPlatformSubscription", () => {
         const deps = makeDeps(db);
         await cancelPlatformSubscription(input, makeOperator(), deps);
         expect(deps.initializePaymentProvider).not.toHaveBeenCalled();
-        expect(db.subscriptions[0]).toEqual(expect.objectContaining({ status: "cancelled", cancelAt: NOW }));
-        expect(db.subscriptions[0].paypalCancelledAt).toBeUndefined();
+        expect(db.subscriptions![0]).toEqual(expect.objectContaining({ status: "cancelled", cancelAt: NOW }));
+        expect(db.subscriptions![0]!.paypalCancelledAt).toBeUndefined();
         expect(db.auditLogs).toEqual([
             expect.objectContaining({
                 action: "billing.subscription.cancel",
@@ -722,16 +722,16 @@ describe("cancelPlatformSubscription", () => {
     it("the workspace goes read-only: tenant paused and the bill-to emailed once, after the commit", async () => {
         vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
         const db = activeSeed();
-        db.tenants[0].status = "active";
-        db.subscriptions[0].billToDisplay = { name: "Owner", email: "owner@tenant.test" };
+        db.tenants![0]!.status = "active";
+        db.subscriptions![0]!.billToDisplay = { name: "Owner", email: "owner@tenant.test" };
         const sendEmails = vi.fn().mockResolvedValue(undefined);
         const deps = { ...makeDeps(db), sendEmails };
         await cancelPlatformSubscription(input, makeOperator(), deps);
         await cancelPlatformSubscription(input, makeOperator(), deps); // double submit: not applied
-        expect(db.tenants[0].status).toBe("paused");
+        expect(db.tenants![0]!.status).toBe("paused");
         expect(sendEmails).toHaveBeenCalledTimes(1);
         expect(sendEmails).toHaveBeenCalledWith(expect.objectContaining({ recipients: ["owner@tenant.test"] }));
-        const { operations } = deps.addItemsWithTransaction.mock.calls[0][0];
+        const { operations } = deps.addItemsWithTransaction.mock.calls[0]![0];
         expect(operations[0]).toEqual(expect.objectContaining({
             rawUpdate: { $set: expect.objectContaining({ status: "cancelled", "meta.pendingTenantSync": expect.objectContaining({ reason: "cancelled" }) }) },
         }));
@@ -741,10 +741,10 @@ describe("cancelPlatformSubscription", () => {
     it("a provider failure writes nothing and leaves the tenant active", async () => {
         vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
         const db = withProviderSubscription(activeSeed());
-        db.tenants[0].status = "active";
+        db.tenants![0]!.status = "active";
         provider.cancelSubscription.mockRejectedValue(new Error("network down"));
         await expect(cancelPlatformSubscription(input, makeOperator(), makeDeps(db))).rejects.toThrow(/Provider cancellation failed/);
-        expect(db.tenants[0].status).toBe("active");
+        expect(db.tenants![0]!.status).toBe("active");
         vi.unstubAllEnvs();
     });
 
@@ -758,12 +758,12 @@ describe("cancelPlatformSubscription", () => {
         );
         expect(provider.cancelSubscription).toHaveBeenCalledWith("I-PAYPAL-SUB", expect.any(String));
         expect(provider.cancelSubscription.mock.invocationCallOrder[0]).toBeLessThan(
-            deps.addItemsWithTransaction.mock.invocationCallOrder[0],
+            deps.addItemsWithTransaction.mock.invocationCallOrder[0]!,
         );
-        expect(db.subscriptions[0]).toEqual(
+        expect(db.subscriptions![0]).toEqual(
             expect.objectContaining({ status: "cancelled", cancelAt: NOW, paypalCancelledAt: NOW }),
         );
-        expect(db.auditLogs[0].after).toEqual(expect.objectContaining({ providerCancel: "cancelled" }));
+        expect(db.auditLogs![0]!.after).toEqual(expect.objectContaining({ providerCancel: "cancelled" }));
     });
 
     it("provider failure: no DB write, no audit, clear error", async () => {
@@ -774,7 +774,7 @@ describe("cancelPlatformSubscription", () => {
             /Provider cancellation failed.*nothing was changed/,
         );
         expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
-        expect(db.subscriptions[0].status).toBe("active");
+        expect(db.subscriptions![0]!.status).toBe("active");
         expect(db.auditLogs).toEqual([]);
     });
 
@@ -792,8 +792,8 @@ describe("cancelPlatformSubscription", () => {
         arrange();
         const db = withProviderSubscription(activeSeed());
         await cancelPlatformSubscription(input, makeOperator(), makeDeps(db));
-        expect(db.subscriptions[0].status).toBe("cancelled");
-        expect(db.auditLogs[0].after).toEqual(expect.objectContaining({ providerCancel: "already_ended" }));
+        expect(db.subscriptions![0]!.status).toBe("cancelled");
+        expect(db.auditLogs![0]!.after).toEqual(expect.objectContaining({ providerCancel: "already_ended" }));
     });
 
     it("a stale expected status never calls the provider", async () => {
@@ -820,13 +820,13 @@ describe("reactivateTenant", () => {
     it("moves a paused tenant with an active paid subscription to active with an audit record", async () => {
         vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
         const db = seed();
-        db.subscriptions[0] = makeSubscription({ status: "active" });
+        db.subscriptions![0] = makeSubscription({ status: "active" });
         const deps = makeDeps(db);
         const result = await reactivateTenant(input, makeOperator(), deps);
         expect(result).toEqual(expect.objectContaining({ applied: true, status: "active" }));
-        const { operations } = deps.addItemsWithTransaction.mock.calls[0][0];
+        const { operations } = deps.addItemsWithTransaction.mock.calls[0]![0];
         expect(operations[0]).toEqual(expect.objectContaining({ filter: { _id: TENANT, status: "paused" } }));
-        expect(db.tenants[0].status).toBe("active");
+        expect(db.tenants![0]!.status).toBe("active");
         expect(db.auditLogs).toEqual([
             expect.objectContaining({ action: "billing.tenant.reactivate", targetModel: "Tenant", targetTenantId: TENANT }),
         ]);
@@ -841,17 +841,17 @@ describe("reactivateTenant", () => {
     ])("refuses with %s: nothing written, the tenant stays paused", async (_label, sub) => {
         vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
         const db = seed();
-        db.subscriptions[0] = sub();
+        db.subscriptions![0] = sub();
         const deps = makeDeps(db);
         await expect(reactivateTenant(input, makeOperator(), deps)).rejects.toThrow(/no active paid subscription/);
         expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
-        expect(db.tenants[0].status).toBe("paused");
+        expect(db.tenants![0]!.status).toBe("paused");
         vi.unstubAllEnvs();
     });
 
     it("is a no-op when the tenant is already active", async () => {
         const db = seed();
-        db.tenants[0].status = "active";
+        db.tenants![0]!.status = "active";
         const deps = makeDeps(db);
         expect((await reactivateTenant(input, makeOperator(), deps)).applied).toBe(false);
         expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
@@ -865,8 +865,8 @@ describe("refundPlatformInvoice", () => {
 
     function paidSeed(): Db {
         const db = seed();
-        db.invoices[0].status = "paid";
-        db.subscriptions[0].status = "active";
+        db.invoices![0]!.status = "paid";
+        db.subscriptions![0]!.status = "active";
         return db;
     }
 
@@ -874,8 +874,8 @@ describe("refundPlatformInvoice", () => {
         const db = paidSeed();
         const result = await refundPlatformInvoice(input, makeOperator(), makeDeps(db));
         expect(result).toEqual(expect.objectContaining({ applied: true, status: "refunded" }));
-        expect(db.invoices[0].status).toBe("refunded");
-        expect(db.subscriptions[0].status).toBe("active");
+        expect(db.invoices![0]!.status).toBe("refunded");
+        expect(db.subscriptions![0]!.status).toBe("active");
         expect(db.auditLogs).toHaveLength(1);
     });
 
@@ -888,8 +888,8 @@ describe("refundPlatformInvoice", () => {
             deps,
         );
         expect(deps.addItemsWithTransaction).toHaveBeenCalledTimes(1);
-        expect(db.subscriptions[0]).toEqual(expect.objectContaining({ status: "cancelled", cancelAt: NOW }));
-        expect(db.auditLogs.map((a) => a.targetModel)).toEqual(["Invoice", "Subscription"]);
+        expect(db.subscriptions![0]).toEqual(expect.objectContaining({ status: "cancelled", cancelAt: NOW }));
+        expect(db.auditLogs!.map((a) => a.targetModel)).toEqual(["Invoice", "Subscription"]);
         expect(
             await hasVerifiedPlatformPayment({
                 subscription: makeSubscription(),
@@ -903,18 +903,18 @@ describe("refundPlatformInvoice", () => {
     it("endSubscription pauses the tenant (no other active plan)", async () => {
         vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
         const db = paidSeed();
-        db.tenants[0].status = "active";
+        db.tenants![0]!.status = "active";
         await refundPlatformInvoice({ ...input, endSubscription: true, expectedSubscriptionStatus: "active" }, makeOperator(), makeDeps(db));
-        expect(db.tenants[0].status).toBe("paused");
+        expect(db.tenants![0]!.status).toBe("paused");
         vi.unstubAllEnvs();
     });
 
     it("a refund that does not end the subscription leaves the tenant active", async () => {
         vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
         const db = paidSeed();
-        db.tenants[0].status = "active";
+        db.tenants![0]!.status = "active";
         await refundPlatformInvoice(input, makeOperator(), makeDeps(db));
-        expect(db.tenants[0].status).toBe("active");
+        expect(db.tenants![0]!.status).toBe("active");
         vi.unstubAllEnvs();
     });
 
@@ -926,7 +926,7 @@ describe("refundPlatformInvoice", () => {
             refundPlatformInvoice({ ...input, endSubscription: true, expectedSubscriptionStatus: "active" }, makeOperator(), deps),
         ).rejects.toThrow(/Provider cancellation failed/);
         expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
-        expect(db.invoices[0].status).toBe("paid");
+        expect(db.invoices![0]!.status).toBe("paid");
         expect(db.auditLogs).toEqual([]);
     });
 
@@ -938,7 +938,7 @@ describe("refundPlatformInvoice", () => {
             makeDeps(db),
         );
         expect(provider.cancelSubscription).toHaveBeenCalledTimes(1);
-        expect(db.auditLogs[1].after).toEqual(expect.objectContaining({ providerCancel: "cancelled" }));
+        expect(db.auditLogs![1]!.after).toEqual(expect.objectContaining({ providerCancel: "cancelled" }));
     });
 
     it("refund alone never calls the provider", async () => {
@@ -954,7 +954,7 @@ describe("refundPlatformInvoice", () => {
             refundPlatformInvoice({ ...input, endSubscription: true, expectedSubscriptionStatus: "paused" }, makeOperator(), deps),
         ).rejects.toThrow(/subscription status changed/);
         expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
-        expect(db.invoices[0].status).toBe("paid");
+        expect(db.invoices![0]!.status).toBe("paid");
     });
 
     it("is a no-op on a second submit", async () => {
@@ -986,8 +986,8 @@ describe("billing-off industry", () => {
 
     function industrySeed(industry: string): Db {
         const db = withProviderSubscription(seed());
-        db.subscriptions[0] = makeSubscription({ status: "active" });
-        db.tenants[0] = { ...makeTenant(), industry };
+        db.subscriptions![0] = makeSubscription({ status: "active" });
+        db.tenants![0] = { ...makeTenant(), industry };
         return db;
     }
 
@@ -1002,7 +1002,7 @@ describe("billing-off industry", () => {
         expect(deps.updateItemFromDb).not.toHaveBeenCalled();
         expect(provider.cancelSubscription).not.toHaveBeenCalled();
         expect(db.auditLogs).toEqual([]);
-        expect(db.tenants[0].status).toBe("paused");
+        expect(db.tenants![0]!.status).toBe("paused");
         vi.unstubAllEnvs();
     });
 
@@ -1018,7 +1018,7 @@ describe("billing-off industry", () => {
 
     it("refund-invoice with endSubscription is refused before the provider call or any write", async () => {
         const db = industrySeed(BILLING_OFF);
-        db.invoices[0].status = "paid";
+        db.invoices![0]!.status = "paid";
         const deps = { ...makeDeps(db), isBillingEnabledForIndustry };
         const input = { invoiceId: INV_ID, expectedStatus: "paid", endSubscription: true, expectedSubscriptionStatus: "active", reason: REASON };
         await expect(runBillingAdminAction("refund-invoice", input, makeOperator(), deps)).rejects.toThrow(
@@ -1027,19 +1027,19 @@ describe("billing-off industry", () => {
         expect(provider.cancelSubscription).not.toHaveBeenCalled();
         expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
         expect(deps.updateItemFromDb).not.toHaveBeenCalled();
-        expect(db.invoices[0].status).toBe("paid");
-        expect(db.subscriptions[0].status).toBe("active");
+        expect(db.invoices![0]!.status).toBe("paid");
+        expect(db.subscriptions![0]!.status).toBe("active");
         expect(db.auditLogs).toEqual([]);
     });
 
     it("refund-invoice without endSubscription still applies on a billing-off tenant", async () => {
         const db = industrySeed(BILLING_OFF);
-        db.invoices[0].status = "paid";
+        db.invoices![0]!.status = "paid";
         const deps = { ...makeDeps(db), isBillingEnabledForIndustry };
         const input = { invoiceId: INV_ID, expectedStatus: "paid", reason: REASON };
         expect((await runBillingAdminAction("refund-invoice", input, makeOperator(), deps)).applied).toBe(true);
-        expect(db.invoices[0].status).toBe("refunded");
-        expect(db.subscriptions[0].status).toBe("active");
+        expect(db.invoices![0]!.status).toBe("refunded");
+        expect(db.subscriptions![0]!.status).toBe("active");
     });
 
     it("the tenant overview of a billing-off tenant with no subscription lists none", async () => {

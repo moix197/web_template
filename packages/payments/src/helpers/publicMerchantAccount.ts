@@ -20,10 +20,10 @@ const PUBLIC_MERCHANT_ACCOUNT_FIELDS = [
 ] as const;
 
 function pickPublicCredentials(credentials: unknown): Record<string, unknown> {
-    if (!credentials || typeof credentials !== "object") return {};
+    if (!isRecord(credentials)) return {};
     const out: Record<string, unknown> = {};
     for (const key of PUBLIC_CREDENTIAL_KEYS) {
-        const value = (credentials as Record<string, unknown>)[key];
+        const value = credentials[key];
         if (typeof value === "string") out[key] = value;
     }
     return out;

@@ -200,8 +200,8 @@ describe("proration rules", () => {
                 deps,
             );
 
-        expect((await charge("SALE-P1")).invoice.status).toBe("paid");
-        expect((await charge("SALE-P2")).invoice.status).toBe("pending");
+        expect((await charge("SALE-P1")).invoice!.status).toBe("paid");
+        expect((await charge("SALE-P2")).invoice!.status).toBe("pending");
     });
 
     it("a PayPal proration (first cycle of the approved PayPal subscription) can activate", async () => {

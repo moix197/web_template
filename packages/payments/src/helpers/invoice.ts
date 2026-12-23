@@ -59,13 +59,14 @@ export async function findOrCreatePaymentInvoice(
             models,
         });
 
-        if (!existingInvoices || existingInvoices.length === 0) {
+        const existingInvoice = existingInvoices?.[0];
+        if (!existingInvoice) {
             throw new Error("Specified invoice not found or not accessible");
         }
 
-        assertInvoiceChargeable(existingInvoices[0]);
-        assertCheckoutInvoiceTarget(existingInvoices[0]);
-        return existingInvoices[0];
+        assertInvoiceChargeable(existingInvoice);
+        assertCheckoutInvoiceTarget(existingInvoice);
+        return existingInvoice;
     }
 
     // Platform billing (Subscription/Tenant) is never a checkout parent.
@@ -84,11 +85,10 @@ export async function findOrCreatePaymentInvoice(
         models,
     });
 
-    if (!contacts || contacts.length === 0) {
+    const contact = contacts?.[0];
+    if (!contact) {
         throw new Error("Contact not found for invoice creation");
     }
-
-    const contact = contacts[0];
 
     // Create new invoice
     const newInvoice: InvoiceDoc = await addItemToDb({

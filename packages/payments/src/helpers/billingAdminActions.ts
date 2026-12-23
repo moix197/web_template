@@ -137,7 +137,7 @@ async function refuseWrite(): Promise<never> {
 async function cancelAtProvider(sub: SubscriptionDoc, deps: BillingActionDeps): Promise<ProviderCancelOutcome> {
     const result = await cancelProviderSubscription(
         {
-            subscriptionId: idToString(sub._id)!,
+            subscriptionId: sub._id.toString(),
             systemTenantId: deps.systemTenantId,
             reason: "Cancelled by the platform operator",
             updateCancelAt: false,
@@ -157,7 +157,7 @@ async function cancelAtProvider(sub: SubscriptionDoc, deps: BillingActionDeps): 
 }
 
 /** Cancels at the provider first, then returns the audited cancellation change. */
-async function cancellationChange(sub: SubscriptionDoc, expectedStatus: string, deps: BillingActionDeps): Promise<AuditedChange> {
+async function cancellationChange(sub: SubscriptionDoc, expectedStatus: string, deps: BillingActionDeps): Promise<AuditedChange<SubscriptionDoc>> {
     const providerCancel = await cancelAtProvider(sub, deps);
     const now = nowFrom(deps);
     const set: Record<string, unknown> = { status: "cancelled", cancelAt: now };
@@ -198,7 +198,7 @@ function subscriptionChange(
     expectedStatus: string,
     set: Record<string, unknown>,
     deps: BillingActionDeps
-): AuditedChange {
+): AuditedChange<SubscriptionDoc> {
     return {
         category: "subscriptions",
         targetModel: "Subscription",
@@ -236,7 +236,7 @@ async function commitSingle(
     return {
         applied: true,
         action: ctx.action,
-        targetId: idToString(change.doc._id)!,
+        targetId: change.doc._id.toString(),
         status: String(change.set.status),
         auditLogIds,
     };
@@ -322,8 +322,10 @@ async function assertNoScheduledPlanChange(sub: SubscriptionDoc, deps: BillingAc
  */
 async function syncTenantStatus(sub: SubscriptionDoc, deps: IndustryAwareBillingDeps): Promise<void> {
     try {
+        const tenantId = idToString(sub.parent_id);
+        if (tenantId === undefined) throw new Error("The subscription has no tenant.");
         await updateTenantStatusFromPlan(
-            { planId: idToString(sub.planId), tenantId: idToString(sub.parent_id)!, models: deps.models },
+            { planId: idToString(sub.planId), tenantId, models: deps.models },
             {
                 getDataFromDb: deps.getDataFromDb,
                 updateItemFromDb: deps.updateItemFromDb,
@@ -431,7 +433,7 @@ async function hasOtherActiveSubscription(sub: SubscriptionDoc, deps: BillingAct
  * lapse / pending tenant sync markers (`$unset`, so a later lapse can set
  * them again), like the webhook's reactivation.
  */
-function lapseRecoveryChange(sub: SubscriptionDoc, deps: BillingActionDeps): AuditedChange {
+function lapseRecoveryChange(sub: SubscriptionDoc, deps: BillingActionDeps): AuditedChange<SubscriptionDoc> {
     const renewal = paidRenewalFields(sub, nowFrom(deps));
     const change = subscriptionChange(sub, "suspended", { ...renewal, status: "active" }, deps);
     change.rawUpdate = {
@@ -458,7 +460,7 @@ function lapseRecoveryChange(sub: SubscriptionDoc, deps: BillingActionDeps): Aud
  * `pending_activation` subscription is left to the activation job; other
  * statuses are not advanced.
  */
-async function renewalChange(invoice: InvoiceDoc, deps: BillingActionDeps): Promise<AuditedChange | null> {
+async function renewalChange(invoice: InvoiceDoc, deps: BillingActionDeps): Promise<AuditedChange<SubscriptionDoc> | null> {
     const subId = invoiceSubscriptionId(invoice);
     if (!subId) return null;
     const rows = await deps.getDataFromDb<SubscriptionDoc>({
@@ -530,7 +532,7 @@ export async function markPlatformInvoicePaid(
         { type: "insert", category: "transactions", data: txDoc },
     ]);
     // Unpauses the tenant (reactivation, or a renewal of an active plan).
-    if (renewal) await syncTenantStatus(renewal.doc as SubscriptionDoc, deps);
+    if (renewal) await syncTenantStatus(renewal.doc, deps);
     return { applied: true, action: ctx.action, targetId: id, status: "paid", auditLogIds };
 }
 
@@ -647,11 +649,11 @@ export async function refundPlatformInvoice(
 
     const invoice = await loadPlatformInvoice(id, deps);
     if (invoice.status !== expectedStatus) return notApplied(ctx.action, invoice);
-    const changes = [invoiceChange(invoice, expectedStatus, { status: "refunded" }, deps)];
-    if (body?.endSubscription) changes.push(await endSubscriptionChange(invoice, body, deps));
+    const refund = invoiceChange(invoice, expectedStatus, { status: "refunded" }, deps);
+    const ending = body?.endSubscription ? await endSubscriptionChange(invoice, body, deps) : null;
 
-    const auditLogIds = await commitAuditedChanges(deps, ctx, changes);
-    if (changes[1]) await pauseTenantIfNoActivePlan(changes[1].doc as SubscriptionDoc, changes[1].expectedStatus, deps);
+    const auditLogIds = await commitAuditedChanges(deps, ctx, ending ? [refund, ending] : [refund]);
+    if (ending) await pauseTenantIfNoActivePlan(ending.doc, ending.expectedStatus, deps);
     return { applied: true, action: ctx.action, targetId: id, status: "refunded", auditLogIds };
 }
 

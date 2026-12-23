@@ -803,15 +803,15 @@ export class MercadoPagoProvider implements PaymentProvider {
             day: "days",
         };
 
-        const isProrated = !!(proration && proration.daysRemaining > 0 && plan);
+        const activeProration = proration && proration.daysRemaining > 0 && plan ? proration : undefined;
         let prorationChargeUrl: string | undefined;
 
-        if (isProrated && proration && plan) {
+        if (activeProration && plan) {
             // Create a one-off Checkout Pro Preference for the prorated difference.
             prorationChargeUrl = await this.createProrationPreference({
                 tenantId,
                 subscriptionId,
-                proratedAmount: proration.proratedAmount,
+                proratedAmount: activeProration.proratedAmount,
                 currency: plan.currency ?? "ARS",
                 planName: plan.name,
                 successUrl,
@@ -834,10 +834,10 @@ export class MercadoPagoProvider implements PaymentProvider {
                     // Passed through as-is: an absent currency is left out of the
                     // request JSON and MercadoPago rejects it. The SDK types it `string`.
                     currency_id: plan?.currency as string,
-                    ...(isProrated
+                    ...(activeProration
                         ? {
                               free_trial: {
-                                  frequency: proration!.daysRemaining,
+                                  frequency: activeProration.daysRemaining,
                                   frequency_type: "days",
                               },
                           }

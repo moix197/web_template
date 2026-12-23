@@ -178,7 +178,7 @@ describe("resolveTenantStatusForEndedSubscription", () => {
             const rows = await db.getDataFromDb(query);
             if (!raced && query.category === "subscriptions" && (query.data as Row).status === "active") {
                 raced = true;
-                db.tables.subscriptions.push(makeSub({ _id: NEXT })); // activated right after this read
+                db.tables.subscriptions!.push(makeSub({ _id: NEXT })); // activated right after this read
             }
             return rows;
         }) as unknown as typeof db.getDataFromDb;
@@ -300,8 +300,8 @@ describe("failed payment grace comes from the latest verified paid period", () =
 
     it("the latest of several verified periods counts", async () => {
         const t = paidThrough(tables([makeSub({ currentPeriodEnd: daysFromNow(-1) })]), daysFromNow(-1));
-        t.invoices.push({ ...t.invoices[0], _id: "0000000000000000000000d9", periodEnd: daysFromNow(-31), transactions: ["0000000000000000000000f9"] });
-        t.transactions.push({ ...t.transactions[0], _id: "0000000000000000000000f9", invoiceId: "0000000000000000000000d9", transactionId: "CAP-OLD" });
+        t.invoices!.push({ ...t.invoices![0], _id: "0000000000000000000000d9", periodEnd: daysFromNow(-31), transactions: ["0000000000000000000000f9"] });
+        t.transactions!.push({ ...t.transactions![0], _id: "0000000000000000000000f9", invoiceId: "0000000000000000000000d9", transactionId: "CAP-OLD" });
         const { db, webhook, tenantStatus } = setup(t);
         await dispatchWebhookEvent(failed(), webhook, "paypal");
         expect(tenantStatus()).toBe("active");
@@ -527,7 +527,7 @@ describe("every write that makes a row active drops meta.pendingTenantSync", () 
     it("activation of a never-activated row carrying a stale marker", async () => {
         const stale = { at: daysFromNow(-2), reason: "cancelled", notBefore: daysFromNow(5) };
         const t = tables([makeSub({ status: "payment_session_pending", currentPeriodEnd: daysFromNow(20), createdAt: daysFromNow(0), meta: { pendingTenantSync: stale } })], "paused");
-        t.checkoutSessions[0].status = "pending";
+        t.checkoutSessions![0]!.status = "pending";
         const { db, webhook, tenantStatus } = setup(t);
         await dispatchWebhookEvent(paid("CAP-8"), webhook, "paypal");
         await dispatchWebhookEvent(event({ type: "subscription.activated", providerSubscriptionId: "PROV-SUB" }), webhook, "paypal");
@@ -561,12 +561,12 @@ describe("the pending tenant sync scan", () => {
 
     it("reads only due markers, in a bounded batch per run; the rest are finished by the next run", async () => {
         const t = tables([due(SUB, TENANT), due(NEXT, OTHER_TENANT), due("0000000000000000000000b3", "0000000000000000000000ac")]);
-        t.subscriptions.push(makeSub({
+        t.subscriptions!.push(makeSub({
             _id: "0000000000000000000000b4", status: "suspended",
             meta: { pendingTenantSync: { at: new Date(), reason: "payment_failed", notBefore: daysFromNow(2) } },
         }));
         const { db, lifecycle } = setup(t);
-        const pending = () => db.tables.subscriptions.filter((row) => (row.meta as Row | undefined)?.pendingTenantSync).length;
+        const pending = () => db.tables.subscriptions!.filter((row) => (row.meta as Row | undefined)?.pendingTenantSync).length;
 
         expect((await syncPendingTenantStatuses(lifecycle, new Date(), 2)).synced).toBe(2);
         expect(db.getDataFromDb).toHaveBeenCalledWith(expect.objectContaining({

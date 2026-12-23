@@ -18,7 +18,7 @@
 import { escapeRegex, idToString, isObjectIdString } from "@moix197/helpers";
 import { assertBillingOperator, type BillingOperator } from "./billingAdminCore";
 import { BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
-import type { ModelRegistry } from "../documents";
+import { isRecord, type ModelRegistry } from "../documents";
 
 export const TENANT_SEARCH_MIN_LENGTH = 2;
 export const TENANT_SEARCH_MAX_LENGTH = 100;
@@ -121,12 +121,12 @@ function iso(value: unknown): string | null {
 }
 
 function obj(value: unknown): Row | null {
-    return value && typeof value === "object" && !Array.isArray(value) ? (value as Row) : null;
+    return isRecord(value) && !Array.isArray(value) ? value : null;
 }
 
 async function readRows(deps: BillingReadDeps, args: Omit<Parameters<BillingReadDeps["getDataFromDb"]>[0], "models">) {
     const rows = await deps.getDataFromDb({ ...args, models: deps.models });
-    return Array.isArray(rows) ? rows.map((r) => obj(r)).filter((r): r is Row => r !== null) : [];
+    return Array.isArray(rows) ? rows.map((r: unknown) => obj(r)).filter((r): r is Row => r !== null) : [];
 }
 
 function parseIntParam(raw: string | null, fallback: number, min: number, max: number, field: string): number {
@@ -256,7 +256,8 @@ async function providerSessionsBySubscription(ids: string[], deps: BillingReadDe
     );
     const byId = new Map<string, Row>();
     ids.forEach((id, index) => {
-        if (latest[index][0]) byId.set(id, latest[index][0]);
+        const session = latest[index]?.[0];
+        if (session) byId.set(id, session);
     });
     return byId;
 }
@@ -342,12 +343,13 @@ async function transactionTimes(id: string, deps: BillingReadDeps): Promise<Invo
  * transaction's updatedAt; else the refunded invoice's own updatedAt.
  */
 async function invoiceTimestamps(invoices: Row[], deps: BillingReadDeps) {
-    const ids = invoices.map((row) => idToString(row._id) ?? "");
+    const rows = invoices.map((invoice) => ({ invoice, id: idToString(invoice._id) ?? "" }));
+    const ids = rows.map(({ id }) => id);
     const paidAt = new Map<string, string>();
     const refundedAt = new Map<string, string>();
     if (ids.length === 0) return { paidAt, refundedAt };
     const [perInvoice, refunds] = await Promise.all([
-        Promise.all(ids.map((id) => transactionTimes(id, deps))),
+        Promise.all(rows.map(async (row) => ({ ...row, times: await transactionTimes(row.id, deps) }))),
         readRows(deps, {
             category: "auditLogs",
             data: { tenantId: deps.systemTenantId, action: BILLING_AUDIT_ACTIONS.refundInvoice, targetId: { $in: ids } },
@@ -358,9 +360,7 @@ async function invoiceTimestamps(invoices: Row[], deps: BillingReadDeps) {
         }),
     ]);
     const audited = firstTimestampBy(refunds, "targetId");
-    invoices.forEach((invoice, index) => {
-        const id = ids[index];
-        const times = perInvoice[index];
+    perInvoice.forEach(({ invoice, id, times }) => {
         if (times.paidAt) paidAt.set(id, times.paidAt);
         const invoiceRefundedAt = invoice.status === "refunded" ? iso(invoice.updatedAt) : null;
         const refunded = audited.get(id) ?? times.refundedAt ?? invoiceRefundedAt;

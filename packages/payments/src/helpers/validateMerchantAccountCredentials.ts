@@ -16,6 +16,9 @@ export async function validateMerchantAccountCredentials(account: {
     mode?: "sandbox" | "live";
 }): Promise<{ ok: boolean; error?: string }> {
     const mode = account.mode ?? "sandbox";
+    // Unchecked casts: these methods ARE the check. A missing key is refused by
+    // the provider and missing credentials throw inside their try, so both
+    // come back as `{ ok: false }`.
     switch (account.provider) {
         case "mercadopago":
             return MercadoPagoProvider.validateCredentials(

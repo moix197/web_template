@@ -182,7 +182,7 @@ async function run(state: StartState, events: EventName[], provider: Provider) {
 async function assertInvariant(db: ReturnType<typeof createMemoryDb>, state: StartState) {
     const sub = db.find("subscriptions", SUB)! as unknown as SubscriptionDoc;
     const covered = await coversCurrentPeriod(sub, SYSTEM, { getDataFromDb: db.getDataFromDb, models: {} });
-    const othersActive = db.tables.subscriptions.some((row) => row._id !== SUB && row.status === "active");
+    const othersActive = db.tables.subscriptions!.some((row) => row._id !== SUB && row.status === "active");
     if (sub.status === "active") {
         const periodEnd = new Date(String(sub.currentPeriodEnd)).getTime();
         const inGrace = periodEnd <= Date.now() && periodEnd > Date.now() - DEFAULT_UNPAID_GRACE_DAYS * DAY;
@@ -300,7 +300,7 @@ describe.each(["mercadopago", "paypal"] as const)("%s: status follows verified m
     it("a duplicate payment event records one invoice", async () => {
         const { db } = await run("ACTIVE_DUE", ["full", "full"], provider);
         // ACTIVE_DUE starts with the previous period's paid invoice: one more.
-        expect(db.tables.invoices.filter((invoice) => invoice.subscriptionId === SUB)).toHaveLength(2);
+        expect(db.tables.invoices!.filter((invoice) => invoice.subscriptionId === SUB)).toHaveLength(2);
     });
 
     it("an activation never supersedes a newer active subscription", async () => {
@@ -411,14 +411,14 @@ describe("a failure racing a payment never leaves a paid row suspended", () => {
             if (!raced && $set?.status === "suspended") {
                 raced = true;
                 await dispatchWebhookEvent(buildEvent("full", "paypal"), { ...deps, updateItemFromDb: db.updateItemFromDb }, "paypal");
-                db.tables.subscriptions.push(otherActive(0)); // e.g. a new checkout activated meanwhile
+                db.tables.subscriptions!.push(otherActive(0)); // e.g. a new checkout activated meanwhile
             }
             return db.updateItemFromDb(query);
         }) as unknown as typeof db.updateItemFromDb;
         await dispatchWebhookEvent(buildEvent("fail", "paypal"), deps, "paypal");
         expect(raced).toBe(true);
         expect(db.find("subscriptions", SUB)!.status).toBe("suspended");
-        expect(db.tables.subscriptions.filter((row) => row.status === "active")).toHaveLength(1);
+        expect(db.tables.subscriptions!.filter((row) => row.status === "active")).toHaveLength(1);
         expect(db.find("tenants", TENANT)!.status).toBe("active");
     });
 
@@ -444,7 +444,7 @@ describe("a failure racing a payment never leaves a paid row suspended", () => {
 describe("a running comp outweighs a failure", () => {
     it("ACTIVE_DUE with compedBy.until in the future stays active on payment_failed", async () => {
         const tables = startTables("ACTIVE_DUE", "mercadopago");
-        tables.subscriptions[0].meta = { compedBy: { until: daysFromNow(10), by: "owner" } };
+        tables.subscriptions![0]!.meta = { compedBy: { until: daysFromNow(10), by: "owner" } };
         const db = createMemoryDb(tables);
         await dispatchWebhookEvent(buildEvent("fail", "mercadopago"), racingDeps(db), "mercadopago");
         expect(db.find("subscriptions", SUB)!.status).toBe("active");
@@ -452,7 +452,7 @@ describe("a running comp outweighs a failure", () => {
 
     it("an expired comp does not", async () => {
         const tables = startTables("ACTIVE_DUE", "mercadopago");
-        tables.subscriptions[0].meta = { compedBy: { until: daysFromNow(-1), by: "owner" } };
+        tables.subscriptions![0]!.meta = { compedBy: { until: daysFromNow(-1), by: "owner" } };
         const db = createMemoryDb(tables);
         await dispatchWebhookEvent(buildEvent("fail", "mercadopago"), racingDeps(db), "mercadopago");
         expect(db.find("subscriptions", SUB)!.status).toBe("suspended");
@@ -466,7 +466,7 @@ describe("refund replay", () => {
         await dispatchWebhookEvent(buildEvent("full2", "paypal"), deps, "paypal");
         expect(db.find("subscriptions", SUB)!.status).toBe("active");
         // An earlier delivery refunded the money, then crashed before its suspend step.
-        const tx = db.tables.transactions.find((row) => row.transactionId === "paypal-full-2")!;
+        const tx = db.tables.transactions!.find((row) => row.transactionId === "paypal-full-2")!;
         tx.status = "refunded";
         db.find("invoices", String(tx.invoiceId))!.status = "refunded";
         const result = await dispatchWebhookEvent(buildEvent("refundFull", "paypal"), deps, "paypal");
@@ -498,7 +498,7 @@ describe("partial refunds", () => {
         await dispatchWebhookEvent(buildEvent("full2", provider), deps, provider);
         const result = await dispatchWebhookEvent(refund(provider, 3), deps, provider);
         expect(result.status).toBe("processed");
-        const tx = db.tables.transactions.find((row) => row.transactionId === `${provider}-full-2`)!;
+        const tx = db.tables.transactions!.find((row) => row.transactionId === `${provider}-full-2`)!;
         expect(tx.status).toBe("paid");
         expect(db.find("invoices", String(tx.invoiceId))!.status).toBe("paid");
         expect((tx.meta as Row).partialRefunds).toEqual([expect.objectContaining({ amount: 3, refundedTotal: 3 })]);
@@ -511,7 +511,7 @@ describe("partial refunds", () => {
         await dispatchWebhookEvent(buildEvent("full2", "paypal"), deps, "paypal");
         await dispatchWebhookEvent(refund("paypal", 4), deps, "paypal");
         await dispatchWebhookEvent(refund("paypal", 6), deps, "paypal"); // no cumulative field: summed
-        const tx = db.tables.transactions.find((row) => row.transactionId === "paypal-full-2")!;
+        const tx = db.tables.transactions!.find((row) => row.transactionId === "paypal-full-2")!;
         expect(tx.status).toBe("refunded");
         expect(db.find("subscriptions", SUB)!.status).toBe("suspended");
     });
@@ -519,7 +519,7 @@ describe("partial refunds", () => {
     function refundOf(refundId: string, amount: number, refundedTotal?: number): CanonicalPaymentEvent {
         return { ...refund("paypal", amount, refundedTotal), refundId };
     }
-    const fullTwo = (db: ReturnType<typeof createMemoryDb>) => db.tables.transactions.find((row) => row.transactionId === "paypal-full-2")!;
+    const fullTwo = (db: ReturnType<typeof createMemoryDb>) => db.tables.transactions!.find((row) => row.transactionId === "paypal-full-2")!;
 
     async function paidRenewal() {
         const db = createMemoryDb(startTables("ACTIVE_DUE", "paypal"));
@@ -586,7 +586,7 @@ describe("partial refunds", () => {
         const deps = racingDeps(db);
         await dispatchWebhookEvent(buildEvent("full2", "paypal"), deps, "paypal");
         await dispatchWebhookEvent(refund("paypal", 2, PRICE), deps, "paypal"); // earlier partials never delivered
-        expect(db.tables.transactions.find((row) => row.transactionId === "paypal-full-2")!.status).toBe("refunded");
+        expect(db.tables.transactions!.find((row) => row.transactionId === "paypal-full-2")!.status).toBe("refunded");
     });
 });
 
