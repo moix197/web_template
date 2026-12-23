@@ -345,7 +345,12 @@ function DashboardContext({
         }
 
         // The server already resolved this workspace: only remember it, as the paths below do.
-        if (tenantState === initial.tenantState && session.user.id === initial.userId) {
+        // After a sign-out the configs are the stored copy (no icons or actions), so fetch then.
+        if (
+            tenantState === initial.tenantState &&
+            configState === initial.configState &&
+            session.user.id === initial.userId
+        ) {
             setUserLastTenantSlug(initial.userId, resolvedSlug);
             if (initial.configState.status === "success" && initial.configState.data) {
                 setCachedConfigs(resolvedSlug, initial.userId, initial.configState.data);
@@ -422,6 +427,8 @@ function DashboardContext({
         return () => {
             cancelled = true;
         };
+    // configState is intentionally omitted: the effect sets it, so depending on it would refetch in a loop
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [tenantState, session?.user?.id, initial]);
 
     const resolvedConfigData = useMemo(() => {

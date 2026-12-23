@@ -510,6 +510,20 @@ describe("DashboardContext with data the server already read", () => {
         expectNoCrossTenantCommit();
     });
 
+    it("fetches the configs again when the same user comes back after a sign-out", async () => {
+        const api = queueApi();
+        goTo("acme");
+        seedRef.value = makeSeed();
+        const { update } = mount();
+        session.value = null;
+        update();
+        expect(api.count("/api/getFilteredConfigs")).toBe(0);
+        session.value = { user: { id: "u1" } };
+        update();
+
+        await waitFor(() => expect(api.count("/api/getFilteredConfigs")).toBe(1));
+    });
+
     it("does not show the seeded workspace to the next user", async () => {
         const api = queueApi();
         goTo("acme");

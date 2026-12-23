@@ -134,6 +134,21 @@ describe("DashboardDataContainer with lists the server already read", () => {
         }
     });
 
+    it("applies live updates to them", async () => {
+        const { result } = renderHook(useCtx, {
+            wrapper: ({ children }) => <Dashboard seed={makeSeed()}>{children}</Dashboard>,
+        });
+        await act(async () => {
+            result.current.updateFrontData("projects", "p1", { title: "Renamed" }, false);
+            result.current.updateFrontData("tasks", "k1", { title: "Call back" }, false);
+        });
+        expect(result.current.getCachedData("projects")?.[0]?.title).toBe("Renamed");
+        expect(result.current.getItem("projects", "p1")?.title).toBe("Renamed");
+        expect(result.current.getCachedData("tasks", { status: "todo" })?.[0]?.title).toBe("Call back");
+        await act(async () => result.current.removeItemFromFrontData("projects", "p1", false));
+        expect(result.current.getCachedData("projects")).toEqual([]);
+    });
+
     it("fetches again once a list is cleared after an edit", async () => {
         const { result } = renderHook(useCtx, {
             wrapper: ({ children }) => <Dashboard seed={makeSeed()}>{children}</Dashboard>,
