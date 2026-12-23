@@ -1155,14 +1155,15 @@ function activationPeriod(subscription: SubscriptionDoc, now: Date): { currentPe
 }
 
 /**
- * A paid `pending_activation` row the activation rule refuses (the tenant
- * has a newer active subscription) is marked
- * `meta.activationRefused = { at, reason }` and audited ONCE
- * (`billing.subscription.paid_activation_refused`) for an operator to refund.
+ * A never-activated row the activation rule refuses (the tenant has a newer
+ * active subscription) is marked `meta.activationRefused = { at, reason }` and
+ * audited ONCE: `paid_activation_refused` for an operator to refund, or
+ * `unpaid_activation_refused` when no valid payment backs it.
  */
-async function recordRefusedPaidActivation(
+async function recordRefusedActivation(
     subscription: SubscriptionDoc,
     reason: string,
+    paid: boolean,
     deps: LifecycleDependencies,
 ): Promise<void> {
     if (subscription.meta?.activationRefused) return;
@@ -1172,11 +1173,14 @@ async function recordRefusedPaidActivation(
         id: subscription._id.toString(),
         data: {},
         customUpdateField: { $set: { "meta.activationRefused": { at, reason } } },
-        filterValues: { tenantId: deps.systemTenantId, status: "pending_activation" },
+        filterValues: { tenantId: deps.systemTenantId, status: subscription.status },
         models: deps.models,
     });
     if (writeMissed(write)) return;
-    console.error("[activatePaidSubscriptions] ALERT: paid subscription not activated; refund it", {
+    const todo = paid
+        ? "paid subscription not activated; refund it"
+        : "authorized subscription not activated; its payment is missing, too small or refunded: check before refunding";
+    console.error(`[activatePaidSubscriptions] ALERT: ${todo}`, {
         subscriptionId: subscription._id.toString(),
         reason,
     });
@@ -1184,30 +1188,31 @@ async function recordRefusedPaidActivation(
     await writeSystemAuditLog(
         {
             systemTenantId: deps.systemTenantId,
-            action: SYSTEM_BILLING_AUDIT_ACTIONS.paidActivationRefused,
+            action: paid ? SYSTEM_BILLING_AUDIT_ACTIONS.paidActivationRefused : SYSTEM_BILLING_AUDIT_ACTIONS.unpaidActivationRefused,
             targetModel: "Subscription",
             targetId: subscription._id.toString(),
             targetTenantId: subscription.parent_id.toString(),
-            reason,
-            before: { status: "pending_activation" },
-            after: { status: "pending_activation", activationRefused: true },
+            reason: paid ? reason : `${reason}: ${todo}`,
+            before: { status: subscription.status },
+            after: { status: subscription.status, activationRefused: true },
         },
         { addItemToDb: deps.addItemToDb, models: deps.models },
     );
 }
 
 /**
- * Ends a paid row the activation rule refused, so the provider stops billing
+ * Ends a paid or authorized row the activation rule refused, so the provider stops billing
  * it next to the newer plan (`cancel-superseded` job). Audited first: a
  * failure in between is retried by the next run.
  */
-async function endRefusedPaidActivation(
+async function endRefusedActivation(
     subscription: SubscriptionDoc,
     reason: string,
+    paid: boolean,
     newerActive: SubscriptionDoc | undefined,
     deps: LifecycleDependencies,
 ): Promise<void> {
-    await recordRefusedPaidActivation(subscription, reason, deps);
+    await recordRefusedActivation(subscription, reason, paid, deps);
     if (!newerActive) return;
     // A PayPal charge proves the payer authorized the subscription; a
     // MercadoPago proration is a separate payment and doesn't.
@@ -1221,7 +1226,7 @@ async function endRefusedPaidActivation(
             reason: "newer_subscription_active",
             systemTenantId: deps.systemTenantId,
             models: deps.models,
-            fromStatus: "pending_activation",
+            fromStatus: subscription.status,
         },
         deps,
     );
@@ -1255,7 +1260,9 @@ async function approveActivatedCheckoutSession(
  * - status: "pending_activation"
  * - Has matching invoice with status: "paid"
  *
- * Action: Set status to "active", calculate currentPeriodStart/End
+ * Action: Set status to "active", calculate currentPeriodStart/End. A paid or
+ * provider-authorized row that a newer active plan overtook ends instead (also
+ * while it still waits for a payment), so the provider never bills both.
  *
  * Purpose: Fallback activation when BILLING.SUBSCRIPTION.ACTIVATED webhook fails
  *
@@ -1280,7 +1287,7 @@ export async function activatePaidSubscriptions(
     };
 
     try {
-        // Get pending_activation subscriptions
+        // pending_activation subscriptions, plus authorized ones still waiting for a payment
         const subscriptions = await executeSubscriptionQuery(
             getPendingActivationSubscriptionsQuery,
             systemTenantId,
@@ -1289,7 +1296,7 @@ export async function activatePaidSubscriptions(
         );
 
         console.log(
-            `[activatePaidSubscriptions] Found ${subscriptions.length} pending_activation subscriptions`,
+            `[activatePaidSubscriptions] Found ${subscriptions.length} subscriptions awaiting activation`,
         );
 
         // Process each subscription
@@ -1322,10 +1329,11 @@ export async function activatePaidSubscriptions(
                     continue;
                 }
                 if (refusal) {
-                    await endRefusedPaidActivation(subscription, refusal, oldSubscriptions[0], deps);
+                    await endRefusedActivation(subscription, refusal, paid, oldSubscriptions[0], deps);
                     continue;
                 }
-                if (!paid) {
+                // A row still waiting for its payment is activated by its payment event, not here.
+                if (!paid || subscription.status !== "pending_activation") {
                     console.log(
                         `[activatePaidSubscriptions] No verified platform payment for subscription ${subscription._id}, skipping`,
                     );

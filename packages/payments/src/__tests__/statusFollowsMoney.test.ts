@@ -350,6 +350,50 @@ describe("activate-paid cron", () => {
         expect(row.status).toBe(expected);
         expect(!!(row.meta as { pendingProviderCancel?: unknown }).pendingProviderCancel).toBe(expected === "cancelled");
         expect(db.find("subscriptions", OTHER)!.status).toBe("active");
+        // Nothing valid was paid, so the operator is not told to refund it.
+        const actions = (db.tables.auditLogs ?? []).map((log) => log.action);
+        expect(actions).toEqual(expected === "cancelled" ? ["billing.subscription.unpaid_activation_refused"] : []);
+    });
+
+    describe.each(["mercadopago", "paypal"] as const)("%s: an authorized upgrade whose proration never arrived", (provider) => {
+        async function authorizeThenRunJob(otherAgeDays: number) {
+            const tables = startTables("UPGRADE", provider);
+            tables.subscriptions![0] = otherActive(60);
+            const db = createMemoryDb(tables);
+            const deps = racingDeps(db);
+            await dispatchWebhookEvent(buildEvent("auth", provider), deps, provider);
+            expect(db.find("subscriptions", SUB)!.status).toBe("payment_session_pending");
+            // The customer then checks out another plan, which becomes active.
+            db.find("subscriptions", OTHER)!.createdAt = daysFromNow(-otherAgeDays);
+            const job = { ...deps, initializePaymentProvider: vi.fn(), sendEmails: vi.fn(), systemTenantId: SYSTEM };
+            await activatePaidSubscriptions(job);
+            await activatePaidSubscriptions(job);
+            return db;
+        }
+
+        it("ends once a newer plan is active, so the provider never bills both", async () => {
+            const db = await authorizeThenRunJob(-1);
+            expect(db.find("subscriptions", SUB)).toMatchObject({
+                status: "cancelled",
+                meta: { pendingProviderCancel: { reason: "newer_subscription_active", supersededBy: OTHER } },
+            });
+            expect(db.find("subscriptions", OTHER)!.status).toBe("active");
+            expect((db.tables.auditLogs ?? []).map((log) => log.action)).toEqual(["billing.subscription.unpaid_activation_refused"]);
+        });
+
+        it("keeps waiting while only the older plan is active", async () => {
+            const db = await authorizeThenRunJob(60);
+            expect(db.find("subscriptions", SUB)!.status).toBe("payment_session_pending");
+            expect(db.tables.auditLogs ?? []).toEqual([]);
+        });
+    });
+
+    it("leaves a checkout nobody approved alone", async () => {
+        const tables = startTables("NEW", "paypal");
+        tables.subscriptions = [otherActive(0), makeSub({ status: "payment_session_pending", createdAt: daysFromNow(-3) })];
+        const db = createMemoryDb(tables);
+        await activatePaidSubscriptions({ ...racingDeps(db), initializePaymentProvider: vi.fn(), sendEmails: vi.fn(), systemTenantId: SYSTEM });
+        expect(db.find("subscriptions", SUB)!.status).toBe("payment_session_pending");
     });
 
     it("still activates a paid pending row that replaces an OLDER plan", async () => {

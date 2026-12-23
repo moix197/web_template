@@ -2,6 +2,7 @@
 // Used by subscription workers to find subscriptions needing processing
 
 import { isTerminalStatus } from "@moix197/helpers";
+import { AWAITING_ACTIVATION_STATUSES } from "./activationGuard";
 import type { GetDataFromDb, ModelRegistry, SubscriptionDoc } from "../documents";
 
 /** Subscription states that never transition back to `active` (cancelled / expired). */
@@ -124,10 +125,12 @@ export function getTrialSubscriptionsQuery(
 }
 
 /**
- * Get subscriptions in pending_activation that need activation check
+ * Get never-activated subscriptions that need an activation check
  *
  * Criteria:
- * - status: "pending_activation"
+ * - status: "pending_activation", OR
+ * - still waiting for a payment, but the payer already authorized it: the
+ *   provider will bill it, so it must end once a newer plan is active
  *
  * Used by: activate-paid worker (fallback for webhook failures)
  */
@@ -136,7 +139,8 @@ export function getPendingActivationSubscriptionsQuery(
 ): SubscriptionQuery {
     return {
         tenantId: systemTenantId,
-        status: "pending_activation",
+        status: { $in: [...AWAITING_ACTIVATION_STATUSES] },
+        $or: [{ status: "pending_activation" }, { "providerSubscription.authorizedAt": { $ne: null } }],
     };
 }
 
