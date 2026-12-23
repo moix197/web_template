@@ -4403,6 +4403,7 @@ npm run lint             # ESLint, every workspace (turbo); no explicit `any` or
 npm run typecheck        # tsc --noEmit, every workspace (turbo); strict + noUncheckedIndexedAccess, tests included
 npm test                 # Vitest, all projects listed in vitest.config.ts
 npm run test:coverage    # Same, with v8 coverage report
+npm run check:bundle     # After a build: fails if a main page's first-load JS (gzip) is over its budget (scripts/check-bundle-budget.mjs; runs in CI)
 ```
 
 ### Operator scripts

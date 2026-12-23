@@ -102,6 +102,8 @@ packages/email-integrations/
     ├── providers/
     │   └── gmail/
     │       ├── client.ts              ← buildGmailOAuth2Client() from config singleton
+    │       ├── gmailApi.ts            ← the Gmail API client only; import `gmail` from here, never from the
+    │       │                             `googleapis` root (it loads every Google API: ~100 MB, ~0.7 s)
     │       ├── oauth.ts               ← generateAuthUrl(), exchangeCodeForTokens(),
     │       │                             refreshAccessToken(), revokeToken(),
     │       │                             getConnectedEmail()

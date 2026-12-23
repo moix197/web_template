@@ -26,7 +26,8 @@
         "test": "vitest run",
         "test:watch": "vitest",
         "test:coverage": "vitest run --coverage",
-        "lint": "turbo run lint"
+        "lint": "turbo run lint",
+        "check:bundle": "node scripts/check-bundle-budget.mjs"
     },
     "devDependencies": {
         "@types/react": "^19.3.4",

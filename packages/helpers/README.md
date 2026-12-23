@@ -1394,7 +1394,7 @@ Server-side. Asks the realtime server (`POST ${REALTIME_URL}/disconnect`, `x-ws-
 
 ### Other exports (all from the package root)
 
-`utils.ts` (uses Node `crypto`: server-side or server-bundled code only)
+`utils.ts` (safe in client code)
 - `slugify(input)`: lowercase, strips accents/specials, spaces to `-`.
 - `sanitizeFileName(fileName)`: strips accents and special chars, spaces to `_`, keeps the extension.
 - `setNestedValue(obj, path, value)`: sets a dotted path, creating intermediate objects.
@@ -1402,9 +1402,11 @@ Server-side. Asks the realtime server (`POST ${REALTIME_URL}/disconnect`, `x-ws-
 - `checkIfMongooseObjAndReturnIt(values)`: returns a Mongoose doc as-is (has `toObject`), shallow-clones plain objects.
 - `isObject(value)`: true for plain objects only.
 - `parseDate(str)` (`MM/DD/YYYY`, `DD-MM-YYYY`, `YYYY-MM-DD`, ...) / `parseNumber(str)` (handles currency symbols and commas): return `null` on failure.
+
+`cryptoUtils.ts` (uses Node `crypto`: server code only; kept out of `utils.ts` so browser bundles don't get a crypto polyfill)
 - `generateInviteToken()`: `{ token, tokenHash }` (32 random bytes hex + sha256). `hashToken(token)`: sha256 hex.
 - `timingSafeEqual(a, b)`: constant-time string compare (false on length mismatch).
-- `deriveEncryptionKey(masterKey, salt, tenantId?)`, `encryptCredentials(credentials, masterKey, salt, tenantId?)`, `decryptCredentials(encrypted, masterKey, salt, tenantId?)` (returns `{}` on failure), `isEncrypted(data)`: AES-GCM credential encryption (`iv:tag:data` string form).
+- `deriveEncryptionKey(masterKey, salt, tenantId?)`, `encryptCredentials(credentials, masterKey, salt, tenantId?)`, `decryptCredentials(encrypted, masterKey, salt, tenantId?)` (returns `{}` on failure), `isEncrypted(data)` (in `utils.ts`): AES-GCM credential encryption (`iv:tag:data` string form).
 
 Filters and queries
 - `scopeFilterToTenant(filter, tenantId)`: adds `tenantId` last; throws without a string tenant id.
