@@ -14,6 +14,7 @@ import {
     assertCredentialsDecrypted,
     prepareCredentialUpdate,
     readCredentialUpdateSet,
+    readStoredCredentialRow,
     toError,
     toCredentialsObject,
 } from "../../lib/mongooseCredentialHooks";
@@ -163,7 +164,7 @@ EmailIntegrationSchema.pre(
 
         if (hasAnyCredField) {
             const filter = this.getFilter();
-            const existingDoc: unknown = await this.model.findOne(filter).select("credentials tenantId");
+            const existingDoc = await readStoredCredentialRow(this.model, filter, this.getOptions().session);
 
             if (existingDoc) {
                 const storedTenantId = readProperty(existingDoc, "tenantId");

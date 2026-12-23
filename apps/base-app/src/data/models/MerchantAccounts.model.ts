@@ -14,6 +14,7 @@ import {
     assertCredentialsDecrypted,
     prepareCredentialUpdate,
     readCredentialUpdateSet,
+    readStoredCredentialRow,
     toError,
     toCredentialsObject,
 } from "../../lib/mongooseCredentialHooks";
@@ -136,9 +137,7 @@ MerchantAccountSchema.pre(
             if (hasAnyCredField) {
                 // Fetch existing credentials and merge
                 const filter = this.getFilter();
-                const existingDoc: unknown = await this.model
-                    .findOne(filter)
-                    .select("credentials tenantId");
+                const existingDoc = await readStoredCredentialRow(this.model, filter, this.getOptions().session);
 
                 if (existingDoc) {
                     // Decrypt existing if encrypted

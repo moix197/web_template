@@ -53,14 +53,19 @@ export async function activateGmailIntegration({
         await updateItemFromDb({
             category: "emailIntegrations",
             id: existingRow._id.toString(),
-            data: {
-                status: "connected",
-                credentials: credentialData,
-                disconnectReason: undefined,
-                syncStatus: "ok",
-                historyId: watchResult.historyId,
-                watchExpiry: watchResult.watchExpiry,
-                scopes: GMAIL_SCOPES,
+            data: {},
+            // `data` would be flattened to `credentials.accessToken`..., merged with the stored
+            // credentials: refused when those can't be decrypted, which reconnecting must fix.
+            customUpdateField: {
+                $set: {
+                    status: "connected",
+                    credentials: credentialData,
+                    disconnectReason: undefined,
+                    syncStatus: "ok",
+                    historyId: watchResult.historyId,
+                    watchExpiry: watchResult.watchExpiry,
+                    scopes: GMAIL_SCOPES,
+                },
             },
             models: basicModels,
             filterValues: { tenantId },

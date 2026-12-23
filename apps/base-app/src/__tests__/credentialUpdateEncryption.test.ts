@@ -27,11 +27,9 @@ async function runUpdateHooks(model: Model<unknown>, update: Record<string, unkn
     return query.getUpdate() as { $set?: Record<string, unknown> } & Record<string, unknown>;
 }
 
-/** The stored document the dotted-path hooks read (`findOne(...).select(...)`). */
+/** The stored row, stubbed at the driver so the model's own find hooks (which decrypt) run too. */
 function stubStoredDoc(model: Model<unknown>, credentials: unknown) {
-    const query = model.findOne();
-    vi.spyOn(query, "exec").mockResolvedValue(model.hydrate({ _id: DOC_ID, tenantId: TENANT, credentials }));
-    vi.spyOn(model, "findOne").mockReturnValue(query);
+    vi.spyOn(model.collection, "findOne").mockImplementation(async () => ({ _id: DOC_ID, tenantId: TENANT, credentials }));
 }
 
 const decrypt = (value: unknown) => decryptCredentials(String(value), KEY, SALT, TENANT.toString());
@@ -173,5 +171,24 @@ describe.each(models)("%s credentials stored under another key", (_name, model) 
         const query = model.updateOne({ _id: DOC_ID }, { $set: { "credentials.a": "new" } });
 
         await expect(query.exec()).rejects.toThrow(/can't be decrypted/);
+    });
+
+    it("still lets the whole credentials object be replaced (connecting again)", async () => {
+        stubStoredDoc(model, encryptCredentials({ a: "1", b: "2" }, "x".repeat(64), SALT, TENANT.toString()));
+
+        const update = await runUpdateHooks(model, { $set: { credentials: { a: "new" } } });
+
+        expect(decrypt(update.$set?.credentials)).toEqual({ a: "new" });
+    });
+
+    it("looks the stored row up with cast ids, as the driver needs them", async () => {
+        stubStoredDoc(model, encryptCredentials({ a: "1" }, KEY, SALT, TENANT.toString()));
+
+        await model
+            .updateOne({ _id: DOC_ID.toString(), tenantId: TENANT.toString() }, { $set: { "credentials.a": "new" } })
+            .exec()
+            .catch(() => undefined);
+
+        expect(model.collection.findOne).toHaveBeenCalledWith({ _id: DOC_ID, tenantId: TENANT }, expect.anything());
     });
 });

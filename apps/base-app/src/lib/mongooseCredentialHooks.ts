@@ -3,6 +3,7 @@
 import { encryptCredentials, isEncrypted, isRecord } from "@moix197/helpers";
 import { getPaymentEncryptionKeys } from "@moix197/helpers/src/server/appSecrets";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
+import type { ClientSession, Model, QueryFilter } from "mongoose";
 
 function isCredentialPath(key: string): boolean {
     return key === "credentials" || key.startsWith("credentials.");
@@ -44,6 +45,25 @@ export function toError(error: unknown): Error {
 export function toCredentialsObject(credentials: unknown): object {
     const boxed: object = Object(credentials);
     return boxed;
+}
+
+/**
+ * The stored row an update targets, read past the model's find hooks: those
+ * decrypt `credentials`, answering {} under a wrong key, which hides from the
+ * merge that a ciphertext is about to be overwritten.
+ */
+export async function readStoredCredentialRow<T>(
+    model: Model<T>,
+    filter: QueryFilter<T>,
+    session: ClientSession | null | undefined,
+): Promise<unknown> {
+    const query = model.findOne(filter);
+    query.cast(model); // The driver does not cast id strings.
+    const conditions: Record<string, unknown> = { ...query.getFilter() };
+    return model.collection.findOne(conditions, {
+        projection: { credentials: 1, tenantId: 1 },
+        ...(session ? { session } : {}),
+    });
 }
 
 /**
