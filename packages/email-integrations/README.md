@@ -362,7 +362,7 @@ Stores per-tenant OAuth connection state and Gmail watch metadata.
 
 Indexes: `{ tenantId, provider, email }` unique · `{ tenantId, status }`
 
-**Encryption:** The `credentials` field is encrypted at rest using `encryptCredentials` / `decryptCredentials` from `@moix197/helpers`. Encryption uses `EMAIL_ENCRYPTION_KEY` + `EMAIL_ENCRYPTION_SALT` (not the payment keys). The Mongoose `pre("save")` and `pre("updateOne")` hooks handle both full-object assignment and dot-notation key updates.
+**Encryption:** The `credentials` field is encrypted at rest using `encryptCredentials` / `decryptCredentials` from `@moix197/helpers`. Encryption uses the payment pair (`PAYMENT_ENCRYPTION_KEY` + `PAYMENT_ENCRYPTION_SALT`, or the one derived from `APP_SECRET`), as for merchant accounts; `EMAIL_ENCRYPTION_*` are not used for it. The Mongoose `pre("save")` and `pre("updateOne")` hooks handle both full-object assignment and dot-notation key updates.
 
 ### `incomingEmails`
 

@@ -30,9 +30,20 @@ async function runUpdateHooks(model: Model<unknown>, update: Record<string, unkn
     return query.getUpdate() as { $set?: Record<string, unknown> } & Record<string, unknown>;
 }
 
-/** The stored row, stubbed at the driver so the model's own find hooks (which decrypt) run too. */
+/**
+ * The stored row, stubbed at the driver so the model's own find hooks (which decrypt) run too.
+ * Honours the projection: a field the hook doesn't ask for is missing, as in MongoDB.
+ */
+function stubStoredRow(model: Model<unknown>, row: Record<string, unknown>) {
+    vi.spyOn(model.collection, "findOne").mockImplementation(async (_filter?: unknown, options?: unknown) => {
+        const projection = isRecord(options) && isRecord(options.projection) ? options.projection : undefined;
+        const fields = Object.entries(row).filter(([key]) => !projection || projection[key]);
+        return { _id: DOC_ID, ...Object.fromEntries(fields) };
+    });
+}
+
 function stubStoredDoc(model: Model<unknown>, credentials: unknown) {
-    vi.spyOn(model.collection, "findOne").mockImplementation(async () => ({ _id: DOC_ID, tenantId: TENANT, credentials }));
+    stubStoredRow(model, { tenantId: TENANT, credentials });
 }
 
 const decrypt = (value: unknown) => decryptCredentials(String(value), KEY, SALT, TENANT.toString());
@@ -211,7 +222,7 @@ describe("a merchant account stored under another key", () => {
 
     function stubAccount(provider: string) {
         const credentials = encryptCredentials({ old: "1" }, "x".repeat(64), SALT, TENANT.toString());
-        vi.spyOn(MerchantAccount.collection, "findOne").mockImplementation(async () => ({ _id: DOC_ID, tenantId: TENANT, provider, credentials }));
+        stubStoredRow(MerchantAccount as Model<unknown>, { tenantId: TENANT, provider, credentials });
     }
     const typed = (keys: string[]) => Object.fromEntries(keys.map((key) => [`credentials.${key}`, `new-${key}`]));
 
