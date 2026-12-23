@@ -84,7 +84,7 @@ function makeInflightManager(
         isCurrentRequest: vi.fn().mockReturnValue(true),
         isInflight: vi.fn().mockReturnValue(false),
         clearInflight: vi.fn(),
-        clearInflightKey: vi.fn(),
+        supersedeCategory: vi.fn(() => []),
         ...overrides,
     } as MockInflightManager;
 }
@@ -123,7 +123,7 @@ function makeRealishInflightManager(): MockInflightManager {
         isCurrentRequest: vi.fn().mockReturnValue(true),
         isInflight,
         clearInflight: vi.fn(),
-        clearInflightKey: vi.fn(),
+        supersedeCategory: vi.fn(() => []),
     } as MockInflightManager;
 }
 

@@ -395,10 +395,8 @@ export function useCacheManager(
         [setCategoryData, incrementCacheVersion, buildIdKey, buildSeqIdKey],
     );
 
-    // Returns the filtered-cache keys that were removed. The caller (provider)
-    // uses this list to clear matching in-flight entries via the inflight
-    // manager — preserving the pre-extraction behavior of clearing both
-    // caches together.
+    // Returns the filtered-cache keys that were removed. Requests under way are
+    // the provider's concern (it also abandons them, see its wrapper).
     const clearCategoryCache = useCallback(
         (category: string): string[] => {
             const keysToDelete = collectFilteredKeys(

@@ -59,7 +59,7 @@ function makeInflightManager(
         nextRequestId: vi.fn().mockReturnValue(1),
         isCurrentRequest: vi.fn().mockReturnValue(true),
         clearInflight: vi.fn(),
-        clearInflightKey: vi.fn(),
+        supersedeCategory: vi.fn(() => []),
         ...overrides,
     } as MockInflightManager;
 }

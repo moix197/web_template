@@ -91,20 +91,20 @@ function DashboardDataContainer({
     // Cancel pending optimistic-update debounce timers on unmount
     useEffect(() => () => cancelPendingTimers(), [cancelPendingTimers]);
 
-    // Wraps cache-manager's clearCategoryCache to also evict matching in-
-    // flight entries, preserving the pre-extraction "immediate refetch after
-    // clear" behavior (otherwise a re-issued fetch would dedup against the
-    // stale in-flight promise).
+    // Wraps cache-manager's clearCategoryCache to also abandon the category's
+    // requests under way: a re-issued fetch must not dedup against them, and
+    // their older rows must not fill the cache again.
     const { clearCategoryCache: clearCategoryCacheBase } = cacheManager;
-    const { clearInflightKey } = inflightManager;
+    const { supersedeCategory } = inflightManager;
+    const { dispatch: dispatchStatus } = statusManager;
     const clearCategoryCache = useCallback(
         (category: string) => {
-            const clearedKeys = clearCategoryCacheBase(category);
-            for (const key of clearedKeys) {
-                clearInflightKey(key);
+            clearCategoryCacheBase(category);
+            for (const key of supersedeCategory(category)) {
+                dispatchStatus(key, { type: "INVALIDATE" });
             }
         },
-        [clearCategoryCacheBase, clearInflightKey],
+        [clearCategoryCacheBase, supersedeCategory, dispatchStatus],
     );
 
     // `isLoading` must be derived as a boolean primitive *before* the

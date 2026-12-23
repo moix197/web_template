@@ -179,19 +179,26 @@ describe("useInflightManager", () => {
         });
     });
 
-    describe("clearInflightKey", () => {
-        it("removes a single key across scopes", async () => {
+    describe("supersedeCategory", () => {
+        it("abandons only the category's requests: a new one runs and the old id is not current", async () => {
             const { result } = renderHook(() => useInflightManager());
-            const d = deferred<number>();
-            const runOnce = vi.fn(() => d.promise);
-            result.current.deduplicateOrRun("tasks::t1::none", runOnce);
+            const old = deferred<string>();
+            const fresh = deferred<string>();
+            const oldId = result.current.nextRequestId("tasks");
+            const oldRun = result.current.deduplicateOrRun("tasks::t1::none", () => old.promise);
+            result.current.deduplicateOrRun("projects::t1::none", () => fresh.promise);
 
-            result.current.clearInflightKey("tasks::t1::none");
+            expect(result.current.supersedeCategory("tasks")).toEqual(["tasks::t1::none"]);
+            expect(result.current.isCurrentRequest("tasks", oldId)).toBe(false);
+            expect(result.current.isInflight("projects::t1::none")).toBe(true);
 
-            const runAgain = vi.fn(() => d.promise);
-            result.current.deduplicateOrRun("tasks::t1::none", runAgain);
-            expect(runAgain).toHaveBeenCalledTimes(1);
-            d.resolve(0);
+            const newRun = result.current.deduplicateOrRun("tasks::t1::none", () => fresh.promise);
+            old.resolve("old");
+            expect(await oldRun).toBe("old");
+            // The old request's end leaves the new one registered.
+            expect(result.current.deduplicateOrRun("tasks::t1::none", () => old.promise)).toBe(newRun);
+            fresh.resolve("new");
+            expect(await newRun).toBe("new");
         });
     });
 });

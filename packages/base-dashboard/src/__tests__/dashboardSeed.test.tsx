@@ -171,6 +171,28 @@ describe("DashboardDataContainer with lists the server already read", () => {
         expect(delivered).not.toHaveBeenCalledWith(null);
     });
 
+    it("does not keep the rows of a list request that started before the item was created", async () => {
+        const created = { _id: "p2", seqId: 8, title: "New wedding" };
+        let answerOld: (response: unknown) => void = () => {};
+        vi.mocked(getCall).mockReturnValueOnce(new Promise((resolve) => { answerOld = resolve; }));
+        const seed = makeSeed({ lists: makeSeed().lists.filter(({ category }) => category !== "projects") });
+        const shown = { item: false };
+        const { result, rerender } = renderHook(useCtx, {
+            wrapper: ({ children }) => <Dashboard seed={seed}>{children}{shown.item && <ItemPage id="8" />}</Dashboard>,
+        });
+        await act(async () => void result.current.getAllItems("projects"));
+        await act(async () => result.current.clearCategoryCache("projects"));
+        await act(async () => answerOld({ result: { value: [PROJECT], allowed: true } }));
+        expect(result.current.getCachedData("projects")).toBeNull();
+        expect(result.current.getCategoryStatus("projects::t1::none").phase).not.toBe("error");
+
+        vi.mocked(getCall).mockResolvedValue({ result: { value: [created, PROJECT], allowed: true } });
+        shown.item = true;
+        await act(async () => rerender());
+        expect(delivered).toHaveBeenLastCalledWith(created);
+        expect(delivered).not.toHaveBeenCalledWith(null);
+    });
+
     it("fetches again once a list is cleared after an edit", async () => {
         const { result } = renderHook(useCtx, {
             wrapper: ({ children }) => <Dashboard seed={makeSeed()}>{children}</Dashboard>,

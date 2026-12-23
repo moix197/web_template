@@ -20,7 +20,7 @@ export type InflightManager = {
     ) => boolean;
     isInflight: (key: string, scope?: InflightScope) => boolean;
     clearInflight: (category?: string) => void;
-    clearInflightKey: (key: string) => void;
+    supersedeCategory: (category: string) => string[];
 };
 
 // Encapsulates request deduplication and race-condition guards.
@@ -55,11 +55,13 @@ export function useInflightManager(): InflightManager {
             const existing = map.get(key) as Promise<T> | undefined;
             if (existing) return existing;
 
-            const promise = (async () => {
+            let promise: Promise<T> | undefined = undefined;
+            promise = (async () => {
                 try {
                     return await asyncFn();
                 } finally {
-                    map.delete(key);
+                    // An evicted request must not remove the one that replaced it.
+                    if (map.get(key) === promise) map.delete(key);
                 }
             })();
             map.set(key, promise);
@@ -116,15 +118,21 @@ export function useInflightManager(): InflightManager {
         lastSystemReqIdRef.current.delete(category);
     }, []);
 
-    // Intentionally cross-scope: the caller (clearCategoryCache) iterates
-    // cache keys built by `useCacheManager`, which use distinct namespaces
-    // per scope (e.g. `tasks::t1::{}` vs `system.plans`). A delete against
-    // the other map is a no-op, so deleting from both is a safe idempotent
-    // operation and avoids threading a scope arg through the cache layer.
-    const clearInflightKey = useCallback((key: string): void => {
-        inflightRef.current.delete(key);
-        inflightSystemRef.current.delete(key);
-    }, []);
+    // Abandons every tenant-scoped request of the category that is under way
+    // (its answer may predate the change) and returns their keys. The counter
+    // moves on rather than resetting, so an abandoned request's id is never
+    // current again.
+    const supersedeCategory = useCallback(
+        (category: string): string[] => {
+            const keys = Array.from(inflightRef.current.keys()).filter((key) =>
+                key.startsWith(`${category}::`),
+            );
+            for (const key of keys) inflightRef.current.delete(key);
+            if (keys.length > 0) nextRequestId(category);
+            return keys;
+        },
+        [nextRequestId],
+    );
 
     // Stable identity across renders — each callback above has empty deps
     // so the useMemo's deps never change. Without this wrap, every render
@@ -139,7 +147,7 @@ export function useInflightManager(): InflightManager {
             isCurrentRequest,
             isInflight,
             clearInflight,
-            clearInflightKey,
+            supersedeCategory,
         }),
         [
             deduplicateOrRun,
@@ -147,7 +155,7 @@ export function useInflightManager(): InflightManager {
             isCurrentRequest,
             isInflight,
             clearInflight,
-            clearInflightKey,
+            supersedeCategory,
         ],
     );
 }
