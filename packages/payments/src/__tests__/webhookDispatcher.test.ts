@@ -18,7 +18,7 @@ import type { CanonicalPaymentEvent } from "../interface";
 import type { WebhookAuthority } from "../helpers/webhookAuthority";
 
 import type { WebhookEventDoc, CheckoutSessionDoc, InvoiceDoc, SubscriptionDoc, TenantDoc, TransactionDoc } from "../documents";
-import { businessCalls, categoryOf, type FixtureOverrides } from "./fakeDb";
+import { businessCalls, categoryOf, withoutStoredProviderIds, type FixtureOverrides } from "./fakeDb";
 import type { PaymentStatus } from "@moix197/helpers";
 
 // ==================== CONSTANTS ====================
@@ -115,7 +115,7 @@ async function runDispatch(
     const secureBroadcast = vi.fn();
 
     const deps: WebhookDispatchDeps = {
-        getDataFromDb: mocks.getDataFromDb,
+        getDataFromDb: withoutStoredProviderIds(mocks.getDataFromDb),
         addItemToDb: mocks.addItemToDb,
         updateItemFromDb: mocks.updateItemFromDb,
         secureBroadcast,

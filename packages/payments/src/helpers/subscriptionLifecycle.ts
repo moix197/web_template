@@ -11,10 +11,11 @@ import {
     getAllActiveSubscriptionsQuery,
     executeSubscriptionQuery,
 } from "./subscriptionQueries";
-import { cancelProviderSubscription, findProviderSubscriptionSession } from "./subscription";
+import { cancelProviderSubscription } from "./subscription";
+import { findProviderSubscriptionSession, markProviderSubscriptionAuthorized } from "./providerSubscriptionRef";
 import { updateTenantStatusFromPlan, type UpdateTenantStatusDeps } from "./tenantStatus";
 import { hasVerifiedPlatformPayment } from "./platformPaymentVerification";
-import { endRefusedPeriodSwitch, markSubscriptionSuperseded, restoreSupersededSubscriptions } from "./supersededSubscriptions";
+import { endRefusedPeriodSwitch, flagFailedScheduledCancel, markSubscriptionSuperseded, restoreSupersededSubscriptions } from "./supersededSubscriptions";
 import { checkActivation } from "./activationGuard";
 import { writeSystemAuditLog } from "./systemAudit";
 import { SYSTEM_BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
@@ -401,7 +402,9 @@ export async function activateScheduledSubscriptions(
  * - cancelAt - 48 hours <= now() (within 48 hour window)
  * - paypalCancelledAt is null (not already cancelled)
  *
- * Action: Call PayPal cancel API, set paypalCancelledAt
+ * Action: Call the provider's cancel API, set paypalCancelledAt. A failure
+ * flags the row (`flagFailedScheduledCancel`) for the operator and for
+ * retries after the row has ended.
  *
  * Purpose: Allow users to cancel scheduled downgrades up to 48 hours before
  * activation, while ensuring PayPal subscription is cancelled before period end
@@ -466,6 +469,16 @@ export async function cancelPayPalSubscriptionsBeforeExpiry(
                         models,
                         filterValues: { tenantId: systemTenantId },
                     });
+                    if (subscription.meta?.pendingProviderCancel) {
+                        await updateItemFromDb({
+                            category: "subscriptions",
+                            id: subscription._id.toString(),
+                            data: {},
+                            customUpdateField: { $unset: { "meta.pendingProviderCancel": "" } },
+                            models,
+                            filterValues: { tenantId: systemTenantId },
+                        });
+                    }
                     console.log(
                         `[cancelPayPalSubscriptionsBeforeExpiry] Cancelled PayPal subscription: ${subscription._id}`,
                     );
@@ -475,6 +488,7 @@ export async function cancelPayPalSubscriptionsBeforeExpiry(
                         `[cancelPayPalSubscriptionsBeforeExpiry] Failed to cancel PayPal subscription ${subscription._id}:`,
                         cancelResult.message,
                     );
+                    await flagFailedScheduledCancel(subscription, cancelResult, deps);
                     result.failed++;
                     result.errors.push({
                         subscriptionId: subscription._id,
@@ -1172,16 +1186,16 @@ async function recordRefusedPaidActivation(
 }
 
 /**
- * Marks the subscription's still-`pending` provider checkout session
- * `approved` once the fallback activated it, as the activation webhook does,
- * so readers of the approved session (cancellation, operator reads) find it.
- * Compare-and-set on `pending`.
+ * Records the authorization on the subscription and its still-`pending`
+ * checkout session (compare-and-set) once the fallback activated it, as the
+ * activation webhook does.
  */
 async function approveActivatedCheckoutSession(
     subscription: SubscriptionDoc,
     deps: Pick<LifecycleDependencies, "getDataFromDb" | "updateItemFromDb" | "models" | "systemTenantId">,
 ): Promise<void> {
     const session = await findProviderSubscriptionSession(subscription._id, deps.systemTenantId, deps.getDataFromDb, deps.models);
+    await markProviderSubscriptionAuthorized(subscription, session, deps);
     if (!session || session.status !== "pending") return;
     await deps.updateItemFromDb({
         category: "checkoutSessions",

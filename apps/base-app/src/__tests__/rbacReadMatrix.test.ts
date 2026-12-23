@@ -70,6 +70,15 @@ describe("RBAC field matrix (real registry + configs)", () => {
         expect(leaks).toEqual([]);
     });
 
+    // The provider's subscription id stays on the server, for every role.
+    it.each(roleCases)("%s/%s can neither read nor write a subscription's provider id", (industry, role) => {
+        for (const action of ACTIONS) {
+            const fields = allowedFields(industry, role, "subscriptions", action);
+            expect(fields.filter((field) => field.startsWith("providerSubscription"))).toEqual([]);
+        }
+        expect(allowedFields(industry, role, "checkoutSessions", "read")).not.toContain("providerSessionId");
+    });
+
     it("readable categories per role", () => {
         const matrix: Record<string, string[]> = {};
         for (const [industry, role] of roleCases) {

@@ -352,7 +352,7 @@ describe("activation is a compare-and-set on the status read", () => {
         // Simulate a concurrent writer: the row is cancelled right after the activation read it.
         const getDataFromDb = vi.fn(async (query: Parameters<typeof db.getDataFromDb>[0]) => {
             const rows = await db.getDataFromDb(query);
-            if (query.category === "subscriptions" && (query.data as Row)._id === SUB && ++reads === 1) {
+            if (query.category === "subscriptions" && (rows as Row[]).some((row) => row._id === SUB) && ++reads === 1) {
                 db.find("subscriptions", SUB)!.status = "cancelled";
             }
             return rows;
@@ -602,7 +602,7 @@ describe("an activation that loses its compare-and-set restores the plan it supe
         let reads = 0;
         const getDataFromDb = vi.fn(async (query: Parameters<typeof db.getDataFromDb>[0]) => {
             const rows = await db.getDataFromDb(query);
-            if (query.category === "subscriptions" && (query.data as Row)._id === SUB && ++reads === 1) {
+            if (query.category === "subscriptions" && (rows as Row[]).some((row) => row._id === SUB) && ++reads === 1) {
                 db.find("subscriptions", SUB)!.status = "cancelled";
             }
             return rows;

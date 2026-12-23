@@ -64,6 +64,7 @@ function makeSubscription(overrides: Row = {}): Row {
         cancelAt: null,
         meta: { compedBy: { at: CREATED, until: new Date("2027-01-01T00:00:00Z"), auditLogId: "x" }, secret: "s" },
         billToDisplay: { email: "owner@x.com" },
+        providerSubscription: { provider: "paypal", id: "I-123", merchantAccountId: "x" },
         createdAt: CREATED,
         ...overrides,
     };
@@ -102,9 +103,6 @@ beforeEach(() => {
     store = {
         tenants: [makeTenant()],
         subscriptions: [makeSubscription()],
-        checkoutSessions: [
-            { targetId: SUB_ID, provider: "paypal", providerSessionId: "I-123", rawResponse: { token: "t" }, createdAt: CREATED },
-        ],
         invoices: [makeInvoice()],
         transactions: [{ invoiceId: INV_ID, status: "paid", createdAt: new Date("2026-11-02T00:00:00Z") }],
         auditLogs: [{ targetId: INV_ID, createdAt: new Date("2026-11-03T00:00:00Z") }],
@@ -199,13 +197,6 @@ describe("getTenantBillingOverview", () => {
                 skip: 0,
             }),
         );
-        expect(calls("checkoutSessions")[0]).toEqual(
-            expect.objectContaining({
-                data: { tenantId: SYSTEM, targetModel: "Subscription", targetId: SUB_ID, status: "approved" },
-                sort: { createdAt: -1 },
-                limit: 1,
-            }),
-        );
         expect(calls("transactions")[0]).toEqual(
             expect.objectContaining({
                 data: { tenantId: SYSTEM, invoiceId: INV_ID, status: { $in: ["paid", "refunded"] } },
@@ -238,7 +229,8 @@ describe("getTenantBillingOverview", () => {
             comp: { at: CREATED.toISOString(), until: "2027-01-01T00:00:00.000Z" },
             trialEndsAt: null,
             provider: "paypal",
-            providerSubscriptionId: "I-123",
+            providerIdState: "stored",
+            providerCancelFailing: false,
             createdAt: CREATED.toISOString(),
         });
         expect(result.invoices).toEqual({
@@ -263,25 +255,23 @@ describe("getTenantBillingOverview", () => {
             limit: 20,
             offset: 0,
         });
-        expect(JSON.stringify(result)).not.toMatch(/4111|owner@x\.com|token|secret/);
+        expect(JSON.stringify(result)).not.toMatch(/4111|owner@x\.com|token|secret|I-123/);
     });
 
-    // Regression: one shared `limit: ids * 5` (newest first) let a subscription
-    // with many sessions push the others' sessions out of the result.
-    it("looks up each subscription's provider session on its own", async () => {
-        store.subscriptions = [makeSubscription(), makeSubscription({ _id: SUB_2 })];
-        store.checkoutSessions = [
-            ...Array.from({ length: 12 }, (_, i) => ({
-                targetId: SUB_ID,
-                provider: "paypal",
-                providerSessionId: `I-${i}`,
-                createdAt: CREATED,
-            })),
-            { targetId: SUB_2, provider: "mercadopago", providerSessionId: "MP-2", createdAt: CREATED },
+    it("shows a lost provider id and a failing provider cancellation, never the id", async () => {
+        store.subscriptions = [
+            makeSubscription({ providerSubscription: undefined }),
+            makeSubscription({ _id: SUB_2, status: "cancelled", meta: { pendingProviderCancel: { attempts: 2 } } }),
+            makeSubscription({ _id: SUB_2, providerSubscription: undefined, price: 0 }),
+            makeSubscription({ _id: SUB_2, providerSubscription: undefined, paypalCancelledAt: CREATED }),
         ];
-        const result = await overview({ tenantId: TENANT });
-        expect(result.subscriptions.map((s) => s.providerSubscriptionId)).toEqual(["I-0", "MP-2"]);
-        expect(calls("checkoutSessions")).toHaveLength(2);
+        const { subscriptions } = await overview({ tenantId: TENANT });
+        expect(subscriptions.map((s) => [s.provider, s.providerIdState, s.providerCancelFailing])).toEqual([
+            [null, "missing", false],
+            ["paypal", "stored", true],
+            [null, "none", false],
+            [null, "none", false],
+        ]);
     });
 
     it("looks up each invoice's transactions on its own", async () => {
@@ -344,7 +334,6 @@ describe("getTenantBillingOverview", () => {
         store.invoices = [];
         const result = await overview({ tenantId: TENANT });
         expect(result.subscriptions).toEqual([]);
-        expect(calls("checkoutSessions")).toHaveLength(0);
         expect(calls("transactions")).toHaveLength(0);
     });
 

@@ -10,6 +10,7 @@ import { evaluatePaymentSufficiency } from "@moix197/payments/src/helpers/invoic
 export const BILLING_ACTION_NAMES = [
     "comp-subscription",
     "cancel-subscription",
+    "confirm-provider-cancelled",
     "mark-invoice-paid",
     "void-invoice",
     "refund-invoice",
@@ -51,6 +52,7 @@ const COMP_SUBSCRIPTION_ACTION: BillingActionDef = {
 export const BILLING_ACTIONS: readonly BillingActionDef[] = [
     COMP_SUBSCRIPTION_ACTION,
     { name: "cancel-subscription", target: "subscription", destructive: true },
+    { name: "confirm-provider-cancelled", target: "subscription", destructive: true },
     { name: "mark-invoice-paid", target: "invoice", destructive: true },
     { name: "void-invoice", target: "invoice", destructive: true },
     { name: "refund-invoice", target: "invoice", destructive: true },
@@ -116,6 +118,7 @@ export type BuildRequestResult =
 export function allowedTargetStatuses(action: BillingActionName): readonly string[] {
     switch (action) {
         case "comp-subscription":
+        case "confirm-provider-cancelled":
             return SubscriptionStatusValues;
         case "cancel-subscription":
             return CANCELLABLE_SUBSCRIPTION_STATUSES;
@@ -217,6 +220,7 @@ function requestBody(
             return { subscriptionId: target.id, periodEnd, ...base };
         }
         case "cancel-subscription":
+        case "confirm-provider-cancelled":
             return { subscriptionId: target.id, ...base };
         case "mark-invoice-paid":
             return {

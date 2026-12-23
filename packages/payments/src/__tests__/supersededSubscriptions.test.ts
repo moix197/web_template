@@ -133,8 +133,41 @@ describe("cancelSupersededProviderSubscriptions (cancel-superseded job)", () => 
         expect(console.error).toHaveBeenCalledWith(expect.stringContaining("ALERT"), expect.any(Object));
     });
 
-    it("a subscription with no provider subscription (comped / manual) is cleared without a provider call", async () => {
+    it("a lost provider id stays flagged, alerts at once and is audited once", async () => {
         const { db, deps, provider } = setup({ subscriptions: [makeSub()], checkoutSessions: [] });
+
+        const first = await cancelSupersededProviderSubscriptions(deps);
+        await cancelSupersededProviderSubscriptions(deps, new Date(Date.now() + DAY));
+
+        expect(first).toMatchObject({ processed: 0, failed: 1 });
+        expect(provider.cancelSubscription).not.toHaveBeenCalled();
+        expect(db.find("subscriptions", OLD)!.meta).toMatchObject({
+            pendingProviderCancel: { attempts: 2, lastError: expect.stringContaining("provider subscription id is not stored") },
+        });
+        expect(db.find("subscriptions", OLD)!.paypalCancelledAt).toBeNull();
+        expect(console.error).toHaveBeenCalledWith(expect.stringContaining("ALERT"), expect.any(Object));
+        expect(db.tables.auditLogs).toEqual([
+            expect.objectContaining({ action: "billing.subscription.provider_id_missing", targetId: OLD, targetTenantId: TENANT }),
+        ]);
+    });
+
+    it("a row an earlier release gave up on is cancelled once its id is recovered", async () => {
+        const givenUp = makeSub({ meta: { providerCancel: { at: daysFromNow(-9), code: "no_provider_subscription" } } });
+        const { db, deps, provider } = setup({ subscriptions: [givenUp], checkoutSessions: [] });
+        await cancelSupersededProviderSubscriptions(deps);
+        expect(provider.cancelSubscription).not.toHaveBeenCalled();
+
+        db.find("subscriptions", OLD)!.providerSubscription = { provider: "paypal", id: "I-BACK", merchantAccountId: MERCHANT };
+        await cancelSupersededProviderSubscriptions(deps);
+        await cancelSupersededProviderSubscriptions(deps);
+
+        expect(provider.cancelSubscription).toHaveBeenCalledTimes(1);
+        expect(provider.cancelSubscription).toHaveBeenCalledWith("I-BACK", expect.any(String));
+        expect(db.find("subscriptions", OLD)!.paypalCancelledAt).toBeInstanceOf(Date);
+    });
+
+    it("a free subscription never had one: cleared without a provider call", async () => {
+        const { db, deps, provider } = setup({ subscriptions: [makeSub({ price: 0 })], checkoutSessions: [] });
 
         await cancelSupersededProviderSubscriptions(deps);
 

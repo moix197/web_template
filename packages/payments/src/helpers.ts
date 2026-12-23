@@ -127,7 +127,12 @@ export {
 } from "./helpers/endedSubscriptionTenant";
 export type { EndedSubscriptionDeps, PendingTenantSync, TenantSyncReason } from "./helpers/endedSubscriptionTenant";
 export { writeSystemAuditLog, SYSTEM_AUDIT_ACTOR_ROLE } from "./helpers/systemAudit";
-export { isEndedSubscriptionStatus } from "./helpers/subscriptionQueries";
+export {
+    executeSubscriptionQuery,
+    getMissingProviderIdQuery,
+    getUnconfirmedProviderCancelQuery,
+    isEndedSubscriptionStatus,
+} from "./helpers/subscriptionQueries";
 export {
     AWAITING_ACTIVATION_STATUSES,
     checkActivation,
@@ -156,6 +161,7 @@ export {
     runBillingAdminAction,
     compPlatformSubscription,
     cancelPlatformSubscription,
+    confirmProviderCancelled,
     markPlatformInvoicePaid,
     voidPlatformInvoice,
     refundPlatformInvoice,
@@ -209,9 +215,14 @@ export {
     getOrCreateBillingPlan,
     mapIntervalToProvider,
     cancelProviderSubscription,
-    findProviderSubscriptionSession,
     cancelPayPalSubscription,
 } from "./helpers/subscription";
+export {
+    findProviderSubscriptionSession,
+    providerSubscriptionState,
+    saveProviderSubscription,
+} from "./helpers/providerSubscriptionRef";
+export type { ProviderSubscriptionState } from "./helpers/providerSubscriptionRef";
 
 // Export period calculation helpers (provider-agnostic)
 export {

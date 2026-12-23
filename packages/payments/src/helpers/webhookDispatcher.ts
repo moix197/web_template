@@ -58,7 +58,12 @@ import {
     findOtherActiveSubscriptions,
     isAwaitingActivation,
 } from "./activationGuard";
-import { findProviderSubscriptionSession } from "./subscription";
+import {
+    backfillProviderSubscription,
+    findProviderSubscriptionSession,
+    markProviderSubscriptionAuthorized,
+    storedProviderSubscription,
+} from "./providerSubscriptionRef";
 import { endRefusedPeriodSwitch, markSubscriptionSuperseded, restoreSupersededSubscriptions } from "./supersededSubscriptions";
 import { writeSystemAuditLog } from "./systemAudit";
 import { SYSTEM_BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
@@ -409,6 +414,17 @@ async function dispatchEventInner(
     providerName: string,
     authority: WebhookAuthority
 ): Promise<WebhookDispatchResult> {
+    if (event.type.startsWith("subscription.")) {
+        await backfillProviderSubscription(
+            {
+                providerSubscriptionId: event.providerSubscriptionId,
+                subscriptionId: event.subscriptionId,
+                provider: providerName,
+                merchantAccountId: authority.merchantAccountId,
+            },
+            { ...deps, systemTenantId: event.tenantId }
+        );
+    }
     switch (event.type) {
         case "subscription.activated":
             return dispatchSubscriptionActivated(event, deps);
@@ -542,8 +558,8 @@ async function dispatchSubscriptionActivated(
     }
 
     if (awaitsProrationPayment(resolved.subscription)) {
-        await recordProviderAuthorization(resolved, systemTenantId, deps);
-        const paid = await hasVerifiedPlatformPayment({ subscription: resolved.subscription, systemTenantId, getDataFromDb, models });
+        const subscription = await recordProviderAuthorization(resolved, systemTenantId, deps);
+        const paid = await hasVerifiedPlatformPayment({ subscription, systemTenantId, getDataFromDb, models });
         if (!paid) {
             return {
                 status: "processed",
@@ -592,14 +608,18 @@ function awaitsProrationPayment(subscription: SubscriptionDoc): boolean {
     );
 }
 
-/** Records the provider authorization: the pending checkout session becomes `approved` (compare-and-set). */
+/**
+ * Records the provider authorization on the subscription and on its pending
+ * checkout session (`approved`, compare-and-set). Returns the row as written.
+ */
 async function recordProviderAuthorization(
     resolved: { subscription: SubscriptionDoc; checkoutSession?: CheckoutSessionDoc | null },
     systemTenantId: string,
     deps: WebhookDispatchDeps
-): Promise<void> {
+): Promise<SubscriptionDoc> {
     const session = resolved.checkoutSession;
-    if (!session || session.status !== "pending") return;
+    const subscription = await markProviderSubscriptionAuthorized(resolved.subscription, session, { ...deps, systemTenantId });
+    if (!session || session.status !== "pending") return subscription;
     await deps.updateItemFromDb({
         category: "checkoutSessions",
         id: session._id.toString(),
@@ -613,11 +633,11 @@ async function recordProviderAuthorization(
         itemId: session._id.toString(),
         tenantId: resolved.subscription.parent_id.toString(),
     });
+    return subscription;
 }
 
 /**
- * A verified payment for a row the provider already authorized (approved
- * session) while it waited for money: an upgrade's proration
+ * A verified payment for a row the provider already authorized while it waited for money: an upgrade's proration
  * (`awaitsProrationPayment`) or a new subscription whose first charge failed
  * (`meta.lastPaymentFailure`). The payment is the later event, so it activates.
  */
@@ -638,7 +658,7 @@ async function activateAuthorizedAwaitingPayment(
     await activateResolvedSubscription(
         { subscription, checkoutSession },
         others,
-        checkoutSession?.providerSessionId ?? "",
+        storedProviderSubscription(subscription)?.id ?? checkoutSession?.providerSessionId ?? "",
         systemTenantId,
         deps
     );
@@ -653,6 +673,7 @@ async function activateResolvedSubscription(
     deps: WebhookDispatchDeps
 ): Promise<WebhookDispatchResult> {
     const { getDataFromDb, updateItemFromDb, secureBroadcast, models } = deps;
+    await markProviderSubscriptionAuthorized(resolved.subscription, resolved.checkoutSession, { ...deps, systemTenantId });
     // Step 2: End the other active subs for this tenant BEFORE activating
     // (read by `checkActivation`).
     // Ended here; the provider subscription of each is cancelled by the
@@ -1093,7 +1114,7 @@ async function dispatchSubscriptionPaymentCompleted(
     // Resolve the subscription record.
     //
     // PayPal path: providerSubscriptionId is set (the PayPal subscription id,
-    //   which matches checkoutSession.providerSessionId).
+    //   stored on the subscription as providerSubscription.id).
     //
     // MercadoPago subscription_authorized_payment path: providerSubscriptionId is
     //   NOT set because the MP Payment API does not return the PreApproval id.
@@ -1107,7 +1128,7 @@ async function dispatchSubscriptionPaymentCompleted(
     let subscription: SubscriptionDoc;
 
     if (event.providerSubscriptionId) {
-        // Standard path: look up via provider session id on CheckoutSession.
+        // Standard path: look up via the stored provider subscription id.
         ({ subscription } = await updateSubscriptionFromWebhook(
             {
                 providerSubscriptionId: event.providerSubscriptionId,

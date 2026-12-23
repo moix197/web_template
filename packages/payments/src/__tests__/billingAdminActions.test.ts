@@ -704,8 +704,45 @@ describe("cancelPlatformSubscription", () => {
         return db;
     }
 
-    it("without a provider subscription (comped/manual): skips the provider and cancels", async () => {
+    it("a lost provider id refuses the cancel until the operator confirms it at the provider", async () => {
         const db = activeSeed();
+        const deps = makeDeps(db);
+        await expect(cancelPlatformSubscription(input, makeOperator(), deps)).rejects.toThrow(/provider subscription id is not stored.*Nothing was changed/);
+        expect(db.subscriptions![0]!.status).toBe("active");
+        expect(db.auditLogs).toEqual([]);
+
+        const confirmed = await runBillingAdminAction("confirm-provider-cancelled", input, makeOperator(), deps);
+        expect(confirmed).toMatchObject({ applied: true, status: "active" });
+        expect(db.subscriptions![0]).toMatchObject({ status: "active", paypalCancelledAt: NOW });
+
+        await cancelPlatformSubscription(input, makeOperator(), deps);
+        expect(db.subscriptions![0]!.status).toBe("cancelled");
+        expect(provider.cancelSubscription).not.toHaveBeenCalled();
+        expect(db.auditLogs!.map((log) => log.action)).toEqual(["billing.subscription.provider_cancel_confirmed", "billing.subscription.cancel"]);
+    });
+
+    it("confirming clears the retry flag of an ended row; twice changes nothing", async () => {
+        const db = seed();
+        Object.assign(db.subscriptions![0]!, { status: "cancelled", meta: { pendingProviderCancel: { since: NOW, attempts: 3 } } });
+        const deps = makeDeps(db);
+        const confirm = () => runBillingAdminAction("confirm-provider-cancelled", { ...input, expectedStatus: "cancelled" }, makeOperator(), deps);
+        expect((await confirm()).applied).toBe(true);
+        expect(db.subscriptions![0]!.meta).toEqual({ providerCancel: { at: NOW, code: "operator_confirmed" } });
+        expect((await confirm()).applied).toBe(false);
+        expect(db.auditLogs).toHaveLength(1);
+    });
+
+    it("confirming is refused while the live subscription can still be cancelled for real", async () => {
+        const db = activeSeed();
+        db.subscriptions![0]!.providerSubscription = { provider: "paypal", id: "I-1", merchantAccountId: MA_ID };
+        const deps = makeDeps(db);
+        await expect(runBillingAdminAction("confirm-provider-cancelled", input, makeOperator(), deps)).rejects.toThrow(/Use the cancel action/);
+        expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
+    });
+
+    it("a free subscription never had one: skips the provider and cancels", async () => {
+        const db = activeSeed();
+        db.subscriptions![0]!.price = 0;
         const deps = makeDeps(db);
         await cancelPlatformSubscription(input, makeOperator(), deps);
         expect(deps.initializePaymentProvider).not.toHaveBeenCalled();
@@ -721,7 +758,7 @@ describe("cancelPlatformSubscription", () => {
 
     it("the workspace goes read-only: tenant paused and the bill-to emailed once, after the commit", async () => {
         vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
-        const db = activeSeed();
+        const db = withProviderSubscription(activeSeed());
         db.tenants![0]!.status = "active";
         db.subscriptions![0]!.billToDisplay = { name: "Owner", email: "owner@tenant.test" };
         const sendEmails = vi.fn().mockResolvedValue(undefined);
@@ -880,7 +917,7 @@ describe("refundPlatformInvoice", () => {
     });
 
     it("optionally ends the subscription in the same transaction, one audit per target", async () => {
-        const db = paidSeed();
+        const db = withProviderSubscription(paidSeed());
         const deps = makeDeps(db);
         await refundPlatformInvoice(
             { ...input, endSubscription: true, expectedSubscriptionStatus: "active" },
@@ -902,7 +939,7 @@ describe("refundPlatformInvoice", () => {
 
     it("endSubscription pauses the tenant (no other active plan)", async () => {
         vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
-        const db = paidSeed();
+        const db = withProviderSubscription(paidSeed());
         db.tenants![0]!.status = "active";
         await refundPlatformInvoice({ ...input, endSubscription: true, expectedSubscriptionStatus: "active" }, makeOperator(), makeDeps(db));
         expect(db.tenants![0]!.status).toBe("paused");

@@ -51,6 +51,23 @@ function SubscriptionMarkers({ row }: { row: SubscriptionRow }) {
     );
 }
 
+/** The provider and whether its subscription id is stored; the id itself never leaves the server. */
+function ProviderCell({ row }: { row: SubscriptionRow }) {
+    const { locale } = useLocale();
+    const t = uiStrings.billingAdmin;
+    return (
+        <>
+            {row.provider ?? "-"}
+            {row.providerIdState === "missing" && (
+                <div className="text-xs font-medium text-red-700 dark:text-red-400">{t.providerIdMissing[locale]}</div>
+            )}
+            {row.providerCancelFailing && (
+                <div className="text-xs font-medium text-red-700 dark:text-red-400">{t.providerCancelFailing[locale]}</div>
+            )}
+        </>
+    );
+}
+
 interface SubscriptionListProps {
     rows: SubscriptionRow[] | null;
     selectedId: string | null;
@@ -91,12 +108,7 @@ export function SubscriptionList({ rows, selectedId, onSelect }: SubscriptionLis
                                 <td className="p-2">{formatDate(row.currentPeriodEnd, locale)}</td>
                                 <td className="p-2">{formatDate(row.cancelAt, locale)}</td>
                                 <td className="p-2">
-                                    {row.provider ?? "-"}
-                                    {row.providerSubscriptionId && (
-                                        <div className="text-xs text-muted-foreground">
-                                            <code>{row.providerSubscriptionId}</code>
-                                        </div>
-                                    )}
+                                    <ProviderCell row={row} />
                                 </td>
                                 <td className="p-2">
                                     <SolidButton onClick={() => onSelect(row)}>

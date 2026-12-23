@@ -15,7 +15,8 @@
  *
  * @package @moix197/payments
  */
-import { cancelProviderSubscription, findProviderSubscriptionSession, type InitializePaymentProvider, type ProviderCancelCode } from "./subscription";
+import { cancelProviderSubscription, PROVIDER_ID_MISSING_MESSAGE, type CancelProviderSubscriptionResult, type InitializePaymentProvider, type ProviderCancelCode } from "./subscription";
+import { resolveProviderSubscription, saveProviderSubscription, storedProviderSubscription } from "./providerSubscriptionRef";
 import { executeSubscriptionQuery, getPendingProviderCancelQuery } from "./subscriptionQueries";
 import { SYSTEM_BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
 import { writeSystemAuditLog } from "./systemAudit";
@@ -138,26 +139,21 @@ interface EndRefusedPeriodSwitchParams {
 }
 
 /**
- * Keeps the checkout session past its 30-minute expiry (the TTL index skips a
- * null date): it holds the only copy of the provider subscription id, needed to
- * cancel it and to match a charge that still arrives. False when it is gone.
+ * Makes sure the row holds its provider subscription id, needed to cancel it
+ * and to match a charge that still arrives. False when the id is lost.
  */
-async function keepProviderSession(
+async function keepProviderSubscription(
     params: EndRefusedPeriodSwitchParams,
     deps: { getDataFromDb: GetDataFromDb; updateItemFromDb: UpdateItemFromDb }
 ): Promise<boolean> {
     const { subscription, systemTenantId, models } = params;
-    const session = await findProviderSubscriptionSession(subscription._id, systemTenantId, deps.getDataFromDb, models);
-    if (!session) return false;
-    const write = await deps.updateItemFromDb({
-        category: "checkoutSessions",
-        id: session._id.toString(),
-        data: {},
-        customUpdateField: { $set: { expiresAt: null, ...(session.status === "pending" ? { status: "approved" } : {}) } },
-        filterValues: { tenantId: systemTenantId },
-        models,
-    });
-    return readMatchedCount(write) !== 0;
+    const context = { systemTenantId, models, ...deps };
+    const ref = await resolveProviderSubscription(subscription, context);
+    if (!ref) return false;
+    if (!storedProviderSubscription(subscription)) {
+        await saveProviderSubscription(subscription._id.toString(), ref, context);
+    }
+    return true;
 }
 
 /**
@@ -178,8 +174,8 @@ export async function endRefusedPeriodSwitch(
     }
 ): Promise<void> {
     const { subscription, activeSubscription, systemTenantId, models } = params;
-    const providerSessionKept = await keepProviderSession(params, deps);
-    const todo = providerSessionKept
+    const providerIdKept = await keepProviderSubscription(params, deps);
+    const todo = providerIdKept
         ? "refund any payment"
         : "refund any payment and cancel the subscription at the provider by hand (its provider id is no longer stored)";
     console.error(`[payments] ALERT: monthly/yearly switch refused after checkout; ${todo}`, {
@@ -300,7 +296,8 @@ const DONE_CODES: ReadonlySet<ProviderCancelCode> = new Set(["cancelled", "alrea
 /**
  * `cancel-superseded` job: cancels the provider subscription of every flagged
  * superseded row. Success clears the flag and sets `paypalCancelledAt`;
- * nothing to cancel clears it with a SYSTEM audit record; a failure keeps the
+ * a row that never had a provider subscription clears it with a SYSTEM audit
+ * record; a failure (a missing provider id included, audited once) keeps the
  * flag and records the attempt, and the row is skipped until its backoff
  * (`providerCancelRetryDelayMs`: 15 min doubling, max 24 h) has passed.
  * Idempotent: a provider "already cancelled" counts as done.
@@ -357,7 +354,60 @@ async function cancelOneSuperseded(
         console.log(`[cancelSuperseded] Provider subscription of ${id}: ${cancel.code}`);
         return { ok: true };
     }
-    return recordFailedAttempt(subscription, cancel.message ?? "Unknown error", now, deps);
+    return recordFailedAttempt(subscription, cancel, now, deps);
+}
+
+/** The provider id of a paid subscription is lost: audited for the operator, once per flagged row. */
+async function auditMissingProviderId(
+    subscription: SubscriptionDoc,
+    deps: { addItemToDb?: AddItemToDb; models: ModelRegistry; systemTenantId: string }
+): Promise<void> {
+    if (!deps.addItemToDb) return;
+    await writeSystemAuditLog(
+        {
+            systemTenantId: deps.systemTenantId,
+            action: SYSTEM_BILLING_AUDIT_ACTIONS.providerIdMissing,
+            targetModel: "Subscription",
+            targetId: subscription._id.toString(),
+            targetTenantId: subscription.parent_id.toString(),
+            reason: PROVIDER_ID_MISSING_MESSAGE,
+            before: { status: subscription.status },
+            after: { status: subscription.status, providerCancel: "provider_id_missing" },
+        },
+        { addItemToDb: deps.addItemToDb, models: deps.models }
+    );
+}
+
+/**
+ * The 48h pre-expiry cancellation failed: flags the still-active row, so the
+ * operator sees it and the `cancel-superseded` job keeps retrying once the row
+ * has ended (the pre-expiry job only looks at active rows). An existing flag
+ * is left as it is.
+ */
+export async function flagFailedScheduledCancel(
+    subscription: SubscriptionDoc,
+    cancel: CancelProviderSubscriptionResult,
+    deps: { updateItemFromDb: UpdateItemFromDb; addItemToDb?: AddItemToDb; models: ModelRegistry; systemTenantId: string }
+): Promise<void> {
+    if (cancel.code === "no_provider_subscription" || subscription.meta?.pendingProviderCancel) return;
+    const now = new Date();
+    if (cancel.code === "provider_id_missing") await auditMissingProviderId(subscription, deps);
+    const pending: PendingProviderCancel = {
+        since: now,
+        supersededBy: null,
+        reason: "scheduled_cancellation_failed",
+        attempts: 1,
+        lastAttemptAt: now,
+        lastError: (cancel.message ?? "Unknown error").slice(0, 500),
+    };
+    await deps.updateItemFromDb({
+        category: "subscriptions",
+        id: subscription._id.toString(),
+        data: {},
+        customUpdateField: { $set: { "meta.pendingProviderCancel": pending } },
+        filterValues: { tenantId: deps.systemTenantId },
+        models: deps.models,
+    });
 }
 
 /** Leaves a trace of a flag cleared without any provider call. */
@@ -381,13 +431,16 @@ async function auditNoProviderSubscription(subscription: SubscriptionDoc, deps: 
 
 async function recordFailedAttempt(
     subscription: SubscriptionDoc,
-    error: string,
+    cancel: CancelProviderSubscriptionResult,
     now: Date,
     deps: CancelSupersededDeps
 ): Promise<{ ok: false; error: string }> {
     const pending = subscription.meta?.pendingProviderCancel;
     const previous = typeof pending === "object" && pending !== null && "attempts" in pending ? Number(pending.attempts) : 0;
     const attempts = (Number.isFinite(previous) ? previous : 0) + 1;
+    const error = cancel.message ?? "Unknown error";
+    const idMissing = cancel.code === "provider_id_missing";
+    if (idMissing && attempts === 1) await auditMissingProviderId(subscription, deps);
     await deps.updateItemFromDb({
         category: "subscriptions",
         id: subscription._id.toString(),
@@ -405,8 +458,8 @@ async function recordFailedAttempt(
         attempts,
         error,
     };
-    if (attempts >= PROVIDER_CANCEL_ALERT_ATTEMPTS) {
-        console.error("[cancelSuperseded] ALERT: provider still bills a superseded subscription; cancel it by hand", log);
+    if (idMissing || attempts >= PROVIDER_CANCEL_ALERT_ATTEMPTS) {
+        console.error("[cancelSuperseded] ALERT: provider may still bill an ended subscription; cancel it by hand", log);
     } else {
         console.error("[cancelSuperseded] Provider cancellation failed; will retry next run", log);
     }

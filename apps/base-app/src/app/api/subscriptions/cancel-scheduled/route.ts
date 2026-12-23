@@ -96,6 +96,17 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
             models: basicModels,
             filterValues: { tenantId: systemTenantId },
         });
+        // The plan stays: a failed pre-expiry provider cancellation is no longer owed.
+        if (activeSubscription.meta?.pendingProviderCancel) {
+            await updateItemFromDb({
+                category: "subscriptions",
+                id: activeSubscription._id.toString(),
+                data: {},
+                customUpdateField: { $unset: { "meta.pendingProviderCancel": "" } },
+                models: basicModels,
+                filterValues: { tenantId: systemTenantId, status: "active" },
+            });
+        }
 
         // Broadcast active subscription update to tenant owner
         await secureBroadcast({

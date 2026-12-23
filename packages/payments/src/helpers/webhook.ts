@@ -8,6 +8,7 @@ import {
     invoiceStatusesAllowedToReach,
     resolveInvoiceStatus,
 } from "./invoiceStatus";
+import { findSubscriptionByProviderId } from "./providerSubscriptionRef";
 import {
     isRecord,
     type AddItemToDb,
@@ -394,8 +395,10 @@ export async function updateSubscriptionFromWebhook(
             );
         }
 
-        // Fast path (Phase 3): single-doc lookup via the
-        // { tenantId, providerSessionId } sparse index on CheckoutSession.
+        // The id stored on the subscription; the session (gone 30 minutes
+        // after checkout opened) is only read to mark it approved.
+        subscription =
+            (await findSubscriptionByProviderId(providerSubscriptionId, { systemTenantId: tenantId, getDataFromDb, models })) ?? null;
         const sessions = await getDataFromDb<CheckoutSessionDoc>({
             category: "checkoutSessions",
             data: {
@@ -406,8 +409,8 @@ export async function updateSubscriptionFromWebhook(
         });
 
         const session = sessions?.[0];
-        if (session) {
-            checkoutSession = session;
+        if (session) checkoutSession = session;
+        if (session && !subscription) {
             const subs = await getDataFromDb<SubscriptionDoc>({
                 category: "subscriptions",
                 data: {

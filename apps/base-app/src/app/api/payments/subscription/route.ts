@@ -19,6 +19,7 @@ import {
     findOrReturnExistingPaymentSession,
     assertWriteMatched,
     expireAwaitingCheckoutSubscriptions,
+    saveProviderSubscription,
 } from "@moix197/payments/server";
 import type {
     CheckoutSessionDoc,
@@ -26,6 +27,7 @@ import type {
     MerchantAccountDoc,
     PaymentProviderName,
     PlanDoc,
+    ProviderSubscriptionRef,
     SubscriptionDoc,
     SubscriptionMeta,
 } from "@moix197/payments/server";
@@ -85,6 +87,17 @@ function toValidDate(value: SubscriptionDoc["currentPeriodEnd"] | null): Date | 
     if (value === undefined || value === null) return null;
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** Stores the provider's id on the new row, or throws (the checkout is then rolled back). */
+async function storeProviderSubscriptionId(
+    subscriptionId: string,
+    systemTenantId: string,
+    ref: ProviderSubscriptionRef,
+): Promise<void> {
+    if (!ref.id) throw new Error("The payment provider returned no subscription id.");
+    const stored = await saveProviderSubscription(subscriptionId, ref, { systemTenantId, updateItemFromDb, models: basicModels });
+    if (!stored) throw new Error("Failed to store the provider subscription id.");
 }
 
 interface ScheduledDowngradeWrite {
@@ -649,6 +662,14 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
 
         approvalUrl = subscriptionData.approvalUrl;
 
+        // Stored on the row before anything else: the checkout session expires,
+        // and without this id the subscription can't be cancelled at the provider.
+        await storeProviderSubscriptionId(subscription._id.toString(), systemTenantId, {
+            provider: providerName,
+            id: subscriptionData.subscriptionId,
+            merchantAccountId: merchantAccount._id,
+        });
+
         const checkoutAmount =
             isUpgrade && currentSubscription && proration
                 ? proration.proratedAmount
@@ -709,7 +730,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
     let message =
         "Subscription initiated. Please complete payment to activate your new plan.";
     const responseData: SubscriptionResponseData = {
-        subscriptionId: subscriptionData.subscriptionId, // Provider subscription ID
+        subscriptionId: subscription._id.toString(), // our row; the provider's id stays on the server
         approvalUrl: approvalUrl,
         // prorationChargeUrl is set for MercadoPago upgrades only (Option B).
         // The frontend must redirect the customer to prorationChargeUrl FIRST

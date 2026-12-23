@@ -29,7 +29,8 @@ const makeSub = (overrides: Partial<SubscriptionRow> = {}): SubscriptionRow => (
     comp: null,
     trialEndsAt: null,
     provider: "paypal",
-    providerSubscriptionId: "I-1",
+    providerIdState: "stored",
+    providerCancelFailing: false,
     createdAt: null,
     ...overrides,
 });

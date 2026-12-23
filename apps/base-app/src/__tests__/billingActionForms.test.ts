@@ -84,6 +84,16 @@ describe("cancel-subscription", () => {
     });
 });
 
+describe("confirm-provider-cancelled", () => {
+    it.each(["active", "cancelled", "expired"])("builds the body for a %s subscription", (status) => {
+        const r = buildActionRequest("confirm-provider-cancelled", makeTarget({ status }), makeValues(), NOW);
+        expect(r).toEqual({
+            ok: true,
+            body: { subscriptionId: ID, expectedStatus: status, reason: "Partner deal, ticket #812" },
+        });
+    });
+});
+
 describe("mark-invoice-paid", () => {
     const paid = (overrides: Partial<BillingFormValues> = {}) =>
         makeValues({ amount: "49", currency: "usd", externalReference: "BANK-1", ...overrides });

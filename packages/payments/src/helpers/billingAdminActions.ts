@@ -29,6 +29,7 @@ import {
 import { evaluatePaymentSufficiency, invoiceStatusesAllowedToReach } from "./invoiceStatus";
 import { paidRenewalFields } from "./periods";
 import { cancelProviderSubscription } from "./subscription";
+import { storedProviderSubscription } from "./providerSubscriptionRef";
 import { updateTenantStatusFromPlan, type UpdateTenantStatusDeps } from "./tenantStatus";
 import {
     hasActivePaidPlatformSubscription,
@@ -129,9 +130,10 @@ async function refuseWrite(): Promise<never> {
 
 /**
  * Cancels the platform subscription at its provider (SYSTEM merchant account)
- * BEFORE any DB write, so a failure leaves our records untouched. No provider
- * subscription (comped / manually paid) = skipped; "already cancelled / not
- * found" = success. Provider HTTP calls carry timeouts (PayPal 15 s via
+ * BEFORE any DB write, so a failure leaves our records untouched. A row that
+ * never had a provider subscription (free, trial) = skipped; a paid row whose
+ * provider id is missing = failure until `confirmProviderCancelled`; "already
+ * cancelled / not found" = success. Provider HTTP calls carry timeouts (PayPal 15 s via
  * AbortSignal, MercadoPago SDK default 10 s).
  */
 async function cancelAtProvider(sub: SubscriptionDoc, deps: BillingActionDeps): Promise<ProviderCancelOutcome> {
@@ -151,6 +153,7 @@ async function cancelAtProvider(sub: SubscriptionDoc, deps: BillingActionDeps): 
     );
     if (result.code === "no_provider_subscription") return "skipped_no_provider_subscription";
     if (result.success) return result.code === "already_ended" ? "already_ended" : "cancelled";
+    if (result.code === "provider_id_missing") throw new Error(`${result.message}. Nothing was changed.`);
     throw new Error(
         `Provider cancellation failed (${result.message ?? result.code}); nothing was changed. Try again later.`
     );
@@ -574,6 +577,35 @@ export async function cancelPlatformSubscription(
     return result;
 }
 
+/**
+ * The operator cancelled (or checked) the subscription at the provider by
+ * hand, because its id is lost or the provider keeps failing: marks the
+ * provider side as ended and clears the retry flag. Moves no status. A live
+ * row with a stored id is refused: `cancel-subscription` does it for real.
+ */
+export async function confirmProviderCancelled(
+    body: BillingActionBody,
+    operator: BillingOperator,
+    deps: BillingActionDeps
+): Promise<BillingActionResult> {
+    const ctx = beginAction(operator, body, BILLING_AUDIT_ACTIONS.confirmProviderCancelled, deps);
+    const id = requireObjectId(body?.subscriptionId, "subscriptionId");
+    const expectedStatus = requireOneOf(body?.expectedStatus, SubscriptionStatusValues, "expectedStatus");
+
+    const sub = await loadPlatformSubscription(id, deps);
+    if (sub.status !== expectedStatus || sub.paypalCancelledAt) return notApplied(ctx.action, sub);
+    if (storedProviderSubscription(sub) && !ENDED_SUBSCRIPTION_STATUSES.includes(sub.status)) {
+        throw new Error("This subscription can be cancelled at the provider from here. Use the cancel action instead.");
+    }
+    const now = nowFrom(deps);
+    const change = subscriptionChange(sub, expectedStatus, { status: sub.status, paypalCancelledAt: now }, deps);
+    change.rawUpdate = {
+        $set: { paypalCancelledAt: now, "meta.providerCancel": { at: now, code: "operator_confirmed" } },
+        $unset: { "meta.pendingProviderCancel": "" },
+    };
+    return commitSingle(deps, ctx, change);
+}
+
 // ==================== 4. RE-ACTIVATE A TENANT ====================
 
 /**
@@ -662,6 +694,7 @@ export async function refundPlatformInvoice(
 export const BILLING_ADMIN_ACTIONS = {
     "comp-subscription": compPlatformSubscription,
     "cancel-subscription": cancelPlatformSubscription,
+    "confirm-provider-cancelled": confirmProviderCancelled,
     "mark-invoice-paid": markPlatformInvoicePaid,
     "void-invoice": voidPlatformInvoice,
     "refund-invoice": refundPlatformInvoice,
