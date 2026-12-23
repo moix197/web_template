@@ -5,6 +5,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 
 const form = vi.hoisted(() => ({ submit: undefined as ((item: object) => Promise<unknown>) | undefined }));
 const push = vi.hoisted(() => vi.fn());
+const clearCategoryCache = vi.hoisted(() => vi.fn());
 
 vi.mock("@moix197/forms", () => ({
     BasicForm: ({ cb }: { cb: (item: object) => Promise<unknown> }) => {
@@ -22,7 +23,7 @@ vi.mock("@moix197/dashboard", async () => {
     const { createContext } = await import("react");
     const { toAutoSaveResult } = await import("@moix197/dashboard/src/utils/apiResponse");
     const config = { contacts: { forms: { new: [] }, postCreationBehavior: { action: "redirect", delay: 5000 } } };
-    return { DashboardDataContext: createContext<unknown>({ config }), toAutoSaveResult };
+    return { DashboardDataContext: createContext<unknown>({ config, clearCategoryCache }), toAutoSaveResult };
 });
 vi.mock("@moix197/workspaces", () => ({ useTenantData: () => ({ activeTenant: { _id: "t1" } }) }));
 vi.mock("next/navigation", () => ({
@@ -51,6 +52,7 @@ async function passSeconds(seconds: number) {
 beforeEach(() => {
     vi.useFakeTimers();
     push.mockClear();
+    clearCategoryCache.mockClear();
     vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
 });
 afterEach(() => {
@@ -109,4 +111,21 @@ it("still redirects in StrictMode, which runs effects twice", async () => {
     await act(() => form.submit!({}));
     await passSeconds(6);
     expect(push).toHaveBeenCalledTimes(1);
+});
+
+// Regression: the item page looked for the contact in the list read before it existed, and went back to the list.
+it("drops the category's cached lists before opening the new item", async () => {
+    render(<App onCreatePage />);
+    await act(() => form.submit!({}));
+    expect(clearCategoryCache).toHaveBeenCalledExactlyOnceWith("contacts");
+    expect(push).not.toHaveBeenCalled();
+});
+
+it("keeps the lists and stays when the item was not created", async () => {
+    vi.mocked(postCall).mockResolvedValueOnce({ err: true, message: "Email is taken" });
+    render(<App onCreatePage />);
+    await act(() => form.submit!({}));
+    await passSeconds(6);
+    expect(clearCategoryCache).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
 });

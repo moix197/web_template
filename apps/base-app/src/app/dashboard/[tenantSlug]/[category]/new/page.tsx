@@ -31,7 +31,7 @@ function Dashboard() {
             redirectNotices.current.splice(0).forEach(dismissNotification);
         };
     }, [dismissNotification]);
-    const { config } = useContext(DashboardDataContext);
+    const { config, clearCategoryCache } = useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
 
     async function createNew(formItem: object) {
@@ -46,6 +46,8 @@ function Dashboard() {
         const failed = readPropertyStrict(result, "err");
         const created = readProperty(result, "value");
         const createdId = readProperty(created, "_id");
+        // Lists read before do not have the item, and its page would take it for removed
+        if (!failed) clearCategoryCache(category);
         if (!failed && createdId && !isOpen.current) {
             // Left while saving: report the item, but don't pull the user away
             showNotification(notificationFromResponse(result));

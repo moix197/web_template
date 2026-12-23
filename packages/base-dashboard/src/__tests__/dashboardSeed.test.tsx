@@ -78,9 +78,17 @@ function Dashboard({ seed, children, slug = "acme", ...ids }: {
 
 const useCtx = () => useContext(DashboardDataContext);
 
+const delivered = vi.fn();
+/** Reads one project by its id, as an item page does. */
+function ItemPage({ id }: { id: string }) {
+    useDashboardData("projects", delivered, id);
+    return null;
+}
+
 beforeEach(() => {
     vi.mocked(getCall).mockReset().mockResolvedValue({ result: { value: [], allowed: true } });
     vi.mocked(postCall).mockReset();
+    delivered.mockReset();
 });
 
 describe("DashboardDataContainer with lists the server already read", () => {
@@ -147,6 +155,20 @@ describe("DashboardDataContainer with lists the server already read", () => {
         expect(result.current.getCachedData("tasks", { status: "todo" })?.[0]?.title).toBe("Call back");
         await act(async () => result.current.removeItemFromFrontData("projects", "p1", false));
         expect(result.current.getCachedData("projects")).toEqual([]);
+    });
+
+    it("finds an item created after the list was read, once the list is cleared", async () => {
+        const created = { _id: "p2", seqId: 8, title: "New wedding" };
+        vi.mocked(getCall).mockResolvedValue({ result: { value: [created, PROJECT], allowed: true } });
+        const { result } = renderHook(useCtx, {
+            wrapper: ({ children }) => <Dashboard seed={makeSeed()}>{children}<ItemPage id="8" /></Dashboard>,
+        });
+        await act(async () => {});
+        expect(delivered).toHaveBeenLastCalledWith(null); // absent from the old list: the page takes it for removed
+        delivered.mockClear();
+        await act(async () => result.current.clearCategoryCache("projects"));
+        expect(delivered).toHaveBeenLastCalledWith(created);
+        expect(delivered).not.toHaveBeenCalledWith(null);
     });
 
     it("fetches again once a list is cleared after an edit", async () => {
