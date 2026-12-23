@@ -258,12 +258,6 @@ export async function resolveContext<TConfig extends CreateLifecycleConfig>(
 ) {
   const { getConfigByCategory, validateValues, allowedFieldsForAction } = deps;
 
-  const activeTenantId = body?.activeTenant?._id ?? body?.data?.tenantId;
-  // Unchecked here: the route guard resolves the same value and only accepts an ObjectId string.
-  const tenantIdObj: { tenantId?: string } = activeTenantId
-    ? { tenantId: activeTenantId as string }
-    : {};
-
   const activeTenantConfigs = getConfigByCategory(
     userTenant?.tenantId?.industry || null,
   );
@@ -271,7 +265,14 @@ export async function resolveContext<TConfig extends CreateLifecycleConfig>(
 
   // Option B: canCreateWithoutActiveTenant replaces 3 drifting inline string checks.
   // assertTenantActive call sites in other routes are untouched.
-  const tenantId = !canCreateWithoutActiveTenant(cfgForCat) ? tenantIdObj : {};
+  // Without an active tenant the guard may have checked no membership: the client's id is never used.
+  const activeTenantId = canCreateWithoutActiveTenant(cfgForCat)
+    ? undefined
+    : body?.activeTenant?._id ?? body?.data?.tenantId;
+  // Unchecked here: the route guard resolves the same value and only accepts an ObjectId string.
+  const tenantId: { tenantId?: string } = activeTenantId
+    ? { tenantId: activeTenantId as string }
+    : {};
 
   // Unchecked client value: allowedFieldsForAction only uses it as an own-key lookup.
   const parentCategory = body.data?.scope as string | undefined;
@@ -321,7 +322,7 @@ export async function resolveContext<TConfig extends CreateLifecycleConfig>(
     cfgForCat,
     formName: "create",
     hookName: "beforeNew",
-    tenantId: tenantIdObj?.tenantId || userTenant?.tenantId?._id,
+    tenantId: tenantId.tenantId || userTenant?.tenantId?._id,
     getCb: buildHookRead(cfgForCat, userTenant),
     models: deps.basicModels,
   });
@@ -332,7 +333,7 @@ export async function resolveContext<TConfig extends CreateLifecycleConfig>(
   // and broadcastItemEvent in packages/server-helpers/src/.
   const webhookTenantId = canCreateWithoutActiveTenant(cfgForCat)
     ? ""
-    : resolveTenantId(body.activeTenant, userTenant, tenantIdObj.tenantId);
+    : resolveTenantId(body.activeTenant, userTenant, tenantId.tenantId);
 
   return {
     activeTenantConfigs,
