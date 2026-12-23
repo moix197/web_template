@@ -14408,6 +14408,9 @@
       "name": "durationMs"
      },
      {
+      "name": "outcome"
+     },
+     {
       "name": "metadata"
      },
      {
@@ -14496,6 +14499,15 @@
       "validation": "number"
      },
      {
+      "name": "outcome",
+      "label": {
+       "en": "Outcome",
+       "es": "Resultado"
+      },
+      "type": "text",
+      "validation": "text"
+     },
+     {
       "name": "metadata",
       "label": {
        "en": "Metadata",
@@ -14535,6 +14547,14 @@
      "label": {
       "en": "Action",
       "es": "Acción"
+     }
+    },
+    {
+     "key": "Outcome",
+     "value": "outcome",
+     "label": {
+      "en": "Outcome",
+      "es": "Resultado"
      }
     },
     {

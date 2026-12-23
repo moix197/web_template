@@ -298,6 +298,21 @@ export const JobStatusValues = ["completed", "failed", "throttled"] as const;
 export type JobStatus = (typeof JobStatusValues)[number];
 
 // =============================================
+// ACTIVITY OUTCOME
+// How a recorded write ended. Model: UserActivity
+// refused = 4xx answer (permission, validation, not found, rate limit);
+// failed = 5xx; partial = a bulk write where some items failed
+// =============================================
+export const ActivityOutcomeValues = ["success", "partial", "refused", "failed"] as const;
+export type ActivityOutcome = (typeof ActivityOutcomeValues)[number];
+
+/** Outcome of a request that was answered with HTTP `status`. */
+export function activityOutcomeFromStatus(status: number): ActivityOutcome {
+    if (status >= 500) return "failed";
+    return status >= 400 ? "refused" : "success";
+}
+
+// =============================================
 // MIGRATION RUN STATUS
 // For the claimed-once database migration runner
 // running → completed | failed → running (reclaimed); expired running lease → running

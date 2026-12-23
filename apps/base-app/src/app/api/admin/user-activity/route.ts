@@ -4,7 +4,7 @@
 // SYSTEM tenant), the same guard every admin route uses.
 //
 // Returns paginated userActivity records from MongoDB via `getDataFromDb`.
-// Supports optional filters: tenantId, category, action, source, date range.
+// Supports optional filters: tenantId, category, action, source, outcome, date range.
 
 import { requireSystemOwner } from "@/lib/billingAdmin";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
@@ -38,6 +38,9 @@ async function listUserActivity(req: Request): Promise<{
 
     const source = searchParams.get("source");
     if (source) filter.source = source;
+
+    const outcome = searchParams.get("outcome");
+    if (outcome) filter.outcome = outcome;
 
     // Date range filters
     const from = searchParams.get("from");

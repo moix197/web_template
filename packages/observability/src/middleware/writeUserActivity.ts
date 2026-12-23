@@ -16,6 +16,7 @@
 import { logger } from "../logger";
 import { readCreateFormFields } from "@moix197/helpers/src/configHelpers/readFormFields";
 import type { ValidatedFieldDef } from "@moix197/helpers/src/types/config/configFieldTypes";
+import type { ActivityOutcome } from "@moix197/helpers/src/types/statusTypes";
 import type { ForwardedModels } from "@moix197/helpers/src/types/modelTypes";
 
 export interface WriteUserActivityParams {
@@ -27,6 +28,8 @@ export interface WriteUserActivityParams {
     action: string;
     source?: "server" | "client"; // defaults to "server" if not provided
     durationMs?: number;
+    /** Unset for client events: only the server knows how a write ended. */
+    outcome?: ActivityOutcome;
     metadata?: Record<string, unknown>;
 }
 
@@ -124,6 +127,7 @@ export async function writeUserActivity(
             action: params.action,
             source: params.source ?? "server",
             durationMs: params.durationMs,
+            ...(params.outcome ? { outcome: params.outcome } : {}),
             metadata: params.metadata,
             recordedAt: new Date(),
             tenantId: params.tenantId,

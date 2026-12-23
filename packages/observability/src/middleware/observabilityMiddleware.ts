@@ -5,8 +5,10 @@
  * Lifecycle:
  * - `before`: stashes `category` and `action` onto `ctx.state` for
  *   downstream hooks to read if needed.
- * - `after`: writes a success activity record fire-and-forget.
- * - `error`: writes a failure activity record with sanitized error
+ * - `after`: writes an activity record fire-and-forget. The API handler turns
+ *   thrown errors into a response, so refused and failed writes arrive here
+ *   too: `outcome` comes from the response status.
+ * - `error`: a later module threw (e.g. rate limit); same record plus sanitized error
  *   metadata. Never re-throws — `writeUserActivity` swallows all errors
  *   internally, and this hook itself is wrapped in try/catch as an
  *   additional safety layer.
@@ -19,6 +21,12 @@
 
 import type { RequestContext as ServerRequestContext } from "@moix197/next-server";
 import type { ObservabilityConfig } from "./types";
+import {
+    activityOutcomeFromStatus,
+    ActivityOutcomeValues,
+    type ActivityOutcome,
+} from "@moix197/helpers/src/types/statusTypes";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import { writeUserActivity, type WriteUserActivityDeps } from "./writeUserActivity";
 import { sanitizeObject } from "../sanitize";
 import { logger } from "../logger";
@@ -60,6 +68,22 @@ function resolveCategory(cfg: ObservabilityConfig, ctx: RequestContext): string 
     return cfg.category;
 }
 
+/** `ctx.state` key a route sets when a 2xx answer hides failed items (bulk writes). */
+export const ACTIVITY_OUTCOME_STATE_KEY = "observability.outcome";
+
+function outcomeOfResult(ctx: RequestContext, result: unknown): ActivityOutcome {
+    const fromStatus = result instanceof Response ? activityOutcomeFromStatus(result.status) : "success";
+    if (fromStatus !== "success") return fromStatus;
+    const reported = ctx.state.get(ACTIVITY_OUTCOME_STATE_KEY);
+    return ActivityOutcomeValues.find((value) => value === reported) ?? "success";
+}
+
+/** User-facing errors carry `statusCode`; anything else is a server failure. */
+function outcomeOfError(err: unknown): ActivityOutcome {
+    const status = readProperty(err, "statusCode");
+    return activityOutcomeFromStatus(typeof status === "number" && status >= 400 ? status : 500);
+}
+
 /**
  * Creates the observability middleware module with injected dependencies.
  * The factory pattern allows tests to inject mock deps while production
@@ -75,7 +99,7 @@ export function createObservabilityMiddleware(deps: ObservabilityMiddlewareDeps)
             ctx.state.set("observability.action", cfg.action);
         },
 
-        after(ctx: RequestContext, _result: unknown, cfg: ObservabilityConfig): void {
+        after(ctx: RequestContext, result: unknown, cfg: ObservabilityConfig): void {
             // Capture values synchronously BEFORE any await
             const requestId = ctx.requestId;
             const tenantId = ctx.tenantId;
@@ -94,6 +118,7 @@ export function createObservabilityMiddleware(deps: ObservabilityMiddlewareDeps)
                     category,
                     action: cfg.action,
                     durationMs,
+                    outcome: outcomeOfResult(ctx, result),
                     metadata: cfg.meta,
                 },
                 deps.writeActivityDeps,
@@ -129,6 +154,7 @@ export function createObservabilityMiddleware(deps: ObservabilityMiddlewareDeps)
                         category,
                         action: cfg.action,
                         durationMs,
+                        outcome: outcomeOfError(err),
                         metadata: errorMeta,
                     },
                     deps.writeActivityDeps,

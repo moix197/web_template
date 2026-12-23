@@ -40,6 +40,7 @@ const userActivity = defineCategoryConfig({
                 { name: "source" },
                 { name: "requestId" },
                 { name: "durationMs" },
+                { name: "outcome" },
                 { name: "metadata" },
                 { name: "recordedAt" },
                 { name: "_id" },
@@ -99,6 +100,12 @@ const userActivity = defineCategoryConfig({
                     validation: "number",
                 },
                 {
+                    name: "outcome",
+                    label: { en: "Outcome", es: "Resultado" },
+                    type: "text",
+                    validation: "text",
+                },
+                {
                     name: "metadata",
                     label: { en: "Metadata", es: "Metadatos" },
                     type: "object",
@@ -121,6 +128,7 @@ const userActivity = defineCategoryConfig({
         values: [
             { key: "Category", value: "category", label: { en: "Category", es: "Categoría" } },
             { key: "Action", value: "action", label: { en: "Action", es: "Acción" } },
+            { key: "Outcome", value: "outcome", label: { en: "Outcome", es: "Resultado" } },
             { key: "Source", value: "source", label: { en: "Source", es: "Origen" } },
             { key: "User Tenant", value: "userTenantId", label: { en: "User Tenant", es: "Miembro del workspace" } },
             { key: "Duration (ms)", value: "durationMs", label: { en: "Duration (ms)", es: "Duración (ms)" } },

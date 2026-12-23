@@ -257,7 +257,16 @@ See `packages/helpers/src/types/statusTypes.ts` for the full set of status enums
 
 ## User activity records
 
-Routes with `routeConfig.observability` store one `userActivity` record per request. A request without a tenant (creating a first workspace, or one refused before its membership was resolved) is not recorded: the record needs a `tenantId`, and a write that can only fail would count against the shared circuit breaker.
+Routes with `routeConfig.observability` store one `userActivity` record per request. `outcome` (`ActivityOutcomeValues` in `@moix197/helpers`) says how the write ended:
+
+| `outcome` | When |
+|---|---|
+| `success` | 1xx-3xx answer |
+| `partial` | the route set `ctx.state.set(ACTIVITY_OUTCOME_STATE_KEY, "partial")` (`/api/bulkCreate` with some failed items; all failed = `failed`) |
+| `refused` | 4xx answer: permission or field check in the handler, validation, not found, rate limit |
+| `failed` | 5xx answer |
+
+Client events (`/api/analytics/track`) have none. `GET /api/admin/user-activity` filters with `?outcome=`. A request without a tenant (creating a first workspace, or one refused before its membership was resolved) is not recorded: the record needs a `tenantId`, and a write that can only fail would count against the shared circuit breaker.
 
 ## Client event ingestion (`/api/analytics/track`)
 
