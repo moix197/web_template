@@ -387,6 +387,13 @@ export async function updateSubscriptionFromWebhook(
     let checkoutSession: CheckoutSessionDoc | null = preResolved?.checkoutSession ?? null;
 
     if (!subscription) {
+        // Mongo matches a missing id against sessions whose providerSessionId is still null.
+        if (!providerSubscriptionId) {
+            throw new Error(
+                `Subscription not found for provider subscription ID: ${providerSubscriptionId}`
+            );
+        }
+
         // Fast path (Phase 3): single-doc lookup via the
         // { tenantId, providerSessionId } sparse index on CheckoutSession.
         const sessions = await getDataFromDb<CheckoutSessionDoc>({
@@ -485,7 +492,7 @@ export async function updateSubscriptionFromWebhook(
 
 interface CreateRecurringInvoiceAndTransactionParams {
     subscription: SubscriptionDoc;
-    /** Undefined only when the event carried no charge id (the transaction insert then fails schema validation). */
+    /** Undefined only when the event carried no charge id (refused before any write). */
     saleId: string | undefined;
     amount: number;
     currency: string;
@@ -539,6 +546,10 @@ export async function createRecurringInvoiceAndTransaction(
     const { subscription, saleId, tenantId, models } = params;
 
     const { addItemToDb, updateItemFromDb, getDataFromDb } = deps;
+    // Without an id the transaction cannot be saved, which would orphan the invoice inserted first.
+    if (!saleId) {
+        throw new Error(`Recurring charge for subscription ${subscription._id} carries no charge id`);
+    }
     await ensurePaymentIndexes(models);
 
     // 1. Check if transaction already exists (IDEMPOTENT)
