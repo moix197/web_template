@@ -175,7 +175,7 @@ EmailIntegrationSchema.pre(
                     const salt = keys?.salt;
                     if (masterKey && salt) {
                         const decrypted = decryptCredentials(existingCreds, masterKey, salt, callToString(storedTenantId));
-                        assertCredentialsDecrypted(decrypted, "connect the email account again");
+                        assertCredentialsDecrypted(decrypted, "errors.emailCredentialsUnreadable");
                         existingCreds = decrypted;
                     }
                 }

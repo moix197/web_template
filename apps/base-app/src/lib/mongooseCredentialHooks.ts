@@ -3,6 +3,7 @@
 import { encryptCredentials, isEncrypted, isRecord } from "@moix197/helpers";
 import { getPaymentEncryptionKeys } from "@moix197/helpers/src/server/appSecrets";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
+import { UserFacingError } from "@moix197/next-server/src/api/handlers/UserFacingError";
 import type { ClientSession, Model, QueryFilter } from "mongoose";
 
 function isCredentialPath(key: string): boolean {
@@ -61,7 +62,7 @@ export async function readStoredCredentialRow<T>(
     query.cast(model); // The driver does not cast id strings.
     const conditions: Record<string, unknown> = { ...query.getFilter() };
     return model.collection.findOne(conditions, {
-        projection: { credentials: 1, tenantId: 1 },
+        projection: { credentials: 1, tenantId: 1, provider: 1 },
         ...(session ? { session } : {}),
     });
 }
@@ -70,9 +71,13 @@ export async function readStoredCredentialRow<T>(
  * `decryptCredentials` answers {} when the key is wrong: merging a single new
  * value into that would drop the other stored credentials. Throws instead.
  */
-export function assertCredentialsDecrypted(decrypted: object, recovery: string): void {
+export function assertCredentialsDecrypted(
+    decrypted: object,
+    messageKey: "errors.merchantCredentialsUnreadable" | "errors.emailCredentialsUnreadable",
+): void {
     if (Object.keys(decrypted).length > 0) return;
-    throw new Error(`Stored credentials can't be decrypted: restore the previous PAYMENT_ENCRYPTION_KEY/SALT, or ${recovery}`);
+    console.error("Stored credentials can't be decrypted: the encryption key changed (PAYMENT_ENCRYPTION_KEY/SALT or APP_SECRET)");
+    throw new UserFacingError({ key: messageKey, statusCode: 409 });
 }
 
 const CREDENTIAL_REFERENCE = /^\$?credentials(\.|$)/;

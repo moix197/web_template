@@ -19,6 +19,17 @@ import {
     toCredentialsObject,
 } from "../../lib/mongooseCredentialHooks";
 
+/** Every credential key of each provider (the update form's `credentials` fields). */
+const PROVIDER_CREDENTIAL_KEYS = new Map<unknown, readonly string[]>([
+    ["mercadopago", ["mp_user_id", "mp_access_token", "mp_webhook_secret"]],
+    ["paypal", ["pp_client_id", "pp_client_secret", "pp_merchant_id"]],
+]);
+
+function isCompleteCredentialSet(provider: unknown, credentials: Record<string, unknown>): boolean {
+    const keys = PROVIDER_CREDENTIAL_KEYS.get(provider);
+    return keys !== undefined && keys.every((key) => Boolean(credentials[key]));
+}
+
 const MerchantAccountSchema = new Schema(
     {
         tenantId: {
@@ -39,7 +50,7 @@ const MerchantAccountSchema = new Schema(
         // encrypted as a unit by the hooks below, so adding a credential key
         // (e.g. MercadoPago: `mp_user_id`, `mp_access_token`, `mp_webhook_secret`;
         // PayPal: `pp_client_id`, `pp_client_secret`, `pp_merchant_id`) requires
-        // NO schema change here — only the config form is updated.
+        // NO schema change here — only the config form and PROVIDER_CREDENTIAL_KEYS.
         credentials: { type: Schema.Types.Mixed, default: {} },
 
         supportedCurrencies: [{ type: String }],
@@ -156,7 +167,10 @@ MerchantAccountSchema.pre(
                                 salt,
                                 callToString(readProperty(existingDoc, "tenantId"))
                             );
-                            assertCredentialsDecrypted(decrypted, "delete the merchant account and add it again");
+                            // Typing every credential again repairs the account in place: nothing old is lost.
+                            if (!isCompleteCredentialSet(readProperty(existingDoc, "provider"), flattenedCreds)) {
+                                assertCredentialsDecrypted(decrypted, "errors.merchantCredentialsUnreadable");
+                            }
                             existingCreds = decrypted;
                         }
                     }

@@ -9,6 +9,8 @@ import mongoose, { type Model } from "mongoose";
 import { decryptCredentials, encryptCredentials, isEncrypted, isRecord } from "@moix197/helpers";
 import MerchantAccount from "@/data/models/MerchantAccounts.model";
 import EmailIntegration from "@/data/models/EmailIntegration.model";
+import merchantAccountConfig from "@/data/config/merchantAccount";
+import { listWriteOnlyFields } from "@moix197/helpers/src/writeOnlyFields";
 
 const KEY = "k".repeat(64);
 const SALT = "s".repeat(32);
@@ -170,7 +172,11 @@ describe.each(models)("%s credentials stored under another key", (_name, model) 
 
         const query = model.updateOne({ _id: DOC_ID }, { $set: { "credentials.a": "new" } });
 
-        await expect(query.exec()).rejects.toThrow(/can't be decrypted/);
+        // User-facing: a plain Error would reach the form as a generic "unexpected error".
+        await expect(query.exec()).rejects.toMatchObject({
+            translationKey: expect.stringMatching(/^errors\.\w+CredentialsUnreadable$/),
+            statusCode: 409,
+        });
     });
 
     it("still lets the whole credentials object be replaced (connecting again)", async () => {
@@ -190,5 +196,37 @@ describe.each(models)("%s credentials stored under another key", (_name, model) 
             .catch(() => undefined);
 
         expect(model.collection.findOne).toHaveBeenCalledWith({ _id: DOC_ID, tenantId: TENANT }, expect.anything());
+    });
+});
+
+describe("a merchant account stored under another key", () => {
+    const CREDENTIAL_KEYS = {
+        mercadopago: ["mp_user_id", "mp_access_token", "mp_webhook_secret"],
+        paypal: ["pp_client_id", "pp_client_secret", "pp_merchant_id"],
+    };
+    const formKeys = listWriteOnlyFields(merchantAccountConfig).flatMap((field) => field.subFields.map((sub) => sub.name));
+
+    function stubAccount(provider: string) {
+        const credentials = encryptCredentials({ old: "1" }, "x".repeat(64), SALT, TENANT.toString());
+        vi.spyOn(MerchantAccount.collection, "findOne").mockImplementation(async () => ({ _id: DOC_ID, tenantId: TENANT, provider, credentials }));
+    }
+    const typed = (keys: string[]) => Object.fromEntries(keys.map((key) => [`credentials.${key}`, `new-${key}`]));
+
+    it("covers every credential the form offers", () => {
+        expect([...formKeys].sort()).toEqual(Object.values(CREDENTIAL_KEYS).flat().sort());
+    });
+
+    // Deleting and re-adding the account would orphan the subscriptions that name its id.
+    it.each(Object.entries(CREDENTIAL_KEYS))("is repaired in place by typing every %s credential", async (provider, keys) => {
+        stubAccount(provider);
+        const update = await runUpdateHooks(MerchantAccount, { $set: typed(keys) });
+        expect(decrypt(update.$set?.credentials)).toEqual(Object.fromEntries(keys.map((key) => [key, `new-${key}`])));
+    });
+
+    it.each(Object.entries(CREDENTIAL_KEYS))("still refuses when one %s credential is missing", async (provider, keys) => {
+        stubAccount(provider);
+        await expect(MerchantAccount.updateOne({ _id: DOC_ID }, { $set: typed(keys.slice(1)) }).exec()).rejects.toMatchObject({
+            translationKey: "errors.merchantCredentialsUnreadable",
+        });
     });
 });

@@ -723,6 +723,10 @@ const errors = {
 
     /** Thrown when the user is not assigned to the item they are trying to update */
     notAssignedToItem:      { en: "You need to be assigned to this item to make updates",        es: "Debe estar asignado a este elemento para realizar actualizaciones" },
+    /** Thrown when single merchant credentials are saved but the stored ones can't be decrypted (encryption key changed) */
+    merchantCredentialsUnreadable: { en: "The saved credentials can't be read any more. Enter all of this provider's credentials again and save.", es: "Ya no se pueden leer las credenciales guardadas. Ingresa de nuevo todas las credenciales de este proveedor y guarda." },
+    /** Thrown when the stored email credentials can't be decrypted (encryption key changed) */
+    emailCredentialsUnreadable: { en: "The saved credentials can't be read any more. Connect the email account again.", es: "Ya no se pueden leer las credenciales guardadas. Conecta de nuevo la cuenta de correo." },
     /** Thrown when the item to be deleted is not found in the database */
     itemNotFound:           { en: "Item not found",                                              es: "Elemento no encontrado" },
     /** Thrown when the category config sets `preventDelete` (e.g. invoices) */
