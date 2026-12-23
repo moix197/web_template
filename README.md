@@ -4399,8 +4399,8 @@ It prints `NAME=value` for derived secrets and `NAME=(explicit, not printed)` fo
 npm install              # Install dependencies
 npm run dev              # Start development server (port 3000)
 npm run build            # Build all packages and apps
-npm run lint             # ESLint, every workspace (turbo); no explicit `any` anywhere
-npm run typecheck        # tsc --noEmit, every workspace (turbo)
+npm run lint             # ESLint, every workspace (turbo); no explicit `any` or undescribed ts-comments, no `!` or `as unknown as` outside tests
+npm run typecheck        # tsc --noEmit, every workspace (turbo); strict + noUncheckedIndexedAccess, tests included
 npm test                 # Vitest, all projects listed in vitest.config.ts
 npm run test:coverage    # Same, with v8 coverage report
 ```
