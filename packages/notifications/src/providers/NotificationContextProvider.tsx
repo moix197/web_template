@@ -4,13 +4,14 @@ import {
     useEffect,
     useCallback,
     useMemo,
+    useRef,
     ReactNode,
     useContext,
 } from "react";
 import { Toaster } from "@moix197/base-ui";
 
 // Define action button for notifications
-interface NotificationAction {
+export interface NotificationAction {
     label: string;
     onClick: () => void;
     primary?: boolean;
@@ -34,7 +35,7 @@ interface NotificationActions {
 }
 
 // Define the shape of each notification
-interface Notification {
+export interface Notification {
     id: number;
     err?: boolean;
     title: string;
@@ -58,7 +59,7 @@ export default function NotificationContainer({
     children: ReactNode;
 }) {
     const [notifications, setNotifications] = useState<Notification[]>([]);
-    const [notificationId, setNotificationId] = useState(0);
+    const lastId = useRef(0);
 
     // Function to show a new notification
     const showNotification = useCallback(
@@ -73,8 +74,8 @@ export default function NotificationContainer({
                 countdown,
                 onCountdownComplete,
             } = result;
-            const id = notificationId + 1;
-            setNotificationId(id);
+            // A ref, not state: two calls in one handler need different ids
+            const id = ++lastId.current;
 
             const newNotification: Notification = {
                 id,
@@ -107,7 +108,7 @@ export default function NotificationContainer({
                 }, autoHideDuration);
             }
         },
-        [notificationId]
+        []
     );
 
     // Function to dismiss a notification manually

@@ -21,6 +21,7 @@ import {
     toSafeRelativePath,
 } from "@moix197/helpers";
 import {
+    Notification,
     NotificationContainer,
     useNotificationActions,
 } from "@moix197/notifications";
@@ -304,6 +305,7 @@ function LoginContent() {
 export default function LoginPage() {
     return (
         <NotificationContainer>
+            <Notification />
             <Suspense fallback={<div>Loading...</div>}>
                 <LoginContent />
             </Suspense>
