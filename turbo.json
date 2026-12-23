@@ -14,7 +14,8 @@
                 "!.next/cache/**"
             ],
             "env": [
-                "VERCEL"
+                "VERCEL",
+                "BASE_URL"
             ]
         },
         "@moix197/rate-limit#build": {

@@ -6,6 +6,9 @@ import { FeaturesSection } from "@/components/landing/FeaturesSection";
 import { TeamRolesSection } from "@/components/landing/TeamRolesSection";
 import { FinalCtaSection } from "@/components/landing/FinalCtaSection";
 import { FAQSection } from "@/components/landing/FAQSection";
+import { getSiteUrl } from "@/lib/siteUrl";
+
+const siteUrl = getSiteUrl();
 
 export const metadata: Metadata = {
 	title: "Timioo — Project Management for Wedding Videographers",
@@ -23,9 +26,7 @@ export const metadata: Metadata = {
 		description:
 			"One structured workflow for your clients, filming sessions, tasks, and deliverables.",
 	},
-	alternates: {
-		canonical: "https://timioo.com",
-	},
+	...(siteUrl ? { alternates: { canonical: siteUrl } } : {}),
 };
 
 const faqJsonLd = {

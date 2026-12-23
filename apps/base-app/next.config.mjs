@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 import path from "path";
 import { fileURLToPath } from "url";
+import { getImageRemotePatterns } from "./imageRemotePatterns.mjs";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -61,12 +62,7 @@ const nextConfig = {
         "@moix197/workspaces",
     ],
     images: {
-        remotePatterns: [
-            {
-                protocol: "https",
-                hostname: "rojdgmekxxsgaheyuzhz.supabase.co",
-            },
-        ],
+        remotePatterns: getImageRemotePatterns(process.env),
     },
     async headers() {
         return [{ source: "/:path*", headers: securityHeaders }];

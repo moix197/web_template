@@ -34,6 +34,7 @@ ARG NEXT_PUBLIC_SUPABASE_URL
 ARG NEXT_PUBLIC_SUPABASE_ANON_KEY
 ARG NEXT_PUBLIC_REALTIME_WS_URL
 ARG NEXT_PUBLIC_API_URL
+ARG NEXT_PUBLIC_IMAGE_BASE_URL
 
 # Set environment variables for build (Next.js needs NEXT_PUBLIC_* at build time)
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -45,7 +46,8 @@ ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 
 # Build the application using Turbo
 # This will build all packages and the base-app
-RUN npm run build
+# An empty image URL is unset, so Next.js does not inline "" over the runtime value
+RUN if [ -z "$NEXT_PUBLIC_IMAGE_BASE_URL" ]; then unset NEXT_PUBLIC_IMAGE_BASE_URL; fi; npm run build
 
 # ================================
 # Stage 3: Runner (Production)

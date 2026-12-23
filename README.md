@@ -4,15 +4,48 @@
 
 **A data-driven Next.js monorepo that auto-generates CRUD operations, forms, and UI components from simple configuration files.**
 
-## 🚀 Quick Start_
+## 🚀 Quick Start
+
+**With Docker (nothing else to install).** MongoDB, Redis and a local inbox are included. Create `.env` in the repo root:
 
 ```bash
-npm install     # Install dependencies
-npm run dev     # Start development server
-npm run build   # Build for production
+APP_SECRET=<output of: openssl rand -hex 32>
+SYSTEM_OWNER_EMAIL=you@example.com   # your address: the first sign-in owns the system
 ```
 
-Open [http://localhost:3000](http://localhost:3000) to see your app.
+Then run `docker compose up`, open [http://localhost:3000](http://localhost:3000), sign in with that address and click the link that arrives in the local inbox at [http://localhost:8025](http://localhost:8025). Details: [Docker Deployment](#-docker-deployment).
+
+**With Node (hot reload).** You need a MongoDB **replica set** (transactions do not work without one) and a way to send the sign-in email. Both can run in Docker:
+
+```bash
+docker run -d --name web-template-mongo -p 127.0.0.1:27017:27017 mongo:7.0 --replSet rs0
+docker exec web-template-mongo mongosh --quiet --eval "rs.initiate({_id:'rs0',members:[{_id:0,host:'localhost:27017'}]})"
+docker run -d --name web-template-mail -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit:v1.34.1
+```
+
+If `mongosh` cannot connect yet, wait a few seconds and repeat the second command. Create `apps/base-app/.env.local`:
+
+```bash
+DB_CONN_STRING=mongodb://localhost:27017/?replicaSet=rs0
+DB_NAME=web_template
+APP_SECRET=<output of: openssl rand -hex 32>   # derives the session secret and the other internal ones
+SYSTEM_OWNER_EMAIL=you@example.com
+NEXTAUTH_URL=http://localhost:3000
+BASE_URL=http://localhost:3000
+SMTP_URL=smtp://localhost:1025
+EMAIL_FROM=no-reply@localhost
+NEXT_PUBLIC_REALTIME_WS_URL=http://localhost:4001
+REALTIME_URL=http://localhost:4001
+ENABLE_QUEUE_WORKERS=false                     # no Redis needed
+```
+
+```bash
+npm ci            # Install dependencies
+npm run dev:app   # App on :3000 and realtime server on :4001
+npm run build     # Build for production
+```
+
+`npm run dev` does the same but first starts a local Redis with `docker-compose`; use it with `ENABLE_QUEUE_WORKERS=true` and `REDIS_HOST=localhost`. Every variable is listed in [Environment Variables](#️-environment-variables).
 
 **Requirements:** Node >= 22.22.2 (the repo pins Node 22 in `.nvmrc`) and MongoDB server >= 4.2 (Docker and tests use 7.0), both required by Mongoose 9 / MongoDB driver 7. Mongoose 9 hooks take no `next` callback: a `pre` hook returns (or awaits) to continue and throws to fail; `apps/base-app/src/__tests__/mongooseHooksNoNext.test.ts` fails on any `.pre(..., function (next` in source. Update pipelines (`updateOne(filter, [ ... ])`) are refused unless the query passes `{ updatePipeline: true }`.
 
@@ -22,18 +55,39 @@ Open [http://localhost:3000](http://localhost:3000) to see your app.
 
 ```
 ├── apps/
-│   └── base-app/           # Main Next.js application
+│   ├── base-app/               # Main Next.js application
+│   └── mcp-server/             # MCP server that describes this codebase to AI tools
 └── packages/
-    ├── auth/               # Authentication system
-    ├── dashboard/          # Dashboard functionality
-    ├── db/                 # Database operations
-    ├── validation/         # Form validation
-    ├── payments/           # Payment integrations
-    ├── queue/              # BullMQ job queue system
-    ├── mailer/             # Email service (SES + queue)
-    ├── base-ui/            # Core UI components
-    └── helpers/            # Shared utilities
+    ├── ai/                    # LLM client
+    ├── ai-email/              # AI email drafts
+    ├── base-dashboard/        # @moix197/dashboard: dashboard UI
+    ├── base-ui/               # Core UI components
+    ├── book/                  # Book editor
+    ├── db/                    # Database operations
+    ├── email-integrations/    # Gmail connection
+    ├── filex_explorer/        # @moix197/file_explorer: file explorer and storage
+    ├── forms/                 # Forms
+    ├── helpers/               # Shared utilities (frontend and backend)
+    ├── i18n/                  # Translations
+    ├── mailer/                # Email service (SES or SMTP, queue)
+    ├── next-server/           # API route handler and middleware
+    ├── next-ui/               # Next.js UI components
+    ├── notifications/         # Notifications
+    ├── observability/         # Logging, metrics, circuit breaker
+    ├── payments/              # Payment integrations
+    ├── pdf_handler/           # PDF handling
+    ├── queue/                 # Background jobs (BullMQ or inline)
+    ├── rate-limit/            # Rate limiting
+    ├── realtime-server/       # Socket.io server (separate process)
+    ├── server-helpers/        # Backend-only utilities
+    ├── test-utils/            # Test database, fixtures and mocks
+    ├── text_editor/           # @moix197/text-editor: rich text editor
+    ├── validation/            # Form validation
+    ├── web_auth/              # @moix197/auth: authentication
+    └── workspaces/            # Workspaces
 ```
+
+A folder is imported as `@moix197/<folder>` unless its comment gives another name.
 
 ## ⚡ Core Features
 
@@ -1285,7 +1339,7 @@ These fields continue to work but new code should use the `dates` array for indu
 
 -   **Headers** (`apps/base-app/next.config.mjs` `headers()`): `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY` + enforced CSP `frame-ancestors 'none'` (the app is not embedded anywhere), `Permissions-Policy`, and HSTS in production only. Works in both standalone and `VERCEL` builds.
 -   **CSP rollout**: the full policy ships as `Content-Security-Policy-Report-Only` (`cspReportOnly` in `next.config.mjs`). Watch the browser console for violations on real flows (PayPal, MercadoPago, Supabase storage, video embeds), adjust the allow-lists, then promote it by changing the header key to `Content-Security-Policy` (keep `'unsafe-inline'` for scripts until the theme bootstrap script uses a nonce).
--   **CI**: `npm audit --omit=dev --audit-level=high` runs non-blocking (`continue-on-error`) until the current high/critical prod advisories are fixed, then becomes blocking; the moderate report is non-blocking; CodeQL and gitleaks run in `.github/workflows/`; Dependabot opens weekly grouped npm and GitHub Actions updates. gitleaks needs a `GITLEAKS_LICENSE` secret only for organization-owned repos.
+-   **CI**: `npm audit --omit=dev --audit-level=high` is blocking: a new high/critical advisory in a production dependency fails CI, and so blocks deploys, until it is updated; the moderate report is non-blocking; CodeQL and gitleaks run in `.github/workflows/`; Dependabot opens weekly grouped npm and GitHub Actions updates. gitleaks needs a `GITLEAKS_LICENSE` secret only for organization-owned repos.
 -   **Coverage**: `npm run test:coverage` prints a summary and writes `coverage/` (no thresholds yet).
 -   **Route boundaries**: `error.tsx`, `global-error.tsx`, `not-found.tsx` and `loading.tsx` in `apps/base-app/src/app` (plus dashboard `error.tsx`/`loading.tsx`) show a generic message with a retry button and never print the error message or stack. The manual PayPal harness at `/dashboard/[tenantSlug]/test-paypal-payment` returns 404 in production.
 
@@ -4241,6 +4295,8 @@ MCP_PORT=5050                                       # http transport port
 
 **URLs.** Only validated: one app URL must exist and differing origins warn. Unifying `NEXT_PUBLIC_APP_URL`, `BASE_URL`, `NEXTAUTH_URL`, `AUTH_URL`, `WEBHOOK_BASE_URL`, `PAYMENTS_PUBLIC_BASE_URL` and `REALTIME_URL` into one variable is deferred: they are read at about 30 sites with different fallbacks and the `NEXT_PUBLIC_*` ones are inlined at build time.
 
+**Public site URL.** `sitemap.xml`, `robots.txt` and the landing page's canonical link use the first valid one of `NEXT_PUBLIC_APP_URL`, `BASE_URL`, `NEXTAUTH_URL` (`getSiteUrl`, `apps/base-app/src/lib/siteUrl.ts`). With none set they name no site. In Docker the canonical link appears once the prebuilt landing page is regenerated (up to 4 hours after start), because the image is built without the URL.
+
 **Extending.** Add a rule file under `config/env/rules/` built with `defineEnvRule` and add one entry to `envRules` in `schema.ts`. Declare an error only through `errorIfBreaksToday` and only when the rollout rule holds. Knobs live in the table in `rules/knobs.ts` (`{ name, kind, default, min, max, values }`; `default` is documentation, the read site owns the real default; each kind is checked by a small Zod schema); a test fails if a listed name is no longer read anywhere (`env.NAME` or a quoted name, comments excluded). Leaf format checks (URI shape, ObjectId, integer/enum/cron shape, minimum length) go through `matchesSchema(env, name, schema)` in `ruleKit.ts`, which returns only a boolean so values never reach an issue. `RATE_LIMIT_NO_IP_*` is intentionally excluded from the table: it is read through `noIpSiteWideLimit`. **Feature-gated rules.** `FEATURE_ENV_RULES` (`config/env/rules/features.ts`) holds rules that fire only when the deployment enables a feature. `EnvContext.features` comes from `deploymentFeaturesFromEnv(env)` (`lib/industryFeatures.ts`): the features some enabled workspace industry has, computed from the given env map only (no `process.env`, no DB), or `null` when `ENABLED_INDUSTRIES` is invalid (the `enabled-industries` rule reports that and feature rules stay silent). `deploymentFeatures()` shares its helper. Feature rules are additive only: they warn, never throw, and never suppress or reword an existing rule's issue. `files` has no rule on purpose: `storage` and `vercel-mode` already report every storage variable when files is on, and when it is off the only action would be suppressing `storage-local`, which additive rules may not do.
 
 ### System seed: automatic first-boot bootstrap
@@ -4429,7 +4485,7 @@ Free-tier alternative to the Docker stack: **Vercel Hobby + MongoDB Atlas M0 + S
 ### 1. Create the services
 
 1. **MongoDB Atlas M0** (free): create a cluster and a database user. Under Network Access allow `0.0.0.0/0` (Vercel has no fixed egress IPs). Copy the `mongodb+srv://` URI.
-2. **Supabase** (free): create a project and a storage bucket named `files`. Copy the project URL, anon key and service role key. If you render Supabase images with `next/image`, add your project host to `images.domains` in `apps/base-app/next.config.mjs` (it currently lists the template's host).
+2. **Supabase** (free): create a project and a storage bucket named `files`. Copy the project URL, anon key and service role key. `next/image` accepts the hosts of `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_IMAGE_BASE_URL`, read at build time (`apps/base-app/imageRemotePatterns.mjs`).
 3. **System tenant: nothing to seed.** Set `SYSTEM_OWNER_EMAIL` in the Vercel env; the first request (any API route, sign-in or the cron tick) creates the system tenant, owner and plans exactly once, even when several instances cold-start together (see [System seed: automatic first-boot bootstrap](#system-seed-automatic-first-boot-bootstrap)). The cold start that bootstraps pays up to 8 s extra. `npm run seed:system` is optional; an already set `SYSTEM_TENANT_ID` / `SYSTEM_DEFAULT_PLAN_ID` keeps working unchanged.
 4. **Google OAuth**: add `https://<your-domain>/api/auth/callback/google` as an authorized redirect URI.
 5. **Email**: set `SMTP_URL` (`smtp://user:pass@host:587` or `smtps://user:pass@host:465`, no bundled inbox on Vercel) or the `AWS_SES_*` triple; see [`packages/mailer/README.md`](packages/mailer/README.md#transport-configuration-smtp_url-or-aws-ses). Vercel functions need an outbound SMTP port 587 or 465.
@@ -4953,11 +5009,23 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f
 -   Runs on all pushes/PRs to `main` and `develop`
 -   Validates: lint, build, test, security audit
 -   Does NOT deploy - validation only
--   Runs typecheck, lint (`npm run lint`: turbo, every workspace), tests, build, Vercel-mode build and `npm audit` (informational)
+-   Runs typecheck, lint (`npm run lint`: turbo, every workspace), unit and integration tests, build, Vercel-mode build and `npm audit` (blocks on high/critical advisories in production dependencies)
 -   Reusable (`workflow_call`): `deploy-staging.yml` and `deploy-production.yml` run it first (`needs: ci`) and only deploy if it passes
 -   Node 22 (`.nvmrc`, `engines`, Dockerfiles, CI)
+-   `deploy-production.yml` only runs from `main` and needs the typed confirmation `DEPLOY`. The check lives in the workflow file, so also restrict the `production` environment to `main` in the GitHub settings
+-   Actions are pinned to commit SHAs with the version in a comment; Dependabot updates both
 
 **GitHub repository/environment variables for deploys:** set `STAGING_URL` (staging environment) and `PRODUCTION_URL` (production environment), e.g. `https://app.example.com`. They populate the environment URL shown on deployments.
+
+Every deploy rewrites the server's `.env`. Set these per environment (staging and production); when one is missing in GitHub the deploy keeps the value already in the server's `.env`, or leaves the line out and logs a warning, and never writes an empty value:
+
+| Name | Kind | Value |
+|---|---|---|
+| `APP_SECRET` | secret | `openssl rand -hex 32`; never change it once live |
+| `CRON_SECRET`, `HEALTH_SECRET` | secret | optional with `APP_SECRET` (derived from it) |
+| `RATE_LIMIT_TRUSTED_PROXY` | variable | number of reverse proxies that append `X-Forwarded-For`, e.g. `1` |
+| `APP_BIND_ADDRESS` | variable | `127.0.0.1` when the reverse proxy runs on the same host |
+| `RATE_LIMIT_REQUIRE_CLIENT_IP` | variable | `true` to refuse to start without a known client IP; set it only after `RATE_LIMIT_TRUSTED_PROXY` |
 
 **Future Enhancement:** Update deployment workflows to build and push Docker images to GitHub Container Registry (ghcr.io)
 
@@ -5053,7 +5121,7 @@ in order to run the replica set the first tmie you need to :
 
 ### Connect to mongo replica set in server,
 
-1. Create a tunnel by runing this command in a terminal ssh -L 27018:localhost:27017 deploy-staging@94.72.117.179 -N
+1. Create a tunnel by running this command in a terminal: `ssh -L 27018:localhost:27017 <ssh-user>@<server-host> -N`
 2. Then connect trough mongoDB compass witht the correct conneciton string.
 
 ---

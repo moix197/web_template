@@ -4,6 +4,7 @@ export default defineConfig({
     oxc: { jsx: { runtime: "automatic" } },
     test: {
         globals: true,
+        globalSetup: ["./src/db/globalSetup.ts"],
         include: ["src/__tests__/**/*.test.ts"],
         // mongodb-memory-server boots a real Mongo process; the default 5s
         // hook timeout can flake on cold starts (first-run binary download

@@ -1,7 +1,12 @@
 import type { MetadataRoute } from "next";
+import { getSiteUrl } from "@/lib/siteUrl";
+
+// The site URL is a runtime setting: one Docker image serves several environments.
+export const dynamic = "force-dynamic";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-	const baseUrl = "https://timioo.com";
+	const baseUrl = getSiteUrl();
+	if (!baseUrl) return [];
 
 	return [
 		{

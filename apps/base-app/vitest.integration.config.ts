@@ -9,6 +9,7 @@ export default defineConfig({
     resolve: baseConfig.resolve,
     test: {
         globals: true,
+        globalSetup: ["../../packages/test-utils/src/db/globalSetup.ts"],
         environment: "node",
         include: ["src/__tests__/integration/**/*.test.ts"],
         // First run downloads the mongodb-memory-server binary.

@@ -8,6 +8,7 @@ export default defineConfig({
     oxc: { jsx: { runtime: "automatic" } },
     test: {
         globals: true,
+        globalSetup: ["../../packages/test-utils/src/db/globalSetup.ts"],
         environment: "node",
         include: [
             "src/__tests__/**/*.test.ts",

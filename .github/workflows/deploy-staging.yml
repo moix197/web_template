@@ -5,6 +5,10 @@ on:
     branches:
       - develop
 
+# GHCR pushes use the GHCR_TOKEN secret, so the built-in token only reads the code.
+permissions:
+  contents: read
+
 jobs:
   ci:
     name: CI
@@ -21,13 +25,13 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -35,7 +39,7 @@ jobs:
 
       - name: Extract metadata for Docker
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
@@ -44,7 +48,7 @@ jobs:
             staging
 
       - name: Build and push App Docker image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5.4.0
         with:
           context: .
           file: ./Dockerfile
@@ -58,9 +62,10 @@ jobs:
             NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
             NEXT_PUBLIC_REALTIME_WS_URL=${{ vars.NEXT_PUBLIC_REALTIME_WS_URL }}
             NEXT_PUBLIC_API_URL=${{ vars.NEXT_PUBLIC_API_URL }}
+            NEXT_PUBLIC_IMAGE_BASE_URL=${{ secrets.NEXT_PUBLIC_IMAGE_BASE_URL || vars.NEXT_PUBLIC_IMAGE_BASE_URL }}
 
       - name: Build and push Realtime Docker image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5.4.0
         with:
           context: .
           file: ./Dockerfile.realtime
@@ -73,11 +78,11 @@ jobs:
       - name: Log deployment
         run: |
           echo "Auto-deploying to staging"
-          echo "Triggered by: ${{ github.actor }}"
-          echo "Commit: ${{ github.sha }}"
+          echo "Triggered by: $GITHUB_ACTOR"
+          echo "Commit: $GITHUB_SHA"
 
       - name: Copy docker-compose.yml to server
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
@@ -87,7 +92,7 @@ jobs:
           target: ${{ secrets.SERVER_PATH || '/home/deploy-staging' }}
 
       - name: Deploy to staging server
-        uses: appleboy/ssh-action@v1.0.3
+        uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262 # v1.0.3
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
@@ -96,6 +101,8 @@ jobs:
           script: |
             # Navigate to application directory
             cd ${{ secrets.SERVER_PATH || '/home/deploy-staging' }}
+
+            previous_env="$(cat .env 2>/dev/null || true)"
 
             # Create .env file with all secrets (idempotent)
             cat > .env <<'ENV_EOF'
@@ -158,7 +165,6 @@ jobs:
             # Redis
             REDIS_HOST=redis
             REDIS_PORT=6379
-            REDIS_PASSWORD=${{ secrets.REDIS_PASSWORD }}
             REDIS_DB=0
             REDIS_TLS_ENABLED=false
 
@@ -193,6 +199,28 @@ jobs:
             BASE_URL=${{ secrets.BASE_URL || vars.BASE_URL }}
             NODE_ENV=${{ vars.NODE_ENV || 'staging' }}
             ENV_EOF
+
+            # Values that may live in GitHub or only on the server. An empty one is
+            # never written: the server's previous value is kept, else the line is
+            # left out and the app uses its default.
+            while IFS= read -r line; do
+              name="${line%%=*}"
+              if [ -n "${line#*=}" ]; then
+                printf '%s\n' "$line" >> .env
+              elif kept="$(printf '%s\n' "$previous_env" | grep "^${name}=." | tail -n 1)" && [ -n "$kept" ]; then
+                printf '%s\n' "$kept" >> .env
+                echo "$name is not set in GitHub: kept the server's value"
+              else
+                echo "WARNING: $name is not set in GitHub or on the server"
+              fi
+            done <<'OPTIONAL_ENV_EOF'
+            APP_SECRET=${{ secrets.APP_SECRET }}
+            CRON_SECRET=${{ secrets.CRON_SECRET }}
+            HEALTH_SECRET=${{ secrets.HEALTH_SECRET }}
+            RATE_LIMIT_TRUSTED_PROXY=${{ vars.RATE_LIMIT_TRUSTED_PROXY }}
+            RATE_LIMIT_REQUIRE_CLIENT_IP=${{ vars.RATE_LIMIT_REQUIRE_CLIENT_IP }}
+            APP_BIND_ADDRESS=${{ vars.APP_BIND_ADDRESS }}
+            OPTIONAL_ENV_EOF
 
             # Secure the .env file (only deploy-staging can read)
             chmod 600 .env

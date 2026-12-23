@@ -243,6 +243,13 @@ do not reduce it without confirming the cache is warm.
 the pin keeps every suite on production's 7.0 server line
 (`mongo:7.0` in `docker-compose.override.yml`) and reuses the cached binary.
 
+### One download per run
+
+`src/db/globalSetup.ts` fetches the binary before any vitest worker starts.
+List it as `globalSetup` in every vitest config whose tests call
+`setupTestDb()`: without a cached binary, parallel test files would each
+download it and one fails renaming the archive (`ENOENT ... .downloading`).
+
 ### CI cache
 
 The downloaded binary lives at `~/.cache/mongodb-binaries/` on Linux/macOS

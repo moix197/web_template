@@ -1,19 +1,21 @@
+# A pattern without a leading **/ only matches at the repo root, not in apps/* or packages/*.
+
 # Dependencies
-node_modules
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
+**/node_modules
+**/npm-debug.log*
+**/yarn-debug.log*
+**/yarn-error.log*
+**/.pnpm-debug.log*
 
 # Build outputs
-.next
-.turbo
-dist
-build
-out
+**/.next
+**/.turbo
+**/dist
+**/build
+**/out
 
 # Environment files (use docker-compose env instead)
-.env*
+**/.env*
 !.env.docker.example
 
 # Git
@@ -27,24 +29,24 @@ out
 # IDE
 .vscode
 .idea
-*.swp
-*.swo
-*~
+**/*.swp
+**/*.swo
+**/*~
 
 # OS files
-.DS_Store
-Thumbs.db
+**/.DS_Store
+**/Thumbs.db
 
 # Logs
-logs
-*.log
+**/logs
+**/*.log
 
 # Testing
-coverage
-.nyc_output
-*.lcov
+**/coverage
+**/.nyc_output
+**/*.lcov
 
-# Documentation
+# Documentation (root only: package docs stay in the context)
 *.md
 !README.md
 
@@ -57,13 +59,13 @@ docker-compose*.yml
 .editorconfig
 .eslintrc*
 .prettierrc*
-tsconfig.tsbuildinfo
+**/tsconfig.tsbuildinfo
 
 # PM2
 ecosystem*.config.js
 .pm2
 
 # Temporary files
-tmp
-temp
-*.tmp
+**/tmp
+**/temp
+**/*.tmp
