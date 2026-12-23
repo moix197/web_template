@@ -15,7 +15,7 @@ import type { UrlParamSpecMap } from "./useUrlState";
  *
  * Rules (must stay in sync with `useUrlState`'s hydration `useEffect`):
  * - Spec entries without a `localStorage` config are never read.
- * - `null` or `""` raw values → skip (no param emitted).
+ * - `null` or `""` values, raw or as stored JSON → skip (no param emitted).
  * - `kind: "record"` → JSON.parse; each non-empty entry key becomes a top-level
  *   URL param. Keys matching the spec's `reserved` list are excluded. Empty-string
  *   values are excluded.
@@ -57,11 +57,14 @@ export function buildUrlParamsFromStorage(
             } else {
                 // "string" | "enum" — stored as JSON; unwrap before setting URL param so value is raw ("all", not '"all"').
                 // Inner try handles legacy raw values (e.g. 'all' → JSON.parse throws → fall back to raw).
+                let value: unknown = raw;
                 try {
-                    params.set(urlKey, JSON.parse(raw));
+                    value = JSON.parse(raw);
                 } catch {
-                    params.set(urlKey, raw);
+                    // legacy raw value
                 }
+                // `""` / null: saved as "nothing chosen", so no param.
+                if (value !== "" && value !== null) params.set(urlKey, String(value));
             }
         } catch {
             // Malformed JSON for record kind — skip this entry.
