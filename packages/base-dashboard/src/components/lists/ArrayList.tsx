@@ -35,7 +35,10 @@ import FormDrawer from "@moix197/forms/src/components/FormDrawer";
 import FormModal from "@moix197/forms/src/components/FormModal";
 import { DashboardDataContext } from "../../providers/DashboardDataContextProvider";
 import { useTenantTimezone } from "../../hooks/useTenantTimezone";
-import { useNotificationActions } from "@moix197/notifications";
+import {
+    notificationFromResponse,
+    useNotificationActions,
+} from "@moix197/notifications";
 import type { UpdateCbOptions, UpdateCbFn } from "../../types/updateCb";
 import type { DashboardItem } from "../../types/dashboard.types";
 import type {
@@ -121,8 +124,8 @@ function ArrayList({
     const { showNotification } = useNotificationActions();
     const tenantTz = useTenantTimezone();
     const [componentValues, setComponentValues] = useState(existingValues);
-    const [drawerValues, setDrawerValues] = useState(
-        {} as Record<string, DrawerSlot>,
+    const [drawerValues, setDrawerValues] = useState<Record<string, DrawerSlot>>(
+        {},
     );
     const [isLoading, setIsLoading] = useState(false);
     //TODO REMOVE DASHBOARD DATA CONTEXT FROM HERE
@@ -209,7 +212,8 @@ function ArrayList({
     const DISPLAY_MODES = ["list", "table", "timeline"] as const;
     function toggleDisplayMode() {
         const currentIndex = DISPLAY_MODES.indexOf(activeDisplayMode);
-        const next = DISPLAY_MODES[(currentIndex + 1) % DISPLAY_MODES.length];
+        const next =
+            DISPLAY_MODES[(currentIndex + 1) % DISPLAY_MODES.length] ?? "list";
         setActiveDisplayMode(next);
         setLocalStorage(displayModeKey, next);
     }
@@ -240,7 +244,7 @@ function ArrayList({
 
         const result = await postCall("/api/update", postItem);
 
-        showNotification(result);
+        showNotification(notificationFromResponse(result));
         setIsLoading(false);
 
         /*if (!result?.err) {
@@ -257,7 +261,7 @@ function ArrayList({
                 id: item._id,
                 activeTenant: { _id: activeTenantId },
             });
-            showNotification(result);
+            showNotification(notificationFromResponse(result));
             setIsLoading(false);
         } else {
             // Embedded array items — filter from parent and update
@@ -682,8 +686,13 @@ function ArrayList({
                         }
                         resetValues={() => setDrawerValues({})}
                         cb={async (options: UpdateCbOptions) => {
-                            const activeIndex =
-                                drawerValues[sectionKey].activeItemIndex;
+                            const slot = drawerValues[sectionKey];
+                            if (slot === undefined) {
+                                throw new TypeError(
+                                    "Cannot read properties of undefined (reading 'activeItemIndex')",
+                                );
+                            }
+                            const activeIndex = slot.activeItemIndex;
 
                             return await updateCb({
                                 ...options,

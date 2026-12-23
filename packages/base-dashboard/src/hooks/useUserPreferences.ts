@@ -7,6 +7,8 @@ import {
     DEFAULT_PREFERENCES,
     type UserPreferences,
     type PreferencePatch,
+    isRecord,
+    readProperty,
 } from "@moix197/helpers";
 import { postCall } from "@moix197/base-ui";
 
@@ -63,12 +65,12 @@ export function useUserPreferences(): UseUserPreferencesReturn {
     // `data.length === 0` → resolved but no doc exists (first-time user)
     // `data.length >= 1` → doc exists; use data[0].preferences
     const isLoading = data === null;
-    const hasDoc = !isLoading && data!.length > 0;
-    const preferences: UserPreferences = hasDoc
-        ? { ...DEFAULT_PREFERENCES, ...data![0].preferences }
+    const firstDoc = data !== null && data.length > 0 ? data[0] : undefined;
+    const preferences: UserPreferences = firstDoc
+        ? { ...DEFAULT_PREFERENCES, ...firstDoc.preferences }
         : DEFAULT_PREFERENCES;
 
-    const docId = hasDoc ? data![0]._id : null;
+    const docId = firstDoc ? firstDoc._id : null;
     const isUpdatingRef = useRef(false);
 
     // Refs for values used inside updatePreference — reading via refs keeps
@@ -99,13 +101,13 @@ export function useUserPreferences(): UseUserPreferencesReturn {
                     ? { _id: ctxRef.current.activeTenantId }
                     : null;
 
-                if (!isLoading && data!.length === 0) {
+                if (data !== null && data.length === 0) {
                     // No existing document.
                     // Open = key absent = sparse no-op — only create on a close patch.
                     if (isUnset) return;
 
                     const merged = applyDotPath(
-                        { ...DEFAULT_PREFERENCES } as Record<string, unknown>,
+                        { ...DEFAULT_PREFERENCES },
                         path,
                         patch.value,
                     );
@@ -117,8 +119,13 @@ export function useUserPreferences(): UseUserPreferencesReturn {
                         },
                     });
 
-                    if (result?.err) {
-                        throw new Error(result.message || "Failed to save preference");
+                    if (readProperty(result, "err")) {
+                        throw new Error(
+                            String(
+                                readProperty(result, "message") ||
+                                    "Failed to save preference",
+                            ),
+                        );
                     }
 
                     if (ctxRef.current?.clearCategoryCache) {
@@ -127,14 +134,17 @@ export function useUserPreferences(): UseUserPreferencesReturn {
                 } else {
                     // Document exists — apply optimistic update immediately.
                     const merged = applyDotPath(
-                        { ...preferencesRef.current } as Record<string, unknown>,
+                        { ...preferencesRef.current },
                         path,
                         isUnset ? undefined : patch.value,
                         isUnset,
                     );
+                    if (docId === null) {
+                        throw new Error("userPreferences document id is missing");
+                    }
                     optimisticUpdateRef.current(
                         "userPreferences",
-                        docId!,
+                        docId,
                         { preferences: merged },
                         {
                             category: "userPreferences",
@@ -194,10 +204,9 @@ export function applyDotPath(
         }
         return { ...obj, [path]: value };
     }
-    const [head, ...rest] = parts;
-    const nested = (obj[head] && typeof obj[head] === "object"
-        ? obj[head]
-        : {}) as Record<string, unknown>;
+    const [head = "", ...rest] = parts; // split() yields at least one part
+    const child = obj[head];
+    const nested = isRecord(child) ? child : {};
     return {
         ...obj,
         [head]: applyDotPath(nested, rest.join("."), value, unset),

@@ -27,8 +27,7 @@ export function buildUrlParamsFromStorage(
 ): URLSearchParams {
     const params = new URLSearchParams();
 
-    for (const specKey of Object.keys(spec)) {
-        const entry = spec[specKey];
+    for (const [specKey, entry] of Object.entries(spec)) {
         if (!entry.localStorage) continue;
 
         const raw = getStorageValue(entry.localStorage.key);

@@ -29,7 +29,7 @@ function interpolateValue(value: unknown, context: WidgetContext): unknown {
     if (typeof value === "string") return interpolateText(value, context);
     if (typeof value === "object" && value !== null) {
         if (Array.isArray(value)) {
-            return value.map((item) => interpolateValue(item, context));
+            return value.map((item: unknown) => interpolateValue(item, context));
         }
         return interpolateRecord(value, context);
     }
@@ -43,7 +43,7 @@ function interpolateText(value: string, context: WidgetContext): string | undefi
         return context[varName];
     }
     // Replace {placeholder} in strings like URLs
-    return value.replace(/\{(\w+)\}/g, (_, key) => context[key] || "");
+    return value.replace(/\{(\w+)\}/g, (_: string, key: string) => context[key] || "");
 }
 
 function interpolateRecord(value: object, context: WidgetContext): Record<string, unknown> {

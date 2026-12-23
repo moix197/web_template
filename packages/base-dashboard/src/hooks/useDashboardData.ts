@@ -47,7 +47,8 @@ function matchesSelector(
             readProperty(item, "seqId") == selector
         );
     } else if (isPlainObject(selector)) {
-        const key = Object.keys(selector)[0];
+        // An empty selector reads the property named "undefined", as indexing with undefined did.
+        const key = String(Object.keys(selector)[0]);
         // Direct read semantics: a null/undefined row throws.
         return readPropertyStrict(item, key) == selector[key];
     }

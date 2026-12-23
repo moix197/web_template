@@ -151,7 +151,7 @@ describe("useScopeManager", () => {
             expect(cacheManager.resetOnScopeChange).toHaveBeenCalledWith(
                 preserve,
             );
-            const passed = cacheManager.resetOnScopeChange.mock.calls[0][0];
+            const passed = cacheManager.resetOnScopeChange.mock.calls[0]![0];
             expect(passed).toContain("users");
             expect(passed).toContain("tenants");
         });

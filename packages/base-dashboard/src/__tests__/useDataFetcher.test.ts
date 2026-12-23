@@ -218,6 +218,6 @@ describe("fetchSystemCategory — status lifecycle dispatch", () => {
             category: "plans",
             filters: JSON.stringify({ active: true }),
         });
-        expect(dispatch.mock.calls[0][0]).toBe("system.plans");
+        expect(dispatch.mock.calls[0]![0]).toBe("system.plans");
     });
 });

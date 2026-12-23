@@ -228,6 +228,8 @@ export function useNotifications() {
     };
 }
 
+export type { NotificationInput };
+
 export {
     NotificationContainer,
     NotificationStateContext,

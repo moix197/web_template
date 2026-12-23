@@ -157,7 +157,7 @@ async function fetchActiveUserTenant(
             return null;
         }
         const result = readListValue<UserTenantRow>(response);
-        return Array.isArray(result) && result.length > 0 ? result[0] : null;
+        return Array.isArray(result) && result.length > 0 ? (result[0] ?? null) : null;
     } catch (error) {
         console.error("Failed to fetch activeUserTenant:", error);
         return null;

@@ -1,4 +1,4 @@
-import { readProperty } from "@moix197/helpers";
+import { readProperty, type AutoSaveResult } from "@moix197/helpers";
 import type { DashboardItem } from "../types/dashboard.types";
 
 /**
@@ -43,6 +43,21 @@ export function readResponseError(response: unknown): string | null {
     }
     const message = readProperty(err, "message");
     return typeof message === "string" && message ? message : String(err);
+}
+
+/**
+ * A `getCall` / `postCall` body as the `AutoSaveResult` that form save
+ * callbacks resolve with. Form consumers read only `err` (by truthiness),
+ * `message` and `data`; a body that is not an object counts as no response.
+ */
+export function toAutoSaveResult(body: unknown): AutoSaveResult {
+    if (typeof body !== "object" || body === null) return undefined;
+    const message = readProperty(body, "message");
+    return {
+        err: Boolean(readProperty(body, "err")),
+        message: typeof message === "string" ? message : undefined,
+        data: readProperty(body, "data"),
+    };
 }
 
 /** `response.result` (`undefined` when absent). */

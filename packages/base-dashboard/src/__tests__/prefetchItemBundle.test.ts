@@ -69,7 +69,7 @@ describe("prefetchItemBundle", () => {
         });
 
         expect(bulkFetch).toHaveBeenCalledTimes(1);
-        const [requests] = bulkFetch.mock.calls[0];
+        const [requests] = bulkFetch.mock.calls[0]!;
         expect(requests).toHaveLength(3);
         expect(requests).toEqual(
             expect.arrayContaining([
@@ -103,7 +103,7 @@ describe("prefetchItemBundle", () => {
             },
         });
 
-        const [requests] = bulkFetch.mock.calls[0];
+        const [requests] = bulkFetch.mock.calls[0]!;
         expect(requests).toContainEqual({
             category: "comments",
             filters: { scopeId: "64b7f0c2a1b2c3d4e5f60740" },
@@ -121,7 +121,7 @@ describe("prefetchItemBundle", () => {
             config,
         });
 
-        const [requests] = bulkFetch.mock.calls[0];
+        const [requests] = bulkFetch.mock.calls[0]!;
         const categories = requests.map((r) => r.category);
         expect(categories).not.toContain("hiddenRelated");
     });
@@ -146,7 +146,7 @@ describe("prefetchItemBundle", () => {
             config,
         });
 
-        const [requests] = bulkFetch.mock.calls[0];
+        const [requests] = bulkFetch.mock.calls[0]!;
         expect(requests).toEqual(
             expect.arrayContaining([
                 scoped({
@@ -202,7 +202,7 @@ describe("prefetchItemBundle", () => {
         });
 
         expect(bulkFetch).toHaveBeenCalledTimes(1);
-        const [requests] = bulkFetch.mock.calls[0];
+        const [requests] = bulkFetch.mock.calls[0]!;
         expect(requests).toEqual([
             { category: "projects", filters: { _id: "p1" } },
         ]);
@@ -238,7 +238,7 @@ describe("prefetchItemBundle", () => {
         });
 
         expect(bulkFetch).toHaveBeenCalledTimes(1);
-        const [requests] = bulkFetch.mock.calls[0];
+        const [requests] = bulkFetch.mock.calls[0]!;
         expect(requests).toHaveLength(4);
         expect(requests).toEqual(
             expect.arrayContaining([
@@ -280,7 +280,7 @@ describe("prefetchItemBundle", () => {
             config,
         });
 
-        const [requests] = bulkFetch.mock.calls[0];
+        const [requests] = bulkFetch.mock.calls[0]!;
         expect(requests).toHaveLength(2);
         expect(requests).toEqual(
             expect.arrayContaining([
@@ -313,7 +313,7 @@ describe("prefetchItemBundle", () => {
             config,
         });
 
-        const [requests] = bulkFetch.mock.calls[0];
+        const [requests] = bulkFetch.mock.calls[0]!;
         expect(requests).toHaveLength(1);
         expect(requests).toEqual([
             { category: "projects", filters: { _id: "p1" } },
@@ -341,7 +341,7 @@ describe("prefetchItemBundle", () => {
             config,
         });
 
-        const [requests] = bulkFetch.mock.calls[0];
+        const [requests] = bulkFetch.mock.calls[0]!;
         expect(requests).toEqual(
             expect.arrayContaining([
                 scoped({

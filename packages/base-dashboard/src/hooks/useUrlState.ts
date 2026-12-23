@@ -224,8 +224,7 @@ export function useUrlState<Spec extends UrlParamSpecMap>(
 
     const parsedValues = useMemo(() => {
         const result: Record<string, UrlParamReadValue> = {};
-        for (const specKey of Object.keys(spec)) {
-            const entry = spec[specKey];
+        for (const [specKey, entry] of Object.entries(spec)) {
             const urlKey = entry.urlKey ?? specKey;
             const raw = searchParams.get(urlKey);
 
@@ -282,8 +281,7 @@ export function useUrlState<Spec extends UrlParamSpecMap>(
     // ---------------------------------------------------------------------------
 
     const hasAnyManagedParam = useMemo(() => {
-        for (const specKey of Object.keys(spec)) {
-            const entry = spec[specKey];
+        for (const [specKey, entry] of Object.entries(spec)) {
             const urlKey = entry.urlKey ?? specKey;
             if (searchParams.has(urlKey)) return true;
             // For record kind: check if any non-reserved key is present
@@ -417,17 +415,17 @@ export function useUrlState<Spec extends UrlParamSpecMap>(
     const setFilter = useCallback(
         (name: string, value: unknown) => {
             // Find the record-kind param — there should be one debounced record param.
-            const recordSpecKey = Object.keys(spec).find(
-                (k) => spec[k].kind === "record",
+            const recordSpec = Object.entries(spec).find(
+                ([, candidate]) => candidate.kind === "record",
             );
+            const recordSpecKey = recordSpec?.[0];
 
-            if (!recordSpecKey) {
+            if (!recordSpec || !recordSpecKey) {
                 // No record param in spec — ignore
                 return;
             }
 
-            const entry = spec[recordSpecKey];
-            const debounceMs = entry.debounce;
+            const debounceMs = recordSpec[1].debounce;
 
             // Build the updated record by merging current values with the new field.
             // The read layer always stores a record for `kind: "record"`.
@@ -469,9 +467,9 @@ export function useUrlState<Spec extends UrlParamSpecMap>(
         clearTimeout(timerRef.current ?? undefined);
         timerRef.current = null;
 
-        const recordSpecKey = Object.keys(spec).find(
-            (k) => spec[k].kind === "record",
-        );
+        const recordSpecKey = Object.entries(spec).find(
+            ([, candidate]) => candidate.kind === "record",
+        )?.[0];
 
         if (!recordSpecKey) return;
 
@@ -503,8 +501,7 @@ export function useUrlState<Spec extends UrlParamSpecMap>(
 
         // Check if ANY managed param is present.
         let hasManaged = false;
-        outer: for (const specKey of Object.keys(spec)) {
-            const entry = spec[specKey];
+        outer: for (const [specKey, entry] of Object.entries(spec)) {
             const urlKey = entry.urlKey ?? specKey;
 
             if (entry.kind === "record") {
@@ -532,8 +529,7 @@ export function useUrlState<Spec extends UrlParamSpecMap>(
         // Convert URLSearchParams back to the spec-keyed hydration object so
         // setUrlParams can apply resetOnChange cascades and write-back as usual.
         const hydration: Record<string, UrlParamWriteValue> = {};
-        for (const specKey of Object.keys(spec)) {
-            const entry = spec[specKey];
+        for (const [specKey, entry] of Object.entries(spec)) {
             if (!entry.localStorage) continue;
             const urlKey = entry.urlKey ?? specKey;
 

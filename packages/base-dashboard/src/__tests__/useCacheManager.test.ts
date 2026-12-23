@@ -659,7 +659,7 @@ describe("useCacheManager", () => {
                 act(() => result.current.putItems("tasks", [first]));
                 act(() => result.current.putItems("tasks", [second]));
                 expect(warnSpy).toHaveBeenCalledTimes(1);
-                expect(warnSpy.mock.calls[0][0]).toMatch(
+                expect(warnSpy.mock.calls[0]![0]).toMatch(
                     /seqId collision.*"abc".*"xyz".*"42"/,
                 );
                 // Last-write-wins — seqId slot now points at `second`.

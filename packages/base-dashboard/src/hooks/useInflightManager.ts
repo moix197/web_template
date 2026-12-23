@@ -51,6 +51,7 @@ export function useInflightManager(): InflightManager {
             scope: InflightScope = "regular",
         ): Promise<T> => {
             const map = getInflightMap(scope);
+            // Unchecked: the map holds Promise<unknown>; callers share a key only for the same T.
             const existing = map.get(key) as Promise<T> | undefined;
             if (existing) return existing;
 

@@ -7,6 +7,7 @@ Notification system for the platform. Provides a toast/bell notification stack, 
 ## Overview
 
 - **`useNotificationActions()`** — hook to fire toast notifications (`showNotification`). Always use this; never call `useNotifications()` or `alert()` directly (CLAUDE.md invariant).
+- **`notificationFromResponse(body: unknown): NotificationInput`** — turns an untyped API response body (e.g. from `postCall`/`getCall`) into a `NotificationInput`: `err` (any truthy value becomes `true`), `title`, `message`, `type` (strings), `autoHideDuration`, `countdown` (numbers). Other fields are ignored; `null`/`undefined` throws a `TypeError` (a missing response is never shown as a success), any other non-object body gives `{}`. Usage: `showNotification(notificationFromResponse(result))`.
 - **`NotificationDropdown`** — bell icon + dropdown panel with unread count, mark-all-read, and relative timestamps.
 - **`NotificationContainer`** — wraps a page with the notification toast stack. Used on the login page which lives outside `DashboardLayout`.
 - **`Notification`** — standalone notification panel rendered inside the dashboard layout.

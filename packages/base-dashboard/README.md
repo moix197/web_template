@@ -865,7 +865,8 @@ function EventsTable({ data, valuesToUse }) {
 
 ### Utilities
 
-- `utils/apiResponse.ts` (internal) — readers for `getCall` / `postCall` bodies (`unknown`): `readResponseError`, `readResponseResult`, `readRows` / `readListValue` (the single declared contract for list rows), `readListAllowed`.
+- `toAutoSaveResult(body: unknown): AutoSaveResult` — a `postCall` body as the value form save callbacks (`cb`) resolve with: `err` as a boolean, `message` when it is text, `data`; `undefined` for a body that is not an object.
+- `utils/apiResponse.ts` (internal except `toAutoSaveResult`) — readers for `getCall` / `postCall` bodies (`unknown`): `readResponseError`, `readResponseResult`, `readRows` / `readListValue` (the single declared contract for list rows), `readListAllowed`.
 - `useDashboardData<T>(category, setData: (value: T) => void, individualItem?, individualFilter?, filters?)` — `T` is the caller's declared row/list type (default `unknown`); the value is the cached JSON, not validated.
 
 - `buildCacheKey(category, tenantId, filters, variant?)` (`src/utils/cacheKeys.ts`) — deterministic, sort-stable cache key. Filters with the same keys in any property order produce the same key, so semantically-equivalent requests share a dedup slot. The optional `variant` segment (e.g. `"assigned"`) partitions keys for endpoints that return a different shape for the same category/filters.
@@ -893,7 +894,7 @@ All types are exported from `@moix197/dashboard` (re-exported from `src/provider
 | `CategoryStatus` | Per-category fetch lifecycle as a discriminated union: `idle \| loading \| success \| error \| invalidated`. **Not** a business status — fetch lifecycle only. Lives in `status.types.ts`, not `@moix197/helpers/statusTypes.ts`. Wired into the runtime in Phase 4 via `useCategoryStatus` and exposed to consumers as `ctx.getCategoryStatus(key)`. |
 | `StatusAction` | Action union dispatched against `CategoryStatus`: `FETCH_START \| FETCH_SUCCESS \| FETCH_ERROR \| INVALIDATE \| SCOPE_RESET`. Consumed by the pure `getNextState` reducer in `useCategoryStatus`. |
 
-The context default uses a non-null assertion (`null as unknown as DashboardContextValue`) so consumer destructuring (`const { config, getAllItems } = useContext(DashboardDataContext)`) keeps the same ergonomics it had under the prior `any` typing. Runtime behavior is unchanged — `useDashboardData` still throws when the context is missing.
+The context default uses an unchecked cast (`null as unknown as DashboardContextValue`) so consumer destructuring (`const { config, getAllItems } = useContext(DashboardDataContext)`) keeps the same ergonomics it had under the prior `any` typing. Runtime behavior is unchanged — `useDashboardData` still throws when the context is missing.
 
 #### Config type changes
 

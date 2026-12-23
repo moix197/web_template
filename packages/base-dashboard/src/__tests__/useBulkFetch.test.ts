@@ -230,8 +230,8 @@ describe("useBulkFetch", () => {
             ([, action]) => action.type === "FETCH_START",
         );
         expect(dispatched).toHaveLength(1);
-        const [, startAction] = dispatched[0];
-        const [key] = dispatched[0];
+        const [, startAction] = dispatched[0]!;
+        const [key] = dispatched[0]!;
         expect(key).toContain("projects");
         void startAction;
     });
