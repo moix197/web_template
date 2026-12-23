@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { resolveHttpListenConfig } from "../transports/http.js";
+import type { AddressInfo } from "node:net";
+import { createHttpServer, resolveHttpListenConfig } from "../transports/http.js";
 
 describe("resolveHttpListenConfig", () => {
     it("defaults to loopback and 5050", () => {
@@ -17,6 +18,33 @@ describe("resolveHttpListenConfig", () => {
 
     it("treats an empty MCP_HOST as the default", () => {
         expect(resolveHttpListenConfig({ MCP_HOST: "" }).host).toBe("127.0.0.1");
+    });
+});
+
+describe("createHttpServer", () => {
+    it("answers more than one MCP request", async () => {
+        const httpServer = createHttpServer();
+        await new Promise<void>((done) => httpServer.listen(0, "127.0.0.1", done));
+        const { port } = httpServer.address() as AddressInfo;
+        const listTools = () =>
+            fetch(`http://127.0.0.1:${port}/`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Accept: "application/json, text/event-stream",
+                },
+                body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+            });
+
+        try {
+            for (const response of [await listTools(), await listTools()]) {
+                expect(response.status).toBe(200);
+                expect(await response.text()).toContain("get_config");
+            }
+        } finally {
+            httpServer.closeAllConnections();
+            await new Promise((done) => httpServer.close(done));
+        }
     });
 });
 
