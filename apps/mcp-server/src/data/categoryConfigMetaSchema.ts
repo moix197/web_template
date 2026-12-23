@@ -351,6 +351,15 @@ const accessControlKeys: MetaSchemaKey[] = [
         exampleConfigs: ["userTenants"],
     },
     {
+        name: "preventDelete",
+        type: "boolean",
+        tier: "access-control",
+        required: false,
+        description: "Reject /api/delete for this category whatever the role's permissions, \"*\" included; for records that must be kept.",
+        usedByCount: 1,
+        exampleConfigs: ["invoices"],
+    },
+    {
         name: "requireMembershipToUpdate",
         type: "boolean",
         tier: "access-control",

@@ -4025,6 +4025,7 @@
    "icon": "[Function FaFileInvoiceDollar]",
    "hideFromNav": true
   },
+  "preventDelete": true,
   "access": {
    "tenant": {
     "create": [],

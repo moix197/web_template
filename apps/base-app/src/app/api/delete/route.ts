@@ -65,6 +65,7 @@ type DeleteCategoryConfig = CategoryAccessConfig &
     BeforeDeleteHooksConfig &
     AfterDeleteHooksConfig & {
         readonly broadcastOnUpdate?: boolean;
+        readonly preventDelete?: boolean;
         readonly data?: { readonly model?: string; readonly scope?: string; readonly scopeField?: string };
     };
 
@@ -92,6 +93,10 @@ async function deleteDataRoute(): Promise<{ message: string }> {
 
     const activeTenantConfigs: DeleteCategoryConfigs = getConfigByCategory(userTenant?.tenantId?.industry);
     const cfgForCat = activeTenantConfigs[category];
+    // Records to keep (invoices): wins over every permission, "*" included.
+    if (cfgForCat?.preventDelete) {
+        throw new UserFacingError({ key: "errors.deleteNotAllowed", statusCode: 403 });
+    }
     const modelKey = cfgForCat?.data?.model;
 
     // Pin the lookup and the delete to the caller's membership tenant, data scope

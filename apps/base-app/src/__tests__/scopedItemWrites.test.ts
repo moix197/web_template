@@ -526,6 +526,21 @@ describe("/api/update on userTenants reaches the membership guard", () => {
     });
 });
 
+describe("/api/delete preventDelete", () => {
+    // Regression: the invoices config said "No deletion", but only
+    // `invoices:delete` was checked, which every owner holds.
+    it.each(["user", "owner"])("keeps invoices, also for a system %s who owns the workspace", async (systemRole) => {
+        const invoices = (await import("@/data/config/invoices")).default;
+        m.configs = { invoices };
+        setRequest({ category: "invoices", id: ITEM_A }, makeUserTenant({ role: "owner" }));
+        m.ctx!.userToken = { id: "u1", role: systemRole };
+
+        await expect(run(deletePost)).rejects.toThrow("errors.deleteNotAllowed");
+        expect(m.checkIfItemExistsOnDb).not.toHaveBeenCalled();
+        expect(m.addItemsWithTransaction).not.toHaveBeenCalled();
+    });
+});
+
 describe("/api/delete data scope", () => {
     it("deletes with the scoped filter", async () => {
         setRequest({ category: "notifications", id: ITEM_A });

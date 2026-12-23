@@ -725,6 +725,8 @@ const errors = {
     notAssignedToItem:      { en: "You need to be assigned to this item to make updates",        es: "Debe estar asignado a este elemento para realizar actualizaciones" },
     /** Thrown when the item to be deleted is not found in the database */
     itemNotFound:           { en: "Item not found",                                              es: "Elemento no encontrado" },
+    /** Thrown when the category config sets `preventDelete` (e.g. invoices) */
+    deleteNotAllowed:       { en: "These records can't be deleted",                              es: "Estos registros no se pueden eliminar" },
     /** Thrown when bulkUpdate receives an empty or non-array ids field */
     bulkUpdateIdsRequired:  { en: "Invalid request: 'ids' must be a non-empty array",            es: "Solicitud inválida: 'ids' debe ser un arreglo no vacío" },
     /** Thrown when bulkUpdate receives more ids than allowed per request. Uses {{max}}. */
