@@ -95,3 +95,33 @@ describe("broadcastRealtimeEvent WS_SECRET resolution", () => {
         expect(fetchSpy).not.toHaveBeenCalled();
     });
 });
+
+describe("broadcastRealtimeEvent timeout", () => {
+    beforeEach(() => {
+        vi.stubEnv("REALTIME_URL", "http://rt.local");
+        vi.stubEnv("WS_SECRET", "s".repeat(32));
+    });
+
+    afterEach(() => {
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    // Regression: no timeout, so a realtime server that accepts the connection
+    // and never answers kept every write request open.
+    it("gives up after 3 seconds when the realtime server hangs", async () => {
+        const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => AbortSignal.abort(new Error("timed out")));
+        vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) =>
+            new Promise((_resolve, reject) => {
+                if (init?.signal?.aborted) reject(init.signal.reason);
+            })));
+        const { broadcastRealtimeEvent } = await loadFresh();
+
+        await expect(Promise.race([
+            broadcastRealtimeEvent(BASE_EVENT),
+            new Promise((resolve) => setTimeout(() => resolve("still waiting"), 50)),
+        ])).rejects.toThrow("timed out");
+        expect(timeout).toHaveBeenCalledWith(3000);
+    });
+});

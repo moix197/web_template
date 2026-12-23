@@ -101,6 +101,7 @@ const forms = {
     noFiltersApplied:   { en: "No filters applied",    es: "Sin filtros aplicados" },
     required:           { en: "Required",              es: "Requerido" },
     optional:           { en: "Optional",              es: "Opcional" },
+    savedTypeToReplace: { en: "Saved. Type a new value to replace it", es: "Guardado. Escribe un valor nuevo para reemplazarlo" },
     orContinueWith:     { en: "or continue with",      es: "o continuar con" },
 };
 
@@ -302,7 +303,7 @@ const auth = {
     gmailConnected:              { en: "Gmail connected",                               es: "Gmail conectado" },
     gmailConnectSessionExpired:  { en: "Gmail connect session expired",                 es: "La sesión de conexión con Gmail expiró" },
     invalidExpiredLink:          { en: "Invalid or expired link",                       es: "Enlace inválido o expirado" },
-    linkExpiresIn24h:            { en: "The link expires in 24 hours",                  es: "El enlace expira en 24 horas" },
+    linkExpiresSoon:             { en: "The link expires soon; the email says when",    es: "El enlace expira pronto; el correo indica cuándo" },
     logOut:                      { en: "Log out",                                       es: "Cerrar sesión" },
     pleaseWaitSigningIn:         { en: "Please wait, signing you in...",                es: "Por favor espera, iniciando sesión..." },
     redirectingNow:              { en: "Redirecting now...",                            es: "Redirigiendo ahora..." },
@@ -724,6 +725,8 @@ const errors = {
     notAssignedToItem:      { en: "You need to be assigned to this item to make updates",        es: "Debe estar asignado a este elemento para realizar actualizaciones" },
     /** Thrown when the item to be deleted is not found in the database */
     itemNotFound:           { en: "Item not found",                                              es: "Elemento no encontrado" },
+    /** Thrown when the category config sets `preventDelete` (e.g. invoices) */
+    deleteNotAllowed:       { en: "These records can't be deleted",                              es: "Estos registros no se pueden eliminar" },
     /** Thrown when bulkUpdate receives an empty or non-array ids field */
     bulkUpdateIdsRequired:  { en: "Invalid request: 'ids' must be a non-empty array",            es: "Solicitud inválida: 'ids' debe ser un arreglo no vacío" },
     /** Thrown when bulkUpdate receives more ids than allowed per request. Uses {{max}}. */

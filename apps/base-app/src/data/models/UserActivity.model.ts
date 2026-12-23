@@ -1,4 +1,5 @@
 import { Schema, model, models, Types } from "mongoose";
+import { ActivityOutcomeValues, type ActivityOutcome } from "@moix197/helpers/src/types/statusTypes";
 
 export interface UserActivityDoc {
     _id: Types.ObjectId;
@@ -10,6 +11,8 @@ export interface UserActivityDoc {
     source: "server" | "client";
     requestId?: string;
     durationMs?: number;
+    /** Absent on client events. */
+    outcome?: ActivityOutcome;
     metadata?: Record<string, unknown>;
     recordedAt: Date;
     createdAt: Date;
@@ -46,6 +49,7 @@ const UserActivitySchema = new Schema<UserActivityDoc>(
         },
         requestId: { type: String, default: null },
         durationMs: { type: Number },
+        outcome: { type: String, enum: ActivityOutcomeValues },
         metadata: { type: Schema.Types.Mixed },
         recordedAt: { type: Date, required: true, default: Date.now },
     },

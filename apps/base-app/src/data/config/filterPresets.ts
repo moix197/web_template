@@ -9,6 +9,8 @@ const filterPresets = defineCategoryConfig({
         pluralName: { en: "Filter Presets", es: "Filtros guardados" },
         icon: FaFilter,
         hideFromNav: true,
+        // Personal: owners must not get another member's presets either.
+        scope: "userOnly",
     },
 
     // Auto-populate user and tenant info

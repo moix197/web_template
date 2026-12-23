@@ -67,7 +67,7 @@ The JWT only proves a past sign-in. Every server path that grants access re-read
 - `getVerifiedSessionUser({ req, secret?, models?, checkIfItemExistsOnDb? })` — `getAuthToken` + `verifySessionUser`. Use it (or `requireUserWithRole`) wherever a route trusts the session identity; never `getAuthToken` alone. Defaults come from `setAuthConfig`.
 - `isBannedSystemRole(role)` — the single ban rule, also used by the `signIn` callback and `/api/auth/verify-otp` so banned users cannot mint a new session.
 
-Call-site rules: API routes use `routeConfig.auth` / `requireUserWithRole` (which calls `getVerifiedSessionUser`); non-guard routes (e.g. `/api/auth/pwa-bridge/complete` and `/context`) call `getVerifiedSessionUser` directly. The proxy middleware (`authorized` callback, base-app `proxy.ts`) does not query Mongo and is only a coarse redirect gate; it returns no data. Open Socket.io connections are authorized at handshake (via the guarded `/api/getUserTenantForSocket`) and are dropped on ban / membership change by the `disconnectRealtimeUser` hook (realtime server `POST /disconnect`).
+Call-site rules: API routes use `routeConfig.auth` / `requireUserWithRole` (which calls `getVerifiedSessionUser`); non-guard routes (e.g. `/api/auth/pwa-bridge/complete` and `/context`) call `getVerifiedSessionUser` directly. The proxy middleware (`authorized` callback, base-app `proxy.ts`) does not query Mongo and is only a coarse redirect gate; it returns no data. Open Socket.io connections are authorized at handshake (via the guarded `/api/getUserTenantForSocket`) and are dropped on membership change or user deletion by the `disconnectRealtimeUser` hook (realtime server `POST /disconnect`), and after a system ban by the periodic re-check.
 
 #### Session policy (`src/server/sessionPolicy.ts`)
 - `resolveSessionMaxAgeSeconds(raw?)` / `resolveRoleRefreshSeconds(raw?)` — parse the env values above (positive integers, else defaults).
@@ -83,7 +83,7 @@ Magic-link lifetime from `MAGIC_LINK_TTL_MINUTES` (default 30 min). `authorizeMa
 Backs `POST /api/realtime/sessions` (base-app), called by the realtime server's periodic re-check (Docker mode).
 - `isRealtimeServerAuthorized(header, secret)` — constant-time `x-ws-secret` check; `false` when `WS_SECRET` is unset or shorter than 32 chars.
 - `parseRealtimeSessionBatch(body)` — `{ sessions: [{ userId, userTenantId, tenantId }] }`, 1..`MAX_REALTIME_SESSION_BATCH` (100) entries, every id an ObjectId string; else `null`.
-- `isRealtimeSessionAdmissible({ user, membership, tenantExists })` — the one realtime admission rule, applied by both the socket handshake (`/api/getUserTenantForSocket`) and the re-check: user exists and is not `banned`, system role in `REALTIME_SYSTEM_ROLES`, membership `active` with a tenant role in `REALTIME_TENANT_ROLES`, tenant exists. `realtimeAdmissionFromAuth({ userToken, userTenant })` builds its input from a guard result; the handshake route's `systemRoles` / `tenantRoles` are the same two lists.
+- `isRealtimeSessionAdmissible({ user, membership, tenantExists })` — the one realtime admission rule, applied by both the socket handshake (`/api/getUserTenantForSocket`) and the re-check: user exists and is not `banned`, system role in `REALTIME_SYSTEM_ROLES`, membership `active` with a tenant role in `realtimeTenantRoles()` (every registry role that holds at least one permission), tenant exists. `realtimeAdmissionFromAuth({ userToken, userTenant })` builds its input from a guard result; the handshake route's `systemRoles` / `tenantRolesFrom` are the same two lists.
 - `findInvalidRealtimeSessions(sessions, { models, getDataFromDb })` — the `userTenantId`s to disconnect: no `active` membership with that `_id` + `userId` + `tenantId` (query always filtered by `tenantId` and `status`), or `isRealtimeSessionAdmissible` false (deleted/banned user, refused system or tenant role, tenant missing). 3 batched `$in` queries; throws on DB failure (route answers 503 = no verdict).
 
 #### `requireUserWithRole(params)`
@@ -93,7 +93,7 @@ Key params:
 - `req: Request`
 - `allowedSystemRoles?`, `allowedTenantRoles?`, `requiredPermissions?`
 - `category: string` — **always `"userTenants"`**
-- `data?: { tenantId?: string }`
+- `data?: { tenantId?: string }` — pass it only together with `allowedTenantRoles` or `requiredPermissions`. A `tenantId` with neither throws a misconfiguration error: nothing would check the membership, so the call would only look tenant-scoped. Operator routes use `requireSystemOwner` (base-app `lib/billingAdmin.ts`), which checks an owner membership of the SYSTEM tenant.
 - `models`, `populate`, `checkIfItemExistsOnDb`
 - `secret?` — defaults to `config.secret`
 

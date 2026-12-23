@@ -155,6 +155,8 @@ export type CategoryConfig = {
     readonly broadcastOnUpdate?: boolean;
     /** Reject /api/bulkUpdate (`assertBulkUpdateAllowed`). */
     readonly disableBulkUpdate?: boolean;
+    /** Reject /api/delete for everyone, whatever their permissions: records to keep. */
+    readonly preventDelete?: true;
     readonly requireMembershipToUpdate?: boolean;
     readonly skipRoleCheckForCreate?: boolean;
     /** false: creatable without an active tenant (bootstrap categories only). */

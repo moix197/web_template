@@ -43,7 +43,7 @@ export const knobs: readonly Knob[] = [
     // Auth / session
     int("AUTH_SESSION_MAX_AGE_SECONDS", "604800", 1),
     int("AUTH_ROLE_REFRESH_SECONDS", "300", 1),
-    oneOf("AUTH_LEGACY_ACCOUNT_CHECK", "on", ["on", "off"]),
+    oneOf("AUTH_LEGACY_ACCOUNT_CHECK", "off", ["on", "off"]),
     // AI
     { name: "AI_CONFIDENCE_THRESHOLD", kind: "number", default: "0.6", min: 0, max: 1 },
     int("AI_LLM_MAX_INPUT_CHARS", "40000", 8000, 400000),

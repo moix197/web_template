@@ -747,7 +747,9 @@ export const POST = apiHandler(
     {
         auth: {
             action: "update",
-            systemRoles: ["owner"],
+            // A workspace owner is an ordinary system user: the workspace
+            // permission below decides who may do this.
+            systemRoles: ["owner", "user"],
             requiredPermissions: ["subscriptions:update"],
             // Membership (and its permissions) must be checked against the
             // workspace the request acts on, not the user's first membership.

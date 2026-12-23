@@ -68,7 +68,8 @@ export function secretOk(ctx: EnvContext, name: string): boolean {
 /**
  * The one way to declare an ERROR: an error in production, a warning elsewhere.
  * Allowed only when the condition already breaks startup or sign-in today
- * (the rollout rule in the env-check plan).
+ * (the rollout rule in the env-check plan), or when running at all is unsafe
+ * for everyone (`placeholder-secret`).
  */
 export function prodError(ctx: EnvContext): Severity {
     return ctx.production ? "error" : "warn";

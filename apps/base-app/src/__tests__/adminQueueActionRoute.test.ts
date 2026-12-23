@@ -75,6 +75,7 @@ describe("POST /api/admin/queue/[action] auth and action", () => {
         expect(m.requireUserWithRole).toHaveBeenCalledWith(
             expect.objectContaining({
                 allowedSystemRoles: ["owner"],
+                allowedTenantRoles: ["owner"],
                 category: "userTenants",
                 data: { tenantId: SYSTEM_TENANT },
                 populate: { path: "tenantId" },

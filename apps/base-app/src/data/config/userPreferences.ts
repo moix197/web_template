@@ -9,6 +9,8 @@ const userPreferences = defineCategoryConfig({
         pluralName: { en: "User Preferences", es: "Preferencias de Usuario" },
         icon: FaUserCog,
         hideFromNav: true,
+        // Personal: owners must not get another member's preferences either.
+        scope: "userOnly",
     },
 
     // Auto-populate user and tenant info from session (never from request body)

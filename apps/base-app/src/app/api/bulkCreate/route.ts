@@ -10,6 +10,7 @@ import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/vali
 import { getConfigByCategory } from "@/data/config/configs";
 import { getRequestContext } from "@moix197/next-server";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
+import { ACTIVITY_OUTCOME_STATE_KEY } from "@moix197/observability/server";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import {
   broadcastItemEvent,
@@ -186,6 +187,10 @@ async function bulkCreate(): Promise<BulkCreateResponse> {
     }
   }
 
+  // Item failures answer 200: tell the activity record.
+  if (failed > 0) {
+    ctx.state.set(ACTIVITY_OUTCOME_STATE_KEY, succeeded > 0 ? "partial" : "failed");
+  }
   return { results, succeeded, failed };
 }
 
@@ -199,10 +204,7 @@ export const POST = apiHandler(
         const b = ctx.body as BulkCreateRequestBody | null;
         return b?.activeTenant?._id;
       },
-      permissionsFrom: (ctx) => {
-        const b = ctx.body as BulkCreateRequestBody | null;
-        return b?.category ? [`${b.category}:create`] : [];
-      },
+      permissionsFrom: "body.category",
     },
     bodyParse: { maxBytes: ITEM_WRITE_JSON_MAX_BYTES },
     observability: {

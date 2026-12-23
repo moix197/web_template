@@ -16,12 +16,15 @@
  * tests fast and free of module-level mocking complexity.
  */
 import { describe, it, expect, vi } from "vitest";
+import { hashOtpCode } from "../lib/otpCodeHash";
 import { verifyOtpCode, type VerifyOtpDeps } from "../lib/verifyOtp";
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 
 const TEST_EMAIL = "test@example.com";
 const TEST_OTP = "123456";
+const SECRET = "test-secret";
+const stored = (code: string) => hashOtpCode(TEST_EMAIL, code, SECRET);
 const TEST_TOKEN = "abc123hex";
 const MOCK_SESSION_TOKEN = "mock-jwt-session-token";
 
@@ -32,7 +35,7 @@ function makeTokenDoc(overrides: Record<string, unknown> = {}) {
         _id: "token-doc-001",
         identifier: TEST_EMAIL,
         token: TEST_TOKEN,
-        otpCode: TEST_OTP,
+        otpCode: stored(TEST_OTP),
         failedOtpAttempts: 0,
         createdAt: new Date(),
         ...overrides,
@@ -52,6 +55,7 @@ function makeUserDoc(overrides: Record<string, unknown> = {}) {
 
 function makeDeps(overrides: Partial<VerifyOtpDeps> = {}): VerifyOtpDeps {
     return {
+        hashOtpCode: (email, code) => hashOtpCode(email, code, SECRET),
         findVerificationToken: vi.fn().mockResolvedValue(null),
         deleteToken: vi.fn().mockResolvedValue(undefined),
         deleteTokensForIdentifier: vi.fn().mockResolvedValue(undefined),
@@ -195,6 +199,22 @@ describe("verifyOtpCode", () => {
         const result = await verifyOtpCode("  Test@Example.COM ", TEST_OTP, deps);
         expect(result.ok).toBe(true);
         expect(findVerificationToken).toHaveBeenCalledWith(TEST_EMAIL);
+    });
+
+    // Regression: the code was stored in clear, so read access to the
+    // collection was enough to sign in as anyone with a pending code.
+    it.each([
+        ["the stored value itself", stored(TEST_OTP)],
+        ["a code stored in clear", TEST_OTP, TEST_OTP],
+        ["a hash made for another address", TEST_OTP, hashOtpCode("other@example.com", TEST_OTP, SECRET)],
+        ["a hash made with another secret", TEST_OTP, hashOtpCode(TEST_EMAIL, TEST_OTP, "other")],
+    ])("does not accept %s", async (_label, typed, otpCode = stored(TEST_OTP)) => {
+        const deps = makeDeps({ findVerificationToken: vi.fn().mockResolvedValue(makeTokenDoc({ otpCode })) });
+
+        const result = await verifyOtpCode(TEST_EMAIL, typed, deps);
+
+        expect(result.ok).toBe(false);
+        expect(deps.encodeSession).not.toHaveBeenCalled();
     });
 
     it("never matches a doc without an OTP code", async () => {
@@ -348,7 +368,7 @@ describe("send-magic-link OTP accumulation prevention", () => {
         // newest (createdAt desc), so its OTP is the one verified.
         const newDoc = makeTokenDoc({
             _id: "new-doc",
-            otpCode: "222222",
+            otpCode: stored("222222"),
             createdAt: new Date(),
         });
 
@@ -367,7 +387,7 @@ describe("send-magic-link OTP accumulation prevention", () => {
         // checked, so the old code fails.
         const newDoc = makeTokenDoc({
             _id: "new-doc",
-            otpCode: "222222",
+            otpCode: stored("222222"),
             createdAt: new Date(),
         });
 

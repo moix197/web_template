@@ -11,6 +11,7 @@ const verificationTokenSchema = new mongoose.Schema(
             required: true,
             unique: true,
         },
+        // Keyed hash of the emailed code (lib/otpCodeHash.ts), never the code.
         otpCode: {
             type: String,
             default: null,

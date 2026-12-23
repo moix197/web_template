@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { setAuthConfig } from "@moix197/auth/config";
 import {
     MAX_REALTIME_SESSION_BATCH,
     findInvalidRealtimeSessions,
@@ -7,6 +8,20 @@ import {
     type GetDataFromDb,
     type RealtimeSession,
 } from "../server/realtimeSessions";
+
+setAuthConfig({
+    checkIfItemExistsOnDb: null,
+    basicModels: null,
+    basicConfigs: null,
+    industryRoleRegistry: {
+        weddings: {
+            owner: { key: "owner", permissions: ["*"] },
+            videographer: { key: "videographer", permissions: ["tasks:read"] },
+            guest: { key: "guest", permissions: [] },
+        },
+    },
+    secret: "",
+});
 
 const SECRET = "s".repeat(32);
 const TENANT_A = "64b000000000000000000001";
@@ -101,6 +116,7 @@ describe("findInvalidRealtimeSessions", () => {
         ["membership moved to another tenant", (db: FakeDb) => { db.userTenants[0].tenantId = TENANT_B; }],
         // Regression: a demotion to a role the handshake refuses kept the socket.
         ["membership demoted to a refused tenant role", (db: FakeDb) => { db.userTenants[0].role = "client"; }],
+        ["membership demoted to a role without permissions", (db: FakeDb) => { db.userTenants[0].role = "guest"; }],
         ["user demoted to a refused system role", (db: FakeDb) => { db.users[0].role = "guest"; }],
         ["membership without a role", (db: FakeDb) => { delete db.userTenants[0].role; }],
     ])("reports a %s", async (_label, mutate) => {

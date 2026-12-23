@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 
 vi.mock("@moix197/helpers/src/roleHelpers", () => ({
-    roleHasAnyGlobalVisibility: (role: string) => role === "owner",
+    roleHasGlobalVisibilityForCategory: (role: string) => role === "owner",
 }));
 import {
     collectParentReferences,

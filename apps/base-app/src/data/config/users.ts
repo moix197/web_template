@@ -38,11 +38,8 @@ const users = defineCategoryConfig({
             values: [],
         },
         update: {
-            // Ban (or any system role change): drop every live socket so the
-            // user must re-authenticate; the handshake rejects banned users.
-            afterUpdate: [
-                { type: "disconnectRealtimeUser", by: "userId", field: "_id", triggerFields: ["role"] },
-            ],
+            // Never add `role` here: it is the platform-wide system role, and any
+            // workspace owner holding "*" can write this form's fields on their own user.
             values: [
                 {
                     name: "name",
@@ -53,21 +50,6 @@ const users = defineCategoryConfig({
                     },
                     type: "text",
                     validation: "text",
-                },
-                {
-                    name: "role",
-                    label: { en: "User Role", es: "Rol del Usuario" },
-                    placeholder: {
-                        en: "Enter the user role here",
-                        es: "Ingresa el rol del usuario aquí",
-                    },
-                    type: "select",
-                    validation: "text",
-                    options: [
-                        { value: "banned", name: { en: "Banned", es: "Bloqueado" } },
-                        { value: "owner", name: { en: "Owner", es: "Propietario" } },
-                        { value: "user", name: { en: "User", es: "Usuario" } },
-                    ],
                 },
             ],
         },

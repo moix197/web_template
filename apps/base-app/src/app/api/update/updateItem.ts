@@ -33,8 +33,10 @@ import {
 import type { AccessMirroringCategoryConfig } from "@moix197/helpers/src/accessMirroringHooks";
 import type { MirrorableDocument } from "@moix197/helpers/src/accessMirroring";
 import type { MirroringScopeConfig } from "@moix197/helpers/src/membershipOperations";
+import { redactWriteOnlyFields } from "@moix197/helpers/src/writeOnlyFields";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { requireRouteUserTenant } from "@/lib/routeContext";
+import { applyWriteOnlyValues, omitWriteOnlyPaths } from "./writeOnlyValues";
 import { assertWorkspaceWritable } from "@/lib/workspaceWritable";
 import { runConfigActions, executeSideEffects, runFieldListHooks } from "@moix197/helpers/server";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
@@ -177,8 +179,8 @@ export async function updateItemForCaller(
     itemId: body.id,
     tenantId: webhookTenantId,
     cfgForCat,
-    item: serverDoc ?? callerDoc,
-    patch: validatedValues,
+    item: redactWriteOnlyFields(serverDoc ?? callerDoc, cfgForCat),
+    patch: omitWriteOnlyPaths(validatedValues, cfgForCat),
   });
   return callerDoc;
 }
@@ -270,7 +272,7 @@ async function resolveContext(
     models: basicModels,
   });
 
-  const validatedValues = convertArraysToDotNotation(validated, cfgForCat);
+  const validatedValues = applyWriteOnlyValues(convertArraysToDotNotation(validated, cfgForCat), cfgForCat);
 
   // Hook triggerFields gate on what will actually be written: a key that
   // validation or field permissions stripped must not fire a hook.

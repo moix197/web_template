@@ -142,7 +142,6 @@ async function accepInvite(req: Request): Promise<CreateResponse> {
         allowedSystemRoles: ["owner", "user"],
         category: "invites",
         secret: getSessionSecret(),
-        data: { tenantId: tenantId },
     });
 
     // Invites are stored normalised; a pre-normalisation session may carry

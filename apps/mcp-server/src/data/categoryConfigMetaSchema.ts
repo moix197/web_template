@@ -351,6 +351,15 @@ const accessControlKeys: MetaSchemaKey[] = [
         exampleConfigs: ["userTenants"],
     },
     {
+        name: "preventDelete",
+        type: "boolean",
+        tier: "access-control",
+        required: false,
+        description: "Reject /api/delete for this category whatever the role's permissions, \"*\" included; for records that must be kept.",
+        usedByCount: 1,
+        exampleConfigs: ["invoices"],
+    },
+    {
         name: "requireMembershipToUpdate",
         type: "boolean",
         tier: "access-control",
@@ -492,7 +501,7 @@ export const hookTypeEnums: HookTypeEnum[] = [
             { name: "scheduleJob", count: 0, exampleConfigs: ["aiEmailDrafts"] },
             { name: "atomicVersionCreate", count: 0, exampleConfigs: ["applied_deliverables"] },
             // Nested in forms.update.afterUpdate: post-commit POST /disconnect to the realtime server.
-            { name: "disconnectRealtimeUser", count: 0, exampleConfigs: ["users", "userTenants"] },
+            { name: "disconnectRealtimeUser", count: 0, exampleConfigs: ["userTenants"] },
         ],
     },
     {

@@ -167,6 +167,8 @@ const merchantAccount = defineCategoryConfig({
                     name: "credentials",
                     type: "setFromExistingField",
                     validation: "content",
+                    // Decrypted by the model on every read: never send them to the browser.
+                    writeOnly: true,
                 },
                 {
                     name: "supportedCurrencies",

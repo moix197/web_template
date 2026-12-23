@@ -6,10 +6,8 @@ import tenants from "../data/config/tenants";
 // Regression: bans and membership changes must drop the user's live sockets
 // (post-commit `disconnectRealtimeUser` hook -> realtime server POST /disconnect).
 describe("realtime disconnect hooks", () => {
-    it("users: a role change (ban) or deletion disconnects every socket of the user", () => {
-        expect(users.forms.update.afterUpdate).toContainEqual(
-            expect.objectContaining({ type: "disconnectRealtimeUser", by: "userId", field: "_id", triggerFields: ["role"] }),
-        );
+    // The system role is not editable through the generic routes, so only deletion has a hook.
+    it("users: a deletion disconnects every socket of the user", () => {
         expect(users.afterDelete).toContainEqual(
             expect.objectContaining({ type: "disconnectRealtimeUser", by: "userId", field: "_id" }),
         );

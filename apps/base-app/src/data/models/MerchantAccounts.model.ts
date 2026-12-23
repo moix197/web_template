@@ -155,6 +155,13 @@ MerchantAccountSchema.pre(
                                 salt,
                                 existingDoc.tenantId.toString()
                             );
+                            // decryptCredentials answers {} when the key is wrong:
+                            // merging into that would drop the other stored credentials.
+                            if (Object.keys(existingCreds).length === 0) {
+                                throw new Error(
+                                    "Stored credentials can't be decrypted: restore the previous PAYMENT_ENCRYPTION_KEY/SALT, or delete the merchant account and add it again"
+                                );
+                            }
                         }
                     }
 

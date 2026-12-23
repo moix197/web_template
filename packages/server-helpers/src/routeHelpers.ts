@@ -96,7 +96,7 @@ export function buildScopedItemFilter({
         userId: readProperty(userToken, "id"),
     });
     if (category === "tenants" || category === "users") return base;
-    return buildDataScopeFilter(cfgForCat, userTenant, userToken, base) as ScopedItemFilter;
+    return buildDataScopeFilter(category, cfgForCat, userTenant, userToken, base) as ScopedItemFilter;
 }
 
 /**
@@ -126,6 +126,7 @@ export async function buildCallerVisibility({
 }): Promise<CallerVisibility> {
     if (category === "tenants" || category === "users") return { filter: null };
     const { visibilityContext, visibilityConfig } = prepareVisibilityContext(
+        category,
         cfgForCat as VisibilityCategoryConfig | null | undefined,
         userTenant as UserTenantContext | null | undefined,
         userToken,

@@ -18,7 +18,7 @@ vi.mock("@moix197/helpers/src/visibilitySystem", () => ({
 // Data-scope filtering (owner/assignee narrowing) is out of scope here.
 vi.mock("@moix197/helpers", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@moix197/helpers")>()),
-    buildDataScopeFilter: vi.fn((_cfg: unknown, _ut: unknown, _tok: unknown, filter: unknown) => filter ?? {}),
+    buildDataScopeFilter: vi.fn((_category: string, _cfg: unknown, _ut: unknown, _tok: unknown, filter: unknown) => filter ?? {}),
 }));
 vi.mock("@moix197/web_auth", () => ({ authMiddleware: { name: "auth", before: vi.fn() } }));
 vi.mock("@/data/models/models", () => ({ basicModels: {} }));

@@ -31,6 +31,7 @@ vi.mock("@/lib/magicLinkRateLimit", () => ({ consumeMagicLinkEmailBudget }));
 
 import { POST } from "../app/api/auth/send-magic-link/route";
 import { hashMagicLinkToken } from "@moix197/auth/src/server/magicLinkToken";
+import { hashOtpCode } from "@/lib/otpCodeHash";
 import crypto from "crypto";
 
 const GENERIC_RESPONSE = {
@@ -60,10 +61,12 @@ describe("POST /api/auth/send-magic-link", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         consumeMagicLinkEmailBudget.mockResolvedValue(true);
+        vi.stubEnv("AUTH_SECRET", "test-secret");
         vi.spyOn(console, "warn").mockImplementation(() => {});
     });
 
     afterEach(() => {
+        vi.unstubAllEnvs();
         vi.restoreAllMocks();
     });
 
@@ -118,7 +121,31 @@ describe("POST /api/auth/send-magic-link", () => {
         const randomInt = vi.spyOn(crypto, "randomInt");
         await send();
         expect(randomInt).toHaveBeenCalledWith(100000, 1000000);
-        expect(addItemToDb.mock.calls[0][0].data.otpCode).toMatch(/^[1-9]\d{5}$/);
+        expect(sendVerificationEmail.mock.calls[0][0].otpCode).toMatch(/^[1-9]\d{5}$/);
+    });
+
+    // Regression: the mail said 24 hours whatever the real lifetime was.
+    it.each([[undefined, 30], ["10", 10]])("tells the mail the real lifetime (MAGIC_LINK_TTL_MINUTES=%s)", async (raw, minutes) => {
+        vi.stubEnv("MAGIC_LINK_TTL_MINUTES", raw);
+        await send();
+        expect(sendVerificationEmail.mock.calls[0][0].expiresInMinutes).toBe(minutes);
+    });
+
+    // Regression: the mailed code was stored in clear.
+    it("stores only a keyed hash of the code, bound to the address", async () => {
+        await send();
+        const { otpCode } = sendVerificationEmail.mock.calls[0][0];
+        const stored = addItemToDb.mock.calls[0][0].data;
+        expect(JSON.stringify(stored)).not.toContain(otpCode);
+        expect(stored.otpCode).toBe(hashOtpCode("victim@example.com", otpCode, "test-secret"));
+    });
+
+    it("issues nothing without a session secret", async () => {
+        for (const name of ["AUTH_SECRET", "NEXTAUTH_SECRET", "APP_SECRET"]) vi.stubEnv(name, "");
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        await expect(send()).rejects.toThrow("errors.serverConfigError");
+        expect(addItemToDb).not.toHaveBeenCalled();
+        expect(sendVerificationEmail).not.toHaveBeenCalled();
     });
 
     it("answers normally but sends nothing when the email is over its budget", async () => {

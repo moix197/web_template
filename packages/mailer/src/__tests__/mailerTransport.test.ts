@@ -328,3 +328,17 @@ describe("queueEmail sync (inline) path over SMTP", () => {
         expect(close).toHaveBeenCalledTimes(1);
     });
 });
+
+describe("sendVerificationEmail lifetime", () => {
+    // Regression: the mail always said 24 hours; links last 30 minutes by default.
+    it.each([
+        [30, "This link will expire in 30 minutes."],
+        [undefined, "sign in to your account.</p>"],
+    ])("with expiresInMinutes=%s", async (expiresInMinutes, expected) => {
+        useMailConfig({ smtpUrl: "smtp://mailpit:1025" });
+        await sendVerificationEmail({ to: "to@example.com", magicLink: "https://app.example.com/l", expiresInMinutes });
+        const html = String(sendMail.mock.calls.at(-1)?.[0]?.html);
+        expect(html).toContain(expected);
+        expect(html).not.toContain("24 hours");
+    });
+});

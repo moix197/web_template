@@ -112,6 +112,14 @@ async function requireUserWithRole({
       action,
     });
 
+  const checksTenant = tenAllowed.length > 0 || (requiredPermissions?.length ?? 0) > 0;
+  // A tenant id nobody checks reads like a membership check but is none.
+  if (!checksTenant && data?.tenantId != null) {
+    throw new Error(
+      "Server misconfiguration: requireUserWithRole got a tenantId but no tenant roles or permissions to check it with.",
+    );
+  }
+
   // -------- System role gate (if configured) --------
   if (sysAllowed.length > 0 && !roleAllowed(sysAllowed, systemRole)) {
     throw new ForbiddenError("You don't have the required system permissions.");
@@ -126,7 +134,7 @@ async function requireUserWithRole({
 
   // Any membership lookup must be pinned to an explicit tenant: without it the
   // query would match whichever membership the user has first.
-  if (tenAllowed.length > 0 || (requiredPermissions?.length ?? 0) > 0) {
+  if (checksTenant) {
     userTenant = await findMembershipForTenant({
       tenantId: data?.tenantId,
       userId: token?.id,

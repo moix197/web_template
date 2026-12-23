@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@moix197/helpers", () => ({
-    roleHasAnyGlobalVisibility: vi.fn((role: string) => role === "owner"),
+    roleHasGlobalVisibilityForCategory: vi.fn((role: string) => role === "owner"),
 }));
 vi.mock("@moix197/helpers/src/membershipOperations", () => ({
     hasUserMembership: vi.fn().mockResolvedValue(true),

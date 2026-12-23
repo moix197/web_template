@@ -1370,6 +1370,14 @@ All bulk-create validation and example generators now accept `readonly` field li
 
 ---
 
+### `writeOnlyFields.ts` — stored secrets that never reach the browser
+
+For an update-form field marked `writeOnly: true` (merchant account `credentials`). Its sub-fields are the form's radio children whose `parentName` is that field.
+
+- `redactWriteOnlyFields(row, cfgForCat)` — the row with the field replaced by `{}` plus `<name>Set` flags (`credentialsSet: { mp_access_token: true }`). `/api/getData`, `/api/getBulkData`, `/api/getAssignedItems` and realtime payloads apply it; any new route that returns category rows must too.
+- `splitWriteOnlyValues(values, cfgForCat)` — `{ values, typed }`: the update without the field, and only the known sub-values the user filled in as dotted paths. Blank, unknown and non-string entries are dropped, so an untouched form keeps the stored secrets and a secret is replaced by typing a new one, never cleared.
+- `listWriteOnlyFields(cfgForCat)`, `writeOnlyFlagsKey(name)`.
+
 ### `realtimeDisconnect.ts` — `disconnectRealtimeUser`
 
 ```ts
@@ -1403,8 +1411,8 @@ Filters and queries
 - `isSafeFilterKey(key)`: false for `$`-operators and prototype keys. `escapeRegex(value)`. `MAX_REGEX_FILTER_LENGTH` (100). `sanitizeEqualityFilter(input, allowedKeys?)`: untrusted object/JSON to an equality-only filter (operator/prototype keys and non-primitive values dropped).
 - `hasActiveFilters(filters)`: true when any non-empty filter value exists besides `_sort` / `_order`.
 - `isObjectIdString(value)`: 24-char hex string check. `idToString(value)`: id string from string / ObjectId / populated doc.
-- `buildDataScopeFilter(categoryConfig, userTenant, userToken, existingFilters)`: forces `userTenantId` on user-scoped categories (default `data.scope`); tenant-wide (`"all"`) categories and global-visibility roles keep the filters; throws when `userTenant._id` is missing for a user-scoped category.
-- `roleHasGlobalVisibilityForCategory(role, industry, category, systemRole?)` / `roleHasAnyGlobalVisibility(role, industry, systemRole?)`: role-registry check (inheritance and `"*"` supported) for seeing all items.
+- `buildDataScopeFilter(category, categoryConfig, userTenant, userToken, existingFilters)`: forces `userTenantId` on user-scoped categories (default `data.scope`); tenant-wide (`"all"`) categories and roles whose `globalVisibility` covers `category` keep the filters (never on `"userOnly"`); throws when `userTenant._id` is missing for a user-scoped category.
+- `roleHasGlobalVisibilityForCategory(role, industry, category, systemRole?)`: role-registry check (inheritance and `"*"` supported) for seeing all items of that category. There is no "any category" variant: a role listing only `projects` must not see all `contacts`. `prepareVisibilityContext(category, categoryConfig, userTenant, userToken)` uses the same check. `category` is the config key, not `data.name`.
 - `assertTenantActive(userTenant, category?, skipCategories?)`: throws when the tenant is `paused`, and fails closed (throws "Workspace status could not be verified") when there is no membership or its `tenantId` is not populated with a `status`; call after `requireUserWithRole` (with `populate: { path: "tenantId" }`) in mutating routes. Called by `/api/create`, `/api/update` (and `/api/bulkUpdate`), `/api/bulkCreate`, `/api/delete` (skips `tenants`/`users`/`userTenants`), `/api/upload`, `/api/pdf/extract-and-update` (same skipped categories as update) and `/api/fileSystem/createFolder` / `renameItem` / `delete`; never by `/api/payments/*`, so a paused owner can still pay.
 
 Custom actions

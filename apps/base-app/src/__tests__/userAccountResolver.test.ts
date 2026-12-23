@@ -130,12 +130,13 @@ describe("findUserByEmail", () => {
 });
 
 describe("isLegacyAccountCheckEnabled", () => {
-    it("is on unless explicitly set to off", () => {
-        expect(isLegacyAccountCheckEnabled(undefined)).toBe(true);
-        expect(isLegacyAccountCheckEnabled("")).toBe(true);
-        expect(isLegacyAccountCheckEnabled("on")).toBe(true);
-        expect(isLegacyAccountCheckEnabled("false")).toBe(true);
-        expect(isLegacyAccountCheckEnabled(" OFF ")).toBe(false);
+    // Regression: on by default, every sign-in of a new project scanned `users`.
+    it("is off unless explicitly set to on", () => {
+        expect(isLegacyAccountCheckEnabled(undefined)).toBe(false);
+        expect(isLegacyAccountCheckEnabled("")).toBe(false);
+        expect(isLegacyAccountCheckEnabled("off")).toBe(false);
+        expect(isLegacyAccountCheckEnabled("true")).toBe(false);
+        expect(isLegacyAccountCheckEnabled(" ON ")).toBe(true);
     });
 });
 

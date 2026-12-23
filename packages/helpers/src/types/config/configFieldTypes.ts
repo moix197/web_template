@@ -110,6 +110,12 @@ interface FieldBase<TType extends string> {
     readonly disabled?: boolean;
     readonly defaultValue?: FieldDefaultValue;
     readonly access?: FieldAccess;
+    /**
+     * Update form only: the stored value never reaches the client. Reads answer
+     * `{}` plus `<name>Set` flags; an update writes only the sub-values typed
+     * (radio children whose `parentName` is this field). For stored secrets.
+     */
+    readonly writeOnly?: true;
 }
 
 interface SelectLikeFieldProps {

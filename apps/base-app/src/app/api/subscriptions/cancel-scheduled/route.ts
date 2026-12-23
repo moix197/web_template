@@ -168,7 +168,9 @@ export const POST = apiHandler(
     {
         auth: {
             action: "delete",
-            systemRoles: ["owner"],
+            // A workspace owner is an ordinary system user: the workspace
+            // permission below decides who may do this.
+            systemRoles: ["owner", "user"],
             requiredPermissions: ["subscriptions:delete"],
             // Membership is checked against the workspace the request acts on
             // (same source as /api/payments/subscription); the handler reads ctx.tenantId.

@@ -9,12 +9,12 @@
  * - "all": Tenant-wide - all users in tenant see all data
  *
  * Security Rules:
- * - Owner/Admin roles can see all data regardless of scope
+ * - Roles with `globalVisibility` for the category see all its data (except `scope: "userOnly"`)
  * - User-scoped categories force filter by userTenantId (cannot be bypassed from frontend)
  * - Tenant-wide categories show all tenant data (respecting visibility rules)
  */
 
-import { roleHasAnyGlobalVisibility } from "./roleHelpers";
+import { roleHasGlobalVisibilityForCategory } from "./roleHelpers";
 import { readProperty } from "./propertyAccess";
 import { readSessionRole } from "./sessionRole";
 import type { MongoFilter } from "./types/dataTypes";
@@ -29,6 +29,7 @@ export type DataScopeUserTenant = Omit<UserTenantContext, "_id"> & {
 /**
  * Builds user-scoped filter for categories that store user-specific data
  *
+ * @param category - Category key, as `globalVisibility` lists it (`data.name` may differ from it)
  * @param categoryConfig - The category config from data/config
  * @param userTenant - Current user's userTenant object
  * @param userToken - Current user's auth token
@@ -39,6 +40,7 @@ export type DataScopeUserTenant = Omit<UserTenantContext, "_id"> & {
  * @example
  * // User-scoped category (interests)
  * const filters = buildDataScopeFilter(
+ *   "interests",
  *   interestsConfig,  // data.scope is undefined
  *   userTenant,
  *   userToken,
@@ -49,6 +51,7 @@ export type DataScopeUserTenant = Omit<UserTenantContext, "_id"> & {
  * @example
  * // Tenant-wide category (tasks)
  * const filters = buildDataScopeFilter(
+ *   "tasks",
  *   tasksConfig,  // data.scope is "all"
  *   userTenant,
  *   userToken,
@@ -59,6 +62,7 @@ export type DataScopeUserTenant = Omit<UserTenantContext, "_id"> & {
  * @example
  * // Owner accessing user-scoped data
  * const filters = buildDataScopeFilter(
+ *   "interests",
  *   interestsConfig,  // user-scoped
  *   { role: "owner", _id: "user123" },
  *   userToken,
@@ -67,6 +71,7 @@ export type DataScopeUserTenant = Omit<UserTenantContext, "_id"> & {
  * // Returns: {} (owner sees all)
  */
 export function buildDataScopeFilter(
+    category: string,
     categoryConfig: unknown, // opaque category config; reads `data.scope` / `data.scopeField`
     userTenant: DataScopeUserTenant | null | undefined,
     userToken: unknown, // verified session token (SessionRoleContext)
@@ -75,16 +80,15 @@ export function buildDataScopeFilter(
     const dataConfig = readProperty(categoryConfig, "data");
     const dataScope = readProperty(dataConfig, "scope");
 
-    // Check if user is owner/admin (can see all data regardless of scope)
-    // Uses registry-based global visibility check
-    const isOwnerOrAdmin = roleHasAnyGlobalVisibility(
+    const seesAllItems = roleHasGlobalVisibilityForCategory(
         userTenant?.role,
         userTenant?.tenantId?.industry || "system",
+        category,
         readSessionRole(userToken)
     );
 
-    // If scope is explicitly "all" or user is owner/admin, return filters as-is
-    if (dataScope === "all" || (isOwnerOrAdmin && dataScope !== "userOnly")) {
+    // If scope is explicitly "all" or the role sees the whole category, return filters as-is
+    if (dataScope === "all" || (seesAllItems && dataScope !== "userOnly")) {
         return existingFilters;
     }
 

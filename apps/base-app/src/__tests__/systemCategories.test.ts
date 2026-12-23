@@ -65,6 +65,19 @@ describe("fetchSystemCategory", () => {
         );
     });
 
+    // Regression: plans were returned whole, `meta` included, to anyone.
+    it("returns only the public fields of a plan", async () => {
+        const shown = {
+            _id: "64b7f0c2a1b2c3d4e5f60720", tenantId: SYSTEM_TENANT_ID, seqId: 1, code: "PRO", name: "Pro",
+            desc: "", price: 20, currency: "USD", interval: "month", intervalCount: 1, status: "active",
+            features: [{ description: "x" }], entitlements: ["a"], limits: { users: 5 },
+        };
+        const hidden = { meta: { pp_plan_id: "P-1" }, paymentMethods: ["x"], allowedAddons: ["y"], addedLater: "z" };
+        vi.mocked(getDataFromDb).mockResolvedValueOnce([{ ...shown, ...hidden }]);
+
+        await expect(fetchSystemCategory("plans")).resolves.toEqual([shown]);
+    });
+
     it("pins reads to the system tenant", async () => {
         vi.mocked(getDataFromDb).mockResolvedValueOnce([]);
         await fetchSystemCategory("plans");

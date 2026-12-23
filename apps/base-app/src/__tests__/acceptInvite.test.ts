@@ -138,8 +138,9 @@ describe("POST /api/acceptinvite", () => {
     it("characterization: ignores extra body keys and uses the verified token and tenantId", async () => {
         await accept({ token: "raw-token", tenantId: TENANT_ID, role: "owner", account: "x@y.z" });
 
+        // Not a member yet: the guard only identifies the user, so it gets no tenant.
         expect(mocks.requireUserWithRole).toHaveBeenCalledWith(
-            expect.objectContaining({ data: { tenantId: TENANT_ID } }),
+            expect.not.objectContaining({ data: expect.anything() }),
         );
         expect(mocks.addItemToDb).toHaveBeenCalledWith(
             expect.objectContaining({ data: expect.objectContaining({ role: "member" }) }),

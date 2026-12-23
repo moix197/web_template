@@ -4025,6 +4025,7 @@
    "icon": "[Function FaFileInvoiceDollar]",
    "hideFromNav": true
   },
+  "preventDelete": true,
   "access": {
    "tenant": {
     "create": [],
@@ -5584,7 +5585,8 @@
     "es": "Filtros guardados"
    },
    "icon": "[Function FaFilter]",
-   "hideFromNav": true
+   "hideFromNav": true,
+   "scope": "userOnly"
   },
   "beforeNew": [
    {
@@ -6200,7 +6202,8 @@
      {
       "name": "credentials",
       "type": "setFromExistingField",
-      "validation": "content"
+      "validation": "content",
+      "writeOnly": true
      },
      {
       "name": "supportedCurrencies",
@@ -14407,6 +14410,9 @@
       "name": "durationMs"
      },
      {
+      "name": "outcome"
+     },
+     {
       "name": "metadata"
      },
      {
@@ -14495,6 +14501,15 @@
       "validation": "number"
      },
      {
+      "name": "outcome",
+      "label": {
+       "en": "Outcome",
+       "es": "Resultado"
+      },
+      "type": "text",
+      "validation": "text"
+     },
+     {
       "name": "metadata",
       "label": {
        "en": "Metadata",
@@ -14534,6 +14549,14 @@
      "label": {
       "en": "Action",
       "es": "Acción"
+     }
+    },
+    {
+     "key": "Outcome",
+     "value": "outcome",
+     "label": {
+      "en": "Outcome",
+      "es": "Resultado"
      }
     },
     {
@@ -14586,7 +14609,8 @@
     "es": "Preferencias de Usuario"
    },
    "icon": "[Function FaUserCog]",
-   "hideFromNav": true
+   "hideFromNav": true,
+   "scope": "userOnly"
   },
   "beforeNew": [
    {
@@ -14859,16 +14883,6 @@
     "values": []
    },
    "update": {
-    "afterUpdate": [
-     {
-      "type": "disconnectRealtimeUser",
-      "by": "userId",
-      "field": "_id",
-      "triggerFields": [
-       "role"
-      ]
-     }
-    ],
     "values": [
      {
       "name": "name",
@@ -14882,42 +14896,6 @@
       },
       "type": "text",
       "validation": "text"
-     },
-     {
-      "name": "role",
-      "label": {
-       "en": "User Role",
-       "es": "Rol del Usuario"
-      },
-      "placeholder": {
-       "en": "Enter the user role here",
-       "es": "Ingresa el rol del usuario aquí"
-      },
-      "type": "select",
-      "validation": "text",
-      "options": [
-       {
-        "value": "banned",
-        "name": {
-         "en": "Banned",
-         "es": "Bloqueado"
-        }
-       },
-       {
-        "value": "owner",
-        "name": {
-         "en": "Owner",
-         "es": "Propietario"
-        }
-       },
-       {
-        "value": "user",
-        "name": {
-         "en": "User",
-         "es": "Usuario"
-        }
-       }
-      ]
      }
     ]
    }

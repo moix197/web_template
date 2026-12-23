@@ -93,6 +93,12 @@ describe("requireUserWithRole membership lookup", () => {
         expect(params.checkIfItemExistsOnDb).not.toHaveBeenCalled();
     });
 
+    it("refuses a tenantId that no tenant role or permission check would use", async () => {
+        const params = makeParams({ requiredPermissions: [], data: { tenantId: TENANT } });
+        await expect(requireUserWithRole(params)).rejects.toThrow(/misconfiguration.*tenantId/);
+        expect(lookedUpCategories(params.checkIfItemExistsOnDb)).not.toContain("userTenants");
+    });
+
     it("skips the membership lookup for system-only checks", async () => {
         const params = makeParams({ requiredPermissions: [] });
         await requireUserWithRole(params);
