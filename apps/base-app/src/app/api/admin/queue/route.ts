@@ -1,20 +1,14 @@
 // System-owner-only queue inspection endpoint for the Queue Management dashboard.
 //
-// Auth: Inline `requireUserWithRole({ allowedSystemRoles: ["owner"], category: "userTenants",
-// populate: { path: "tenantId" } })` — same pattern as other admin routes. We do NOT
-// migrate this to `routeConfig.auth` because the framework's authMiddleware would
-// require a `tenantIdFrom` selector that mostly duplicates the explicit SYSTEM_TENANT_ID
-// pin used here. Inline keeps the system-tenant pin obvious at the call site.
+// Auth: `requireSystemOwner` (system role owner AND an active owner membership of the
+// SYSTEM tenant), the same guard every admin route uses.
 //
 // Degrades gracefully: when Redis is unavailable, returns 200 with `available: false`
 // so the dashboard can render a degraded state rather than a fetch error spinner.
 
-import { requireSystemTenantId } from "@/lib/systemTenant";
+import { requireSystemOwner } from "@/lib/billingAdmin";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { UserFacingError } from "@moix197/next-server";
-import { basicModels } from "@/data/models/models";
-import { requireUserWithRole } from "@moix197/web_auth";
-import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 import {
     QueueManager,
     isRedisHealthy,
@@ -33,15 +27,7 @@ interface QueueListResponse {
 async function listQueueState(req: Request): Promise<{
     result: QueueListResponse;
 }> {
-    await requireUserWithRole({
-        req,
-        allowedSystemRoles: ["owner"],
-        secret: getSessionSecret(),
-        category: "userTenants",
-        models: basicModels,
-        data: { tenantId: requireSystemTenantId() },
-        populate: { path: "tenantId" },
-    });
+    await requireSystemOwner(req);
 
     // Validate queue-name input against the allowlist BEFORE issuing Redis
     // commands. Arbitrary strings must never reach BullMQ's queue lookup.

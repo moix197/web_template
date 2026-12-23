@@ -116,6 +116,8 @@ export const POST = apiHandler(
       systemRoles: ["owner", "user", "viewer"],
       tenantIdFrom: (ctx) => {
         const b = ctx.body as CreateRequestBody | null;
+        // Creating a workspace is not an action in the active one: no membership check, no tenant.
+        if (b?.category === "tenants") return undefined;
         return (
           b?.activeTenant?._id ??
           (b?.data?.tenantId as string | undefined)

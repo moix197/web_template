@@ -1,31 +1,21 @@
 // System-owner-only endpoint for querying persisted userActivity records.
 //
-// Auth: Inline `requireUserWithRole({ allowedSystemRoles: ["owner"], category: "userTenants",
-// populate: { path: "tenantId" } })` — same pattern as the queue-history admin route.
+// Auth: `requireSystemOwner` (system role owner AND an active owner membership of the
+// SYSTEM tenant), the same guard every admin route uses.
 //
 // Returns paginated userActivity records from MongoDB via `getDataFromDb`.
 // Supports optional filters: tenantId, category, action, source, date range.
 
-import { requireSystemTenantId } from "@/lib/systemTenant";
+import { requireSystemOwner } from "@/lib/billingAdmin";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import { requireUserWithRole } from "@moix197/web_auth";
-import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 import { getDataFromDb, type DbDocument } from "@moix197/db/server";
 import type { MongoFilter } from "@moix197/helpers";
 
 async function listUserActivity(req: Request): Promise<{
     result: { value: DbDocument[]; total?: number };
 }> {
-    await requireUserWithRole({
-        req,
-        allowedSystemRoles: ["owner"],
-        secret: getSessionSecret(),
-        category: "userTenants",
-        models: basicModels,
-        data: { tenantId: requireSystemTenantId() },
-        populate: { path: "tenantId" },
-    });
+    await requireSystemOwner(req);
 
     const { searchParams } = new URL(req.url);
 

@@ -492,7 +492,7 @@ export const hookTypeEnums: HookTypeEnum[] = [
             { name: "scheduleJob", count: 0, exampleConfigs: ["aiEmailDrafts"] },
             { name: "atomicVersionCreate", count: 0, exampleConfigs: ["applied_deliverables"] },
             // Nested in forms.update.afterUpdate: post-commit POST /disconnect to the realtime server.
-            { name: "disconnectRealtimeUser", count: 0, exampleConfigs: ["users", "userTenants"] },
+            { name: "disconnectRealtimeUser", count: 0, exampleConfigs: ["userTenants"] },
         ],
     },
     {

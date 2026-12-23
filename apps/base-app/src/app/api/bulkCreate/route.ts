@@ -199,10 +199,7 @@ export const POST = apiHandler(
         const b = ctx.body as BulkCreateRequestBody | null;
         return b?.activeTenant?._id;
       },
-      permissionsFrom: (ctx) => {
-        const b = ctx.body as BulkCreateRequestBody | null;
-        return b?.category ? [`${b.category}:create`] : [];
-      },
+      permissionsFrom: "body.category",
     },
     bodyParse: { maxBytes: ITEM_WRITE_JSON_MAX_BYTES },
     observability: {

@@ -234,10 +234,7 @@ export const GET = apiHandler(
         auth: {
             action: "read",
             systemRoles: ["owner", "user", "viewer"],
-            permissionsFrom: (ctx) => {
-                const cat = ctx.searchParams.get("category");
-                return cat ? [`${cat}:read`] : [];
-            },
+            permissionsFrom: "query.category",
             tenantIdFrom: (ctx) =>
                 ctx.searchParams.get("activeTenantId") ?? undefined,
         },

@@ -1,16 +1,14 @@
 // System-owner-only endpoint for querying persisted queueJobHistory records.
 //
-// Auth: Inline `requireUserWithRole({ allowedSystemRoles: ["owner"], category: "userTenants",
-// populate: { path: "tenantId" } })` — same pattern as the queue management admin route.
+// Auth: `requireSystemOwner` (system role owner AND an active owner membership of the
+// SYSTEM tenant), the same guard every admin route uses.
 //
 // Returns paginated queueJobHistory records from MongoDB via `getDataFromDb`.
 // Supports optional filters: queueName, status, date range.
 
-import { requireSystemTenantId } from "@/lib/systemTenant";
+import { requireSystemOwner } from "@/lib/billingAdmin";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import { requireUserWithRole } from "@moix197/web_auth";
-import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 import { getDataFromDb, type DbDocument } from "@moix197/db/server";
 import type { MongoFilter } from "@moix197/helpers";
 import { redactJobHistoryRecord } from "@moix197/queue/server";
@@ -18,15 +16,7 @@ import { redactJobHistoryRecord } from "@moix197/queue/server";
 async function listQueueHistory(req: Request): Promise<{
     result: { value: DbDocument[]; total?: number };
 }> {
-    await requireUserWithRole({
-        req,
-        allowedSystemRoles: ["owner"],
-        secret: getSessionSecret(),
-        category: "userTenants",
-        models: basicModels,
-        data: { tenantId: requireSystemTenantId() },
-        populate: { path: "tenantId" },
-    });
+    await requireSystemOwner(req);
 
     const { searchParams } = new URL(req.url);
 
