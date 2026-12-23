@@ -10,6 +10,7 @@ import { decryptCredentials, encryptCredentials, isEncrypted, isRecord } from "@
 import MerchantAccount from "@/data/models/MerchantAccounts.model";
 import EmailIntegration from "@/data/models/EmailIntegration.model";
 import merchantAccountConfig from "@/data/config/merchantAccount";
+import { isPublicHttpError } from "@moix197/next-server";
 import { listWriteOnlyFields } from "@moix197/helpers/src/writeOnlyFields";
 
 const KEY = "k".repeat(64);
@@ -172,11 +173,13 @@ describe.each(models)("%s credentials stored under another key", (_name, model) 
 
         const query = model.updateOne({ _id: DOC_ID }, { $set: { "credentials.a": "new" } });
 
-        // User-facing: a plain Error would reach the form as a generic "unexpected error".
-        await expect(query.exec()).rejects.toMatchObject({
+        const error: unknown = await query.exec().catch((e: unknown) => e);
+        expect(error).toMatchObject({
             translationKey: expect.stringMatching(/^errors\.\w+CredentialsUnreadable$/),
             statusCode: 409,
         });
+        // Branded: mongoose may hold a model from another server bundle, whose error classes fail `instanceof`.
+        expect(isPublicHttpError(error)).toBe(true);
     });
 
     it("still lets the whole credentials object be replaced (connecting again)", async () => {

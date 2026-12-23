@@ -3,7 +3,7 @@
 import { encryptCredentials, isEncrypted, isRecord } from "@moix197/helpers";
 import { getPaymentEncryptionKeys } from "@moix197/helpers/src/server/appSecrets";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
-import { UserFacingError } from "@moix197/next-server/src/api/handlers/UserFacingError";
+import { PUBLIC_HTTP_ERROR_BRAND } from "@moix197/next-server/src/api/handlers/publicHttpError";
 import type { ClientSession, Model, QueryFilter } from "mongoose";
 
 function isCredentialPath(key: string): boolean {
@@ -67,17 +67,34 @@ export async function readStoredCredentialRow<T>(
     });
 }
 
+type CredentialsUnreadableKey = "errors.merchantCredentialsUnreadable" | "errors.emailCredentialsUnreadable";
+
+/**
+ * Branded instead of a `UserFacingError`: mongoose keeps the first registered
+ * model, maybe from another server bundle, whose classes fail `instanceof`.
+ */
+class CredentialsUnreadableError extends Error {
+    readonly [PUBLIC_HTTP_ERROR_BRAND] = true as const;
+    readonly expose = true;
+    readonly statusCode = 409;
+
+    constructor(readonly translationKey: CredentialsUnreadableKey) {
+        super("Stored credentials can't be decrypted");
+        this.name = "CredentialsUnreadableError";
+    }
+}
+
 /**
  * `decryptCredentials` answers {} when the key is wrong: merging a single new
  * value into that would drop the other stored credentials. Throws instead.
  */
 export function assertCredentialsDecrypted(
     decrypted: object,
-    messageKey: "errors.merchantCredentialsUnreadable" | "errors.emailCredentialsUnreadable",
+    messageKey: CredentialsUnreadableKey,
 ): void {
     if (Object.keys(decrypted).length > 0) return;
     console.error("Stored credentials can't be decrypted: the encryption key changed (PAYMENT_ENCRYPTION_KEY/SALT or APP_SECRET)");
-    throw new UserFacingError({ key: messageKey, statusCode: 409 });
+    throw new CredentialsUnreadableError(messageKey);
 }
 
 const CREDENTIAL_REFERENCE = /^\$?credentials(\.|$)/;
