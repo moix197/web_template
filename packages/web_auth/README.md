@@ -130,7 +130,7 @@ Set/read the process-wide auth config (industry role registry, `basicConfigs`, `
 ### Client-side
 
 #### `<AuthProvider>`
-Wraps the app with next-auth's `SessionProvider` (configured with `refetchOnWindowFocus: false`, `refetchInterval: 0`). `session?` (`ClientSession`): the session the server already read for this page; without it the browser requests `/api/auth/session`.
+Wraps the app with next-auth's `SessionProvider` (configured with `refetchOnWindowFocus: false`, `refetchInterval: 0`). `session?` (`ClientSession`): the session the server already read for this page; without it the browser requests `/api/auth/session`. Opening a page with another user than before makes other open tabs read their session again (`SignedInUserAnnouncer`).
 
 #### `<UserSessionDataContainer>` + `UserSessionDataContext`
 Exposes `{ session, isLoading, update }` (`UserSessionContextValue`) to the component tree via React context; the context value is `UserSessionContextValue | null` (`null` outside the container).

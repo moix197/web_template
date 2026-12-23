@@ -1,5 +1,6 @@
 "use client";
 import { SessionProvider } from "next-auth/react";
+import { SignedInUserAnnouncer } from "../components/SignedInUserAnnouncer";
 import type { ClientSession } from "./UserSessionContext";
 
 type InitialSession = React.ComponentProps<typeof SessionProvider>["session"];
@@ -20,6 +21,7 @@ export default function AuthProvider({
 			refetchInterval={0} // no periodic polling
 			// refetchWhenOffline={false}  // add if you're on next-auth v5
 		>
+			<SignedInUserAnnouncer hasServerSession={session !== undefined} />
 			{children}
 		</SessionProvider>
 	);
