@@ -15,7 +15,7 @@
  *
  * @package @moix197/payments
  */
-import { cancelProviderSubscription, type InitializePaymentProvider, type ProviderCancelCode } from "./subscription";
+import { cancelProviderSubscription, findProviderSubscriptionSession, type InitializePaymentProvider, type ProviderCancelCode } from "./subscription";
 import { executeSubscriptionQuery, getPendingProviderCancelQuery } from "./subscriptionQueries";
 import { SYSTEM_BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
 import { writeSystemAuditLog } from "./systemAudit";
@@ -138,40 +138,79 @@ interface EndRefusedPeriodSwitchParams {
 }
 
 /**
+ * Keeps the checkout session past its 30-minute expiry (the TTL index skips a
+ * null date): it holds the only copy of the provider subscription id, needed to
+ * cancel it and to match a charge that still arrives. False when it is gone.
+ */
+async function keepProviderSession(
+    params: EndRefusedPeriodSwitchParams,
+    deps: { getDataFromDb: GetDataFromDb; updateItemFromDb: UpdateItemFromDb }
+): Promise<boolean> {
+    const { subscription, systemTenantId, models } = params;
+    const session = await findProviderSubscriptionSession(subscription._id, systemTenantId, deps.getDataFromDb, models);
+    if (!session) return false;
+    const write = await deps.updateItemFromDb({
+        category: "checkoutSessions",
+        id: session._id.toString(),
+        data: {},
+        customUpdateField: { $set: { expiresAt: null, ...(session.status === "pending" ? { status: "approved" } : {}) } },
+        filterValues: { tenantId: systemTenantId },
+        models,
+    });
+    return readMatchedCount(write) !== 0;
+}
+
+/**
  * Ends a checkout that `checkActivation` refused because it would change a
  * paid plan between monthly and yearly. Like a superseded row: the
  * `cancel-superseded` job stops the provider subscription, and a charge that
- * still arrives is recorded and flagged for refund review. Writes an audit
- * record, since the customer may have paid already. No-op when the row changed.
+ * still arrives is recorded and flagged for refund review. The audit record
+ * (the customer may have paid already) is written before the row ends, so a
+ * failure in between is retried instead of losing it.
  */
 export async function endRefusedPeriodSwitch(
     params: EndRefusedPeriodSwitchParams,
-    deps: { updateItemFromDb: UpdateItemFromDb; secureBroadcast: SecureBroadcast; addItemToDb?: AddItemToDb }
+    deps: {
+        getDataFromDb: GetDataFromDb;
+        updateItemFromDb: UpdateItemFromDb;
+        secureBroadcast: SecureBroadcast;
+        addItemToDb?: AddItemToDb;
+    }
 ): Promise<void> {
     const { subscription, activeSubscription, systemTenantId, models } = params;
-    const reason = "billing_period_switch_refused";
-    const ended = await markSubscriptionSuperseded(
-        { subscription, supersededBy: activeSubscription._id, reason, systemTenantId, models, fromStatus: subscription.status },
-        deps
-    );
-    if (!ended) return;
-    console.error("[payments] ALERT: monthly/yearly switch refused after checkout; refund any payment of the ended subscription", {
+    const providerSessionKept = await keepProviderSession(params, deps);
+    const todo = providerSessionKept
+        ? "refund any payment"
+        : "refund any payment and cancel the subscription at the provider by hand (its provider id is no longer stored)";
+    console.error(`[payments] ALERT: monthly/yearly switch refused after checkout; ${todo}`, {
         subscriptionId: subscription._id.toString(),
         activeSubscriptionId: activeSubscription._id.toString(),
     });
-    if (!deps.addItemToDb) return;
-    await writeSystemAuditLog(
+    if (deps.addItemToDb) {
+        await writeSystemAuditLog(
+            {
+                systemTenantId,
+                action: SYSTEM_BILLING_AUDIT_ACTIONS.periodSwitchRefused,
+                targetModel: "Subscription",
+                targetId: subscription._id.toString(),
+                targetTenantId: subscription.parent_id.toString(),
+                reason: `Switching between monthly and yearly billing is not available, checkout refused: ${todo}`,
+                before: { status: subscription.status },
+                after: { status: "cancelled", activeSubscriptionId: activeSubscription._id.toString() },
+            },
+            { addItemToDb: deps.addItemToDb, models }
+        );
+    }
+    await markSubscriptionSuperseded(
         {
+            subscription,
+            supersededBy: activeSubscription._id,
+            reason: "billing_period_switch_refused",
             systemTenantId,
-            action: SYSTEM_BILLING_AUDIT_ACTIONS.periodSwitchRefused,
-            targetModel: "Subscription",
-            targetId: subscription._id.toString(),
-            targetTenantId: subscription.parent_id.toString(),
-            reason: "Switching between monthly and yearly billing is not available: the checkout was ended; refund any payment",
-            before: { status: subscription.status },
-            after: { status: "cancelled", activeSubscriptionId: activeSubscription._id.toString() },
+            models,
+            fromStatus: subscription.status,
         },
-        { addItemToDb: deps.addItemToDb, models }
+        deps
     );
 }
 

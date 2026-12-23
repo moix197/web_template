@@ -14,7 +14,7 @@ import { ScheduledItemAlert } from "../alerts/ScheduledItemAlert";
 import { PendingPaymentAlert } from "../alerts/PendingPaymentAlert";
 import { toRenderableNode } from "../../utils/pathValue";
 import { getByPath, isRecord, MP_PENDING_APPROVAL_KEY, type MpPendingApprovalEntry } from "@moix197/helpers";
-import { computeItemState } from "./utils/computeItemState";
+import { computeItemState, getPayablePendingSubscriptions } from "./utils/computeItemState";
 import type {
     CurrentGridItem,
     GridItem,
@@ -150,6 +150,8 @@ export function SelectionGrid({
             message: "Opening PayPal payment window...",
         });
     }
+
+    const payablePendingSubscriptions = getPayablePendingSubscriptions(activeSubscription, pendingSubscriptions);
 
     async function handleSelect(
         item: GridItem,
@@ -336,7 +338,7 @@ export function SelectionGrid({
                 />
 
                 <PendingPaymentAlert
-                    pendingSubscriptions={pendingSubscriptions}
+                    pendingSubscriptions={payablePendingSubscriptions}
                     className="mb-6 md:mb-0"
                 />
 

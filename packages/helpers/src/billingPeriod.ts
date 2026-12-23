@@ -9,9 +9,15 @@ function isPaid(source: BillingPeriodSource): boolean {
     return Number(source.price) > 0;
 }
 
-/** `month:1`, `year:1`...; missing parts read as the schema defaults (every 1 month). */
+/** Months per interval; the providers bill a paid `unlimited` plan monthly. */
+const INTERVAL_MONTHS: Readonly<Record<string, number>> = { month: 1, unlimited: 1, year: 12 };
+
+/** The billed period as text (`month:1`, `month:12`, `week:2`); missing parts read as the schema defaults (1 month). */
 function periodKey(source: BillingPeriodSource): string {
-    return `${source.interval || "month"}:${Number(source.intervalCount) || 1}`;
+    const interval = String(source.interval || "month");
+    const count = Number(source.intervalCount) || 1;
+    const months = INTERVAL_MONTHS[interval];
+    return months ? `month:${months * count}` : `${interval}:${count}`;
 }
 
 /**

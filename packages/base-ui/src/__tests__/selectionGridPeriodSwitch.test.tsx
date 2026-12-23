@@ -36,6 +36,13 @@ describe("plans billed with another period than the current paid plan", () => {
         expect(stateOf(yearly, { pendingSubscriptions }).state.type).toBe("period_switch_blocked");
     });
 
+    it("an open checkout for the other period doesn't block going back to the free plan", () => {
+        const free: GridItem = { _id: "f", name: "Free", price: 0, interval: "unlimited" };
+        const open = { _id: "p1", planId: "y1", price: 100, approvalUrl: "https://pay.test" };
+        expect(stateOf(free, { pendingSubscriptions: [{ ...open, interval: "year" }] }).state.type).toBe("downgrade");
+        expect(stateOf(free, { pendingSubscriptions: [{ ...open, interval: "month" }] }).state.type).toBe("downgrade_blocked");
+    });
+
     it("leave the same period, the free plan and a scheduled change usable", () => {
         expect(stateOf(monthlyPro).state.type).toBe("available");
         expect(stateOf({ _id: "f", name: "Free", price: 0, interval: "unlimited" }).state.type).toBe("downgrade");

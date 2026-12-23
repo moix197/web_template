@@ -667,6 +667,26 @@ describe("POST /api/payments/subscription downgrade", () => {
         expect(db.addItemToDb).not.toHaveBeenCalled();
     });
 
+    it.each([
+        ["month", true],
+        ["year", false],
+    ])("an open checkout billed every %s blocks it: %s", async (interval, blocks) => {
+        db.addItemToDb.mockResolvedValue({ _id: SCHEDULED_ID });
+        db.getDataFromDb.mockImplementation(
+            async ({ category, data }: { category: string; data: { status?: unknown } }) => {
+                if (category === "tenants") return [{ _id: TENANT }];
+                if (category === "plans") return [cheapPlan];
+                if (category !== "subscriptions" || data.status === "scheduled") return [];
+                if (data.status === "active") return [makeActiveSubscription()];
+                return [{ _id: "64b0000000000000000000f9", price: 200, interval, status: "payment_session_pending" }];
+            },
+        );
+
+        const json = await (await post(subscriptionPOST, body)).json();
+
+        expect(Boolean(json.err)).toBe(blocks);
+    });
+
     it("inserts one scheduled subscription activating at the period end", async () => {
         routeSubscriptions([makeActiveSubscription()], []);
         db.addItemToDb.mockResolvedValue({ _id: SCHEDULED_ID });

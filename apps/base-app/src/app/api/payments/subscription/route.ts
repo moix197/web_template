@@ -315,7 +315,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         }
 
         // VALIDATION: Check for pending subscriptions before downgrade
-        const pendingSubscriptions = await getDataFromDb({
+        const pendingSubscriptions = await getDataFromDb<SubscriptionDoc>({
             category: "subscriptions",
             data: {
                 tenantId: systemTenantId,
@@ -328,7 +328,8 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
             models: basicModels,
         });
 
-        if (pendingSubscriptions && pendingSubscriptions.length > 0) {
+        // A checkout for the other billing period can never activate: it must not block this.
+        if (pendingSubscriptions?.some((pending) => !isPaidPeriodSwitch(currentSubscription, pending))) {
             return {
                 err: true,
                 message:

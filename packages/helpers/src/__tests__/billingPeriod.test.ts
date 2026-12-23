@@ -19,6 +19,8 @@ describe("isPaidPeriodSwitch", () => {
     it.each([
         ["the same period", monthly, { ...monthly, price: 30 }],
         ["a missing count, which means 1", { price: 10, interval: "month" }, monthly],
+        ["a paid unlimited plan, billed monthly", { price: 5, interval: "unlimited" }, monthly],
+        ["12 months and 1 year", { price: 90, interval: "month", intervalCount: 12 }, yearly],
         ["free to paid (new subscription)", free, yearly],
         ["paid to free (cancellation)", yearly, free],
         ["no current plan", null, yearly],

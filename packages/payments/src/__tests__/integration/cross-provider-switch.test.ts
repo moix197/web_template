@@ -376,9 +376,22 @@ describe("billing period switch (integration)", () => {
         expect(refused!.meta).toMatchObject({
             pendingProviderCancel: { supersededBy: String(paypalSub._id), reason: "billing_period_switch_refused" },
         });
+        // Kept past its 30-minute expiry: it holds the only provider id to cancel.
+        const session = await CheckoutSessionModel.findOne({ targetId: mpSub._id }).lean();
+        expect(session).toMatchObject({ status: "approved", providerSessionId: MP_PREAPPROVAL_ID, expiresAt: null });
         expect(auditLog).toHaveBeenCalledWith(
             expect.objectContaining({ action: "billing.subscription.period_switch_refused" }),
         );
+    });
+
+    it("a failed audit write leaves the checkout open, so the provider's retry records it", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const { mpSub } = await seedYearlyCheckout("year");
+        auditLog.mockRejectedValueOnce(new Error("db down"));
+
+        await expect(dispatchApproval(mpSub)).rejects.toThrow("db down");
+
+        expect((await SubscriptionModel.findById(mpSub._id).lean())!.status).toBe("payment_session_pending");
     });
 
     it("the same approval with an equal period still replaces the old plan", async () => {

@@ -66,6 +66,14 @@ function getPendingSubscriptionByPlanId(
     });
 }
 
+/** Open checkouts that can still be paid: not those the server refuses because they change the billing period. */
+export function getPayablePendingSubscriptions(
+    activeSubscription: SubscriptionRecord | null | undefined,
+    pendingSubscriptions: SubscriptionRecord[] | undefined
+): SubscriptionRecord[] {
+    return (pendingSubscriptions ?? []).filter((sub) => !isPaidPeriodSwitch(activeSubscription, sub));
+}
+
 /**
  * Determines the core state type for an item
  */
@@ -129,8 +137,7 @@ function determineItemState(
     // Check if downgrade is blocked (has pending payments)
     const isDowngradeBlocked =
         isDowngradeAction &&
-        pendingSubscriptions &&
-        pendingSubscriptions.length > 0;
+        getPayablePendingSubscriptions(activeSubscription, pendingSubscriptions).length > 0;
     if (isDowngradeBlocked) {
         return { type: "downgrade_blocked" };
     }
