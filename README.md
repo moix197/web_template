@@ -1547,6 +1547,10 @@ weddings: {
     }
     ```
 
+**Shipped roles:** the owner of every industry (hand-written and `roles: "standard"`) and the weddings `powerAdmin` and `admin` have `["*"]`. A role without it that reads a category with no `data.scope` gets only rows whose `userTenantId` is its own, so for collections without that field (invites, invoices, subscriptions) the list is empty: list the category in `globalVisibility`, or set `data.scope: "all"`.
+
+**Personal data:** `data.scope: "userOnly"` (`notifications`, `userPreferences`) always stays limited to the current user, also for `["*"]`.
+
 **Important:** `globalVisibility` only bypasses visibility/membership filtering, NOT permission checks. Users still need the appropriate permissions to access categories.
 
 ## 💳 Payment Integration

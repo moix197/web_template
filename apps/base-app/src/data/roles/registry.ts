@@ -133,7 +133,7 @@ const customIndustryRoles: Record<
         "aiEmailDrafts:*",
         "aiContexts:*",
       ],
-      globalVisibility: ["projects", "tasks"], // Owner sees all items in all categories
+      globalVisibility: ["*"], // Sees all items in every category it has permission for
       fieldPermissions: {
         incomingEmails: {
           update: ["mailboxStatus"],
@@ -148,14 +148,14 @@ const customIndustryRoles: Record<
       rank: 90,
       label: "power admin",
       inherits: ["owner"],
-      globalVisibility: ["projects", "tasks"], // Owner sees all items in all categories
+      globalVisibility: ["*"], // Sees all items in every category it has permission for
       permissions: [],
     },
     admin: {
       key: "admin",
       rank: 80,
       label: "Admin",
-      globalVisibility: ["projects", "tasks"], // Owner sees all items in all categories
+      globalVisibility: ["*"], // Sees all items in every category it has permission for
       permissions: [
         // Member management only; tenant deletion is owner-only and the
         // membership guard stops admins from touching higher-ranked members.
@@ -495,6 +495,7 @@ const customIndustryRoles: Record<
         "aiEmailDrafts:*",
         "aiContexts:*",
       ],
+      globalVisibility: ["*"],
       fieldPermissions: {
         incomingEmails: {
           update: ["mailboxStatus"],

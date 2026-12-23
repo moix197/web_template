@@ -137,6 +137,7 @@ export function resolveContext(
     const select = [...readAllowed, "_id"].join(" ");
 
     const { visibilityContext, visibilityConfig } = prepareVisibilityContext(
+        category,
         cfgForCat,
         userTenant,
         userToken,
@@ -156,10 +157,11 @@ export function resolveContext(
     // ============================================
     // Apply user-scoped filtering for categories that store user-specific data
     // This runs AFTER frontend filters are parsed but BEFORE building the query
-    // Owner/admin bypass this restriction automatically. Skipped categories
+    // Roles with globalVisibility for the category bypass it. Skipped categories
     // (tenants) use their own fetcher and may be read without a membership.
     if (!SKIPPED_CATEGORIES.includes(category)) {
         filterQuery = buildDataScopeFilter(
+            category,
             cfgForCat, // Category config (contains scope field)
             userTenant, // Current user context
             userToken, // User auth token

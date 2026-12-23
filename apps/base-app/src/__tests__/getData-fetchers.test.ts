@@ -44,7 +44,7 @@ vi.mock("@moix197/helpers", async () => {
     const filterParser = await import("@moix197/helpers/src/filterParser");
     return {
         ...filterParser,
-        buildDataScopeFilter: vi.fn((_cfg, _ut, _tok, filter) => filter ?? {}),
+        buildDataScopeFilter: vi.fn((_category, _cfg, _ut, _tok, filter) => filter ?? {}),
         parseFiltersAndSort: vi.fn(() => ({
             filterQuery: {},
             sortObject: {},
@@ -134,7 +134,7 @@ describe("resolveContext", () => {
             sortObject: { createdAt: -1 },
         });
         vi.mocked(buildDataScopeFilter).mockImplementationOnce(
-            (_cfg, _ut, _tok, filter) => ({
+            (_category, _cfg, _ut, _tok, filter) => ({
                 ...filter,
                 scope: "own",
             }),

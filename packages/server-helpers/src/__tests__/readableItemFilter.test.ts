@@ -3,7 +3,7 @@ import { Types } from "mongoose";
 
 // owner and admin hold global visibility; every other role is scoped.
 vi.mock("@moix197/helpers/src/roleHelpers", () => ({
-    roleHasAnyGlobalVisibility: (role: string) => role === "owner" || role === "admin",
+    roleHasGlobalVisibilityForCategory: (role: string) => role === "owner" || role === "admin",
 }));
 
 import { buildCallerVisibility, buildReadableItemFilter } from "../routeHelpers";

@@ -95,7 +95,7 @@ vi.mock("@moix197/validation", () => ({
         ),
 }));
 vi.mock("@moix197/helpers/src/roleHelpers", () => ({
-    roleHasAnyGlobalVisibility: (role: string) => role === "owner",
+    roleHasGlobalVisibilityForCategory: (role: string) => role === "owner",
 }));
 vi.mock("@moix197/helpers", async (importOriginal) => ({
     // The original module first: the write guard loads the industry registry (configs).

@@ -9,14 +9,14 @@ import type { IndustryRegistry } from "../../industries/_core/defineIndustry";
 import type { IndustryRoles } from "./registry";
 
 /**
- * owner: everything. member: create/read/update on the industry's own
+ * owner: everything, on every item of the workspace. member: create/read/update on the industry's own
  * categories, read the workspace and its members, own preferences. viewer:
  * read-only on own categories and the workspace, own preferences. Only owner
  * manages members, roles, invites and the workspace.
  */
 export function buildStandardRoles(ownCategoryKeys: readonly string[]): IndustryRoles {
     return {
-        owner: { key: "owner", label: "Owner", rank: 100, permissions: ["*"] },
+        owner: { key: "owner", label: "Owner", rank: 100, permissions: ["*"], globalVisibility: ["*"] },
         member: {
             key: "member",
             label: "Member",

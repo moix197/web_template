@@ -80,7 +80,7 @@ describe("standard role preset", () => {
     it("matches the signed-off table exactly", async () => {
         const { buildStandardRoles } = await loadStandardRoles();
         expect(buildStandardRoles(["patients", "visits"])).toStrictEqual({
-            owner: { key: "owner", label: "Owner", rank: 100, permissions: ["*"] },
+            owner: { key: "owner", label: "Owner", rank: 100, permissions: ["*"], globalVisibility: ["*"] },
             member: {
                 key: "member",
                 label: "Member",

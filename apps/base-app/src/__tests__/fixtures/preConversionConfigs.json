@@ -14587,7 +14587,8 @@
     "es": "Preferencias de Usuario"
    },
    "icon": "[Function FaUserCog]",
-   "hideFromNav": true
+   "hideFromNav": true,
+   "scope": "userOnly"
   },
   "beforeNew": [
    {

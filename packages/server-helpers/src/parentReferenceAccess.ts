@@ -188,8 +188,8 @@ export async function assertParentReferenceReadable<TModels>(
     }
     const parentCfg = configs[ref.category] as CategoryConfigLike | undefined;
     const tenantId = getMembershipTenantId(userTenant);
-    const filter = buildDataScopeFilter(parentCfg, userTenant, userToken, { _id: id, tenantId });
-    const { visibilityContext, visibilityConfig } = prepareVisibilityContext(parentCfg, userTenant, userToken);
+    const filter = buildDataScopeFilter(ref.category, parentCfg, userTenant, userToken, { _id: id, tenantId });
+    const { visibilityContext, visibilityConfig } = prepareVisibilityContext(ref.category, parentCfg, userTenant, userToken);
     const rows = await getDataFromDb({
         category: ref.category,
         data: filter,

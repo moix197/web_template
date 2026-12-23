@@ -54,7 +54,7 @@ vi.mock("@moix197/web_auth/src/server/membershipCheck", () => ({
     checkUpdatePermission: m.checkUpdatePermission,
 }));
 vi.mock("@moix197/helpers/src/roleHelpers", () => ({
-    roleHasAnyGlobalVisibility: (role: string) => role === "owner",
+    roleHasGlobalVisibilityForCategory: (role: string) => role === "owner",
 }));
 vi.mock("@moix197/pdf_handler", () => ({
     extractTextFromPdf: vi.fn(async () => "text"),

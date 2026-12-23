@@ -52,7 +52,7 @@ vi.mock("@moix197/db/server", async (importOriginal) => ({
 }));
 vi.mock("@moix197/helpers/src/roleHelpers", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@moix197/helpers/src/roleHelpers")>()),
-    roleHasAnyGlobalVisibility: () => false,
+    roleHasGlobalVisibilityForCategory: () => false,
 }));
 
 import { resolveContext, runCreateLifecycle, type CreateLifecycleDeps } from "@moix197/server-helpers";

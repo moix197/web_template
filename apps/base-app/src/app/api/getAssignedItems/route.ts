@@ -19,7 +19,7 @@ import {
     getDeclaredCategoryFields,
     parseFiltersAndSort,
     resolveUpcomingConfig,
-    roleHasAnyGlobalVisibility,
+    roleHasGlobalVisibilityForCategory,
     scopeFilterToTenant,
 } from "@moix197/helpers";
 import type { DataRecord, IdLike } from "@moix197/helpers";
@@ -67,9 +67,10 @@ function resolveContext(
         visibilityConfig = mergeVisibilityConfig(cfgForCat.visibility);
 
         const industry = userTenant?.tenantId?.industry || "system";
-        const isTenantOwner = roleHasAnyGlobalVisibility(
+        const isTenantOwner = roleHasGlobalVisibilityForCategory(
             userTenant?.role,
             industry,
+            category,
             userToken?.role
         );
 
@@ -197,6 +198,7 @@ async function getAssignedItemsRoute(): Promise<AssignedItemsResponse> {
     // Apply data-scope enforcement after combining membership filter with user filters.
     // Membership scope goes last so a client `_id` filter can't widen it.
     const queryFilter = buildDataScopeFilter(
+        category,
         cfgForCat,
         userTenant,
         userToken,
