@@ -4956,6 +4956,8 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f
 -   Runs typecheck, lint (`npm run lint`: turbo, every workspace), tests, build, Vercel-mode build and `npm audit` (informational)
 -   Reusable (`workflow_call`): `deploy-staging.yml` and `deploy-production.yml` run it first (`needs: ci`) and only deploy if it passes
 -   Node 22 (`.nvmrc`, `engines`, Dockerfiles, CI)
+-   `deploy-production.yml` only runs from `main` and needs the typed confirmation `DEPLOY`. The check lives in the workflow file, so also restrict the `production` environment to `main` in the GitHub settings
+-   Actions are pinned to commit SHAs with the version in a comment; Dependabot updates both
 
 **GitHub repository/environment variables for deploys:** set `STAGING_URL` (staging environment) and `PRODUCTION_URL` (production environment), e.g. `https://app.example.com`. They populate the environment URL shown on deployments.
 
