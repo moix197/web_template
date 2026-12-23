@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import type { ReactNode } from "react";
 import { describe, it, expect, vi } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 
 // Mock `@moix197/base-ui` for the same reason as useCategoryStatus.test.ts /
 // useWidgetData.test.ts: the real barrel transitively imports modules that
@@ -178,5 +178,30 @@ describe("useRelatedItemsData — error handling", () => {
         await waitFor(() => {
             expect(result.current.mainRelatedError).toBe(null);
         });
+    });
+});
+
+describe("useRelatedItemsData — a load replaced by a newer one", () => {
+    const rows = [{ _id: "new" }];
+
+    it.each([
+        ["general", "mainRelatedData", "isLoadingMainRelated", "tasks"],
+        ["notes", "regularTabData", "isLoadingRegularTab", "notes"],
+    ] as const)("ignores the late answer of the old load (%s)", async (activeTab, data, loading, category) => {
+        const answers: Array<(rows: Array<{ _id: string }>) => void> = [];
+        const getAllItems = vi.fn<GetAllItemsFn>(
+            () => new Promise((resolve) => answers.push((value) => resolve({ data: value, metadata: { allowed: true } }))),
+        );
+        let cacheVersion = 0;
+        const wrapper = ({ children }: { children: ReactNode }) =>
+            createElement(DashboardDataContext.Provider, { value: makeCtx({ getAllItems, cacheVersion }) }, children);
+        const { result, rerender } = renderHook(() => useRelatedItemsData({ ...defaultParams, activeTab }), { wrapper });
+        cacheVersion = 1;
+        rerender();
+
+        await act(async () => answers[1]?.(rows));
+        await act(async () => answers[0]?.([]));
+        expect(result.current[data][category]).toEqual(rows);
+        expect(result.current[loading]).toBe(false);
     });
 });

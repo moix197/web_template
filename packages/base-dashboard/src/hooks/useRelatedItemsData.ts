@@ -108,6 +108,8 @@ export function useRelatedItemsData({
             return;
         }
 
+        // A replaced load answers with old rows, or none: only the latest one counts.
+        let cancelled = false;
         const loadMainRelatedData = async () => {
             setIsLoadingMainRelated(true);
             setMainRelatedError(null);
@@ -147,17 +149,22 @@ export function useRelatedItemsData({
                     })
                 );
 
+                if (cancelled) return;
                 setMainRelatedData(result);
             } catch (err) {
+                if (cancelled) return;
                 setMainRelatedError(
                     err instanceof Error ? err.message : String(err)
                 );
             } finally {
-                setIsLoadingMainRelated(false);
+                if (!cancelled) setIsLoadingMainRelated(false);
             }
         };
 
         loadMainRelatedData();
+        return () => {
+            cancelled = true;
+        };
     }, [
         parentItemId,
         activeTab,
@@ -188,6 +195,7 @@ export function useRelatedItemsData({
             return;
         }
 
+        let cancelled = false;
         const loadTabData = async () => {
             setIsLoadingRegularTab(true);
             setRegularTabError(null);
@@ -212,20 +220,25 @@ export function useRelatedItemsData({
                     }
                 );
 
+                if (cancelled) return;
                 setRegularTabData((prev) => ({
                     ...prev,
                     [activeTabItem.name]: fetchResult?.data || [],
                 }));
             } catch (err) {
+                if (cancelled) return;
                 setRegularTabError(
                     err instanceof Error ? err.message : String(err)
                 );
             } finally {
-                setIsLoadingRegularTab(false);
+                if (!cancelled) setIsLoadingRegularTab(false);
             }
         };
 
         loadTabData();
+        return () => {
+            cancelled = true;
+        };
     }, [
         parentItemId,
         activeTab,

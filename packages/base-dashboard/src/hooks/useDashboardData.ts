@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useRef, useMemo } from "react";
+import { useContext, useEffect, useMemo } from "react";
 import { DashboardDataContext } from "../providers/DashboardDataContextProvider";
 import {
     hasActiveFilters,
@@ -77,9 +77,6 @@ export function useDashboardData<T = unknown>(
 
     const { optimisticUpdate } = ctx;
 
-    const reqIdRef = useRef(0);
-    const lastCategoryRef = useRef<string>("");
-
     const mergedFilters = { ...individualFilter, ...filters };
     const hasFilters = hasActiveFilters(mergedFilters);
     const hasSorting = mergedFilters?._sort || mergedFilters?._order;
@@ -92,12 +89,6 @@ export function useDashboardData<T = unknown>(
 
     useEffect(() => {
         if (typeof category !== "string" || !category) return;
-
-        // Reset request ID when category changes to prevent race conditions
-        if (lastCategoryRef.current !== category) {
-            reqIdRef.current = 0;
-            lastCategoryRef.current = category;
-        }
 
         const slice = getNestedValue(ctx, category);
 
@@ -154,7 +145,6 @@ export function useDashboardData<T = unknown>(
         }
 
         let cancelled = false;
-        const currentReq = ++reqIdRef.current;
 
         (async () => {
             const data = await ctx.getAllItems(
@@ -163,8 +153,8 @@ export function useDashboardData<T = unknown>(
                 mergedFilters,
             );
 
-            //if (cancelled) return;
-            //if (currentReq !== reqIdRef.current) return;
+            // A replaced read answers with old rows, or none: the run that replaced it delivers.
+            if (cancelled) return;
             // Only apply if we got actual data (not undefined from inflight request)
             if (data?.data !== undefined) {
                 apply(data.data);

@@ -446,6 +446,7 @@ const CategoryPage = () => {
 
         if (!useAssignedItems) return;
 
+        let cancelled = false;
         const fetchAssigned = async () => {
             // Reuse filtersWithSorting (memoized at the top of the component) so
             // the assigned-items request carries the same _sort / _order /
@@ -455,6 +456,8 @@ const CategoryPage = () => {
             const data = (
                 await ctx.getAssignedItems(category, filtersWithSorting)
             )?.data;
+            // A replaced read answers with old rows, or none.
+            if (cancelled) return;
 
             if (currentView === "assigned") {
                 setAssignedData(data || []);
@@ -465,6 +468,9 @@ const CategoryPage = () => {
         };
 
         fetchAssigned();
+        return () => {
+            cancelled = true;
+        };
         // ctx is a fresh object each render (would refetch in a loop); ctx.getAssignedItems/cacheVersion are tracked, filtersWithSorting derives from categoryConfig
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [

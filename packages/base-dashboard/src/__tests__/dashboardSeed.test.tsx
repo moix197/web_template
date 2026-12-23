@@ -193,6 +193,31 @@ describe("DashboardDataContainer with lists the server already read", () => {
         expect(delivered).not.toHaveBeenCalledWith(null);
     });
 
+    it.each([
+        ["before", ["old", "new"]],
+        ["after", ["new", "old"]],
+    ])("keeps the new rows on a mounted list when the abandoned request answers %s the new one", async (_when, order) => {
+        const answers: Record<string, (response: unknown) => void> = {};
+        for (const name of ["old", "new"]) {
+            vi.mocked(getCall).mockReturnValueOnce(new Promise((resolve) => { answers[name] = resolve; }));
+        }
+        const rows = [{ _id: "k2", title: "Call back" }];
+        const shown: unknown[] = [];
+        const { result } = renderHook(
+            () => {
+                useDashboardData("tasks", (value) => shown.push(value), false, null, { status: "late" });
+                return useCtx();
+            },
+            { wrapper: ({ children }) => <Dashboard seed={makeSeed()}>{children}</Dashboard> },
+        );
+        await act(async () => result.current.clearCategoryCache("tasks"));
+        for (const name of order) {
+            await act(async () => answers[name]?.({ result: { value: name === "new" ? rows : [], allowed: true } }));
+        }
+        expect(shown.length).toBeGreaterThan(0);
+        expect(shown.every((value) => value === rows)).toBe(true);
+    });
+
     it("fetches again once a list is cleared after an edit", async () => {
         const { result } = renderHook(useCtx, {
             wrapper: ({ children }) => <Dashboard seed={makeSeed()}>{children}</Dashboard>,
