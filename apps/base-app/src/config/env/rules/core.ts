@@ -94,7 +94,7 @@ const SECRET_NAMES = [
  * value is covered too. Real random values never look like this.
  */
 const PLACEHOLDER_SECRET =
-    /^<.*>$|^(your|insert|enter|replace|change)[-_ ]|change[-_ ]?(me|this|it)|replace[-_ ]?(me|this|it|with)|placeholder/i;
+    /^<[^>]*>|^(your|insert|enter|replace|change)[-_ ]|change[-_ ]?(me|this|it)|replace[-_ ]?(me|this|it|with)|placeholder/i;
 
 const placeholderSecrets = defineEnvRule({
     id: "placeholder-secret",

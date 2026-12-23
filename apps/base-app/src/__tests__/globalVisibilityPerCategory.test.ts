@@ -66,8 +66,9 @@ describe("owners see their whole workspace", () => {
         expect(seesAll("weddings", role)).toBe(true);
     });
 
-    it.each(["gyms", "poc", "weddings"])("%s owner: other members' preferences and notifications stay private", (industry) => {
+    it.each(["gyms", "poc", "weddings"])("%s owner: other members' preferences, presets and notifications stay private", (industry) => {
         expect(scopeOf("userPreferences", "owner", industry)).toEqual({ userTenantId: ME });
+        expect(scopeOf("filterPresets", "owner", industry)).toEqual({ userTenantId: ME });
         expect(Object.values(scopeOf("notifications", "owner", industry))).toEqual([ME]);
     });
 

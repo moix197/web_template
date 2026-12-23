@@ -162,3 +162,16 @@ describe.each(models)("%s credential encryption with only APP_SECRET set", (_nam
             .toEqual({ secret: "plain" });
     });
 });
+
+describe("merchantAccounts credentials stored under another key", () => {
+    // Regression: the merge started from {} and overwrote the ciphertext, so
+    // typing one credential lost the others for good.
+    it("rejects a single-credential update instead of dropping the others", async () => {
+        const stored = encryptCredentials({ a: "1", b: "2" }, "x".repeat(64), SALT, TENANT.toString());
+        stubStoredDoc(MerchantAccount, stored);
+
+        const query = MerchantAccount.updateOne({ _id: DOC_ID }, { $set: { "credentials.a": "new" } });
+
+        await expect(query.exec()).rejects.toThrow(/can't be decrypted/);
+    });
+});

@@ -15,6 +15,9 @@ const m = vi.hoisted(() => ({
     getDataFromDb: vi.fn(),
     checkIfItemExistsOnDb: vi.fn(),
     updateItemFromDb: vi.fn(async () => ({})),
+    broadcastItemEvent: vi.fn(async () => undefined),
+    getUserMemberships: vi.fn(),
+    requestContext: vi.fn(),
     session: {
         startTransaction: vi.fn(),
         commitTransaction: vi.fn(),
@@ -33,6 +36,23 @@ vi.mock("@moix197/db/server", async (importOriginal) => ({
 }));
 vi.mock("@moix197/helpers/src/secureBroadcast", () => ({ secureBroadcast: vi.fn() }));
 
+vi.mock("@moix197/server-helpers", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@moix197/server-helpers")>()),
+    broadcastItemEvent: m.broadcastItemEvent,
+}));
+vi.mock("@moix197/helpers/src/membershipOperations", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@moix197/helpers/src/membershipOperations")>()),
+    getUserMemberships: m.getUserMemberships,
+}));
+vi.mock("@moix197/next-server", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@moix197/next-server")>()),
+    getRequestContext: m.requestContext,
+}));
+vi.mock("@/lib/customApiHandler", () => ({
+    customApiHandler: (handlers: { GET: unknown }) => handlers.GET,
+}));
+
+import { GET as getAssignedItems } from "../app/api/getAssignedItems/route";
 import { fetchCategoryData } from "../app/api/getData/fetchers";
 import { updateItemForCaller } from "../app/api/update/updateItem";
 import { setAuthConfig } from "@moix197/auth/config";
@@ -113,6 +133,32 @@ describe("reading merchantAccounts", () => {
 
         expect(value[0]).toEqual(expect.objectContaining({ credentials: {}, credentialsSet: { mp_access_token: true } }));
         expect(value[1]).toEqual(expect.objectContaining({ credentials: {}, credentialsSet: {} }));
+    });
+});
+
+describe("other ways out", () => {
+    it("getAssignedItems hides them too", async () => {
+        m.getUserMemberships.mockResolvedValue([{ scopeId: ACCOUNT }]);
+        m.requestContext.mockReturnValue({
+            userToken,
+            userTenant: makeMember(),
+            searchParams: new URLSearchParams({ category: "merchantAccounts", activeTenantId: TENANT }),
+        });
+
+        const body = JSON.stringify(await (getAssignedItems as unknown as () => Promise<unknown>)());
+
+        expect(body).toContain('"mp_access_token":true');
+        for (const secret of SECRETS) expect(body).not.toContain(secret);
+    });
+
+    it("an update hands neither the stored nor the typed credentials to the realtime event", async () => {
+        m.updateItemFromDb.mockResolvedValue(makeAccount());
+
+        await update({ credentials: { mp_access_token: "typed-token" }, supportedCurrencies: ["ARS"] });
+
+        expect(m.broadcastItemEvent).toHaveBeenCalledTimes(1);
+        const event = JSON.stringify(m.broadcastItemEvent.mock.calls);
+        for (const secret of [...SECRETS, "typed-token"]) expect(event).not.toContain(secret);
     });
 });
 

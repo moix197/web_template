@@ -5585,7 +5585,8 @@
     "es": "Filtros guardados"
    },
    "icon": "[Function FaFilter]",
-   "hideFromNav": true
+   "hideFromNav": true,
+   "scope": "userOnly"
   },
   "beforeNew": [
    {

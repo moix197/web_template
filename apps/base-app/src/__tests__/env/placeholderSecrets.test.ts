@@ -16,6 +16,7 @@ describe("placeholder secrets", () => {
         ["PAYMENT_ENCRYPTION_KEY", "your-256-bit-key"],
         ["PAYMENT_ENCRYPTION_SALT", "your-encryption-salt"],
         ["APP_SECRET", "<openssl rand -hex 32>"],
+        ["APP_SECRET", "<openssl rand -hex 32>   # derives the session secret"],
         ["WS_SECRET", "please-change-me-0123456789-abcdefgh"],
         ["CRON_SECRET", " CHANGEME "],
         ["HEALTH_SECRET", "replace-with-a-random-value"],
