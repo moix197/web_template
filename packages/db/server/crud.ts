@@ -593,14 +593,8 @@ async function getTenantsForUser(userId: string): Promise<TenantForUser[]> {
             $match: {
                 // remove this status filter while debugging if unsure:
                 // status: "active",
-                $expr: {
-                    $or: [
-                        // Case 1: field is ObjectId
-                        ...(uid ? [{ $eq: ["$userId", uid] }] : []),
-                        // Case 2: field is string
-                        { $eq: [{ $toString: "$userId" }, userId] },
-                    ],
-                },
+                // Plain `$in` (not `$expr` + `$toString`): it uses the userId index
+                userId: { $in: uid ? [uid, userId] : [userId] },
             },
         },
 
@@ -608,35 +602,14 @@ async function getTenantsForUser(userId: string): Promise<TenantForUser[]> {
         {
             $lookup: {
                 from: "tenants", // must be the ACTUAL collection name
-                let: { tid: "$tenantId" },
+                // Cast here (string or ObjectId tenantId) so the match below uses the _id index
+                let: { tid: { $toObjectId: "$tenantId" } },
                 pipeline: [
                     {
                         $match: {
                             // remove this while debugging if unsure:
                             // status: "active",
-                            $expr: {
-                                $or: [
-                                    // tenantId stored as ObjectId
-                                    { $eq: ["$_id", "$$tid"] },
-                                    // tenantId stored as string -> cast to ObjectId (if valid)
-                                    {
-                                        $and: [
-                                            {
-                                                $ne: [
-                                                    { $type: "$$tid" },
-                                                    "objectId",
-                                                ],
-                                            },
-                                            {
-                                                $eq: [
-                                                    "$_id",
-                                                    { $toObjectId: "$$tid" },
-                                                ],
-                                            },
-                                        ],
-                                    },
-                                ],
-                            },
+                            $expr: { $eq: ["$_id", "$$tid"] },
                         },
                     },
                     // --- Explicit field allowlist — do NOT replace with a config-driven select. ---
