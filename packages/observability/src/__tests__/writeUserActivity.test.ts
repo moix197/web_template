@@ -126,6 +126,18 @@ describe("writeUserActivity", () => {
         expect(deps.circuitBreaker.execute).not.toHaveBeenCalled();
     });
 
+    // Regression: `POST /api/create {category:"tenants"}` has no tenant yet, so
+    // the write always failed and five of them opened the shared breaker.
+    it("writes nothing and leaves the breaker alone without a tenant", async () => {
+        const deps = makeDeps();
+
+        await writeUserActivity(makeParams({ tenantId: undefined, category: "tenants" }), deps);
+
+        expect(deps.circuitBreaker.execute).not.toHaveBeenCalled();
+        expect(deps.addItemToDb).not.toHaveBeenCalled();
+        expect(deps.getDataFromDb).not.toHaveBeenCalled();
+    });
+
     it("skips idempotency check when requestId is undefined", async () => {
         const deps = makeDeps();
         const params = makeParams({ requestId: undefined });

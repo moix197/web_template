@@ -55,7 +55,7 @@ function resolveCategory(cfg: ObservabilityConfig, ctx: RequestContext): string 
             typeof body === "object" && body !== null && "category" in body
                 ? body.category
                 : undefined;
-        return typeof category === "string" ? category : "unknown";
+        return typeof category === "string" && category.trim() ? category : "unknown";
     }
     return cfg.category;
 }

@@ -84,6 +84,16 @@ export async function writeUserActivity(
             return;
         }
 
+        // The record needs a tenant. Without one (creating a first workspace) the
+        // write could only fail, and enough failures open the shared breaker.
+        if (!params.tenantId) {
+            logger.debug("[UserActivity] No tenant, skipping write", {
+                category: params.category,
+                action: params.action,
+            });
+            return;
+        }
+
         // Idempotency: check for existing record with same requestId + category + action
         if (requestId) {
             const existing = await deps.getDataFromDb({
@@ -116,7 +126,7 @@ export async function writeUserActivity(
             durationMs: params.durationMs,
             metadata: params.metadata,
             recordedAt: new Date(),
-            ...(params.tenantId ? { tenantId: params.tenantId } : {}),
+            tenantId: params.tenantId,
             ...(params.userTenantId
                 ? { userTenantId: params.userTenantId }
                 : {}),

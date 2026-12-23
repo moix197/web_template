@@ -142,7 +142,7 @@ await circuitBreaker.execute(async () => {
 
 | Transition | Condition |
 |---|---|
-| `closed → open` | `failureCount >= FAILURE_THRESHOLD` |
+| `closed → open` | `failureCount >= FAILURE_THRESHOLD` consecutive failures (any success resets the count) |
 | `open → half-open` | Time since `lastTransitionAt >= COOLDOWN_MS` |
 | `half-open → closed` | Next `execute()` call succeeds |
 | `half-open → open` | Next `execute()` call fails |
@@ -254,6 +254,10 @@ import { JobStatus, JobStatusValues } from "@moix197/helpers";
 ```
 
 See `packages/helpers/src/types/statusTypes.ts` for the full set of status enums and helper functions (`isTerminalStatus()`, `isActiveStatus()`, etc.).
+
+## User activity records
+
+Routes with `routeConfig.observability` store one `userActivity` record per request. A request without a tenant (creating a first workspace, or one refused before its membership was resolved) is not recorded: the record needs a `tenantId`, and a write that can only fail would count against the shared circuit breaker.
 
 ## Client event ingestion (`/api/analytics/track`)
 
