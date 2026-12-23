@@ -313,7 +313,7 @@ describe.each(["mercadopago", "paypal"] as const)("%s: status follows verified m
 // ==================== activate-paid cron uses the same rule ====================
 
 describe("activate-paid cron", () => {
-    it("never activates a paid pending row over a NEWER active subscription; audits it once", async () => {
+    it("never activates a paid pending row over a NEWER active subscription: audits it once, ends it and queues its provider cancellation", async () => {
         const tables = startTables("NEW", "paypal");
         tables.subscriptions = [otherActive(0), makeSub({ status: "payment_session_pending", createdAt: daysFromNow(-3) })];
         const db = createMemoryDb(tables);
@@ -325,9 +325,12 @@ describe("activate-paid cron", () => {
         await activatePaidSubscriptions(deps);
         await activatePaidSubscriptions(deps);
 
-        expect(db.find("subscriptions", SUB)!.status).toBe("pending_activation");
+        expect(db.find("subscriptions", SUB)!.status).toBe("cancelled");
         expect(db.find("subscriptions", OTHER)!.status).toBe("active");
-        expect(db.find("subscriptions", SUB)!.meta).toEqual(expect.objectContaining({ activationRefused: expect.objectContaining({ reason: expect.stringMatching(/newer/) }) }));
+        expect(db.find("subscriptions", SUB)!.meta).toMatchObject({
+            activationRefused: { reason: expect.stringMatching(/newer/) },
+            pendingProviderCancel: { reason: "newer_subscription_active", supersededBy: OTHER },
+        });
         expect((db.tables.auditLogs ?? []).filter((log) => log.action === "billing.subscription.paid_activation_refused")).toHaveLength(1);
     });
 

@@ -12,7 +12,7 @@ import {
     executeSubscriptionQuery,
 } from "./subscriptionQueries";
 import { cancelProviderSubscription } from "./subscription";
-import { findProviderSubscriptionSession, markProviderSubscriptionAuthorized } from "./providerSubscriptionRef";
+import { findProviderSubscriptionSession, markProviderSubscriptionAuthorized, storedProviderSubscription } from "./providerSubscriptionRef";
 import { updateTenantStatusFromPlan, type UpdateTenantStatusDeps } from "./tenantStatus";
 import { hasVerifiedPlatformPayment } from "./platformPaymentVerification";
 import { endRefusedPeriodSwitch, providerCancelOwedFields, flagFailedScheduledCancel, markSubscriptionSuperseded, restoreSupersededSubscriptions } from "./supersededSubscriptions";
@@ -175,8 +175,14 @@ export async function cancelExpiredSubscriptions(
                         },
                     },
                     models,
-                    // Compare-and-set on the status read.
-                    filterValues: { tenantId: systemTenantId, status: subscription.status },
+                    // Compare-and-set on the status and the end dates read: a payment or a
+                    // new comp that landed meanwhile keeps the plan.
+                    filterValues: {
+                        tenantId: systemTenantId,
+                        status: subscription.status,
+                        cancelAt: subscription.cancelAt ?? null,
+                        "meta.compedBy.until": subscription.meta?.compedBy?.until ?? null,
+                    },
                 });
                 if (writeMissed(write)) continue;
 
@@ -1150,10 +1156,9 @@ function activationPeriod(subscription: SubscriptionDoc, now: Date): { currentPe
 
 /**
  * A paid `pending_activation` row the activation rule refuses (the tenant
- * has a newer active subscription) stays `pending_activation`: it is marked
+ * has a newer active subscription) is marked
  * `meta.activationRefused = { at, reason }` and audited ONCE
- * (`billing.subscription.paid_activation_refused`) for an operator to refund
- * or cancel; later runs skip it silently.
+ * (`billing.subscription.paid_activation_refused`) for an operator to refund.
  */
 async function recordRefusedPaidActivation(
     subscription: SubscriptionDoc,
@@ -1171,7 +1176,7 @@ async function recordRefusedPaidActivation(
         models: deps.models,
     });
     if (writeMissed(write)) return;
-    console.error("[activatePaidSubscriptions] ALERT: paid subscription not activated; refund or cancel it", {
+    console.error("[activatePaidSubscriptions] ALERT: paid subscription not activated; refund it", {
         subscriptionId: subscription._id.toString(),
         reason,
     });
@@ -1188,6 +1193,37 @@ async function recordRefusedPaidActivation(
             after: { status: "pending_activation", activationRefused: true },
         },
         { addItemToDb: deps.addItemToDb, models: deps.models },
+    );
+}
+
+/**
+ * Ends a paid row the activation rule refused, so the provider stops billing
+ * it next to the newer plan (`cancel-superseded` job). Audited first: a
+ * failure in between is retried by the next run.
+ */
+async function endRefusedPaidActivation(
+    subscription: SubscriptionDoc,
+    reason: string,
+    newerActive: SubscriptionDoc | undefined,
+    deps: LifecycleDependencies,
+): Promise<void> {
+    await recordRefusedPaidActivation(subscription, reason, deps);
+    if (!newerActive) return;
+    // A PayPal charge proves the payer authorized the subscription; a
+    // MercadoPago proration is a separate payment and doesn't.
+    if (storedProviderSubscription(subscription)?.provider === "paypal") {
+        await markProviderSubscriptionAuthorized(subscription, null, deps);
+    }
+    await markSubscriptionSuperseded(
+        {
+            subscription,
+            supersededBy: newerActive._id,
+            reason: "newer_subscription_active",
+            systemTenantId: deps.systemTenantId,
+            models: deps.models,
+            fromStatus: "pending_activation",
+        },
+        deps,
     );
 }
 
@@ -1284,7 +1320,7 @@ export async function activatePaidSubscriptions(
                     continue;
                 }
                 if (refusal) {
-                    await recordRefusedPaidActivation(subscription, refusal, deps);
+                    await endRefusedPaidActivation(subscription, refusal, oldSubscriptions[0], deps);
                     continue;
                 }
 

@@ -526,7 +526,8 @@ async function dispatchSubscriptionActivated(
     // (e.g. metadata change before the provider-side cancel lands) must not
     // re-activate it and cancel the subscription that replaced it.
     if (isEndedSubscriptionStatus(resolved.subscription.status)) {
-        await cancelActivatedAfterEnd(resolved.subscription, systemTenantId, deps);
+        const authorized = await markProviderSubscriptionAuthorized(resolved.subscription, resolved.checkoutSession, { ...deps, systemTenantId });
+        await cancelActivatedAfterEnd(authorized, systemTenantId, deps);
         return {
             status: "ignored",
             message: `Subscription already ${resolved.subscription.status}; activation ignored`,
@@ -534,20 +535,25 @@ async function dispatchSubscriptionActivated(
     }
 
     const { refusal, others, periodSwitchFrom } = await checkActivation(resolved.subscription, systemTenantId, deps);
+    // The payer approved it, so a later "not found" at the provider is no proof
+    // that it ended.
+    const refused = refusal
+        ? await markProviderSubscriptionAuthorized(resolved.subscription, resolved.checkoutSession, { ...deps, systemTenantId })
+        : resolved.subscription;
     if (periodSwitchFrom) {
         await endRefusedPeriodSwitch(
-            { subscription: resolved.subscription, activeSubscription: periodSwitchFrom, systemTenantId, models },
+            { subscription: refused, activeSubscription: periodSwitchFrom, systemTenantId, models },
             deps
         );
     }
     // An older checkout approved after a newer plan became active must not bill
     // too. A `pending_activation` row is left to the activate-paid job, which
-    // audits its payment.
+    // audits its payment before ending it.
     const [newerActive] = others;
     const { status } = resolved.subscription;
     if (refusal && !periodSwitchFrom && newerActive && isAwaitingActivation(status) && status !== "pending_activation") {
         await markSubscriptionSuperseded(
-            { subscription: resolved.subscription, supersededBy: newerActive._id, reason: "newer_subscription_active", systemTenantId, models, fromStatus: status },
+            { subscription: refused, supersededBy: newerActive._id, reason: "newer_subscription_active", systemTenantId, models, fromStatus: status },
             deps
         );
     }

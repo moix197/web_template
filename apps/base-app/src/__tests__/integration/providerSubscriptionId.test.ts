@@ -16,7 +16,7 @@ import {
     type CanonicalPaymentEvent,
     type PaymentProvider,
 } from "@moix197/payments/server";
-import { cancelExpiredSubscriptions, cancelPayPalSubscriptionsBeforeExpiry } from "@moix197/payments/src/helpers/subscriptionLifecycle";
+import { activatePaidSubscriptions, cancelExpiredSubscriptions, cancelPayPalSubscriptionsBeforeExpiry } from "@moix197/payments/src/helpers/subscriptionLifecycle";
 import { basicModels } from "@/data/models/models";
 import AuditLog from "@/data/models/AuditLog.model";
 import CheckoutSession from "@/data/models/CheckoutSession.model";
@@ -278,6 +278,55 @@ describe.each<ProviderName>(["paypal", "mercadopago"])("%s, after the checkout r
 
         expect((await Subscription.findById(id).lean())!.status).toBe("cancelled");
         expect(cancelSubscription).toHaveBeenCalledWith("SUB-1", expect.any(String));
+    });
+
+    it.each([
+        ["a payment", { "meta.compedBy": null }],
+        ["a new comp", { "meta.compedBy": { until: new Date(Date.now() + 30 * DAY) } }],
+    ])("%s that lands while the expiry job runs keeps the plan", async (_label, change) => {
+        const id = await activeSubscription(provider);
+        await Subscription.updateOne({ _id: id }, { $set: { "meta.compedBy": { until: new Date(Date.now() - DAY) } } });
+        const racing: typeof updateItemFromDb = async (options) => {
+            await Subscription.updateOne({ _id: id }, { $set: change });
+            return updateItemFromDb(options);
+        };
+
+        expect(await cancelExpiredSubscriptions({ ...deps(), updateItemFromDb: racing })).toMatchObject({ processed: 0, failed: 0 });
+
+        const after = await Subscription.findById(id).lean();
+        expect(after!.status).toBe("active");
+        expect(after!.meta.pendingProviderCancel).toBeUndefined();
+    });
+
+    it("a plan whose cancellation date passed still ends", async () => {
+        const id = await activeSubscription(provider);
+        await Subscription.updateOne({ _id: id }, { $set: { cancelAt: new Date(Date.now() - DAY) } });
+        expect(await cancelExpiredSubscriptions(deps())).toMatchObject({ processed: 1, failed: 0 });
+        expect((await Subscription.findById(id).lean())!.status).toBe("cancelled");
+    });
+
+    it("an older checkout charged before its approval arrives is ended and cancelled at the provider", async () => {
+        const { id: olderId } = await checkout(await seedPlan(provider, 10), "SUB-1");
+        await Subscription.collection.insertOne({
+            tenantId: systemTenantId, parent_id: workspaceId, parentModel: "Tenant", status: "active", price: 20,
+            interval: "month", intervalCount: 1, meta: {}, createdAt: new Date(Date.now() + MINUTE),
+        });
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        await dispatch(provider, {
+            type: "subscription.payment_completed", captureId: "EARLY-1", amount: 10, currency: CURRENCY[provider],
+            ...(provider === "paypal" ? { providerSubscriptionId: "SUB-1" } : { subscriptionId: olderId }),
+        });
+        expect((await Subscription.findById(olderId).lean())!.status).toBe("pending_activation");
+        expect((await activate(provider, "SUB-1")).status).toBe("ignored");
+
+        await activatePaidSubscriptions(deps());
+        await cancelSupersededProviderSubscriptions(deps(), new Date(Date.now() + 5 * MINUTE));
+
+        const row = await Subscription.findById(olderId).lean();
+        expect(row).toMatchObject({ status: "cancelled", paypalCancelledAt: expect.any(Date), providerSubscription: { authorizedAt: expect.any(Date) } });
+        expect(cancelSubscription).toHaveBeenCalledTimes(1);
+        expect(cancelSubscription).toHaveBeenCalledWith("SUB-1", expect.any(String));
+        expect(await AuditLog.countDocuments({ action: "billing.subscription.paid_activation_refused" })).toBe(1);
     });
 
     it("a checkout approved after its row was cancelled is cancelled at the provider again", async () => {

@@ -16,7 +16,7 @@ import { cleanupDuplicateActiveSubscriptions } from "../helpers/subscriptionLife
 import { expireAwaitingCheckoutSubscriptions } from "../helpers/paymentRequiredLapse";
 import { hasVerifiedPlatformPayment } from "../helpers/platformPaymentVerification";
 import { createRecurringInvoiceAndTransaction } from "../helpers/webhook";
-import type { SubscriptionDoc } from "../documents";
+import type { SubscriptionDoc, UpdateItemFromDb } from "../documents";
 import { createMemoryDb, type MemoryTables, type Row } from "./memoryDb";
 
 vi.mock("@moix197/i18n/server", () => ({ resolveTenantLanguage: () => "en" }));
@@ -198,6 +198,18 @@ describe("cancelSupersededProviderSubscriptions (cancel-superseded job)", () => 
         expect(db.find("subscriptions", OLD)).toMatchObject({ status: "cancelled", meta: { pendingProviderCancel: { reason: "replaced_while_suspended" } } });
         await cancelSupersededProviderSubscriptions(deps, new Date(Date.now() + 3 * 60 * 1000));
         expect(provider.cancelSubscription).toHaveBeenCalledTimes(1);
+        expect(provider.cancelSubscription).toHaveBeenCalledWith("I-OLD", expect.any(String));
+    });
+
+    it("a suspended plan that can't be ended doesn't stop the other cancellations", async () => {
+        const suspended = makeSub({ _id: "0000000000000000000000b2", status: "suspended", meta: {} });
+        const { deps, provider } = setup({ subscriptions: [suspended, makeSub(), makeSub({ _id: NEW, status: "active", meta: {} })] });
+        const updateItemFromDb: UpdateItemFromDb = (options) =>
+            options.id === suspended._id ? Promise.reject(new Error("db down")) : deps.updateItemFromDb(options);
+
+        const result = await cancelSupersededProviderSubscriptions({ ...deps, updateItemFromDb });
+
+        expect(result).toMatchObject({ processed: 1, failed: 1, errors: [{ subscriptionId: suspended._id, error: "db down" }] });
         expect(provider.cancelSubscription).toHaveBeenCalledWith("I-OLD", expect.any(String));
     });
 

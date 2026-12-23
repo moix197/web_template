@@ -34,7 +34,7 @@ async function seedSession(targetId: Types.ObjectId, overrides: Record<string, u
 }
 async function seedPayPalCharge(subscriptionId: Types.ObjectId, agreementId: string, overrides: Record<string, unknown> = {}) {
     const invoiceId = newId();
-    await Invoice.collection.insertOne({ _id: invoiceId, tenantId, kind: "recurring", subscriptionId, status: "paid" });
+    await Invoice.collection.insertOne({ _id: invoiceId, tenantId, seqId: String(invoiceId), kind: "recurring", subscriptionId, status: "paid" });
     await Transaction.collection.insertOne({
         tenantId, invoiceId, transactionId: String(invoiceId), provider: "paypal", createdAt: new Date("2026-11-01"),
         meta: { resource: { billing_agreement_id: agreementId } }, ...overrides,

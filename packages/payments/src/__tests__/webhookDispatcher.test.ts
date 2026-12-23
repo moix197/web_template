@@ -475,8 +475,12 @@ describe("subscription.activated — never resurrects an ended subscription (M11
 
         expect(result.status).toBe("ignored");
         const writes = businessUpdateCalls(mocks.updateItemFromDb);
-        expect(writes).toHaveLength(1);
+        expect(writes).toHaveLength(2);
+        // Authorized: a later "not found" at the provider is then a failure.
         expect(writes[0]![0]).toMatchObject({
+            customUpdateField: { $set: { providerSubscription: { id: cs.providerSessionId, authorizedAt: expect.any(Date) } } },
+        });
+        expect(writes[1]![0]).toMatchObject({
             data: {},
             customUpdateField: {
                 $set: { "meta.pendingProviderCancel": { reason: "activated_after_end" } },

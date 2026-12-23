@@ -327,6 +327,11 @@ interface CancelSupersededDeps {
     systemTenantId: string;
 }
 
+interface CancelSupersededError {
+    subscriptionId: DbId;
+    error: string;
+}
+
 /** Provider outcomes after which nothing is left to cancel. */
 const DONE_CODES: ReadonlySet<ProviderCancelCode> = new Set(["cancelled", "already_ended", "no_provider_subscription"]);
 
@@ -334,24 +339,32 @@ const DONE_CODES: ReadonlySet<ProviderCancelCode> = new Set(["cancelled", "alrea
  * Ends every `suspended` paid row whose tenant has another active
  * subscription: it can never come back (`checkActivation`), but the provider
  * keeps retrying its charge, so the customer would pay for both plans.
+ * Returns the rows that failed (retried next run); they don't stop the others.
  */
-async function endReplacedSuspendedSubscriptions(deps: CancelSupersededDeps, now: Date): Promise<void> {
+async function endReplacedSuspendedSubscriptions(deps: CancelSupersededDeps, now: Date): Promise<CancelSupersededError[]> {
     const { systemTenantId, models } = deps;
+    const errors: CancelSupersededError[] = [];
     const suspended = await executeSubscriptionQuery(getSuspendedPaidQuery, systemTenantId, deps.getDataFromDb, models);
     for (const subscription of suspended) {
-        const [replacement] = await findOtherActiveSubscriptions(subscription, systemTenantId, deps);
-        if (!replacement) continue;
-        await markSubscriptionSuperseded(
-            { subscription, supersededBy: replacement._id, reason: "replaced_while_suspended", systemTenantId, models, now, fromStatus: "suspended" },
-            deps
-        );
+        try {
+            const [replacement] = await findOtherActiveSubscriptions(subscription, systemTenantId, deps);
+            if (!replacement) continue;
+            await markSubscriptionSuperseded(
+                { subscription, supersededBy: replacement._id, reason: "replaced_while_suspended", systemTenantId, models, now, fromStatus: "suspended" },
+                deps
+            );
+        } catch (error) {
+            console.error("[cancel-superseded] Could not end a replaced suspended subscription", { subscriptionId: subscription._id.toString(), error });
+            errors.push({ subscriptionId: subscription._id, error: error instanceof Error ? error.message : String(error) });
+        }
     }
+    return errors;
 }
 
 /**
  * `cancel-superseded` job: ends the suspended rows another plan replaced,
- * then cancels the provider subscription of every flagged superseded row. Success clears the flag and sets `paypalCancelledAt`;
- * a row that never had a provider subscription clears it with a SYSTEM audit
+ * then cancels the provider subscription of every flagged superseded row.
+ * Success clears the flag and sets `paypalCancelledAt`; a row that never had a provider subscription clears it with a SYSTEM audit
  * record; a failure (a missing provider id included, audited once) keeps the
  * flag and records the attempt, and the row is skipped until its backoff
  * (`providerCancelRetryDelayMs`: 15 min doubling, max 24 h) has passed.
@@ -360,9 +373,9 @@ async function endReplacedSuspendedSubscriptions(deps: CancelSupersededDeps, now
 export async function cancelSupersededProviderSubscriptions(
     deps: CancelSupersededDeps,
     now: Date = new Date()
-): Promise<{ processed: number; failed: number; skipped: number; errors: Array<{ subscriptionId: DbId; error: string }> }> {
-    const result = { processed: 0, failed: 0, skipped: 0, errors: [] as Array<{ subscriptionId: DbId; error: string }> };
-    await endReplacedSuspendedSubscriptions(deps, now);
+): Promise<{ processed: number; failed: number; skipped: number; errors: CancelSupersededError[] }> {
+    const errors = await endReplacedSuspendedSubscriptions(deps, now);
+    const result = { processed: 0, failed: errors.length, skipped: 0, errors };
     const rows = await executeSubscriptionQuery(getPendingProviderCancelQuery, deps.systemTenantId, deps.getDataFromDb, deps.models);
     for (const subscription of rows) {
         if (!isProviderCancelDue(subscription, now)) {

@@ -741,8 +741,27 @@ describe("cancelPlatformSubscription", () => {
         expect(db.subscriptions![0]!.meta).toMatchObject({ providerCancel: { code: "cancelled" } });
     });
 
+    it.each([
+        ["a passing provider error changes nothing", "PayPal 503", false],
+        ["an id the provider doesn't know takes the operator's word", "404 RESOURCE_NOT_FOUND", true],
+    ])("confirming with a stored id: %s", async (_label, message, confirmed) => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const db = activeSeed();
+        db.merchantAccounts = [{ _id: MA_ID, tenantId: SYSTEM, provider: "paypal" }];
+        db.subscriptions![0]!.providerSubscription = { provider: "paypal", id: "I-1", merchantAccountId: MA_ID, authorizedAt: NOW };
+        provider.cancelSubscription.mockRejectedValueOnce(new Error(message));
+        const run = runBillingAdminAction("confirm-provider-cancelled", input, makeOperator(), makeDeps(db));
+        if (confirmed) {
+            await run;
+            expect(db.subscriptions![0]!.meta).toMatchObject({ providerCancel: { code: "operator_confirmed" } });
+            return;
+        }
+        await expect(run).rejects.toThrow(/nothing was changed/);
+        expect(db.subscriptions![0]!.paypalCancelledAt).toBeFalsy();
+        expect(db.auditLogs).toEqual([]);
+    });
+
     it("a live subscription whose payment account is gone can be confirmed, then cancelled", async () => {
-        vi.spyOn(console, "warn").mockImplementation(() => {});
         const db = activeSeed();
         db.subscriptions![0]!.providerSubscription = { provider: "paypal", id: "I-1", merchantAccountId: null };
         const deps = makeDeps(db);

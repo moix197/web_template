@@ -239,6 +239,8 @@ export function mapIntervalToProvider(
  *   trial, or a scheduled plan that never went through checkout);
  * - `provider_id_missing`: failure: a paid row without a stored id, so the
  *   provider may still bill it and an operator has to check;
+ * - `not_found_at_provider`: failure: the provider doesn't know an id the
+ *   payer did authorize, so we asked with the wrong account;
  * - `not_found` / `merchant_account_not_found` / `provider_error`: failure.
  */
 export type ProviderCancelCode =
@@ -247,6 +249,7 @@ export type ProviderCancelCode =
     | "no_provider_subscription"
     | "provider_id_missing"
     | "not_found"
+    | "not_found_at_provider"
     | "merchant_account_not_found"
     | "provider_error";
 
@@ -258,6 +261,10 @@ export type ProviderCancelCode =
 const NOTHING_TO_CANCEL_STATUSES = ["cancelled", "canceled", "expired", "finished", "approval_pending"];
 const ALREADY_ENDED_ERROR = /already (cancel|ended)/i;
 const NOT_FOUND_ERROR = /RESOURCE_NOT_FOUND|INVALID_RESOURCE_ID|not[ _]found/i;
+
+function errorText(error: unknown): string {
+    return String((isRecord(error) ? error.message : undefined) ?? error);
+}
 
 /**
  * After a failed cancel call: true when the provider says the subscription has
@@ -271,9 +278,8 @@ async function isAlreadyEndedAtProvider(
     wasAuthorized: boolean,
     error: unknown
 ): Promise<boolean> {
-    const message = String((isRecord(error) ? error.message : undefined) ?? error);
-    if (ALREADY_ENDED_ERROR.test(message)) return true;
-    if (NOT_FOUND_ERROR.test(message)) return !wasAuthorized;
+    if (ALREADY_ENDED_ERROR.test(errorText(error))) return true;
+    if (NOT_FOUND_ERROR.test(errorText(error))) return !wasAuthorized;
     try {
         const details = await provider.getSubscriptionDetails?.(providerSubscriptionId);
         return NOTHING_TO_CANCEL_STATUSES.includes(String(details?.status ?? "").toLowerCase());
@@ -395,7 +401,8 @@ export async function cancelProviderSubscription(
         } catch (cancelError) {
             const wasAuthorized = !!ref.authorizedAt || !!subscription.lastBilledAt;
             if (!(await isAlreadyEndedAtProvider(provider, ref.id, wasAuthorized, cancelError))) {
-                throw cancelError;
+                if (!NOT_FOUND_ERROR.test(errorText(cancelError))) throw cancelError;
+                return { success: false, code: "not_found_at_provider", error: cancelError, message: errorText(cancelError) };
             }
             code = "already_ended";
         }
