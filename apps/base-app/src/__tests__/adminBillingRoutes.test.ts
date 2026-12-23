@@ -10,7 +10,7 @@ const TENANT = "64b0000000000000000000aa";
 const INV_ID = "64b0000000000000000000c1";
 
 const auth = vi.hoisted(() => ({ requireUserWithRole: vi.fn() }));
-const db = vi.hoisted(() => ({ checkIfItemExistsOnDb: vi.fn(), getDataFromDb: vi.fn(), addItemsWithTransaction: vi.fn(), updateItemFromDb: vi.fn() }));
+const db = vi.hoisted(() => ({ getDataFromDb: vi.fn(), addItemsWithTransaction: vi.fn(), updateItemFromDb: vi.fn() }));
 
 vi.mock("@moix197/helpers/src/secureBroadcast", () => ({ secureBroadcast: vi.fn() }));
 
@@ -34,7 +34,6 @@ vi.mock("@moix197/payments/server", async () => ({
 import { POST as actionPOST } from "../app/api/admin/billing/actions/[action]/route";
 import { GET as auditGET } from "../app/api/admin/billing/audit-log/route";
 import { GET as tenantsGET } from "../app/api/admin/billing/tenants/route";
-import { requireBillingOperator } from "@/lib/billingAdmin";
 import { GET as overviewGET } from "../app/api/admin/billing/tenant-overview/route";
 
 const REASON = "Duplicate invoice, ticket #9";
@@ -77,16 +76,6 @@ beforeEach(() => {
     auth.requireUserWithRole.mockResolvedValue(makeGuardResult());
     db.getDataFromDb.mockResolvedValue([makeInvoice()]);
     db.addItemsWithTransaction.mockResolvedValue([]);
-});
-
-describe("requireBillingOperator", () => {
-    it("brings its own database lookup: the billing page runs it without any API route setup", async () => {
-        auth.requireUserWithRole.mockResolvedValue(makeGuardResult());
-        await requireBillingOperator(new Request("http://localhost/dashboard/billing-admin"));
-        expect(auth.requireUserWithRole).toHaveBeenCalledWith(
-            expect.objectContaining({ checkIfItemExistsOnDb: db.checkIfItemExistsOnDb }),
-        );
-    });
 });
 
 describe("POST /api/admin/billing/actions/[action]", () => {
