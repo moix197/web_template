@@ -25,7 +25,7 @@
     "dependencies": {
         "@moix197/helpers": "*",
         "@moix197/observability": "*",
-        "bullmq": "^6.7.14",
+        "bullmq": "^6.9.0",
         "cron-parser": "^5.10.7",
         "ioredis": "^5.11.1"
     },
