@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { toast } from "sonner";
+import { toast } from "@moix197/base-ui";
 import {
     useNotificationState,
     useNotificationActions,
