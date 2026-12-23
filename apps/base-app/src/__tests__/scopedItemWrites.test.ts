@@ -541,6 +541,20 @@ describe("/api/delete preventDelete", () => {
     });
 });
 
+describe("/api/update write-once records", () => {
+    it.each(["userActivity", "queueJobHistory"])("refuses %s with a clear 403, single and bulk path alike", async (category) => {
+        m.configs = { [category]: makeCategoryConfig({ data: { model: category, scope: "all" } }) };
+        setRequest({ category, id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "owner" }));
+
+        await expect(run(updatePost)).rejects.toMatchObject({
+            statusCode: 403,
+            translationKey: "errors.recordChangeNotAllowed",
+        });
+        await expect(updateAsCaller()).rejects.toMatchObject({ statusCode: 403 });
+        expect(m.updateItemFromDb).not.toHaveBeenCalled();
+    });
+});
+
 describe("/api/delete records to keep", () => {
     const CATEGORIES = ["transactions", "userActivity", "queueJobHistory", "invoices"];
 

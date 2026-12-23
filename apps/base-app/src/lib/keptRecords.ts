@@ -40,6 +40,14 @@ export function assertDeletable(...targets: ReadonlyArray<string | undefined>): 
     if (targets.some((target) => target !== undefined && KEPT_CATEGORIES.has(target))) refuseDelete();
 }
 
+/** Kept categories whose rows are written once (`keepRecords` with `fixed: "all"`). */
+const WRITE_ONCE_CATEGORIES: ReadonlySet<string> = new Set(["userActivity", "queueJobHistory"]);
+
+/** Throws 403 when the update target (category or model key) is a write-once record. */
+export function assertChangeable(...targets: ReadonlyArray<string | undefined>): void {
+    if (targets.some((target) => target !== undefined && WRITE_ONCE_CATEGORIES.has(target))) refuseChange();
+}
+
 /**
  * Fields an update may not touch: `"all"` for write-once records, else the
  * fields that tie the record to its owner. Rewriting those would make it

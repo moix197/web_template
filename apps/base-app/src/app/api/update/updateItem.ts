@@ -38,6 +38,7 @@ import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { requireRouteUserTenant } from "@/lib/routeContext";
 import { applyWriteOnlyValues, omitWriteOnlyPaths } from "./writeOnlyValues";
 import { assertWorkspaceWritable } from "@/lib/workspaceWritable";
+import { assertChangeable } from "@/lib/keptRecords";
 import { runConfigActions, executeSideEffects, runFieldListHooks } from "@moix197/helpers/server";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 import {
@@ -124,6 +125,7 @@ export async function updateItemForCaller(
   const activeTenantConfigs: UpdateCategoryConfigs = getConfigByCategory(userTenant?.tenantId?.industry);
   const cfgForCat = activeTenantConfigs[body.category];
   const modelKey = cfgForCat?.data?.model;
+  assertChangeable(body.category, modelKey);
   // Every read and write is pinned to the caller's membership tenant, data
   // scope and read visibility: an item the caller can't read looks missing.
   const itemFilter = await buildReadableItemFilter({

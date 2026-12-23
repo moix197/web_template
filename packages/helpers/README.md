@@ -916,6 +916,12 @@ const defaultTab = resolveDefaultPlanCurrency(Object.keys(groups));
 
 ---
 
+### `billingPeriod.ts` — Billing Period Switch
+
+`isPaidPeriodSwitch(current, target)`: true when going from the active paid subscription to `target` changes how often it is billed (monthly / yearly; `unlimited` is billed monthly, 12 months equal 1 year). Free to paid and paid to free are not switches. Used by the subscription route, `checkActivation` and the plan picker to refuse the switch.
+
+---
+
 ### `providerCurrencyHelpers.ts` — Provider / Currency Compatibility
 
 Pure, frontend-safe helpers that describe which payment providers support which currencies, and which connected merchant accounts are eligible for a given plan currency. No backend dependencies — safe in both `base-ui` and API routes. MercadoPago only processes ARS; PayPal processes the major non-ARS currencies. An account may override the provider default via its own `supportedCurrencies` array.
