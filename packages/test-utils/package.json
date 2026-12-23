@@ -26,8 +26,8 @@
     },
     "dependencies": {
         "@moix197/helpers": "*",
-        "mongodb-memory-server": "^12.0.0",
-        "mongoose": "^9.13.4",
+        "mongodb-memory-server": "^12.1.0",
+        "mongoose": "^9.13.6",
         "vitest": "^5.1.2"
     }
 }

@@ -27,7 +27,7 @@
         "@moix197/i18n": "*",
         "@moix197/queue": "*",
         "@moix197/server-helpers": "*",
-        "google-auth-library": "^11.4.0",
+        "google-auth-library": "^11.4.1",
         "googleapis": "^191.0.0",
         "jsonwebtoken": "^9.0.2"
     },

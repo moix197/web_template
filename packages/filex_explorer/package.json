@@ -19,12 +19,12 @@
     },
     "dependencies": {
         "@moix197/base-ui": "*",
-        "@moix197/next-ui": "*",
-        "react": "*",
-        "react-dom": "*",
-        "@supabase/supabase-js": "^2.120.0",
         "@moix197/db": "*",
+        "@moix197/helpers": "*",
+        "@moix197/next-ui": "*",
         "@moix197/notifications": "*",
-        "@moix197/helpers": "*"
+        "@supabase/supabase-js": "^2.121.0",
+        "react": "*",
+        "react-dom": "*"
     }
 }
