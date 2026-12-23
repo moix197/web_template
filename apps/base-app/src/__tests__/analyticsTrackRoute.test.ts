@@ -95,6 +95,19 @@ describe("/api/analytics/track", () => {
         expect(error).toHaveBeenCalledWith(expect.stringContaining("1 of 2 activity writes failed"));
     });
 
+    // The name becomes a query filter value: an object would act as an operator.
+    it("skips events whose name is not text", async () => {
+        const names = [{ $ne: null }, ["a"], 7, "", "click"];
+        m.ctx = {
+            body: { activeTenant: { _id: TENANT }, events: names.map((name) => ({ name })) },
+            userTenant: makeMember(),
+        };
+
+        await expect(run()).resolves.toEqual({ received: 1 });
+        expect(m.writeUserActivity).toHaveBeenCalledTimes(1);
+        expect(m.writeUserActivity).toHaveBeenCalledWith(expect.objectContaining({ category: "click" }), expect.anything());
+    });
+
     it("rejects a caller without a membership in the active tenant, writing nothing", async () => {
         m.ctx = { body: { activeTenant: { _id: TENANT }, events: [{ name: "click" }] }, userTenant: null };
 

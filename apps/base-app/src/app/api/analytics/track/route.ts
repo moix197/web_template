@@ -88,8 +88,9 @@ async function trackRoute(): Promise<{ received: number }> {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
         const { source: _source, tenantId: _tenantId, userTenantId: _userTenantId, ...safeEvent } = event;
 
-        // Skip events without a name
-        if (!safeEvent.name) continue;
+        // Skip events without a text name (it becomes a query filter value)
+        const { name } = safeEvent;
+        if (typeof name !== "string" || !name) continue;
 
         // Determine action: strip "view", validate against allowlist, default to "create"
         const action =
@@ -104,10 +105,10 @@ async function trackRoute(): Promise<{ received: number }> {
                 tenantId,
                 userTenantId,
                 userId,
-                // Unchecked client values: only the truthiness of `name` was tested.
-                category: safeEvent.name as string,
+                category: name,
                 action,
                 source: "client", // Always server-set
+                // Unchecked client value: validated against the config before the write.
                 metadata: safeEvent.props as Record<string, unknown> | undefined,
             },
             deps,
