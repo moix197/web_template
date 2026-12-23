@@ -10,6 +10,7 @@ import {
 } from "@moix197/helpers";
 import { getPaymentEncryptionKeys } from "@moix197/helpers/src/server/appSecrets";
 import {
+    assertCredentialsDecrypted,
     prepareCredentialUpdate,
     readCredentialUpdateSet,
     toError,
@@ -170,6 +171,7 @@ EmailIntegrationSchema.pre(
                     const salt = keys?.salt;
                     if (masterKey && salt) {
                         existingCreds = decryptCredentials(existingCreds, masterKey, salt, existingDoc.tenantId.toString());
+                        assertCredentialsDecrypted(existingCreds, "connect the email account again");
                     }
                 }
                 const merged = { ...(typeof existingCreds === "object" ? existingCreds : {}), ...flattenedCreds };

@@ -163,14 +163,14 @@ describe.each(models)("%s credential encryption with only APP_SECRET set", (_nam
     });
 });
 
-describe("merchantAccounts credentials stored under another key", () => {
+describe.each(models)("%s credentials stored under another key", (_name, model) => {
     // Regression: the merge started from {} and overwrote the ciphertext, so
     // typing one credential lost the others for good.
     it("rejects a single-credential update instead of dropping the others", async () => {
         const stored = encryptCredentials({ a: "1", b: "2" }, "x".repeat(64), SALT, TENANT.toString());
-        stubStoredDoc(MerchantAccount, stored);
+        stubStoredDoc(model, stored);
 
-        const query = MerchantAccount.updateOne({ _id: DOC_ID }, { $set: { "credentials.a": "new" } });
+        const query = model.updateOne({ _id: DOC_ID }, { $set: { "credentials.a": "new" } });
 
         await expect(query.exec()).rejects.toThrow(/can't be decrypted/);
     });

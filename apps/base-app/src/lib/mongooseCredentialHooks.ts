@@ -46,6 +46,15 @@ export function toCredentialsObject(credentials: unknown): object {
     return boxed;
 }
 
+/**
+ * `decryptCredentials` answers {} when the key is wrong: merging a single new
+ * value into that would drop the other stored credentials. Throws instead.
+ */
+export function assertCredentialsDecrypted(decrypted: object, recovery: string): void {
+    if (Object.keys(decrypted).length > 0) return;
+    throw new Error(`Stored credentials can't be decrypted: restore the previous PAYMENT_ENCRYPTION_KEY/SALT, or ${recovery}`);
+}
+
 const CREDENTIAL_REFERENCE = /^\$?credentials(\.|$)/;
 
 /** Whether any key or string inside `value` names the credentials path. */
