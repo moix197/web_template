@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { getByPath } from "@moix197/helpers";
+import { isPaidPeriodSwitch } from "@moix197/helpers/src/billingPeriod";
 import { toRenderableNode } from "../../../utils/pathValue";
 import type { IdLike } from "@moix197/helpers";
 import type {
@@ -94,6 +95,11 @@ function determineItemState(
             scheduledPlanId.toString() === item._id.toString());
     if (isScheduled) {
         return { type: "scheduled" };
+    }
+
+    // The server refuses monthly <-> yearly, also for a checkout still open
+    if (isPaidPeriodSwitch(activeSubscription, item)) {
+        return { type: "period_switch_blocked" };
     }
 
     // Check for pending payment
@@ -302,6 +308,15 @@ function getButtonState(
         case "downgrade_blocked":
             return {
                 text: "Complete Pending Payment First",
+                disabled: true,
+                className: "",
+                requiresConfirmation: false,
+            };
+
+        case "period_switch_blocked":
+            return {
+                // The card shows the translated text (uiStrings.planPicker)
+                text: undefined,
                 disabled: true,
                 className: "",
                 requiresConfirmation: false,

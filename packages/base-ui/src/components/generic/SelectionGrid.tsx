@@ -25,7 +25,7 @@ import type {
 } from "./types/selectionGridTypes";
 import type { DataRecord, IdLike } from "@moix197/helpers";
 import { thrownMessage } from "../../utils/thrownMessage";
-import { useLocale } from "@moix197/i18n";
+import { uiStrings, useLocale } from "@moix197/i18n";
 import { interpolate } from "@moix197/i18n";
 
 /** Bilingual strings for the payment empty-state. Defined locally because this
@@ -155,8 +155,8 @@ export function SelectionGrid({
         item: GridItem,
         itemState: SelectionGridItemUIState
     ) {
-        // If current, do nothing
-        if (itemState.state.type === "current") {
+        // If current or not available, do nothing (the button is disabled)
+        if (itemState.state.type === "current" || itemState.state.type === "period_switch_blocked") {
             return;
         }
 
@@ -442,6 +442,9 @@ function SelectionGridItemCard({
     const { cardStyles, badgeType, button, title, subtitle, price, currency, features, interval, badge } =
         itemState;
 
+    const { locale } = useLocale();
+    const isPeriodSwitchBlocked = itemState.state.type === "period_switch_blocked";
+
     // Build card className from computed styles
     const cardClassName = `flex-1 self-start relative p-8 rounded-xl border transition-all shadow-sm hover:shadow-md ${cardStyles.border} ${cardStyles.background} ${cardStyles.hover} ${cardStyles.ring}`;
 
@@ -550,8 +553,13 @@ function SelectionGridItemCard({
                     checkConfirmation={button.requiresConfirmation}
                     confirmationData={button.confirmationData}
                 >
-                    {button.text}
+                    {isPeriodSwitchBlocked ? uiStrings.planPicker.periodSwitchButton[locale] : button.text}
                 </SolidButton>
+                {isPeriodSwitchBlocked && (
+                    <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">
+                        {uiStrings.planPicker.periodSwitchNote[locale]}
+                    </p>
+                )}
             </div>
         </div>
     );

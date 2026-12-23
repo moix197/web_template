@@ -28,6 +28,9 @@ export interface SubscriptionRecord extends DataRecord {
     _id?: IdLike;
     planId?: PlanRef;
     planName?: string;
+    price?: number | string;
+    interval?: string | null;
+    intervalCount?: number;
     approvalUrl?: string | null;
     status?: string;
     scheduledActivationDate?: Date | string;
@@ -74,6 +77,7 @@ export type SelectionGridItemStateType =
     | { type: "downgrade" }
     | { type: "upgrade_blocked" }
     | { type: "downgrade_blocked" }
+    | { type: "period_switch_blocked" }
     | { type: "available" };
 
 /**

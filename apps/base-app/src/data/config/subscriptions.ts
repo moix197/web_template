@@ -30,6 +30,7 @@ const subscriptions = defineCategoryConfig({
                 { name: "ownerType" },
                 { name: "planName" },
                 { name: "interval" },
+                { name: "intervalCount" },
                 { name: "status" },
                 { name: "cancelAt" },
                 { name: "scheduledActivationDate" },
