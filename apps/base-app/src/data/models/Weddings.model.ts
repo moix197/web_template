@@ -1,5 +1,5 @@
 // models/WeddingData.model.ts
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type Model } from "mongoose";
 import { basicModels } from "./models";
 import { getNextSeqId } from "@moix197/db";
 
@@ -200,7 +200,7 @@ WeddingSchema.pre("validate", async function () {
 });
 
 
-const WeddingModel =
+const WeddingModel: Model<WeddingDataDoc> =
     models.Wedding || model<WeddingDataDoc>("Wedding", WeddingSchema);
 
 export default WeddingModel;

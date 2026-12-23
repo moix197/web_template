@@ -1,6 +1,6 @@
 // models/Contact.model.ts
 import mongoose from "mongoose";
-import type { HydratedDocument, Types as MongooseTypes } from "mongoose";
+import type { HydratedDocument, Types as MongooseTypes, InferSchemaType, Model } from "mongoose";
 const { Schema, model, models, Types } = mongoose;
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
@@ -184,5 +184,6 @@ contactSchema.pre<HydratedDocument<ContactSeqIdFields>>("validate", async functi
     }
 });
 
-const Contact = models.Contact || model("Contact", contactSchema);
+const Contact: Model<InferSchemaType<typeof contactSchema>> =
+    models.Contact || model("Contact", contactSchema);
 export default Contact;

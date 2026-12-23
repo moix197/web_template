@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type Model } from "mongoose";
 import { getNextSeqId } from "@moix197/db";
 import { basicModels } from "./models";
 
@@ -214,6 +214,7 @@ ProjectSchema.pre("validate", async function () {
     }
 });
 
-const Project = models.Project || model<ProjectDoc>("Project", ProjectSchema);
+const Project: Model<ProjectDoc> =
+    models.Project || model<ProjectDoc>("Project", ProjectSchema);
 
 export default Project;

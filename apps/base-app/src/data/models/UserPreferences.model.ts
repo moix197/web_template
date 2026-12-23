@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type Model } from "mongoose";
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
 
@@ -47,7 +47,7 @@ UserPreferencesSchema.pre("validate", async function () {
     }
 });
 
-const UserPreferences =
+const UserPreferences: Model<UserPreferencesDoc> =
     models.UserPreferences ||
     model<UserPreferencesDoc>("UserPreferences", UserPreferencesSchema);
 export default UserPreferences;

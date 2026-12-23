@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type InferSchemaType, type Model } from "mongoose";
 import {
     encryptCredentials,
     decryptCredentials,
@@ -7,6 +7,7 @@ import {
     IntegrationSyncStatusValues,
     callToString,
     isRecord,
+    readProperty,
 } from "@moix197/helpers";
 import { getPaymentEncryptionKeys } from "@moix197/helpers/src/server/appSecrets";
 import {
@@ -122,16 +123,17 @@ EmailIntegrationSchema.pre(
                         tenantId = callToString($set.tenantId);
                     } else {
                         const filter = this.getFilter();
-                        const existingDoc = await this.model
+                        const existingDoc: unknown = await this.model
                             .findOne(filter)
                             .select("tenantId");
 
-                        if (!existingDoc || !existingDoc.tenantId) {
+                        const storedTenantId = readProperty(existingDoc, "tenantId");
+                        if (!storedTenantId) {
                             throw new Error(
                                 "Could not find document or tenantId for credential encryption"
                             );
                         }
-                        tenantId = existingDoc.tenantId.toString();
+                        tenantId = callToString(storedTenantId);
                     }
 
                     $set.credentials = encryptCredentials(
@@ -160,16 +162,17 @@ EmailIntegrationSchema.pre(
 
         if (hasAnyCredField) {
             const filter = this.getFilter();
-            const existingDoc = await this.model.findOne(filter).select("credentials tenantId");
+            const existingDoc: unknown = await this.model.findOne(filter).select("credentials tenantId");
 
             if (existingDoc) {
-                let existingCreds = existingDoc.credentials;
+                const storedTenantId = readProperty(existingDoc, "tenantId");
+                let existingCreds = readProperty(existingDoc, "credentials");
                 if (typeof existingCreds === "string" && isEncrypted(existingCreds)) {
                     const keys = getPaymentEncryptionKeys();
                     const masterKey = keys?.key;
                     const salt = keys?.salt;
                     if (masterKey && salt) {
-                        existingCreds = decryptCredentials(existingCreds, masterKey, salt, existingDoc.tenantId.toString());
+                        existingCreds = decryptCredentials(existingCreds, masterKey, salt, callToString(storedTenantId));
                     }
                 }
                 const merged = { ...(typeof existingCreds === "object" ? existingCreds : {}), ...flattenedCreds };
@@ -182,7 +185,7 @@ EmailIntegrationSchema.pre(
                 const masterKey = keys?.key;
                 const salt = keys?.salt;
                 if (!masterKey || !salt) throw new Error("Missing encryption keys in environment variables");
-                const tenantSource: unknown = existingDoc.tenantId ?? $set.tenantId;
+                const tenantSource = storedTenantId ?? $set.tenantId;
                 const tenantId = tenantSource == null ? undefined : callToString(tenantSource);
                 if (!tenantId) throw new Error("Could not find tenantId for credential encryption");
                 $set.credentials = encryptCredentials(merged, masterKey, salt, tenantId);
@@ -194,7 +197,7 @@ EmailIntegrationSchema.pre(
 // Decryption middleware for find operations
 EmailIntegrationSchema.post(
     ["find", "findOne", "findOneAndUpdate"],
-    function (docs) {
+    function (docs: unknown) {
         const decrypt = (doc: unknown) => {
             if (
                 isRecord(doc) &&
@@ -228,7 +231,7 @@ EmailIntegrationSchema.post(
     }
 );
 
-const EmailIntegrationModel =
+const EmailIntegrationModel: Model<InferSchemaType<typeof EmailIntegrationSchema>> =
     models.EmailIntegration || model("EmailIntegration", EmailIntegrationSchema);
 
 export default EmailIntegrationModel;

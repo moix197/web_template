@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type Model } from "mongoose";
 
 export interface RelationshipDoc {
     _id: Types.ObjectId;
@@ -78,7 +78,7 @@ RelationshipSchema.index({
     rel: 1,
 });
 
-const Relationship =
+const Relationship: Model<RelationshipDoc> =
     models.Relationship ||
     model<RelationshipDoc>("Relationship", RelationshipSchema);
 

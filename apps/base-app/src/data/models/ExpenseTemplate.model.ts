@@ -1,5 +1,6 @@
 // models/ExpenseTemplate.model.ts
 import mongoose from "mongoose";
+import type { InferSchemaType, Model } from "mongoose";
 const { Schema, model, models, Types } = mongoose;
 import { LifecycleStatus, LifecycleStatusValues } from "@moix197/helpers";
 
@@ -76,6 +77,6 @@ expenseTemplateSchema.path("planId").validate(function (v: unknown) {
 
 expenseTemplateSchema.index({ tenantId: 1, level: 1, planId: 1, status: 1 });
 
-const ExpenseTemplate =
+const ExpenseTemplate: Model<InferSchemaType<typeof expenseTemplateSchema>> =
     models.ExpenseTemplate || model("ExpenseTemplate", expenseTemplateSchema);
 export default ExpenseTemplate;

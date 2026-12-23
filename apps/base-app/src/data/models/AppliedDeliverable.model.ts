@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type Model } from "mongoose";
 import { getNextSeqId } from "@moix197/db";
 import { DeliverableStatus, DeliverableStatusValues } from "@moix197/helpers";
 import Counter from "./Counter.model";
@@ -138,7 +138,7 @@ AppliedDeliverableSchema.pre("validate", async function () {
     }
 });
 
-const AppliedDeliverable =
+const AppliedDeliverable: Model<AppliedDeliverableDoc> =
     models.AppliedDeliverable ||
     model<AppliedDeliverableDoc>("AppliedDeliverable", AppliedDeliverableSchema);
 

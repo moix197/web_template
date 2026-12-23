@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type Model } from "mongoose";
 
 // Who can see it?
 export type CommentVisibility =
@@ -87,6 +87,7 @@ CommentSchema.index({ tenantId: 1, createdAt: -1 });
 CommentSchema.index({ tenantId: 1, parentId: 1, createdAt: -1 });
 CommentSchema.index({ tenantId: 1, scopeId: 1, visibility: 1, createdAt: -1 });
 
-const Comment = models.Comment || model<CommentDoc>("Comment", CommentSchema);
+const Comment: Model<CommentDoc> =
+    models.Comment || model<CommentDoc>("Comment", CommentSchema);
 
 export default Comment;

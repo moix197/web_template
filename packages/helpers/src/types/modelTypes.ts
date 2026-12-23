@@ -60,12 +60,12 @@ export interface ForwardedModel {
 export type ForwardedModels = Readonly<Record<string, ForwardedModel>>;
 
 /**
- * A config-driven document as read from its model: `_id` plus fields whose
- * types depend on the category config.
+ * A config-driven document as read from its model: only `_id` is known here;
+ * the other fields depend on the category config. No index signature, so a
+ * real mongoose document (whose fields are named, not indexed) satisfies it.
  */
 export type ConfigDocument = {
     _id: IdLike;
-    [field: string]: unknown;
 };
 
 /** The Mongoose model methods helpers rely on, typed by returned document. */

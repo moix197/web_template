@@ -1,5 +1,5 @@
 // models/MerchantAccount.ts
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type InferSchemaType, type Model } from "mongoose";
 import {
     encryptCredentials,
     decryptCredentials,
@@ -7,6 +7,7 @@ import {
     ConnectionStatusValues,
     callToString,
     isRecord,
+    readProperty,
 } from "@moix197/helpers";
 import { getPaymentEncryptionKeys } from "@moix197/helpers/src/server/appSecrets";
 import {
@@ -134,13 +135,13 @@ MerchantAccountSchema.pre(
             if (hasAnyCredField) {
                 // Fetch existing credentials and merge
                 const filter = this.getFilter();
-                const existingDoc = await this.model
+                const existingDoc: unknown = await this.model
                     .findOne(filter)
                     .select("credentials tenantId");
 
                 if (existingDoc) {
                     // Decrypt existing if encrypted
-                    let existingCreds = existingDoc.credentials;
+                    let existingCreds = readProperty(existingDoc, "credentials");
                     if (
                         typeof existingCreds === "string" &&
                         isEncrypted(existingCreds)
@@ -149,19 +150,20 @@ MerchantAccountSchema.pre(
                         const masterKey = keys?.key;
                         const salt = keys?.salt;
                         if (masterKey && salt) {
-                            existingCreds = decryptCredentials(
+                            const decrypted = decryptCredentials(
                                 existingCreds,
                                 masterKey,
                                 salt,
-                                existingDoc.tenantId.toString()
+                                callToString(readProperty(existingDoc, "tenantId"))
                             );
                             // decryptCredentials answers {} when the key is wrong:
                             // merging into that would drop the other stored credentials.
-                            if (Object.keys(existingCreds).length === 0) {
+                            if (Object.keys(decrypted).length === 0) {
                                 throw new Error(
                                     "Stored credentials can't be decrypted: restore the previous PAYMENT_ENCRYPTION_KEY/SALT, or delete the merchant account and add it again"
                                 );
                             }
+                            existingCreds = decrypted;
                         }
                     }
 
@@ -203,16 +205,17 @@ MerchantAccountSchema.pre(
                     tenantId = callToString($set.tenantId);
                 } else {
                     const filter = this.getFilter();
-                    const existingDoc = await this.model
+                    const existingDoc: unknown = await this.model
                         .findOne(filter)
                         .select("tenantId");
 
-                    if (!existingDoc || !existingDoc.tenantId) {
+                    const storedTenantId = readProperty(existingDoc, "tenantId");
+                    if (!storedTenantId) {
                         throw new Error(
                             "Could not find document or tenantId for credential encryption"
                         );
                     }
-                    tenantId = existingDoc.tenantId.toString();
+                    tenantId = callToString(storedTenantId);
                 }
 
                 // Encrypt merged credentials
@@ -236,7 +239,7 @@ MerchantAccountSchema.pre(
 // Decryption middleware for find operations
 MerchantAccountSchema.post(
     ["find", "findOne", "findOneAndUpdate"],
-    function (docs) {
+    function (docs: unknown) {
         const decrypt = (doc: unknown) => {
             if (
                 isRecord(doc) &&
@@ -271,7 +274,7 @@ MerchantAccountSchema.post(
     }
 );
 
-const MerchantAccountModel =
+const MerchantAccountModel: Model<InferSchemaType<typeof MerchantAccountSchema>> =
     models.MerchantAccount || model("MerchantAccount", MerchantAccountSchema);
 
 export default MerchantAccountModel;
