@@ -15,15 +15,15 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@moix197/helpers": "*",
+    "@moix197/auth": "*",
     "@moix197/db": "*",
-    "@moix197/mailer": "*",
-    "@moix197/rate-limit": "*",
-    "mongoose": "^9.13.4",
-    "@moix197/queue": "*",
-    "@moix197/observability": "*",
+    "@moix197/helpers": "*",
     "@moix197/i18n": "*",
-    "@moix197/auth": "*"
+    "@moix197/mailer": "*",
+    "@moix197/observability": "*",
+    "@moix197/queue": "*",
+    "@moix197/rate-limit": "*",
+    "mongoose": "^9.13.6"
   },
   "devDependencies": {
     "@moix197/test-utils": "*",
