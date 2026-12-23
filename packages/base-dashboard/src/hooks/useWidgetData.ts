@@ -15,12 +15,21 @@ export type WidgetState =
     | { status: "empty" }
     | { status: "error"; error: string };
 
+function toWidgetState(items: DashboardItem[]): WidgetState {
+    return items.length === 0 ? { status: "empty" } : { status: "loaded", data: items };
+}
+
 export function useWidgetData(
     category: string,
     filters?: DashboardFilters,
 ): WidgetState {
-    const [state, setState] = useState<WidgetState>({ status: "loading" });
     const ctx = useContext(DashboardDataContext);
+    // Starts from the cache when the list is already there (seeded by the
+    // server, or loaded by an earlier page), so no skeleton is shown first.
+    const [state, setState] = useState<WidgetState>(() => {
+        const cached = ctx?.getCachedData?.(category, filters ?? null);
+        return cached ? toWidgetState(cached) : { status: "loading" };
+    });
     const getCategoryStatus = ctx?.getCategoryStatus;
     // Scope segment for the cache key — read from `ctx.activeTenantId` so
     // the key matches what the fetcher writes in `useCacheManager`. Using
@@ -41,10 +50,8 @@ export function useWidgetData(
             return;
         }
         const items = Array.isArray(data) ? data : [data];
-        setState(
-            items.length === 0
-                ? { status: "empty" }
-                : { status: "loaded", data: items },
+        setState((prev) =>
+            prev.status === "loaded" && prev.data === items ? prev : toWidgetState(items),
         );
     }, []);
 

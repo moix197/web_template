@@ -80,12 +80,15 @@ function TenantDataContainer({
     userTenants?: readonly WorkspaceTenant[];
     DataHandlerContainer: ComponentType<TenantDataHandlerProps>;
 }) {
-    // Start empty; will be populated once tenants arrive from Dashboard
+    // Empty until the tenants arrive from Dashboard, unless they are there at mount
+    const [activeTenant, setActiveTenant] = useState<WorkspaceTenant | null>(
+        () =>
+            (activeTenantSlug && userTenants.find((t) => t?.slug === activeTenantSlug)) || null,
+    );
     const [activeTenantIndustry, setActiveTenantIndustry] =
-        useState<string>("");
-    const [activeTenant, setActiveTenant] = useState<WorkspaceTenant | null>(null);
+        useState<string>(activeTenant?.industry || "");
     // Store tenants list for immediate lookups on tenant switch
-    const [tenantsList, setTenantsList] = useState<readonly WorkspaceTenant[]>([]);
+    const [tenantsList, setTenantsList] = useState<readonly WorkspaceTenant[]>(activeTenant ? userTenants : []);
 
     // Effect: Use userTenants from DashboardContext (single source of truth)
     // This runs when DashboardContext passes fresh tenant data

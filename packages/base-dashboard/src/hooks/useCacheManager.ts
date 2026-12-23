@@ -9,6 +9,7 @@ import type {
     ReceivedCategoryConfigs,
 } from "../types/dashboard.types";
 import { buildCacheKey as buildCacheKeyPure } from "../utils/cacheKeys";
+import type { SeededList } from "../providers/dashboardSeed";
 
 export type CacheManager = ReturnType<typeof useCacheManager>;
 
@@ -41,15 +42,19 @@ type CacheSlotUpdate = CachedCategoryValue | CacheSlotUpdater;
 export function useCacheManager(
     categories: DashboardCategoryEntry[],
     activeTenantId: string | undefined,
+    seededLists: readonly SeededList[] = NO_LISTS,
 ) {
-    const [dataByCategory, setDataByCategory] = useState<CategoryCache>({});
+    // Seeded lists only set the initial state; later renders ignore them.
+    const [dataByCategory, setDataByCategory] = useState<CategoryCache>(() =>
+        collectSeededSlots(seededLists, "tenant"),
+    );
     const [systemDataByCategory, setSystemDataByCategory] =
-        useState<CategoryCache>({});
+        useState<CategoryCache>(() => collectSeededSlots(seededLists, "system"));
     const [cacheVersion, setCacheVersion] = useState(0);
 
     // Synchronous mirror of `dataByCategory` read by the fetcher before the
     // state update has committed. Writes happen inside `setCategoryData`.
-    const dataByCategoryRef = useRef<CategoryCache>({});
+    const dataByCategoryRef = useRef<CategoryCache>(dataByCategory);
 
     // Keyed by `buildCacheKey(category, tenantId, filters, variant?)`. Stores
     // filtered/variant results. The main cache above stores only unfiltered
@@ -209,6 +214,18 @@ export function useCacheManager(
         },
         [buildIdKey, buildSeqIdKey],
     );
+
+    const isSeededRef = useRef(false);
+    if (!isSeededRef.current) {
+        isSeededRef.current = true;
+        for (const { category, filters, rows } of seededLists) {
+            if (isSystemCategory(category)) continue;
+            if (hasKeys(filters)) {
+                filteredDataCacheRef.current.set(buildCacheKey(category, filters), rows);
+            }
+            putItems(category, rows);
+        }
+    }
 
     // Synchronous read. Tries `_id` key first, then `seqId` key. Returns
     // undefined on miss. The `_id`-first order is deliberate: it makes the
@@ -493,6 +510,30 @@ export function useCacheManager(
             resetOnScopeChange,
         ],
     );
+}
+
+const NO_LISTS: readonly SeededList[] = [];
+
+function isSystemCategory(category: string): boolean {
+    return category.startsWith("system.");
+}
+
+function hasKeys(filters: DashboardFilters | null | undefined): boolean {
+    return !!filters && Object.keys(filters).length > 0;
+}
+
+/** The unfiltered seeded lists of one scope, by the name their slot has. */
+function collectSeededSlots(
+    lists: readonly SeededList[],
+    scope: "tenant" | "system",
+): CategoryCache {
+    const slots: CategoryCache = {};
+    for (const { category, filters, rows } of lists) {
+        const isSystem = isSystemCategory(category);
+        if (hasKeys(filters) || isSystem !== (scope === "system")) continue;
+        slots[isSystem ? category.slice("system.".length) : category] = rows;
+    }
+    return slots;
 }
 
 function resolveSlotUpdate(

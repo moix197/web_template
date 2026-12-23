@@ -55,8 +55,11 @@ export interface UseUserPreferencesReturn {
  * `system.` prefix) and holds at most one document per user per tenant.
  */
 export function useUserPreferences(): UseUserPreferencesReturn {
-    const [data, setData] = useState<UserPreferencesDoc[] | null>(null);
     const ctx = useContext(DashboardDataContext);
+    const [data, setData] = useState<UserPreferencesDoc[] | null>(
+        // The cache holds this category's documents as sent (same trust as the delivery below).
+        () => (ctx?.getCachedData?.("userPreferences") as UserPreferencesDoc[] | null) ?? null,
+    );
 
     // Always tenant-scoped — no `system.` prefix.
     const { optimisticUpdate } = useDashboardData("userPreferences", setData);

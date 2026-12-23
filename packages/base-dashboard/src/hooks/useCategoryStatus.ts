@@ -64,8 +64,17 @@ export function getNextState(
 // Internal provider-side hook — NOT exported from the package barrel.
 // Consumers who need per-category status should use the public
 // `useCategoryStatus` hook below.
-export function useCategoryStatusManager(): CategoryStatusManager {
-    const statusRef = useRef<Map<string, CategoryStatus>>(new Map());
+export function useCategoryStatusManager(
+    /** Cache keys whose data is already there at mount. */
+    loadedKeys: readonly string[] = [],
+): CategoryStatusManager {
+    const [initialStatuses] = useState(
+        () =>
+            new Map<string, CategoryStatus>(
+                loadedKeys.map((key) => [key, { phase: "success", updatedAt: Date.now() }]),
+            ),
+    );
+    const statusRef = useRef(initialStatuses);
     // Counter bumped on every state change. Kept in React state so
     // `isAnyLoading` in the context value recomputes and consumers
     // re-render when loading flips.

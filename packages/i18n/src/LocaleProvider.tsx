@@ -5,17 +5,19 @@ import { LocaleContext, type Locale } from "./context";
 
 interface LocaleProviderProps {
     children: React.ReactNode;
+    /** The user's saved locale when the server already read it (default `"en"`). */
+    initialLocale?: Locale;
 }
 
 /**
  * Locale provider for the dashboard.
- * Initializes to `"en"` and exposes `{ locale, setLocale }` to any descendant
+ * Initializes to `initialLocale` (`"en"` by default) and exposes `{ locale, setLocale }` to any descendant
  * via `useLocale()`. The active locale is driven by `DashboardLocaleBridge`,
  * which reads the user's saved preference from `useUserPreferences()` and
  * calls `setLocale` once the preference resolves.
  */
-export function LocaleProvider({ children }: LocaleProviderProps) {
-    const [locale, setLocaleState] = useState<Locale>("en");
+export function LocaleProvider({ children, initialLocale = "en" }: LocaleProviderProps) {
+    const [locale, setLocaleState] = useState<Locale>(initialLocale);
 
     function setLocale(l: Locale): void {
         setLocaleState(l);

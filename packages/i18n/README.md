@@ -95,7 +95,9 @@ interpolate("Missing {{token}} here", {});
 > localStorage helpers (and the underlying `storage.ts` module) were removed. The
 > dashboard locale is now driven entirely by the DB-backed user preference via
 > `DashboardLocaleBridge` and `resolveLocaleFromPreference`. `LocaleProvider` no
-> longer accepts a `userId` prop — mount it as `<LocaleProvider>` with no props.
+> longer accepts a `userId` prop — mount it as `<LocaleProvider>`. Optional
+> `initialLocale` (default `"en"`): the saved locale, when the server already read it,
+> so the first render is in the right language.
 
 #### `resolveLocaleFromPreference(raw)`
 

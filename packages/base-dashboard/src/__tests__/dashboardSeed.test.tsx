@@ -1,0 +1,178 @@
+import { useContext, useState } from "react";
+import type { ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, renderHook, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
+
+vi.mock("@moix197/base-ui", () => ({
+    getCall: vi.fn(),
+    postCall: vi.fn(),
+    mergeObjects: (a: object | null | undefined, b: object | null | undefined) => ({ ...a, ...b }),
+    toDateValue: (value: string) => new Date(value),
+    toRenderableNode: (value: unknown) => value as ReactNode,
+    SectionBorder: ({ title, children }: { title: string; children: ReactNode }) => (
+        <section>
+            {title}
+            {children}
+        </section>
+    ),
+    Skeleton: () => <i>skeleton</i>,
+}));
+vi.mock("@moix197/next-ui", () => ({
+    Link: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a>,
+}));
+
+import { getCall, postCall } from "@moix197/base-ui";
+import { DashboardDataContainer, DashboardDataContext } from "../providers/DashboardDataContextProvider";
+import { DashboardSeedContext, type DashboardSeed } from "../providers/dashboardSeed";
+import { useDashboardData } from "../hooks/useDashboardData";
+import { useCategoryStatus } from "../hooks/useCategoryStatus";
+import { useUserPreferences } from "../hooks/useUserPreferences";
+import { UpcomingItemsWidget } from "../components/widgets/UpcomingItemsWidget";
+import type { DashboardItem } from "../types/dashboard.types";
+import { makeClientConfig } from "./testConfigs";
+
+const CONFIG = {
+    categories: ["tasks", "projects", "userTenants", "userPreferences", "tenants"].map((name) => ({
+        name,
+        config: makeClientConfig(name),
+    })),
+};
+const MEMBER = { userId: "u1", tenantId: "t1" };
+const PROJECT = { _id: "p1", seqId: 7, title: "Acme wedding", eventDate: "2999-01-01" };
+
+const makeSeed = (overrides: Partial<DashboardSeed> = {}): DashboardSeed => ({
+    ...MEMBER,
+    lists: [
+        { category: "projects", rows: [PROJECT] },
+        { category: "tasks", filters: { status: "todo" }, rows: [{ _id: "k1", title: "Call" }] },
+        { category: "userTenants", filters: MEMBER, rows: [{ _id: "m1", role: "owner", ...MEMBER }] },
+        { category: "userPreferences", rows: [{ _id: "x", preferences: { locale: "es" } }] },
+        { category: "system.plans", rows: [{ _id: "plan" }] },
+    ],
+    ...overrides,
+});
+
+function Dashboard({ seed, children, slug = "acme", ...ids }: {
+    seed: DashboardSeed | null;
+    children: ReactNode;
+    slug?: string;
+    activeTenantId?: string;
+    userId?: string;
+}) {
+    return (
+        <DashboardSeedContext.Provider value={seed}>
+            <DashboardDataContainer
+                config={CONFIG}
+                scopeKey={slug}
+                activeTenantId="t1"
+                userId="u1"
+                preloadSystemCategories={["plans"]}
+                {...ids}
+            >
+                {children}
+            </DashboardDataContainer>
+        </DashboardSeedContext.Provider>
+    );
+}
+
+const useCtx = () => useContext(DashboardDataContext);
+
+beforeEach(() => {
+    vi.mocked(getCall).mockReset().mockResolvedValue({ result: { value: [], allowed: true } });
+    vi.mocked(postCall).mockReset();
+});
+
+describe("DashboardDataContainer with lists the server already read", () => {
+    it("has them on the first render and requests none of them", async () => {
+        const seed = makeSeed();
+        const { result } = renderHook(
+            () => {
+                const ctx = useCtx();
+                const [tasks, setTasks] = useState<DashboardItem[] | null>(null);
+                useDashboardData("tasks", setTasks, false, null, { status: "todo" });
+                const [first] = useState({ ctx, member: ctx.activeUserTenant, projects: ctx.getCachedData("projects") });
+                return { first, ctx, tasks, phase: useCategoryStatus("userTenants", MEMBER).phase, prefs: useUserPreferences() };
+            },
+            { wrapper: ({ children }) => <Dashboard seed={seed}>{children}</Dashboard> },
+        );
+        await act(async () => {});
+
+        expect(result.current.first.projects).toEqual([PROJECT]);
+        expect(result.current.first.member).toMatchObject({ _id: "m1", role: "owner" });
+        expect(result.current.ctx.getItem("projects", "7")).toEqual(PROJECT);
+        expect(result.current.ctx.system.plans).toEqual([{ _id: "plan" }]);
+        expect(result.current.tasks).toEqual([{ _id: "k1", title: "Call" }]);
+        expect(result.current.phase).toBe("success");
+        expect(result.current.prefs).toMatchObject({ isLoading: false, preferences: { locale: "es" } });
+        expect(getCall).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["another tenant", { activeTenantId: "t2" }],
+        ["another user", { userId: "u2" }],
+    ])("ignores them for %s", (_name, ids) => {
+        const { result } = renderHook(useCtx, {
+            wrapper: ({ children }) => <Dashboard seed={makeSeed()} {...ids}>{children}</Dashboard>,
+        });
+        expect(result.current.getCachedData("projects")).toBeNull();
+        expect(result.current.getItem("projects", "p1")).toBeUndefined();
+        expect(result.current.activeUserTenant).toBeNull();
+    });
+
+    it("drops them on a workspace switch and does not bring them back", async () => {
+        const seed = makeSeed();
+        const where = { slug: "acme", activeTenantId: "t1" };
+        const { result, rerender } = renderHook(useCtx, {
+            wrapper: ({ children }) => <Dashboard seed={seed} {...where}>{children}</Dashboard>,
+        });
+        for (const next of [{ slug: "rival", activeTenantId: "t2" }, { slug: "acme", activeTenantId: "t1" }]) {
+            Object.assign(where, next);
+            await act(async () => rerender());
+            expect(result.current.getCachedData("projects")).toBeNull();
+            expect(result.current.getCachedData("tasks", { status: "todo" })).toBeNull();
+        }
+    });
+
+    it("fetches again once a list is cleared after an edit", async () => {
+        const { result } = renderHook(useCtx, {
+            wrapper: ({ children }) => <Dashboard seed={makeSeed()}>{children}</Dashboard>,
+        });
+        await act(async () => result.current.clearCategoryCache("projects"));
+        await act(async () => void (await result.current.getAllItems("projects")));
+        expect(getCall).toHaveBeenCalledWith("/api/getData", expect.objectContaining({ category: "projects" }));
+    });
+});
+
+describe("server rendering", () => {
+    const page = (seed: DashboardSeed | null, ids = {}) => (
+        <Dashboard seed={seed} {...ids}>
+            <UpcomingItemsWidget
+                title="Upcoming"
+                category="projects"
+                dateField="eventDate"
+                displayFields={[{ key: "title", label: "Title" }]}
+                linkPattern="/dashboard/acme/projects/{_id}"
+            />
+        </Dashboard>
+    );
+
+    it("puts each user's own rows in the HTML and keeps nothing for the next", () => {
+        const rival = makeSeed({ userId: "u2", tenantId: "t2", lists: [{ category: "projects", rows: [{ ...PROJECT, title: "Rival wedding" }] }] });
+        const own = renderToString(page(makeSeed()));
+        const other = renderToString(page(rival, { userId: "u2", activeTenantId: "t2" }));
+        const none = renderToString(page(null));
+
+        expect(own).toContain("Acme wedding");
+        expect(own).not.toContain("Rival wedding");
+        expect(other).toContain("Rival wedding");
+        expect(other).not.toContain("Acme wedding");
+        expect(none).not.toMatch(/wedding/i);
+    });
+
+    it("keeps every table row directly in the table, so browsers read the HTML as React wrote it", () => {
+        const { container } = render(page(makeSeed()));
+        expect(container.querySelector("a tr")).toBeNull();
+        expect(screen.getByText("Acme wedding").closest("a")?.getAttribute("href")).toBe("/dashboard/acme/projects/p1");
+    });
+});

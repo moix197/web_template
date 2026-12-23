@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type {
     DashboardContextValue,
     DashboardProps,
     ResolvedClientConfigMap,
 } from "../types/dashboard.types";
 import { DashboardDataContext } from "./dashboardDataContext";
+import { DashboardSeedContext, findSeededUserTenant, seededListsFor } from "./dashboardSeed";
+import { buildCacheKey } from "../utils/cacheKeys";
 import { useCacheManager } from "../hooks/useCacheManager";
 import { useInflightManager } from "../hooks/useInflightManager";
 import { useCategoryStatusManager } from "../hooks/useCategoryStatus";
@@ -34,9 +36,17 @@ function DashboardDataContainer({
     onTenantsReady,
     preloadSystemCategories = DEFAULT_SYSTEM_PRELOAD,
 }: DashboardProps) {
-    const cacheManager = useCacheManager(config.categories, activeTenantId);
+    // Initial state only: once mounted, the cache lives on its own.
+    const seed = useContext(DashboardSeedContext);
+    const [seededLists] = useState(() => seededListsFor(seed, userId, activeTenantId));
+
+    const cacheManager = useCacheManager(config.categories, activeTenantId, seededLists);
     const inflightManager = useInflightManager();
-    const statusManager = useCategoryStatusManager();
+    const statusManager = useCategoryStatusManager(
+        seededLists.map(({ category, filters }) =>
+            buildCacheKey(category, activeTenantId, filters),
+        ),
+    );
 
     const categoryNames = useMemo(
         () => config.categories.map((c) => c.name),
@@ -53,6 +63,7 @@ function DashboardDataContainer({
         statusManager,
         inflightManager,
         onTenantsReady,
+        initialUserTenant: findSeededUserTenant(seededLists, userId),
     });
 
     const { getAllItems, getSystemItems, getAssignedItems } = useDataFetcher({
@@ -169,6 +180,8 @@ function DashboardDataContainer({
 }
 
 export { DashboardDataContext, DashboardDataContainer };
+export { DashboardSeedContext } from "./dashboardSeed";
+export type { DashboardSeed, SeededList } from "./dashboardSeed";
 export type {
     CacheKey,
     DashboardCategoryEntry,

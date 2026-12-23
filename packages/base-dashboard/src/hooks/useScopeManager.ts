@@ -17,6 +17,8 @@ export type UseScopeManagerParams = {
     statusManager: CategoryStatusManager;
     inflightManager: InflightManager;
     onTenantsReady?: (tenants: unknown, scopeKey?: string) => void;
+    /** The membership of `userId` in `activeTenantId`, when already read at mount. */
+    initialUserTenant?: UserTenantRow | null;
 };
 
 // Owns scope-change cleanup and the `activeUserTenant` side-effect.
@@ -55,11 +57,14 @@ export function useScopeManager(params: UseScopeManagerParams): {
         statusManager,
         inflightManager,
         onTenantsReady,
+        initialUserTenant = null,
     } = params;
 
     const [activeUserTenant, setActiveUserTenant] =
-        useState<UserTenantRow | null>(null);
-    const activeUserTenantFetchedRef = useRef<string | null>(null);
+        useState<UserTenantRow | null>(initialUserTenant);
+    const activeUserTenantFetchedRef = useRef<string | null>(
+        initialUserTenant ? `${userId}::${activeTenantId}` : null,
+    );
     const emittedTenantsForKeyRef = useRef<string | null>(null);
     const prevScopeKeyRef = useRef<string | undefined>(undefined);
 
