@@ -6,10 +6,21 @@ import {
     type FetchCategoryDataResult,
 } from "./fetchers";
 
+/**
+ * First value of each parameter, the one the auth config below checks.
+ * `Object.fromEntries(searchParams)` keeps the last, so a repeated
+ * `activeTenantId` would read a workspace nobody authorized.
+ */
+function readFirstValues(searchParams: URLSearchParams): Record<string, string> {
+    return Object.fromEntries(
+        [...searchParams.keys()].map((name) => [name, searchParams.get(name) ?? ""]),
+    );
+}
+
 async function getDataRoute(): Promise<{ result: FetchCategoryDataResult }> {
     const ctx = getRequestContext();
     const { userToken, userTenant } = ctx;
-    const paramsObject = Object.fromEntries(ctx.searchParams.entries());
+    const paramsObject = readFirstValues(ctx.searchParams);
     const {
         category,
         data,

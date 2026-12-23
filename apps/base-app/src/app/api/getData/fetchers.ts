@@ -587,6 +587,11 @@ export async function fetchCategoryData(
         userTenant,
     } = params;
 
+    // Permissions come from the membership, rows from `activeTenantId`: they must be the same workspace.
+    if (!SKIPPED_CATEGORIES.includes(category) && !isMembershipOf(userTenant, activeTenantId)) {
+        return denied(`No membership in the requested workspace for ${category}`);
+    }
+
     const ctx = resolveContext(
         { category, filters, parentCategory: parentCategory as string },
         userTenant,
@@ -653,6 +658,11 @@ export async function fetchCategoryData(
         allowed: true,
         message: `${category} data retrieved successfully`,
     };
+}
+
+function isMembershipOf(userTenant: ReadUserTenant, activeTenantId: string): boolean {
+    const tenantId = userTenant?.tenantId;
+    return !!tenantId && String(tenantId._id ?? tenantId) === activeTenantId;
 }
 
 function denied(message: string): FetchCategoryDataResult {

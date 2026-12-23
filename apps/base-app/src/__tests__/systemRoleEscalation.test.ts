@@ -63,6 +63,7 @@ import { POST as updatePost } from "../app/api/update/route";
 import { POST as bulkUpdatePost } from "../app/api/bulkUpdate/route";
 import { POST as createPost } from "../app/api/create/route";
 import { GET as getDataGet } from "../app/api/getData/route";
+import { fetchCategoryData } from "../app/api/getData/fetchers";
 import { GET as queueGet } from "../app/api/admin/queue/route";
 import { POST as queueActionPost } from "../app/api/admin/queue/[action]/route";
 import { GET as queueHistoryGet } from "../app/api/admin/queue-history/route";
@@ -140,6 +141,46 @@ describe("operator routes need an owner membership of the SYSTEM tenant", () => 
         expect(m.getDataFromDb).not.toHaveBeenCalled();
         expect(m.validateMerchantAccountCredentials).not.toHaveBeenCalled();
         expect(m.updateItemFromDb).not.toHaveBeenCalled();
+    });
+});
+
+// Security regression: the guard read the first `activeTenantId`, the handler the
+// last, so repeating the parameter read any other workspace.
+describe("/api/getData with repeated query parameters", () => {
+    const VICTIM = "64b0000000000000000000ff";
+    const ownerContext = (query: string) => ({
+        searchParams: new URLSearchParams(query),
+        userToken: { id: USER, role: "user" },
+        userTenant: { _id: "64b0000000000000000000bb", userId: USER, role: "owner", tenantId: { _id: TENANT, industry: "gyms", status: "active" as const } },
+    });
+
+    it("reads the workspace the guard checked, not a later one", async () => {
+        m.ctx = ownerContext(`category=invites&filters={}&activeTenantId=${TENANT}&activeTenantId=${VICTIM}`);
+        expect(configOf(getDataGet).auth.tenantIdFrom(m.ctx)).toBe(TENANT);
+
+        await run(getDataGet, "http://localhost/api/getData", "GET");
+
+        expect(m.getDataFromDb).toHaveBeenCalledTimes(1);
+        expect(m.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "invites", data: expect.objectContaining({ tenantId: TENANT }) }),
+        );
+    });
+
+    it("reads the category the guard checked, not a later one", async () => {
+        m.ctx = ownerContext(`category=invites&category=invoices&filters={}&activeTenantId=${TENANT}`);
+
+        await run(getDataGet, "http://localhost/api/getData", "GET");
+
+        expect(m.getDataFromDb).toHaveBeenCalledWith(expect.objectContaining({ category: "invites" }));
+    });
+
+    it("the shared reader refuses a workspace other than the membership's", async () => {
+        const { userToken, userTenant } = ownerContext("");
+
+        const result = await fetchCategoryData({ category: "invites", activeTenantId: VICTIM, filters: "{}", userToken, userTenant });
+
+        expect(result).toEqual(expect.objectContaining({ value: [], allowed: false }));
+        expect(m.getDataFromDb).not.toHaveBeenCalled();
     });
 });
 
