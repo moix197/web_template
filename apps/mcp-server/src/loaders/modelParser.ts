@@ -105,13 +105,15 @@ function parseModelFile(filePath: string): ParsedSchema | null {
     const project = new Project({ useInMemoryFileSystem: false, skipAddingFilesFromTsConfig: true });
     const sourceFile = project.addSourceFileAtPath(filePath);
 
-    // Extract model name from model("Name", ...) call
+    // Extract model name and schema variable from the model("Name", schema) / mongoose.model(...) call
     let modelName = "";
+    let schemaVariable = "";
     for (const call of sourceFile.getDescendantsOfKind(SyntaxKind.CallExpression)) {
-        if (call.getExpression().getText() === "model") {
-            const [nameArg] = call.getArguments();
+        if (["model", "mongoose.model"].includes(call.getExpression().getText())) {
+            const [nameArg, schemaArg] = call.getArguments();
             if (nameArg) {
                 modelName = nameArg.getText().replace(/^["']|["']$/g, "");
+                schemaVariable = schemaArg?.getText() ?? "";
                 break;
             }
         }
@@ -119,11 +121,12 @@ function parseModelFile(filePath: string): ParsedSchema | null {
 
     if (!modelName) return null;
 
-    // Extract fields from first new Schema({ ... }) call
+    // Extract fields from the model's own new Schema({ ... }) call (sub-document schemas may come first)
     const fields: ParsedField[] = [];
     for (const ne of sourceFile.getDescendantsOfKind(SyntaxKind.NewExpression)) {
         const exprText = ne.getExpression().getText();
         if (exprText !== "Schema" && !exprText.endsWith(".Schema")) continue;
+        if (ne.getParentIfKind(SyntaxKind.VariableDeclaration)?.getName() !== schemaVariable) continue;
         const [schemaArg] = ne.getArguments();
         if (Node.isObjectLiteralExpression(schemaArg)) {
             fields.push(...extractFieldsFromSchemaObject(schemaArg));
