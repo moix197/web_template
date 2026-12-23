@@ -101,7 +101,7 @@ export function splitWriteOnlyValues(
         delete rest[name];
         if (!isRecord(submitted)) continue;
         for (const sub of subFields) {
-            const value = Object.hasOwn(submitted, sub.name) ? submitted[sub.name] : undefined;
+            const value = Object.prototype.hasOwnProperty.call(submitted, sub.name) ? submitted[sub.name] : undefined;
             if (typeof value !== "string" || !value.trim()) continue;
             typed.push({ path: `${name}.${sub.name}`, value: value.trim(), validation: sub.validation });
         }

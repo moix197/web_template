@@ -24,9 +24,9 @@ setAuthConfig({
     basicConfigs: null,
     industryRoleRegistry: {
         weddings: {
-            owner: { permissions: ["*"] },
-            videographer: { permissions: ["tasks:read"] },
-            guest: { permissions: [] },
+            owner: { key: "owner", permissions: ["*"] },
+            videographer: { key: "videographer", permissions: ["tasks:read"] },
+            guest: { key: "guest", permissions: [] },
         },
     },
     secret: "",
