@@ -159,7 +159,8 @@ function buildUrlParamsFromStorage(
 - `spec` — the same `UrlParamSpecMap` object passed to `useUrlState`. Only entries with a `localStorage` config are read.
 - `getStorageValue` — injected storage accessor. No global `window.localStorage` access — the caller decides the implementation:
   - In `useUrlState`: `(key) => window.localStorage.getItem(key)`
-  - In `layout.tsx`: `(key) => getLocalStorage<string>(key, null)`
+  - In the app's `buildCategoryHref`: the same read, returning `null` when the browser blocks storage
+  - It must return the stored text **unparsed**. `getLocalStorage` parses it, so a `record` would be skipped without an error.
 
 **Parsing rules (mirrors `useUrlState`'s mount-time hydration exactly):**
 
@@ -173,7 +174,6 @@ function buildUrlParamsFromStorage(
 
 ```typescript
 import { buildUrlParamsFromStorage } from "@moix197/dashboard";
-import { getLocalStorage } from "@moix197/helpers";
 
 const categorySpec = {
     filters: { kind: "record" as const, reserved: ["_sort", "_order", "_offset"], localStorage: { key: `tenant_${tenantId}_category_filters_${category}` } },
@@ -183,7 +183,7 @@ const categorySpec = {
 
 const params = buildUrlParamsFromStorage(
     categorySpec,
-    (key) => getLocalStorage<string>(key, null),
+    (key) => window.localStorage.getItem(key),
 );
 // params is a URLSearchParams ready to append to a href
 const href = `/dashboard/${slug}/${category}${params.size ? `?${params}` : ""}`;

@@ -8,7 +8,10 @@ import type { UrlParamSpecMap } from "./useUrlState";
  * **No React, no router, no global `window.localStorage` access** — the caller
  * injects a `getStorageValue` function so this helper is usable in both:
  * - `useUrlState` (passes `(key) => window.localStorage.getItem(key)`)
- * - `layout.tsx`'s `buildCategoryHref` (passes `(key) => getLocalStorage(key, null)`)
+ * - the app's `buildCategoryHref` (side menu links)
+ *
+ * The accessor must return the stored text unparsed (not `getLocalStorage`, which
+ * parses it: a record would then be skipped here).
  *
  * Rules (must stay in sync with `useUrlState`'s hydration `useEffect`):
  * - Spec entries without a `localStorage` config are never read.
