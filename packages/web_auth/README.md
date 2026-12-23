@@ -130,7 +130,7 @@ Set/read the process-wide auth config (industry role registry, `basicConfigs`, `
 ### Client-side
 
 #### `<AuthProvider>`
-Wraps the app with next-auth's `SessionProvider` (configured with `refetchOnWindowFocus: false`, `refetchInterval: 0`).
+Wraps the app with next-auth's `SessionProvider` (configured with `refetchOnWindowFocus: false`, `refetchInterval: 0`). `session?` (`ClientSession`): the session the server already read for this page; without it the browser requests `/api/auth/session`.
 
 #### `<UserSessionDataContainer>` + `UserSessionDataContext`
 Exposes `{ session, isLoading, update }` (`UserSessionContextValue`) to the component tree via React context; the context value is `UserSessionContextValue | null` (`null` outside the container).
@@ -157,13 +157,13 @@ Signs out with `redirectTo: buildLoginUrl(current path + query)`, i.e. `/login?c
 `/login?callbackUrl=<encoded path>` when `currentPath` passes `isSafeRelativePath` (`@moix197/helpers`: one leading `/`, no `//`, backslash or control characters) and is not the login page itself; plain `/login` otherwise. The login page re-validates `callbackUrl` with `toSafeRelativePath`, so no open redirect.
 
 #### `<SessionInvalidationListener onSessionInvalid? />`
-Client component; mount once inside an authenticated layout (base-app: `app/dashboard/layout.tsx`). While mounted it registers `onSessionInvalid` (default `signOutToLogin`) with `setSessionInvalidHandler` (`@moix197/base-ui`), so any 401 `session_invalid` response seen by `getCall` / `postCall` (hence `useDashboardData`) signs the user out once per page load. Renders nothing.
+Client component; mount once inside an authenticated layout (base-app: `components/dashboard/DashboardShell.tsx`). While mounted it registers `onSessionInvalid` (default `signOutToLogin`) with `setSessionInvalidHandler` (`@moix197/base-ui`), so any 401 `session_invalid` response seen by `getCall` / `postCall` (hence `useDashboardData`) signs the user out once per page load. Renders nothing.
 
 ### Middleware
 
 `packages/web_auth/src/middleware.ts` exports the v5 `auth` middleware built from `authConfig` (Node.js runtime proxy: the session secret derivation uses `node:crypto`). `apps/base-app/src/proxy.ts` (Next.js proxy) default-exports it and sets `config.matcher` (`/dashboard/:path*`).
 
-The `authorized` callback simply checks `!!auth?.user` — unauthenticated requests to matched routes are redirected to `/login`. It does not query Mongo, so a banned user with an unexpired cookie still passes this redirect gate; every data-returning handler behind it is DB-verified per request.
+The `authorized` callback checks `!!auth?.user` and, when signed in, passes the page its own path and query in the `x-request-path` request header (`REQUEST_PATH_HEADER`, `src/requestPath.ts`), overwriting any value the client sent. Layouts have no other way to read the path; it says what was asked for, never what is allowed. Unauthenticated requests to matched routes are redirected to `/login`. It does not query Mongo, so a banned user with an unexpired cookie still passes this redirect gate; every data-returning handler behind it is DB-verified per request.
 
 ---
 
@@ -180,7 +180,7 @@ uiStrings.auth.logOut[locale]            // "Log out" / "Cerrar sesión"
 ```
 
 - `useLocale()` must only be called inside Client Components (`'use client'` directive required).
-- The locale context is provided by `LocaleProvider` from `@moix197/i18n`, mounted in `apps/base-app/src/app/dashboard/layout.tsx`.
+- The locale context is provided by `LocaleProvider` from `@moix197/i18n`, mounted in `apps/base-app/src/components/dashboard/DashboardShell.tsx`.
 
 ## Types (`src/types.ts`)
 

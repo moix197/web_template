@@ -1,4 +1,6 @@
 import type { NextAuthConfig } from "next-auth";
+import { NextResponse } from "next/server";
+import { REQUEST_PATH_HEADER } from "../requestPath";
 import { resolveAuthRedirect } from "./redirect";
 import { resolveSessionMaxAgeSeconds } from "./sessionPolicy";
 import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
@@ -40,8 +42,12 @@ export const authConfig: NextAuthConfig = {
         signOut: "/",
     },
     callbacks: {
-        authorized({ auth }) {
-            return !!auth?.user;
+        authorized({ auth, request }) {
+            if (!auth?.user) return false;
+            const headers = new Headers(request.headers);
+            const { pathname, search } = request.nextUrl;
+            headers.set(REQUEST_PATH_HEADER, `${pathname}${search}`);
+            return NextResponse.next({ request: { headers } });
         },
         redirect({ url, baseUrl }) {
             return resolveAuthRedirect(url, baseUrl);
