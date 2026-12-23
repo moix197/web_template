@@ -4,15 +4,48 @@
 
 **A data-driven Next.js monorepo that auto-generates CRUD operations, forms, and UI components from simple configuration files.**
 
-## 🚀 Quick Start_
+## 🚀 Quick Start
+
+**With Docker (nothing else to install).** MongoDB, Redis and a local inbox are included. Create `.env` in the repo root:
 
 ```bash
-npm install     # Install dependencies
-npm run dev     # Start development server
-npm run build   # Build for production
+APP_SECRET=<output of: openssl rand -hex 32>
+SYSTEM_OWNER_EMAIL=you@example.com   # your address: the first sign-in owns the system
 ```
 
-Open [http://localhost:3000](http://localhost:3000) to see your app.
+Then run `docker compose up`, open [http://localhost:3000](http://localhost:3000), sign in with that address and click the link that arrives in the local inbox at [http://localhost:8025](http://localhost:8025). Details: [Docker Deployment](#-docker-deployment).
+
+**With Node (hot reload).** You need a MongoDB **replica set** (transactions do not work without one) and a way to send the sign-in email. Both can run in Docker:
+
+```bash
+docker run -d --name web-template-mongo -p 127.0.0.1:27017:27017 mongo:7.0 --replSet rs0
+docker exec web-template-mongo mongosh --quiet --eval "rs.initiate({_id:'rs0',members:[{_id:0,host:'localhost:27017'}]})"
+docker run -d --name web-template-mail -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit:v1.34.1
+```
+
+If `mongosh` cannot connect yet, wait a few seconds and repeat the second command. Create `apps/base-app/.env.local`:
+
+```bash
+DB_CONN_STRING=mongodb://localhost:27017/?replicaSet=rs0
+DB_NAME=web_template
+APP_SECRET=<output of: openssl rand -hex 32>   # derives the session secret and the other internal ones
+SYSTEM_OWNER_EMAIL=you@example.com
+NEXTAUTH_URL=http://localhost:3000
+BASE_URL=http://localhost:3000
+SMTP_URL=smtp://localhost:1025
+EMAIL_FROM=no-reply@localhost
+NEXT_PUBLIC_REALTIME_WS_URL=http://localhost:4001
+REALTIME_URL=http://localhost:4001
+ENABLE_QUEUE_WORKERS=false                     # no Redis needed
+```
+
+```bash
+npm ci            # Install dependencies
+npm run dev:app   # App on :3000 and realtime server on :4001
+npm run build     # Build for production
+```
+
+`npm run dev` does the same but first starts a local Redis with `docker-compose`; use it with `ENABLE_QUEUE_WORKERS=true` and `REDIS_HOST=localhost`. Every variable is listed in [Environment Variables](#️-environment-variables).
 
 **Requirements:** Node >= 22.22.2 (the repo pins Node 22 in `.nvmrc`) and MongoDB server >= 4.2 (Docker and tests use 7.0), both required by Mongoose 9 / MongoDB driver 7. Mongoose 9 hooks take no `next` callback: a `pre` hook returns (or awaits) to continue and throws to fail; `apps/base-app/src/__tests__/mongooseHooksNoNext.test.ts` fails on any `.pre(..., function (next` in source. Update pipelines (`updateOne(filter, [ ... ])`) are refused unless the query passes `{ updatePipeline: true }`.
 
@@ -22,18 +55,39 @@ Open [http://localhost:3000](http://localhost:3000) to see your app.
 
 ```
 ├── apps/
-│   └── base-app/           # Main Next.js application
+│   ├── base-app/               # Main Next.js application
+│   └── mcp-server/             # MCP server that describes this codebase to AI tools
 └── packages/
-    ├── auth/               # Authentication system
-    ├── dashboard/          # Dashboard functionality
-    ├── db/                 # Database operations
-    ├── validation/         # Form validation
-    ├── payments/           # Payment integrations
-    ├── queue/              # BullMQ job queue system
-    ├── mailer/             # Email service (SES + queue)
-    ├── base-ui/            # Core UI components
-    └── helpers/            # Shared utilities
+    ├── ai/                    # LLM client
+    ├── ai-email/              # AI email drafts
+    ├── base-dashboard/        # @moix197/dashboard: dashboard UI
+    ├── base-ui/               # Core UI components
+    ├── book/                  # Book editor
+    ├── db/                    # Database operations
+    ├── email-integrations/    # Gmail connection
+    ├── filex_explorer/        # @moix197/file_explorer: file explorer and storage
+    ├── forms/                 # Forms
+    ├── helpers/               # Shared utilities (frontend and backend)
+    ├── i18n/                  # Translations
+    ├── mailer/                # Email service (SES or SMTP, queue)
+    ├── next-server/           # API route handler and middleware
+    ├── next-ui/               # Next.js UI components
+    ├── notifications/         # Notifications
+    ├── observability/         # Logging, metrics, circuit breaker
+    ├── payments/              # Payment integrations
+    ├── pdf_handler/           # PDF handling
+    ├── queue/                 # Background jobs (BullMQ or inline)
+    ├── rate-limit/            # Rate limiting
+    ├── realtime-server/       # Socket.io server (separate process)
+    ├── server-helpers/        # Backend-only utilities
+    ├── test-utils/            # Test database, fixtures and mocks
+    ├── text_editor/           # @moix197/text-editor: rich text editor
+    ├── validation/            # Form validation
+    ├── web_auth/              # @moix197/auth: authentication
+    └── workspaces/            # Workspaces
 ```
+
+A folder is imported as `@moix197/<folder>` unless its comment gives another name.
 
 ## ⚡ Core Features
 
@@ -4241,6 +4295,8 @@ MCP_PORT=5050                                       # http transport port
 
 **URLs.** Only validated: one app URL must exist and differing origins warn. Unifying `NEXT_PUBLIC_APP_URL`, `BASE_URL`, `NEXTAUTH_URL`, `AUTH_URL`, `WEBHOOK_BASE_URL`, `PAYMENTS_PUBLIC_BASE_URL` and `REALTIME_URL` into one variable is deferred: they are read at about 30 sites with different fallbacks and the `NEXT_PUBLIC_*` ones are inlined at build time.
 
+**Public site URL.** `sitemap.xml`, `robots.txt` and the landing page's canonical link use the first valid one of `NEXT_PUBLIC_APP_URL`, `BASE_URL`, `NEXTAUTH_URL` (`getSiteUrl`, `apps/base-app/src/lib/siteUrl.ts`). With none set they name no site. In Docker the canonical link appears once the prebuilt landing page is regenerated (up to 4 hours after start), because the image is built without the URL.
+
 **Extending.** Add a rule file under `config/env/rules/` built with `defineEnvRule` and add one entry to `envRules` in `schema.ts`. Declare an error only through `errorIfBreaksToday` and only when the rollout rule holds. Knobs live in the table in `rules/knobs.ts` (`{ name, kind, default, min, max, values }`; `default` is documentation, the read site owns the real default; each kind is checked by a small Zod schema); a test fails if a listed name is no longer read anywhere (`env.NAME` or a quoted name, comments excluded). Leaf format checks (URI shape, ObjectId, integer/enum/cron shape, minimum length) go through `matchesSchema(env, name, schema)` in `ruleKit.ts`, which returns only a boolean so values never reach an issue. `RATE_LIMIT_NO_IP_*` is intentionally excluded from the table: it is read through `noIpSiteWideLimit`. **Feature-gated rules.** `FEATURE_ENV_RULES` (`config/env/rules/features.ts`) holds rules that fire only when the deployment enables a feature. `EnvContext.features` comes from `deploymentFeaturesFromEnv(env)` (`lib/industryFeatures.ts`): the features some enabled workspace industry has, computed from the given env map only (no `process.env`, no DB), or `null` when `ENABLED_INDUSTRIES` is invalid (the `enabled-industries` rule reports that and feature rules stay silent). `deploymentFeatures()` shares its helper. Feature rules are additive only: they warn, never throw, and never suppress or reword an existing rule's issue. `files` has no rule on purpose: `storage` and `vercel-mode` already report every storage variable when files is on, and when it is off the only action would be suppressing `storage-local`, which additive rules may not do.
 
 ### System seed: automatic first-boot bootstrap
@@ -4295,8 +4351,6 @@ Small one-time data migrations live in `apps/base-app/src/migrations/index.ts` (
 -   append-only; ids are `YYYY-MM-DD-slug`; never edit or reorder a shipped migration.
 
 One bad migration returns `503` on every deployment that runs it (fail closed). **Status:** `GET /api/health/detailed` (behind `HEALTH_SECRET`) reports `migrations: { status: "ok" | "pending" | "failed", id? }` and is `degraded` (`503`) while one is pending or failed; the public `/api/health` shows nothing about migrations.
-**Public site URL.** `sitemap.xml`, `robots.txt` and the landing page's canonical link use the first valid one of `NEXT_PUBLIC_APP_URL`, `BASE_URL`, `NEXTAUTH_URL` (`getSiteUrl`, `apps/base-app/src/lib/siteUrl.ts`). With none set they name no site. In Docker the canonical link appears once the prebuilt landing page is regenerated (up to 4 hours after start), because the image is built without the URL.
-
 
 **Manual recovery:**
 
