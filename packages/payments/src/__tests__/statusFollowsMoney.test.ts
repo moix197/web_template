@@ -334,6 +334,24 @@ describe("activate-paid cron", () => {
         expect((db.tables.auditLogs ?? []).filter((log) => log.action === "billing.subscription.paid_activation_refused")).toHaveLength(1);
     });
 
+    it.each([
+        ["a NEWER plan is active: ended, its provider cancellation queued", 0, "cancelled"],
+        ["only an OLDER plan is active: keeps waiting for its payment", 60, "pending_activation"],
+    ])("an authorized row without a verified payment, %s", async (_label, otherAgeDays, expected) => {
+        const tables = startTables("NEW", "paypal");
+        const providerSubscription = { provider: "paypal", id: "I-1", merchantAccountId: null, authorizedAt: new Date() };
+        tables.subscriptions = [otherActive(otherAgeDays), makeSub({ status: "pending_activation", createdAt: daysFromNow(-3), providerSubscription })];
+        const db = createMemoryDb(tables);
+        await activatePaidSubscriptions({
+            getDataFromDb: db.getDataFromDb, addItemToDb: db.addItemToDb, updateItemFromDb: db.updateItemFromDb, secureBroadcast: vi.fn(),
+            models: {}, initializePaymentProvider: vi.fn(), sendEmails: vi.fn(), systemTenantId: SYSTEM,
+        });
+        const row = db.find("subscriptions", SUB)!;
+        expect(row.status).toBe(expected);
+        expect(!!(row.meta as { pendingProviderCancel?: unknown }).pendingProviderCancel).toBe(expected === "cancelled");
+        expect(db.find("subscriptions", OTHER)!.status).toBe("active");
+    });
+
     it("still activates a paid pending row that replaces an OLDER plan", async () => {
         const tables = startTables("NEW", "paypal");
         tables.subscriptions = [otherActive(60), makeSub({ status: "payment_session_pending", createdAt: daysFromNow(0) })];

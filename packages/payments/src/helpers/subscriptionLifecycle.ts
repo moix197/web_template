@@ -1303,7 +1303,9 @@ export async function activatePaidSubscriptions(
                     getDataFromDb,
                     models,
                 });
-                if (!paid) {
+                // An authorized row bills at the provider even when its charge
+                // was too small or refunded: it still ends when refused below.
+                if (!paid && !storedProviderSubscription(subscription)?.authorizedAt) {
                     console.log(
                         `[activatePaidSubscriptions] No verified platform payment for subscription ${subscription._id}, skipping`,
                     );
@@ -1321,6 +1323,12 @@ export async function activatePaidSubscriptions(
                 }
                 if (refusal) {
                     await endRefusedPaidActivation(subscription, refusal, oldSubscriptions[0], deps);
+                    continue;
+                }
+                if (!paid) {
+                    console.log(
+                        `[activatePaidSubscriptions] No verified platform payment for subscription ${subscription._id}, skipping`,
+                    );
                     continue;
                 }
 
