@@ -1154,7 +1154,7 @@ async function dispatchSubscriptionPaymentCompleted(
         );
     }
 
-    const { invoice: recordedInvoice, transaction, chargeKind, refundReview } =
+    const { invoice, transaction, chargeKind, refundReview } =
         await createRecurringInvoiceAndTransaction(
             {
                 subscription,
@@ -1172,15 +1172,17 @@ async function dispatchSubscriptionPaymentCompleted(
         );
 
     if (refundReview) {
-        await flagChargeForRefundReview({ subscription, transaction, invoice: recordedInvoice, providerName, systemTenantId }, deps);
+        await flagChargeForRefundReview({ subscription, transaction, invoice, providerName, systemTenantId }, deps);
+    }
+    if (!invoice) return missingChargeInvoiceResult(transaction, subscription);
+    if (refundReview) {
         return {
             status: "processed",
             transactionId: transaction._id.toString(),
-            invoiceStatus: requireChargeInvoice(recordedInvoice, transaction).status,
+            invoiceStatus: invoice.status,
             message: "Charge on an ended subscription recorded for refund review",
         };
     }
-    const invoice = requireChargeInvoice(recordedInvoice, transaction);
 
     if (invoice.status === "paid" && chargeKind === "full") {
         // Re-read: a failure may have suspended the row while this payment was recorded.
@@ -1206,13 +1208,18 @@ async function dispatchSubscriptionPaymentCompleted(
 }
 
 /**
- * The invoice of a recorded charge. It is missing only when a redelivered
- * charge's transaction exists but its invoice row is gone: the event fails
- * (non-2xx) so the inconsistency is never answered as processed.
+ * A redelivered charge whose transaction exists but whose invoice was deleted.
+ * No retry can bring the invoice back, so the event is acknowledged as an
+ * error (never as processed): nothing is recreated and no period is granted.
  */
-function requireChargeInvoice(invoice: InvoiceDoc | undefined, transaction: TransactionDoc): InvoiceDoc {
-    if (!invoice) throw new Error(`Invoice not found for recorded transaction ${transaction._id}`);
-    return invoice;
+function missingChargeInvoiceResult(transaction: TransactionDoc, subscription: SubscriptionDoc): WebhookDispatchResult {
+    const message = `Invoice not found for recorded transaction ${transaction._id}`;
+    console.error("[payments] Redelivered charge has no invoice; needs a manual check", {
+        transactionId: transaction._id.toString(),
+        providerTransactionId: transaction.transactionId,
+        subscriptionId: subscription._id.toString(),
+    });
+    return { status: "error", transactionId: transaction._id.toString(), message };
 }
 
 /**
@@ -1231,7 +1238,7 @@ async function flagChargeForRefundReview(
     },
     deps: WebhookDispatchDeps
 ): Promise<void> {
-    const { subscription, transaction, providerName, systemTenantId } = params;
+    const { subscription, transaction, invoice, providerName, systemTenantId } = params;
     const action = SYSTEM_BILLING_AUDIT_ACTIONS.paymentRefundReview;
     const existing = await deps.getDataFromDb({
         category: "auditLogs",
@@ -1249,7 +1256,6 @@ async function flagChargeForRefundReview(
     };
     console.error("[payments] Charge on an ended subscription; flagged for refund review", details);
     if ((existing ?? []).length > 0) return;
-    const invoice = requireChargeInvoice(params.invoice, transaction);
     await writeSystemAuditLog(
         {
             systemTenantId,
@@ -1259,7 +1265,7 @@ async function flagChargeForRefundReview(
             targetTenantId: subscription.parent_id.toString(),
             reason: `Provider charge on a ${subscription.status} subscription: recorded, no period advanced. Review for refund.`,
             before: { status: subscription.status, currentPeriodEnd: subscription.currentPeriodEnd },
-            after: { transactionId: transaction._id, invoiceId: invoice._id, ...details },
+            after: { transactionId: transaction._id, ...(invoice ? { invoiceId: invoice._id } : {}), ...details },
         },
         { addItemToDb: deps.addItemToDb, models: deps.models }
     );
