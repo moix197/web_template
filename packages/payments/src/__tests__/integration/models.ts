@@ -208,6 +208,21 @@ const SubscriptionSchema = new Schema(
         startAt: { type: Date, default: Date.now },
         cancelAt: { type: Date, default: null },
         scheduledActivationDate: { type: Date, default: null },
+        paypalCancelledAt: { type: Date, default: null },
+        // The subscription at the payment provider. Outlives the checkout session;
+        // server-only (in no category config).
+        providerSubscription: {
+            type: new Schema(
+                {
+                    provider: { type: String, enum: ["paypal", "mercadopago"], required: true },
+                    id: { type: String, required: true },
+                    merchantAccountId: { type: Types.ObjectId, ref: "MerchantAccount", default: null },
+                    authorizedAt: { type: Date, default: null },
+                },
+                { _id: false, id: false },
+            ),
+            default: undefined,
+        },
         lastBilledAt: { type: Date, default: null },
         currentPeriodStart: { type: Date, default: Date.now },
         currentPeriodEnd: { type: Date },

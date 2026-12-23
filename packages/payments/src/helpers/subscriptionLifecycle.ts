@@ -11,10 +11,11 @@ import {
     getAllActiveSubscriptionsQuery,
     executeSubscriptionQuery,
 } from "./subscriptionQueries";
-import { cancelProviderSubscription, findProviderSubscriptionSession } from "./subscription";
+import { cancelProviderSubscription } from "./subscription";
+import { findProviderSubscriptionSession, markProviderSubscriptionAuthorized, storedProviderSubscription } from "./providerSubscriptionRef";
 import { updateTenantStatusFromPlan, type UpdateTenantStatusDeps } from "./tenantStatus";
 import { hasVerifiedPlatformPayment } from "./platformPaymentVerification";
-import { endRefusedPeriodSwitch, markSubscriptionSuperseded, restoreSupersededSubscriptions } from "./supersededSubscriptions";
+import { endRefusedPeriodSwitch, providerCancelOwedFields, flagFailedScheduledCancel, markSubscriptionSuperseded, restoreSupersededSubscriptions } from "./supersededSubscriptions";
 import { checkActivation } from "./activationGuard";
 import { writeSystemAuditLog } from "./systemAudit";
 import { SYSTEM_BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
@@ -114,7 +115,9 @@ function trialBillTo(subscription: TrialSubscription, key: "name" | "email"): st
  * - status: "active"
  * - cancelAt <= now(), or a comp that ran out (`expiredCompClause`)
  *
- * Action: Set status to "cancelled" (with `meta.pendingTenantSync`), then
+ * Action: Set status to "cancelled" (with `meta.pendingTenantSync`, and
+ * `meta.pendingProviderCancel` when the provider was not cancelled yet: a comp
+ * that ran out, or a missed 48h pre-expiry cancel), then
  * re-derive the tenant: with no other active platform subscription it is
  * paused (read-only, like an expired trial) and the owner emailed
  * (`resolveTenantStatusForEndedSubscription`). Afterwards every due
@@ -165,11 +168,21 @@ export async function cancelExpiredSubscriptions(
                     id: subscription._id.toString(),
                     data: {},
                     customUpdateField: {
-                        $set: { status: "cancelled", "meta.pendingTenantSync": pendingTenantSyncMarker("cancelled", now, now) },
+                        $set: {
+                            status: "cancelled",
+                            "meta.pendingTenantSync": pendingTenantSyncMarker("cancelled", now, now),
+                            ...providerCancelOwedFields(subscription, "period_ended", now),
+                        },
                     },
                     models,
-                    // Compare-and-set on the status read.
-                    filterValues: { tenantId: systemTenantId, status: subscription.status },
+                    // Compare-and-set on the status and the end dates read: a payment or a
+                    // new comp that landed meanwhile keeps the plan.
+                    filterValues: {
+                        tenantId: systemTenantId,
+                        status: subscription.status,
+                        cancelAt: subscription.cancelAt ?? null,
+                        "meta.compedBy.until": subscription.meta?.compedBy?.until ?? null,
+                    },
                 });
                 if (writeMissed(write)) continue;
 
@@ -401,7 +414,9 @@ export async function activateScheduledSubscriptions(
  * - cancelAt - 48 hours <= now() (within 48 hour window)
  * - paypalCancelledAt is null (not already cancelled)
  *
- * Action: Call PayPal cancel API, set paypalCancelledAt
+ * Action: Call the provider's cancel API, set paypalCancelledAt. A failure
+ * flags the row (`flagFailedScheduledCancel`) for the operator and for
+ * retries after the row has ended.
  *
  * Purpose: Allow users to cancel scheduled downgrades up to 48 hours before
  * activation, while ensuring PayPal subscription is cancelled before period end
@@ -466,6 +481,16 @@ export async function cancelPayPalSubscriptionsBeforeExpiry(
                         models,
                         filterValues: { tenantId: systemTenantId },
                     });
+                    if (subscription.meta?.pendingProviderCancel) {
+                        await updateItemFromDb({
+                            category: "subscriptions",
+                            id: subscription._id.toString(),
+                            data: {},
+                            customUpdateField: { $unset: { "meta.pendingProviderCancel": "" } },
+                            models,
+                            filterValues: { tenantId: systemTenantId },
+                        });
+                    }
                     console.log(
                         `[cancelPayPalSubscriptionsBeforeExpiry] Cancelled PayPal subscription: ${subscription._id}`,
                     );
@@ -475,6 +500,7 @@ export async function cancelPayPalSubscriptionsBeforeExpiry(
                         `[cancelPayPalSubscriptionsBeforeExpiry] Failed to cancel PayPal subscription ${subscription._id}:`,
                         cancelResult.message,
                     );
+                    await flagFailedScheduledCancel(subscription, cancelResult, deps);
                     result.failed++;
                     result.errors.push({
                         subscriptionId: subscription._id,
@@ -1130,10 +1156,9 @@ function activationPeriod(subscription: SubscriptionDoc, now: Date): { currentPe
 
 /**
  * A paid `pending_activation` row the activation rule refuses (the tenant
- * has a newer active subscription) stays `pending_activation`: it is marked
+ * has a newer active subscription) is marked
  * `meta.activationRefused = { at, reason }` and audited ONCE
- * (`billing.subscription.paid_activation_refused`) for an operator to refund
- * or cancel; later runs skip it silently.
+ * (`billing.subscription.paid_activation_refused`) for an operator to refund.
  */
 async function recordRefusedPaidActivation(
     subscription: SubscriptionDoc,
@@ -1151,7 +1176,7 @@ async function recordRefusedPaidActivation(
         models: deps.models,
     });
     if (writeMissed(write)) return;
-    console.error("[activatePaidSubscriptions] ALERT: paid subscription not activated; refund or cancel it", {
+    console.error("[activatePaidSubscriptions] ALERT: paid subscription not activated; refund it", {
         subscriptionId: subscription._id.toString(),
         reason,
     });
@@ -1172,16 +1197,47 @@ async function recordRefusedPaidActivation(
 }
 
 /**
- * Marks the subscription's still-`pending` provider checkout session
- * `approved` once the fallback activated it, as the activation webhook does,
- * so readers of the approved session (cancellation, operator reads) find it.
- * Compare-and-set on `pending`.
+ * Ends a paid row the activation rule refused, so the provider stops billing
+ * it next to the newer plan (`cancel-superseded` job). Audited first: a
+ * failure in between is retried by the next run.
+ */
+async function endRefusedPaidActivation(
+    subscription: SubscriptionDoc,
+    reason: string,
+    newerActive: SubscriptionDoc | undefined,
+    deps: LifecycleDependencies,
+): Promise<void> {
+    await recordRefusedPaidActivation(subscription, reason, deps);
+    if (!newerActive) return;
+    // A PayPal charge proves the payer authorized the subscription; a
+    // MercadoPago proration is a separate payment and doesn't.
+    if (storedProviderSubscription(subscription)?.provider === "paypal") {
+        await markProviderSubscriptionAuthorized(subscription, null, deps);
+    }
+    await markSubscriptionSuperseded(
+        {
+            subscription,
+            supersededBy: newerActive._id,
+            reason: "newer_subscription_active",
+            systemTenantId: deps.systemTenantId,
+            models: deps.models,
+            fromStatus: "pending_activation",
+        },
+        deps,
+    );
+}
+
+/**
+ * Records the authorization on the subscription and its still-`pending`
+ * checkout session (compare-and-set) once the fallback activated it, as the
+ * activation webhook does.
  */
 async function approveActivatedCheckoutSession(
     subscription: SubscriptionDoc,
     deps: Pick<LifecycleDependencies, "getDataFromDb" | "updateItemFromDb" | "models" | "systemTenantId">,
 ): Promise<void> {
     const session = await findProviderSubscriptionSession(subscription._id, deps.systemTenantId, deps.getDataFromDb, deps.models);
+    await markProviderSubscriptionAuthorized(subscription, session, deps);
     if (!session || session.status !== "pending") return;
     await deps.updateItemFromDb({
         category: "checkoutSessions",
@@ -1247,7 +1303,9 @@ export async function activatePaidSubscriptions(
                     getDataFromDb,
                     models,
                 });
-                if (!paid) {
+                // An authorized row bills at the provider even when its charge
+                // was too small or refunded: it still ends when refused below.
+                if (!paid && !storedProviderSubscription(subscription)?.authorizedAt) {
                     console.log(
                         `[activatePaidSubscriptions] No verified platform payment for subscription ${subscription._id}, skipping`,
                     );
@@ -1264,7 +1322,13 @@ export async function activatePaidSubscriptions(
                     continue;
                 }
                 if (refusal) {
-                    await recordRefusedPaidActivation(subscription, refusal, deps);
+                    await endRefusedPaidActivation(subscription, refusal, oldSubscriptions[0], deps);
+                    continue;
+                }
+                if (!paid) {
+                    console.log(
+                        `[activatePaidSubscriptions] No verified platform payment for subscription ${subscription._id}, skipping`,
+                    );
                     continue;
                 }
 

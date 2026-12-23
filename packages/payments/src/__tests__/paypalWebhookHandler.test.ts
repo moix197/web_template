@@ -10,7 +10,7 @@ import {
 import type { WebhookAuthority } from "../helpers/webhookAuthority";
 
 import type { CheckoutSessionDoc, InvoiceDoc, SubscriptionDoc, TenantDoc, TransactionDoc } from "../documents";
-import { businessCalls, categoryOf, type FixtureOverrides } from "./fakeDb";
+import { businessCalls, categoryOf, withoutStoredProviderIds, type FixtureOverrides } from "./fakeDb";
 import type { PaymentStatus } from "@moix197/helpers";
 
 // ==================== TEST CONSTANTS ====================
@@ -147,7 +147,7 @@ async function runWebhookHandler(
     });
 
     const deps: PaypalWebhookHandlerDeps = {
-        getDataFromDb: mocks.getDataFromDb,
+        getDataFromDb: withoutStoredProviderIds(mocks.getDataFromDb),
         addItemToDb: mocks.addItemToDb,
         updateItemFromDb: mocks.updateItemFromDb,
         secureBroadcast,

@@ -861,7 +861,7 @@ export class MercadoPagoProvider implements PaymentProvider {
         }
 
         return {
-            subscriptionId: result.id, // MP PreApproval id → stored as checkoutSession.providerSessionId
+            subscriptionId: result.id, // MP PreApproval id → stored as subscription.providerSubscription.id
             approvalUrl: result.init_point,
             prorationChargeUrl,
         };

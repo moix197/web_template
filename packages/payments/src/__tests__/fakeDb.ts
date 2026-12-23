@@ -28,6 +28,21 @@ export function mockGetDataFromDb(rowsFor?: ReadRows): GetDataFromDbMock {
     return (rowsFor ? vi.fn<ReadRows>(rowsFor) : vi.fn<ReadRows>()) as GetDataFromDbMock;
 }
 
+/**
+ * For tests that script reads as a fixed sequence of older rows (no stored
+ * provider id): answers the reads that look for a stored id, and the backfill's
+ * session read, with "none", and hands every other read to `mock`.
+ */
+export function withoutStoredProviderIds(mock: (query: never) => unknown): GetDataFromDb {
+    const read = async (query: DbReadQuery) => {
+        const { data } = query;
+        const isBackfillSessionRead = data?.targetModel === "Subscription" && !!data.providerSessionId && !data.targetId;
+        if (data && ("providerSubscription.id" in data || isBackfillSessionRead)) return [];
+        return mock(query as never);
+    };
+    return read as GetDataFromDb;
+}
+
 /** `addItemToDb` mock, optionally with an implementation. */
 export function mockAddItemToDb(insert?: InsertRow): AddItemToDbMock {
     return (insert ? vi.fn<InsertRow>(insert) : vi.fn<InsertRow>()) as AddItemToDbMock;

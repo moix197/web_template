@@ -36,6 +36,7 @@ const payments = vi.hoisted(() => ({
     calculatePeriodEnd: vi.fn(() => new Date("2030-01-01")),
     expireAwaitingCheckoutSubscriptions: vi.fn(async () => 0),
     ensurePaymentIndexes: vi.fn(async (): Promise<void> => undefined),
+    saveProviderSubscription: vi.fn(async () => true),
 }));
 
 vi.mock("@/lib/customApiHandler", async () => {
@@ -508,6 +509,40 @@ describe("a paused (read-only) tenant can still check out and pay", () => {
         expect(json.err).toBeFalsy();
         expect(provider.createSubscription).toHaveBeenCalledTimes(1);
         expect(json.data).toEqual(expect.objectContaining({ approvalUrl: "https://p.test" }));
+        // The provider's id is stored on the row before the checkout session, and never answered.
+        expect(payments.saveProviderSubscription).toHaveBeenCalledWith(
+            NEW_SUB,
+            { provider: "paypal", id: "I-1", merchantAccountId: MA_ID },
+            expect.objectContaining({ systemTenantId: SYSTEM_TENANT }),
+        );
+        expect(json.data.subscriptionId).toBe(NEW_SUB);
+        expect(JSON.stringify(json)).not.toContain("I-1");
+    });
+
+    it.each([
+        ["the id could not be stored", "I-1", false],
+        ["the provider returned no id", "", true],
+    ])("POST /api/payments/subscription opens no checkout when %s", async (_label, providerId, stored) => {
+        const NEW_SUB = "64b0000000000000000000f4";
+        routeDb({
+            tenants: [{ _id: TENANT }],
+            plans: [{ _id: PLAN_ID, name: "Pro", price: 30, currency: "USD", interval: "month" }],
+            merchantAccounts: [merchantAccount],
+        });
+        vi.stubEnv("PAYMENTS_PUBLIC_BASE_URL", "https://app.example.com");
+        payments.findOrReturnExistingPaymentSession.mockResolvedValue(null);
+        payments.saveProviderSubscription.mockResolvedValueOnce(stored);
+        db.addItemToDb.mockResolvedValue({ _id: NEW_SUB, price: 30, currency: "USD" });
+        provider.createSubscriptionPlan.mockResolvedValue({ billingPlanId: "P-1" });
+        provider.createSubscription.mockResolvedValue({ subscriptionId: providerId, approvalUrl: "https://p.test" });
+
+        const json = await (await post(subscriptionPOST, { newPlanId: PLAN_ID, merchantAccountId: MA_ID, activeTenant: { _id: TENANT } })).json();
+
+        expect(json.err).toBe(true);
+        expect(json.data?.approvalUrl).toBeUndefined();
+        expect(db.addItemToDb).not.toHaveBeenCalledWith(expect.objectContaining({ category: "checkoutSessions" }));
+        expect(db.deleteItemFromDb).toHaveBeenCalledWith(expect.objectContaining({ category: "subscriptions", id: NEW_SUB }));
+        payments.saveProviderSubscription.mockReset().mockResolvedValue(true);
     });
 
     it("POST /api/payments/checkout creates the provider order", async () => {

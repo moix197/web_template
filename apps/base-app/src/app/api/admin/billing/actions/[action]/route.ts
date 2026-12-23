@@ -1,7 +1,7 @@
 // Audited operator billing actions (platform billing, SYSTEM owner only).
 //
 // POST /api/admin/billing/actions/<action>
-//   action: comp-subscription | cancel-subscription | mark-invoice-paid |
+//   action: comp-subscription | cancel-subscription | confirm-provider-cancelled | mark-invoice-paid |
 //           void-invoice | refund-invoice | reactivate-tenant
 // Body: target id(s), `expectedStatus` (compare-and-set) and a non-empty
 // `reason`; see packages/payments/README.md "Operator billing actions".

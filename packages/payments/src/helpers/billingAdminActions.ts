@@ -28,7 +28,8 @@ import {
 } from "./billingAuditActions";
 import { evaluatePaymentSufficiency, invoiceStatusesAllowedToReach } from "./invoiceStatus";
 import { paidRenewalFields } from "./periods";
-import { cancelProviderSubscription } from "./subscription";
+import { cancelProviderSubscription, type CancelProviderSubscriptionResult, type ProviderCancelCode } from "./subscription";
+import { storedProviderSubscription } from "./providerSubscriptionRef";
 import { updateTenantStatusFromPlan, type UpdateTenantStatusDeps } from "./tenantStatus";
 import {
     hasActivePaidPlatformSubscription,
@@ -129,13 +130,18 @@ async function refuseWrite(): Promise<never> {
 
 /**
  * Cancels the platform subscription at its provider (SYSTEM merchant account)
- * BEFORE any DB write, so a failure leaves our records untouched. No provider
- * subscription (comped / manually paid) = skipped; "already cancelled / not
- * found" = success. Provider HTTP calls carry timeouts (PayPal 15 s via
+ * BEFORE any DB write, so a failure leaves our records untouched. A row that
+ * never had a provider subscription (free, trial) = skipped; a paid row whose
+ * provider id is missing = failure until `confirmProviderCancelled`; "already
+ * cancelled" = success. Provider HTTP calls carry timeouts (PayPal 15 s via
  * AbortSignal, MercadoPago SDK default 10 s).
  */
 async function cancelAtProvider(sub: SubscriptionDoc, deps: BillingActionDeps): Promise<ProviderCancelOutcome> {
-    const result = await cancelProviderSubscription(
+    return providerCancelOutcome(await requestProviderCancel(sub, deps));
+}
+
+function requestProviderCancel(sub: SubscriptionDoc, deps: BillingActionDeps): Promise<CancelProviderSubscriptionResult> {
+    return cancelProviderSubscription(
         {
             subscriptionId: sub._id.toString(),
             systemTenantId: deps.systemTenantId,
@@ -149,8 +155,13 @@ async function cancelAtProvider(sub: SubscriptionDoc, deps: BillingActionDeps): 
             initializePaymentProvider: deps.initializePaymentProvider,
         }
     );
+}
+
+/** The recorded outcome of a provider cancellation; throws when it failed. */
+function providerCancelOutcome(result: CancelProviderSubscriptionResult): ProviderCancelOutcome {
     if (result.code === "no_provider_subscription") return "skipped_no_provider_subscription";
     if (result.success) return result.code === "already_ended" ? "already_ended" : "cancelled";
+    if (result.code === "provider_id_missing") throw new Error(`${result.message}. Nothing was changed.`);
     throw new Error(
         `Provider cancellation failed (${result.message ?? result.code}); nothing was changed. Try again later.`
     );
@@ -574,6 +585,48 @@ export async function cancelPlatformSubscription(
     return result;
 }
 
+/** Failures no retry can fix: the account we would cancel with is gone, or doesn't know the id. */
+const CANCEL_IMPOSSIBLE_CODES: ReadonlySet<ProviderCancelCode | undefined> = new Set(["merchant_account_not_found", "not_found_at_provider"]);
+
+/**
+ * With a stored id the cancellation is tried too, so a wrong confirmation
+ * can't leave a subscription billing that we could have stopped. The
+ * operator's word stands only when we can't cancel it at all; any other
+ * failure (timeout, provider down) throws.
+ */
+async function confirmedCancelOutcome(sub: SubscriptionDoc, deps: BillingActionDeps): Promise<ProviderCancelOutcome | "operator_confirmed"> {
+    if (!storedProviderSubscription(sub)) return "operator_confirmed";
+    const result = await requestProviderCancel(sub, deps);
+    return CANCEL_IMPOSSIBLE_CODES.has(result.code) ? "operator_confirmed" : providerCancelOutcome(result);
+}
+
+/**
+ * The operator cancelled (or checked) the subscription at the provider by
+ * hand, because its id is lost or its payment account is gone: marks the
+ * provider side as ended and clears the retry flag. Moves no status.
+ */
+export async function confirmProviderCancelled(
+    body: BillingActionBody,
+    operator: BillingOperator,
+    deps: BillingActionDeps
+): Promise<BillingActionResult> {
+    const ctx = beginAction(operator, body, BILLING_AUDIT_ACTIONS.confirmProviderCancelled, deps);
+    const id = requireObjectId(body?.subscriptionId, "subscriptionId");
+    const expectedStatus = requireOneOf(body?.expectedStatus, SubscriptionStatusValues, "expectedStatus");
+
+    const sub = await loadPlatformSubscription(id, deps);
+    if (sub.status !== expectedStatus || sub.paypalCancelledAt) return notApplied(ctx.action, sub);
+    const code = await confirmedCancelOutcome(sub, deps);
+    const now = nowFrom(deps);
+    const change = subscriptionChange(sub, expectedStatus, { status: sub.status, paypalCancelledAt: now }, deps);
+    change.rawUpdate = {
+        $set: { paypalCancelledAt: now, "meta.providerCancel": { at: now, code } },
+        $unset: { "meta.pendingProviderCancel": "" },
+    };
+    change.auditAfter = { status: sub.status, paypalCancelledAt: now, providerCancel: code };
+    return commitSingle(deps, ctx, change);
+}
+
 // ==================== 4. RE-ACTIVATE A TENANT ====================
 
 /**
@@ -662,6 +715,7 @@ export async function refundPlatformInvoice(
 export const BILLING_ADMIN_ACTIONS = {
     "comp-subscription": compPlatformSubscription,
     "cancel-subscription": cancelPlatformSubscription,
+    "confirm-provider-cancelled": confirmProviderCancelled,
     "mark-invoice-paid": markPlatformInvoicePaid,
     "void-invoice": voidPlatformInvoice,
     "refund-invoice": refundPlatformInvoice,

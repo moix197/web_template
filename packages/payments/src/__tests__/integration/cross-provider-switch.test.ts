@@ -376,9 +376,8 @@ describe("billing period switch (integration)", () => {
         expect(refused!.meta).toMatchObject({
             pendingProviderCancel: { supersededBy: String(paypalSub._id), reason: "billing_period_switch_refused" },
         });
-        // Kept past its 30-minute expiry: it holds the only provider id to cancel.
-        const session = await CheckoutSessionModel.findOne({ targetId: mpSub._id }).lean();
-        expect(session).toMatchObject({ status: "approved", providerSessionId: MP_PREAPPROVAL_ID, expiresAt: null });
+        // Kept on the row: the checkout session expires, and the cancellation needs the id.
+        expect(refused!.providerSubscription).toMatchObject({ provider: "mercadopago", id: MP_PREAPPROVAL_ID });
         expect(auditLog).toHaveBeenCalledWith(
             expect.objectContaining({ action: "billing.subscription.period_switch_refused" }),
         );

@@ -14,6 +14,8 @@ export const BILLING_AUDIT_ACTIONS = {
     voidInvoice: "billing.invoice.void",
     refundInvoice: "billing.invoice.refund",
     reactivateTenant: "billing.tenant.reactivate",
+    /** The operator stopped (or checked) the subscription at the provider by hand. */
+    confirmProviderCancelled: "billing.subscription.provider_cancel_confirmed",
 } as const;
 
 export type BillingAuditAction = (typeof BILLING_AUDIT_ACTIONS)[keyof typeof BILLING_AUDIT_ACTIONS];
@@ -27,8 +29,10 @@ export const SYSTEM_BILLING_AUDIT_ACTIONS = {
     paymentRefundReview: "billing.payment.refund_review",
     /** An active paid subscription lapsed for non-payment (unpaid sweep, enforce mode). */
     subscriptionUnpaidLapse: "billing.subscription.unpaid_lapse",
-    /** A superseded row had no provider subscription to cancel (comp / manual / never approved). */
+    /** A superseded row had no provider subscription to cancel (free, trial or never checked out). */
     subscriptionProviderCancelSkipped: "billing.subscription.provider_cancel_skipped",
+    /** A paid row must be cancelled at the provider but its provider subscription id is lost: cancel by hand. */
+    providerIdMissing: "billing.subscription.provider_id_missing",
     /** A paid pending_activation row was not activated: the tenant has a newer active subscription. */
     paidActivationRefused: "billing.subscription.paid_activation_refused",
     /** An approved checkout would have changed a paid plan between monthly and yearly: ended, refund any payment. */

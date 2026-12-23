@@ -97,8 +97,12 @@ const OPERATOR: BillingOperator = {
     systemRole: "owner", membershipRole: "owner", membershipTenantId: SYSTEM,
 };
 const REASON = "Goodwill extension, support ticket #42";
-/** No provider checkout behind the subscription (comped / paid offline): operator cancel skips the provider. */
-const manual = (t: MemoryTables): MemoryTables => ({ ...t, checkoutSessions: [] });
+/** Nothing left at the provider (confirmed by the operator): operator cancel skips the provider. */
+const manual = (t: MemoryTables): MemoryTables => ({
+    ...t,
+    checkoutSessions: [],
+    subscriptions: (t.subscriptions ?? []).map((row) => ({ ...row, paypalCancelledAt: daysFromNow(-1) })),
+});
 
 /** The tenant's running free trial (default plan): `expireTrials` owns its tenant. */
 const runningTrial = () => makeSub({

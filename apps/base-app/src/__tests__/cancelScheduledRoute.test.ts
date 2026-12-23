@@ -124,6 +124,26 @@ describe("POST /api/subscriptions/cancel-scheduled", () => {
         );
     });
 
+    it("keeping the plan drops the retry flag of a failed provider cancellation", async () => {
+        const ACTIVE_ID = "64b0000000000000000000e2";
+        m.getDataFromDb.mockResolvedValueOnce([{
+            _id: ACTIVE_ID,
+            tenantId: SYSTEM_TENANT,
+            status: "active",
+            cancelAt: new Date(),
+            meta: { pendingProviderCancel: { since: new Date() } },
+        }]);
+        m.ctx = { body: { subscriptionId: SCHEDULED_ID }, tenantId: TENANT };
+
+        await (m.handler as () => Promise<unknown>)();
+
+        expect(m.updateItemFromDb).toHaveBeenCalledWith(expect.objectContaining({
+            id: ACTIVE_ID,
+            customUpdateField: { $unset: { "meta.pendingProviderCancel": "" } },
+            filterValues: { tenantId: SYSTEM_TENANT, status: "active" },
+        }));
+    });
+
     // Characterization (zod-validation Phase 8): a malformed subscriptionId
     // answers 400 errors.invalidId before any DB access, as before the schema.
     it.each([

@@ -106,6 +106,20 @@ const subscriptionSchema = new Schema(
             default: null,
             // When subscription should activate (for downgrades scheduled for future)
         },
+        // The subscription at the payment provider. Outlives the checkout session;
+        // server-only (in no category config).
+        providerSubscription: {
+            type: new Schema(
+                {
+                    provider: { type: String, enum: ["paypal", "mercadopago"], required: true },
+                    id: { type: String, required: true },
+                    merchantAccountId: { type: Types.ObjectId, ref: "MerchantAccount", default: null },
+                    authorizedAt: { type: Date, default: null },
+                },
+                { _id: false, id: false },
+            ),
+            default: undefined,
+        },
     },
     { timestamps: true },
 );
@@ -128,6 +142,11 @@ subscriptionSchema.index(
 subscriptionSchema.index(
     { tenantId: 1, "meta.pendingTenantSync.notBefore": 1 },
     { partialFilterExpression: { "meta.pendingTenantSync.notBefore": { $exists: true } } }
+);
+// Provider webhooks find their subscription by the provider's id.
+subscriptionSchema.index(
+    { tenantId: 1, "providerSubscription.id": 1 },
+    { partialFilterExpression: { "providerSubscription.id": { $exists: true } } }
 );
 /*subscriptionSchema.pre(/^find/, function (next) {
     (this as any).populate({ path: "planId", select: "name" });
