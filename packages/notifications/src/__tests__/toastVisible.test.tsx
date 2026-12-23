@@ -50,6 +50,12 @@ describe("showNotification", () => {
         expect(await screen.findByText("Could not save")).toBeTruthy();
     });
 
+    it("does not label a type-only error as a success", async () => {
+        renderAndTrigger({ type: "error", message: "Link not sent" });
+        expect(await screen.findByText("Link not sent")).toBeTruthy();
+        expect(screen.queryByText("success")).toBeNull();
+    });
+
     it("displays both messages sent in the same handler", async () => {
         renderAndTrigger({ err: true, message: "First" }, { err: true, message: "Second" });
         expect(await screen.findByText("First")).toBeTruthy();

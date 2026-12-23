@@ -76,12 +76,13 @@ export default function NotificationContainer({
             } = result;
             // A ref, not state: two calls in one handler need different ids
             const id = ++lastId.current;
+            const resolvedType = type || (err ? "error" : "success");
 
             const newNotification: Notification = {
                 id,
-                title: title ? title : err ? "error" : "success",
+                title: title || resolvedType,
                 message,
-                type: type ? type : err ? "error" : "success",
+                type: resolvedType,
                 visible: true,
                 autoHideDuration,
                 actions,
