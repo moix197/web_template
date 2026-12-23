@@ -64,7 +64,7 @@ import {
     markProviderSubscriptionAuthorized,
     storedProviderSubscription,
 } from "./providerSubscriptionRef";
-import { endRefusedPeriodSwitch, markSubscriptionSuperseded, restoreSupersededSubscriptions } from "./supersededSubscriptions";
+import { cancelActivatedAfterEnd, endRefusedPeriodSwitch, markSubscriptionSuperseded, restoreSupersededSubscriptions } from "./supersededSubscriptions";
 import { writeSystemAuditLog } from "./systemAudit";
 import { SYSTEM_BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
 import {
@@ -526,6 +526,7 @@ async function dispatchSubscriptionActivated(
     // (e.g. metadata change before the provider-side cancel lands) must not
     // re-activate it and cancel the subscription that replaced it.
     if (isEndedSubscriptionStatus(resolved.subscription.status)) {
+        await cancelActivatedAfterEnd(resolved.subscription, systemTenantId, deps);
         return {
             status: "ignored",
             message: `Subscription already ${resolved.subscription.status}; activation ignored`,
@@ -536,6 +537,17 @@ async function dispatchSubscriptionActivated(
     if (periodSwitchFrom) {
         await endRefusedPeriodSwitch(
             { subscription: resolved.subscription, activeSubscription: periodSwitchFrom, systemTenantId, models },
+            deps
+        );
+    }
+    // An older checkout approved after a newer plan became active must not bill
+    // too. A `pending_activation` row is left to the activate-paid job, which
+    // audits its payment.
+    const [newerActive] = others;
+    const { status } = resolved.subscription;
+    if (refusal && !periodSwitchFrom && newerActive && isAwaitingActivation(status) && status !== "pending_activation") {
+        await markSubscriptionSuperseded(
+            { subscription: resolved.subscription, supersededBy: newerActive._id, reason: "newer_subscription_active", systemTenantId, models, fromStatus: status },
             deps
         );
     }
@@ -857,6 +869,7 @@ async function dispatchSubscriptionExpired(
             subscriptionData: {
                 status: "expired",
                 cancelAt: now,
+                paypalCancelledAt: now,
                 // Crash safety: cancel-expired finishes the sync if this run dies.
                 ...(endsAccess ? { "meta.pendingTenantSync": pendingTenantSyncMarker("expired", now, now) } : {}),
             },

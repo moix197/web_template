@@ -182,15 +182,21 @@ export function getPendingProviderCancelQuery(
     };
 }
 
+/** Suspended paid subscriptions: ended once another plan of the tenant is active. Used by: cancel-superseded worker. */
+export function getSuspendedPaidQuery(systemTenantId: string): Record<string, unknown> {
+    return { tenantId: systemTenantId, parentModel: "Tenant", status: "suspended", price: { $gt: 0 } };
+}
+
 /**
  * Paid subscriptions whose provider subscription id is lost and that nobody
- * confirmed as ended at the provider (`providerSubscriptionState` "missing").
+ * confirmed as ended at the provider (`providerSubscriptionState` "missing"),
+ * without the checkouts nobody completed.
  */
 export function getMissingProviderIdQuery(systemTenantId: string): Record<string, unknown> {
     return {
         tenantId: systemTenantId,
         price: { $gt: 0 },
-        status: { $ne: "scheduled" },
+        status: { $nin: ["scheduled", "pending", "payment_session_pending"] },
         "providerSubscription.id": null,
         paypalCancelledAt: null,
         "meta.awaitingCheckout": null,
@@ -199,14 +205,14 @@ export function getMissingProviderIdQuery(systemTenantId: string): Record<string
 }
 
 /**
- * Ended subscriptions that were billed and have a provider id, but no
+ * Ended subscriptions that were authorized or billed and have a provider id, but no
  * confirmed cancellation at the provider and none queued.
  */
 export function getUnconfirmedProviderCancelQuery(systemTenantId: string): Record<string, unknown> {
     return {
         tenantId: systemTenantId,
         status: { $in: ["cancelled", "expired"] },
-        lastBilledAt: { $ne: null },
+        $or: [{ lastBilledAt: { $ne: null } }, { "providerSubscription.authorizedAt": { $ne: null } }],
         "providerSubscription.id": { $ne: null },
         paypalCancelledAt: null,
         "meta.pendingProviderCancel": null,

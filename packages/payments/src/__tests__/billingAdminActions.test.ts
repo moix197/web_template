@@ -732,12 +732,24 @@ describe("cancelPlatformSubscription", () => {
         expect(db.auditLogs).toHaveLength(1);
     });
 
-    it("confirming is refused while the live subscription can still be cancelled for real", async () => {
+    it("confirming with a stored id also cancels at the provider", async () => {
         const db = activeSeed();
+        db.merchantAccounts = [{ _id: MA_ID, tenantId: SYSTEM, provider: "paypal" }];
         db.subscriptions![0]!.providerSubscription = { provider: "paypal", id: "I-1", merchantAccountId: MA_ID };
+        await runBillingAdminAction("confirm-provider-cancelled", input, makeOperator(), makeDeps(db));
+        expect(provider.cancelSubscription).toHaveBeenCalledWith("I-1", expect.any(String));
+        expect(db.subscriptions![0]!.meta).toMatchObject({ providerCancel: { code: "cancelled" } });
+    });
+
+    it("a live subscription whose payment account is gone can be confirmed, then cancelled", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        const db = activeSeed();
+        db.subscriptions![0]!.providerSubscription = { provider: "paypal", id: "I-1", merchantAccountId: null };
         const deps = makeDeps(db);
-        await expect(runBillingAdminAction("confirm-provider-cancelled", input, makeOperator(), deps)).rejects.toThrow(/Use the cancel action/);
-        expect(deps.addItemsWithTransaction).not.toHaveBeenCalled();
+        await expect(cancelPlatformSubscription(input, makeOperator(), deps)).rejects.toThrow(/Merchant account not found/);
+        await runBillingAdminAction("confirm-provider-cancelled", input, makeOperator(), deps);
+        await cancelPlatformSubscription(input, makeOperator(), deps);
+        expect(db.subscriptions![0]).toMatchObject({ status: "cancelled", paypalCancelledAt: NOW });
     });
 
     it("a free subscription never had one: skips the provider and cancels", async () => {
@@ -816,8 +828,8 @@ describe("cancelPlatformSubscription", () => {
     });
 
     it.each([
-        ["an 'already cancelled' error", () => provider.cancelSubscription.mockRejectedValue(new Error("422 SUBSCRIPTION_STATUS_INVALID"))],
-        ["a 'not found' error", () => provider.cancelSubscription.mockRejectedValue(new Error("404 RESOURCE_NOT_FOUND"))],
+        ["an 'already cancelled' error", () => provider.cancelSubscription.mockRejectedValue(new Error("Subscription already cancelled"))],
+        ["a 'not found' error for one never authorized", () => provider.cancelSubscription.mockRejectedValue(new Error("404 RESOURCE_NOT_FOUND"))],
         [
             "an error while the provider reports it cancelled",
             () => {

@@ -166,6 +166,41 @@ describe("cancelSupersededProviderSubscriptions (cancel-superseded job)", () => 
         expect(db.find("subscriptions", OLD)!.paypalCancelledAt).toBeInstanceOf(Date);
     });
 
+    it.each([
+        ["authorized", { authorizedAt: new Date() }, "failed"],
+        ["never authorized", {}, "processed"],
+    ] as const)("'not found' for an %s subscription counts as %s-only", async (_label, ref, outcome) => {
+        const cancel = vi.fn().mockRejectedValue(new Error("404 RESOURCE_NOT_FOUND"));
+        const sub = makeSub({ providerSubscription: { provider: "paypal", id: "I-X", merchantAccountId: MERCHANT, ...ref } });
+        const { deps } = setup({ subscriptions: [sub] }, cancel);
+        expect((await cancelSupersededProviderSubscriptions(deps))[outcome]).toBe(1);
+    });
+
+    it.each([
+        ["ACTIVE", "failed"],
+        ["CANCELLED", "processed"],
+        ["APPROVAL_PENDING", "processed"],
+    ] as const)("an 'invalid status' answer trusts the real status: %s", async (status, outcome) => {
+        const cancel = vi.fn().mockRejectedValue(new Error("422 SUBSCRIPTION_STATUS_INVALID"));
+        const { deps, provider } = setup({ subscriptions: [makeSub()] }, cancel);
+        provider.getSubscriptionDetails.mockResolvedValue({ status });
+        expect((await cancelSupersededProviderSubscriptions(deps))[outcome]).toBe(1);
+    });
+
+    it("a suspended plan is ended and cancelled once another plan is active, else left alone", async () => {
+        const suspended = makeSub({ status: "suspended", meta: {} });
+        const { db, deps, provider } = setup({ subscriptions: [suspended] });
+        await cancelSupersededProviderSubscriptions(deps);
+        expect(db.find("subscriptions", OLD)!.status).toBe("suspended");
+
+        await db.addItemToDb({ category: "subscriptions", data: makeSub({ _id: NEW, status: "active", meta: {} }), models: {} });
+        await cancelSupersededProviderSubscriptions(deps);
+        expect(db.find("subscriptions", OLD)).toMatchObject({ status: "cancelled", meta: { pendingProviderCancel: { reason: "replaced_while_suspended" } } });
+        await cancelSupersededProviderSubscriptions(deps, new Date(Date.now() + 3 * 60 * 1000));
+        expect(provider.cancelSubscription).toHaveBeenCalledTimes(1);
+        expect(provider.cancelSubscription).toHaveBeenCalledWith("I-OLD", expect.any(String));
+    });
+
     it("a free subscription never had one: cleared without a provider call", async () => {
         const { db, deps, provider } = setup({ subscriptions: [makeSub({ price: 0 })], checkoutSessions: [] });
 

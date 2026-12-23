@@ -580,8 +580,9 @@ export async function cancelPlatformSubscription(
 /**
  * The operator cancelled (or checked) the subscription at the provider by
  * hand, because its id is lost or the provider keeps failing: marks the
- * provider side as ended and clears the retry flag. Moves no status. A live
- * row with a stored id is refused: `cancel-subscription` does it for real.
+ * provider side as ended and clears the retry flag. Moves no status. With a
+ * stored id the cancellation is tried too, so a wrong confirmation can't leave
+ * a subscription billing that we could have stopped.
  */
 export async function confirmProviderCancelled(
     body: BillingActionBody,
@@ -594,15 +595,20 @@ export async function confirmProviderCancelled(
 
     const sub = await loadPlatformSubscription(id, deps);
     if (sub.status !== expectedStatus || sub.paypalCancelledAt) return notApplied(ctx.action, sub);
-    if (storedProviderSubscription(sub) && !ENDED_SUBSCRIPTION_STATUSES.includes(sub.status)) {
-        throw new Error("This subscription can be cancelled at the provider from here. Use the cancel action instead.");
-    }
+    // With a stored id the cancellation is tried too; when that fails, the operator's word stands.
+    const code = storedProviderSubscription(sub)
+        ? await cancelAtProvider(sub, deps).catch((error: unknown) => {
+              console.warn("[billingAdmin] Provider cancellation failed; recorded as confirmed by the operator", error);
+              return "operator_confirmed" as const;
+          })
+        : "operator_confirmed";
     const now = nowFrom(deps);
     const change = subscriptionChange(sub, expectedStatus, { status: sub.status, paypalCancelledAt: now }, deps);
     change.rawUpdate = {
-        $set: { paypalCancelledAt: now, "meta.providerCancel": { at: now, code: "operator_confirmed" } },
+        $set: { paypalCancelledAt: now, "meta.providerCancel": { at: now, code } },
         $unset: { "meta.pendingProviderCancel": "" },
     };
+    change.auditAfter = { status: sub.status, paypalCancelledAt: now, providerCancel: code };
     return commitSingle(deps, ctx, change);
 }
 

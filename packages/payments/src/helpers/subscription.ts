@@ -8,6 +8,7 @@
 
 import type { BillablePlan, PaymentProvider } from "../interface";
 import type { InitializeProviderParams } from "./provider";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import { paypalPlanDescriptions } from "./paypalPlanDescriptions";
 import { neverHadProviderSubscription, resolveProviderSubscription } from "./providerSubscriptionRef";
 import {
@@ -249,25 +250,33 @@ export type ProviderCancelCode =
     | "merchant_account_not_found"
     | "provider_error";
 
-/** Provider statuses meaning the subscription no longer bills (lower-cased). */
-const ENDED_PROVIDER_STATUSES = ["cancelled", "canceled", "expired", "finished"];
-/** Provider error text meaning the subscription is gone or already ended. */
-const ALREADY_ENDED_ERROR = /RESOURCE_NOT_FOUND|INVALID_RESOURCE_ID|SUBSCRIPTION_STATUS_INVALID|not[ _]found|already (cancel|ended)/i;
+/**
+ * Provider statuses (lower-cased) with nothing left to cancel: ended, or never
+ * approved by the payer (an approval after this queues a new cancellation, see
+ * `cancelActivatedAfterEnd`).
+ */
+const NOTHING_TO_CANCEL_STATUSES = ["cancelled", "canceled", "expired", "finished", "approval_pending"];
+const ALREADY_ENDED_ERROR = /already (cancel|ended)/i;
+const NOT_FOUND_ERROR = /RESOURCE_NOT_FOUND|INVALID_RESOURCE_ID|not[ _]found/i;
 
 /**
- * After a failed cancel call: true when the provider says the subscription is
- * already gone (error text) or reports it ended (status re-read).
+ * After a failed cancel call: true when the provider says the subscription has
+ * already ended (error text, else the status re-read). "Not found" counts only
+ * for one the payer never authorized: a provider keeps ended subscriptions, so
+ * for an authorized one it means we asked with the wrong account.
  */
 async function isAlreadyEndedAtProvider(
     provider: Pick<PaymentProvider, "getSubscriptionDetails">,
     providerSubscriptionId: string,
+    wasAuthorized: boolean,
     error: unknown
 ): Promise<boolean> {
-    const message = isRecord(error) ? error.message : undefined;
-    if (ALREADY_ENDED_ERROR.test(String(message ?? error))) return true;
+    const message = String((isRecord(error) ? error.message : undefined) ?? error);
+    if (ALREADY_ENDED_ERROR.test(message)) return true;
+    if (NOT_FOUND_ERROR.test(message)) return !wasAuthorized;
     try {
         const details = await provider.getSubscriptionDetails?.(providerSubscriptionId);
-        return ENDED_PROVIDER_STATUSES.includes(String(details?.status ?? "").toLowerCase());
+        return NOTHING_TO_CANCEL_STATUSES.includes(String(details?.status ?? "").toLowerCase());
     } catch {
         return false;
     }
@@ -349,6 +358,10 @@ export async function cancelProviderSubscription(
             return { success: false, code: "not_found", message: "Subscription not found" };
         }
 
+        if (subscription.paypalCancelledAt && readProperty(subscription.meta?.providerCancel, "code") === "operator_confirmed") {
+            return { success: true, code: "already_ended", message: "Cancelled at the provider by the operator" };
+        }
+
         // 2. Provider, id and account stored on the row
         const ref = await resolveProviderSubscription(subscription, { systemTenantId, getDataFromDb, models });
         if (!ref) return withoutProviderId(subscription);
@@ -375,12 +388,13 @@ export async function cancelProviderSubscription(
             tenantId: systemTenantId,
         });
 
-        // 5. Cancel provider subscription ("already cancelled / not found" = done)
+        // 5. Cancel provider subscription (already ended = done)
         let code: ProviderCancelCode = "cancelled";
         try {
             await provider.cancelSubscription(ref.id, reason || "Subscription cancelled");
         } catch (cancelError) {
-            if (!(await isAlreadyEndedAtProvider(provider, ref.id, cancelError))) {
+            const wasAuthorized = !!ref.authorizedAt || !!subscription.lastBilledAt;
+            if (!(await isAlreadyEndedAtProvider(provider, ref.id, wasAuthorized, cancelError))) {
                 throw cancelError;
             }
             code = "already_ended";

@@ -16,8 +16,9 @@
  * @package @moix197/payments
  */
 import { cancelProviderSubscription, PROVIDER_ID_MISSING_MESSAGE, type CancelProviderSubscriptionResult, type InitializePaymentProvider, type ProviderCancelCode } from "./subscription";
-import { resolveProviderSubscription, saveProviderSubscription, storedProviderSubscription } from "./providerSubscriptionRef";
-import { executeSubscriptionQuery, getPendingProviderCancelQuery } from "./subscriptionQueries";
+import { findOtherActiveSubscriptions } from "./activationGuard";
+import { neverHadProviderSubscription, resolveProviderSubscription, saveProviderSubscription, storedProviderSubscription } from "./providerSubscriptionRef";
+import { executeSubscriptionQuery, getPendingProviderCancelQuery, getSuspendedPaidQuery } from "./subscriptionQueries";
 import { SYSTEM_BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
 import { writeSystemAuditLog } from "./systemAudit";
 import type {
@@ -73,6 +74,41 @@ export function isProviderCancelDue(subscription: Pick<SubscriptionDoc, "meta">,
     if (!last || Number.isNaN(last.getTime())) return true;
     const attempts = "attempts" in pending ? Number(pending.attempts) : 0;
     return now.getTime() - last.getTime() >= providerCancelRetryDelayMs(attempts);
+}
+
+/**
+ * The `$set` fields that queue the provider cancellation of a row that is
+ * ending; none when nothing is left to cancel or it is queued already.
+ */
+export function providerCancelOwedFields(subscription: SubscriptionDoc, reason: string, now: Date): Record<string, unknown> {
+    if (subscription.paypalCancelledAt || subscription.meta?.pendingProviderCancel || neverHadProviderSubscription(subscription)) return {};
+    const pending: PendingProviderCancel = { since: now, supersededBy: null, reason, attempts: 0 };
+    return { "meta.pendingProviderCancel": pending };
+}
+
+/**
+ * The provider activated a subscription whose row already ended (the payer
+ * approved an old checkout page): it bills now, whatever an earlier
+ * cancellation reported, so its cancellation is queued (again).
+ */
+export async function cancelActivatedAfterEnd(
+    subscription: SubscriptionDoc,
+    systemTenantId: string,
+    deps: { updateItemFromDb: UpdateItemFromDb; models: ModelRegistry }
+): Promise<void> {
+    if (subscription.meta?.pendingProviderCancel) return;
+    const pending: PendingProviderCancel = { since: new Date(), supersededBy: null, reason: "activated_after_end", attempts: 0 };
+    await deps.updateItemFromDb({
+        category: "subscriptions",
+        id: subscription._id.toString(),
+        data: {},
+        customUpdateField: { $set: { "meta.pendingProviderCancel": pending }, $unset: { paypalCancelledAt: "" } },
+        filterValues: { tenantId: systemTenantId, status: subscription.status },
+        models: deps.models,
+    });
+    console.warn("[payments] Provider activated an ended subscription; its cancellation is queued", {
+        subscriptionId: subscription._id.toString(),
+    });
 }
 
 interface MarkSupersededParams {
@@ -285,6 +321,7 @@ interface CancelSupersededDeps {
     updateItemFromDb: UpdateItemFromDb;
     /** Audit record when there was no provider subscription to cancel. */
     addItemToDb: AddItemToDb;
+    secureBroadcast: SecureBroadcast;
     initializePaymentProvider: InitializePaymentProvider;
     models: ModelRegistry;
     systemTenantId: string;
@@ -294,8 +331,26 @@ interface CancelSupersededDeps {
 const DONE_CODES: ReadonlySet<ProviderCancelCode> = new Set(["cancelled", "already_ended", "no_provider_subscription"]);
 
 /**
- * `cancel-superseded` job: cancels the provider subscription of every flagged
- * superseded row. Success clears the flag and sets `paypalCancelledAt`;
+ * Ends every `suspended` paid row whose tenant has another active
+ * subscription: it can never come back (`checkActivation`), but the provider
+ * keeps retrying its charge, so the customer would pay for both plans.
+ */
+async function endReplacedSuspendedSubscriptions(deps: CancelSupersededDeps, now: Date): Promise<void> {
+    const { systemTenantId, models } = deps;
+    const suspended = await executeSubscriptionQuery(getSuspendedPaidQuery, systemTenantId, deps.getDataFromDb, models);
+    for (const subscription of suspended) {
+        const [replacement] = await findOtherActiveSubscriptions(subscription, systemTenantId, deps);
+        if (!replacement) continue;
+        await markSubscriptionSuperseded(
+            { subscription, supersededBy: replacement._id, reason: "replaced_while_suspended", systemTenantId, models, now, fromStatus: "suspended" },
+            deps
+        );
+    }
+}
+
+/**
+ * `cancel-superseded` job: ends the suspended rows another plan replaced,
+ * then cancels the provider subscription of every flagged superseded row. Success clears the flag and sets `paypalCancelledAt`;
  * a row that never had a provider subscription clears it with a SYSTEM audit
  * record; a failure (a missing provider id included, audited once) keeps the
  * flag and records the attempt, and the row is skipped until its backoff
@@ -307,6 +362,7 @@ export async function cancelSupersededProviderSubscriptions(
     now: Date = new Date()
 ): Promise<{ processed: number; failed: number; skipped: number; errors: Array<{ subscriptionId: DbId; error: string }> }> {
     const result = { processed: 0, failed: 0, skipped: 0, errors: [] as Array<{ subscriptionId: DbId; error: string }> };
+    await endReplacedSuspendedSubscriptions(deps, now);
     const rows = await executeSubscriptionQuery(getPendingProviderCancelQuery, deps.systemTenantId, deps.getDataFromDb, deps.models);
     for (const subscription of rows) {
         if (!isProviderCancelDue(subscription, now)) {

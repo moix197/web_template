@@ -16,7 +16,7 @@ import {
     type CanonicalPaymentEvent,
     type PaymentProvider,
 } from "@moix197/payments/server";
-import { cancelPayPalSubscriptionsBeforeExpiry } from "@moix197/payments/src/helpers/subscriptionLifecycle";
+import { cancelExpiredSubscriptions, cancelPayPalSubscriptionsBeforeExpiry } from "@moix197/payments/src/helpers/subscriptionLifecycle";
 import { basicModels } from "@/data/models/models";
 import AuditLog from "@/data/models/AuditLog.model";
 import CheckoutSession from "@/data/models/CheckoutSession.model";
@@ -181,10 +181,18 @@ describe.each<ProviderName>(["paypal", "mercadopago"])("%s, after the checkout r
     it("replacing the plan still stops the old provider subscription", async () => {
         const oldId = await activeSubscription(provider);
         const { id: newSubId } = await checkout(await seedPlan(provider, 20), "SUB-2");
-        // The upgrade activates once its proration is paid.
-        await Subscription.updateOne({ _id: newSubId }, { $unset: { "meta.proratedAmount": "" } });
         await activate(provider, "SUB-2");
         await expireCheckoutRecords();
+        // The upgrade activates once its proration is paid, here after the checkout record is gone.
+        const amount = (await Subscription.findById(newSubId).lean())!.meta.proratedAmount;
+        await dispatch(provider, {
+            type: "subscription.payment_completed",
+            captureId: "PRORATION-1",
+            amount,
+            currency: CURRENCY[provider],
+            ...(provider === "paypal" ? { providerSubscriptionId: "SUB-2" } : { subscriptionId: newSubId, chargeKind: "proration" }),
+        });
+        expect((await Subscription.findById(newSubId).lean())!.status).toBe("active");
 
         const run = await cancelSupersededProviderSubscriptions(deps(), new Date(Date.now() + 5 * MINUTE));
 
@@ -261,7 +269,44 @@ describe.each<ProviderName>(["paypal", "mercadopago"])("%s, after the checkout r
         expect(cancelSubscription).not.toHaveBeenCalled();
     });
 
-    it("an existing row gets its id from the provider's next message naming our row", async () => {
+    it("a comp that runs out also stops the provider subscription", async () => {
+        const id = await activeSubscription(provider);
+        await Subscription.updateOne({ _id: id }, { $set: { "meta.compedBy": { until: new Date(Date.now() - DAY) } } });
+
+        await cancelExpiredSubscriptions(deps());
+        await cancelSupersededProviderSubscriptions(deps(), new Date(Date.now() + 5 * MINUTE));
+
+        expect((await Subscription.findById(id).lean())!.status).toBe("cancelled");
+        expect(cancelSubscription).toHaveBeenCalledWith("SUB-1", expect.any(String));
+    });
+
+    it("a checkout approved after its row was cancelled is cancelled at the provider again", async () => {
+        const { id } = await checkout(await seedPlan(provider, 10), "SUB-1");
+        await Subscription.updateOne({ _id: id }, { $set: { status: "cancelled", paypalCancelledAt: new Date() } });
+
+        await activate(provider, "SUB-1");
+        await cancelSupersededProviderSubscriptions(deps(), new Date(Date.now() + 5 * MINUTE));
+
+        expect((await Subscription.findById(id).lean())!.status).toBe("cancelled");
+        expect(cancelSubscription).toHaveBeenCalledWith("SUB-1", expect.any(String));
+    });
+
+    it("an older checkout approved after a newer plan became active is cancelled at the provider", async () => {
+        const { id: olderId } = await checkout(await seedPlan(provider, 10), "SUB-1");
+        await Subscription.collection.insertOne({
+            tenantId: systemTenantId, parent_id: workspaceId, parentModel: "Tenant", status: "active", price: 20,
+            interval: "month", intervalCount: 1, meta: {}, createdAt: new Date(Date.now() + MINUTE),
+        });
+
+        expect((await activate(provider, "SUB-1")).status).toBe("ignored");
+        await cancelSupersededProviderSubscriptions(deps(), new Date(Date.now() + 5 * MINUTE));
+
+        expect((await Subscription.findById(olderId).lean())!.status).toBe("cancelled");
+        expect(cancelSubscription).toHaveBeenCalledWith("SUB-1", expect.any(String));
+    });
+
+    // PayPal's messages never name our row, MercadoPago's do.
+    it.runIf(provider === "mercadopago")("an existing row gets its id from the provider's next message naming our row", async () => {
         const id = await activeSubscription(provider);
         await Subscription.collection.updateOne({ _id: new mongoose.Types.ObjectId(id) }, { $unset: { providerSubscription: "" } });
 

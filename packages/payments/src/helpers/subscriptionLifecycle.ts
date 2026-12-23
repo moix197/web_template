@@ -15,7 +15,7 @@ import { cancelProviderSubscription } from "./subscription";
 import { findProviderSubscriptionSession, markProviderSubscriptionAuthorized } from "./providerSubscriptionRef";
 import { updateTenantStatusFromPlan, type UpdateTenantStatusDeps } from "./tenantStatus";
 import { hasVerifiedPlatformPayment } from "./platformPaymentVerification";
-import { endRefusedPeriodSwitch, flagFailedScheduledCancel, markSubscriptionSuperseded, restoreSupersededSubscriptions } from "./supersededSubscriptions";
+import { endRefusedPeriodSwitch, providerCancelOwedFields, flagFailedScheduledCancel, markSubscriptionSuperseded, restoreSupersededSubscriptions } from "./supersededSubscriptions";
 import { checkActivation } from "./activationGuard";
 import { writeSystemAuditLog } from "./systemAudit";
 import { SYSTEM_BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
@@ -115,7 +115,9 @@ function trialBillTo(subscription: TrialSubscription, key: "name" | "email"): st
  * - status: "active"
  * - cancelAt <= now(), or a comp that ran out (`expiredCompClause`)
  *
- * Action: Set status to "cancelled" (with `meta.pendingTenantSync`), then
+ * Action: Set status to "cancelled" (with `meta.pendingTenantSync`, and
+ * `meta.pendingProviderCancel` when the provider was not cancelled yet: a comp
+ * that ran out, or a missed 48h pre-expiry cancel), then
  * re-derive the tenant: with no other active platform subscription it is
  * paused (read-only, like an expired trial) and the owner emailed
  * (`resolveTenantStatusForEndedSubscription`). Afterwards every due
@@ -166,7 +168,11 @@ export async function cancelExpiredSubscriptions(
                     id: subscription._id.toString(),
                     data: {},
                     customUpdateField: {
-                        $set: { status: "cancelled", "meta.pendingTenantSync": pendingTenantSyncMarker("cancelled", now, now) },
+                        $set: {
+                            status: "cancelled",
+                            "meta.pendingTenantSync": pendingTenantSyncMarker("cancelled", now, now),
+                            ...providerCancelOwedFields(subscription, "period_ended", now),
+                        },
                     },
                     models,
                     // Compare-and-set on the status read.

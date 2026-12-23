@@ -134,18 +134,20 @@ describe("operator lists", () => {
         await seedSubscription({ price: 0, status: "expired" });
         await seedSubscription({ status: "expired", meta: { trial: { isTrial: true } } });
         await seedSubscription({ status: "scheduled" });
+        await seedSubscription({ status: "payment_session_pending" });
         await seedSubscription({ status: "cancelled", paypalCancelledAt: new Date() });
         await seedSubscription({ status: "cancelled", providerSubscription: ref });
 
         expect((await listed(getMissingProviderIdQuery(String(tenantId)))).sort()).toEqual([String(lost), String(lostEnded)].sort());
     });
 
-    it("lists ended, billed rows whose provider cancellation nobody confirmed", async () => {
+    it("lists ended, authorized or billed rows whose provider cancellation nobody confirmed", async () => {
         const unconfirmed = await seedSubscription({ status: "expired", lastBilledAt: new Date(), providerSubscription: ref });
+        const authorizedOnly = await seedSubscription({ status: "cancelled", providerSubscription: { ...ref, authorizedAt: new Date() } });
         await seedSubscription({ status: "expired", providerSubscription: ref });
         await seedSubscription({ status: "expired", lastBilledAt: new Date(), providerSubscription: ref, paypalCancelledAt: new Date() });
         await seedSubscription({ status: "active", lastBilledAt: new Date(), providerSubscription: ref });
 
-        expect(await listed(getUnconfirmedProviderCancelQuery(String(tenantId)))).toEqual([String(unconfirmed)]);
+        expect((await listed(getUnconfirmedProviderCancelQuery(String(tenantId)))).sort()).toEqual([String(unconfirmed), String(authorizedOnly)].sort());
     });
 });
