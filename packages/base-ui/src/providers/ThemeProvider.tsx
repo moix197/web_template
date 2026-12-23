@@ -74,6 +74,7 @@ export function ThemeProvider({
     // Uncontrolled mode: sync from localStorage on mount.
     useEffect(() => {
         if (!isControlled) {
+            // Unchecked: only this provider writes the "theme" key.
             const stored = localStorage.getItem("theme") as Theme | null;
             if (stored) {
                 setInternalTheme(stored);

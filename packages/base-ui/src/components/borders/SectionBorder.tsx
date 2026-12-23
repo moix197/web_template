@@ -110,26 +110,27 @@ function SectionBorder({
 
   // Determine whether controlled persistence callbacks are active.
   // Controlled mode requires both callbacks AND a sectionId to key the state.
-  const isControlledPersistence =
+  const readControlledState =
     persistState &&
     sectionId !== undefined &&
     getPersistedState !== undefined &&
-    onPersistState !== undefined;
+    onPersistState !== undefined
+      ? () => getPersistedState(sectionId)
+      : null;
+  const isControlledPersistence = readControlledState !== null;
 
   // Persisted boolean for the current render. `null` in uncontrolled mode so
   // the re-sync effect below can early-return and leave the localStorage path
   // untouched.
-  const persistedValue = isControlledPersistence
-    ? getPersistedState!(sectionId!)
-    : null;
+  const persistedValue = readControlledState ? readControlledState() : null;
 
   // Get initial state from the appropriate persistence source on mount.
   const getInitialState = (): boolean => {
     if (!collapsible) return true;
 
     // Controlled mode: delegate to caller-provided getter
-    if (isControlledPersistence) {
-      return getPersistedState!(sectionId!);
+    if (readControlledState) {
+      return readControlledState();
     }
 
     // Uncontrolled mode: fall back to localStorage

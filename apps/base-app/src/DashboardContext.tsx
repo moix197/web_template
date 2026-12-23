@@ -12,6 +12,7 @@ import {
     TenantState,
     getUserLastTenantSlug,
     setUserLastTenantSlug,
+    readProperty,
 } from "@moix197/helpers";
 import type { ClientCategoryConfig } from "@moix197/helpers";
 import { resolveConfigLocales, useLocale } from "@moix197/i18n";
@@ -29,23 +30,11 @@ export type AvailableTenant = {
     industry?: string;
 };
 
-/** `/api/getData` response for the tenants list (server JSON). */
-type TenantsListResponse = {
-    err?: unknown;
-    message?: string;
-    error?: string;
-    result?: { value?: AvailableTenant[] };
-};
-
-/** `/api/getFilteredConfigs` response (server JSON): role-filtered configs by category. */
-type FilteredConfigsResponse = {
-    err?: { message?: string } | true;
-    message?: string;
-    value?: {
-        industry?: string;
-        branding?: ResolvedBranding;
-        configs?: Readonly<Record<string, ClientCategoryConfig>>;
-    };
+/** `value` of the `/api/getFilteredConfigs` response (server JSON): role-filtered configs by category. */
+type FilteredConfigsValue = {
+    industry?: string;
+    branding?: ResolvedBranding;
+    configs?: Readonly<Record<string, ClientCategoryConfig>>;
 };
 
 // Context for user-level dashboard data (not tenant-specific)
@@ -167,7 +156,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
 
         async function resolveAndValidateTenant() {
             try {
-                const response: TenantsListResponse | undefined = await getCall(
+                const response: unknown = await getCall(
                     "/api/getData",
                     { category: "tenants" },
                 );
@@ -178,19 +167,25 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                 // (or lacks the expected result.value array). Treating that as
                 // an empty tenant list would wrongly redirect the user off their
                 // tenant URL as a "new user". Do NOT redirect on error.
-                if (response?.err || !Array.isArray(response?.result?.value)) {
+                const tenantRows = readProperty(
+                    readProperty(response, "result"),
+                    "value",
+                );
+                if (readProperty(response, "err") || !Array.isArray(tenantRows)) {
                     console.error("Failed to fetch workspaces:", response);
                     setTenantState({
                         status: "error",
-                        message:
-                            response?.message ||
-                            response?.error ||
-                            "Failed to load workspaces",
+                        message: String(
+                            readProperty(response, "message") ||
+                                readProperty(response, "error") ||
+                                "Failed to load workspaces",
+                        ),
                     });
                     return;
                 }
 
-                const tenants = response.result.value;
+                // Server JSON: the rows are not validated here, only that they are a list.
+                const tenants: AvailableTenant[] = tenantRows;
 
                 // Store tenants as single source of truth
                 setAvailableTenants(tenants);
@@ -244,7 +239,8 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                 }
 
                 // 3. Use first available tenant
-                const firstTenant = tenants[0];
+                const [firstTenant] = tenants;
+                if (!firstTenant) throw new TypeError("tenants is empty"); // unreachable: length checked above
                 router.replace(`/dashboard/${firstTenant.slug}`);
                 setTenantState({
                     status: "resolved",
@@ -311,34 +307,38 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
         // Fetch fresh configs in background
         async function fetchFilteredConfigs() {
             try {
-                const response: FilteredConfigsResponse | undefined =
-                    await getCall("/api/getFilteredConfigs", {
-                        tenantSlug: resolvedSlug,
-                    });
+                const response: unknown = await getCall(
+                    "/api/getFilteredConfigs",
+                    { tenantSlug: resolvedSlug },
+                );
 
                 if (cancelled) return;
 
-                if (response?.err) {
+                const responseErr = readProperty(response, "err");
+                if (responseErr) {
                     console.error(
                         "Error fetching filtered configs:",
-                        response.err,
+                        responseErr,
                     );
                     setConfigState({
                         status: "error",
                         // `err` is `true` on apiHandler errors; its text is
                         // `response.message`.
-                        message:
-                            (response.err === true
-                                ? response.message
-                                : response.err.message) ||
-                            "Failed to load configs",
+                        message: String(
+                            (responseErr === true
+                                ? readProperty(response, "message")
+                                : readProperty(responseErr, "message")) ||
+                                "Failed to load configs",
+                        ),
                     });
                     return;
                 }
 
-                const configs = response?.value?.configs || {};
+                // Unchecked: server JSON, role-filtered configs the server built; not validated here.
+                const filtered = readProperty(response, "value") as FilteredConfigsValue | undefined;
+                const configs = filtered?.configs || {};
                 const configMetadata = buildConfigMetadata(
-                    getConfigByCategory(response?.value?.industry),
+                    getConfigByCategory(filtered?.industry),
                 );
 
                 // Merge filtered configs with local metadata (icons, customActions, navParentDef)
@@ -377,7 +377,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
 
                 setBrandingState({
                     slug: resolvedSlug,
-                    value: response?.value?.branding ?? DEFAULT_BRANDING,
+                    value: filtered?.branding ?? DEFAULT_BRANDING,
                 });
                 setConfigState({ status: "success", data: configByTenant });
 

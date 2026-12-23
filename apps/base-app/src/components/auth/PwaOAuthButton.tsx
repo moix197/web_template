@@ -21,7 +21,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { isPwaStandaloneMode, RequestStatusValues } from "@moix197/helpers";
+import { isPwaStandaloneMode, readProperty, RequestStatusValues } from "@moix197/helpers";
 import { googleSignIn } from "@moix197/auth";
 import { useNotificationActions } from "@moix197/notifications";
 import { SolidButton } from "@moix197/base-ui";
@@ -108,10 +108,10 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
                             return;
                         }
 
-                        return res.json().then((data) => {
+                        return res.json().then((data: unknown) => {
                             if (abortedRef.current) return;
 
-                            if (data.status === STATUS_ACCEPTED) {
+                            if (readProperty(data, "status") === STATUS_ACCEPTED) {
                                 // Session minted for this app via Set-Cookie
                                 setPairingCode(null);
                                 setIsLoading(false);
@@ -154,14 +154,26 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
 
             if (!res.ok) {
                 popup?.close();
-                const data = await res.json().catch(() => ({}));
-                handleError(data.message || uiStrings.auth.failedToStartSignIn[locale]);
+                const data: unknown = await res.json().catch(() => ({}));
+                const message = readProperty(data, "message");
+                handleError(
+                    typeof message === "string" && message
+                        ? message
+                        : uiStrings.auth.failedToStartSignIn[locale],
+                );
                 return;
             }
 
-            const { loginSessionId, pollSecret, pairingCode: code } = await res.json();
+            const created: unknown = await res.json();
+            const loginSessionId = readProperty(created, "loginSessionId");
+            const pollSecret = readProperty(created, "pollSecret");
+            const code = readProperty(created, "pairingCode");
 
-            if (!loginSessionId || !pollSecret || !code) {
+            if (
+                typeof loginSessionId !== "string" || !loginSessionId ||
+                typeof pollSecret !== "string" || !pollSecret ||
+                typeof code !== "string" || !code
+            ) {
                 popup?.close();
                 handleError(uiStrings.auth.failedToStartSignIn[locale]);
                 return;

@@ -1,6 +1,7 @@
 import path from "path";
 import fs from "fs";
 import { getFileExplorerConfig, getStorageClient } from "../../config";
+import { requireUploadsRoot } from "../utils/uploadsRoot";
 
 /** True for a relative storage key with no traversal, absolute or backslash segments. */
 export function isSafeStoragePath(filePath: unknown): filePath is string {
@@ -37,7 +38,7 @@ async function readFromSupabase(filePath: string, bucketName: string, maxBytes: 
 }
 
 async function readFromLocalDisk(filePath: string, maxBytes: number) {
-    const root = path.resolve(process.env.UPLOADS_ROOT_PATH as string);
+    const root = path.resolve(requireUploadsRoot());
     const fullPath = path.resolve(root, filePath);
     if (!fullPath.startsWith(root + path.sep)) {
         throw new Error("Invalid file path");

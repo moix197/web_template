@@ -21,10 +21,12 @@ function groupItems<T = DataRecord>(
     const key =
       rawValue === null || rawValue === undefined ? "Other" : String(rawValue);
 
-    if (!groupMap.has(key)) {
-      groupMap.set(key, []);
+    const group = groupMap.get(key);
+    if (group) {
+      group.push(item);
+    } else {
+      groupMap.set(key, [item]);
     }
-    groupMap.get(key)!.push(item);
   }
 
   if (groupOrder && groupOrder.length > 0) {
@@ -50,7 +52,7 @@ function groupItems<T = DataRecord>(
     for (const key of remaining) {
       result.push({
         groupKey: key,
-        items: groupMap.get(key)!,
+        items: groupMap.get(key) ?? [],
         isEmpty: false,
       });
     }
@@ -67,7 +69,7 @@ function groupItems<T = DataRecord>(
 
   return sortedKeys.map((key) => ({
     groupKey: key,
-    items: groupMap.get(key)!,
+    items: groupMap.get(key) ?? [],
     isEmpty: false,
   }));
 }

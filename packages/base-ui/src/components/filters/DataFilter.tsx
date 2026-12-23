@@ -189,7 +189,7 @@ function DataFilter({
                                     }
                                     currentSort={presetManager.currentSort}
                                     onLoadPreset={presetManager.onLoadPreset}
-                                    userTenantId={presetManager.userTenantId!}
+                                    userTenantId={presetManager.userTenantId}
                                     activeTenant={presetManager.activeTenant}
                                 />
                             </div>

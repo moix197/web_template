@@ -15,6 +15,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
 
   return (
     <Sonner
+      // Unchecked: next-themes types `theme` as string; it only holds light/dark/system.
       theme={theme as ToasterProps["theme"]}
       className="toaster group pointer-events-auto [&_[data-sonner-toast]]:pointer-events-auto"
       closeButton

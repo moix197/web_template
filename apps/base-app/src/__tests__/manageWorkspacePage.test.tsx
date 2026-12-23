@@ -20,7 +20,9 @@ const tabs = vi.hoisted(() => ({ last: null as TabProps | null }));
 // @moix197/base-dashboard and @moix197/dashboard resolve to the same package.
 const dashboardMock = vi.hoisted(() => async () => {
     const { createContext, useEffect } = await import("react");
+    const { toAutoSaveResult } = await import("@moix197/dashboard/src/utils/apiResponse");
     return {
+        toAutoSaveResult,
         DashboardDataContext: createContext<unknown>(null),
         useDashboardData: (
             category: string,
@@ -39,11 +41,12 @@ const dashboardMock = vi.hoisted(() => async () => {
 vi.mock("@moix197/base-dashboard", dashboardMock);
 vi.mock("@moix197/dashboard", dashboardMock);
 vi.mock("@moix197/base-ui", () => ({
-    postCall: vi.fn(),
+    postCall: vi.fn(async () => ({ err: false })),
     TitleXl: ({ children }: { children: React.ReactNode }) =>
         React.createElement("h1", null, children),
 }));
-vi.mock("@moix197/notifications", () => ({
+vi.mock("@moix197/notifications", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@moix197/notifications")>()),
     useNotificationActions: () => ({ showNotification: vi.fn() }),
 }));
 vi.mock("@moix197/workspaces", () => ({
@@ -114,11 +117,11 @@ describe("manage workspace page related data", () => {
         await waitFor(() => expect(pending.length).toBe(2));
 
         // The older fetch finishing first must not clear the loading flag.
-        await act(async () => pending[0].resolve({ data: ["old"] }));
+        await act(async () => pending[0]!.resolve({ data: ["old"] }));
         expect(tab().isLoadingMainRelated).toBe(true);
         expect(tab().mainRelatedData).toEqual({});
 
-        await act(async () => pending[1].resolve({ data: ["new"] }));
+        await act(async () => pending[1]!.resolve({ data: ["new"] }));
         expect(tab().isLoadingMainRelated).toBe(false);
         expect(tab().mainRelatedData).toEqual({ contacts: ["new"] });
     });
@@ -129,8 +132,8 @@ describe("manage workspace page related data", () => {
         rerender(tree(2));
         await waitFor(() => expect(pending.length).toBe(2));
 
-        await act(async () => pending[1].resolve({ data: ["new"] }));
-        await act(async () => pending[0].resolve({ data: ["old"] }));
+        await act(async () => pending[1]!.resolve({ data: ["new"] }));
+        await act(async () => pending[0]!.resolve({ data: ["old"] }));
 
         expect(tab().mainRelatedData).toEqual({ contacts: ["new"] });
         expect(tab().isLoadingMainRelated).toBe(false);
@@ -139,17 +142,17 @@ describe("manage workspace page related data", () => {
     it("does not let a previous tab's fetch clear the current tab's loading flag", async () => {
         render(tree(1));
         await waitFor(() => expect(pending.length).toBe(1));
-        await act(async () => pending[0].resolve({ data: [] }));
+        await act(async () => pending[0]!.resolve({ data: [] }));
 
         act(() => tab().onTabChange("invoices"));
         await waitFor(() => expect(pending.length).toBe(2));
         act(() => tab().onTabChange("payments"));
         await waitFor(() => expect(pending.length).toBe(3));
 
-        await act(async () => pending[1].resolve({ data: ["inv"] }));
+        await act(async () => pending[1]!.resolve({ data: ["inv"] }));
         expect(tab().isLoadingRegularTab).toBe(true);
 
-        await act(async () => pending[2].resolve({ data: ["pay"] }));
+        await act(async () => pending[2]!.resolve({ data: ["pay"] }));
         expect(tab().isLoadingRegularTab).toBe(false);
         expect(tab().regularTabData).toMatchObject({ payments: ["pay"] });
     });

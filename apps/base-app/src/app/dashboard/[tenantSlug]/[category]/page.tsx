@@ -32,6 +32,7 @@ import {
     getLocalStorage,
     previousOffset,
     shouldShowPagerControls,
+    type CustomActionDisableConditionDef,
 } from "@moix197/helpers";
 import { useNotificationActions } from "@moix197/notifications";
 import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
@@ -337,7 +338,7 @@ const CategoryPage = () => {
         categoryConfig.itemsTable.customActions.forEach((action) => {
             if (action.disableCondition) {
                 // Support both single object and array of conditions
-                const conditions = Array.isArray(action.disableCondition)
+                const conditions: readonly CustomActionDisableConditionDef[] = Array.isArray(action.disableCondition)
                     ? action.disableCondition
                     : [action.disableCondition];
                 conditions.forEach((condition) => {

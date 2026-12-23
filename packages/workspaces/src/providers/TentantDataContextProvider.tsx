@@ -30,6 +30,10 @@ export interface TenantConfigCategory {
 /** `common`, `system` and one key per industry; opaque until `readCategories` narrows an entry. */
 export type TenantConfigBundle = Readonly<Record<string, unknown>>;
 
+function isWorkspaceTenant(value: unknown): value is WorkspaceTenant {
+    return isRecord(value) && typeof value._id === "string" && typeof value.slug === "string";
+}
+
 function isCategoryEntry(value: unknown): value is TenantConfigCategory {
     return isRecord(value) && typeof value.name === "string";
 }
@@ -115,11 +119,14 @@ function TenantDataContainer({
         (tenants: unknown) => {
             if (!Array.isArray(tenants)) return;
 
-            // Store tenants list for later lookups (tenant switching)
-            setTenantsList(tenants);
+            // Keep only entries shaped like a workspace (JSON from the dashboard always is).
+            const workspaces: WorkspaceTenant[] = tenants.filter(isWorkspaceTenant);
 
-            const matchBySlug = tenants.find(
-                (t) => String(t?.slug) === String(activeTenantSlug),
+            // Store tenants list for later lookups (tenant switching)
+            setTenantsList(workspaces);
+
+            const matchBySlug = workspaces.find(
+                (t) => String(t.slug) === String(activeTenantSlug),
             );
             setActiveTenant(matchBySlug || null);
             const nextIndustry: string = matchBySlug?.industry || "";

@@ -29,7 +29,7 @@ describe("Calendar", () => {
         );
         fireEvent.click(dayButton("15"));
         expect(onSelect).toHaveBeenCalledTimes(1);
-        const picked = onSelect.mock.calls[0][0] as Date;
+        const picked = onSelect.mock.calls[0]![0] as Date;
         expect([picked.getFullYear(), picked.getMonth(), picked.getDate()]).toEqual([2026, 0, 15]);
     });
 

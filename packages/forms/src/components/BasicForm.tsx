@@ -43,6 +43,7 @@ import type {
 } from "../types";
 import { CalculatedNumberInput } from "@moix197/base-ui";
 import { DocumentFileInput } from "./DocumentFileInput";
+import { callFormSetter, getFormSetter } from "../utils";
 import type { ExtractionResult } from "@moix197/base-ui";
 
 const ModalFileExplorer = dynamic(
@@ -212,7 +213,7 @@ function BasicForm({
       if (item.defaultValue) {
         const currentValue = getNestedValue(stateRef.current, item.name);
         if (currentValue === undefined || currentValue === "" || currentValue === null) {
-          setters[item.name](item.defaultValue);
+          callFormSetter(setters, item.name, item.defaultValue);
         }
       }
       // Build validation map in new format with required flag
@@ -321,7 +322,7 @@ function BasicForm({
                 <InputText
                   value={getNestedValue(state, item.name)}
                   name={item.name}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   label={item.label}
                   placeholder={item.placeholder}
                   validation={item.validation}
@@ -342,7 +343,7 @@ function BasicForm({
               <SingleInputParent key={item.name}>
                 <RadioButton
                   value={readPathDisplayText(state, item.name)}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   label={item.label}
                   name={item.name}
                   options={item.options}
@@ -376,7 +377,7 @@ function BasicForm({
               <SingleInputParent key={item.name}>
                 <InputSelect
                   value={readPathDisplayText(state, item.name)}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   name={item.name}
                   label={item.label}
                   placeholder={item.placeholder}
@@ -402,7 +403,7 @@ function BasicForm({
               <SingleInputParent key={item.name}>
                 <InputSelectSearchable
                   value={readStateText(state, item.name)}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   name={item.name}
                   label={item.label}
                   placeholder={item.placeholder}
@@ -431,7 +432,7 @@ function BasicForm({
               <SingleInputParent className="w-full" key={item.name}>
                 <InputMultiSelectSearchable
                   value={readStateList(state, item.name)}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   name={item.name}
                   label={item.label}
                   placeholder={item.placeholder}
@@ -453,7 +454,7 @@ function BasicForm({
               <SingleInputParent key={item.name}>
                 <InputDate
                   value={getNestedValue(state, item.name)}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   name={item.name}
                   label={item.label}
                   placeholder={item.placeholder}
@@ -478,7 +479,7 @@ function BasicForm({
               <SingleInputParent className="w-full" key={item.name}>
                 <InputMultiValue
                   value={state[item.name]}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   label={item.label}
                   placeholder={item.placeholder}
                   validation={item.validation}
@@ -494,7 +495,7 @@ function BasicForm({
                 <InputTextArea
                   value={readPathDisplayText(state, item.name)}
                   name={item.name}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   label={item.label}
                   placeholder={item.placeholder}
                   cb={cb}
@@ -533,7 +534,7 @@ function BasicForm({
               <SingleInputParent key={item.name}>
                 <ModalFileExplorer
                   value={readStateText(state, item.name)}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   showImageSet
                   imageCategory={item.imageCategory}
                   isOpenModal={item.isOpenModal}
@@ -546,7 +547,7 @@ function BasicForm({
               <SingleInputParent key={item.name}>
                 <DocumentFileInput
                   value={readPathFile(state, item.name)}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   label={item.label}
                   required={item.required}
                   rootName={item.rootName}
@@ -578,7 +579,7 @@ function BasicForm({
               <SingleInputParent className="w-full" key={item.name}>
                 <CalculatedNumberInput
                   value={readPathNumber(state, item.name)}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   name={item.name}
                   label={item.label}
                   calculation={item.calculation}
@@ -597,6 +598,7 @@ function BasicForm({
               />
             );
           }
+          return null;
         })}
       </div>
       {!disabled && operationType !== "update" && (

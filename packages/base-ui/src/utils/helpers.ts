@@ -1,11 +1,17 @@
 import { reportApiResponse } from "./sessionInvalidation";
 
+/*
+ * `getCall` / `postCall` resolve to the parsed JSON body as `unknown`: nothing
+ * validates it here, so callers read it with `readProperty` (or narrow it)
+ * instead of trusting a declared shape.
+ */
+
 async function getCall(
 	url: string,
 	params: Record<string, unknown> | null = null,
 	method: "GET" | "DELETE" = "GET",
 	contentType = { "Content-Type": "application/json" }
-) {
+): Promise<unknown> {
 	let queryString = "";
 
 	if (params) {
@@ -22,7 +28,7 @@ async function getCall(
 			},
 		});
 
-		const data = await response.json();
+		const data: unknown = await response.json();
 		reportApiResponse(response.status, data);
 		return data;
 	} catch (error) {
@@ -38,7 +44,7 @@ async function postCall(
 	content: Record<string, unknown> | string,
 	type = "json",
 	contentType = { "Content-Type": "application/json" }
-) {
+): Promise<unknown> {
 	try {
 		const response = await fetch(url, {
 			method: "POST",
@@ -48,7 +54,7 @@ async function postCall(
 			body: type === "json" ? JSON.stringify(content) : String(content),
 		});
 
-		const data = await response.json();
+		const data: unknown = await response.json();
 		reportApiResponse(response.status, data);
 		return data;
 	} catch (error) {
@@ -63,6 +69,7 @@ function mergeObjects<T extends object, U extends object>(
 	obj1: T,
 	obj2: U
 ): T & U {
+	// Unchecked: starts as U; the loop below adds T's keys that obj2 lacks.
 	const merged = { ...obj2 } as T & U;
 
 	for (const key in obj1) {

@@ -15,7 +15,10 @@ import { FaImage } from "@react-icons/all-files/fa/FaImage";
 import { FaFilePdf } from "@react-icons/all-files/fa/FaFilePdf";
 import { FaFileWord } from "@react-icons/all-files/fa/FaFileWord";
 import { FaFileExcel } from "@react-icons/all-files/fa/FaFileExcel";
-import { useNotificationActions } from "@moix197/notifications";
+import {
+    useNotificationActions,
+    notificationFromResponse,
+} from "@moix197/notifications";
 import { FileUploadButton } from "./FileUploadButton";
 import FilePreviewModal from "./FilePreviewModal";
 import type { FileItem } from "../../types/files";
@@ -70,7 +73,7 @@ function FileListDisplay({
                 fileId,
                 activeTenantId,
             });
-            showNotification(response);
+            showNotification(notificationFromResponse(response));
             // Parent component handles refresh automatically
         } catch (error) {
             showNotification({

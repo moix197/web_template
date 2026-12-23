@@ -34,9 +34,11 @@ vi.mock("@moix197/auth", () => ({
 }));
 vi.mock("@moix197/dashboard", async () => {
     const { createContext } = await import("react");
-    return { DashboardDataContext: createContext<unknown>(null) };
+    const { toAutoSaveResult } = await import("@moix197/dashboard/src/utils/apiResponse");
+    return { DashboardDataContext: createContext<unknown>(null), toAutoSaveResult };
 });
-vi.mock("@moix197/notifications", () => ({
+vi.mock("@moix197/notifications", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@moix197/notifications")>()),
     useNotificationActions: () => ({ showNotification: vi.fn() }),
 }));
 vi.mock("@moix197/workspaces", () => ({
@@ -164,7 +166,7 @@ describe("new workspace page", () => {
         renderPage();
         await waitFor(() => expect(industryLabels()).toHaveLength(3));
 
-        expect(config.tenants.forms.create.values[1].options).toBe(PUBLIC_OPTIONS);
+        expect(config.tenants.forms.create.values[1]!.options).toBe(PUBLIC_OPTIONS);
         expect(PUBLIC_OPTIONS).toHaveLength(2);
     });
 

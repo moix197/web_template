@@ -3,7 +3,10 @@
 import { useState, useEffect } from "react";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { LoadingCont } from "../loaders/LoadingCont";
-import { useNotificationActions } from "@moix197/notifications";
+import {
+    useNotificationActions,
+    notificationFromResponse,
+} from "@moix197/notifications";
 import { postCall } from "../../utils/helpers";
 import { GenericModal } from "./GenericModal";
 import { uiStrings, useLocale } from "@moix197/i18n";
@@ -49,11 +52,13 @@ export default function PDFExtractionModal({
                 activeTenant: { _id: tenantId },
             });
 
-            if (!result.err) {
+            const notice = notificationFromResponse(result);
+
+            if (!notice.err) {
                 setSuccess(true);
                 showNotification({
                     err: false,
-                    message: result.message || "PDF data extracted and applied successfully",
+                    message: notice.message || "PDF data extracted and applied successfully",
                 });
 
                 // Close after brief delay to show success message
@@ -61,8 +66,8 @@ export default function PDFExtractionModal({
                     onSuccess();
                 }, 1500);
             } else {
-                setError(result.message || "Failed to extract PDF data");
-                showNotification(result);
+                setError(notice.message || "Failed to extract PDF data");
+                showNotification(notice);
             }
         } catch (error) {
             const errorMsg = "An unexpected error occurred during PDF extraction";

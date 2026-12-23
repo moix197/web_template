@@ -2,8 +2,11 @@
 import { BasicForm, requireCreateFields } from "@moix197/forms";
 import React, { useContext, useEffect, useMemo, useState } from "react";
 import { getCall, postCall } from "@moix197/base-ui";
-import { useNotificationActions } from "@moix197/notifications";
-import { DashboardDataContext } from "@moix197/dashboard";
+import {
+    notificationFromResponse,
+    useNotificationActions,
+} from "@moix197/notifications";
+import { DashboardDataContext, toAutoSaveResult } from "@moix197/dashboard";
 import { useTenantData } from "@moix197/workspaces";
 import { useUserSessionData } from "@moix197/auth";
 import { useRouter } from "next/navigation";
@@ -12,6 +15,8 @@ import {
     detectBrowserLanguage,
     detectBrowserTimezone,
     isRecord,
+    readProperty,
+    readPropertyStrict,
     TENANT_TIMEZONES,
     type LocalizedText,
 } from "@moix197/helpers";
@@ -115,13 +120,15 @@ function NewTenantPage() {
                   activeTenant: activeTenant || null,
                   data: formItem,
               });
-        showNotification(result);
-        if (!result.err) {
+        showNotification(notificationFromResponse(result));
+        if (!readPropertyStrict(result, "err")) {
             await getAllItems("tenants");
-            router.push(`/dashboard/${result?.value?.slug}`);
+            router.push(
+                `/dashboard/${readProperty(readProperty(result, "value"), "slug")}`,
+            );
         }
 
-        return result;
+        return toAutoSaveResult(result);
     }
 
     const createFields = config[category]?.forms?.["create"]?.values;
