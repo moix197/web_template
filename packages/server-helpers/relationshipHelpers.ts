@@ -113,7 +113,7 @@ export async function getRelatedItems({
         try {
             const items = await getDataFromDb<DataRecord>({
                 category: kind,
-                data: { _id: { $in: ids } },
+                data: { _id: { $in: ids }, tenantId },
                 models,
             });
             results.push(...items);
@@ -177,7 +177,7 @@ export async function getRelatedItemsGrouped({
         try {
             const items = await getDataFromDb<DataRecord>({
                 category: kind,
-                data: { _id: { $in: ids } },
+                data: { _id: { $in: ids }, tenantId },
                 models,
             });
             results[kind] = items;

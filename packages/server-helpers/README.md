@@ -228,8 +228,8 @@ Routes create the session, start a transaction, and commit/abort at the boundary
 | Function | Purpose |
 |---|---|
 | `getRelationships({ tenantId, entityKind, entityId, direction?, relType?, targetKind?, models })` | Query relationships for an entity. `direction`: `"from"`, `"to"`, or `"both"`. |
-| `getRelatedItems({ tenantId, entityKind, entityId, relType?, targetKind?, targetModel?, models })` | Get the actual related documents (resolves relationship → target item). |
-| `getRelatedItemsGrouped({ tenantId, entityKind, entityId, models })` | Get related items grouped by relationship type. |
+| `getRelatedItems({ tenantId, entityKind, entityId, relType?, targetKind?, targetModel?, models })` | Get the actual related documents of the workspace (resolves relationship → target item). |
+| `getRelatedItemsGrouped({ tenantId, entityKind, entityId, models })` | Get the workspace's related items grouped by relationship type. |
 | `relationshipExists({ tenantId, fromKind, fromId, toKind, toId, relType?, models })` | Check if a specific relationship exists. |
 
 ---
