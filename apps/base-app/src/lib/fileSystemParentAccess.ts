@@ -8,6 +8,7 @@ import type { VisibilityReadModels } from "@moix197/db/server";
 import type { AuthenticatedUserTenant } from "@moix197/auth/src/types";
 import {
     buildReadableItemFilter,
+    findTenantItem,
     getMembershipTenantId,
 } from "@moix197/server-helpers/src/routeHelpers";
 import type { TenantItemRead } from "@moix197/server-helpers/src/routeHelpers";
@@ -95,4 +96,27 @@ export async function assertParentItemUpdateAccess(
         throw new Error("You don't have access to this item");
     }
     return item;
+}
+
+/**
+ * Throws unless `folderId` is a fileSystem entry of the caller's tenant and, when it
+ * lies in an item's folder (`<tenantId>/<category>/<itemId>[/...]`), they may update that item.
+ */
+export async function assertFolderUpdateAccess(
+    { folderId, userTenant, userToken }: { folderId: unknown; userTenant: AuthenticatedUserTenant; userToken?: unknown },
+    deps: ParentAccessDeps,
+): Promise<void> {
+    if (!isObjectIdString(folderId)) throw new Error("Invalid parent folder");
+    const folder = await findTenantItem({
+        category: "fileSystem",
+        modelKey: "fileSystems",
+        id: folderId,
+        tenantId: getMembershipTenantId(userTenant),
+        models: deps.models,
+        getDataFromDb: deps.getDataFromDb,
+    });
+    if (typeof folder?.path !== "string") throw new Error("Parent folder not found");
+    const [, category, itemId] = folder.path.split("/");
+    if (!isObjectIdString(itemId)) return;
+    await assertParentItemUpdateAccess({ category, itemId, userTenant, userToken }, deps);
 }
