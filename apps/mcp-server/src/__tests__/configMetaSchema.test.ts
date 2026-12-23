@@ -172,7 +172,7 @@ describe("validate_config — shape check", () => {
         let status: "ok" | "warning" | "error" = "ok";
         const worst = (a: string, b: string) => {
             const r: Record<string, number> = { ok: 0, warning: 1, error: 2 };
-            return r[a] >= r[b] ? a : b;
+            return r[a]! >= r[b]! ? a : b;
         };
 
         const data = cfg.data as Record<string, unknown> | undefined;

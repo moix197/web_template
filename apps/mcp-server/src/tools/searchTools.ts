@@ -37,7 +37,7 @@ function walkObject(
     }
 
     if (Array.isArray(obj)) {
-        obj.forEach((item, i) => walkObject(item, `${path}[${i}]`, query, category, results));
+        obj.forEach((item: unknown, i) => walkObject(item, `${path}[${i}]`, query, category, results));
         return;
     }
 

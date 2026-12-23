@@ -95,8 +95,8 @@ export function registerExplainTools(server: McpServer): void {
 
             const result = {
                 category,
-                schema: hasSchema
-                    ? { fields: schema!.fields, indexes: schema!.indexes }
+                schema: schema !== null
+                    ? { fields: schema.fields, indexes: schema.indexes }
                     : null,
                 lifecycle: hasLifecycle ? lifecycle : {},
                 rbac: { permissions: rbacPermissions ?? {} },
