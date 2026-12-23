@@ -12,6 +12,10 @@ on:
         required: true
         type: string
 
+# GHCR pushes use the GHCR_TOKEN secret, so the built-in token only reads the code.
+permissions:
+  contents: read
+
 jobs:
   validate:
     name: Validate request
@@ -189,7 +193,6 @@ jobs:
             # Redis
             REDIS_HOST=redis
             REDIS_PORT=6379
-            REDIS_PASSWORD=${{ secrets.REDIS_PASSWORD }}
             REDIS_DB=0
             REDIS_TLS_ENABLED=false
 
