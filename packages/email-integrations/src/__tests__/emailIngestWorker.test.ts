@@ -70,14 +70,12 @@ vi.mock("../helpers/isAutomatedEmail", () => ({
     isAutomatedEmail: mockIsAutomatedEmail,
 }));
 
-vi.mock("googleapis", () => ({
-    google: {
-        gmail: vi.fn().mockReturnValue({
-            users: {
-                messages: { get: mockMessagesGet },
-            },
-        }),
-    },
+vi.mock("../providers/gmail/gmailApi", () => ({
+    gmail: vi.fn().mockReturnValue({
+        users: {
+            messages: { get: mockMessagesGet },
+        },
+    }),
 }));
 
 import { initializeEmailIngestWorker } from "../workers/emailIngestWorker";

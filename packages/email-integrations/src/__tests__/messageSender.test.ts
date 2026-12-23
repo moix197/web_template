@@ -1,17 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// Mock googleapis and client before imports
+// Mock the Gmail API and client before imports
 const mockSend = vi.fn();
-vi.mock("googleapis", () => ({
-    google: {
-        gmail: vi.fn(() => ({
-            users: {
-                messages: {
-                    send: mockSend,
-                },
+vi.mock("../providers/gmail/gmailApi", () => ({
+    gmail: vi.fn(() => ({
+        users: {
+            messages: {
+                send: mockSend,
             },
-        })),
-    },
+        },
+    })),
 }));
 
 const mockSetCredentials = vi.fn();

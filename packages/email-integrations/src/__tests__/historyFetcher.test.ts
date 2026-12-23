@@ -12,16 +12,14 @@ vi.mock("../providers/gmail/watchManager", () => ({
 }));
 
 const mockHistoryList = vi.fn();
-vi.mock("googleapis", () => ({
-    google: {
-        gmail: vi.fn(() => ({
-            users: {
-                history: {
-                    list: mockHistoryList,
-                },
+vi.mock("../providers/gmail/gmailApi", () => ({
+    gmail: vi.fn(() => ({
+        users: {
+            history: {
+                list: mockHistoryList,
             },
-        })),
-    },
+        },
+    })),
 }));
 
 import { registerWatch } from "../providers/gmail/watchManager";

@@ -1,4 +1,4 @@
-import type { gmail_v1 } from "googleapis";
+import type { gmail_v1 } from "googleapis/build/src/apis/gmail/v1.js";
 import { parseEmailAddress } from "../../helpers/emailAddress";
 
 export interface NormalizedEmail {

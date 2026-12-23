@@ -1,4 +1,4 @@
-import { google } from "googleapis";
+import { gmail as gmailApi } from "../providers/gmail/gmailApi";
 import { QueueManager } from "@moix197/queue/server";
 import { EMAIL_INGEST_QUEUE } from "../constants";
 import { buildGmailOAuth2Client } from "../providers/gmail/client";
@@ -155,7 +155,7 @@ async function processEmailIngest(
         access_token: credentials.accessToken,
         refresh_token: credentials.refreshToken,
     });
-    const gmail = google.gmail({ version: "v1", auth: oauth2Client });
+    const gmail = gmailApi({ version: "v1", auth: oauth2Client });
 
     for (const messageId of historyResult.messageIds) {
         const msgRes = await gmail.users.messages.get({
