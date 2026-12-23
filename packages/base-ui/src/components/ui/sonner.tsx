@@ -37,8 +37,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
             "group-[.toast]:bg-fourth group-[.toast]:text-secondary",
           success:
             "group-[.toaster]:bg-success group-[.toaster]:text-white group-[.toaster]:border-success-strong [&>svg]:text-white",
+          // Important: sonner's own stylesheet is not in a cascade layer, so it beats plain utilities
           error:
-            "group-[.toaster]:bg-error group-[.toaster]:text-white group-[.toaster]:border-error-strong [&>svg]:text-white",
+            "!bg-error !text-white !border-error-strong [&_[data-description]]:!text-white [&_[data-description]]:!opacity-100",
           closeButton:
             "!left-auto !right-0 !translate-x-1/3 !-translate-y-1/3 group-[.toast]:bg-primary group-[.toast]:border-fourth group-[.toast]:text-secondary hover:group-[.toast]:bg-fourth",
         },
