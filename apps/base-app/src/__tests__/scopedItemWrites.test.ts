@@ -541,6 +541,35 @@ describe("/api/delete preventDelete", () => {
     });
 });
 
+describe("/api/delete records to keep", () => {
+    const CATEGORIES = ["transactions", "userActivity", "queueJobHistory", "invoices"];
+
+    // An industry without the payments feature has no `transactions` config at all.
+    it.each(CATEGORIES)("refuses %s for a system owner, also when the industry lacks its config", async (category) => {
+        m.configs = {};
+        setRequest({ category, id: ITEM_A }, makeUserTenant({ role: "owner" }));
+        m.ctx!.userToken = { id: "u1", role: "owner" };
+
+        await expect(run(deletePost)).rejects.toMatchObject({ statusCode: 403, translationKey: "errors.deleteNotAllowed" });
+        expect(m.addItemsWithTransaction).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { category: "transactions" },
+        { category: "tasks", modelKey: "userActivity" },
+    ])("refuses a cascade delete into %o without deleting the parent", async (target) => {
+        m.configs = {
+            notifications: makeCategoryConfig({
+                afterDelete: [{ type: "deleteItem", ...target, filter: { invoiceId: "_id" } }],
+            }),
+        };
+        setRequest({ category: "notifications", id: ITEM_A });
+
+        await expect(run(deletePost)).rejects.toMatchObject({ statusCode: 403 });
+        expect(m.addItemsWithTransaction).not.toHaveBeenCalled();
+    });
+});
+
 describe("/api/delete data scope", () => {
     it("deletes with the scoped filter", async () => {
         setRequest({ category: "notifications", id: ITEM_A });

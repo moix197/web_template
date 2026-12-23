@@ -53,6 +53,7 @@ import {
     isRowList,
     readCreatePermission,
     readTableRows,
+    isDeletePrevented,
 } from "./arrayListHelpers";
 
 /**
@@ -278,6 +279,9 @@ function ArrayList({
         }
     }
 
+    // Related rows of a category to keep have no working delete.
+    const deleteItemCb = isRelated && isDeletePrevented(config, category) ? undefined : deleteItem;
+
     async function moveItem(item: ArrayListRowAction, direction: "up" | "down") {
         const updatedItem: DataRecord = { ...componentValues };
         const arr = spreadIterable(updatedItem[String(item.itemName)]); // clone array to avoid mutation
@@ -452,7 +456,7 @@ function ArrayList({
                                     {activeDisplayMode === "list" ? (
                                         <StackedList
                                             data={group.items}
-                                            deleteItemCb={deleteItem}
+                                            deleteItemCb={deleteItemCb}
                                             isRelated={isRelated}
                                             moveItemCb={moveItem}
                                             itemUrl={itemUrl}
@@ -496,7 +500,7 @@ function ArrayList({
                                     ) : activeDisplayMode === "timeline" ? (
                                         <TimelineList
                                             data={group.items}
-                                            deleteItemCb={deleteItem}
+                                            deleteItemCb={deleteItemCb}
                                             isRelated={isRelated}
                                             moveItemCb={moveItem}
                                             itemUrl={itemUrl}
@@ -544,7 +548,7 @@ function ArrayList({
                                     ) : (
                                         <TableHover
                                             data={group.items}
-                                            deleteItemCb={deleteItem}
+                                            deleteItemCb={deleteItemCb}
                                             isRelated={isRelated}
                                             moveItemCb={moveItem}
                                             itemUrl={itemUrl}
@@ -591,7 +595,7 @@ function ArrayList({
                 ) : activeDisplayMode === "list" ? (
                     <StackedList
                         data={readTableRows(dataSource)}
-                        deleteItemCb={deleteItem}
+                        deleteItemCb={deleteItemCb}
                         isRelated={isRelated}
                         moveItemCb={moveItem}
                         itemUrl={itemUrl}
@@ -619,7 +623,7 @@ function ArrayList({
                 ) : activeDisplayMode === "timeline" ? (
                     <TimelineList
                         data={readTableRows(dataSource)}
-                        deleteItemCb={deleteItem}
+                        deleteItemCb={deleteItemCb}
                         isRelated={isRelated}
                         moveItemCb={moveItem}
                         itemUrl={itemUrl}
@@ -650,7 +654,7 @@ function ArrayList({
                 ) : (
                     <TableHover
                         data={readTableRows(dataSource)}
-                        deleteItemCb={deleteItem}
+                        deleteItemCb={deleteItemCb}
                         isRelated={isRelated}
                         moveItemCb={moveItem}
                         itemUrl={itemUrl}

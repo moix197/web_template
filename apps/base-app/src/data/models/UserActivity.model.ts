@@ -1,5 +1,6 @@
 import { Schema, model, models, Types, type Model } from "mongoose";
 import { ActivityOutcomeValues, type ActivityOutcome } from "@moix197/helpers/src/types/statusTypes";
+import { keepRecords } from "../../lib/keptRecords";
 
 export interface UserActivityDoc {
     _id: Types.ObjectId;
@@ -67,6 +68,9 @@ UserActivitySchema.index({ requestId: 1 }, { sparse: true });
 
 // TTL index: auto-delete records after 90 days (7,776,000 seconds)
 UserActivitySchema.index({ recordedAt: 1 }, { expireAfterSeconds: 7776000 });
+
+// Written once, never changed or deleted by the app
+UserActivitySchema.plugin(keepRecords, { fixed: "all" });
 
 const UserActivity: Model<UserActivityDoc> =
     models.UserActivity ||

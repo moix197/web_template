@@ -356,8 +356,8 @@ const accessControlKeys: MetaSchemaKey[] = [
         tier: "access-control",
         required: false,
         description: "Reject /api/delete for this category whatever the role's permissions, \"*\" included; for records that must be kept.",
-        usedByCount: 1,
-        exampleConfigs: ["invoices"],
+        usedByCount: 4,
+        exampleConfigs: ["invoices", "transactions", "userActivity"],
     },
     {
         name: "requireMembershipToUpdate",

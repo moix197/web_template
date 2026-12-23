@@ -12,6 +12,8 @@ const userActivity = defineCategoryConfig({
         navParent: "system-admin",
     },
     preventNewItemFromCategoryPage: true,
+    // Records are kept (the model refuses deletes too, see lib/keptRecords).
+    preventDelete: true,
     dataSource: {
         getAll: "/api/admin/user-activity",
     },

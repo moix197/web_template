@@ -1,5 +1,6 @@
 import { Schema, model, models, Types, type InferSchemaType, type Model } from "mongoose";
 import { PaymentStatusValues } from "@moix197/helpers";
+import { keepRecords } from "../../lib/keptRecords";
 
 const TransactionSchema = new Schema(
     {
@@ -70,6 +71,12 @@ TransactionSchema.index({ tenantId: 1, transactionId: 1 }, { unique: true });
 // payment id (findTransactionsByProviderPaymentId). Not unique: uniqueness is
 // per tenant, so a second match is treated as ambiguous by the caller.
 TransactionSchema.index({ provider: 1, transactionId: 1 });
+
+// Never deleted. Captures, refunds and reversals still update status, amount,
+// currency and meta; what identifies the payment stays as recorded.
+TransactionSchema.plugin(keepRecords, {
+    fixed: ["tenantId", "transactionId", "invoiceId", "provider", "payerCustomerId", "createdAt"],
+});
 
 const TransactionModel: Model<InferSchemaType<typeof TransactionSchema>> =
     models.Transaction || model("Transaction", TransactionSchema);

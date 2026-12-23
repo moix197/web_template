@@ -31,6 +31,7 @@ import type { HookBroadcast } from "@moix197/server-helpers/src/hookEngineTypes"
 import { callOptionalToString } from "@moix197/server-helpers/src/untypedAccess";
 import { trackDuration } from "@moix197/observability/server";
 import { parseRequestBody } from "@/lib/parseRequestBody";
+import { assertDeletable } from "@/lib/keptRecords";
 import { z } from "zod";
 
 // Same exemptions as /api/update: membership and tenant rows stay manageable while paused.
@@ -95,6 +96,8 @@ async function deleteDataRoute(): Promise<{ message: string }> {
         throw new UserFacingError({ key: "errors.deleteNotAllowed", statusCode: 403 });
     }
     const modelKey = cfgForCat?.data?.model;
+    // The config is missing when the industry lacks the feature (e.g. payments).
+    assertDeletable(category, modelKey);
 
     // Pin the lookup and the delete to the caller's membership tenant, data scope
     // and read visibility: an item the caller can't read looks missing.
@@ -217,6 +220,7 @@ async function runDeleteLifecycle({
                     getMembershipTenantId(userTenant),
                 );
                 if (!filter) continue;
+                assertDeletable(hook.category, hook.modelKey);
 
                 dbOperations.push({
                     type: "delete" as const,

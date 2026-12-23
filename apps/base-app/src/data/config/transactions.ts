@@ -6,6 +6,8 @@ const transactions = defineCategoryConfig({
 		pluralName: { en: "Transactions", es: "Transacciones" },
 		hideFromNav: true,
 	},
+	// Payment records are kept (the model refuses deletes too, see lib/keptRecords).
+	preventDelete: true,
 	itemsTable: {
 		values: ["status", "transactionId"],
 		indexValueName: "",

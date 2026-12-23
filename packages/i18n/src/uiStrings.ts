@@ -729,8 +729,10 @@ const errors = {
     emailCredentialsUnreadable: { en: "The saved credentials can't be read any more. Connect the email account again.", es: "Ya no se pueden leer las credenciales guardadas. Conecta de nuevo la cuenta de correo." },
     /** Thrown when the item to be deleted is not found in the database */
     itemNotFound:           { en: "Item not found",                                              es: "Elemento no encontrado" },
-    /** Thrown when the category config sets `preventDelete` (e.g. invoices) */
+    /** Thrown when the category config sets `preventDelete` (e.g. invoices), and by the models of records to keep */
     deleteNotAllowed:       { en: "These records can't be deleted",                              es: "Estos registros no se pueden eliminar" },
+    /** Thrown when an update would rewrite a record that must be kept (activity, job history, transactions) */
+    recordChangeNotAllowed: { en: "These records can't be changed",                              es: "Estos registros no se pueden modificar" },
     /** Thrown when bulkUpdate receives an empty or non-array ids field */
     bulkUpdateIdsRequired:  { en: "Invalid request: 'ids' must be a non-empty array",            es: "Solicitud inválida: 'ids' debe ser un arreglo no vacío" },
     /** Thrown when bulkUpdate receives more ids than allowed per request. Uses {{max}}. */

@@ -3793,6 +3793,7 @@
    "navParent": "system-admin"
   },
   "preventNewItemFromCategoryPage": true,
+  "preventDelete": true,
   "dataSource": {
    "getAll": "/api/admin/queue-history"
   },
@@ -14320,6 +14321,7 @@
    },
    "hideFromNav": true
   },
+  "preventDelete": true,
   "itemsTable": {
    "values": [
     "status",
@@ -14362,6 +14364,7 @@
    "navParent": "system-admin"
   },
   "preventNewItemFromCategoryPage": true,
+  "preventDelete": true,
   "dataSource": {
    "getAll": "/api/admin/user-activity"
   },
