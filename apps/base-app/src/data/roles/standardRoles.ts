@@ -8,6 +8,12 @@
 import type { IndustryRegistry } from "../../industries/_core/defineIndustry";
 import type { IndustryRoles } from "./registry";
 
+/** On an email and its draft a person changes these; the rest is what the email pipeline wrote. */
+const OWNER_FIELD_LIMITS = {
+    incomingEmails: { update: ["mailboxStatus"] },
+    aiEmailDrafts: { update: ["editedReply", "status"] },
+};
+
 /**
  * owner: everything, on every item of the workspace. member: create/read/update on the industry's own
  * categories, read the workspace and its members, own preferences. viewer:
@@ -16,7 +22,7 @@ import type { IndustryRoles } from "./registry";
  */
 export function buildStandardRoles(ownCategoryKeys: readonly string[]): IndustryRoles {
     return {
-        owner: { key: "owner", label: "Owner", rank: 100, permissions: ["*"], globalVisibility: ["*"] },
+        owner: { key: "owner", label: "Owner", rank: 100, permissions: ["*"], globalVisibility: ["*"], fieldPermissions: OWNER_FIELD_LIMITS },
         member: {
             key: "member",
             label: "Member",

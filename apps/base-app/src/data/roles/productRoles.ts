@@ -23,7 +23,7 @@ const READ_ONLY_CATEGORIES: readonly string[] = ["tenants", "userTenants", "role
 const NEEDED_PERMISSIONS: readonly string[] = ["tenants:read", "userTenants:read"];
 
 /** Names that mean something in core besides its role sets: account roles and names listed in category configs. */
-const OTHER_CORE_NAMES: readonly string[] = ["user", "banned", "visitor", "admin", "power_admin"];
+const OTHER_CORE_NAMES: readonly string[] = ["user", "banned", "visitor", "admin", "power_admin", "poweradmin", "editor", "videographer"];
 /** Core compares names without case, so `Owner` would be `owner`. */
 const ROLE_KEY_PATTERN = /^[a-z][A-Za-z0-9]*$/;
 /** `visits:read`, `visits:*`, `visits.fields:title:update`. */
