@@ -46,7 +46,7 @@ describe("malformed config shapes fail closed", () => {
         expect(fields("workshop", "owner", "invoices", "create")).toEqual([]);
     });
 
-    it.each(["users", "payments", "transactions", "expensesModels"])(
+    it.each(["users", "payments", "expensesModels"])(
         "%s has no read form: even a '*' role gets no read fields",
         (category) => {
             expect(fields("kiosk", "owner", category, "read")).toEqual([]);

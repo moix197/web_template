@@ -132,6 +132,7 @@ const invoices = defineCategoryConfig({
                         values: [
                             { key: "ID", value: "transactionId" },
                             { key: "Amount", value: "amount" },
+                            { key: "Currency", value: "currency" },
                             { key: "Status", value: "status", type: "badge" },
                             { key: "Date", value: "createdAt" },
                         ],

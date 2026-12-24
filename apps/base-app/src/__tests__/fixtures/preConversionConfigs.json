@@ -2781,6 +2781,10 @@
          "value": "amount"
         },
         {
+         "key": "Currency",
+         "value": "currency"
+        },
+        {
          "key": "Status",
          "value": "status",
          "type": "badge"
@@ -9898,7 +9902,14 @@
     "en": "Transactions",
     "es": "Transacciones"
    },
-   "hideFromNav": true
+   "hideFromNav": true,
+   "privateFields": [
+    "payerEmail",
+    "payerCustomerId",
+    "paymentMethodId",
+    "meta",
+    "recheck"
+   ]
   },
   "preventDelete": true,
   "itemsTable": {
@@ -9910,6 +9921,31 @@
   },
   "forms": {
    "new": [],
+   "read": {
+    "values": [
+     {
+      "name": "invoiceId"
+     },
+     {
+      "name": "transactionId"
+     },
+     {
+      "name": "status"
+     },
+     {
+      "name": "amount"
+     },
+     {
+      "name": "currency"
+     },
+     {
+      "name": "provider"
+     },
+     {
+      "name": "createdAt"
+     }
+    ]
+   },
    "update": {
     "values": [
      {

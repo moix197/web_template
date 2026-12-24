@@ -41,6 +41,7 @@ exports[`roles of the registered industries > readable categories per role 1`] =
     "queueJobHistory",
     "relationships",
     "subscriptions",
+    "transactions",
     "userActivity",
     "userPreferences",
     "userTenants",
