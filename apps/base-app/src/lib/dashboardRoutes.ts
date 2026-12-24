@@ -1,12 +1,18 @@
-/** Dashboard paths without a workspace; everything else under `/dashboard/<slug>` has one. */
-const GLOBAL_ROUTE_PREFIXES = [
-    "/dashboard/workspaces", // Create new workspace
-    "/dashboard/acceptinvite", // Accept invite
-    "/dashboard/settings", // User settings (future)
-    "/dashboard/profile", // User profile (future)
+/**
+ * First parts of dashboard paths that are not a workspace (`/dashboard/<slug>`).
+ * No workspace may have one as its address (`workspaceSlug.ts`). Every fixed
+ * folder in `app/dashboard` must be here (dashboardRoutes.test.ts); adding one
+ * later also needs a migration for workspaces that already have that address
+ * (`migrations/moveReservedWorkspaceSlugs.ts`).
+ */
+export const RESERVED_WORKSPACE_SLUGS: readonly string[] = [
+    "workspaces", // Create new workspace
+    "acceptinvite", // Accept invite
+    "settings", // The person's own settings
+    "profile", // User profile (future)
 ];
 
 export function isGlobalRoute(pathname: string | null): boolean {
-    if (!pathname) return false;
-    return GLOBAL_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+    const [, root, first] = (pathname ?? "").split("/");
+    return root === "dashboard" && first !== undefined && RESERVED_WORKSPACE_SLUGS.includes(first);
 }

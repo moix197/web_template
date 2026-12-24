@@ -4,7 +4,7 @@ import { combineMigrations } from "@/migrations/combineMigrations";
 import { migrations } from "@/migrations";
 
 // Databases remember these: a changed one would run again
-const CORE_IDS = ["2026-12-14-unset-comment-emails", "2026-12-23-notification-dedup-index", "2026-12-23-store-provider-subscription-ids"];
+const CORE_IDS = ["2026-12-14-unset-comment-emails", "2026-12-23-notification-dedup-index", "2026-12-23-store-provider-subscription-ids", "2026-12-24-move-reserved-workspace-addresses"];
 const context = { models: {}, model: vi.fn() } satisfies ProductTaskContext;
 const core = [{ id: "2026-01-01-core", up: async () => undefined }];
 const own = (id: string): ProductMigration => ({ id, up: vi.fn(async () => undefined) });
@@ -31,7 +31,7 @@ describe("product migrations", () => {
 
     it("core's own ids stay as shipped (databases remember them) and never take the prefix", () => {
         const ids = migrations.map(({ id }) => id).filter((id) => !id.startsWith("product-"));
-        expect(ids.slice(0, 3)).toEqual(CORE_IDS);
+        expect(ids.slice(0, CORE_IDS.length)).toEqual(CORE_IDS);
         expect(ids.every((id) => /^\d{4}-\d{2}-\d{2}-/.test(id))).toBe(true);
     });
 });

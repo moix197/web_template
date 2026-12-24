@@ -779,6 +779,7 @@ const errors = {
     /** Thrown when /api/admin/workspaces gets a name with no usable slug */
     workspaceNameRequired:  { en: "A workspace name is required",                                es: "El nombre del espacio de trabajo es obligatorio" },
     /** Thrown when /api/admin/workspaces derives a slug another workspace already uses */
+    workspaceNameReserved:  { en: "This name is reserved by the app. Please choose another one", es: "La aplicación reserva este nombre. Elige otro, por favor" },
     workspaceSlugTaken:     { en: "A workspace with this name already exists",                   es: "Ya existe un espacio de trabajo con este nombre" },
     /** Thrown when the userTenant record is absent (getFilteredConfigs) */
     userTenantNotFound:     { en: "User tenant membership not found - you may not have access to this workspace", es: "No se encontró la membresía del espacio de trabajo. Es posible que no tenga acceso." },
