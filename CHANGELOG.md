@@ -19,7 +19,7 @@ The first version that apps can start from and be updated from.
 
 ### New for the people who use the app
 
-- **Daily summary email** of unread notifications, in the reader's language. Each person can switch it off, in their settings or from the email. It is on unless `ENABLE_NOTIFICATION_DIGEST` is `false`.
+- **Daily summary email** of unread notifications, in the reader's language. Each person can switch it off, in their settings or from the email. It is on when `ENABLE_NOTIFICATION_DIGEST` is not set or `true`.
 - After signing in, people reach the dashboard page they had asked for.
 - A workspace that cannot be opened says why, and offers the other workspaces and a way to log out.
 - Button texts can be read on any brand colour, in light and dark. They turn white or black by themselves.
@@ -31,6 +31,7 @@ The first version that apps can start from and be updated from.
 - **Payments:** an invoice is charged once, also when two tabs pay at the same moment or the app stops halfway. After a declined card it can be paid again. PayPal charges a plan at its own price and period.
 - **Plan changes:** scheduling and cancelling a downgrade no longer get in each other's way, and a plan that nobody bills any more ends on its date.
 - **Forms:** expenses can be created again. The add-on, plan and book page forms only offer choices the database accepts. An optional "pick a record" field may stay empty.
+- The examples in the add-on form fit any business: "Extra Hour, Home Delivery, Gift Wrapping". They were about weddings.
 - A plan sold twice at the same instant creates its items once.
 - Viewers and other limited roles can open the dashboard.
 - Links in task emails and notifications open the task.
@@ -40,7 +41,7 @@ The first version that apps can start from and be updated from.
 
 Follow "An app that is older than version 1" in `docs/template-updates.md`, and then:
 
-- **Decide whether it still needs gyms.** Its industry, roles and home page left core. An app with gym workspaces moves them into its product folder first. Without them such a workspace cannot be opened; its data stays.
+- **Decide whether it still needs gyms.** Its industry, roles and home page left core. An app with gym workspaces moves them into its product folder first. Without them such a workspace cannot be opened; its data stays. Its email draft settings (`aiEmail`) left too, and so did `gymMemberships` as something a payment can be for: an app with such payments needs a category of that name in its own industry, listed in `payments.recordParents`.
 - **Bring its own tests in line:** those that expect gyms, and those that compare a core form with a stored copy.
 - **Look at its buttons.** Their text may have turned from white to black, or the other way round.
 - **Expect plans per day and per week to be gone from the plan form.** They could never be saved.
@@ -52,7 +53,7 @@ Follow "An app that is older than version 1" in `docs/template-updates.md`, and 
 
 - `TEMPLATE_UPDATE_CLIENT_ID`, `TEMPLATE_UPDATE_PRIVATE_KEY` and optionally `TEMPLATE_UPDATE_BRANCH`, in the app's GitHub settings: switch the updates on.
 - `CODEQL_ENABLED`, in GitHub, optional: only for a private app whose GitHub plan includes code scanning.
-- `ENABLE_NOTIFICATION_DIGEST` (default `true`) and `SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON` (default every 15 minutes from 9:00 to 11:45 UTC): the daily summary.
+- `ENABLE_NOTIFICATION_DIGEST` (default `true`) and `SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON` (default every 15 minutes from 9:00 to 11:45 UTC): the daily summary. The schedule was ignored before and counts now. An app that still sets the old `*/15 * * * *` sends the summary just after midnight UTC, so set the new one.
 
 **Migrations**
 

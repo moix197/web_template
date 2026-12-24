@@ -101,7 +101,7 @@ Git still counts the undone version as merged, so the next update would silently
 
 ## An app that is older than version 1
 
-Before version 1 the template's product folder held a real product, and one merge (`<M>` below) replaced it with a neutral example. An app that still uses the old product must not lose it. The update keeps the app's own places as they are, so let the update bring that merge, never a plain `git merge`:
+Before version 1 the template's product folder held a real product, and one merge (`<M>` below) replaced it with a neutral example. In this template `<M>` is `d046cc2c608fa214fbc3af368715c40e012f3868`. An app that still uses the old product must not lose it. The update keeps the app's own places as they are, so let the update bring that merge, never a plain `git merge`:
 
 ```bash
 git fetch --no-tags upstream main
