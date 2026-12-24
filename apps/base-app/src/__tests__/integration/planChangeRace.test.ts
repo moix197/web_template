@@ -188,14 +188,15 @@ describe("cancelling a scheduled downgrade while a new one is made", () => {
         });
     });
 
-    it("one past its date can be cancelled only while the active plan runs on without an end", async () => {
+    it.each([["without an end", null], ["until a later day", new Date(Date.now() + 30 * DAY)]])("one past its date can be cancelled only while the active plan runs on, %s", async (_label, cancelAt) => {
         await downgrade(cheap);
         await Subscription.updateOne({ status: "scheduled" }, { $set: { scheduledActivationDate: new Date(Date.now() - DAY) } });
+        await Subscription.updateOne({ status: "active" }, { $set: { cancelAt: new Date(Date.now() - DAY) } });
         const waiting = (await scheduledRow())?._id;
         expect((await cancelScheduled(waiting)).err).toBe(true);
         expect(await scheduledRow()).not.toBeNull();
 
-        await Subscription.updateOne({ status: "active" }, { $set: { cancelAt: null } });
+        await Subscription.updateOne({ status: "active" }, { $set: { cancelAt } });
         expect((await cancelScheduled(waiting)).err).toBeFalsy();
         await expectConsistent();
         expect(await scheduledRow()).toBeNull();

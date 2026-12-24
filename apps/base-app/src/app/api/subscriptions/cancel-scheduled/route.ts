@@ -150,7 +150,7 @@ async function cancelScheduledPlan({ subscriptionId, systemTenantId, userTenantI
     return { message: serverT(key, { planName: subscription.planName }) };
 }
 
-/** Past its date, but the active plan runs on without an end: it would wait for ever, so it can be cancelled. */
+/** Past its date, but the active plan runs on: it waits for that one, perhaps for ever, so it can be cancelled. */
 async function isWaitingForActivePlan(hoursUntilActivation: number, systemTenantId: string, userTenantId: string): Promise<boolean> {
     if (hoursUntilActivation > 0) return false;
     const rows = await getDataFromDb<SubscriptionDoc>({
@@ -159,7 +159,7 @@ async function isWaitingForActivePlan(hoursUntilActivation: number, systemTenant
         models: basicModels,
     });
     const active = rows?.[0];
-    return Boolean(active && !active.cancelAt);
+    return Boolean(active && (!active.cancelAt || new Date(active.cancelAt) > new Date()));
 }
 
 /** The workspace's active plan when it has an end date. */
