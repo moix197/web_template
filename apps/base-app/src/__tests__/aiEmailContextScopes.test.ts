@@ -1,18 +1,47 @@
 /**
- * Every category the shipped AI email settings read has a rule that limits it
- * to the sender: a category without one is never read, so drafts would miss it.
+ * What an AI email draft may quote: every category it reads has a rule that
+ * limits it to the sender, and an app cannot loosen core's.
  */
-import { expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_CONTEXT_SCOPES } from "@moix197/ai-email/server";
+import { buildContext } from "@moix197/ai-email/src/pipeline/contextBuilder";
+import type { ProductAiEmail } from "@moix197/helpers";
 import aiEmailConfig from "@/data/config/aiEmailConfig";
+import { resolveProductAiEmail } from "@/data/config/productAiEmail";
+import { settings } from "./exampleApp/settings";
 
-const categories = Object.values(aiEmailConfig.contextCategories).flatMap((byIntent) => Object.values(byIntent).flat());
-
-it("has a sender rule for each category", () => {
-    expect([...new Set(categories)].filter((category) => !(category in DEFAULT_CONTEXT_SCOPES))).toEqual([]);
-});
+const TENANT = "tenant-1";
 
 // Core's own categories, whichever industries the app ships.
-it.each(["contacts", "applied_plans", "tasks", "invoices", "plans", "addons"])("has a rule for %s", (category) => {
+it.each(["contacts", "invoices", "plans", "addons"])("has a rule for %s", (category) => {
     expect(DEFAULT_CONTEXT_SCOPES[category]).toBeDefined();
+});
+
+it("reads the app's own records, the sender's only", async () => {
+    const getDataFromDb = vi.fn(async ({ category }: { category: string }) =>
+        ({ emailIntegrations: [{ _id: "i1" }], contacts: [{ _id: "c1", email: "a@example.com" }], repairs: [{ _id: "r1", title: "Bike" }], appointments: [{ _id: "p1" }] })[category] ?? []);
+    const params = { incomingEmailId: "e1", tenantId: TENANT, integrationId: "i1", intent: "follow_up", industry: "workshop", senderEmail: "a@example.com" } as const;
+
+    const context = await buildContext(params, aiEmailConfig, { getDataFromDb: getDataFromDb as never, models: {} });
+
+    expect("categories" in context && context.categories.map(({ category, items }) => [category, items.length])).toEqual([["contacts", 1], ["repairs", 1], ["appointments", 1]]);
+    expect(getDataFromDb).toHaveBeenCalledWith(expect.objectContaining({ category: "repairs", data: { customer: "c1", tenantId: TENANT } }));
+    expect(getDataFromDb).toHaveBeenCalledWith(expect.objectContaining({ category: "appointments", data: { scope: "repairs", scopeId: { $in: ["r1"] }, tenantId: TENANT } }));
+    expect(aiEmailConfig.toneInstructions.workshop).toBe("Short and practical.");
+});
+
+describe("refused AI email settings", () => {
+    const customer = { kind: "contactRef", field: "customer" } as const;
+    it.each<[string, Record<string, ProductAiEmail>, RegExp]>([
+        ["an industry that is not the product's", { system: {} }, /not an industry of the product/],
+        ["a category without a rule", { workshop: { context: { inquiry: ["repairs"] } } }, /context "repairs": it needs a rule/],
+        ["a looser rule for contacts", { workshop: { scopes: { contacts: { kind: "catalog" } } } }, /core already limits it/],
+        ["a rule for invoices", { workshop: { scopes: { invoices: { kind: "scopedTo", parentCategory: "repairs" }, repairs: customer } } }, /core already limits it/],
+        ["credentials", { workshop: { scopes: { repairs: customer, merchantAccounts: { kind: "scopedTo", parentCategory: "repairs" } } } }, /core protects/],
+        ["every record of a core category", { workshop: { scopes: { comments: { kind: "catalog" } } } }, /can only hang from one that is/],
+        ["a parent open to everybody", { workshop: { scopes: { repairs: { kind: "catalog" }, appointments: { kind: "scopedTo", parentCategory: "repairs" } } } }, /with a contactRef or senderEmail rule/],
+        ["a query in a field name", { workshop: { scopes: { repairs: { kind: "contactRef", field: "$where" } } } }, /not a field name/],
+    ])("%s", (_name, aiEmail, message) => {
+        expect(() => resolveProductAiEmail(aiEmail, settings.industries)).toThrow(message);
+    });
 });

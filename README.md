@@ -104,7 +104,7 @@ Everything that makes this app a particular product lives in four reserved folde
 | Landing page layout, its search-engine texts (they mention the name too), own pages | `apps/base-app/src/app/(product)/` |
 | Icons (keep the file names) and own images | `apps/base-app/public/product/` |
 | Industries with their categories, changes to core categories, languages and replaced texts, the feature each own API route needs | `packages/product/settings.ts` (can reach the browser) |
-| Data models, roles, what can be paid for, recurring jobs, migrations, paid plans, sitemap pages, environment variables | `packages/product/server.ts` (never reaches the browser) |
+| Data models, roles, what can be paid for, AI email drafts, recurring jobs, migrations, paid plans, sitemap pages, environment variables | `packages/product/server.ts` (never reaches the browser) |
 | Response headers, stricter content security policy | `packages/product/headers.mjs` |
 | Own API routes | `apps/base-app/src/app/api/product/` (see its README) |
 
@@ -126,6 +126,7 @@ Rules, checked by `apps/base-app/src/__tests__/productBoundary.test.ts`:
 - **Migrations** run once per database after core's, with ids like `product-2026-01-31-what-it-does`. See "Database migrations".
 - **Plans** replace core's example paid plan; `FREE` always exists. Each start creates the listed plans whose code is missing, also in an existing database, and never changes one that exists: change it in the dashboard. A plan deleted there comes back while it is listed, and one no longer listed stays. With `SYSTEM_TENANT_ID` set, nothing is created.
 - **Payments** (`payments` in `server.ts`): a one-time checkout can be for a record of one of the app's categories (`{ Visit: "visits" }`), in the caller's workspace, next to core's plans. The list is fixed at startup: only the app's own categories, never a name core uses. The names are stored on invoices, so do not rename them.
+- **AI email drafts** (`aiEmail` in `server.ts`, by industry): the tone, and which records a draft may use for each kind of email. Each category needs a rule that says which records are the sender's (`scopes`); without one startup stops. Core's rules for contacts, invoices, plans and add-ons cannot be changed.
 - **Headers and environment rules** add to core's or tighten them; core's security headers and required variables stay.
 - **API routes** answer 404 until they are listed in `settings.ts`, and need sign-in, a workspace and a permission. A test fails when one forgets.
 - **Jobs, migrations, category hooks and direct database calls are trusted code:** nothing limits them to one workspace. Put `tenantId` in every read and write.

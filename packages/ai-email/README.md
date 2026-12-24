@@ -54,7 +54,7 @@ LLM client is created via `createLlmClient()` from `@moix197/ai/server`.
 
 ## Context Scoping and Prompt Safety
 
-`buildContext` (`src/pipeline/contextBuilder.ts`) never reads a context category tenant-wide. Each category in `contextCategories` needs a sender scope rule (`ContextScopeRule`); `DEFAULT_CONTEXT_SCOPES` covers the shipped categories and `AiEmailPipelineConfig.contextScopes` can add/override rules:
+`buildContext` (`src/pipeline/contextBuilder.ts`) never reads a context category tenant-wide. Each category in `contextCategories` needs a sender scope rule (`ContextScopeRule`); `DEFAULT_CONTEXT_SCOPES` covers the shipped categories and `AiEmailPipelineConfig.contextScopes` can add/override rules, `industryContextScopes` for one industry only:
 
 | Category | Rule | Filter (always plus `tenantId`) |
 |---|---|---|
@@ -256,6 +256,7 @@ Both limits are `durable` `@moix197/rate-limit` policies: counted in Redis when 
 | `skipIntents` | Intents that stop processing after classification |
 | `contextCategories` | Per-category context fields to include per intent |
 | `contextScopes?` | Per-category sender scope rules, merged over `DEFAULT_CONTEXT_SCOPES` |
+| `industryContextScopes?` | The same by industry, merged over both |
 | `toneInstructions` | Per-intent tone guidance for draft generation |
 
 ---

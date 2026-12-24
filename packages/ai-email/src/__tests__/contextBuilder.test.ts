@@ -243,6 +243,22 @@ describe("buildContext", () => {
         expect(callsFor(mockGetDataFromDb, "memberships")[0]!.data).toEqual({ contactId: CONTACT_ID, tenantId: TENANT_ID });
     });
 
+    it("keeps an industry's own rule out of the others", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        routeDb(mockGetDataFromDb, { contact: [makeContact()], categories: { repairs: [{ _id: "r1" }] } });
+        const config = makeConfig({
+            contextCategories: { workshop: { inquiry: ["repairs"] }, kiosk: { inquiry: ["repairs"] } },
+            industryContextScopes: { workshop: { repairs: { kind: "contactRef", field: "customer" } } },
+        });
+
+        await buildContext(makeParams({ industry: "kiosk" }), config, deps);
+        expect(callsFor(mockGetDataFromDb, "repairs")).toHaveLength(0);
+
+        await buildContext(makeParams(), config, deps);
+        expect(callsFor(mockGetDataFromDb, "repairs")[0]!.data).toEqual({ customer: CONTACT_ID, tenantId: TENANT_ID });
+        warn.mockRestore();
+    });
+
     // ── Happy path ───────────────────────────────────────────────────────────
 
     it("returns a valid ContextData shape on happy path", async () => {

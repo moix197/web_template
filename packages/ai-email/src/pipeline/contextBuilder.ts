@@ -32,6 +32,8 @@ export interface ContextBuilderConfig {
     maxCharsPerItem: number;
     /** Overrides/extends DEFAULT_CONTEXT_SCOPES per category. */
     contextScopes?: Record<string, ContextScopeRule>;
+    /** By industry, over both. */
+    industryContextScopes?: Record<string, Record<string, ContextScopeRule>>;
 }
 
 export interface ContextBuilderDeps {
@@ -77,7 +79,7 @@ export async function buildContext(
     const scope: SenderScope = {
         tenantId,
         contact: contactInfo,
-        rules: { ...DEFAULT_CONTEXT_SCOPES, ...config.contextScopes },
+        rules: { ...DEFAULT_CONTEXT_SCOPES, ...config.contextScopes, ...config.industryContextScopes?.[industry] },
         limit: maxItemsPerCategory,
         deps,
     };

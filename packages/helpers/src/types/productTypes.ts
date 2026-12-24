@@ -3,6 +3,7 @@
  * A field added later must be optional, so an app that does not set it still builds.
  */
 import type { Model } from "mongoose";
+import type { AiIntent } from "./aiEmailTypes";
 import type { ConfigIcon, FieldOption, LocalizedText, ValidationRuleName } from "./config";
 import type { IndustryDefinition, IndustryFeature, IndustryVisibility } from "./industryTypes";
 
@@ -231,6 +232,30 @@ export interface ProductPayments {
 }
 
 /**
+ * Which records of a category belong to the person who wrote the email. An
+ * unknown sender gets none, except from a `catalog`.
+ */
+export type ProductEmailScope =
+    /** `field` holds the id of the sender's contact (`"customer"`). */
+    | { readonly kind: "contactRef"; readonly field: string }
+    /** `field` holds the sender's email address. */
+    | { readonly kind: "senderEmail"; readonly field: string }
+    /** Hangs, by `scope` and `scopeId`, from the sender's records of another of the industry's categories. */
+    | { readonly kind: "scopedTo"; readonly parentCategory: string }
+    /** Every record, whoever writes: only for what the business shows to everybody. */
+    | { readonly kind: "catalog" };
+
+/** How AI email drafts are written for one industry. */
+export interface ProductAiEmail {
+    /** Added to the instructions of every draft. */
+    readonly tone?: string;
+    /** The categories a draft may use, by what the email is about. Core has rules for `contacts`, `invoices`, `plans` and `addons`; any other needs one in `scopes`. */
+    readonly context?: Readonly<Partial<Record<AiIntent, readonly string[]>>>;
+    /** By category. A core category can only hang from one of the industry's own (`scopedTo`). */
+    readonly scopes?: Readonly<Record<string, ProductEmailScope>>;
+}
+
+/**
  * Settings only the server reads (`@moix197/product/server`). They never reach
  * the browser. Leave out what the app does not need.
  */
@@ -249,4 +274,6 @@ export interface ProductServerSettings {
     /** The paid plans to create when missing, instead of core's example one. None are created while `SYSTEM_TENANT_ID` is set. */
     readonly plans?: readonly ProductPlan[];
     readonly payments?: ProductPayments;
+    /** AI email drafts, by industry of the app. Without an entry a draft gets the email, its thread and a neutral tone. */
+    readonly aiEmail?: Readonly<Record<string, ProductAiEmail>>;
 }

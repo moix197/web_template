@@ -137,6 +137,8 @@ export interface AiEmailPipelineConfig {
     toneInstructions: Record<string, string>;
     /** Per-category sender scoping; merged over DEFAULT_CONTEXT_SCOPES. */
     contextScopes?: Record<string, ContextScopeRule>;
+    /** By industry, over both: the same category can hang from another parent in each. */
+    industryContextScopes?: Record<string, Record<string, ContextScopeRule>>;
 }
 
 /**
