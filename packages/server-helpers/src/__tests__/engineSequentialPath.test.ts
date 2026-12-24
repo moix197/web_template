@@ -19,12 +19,12 @@ const ITEM = "64b7f0c2a1b2c3d4e5f60730";
 const INSERTED = "64b7f0c2a1b2c3d4e5f60731";
 
 const user: HookUserContext = {
-    userTenant: { _id: "64b7f0c2a1b2c3d4e5f60720", tenantId: { _id: TENANT, industry: "weddings" } },
+    userTenant: { _id: "64b7f0c2a1b2c3d4e5f60720", tenantId: { _id: TENANT, industry: "workshop" } },
 };
 const models = {
     tasks: makeFakeModel(),
     projects: makeFakeModel(),
-    weddings: makeFakeModel(),
+    repairs: makeFakeModel(),
 };
 
 function makeValues(overrides: Record<string, unknown> = {}) {
@@ -48,12 +48,12 @@ beforeEach(() => {
 
 describe("updateItem '<category>Id' placeholders", () => {
     const insertThenLink: HookAction[] = [
-        { type: "newItem", category: "weddings", staticValues: { scope: "projects" } },
+        { type: "newItem", category: "repairs", staticValues: { scope: "projects" } },
         {
             type: "updateItem",
             category: "projects",
             itemId: "_id",
-            insertedItemValues: { dataId: "weddingsId" },
+            insertedItemValues: { dataId: "repairsId" },
         },
     ];
 
@@ -68,7 +68,7 @@ describe("updateItem '<category>Id' placeholders", () => {
 
     it("throws instead of writing a placeholder object when nothing was inserted", async () => {
         const cb = vi.fn<HookWrite>().mockResolvedValue({});
-        await expect(runSequential([insertThenLink[1]!], cb)).rejects.toThrow(/"dataId" references "weddingsId"/);
+        await expect(runSequential([insertThenLink[1]!], cb)).rejects.toThrow(/"dataId" references "repairsId"/);
         expect(cb).not.toHaveBeenCalled();
     });
 
@@ -85,7 +85,7 @@ describe("updateItem '<category>Id' placeholders", () => {
                 getCb: vi.fn<HookRead>(),
                 models,
             }),
-        ).rejects.toThrow(/references "weddingsId"/);
+        ).rejects.toThrow(/references "repairsId"/);
         expect(cb).not.toHaveBeenCalled();
     });
 });
@@ -97,7 +97,7 @@ describe("sequential insert keeps the action's modelKey", () => {
             [
                 {
                     type: "newItem",
-                    category: "wedding_videography_tasks",
+                    category: "appointments",
                     modelKey: "tasks",
                     staticValues: { status: "todo" },
                 },
@@ -106,7 +106,7 @@ describe("sequential insert keeps the action's modelKey", () => {
         );
         expect(cb).toHaveBeenCalledTimes(1);
         expect(cb).toHaveBeenCalledWith(
-            expect.objectContaining({ category: "wedding_videography_tasks", modelKey: "tasks" }),
+            expect.objectContaining({ category: "appointments", modelKey: "tasks" }),
         );
     });
 });

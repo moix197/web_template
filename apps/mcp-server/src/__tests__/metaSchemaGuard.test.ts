@@ -200,9 +200,6 @@ describe("categoryConfigMetaSchema — drift guard", () => {
         // live in the same directory.
         for (const excluded of [
             "configs",
-            "home_gyms",
-            "home_system",
-            "home_weddings",
             "aiEmailConfig",
             "paymentMethods",
         ]) {
@@ -210,6 +207,7 @@ describe("categoryConfigMetaSchema — drift guard", () => {
                 excluded
             );
         }
+        expect(modules.filter((name) => name.startsWith("home_"))).toEqual([]);
         expect(modules.length).toBeGreaterThan(0);
     });
 

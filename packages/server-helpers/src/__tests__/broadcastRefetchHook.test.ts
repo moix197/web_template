@@ -15,7 +15,7 @@ const USER_ID = "64b0000000000000000000a1";
 const SCOPE_ID = "64b0000000000000000000d1";
 
 function makeMembership(overrides: Record<string, unknown> = {}) {
-    return { _id: "64b0000000000000000000e1", tenantId: TENANT_ID, scope: "weddings", scopeId: SCOPE_ID, userTenantId: MEMBER_ID, role: "editor", ...overrides };
+    return { _id: "64b0000000000000000000e1", tenantId: TENANT_ID, scope: "repairs", scopeId: SCOPE_ID, userTenantId: MEMBER_ID, role: "editor", ...overrides };
 }
 
 describe("broadcastRefetch side effect", () => {
@@ -32,7 +32,7 @@ describe("broadcastRefetch side effect", () => {
         expect(m.broadcastRealtimeEvent).toHaveBeenCalledTimes(1);
         expect(m.broadcastRealtimeEvent).toHaveBeenCalledWith({
             event: "scope:refetch",
-            category: "weddings",
+            category: "repairs",
             tenantId: TENANT_ID,
             targetUserTenantId: MEMBER_ID,
         });
@@ -49,14 +49,14 @@ describe("broadcastRefetch side effect", () => {
     });
 
     it("keeps the tenant-wide category refetch for configs that name a category", async () => {
-        await executeSideEffects([{ type: "broadcastRefetch", category: "weddings" }], {
+        await executeSideEffects([{ type: "broadcastRefetch", category: "repairs" }], {
             itemData: { _id: SCOPE_ID, tenantId: TENANT_ID, visibility: "all" },
             models: {},
         });
 
         expect(m.broadcastRealtimeEvent).toHaveBeenCalledWith({
             event: "scope:refetch",
-            category: "weddings",
+            category: "repairs",
             tenantId: TENANT_ID,
         });
     });

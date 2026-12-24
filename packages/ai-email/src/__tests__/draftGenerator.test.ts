@@ -23,7 +23,7 @@ function makeContextData(overrides: Partial<ContextData> = {}): ContextData {
         tenantId: TENANT_ID,
         incomingEmailId: "email_123",
         contactInfo: { name: "Alice", email: "alice@example.com" },
-        categories: [{ category: "weddings", items: [{ title: "Smith Wedding" }] }],
+        categories: [{ category: "repairs", items: [{ title: "Smith Repair" }] }],
         threadHistory: [],
         snapshotGeneratedAt: new Date("2026-03-01"),
         ...overrides,
@@ -225,13 +225,13 @@ describe("generateDraft", () => {
         mockGenerateResponse.mockResolvedValue(makeGenericResponse());
 
         await generateDraft(
-            makeParams({ userContext: "Always mention our wedding packages" }),
+            makeParams({ userContext: "Always mention our repair packages" }),
             STUB_CLIENT,
             STUB_MODEL,
         );
 
         const callArgs = mockGenerateResponse.mock.calls[0]![0];
-        expect(callArgs.userContext).toBe("Always mention our wedding packages");
+        expect(callArgs.userContext).toBe("Always mention our repair packages");
     });
 
     it("passes undefined userContext to generateResponse when userContext is null", async () => {

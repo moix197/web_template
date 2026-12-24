@@ -457,7 +457,7 @@ describe("processNotificationJob — i18n (Phase 2)", () => {
 			message: "Se agregó una nueva tarea 'Mi tarea' al proyecto",
 			type: "info",
 			priority: "normal",
-			linkTo: { category: "wedding_videography_tasks", itemId: "_id" },
+			linkTo: { category: "appointments", itemId: "_id" },
 		}));
 
 		const config = makeConfig([
@@ -472,7 +472,7 @@ describe("processNotificationJob — i18n (Phase 2)", () => {
 					message: { en: "A new task '{title}' was added to the project", es: "Se agregó una nueva tarea '{title}' al proyecto" },
 					type: "info",
 					priority: "normal",
-					linkTo: { category: "wedding_videography_tasks", itemId: "_id" },
+					linkTo: { category: "appointments", itemId: "_id" },
 				},
 			},
 		});
@@ -491,7 +491,7 @@ describe("processNotificationJob — i18n (Phase 2)", () => {
 			message: "A new task 'My task' was added to the project",
 			type: "info",
 			priority: "normal",
-			linkTo: { category: "wedding_videography_tasks", itemId: "_id" },
+			linkTo: { category: "appointments", itemId: "_id" },
 		}));
 
 		const config = makeConfig([
@@ -552,7 +552,7 @@ describe("processNotificationJob — i18n (Phase 2)", () => {
 			message: "Se agregó una nueva tarea '{title}' al proyecto",
 			type: "info",
 			priority: "normal",
-			linkTo: { category: "wedding_videography_tasks", itemId: "_id" },
+			linkTo: { category: "appointments", itemId: "_id" },
 		}));
 
 		const config = makeConfig([
@@ -572,7 +572,7 @@ describe("processNotificationJob — i18n (Phase 2)", () => {
 					message: { en: "A new task '{title}' was added to the project", es: "Se agregó una nueva tarea '{title}' al proyecto" },
 					type: "info",
 					priority: "normal",
-					linkTo: { category: "wedding_videography_tasks", itemId: "_id" },
+					linkTo: { category: "appointments", itemId: "_id" },
 				},
 			},
 		});
@@ -620,7 +620,7 @@ describe("processNotificationJob — i18n Phase 3 (remaining configs)", () => {
 			itemData: {
 				_id: new Types.ObjectId(),
 				tenantId: TENANT_ID,
-				scope: "weddings",
+				scope: "repairs",
 				scopeId: new Types.ObjectId(),
 				createdByDisplay: { name: "Ana", email: "ana@x.com" },
 			},
@@ -667,7 +667,7 @@ describe("processNotificationJob — i18n Phase 3 (remaining configs)", () => {
 			itemData: {
 				_id: new Types.ObjectId(),
 				tenantId: TENANT_ID,
-				scope: "weddings",
+				scope: "repairs",
 				scopeId: new Types.ObjectId(),
 				title: "Boda García",
 			},

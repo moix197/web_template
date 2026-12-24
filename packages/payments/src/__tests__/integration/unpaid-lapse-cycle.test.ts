@@ -30,7 +30,7 @@ const deps = () => ({
 });
 
 async function seed(meta: Record<string, unknown>) {
-    await TenantModel.create({ _id: TENANT, name: "Acme", slug: `acme-${TENANT.toString().slice(-6)}`, industry: "weddings", plan: "pro", status: "active" });
+    await TenantModel.create({ _id: TENANT, name: "Acme", slug: `acme-${TENANT.toString().slice(-6)}`, industry: "system", plan: "pro", status: "active" });
     const sub = await SubscriptionModel.create({
         tenantId: SYSTEM, parentModel: "Tenant", ownerType: "tenant", parent_id: TENANT, planId: new mongoose.Types.ObjectId(),
         planName: "Pro", price: 20, currency: "USD", interval: "month", intervalCount: 1, billingAccountCustomerId: TENANT,

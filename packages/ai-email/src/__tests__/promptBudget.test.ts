@@ -33,7 +33,7 @@ function makeParams(contextData: ContextData, overrides: Partial<DraftGeneratorP
         email: { subject: "Booking", from: "client@example.com", body: "", attachments: [] },
         contextData,
         tone: "Warm.",
-        businessName: "Smith Weddings",
+        businessName: "Smith Repairs",
         language: "en",
         userContext: null,
         ...overrides,
@@ -64,7 +64,7 @@ describe("fitDraftParamsToInputBudget", () => {
     it("drops thread history oldest first before touching context records or the body", () => {
         const context = makeContext({
             threadHistory: thread(5, 1500),
-            categories: [{ category: "weddings", items: [{ notes: "w".repeat(300) }] }],
+            categories: [{ category: "repairs", items: [{ notes: "w".repeat(300) }] }],
         });
         const fitted = fitDraftParamsToInputBudget(makeParams(context), "Body text", 8000, BUDGET);
 
@@ -82,7 +82,7 @@ describe("fitDraftParamsToInputBudget", () => {
             threadHistory: thread(2, 100),
             contactInfo: { email: "client@example.com" },
             categories: [
-                { category: "weddings", items: [{ notes: "a".repeat(1500) }, { notes: "b".repeat(1500) }] },
+                { category: "repairs", items: [{ notes: "a".repeat(1500) }, { notes: "b".repeat(1500) }] },
                 { category: "tasks", items: [{ notes: "c".repeat(1500) }, { notes: "d".repeat(1500) }] },
             ],
         });
@@ -100,7 +100,7 @@ describe("fitDraftParamsToInputBudget", () => {
         const context = makeContext({
             threadHistory: thread(1, 100),
             contactInfo: { email: "client@example.com" },
-            categories: [{ category: "weddings", items: [{ notes: "a".repeat(300) }, { notes: "b".repeat(300) }] }],
+            categories: [{ category: "repairs", items: [{ notes: "a".repeat(300) }, { notes: "b".repeat(300) }] }],
         });
         const body = "word ".repeat(4000);
         const fitted = fitDraftParamsToInputBudget(makeParams(context), body, 50_000, BUDGET);
@@ -120,7 +120,7 @@ describe("fitDraftParamsToInputBudget", () => {
         const floor = Math.floor((BUDGET - bare) * BODY_SHARE_BEFORE_CONTEXT_DROP);
         const context = makeContext({
             contactInfo: { email: "client@example.com" },
-            categories: [{ category: "weddings", items: [{ notes: "a".repeat(1000) }, { notes: "b".repeat(1000) }, { notes: "c".repeat(1000) }] }],
+            categories: [{ category: "repairs", items: [{ notes: "a".repeat(1000) }, { notes: "b".repeat(1000) }, { notes: "c".repeat(1000) }] }],
         });
         const fitted = fitDraftParamsToInputBudget(makeParams(context), "word ".repeat(4000), 50_000, BUDGET);
 

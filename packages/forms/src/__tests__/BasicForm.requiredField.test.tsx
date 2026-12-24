@@ -75,7 +75,7 @@ const EDIT_FIELDS: ResolvedFieldDef[] = [
     { name: "tax", label: "Tax", type: "number", validation: "price" },
     { name: "notes", label: "Notes", type: "text", validation: "textAllowEmptyString" },
 ];
-const SAVED = { title: "Wedding", tax: 21, notes: "Old" };
+const SAVED = { title: "Repair", tax: 21, notes: "Old" };
 
 function renderEdit(fields = EDIT_FIELDS, existingValues: Record<string, unknown> = SAVED, locale: "en" | "es" = "en") {
     const cb = vi.fn(async () => ({ err: false }));
@@ -100,7 +100,7 @@ describe("BasicForm editing a saved item", () => {
         ["es", "El campo Title es obligatorio", "Error de validación"],
     ] as const)("refuses an emptied needed field with the message shown on creation (%s)", async (locale, message, title) => {
         const cb = renderEdit(EDIT_FIELDS, SAVED, locale);
-        await edit("Wedding", "");
+        await edit("Repair", "");
         expect(cb).not.toHaveBeenCalled();
         expect(showNotification).toHaveBeenCalledExactlyOnceWith(
             expect.objectContaining({ err: true, title, message: `- ${message}\n` }),
@@ -125,7 +125,7 @@ describe("BasicForm editing a saved item", () => {
     // Regression: these rules stopped the typing itself, although the server accepts the value.
     it("lets a needed text have digits and punctuation, as the server does", async () => {
         const cb = renderEdit();
-        await edit("Wedding", "Ana & Luis, 12/06/2027");
+        await edit("Repair", "Ana & Luis, 12/06/2027");
         expect(cb).toHaveBeenCalledWith({ title: "Ana & Luis, 12/06/2027" });
     });
 

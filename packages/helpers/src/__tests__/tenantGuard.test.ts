@@ -10,18 +10,18 @@ function member(tenantId: unknown): UserTenantContext {
 
 describe("assertTenantActive", () => {
     it.each(["active", "inactive"])("lets a populated %s tenant write", (status) => {
-        expect(() => assertTenantActive(member({ _id: TENANT, industry: "weddings", status }), "tasks", [])).not.toThrow();
+        expect(() => assertTenantActive(member({ _id: TENANT, industry: "workshop", status }), "tasks", [])).not.toThrow();
     });
 
     it("blocks a paused (read-only) tenant", () => {
-        expect(() => assertTenantActive(member({ _id: TENANT, industry: "weddings", status: "paused" }), "tasks", [])).toThrow(/currently frozen/);
+        expect(() => assertTenantActive(member({ _id: TENANT, industry: "workshop", status: "paused" }), "tasks", [])).toThrow(/currently frozen/);
     });
 
     // Fail closed: an unpopulated or missing tenant can't prove it is writable.
     it.each([
         ["no membership", null],
         ["an unpopulated tenant id", member(TENANT)],
-        ["a tenant without a status", member({ _id: TENANT, industry: "weddings" })],
+        ["a tenant without a status", member({ _id: TENANT, industry: "workshop" })],
         ["no tenant", member(undefined)],
     ])("blocks %s", (_label, userTenant) => {
         expect(() => assertTenantActive(userTenant, "tasks", [])).toThrow(/could not be verified/);

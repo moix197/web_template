@@ -23,9 +23,9 @@ setAuthConfig({
     basicModels: null,
     basicConfigs: null,
     industryRoleRegistry: {
-        weddings: {
+        workshop: {
             owner: { key: "owner", permissions: ["*"] },
-            videographer: { key: "videographer", permissions: ["tasks:read"] },
+            technician: { key: "technician", permissions: ["tasks:read"] },
             guest: { key: "guest", permissions: [] },
         },
     },
@@ -46,7 +46,7 @@ function makeFixtures(): Fixture[] {
     const out: Fixture[] = [];
     for (const userExists of [true, false])
         for (const systemRole of ["owner", "user", "viewer", "Owner", "banned", "guest", undefined])
-            for (const tenantRole of ["owner", "videographer", "guest", "client", undefined])
+            for (const tenantRole of ["owner", "technician", "guest", "client", undefined])
                 for (const status of ["active", "paused", "invited"] as const)
                     for (const tenantExists of [true, false])
                         out.push({ userExists, systemRole, tenantRole, status, tenantExists });

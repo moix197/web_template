@@ -14,9 +14,9 @@ setAuthConfig({
     basicModels: null,
     basicConfigs: null,
     industryRoleRegistry: {
-        weddings: {
+        workshop: {
             owner: { key: "owner", permissions: ["*"] },
-            videographer: { key: "videographer", permissions: ["tasks:read"] },
+            technician: { key: "technician", permissions: ["tasks:read"] },
             guest: { key: "guest", permissions: [] },
         },
     },
@@ -128,7 +128,7 @@ describe("findInvalidRealtimeSessions", () => {
 
     it("keeps a session whose roles changed within the admitted roles", async () => {
         const { getDataFromDb } = makeDb(sessions, (db) => {
-            db.userTenants[0]!.role = "videographer";
+            db.userTenants[0]!.role = "technician";
             db.users[0]!.role = "viewer";
             db.users[1]!.role = "owner";
         });

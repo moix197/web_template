@@ -20,12 +20,12 @@ describe("fixtures/seedTwoIsolatedTenants", () => {
 
     it("applies independent tenant overrides per side", () => {
         const { tenantA, tenantB } = seedTwoIsolatedTenants(
-            { industry: "weddings", slug: "alpha" },
-            { industry: "gyms", slug: "beta" },
+            { industry: "workshop", slug: "alpha" },
+            { industry: "kiosk", slug: "beta" },
         );
-        expect(tenantA.industry).toBe("weddings");
+        expect(tenantA.industry).toBe("workshop");
         expect(tenantA.slug).toBe("alpha");
-        expect(tenantB.industry).toBe("gyms");
+        expect(tenantB.industry).toBe("kiosk");
         expect(tenantB.slug).toBe("beta");
     });
 

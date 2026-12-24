@@ -74,7 +74,7 @@ const fakeModels = {
 const fakeUser: HookUserContext = {
     userTenant: {
         _id: "ut_001",
-        tenantId: { _id: "tenant_abc", industry: "weddings" },
+        tenantId: { _id: "tenant_abc", industry: "workshop" },
         display: { name: "Test User", email: "test@example.com" },
     },
 };
@@ -84,9 +84,9 @@ function makePlan(overrides?: Record<string, unknown>) {
     return {
         _id: "plan_001",
         tenantId: "tenant_abc",
-        title: "Wedding Premium",
+        title: "Repair Premium",
         includedSessions: [
-            { kind: "full", label: "Wedding Day", count: 1 },
+            { kind: "full", label: "Repair Day", count: 1 },
             { kind: "highlight", label: "Highlights", count: 2 },
         ],
         includedDeliverables: [
@@ -132,7 +132,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
     it("creates one item per array entry with correct merged values", async () => {
         const plan = makePlan({
             includedSessions: [
-                { kind: "full", label: "Wedding Day" },
+                { kind: "full", label: "Repair Day" },
                 { kind: "highlight", label: "Highlights" },
             ],
         });
@@ -172,7 +172,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
                     scopeId: "proj_001",
                     tenantId: "tenant_abc",
                     kind: "full",
-                    label: "Wedding Day",
+                    label: "Repair Day",
                 }),
             }),
         );
@@ -194,7 +194,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
     it("creates N items per entry when repeatByField is specified", async () => {
         const plan = makePlan({
             includedSessions: [
-                { kind: "full", label: "Wedding Day", count: 3 },
+                { kind: "full", label: "Repair Day", count: 3 },
             ],
         });
 
@@ -224,7 +224,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
             expect(dataOf(op)).toEqual(
                 expect.objectContaining({
                     kind: "full",
-                    label: "Wedding Day",
+                    label: "Repair Day",
                     scope: "projects",
                     status: "pending",
                 }),
@@ -274,7 +274,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
     it("triggers afterNew hooks recursively for each created item", async () => {
         const plan = makePlan({
             includedSessions: [
-                { kind: "full", label: "Wedding Day" },
+                { kind: "full", label: "Repair Day" },
                 { kind: "highlight", label: "Highlights" },
             ],
         });
@@ -321,7 +321,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
         // getConfigByCategoryCb should have been called for shoot_sessions
         expect(getConfigByCategoryCb).toHaveBeenCalledWith(
             "shoot_sessions",
-            "weddings",
+            "workshop",
         );
     });
 
@@ -376,7 +376,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
     it("resolves sourceFromDb using dynamicData and extracts the correct array", async () => {
         const plan = makePlan({
             includedSessions: [
-                { kind: "full", label: "Wedding Day", count: 1 },
+                { kind: "full", label: "Repair Day", count: 1 },
                 { kind: "highlight", label: "Highlights", count: 1 },
             ],
         });
@@ -414,7 +414,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
         expect(dataOf(insertOps[0])).toEqual(
             expect.objectContaining({
                 kind: "full",
-                label: "Wedding Day",
+                label: "Repair Day",
             }),
         );
         expect(dataOf(insertOps[1])).toEqual(
@@ -429,7 +429,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
     it("forwards user context to recursive afterNew hooks", async () => {
         const plan = makePlan({
             includedSessions: [
-                { kind: "full", label: "Wedding Day" },
+                { kind: "full", label: "Repair Day" },
                 { kind: "highlight", label: "Highlights" },
             ],
         });
@@ -470,7 +470,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
         // getConfigByCategoryCb was called — proving the recursive path executed
         expect(getConfigByCategoryCb).toHaveBeenCalledWith(
             "shoot_sessions",
-            "weddings", // from fakeUser.userTenant.tenantId.industry
+            "workshop", // from fakeUser.userTenant.tenantId.industry
         );
     });
 
@@ -478,7 +478,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
     it("aborts entire chain when a sub-item insert fails", async () => {
         const plan = makePlan({
             includedSessions: [
-                { kind: "full", label: "Wedding Day" },
+                { kind: "full", label: "Repair Day" },
                 { kind: "highlight", label: "Highlights" },
             ],
         });
@@ -513,7 +513,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
     it("fires hook when condition path exists and exists: true", async () => {
         const plan = makePlan({
             includedSessions: [
-                { kind: "full", label: "Wedding Day" },
+                { kind: "full", label: "Repair Day" },
                 { kind: "highlight", label: "Highlights" },
             ],
         });
@@ -564,7 +564,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
     // Test 11: First-plan guard — skips when existing plan found
     it("skips newItemsFromArray when first-plan guard finds existing plan", async () => {
         const plan = makePlan({
-            includedSessions: [{ kind: "full", label: "Wedding Day" }],
+            includedSessions: [{ kind: "full", label: "Repair Day" }],
         });
 
         const getCb = vi.fn<HookRead>().mockImplementation(async ({ category }) => {
@@ -611,7 +611,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
     it("fires newItemsFromArray when first-plan guard finds no existing plan", async () => {
         const plan = makePlan({
             includedSessions: [
-                { kind: "full", label: "Wedding Day" },
+                { kind: "full", label: "Repair Day" },
                 { kind: "highlight", label: "Highlights" },
             ],
         });
@@ -661,7 +661,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
         expect(dataOf(insertOps[0])).toEqual(
             expect.objectContaining({
                 kind: "full",
-                label: "Wedding Day",
+                label: "Repair Day",
                 scope: "projects",
                 status: "pending",
             }),
@@ -683,7 +683,7 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
 const shootSessionsAfterNew: LifecycleHookAction[] = [
     {
         type: "newItem",
-        category: "wedding_videography_tasks",
+        category: "appointments",
         modelKey: "tasks",
         triggerAfterHooks: false,
         staticValues: {
@@ -732,7 +732,7 @@ const appliedDeliverablesAfterNew: LifecycleHookAction[] = [
     },
     {
         type: "newItem",
-        category: "wedding_videography_tasks",
+        category: "appointments",
         modelKey: "tasks",
         triggerAfterHooks: false,
         staticValues: {
@@ -873,7 +873,7 @@ function makeAppliedPlanValues(overrides?: Record<string, unknown>) {
         planId: "plan_001",
         scopeId: "proj_001",
         tenantId: "tenant_abc",
-        projectTitle: "Smith Wedding",
+        projectTitle: "Smith Repair",
         appliedBy: "ut_001",
         "appliedByDisplay.name": "Test User",
         "appliedByDisplay.email": "test@example.com",
@@ -885,9 +885,9 @@ function makeFullPlan(overrides?: Record<string, unknown>) {
     return {
         _id: "plan_001",
         tenantId: "tenant_abc",
-        name: "Wedding Premium",
+        name: "Repair Premium",
         includedSessions: [
-            { kind: "full", label: "Wedding Day", count: 1 },
+            { kind: "full", label: "Repair Day", count: 1 },
             { kind: "rehearsal", label: "Rehearsal Dinner", count: 1 },
         ],
         includedDeliverables: [
@@ -955,8 +955,8 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
                 status: "pending",
                 scopeId: "proj_001",
                 kind: "full",
-                label: "Wedding Day",
-                projectTitle: "Smith Wedding",
+                label: "Repair Day",
+                projectTitle: "Smith Repair",
             }),
         );
         // tenantId comes from insertedItemValues resolving resultValues.tenantId
@@ -965,7 +965,7 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
 
         // 2 filming tasks (from shoot_sessions afterNew)
         const taskInserts = allInserts.filter(
-            (op) => op.category === "wedding_videography_tasks",
+            (op) => op.category === "appointments",
         );
         const filmingTasks = taskInserts.filter((op) => dataOf(op).kind === "filming");
         expect(filmingTasks).toHaveLength(2);
@@ -981,7 +981,7 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
                 currentVersion: 1,
                 scopeId: "proj_001",
                 deliverableName: "Full Video",
-                projectTitle: "Smith Wedding",
+                projectTitle: "Smith Repair",
             }),
         );
         expect(dataOf(deliverableInserts[0]).tenantId).toBeDefined();
@@ -1055,7 +1055,7 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
     it("passes projectTitle through to filming task title interpolation", async () => {
         const plan = makeFullPlan({
             includedSessions: [
-                { kind: "full", label: "Wedding Day", count: 1 },
+                { kind: "full", label: "Repair Day", count: 1 },
             ],
             includedDeliverables: [],
         });
@@ -1079,7 +1079,7 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
 
         await runConfigActions({
             config: makeFullAfterNewConfig(),
-            values: makeAppliedPlanValues({ projectTitle: "Smith Wedding" }),
+            values: makeAppliedPlanValues({ projectTitle: "Smith Repair" }),
             user: fakeUser,
             getCb,
             cb: vi.fn<HookWrite>(),
@@ -1093,11 +1093,11 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
             ops.filter(isInsertOp),
         );
         const filmingTask = allInserts.find(
-            (op) => op.category === "wedding_videography_tasks" && dataOf(op).kind === "filming",
+            (op) => op.category === "appointments" && dataOf(op).kind === "filming",
         );
 
         expect(filmingTask).toBeDefined();
-        expect(dataOf(filmingTask).title).toBe("Smith Wedding - Wedding Day - shoot session");
+        expect(dataOf(filmingTask).title).toBe("Smith Repair - Repair Day - shoot session");
     });
 
     // Test 16: appliedAt set on auto-created deliverables

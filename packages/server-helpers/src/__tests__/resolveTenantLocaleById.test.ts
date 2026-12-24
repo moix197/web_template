@@ -9,7 +9,7 @@ function makeTenantDoc(overrides: Record<string, unknown> = {}) {
     return {
         _id: "tenant_abc",
         tenantId: "tenant_abc",
-        name: "Acme Weddings",
+        name: "Acme Repairs",
         ...overrides,
     };
 }

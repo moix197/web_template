@@ -107,7 +107,7 @@ function renewalInvoiceFor(periodStart: Date): InvoiceDoc & Row {
 }
 
 function makeTenant(overrides: Partial<TenantDoc> = {}): TenantDoc & Row {
-    return { _id: TENANT, name: "Studio", industry: "weddings", status: "paused", ...overrides };
+    return { _id: TENANT, name: "Studio", industry: "workshop", status: "paused", ...overrides };
 }
 
 /** Value at a nested path of a fixture row (undefined when a segment is missing). */
@@ -1076,7 +1076,7 @@ describe("billing-off industry", () => {
 
     it.each(PLATFORM_ACTIONS)("%s on a billing-on industry applies as before", async (action, input) => {
         vi.stubEnv("SYSTEM_DEFAULT_PLAN_ID", "64b0000000000000000000f0");
-        const db = industrySeed("weddings");
+        const db = industrySeed("workshop");
         const deps = { ...makeDeps(db), isBillingEnabledForIndustry };
         const result = await runBillingAdminAction(action, { ...input, reason: REASON }, makeOperator(), deps);
         expect(result.applied).toBe(true);

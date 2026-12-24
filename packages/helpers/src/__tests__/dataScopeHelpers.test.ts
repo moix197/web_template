@@ -11,7 +11,7 @@ const TENANT = "64b000000000000000000001";
 const ME = "64b0000000000000000000aa";
 
 function makeUserTenant(overrides: Partial<DataScopeUserTenant> = {}): DataScopeUserTenant {
-    return { _id: ME, role: "user", tenantId: { _id: TENANT, industry: "weddings" }, ...overrides };
+    return { _id: ME, role: "user", tenantId: { _id: TENANT, industry: "workshop" }, ...overrides };
 }
 
 describe("buildDataScopeFilter", () => {

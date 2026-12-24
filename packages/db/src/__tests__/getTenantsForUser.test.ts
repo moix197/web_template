@@ -65,7 +65,7 @@ describe("getTenantsForUser — projection contract", () => {
                 _id: "tenant-1",
                 name: "Studio Azul",
                 slug: "studio-azul",
-                industry: "weddings",
+                industry: "workshop",
                 status: "active",
                 language: "es",
                 timezone: "America/New_York",

@@ -28,7 +28,7 @@ const projectsCfg = {
 const commentsCfg = { data: { scope: "related" } };
 
 function makeUserTenant(role: string, overrides: Record<string, unknown> = {}) {
-    return { _id: ME, role, tenantId: { _id: TENANT, industry: "weddings" }, ...overrides };
+    return { _id: ME, role, tenantId: { _id: TENANT, industry: "workshop" }, ...overrides };
 }
 
 /** memberships: scopeIds the caller is a member of, per scope; `comments.distinct("scope")`. */
@@ -71,7 +71,7 @@ beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
-describe("buildReadableItemFilter: visibility-configured category (weddings projects)", () => {
+describe("buildReadableItemFilter: visibility-configured category (workshop projects)", () => {
     it.each(["owner", "admin"])("leaves %s (global visibility) with the tenant pin only", async (role) => {
         const models = makeModels({});
         expect(await build("projects", projectsCfg, role, models)).toEqual({ _id: ITEM, tenantId: TENANT });
@@ -79,7 +79,7 @@ describe("buildReadableItemFilter: visibility-configured category (weddings proj
     });
 
     it("lets a scoped role reach an item it is a member of", async () => {
-        const filter = await build("projects", projectsCfg, "projectDirector", makeModels({ projects: [ITEM] }));
+        const filter = await build("projects", projectsCfg, "technician", makeModels({ projects: [ITEM] }));
         expect(filter).toEqual(expect.objectContaining({ _id: ITEM, tenantId: TENANT }));
         expect(membershipIds(filter)).toEqual([ITEM]);
         // Visibility rules path: public for every role, private only for the creator.
@@ -87,14 +87,14 @@ describe("buildReadableItemFilter: visibility-configured category (weddings proj
     });
 
     it("constrains a scoped role without membership to the rule-visible items only", async () => {
-        const filter = await build("projects", projectsCfg, "projectDirector", makeModels({}));
+        const filter = await build("projects", projectsCfg, "technician", makeModels({}));
         expect(membershipIds(filter)).toEqual([]);
         expect(JSON.stringify(filter.$and)).not.toContain(ITEM);
     });
 
     it("fails closed when the visibility builder throws", async () => {
         await expect(
-            build("projects", projectsCfg, "projectDirector", makeModels({}, { failMemberships: true })),
+            build("projects", projectsCfg, "technician", makeModels({}, { failMemberships: true })),
         ).rejects.toThrow("We couldn't get the data");
     });
 
@@ -104,7 +104,7 @@ describe("buildReadableItemFilter: visibility-configured category (weddings proj
                 category: "projects",
                 id: ITEM,
                 cfgForCat: projectsCfg,
-                userTenant: makeUserTenant("projectDirector", { _id: undefined }),
+                userTenant: makeUserTenant("technician", { _id: undefined }),
                 userToken: { id: "u1" },
                 models: makeModels({}) as never,
             }),
@@ -114,7 +114,7 @@ describe("buildReadableItemFilter: visibility-configured category (weddings proj
 
 describe("buildReadableItemFilter: related scope (comments)", () => {
     it("matches comments of a parent the caller can read", async () => {
-        const filter = await build("comments", commentsCfg, "videographer", makeModels({ tasks: [PARENT] }));
+        const filter = await build("comments", commentsCfg, "technician", makeModels({ tasks: [PARENT] }));
         expect(filter).toEqual({
             _id: ITEM,
             tenantId: TENANT,
@@ -123,7 +123,7 @@ describe("buildReadableItemFilter: related scope (comments)", () => {
     });
 
     it("matches nothing when the caller can't read any parent", async () => {
-        const filter = await build("comments", commentsCfg, "videographer", makeModels({}));
+        const filter = await build("comments", commentsCfg, "technician", makeModels({}));
         expect(filter.$and).toEqual([{ _id: { $in: [] } }]);
     });
 
@@ -147,7 +147,7 @@ describe("buildReadableItemFilter: categories without visibility", () => {
                 category: "projects",
                 id: { $ne: null },
                 cfgForCat: projectsCfg,
-                userTenant: makeUserTenant("projectDirector"),
+                userTenant: makeUserTenant("technician"),
                 userToken: { id: "u1" },
                 models: models as never,
             }),
@@ -162,7 +162,7 @@ describe("buildCallerVisibility reuse (bulkUpdate)", () => {
         const visibility = await buildCallerVisibility({
             category: "projects",
             cfgForCat: projectsCfg,
-            userTenant: makeUserTenant("projectDirector"),
+            userTenant: makeUserTenant("technician"),
             userToken: { id: "u1" },
             models: models as never,
         });
@@ -172,7 +172,7 @@ describe("buildCallerVisibility reuse (bulkUpdate)", () => {
             category: "projects",
             id: ITEM,
             cfgForCat: projectsCfg,
-            userTenant: makeUserTenant("projectDirector"),
+            userTenant: makeUserTenant("technician"),
             userToken: { id: "u1" },
             models: models as never,
             visibility,

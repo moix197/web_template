@@ -40,7 +40,7 @@ const CONFIG = {
     })),
 };
 const MEMBER = { userId: "u1", tenantId: "t1" };
-const PROJECT = { _id: "p1", seqId: 7, title: "Acme wedding", eventDate: "2999-01-01" };
+const PROJECT = { _id: "p1", seqId: 7, title: "Acme repair", eventDate: "2999-01-01" };
 
 const makeSeed = (overrides: Partial<DashboardSeed> = {}): DashboardSeed => ({
     ...MEMBER,
@@ -183,7 +183,7 @@ describe("DashboardDataContainer with lists the server already read", () => {
     });
 
     it("finds an item created after the list was read, once the list is cleared", async () => {
-        const created = { _id: "p2", seqId: 8, title: "New wedding" };
+        const created = { _id: "p2", seqId: 8, title: "New repair" };
         vi.mocked(getCall).mockResolvedValue({ result: { value: [created, PROJECT], allowed: true } });
         const { result } = renderHook(useCtx, {
             wrapper: ({ children }) => <Dashboard seed={makeSeed()}>{children}<ItemPage id="8" /></Dashboard>,
@@ -197,7 +197,7 @@ describe("DashboardDataContainer with lists the server already read", () => {
     });
 
     it("does not keep the rows of a list request that started before the item was created", async () => {
-        const created = { _id: "p2", seqId: 8, title: "New wedding" };
+        const created = { _id: "p2", seqId: 8, title: "New repair" };
         let answerOld: (response: unknown) => void = () => {};
         vi.mocked(getCall).mockReturnValueOnce(new Promise((resolve) => { answerOld = resolve; }));
         const seed = makeSeed({ lists: makeSeed().lists.filter(({ category }) => category !== "projects") });
@@ -419,21 +419,21 @@ describe("server rendering", () => {
     );
 
     it("puts each user's own rows in the HTML and keeps nothing for the next", () => {
-        const rival = makeSeed({ userId: "u2", tenantId: "t2", lists: [{ category: "projects", rows: [{ ...PROJECT, title: "Rival wedding" }] }] });
+        const rival = makeSeed({ userId: "u2", tenantId: "t2", lists: [{ category: "projects", rows: [{ ...PROJECT, title: "Rival repair" }] }] });
         const own = renderToString(page(makeSeed()));
         const other = renderToString(page(rival, { userId: "u2", activeTenantId: "t2" }));
         const none = renderToString(page(null));
 
-        expect(own).toContain("Acme wedding");
-        expect(own).not.toContain("Rival wedding");
-        expect(other).toContain("Rival wedding");
-        expect(other).not.toContain("Acme wedding");
-        expect(none).not.toMatch(/wedding/i);
+        expect(own).toContain("Acme repair");
+        expect(own).not.toContain("Rival repair");
+        expect(other).toContain("Rival repair");
+        expect(other).not.toContain("Acme repair");
+        expect(none).not.toMatch(/repair/i);
     });
 
     it("keeps every table row directly in the table, so browsers read the HTML as React wrote it", () => {
         const { container } = render(page(makeSeed()));
         expect(container.querySelector("a tr")).toBeNull();
-        expect(screen.getByText("Acme wedding").closest("a")?.getAttribute("href")).toBe("/dashboard/acme/projects/p1");
+        expect(screen.getByText("Acme repair").closest("a")?.getAttribute("href")).toBe("/dashboard/acme/projects/p1");
     });
 });

@@ -29,7 +29,7 @@ describe("fixtures/makeTenant", () => {
         const t = makeTenant();
         expect(t._id).toMatch(/^[a-f0-9]{24}$/);
         expect(t.status).toBe("active");
-        expect(t.industry).toBe("weddings");
+        expect(t.industry).toBe("workshop");
         expect(t.slug).toBe("test-tenant-1");
     });
 
@@ -52,7 +52,7 @@ describe("fixtures/makeTenant", () => {
         const t = makeTenant({ status: "paused", slug: "custom" });
         expect(t.status).toBe("paused");
         expect(t.slug).toBe("custom");
-        expect(t.industry).toBe("weddings"); // default preserved
+        expect(t.industry).toBe("workshop"); // default preserved
     });
 
     it("produces a mongoose-castable _id", () => {

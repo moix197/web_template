@@ -41,7 +41,7 @@ function makeTenant(overrides: Row = {}): Row {
         name: "Studio Azul",
         slug: "studio-azul",
         status: "paused",
-        industry: "weddings",
+        industry: "workshop",
         createdAt: CREATED,
         branding: { logoUrl: "x" },
         ...overrides,
@@ -134,7 +134,7 @@ describe("searchTenantsForOperator", () => {
                 name: "Studio Azul",
                 slug: "studio-azul",
                 status: "paused",
-                industry: "weddings",
+                industry: "workshop",
                 createdAt: CREATED.toISOString(),
             },
         ]);

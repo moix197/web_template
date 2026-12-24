@@ -90,7 +90,7 @@ async function seedTenantWithSubscription(opts: SeedSubscriptionOptions = {}) {
         _id: tenantId,
         name: `Tenant ${tenantId.toString().slice(-4)}`,
         slug: `tenant-${tenantId.toString().slice(-8)}`,
-        industry: "weddings",
+        industry: "system",
         plan: "paid",
         status: opts.tenantStatus ?? "paused",
     });

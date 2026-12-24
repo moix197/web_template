@@ -78,7 +78,7 @@ function makeUserTenant(overrides?: Partial<UserTenantContext>): UserTenantConte
   return {
     _id: "ut-001",
     role: "owner",
-    tenantId: { _id: "tenant-001", industry: "weddings" },
+    tenantId: { _id: "tenant-001", industry: "workshop" },
     ...overrides,
   };
 }

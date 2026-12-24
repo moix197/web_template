@@ -43,13 +43,13 @@ function makeTenant(overrides?: { language?: string; name?: string }) {
     return {
         _id: "tenant-1",
         tenantId: "tenant-1",
-        name: overrides?.name ?? "Acme Weddings",
+        name: overrides?.name ?? "Acme Repairs",
         language: overrides?.language,
     };
 }
 
-const TENANT_NAME = "Acme Weddings";
-const TENANT_SLUG = "acme-weddings";
+const TENANT_NAME = "Acme Repairs";
+const TENANT_SLUG = "acme-repairs";
 const TENANT_ID = "tenant-1";
 const RECIPIENT_NAME = "Jane Doe";
 const DAYS_REMAINING = 7;

@@ -132,7 +132,7 @@ describe("convertStringDatesToDateObjects — missing tenantTimezone falls back 
 
 describe("convertStringDatesToDateObjects — non-date fields untouched", () => {
     it("leaves non-date fields and empty date strings as-is", () => {
-        const values = makeValues({ title: "Smith Wedding", eventDate: "" });
+        const values = makeValues({ title: "Smith Repair", eventDate: "" });
 
         const result = convertStringDatesToDateObjects(
             values,
@@ -143,7 +143,7 @@ describe("convertStringDatesToDateObjects — non-date fields untouched", () => 
             "America/Argentina/Buenos_Aires",
         );
 
-        expect(result.title).toBe("Smith Wedding");
+        expect(result.title).toBe("Smith Repair");
         // empty string is not converted to a Date
         expect(result.eventDate).toBe("");
         // tenantId preserved

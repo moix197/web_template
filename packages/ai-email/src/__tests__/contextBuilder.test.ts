@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Mock } from "vitest";
 import type { DbReadQuery } from "@moix197/email-integrations";
-import { buildContext, DEFAULT_CONTEXT_SCOPES } from "../pipeline/contextBuilder";
+import { buildContext } from "../pipeline/contextBuilder";
 import type { ContextBuilderParams, ContextBuilderConfig, ContextBuilderDeps } from "../pipeline/contextBuilder";
 import type { ContextCategory, ContextData } from "../types";
 
@@ -20,7 +20,7 @@ function makeParams(overrides: Partial<ContextBuilderParams> = {}): ContextBuild
         tenantId: TENANT_ID,
         integrationId: INTEGRATION_ID,
         intent: "inquiry",
-        industry: "weddings",
+        industry: "workshop",
         senderEmail: SENDER_EMAIL,
         threadId: THREAD_ID,
         ...overrides,
@@ -30,12 +30,12 @@ function makeParams(overrides: Partial<ContextBuilderParams> = {}): ContextBuild
 function makeConfig(overrides: Partial<ContextBuilderConfig> = {}): ContextBuilderConfig {
     return {
         contextCategories: {
-            weddings: {
+            workshop: {
                 inquiry: ["contacts", "weddings", "applied_plans"],
                 booking_request: ["contacts", "weddings", "applied_plans", "tasks"],
                 payment_question: ["contacts", "invoices", "plans"],
             },
-            gyms: {
+            kiosk: {
                 inquiry: ["contacts", "applied_plans"],
             },
         },
@@ -223,7 +223,7 @@ describe("buildContext", () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
         routeDb(mockGetDataFromDb, { contact: [makeContact()], categories: { secrets: [{ _id: "s1" }] } });
 
-        const config = makeConfig({ contextCategories: { weddings: { inquiry: ["secrets"] } } });
+        const config = makeConfig({ contextCategories: { workshop: { inquiry: ["secrets"] } } });
         const result = await buildContextData(makeParams(), config, deps);
 
         expect(callsFor(mockGetDataFromDb, "secrets")).toHaveLength(0);
@@ -235,18 +235,12 @@ describe("buildContext", () => {
         routeDb(mockGetDataFromDb, { contact: [makeContact()], categories: { memberships: [{ _id: "m1" }] } });
 
         const config = makeConfig({
-            contextCategories: { gyms: { inquiry: ["memberships"] } },
+            contextCategories: { kiosk: { inquiry: ["memberships"] } },
             contextScopes: { memberships: { kind: "contactRef", field: "contactId" } },
         });
-        await buildContext(makeParams({ industry: "gyms" }), config, deps);
+        await buildContext(makeParams({ industry: "kiosk" }), config, deps);
 
         expect(callsFor(mockGetDataFromDb, "memberships")[0]!.data).toEqual({ contactId: CONTACT_ID, tenantId: TENANT_ID });
-    });
-
-    it("exposes default scope rules for every category used by the shipped aiEmailConfig", () => {
-        for (const category of ["contacts", "weddings", "applied_plans", "tasks", "invoices", "plans", "addons"]) {
-            expect(DEFAULT_CONTEXT_SCOPES[category]).toBeDefined();
-        }
     });
 
     // ── Happy path ───────────────────────────────────────────────────────────

@@ -89,12 +89,12 @@ describe("observabilityMiddleware", () => {
         it("resolves 'body.category' from ctx.body", () => {
             const deps = makeDeps();
             const middleware = createObservabilityMiddleware(deps);
-            const ctx = makeCtx({ body: { category: "weddings" } });
+            const ctx = makeCtx({ body: { category: "repairs" } });
             const cfg = makeCfg({ category: "body.category" });
 
             middleware.before(ctx, cfg);
 
-            expect(ctx.state.get("observability.category")).toBe("weddings");
+            expect(ctx.state.get("observability.category")).toBe("repairs");
         });
 
         it("falls back to 'unknown' when body.category is missing", () => {

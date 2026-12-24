@@ -13,14 +13,14 @@ const MEMBER = "64b7f0c2a1b2c3d4e5f60720";
 const PROJECT = "64b7f0c2a1b2c3d4e5f60730";
 const TASK = "64b7f0c2a1b2c3d4e5f60731";
 
-// Mirrors weddings: scope/scopeId to projects + afterUpdate updateItem { _id: "scopeId" } on projects.
-const weddingsCfg = {
-    data: { name: "weddings", model: "weddings", scope: "all" },
+// A child item: scope/scopeId to projects + afterUpdate updateItem { _id: "scopeId" } on projects.
+const repairsCfg = {
+    data: { name: "repairs", model: "repairs", scope: "all" },
     forms: {
         update: {
             afterUpdate: [
                 { type: "updateItem", category: "projects", filter: { _id: "scopeId" } },
-                { type: "updateItem", category: "weddings", filter: { _id: "_id" } },
+                { type: "updateItem", category: "repairs", filter: { _id: "_id" } },
             ],
         },
     },
@@ -31,10 +31,10 @@ const shootCfg = {
     data: { name: "shoot_sessions", model: "shoot_sessions" },
     forms: { update: { afterUpdate: [{ type: "updateItem", category: "tasks", filter: { _id: "linkedTaskId" } }] } },
 };
-const configs = { weddings: weddingsCfg, projects: projectsCfg, tasks: tasksCfg, shoot_sessions: shootCfg };
+const configs = { repairs: repairsCfg, projects: projectsCfg, tasks: tasksCfg, shoot_sessions: shootCfg };
 
 function makeUserTenant(role = "member") {
-    return { _id: MEMBER, role, tenantId: { _id: TENANT, industry: "videography" } };
+    return { _id: MEMBER, role, tenantId: { _id: TENANT, industry: "workshop" } };
 }
 
 function makeCtx(rows: unknown[] = [{ _id: PROJECT }], role = "member") {
@@ -48,7 +48,7 @@ function makeCtx(rows: unknown[] = [{ _id: PROJECT }], role = "member") {
 describe("collectParentReferences", () => {
     it("finds scopeId and hook target ids, deduped, skipping self `_id` targets", () => {
         const refs = collectParentReferences({
-            cfgForCat: weddingsCfg,
+            cfgForCat: repairsCfg,
             values: { scope: "projects", scopeId: PROJECT, tenantId: TENANT },
             configs,
         });
@@ -59,7 +59,7 @@ describe("collectParentReferences", () => {
         expect(
             collectParentReferences({ cfgForCat: tasksCfg, values: { scope: "nope", scopeId: PROJECT }, configs }),
         ).toEqual([]);
-        expect(collectParentReferences({ cfgForCat: weddingsCfg, values: { title: "x" }, configs })).toEqual([]);
+        expect(collectParentReferences({ cfgForCat: repairsCfg, values: { title: "x" }, configs })).toEqual([]);
     });
 
     it("uses the current item's scope when an update changes only scopeId", () => {
@@ -119,7 +119,7 @@ describe("assertParentReferencesReadable", () => {
         const { ctx, getDataFromDb } = makeCtx();
         await assertParentReferencesReadable({
             ...ctx,
-            cfgForCat: weddingsCfg,
+            cfgForCat: repairsCfg,
             values: { scope: "projects", scopeId: PROJECT, tenantId: "64b7f0c2a1b2c3d4e5f60799" },
         });
         expect(getDataFromDb).toHaveBeenCalledWith(
@@ -134,7 +134,7 @@ describe("assertParentReferencesReadable", () => {
     it("rejects a parent the caller can't read (another member's project / other tenant)", async () => {
         const { ctx } = makeCtx([]);
         await expect(
-            assertParentReferencesReadable({ ...ctx, cfgForCat: weddingsCfg, values: { scope: "projects", scopeId: PROJECT } }),
+            assertParentReferencesReadable({ ...ctx, cfgForCat: repairsCfg, values: { scope: "projects", scopeId: PROJECT } }),
         ).rejects.toThrow(/Parent item not found/);
     });
 
@@ -143,7 +143,7 @@ describe("assertParentReferencesReadable", () => {
         await expect(
             assertParentReferencesReadable({
                 ...ctx,
-                cfgForCat: weddingsCfg,
+                cfgForCat: repairsCfg,
                 values: { scope: "projects", scopeId: { $ne: null } },
             }),
         ).rejects.toThrow(/Invalid reference/);
@@ -152,7 +152,7 @@ describe("assertParentReferencesReadable", () => {
 
     it("owner/admin bypasses the parent's user scope but stays pinned to the tenant", async () => {
         const { ctx, getDataFromDb } = makeCtx([{ _id: PROJECT }], "owner");
-        await assertParentReferencesReadable({ ...ctx, cfgForCat: weddingsCfg, values: { scope: "projects", scopeId: PROJECT } });
+        await assertParentReferencesReadable({ ...ctx, cfgForCat: repairsCfg, values: { scope: "projects", scopeId: PROJECT } });
         expect(getDataFromDb.mock.calls[0]![0].data).toEqual({ _id: PROJECT, tenantId: TENANT });
     });
 
@@ -163,7 +163,7 @@ describe("assertParentReferencesReadable", () => {
     ])("rejects a reference that is %s instead of normalising it, without querying", async (_label, scopeId) => {
         const { ctx, getDataFromDb } = makeCtx();
         await expect(
-            assertParentReferencesReadable({ ...ctx, cfgForCat: weddingsCfg, values: { scope: "projects", scopeId } }),
+            assertParentReferencesReadable({ ...ctx, cfgForCat: repairsCfg, values: { scope: "projects", scopeId } }),
         ).rejects.toThrow(/Invalid reference/);
         expect(getDataFromDb).not.toHaveBeenCalled();
     });
@@ -187,7 +187,7 @@ describe("assertParentReferencesReadable", () => {
         const { ctx, getDataFromDb } = makeCtx();
         await assertParentReferencesReadable({
             ...ctx,
-            cfgForCat: weddingsCfg,
+            cfgForCat: repairsCfg,
             values: { scope: "projects", scopeId: new Types.ObjectId(PROJECT) },
         });
         expect(getDataFromDb.mock.calls[0]![0].data).toEqual(expect.objectContaining({ _id: PROJECT }));
@@ -195,13 +195,13 @@ describe("assertParentReferencesReadable", () => {
 
     it("rejects an unknown client scope when scopeId is a hook target", () => {
         expect(() =>
-            collectParentReferences({ cfgForCat: weddingsCfg, values: { scope: "nope", scopeId: PROJECT }, configs }),
+            collectParentReferences({ cfgForCat: repairsCfg, values: { scope: "nope", scopeId: PROJECT }, configs }),
         ).toThrow(/Invalid reference in "scope"/);
     });
 
     it("does nothing when no reference is written", async () => {
         const { ctx, getDataFromDb } = makeCtx();
-        await assertParentReferencesReadable({ ...ctx, cfgForCat: weddingsCfg, values: { title: "x" } });
+        await assertParentReferencesReadable({ ...ctx, cfgForCat: repairsCfg, values: { title: "x" } });
         expect(getDataFromDb).not.toHaveBeenCalled();
     });
 });

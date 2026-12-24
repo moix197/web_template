@@ -46,7 +46,7 @@ const baseGuardResult = {
     userTenant: {
         _id: "ut1",
         role: "admin",
-        tenantId: { _id: "t1", industry: "weddings" },
+        tenantId: { _id: "t1", industry: "workshop" },
     },
     roles: { systemRole: "owner", tenantRole: "admin" },
     enforced: { system: ["owner"], tenant: [], action: "create" as const },

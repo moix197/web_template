@@ -28,7 +28,7 @@ function makeParams(overrides: Partial<SendGmailReplyParams> = {}): SendGmailRep
     return {
         tokens: { accessToken: "acc_token", refreshToken: "ref_token", tokenExpiry: Date.now() + 3600_000 },
         to: "client@example.com",
-        subject: "Wedding inquiry",
+        subject: "Repair inquiry",
         body: "Thank you for your inquiry.",
         inReplyTo: "<msg-001@gmail.com>",
         references: "<msg-001@gmail.com>",
@@ -110,17 +110,17 @@ describe("sendGmailReply", () => {
     // ─── Re: prefix ──────────────────────────────────────────────────────────
 
     it("prepends Re: to subject when not already present", async () => {
-        await sendGmailReply(makeParams({ subject: "Wedding inquiry" }));
+        await sendGmailReply(makeParams({ subject: "Repair inquiry" }));
 
         const rawDecoded = Buffer.from(mockSend.mock.calls[0]![0].requestBody.raw, "base64").toString("utf-8");
-        expect(rawDecoded).toContain("Subject: Re: Wedding inquiry");
+        expect(rawDecoded).toContain("Subject: Re: Repair inquiry");
     });
 
     it("does NOT double-prepend Re: when subject already starts with Re:", async () => {
-        await sendGmailReply(makeParams({ subject: "Re: Wedding inquiry" }));
+        await sendGmailReply(makeParams({ subject: "Re: Repair inquiry" }));
 
         const rawDecoded = Buffer.from(mockSend.mock.calls[0]![0].requestBody.raw, "base64").toString("utf-8");
-        expect(rawDecoded).toContain("Subject: Re: Wedding inquiry");
+        expect(rawDecoded).toContain("Subject: Re: Repair inquiry");
         expect(rawDecoded).not.toContain("Subject: Re: Re:");
     });
 

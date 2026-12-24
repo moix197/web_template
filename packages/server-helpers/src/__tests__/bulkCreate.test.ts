@@ -79,7 +79,7 @@ function makeUserTenant() {
   return {
     _id: "ut-bulk-001",
     role: "owner",
-    tenantId: { _id: "tenant-bulk-001", industry: "weddings" },
+    tenantId: { _id: "tenant-bulk-001", industry: "workshop" },
   };
 }
 

@@ -54,7 +54,7 @@ const fakeModels = {
 const fakeUser: HookUserContext = {
     userTenant: {
         _id: "ut_001",
-        tenantId: { _id: "tenant_abc", industry: "weddings" },
+        tenantId: { _id: "tenant_abc", industry: "workshop" },
         display: { name: "Test User", email: "test@example.com" },
     },
 };

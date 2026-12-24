@@ -32,7 +32,7 @@ describe("integration harness smoke test", () => {
         expect(found).toEqual(expect.objectContaining({
             _id: tenant._id,
             status: "active",
-            industry: "weddings",
+            industry: "workshop",
             slug: tenant.slug,
         }));
     });

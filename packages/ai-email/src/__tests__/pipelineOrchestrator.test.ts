@@ -120,13 +120,13 @@ const mockPipelineConfig: AiEmailPipelineConfig = {
     autoDraftIntents: ["inquiry", "booking_request", "follow_up", "payment_question", "rescheduling"],
     skipIntents: ["spam", "vendor_outreach", "calendar_invite", "newsletter", "unrelated"],
     contextCategories: {
-        weddings: {
-            inquiry: ["contacts", "weddings"],
-            booking_request: ["contacts", "weddings", "tasks"],
+        workshop: {
+            inquiry: ["contacts", "repairs"],
+            booking_request: ["contacts", "repairs", "tasks"],
         },
     },
     toneInstructions: {
-        weddings: "Respond warmly and professionally.",
+        workshop: "Respond warmly and professionally.",
     },
 };
 
@@ -219,8 +219,8 @@ type TenantFixture = { _id: string; name?: string; industry?: string; businessNa
 function makeTenant(overrides: Partial<TenantFixture> = {}): TenantFixture {
     return {
         _id: TENANT_ID,
-        name: "Smith Wedding Co",
-        industry: "weddings",
+        name: "Smith Repair Co",
+        industry: "workshop",
         ...overrides,
     };
 }
@@ -870,7 +870,7 @@ describe("runContextBuild", () => {
             .mockResolvedValueOnce([draft])
             .mockResolvedValueOnce(makeEmail())
             .mockResolvedValueOnce([makeTenant()])
-            .mockResolvedValueOnce([{ content: "Always mention our wedding packages", status: "active" }]); // aiContexts
+            .mockResolvedValueOnce([{ content: "Always mention our repair packages", status: "active" }]); // aiContexts
 
         vi.mocked(buildContext).mockResolvedValue(contextData);
 
@@ -881,7 +881,7 @@ describe("runContextBuild", () => {
                 customUpdateField: expect.objectContaining({
                     $set: expect.objectContaining({
                         contextSnapshot: expect.objectContaining({
-                            aiContextContent: "Always mention our wedding packages",
+                            aiContextContent: "Always mention our repair packages",
                         }),
                     }),
                 }),
@@ -1128,7 +1128,7 @@ describe("runDraftGeneration", () => {
         vi.mocked(deps.getDataFromDb)
             .mockResolvedValueOnce([draft])
             .mockResolvedValueOnce(makeEmail())
-            .mockResolvedValueOnce([makeTenant({ industry: "weddings" })]);
+            .mockResolvedValueOnce([makeTenant({ industry: "workshop" })]);
 
         vi.mocked(generateDraft).mockResolvedValue({
             draftReply: "Reply",
@@ -2807,7 +2807,7 @@ describe("prompt size budget (AI_LLM_MAX_INPUT_CHARS) and leak-check sources", (
         const contextSnapshot: ContextData = {
             ...makeContextData(),
             contactInfo: { email: "client@example.com", name: "Client" },
-            categories: [{ category: "weddings", items: [{ notes: "n".repeat(400) }] }],
+            categories: [{ category: "repairs", items: [{ notes: "n".repeat(400) }] }],
             threadHistory: Array.from({ length: 5 }, (_, i) => ({
                 subject: `Earlier ${i}`,
                 from: "client@example.com",
@@ -2833,7 +2833,7 @@ describe("prompt size budget (AI_LLM_MAX_INPUT_CHARS) and leak-check sources", (
     it("fails the draft without spending LLM budget when even the fixed prompt does not fit", async () => {
         process.env.AI_LLM_MAX_INPUT_CHARS = "8000";
         const deps = makeDeps({
-            pipelineConfig: { ...mockPipelineConfig, toneInstructions: { weddings: "t".repeat(9000) } },
+            pipelineConfig: { ...mockPipelineConfig, toneInstructions: { workshop: "t".repeat(9000) } },
         });
         vi.mocked(deps.getDataFromDb)
             .mockResolvedValueOnce([makeDraft({ status: "building_context", contextSnapshot: makeContextData() })])

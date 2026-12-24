@@ -11,7 +11,7 @@ const ITEM = "64b7f0c2a1b2c3d4e5f60719";
 const ME = "64b7f0c2a1b2c3d4e5f6071b";
 
 function makeUserTenant(overrides: Record<string, unknown> = {}) {
-    return { _id: ME, role: "user", tenantId: { _id: TENANT, industry: "weddings" }, ...overrides };
+    return { _id: ME, role: "user", tenantId: { _id: TENANT, industry: "workshop" }, ...overrides };
 }
 
 const build = (category: string, cfgForCat: unknown, userTenant = makeUserTenant()) =>

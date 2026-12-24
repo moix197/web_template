@@ -4,7 +4,7 @@ import { sanitizeRichTextHtml } from "@moix197/helpers/src/sanitizeHtml";
 import { buildCategorySchema, validateValuesFromDataModelAndReturnOnlyValidOnes } from "../../index";
 import type { RuleContext } from "../rules/ruleContext";
 
-// Literal fixtures modelled on real configs (tasks / weddings `couple.*` /
+// Literal fixtures modelled on real configs (tasks / nested `couple.*` /
 // quote line items); never imported from base-app.
 
 const HEX = "64b7f0c2a1b2c3d4e5f60718";

@@ -40,7 +40,7 @@ function makeContext(
         userRole: "user",
         tenantId: new Types.ObjectId(),
         isTenantOwner: false,
-        industry: "weddings",
+        industry: "workshop",
         ...overrides,
     };
 }

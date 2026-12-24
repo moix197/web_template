@@ -552,7 +552,7 @@ describe("emailIngestWorker — afterNew hook lookups", () => {
 });
 
 describe("emailIngestWorker — tenant feature gate (gmail off)", () => {
-    const BILLED_TENANT = "tenant_weddings";
+    const BILLED_TENANT = "tenant_workshop";
     const GMAIL_OFF_TENANT = "tenant_poc_a";
     const isTenantFeatureEnabled = vi.fn(async (tenantId: string) => tenantId !== GMAIL_OFF_TENANT);
 

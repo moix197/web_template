@@ -108,7 +108,7 @@ describe("explainCategory", () => {
         });
 
         vi.mocked(getRbacRegistry).mockResolvedValue({
-            weddings: {
+            workshop: {
                 owner: {
                     permissions: ["tasks:create", "tasks:read", "tasks:update", "tasks:delete"],
                 },
@@ -123,7 +123,7 @@ describe("explainCategory", () => {
         expect(result.dataQuality.hasRbac).toBe(true);
         expect(result.schema).not.toBeNull();
         expect(result.lifecycle).toHaveProperty("beforeNew");
-        expect(result.rbac.permissions).toHaveProperty("weddings");
+        expect(result.rbac.permissions).toHaveProperty("workshop");
     });
 
     it("returns completeness: partial when config has lifecycle but no schema and no RBAC", async () => {
@@ -138,7 +138,7 @@ describe("explainCategory", () => {
         vi.mocked(getModelSchema).mockResolvedValue(null);
 
         vi.mocked(getRbacRegistry).mockResolvedValue({
-            weddings: {
+            workshop: {
                 owner: {
                     permissions: ["tasks:read"],
                 },

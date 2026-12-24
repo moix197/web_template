@@ -36,7 +36,7 @@ function makeModel(tenantScoped = true) {
 }
 
 function makeModels() {
-    return { weddings: makeModel(), tasks: makeModel(), tenants: makeModel(false) };
+    return { repairs: makeModel(), tasks: makeModel(), tenants: makeModel(false) };
 }
 
 beforeEach(() => {
@@ -48,7 +48,7 @@ describe("buildHookWriteFilter", () => {
         expect(
             buildHookWriteFilter({
                 filter: { scopeId: PROJECT, kind: "edit" },
-                category: "weddings",
+                category: "repairs",
                 model: makeModel(),
                 tenantId: TENANT,
             }),
@@ -129,11 +129,11 @@ describe("updateItemFromHook", () => {
     it("writes by the full filter when the hook filter has no _id", async () => {
         const models = makeModels();
         await updateItemFromHook(
-            { category: "weddings", data: { title: "x" }, models, filter: { scopeId: PROJECT } },
+            { category: "repairs", data: { title: "x" }, models, filter: { scopeId: PROJECT } },
             TENANT,
         );
         expect(updateDocument).toHaveBeenCalledWith(
-            models.weddings,
+            models.repairs,
             { scopeId: PROJECT, tenantId: TENANT },
             { title: "x" },
             null,
@@ -145,7 +145,7 @@ describe("updateItemFromHook", () => {
     it("uses modelKey to pick the model", async () => {
         const models = makeModels();
         await updateItemFromHook(
-            { category: "wedding_tasks", modelKey: "tasks", data: {}, models, filter: { _id: ITEM } },
+            { category: "appointments", modelKey: "tasks", data: {}, models, filter: { _id: ITEM } },
             TENANT,
         );
         expect(updateItemFromDb).toHaveBeenCalledWith(expect.objectContaining({ modelKey: "tasks" }));
@@ -163,12 +163,12 @@ describe("updateItemFromHook", () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
         vi.mocked(updateDocument).mockResolvedValueOnce(updateResult(0));
         await updateItemFromHook(
-            { category: "weddings", data: { secret: "s3cr3t" }, models: makeModels(), filter: { scopeId: PROJECT } },
+            { category: "repairs", data: { secret: "s3cr3t" }, models: makeModels(), filter: { scopeId: PROJECT } },
             TENANT,
         );
         expect(warn).toHaveBeenCalledTimes(1);
         const message = String(warn.mock.calls[0]![0]);
-        expect(message).toContain('"weddings"');
+        expect(message).toContain('"repairs"');
         expect(message).toContain(TENANT);
         expect(message).not.toContain("s3cr3t");
         warn.mockRestore();
@@ -187,7 +187,7 @@ describe("runConfigActions updateItem filter", () => {
     it("passes the full resolved filter and modelKey for a non-_id filter", async () => {
         const cb = vi.fn().mockResolvedValue({});
         await runConfigActions({
-            config: [{ type: "updateItem", category: "weddings", modelKey: "weddings", filter: { scopeId: "_id", status: "active" } }],
+            config: [{ type: "updateItem", category: "repairs", modelKey: "repairs", filter: { scopeId: "_id", status: "active" } }],
             values: { _id: PROJECT, tenantId: TENANT },
             cb,
             getCb: vi.fn().mockResolvedValue(null),
@@ -196,7 +196,7 @@ describe("runConfigActions updateItem filter", () => {
         expect(cb).toHaveBeenCalledWith(
             expect.objectContaining({
                 isUpdate: true,
-                modelKey: "weddings",
+                modelKey: "repairs",
                 filter: { scopeId: PROJECT, status: "active" },
             }),
         );
