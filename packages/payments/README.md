@@ -175,7 +175,7 @@ A valid signature only proves the event came from the provider **for the verifyi
 | Event | Tenants checked before any write | Target resolution |
 |---|---|---|
 | `subscription.*` (PayPal `BILLING.SUBSCRIPTION.*`, `PAYMENT.SALE.COMPLETED`; MP `subscription_preapproval` authorized/cancelled/paused, `subscription_authorized_payment` approved/rejected/cancelled, `payment` with a `:proration` reference) | `event.tenantId` (system) + `referenceTenantId` (MP `external_reference` prefix) | Subscription by its stored provider subscription id (`providerSubscription.id`; rows without one: through the checkout session while it exists), or by `subscriptionId` from the reference, always in the system tenant |
-| `payment.completed` / `payment.failed` (PayPal `PAYMENT.CAPTURE.COMPLETED` / `DENIED`) | tenant of the signed `custom_id` | Invoice `<tenantId>:<invoiceId>` in that tenant |
+| `payment.completed` / `payment.failed` (PayPal `PAYMENT.CAPTURE.COMPLETED` / `DENIED` / `DECLINED`) | tenant of the signed `custom_id` | Invoice `<tenantId>:<invoiceId>` in that tenant |
 | `payment.refunded` / `payment.reversed` (PayPal `PAYMENT.CAPTURE.REFUNDED`, `PAYMENT.REFUND.COMPLETED`, `PAYMENT.CAPTURE.REVERSED`, `PAYMENT.SALE.REFUNDED`, `PAYMENT.SALE.REVERSED`; MP `payment` and `subscription_authorized_payment` refunded / charged_back) | owner of the stored transaction (+ reference cross-check) | Transaction by provider + provider payment id across tenants |
 | `ignored` | — | — |
 

@@ -146,7 +146,7 @@ async function undoPlanEnd(args: {
     userTenantId: string;
 }): Promise<void> {
     const { current, hadScheduled, periodEnd, systemTenantId } = args;
-    const endsAnyway = Boolean(current.paypalCancelledAt) || periodEnd.getTime() <= Date.now();
+    const endsAnyway = Boolean(current.paypalCancelledAt) || (Boolean(current.cancelAt) && periodEnd.getTime() <= Date.now());
     if (endsAnyway || (await findScheduledRowId(args))) return;
     await updateItemFromDb({
         category: "subscriptions",

@@ -871,12 +871,17 @@ describe("POST /api/payments/subscription downgrade", () => {
             expect(restores()).toEqual([]);
         });
 
+        it("keeps a plan whose renewal is only late", async () => {
+            await fail({ currentPeriodEnd: new Date("2020-01-01") }, [], []);
+            expect(restores()).toEqual([expect.objectContaining({ id: CURRENT_ID, data: { cancelAt: null } })]);
+        });
+
         it("gives back an end date the plan had of its own", async () => {
             await fail({ cancelAt: earlier }, [], []);
             expect(restores()).toEqual([expect.objectContaining({ data: { cancelAt: earlier } })]);
         });
 
-        it.each([["already cancelled at PayPal", { paypalCancelledAt: earlier }], ["past its period", { currentPeriodEnd: new Date("2020-01-01") }]])(
+        it.each([["already cancelled at PayPal", { paypalCancelledAt: earlier }], ["that was ending and is past its period", { currentPeriodEnd: new Date("2020-01-01"), cancelAt: new Date("2020-01-01") }]])(
             "a plan %s still ends", async (_name, current) => {
                 await fail(current, [], []);
                 expect(restores()).toEqual([]);
