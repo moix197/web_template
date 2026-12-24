@@ -168,7 +168,7 @@ export interface ProductRole {
     readonly rank: number;
     /** Other roles of the industry whose rights it also has. */
     readonly inherits?: readonly string[];
-    /** `"visits:read"`, `"visits:*"`. What is not listed is refused. */
+    /** `"visits:read"`, `"visits:*"`. What is not listed is refused. The dashboard needs `"tenants:read"` and `"userTenants:read"`. */
     readonly permissions: readonly string[];
     /** The only fields it may use, by category and action. */
     readonly fieldPermissions?: Readonly<Record<string, Readonly<Partial<Record<"create" | "read" | "update" | "delete", ProductFieldList>>>>>;

@@ -18,7 +18,7 @@ const nurse: ProductRole = {
     key: "nurse",
     label: "Nurse",
     rank: 40,
-    permissions: ["visits:read", "visits:update", "contacts:*", "tenants:read"],
+    permissions: ["visits:read", "visits:update", "contacts:*", "tenants:read", "userTenants:read"],
     fieldPermissions: { visits: { update: ["title"] } },
 };
 const headNurse: ProductRole = { key: "headNurse", label: "Head nurse", rank: 45, inherits: ["nurse"], permissions: ["rooms:*"], globalVisibility: ["visits"] };
@@ -115,6 +115,7 @@ describe("startup stops on a product role", () => {
         ["with an empty list by parent", { fieldPermissions: { comments: { read: {} } } }, /cannot be empty/],
         ["with an unknown action", { fieldPermissions: { visits: { write: ["title"] } } } as never, /"write" is not an action/],
         ["that inherits the owner", { inherits: ["owner"], permissions: [] }, /through "owner"/],
+        ["whose people could not open the dashboard", { permissions: ["visits:read", "tenants:read"] }, /it needs userTenants:read/],
         ["that inherits a role that is not there", { inherits: ["doctor"] }, /"doctor", which is not a role/],
     ])("%s", async (_name, change, message) => refuse(change).toThrow(message));
 

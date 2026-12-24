@@ -19,6 +19,8 @@ const SHARED_CATEGORIES: readonly string[] = [
 ];
 /** The workspace, its members and their roles: only core's roles change them. Invites are core's alone. */
 const READ_ONLY_CATEGORIES: readonly string[] = ["tenants", "userTenants", "roles"];
+/** The dashboard loads these first and stops when they are refused. */
+const NEEDED_PERMISSIONS: readonly string[] = ["tenants:read", "userTenants:read"];
 
 /** Names that mean something in core besides its role sets: account roles and names listed in category configs. */
 const OTHER_CORE_NAMES: readonly string[] = ["user", "banned", "visitor", "admin", "power_admin"];
@@ -102,10 +104,13 @@ function withInherited(role: RoleTemplate, roles: IndustryRoles, seen: Set<RoleT
 }
 
 function assertGrants(role: RoleTemplate, roles: IndustryRoles, own: readonly string[]): void {
-    for (const source of withInherited(role, roles)) {
+    const sources = [...withInherited(role, roles)];
+    for (const source of sources) {
         const problem = grantsProblem(source, own);
         if (problem) throw new Error(source === role ? problem : `through "${source.key}": ${problem}`);
     }
+    const missing = NEEDED_PERMISSIONS.filter((needed) => !sources.some(({ permissions }) => permissions.includes(needed)));
+    if (missing.length > 0) throw new Error(`it needs ${missing.join(" and ")}, or its people cannot open the dashboard`);
 }
 
 function addToIndustry(core: IndustryRoles, added: readonly ProductRole[], own: readonly string[], reserved: ReadonlySet<string>): IndustryRoles {
