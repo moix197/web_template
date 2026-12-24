@@ -70,6 +70,9 @@ function toResponse(outcome: CaptureOutcome): CaptureResponse {
         case "recorded": {
             const { capture, result } = outcome;
             if (capture.status === "failed") return declined("new_order");
+            if (capture.status === "refunded") {
+                return { err: true, message: "This payment was refunded. You can pay again.", data: { retry: "new_order" } };
+            }
             return {
                 message:
                     result.invoiceStatus === "paid"
@@ -176,8 +179,11 @@ async function captureCheckout(): Promise<CaptureResponse> {
             resolveProvider: (account) => resolveTenantProvider(tenantId, account.provider, String(account.merchantAccountId)),
         },
     });
-    // An order refused for good must not be handed out again by the checkout route.
-    if (outcome.state === "rejected" && !outcome.sameOrderCanRetry) {
+    // An order used up without a payment must not be handed out again by the checkout route.
+    const orderUsedUp =
+        (outcome.state === "rejected" && !outcome.sameOrderCanRetry) ||
+        (outcome.state === "recorded" && outcome.capture.status === "refunded");
+    if (orderUsedUp) {
         await updateItemFromDb({
             category: "checkoutSessions",
             id: checkoutSession._id.toString(),

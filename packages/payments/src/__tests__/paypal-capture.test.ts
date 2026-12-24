@@ -63,6 +63,20 @@ describe("capturePayment errors", () => {
     });
 });
 
+describe("capturePayment answers", () => {
+    it("reads the capture", async () => {
+        execute.mockResolvedValue(order("COMPLETED"));
+        expect(await provider.capturePayment("O-1")).toEqual({ captureId: "CAP-1", status: "paid", amount: 57, currency: "USD" });
+    });
+
+    it("completed without naming the capture: outcome unknown, never a payment of 0", async () => {
+        execute.mockResolvedValue(order(undefined, "COMPLETED"));
+        const error = await provider.capturePayment("O-1").catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(Error);
+        expect(error).not.toBeInstanceOf(CaptureRejectedError);
+    });
+});
+
 describe("findCapture", () => {
     it.each([
         ["COMPLETED", "paid"],

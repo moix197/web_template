@@ -25,6 +25,7 @@ vi.mock("@moix197/next-server", async (original) => ({
 import { POST as captureRoute } from "@/app/api/payments/capture/route";
 
 const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
 const newId = () => new mongoose.Types.ObjectId();
 
 /** Orders PayPal has captured, and how the next capture call behaves. */
@@ -127,6 +128,50 @@ describe("two captures of one invoice at the same instant", () => {
     });
 });
 
+describe("a pending capture PayPal settles without a notification reaching us", () => {
+    const settle = (orderId: string, status: CaptureResponse["status"]) => {
+        const capture = captured.get(orderId);
+        if (capture) captured.set(orderId, { ...capture, status });
+    };
+    const agePayment = (ms: number) =>
+        Transactions.collection.updateOne({ transactionId: "CAP-A" }, { $set: { createdAt: new Date(Date.now() - ms) } });
+    beforeEach(async () => {
+        captureStatus = "pending";
+        await capture("A");
+        captureStatus = "paid";
+        capturePayment.mockClear();
+    });
+
+    it.each([["the next day", DAY], ["after two weeks", 14 * DAY]])("paid, %s: recorded, not charged again", async (_label, age) => {
+        settle("A", "paid");
+        await agePayment(age);
+        expect(await capture("B")).toMatchObject({ err: true, message: expect.stringContaining("not charged again") });
+        expect(capturePayment).not.toHaveBeenCalled();
+        expect(await Transactions.find().lean()).toEqual([expect.objectContaining({ transactionId: "CAP-A", status: "paid" })]);
+        expect((await readInvoice()).status).toBe("paid");
+    });
+
+    it("declined: another order pays at once", async () => {
+        settle("A", "failed");
+        expect(await capture("B")).toMatchObject({ data: { invoiceStatus: "paid" } });
+        expect(moneyTaken()).toBe(1);
+    });
+
+    it("still pending after two weeks: not charged again", async () => {
+        await agePayment(14 * DAY);
+        expect((await capture("B")).message).toContain("being processed");
+        expect(capturePayment).not.toHaveBeenCalled();
+    });
+
+    it("PayPal can no longer be asked: blocked for a week, not for ever", async () => {
+        findCapture.mockRejectedValue(new Error("no such account"));
+        expect((await capture("B")).message).toContain("being processed");
+        await agePayment(8 * DAY);
+        expect(await capture("B")).toMatchObject({ data: { invoiceStatus: "paid" } });
+        findCapture.mockImplementation(async (orderId: string) => captured.get(orderId) ?? null);
+    });
+});
+
 describe("a crash between the lock and PayPal's answer", () => {
     /** The attempt for `orderId` died; `charged`: PayPal had already taken the money. */
     async function crash(orderId: string, charged: boolean) {
@@ -183,12 +228,20 @@ describe("a crash between the lock and PayPal's answer", () => {
         expect(moneyTaken()).toBe(1);
     });
 
+    it("the money had moved: found however long ago it was", async () => {
+        await crash("A", true);
+        await ageClaim(8 * DAY);
+        expect(await capture("B")).toMatchObject({ err: true, message: expect.stringContaining("not charged again") });
+        expect(moneyTaken()).toBe(1);
+        expect((await readInvoice()).status).toBe("paid");
+    });
+
     it("the account is gone for good: not blocked for ever", async () => {
         await crash("A", false);
         await Invoice.updateOne({ _id: invoiceId }, { $set: { "captureClaim.merchantAccountId": newId() } });
         await ageClaim(10 * MINUTE);
         expect((await capture("B")).err).toBe(true);
-        await ageClaim(8 * 24 * 60 * MINUTE);
+        await ageClaim(8 * DAY);
         expect(await capture("B")).toMatchObject({ data: { invoiceStatus: "paid" } });
     });
 });
@@ -200,6 +253,15 @@ describe("no clear answer from PayPal", () => {
         };
         expect(await capture("A")).toMatchObject({ data: { invoiceStatus: "paid" } });
         expect(await Transactions.countDocuments()).toBe(1);
+    });
+
+    it("a payment refunded before it was recorded: says so and lets the payer start again", async () => {
+        beforeAnswer = (orderId) => {
+            captured.set(orderId, { captureId: `CAP-${orderId}`, status: "refunded", amount: 57, currency: "USD" });
+            throw new Error("Request timed out");
+        };
+        expect(await capture("A")).toMatchObject({ err: true, message: expect.stringContaining("refunded"), data: { retry: "new_order" } });
+        expect(await CheckoutSession.findOne({ providerSessionId: "A" }).lean()).toMatchObject({ status: "canceled" });
     });
 
     it("nothing can be found out: the invoice stays closed until it can", async () => {

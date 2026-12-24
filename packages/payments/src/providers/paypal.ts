@@ -320,7 +320,10 @@ export class PayPalProvider implements PaymentProvider {
      * Maps the raw PayPal capture response into a normalized CaptureResponse.
      */
     async capturePayment(orderId: string): Promise<CaptureResponse> {
-        return this.toCaptureResponse(await this.captureOrder(orderId), orderId);
+        const answer = await this.captureOrder(orderId);
+        // Without a capture there is no amount or id to record: the caller looks the order up.
+        if (!readFirstCapture(answer)) throw new Error("PayPal answered the capture without naming it");
+        return this.toCaptureResponse(answer, orderId);
     }
 
     /**
