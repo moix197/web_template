@@ -4,6 +4,21 @@ What each template version brings to the apps built on it. Newest first. The ver
 
 An entry has the heading `## 1.2.3 (date)` and says what is new, then, where they apply: **Your app must** (major versions), **New settings** and **Migrations**.
 
+## Unreleased (1.1.0)
+
+- **Members can pick a customer.** With the standard roles, a member now sees all contacts of their workspace: name, email, phones, type, roles, currency, status and the fields the app added. They cannot add, change or delete one. It counts for every member as soon as the app runs this version, also in existing workspaces. Viewers and roles an app wrote itself stay as they were.
+- **Stored contact fields that no form shows cannot be guessed.** Reads never returned a contact's tax id, notes, addresses or bank details; now filters on them are ignored too, for every role. A category can name such fields in `data.privateFields`.
+- "Create New" inside a choice of records only shows to people who may create one.
+- **Old pictures are gone** (38 MB): the sample book pages in `public/images/book/`, `public/images/bg/leather_bg.png` with the Tailwind class `bg-leatherBg`, and the test files in `public/uploads/`. Nothing in the template used them.
+
+**Check in your app**
+
+- **Did you add a field to contacts that members should not see?** Members now read it. Give the industry its own role set, without `contacts:read` for members, before you take this version.
+- If the industry uses the standard roles, the list in `__tests__/product/` of what each role can read gains `contacts` for `member`. Look at the difference, then accept it with `npx vitest run --root apps/base-app src/__tests__/product -u`.
+- If your pages, or book pages and links stored in your database, use one of the old pictures, copy it to `public/product/` first and change the address.
+
+**New settings**: none. **Migrations**: none.
+
 ## 1.0.0 (December 2026)
 
 The first version that apps can start from and be updated from.
