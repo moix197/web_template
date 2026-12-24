@@ -61,6 +61,15 @@ describe("parseFiltersAndSort with fieldAccess", () => {
         });
     });
 
+    it("drops private fields, also as an exact match, unless the caller may read them", () => {
+        const contacts = { data: { privateFields: ["taxId", "vendorProfile"] }, forms: { read: { values: [{ name: "title" }] } } };
+        const declared = getDeclaredCategoryFields(contacts);
+        const hidden = JSON.stringify({ taxId: "20-1", "vendorProfile.blocked": true, _sort: "taxId" });
+        const { filterQuery, sortObject } = parseFiltersAndSort(hidden, undefined, { readable: ["title"], declared });
+        expect({ filterQuery, sortObject }).toEqual({ filterQuery: {}, sortObject: {} });
+        expect(parseFiltersAndSort('{"taxId":"20"}', undefined, { readable: ["taxId"], declared }).filterQuery).toEqual({ taxId: { $regex: "20", $options: "i" } });
+    });
+
     it("is unchanged without fieldAccess", () => {
         const { filterQuery } = parseFiltersAndSort(JSON.stringify({ salary: "9" }));
         expect(filterQuery).toEqual({ salary: { $regex: "9", $options: "i" } });

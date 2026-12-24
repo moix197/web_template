@@ -7852,7 +7852,20 @@
     },
     "icon": "[Function ImBooks]",
     "navOrder": 4
-   }
+   },
+   "privateFields": [
+    "givenName",
+    "familyName",
+    "companyName",
+    "addresses",
+    "taxId",
+    "customerProfile",
+    "vendorProfile",
+    "tags",
+    "notes",
+    "userTenantId",
+    "seqId"
+   ]
   },
   "allowCreateInBulk": true,
   "postCreationBehavior": {

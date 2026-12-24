@@ -8,6 +8,7 @@ import type {
     RadioChildFieldDef,
     CustomActionDef,
     RelatedSectionDef,
+    ScopedCategoryPermissions,
 } from "@moix197/helpers";
 
 /** Form values: field names (dot paths for nested fields) to values. */
@@ -112,6 +113,8 @@ export interface FormsCategoryConfig {
             readonly fieldList?: readonly unknown[];
         };
     };
+    /** The role's rights, added by the server; missing when it has none on the category. */
+    readonly perm?: ScopedCategoryPermissions;
 }
 
 /** Category name -> config, as the dashboard hands it to forms. */

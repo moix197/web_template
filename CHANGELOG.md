@@ -12,6 +12,7 @@ An entry has the heading `## 1.2.3 (date)` and says what is new, then, where the
 - **A sold plan keeps what it included.** Each sale of a plan now stores a copy of the plan's contents: its features, the lists your app adds to plans, and fields you added. Changing the plan later no longer changes what was sold. Email drafts use the copy. No screen of the template shows a sold plan's contents; one of your own should read `planContents` of the sale, not the plan. It can be missing (the plan was deleted before the update, or an old copy of the app sold it while the update ran): then show the plan as it is today, or say that the contents are unknown. Whoever may read sold plans also sees this copy, with the fields your app added to plans.
 - **You can name the fields an email draft gets** of your app's own records: `fields` in the `aiEmail` rules, now for every kind of rule.
 - **`planFields` in `aiEmail`** names what a draft may say of the plans on offer besides core's fields, such as `"includedSessions.label"`. What you already name in the `details` of sold plans counts too.
+- **Members can pick a customer.** With the standard roles, a member now sees all contacts of their workspace: name, email, phones, type, roles, currency, status and the fields the app added. They cannot add, change or delete one. It counts for every member as soon as the app runs this version, also in existing workspaces. Viewers stay as they were, and so do roles an app wrote itself, unless they inherit from `member`.
 
 ### Repaired
 
@@ -27,8 +28,22 @@ An entry has the heading `## 1.2.3 (date)` and says what is new, then, where the
 - Fields your app added to contacts, invoices or add-ons no longer reach the drafts. Fields and lists it added to plans only do when it names them (`planFields`).
 - `details` of sold plans can only name what the sale keeps: `desc`, `features`, `interval`, your lists and added fields. For the name and the price, name the sale's own `planName` and `totalPrice` in `fields`. Any other name is left out, with a warning at startup.
 - A long list in a draft's context is cut between two entries where possible, and ends in `…`.
+- **Stored contact fields that no form shows cannot be guessed.** Reads never returned a contact's tax id, notes, addresses or bank details; now filters on them are ignored too, for every role and also in `readWorkspaceItems`. A category can name such fields in `data.privateFields`.
+- "Create New" inside a choice of records only shows to people who may create one, and the on/off switch of a record someone may only read cannot be clicked.
 
 What was already sent to the AI provider cannot be taken back. Contexts stored with older drafts still hold the full contact in your own database; they are not sent any more.
+
+### Removed
+
+- **Old pictures are gone** (38 MB): the sample book pages in `public/images/book/`, `public/images/bg/leather_bg.png` with the Tailwind class `bg-leatherBg`, and the test files in `public/uploads/`. Nothing in the template used them.
+
+**Check in your app**
+
+- **Did you add a field to contacts that members should not see?** Members now read it. Give the industry its own role set, without `contacts:read` for members, before you take this version.
+- **Do you have a role with `inherits: ["member"]`?** It gets the contacts too. List its permissions yourself if it should not.
+- **Does your code filter contacts** by one of the fields named in `privateFields` in `data/config/contacts.ts` (such as `taxId`, `companyName`, `tags` or `seqId`)? That filter no longer counts, so it answers with all contacts. Look the contact up on the server with `getDataFromDb` and the workspace's `tenantId` instead.
+- If the industry uses the standard roles, the list in `__tests__/product/` of what each role can read gains `contacts` for `member`. Look at the difference, then accept it with `npx vitest run --root apps/base-app src/__tests__/product -u`.
+- If your pages, or book pages and links stored in your database, use one of the old pictures, copy it to `public/product/` first and change the address.
 
 **New settings**
 

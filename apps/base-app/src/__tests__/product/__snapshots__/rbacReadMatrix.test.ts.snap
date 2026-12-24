@@ -7,6 +7,7 @@ exports[`roles of the registered industries > readable categories per role 1`] =
     "visits",
   ],
   "services/member": [
+    "contacts",
     "orders",
     "userPreferences",
     "userTenants",

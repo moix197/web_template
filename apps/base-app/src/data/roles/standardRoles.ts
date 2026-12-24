@@ -16,7 +16,7 @@ export const OWNER_FIELD_LIMITS = {
 
 /**
  * owner: everything, on every item of the workspace. member: create/read/update on the industry's own
- * categories, read the workspace and its members, own preferences. viewer:
+ * categories, read the workspace, its members and all its contacts (to pick a customer), own preferences. viewer:
  * read-only on own categories and the workspace, own membership and preferences. Only owner
  * manages members, roles, invites and the workspace.
  */
@@ -29,10 +29,13 @@ export function buildStandardRoles(ownCategoryKeys: readonly string[]): Industry
             rank: 50,
             permissions: [
                 ...ownCategoryKeys.flatMap((c) => [`${c}:create`, `${c}:read`, `${c}:update`]),
+                "contacts:read",
                 "tenants:read",
                 "userTenants:read",
                 "userPreferences:*",
             ],
+            // Without it a member would see only the contacts linked to their own membership.
+            globalVisibility: ["contacts"],
         },
         viewer: {
             key: "viewer",

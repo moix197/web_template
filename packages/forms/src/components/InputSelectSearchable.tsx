@@ -64,6 +64,7 @@ interface InputSelectSearchableProps {
     setters?: FormSetters;
     cb?: AutoSaveCallback;
     // Inline creation props
+    /** Offers "Create New" to roles that may create in the category the options come from. */
     allowAddNew?: boolean;
     config?: FormsConfigMap;
     activeTenant?: object | null;
@@ -140,6 +141,7 @@ function InputSelectSearchable({
     // Get category metadata for inline creation
     const categoryName = typeof options === "string" ? options : "";
     const categoryConfig = config?.[categoryName];
+    const canAddNew = allowAddNew && categoryConfig?.perm?.[categoryName]?.create === true;
     const singularName = String(categoryConfig?.data?.singularName || uiStrings.common.item[locale]);
 
     useEffect(() => {
@@ -275,8 +277,7 @@ function InputSelectSearchable({
                             </div>
                         )}
                         footer={
-                            allowAddNew &&
-                            categoryConfig && (
+                            canAddNew && (
                                 <div className="border-t border-third-darker dark:border-gray-hover">
                                     <SolidButton
                                         onClick={(e) => {
@@ -297,7 +298,7 @@ function InputSelectSearchable({
             </div>
 
             {/* Modal rendered outside dropdown to prevent conflicts */}
-            {allowAddNew && categoryConfig && (
+            {canAddNew && (
                 <LazyFormModal
                     show={showCreateModal}
                     onClose={() => setShowCreateModal(false)}
