@@ -220,7 +220,7 @@ function OptionsPage() {
             {existingValues?._id && (
                 <main className="flex-1  py-6 p-0 md:p-6 flex flex-wrap">
                     <div className="w-full text-center mb-8">
-                        <TitleXl>{uiStrings.nav.manageYourWorkspace[locale]}</TitleXl>
+                        <TitleXl as="h1">{uiStrings.nav.manageYourWorkspace[locale]}</TitleXl>
                     </div>
                     <MainWithTabs
                         existingValues={existingValues}

@@ -23,6 +23,7 @@ An entry has the heading `## 1.2.3 (date)` and says what is new, then, where the
 - **Subscribing with PayPal works again.** The PayPal button gave PayPal the app's own number of the subscription instead of PayPal's, so PayPal could not open it.
 - **"Payment Transactions" of an invoice is filled.** It was always empty. Whoever may read transactions (with the standard roles, the owner) sees number, amount, currency, status, provider and date; nothing else the provider sent.
 - **Lists inside a record show what you added, changed or deleted at once,** also in an app without live updates (such as on Vercel). A changed row shows when its form is closed. (Lists of your own with `showListInput` or `renderGroup` still need live updates to show a row changed in place.) The choice of plans is read again after a plan is added or changed.
+- **Names instead of ids.** A read-only choice, such as the customer of an order, shows the name, or "Not visible to you" for somebody who may not read that record. It showed the raw id. Rows of lists inside a record no longer link to an address with `//`, their tabs are real links, and page titles are headings that name what they show: "Members" instead of "userTenants".
 - **The home page of the platform's owner** no longer asks for books, which that role may not read.
 - **Screen readers can name** form fields, switches, the icon buttons of lists and of the side menu, and the button that removes a chosen option. The page also says which language it is in; before, it always said English.
 
@@ -42,6 +43,7 @@ An entry has the heading `## 1.2.3 (date)` and says what is new, then, where the
 - **Do you have a role with `fieldPermissions` for `notifications`?** The limit stays in the app, but the summary email always shows title and message. To mark as read it needs `read` and `readAt` under `update`.
 - The list in `__tests__/product/` of what each role can read gains `notifications` for every role that did not have it. Look at the difference, then accept it with `npx vitest run --root apps/base-app src/__tests__/product -u`. A test of your own that expects a role to be refused its notifications has to change too.
 - Does your own code or a test expect status 500 when somebody from outside the workspace is refused? It is 403 now, with `code: "forbidden"`.
+- Do your own tests or screens use the names of the categories contacts, expenses, workspaces, users or members? They now start with a capital letter ("Contacts").
 - Do your own tests look for a form field or an icon button by its name? They now find it by its label.
 - Does your code call `POST /api/payments/subscription` for PayPal itself? The answer has a new field, `paypalSubscriptionId`: that is the one to give to PayPal's button.
 

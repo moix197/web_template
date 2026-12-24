@@ -1381,12 +1381,12 @@
   "data": {
    "name": "tenants",
    "singularName": {
-    "en": "workspace",
-    "es": "espacio de trabajo"
+    "en": "Workspace",
+    "es": "Espacio de trabajo"
    },
    "pluralName": {
-    "en": "workspaces",
-    "es": "espacios de trabajo"
+    "en": "Workspaces",
+    "es": "Espacios de trabajo"
    },
    "hideFromNav": true
   },
@@ -7878,12 +7878,12 @@
   "data": {
    "name": "contacts",
    "singularName": {
-    "en": "contact",
-    "es": "contacto"
+    "en": "Contact",
+    "es": "Contacto"
    },
    "pluralName": {
-    "en": "contacts",
-    "es": "contactos"
+    "en": "Contacts",
+    "es": "Contactos"
    },
    "icon": "[Function FaUserFriends]",
    "navOrder": 4,
@@ -8559,12 +8559,12 @@
   "data": {
    "name": "expensesModel",
    "singularName": {
-    "en": "expense model",
-    "es": "modelo de gasto"
+    "en": "Expense model",
+    "es": "Modelo de gasto"
    },
    "pluralName": {
-    "en": "expenses models",
-    "es": "modelos de gastos"
+    "en": "Expenses models",
+    "es": "Modelos de gastos"
    }
   },
   "itemsTable": {
@@ -10438,12 +10438,12 @@
   "data": {
    "name": "users",
    "singularName": {
-    "en": "user",
-    "es": "usuario"
+    "en": "User",
+    "es": "Usuario"
    },
    "pluralName": {
-    "en": "users",
-    "es": "usuarios"
+    "en": "Users",
+    "es": "Usuarios"
    },
    "icon": "[Function FaUsers]",
    "hideFromNav": true

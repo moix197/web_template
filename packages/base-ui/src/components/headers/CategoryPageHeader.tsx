@@ -28,7 +28,7 @@ function CategoryPageHeader({
                         </div>
                     )}
                     <div className="flex items-center gap-2">
-                        <TitleLg>{title}</TitleLg>
+                        <TitleLg as="h1">{title}</TitleLg>
                         {itemCount != null && (
                             <Badge
                                 color="gray"

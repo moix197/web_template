@@ -111,6 +111,8 @@ const forms = {
     noFiltersApplied:   { en: "No filters applied",    es: "Sin filtros aplicados" },
     required:           { en: "Required",              es: "Requerido" },
     optional:           { en: "Optional",              es: "Opcional" },
+    /** In place of the name of a record this person may not see */
+    notVisibleToYou:    { en: "Not visible to you",    es: "No visible para ti" },
     /** A needed field was left empty. Uses interpolate(): the field's label */
     fieldRequired:      { en: "{{field}} is required", es: "El campo {{field}} es obligatorio" },
     /** Heading above the fields that failed validation */

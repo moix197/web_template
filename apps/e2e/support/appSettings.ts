@@ -39,6 +39,6 @@ export const hasPayments = usual?.features?.billing !== false && usual?.features
 
 export const contactTexts = {
     /** In the side menu; undefined when the app took contacts out of it. */
-    menu: contacts?.hideFromNav ? undefined : (contacts?.pluralName?.en ?? "contacts"),
+    menu: contacts?.hideFromNav ? undefined : (contacts?.pluralName?.en ?? "Contacts"),
     name: contacts?.formFields?.create?.displayName?.label?.en ?? contacts?.fields?.displayName?.label?.en ?? "Name",
 };
