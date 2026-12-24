@@ -77,7 +77,7 @@ Startup report (never logs values):
 
 Guards client-supplied redirect targets (`callbackUrl`, ...) against open redirects. Frontend-safe.
 
-- `isSafeRelativePath(url: unknown): url is string` — `true` only for a string that starts with exactly one `/` and contains no backslash or control character. Rejects `//host`, `/\host`, absolute URLs and schemes (`javascript:`, `data:`), non-strings.
+- `isSafeRelativePath(url: unknown): url is string` — `true` only for a string that starts with exactly one `/` and contains no backslash or control character. Rejects `//host`, `/\host`, dot segments that resolve to `//host` (`/.//host`), absolute URLs and schemes (`javascript:`, `data:`), non-strings.
 - `toSafeRelativePath(url: unknown, fallback: string): string` — `url` when safe, else `fallback` (e.g. `"/dashboard"`).
 
 ### `normalizeEmail.ts` — `normalizeEmail`
