@@ -645,7 +645,7 @@ describe("processNotificationJob — i18n Phase 3 (remaining configs)", () => {
 				_id: new Types.ObjectId(),
 				tenantId: TENANT_ID,
 				from: { email: "cliente@x.com" },
-				subject: "Cotización boda",
+				subject: "Cotización horno",
 			},
 			notification: {
 				title: { en: "New Email Received", es: "Nuevo correo recibido" },
@@ -658,7 +658,7 @@ describe("processNotificationJob — i18n Phase 3 (remaining configs)", () => {
 				linkTo: { category: "incomingEmails", itemId: "_id" },
 			},
 			expectedTitle: "Nuevo correo recibido",
-			expectedMessage: "Nuevo correo de cliente@x.com: Cotización boda",
+			expectedMessage: "Nuevo correo de cliente@x.com: Cotización horno",
 		},
 		{
 			name: "memberships (es-tenant): {title} token interpolated into Spanish",
@@ -669,7 +669,7 @@ describe("processNotificationJob — i18n Phase 3 (remaining configs)", () => {
 				tenantId: TENANT_ID,
 				scope: "repairs",
 				scopeId: new Types.ObjectId(),
-				title: "Boda García",
+				title: "Pedido García",
 			},
 			notification: {
 				title: { en: "Access Granted", es: "Acceso otorgado" },
@@ -682,7 +682,7 @@ describe("processNotificationJob — i18n Phase 3 (remaining configs)", () => {
 				linkTo: { category: "{scope}", itemId: "scopeId" },
 			},
 			expectedTitle: "Acceso otorgado",
-			expectedMessage: "Se te ha otorgado acceso a: Boda García",
+			expectedMessage: "Se te ha otorgado acceso a: Pedido García",
 		},
 	];
 
