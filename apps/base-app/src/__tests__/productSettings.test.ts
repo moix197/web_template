@@ -16,7 +16,7 @@ describe("this app's product settings", () => {
         ["environment rules", () => import("@/config/env/schema")],
     ])("%s are accepted by core", async (_name, load) => {
         await expect(load()).resolves.toBeDefined();
-    }), 30_000); // loads the app's real modules: over the default 5 s when the whole suite runs
+    }, 30_000); // loads the app's real modules: over the default 5 s when the whole suite runs
 
     it("every category of its industries has a data model that belongs to a workspace", async () => {
         const { settings } = await import("@moix197/product");
