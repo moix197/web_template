@@ -103,6 +103,60 @@ jobs:
       - name: Verify no standalone output
         run: test ! -d apps/base-app/.next/standalone
 
+  browser-tests:
+    name: Browser Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22.x
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cache the browser and the database program
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/mongodb-binaries
+          key: ${{ runner.os }}-browser-tests-${{ hashFiles('package-lock.json') }}
+
+      - name: Cache Next.js build cache
+        # Of its own: this build has other public settings than the one in "Lint and Build"
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: apps/base-app/.next/cache
+          key: ${{ runner.os }}-browser-build-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-browser-build-${{ hashFiles('package-lock.json') }}-
+            ${{ runner.os }}-browser-build-
+
+      - name: Build the app and run the browser tests
+        # Needs no secrets: every setting is made up (README "Browser tests")
+        run: npm run test:e2e
+
+      - name: Keep the report, screenshots and traces of a failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: browser-tests-report
+          path: |
+            apps/e2e/.output/report
+            apps/e2e/.output/app.log
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 7
+
   template-boundary:
     name: Template Boundary
     runs-on: ubuntu-latest

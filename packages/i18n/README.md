@@ -195,7 +195,7 @@ function PreAuthLocaleProvider(props: { initialLocale: Locale; children: React.R
 
 Client provider for pre-auth pages (`/login`, `/auth/verify`) that have no `LocaleProvider` above them. Seeds `LocaleContext` with a server-resolved `initialLocale` so `useLocale()` consumers render in the visitor's browser language on first paint instead of falling through to the `"en"` default.
 
-It is intentionally thin — it only wraps `LocaleContext.Provider` with local `useState`. The authed dashboard continues to use the richer `LocaleProvider` (DB-backed preference via `DashboardLocaleBridge`); do not use `PreAuthLocaleProvider` there.
+It is intentionally thin — it only wraps `LocaleContext.Provider` with local `useState` and, like `LocaleProvider`, keeps `<html lang>` on the language in use. The authed dashboard continues to use the richer `LocaleProvider` (DB-backed preference via `DashboardLocaleBridge`); do not use `PreAuthLocaleProvider` there.
 
 Mount it in a per-route Server Component layout, fed by `resolveInitialLocale` (see the server-side API section below for the full layout example):
 

@@ -4,6 +4,24 @@ What each template version brings to the apps built on it. Newest first. The ver
 
 An entry has the heading `## 1.2.3 (date)` and says what is new, then, where they apply: **Your app must** (major versions), **New settings** and **Migrations**.
 
+## Unreleased (1.2.0)
+
+### New
+
+- **Browser tests.** `npm run test:e2e` builds the app and uses it in a real browser: signing in, workspaces, roles, payments with a stand-in for PayPal, English and Spanish, a phone and basic accessibility. It uses a throwaway database and made-up settings, never your own. CI runs it in a job of its own. Your app adds tests of its own pages in `apps/e2e/tests/product/`. See "Browser tests" in the README.
+
+### Repaired
+
+- **Subscribing with PayPal works again.** The PayPal button gave PayPal the app's own number of the subscription instead of PayPal's, so PayPal could not open it.
+- **Lists inside a record show what you added, changed or deleted at once,** also in an app without live updates (such as on Vercel). A changed row shows when its form is closed. The choice of plans is read again after a plan is added or changed.
+- **The home page of the platform's owner** no longer asks for books, which that role may not read.
+- **Screen readers can name** form fields, switches, the icon buttons of lists and of the side menu, and the button that removes a chosen option. The page also says which language it is in; before, it always said English.
+
+**Check in your app**
+
+- Do your own tests look for a form field or an icon button by its name? They now find it by its label.
+- Does your code call `POST /api/payments/subscription` for PayPal itself? The answer has a new field, `paypalSubscriptionId`: that is the one to give to PayPal's button.
+
 ## 1.1.0 (24 December 2026)
 
 ### New

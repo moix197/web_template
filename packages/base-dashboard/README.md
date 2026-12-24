@@ -112,6 +112,12 @@ The config key is `headerActions` (mirrors `customActions` terminology). At rend
 
 ---
 
+### Related lists without live updates
+
+`ArrayList` and `RelatedItemWithList` do not depend on live updates (`NEXT_PUBLIC_REALTIME_DRIVER=none`) to show the person's own work: an added or deleted row shows at once, a changed one when its form closes. They clear the cache of the category for that. Do not clear it while a form is open: the list reloads and closes the form.
+
+---
+
 ### `RelatedItemWithList` — inline embed: `customActions` row + pending/empty state
 
 When a related entry is rendered in the inline (non-ArrayList) path (`showAsArrayList` absent or `false`), `RelatedItemWithList` now:

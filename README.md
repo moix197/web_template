@@ -56,6 +56,7 @@ npm run build     # Build for production
 ```
 ├── apps/
 │   ├── base-app/               # Main Next.js application
+│   ├── e2e/                    # Browser tests
 │   └── mcp-server/             # MCP server that describes this codebase to AI tools
 └── packages/
     ├── ai/                    # LLM client
@@ -135,7 +136,7 @@ Rules, checked by `apps/base-app/src/__tests__/productBoundary.test.ts`:
 
 **Still in core:** public API routes (no sign-in), demo data (`npm run seed:demo`), `npm run new:industry`, allowing something core's headers block (such as the camera), and email texts beyond English and Spanish.
 
-**Tests.** Core's tests run with a small neutral example app (`apps/base-app/src/__tests__/exampleApp/`: a `workshop` with repairs, appointments and inspections, and an empty `kiosk`) in place of what the app set, so an app that adds, changes or removes industries keeps them green. A core test uses the example's names, never the app's. The app's own tests go in `apps/base-app/src/__tests__/product/` (today one small example; database tests in `integration/product/`). `productSettings.test.ts` loads what the app really set, and `productRoutes.test.ts` checks its API routes.
+**Tests.** Core's tests run with a small neutral example app (`apps/base-app/src/__tests__/exampleApp/`: a `workshop` with repairs, appointments and inspections, and an empty `kiosk`) in place of what the app set, so an app that adds, changes or removes industries keeps them green. A core test uses the example's names, never the app's. The app's own tests go in `apps/base-app/src/__tests__/product/` (today one small example; database tests in `integration/product/`), its browser tests in `apps/e2e/tests/product/` (see "Browser tests"). `productSettings.test.ts` loads what the app really set, and `productRoutes.test.ts` checks its API routes.
 
 ## ⚡ Core Features
 
@@ -1359,7 +1360,7 @@ These fields continue to work but new code should use the `dates` array for indu
 
 -   **Headers** (`apps/base-app/next.config.mjs` `headers()`): `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY` + enforced CSP `frame-ancestors 'none'` (the app is not embedded anywhere), `Permissions-Policy`, and HSTS in production only. Works in both standalone and `VERCEL` builds.
 -   **CSP rollout**: the full policy ships as `Content-Security-Policy-Report-Only` (`cspReportOnly` in `next.config.mjs`). Watch the browser console for violations on real flows (PayPal, MercadoPago, Supabase storage, video embeds), adjust the allow-lists, then promote it by changing the header key to `Content-Security-Policy` (keep `'unsafe-inline'` for scripts until the theme bootstrap script uses a nonce).
--   **CI**: `npm audit --omit=dev --audit-level=high` is blocking: a new high/critical advisory in a production dependency fails CI, and so blocks deploys, until it is updated; the moderate report is non-blocking; CodeQL (public repos, or `CODEQL_ENABLED=true`) and gitleaks run in `.github/workflows/`; Dependabot opens weekly grouped npm and GitHub Actions updates. The secret scan covers every new commit of every push, merged ones included, and once a week the whole history (`scripts/secret-scan.mjs`); the gitleaks version and its fingerprint are pinned in `secret-scan.yml` and raised by hand. False alarms: `.gitleaks.toml` for patterns, `.gitleaksignore` for single findings.
+-   **CI**: `npm audit --omit=dev --audit-level=high` is blocking: a new high/critical advisory in a production dependency fails CI, and so blocks deploys, until it is updated; the moderate report is non-blocking; the browser tests run in a job of their own, without secrets, and keep their report for 7 days when they fail; CodeQL (public repos, or `CODEQL_ENABLED=true`) and gitleaks run in `.github/workflows/`; Dependabot opens weekly grouped npm and GitHub Actions updates. The secret scan covers every new commit of every push, merged ones included, and once a week the whole history (`scripts/secret-scan.mjs`); the gitleaks version and its fingerprint are pinned in `secret-scan.yml` and raised by hand. False alarms: `.gitleaks.toml` for patterns, `.gitleaksignore` for single findings.
 -   **Coverage**: `npm run test:coverage` prints a summary and writes `coverage/` (no thresholds yet).
 -   **Route boundaries**: `error.tsx`, `global-error.tsx`, `not-found.tsx` and `loading.tsx` in `apps/base-app/src/app` (plus dashboard `error.tsx`/`loading.tsx`) show a generic message with a retry button and never print the error message or stack. The manual PayPal harness at `/dashboard/[tenantSlug]/test-paypal-payment` returns 404 in production.
 
@@ -4386,6 +4387,7 @@ npm run lint             # ESLint, every workspace (turbo); no explicit `any` or
 npm run typecheck        # tsc --noEmit, every workspace (turbo); strict + noUncheckedIndexedAccess, tests included
 npm test                 # Vitest, all projects listed in vitest.config.ts
 npm run test:coverage    # Same, with v8 coverage report
+npm run test:e2e         # Builds the app and runs the browser tests (see "Browser tests"; runs in CI)
 npm run check:bundle     # After a build: fails if a main page's first-load JS (gzip) is over its budget (scripts/check-bundle-budget.mjs; runs in CI)
 npm run check:template   # Core belongs to the template, the product folder to the app (docs/template-updates.md; runs in CI)
 npm run template:update  # In an app: merge the next template version into the current branch
@@ -4427,6 +4429,63 @@ docker compose build                # Rebuild after code changes
 docker compose exec mongo mongosh  # Connect to the bundled local MongoDB shell
 rs.status()                         # Then, inside mongosh: replica set status
 ```
+
+## Browser tests
+
+`apps/e2e` opens the built app in a real browser (Playwright, Chromium) and uses it as people do. One command does everything, on Windows and on Linux:
+
+```bash
+npm run test:e2e                                   # build, then all tests
+npm run test:e2e -- --no-build                     # the build that is there already
+npm run test:e2e -- --no-build payments            # only files with this word in the name
+npm run test:e2e -- --no-build -g "phone"          # only tests with this word in the title
+npx playwright show-report apps/e2e/.output/report # the last report: a screenshot and a trace of every failure
+```
+
+The first run downloads the browser and the database program. The app's own log is `apps/e2e/.output/app.log`.
+
+**What it starts, and stops again.** The standalone build (as in the Docker image, without live updates and with the inline queue) on free ports; an empty MongoDB in memory; a mailbox that takes the app's mails; and a stand-in for PayPal that follows its public API documentation.
+
+**Nothing real is touched.**
+
+- The app gets made-up settings only. No `.env` file is applied and nothing else from your computer is passed on; the app stops if a setting appears that the tests did not make up.
+- The tests put a mark in the database they create. They refuse any database without that mark, or on another computer.
+- `setup/networkGuard.cjs` is loaded into the app's process by the tests (`node -r`), never by the app. It leads PayPal's addresses to the stand-in and refuses every other connection. So the app has no setting that could send payments elsewhere, and no hidden way to sign in: the tests read the code or link from the mail.
+
+**Where a test goes**
+
+| Folder in `apps/e2e/tests/` | What | Owner |
+| --- | --- | --- |
+| `core/` | What every app has: signing in, workspaces, roles, isolation, payments, languages, phone, accessibility | template |
+| `example/` | The example product; skipped in an app without the `services` industry | template |
+| `product/` | The app's own pages | app; the template never creates it |
+
+Core tests must pass in an app that replaced the example product. One that needs something an app can switch off, such as the standard roles or billing, skips and says why.
+
+**Writing one**
+
+```ts
+// apps/e2e/tests/product/weddings.spec.ts
+import { expect, test } from "../../support/test";
+
+test("a planner adds a wedding", async ({ newPerson }) => {
+    const planner = await newPerson(); // new, signed in, in a browser of their own
+    const workspace = await planner.createWorkspace();
+    await planner.open(workspace, "/weddings/new");
+    await planner.page.getByRole("textbox", { name: "Title", exact: true }).fill("Ada and Grace");
+    await planner.page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(planner.page).toHaveURL(/\/weddings\/\d+$/);
+});
+```
+
+- Import `test` from `support/test`, not from Playwright: it also fails a test when a page logs an error. `expectPageError` allows the ones a test provokes on purpose.
+- Every test makes its own people and workspace and depends on no other test. `Person` prepares data through the app's API (`create`, `addMember`, `list`); do on the screen only what the test is about.
+- Find things by role and label. Wait for what should appear (`await expect(...)`), never for a time.
+- Test few things, those that hurt most when they break; details belong in unit tests.
+- Failed tests are not tried again: one that only passes the second time is broken. For a bug you cannot fix now, keep the test and mark it with `test.fail(true, "KNOWN FAILURE: ...")`; it turns red once the bug is gone.
+- What is accepted today is in two places: `support/knownErrors.ts` (page errors) and `KNOWN_GAPS` in `support/accessibility.ts`.
+
+Email and PayPal have stand-ins. MercadoPago, Google sign-in, Gmail, AI drafts, file storage in Supabase and live updates have none, so no browser test covers them.
 
 ## Dependency updates
 
