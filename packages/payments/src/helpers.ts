@@ -78,7 +78,7 @@ export {
     isCheckoutParentModel,
     resolveCheckoutParent,
 } from "./helpers/checkoutParent";
-export type { CheckoutParent, CheckoutParentModel } from "./helpers/checkoutParent";
+export type { CheckoutParent, CheckoutParents } from "./helpers/checkoutParent";
 export {
     hasVerifiedPlatformPayment,
     latestVerifiedPaidPeriodEnd,

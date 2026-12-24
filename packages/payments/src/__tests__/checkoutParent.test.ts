@@ -40,6 +40,21 @@ describe("resolveCheckoutParent", () => {
         expect(resolveCheckoutParent({ planId: PLAN, parentModel: "Plan", parentId: OTHER })).toBeNull();
     });
 
+    it("accepts the app's own kinds, for that app only", () => {
+        const visit = { planId: PLAN, parentModel: "Visit", parentId: OTHER };
+        expect(resolveCheckoutParent({ ...visit, appParents: { Visit: "visits" } })).toEqual({ parentModel: "Visit", parentId: OTHER, category: "visits" });
+        expect(resolveCheckoutParent(visit)).toBeNull();
+    });
+
+    it("an app cannot open platform billing or replace core's kinds", () => {
+        const appParents = { Tenant: "tenants", Subscription: "subscriptions", Plan: "visits" };
+        for (const parentModel of ["Tenant", "Subscription"]) {
+            expect(resolveCheckoutParent({ planId: PLAN, parentModel, parentId: OTHER, appParents })).toBeNull();
+        }
+        expect(resolveCheckoutParent({ planId: PLAN, appParents })?.category).toBe("plans");
+        expect(isCheckoutParentModel("toString", appParents)).toBe(false);
+    });
+
     it("isCheckoutParentModel ignores prototype keys", () => {
         expect(isCheckoutParentModel("toString")).toBe(false);
         expect(isCheckoutParentModel("Plan")).toBe(true);

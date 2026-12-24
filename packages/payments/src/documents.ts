@@ -177,7 +177,7 @@ export interface ProviderSubscriptionRef {
 
 /** `subscriptions` (Subscription.model.ts). */
 export interface SubscriptionDoc extends TenantScopedDoc {
-    parentModel: "Tenant" | "Project";
+    parentModel: string;
     parent_id: DbId;
     planId?: DbId | null;
     planName?: string;

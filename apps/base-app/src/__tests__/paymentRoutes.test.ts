@@ -337,6 +337,25 @@ describe("POST /api/payments/checkout", () => {
         expect(provider.createOneTimePayment).toHaveBeenCalled();
     });
 
+    it("bills a record of the app's own category, only when it is in the caller's tenant", async () => {
+        const repair = "64b0000000000000000000e5";
+        const request = { planId: PLAN_ID, merchantAccountId: MA_ID, parentModel: "Repair", parentId: repair };
+        routeDb({ plans: [plan], merchantAccounts: [merchantAccount], repairs: [] });
+
+        expect((await (await post(checkoutPOST, request)).json()).err).toBe(true);
+        expect(payments.findOrCreatePaymentInvoice).not.toHaveBeenCalled();
+        expect(provider.createOneTimePayment).not.toHaveBeenCalled();
+
+        routeDb({ plans: [plan], merchantAccounts: [merchantAccount], repairs: [{ _id: repair }] });
+        payments.findOrCreatePaymentInvoice.mockResolvedValue(makeInvoice());
+
+        expect((await (await post(checkoutPOST, request)).json()).err).toBeFalsy();
+        expect(db.getDataFromDb).toHaveBeenCalledWith(expect.objectContaining({ category: "repairs", data: { _id: repair, tenantId: TENANT } }));
+        expect(payments.findOrCreatePaymentInvoice).toHaveBeenCalledWith(
+            expect.objectContaining({ tenantId: TENANT, parentModel: "Repair", parentId: repair, appParents: { Repair: "repairs" } }),
+        );
+    });
+
     it("defaults the invoice parent to the plan being charged", async () => {
         routeDb({ plans: [plan], merchantAccounts: [merchantAccount] });
         payments.findOrCreatePaymentInvoice.mockResolvedValue(makeInvoice());

@@ -1,4 +1,4 @@
-/** The example app's server settings: roles and stored fields. See `settings.ts`. */
+/** The example app's server settings: roles, stored fields and what can be paid for. See `settings.ts`. */
 import type { ProductModel, ProductRole, ProductServerSettings } from "@moix197/helpers";
 
 const DASHBOARD = ["tenants:read", "userTenants:read", "filterPresets:*", "userPreferences:*"];
@@ -63,4 +63,5 @@ const models = {
 export const serverSettings = {
     roles: { workshop: [coordinator, technician, apprentice], kiosk: [cashier] },
     models,
+    payments: { checkoutParents: { Repair: "repairs" }, recordParents: ["repairs"] },
 } satisfies ProductServerSettings;

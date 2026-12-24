@@ -1,4 +1,5 @@
 import { Schema, model, models, Types, type InferSchemaType, type Model } from "mongoose";
+import { paymentParents } from "../../lib/productPayments";
 
 // Subscription (recurring only)
 const subscriptionSchema = new Schema(
@@ -14,7 +15,7 @@ const subscriptionSchema = new Schema(
         parentModel: {
             type: String,
             required: true,
-            enum: ["Tenant", "Project"],
+            enum: ["Tenant", "Project", ...Object.keys(paymentParents.checkout)],
         },
 
         ownerType: {

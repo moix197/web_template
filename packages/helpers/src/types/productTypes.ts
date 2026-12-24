@@ -218,6 +218,18 @@ export interface ProductPlan {
     readonly entitlements?: readonly string[];
 }
 
+/** What people can pay for, besides core's plans. The lists are fixed when the server starts; a request can only pick from them. */
+export interface ProductPayments {
+    /**
+     * Records a one-time checkout may be for: the name stored on the invoice,
+     * then the app's category (`{ Visit: "visits" }`). The record must be in
+     * the caller's workspace. Never rename one that shipped.
+     */
+    readonly checkoutParents?: Readonly<Record<string, string>>;
+    /** The app's categories a stored payment (`payments`) may belong to. */
+    readonly recordParents?: readonly string[];
+}
+
 /**
  * Settings only the server reads (`@moix197/product/server`). They never reach
  * the browser. Leave out what the app does not need.
@@ -236,4 +248,5 @@ export interface ProductServerSettings {
     readonly migrations?: readonly ProductMigration[];
     /** The paid plans to create when missing, instead of core's example one. None are created while `SYSTEM_TENANT_ID` is set. */
     readonly plans?: readonly ProductPlan[];
+    readonly payments?: ProductPayments;
 }

@@ -1,5 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { activeTenantIdFromBody, requireRouteUserTenant } from "@/lib/routeContext";
+import { paymentParents } from "@/lib/productPayments";
 import { requirePaymentIndexes } from "@/lib/requirePaymentIndexes";
 import { getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
@@ -100,6 +101,7 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
         parentModel: validatedValues.parentModel,
         parentId: validatedValues.parentId,
         planId: validatedValues.planId,
+        appParents: paymentParents.checkout,
     });
     if (!parent) {
         return { err: true, message: "This item cannot be paid through checkout" };
@@ -245,6 +247,7 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
         plan,
         parentModel: parent.parentModel,
         parentId: parent.parentId,
+        appParents: paymentParents.checkout,
         provider: providerName,
         models: basicModels,
     });
