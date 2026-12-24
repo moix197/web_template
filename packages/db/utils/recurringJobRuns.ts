@@ -5,6 +5,8 @@ import type { Filter, FindOneAndUpdateOptions, UpdateSpec } from "./types";
 
 /** Minimal surface of the RecurringJobRun mongoose model. */
 export interface RecurringJobRunModel {
+    /** Mongoose's index build; the same promise on every call. */
+    init?(): PromiseLike<unknown>;
     findOneAndUpdate(filter: Filter, update: UpdateSpec, options: FindOneAndUpdateOptions): PromiseLike<unknown>;
 }
 
@@ -13,6 +15,18 @@ interface ClaimRecurringJobRunParams {
     key: string; // `${queueName}:${jobName}`
     occurrence: Date;
     runModel: RecurringJobRunModel; // RecurringJobRun model ({ tenantId, key, lastRunAt }, unique on tenantId+key)
+}
+
+/**
+ * On a new database the first claims would race the index build and both win.
+ * A failed build is logged and claims go on without it, as they did before.
+ */
+async function waitForUniqueIndex(runModel: RecurringJobRunModel): Promise<void> {
+    try {
+        await runModel.init?.();
+    } catch (error) {
+        console.error("[RecurringJobRun] unique index not built, a job may run twice:", error instanceof Error ? error.message : error);
+    }
 }
 
 /**
@@ -29,6 +43,7 @@ async function claimRecurringJobRun({
     runModel,
 }: ClaimRecurringJobRunParams): Promise<boolean> {
     await connectToDatabase();
+    await waitForUniqueIndex(runModel);
     const tenantObjectId =
         typeof tenantId === "string" ? new Types.ObjectId(tenantId) : tenantId;
 
