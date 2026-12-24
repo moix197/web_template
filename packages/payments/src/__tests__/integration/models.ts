@@ -116,7 +116,7 @@ const TenantSchema = new Schema(
         industry: {
             type: String,
             required: true,
-            enum: ["weddings", "gyms", "system", "lovebooks", "custom"],
+            enum: ["workshop", "system", "lovebooks", "custom"],
         },
         plan: { type: String, default: "starter" },
         status: { type: String, enum: LifecycleStatusValues, default: "active" },

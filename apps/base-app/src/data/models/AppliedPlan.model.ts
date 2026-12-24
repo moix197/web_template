@@ -52,7 +52,7 @@ const AppliedPlanSchema = new Schema<AppliedPlanDoc>(
         },
         seqId: { type: Number, required: true, index: true },
 
-        scope: { type: String, required: false }, // Dynamic collection name (e.g., "projects", "weddings")
+        scope: { type: String, required: false }, // The category of the record it belongs to
         scopeId: {
             type: Schema.Types.ObjectId,
             required: false,

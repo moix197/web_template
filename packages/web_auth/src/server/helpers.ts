@@ -204,8 +204,8 @@ function mergeFieldLists(
  * Recursively collects fieldPermissions from role inheritance chain
  * Merges permissions from parent roles, with child roles overriding parents
  *
- * @param industry - Industry key (e.g., "weddings", "gyms")
- * @param roleKey - Role key (e.g., "powerAdmin", "videographer")
+ * @param industry - Industry key (e.g., "workshop")
+ * @param roleKey - Role key (e.g., "admin", "technician")
  * @returns Merged fieldPermissions object or null if none found
  */
 function collectInheritedFieldPermissions(

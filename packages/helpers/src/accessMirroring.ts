@@ -141,8 +141,8 @@ export async function buildIndirectMembershipOperations(
             }
 
             // For indirect strategy: find documents where matchField equals source document's relation field
-            // Example: find weddings where wedding.projectId = task.projectId (both share same projectId)
-            // Or: find weddings where wedding.projectId = project._id (direct relationship)
+            // Example: find visits where visit.projectId = task.projectId (both share same projectId)
+            // Or: find visits where visit.projectId = project._id (direct relationship)
             const matchValue = target.relationField ? sourceDoc[target.relationField] : sourceDoc._id;
             const query = {
                 [target.matchField]: matchValue,

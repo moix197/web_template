@@ -14,7 +14,7 @@ const invoiceSchema = new Schema(
         },
         seqId: { type: Number, index: true, required: true },
 
-        // one_time for Book/Wedding etc; recurring for subscription periods
+        // one_time for Book etc; recurring for subscription periods
         kind: {
             type: String,
             enum: ["one_time", "recurring"],

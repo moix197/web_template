@@ -75,7 +75,7 @@ const memberships = defineCategoryConfig({
             },
         },
         // Send notification when user is granted access to any item
-        // Works for all scopes: tasks, projects, weddings, etc.
+        // Works for all scopes: any category that takes members
         {
             type: "sendNotification",
             recipients: {

@@ -1153,7 +1153,7 @@ async function handleCustomActionNewItem<TModels extends HookDbModels>(
     const { insertedItemValues, staticValues } =
         convertCustomActionConfig(
             hookConfig.valuesToUseForNewItem,
-            resultValues, // parent data (e.g., wedding)
+            resultValues, // parent data (e.g., a repair)
             resultValues, // item data (e.g., segment)
         );
 

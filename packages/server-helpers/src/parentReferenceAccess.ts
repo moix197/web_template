@@ -2,7 +2,7 @@
  * Authorizes client-supplied parent references on create/update before any
  * write. A reference is either the scope convention (`scope` names a category,
  * `scopeId` the parent item) or a field that a hook `updateItem` filter uses as
- * the target `_id` (e.g. weddings `filter: { _id: "scopeId" }` → projects), so
+ * the target `_id` (e.g. `filter: { _id: "scopeId" }` → projects), so
  * hooks never write to a parent the caller couldn't read. The parent must exist
  * in the caller's membership tenant and pass the same data-scope and visibility
  * rules as a getData read; otherwise it looks missing. Server-only.

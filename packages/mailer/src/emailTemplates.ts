@@ -29,7 +29,7 @@ function safeBrandColor(color?: string): string {
  * ```typescript
  * const email = buildBrandedEmail(`
  *   <h2>New Task Available</h2>
- *   <p>Check out this new task: <strong>Edit Wedding Video</strong></p>
+ *   <p>Check out this new task: <strong>Call the client</strong></p>
  * `);
  * ```
  */

@@ -5,7 +5,7 @@ export interface RelationshipDoc {
     tenantId: Types.ObjectId;
 
     from: {
-        kind: string; // Collection name: "tasks", "projects", "weddings", etc.
+        kind: string; // Category name, e.g. "contacts"
         id: Types.ObjectId;
     };
 

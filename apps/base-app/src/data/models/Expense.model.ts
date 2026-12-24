@@ -16,7 +16,7 @@ const expenseSchema = new Schema(
         seqId: { type: Number, index: true, required: true },
 
         // 🔗 Polymorphic owner (optional = global expense)
-        parentModel: { type: String }, // e.g., "Book", "Wedding", "Dog"
+        parentModel: { type: String }, // e.g., "Book", "Repair"
         parent_id: {
             type: Types.ObjectId,
             refPath: "parentModel",

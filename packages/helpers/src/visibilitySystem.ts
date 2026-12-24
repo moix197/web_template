@@ -30,7 +30,7 @@ export interface VisibilityContext {
     userRole: string;
     tenantId: IdLike;
     isTenantOwner: boolean;
-    industry: string; // Required for registry lookups (e.g., "weddings", "gyms", "system")
+    industry: string; // Required for registry lookups (e.g., "workshop", "system")
 }
 
 // Default visibility rules - can be overridden by industry configs

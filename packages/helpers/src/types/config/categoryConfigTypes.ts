@@ -202,8 +202,8 @@ export type CategoryConfigMap = Readonly<Partial<Record<string, CategoryConfig>>
 
 /**
  * `dashboardConfig` shape (configs.ts): `common` categories plus one map per
- * industry. A registry key can differ from `data.name` (weddings: `projects`
- * -> videography_projects config).
+ * industry. A registry key can differ from `data.name` (key `visits`,
+ * name `clinic_visits`).
  */
 export type IndustryConfigRegistry = Readonly<Record<string, CategoryConfigMap>> & {
     readonly common: CategoryConfigMap;
