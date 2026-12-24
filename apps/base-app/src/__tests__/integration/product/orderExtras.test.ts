@@ -33,7 +33,7 @@ const sell = (category: string, data: Record<string, unknown>) =>
 
 it("a plan creates the visits it includes", async () => {
     expect((await sell("applied_plans", { planId: String(workspace.catalog.plan._id) })).status).toBe(200);
-    const visit = { scope: "orders", scopeId: order._id, tenantId: workspace.tenantId, title: "Check-up", status: "pending" };
+    const visit = { scope: "orders", scopeId: order._id, tenantId: workspace.tenantId, title: "Check-up", projectTitle: "Kitchen repair", status: "pending" };
     expect(await stored("visits")).toMatchObject([visit, visit]);
 });
 

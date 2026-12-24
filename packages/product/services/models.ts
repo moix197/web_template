@@ -17,7 +17,6 @@ export const servicesModels: Readonly<Record<string, ProductModel>> = {
         fields: {
             scope: { type: "String" },
             scopeId: { type: "ObjectId" },
-            orderTitle: { type: "String" },
             // Set by core on what a plan creates
             projectTitle: { type: "String" },
             title: { type: "String", required: true },

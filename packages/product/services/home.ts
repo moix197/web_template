@@ -16,7 +16,7 @@ const nextVisits: DashboardWidget = {
         limit: 5,
         displayFields: [
             { key: "title", label: "Title" },
-            { key: "orderTitle", label: "Order" },
+            { key: "projectTitle", label: "Order" },
             { key: "scheduledAt", label: "Date", type: "date" },
         ],
         linkPattern: "/dashboard/{tenantSlug}/visits/{_id}",
