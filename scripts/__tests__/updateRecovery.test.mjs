@@ -82,7 +82,10 @@ describe("an update after something unusual", () => {
         // The lockfile came by hand too: now only the recorded file misses its fix, and nothing compares that.
         commit(app, { "package-lock.json": lock({ p2: "1.0.1" }) });
         expect(next(repos).blocker).toMatchObject({ reason: "squashed" });
-        updateHere(app, vi.fn());
+        const log = vi.fn();
+        updateHere(app, log);
+        // It may have put the template's line back over the app's choice.
+        expect(log.mock.calls[0][0]).toContain("packages/helpers/c.ts");
         expect(read(app, "packages/helpers/c.ts")).toBe(lines([2, "fix"], [20, "Acme"]));
         accept(app, next(repos));
         expect([read(app, CORE), isGreen(app)]).toEqual([lines([2, "two"]), true]);
@@ -160,8 +163,14 @@ describe("an update after something unusual", () => {
         const main = commitOf(other.app, "HEAD");
         git(other.app, ["switch", "--quiet", "--detach", next(other).commit]);
         git(other.app, ["merge", "--quiet", "--no-ff", "-m", "main into the update", commit(other.app, {}) && git(other.app, ["commit-tree", "-p", main, "-m", "later", `${main}^{tree}`]).trim()]);
+        const merged = commitOf(other.app, "HEAD");
         revert(other.app, "-m", "2", "HEAD");
-        for (const { app } of [short, squash, other]) {
+        const shortOther = { app: `${other.app}-short` };
+        git(other.base, ["clone", "--quiet", other.app, shortOther.app]);
+        fetchTemplate(shortOther.app, other.template);
+        git(shortOther.app, ["reset", "--quiet", "--hard", merged]);
+        revert(shortOther.app, "--reference", "-m", "2", "HEAD");
+        for (const { app } of [short, squash, other, shortOther]) {
             expect(read(app, CORE)).not.toContain("fix");
             expect(isGreen(app)).toBe(false);
         }
@@ -208,6 +217,9 @@ describe("an update after something unusual", () => {
         expect(isGreen(app)).toBe(true);
         commit(app, { "package-lock.json": lock({ p2: "1.0.10", p5: "2.0.0" }), [PATCHES]: null });
         expect(isGreen(app)).toBe(true);
+        commit(app, { "package-lock.json": "<<<<<<< HEAD\n" });
+        expect(isGreen(app)).toBe(false);
+        expect(next(repos).outcome).toBe("blocked");
     });
 
     it("can be done by hand, with only the real conflicts left", () => {
@@ -225,6 +237,16 @@ describe("an update after something unusual", () => {
         git(app, ["commit", "--quiet", "--no-edit"]);
         expect(listVersions(app, "HEAD").at(-1).name).toBe("v1.1.0");
         expect([isGreen(app), read(app, BRAND)]).toEqual([true, "Acme\n"]);
+    });
+
+    it("does not overwrite a local file that git ignores", () => {
+        const { app, template } = setUp();
+        fs.appendFileSync(path.join(app, ".git/info/exclude"), "local.txt\n");
+        fs.writeFileSync(path.join(app, "local.txt"), "mine");
+        release(template, "v1.1.0", { "local.txt": "template" });
+        fetchTemplate(app, template);
+        expect(() => updateHere(app, vi.fn())).toThrow("local.txt");
+        expect(read(app, "local.txt")).toBe("mine");
     });
 
     it("refuses to start by hand over unsaved changes", () => {

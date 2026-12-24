@@ -7,7 +7,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { commitOf, fetchTemplate, findBaseline, git, isMain, parseVersion } from "./boundary.mjs";
+import { commitOf, fetchTemplate, findBaseline, git, isAppOwned, isMain, listFiles, parseVersion, versionRef } from "./boundary.mjs";
 import { mergeAside, mergeWithoutCommit, prepareUpdate, verifyMerge } from "./merge.mjs";
 import { HELP_FOOTER, HELP_TITLE, branchName, describeEnded, describeProblem, describeUpdate, readFacts } from "./messages.mjs";
 
@@ -87,6 +87,14 @@ export function publishIssue(folder, { gh = runGh, log = console.log } = {}) {
     else closeHelpIssue(gh);
 }
 
+/** Git overwrites a file it ignores without a word when a version brings one with that name. */
+function refuseToOverwrite(root, base, target) {
+    // Upper and lower case count as the same name, as on Windows.
+    const tracked = new Set(listFiles(root, base).map((file) => file.toLowerCase()));
+    const inTheWay = listFiles(root, versionRef(target)).filter((file) => !isAppOwned(file) && !tracked.has(file.toLowerCase()) && fs.existsSync(path.join(root, file)));
+    if (inTheWay.length > 0) throw new Error(`Template ${target.name} brings files that exist here outside git. Move them away first: ${inTheWay.join(", ")}`);
+}
+
 /** Merges into the checked-out branch and leaves only the real conflicts to settle. */
 export function updateHere(root, log = console.log) {
     if (git(root, ["status", "--porcelain", "--untracked-files=no"]).trim()) throw new Error("There are unsaved changes. Commit them first.");
@@ -97,10 +105,14 @@ export function updateHere(root, log = console.log) {
     const again = result.blocker?.reason === "squashed" ? result.blocker.version : undefined;
     if (result.outcome === "blocked" && !again) return log(describeProblem(result, "main").body);
     const target = again ?? result.target;
-    const unmerged = mergeWithoutCommit(root, base, findBaseline(root, base), target);
+    refuseToOverwrite(root, base, target);
+    const baseline = findBaseline(root, base);
+    const { editedByBoth } = readFacts(root, { base, baseline, target });
+    const unmerged = mergeWithoutCommit(root, base, baseline, target);
     // Git may find no conflict where the result still differs from the template without a record.
     const conflicts = unmerged.length === 0 && result.outcome === "conflict" ? result.files : unmerged;
     if (conflicts.length === 0) git(root, ["commit", "--quiet", "--no-edit"]);
+    if (editedByBoth.length > 0) log(`This version also changed files you recorded as edited. Read them, git may have combined both without asking:\n  ${editedByBoth.join("\n  ")}`);
     log(conflicts.length === 0 ? `Merged template ${target.name}. Now run: npm ci, npm run check:template, npm run typecheck, npm test` : `Settle these files, then "git add" them and "git commit":\n  ${conflicts.join("\n  ")}`);
 }
 

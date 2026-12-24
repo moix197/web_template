@@ -110,7 +110,7 @@ function readReverts(root, commit) {
     const log = git(root, ["log", "--format=%H%x00%B%x01", commit, "--not", "--glob=refs/template/*"]);
     return log.split("\x01").flatMap((entry) => {
         const [id, message = ""] = entry.trim().split("\0");
-        const named = message.matchAll(/^[ \t]*This reverts commit ([0-9a-f]{7,64})\b(?:, reversing\s+changes made to ([0-9a-f]{7,64})\b)?/gm);
+        const named = message.matchAll(/^[ \t]*This reverts commit ([0-9a-f]{7,64})\b(?:[^\n]*, reversing\s+changes made to ([0-9a-f]{7,64})\b)?/gm);
         return [...named].flatMap(([, undone, kept]) => {
             const from = resolveCommit(root, undone);
             // For a merge, git also says which side stayed. A commit without a parent has none.
@@ -173,15 +173,24 @@ export function readPatches(root, commit) {
     return { edits, rolledBackTo };
 }
 
-const readLock = (root, commit) => JSON.parse(git(root, ["show", `${commit}:${LOCKFILE}`])).packages;
+function readLock(root, commit) {
+    try {
+        return JSON.parse(git(root, ["show", `${commit}:${LOCKFILE}`])).packages;
+    } catch (error) {
+        // Left-over conflict marks.
+        if (error instanceof SyntaxError) return undefined;
+        throw error;
+    }
+}
 const readNumbers = (version) => ({ parts: version.split(/[-+]/)[0].split(".").map(Number) });
 
-/** Whether the lockfile holds an older version of a package than the template's: then a library fix is lost. */
+/** Whether the lockfile holds an older version of a package than the template's, or cannot be read: then a library fix is lost. */
 export function isLockBehind(root, commit, baseline) {
     if (!listFiles(root, baseline).includes(LOCKFILE)) return false;
     if (!listFiles(root, commit).includes(LOCKFILE)) return true;
     const own = readLock(root, commit);
-    return Object.entries(readLock(root, baseline)).some(([name, { version }]) => name.includes("node_modules/") && version && own[name]?.version && compareVersions(readNumbers(own[name].version), readNumbers(version)) < 0);
+    if (!own) return true;
+    return Object.entries(readLock(root, baseline) ?? {}).some(([name, { version }]) => name.includes("node_modules/") && version && own[name]?.version && compareVersions(readNumbers(own[name].version), readNumbers(version)) < 0);
 }
 
 /** Compares the core files of `commit` with the template at `baseline`. */

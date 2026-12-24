@@ -26,6 +26,8 @@ First try the product folder, then ask for an optional setting in the template. 
 
 Each recorded file can conflict in a later update. The root `package.json` is core too: npm reads `overrides` only there, so an app that needs one records it. When the template takes over the same change, the check asks for the entry to be removed.
 
+The lockfile check goes by package and folder. Recording `package-lock.json` as a core edit switches it off, so do that only when an older library is really wanted.
+
 ## Versions
 
 | Version | Meaning | Examples |
@@ -92,7 +94,7 @@ The template must stay public, or the job cannot read it. The job runs the app's
 ## Going back
 
 - **Fast:** redeploy the previous build. This works when the version only added to the database.
-- **In git:** revert the merge commit of the update, and in the same pull request record the version you went back to in `packages/product/core-patches.json`: `"rolledBackTo": "v1.0.0"`. The boundary check then compares with that version. Without the record the check fails. The check recognises a `git revert` or GitHub's "Revert" button by its commit message, and any other undo by the core files and the lockfile. It cannot see one thing: an undo by hand of a version that changed nothing but files you recorded as edited. So always use `git revert`.
+- **In git:** revert the merge commit of the update, and in the same pull request record the version you went back to in `packages/product/core-patches.json`: `"rolledBackTo": "v1.0.0"`. The boundary check then compares with that version. Without the record the check fails. The check recognises a `git revert` or GitHub's "Revert" button by its commit message, and any other undo by the core files and the lockfile. It cannot see a change that is lost only in files you recorded as edited, when it was undone by hand or by reverting a squashed update. So always `git revert` the merge commit, and record the version. Before version 1 there is nothing to record: going back from it means taking it again as soon as you can.
 - **Data:** migrations do not run backwards. Restore the backup if the old version cannot read the new data.
 
 Git still counts the undone version as merged, so the next update would silently leave it out. The job notices and waits. To go forward again, follow the issue it opens: revert the revert, remove `rolledBackTo`, and merge that with a merge commit.
@@ -111,7 +113,7 @@ npm ci
 ```
 
 1. `<M>^1` is the template just before the removal. It is a plain merge, and it brings the update commands, so these must be in the template before the removal is.
-2. `npm run template:update` merges version 1: all of core, nothing in the app's places. Without "Merged template v1.0.0" in its output, stop there and read what it says.
+2. `npm run template:update` merges version 1: all of core, nothing in the app's places. If it names files to settle, settle them, `git add` them and `git commit`. For `package-lock.json` that is `git checkout refs/template/tags/v1.0.0 -- package-lock.json`. Go on only when `npm run template:update` says that the app has the newest version.
 3. The two npm lines repair the lockfile: the version lists the packages of the example product, not those of this app. There may be nothing to commit.
 4. Run `npm run check:template`, `npm run typecheck` and `npm test`. The removal can also take something out of core that the app's own code or tests still use. The app then drops it, or keeps it in its own product folder.
 
@@ -123,7 +125,7 @@ git merge --no-ff -s ours -m "Record the removal as merged, without applying it"
 git diff --name-status --no-renames "<M>^1" "<M>"
 ```
 
-The last command lists what the removal did. For every file outside the app's places, `package-lock.json` included: `git checkout "<M>" -- <file>` when it says A or M, `git rm <file>` when it says D. If the app edited such a file, merge that edit in by hand. Then commit, and repair the lockfile as above. Do not skip this: git now counts the removal as merged and never offers these files again. `npm run check:template` names every one that is missing after the app has version 1, except `package-lock.json`.
+The last command lists what the removal did. For every file outside the app's places, `package-lock.json` included: `git checkout "<M>" -- <file>` when it says A or M, `git rm <file>` when it says D. If the app edited such a file, merge that edit in by hand. Then commit, and repair the lockfile as above. Do not skip this: git now counts the removal as merged and never offers these files again. `npm run check:template` names every one that is missing after the app has version 1, except in `package-lock.json`, `plans/` and `.gitleaksignore`.
 
 If the removal is not one merge but several commits in a row, use the parent of the first one in place of `<M>^1` and the last one in place of `<M>`. This only works when nothing else was committed between them.
 

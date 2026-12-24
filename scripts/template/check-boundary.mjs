@@ -20,10 +20,10 @@ export function reportApp({ baseline, version, rolledBackTo, undone, unrecorded,
     if (undone) {
         problems.push(
             `Commit ${undone.revert.slice(0, 12)} undid a template update: this app went back to ${undone.version.name}, but git still counts the newer version as merged.\n` +
-                `Record "rolledBackTo" in ${PATCHES_FILE} or take the update back: "Going back" in docs/template-updates.md.`,
+                `Record "rolledBackTo" in ${PATCHES_FILE} or take the update back: "Going back" in docs/template-updates.md. If its changes are here all the same, or only one file was meant: git commit --allow-empty -m "This reverts commit ${undone.revert}."`,
         );
     }
-    if (unrecorded.includes(LOCKFILE)) problems.push(`${LOCKFILE} holds an older version of a library than ${base}. To repair it: ${repairLockfile(version && !rolledBackTo ? versionRef(version) : baseline)}.`);
+    if (unrecorded.includes(LOCKFILE)) problems.push(`${LOCKFILE} holds an older version of a library than ${base}, or cannot be read. To repair it: ${repairLockfile(version && !rolledBackTo ? versionRef(version) : baseline)}.`);
     if (unrecorded.length > 0) {
         problems.push(
             `These core files differ from ${base}:\n${bullets(unrecorded)}\n` +

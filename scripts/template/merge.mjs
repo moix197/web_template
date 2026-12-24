@@ -48,7 +48,7 @@ function keepRemovals(dir, base, baseline) {
 export function mergeWithoutCommit(dir, base, baseline, target) {
     try {
         // Without rename detection: it would carry a change of core into a similar file of the app, or back.
-        git(dir, ["-c", "merge.renames=false", "-c", "rerere.enabled=false", "merge", "--no-ff", "--no-commit", "--no-overwrite-ignore", "-m", mergeMessage(target), versionRef(target)]);
+        git(dir, ["-c", "merge.renames=false", "-c", "rerere.enabled=false", "merge", "--no-ff", "--no-commit", "-m", mergeMessage(target), versionRef(target)]);
     } catch (error) {
         // Exit code 1 is a conflict, or a merge git refused to start.
         if (error.status !== 1 || !gitSays(dir, ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"])) throw error;
