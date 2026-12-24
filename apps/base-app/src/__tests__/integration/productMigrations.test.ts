@@ -9,6 +9,7 @@ import { migrations } from "@/migrations";
 
 const ID = "product-2026-02-01-tag-contacts";
 const m = vi.hoisted(() => ({ runs: 0, fail: false }));
+vi.mock("@moix197/product", async (importActual) => ({ ...(await importActual<object>()), settings: {} }));
 vi.mock("@moix197/product/server", () => {
     const tagContacts: ProductMigration = {
         id: "product-2026-02-01-tag-contacts",

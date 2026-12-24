@@ -81,24 +81,24 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe.each(ROUTES)("%s", (_name, route) => {
-    it.each(["weddings", "gyms"])("lets an ordinary owner of a paused %s workspace through", async (industry) => {
+    it.each(["workshop", "kiosk"])("lets an ordinary owner of a paused %s workspace through", async (industry) => {
         const result = await authorize(route, "owner", industry, TENANT);
         expect(String(result.userTenant?.tenantId?._id)).toBe(TENANT);
     });
 
     it.each([
-        ["weddings", "videographer"],
-        ["gyms", "trainer"],
+        ["workshop", "technician"],
+        ["kiosk", "cashier"],
     ])("still refuses a %s %s", async (industry, role) => {
         await expect(authorize(route, role, industry, TENANT)).rejects.toThrow();
     });
 
     it("still refuses an owner acting on a workspace they do not belong to", async () => {
-        await expect(authorize(route, "owner", "weddings", OTHER_TENANT)).rejects.toThrow();
+        await expect(authorize(route, "owner", "workshop", OTHER_TENANT)).rejects.toThrow();
     });
 
     it("still refuses a banned user", async () => {
         m.sessionRole = "banned";
-        await expect(authorize(route, "owner", "weddings", TENANT)).rejects.toThrow();
+        await expect(authorize(route, "owner", "workshop", TENANT)).rejects.toThrow();
     });
 });

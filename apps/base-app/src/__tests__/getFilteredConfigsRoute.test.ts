@@ -96,7 +96,7 @@ describe("GET /api/getFilteredConfigs tenantIdFrom", () => {
 
 // The route reads only the caller's own membership (role + industry), so the
 // gate is an active membership, not a tenant-wide `userTenants:read` that
-// e.g. weddings projectDirector or gyms trainer lack.
+// e.g. a role limited to its own work lacks.
 describe("GET /api/getFilteredConfigs auth gate", () => {
     const TENANT = "64b000000000000000000001";
 
@@ -120,10 +120,10 @@ describe("GET /api/getFilteredConfigs auth gate", () => {
     });
 
     it.each([
-        ["weddings", "projectDirector"],
-        ["weddings", "guest"],
-        ["gyms", "trainer"],
-        ["gyms", "viewer"],
+        ["workshop", "technician"],
+        ["workshop", "guest"],
+        ["kiosk", "cashier"],
+        ["kiosk", "viewer"],
     ])("admits an active %s/%s member", async (industry, role) => {
         const membership = { _id: "ut1", userId: "64b000000000000000000002", role, tenantId: { _id: TENANT, industry } };
         await expect(runGate(membership)).resolves.toEqual(
@@ -165,7 +165,7 @@ describe("GET /api/getFilteredConfigs branding", () => {
     }
 
     it("returns the default branding for an industry without branding", async () => {
-        const result = await callHandler({ role: "owner", tenantId: { industry: "weddings" } });
+        const result = await callHandler({ role: "owner", tenantId: { industry: "workshop" } });
         expect(result).toEqual(
             expect.objectContaining({ value: expect.objectContaining({ branding: DEFAULT_BRANDING }) }),
         );

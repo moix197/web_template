@@ -60,7 +60,7 @@ import { POST as create } from "../app/api/create/route";
 import { fetchCategoryData } from "../app/api/getData/fetchers";
 import { updateItemForCaller } from "../app/api/update/updateItem";
 import { setAuthConfig } from "@moix197/auth/config";
-import { industryRoleRegistry } from "@/data/roles/registry";
+import { exampleRoleRegistry as industryRoleRegistry } from "./exampleApp/roles";
 import merchantAccount from "@/data/config/merchantAccount";
 
 function makeAccount(overrides: Record<string, unknown> = {}) {
@@ -74,7 +74,7 @@ function makeAccount(overrides: Record<string, unknown> = {}) {
     };
 }
 
-function makeMember(role = "owner", industry = "weddings"): AuthenticatedUserTenant {
+function makeMember(role = "owner", industry = "workshop"): AuthenticatedUserTenant {
     return { _id: MEMBER, userId: "u1", role, tenantId: { _id: TENANT, industry, status: "active" } };
 }
 
@@ -110,10 +110,10 @@ beforeEach(() => {
 
 describe("reading merchantAccounts", () => {
     it.each([
-        ["owner", "weddings"],
-        ["powerAdmin", "weddings"],
+        ["owner", "workshop"],
+        ["powerAdmin", "workshop"],
         ["owner", "system"],
-        ["owner", "gyms"],
+        ["owner", "kiosk"],
     ])("a %s of %s gets which credentials are set, never their values", async (role, industry) => {
         const { value, allowed } = await read(makeMember(role, industry));
 

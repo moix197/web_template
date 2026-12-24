@@ -3,6 +3,7 @@ import type { CategoryConfig, ProductCategoryChange, ProductSettings } from "@mo
 import { basicConfigs, getConfigByCategory } from "@/data/config/configs";
 import { applyCategoryChanges, buildCategoryChanges } from "@/lib/categoryChanges";
 import { PROTECTED_CATEGORIES } from "@/lib/protectedCategories";
+import { settings as exampleSettings } from "./exampleApp/settings";
 
 const text = (value: string) => ({ en: value, es: value });
 const birthday = { name: "birthday", label: text("Birthday"), type: "date", validation: "date", inTable: true } as const;
@@ -102,19 +103,20 @@ describe("in the running app", () => {
 
     async function loadWith(settings: ProductSettings) {
         vi.resetModules();
-        vi.doMock("@moix197/product", async (importActual) => ({ ...(await importActual<object>()), settings }));
+        vi.doMock("@moix197/product", async (importActual) => ({ ...(await importActual<object>()), settings: { ...exampleSettings, ...settings } }));
         const configs = await import("@/data/config/configs");
         const models = await import("@/data/models/models").finally(() => vi.doUnmock("@moix197/product"));
         return { ...configs, ...models };
     }
 
     it("reaches every industry that has the category, and the stored model", async () => {
-        const app = await loadWith({ categoryChanges: { videography_projects: { addFields: [{ ...birthday, name: "moodboard", type: "text", validation: "text" }] } } });
-        const project = app.getConfigByCategory("weddings").projects!;
-        expect(fieldsOf(project, "update").at(-1)).toMatchObject({ name: "moodboard" });
-        expect(app.getConfigByCategory("weddings").tasks!.data).toEqual(getConfigByCategory("weddings").tasks!.data);
-        const model = project.data.model ?? project.data.name;
-        expect((app.basicModels as unknown as Record<string, typeof app.basicModels.projects>)[model]!.schema.path("moodboard")).toBeDefined();
+        const app = await loadWith({ categoryChanges: { contacts: { addFields: [{ ...birthday, name: "allergies", type: "text", validation: "text" }] } } });
+        for (const industry of ["workshop", "kiosk"]) {
+            const contacts = app.getConfigByCategory(industry).contacts!;
+            expect(fieldsOf(contacts, "update").at(-1), industry).toMatchObject({ name: "allergies" });
+            expect(app.getConfigByCategory(industry).tasks!.data).toEqual(getConfigByCategory(industry).tasks!.data);
+        }
+        expect(app.basicModels.contacts.schema.path("allergies")).toBeDefined();
     });
 
     it("refuses a field the stored records already use, even one no form shows", async () => {

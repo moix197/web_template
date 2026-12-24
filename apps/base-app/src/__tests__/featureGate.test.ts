@@ -21,7 +21,7 @@ vi.mock("@/industries/registry", async () => {
     const make = (key: string, features?: Partial<Record<IndustryFeature, boolean>>) =>
         defineIndustry({ key, label: { en: key, es: key }, visibility: "public", roles: "standard", categories: {}, features });
     const all = {
-        weddings: make("weddings"),
+        workshop: make("workshop"),
         poc_a: make("poc_a", { billing: false, payments: false, gmail: false }),
         poc_pay: make("poc_pay", { billing: false }),
         poc_b: make("poc_b", { files: false }),
@@ -117,12 +117,12 @@ async function call(path: string, options: { industry?: string; auth?: boolean; 
 
 beforeEach(() => {
     vi.clearAllMocks();
-    useRegistry("weddings", "poc_a", "poc_pay", "poc_b", "system");
+    useRegistry("workshop", "poc_a", "poc_pay", "poc_b", "system");
 });
 
 describe("workspace layer (403, independent of permissions)", () => {
     it.each([
-        ["weddings", "/api/fileSystem/createFolder"],
+        ["workshop", "/api/fileSystem/createFolder"],
         ["poc_pay", "/api/payments/checkout"],
         ["poc_a", "/api/create"],
         ["poc_b", "/api/payments/subscription"],
@@ -148,7 +148,7 @@ describe("workspace layer (403, independent of permissions)", () => {
     });
 
     it("a missing industry on the membership fails closed", async () => {
-        m.userTenant = { ...makeUserTenant("weddings"), tenantId: { _id: TENANT } };
+        m.userTenant = { ...makeUserTenant("workshop"), tenantId: { _id: TENANT } };
         const handler = vi.fn(async () => ({ ok: true }));
         const res = await customApiHandler({ POST: handler }, AUTH)(new Request("http://localhost/api/fileSystem/delete", { method: "POST" }));
         expect(res.status).toBe(403);
@@ -210,7 +210,7 @@ describe("deployment layer (404, unauthenticated and system routes)", () => {
     });
 
     it("refuses a pathname with no route entry (fail closed)", async () => {
-        const { res, handler } = await call("/api/not-a-route", { industry: "weddings" });
+        const { res, handler } = await call("/api/not-a-route", { industry: "workshop" });
         expect(res.status).toBe(404);
         expect(handler).not.toHaveBeenCalled();
     });
@@ -248,7 +248,7 @@ describe("POST /api/upload (in-handler auth exception)", () => {
     });
 
     it("uploads for a workspace with files", async () => {
-        m.userTenant = makeUserTenant("weddings", "user");
+        m.userTenant = makeUserTenant("workshop", "user");
         const res = await upload();
         expect(res.status).toBe(200);
         expect(m.uploadFile).toHaveBeenCalledTimes(1);

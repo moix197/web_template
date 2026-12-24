@@ -17,7 +17,7 @@ vi.mock("@/industries/registry", async () => {
     const { buildIndustryRegistry, defineIndustry } = await import("@/industries/_core/defineIndustry");
     const make = (key: string, features?: Partial<Record<IndustryFeature, boolean>>) =>
         defineIndustry({ key, label: { en: key, es: key }, visibility: "public", roles: "standard", categories: {}, features });
-    const all = { weddings: make("weddings"), gyms: make("gyms"), poc_a: make("poc_a", { gmail: false }), system: make("system") };
+    const all = { workshop: make("workshop"), kiosk: make("kiosk"), poc_a: make("poc_a", { gmail: false }), system: make("system") };
     m.entries = Object.values(all);
     return {
         LEGACY_INDUSTRY_KEYS: ["lovebooks", "custom"],
@@ -71,7 +71,7 @@ describe("POST /api/webhooks/gmail/push feature gate", () => {
         expect(m.handleGmailPush).not.toHaveBeenCalled();
     });
 
-    it.each([["weddings"], ["gyms"]])("behaves as today in a deployment with %s (ingests and acks)", async (key) => {
+    it.each([["workshop"], ["kiosk"]])("behaves as today in a deployment with %s (ingests and acks)", async (key) => {
         useRegistry(key, "poc_a", "system");
         const res = await push();
         expect(res.status).toBe(200);

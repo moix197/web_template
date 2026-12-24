@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { translateString } from "@moix197/i18n";
-import wedding_videography_tasks from "../../../../apps/base-app/src/data/config/wedding_videography_tasks";
-import { readProperty } from "../propertyAccess";
+import wedding_videography_tasks from "@/data/config/wedding_videography_tasks";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 
 type LocalizedText = { en: string; es: string };
 type EmailContent = { subject: LocalizedText; body: LocalizedText };

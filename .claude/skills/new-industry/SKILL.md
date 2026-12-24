@@ -96,7 +96,7 @@ Create a new proof-of-concept industry for a client using the scaffold tool.
 
 - Industry folder: `apps/base-app/src/industries/<key>/`
 - Registration: `apps/base-app/src/industries/registry.ts`
-- RBAC snapshot update: `apps/base-app/src/__tests__/__snapshots__/rbacReadMatrix.test.ts.snap`
+- RBAC snapshot update: `apps/base-app/src/__tests__/product/__snapshots__/rbacReadMatrix.test.ts.snap`
 
 ## Limitations
 

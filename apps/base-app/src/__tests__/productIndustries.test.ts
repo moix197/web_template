@@ -28,7 +28,9 @@ describe("a product industry", () => {
 
     it("comes after core's, public, with generated models and the standard roles", async () => {
         const { industryRegistry } = await import("@/industries/registry");
-        expect(industryRegistry.keys).toEqual(["weddings", "gyms", "system", "clinic"]);
+        expect(industryRegistry.keys).toContain("system");
+        expect(industryRegistry.keys.at(-1)).toBe("clinic");
+        expect(industryRegistry.keys.filter((key) => key === "clinic")).toHaveLength(1);
         expect(industryRegistry.byKey.clinic).toEqual({ ...clinic, visibility: "public", roles: "standard", generatedModels: ["visits"] });
         const { publicIndustryOptions } = await import("@/industries/industryOptions");
         expect(publicIndustryOptions(industryRegistry).map((option) => option.value)).toContain("clinic");
@@ -38,7 +40,8 @@ describe("a product industry", () => {
         const { basicConfigs, getConfigByCategory } = await import("@/data/config/configs");
         expect(getConfigByCategory("clinic").visits).toBe(visits);
         expect(basicConfigs.visits).toBe(visits);
-        for (const industry of ["weddings", "gyms", "system", null]) expect(getConfigByCategory(industry)).not.toHaveProperty("visits");
+        const { industryRegistry } = await import("@/industries/registry");
+        for (const industry of [...industryRegistry.keys.filter((key) => key !== "clinic"), null]) expect(getConfigByCategory(industry), String(industry)).not.toHaveProperty("visits");
     });
 
     it("has a model that needs a workspace, and can be stored on one", async () => {
@@ -58,7 +61,7 @@ describe("a product industry", () => {
         const read = (industry: string, role: string) =>
             [...allowedFieldsForAction(visits, "read", { tenantRole: role }, { categoryName: "visits", industry, tenantRoleKey: role })];
         expect(read("clinic", "viewer")).toEqual(["title"]);
-        for (const [industry, role] of [["clinic", "nurse"], ["clinic", ""], ["weddings", "owner"], ["nowhere", "owner"]] as const) {
+        for (const [industry, role] of [["clinic", "nurse"], ["clinic", ""], ["system", "owner"], ["nowhere", "owner"]] as const) {
             expect(read(industry, role), `${industry}/${role}`).toEqual([]);
         }
     });
@@ -66,7 +69,7 @@ describe("a product industry", () => {
 
 describe("refused product industries", () => {
     it.each<[string, ProductIndustry, RegExp]>([
-        ["a core industry's key", { ...clinic, key: "gyms" }, /duplicate key "gyms"/],
+        ["a core industry's key", { ...clinic, key: "system" }, /duplicate key "system"/],
         ["another model", withVisits({ data: { ...visits.data, model: "invoices" } }), /data\.model must be/],
         ["another name", withVisits({ data: { ...visits.data, name: "users" } }), /data\.name must be/],
         ["creation without a role", withVisits({ skipRoleCheckForCreate: true }), /skipRoleCheckForCreate is not allowed/],

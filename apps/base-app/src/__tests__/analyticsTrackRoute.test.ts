@@ -41,7 +41,7 @@ const callHandler = (handler: unknown) => (handler as () => Promise<{ received: 
 const run = () => callHandler(POST);
 
 function makeMember(): AuthenticatedUserTenant {
-    return { _id: MEMBER, userId: USER, role: "user", tenantId: { _id: TENANT, industry: "weddings", status: "active" } };
+    return { _id: MEMBER, userId: USER, role: "user", tenantId: { _id: TENANT, industry: "workshop", status: "active" } };
 }
 
 beforeEach(() => {

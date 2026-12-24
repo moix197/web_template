@@ -163,9 +163,9 @@ describe("seedDemo: happy path", () => {
 });
 
 describe("seedDemo: refusals write nothing", () => {
-    it("refuses a workspace of another industry (gyms workspace, acme seed)", async () => {
-        const { deps, addItemToDb } = makeDeps({ tenant: makeTenant({ industry: "gyms" }) });
-        await expect(run(deps)).rejects.toThrow(/belongs to industry "gyms"/);
+    it("refuses a workspace of another industry (kiosk workspace, acme seed)", async () => {
+        const { deps, addItemToDb } = makeDeps({ tenant: makeTenant({ industry: "kiosk" }) });
+        await expect(run(deps)).rejects.toThrow(/belongs to industry "kiosk"/);
         expect(addItemToDb).not.toHaveBeenCalled();
     });
 
@@ -241,7 +241,7 @@ describe("seedDemo: refusals write nothing", () => {
         expect(addItemToDb).not.toHaveBeenCalled();
     });
 
-    it.each(["../x", "Acme", "acme/../gyms", ""])("refuses key %j before importing any seed", async (industry) => {
+    it.each(["../x", "Acme", "acme/../kiosk", ""])("refuses key %j before importing any seed", async (industry) => {
         const { deps, loadSeed, getDataFromDb } = makeDeps();
         await expect(run(deps, { industry })).rejects.toThrow(/Invalid industry key/);
         expect(loadSeed).not.toHaveBeenCalled();

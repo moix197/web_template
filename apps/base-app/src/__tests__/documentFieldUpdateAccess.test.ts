@@ -6,7 +6,7 @@ import type { AuthenticatedUserTenant } from "@moix197/auth/src/types";
 // the caller's update permission for that category and field.
 
 const TENANT = "64b000000000000000000001";
-const PROJECT = "64b0000000000000000000c1";
+const REPAIR = "64b0000000000000000000c1";
 const MEMBER = "64b0000000000000000000bb";
 const FILE = "64b0000000000000000000f1";
 
@@ -19,7 +19,7 @@ const m = vi.hoisted(() => ({
 
 vi.mock("@/lib/customApiHandler", () => ({ customApiHandler: (handlers: { POST: unknown }) => handlers.POST }));
 vi.mock("@/data/models/models", () => ({
-    basicModels: { memberships: { find: () => ({ distinct: async () => [PROJECT] }) } },
+    basicModels: { memberships: { find: () => ({ distinct: async () => [REPAIR] }) } },
 }));
 vi.mock("@moix197/web_auth", () => ({
     getVerifiedSessionUser: vi.fn(async () => ({ id: "u1", role: "user" })),
@@ -31,7 +31,7 @@ vi.mock("@moix197/file_explorer/config", () => ({ getStorageClient: vi.fn(), get
 vi.mock("@moix197/helpers/src/secureBroadcast", () => ({ secureBroadcast: vi.fn() }));
 vi.mock("@moix197/db/server", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@moix197/db/server")>()),
-    getDataFromDb: vi.fn(async () => [{ _id: PROJECT, tenantId: TENANT }]),
+    getDataFromDb: vi.fn(async () => [{ _id: REPAIR, tenantId: TENANT }]),
     updateItemFromDb: vi.fn(),
     deleteItemFromDb: vi.fn(),
 }));
@@ -55,18 +55,18 @@ import { POST } from "../app/api/upload/route";
 import { setAuthConfig } from "@moix197/auth/config";
 import { industryRoleRegistry } from "@/data/roles/registry";
 
-/** `projectLead` plus two roles that may upload files but not (fully) update projects. */
+/** `coordinator` plus two roles that may upload files but not (fully) update repairs. */
 const roles = {
     ...industryRoleRegistry,
-    weddings: {
-        ...industryRoleRegistry.weddings,
-        uploader: { key: "uploader", label: "Uploader", rank: 1, permissions: ["fileSystem:*", "projects:read"] },
+    workshop: {
+        ...industryRoleRegistry.workshop,
+        uploader: { key: "uploader", label: "Uploader", rank: 1, permissions: ["fileSystem:*", "repairs:read"] },
         titleEditor: {
             key: "titleEditor",
             label: "Title editor",
             rank: 1,
-            permissions: ["fileSystem:*", "projects:*"],
-            fieldPermissions: { projects: { update: ["title"] } },
+            permissions: ["fileSystem:*", "repairs:*"],
+            fieldPermissions: { repairs: { update: ["title"] } },
         },
     },
 };
@@ -78,10 +78,10 @@ function upload(role: string, form: Record<string, string> = {}) {
         _id: MEMBER,
         userId: "64b0000000000000000000ff",
         role,
-        tenantId: { _id: TENANT, industry: "weddings", status: "active" },
+        tenantId: { _id: TENANT, industry: "workshop", status: "active" },
     };
     m.userTenant = member;
-    m.form = { tenantId: TENANT, imageCategory: "projects", parentFolderId: PROJECT, ...form };
+    m.form = { tenantId: TENANT, imageCategory: "repairs", parentFolderId: REPAIR, ...form };
     return run(new Request("http://localhost/api/upload", { method: "POST" }));
 }
 
@@ -95,7 +95,7 @@ describe("POST /api/upload into an item's document field", () => {
     it.each([
         ["without update permission for the category", "uploader", "contract"],
         ["whose field whitelist leaves the document out", "titleEditor", "contract"],
-        ["naming a document field the category does not have", "projectLead", "anything"],
+        ["naming a document field the category does not have", "coordinator", "anything"],
     ])("refuses a role %s, storing nothing", async (_label, role, subFolder) => {
         await expect(upload(role, { subFolder })).resolves.toEqual({
             err: true,
@@ -106,7 +106,7 @@ describe("POST /api/upload into an item's document field", () => {
     });
 
     it("allows a role that may update the field", async () => {
-        await upload("projectLead", { subFolder: "contract" });
+        await upload("coordinator", { subFolder: "contract" });
         expect(m.uploadFile).toHaveBeenCalledTimes(1);
         expect(m.attachDocumentReference).toHaveBeenCalledTimes(1);
     });

@@ -138,8 +138,8 @@ const cachedConfigsFor = (slug: string) => ({
     common: {
         categories: [{ name: "contacts", config: { data: { marker: slug } } }],
     },
-    weddings: { categories: [] },
-    gyms: { categories: [] },
+    workshop: { categories: [] },
+    kiosk: { categories: [] },
     system: { categories: [] },
 });
 

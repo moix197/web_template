@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { translateString } from "@moix197/i18n";
-import interests from "../../../../apps/base-app/src/data/config/interests";
-import { readProperty } from "../propertyAccess";
+import interests from "@/data/config/interests";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 
 type LocalizedText = { en: string; es: string };
 type EmailContent = { subject: LocalizedText; body: LocalizedText };

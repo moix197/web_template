@@ -142,7 +142,7 @@ function makeUserTenant(overrides: Partial<AuthenticatedUserTenant> = {}): Authe
         _id: ME,
         userId: "64b0000000000000000000ff",
         role: "user",
-        tenantId: { _id: TENANT, industry: "weddings", status: "active" },
+        tenantId: { _id: TENANT, industry: "workshop", status: "active" },
         ...overrides,
     };
 }
@@ -394,10 +394,10 @@ describe("/api/update parent references", () => {
     const PROJECT = "64b0000000000000000000c1";
 
     beforeEach(() => {
-        // weddings-like: scopeId → projects, and an afterUpdate hook that writes projects by scopeId.
+        // A child item: scopeId → projects, and an afterUpdate hook that writes projects by scopeId.
         m.configs = {
-            weddings: makeCategoryConfig({
-                data: { model: "weddings", scope: "all" },
+            appointments: makeCategoryConfig({
+                data: { model: "appointments", scope: "all" },
                 forms: {
                     update: {
                         values: [{ name: "title" }, { name: "scopeId" }],
@@ -412,7 +412,7 @@ describe("/api/update parent references", () => {
 
     it("rejects pointing an item at a project the caller can't read, without writing", async () => {
         m.getDataFromDb.mockResolvedValue([]);
-        setRequest({ category: "weddings", id: ITEM_A, data: { scopeId: PROJECT } });
+        setRequest({ category: "appointments", id: ITEM_A, data: { scopeId: PROJECT } });
 
         await expect(run(updatePost)).rejects.toThrow(/Parent item not found/);
         expect(m.getDataFromDb).toHaveBeenCalledWith(
@@ -427,7 +427,7 @@ describe("/api/update parent references", () => {
 
     it("allows a readable project", async () => {
         m.getDataFromDb.mockResolvedValue([{ _id: PROJECT }]);
-        setRequest({ category: "weddings", id: ITEM_A, data: { scopeId: PROJECT } });
+        setRequest({ category: "appointments", id: ITEM_A, data: { scopeId: PROJECT } });
 
         await run(updatePost);
         expect(m.updateItemFromDb).toHaveBeenCalled();
@@ -447,12 +447,12 @@ describe("/api/update default (user-scoped) category", () => {
 
     beforeEach(() => {
         // No data.scope: secure-by-default user scoping on userTenantId.
-        m.configs = { interests: makeCategoryConfig({ data: { model: "interests" } }) };
+        m.configs = { leads: makeCategoryConfig({ data: { model: "leads" } }) };
     });
 
     it("returns not found for another member's item to a non-global role, without writing", async () => {
         storeItemOwnedBy(OTHER_MEMBER);
-        setRequest({ category: "interests", id: ITEM_A, data: { title: "x" } });
+        setRequest({ category: "leads", id: ITEM_A, data: { title: "x" } });
 
         await expect(run(updatePost)).rejects.toThrow("errors.itemNotFound");
         expect(m.checkIfItemExistsOnDb).toHaveBeenCalledWith(
@@ -463,7 +463,7 @@ describe("/api/update default (user-scoped) category", () => {
 
     it("lets a global-visibility role update another member's item", async () => {
         storeItemOwnedBy(OTHER_MEMBER);
-        setRequest({ category: "interests", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "owner" }));
+        setRequest({ category: "leads", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "owner" }));
 
         await run(updatePost);
 
@@ -481,7 +481,7 @@ describe("/api/update on userTenants reaches the membership guard", () => {
             basicModels: null,
             basicConfigs: null,
             industryRoleRegistry: {
-                weddings: {
+                workshop: {
                     owner: { key: "owner", rank: 100, permissions: [] },
                     admin: { key: "admin", rank: 80, permissions: [] },
                 },
@@ -630,7 +630,7 @@ describe("/api/delete data scope", () => {
     it("rejects a paused (read-only) tenant with the frozen error without deleting", async () => {
         setRequest(
             { category: "notifications", id: ITEM_A },
-            makeUserTenant({ tenantId: { _id: TENANT, industry: "weddings", status: "paused" } }),
+            makeUserTenant({ tenantId: { _id: TENANT, industry: "workshop", status: "paused" } }),
         );
 
         await expect(run(deletePost)).rejects.toThrow(/currently frozen/);
@@ -680,7 +680,7 @@ describe("/api/delete body", () => {
     it("characterization: a paused tenant gets the frozen error before the id check", async () => {
         setRequest(
             { category: "notifications", id: { $ne: null } },
-            makeUserTenant({ tenantId: { _id: TENANT, industry: "weddings", status: "paused" } }),
+            makeUserTenant({ tenantId: { _id: TENANT, industry: "workshop", status: "paused" } }),
         );
 
         await expect(run(deletePost)).rejects.toThrow(/currently frozen/);
@@ -773,7 +773,7 @@ describe("/api/bulkUpdate uses the /update per-item path", () => {
     it("rejects frozen tenants without writing", async () => {
         setRequest(
             { category: "notifications", ids: [ITEM_A], data: { read: true } },
-            makeUserTenant({ tenantId: { _id: TENANT, industry: "weddings", status: "paused" } }),
+            makeUserTenant({ tenantId: { _id: TENANT, industry: "workshop", status: "paused" } }),
         );
 
         await expect(run(bulkUpdatePost)).rejects.toThrow(/frozen/);
@@ -826,7 +826,7 @@ describe("writes by id require read visibility", () => {
 
     it("update: a scoped role gets 404 for a project getData hides, without writing", async () => {
         m.buildReadVisibilityFilter.mockResolvedValue(NOTHING);
-        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "projectDirector" }));
+        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "technician" }));
 
         await expect(run(updatePost)).rejects.toThrow("errors.itemNotFound");
         expect(m.buildReadVisibilityFilter).toHaveBeenCalledWith(
@@ -838,7 +838,7 @@ describe("writes by id require read visibility", () => {
 
     it("update: a scoped role with membership writes with the visibility clause in the filter", async () => {
         m.buildReadVisibilityFilter.mockResolvedValue(READABLE);
-        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "projectDirector" }));
+        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "technician" }));
 
         await run(updatePost);
 
@@ -855,7 +855,7 @@ describe("writes by id require read visibility", () => {
         m.buildReadVisibilityFilter
             .mockResolvedValueOnce(READABLE) // pre-write check
             .mockResolvedValueOnce(NOTHING); // rebuilt after the write: membership gone
-        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "projectDirector" }));
+        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "technician" }));
 
         const result = await updateAsCaller();
 
@@ -870,7 +870,7 @@ describe("writes by id require read visibility", () => {
 
     it("update: returns the document when the caller can still read it after the write", async () => {
         m.buildReadVisibilityFilter.mockResolvedValue(READABLE);
-        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "projectDirector" }));
+        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "technician" }));
 
         const result = await updateAsCaller();
 
@@ -881,7 +881,7 @@ describe("writes by id require read visibility", () => {
         m.buildReadVisibilityFilter
             .mockResolvedValueOnce(READABLE)
             .mockRejectedValueOnce(new Error("db down"));
-        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "projectDirector" }));
+        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "technician" }));
 
         const result = await updateAsCaller();
         expect(result).toEqual(expect.objectContaining({ title: "x", _id: ITEM_A }));
@@ -901,7 +901,7 @@ describe("writes by id require read visibility", () => {
 
     it("update: fails closed when the visibility builder throws", async () => {
         m.buildReadVisibilityFilter.mockRejectedValue(new Error("We couldn't get the data, please try again later"));
-        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "projectDirector" }));
+        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "technician" }));
 
         await expect(run(updatePost)).rejects.toThrow("We couldn't get the data");
         expect(m.checkIfItemExistsOnDb).not.toHaveBeenCalled();
@@ -910,7 +910,7 @@ describe("writes by id require read visibility", () => {
 
     it("delete: 404 for a comment whose parent the caller can't read, without deleting", async () => {
         m.buildReadVisibilityFilter.mockResolvedValue(NOTHING);
-        setRequest({ category: "comments", id: ITEM_A }, makeUserTenant({ role: "videographer" }));
+        setRequest({ category: "comments", id: ITEM_A }, makeUserTenant({ role: "technician" }));
 
         await expect(run(deletePost)).rejects.toThrow("errors.itemNotFound");
         expect(m.addItemsWithTransaction).not.toHaveBeenCalled();
@@ -918,7 +918,7 @@ describe("writes by id require read visibility", () => {
 
     it("delete: a comment on a readable parent is deleted with the visibility clause", async () => {
         m.buildReadVisibilityFilter.mockResolvedValue(READABLE);
-        setRequest({ category: "comments", id: ITEM_A }, makeUserTenant({ role: "videographer" }));
+        setRequest({ category: "comments", id: ITEM_A }, makeUserTenant({ role: "technician" }));
 
         await run(deletePost);
 
@@ -930,7 +930,7 @@ describe("writes by id require read visibility", () => {
         m.buildReadVisibilityFilter.mockResolvedValue(READABLE);
         setRequest(
             { category: "projects", ids: [ITEM_A, ITEM_B], data: { title: "x" } },
-            makeUserTenant({ role: "projectDirector" }),
+            makeUserTenant({ role: "technician" }),
         );
 
         await expect(run(bulkUpdatePost)).rejects.toThrow("errors.itemNotFound");

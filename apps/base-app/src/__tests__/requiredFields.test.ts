@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { readProperty, setNestedValue, type ValidatedFieldDef } from "@moix197/helpers";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
-import { basicConfigs, getConfigByCategory } from "@/data/config/configs";
+import { registeredConfigs } from "./registeredConfigs";
 import { basicModels } from "@/data/models/models";
 
 type FormName = "create" | "update";
@@ -13,7 +13,7 @@ type FormName = "create" | "update";
 /** Every registered config once, with its category. */
 const configs = Array.from(
     new Map<unknown, string>(
-        [basicConfigs, getConfigByCategory("weddings"), getConfigByCategory("system")].flatMap((registry) =>
+        Object.values(registeredConfigs).flatMap((registry) =>
             Object.entries(registry).map(([category, config]): [unknown, string] => [config, category]),
         ),
     ),
@@ -64,7 +64,7 @@ const EXCEPTIONS: Record<string, readonly string[]> = {
 /** Filled in by the server or by another field, never by the user. */
 const isAutomatic = (field: ValidatedFieldDef) => field.type === "hidden" || field.type === "calculated";
 
-/** The list sections of a form (book pages, contacts of a wedding, ...), wherever they are nested. */
+/** The list sections of a form (book pages, contacts of an order, ...), wherever they are nested. */
 function readSections(value: unknown): { name: string; values: ValidatedFieldDef[] }[] {
     if (typeof value !== "object" || value === null) return [];
     const name = readProperty(value, "name");

@@ -99,6 +99,12 @@ describe("product folder boundary", () => {
         expect(violations(file, source)).toEqual([]);
     });
 
+    it("no code outside the tests imports the example app", () => {
+        const code = ["apps", "packages", "scripts"].flatMap(listSources).filter((file) => !/\/__tests__\/|\/vitest\.[\w.]+$/.test(file));
+        expect(code.length).toBeGreaterThan(500);
+        expect(code.filter((file) => /__tests__\/exampleApp/.test(readFileSync(path.join(REPO, file), "utf8")))).toEqual([]);
+    });
+
     it("holds in every source file", () => {
         const files = ["apps", "packages", "scripts"].flatMap(listSources).filter((file) => !file.endsWith("/productBoundary.test.ts"));
         expect(files.filter(isProduct).length).toBeGreaterThan(10);

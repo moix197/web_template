@@ -17,7 +17,7 @@ const TENANT_ID = "64b000000000000000000001";
 type Row = Record<string, unknown>;
 
 function makeTenant(overrides: Row = {}): Row {
-    return { _id: TENANT_ID, name: "Studio", industry: "weddings", status: "active", ...overrides };
+    return { _id: TENANT_ID, name: "Studio", industry: "workshop", status: "active", ...overrides };
 }
 
 const user = { userTenant: { _id: "64b0000000000000000000u1", tenantId: { _id: TENANT_ID } } };

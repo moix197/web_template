@@ -156,7 +156,7 @@ afterEach(() => {
 
 describe.each<ProviderName>(["paypal", "mercadopago"])("%s, after the checkout record expired", (provider) => {
     beforeEach(async () => {
-        await mongoose.connection.collection("tenants").insertOne({ _id: workspaceId, name: "W", slug: "w", industry: "gyms", status: "active" });
+        await mongoose.connection.collection("tenants").insertOne({ _id: workspaceId, name: "W", slug: "w", industry: "kiosk", status: "active" });
         await mongoose.connection.collection("merchantaccounts").insertOne({
             _id: accountId,
             tenantId: systemTenantId,

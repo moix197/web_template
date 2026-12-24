@@ -16,7 +16,7 @@ vi.mock("@moix197/next-server", async (importActual) => ({ ...(await importActua
 vi.mock("@/app/api/getData/fetchers", () => ({ fetchCategoryData: m.fetchCategoryData, SKIPPED_CATEGORIES: ["tenants"] }));
 vi.mock("@/app/api/update/updateItem", () => ({ updateItemForCaller: m.updateItemForCaller }));
 
-function actAs(role: string, industry = "weddings") {
+function actAs(role: string, industry = "workshop") {
     const userTenant = { _id: "ut1", role, tenantId: { _id: TENANT, industry } };
     m.ctx = { tenantId: TENANT, userToken: { id: "u1", role: "user" }, userTenant };
     return userTenant;
@@ -48,8 +48,8 @@ describe("readWorkspaceItems", () => {
         await expect(readWorkspaceItems("contacts")).rejects.toMatchObject({ statusCode: 403 });
     });
 
-    it.each(["tenants", "shoot_sessions", "auditLogs", "constructor"])("refuses %s, which is not a gym category", async (category) => {
-        actAs("owner", "gyms");
+    it.each(["tenants", "appointments", "auditLogs", "constructor"])("refuses %s, which is not a kiosk category", async (category) => {
+        actAs("owner", "kiosk");
         await expect(readWorkspaceItems(category)).rejects.toMatchObject({ statusCode: 403 });
         expect(m.fetchCategoryData).not.toHaveBeenCalled();
     });
@@ -101,7 +101,7 @@ describe("updateWorkspaceItem", () => {
     });
 
     it("writes nothing when the role may not update the category", async () => {
-        actAs("videographer");
+        actAs("technician");
         await expect(updateWorkspaceItem("contacts", ITEM, { name: "Ada" })).rejects.toMatchObject({ statusCode: 403 });
         expect(m.updateItemForCaller).not.toHaveBeenCalled();
     });

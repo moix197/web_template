@@ -83,7 +83,7 @@ async function authenticate(body: Record<string, unknown>, memberships: Record<s
 }
 
 function makeMembership(tenantId: string) {
-    return { _id: "64b0000000000000000000bb", role: "owner", status: "active", tenantId: { _id: tenantId, industry: "weddings" } };
+    return { _id: "64b0000000000000000000bb", role: "owner", status: "active", tenantId: { _id: tenantId, industry: "workshop" } };
 }
 
 beforeEach(() => {

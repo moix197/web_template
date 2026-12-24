@@ -52,7 +52,7 @@ vi.mock("@/industries/registry", async (importOriginal) => {
         features: { billing: false },
     };
     const base = real.industryRegistry;
-    const list = [...base.list.slice(0, 2), pocA, ...base.list.slice(2)];
+    const list = [...base.list, pocA];
     return {
         ...real,
         industryRegistry: {
@@ -104,6 +104,7 @@ import { basicModels } from "@/data/models/models";
 import { getConfigByCategory } from "@/data/config/configs";
 import tenants from "@/data/config/tenants";
 import { industryRoleRegistry } from "@/data/roles/registry";
+import { industryRegistry } from "@/industries/registry";
 import { GET, POST } from "@/app/api/admin/workspaces/route";
 import { GET as publicIndustriesGET } from "@/app/api/workspaceIndustries/route";
 
@@ -114,6 +115,9 @@ setAuthConfig({
     industryRoleRegistry,
     secret: "",
 });
+
+/** The public industries in registration order: the hidden one and `system` are not among them. */
+const PUBLIC_KEYS = industryRegistry.list.map(({ key }) => key).filter((key) => key !== "pocA" && key !== "system");
 
 function makeGuardResult(overrides: { systemRole?: string; role?: string; tenantId?: string; userId?: string } = {}) {
     return {
@@ -244,7 +248,7 @@ describe("POST /api/admin/workspaces", () => {
     });
 
     it("an industry outside ENABLED_INDUSTRIES → 400, no insert", async () => {
-        vi.stubEnv("ENABLED_INDUSTRIES", "weddings");
+        vi.stubEnv("ENABLED_INDUSTRIES", "workshop");
         const res = await post({ name: "Acme", industry: "pocA" });
 
         expect(res.status).toBe(400);
@@ -263,7 +267,7 @@ describe("POST /api/admin/workspaces", () => {
         ["the caller's inactive membership", {}, { userId: OPERATOR, role: "owner", status: "paused" }],
         ["the caller's non-owner membership", {}, { userId: OPERATOR, role: "member", status: "active" }],
         ["no membership at all", {}, null],
-        ["the caller's workspace in another industry", { industry: "weddings" }, undefined],
+        ["the caller's workspace in another industry", { industry: "workshop" }, undefined],
     ])("slug taken by %s → 409, no insert", async (_label, tenant, membership) => {
         seedWorkspace(tenant, membership);
         const res = await post({ name: "Acme", industry: "pocA" });
@@ -279,10 +283,7 @@ describe("POST /api/admin/workspaces", () => {
         const before = snapshot();
         expect((await (await post({ name: "Acme", industry: "pocA" })).json()).created).toBe(true);
         expect(snapshot()).toBe(before);
-        expect(publicIndustries()).toEqual([
-            expect.objectContaining({ value: "weddings" }),
-            expect.objectContaining({ value: "gyms" }),
-        ]);
+        expect(publicIndustries()?.map(({ value }) => value)).toEqual(PUBLIC_KEYS);
     });
 });
 
@@ -291,8 +292,7 @@ describe("GET /api/admin/workspaces", () => {
         const json = await (await get()).json();
         expect(json.err).toBe(false);
         expect(json.industries.map((option: { value: string; visibility: string }) => [option.value, option.visibility])).toEqual([
-            ["weddings", "public"],
-            ["gyms", "public"],
+            ...PUBLIC_KEYS.map((key) => [key, "public"]),
             ["pocA", "internal"],
         ]);
     });
@@ -341,7 +341,7 @@ describe("public path (/api/create lifecycle)", () => {
     });
 
     it("a public industry still passes the select (control)", async () => {
-        await publicCreate("weddings").catch(() => undefined);
+        await publicCreate("workshop").catch(() => undefined);
         expect(insertedOps()[0]).toEqual(expect.objectContaining({ category: "tenants" }));
     });
 });
@@ -353,12 +353,13 @@ describe("GET /api/workspaceIndustries (public select, server-side ENABLED_INDUS
     };
 
     it("lists the public industries when ENABLED_INDUSTRIES is unset (same as the client config)", async () => {
-        expect(await list()).toEqual(["weddings", "gyms"]);
+        expect(PUBLIC_KEYS).toEqual(expect.arrayContaining(["workshop", "kiosk"]));
+        expect(await list()).toEqual(PUBLIC_KEYS);
     });
 
     it("narrows to the deployment subset the client cannot see", async () => {
-        vi.stubEnv("ENABLED_INDUSTRIES", "gyms,pocA");
-        expect(await list()).toEqual(["gyms"]);
+        vi.stubEnv("ENABLED_INDUSTRIES", "kiosk,pocA");
+        expect(await list()).toEqual(["kiosk"]);
     });
 
     it("requires a signed-in user (any system role), no tenant", () => {

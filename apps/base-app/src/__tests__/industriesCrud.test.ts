@@ -4,9 +4,8 @@
  * registered). Real generated models against mongodb-memory-server, through the
  * db helpers (`addItemToDb`, `getDataFromDb`, `updateItemFromDb`,
  * `deleteItemFromDb`): create, read, update and delete scoped by `tenantId`,
- * cross-tenant reads empty, invalid field rejected. The in-memory server only
- * starts when some industry has generated models, so the shipped tree (none)
- * pays nothing.
+ * cross-tenant reads empty, invalid field rejected. The example app's
+ * categories (`exampleApp/`) go through it, so it never runs empty.
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import mongoose, { Schema, Types } from "mongoose";
@@ -18,11 +17,14 @@ import type { CategoryConfig, FieldDef } from "@moix197/helpers";
 import { createFormValues } from "@moix197/helpers";
 import type { IndustryDefinition } from "@/industries/_core/defineIndustry";
 import { industryRegistry } from "@/industries/registry";
+import { withWrittenModels } from "@/data/models/productModels";
+import { serverSettings } from "@moix197/product/server";
 
 const TENANT_A = new Types.ObjectId("64b000000000000000000001");
 const TENANT_B = new Types.ObjectId("64b000000000000000000002");
 
-const specs = industryRegistry.generatedModelSpecs;
+// As `data/models/models.ts` does: with the models the product folder writes itself
+const specs = withWrittenModels(industryRegistry.generatedModelSpecs, Object.keys(serverSettings.models ?? {}), serverSettings.models);
 
 const counterSchema = new Schema({
     tenantId: { type: Schema.Types.ObjectId, required: true },
@@ -87,7 +89,6 @@ function firstNumberField(config: CategoryConfig): string | undefined {
 let db: TestDbHandle | undefined;
 
 beforeAll(async () => {
-    if (specs.length === 0) return;
     db = await setupTestDb();
     await Promise.all(Object.values(models).map((model) => model.syncIndexes()));
 }, 60_000);
@@ -97,10 +98,10 @@ afterAll(async () => {
 });
 
 describe("industries with generated models", () => {
-    it("has nothing to exercise until an industry declares generatedModels", () => {
-        if (specs.length > 0) return;
-        expect(Object.keys(models)).toEqual([]);
-        expect((industryRegistry.list as readonly IndustryDefinition[]).every((entry) => !entry.generatedModels?.length)).toBe(true);
+    it("exercises every declared generated model, the example app's among them", () => {
+        const declared = (industryRegistry.list as readonly IndustryDefinition[]).flatMap((entry) => entry.generatedModels ?? []);
+        expect(Object.keys(models)).toEqual(declared);
+        expect(declared).toEqual(expect.arrayContaining(["repairs", "appointments", "inspections"]));
     });
 
     describe.each(specs.map((spec) => [`${spec.industry}/${spec.category}`, spec] as const))("%s", (_label, spec) => {

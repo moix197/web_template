@@ -16,7 +16,7 @@ const RESERVED_KEYS: readonly string[] = ["common", "system", ...LEGACY_INDUSTRY
 const MAX_LABEL_LENGTH = 60;
 
 /** Snapshot tests that enumerate industries (paths relative to `apps/base-app`); only these are ever run with `-u`. */
-export const SNAPSHOT_TESTS = ["src/__tests__/rbacReadMatrix.test.ts"] as const;
+export const SNAPSHOT_TESTS = ["src/__tests__/product/rbacReadMatrix.test.ts"] as const;
 
 const MARKERS = {
     importsStart: "// @industry-imports:start",

@@ -12,7 +12,6 @@
  */
 import { describe, it, expect } from "vitest";
 
-import Interest from "../../../../apps/base-app/src/data/models/Interest.model";
 import Invite from "../../../../apps/base-app/src/data/models/Invites.model";
 import Notification from "../../../../apps/base-app/src/data/models/Notification.model";
 import RateLimitBucket from "../../../../apps/base-app/src/data/models/RateLimitBucket.model";
@@ -31,18 +30,6 @@ function findIndex(
     const target = JSON.stringify(keySpec);
     return declared.find(([keys]) => JSON.stringify(keys) === target);
 }
-
-describe("Interest model — compound index is tenantId-first", () => {
-    const declared = indexesOf(Interest);
-
-    it("declares { tenantId: 1, status: 1 }", () => {
-        expect(findIndex(declared, { tenantId: 1, status: 1 })).toBeDefined();
-    });
-
-    it("does NOT declare the legacy { status: 1, tenantId: 1 }", () => {
-        expect(findIndex(declared, { status: 1, tenantId: 1 })).toBeUndefined();
-    });
-});
 
 describe("Invite model — expiresAt has a TTL index and no redundant field-level index", () => {
     const declared = indexesOf(Invite);

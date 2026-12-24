@@ -12,8 +12,12 @@ import {
     type RouteFeature,
 } from "@/lib/industryFeatures";
 
-// The app's real settings: its own route folders are in the inventory too
-vi.unmock("@moix197/product");
+// The app's real routes: its own route folders are in the inventory too. The industries are the example app's.
+vi.mock("@moix197/product", async (importActual) => {
+    const actual = await importActual<typeof import("@moix197/product")>();
+    const example = await import("./exampleApp/settings");
+    return { ...actual, settings: { ...actual.settings, industries: example.settings.industries } };
+});
 
 // Every API route is mapped to a feature (or "none"), and every feature route
 // is actually gated: through customApiHandler (featureGateMiddleware), and
@@ -166,7 +170,7 @@ function gateCtx(path: string, industry: string | null): RequestContext {
     };
 }
 
-// Today's industries (real registry) reach every existing route exactly as before the gate.
+// Industries with every feature reach every existing route exactly as before the gate.
 describe("existing industries pass the gate on every route", () => {
     const routes = listRouteFolders(API_DIR).sort();
 
@@ -174,7 +178,7 @@ describe("existing industries pass the gate on every route", () => {
         expect(featureForRoute(samplePath(route))).toEqual(ROUTE_FEATURES[route]);
     });
 
-    it.each(routes.filter((route) => route in CORE_ROUTE_FEATURES).flatMap((route) => ["weddings", "gyms", "system", null].map((industry) => [route, industry] as const)))(
+    it.each(routes.filter((route) => route in CORE_ROUTE_FEATURES).flatMap((route) => ["workshop", "kiosk", "system", null].map((industry) => [route, industry] as const)))(
         "%s for %s",
         async (route, industry) => {
             await expect(Promise.resolve(featureGateMiddleware.before?.(gateCtx(samplePath(route), industry), undefined))).resolves.toBeUndefined();

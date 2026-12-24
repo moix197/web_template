@@ -180,7 +180,7 @@ describe("GET /api/admin/billing/tenants", () => {
 
     it("searches tenants behind the operator guard and returns whitelisted rows", async () => {
         db.getDataFromDb.mockResolvedValue([
-            { _id: TENANT, name: "Studio Azul", slug: "studio-azul", status: "paused", industry: "weddings", plan: "pro" },
+            { _id: TENANT, name: "Studio Azul", slug: "studio-azul", status: "paused", industry: "workshop", plan: "pro" },
         ]);
         const json = await (await get("q=azul")).json();
         expect(auth.requireUserWithRole).toHaveBeenCalledWith(
@@ -188,7 +188,7 @@ describe("GET /api/admin/billing/tenants", () => {
         );
         expect(db.getDataFromDb).toHaveBeenCalledWith(expect.objectContaining({ category: "tenants", limit: 20 }));
         expect(json.result.value).toEqual([
-            { _id: TENANT, name: "Studio Azul", slug: "studio-azul", status: "paused", industry: "weddings", createdAt: null },
+            { _id: TENANT, name: "Studio Azul", slug: "studio-azul", status: "paused", industry: "workshop", createdAt: null },
         ]);
     });
 
@@ -209,7 +209,7 @@ describe("GET /api/admin/billing/tenant-overview", () => {
 
     it("returns the tenant's platform billing scoped to SYSTEM + tenant", async () => {
         db.getDataFromDb.mockImplementation(async ({ category }: { category: string }) =>
-            category === "tenants" ? [{ _id: TENANT, name: "T", slug: "t", status: "paused", industry: "weddings" }] : [],
+            category === "tenants" ? [{ _id: TENANT, name: "T", slug: "t", status: "paused", industry: "workshop" }] : [],
         );
         const json = await (await get(`tenantId=${TENANT}&_limit=10`)).json();
         expect(json.err).toBe(false);

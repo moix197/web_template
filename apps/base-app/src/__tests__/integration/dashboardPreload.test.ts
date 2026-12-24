@@ -60,7 +60,7 @@ const makeWorkspace = (slug: string): Workspace => ({
     _id: id(),
     slug,
     name: slug,
-    industry: "weddings",
+    industry: "workshop",
     status: "active",
     isSystem: false,
     plan: "starter",
@@ -134,9 +134,9 @@ beforeEach(async () => {
     await collection("tenants").insertMany([acme, rival]);
     await join(alice, acme);
     await join(bob, rival);
-    await collection("projects").insertMany([
-        { tenantId: acme._id, title: "Acme wedding", seqId: 1, notes: "acme-private-note", eventDate: new Date("2999-01-01") },
-        { tenantId: rival._id, title: "Rival wedding", seqId: 1, notes: "rival-private-note", eventDate: new Date("2999-01-01") },
+    await collection("repairs").insertMany([
+        { tenantId: acme._id, title: "Acme repair", seqId: 1, notes: "acme-private-note", dueAt: new Date("2999-01-01") },
+        { tenantId: rival._id, title: "Rival repair", seqId: 1, notes: "rival-private-note", dueAt: new Date("2999-01-01") },
     ]);
     await collection("merchantaccounts").insertOne({
         tenantId: acme._id,
@@ -151,16 +151,16 @@ describe("a member opening their own workspace", () => {
         const seed = await open(alice, "/dashboard/acme");
 
         expect(seed?.workspace).toMatchObject({ slug: "acme", tenantId: String(acme._id), rendersPage: true });
-        expect(categoriesOf(seed)).toEqual(expect.arrayContaining(["userTenants", "projects"]));
-        expect(JSON.stringify(seed)).toContain("Acme wedding");
+        expect(categoriesOf(seed)).toEqual(expect.arrayContaining(["userTenants", "repairs"]));
+        expect(JSON.stringify(seed)).toContain("Acme repair");
         expect(JSON.stringify(seed)).not.toMatch(/rival/i);
     });
 
     it("gets exactly the rows the API answers with", async () => {
-        const seed = await open(alice, "/dashboard/acme/projects");
-        const list = seed?.workspace?.lists.find(({ category }) => category === "projects");
+        const seed = await open(alice, "/dashboard/acme/repairs");
+        const list = seed?.workspace?.lists.find(({ category }) => category === "repairs");
         const query = new URLSearchParams({
-            category: "projects",
+            category: "repairs",
             activeTenantId: String(acme._id),
             filters: JSON.stringify(list?.filters ?? {}),
         });
@@ -189,28 +189,28 @@ describe("a member opening their own workspace", () => {
 
 describe("a role with limited access", () => {
     it("gets only the fields its role may read", async () => {
-        await join(carla, acme, "videographer");
-        await collection("tasks").insertOne({
+        await join(carla, acme, "technician");
+        await collection("appointments").insertOne({
             tenantId: acme._id,
-            title: "Film the vows",
+            title: "Check the brakes",
             status: "todo",
             visibility: "public",
-            assignedTo: [],
+            repairTitle: "Brakes",
             internalCost: "hidden-cost",
         });
-        const owner = await open(alice, "/dashboard/acme/tasks");
-        const limited = await open(carla, "/dashboard/acme/tasks");
+        const owner = await open(alice, "/dashboard/acme/appointments");
+        const limited = await open(carla, "/dashboard/acme/appointments");
 
-        expect(JSON.stringify(rowsOf(owner, "tasks"))).toContain("visibility");
+        expect(JSON.stringify(rowsOf(owner, "appointments"))).toContain("repairTitle");
         expect(limited?.workspace?.slug).toBe("acme");
-        expect(rowsOf(limited, "tasks")).toBeDefined();
-        const text = JSON.stringify(rowsOf(limited, "tasks"));
+        expect(rowsOf(limited, "appointments")).toBeDefined();
+        const text = JSON.stringify(rowsOf(limited, "appointments"));
         expect(text).not.toContain("visibility");
-        expect(text).not.toContain("assignedTo");
+        expect(text).not.toContain("repairTitle");
     });
 
     it("gets no list for a category it may not open", async () => {
-        await join(carla, acme, "videographer");
+        await join(carla, acme, "technician");
         const seed = await open(carla, "/dashboard/acme/merchantAccounts");
 
         expect(categoriesOf(seed)).not.toContain("merchantAccounts");
@@ -220,7 +220,7 @@ describe("a role with limited access", () => {
 describe("a tampered workspace", () => {
     it.each([
         ["another workspace's slug", () => "/dashboard/rival"],
-        ["another workspace's list page", () => "/dashboard/rival/projects"],
+        ["another workspace's list page", () => "/dashboard/rival/repairs"],
         ["another workspace's id", () => `/dashboard/${rival._id}`],
         ["a slug that does not exist", () => "/dashboard/ghost"],
         ["a query operator", () => "/dashboard/%7B%22%24ne%22%3Anull%7D"],
@@ -245,7 +245,7 @@ describe("a tampered workspace", () => {
         const seed = await open(carla, "/dashboard/acme");
 
         expect(seed?.workspace).toBeUndefined();
-        expect(JSON.stringify(seed)).not.toContain("Acme wedding");
+        expect(JSON.stringify(seed)).not.toContain("Acme repair");
     });
 });
 
@@ -255,16 +255,16 @@ describe("different users at the same time", () => {
             Array.from({ length: 10 }, (_, i) => (i % 2 ? open(bob, "/dashboard/rival") : open(alice, "/dashboard/acme"))),
         );
         pages.forEach((seed, i) => {
-            const [own, other] = i % 2 ? [/rival wedding/i, /acme/i] : [/acme wedding/i, /rival/i];
+            const [own, other] = i % 2 ? [/rival repair/i, /acme/i] : [/acme repair/i, /rival/i];
             expect(seed?.userId).toBe(String((i % 2 ? bob : alice)._id));
             expect(JSON.stringify(seed)).toMatch(own);
             expect(JSON.stringify(seed)).not.toMatch(other);
         });
 
-        await collection("projects").updateOne({ tenantId: acme._id }, { $set: { title: "Renamed wedding" } });
+        await collection("repairs").updateOne({ tenantId: acme._id }, { $set: { title: "Renamed repair" } });
         const later = JSON.stringify(await open(alice, "/dashboard/acme"));
-        expect(later).toContain("Renamed wedding");
-        expect(later).not.toContain("Acme wedding");
+        expect(later).toContain("Renamed repair");
+        expect(later).not.toContain("Acme repair");
         expect(new Set(pages.map((seed) => seed?.id)).size).toBe(10);
     });
 });
@@ -313,14 +313,14 @@ describe("requests that are not a page being opened", () => {
 
 describe("a slow or failing piece", () => {
     it("is left to the browser while the rest is there", async () => {
-        Object.assign(slowCategory, { name: "projects", ms: 1500 });
+        Object.assign(slowCategory, { name: "repairs", ms: 1500 });
         const start = Date.now();
         const seed = await open(alice, "/dashboard/acme");
 
         expect(Date.now() - start).toBeLessThan(1400);
         expect(seed?.workspace?.slug).toBe("acme");
         expect(categoriesOf(seed)).toContain("userTenants");
-        expect(categoriesOf(seed)).not.toContain("projects");
+        expect(categoriesOf(seed)).not.toContain("repairs");
     });
 
     it("does not fail the page when the session can't be read", async () => {

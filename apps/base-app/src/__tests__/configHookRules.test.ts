@@ -6,7 +6,7 @@
  */
 import { describe, it, expect } from "vitest";
 import type { ModifiedValueRule } from "@moix197/helpers";
-import { basicConfigs, getConfigByCategory } from "@/data/config/configs";
+import { registeredConfigs } from "./registeredConfigs";
 
 const ENGINE_RULES = [
     "slug",
@@ -33,12 +33,7 @@ function collectModifiedValues(value: unknown, path = ""): Array<[string, Record
     });
 }
 
-const registries = {
-    common: basicConfigs,
-    weddings: getConfigByCategory("weddings"),
-    system: getConfigByCategory("system"),
-};
-const entries = Object.entries(registries).flatMap(([name, registry]) => collectModifiedValues(registry, name));
+const entries = Object.entries(registeredConfigs).flatMap(([name, registry]) => collectModifiedValues(registry, name));
 const knownRules: ReadonlySet<string> = new Set(ENGINE_RULES);
 
 describe("config modifiedValues entries", () => {

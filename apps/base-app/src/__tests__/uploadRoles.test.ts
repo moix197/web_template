@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The real guard with core's real roles: who gets past the upload route's permission check.
+// The real guard with the example app's roles: who gets past the upload route's permission check.
 
 const TENANT = "64b000000000000000000001";
 const USER = "64b0000000000000000000aa";
@@ -26,7 +26,7 @@ vi.mock("@/lib/boundedRequestBody", () => ({
 import { POST } from "../app/api/upload/route";
 import { setAuthConfig } from "@moix197/web_auth/config";
 import { basicConfigs } from "@/data/config/configs";
-import { industryRoleRegistry } from "@/data/roles/registry";
+import { exampleRoleRegistry as industryRoleRegistry } from "./exampleApp/roles";
 
 const upload = () => (POST as unknown as (req: Request) => Promise<{ message: string }>)(new Request("http://localhost/api/upload", { method: "POST" }));
 
@@ -38,13 +38,13 @@ beforeEach(() => {
         checkIfItemExistsOnDb: async ({ category }: { category: string }) =>
             category === "users"
                 ? { _id: USER, role: "user", account: "a@example.com" }
-                : { _id: "ut1", role: m.role, status: "active", tenantId: { _id: TENANT, industry: "weddings", status: "active" } },
+                : { _id: "ut1", role: m.role, status: "active", tenantId: { _id: TENANT, industry: "workshop", status: "active" } },
     } as unknown as Parameters<typeof setAuthConfig>[0]);
 });
 
-describe("upload, wedding roles", () => {
+describe("upload, by role", () => {
     // Without a parent item the route stops right after the permission check
-    it.each(["owner", "videographer", "editor"])("%s gets to the check of the item", async (role) => {
+    it.each(["owner", "coordinator", "technician", "apprentice"])("%s gets to the check of the item", async (role) => {
         m.role = role;
         await expect(upload()).resolves.toMatchObject({ message: expect.stringContaining("parentFolderId") });
     });

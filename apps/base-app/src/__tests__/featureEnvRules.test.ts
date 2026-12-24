@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { IndustryFeature } from "@/industries/_core/features";
 
 // Derived-key warning per enabled feature (poc-workspaces C01). Registry:
-// weddings (all features), poc_a (billing, payments and gmail off), system.
+// workshop (all features), poc_a (billing, payments and gmail off), system.
 // The env-check rules (files/gmail/aiEmail/realtime) wait for env-check.
 
 vi.mock("@/industries/registry", async () => {
@@ -12,7 +12,7 @@ vi.mock("@/industries/registry", async () => {
     return {
         LEGACY_INDUSTRY_KEYS: ["lovebooks", "custom"],
         industryRegistry: buildIndustryRegistry([
-            make("weddings"),
+            make("workshop"),
             make("poc_a", { billing: false, payments: false, gmail: false }),
             make("system"),
         ]),
@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 describe("derived payment encryption key warning", () => {
-    it("billing on (weddings enabled): one warning naming the features, no secret value", () => {
+    it("billing on (workshop enabled): one warning naming the features, no secret value", () => {
         vi.stubEnv("ENABLED_INDUSTRIES", undefined);
         const log = vi.fn();
         expect(warnIfDerivedKeyUsedByEnabledFeatures(DERIVED, log)).toBe(true);

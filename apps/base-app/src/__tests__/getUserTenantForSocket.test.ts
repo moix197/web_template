@@ -23,7 +23,7 @@ vi.mock("@moix197/next-server", () => ({
 
 import { GET } from "../app/api/getUserTenantForSocket/route";
 import { setAuthConfig } from "@moix197/auth/config";
-import { industryRoleRegistry } from "@/data/roles/registry";
+import { exampleRoleRegistry as industryRoleRegistry } from "./exampleApp/roles";
 import { buildStandardRoles } from "@/data/roles/standardRoles";
 import { REALTIME_SYSTEM_ROLES, realtimeTenantRoles } from "@moix197/web_auth/src/server/realtimeSessions";
 
@@ -46,7 +46,7 @@ function setContext(tenantId: unknown, { systemRole = "user", tenantRole = "owne
 }
 
 describe("/api/getUserTenantForSocket", () => {
-    beforeEach(() => setContext({ _id: TENANT, industry: "weddings" }));
+    beforeEach(() => setContext({ _id: TENANT, industry: "workshop" }));
 
     it("returns the socket identity for an active membership", async () => {
         await expect(run()).resolves.toEqual({ result: { userTenantId: MEMBER, userId: USER, tenantId: TENANT } });
@@ -68,8 +68,8 @@ describe("/api/getUserTenantForSocket", () => {
     // Regression: only "owner" and "videographer" were admitted, so members and
     // admins of every other industry got no live updates.
     it.each([
-        ["weddings", "admin"], ["weddings", "powerAdmin"], ["weddings", "projectLead"], ["weddings", "videographer"],
-        ["gyms", "owner"], ["gyms", "admin"], ["gyms", "trainer"],
+        ["workshop", "admin"], ["workshop", "powerAdmin"], ["workshop", "coordinator"], ["workshop", "technician"], ["workshop", "apprentice"],
+        ["kiosk", "owner"], ["kiosk", "member"], ["kiosk", "cashier"],
         ["poc", "member"], ["poc", "viewer"],
     ])("admits a %s %s", async (industry, tenantRole) => {
         setContext({ _id: TENANT, industry }, { tenantRole });
@@ -81,7 +81,7 @@ describe("/api/getUserTenantForSocket", () => {
         ["tenant role without permissions", { tenantRole: "guest" }],
         ["system role", { systemRole: "banned" }],
     ])("refuses a membership whose %s the shared admission rule rejects", async (_label, roles) => {
-        setContext({ _id: TENANT, industry: "weddings" }, roles);
+        setContext({ _id: TENANT, industry: "workshop" }, roles);
         await expect(run()).rejects.toThrow("errors.forbidden");
     });
 });

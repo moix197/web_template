@@ -131,7 +131,7 @@ Rules, checked by `apps/base-app/src/__tests__/productBoundary.test.ts`:
 
 **Still in core:** public API routes (no sign-in), demo data (`npm run seed:demo`), `npm run new:industry`, allowing something core's headers block (such as the camera), and email texts beyond English and Spanish.
 
-**Tests.** Core's tests run as if the product folder set nothing, so what an app adds does not break them. `productSettings.test.ts` loads what the app really set, and `productRoutes.test.ts` checks its API routes.
+**Tests.** Core's tests run with a small neutral example app (`apps/base-app/src/__tests__/exampleApp/`: a `workshop` with repairs, appointments and inspections, and an empty `kiosk`) in place of what the app set, so an app that adds, changes or removes industries keeps them green. A core test uses the example's names, never the app's. The app's own tests go in `apps/base-app/src/__tests__/product/` (today weddings, gyms and Timioo; database tests in `integration/product/`). `productSettings.test.ts` loads what the app really set, and `productRoutes.test.ts` checks its API routes.
 
 ## ⚡ Core Features
 
@@ -500,11 +500,11 @@ export default defineIndustry({
 - The dashboard nav (`DashboardContext.tsx`, via `industries/_core/dashboardNav.ts`): `common` (`COMMON_NAV_CATEGORIES`) plus one bucket per registry key, filtered by `navCategories ?? Object.keys(categories)` in config order. The empty and loading configs have one empty bucket per key. Adding an industry needs no edit in `DashboardContext.tsx`.
 - The nav metadata (`buildConfigMetadata`): the icon is read from each category's own `data.icon` for the active industry (the API cannot send components). This is an intended change: `applied_plans`, `applied_expenses`, `applied_addons` and `applied_deliverables` now show the icon their config declares. Local `itemsTable.customActions` are merged back only when an action holds a function value (today: weddings `tasks`).
 
-**Standard role preset** (`buildStandardRoles(ownCategoryKeys)`; "own" = the keys of the entry's `categories`). No `fieldPermissions`, no `globalVisibility`:
+**Standard role preset** (`buildStandardRoles(ownCategoryKeys)`; "own" = the keys of the entry's `categories`). Only `owner` has `globalVisibility` and field limits:
 
 | Role (rank) | Permissions |
 |---|---|
-| `owner` (100) | `["*"]` |
+| `owner` (100) | `["*"]`, but on an incoming email only `mailboxStatus` and on an AI draft only `editedReply` and `status` can be changed |
 | `member` (50) | `<own>:create`, `<own>:read`, `<own>:update` for each own category, `tenants:read`, `userTenants:read`, `userPreferences:*` |
 | `viewer` (10) | `<own>:read` for each own category, `tenants:read`, `userPreferences:*` |
 

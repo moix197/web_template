@@ -1,8 +1,8 @@
 import type { LifecycleHookAction } from "@moix197/helpers";
-import type { HookDbModels } from "../hookEngineTypes";
-import { makeFakeModel } from "./testFakes";
+import type { HookDbModels } from "@moix197/server-helpers/src/hookEngineTypes";
+import { makeFakeModel } from "@moix197/server-helpers/src/__tests__/testFakes";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { runConfigActions } from "../../addValuesFromConfig";
+import { runConfigActions } from "@moix197/server-helpers/addValuesFromConfig";
 
 // Mock @moix197/queue/server dynamic import
 vi.mock("@moix197/queue/server", () => ({

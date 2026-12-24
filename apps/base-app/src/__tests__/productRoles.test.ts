@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { CategoryConfig, ProductIndustry, ProductRole, ProductServerSettings, ProductSettings } from "@moix197/helpers";
 import { PROTECTED_CATEGORIES } from "@/lib/protectedCategories";
+import { writtenRoles } from "./exampleApp/roles";
 
 const title = { name: "title", label: { en: "Title", es: "Título" }, type: "text", validation: "text" } as const;
 const category = (name: string) => ({
@@ -51,7 +52,7 @@ describe("a product role", () => {
         expect(industryRoleRegistry.clinic).toEqual({ ...buildStandardRoles(["visits", "rooms"]), nurse, headNurse });
         const { getRoleOptionsForIndustry } = await import("@/data/roles/utils");
         expect(getRoleOptionsForIndustry("clinic")).toContainEqual({ value: "nurse", name: "Nurse" });
-        expect(getRoleOptionsForIndustry("gyms").map(({ value }) => value)).not.toContain("nurse");
+        expect(getRoleOptionsForIndustry("system").map(({ value }) => value)).not.toContain("nurse");
     });
 
     it("does what it lists, with its field limits, and nothing else", () => {
@@ -73,7 +74,7 @@ describe("a product role", () => {
                     expect(hasAnyPerm(held, [`${name}:${action}`]), `${role} ${name}:${action}`).toBe(false);
                 }
                 if (action !== "read") for (const name of ["tenants", "userTenants"]) expect(hasAnyPerm(held, [`${name}:${action}`])).toBe(false);
-                for (const industry of ["gyms", "weddings", "system"]) expect(fields(role, "contacts", action, industry)).toEqual([]);
+                for (const industry of ["system", "nowhere"]) expect(fields(role, "contacts", action, industry)).toEqual([]);
             }
         }
     });
@@ -89,7 +90,7 @@ describe("a product role", () => {
 
 describe("startup stops on a product role", () => {
     it.each([
-        ["owner"], ["Owner"], ["member"], ["viewer"], ["user"], ["banned"], ["poweradmin"], ["trainer"],
+        ["owner"], ["Owner"], ["member"], ["viewer"], ["user"], ["banned"], ["poweradmin"], ["videographer"],
     ])("called %s", async (key) => refuse({ key }).toThrow(/core already uses|lowercase letter/));
 
     it.each<[string, Partial<ProductRole>, RegExp]>([
@@ -103,7 +104,7 @@ describe("startup stops on a product role", () => {
         ["with a field right on a protected record", { permissions: ["invoices.fields:notes:update"] }, /may touch "invoices"/],
         ["with invites", { permissions: ["invites:read"] }, /"invites" is not a category/],
         ["with a category that does not exist", { permissions: ["visit:read"] }, /"visit" is not a category/],
-        ["with another industry's category", { permissions: ["weddings:read"] }, /"weddings" is not a category/],
+        ["with another industry's category", { permissions: ["books:read"] }, /"books" is not a category/],
         ["that changes the workspace", { permissions: ["tenants:*"] }, /"tenants" can only be read/],
         ["that changes one field of the workspace", { permissions: ["tenants.fields:industry:update"] }, /can only be read/],
         ["that manages members", { permissions: ["userTenants:update"] }, /can only be read/],
@@ -123,7 +124,10 @@ describe("startup stops on a product role", () => {
         refuse({ permissions: [`${name}:read`] }).toThrow(`no role of the product may touch "${name}"`));
 
     it("that inherits a core role with rights it may not have, or for the system or an unknown industry", async () => {
-        await refuse({ inherits: ["admin"], permissions: [], fieldPermissions: {} }, "weddings").toThrow(/through "admin"/);
+        const { addProductRoles } = await import("@/data/roles/productRoles");
+        const { industryRegistry } = await import("@/industries/registry");
+        const inheriting = { ...nurse, inherits: ["admin"], permissions: [], fieldPermissions: {} };
+        expect(() => addProductRoles({ clinic: writtenRoles }, industryRegistry, { clinic: [inheriting] })).toThrow(/through "admin"/);
         for (const industry of ["system", "nowhere", "constructor"]) await refuse({}, industry).toThrow(/industry of workspaces/);
     });
 

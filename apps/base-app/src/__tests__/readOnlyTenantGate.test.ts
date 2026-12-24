@@ -98,7 +98,7 @@ import { POST as uploadPost } from "../app/api/upload/route";
 type Route = (req: Request) => Promise<unknown>;
 
 function makeUserTenant(status: LifecycleStatus): AuthenticatedUserTenant {
-    return { _id: ME, userId: "64b0000000000000000000ff", role: "owner", tenantId: { _id: TENANT, industry: "weddings", status } };
+    return { _id: ME, userId: "64b0000000000000000000ff", role: "owner", tenantId: { _id: TENANT, industry: "workshop", status } };
 }
 
 function setRequest(body: Record<string, unknown>, status: LifecycleStatus) {

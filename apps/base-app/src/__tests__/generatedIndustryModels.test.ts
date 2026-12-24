@@ -39,6 +39,9 @@ vi.mock("@moix197/db/server", async (importOriginal) => ({
     addItemToDb: db.addItemToDb,
     addItemsWithTransaction: db.addItemsWithTransaction,
 }));
+// Core's own industries only: this file brings its own fixture industry
+vi.mock("@moix197/product", async (importActual) => ({ ...(await importActual<object>()), settings: {} }));
+vi.mock("@moix197/product/server", () => ({ serverSettings: {} }));
 vi.mock("@/data/models/models", () => ({ basicModels: app.basicModels }));
 
 import mongoose, { Schema } from "mongoose";

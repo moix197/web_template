@@ -51,7 +51,7 @@ const makeInvoice = (overrides: Partial<InvoiceRow> = {}): InvoiceRow => ({
     ...overrides,
 });
 const makeOverview = (overrides: Partial<TenantOverview> = {}): TenantOverview => ({
-    tenant: { _id: TENANT, name: "Studio", slug: "studio", status: "paused", industry: "weddings", createdAt: null },
+    tenant: { _id: TENANT, name: "Studio", slug: "studio", status: "paused", industry: "workshop", createdAt: null },
     subscriptions: [makeSub()],
     invoices: { value: [makeInvoice()], hasMore: false, limit: 20, offset: 0 },
     ...overrides,

@@ -68,7 +68,7 @@ const VALID_USER_TENANT: AuthenticatedUserTenant = {
     _id: "ut1",
     userId: "u1",
     role: "member",
-    tenantId: { _id: { toString: () => VALID_TENANT_ID }, industry: "weddings" },
+    tenantId: { _id: { toString: () => VALID_TENANT_ID }, industry: "workshop" },
 };
 
 const VALID_USER_TOKEN = { id: "u1", role: "user" };

@@ -61,8 +61,8 @@ import { DashboardDataContext } from "@moix197/dashboard";
 import NewTenantPage from "@/app/dashboard/workspaces/new/page";
 
 const PUBLIC_OPTIONS = [
-    { value: "weddings", name: { en: "Weddings", es: "Bodas" } },
-    { value: "gyms", name: { en: "Gyms", es: "Gimnasios" } },
+    { value: "workshop", name: { en: "Workshop", es: "Taller" } },
+    { value: "kiosk", name: { en: "Kiosk", es: "Quiosco" } },
 ];
 const OPERATOR_OPTIONS = [
     { ...PUBLIC_OPTIONS[0], visibility: "public" },
@@ -123,10 +123,10 @@ describe("new workspace page", () => {
     it("a non-owner never calls /api/admin/workspaces and posts to /api/create", async () => {
         renderPage();
         await waitFor(() => expect(form.last).not.toBeNull());
-        await submit({ name: "Acme", industry: "weddings" });
+        await submit({ name: "Acme", industry: "workshop" });
 
         expect(api.getCall).not.toHaveBeenCalledWith("/api/admin/workspaces");
-        expect(industryLabels()).toEqual(["Weddings", "Gyms"]);
+        expect(industryLabels()).toEqual(["Workshop", "Kiosk"]);
         expect(api.postCall).toHaveBeenCalledWith("/api/create", expect.objectContaining({ category: "tenants" }));
         expect(router.push).toHaveBeenCalledWith("/dashboard/acme");
     });
@@ -136,8 +136,8 @@ describe("new workspace page", () => {
         renderPage();
         await waitFor(() => expect(form.last).not.toBeNull());
 
-        expect(industryLabels()).toEqual(["Gyms"]);
-        expect(industryField()?.defaultValue).toBe("gyms");
+        expect(industryLabels()).toEqual(["Kiosk"]);
+        expect(industryField()?.defaultValue).toBe("kiosk");
     });
 
     it("renders no form until the industry options are known", async () => {
@@ -152,7 +152,7 @@ describe("new workspace page", () => {
         session.role = "owner";
         serveIndustries({ "/api/admin/workspaces": { err: false, industries: OPERATOR_OPTIONS } });
         renderPage();
-        await waitFor(() => expect(industryLabels()).toEqual(["Weddings", "Gyms", "pocA (hidden)"]));
+        await waitFor(() => expect(industryLabels()).toEqual(["Workshop", "Kiosk", "pocA (hidden)"]));
         await submit({ name: "Acme", industry: "pocA" });
 
         expect(api.getCall).not.toHaveBeenCalledWith("/api/workspaceIndustries");
@@ -178,9 +178,9 @@ describe("new workspace page", () => {
         serveIndustries({ "/api/admin/workspaces": answer, "/api/workspaceIndustries": PUBLIC_ANSWER });
         renderPage();
         await waitFor(() => expect(form.last).not.toBeNull());
-        await submit({ name: "Acme", industry: "weddings" });
+        await submit({ name: "Acme", industry: "workshop" });
 
-        expect(industryLabels()).toEqual(["Weddings", "Gyms"]);
+        expect(industryLabels()).toEqual(["Workshop", "Kiosk"]);
         expect(api.postCall).toHaveBeenCalledWith("/api/create", expect.objectContaining({ category: "tenants" }));
     });
 
@@ -190,7 +190,7 @@ describe("new workspace page", () => {
         await waitFor(() => expect(form.last).not.toBeNull());
 
         expect(industryField()?.options).toBe(PUBLIC_OPTIONS);
-        await submit({ name: "Acme", industry: "weddings" });
+        await submit({ name: "Acme", industry: "workshop" });
         expect(api.postCall).toHaveBeenCalledWith("/api/create", expect.objectContaining({ category: "tenants" }));
     });
 });

@@ -83,7 +83,7 @@ const configOf = (handler: unknown) => (handler as { config: RouteConfig }).conf
 
 /** Membership lookup: the user owns TENANT and nothing else. */
 const membershipLookup = vi.fn(async ({ data }: { data: { tenantId?: string } }) =>
-    data.tenantId === TENANT ? { _id: "ut1", role: "owner", tenantId: { _id: TENANT, industry: "gyms" } } : null);
+    data.tenantId === TENANT ? { _id: "ut1", role: "owner", tenantId: { _id: TENANT, industry: "kiosk" } } : null);
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -104,9 +104,9 @@ describe("system role through the generic write routes", () => {
     });
 
     it.each([
-        ["/api/update", "gyms", updatePost, { id: USER }],
+        ["/api/update", "kiosk", updatePost, { id: USER }],
         ["/api/update", "standardtest", updatePost, { id: USER }],
-        ["/api/bulkUpdate", "gyms", bulkUpdatePost, { ids: [USER] }],
+        ["/api/bulkUpdate", "kiosk", bulkUpdatePost, { ids: [USER] }],
         ["/api/bulkUpdate", "standardtest", bulkUpdatePost, { ids: [USER] }],
     ])("%s as a %s owner never writes users.role", async (_route, industry, handler, target) => {
         m.ctx = {
@@ -151,7 +151,7 @@ describe("/api/getData with repeated query parameters", () => {
     const ownerContext = (query: string) => ({
         searchParams: new URLSearchParams(query),
         userToken: { id: USER, role: "user" },
-        userTenant: { _id: "64b0000000000000000000bb", userId: USER, role: "owner", tenantId: { _id: TENANT, industry: "gyms", status: "active" as const } },
+        userTenant: { _id: "64b0000000000000000000bb", userId: USER, role: "owner", tenantId: { _id: TENANT, industry: "kiosk", status: "active" as const } },
     });
 
     it("reads the workspace the guard checked, not a later one", async () => {

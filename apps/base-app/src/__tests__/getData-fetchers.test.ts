@@ -107,7 +107,7 @@ function makeUserTenant(
         _id: "ut1",
         userId: "u1",
         role: "member",
-        tenantId: { _id: "tenant1", industry: "weddings" },
+        tenantId: { _id: "tenant1", industry: "workshop" },
         ...overrides,
     };
 }
@@ -197,14 +197,14 @@ describe("resolveContext", () => {
             excludeStatuses: ["cancelled", "completed"],
         };
         vi.mocked(getConfigByCategory).mockReturnValueOnce({
-            weddings: makeCategoryConfig("weddings", {
-                data: { model: "Wedding" },
+            appointments: makeCategoryConfig("appointments", {
+                data: { model: "Appointment" },
                 filters: { upcoming: upcomingConfig },
             }),
         });
 
         resolveContext(
-            { category: "weddings", filters: "{}", parentCategory: "" },
+            { category: "appointments", filters: "{}", parentCategory: "" },
             userTenant,
             userToken,
         );
@@ -221,21 +221,21 @@ describe("resolveContext", () => {
             .spyOn(console, "warn")
             .mockImplementation(() => {});
         vi.mocked(getConfigByCategory).mockReturnValueOnce({
-            weddings: makeCategoryConfig("weddings", {
-                data: { model: "Wedding" },
+            appointments: makeCategoryConfig("appointments", {
+                data: { model: "Appointment" },
                 filters: { upcoming: { dateField: "" } },
             }),
         });
 
         resolveContext(
-            { category: "weddings", filters: "{}", parentCategory: "" },
+            { category: "appointments", filters: "{}", parentCategory: "" },
             userTenant,
             userToken,
         );
 
         expect(parseFiltersAndSort).toHaveBeenCalledWith("{}", undefined, expect.anything());
         expect(warnSpy).toHaveBeenCalledTimes(1);
-        expect(warnSpy.mock.calls[0]![0]).toContain("weddings");
+        expect(warnSpy.mock.calls[0]![0]).toContain("appointments");
         warnSpy.mockRestore();
     });
 

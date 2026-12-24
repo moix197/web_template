@@ -11,27 +11,27 @@ describe("enabled-industries rule", () => {
     it.each([
         [undefined, "production"],
         ["", "production"],
-        [" weddings , gyms ", "production"],
+        [" workshop , kiosk ", "production"],
     ])("%s in %s -> no issue", (value, nodeEnv) => {
         expect(check(value, nodeEnv).issues).toEqual([]);
     });
 
     it("unknown key in production is one error on ENABLED_INDUSTRIES", () => {
-        expect(check("weddings,nope", "production").issues).toEqual([
+        expect(check("workshop,nope", "production").issues).toEqual([
             expect.objectContaining({ rule: "enabled-industries", severity: "error", names: ["ENABLED_INDUSTRIES"] }),
         ]);
     });
 
     it("unknown key in development is one warning", () => {
-        const { issues } = check("weddings,nope", "development");
+        const { issues } = check("workshop,nope", "development");
         expect(issues).toHaveLength(1);
         expect(issues[0]!.severity).toBe("warn");
     });
 
     it("report names the variable and known keys but never the value", () => {
-        const text = formatEnvReport(check("weddings,nope", "production"));
+        const text = formatEnvReport(check("workshop,nope", "production"));
         expect(text).toContain("ERROR ENABLED_INDUSTRIES");
-        expect(text).toContain("weddings");
+        expect(text).toContain("workshop");
         expect(text).not.toContain("nope");
     });
 

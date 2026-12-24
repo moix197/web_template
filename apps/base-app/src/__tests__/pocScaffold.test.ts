@@ -21,6 +21,7 @@ import { buildIndustryFiles, industryTs } from "../../scripts/lib/industryTempla
 const REAL_REGISTRY = path.resolve(__dirname, "../industries/registry.ts");
 const registrySource = fs.readFileSync(REAL_REGISTRY, "utf8");
 const REAL_KEYS = registeredIndustryKeys(registrySource);
+const REGISTERED = registeredIndustryKeys(registerInRegistrySource(registrySource, "bakery"));
 
 interface Fixture {
     root: string;
@@ -31,7 +32,7 @@ interface Fixture {
 function makeFixture(registry = registrySource): Fixture {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "poc-scaffold-"));
     const industriesDir = path.join(root, "industries");
-    fs.mkdirSync(path.join(industriesDir, "gyms"), { recursive: true });
+    fs.mkdirSync(path.join(industriesDir, "bakery"), { recursive: true });
     const registryFile = path.join(industriesDir, "registry.ts");
     fs.writeFileSync(registryFile, registry);
     return { root, industriesDir, registryFile };
@@ -85,20 +86,21 @@ describe("validateIndustryKey", () => {
         ["ab", false],
         ["9lives", false],
         ["system", false],
-        ["gyms", false],
+        ["bakery", false],
         ["../x", false],
         ["common", false],
         ["lovebooks", false],
         ["a".repeat(21), false],
         ["a".repeat(20), true],
     ])("%s -> accepted: %s", (key, ok) => {
-        const check = () => validateIndustryKey(key, REAL_KEYS);
+        const check = () => validateIndustryKey(key, REGISTERED);
         if (ok) expect(check).not.toThrow();
         else expect(check).toThrow();
     });
 
     it("reads the registered keys from the real registry", () => {
-        expect(REAL_KEYS).toEqual(expect.arrayContaining(["weddings", "gyms", "system"]));
+        expect(REAL_KEYS).toContain("system");
+        expect(REGISTERED).toEqual(expect.arrayContaining([...REAL_KEYS, "bakery"]));
     });
 
     it("validates the label length and characters", () => {
