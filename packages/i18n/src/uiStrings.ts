@@ -759,6 +759,8 @@ const errors = {
     assignedRoleHigher:     { en: "You cannot assign a role higher than your own.",              es: "No puedes asignar un rol superior al tuyo." },
     ownRoleOrStatus:        { en: "You cannot change your own role or status.",                  es: "No puedes cambiar tu propio rol o estado." },
     lastActiveOwner:        { en: "A workspace must keep at least one active owner.",            es: "Un espacio de trabajo debe conservar al menos un propietario activo." },
+    /** Thrown when an update would overwrite a value saved by another request while it was under way */
+    changedMeanwhile:       { en: "Somebody else changed this at the same moment. Reload to see it, then make your change again.", es: "Otra persona cambió esto en el mismo momento. Recarga para verlo y vuelve a hacer tu cambio." },
     /** Thrown when the user is not assigned to the item they are trying to update */
     notAssignedToItem:      { en: "You need to be assigned to this item to make updates",        es: "Debe estar asignado a este elemento para realizar actualizaciones" },
     /** Thrown when single merchant credentials are saved but the stored ones can't be decrypted (encryption key changed) */

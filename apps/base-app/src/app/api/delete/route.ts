@@ -2,7 +2,7 @@ import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { assertWorkspaceWritable } from "@/lib/workspaceWritable";
 import { requireCategoryConfig } from "@/lib/requireCategoryConfig";
 import { activeTenantIdFromBody, requireRouteUserTenant } from "@/lib/routeContext";
-import { UserFacingError, getRequestContext } from "@moix197/next-server";
+import { UserFacingError, getRequestContext, type RequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import {
     checkIfItemExistsOnDb,
@@ -30,6 +30,7 @@ import {
 } from "@moix197/server-helpers";
 import type { HookBroadcast } from "@moix197/server-helpers/src/hookEngineTypes";
 import { callOptionalToString } from "@moix197/server-helpers/src/untypedAccess";
+import { retryOnWriteConflict } from "@moix197/server-helpers/src/writeConflict";
 import { trackDuration } from "@moix197/observability/server";
 import { parseRequestBody } from "@/lib/parseRequestBody";
 import { assertDeletable } from "@/lib/keptRecords";
@@ -110,14 +111,39 @@ async function deleteDataRoute(): Promise<{ message: string }> {
         models: basicModels,
     });
 
-    const webhookTenantId = resolveTenantId(activeTenant, userTenant);
-    const broadcastCallback = buildHookBroadcastCallback(activeTenantConfigs, webhookTenantId);
+    // Meets another write of the same record: looked up and checked again.
+    await retryOnWriteConflict(() =>
+        findAndDelete({ ctx, category, itemId, itemFilter, cfgForCat, activeTenantConfigs, webhookTenantId: resolveTenantId(activeTenant, userTenant) }),
+    );
 
+    return { message: `${category} item deleted successfully` };
+}
+
+// --- File-local helpers ---
+
+async function findAndDelete({
+    ctx,
+    category,
+    itemId,
+    itemFilter,
+    cfgForCat,
+    activeTenantConfigs,
+    webhookTenantId,
+}: {
+    ctx: RequestContext;
+    category: string;
+    itemId: string;
+    itemFilter: ScopedItemFilter;
+    cfgForCat: DeleteCategoryConfig;
+    activeTenantConfigs: DeleteCategoryConfigs;
+    webhookTenantId: string;
+}): Promise<void> {
+    const { userToken, userTenant } = ctx;
     const itemToDelete = await checkIfItemExistsOnDb<DeletableItem>({
         category,
         data: { ...itemFilter },
         models: basicModels,
-        modelKey,
+        modelKey: cfgForCat.data?.model,
         skipNotFound: true,
     });
 
@@ -135,14 +161,11 @@ async function deleteDataRoute(): Promise<{ message: string }> {
 
     await runDeleteLifecycle({
         category, userToken, userTenant, cfgForCat,
-        activeTenantConfigs, itemId, itemFilter, broadcastCallback,
+        activeTenantConfigs, itemId, itemFilter,
+        broadcastCallback: buildHookBroadcastCallback(activeTenantConfigs, webhookTenantId),
         itemToDelete, webhookTenantId,
     });
-
-    return { message: `${category} item deleted successfully` };
 }
-
-// --- File-local helpers ---
 
 function buildHookBroadcastCallback(
     activeTenantConfigs: DeleteCategoryConfigs,

@@ -532,6 +532,7 @@ Backs the `validateMembershipChange` hook (see above).
 
 | Function | Purpose |
 |---|---|
+| `retryOnWriteConflict(run)` (`@moix197/server-helpers/src/writeConflict`) | Runs `run` again (up to 8 attempts, with growing random pauses) when MongoDB aborted its transaction because it met another one on the same record. `run` must read what it depends on itself. Used by `runCreateLifecycle`, `/api/update`, `/api/bulkUpdate` and `/api/delete`. |
 | `runPostCommit(label, fn)` | Runs a side effect after the write committed; logs and swallows any failure (returns `undefined`) so the response reflects the committed write and the transaction is never aborted after commit. Used by `runAfterDeleteHooks`, `broadcastItemEvent`, `runCreateLifecycle` and `/api/update`. |
 
 ---

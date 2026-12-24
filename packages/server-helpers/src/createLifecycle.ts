@@ -36,7 +36,8 @@ import {
   executeSideEffects,
   runFieldListHooks,
 } from "@moix197/helpers/server";
-import { MongoError, ObjectId } from "mongodb";
+import { ObjectId } from "mongodb";
+import { retryOnWriteConflict } from "./writeConflict";
 import type { Connection as MongooseConnection } from "mongoose";
 import { resolveTenantId, buildUserContext, getMembershipTenantId } from "./routeHelpers";
 import { updateItemFromHook, type HookWriteModels } from "./hookWrites";
@@ -442,29 +443,12 @@ export interface RunCreateLifecycleParams<TConfig extends CreateLifecycleConfig 
  *
  * Returns the inserted document (the `afterNew` run's `resultValues`).
  *
- * MongoDB aborts a transaction that meets another one on the same record; nothing
- * was written then and no side effect ran, so the create is simply run again.
+ * A create that meets another write on the same record is run again (`retryOnWriteConflict`).
  */
 export async function runCreateLifecycle<TConfig extends CreateLifecycleConfig>(
   params: RunCreateLifecycleParams<TConfig>,
 ): Promise<DataRecord> {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await runCreateOnce(params);
-    } catch (error) {
-      if (attempt >= MAX_CREATE_ATTEMPTS || !isWriteConflict(error)) throw error;
-      await new Promise((resolve) => setTimeout(resolve, conflictDelayMs(attempt)));
-    }
-  }
-}
-
-const MAX_CREATE_ATTEMPTS = 8;
-
-/** Doubles up to about a second; random, so that the losers do not meet again. */
-const conflictDelayMs = (attempt: number) => Math.min(1000, 25 * 2 ** attempt) * (0.5 + Math.random() / 2);
-
-function isWriteConflict(error: unknown): boolean {
-  return error instanceof MongoError && error.hasErrorLabel("TransientTransactionError");
+  return retryOnWriteConflict(() => runCreateOnce(params));
 }
 
 async function runCreateOnce<TConfig extends CreateLifecycleConfig>({
