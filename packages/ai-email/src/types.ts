@@ -156,17 +156,20 @@ export interface AiEmailPipelineConfig {
  * - `catalog`: tenant-wide, non-customer data (plans, add-ons).
  *
  * With `fields`, only those reach the AI provider. Without, everything but
- * notes, ids and the workspace does, so list them wherever possible.
+ * notes, ids and the workspace does, so list them wherever possible: notes and
+ * ids are known by their name, so a `remarks` field is sent. `omit` is never
+ * sent, named or not.
  *
  * Categories without a rule are never queried (fail closed). All rules except
  * `catalog` need a known sender contact.
  */
-export type ContextScopeRule =
+export type ContextScopeRule = { omit?: readonly string[] } & (
     | { kind: "contact"; fields?: readonly string[] }
     | { kind: "contactRef"; field: string; fields?: readonly string[] }
     | { kind: "senderEmail"; field: string; fields?: readonly string[] }
     | { kind: "scopedTo"; parentCategory: string; fields?: readonly string[]; details?: ContextDetails }
-    | { kind: "catalog"; fields?: readonly string[] };
+    | { kind: "catalog"; fields?: readonly string[] }
+);
 
 /** What a catalog record (a plan) adds to the sender's record that points to it. */
 export interface ContextDetails {

@@ -1,5 +1,7 @@
 /** Narrows a record to what a draft may use: the `fields` of its rule, or everything but notes and internal ids. */
 
+import { isObjectIdString } from "@moix197/helpers";
+
 type Fields = Record<string, unknown>;
 
 const isGroup = (value: unknown): value is Fields => typeof value === "object" && value !== null;
@@ -15,12 +17,22 @@ function plainValue(value: unknown): string | number | boolean | undefined {
     return isPlain(value) ? value : undefined;
 }
 
+const ENTRY_SEPARATOR = "; ";
+const MORE = `${ENTRY_SEPARATOR}…`;
+
+/** Cuts the text of a list between two entries, so half an entry is never read as a whole one. */
+export function shortenListText(text: string, maxChars: number): string {
+    if (text.length <= maxChars) return text;
+    const end = text.lastIndexOf(ENTRY_SEPARATOR, maxChars - MORE.length);
+    return end > 0 ? text.slice(0, end) + MORE : text.slice(0, maxChars);
+}
+
 /** One entry of a list as text: the value alone, or `label: Check-up, count: 2` for several. */
 function entryText(entry: unknown, keys: readonly string[]): string {
     // An entry switched off in its list is not offered
     if (!isGroup(entry) || entry.isActive === false) return "";
-    const found = keys.filter((key) => isPlain(entry[key]));
-    return found.map((key) => (keys.length > 1 ? `${key}: ${entry[key]}` : String(entry[key]))).join(", ");
+    const found = keys.map((key) => ({ key, value: plainValue(entry[key]) })).filter(({ value }) => value !== undefined);
+    return found.map(({ key, value }) => (keys.length > 1 ? `${key}: ${value}` : String(value))).join(", ");
 }
 
 /**
@@ -47,17 +59,18 @@ export function pickContextFields(item: Fields, fields: readonly string[]): Fiel
             picked[name] = value;
             continue;
         }
-        const text = (Array.isArray(value) ? value : [value]).map((entry) => entryText(entry, keys)).filter(Boolean).join("; ");
+        const text = (Array.isArray(value) ? value : [value]).map((entry) => entryText(entry, keys)).filter(Boolean).join(ENTRY_SEPARATOR);
         if (text) picked[name] = text;
     }
     return picked;
 }
 
-/** `_id`, `tenantId`, `contactIds`, and `notes`, `note`, `internalNotes`. */
-const INTERNAL_NAME = /^_|Ids?$|^notes?$|Notes?$/;
+/** `_id`, `tenantId`, `contactIds`, `external_id`, `customerID`; not `paid`. */
+const INTERNAL_ID_NAME = /^_|^ids?$|(Id|ID|_id)s?$/;
+const NOTE_NAME = /note/i;
 
-/** An ObjectId of any copy of the bson library. */
-const isId = (value: unknown): boolean => isGroup(value) && typeof value.toHexString === "function";
+/** An ObjectId of any copy of the bson library, or its text. */
+const isId = (value: unknown): boolean => isObjectIdString(value) || (isGroup(value) && typeof value.toHexString === "function");
 
 function withoutInternal(value: unknown): unknown {
     if (Array.isArray(value)) return value.filter((entry) => !isId(entry)).map(withoutInternal);
@@ -65,8 +78,8 @@ function withoutInternal(value: unknown): unknown {
     return withoutInternalFields(value);
 }
 
-/** For a rule without `fields`: the record without notes, ids and the workspace, at any depth. */
+/** For a rule without `fields`: the record without notes, ids and the workspace, at any depth. A note under another name (`remarks`) stays. */
 export function withoutInternalFields(item: Fields): Fields {
-    const kept = Object.entries(item).filter(([name, value]) => !INTERNAL_NAME.test(name) && !isId(value));
+    const kept = Object.entries(item).filter(([name, value]) => !INTERNAL_ID_NAME.test(name) && !NOTE_NAME.test(name) && !isId(value));
     return Object.fromEntries(kept.map(([name, value]) => [name, withoutInternal(value)]));
 }

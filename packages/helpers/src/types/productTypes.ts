@@ -295,8 +295,9 @@ export interface ProductPayments {
  * unknown sender gets none, except from a `catalog`.
  *
  * `fields` are all a draft gets of each record: `"status"`, or `"sessions.label"` for a value inside a list (an
- * entry with `isActive: false` is left out). Without them it gets the whole record except notes, ids and the
- * workspace, also a field you add later. So name them, and do not name what customers must not see.
+ * entry with `isActive: false` is left out). Without them it gets the whole record except the workspace, write-only
+ * fields, and notes and ids, which are known by their name (`remarks` would be sent), also a field you add later. So
+ * name them, and do not name what customers must not see.
  */
 export type ProductEmailScope =
     /** `field` holds the id of the sender's contact (`"customer"`). */
@@ -327,6 +328,11 @@ export interface ProductAiEmail {
     readonly context?: Readonly<Partial<Record<AiIntent, readonly string[]>>>;
     /** By category. A core category can only hang from one of the industry's own (`scopedTo`), with its `fields`. */
     readonly scopes?: Readonly<Record<string, ProductEmailScope>>;
+    /**
+     * What a draft may say of the plans on offer besides core's fields: fields the app added to plans and values of
+     * its `extras.planLists` (`"includedSessions.label"`). Those named in the `details` of sold plans count too.
+     */
+    readonly planFields?: readonly string[];
 }
 
 /**

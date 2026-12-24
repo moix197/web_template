@@ -1,6 +1,6 @@
 /** Which records and fields may reach the AI provider: core's rules, the app's, and what they let out. */
 import type { AiEmailPipelineConfig, ContextData, ContextScopeRule } from "../types";
-import { pickContextFields, withoutInternalFields } from "./contextFields";
+import { pickContextFields, shortenListText, withoutInternalFields } from "./contextFields";
 
 type Item = Record<string, unknown>;
 
@@ -24,11 +24,22 @@ export function resolveContextRules(config: Pick<AiEmailPipelineConfig, "context
     return { ...DEFAULT_CONTEXT_SCOPES, ...config.contextScopes, ...config.industryContextScopes?.[industry] };
 }
 
+const detailFields = (rule: ContextScopeRule) => (rule.kind === "scopedTo" ? (rule.details?.fields ?? []) : []);
+
 /** What of one record its rule lets out. */
 function allowedPart(item: Item, rule: ContextScopeRule): Item {
-    if (!rule.fields) return withoutInternalFields(item);
-    const details = rule.kind === "scopedTo" ? (rule.details?.fields ?? []) : [];
-    return pickContextFields(item, [...rule.fields, ...details]);
+    const part = rule.fields ? pickContextFields(item, [...rule.fields, ...detailFields(rule)]) : withoutInternalFields(item);
+    return Object.fromEntries(Object.entries(part).filter(([name]) => !rule.omit?.includes(name)));
+}
+
+/** A limited record with its texts cut to `maxChars`; the text of a list between two entries. */
+export function shortenTexts(item: Item, rule: ContextScopeRule | undefined, maxChars: number): Item {
+    const lists = new Set((rule ? [...(rule.fields ?? []), ...detailFields(rule)] : []).filter((field) => field.includes(".")).map((field) => field.split(".")[0]));
+    const shorten = (name: string, value: unknown) => {
+        if (typeof value !== "string") return value;
+        return lists.has(name) ? shortenListText(value, maxChars) : value.slice(0, maxChars);
+    };
+    return Object.fromEntries(Object.entries(item).map(([name, value]) => [name, shorten(name, value)]));
 }
 
 /**

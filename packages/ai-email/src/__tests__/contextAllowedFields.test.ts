@@ -1,6 +1,7 @@
 /** What of a record may reach the AI provider: named fields only, and never notes or internal ids. */
 import { describe, expect, it, vi } from "vitest";
 import { buildContext } from "../pipeline/contextBuilder";
+import { pickContextFields } from "../pipeline/contextFields";
 import { limitContextData, resolveContextRules } from "../pipeline/contextRules";
 import type { ContextBuilderConfig } from "../pipeline/contextBuilder";
 import type { ContextData, ContextScopeRule } from "../types";
@@ -34,7 +35,7 @@ const plan = { _id: objectId("64b0000000000000000000f1"), tenantId: objectId(TEN
 const addon = { _id: objectId("64b0000000000000000000f2"), name: "Extra hour", description: "One more", basePrice: 30, totalPrice: 30, unit: "hour", currency: "USD", status: "active", createdByDisplay: { email: "SECRET@example.com" }, notes: "SECRET" };
 const repair = {
     _id: objectId("64b0000000000000000000a1"), tenantId: objectId(TENANT_ID), seqId: 1, title: "Bike", customer: contact._id, assignees: [objectId("64b0000000000000000000d2")],
-    notes: "SECRET", internalNotes: "SECRET", dueAt: new Date("2026-12-31T00:00:00Z"), place: { city: "Rome", placeId: "SECRET", notes: "SECRET" }, parts: [{ _id: objectId("64b0000000000000000000a2"), name: "Chain", note: "SECRET" }],
+    notes: "SECRET", internalNotes: "SECRET", noteText: "SECRET", staff_notes: "SECRET", external_id: "SECRET", stripeCustomerID: "SECRET", owner: "64b0000000000000000000d3", pin: { code: "SECRET" }, dueAt: new Date("2026-12-31T00:00:00Z"), place: { city: "Rome", placeId: "SECRET", notes: "SECRET" }, parts: [{ _id: objectId("64b0000000000000000000a2"), name: "Chain", note: "SECRET" }],
 };
 
 const rows: Record<string, unknown[]> = { emailIntegrations: [{ _id: "i1" }], contacts: [contact], invoices: [invoice], plans: [plan], addons: [addon], repairs: [repair] };
@@ -43,11 +44,11 @@ const config = (rules: Record<string, ContextScopeRule> = {}): ContextBuilderCon
     contextCategories: { workshop: { inquiry: ["contacts", "invoices", "plans", "addons", "repairs"] } },
     maxItemsPerCategory: 5,
     maxCharsPerItem: 200,
-    industryContextScopes: { workshop: { repairs: { kind: "contactRef", field: "customer" }, ...rules } },
+    industryContextScopes: { workshop: { repairs: { kind: "contactRef", field: "customer", omit: ["pin"] }, ...rules } },
 });
 
-async function build(cfg = config()): Promise<ContextData> {
-    const getDataFromDb = vi.fn(async ({ category }: { category: string }) => rows[category] ?? []);
+async function build(cfg = config(), over: Record<string, unknown[]> = {}): Promise<ContextData> {
+    const getDataFromDb = vi.fn(async ({ category }: { category: string }) => ({ ...rows, ...over })[category] ?? []);
     const params = { incomingEmailId: "e1", tenantId: TENANT_ID, integrationId: "i1", intent: "inquiry", industry: "workshop", senderEmail: "alice@example.com" } as const;
     const result = await buildContext(params, cfg, { getDataFromDb: getDataFromDb as never, models: {} });
     if ("skipped" in result) throw new Error(result.reason);
@@ -86,6 +87,24 @@ describe("what a draft gets of each record", () => {
         const { tenantId: _own, ...sent } = await build();
         expect(JSON.stringify(sent)).not.toMatch(/SECRET|64b0/);
     });
+});
+
+describe("a list as one text", () => {
+    const plans = config({ plans: { kind: "catalog", fields: ["name", "features.description"] } });
+
+    it("is cut between two entries, and says that there is more", async () => {
+        const context = await build({ ...plans, maxCharsPerItem: 14 }, { plans: [{ name: "A name; as long as it is", features: ["Photos", "Album", "Video"].map((description) => ({ description })) }] });
+        expect(items(context, "plans")).toEqual([{ name: "A name; as lon", features: "Photos; …" }]);
+    });
+
+    it("keeps dates", () => {
+        expect(pickContextFields({ visits: [{ at: new Date("2026-12-31T00:00:00Z"), kind: "Check" }] }, ["visits.at", "visits.kind"])).toEqual({ visits: "at: 2026-12-31T00:00:00.000Z, kind: Check" });
+    });
+});
+
+it("never sends a field the rule omits, even when it is named", async () => {
+    const context = await build(config({ repairs: { kind: "contactRef", field: "customer", fields: ["title", "pin.code"], omit: ["pin"] } }));
+    expect(items(context, "repairs")).toEqual([{ title: "Bike" }]);
 });
 
 describe("limitContextData", () => {

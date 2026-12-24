@@ -1,8 +1,7 @@
-import { DEFAULT_CONTEXT_SCOPES, type ContextScopeRule } from "@moix197/ai-email/server";
+import type { ContextScopeRule } from "@moix197/ai-email/server";
 import type { AiIntent } from "@moix197/helpers";
 import { settings } from "@moix197/product";
 import { serverSettings } from "@moix197/product/server";
-import { productExtras } from "../../lib/productExtras";
 import { resolveProductAiEmail } from "./productAiEmail";
 
 /**
@@ -25,9 +24,7 @@ export interface AiEmailConfigShape {
     skipIntents: AiIntent[];
     contextCategories: Record<string, IndustryContextMap>;
     toneInstructions: Record<string, string>;
-    /** Core's rules that depend on the app's settings. */
-    contextScopes: Record<string, ContextScopeRule>;
-    /** By [industry][category]: which records belong to the sender. */
+    /** By [industry][category]: which records belong to the sender, and what a draft gets of them. */
     industryContextScopes: Record<string, Record<string, ContextScopeRule>>;
     confidenceThreshold: number;
     maxBodyChars: number;
@@ -37,9 +34,6 @@ export interface AiEmailConfigShape {
 }
 
 const product = resolveProductAiEmail(serverSettings.aiEmail, settings.industries);
-
-/** The form fields of the lists the product adds to plans: what a plan includes. */
-const planListFields = (productExtras?.planLists ?? []).flatMap(({ name, values }) => (values ?? []).map((field) => `${name}.${field.name}`));
 
 const aiEmailConfig: AiEmailConfigShape = {
     // Intents that automatically proceed to draft generation (Stage 2)
@@ -59,8 +53,6 @@ const aiEmailConfig: AiEmailConfigShape = {
 
     // Per-industry tone guidance for draft generation (Stage 2)
     toneInstructions: product.toneInstructions,
-
-    contextScopes: { plans: { kind: "catalog", fields: [...(DEFAULT_CONTEXT_SCOPES.plans?.fields ?? []), ...planListFields] } },
 
     industryContextScopes: product.contextScopes,
 

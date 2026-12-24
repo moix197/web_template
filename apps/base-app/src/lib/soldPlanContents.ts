@@ -10,11 +10,13 @@ import { planListNames } from "./productExtras";
 /** The sale's field with the copy. `savedAt` says when it was made; `originalUnknown` that it was filled in after the sale. */
 export const PLAN_CONTENTS = "planContents";
 
+/** What the product adds to plans: its lists and its own fields. */
+export const ADDED_PLAN_FIELDS: readonly string[] = [...planListNames(), ...(settings.categoryChanges?.plans?.addFields ?? []).map(({ name }) => name)];
+
 /** What a plan includes: core's fields, the lists and the fields the product adds. The rest of the plan is not copied. */
 export const SOLD_PLAN_FIELDS: readonly string[] = [
     "desc", "features", "entitlements", "limits", "interval", "intervalCount", "allowedAddons",
-    ...planListNames(),
-    ...(settings.categoryChanges?.plans?.addFields ?? []).map(({ name }) => name),
+    ...ADDED_PLAN_FIELDS,
 ];
 
 /** For the sale's lookup of the plan. */

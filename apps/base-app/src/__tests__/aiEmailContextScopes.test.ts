@@ -49,11 +49,41 @@ it("sends no notes, ids or workspace of the app's own records, and only named fi
     expect(await read(aiEmailConfig)).toEqual({
         contacts: [{ displayName: "Ann", email: "a@example.com" }],
         repairs: [{ title: "Bike" }],
-        // The lists the app adds to its plans are what a plan includes
-        plans: [{ name: "Gold", includedInspections: "kind: Brakes, times: 2" }],
+        plans: [{ name: "Gold" }],
     });
     const { contextScopes } = resolveProductAiEmail({ workshop: { scopes: { repairs: { kind: "contactRef", field: "customer", fields: ["notes"] } } } }, settings.industries);
     expect((await read({ ...aiEmailConfig, industryContextScopes: contextScopes })).repairs).toEqual([{ notes: "pays late" }]);
+});
+
+describe("what a draft gets of the lists an app adds to its plans", () => {
+    const repairs = { kind: "contactRef", field: "customer" } as const;
+    const plansOf = (entry: ProductAiEmail) => resolveProductAiEmail({ workshop: entry }, settings.industries).contextScopes.workshop!.plans;
+    const core = DEFAULT_CONTEXT_SCOPES.plans!.fields!;
+
+    it("only the fields the app names, never a whole list", () => {
+        expect(plansOf({})).toEqual({ kind: "catalog", fields: core });
+        expect(plansOf({ planFields: ["includedInspections.kind"] })).toEqual({ kind: "catalog", fields: [...core, "includedInspections.kind"] });
+    });
+
+    it("those it names of a sold plan count for the plans on offer too", () => {
+        const applied_plans = { kind: "scopedTo", parentCategory: "repairs", fields: ["planName"], details: { category: "plans", idField: "planId", fields: ["features.description", "includedInspections.kind"] } } as const;
+        expect(plansOf({ planFields: ["includedInspections.kind"], scopes: { repairs, applied_plans } })).toEqual({ kind: "catalog", fields: [...core, "includedInspections.kind"] });
+    });
+
+    it("warns about details a sale keeps no copy of", () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        plansOf({ scopes: { repairs, applied_plans: { kind: "scopedTo", parentCategory: "repairs", fields: ["planName"], details: { category: "plans", idField: "planId", fields: ["name", "features.description"] } } } });
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('"name"'));
+        warn.mockRestore();
+    });
+});
+
+it("keeps the write-only fields of the app's own records away from drafts", () => {
+    const pin = { name: "pin", label: { en: "Pin" }, type: "text", validation: "text", writeOnly: true };
+    const workshop = { key: "workshop", categories: { repairs: { forms: { update: { values: [pin] } } } } } as never;
+    const { contextScopes } = resolveProductAiEmail({ workshop: { scopes: { repairs: { kind: "contactRef", field: "customer" } } } }, [workshop]);
+    expect(contextScopes.workshop!.repairs).toEqual({ kind: "contactRef", field: "customer", omit: ["pin"] });
 });
 
 it("reads what a sold plan includes from the copy kept with the sale", () => {
@@ -77,6 +107,8 @@ describe("refused AI email settings", () => {
         ["details of customers", { workshop: { scopes: { repairs: customer, comments: { kind: "scopedTo", parentCategory: "repairs", fields: ["text"], details: { category: "contacts", idField: "contactId", fields: ["email"] } } } } }, /only a catalog/],
         ["details without fields", { workshop: { scopes: { repairs: customer, appointments: { kind: "scopedTo", parentCategory: "repairs", details: { category: "plans", idField: "planId", fields: ["name"] } } } } }, /need `fields`/],
         ["a query in a listed field of an own category", { workshop: { scopes: { repairs: { ...customer, fields: ["$where"] } } } }, /not a field name/],
+        ["a plan field that is not the app's", { workshop: { planFields: ["notes"] } }, /planFields: "notes"/],
+        ["a query in a plan field", { workshop: { planFields: ["$where"] } }, /planFields: "\$where"/],
         ["a query in a field name", { workshop: { scopes: { repairs: { kind: "contactRef", field: "$where" } } } }, /not a field name/],
     ])("%s", (_name, aiEmail, message) => {
         expect(() => resolveProductAiEmail(aiEmail, settings.industries)).toThrow(message);

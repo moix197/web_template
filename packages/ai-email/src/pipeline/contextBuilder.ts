@@ -2,7 +2,7 @@ import { escapeRegex, type AiIntent } from "@moix197/helpers";
 import type { GetDataFromDbFn, IncomingEmail, ModelRegistry } from "@moix197/email-integrations";
 import type { ContextData, ContextDetails, ContextScopeRule } from "../types";
 import { pickContextFields } from "./contextFields";
-import { limitContextData, resolveContextRules, type ContextRules } from "./contextRules";
+import { limitContextData, resolveContextRules, shortenTexts, type ContextRules } from "./contextRules";
 import { fromEmailField } from "./emailFields";
 
 export { DEFAULT_CONTEXT_SCOPES } from "./contextRules";
@@ -96,7 +96,7 @@ export async function buildContext(
     const context = limitContextData({ tenantId, incomingEmailId, threadHistory, contactInfo, categories, snapshotGeneratedAt: new Date() }, scope.rules);
     return {
         ...context,
-        categories: context.categories.map(({ category, items }) => ({ category, items: items.map((item) => truncateItemStrings(item, maxCharsPerItem)) })),
+        categories: context.categories.map(({ category, items }) => ({ category, items: items.map((item) => shortenTexts(item, scope.rules[category], maxCharsPerItem)) })),
     };
 }
 
@@ -223,12 +223,4 @@ async function buildThreadHistory(
             snippet: (e.snippet ?? "").slice(0, maxChars),
             receivedAt: e.receivedAt ?? e.createdAt ?? new Date(),
         }));
-}
-
-function truncateItemStrings(item: ContextItem, maxChars: number): ContextItem {
-    const result: ContextItem = {};
-    for (const [key, value] of Object.entries(item)) {
-        result[key] = typeof value === "string" && value.length > maxChars ? value.slice(0, maxChars) : value;
-    }
-    return result;
 }

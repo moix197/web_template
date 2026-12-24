@@ -4,9 +4,10 @@
  * every category needs a rule, and core's rules cannot be loosened.
  */
 import { DEFAULT_CONTEXT_SCOPES, type ContextScopeRule } from "@moix197/ai-email/server";
+import { listWriteOnlyFields } from "@moix197/helpers/src/writeOnlyFields";
 import type { AiIntent, ProductAiEmail, ProductEmailScope, ProductIndustry } from "@moix197/helpers";
 import { isProtectedCategory } from "../../lib/protectedCategories";
-import { PLAN_CONTENTS } from "../../lib/soldPlanContents";
+import { ADDED_PLAN_FIELDS, PLAN_CONTENTS, SOLD_PLAN_FIELDS } from "../../lib/soldPlanContents";
 
 const FIELD_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*$/;
 
@@ -49,7 +50,17 @@ function scopeProblem(category: string, rule: ProductEmailScope, scopes: Scopes,
     return `its parent "${rule.parentCategory}" must be one of the industry's own, with a contactRef or senderEmail rule`;
 }
 
-function industryProblem({ context = {}, scopes = {} }: ProductAiEmail, own: readonly string[]): string | null {
+const listOf = (field: string) => field.split(".")[0] ?? "";
+const isAddedToPlans = (field: string) => ADDED_PLAN_FIELDS.includes(listOf(field));
+
+function planFieldsProblem(fields: readonly string[]): string | null {
+    const wrong = fields.find((field) => !LISTED_FIELD_PATTERN.test(field) || !isAddedToPlans(field));
+    return wrong === undefined ? null : `planFields: "${wrong}" is not a field or list the app adds to plans`;
+}
+
+function industryProblem({ context = {}, scopes = {}, planFields = [] }: ProductAiEmail, own: readonly string[]): string | null {
+    const wrongPlanField = planFieldsProblem(planFields);
+    if (wrongPlanField) return wrongPlanField;
     for (const [category, rule] of Object.entries(scopes)) {
         const problem = scopeProblem(category, rule, scopes, own);
         if (problem) return `scopes "${category}": ${problem}`;
@@ -58,10 +69,37 @@ function industryProblem({ context = {}, scopes = {} }: ProductAiEmail, own: rea
     return withoutRule === undefined ? null : `context "${withoutRule}": it needs a rule in scopes that says which records are the sender's`;
 }
 
+/** The details of sold plans, in an industry that sends them. */
+function soldPlanDetails(category: string, rule: ProductEmailScope | undefined) {
+    return category === "applied_plans" && rule?.kind === "scopedTo" && rule.details?.category === "plans" ? rule.details : undefined;
+}
+
 /** A sold plan's details come from the copy kept with the sale; today's plan only fills in for a sale without one. */
 function withSavedContents(category: string, rule: ProductEmailScope): ContextScopeRule {
-    if (category !== "applied_plans" || rule.kind !== "scopedTo" || rule.details?.category !== "plans") return rule;
-    return { ...rule, details: { ...rule.details, savedIn: PLAN_CONTENTS } };
+    const details = soldPlanDetails(category, rule);
+    if (!details || rule.kind !== "scopedTo") return rule;
+    const missing = details.fields.filter((field) => !SOLD_PLAN_FIELDS.includes(listOf(field)));
+    if (missing.length > 0) {
+        console.warn(`[aiEmail] applied_plans details ${missing.map((field) => `"${field}"`).join(", ")}: a sale keeps no copy of them, so drafts leave them out. Name the sale's own fields (planName, totalPrice) in \`fields\`.`);
+    }
+    return { ...rule, details: { ...details, savedIn: PLAN_CONTENTS } };
+}
+
+/** Stored secrets of a category never leave the server, so no draft gets them either. */
+function withoutWriteOnly(rule: ContextScopeRule, category: unknown): ContextScopeRule {
+    const omit = listWriteOnlyFields(category).map(({ name }) => name);
+    return omit.length > 0 ? { ...rule, omit } : rule;
+}
+
+/** Core's fields of the plans on offer, and what the app names of its own. */
+function plansRule({ planFields = [], scopes = {} }: ProductAiEmail): ContextScopeRule {
+    const named = [...planFields, ...(soldPlanDetails("applied_plans", scopes.applied_plans)?.fields ?? [])];
+    return { kind: "catalog", fields: [...new Set([...(DEFAULT_CONTEXT_SCOPES.plans?.fields ?? []), ...named.filter(isAddedToPlans)])] };
+}
+
+function resolveScopes(entry: ProductAiEmail, categories: Readonly<Record<string, unknown>>): Record<string, ContextScopeRule> {
+    const scopes = Object.entries(entry.scopes ?? {}).map(([name, rule]) => [name, withoutWriteOnly(withSavedContents(name, rule), categories[name])]);
+    return { ...Object.fromEntries(scopes), plans: plansRule(entry) };
 }
 
 /** The settings by industry, in the shape of `aiEmailConfig`. Throws, stopping startup, on one that reaches too far. */
@@ -76,7 +114,7 @@ export function resolveProductAiEmail(
         if (problem) throw new Error(`packages/product/server.ts, aiEmail "${key}": ${problem}`);
         resolved.contextCategories[key] = Object.fromEntries(Object.entries(entry.context ?? {}).map(([intent, categories]) => [intent, [...categories]]));
         if (entry.tone !== undefined) resolved.toneInstructions[key] = entry.tone;
-        resolved.contextScopes[key] = Object.fromEntries(Object.entries(entry.scopes ?? {}).map(([category, rule]) => [category, withSavedContents(category, rule)]));
+        resolved.contextScopes[key] = resolveScopes(entry, industry?.categories ?? {});
     }
     return resolved;
 }
