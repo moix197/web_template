@@ -56,6 +56,11 @@ export type CategoryDataDef = {
     readonly scope?: CategoryDataScope;
     /** Field holding the owning id for user-scoped reads (`notifications` -> `recipientId`). */
     readonly scopeField?: string;
+    /**
+     * Stored fields (top-level names) that no form shows, such as a contact's tax id. Reads already leave
+     * them out; naming them here also refuses filters on them, so nobody can guess their values.
+     */
+    readonly privateFields?: readonly string[];
 };
 
 /**

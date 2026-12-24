@@ -51,20 +51,35 @@ export async function openWorkspace(industry: string, plan: Record<string, unkno
     return { owner, tenantId, rivalId: rival._id, catalog, addPerson, add };
 }
 
-/** What a route answers to this person. */
-export async function post(path: string, route: (request: Request) => Promise<Response>, person: Row, body: Record<string, unknown>) {
+/** The cookie header of this person's session. */
+async function sessionCookie(person: Row): Promise<string> {
     const { name, value } = await encodeSessionToken({
         token: { id: String(person._id), sub: String(person._id), name: String(person.name), email: String(person.account), role: String(person.role) },
         secureCookie: false,
         maxAgeSeconds: 3600,
         secret: TEST_SECRET,
     });
+    return `${name}=${value}`;
+}
+
+async function readAnswer(response: Response) {
+    return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+}
+
+/** What a GET route answers to this person. */
+export async function get(path: string, route: (request: Request) => Promise<Response>, person: Row, query: Record<string, string>) {
+    const url = `http://localhost/api/${path}?${new URLSearchParams(query)}`;
+    return readAnswer(await route(new Request(url, { headers: { cookie: await sessionCookie(person) } })));
+}
+
+/** What a route answers to this person. */
+export async function post(path: string, route: (request: Request) => Promise<Response>, person: Row, body: Record<string, unknown>) {
     const response = await route(new Request(`http://localhost/api/${path}`, {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: `${name}=${value}` },
+        headers: { "content-type": "application/json", cookie: await sessionCookie(person) },
         body: JSON.stringify(body),
     }));
-    return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+    return readAnswer(response);
 }
 
 /** What `/api/create` answers to this person. */

@@ -19,6 +19,7 @@ const contacts = defineCategoryConfig({
       icon: ImBooks,
       navOrder: 4,
     },
+    privateFields: ["givenName", "familyName", "companyName", "addresses", "taxId", "customerProfile", "vendorProfile", "tags", "notes"],
   },
   allowCreateInBulk: true,
   postCreationBehavior: {
