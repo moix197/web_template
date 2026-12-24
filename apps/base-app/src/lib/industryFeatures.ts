@@ -208,13 +208,12 @@ function routeKeyMatches(key: string, segments: readonly string[]): boolean {
     return parts.length === segments.length && parts.every((part, i) => segmentMatches(part, segments[i]));
 }
 
-/** Static keys first, then dynamic, then catch-all (Next.js precedence). */
-function routeKeyRank(key: string): number {
-    if (key.includes("[...")) return 2;
-    return key.includes("[") ? 1 : 0;
+/** Next.js precedence, one digit per segment: static, then `[x]`, then `[...x]`. So `visits/[id]` comes before `[kind]/today`. */
+function routeKeyRank(key: string): string {
+    return key.split("/").map((segment) => (segment.includes("[...") ? 2 : segment.startsWith("[") ? 1 : 0)).join("");
 }
 
-const ROUTE_KEYS_BY_PRECEDENCE = Object.keys(ALL_ROUTE_FEATURES).sort((a, b) => routeKeyRank(a) - routeKeyRank(b));
+const ROUTE_KEYS_BY_PRECEDENCE = Object.keys(ALL_ROUTE_FEATURES).sort((a, b) => routeKeyRank(a).localeCompare(routeKeyRank(b)));
 
 /** The route entry for an `/api/...` pathname; `undefined` when no route file matches. */
 export function featureForRoute(pathname: string): RouteFeature | undefined {

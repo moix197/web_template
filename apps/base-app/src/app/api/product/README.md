@@ -20,17 +20,17 @@ A route needs two things:
         {
             auth: {
                 action: "read",
-                requiredPermissions: ["visits:read"],
+                requiredPermissions: ["visits:read"], // or permissionsFrom: "query.category" / "body.category"
                 tenantIdFrom: (ctx) => ctx.searchParams.get("activeTenantId") ?? undefined,
             },
         },
     );
     ```
 
-    A default rate limit applies; `rateLimit` can set another one, not switch it off.
+    A default rate limit applies; `rateLimit` can set another one, not switch it off or only watch it.
 
 2. An entry in `routes` in `packages/product/settings.ts`, by folder: `"visits/count": "none"`, or the feature it needs (`"files"`). Without it the route answers 404.
 
-`readWorkspaceItems` and `updateWorkspaceItem` apply the caller's role, field limits and workspace, like core's own pages do. Reading the database directly skips those checks.
+`readWorkspaceItems` and `updateWorkspaceItem` apply the caller's role, field limits and workspace, like core's own pages do. Both return only fields the caller may read; after an update that can be the `_id` alone. Reading the database directly skips those checks.
 
-`src/__tests__/productRoutes.test.ts` fails when a route forgets the wrapper, the workspace, the permission or its entry. Public routes (no sign-in) are not possible here.
+`src/__tests__/productRoutes.test.ts` fails when a route forgets the wrapper, the workspace, the permission or its entry. It also refuses pages, icons and other files Next.js serves, and `(group)`, `@slot`, `_private` and `[[...x]]` folders. Public routes (no sign-in) are not possible here.

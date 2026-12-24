@@ -6,6 +6,7 @@ import { featureForRoute, PRODUCT_ROUTE_FEATURES, ROUTE_FEATURES } from "@/lib/i
 
 // The app's real settings, not the empty ones core's tests get
 vi.unmock("@moix197/product");
+vi.unmock("@moix197/product/server");
 
 // The product's own API routes: each method goes through `customApiHandler` with
 // sign-in, workspace, permission and rate limit, and each folder is in `settings.routes`.
@@ -23,6 +24,10 @@ vi.mock("@/lib/customApiHandler", () => ({
 const APP = path.resolve(__dirname, "../app");
 const PRODUCT_API = path.join(APP, "api/product");
 const ROUTE_FILE = /^route\.(ts|tsx|js|jsx|mjs|cjs)$/;
+/** Other files Next.js serves by name; none of them runs the checks. */
+const SERVED_FILE = /^(page|layout|template|default|loading|error|not-found|icon\d*|apple-icon\d*|opengraph-image\d*|twitter-image\d*|favicon|sitemap|robots|manifest)\./;
+/** `(group)`, `@slot`, `_private` and `[[...x]]` folders: the address is not the folder path, so its entry would not match. */
+const UNSUPPORTED_FOLDER = /(^|\/)([(@_]|\[\[)/;
 const METHODS = ["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"];
 
 function listFiles(dir: string): string[] {
@@ -33,14 +38,20 @@ function listFiles(dir: string): string[] {
     });
 }
 
+function asksForPermission({ requiredPermissions, permissionsFrom }: NonNullable<RouteConfig["auth"]>): boolean {
+    // A list wins over `permissionsFrom`, also an empty one. A function could answer with no permission at all.
+    return requiredPermissions === undefined ? typeof permissionsFrom === "string" : requiredPermissions.length > 0;
+}
+
 function configProblems(config: RouteConfig | undefined): string[] {
     const auth = config?.auth;
     if (!auth) return ["has no `auth`: anyone could call it"];
     return [
         ...(auth.tenantIdFrom ? [] : ["has no `auth.tenantIdFrom`: no workspace is checked"]),
-        ...(auth.requiredPermissions?.length || auth.permissionsFrom ? [] : ["asks for no permission"]),
+        ...(asksForPermission(auth) ? [] : ["asks for no permission (list them, or use \"body.category\" / \"query.category\")"]),
         ...(auth.secret !== undefined || auth.models !== undefined || auth.populate !== undefined ? ["replaces parts of the sign-in check"] : []),
         ...(config.rateLimit === false ? ["switches the rate limit off"] : []),
+        ...(config.rateLimit && "observe" in config.rateLimit && config.rateLimit.observe ? ["only watches the rate limit"] : []),
     ];
 }
 
@@ -74,14 +85,24 @@ describe("the check itself", async () => {
         ["no settings", wrap(), /has no `auth`/],
         ["no workspace", wrap({ auth: { ...auth, tenantIdFrom: undefined } }), /tenantIdFrom/],
         ["no permission", wrap({ auth: { ...auth, requiredPermissions: [] } }), /no permission/],
+        ["a function that may ask for nothing", wrap({ auth: { ...auth, requiredPermissions: undefined, permissionsFrom: () => [] } }), /no permission/],
+        ["an empty list, which wins over the category", wrap({ auth: { ...auth, requiredPermissions: [], permissionsFrom: "query.category" } }), /no permission/],
         ["other models", wrap({ auth: { ...auth, models: {} } }), /sign-in check/],
         ["no rate limit", wrap({ auth, rateLimit: false }), /rate limit off/],
+        ["a rate limit that refuses nobody", wrap({ auth, rateLimit: { limit: 5, windowMs: 1000, observe: true } }), /only watches/],
         ["nothing exported", {}, /no method/],
     ])("refuses %s", (_name, route, problem) => {
         const problems = routeProblems(route);
         expect(problems).toHaveLength(1);
         expect(problems[0]).toMatch(problem);
     });
+});
+
+describe("the names it looks for", () => {
+    it.each(["page.tsx", "icon.png", "icon2.tsx", "opengraph-image.tsx", "sitemap.ts"])("refuses the file %s", (name) => expect(name).toMatch(SERVED_FILE));
+    it.each(["pageSize.ts", "route.ts", "README.md"])("allows the file %s", (name) => expect(name).not.toMatch(SERVED_FILE));
+    it.each(["product/(admin)/visits", "product/_x", "product/@x", "product/[[...x]]"])("refuses the folder %s", (folder) => expect(folder).toMatch(UNSUPPORTED_FOLDER));
+    it.each(["product/visits/[id]", "product/files/[...path]"])("allows the folder %s", (folder) => expect(folder).not.toMatch(UNSUPPORTED_FOLDER));
 });
 
 describe("the product's routes", () => {
@@ -95,6 +116,12 @@ describe("the product's routes", () => {
             problems.push(...routeProblems(route).map((problem) => `${folderOf(file)}: ${problem}`));
         }
         expect(problems).toEqual([]);
+    });
+
+    it("are plain route files in folders whose path is the address", () => {
+        const served = listFiles(PRODUCT_API).filter((file) => SERVED_FILE.test(path.basename(file)));
+        expect(served).toEqual([]);
+        expect(files.map(folderOf).filter((folder) => UNSUPPORTED_FOLDER.test(folder))).toEqual([]);
     });
 
     it("are exactly the ones in `settings.routes`", () => {
@@ -115,7 +142,7 @@ describe("product route features", () => {
         vi.resetModules();
         vi.doMock("@moix197/product", async (importActual) => ({
             ...(await importActual<object>()),
-            settings: { routes: { create: "billing", "visits/[id]": "files", "../update": "files" } },
+            settings: { routes: { "[kind]/today": "billing", create: "billing", "rooms/[...rest]": "none", "visits/[id]": "files", "../update": "files" } },
         }));
         const features = await import("@/lib/industryFeatures");
         vi.doUnmock("@moix197/product");
@@ -123,6 +150,10 @@ describe("product route features", () => {
         expect(features.featureForRoute("/api/update")).toBe(ROUTE_FEATURES.update);
         expect(features.featureForRoute("/api/product/visits/7")).toBe("files");
         expect(features.featureForRoute("/api/product/other")).toBeUndefined();
+        // As Next.js chooses: the first segment decides before the later ones
+        expect(features.featureForRoute("/api/product/visits/today")).toBe("files");
+        expect(features.featureForRoute("/api/product/rooms/today")).toBe("none");
+        expect(features.featureForRoute("/api/product/halls/today")).toBe("billing");
         expect(featureForRoute("/api/product/visits/7")).toBe(PRODUCT_ROUTE_FEATURES["product/visits/[id]"]);
     });
 });
