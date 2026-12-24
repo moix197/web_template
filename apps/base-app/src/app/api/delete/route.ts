@@ -1,3 +1,4 @@
+import { abortTransaction } from "@moix197/db/utils/abortTransaction";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { assertWorkspaceWritable } from "@/lib/workspaceWritable";
 import { requireCategoryConfig } from "@/lib/requireCategoryConfig";
@@ -8,6 +9,7 @@ import {
     checkIfItemExistsOnDb,
     addItemsWithTransaction,
     connectToDatabase,
+    type ClientSession,
     type TransactionInputOperation,
 } from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
@@ -112,15 +114,17 @@ async function deleteDataRoute(): Promise<{ message: string }> {
     });
 
     // Meets another write of the same record: looked up and checked again.
-    await retryOnWriteConflict(() =>
+    const announce = await retryOnWriteConflict(() =>
         findAndDelete({ ctx, category, itemId, itemFilter, cfgForCat, activeTenantConfigs, webhookTenantId: resolveTenantId(activeTenant, userTenant) }),
     );
+    await announce();
 
     return { message: `${category} item deleted successfully` };
 }
 
 // --- File-local helpers ---
 
+/** Deletes in one transaction; returns what is left to do after its commit, once. */
 async function findAndDelete({
     ctx,
     category,
@@ -137,33 +141,36 @@ async function findAndDelete({
     cfgForCat: DeleteCategoryConfig;
     activeTenantConfigs: DeleteCategoryConfigs;
     webhookTenantId: string;
-}): Promise<void> {
+}): Promise<() => Promise<void>> {
     const { userToken, userTenant } = ctx;
-    const itemToDelete = await checkIfItemExistsOnDb<DeletableItem>({
-        category,
-        data: { ...itemFilter },
-        models: basicModels,
-        modelKey: cfgForCat.data?.model,
-        skipNotFound: true,
-    });
+    /** In the transaction, so that a record somebody deleted meanwhile is not "deleted" again. */
+    const findDeletable = async (session: ClientSession): Promise<DeletableItem> => {
+        const itemToDelete = await checkIfItemExistsOnDb<DeletableItem>({
+            category,
+            data: { ...itemFilter },
+            models: basicModels,
+            modelKey: cfgForCat.data?.model,
+            session,
+            skipNotFound: true,
+        });
+        if (!itemToDelete) {
+            throw new UserFacingError({ key: "errors.itemNotFound", statusCode: 404 });
+        }
+        const member = requireRouteUserTenant(ctx);
+        requireDeletePermission(cfgForCat, {
+            categoryName: category,
+            industry: member.tenantId.industry,
+            tenantRoleKey: member.role,
+            parentCategory: cfgForCat?.data?.scope === "related" ? itemToDelete?.scope : undefined,
+        });
+        return itemToDelete;
+    };
 
-    if (!itemToDelete) {
-        throw new UserFacingError({ key: "errors.itemNotFound", statusCode: 404 });
-    }
-
-    const member = requireRouteUserTenant(ctx);
-    requireDeletePermission(cfgForCat, {
-        categoryName: category,
-        industry: member.tenantId.industry,
-        tenantRoleKey: member.role,
-        parentCategory: cfgForCat?.data?.scope === "related" ? itemToDelete?.scope : undefined,
-    });
-
-    await runDeleteLifecycle({
+    return runDeleteLifecycle({
         category, userToken, userTenant, cfgForCat,
-        activeTenantConfigs, itemId, itemFilter,
+        itemId, itemFilter,
         broadcastCallback: buildHookBroadcastCallback(activeTenantConfigs, webhookTenantId),
-        itemToDelete, webhookTenantId,
+        findDeletable, webhookTenantId,
     });
 }
 
@@ -205,25 +212,91 @@ async function runDeleteLifecycle({
     itemId,
     itemFilter,
     broadcastCallback,
-    itemToDelete,
+    findDeletable,
     webhookTenantId,
 }: {
     category: string;
     userToken: VerifiedSessionUser | undefined;
     userTenant: AuthenticatedUserTenant | null | undefined;
     cfgForCat: DeleteCategoryConfig | undefined;
-    activeTenantConfigs: DeleteCategoryConfigs;
     itemId: string;
     itemFilter: ScopedItemFilter;
     broadcastCallback: HookBroadcast;
-    itemToDelete: DeletableItem;
+    findDeletable: (session: ClientSession) => Promise<DeletableItem>;
     webhookTenantId: string;
-}) {
-    const deletedItemData = {
-        ...itemToDelete.toObject?.(),
-        ...itemToDelete,
-    };
+}): Promise<() => Promise<void>> {
+    // Create a session for atomic delete operations
+    const { client } = await connectToDatabase();
+    const session = client.startSession();
+    let deletedItemData: DeletableItem;
 
+    try {
+        session.startTransaction({
+            readConcern: { level: "snapshot" },
+            writeConcern: { w: "majority" },
+        });
+
+        const itemToDelete = await findDeletable(session);
+        deletedItemData = { ...itemToDelete.toObject?.(), ...itemToDelete };
+
+        // Inside the transaction so race-sensitive guards (last active owner) see and lock it.
+        await runBeforeDeleteHooks({
+            cfgForCat, item: itemToDelete, userToken, userTenant,
+            getCb: buildTenantPinnedRead(checkIfItemExistsOnDb, getMembershipTenantId(userTenant)),
+            models: basicModels, session,
+        });
+
+        const operations = listDeleteOperations({ category, cfgForCat, itemFilter, deletedItemData, userTenant });
+        await addItemsWithTransaction({ operations, models: basicModels, session });
+
+        await session.commitTransaction();
+    } catch (error) {
+        await abortTransaction(session);
+        throw error;
+    } finally {
+        session.endSession();
+    }
+
+    // Side-effects execute AFTER commit, and outside the second tries.
+    return async () => {
+        await broadcastItemEvent({
+            event: "category:itemDeleted",
+            category,
+            itemId,
+            tenantId: webhookTenantId,
+            cfgForCat,
+            item: deletedItemData,
+        });
+
+        await trackDuration(
+            "runConfigActions:afterDelete",
+            () => runAfterDeleteHooks({
+                cfgForCat,
+                item: deletedItemData,
+                userToken,
+                userTenant,
+                models: basicModels,
+                broadcastCb: broadcastCallback,
+            }),
+            { meta: { category, hookType: "afterDelete" } },
+        );
+    };
+}
+
+/** The record itself, and what its `deleteItem` hooks delete with it. */
+function listDeleteOperations({
+    category,
+    cfgForCat,
+    itemFilter,
+    deletedItemData,
+    userTenant,
+}: {
+    category: string;
+    cfgForCat: DeleteCategoryConfig | undefined;
+    itemFilter: ScopedItemFilter;
+    deletedItemData: DeletableItem;
+    userTenant: AuthenticatedUserTenant | null | undefined;
+}): TransactionInputOperation[] {
     const dbOperations: TransactionInputOperation[] = [
         {
             type: "delete" as const,
@@ -255,55 +328,7 @@ async function runDeleteLifecycle({
         }
     }
 
-    // Create a session for atomic delete operations
-    const { client } = await connectToDatabase();
-    const session = client.startSession();
-
-    try {
-        session.startTransaction({
-            readConcern: { level: "snapshot" },
-            writeConcern: { w: "majority" },
-        });
-
-        // Inside the transaction so race-sensitive guards (last active owner) see and lock it.
-        await runBeforeDeleteHooks({
-            cfgForCat, item: itemToDelete, userToken, userTenant,
-            getCb: buildTenantPinnedRead(checkIfItemExistsOnDb, getMembershipTenantId(userTenant)),
-            models: basicModels, session,
-        });
-
-        await addItemsWithTransaction({ operations: dbOperations, models: basicModels, session });
-
-        await session.commitTransaction();
-    } catch (error) {
-        await session.abortTransaction();
-        throw error;
-    } finally {
-        session.endSession();
-    }
-
-    // Side-effects execute AFTER commit
-    await broadcastItemEvent({
-        event: "category:itemDeleted",
-        category,
-        itemId,
-        tenantId: webhookTenantId,
-        cfgForCat,
-        item: deletedItemData,
-    });
-
-    await trackDuration(
-        "runConfigActions:afterDelete",
-        () => runAfterDeleteHooks({
-            cfgForCat,
-            item: deletedItemData,
-            userToken,
-            userTenant,
-            models: basicModels,
-            broadcastCb: broadcastCallback,
-        }),
-        { meta: { category, hookType: "afterDelete" } },
-    );
+    return dbOperations;
 }
 
 export const POST = apiHandler(

@@ -52,6 +52,7 @@ updates need `{ updatePipeline: true }` per query; no helper here sends one.
 | `findOneAndUpdateInDb`    | function | Atomic find-and-update.                              |
 | `incrementItemFieldInDb`  | function | One atomic `$inc` of `field` (default `+1`) on the first doc matching `filter`; returns the updated doc or `null`. A cap in the filter (`{ _id, attempts: { $lt: max } }`) makes a race-free capped counter. Throws unless `field` is a plain dotted path (no `$`, not `_id` / `tenantId`), `amount` a safe integer and `filter` non-empty; the caller's filter is not mutated. |
 | `updateManyInDb`          | function | `$set` on all docs matching a non-empty filter; tenant write guard applies. |
+| `abortTransaction` (`@moix197/db/utils/abortTransaction`) | function | For the `catch` of a transaction: aborts it, and never hides the error of a commit that failed. |
 | `addItemsWithTransaction` | function | Insert multiple documents in a transaction. An `update` step writes `$set` of the flattened `update`, or its optional `rawUpdate` operators as given (e.g. `{ $set: { "meta.x": {...} }, $unset: { "meta.y": "" } }`, like `updateItemFromDb`'s `customUpdateField`). |
 
 **`getDataFromDb` pagination arguments**

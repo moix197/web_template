@@ -8,6 +8,21 @@ import type {
     DataRecord,
 } from "@moix197/helpers";
 
+const LONGEST_WAIT_MS = 10_000;
+let latestSave: Promise<unknown> = Promise.resolve();
+
+/**
+ * Every field saves by itself. One after the other, so that two quick changes of
+ * one person (also of a sum both fields belong to) do not count as two people
+ * changing the record at the same moment. A save that hangs does not hold up the rest.
+ */
+function saveInOrder<T>(save: () => Promise<T>): Promise<T> {
+    const tooLong = new Promise((resolve) => setTimeout(resolve, LONGEST_WAIT_MS));
+    const current = Promise.race([latestSave, tooLong]).then(save);
+    latestSave = current.catch(() => undefined);
+    return current;
+}
+
 /**
  * Options for the useAutoSave hook
  */
@@ -307,7 +322,7 @@ export function useAutoSave<TValue = unknown>(
                 }
 
                 // Call save callback
-                const response = await cb(dataToSave);
+                const response = await saveInOrder(() => cb(dataToSave));
 
                 if (!response?.err) {
                     // Success - transition to saved state with response

@@ -135,6 +135,32 @@ describe("a change and a deletion at the same moment", () => {
         expect(answers.map(({ status }) => status).sort()).toEqual([200, 404]);
     });
 
+    it("a deletion after another one that ended meanwhile finds nothing, and its hooks do not run again", async () => {
+        let isFirst = true;
+        beforeTransaction.run = async () => {
+            if (!isFirst) return;
+            isFirst = false;
+            expect((await remove()).status).toBe(200);
+        };
+        expect((await remove()).status).toBe(404);
+    });
+
+    it("a clash that only the commit reports is tried again too", async () => {
+        const { MongoServerError, ClientSession } = await import("mongodb");
+        const commit = ClientSession.prototype.commitTransaction;
+        let clashes = 1;
+        vi.spyOn(ClientSession.prototype, "commitTransaction").mockImplementation(async function (this: InstanceType<typeof ClientSession>) {
+            if (clashes-- <= 0) return commit.call(this);
+            // As the driver leaves it: the server gave up the transaction, and nothing can be aborted any more.
+            await this.abortTransaction();
+            throw new MongoServerError({ message: "WriteConflict", code: 112, errorLabels: ["TransientTransactionError"] });
+        });
+        expect((await update({ displayName: "Ada L." })).status).toBe(200);
+        clashes = 1;
+        expect((await remove()).status).toBe(200);
+        expect(await contact()).toBeUndefined();
+    });
+
     it("two owners who remove each other: one owner stays", async () => {
         const second = await shop.addPerson("olga", "owner");
         const membershipOf = async (person: Shop["owner"]) => String((await stored("usertenants", { userId: person._id }))[0]!._id);

@@ -10,6 +10,7 @@
  * (e.g. @moix197/validation, @moix197/web_auth — both lack proper exports fields).
  */
 
+import { abortTransaction } from "@moix197/db/utils/abortTransaction";
 import type { UserTenantContext } from "@moix197/helpers/src/types/authContext";
 import type { CategoryAccessConfig } from "@moix197/auth/src/types";
 import {
@@ -569,7 +570,7 @@ async function runCreateOnce<TConfig extends CreateLifecycleConfig>({
 
     return insertedItem;
   } catch (error) {
-    await session.abortTransaction();
+    await abortTransaction(session);
     throw error;
   } finally {
     session.endSession();

@@ -3,6 +3,7 @@
  * enforce the same checks: tenant active, tenant + data-scope item filter,
  * field permissions, membership permission, update hooks and access mirroring.
  */
+import { abortTransaction } from "@moix197/db/utils/abortTransaction";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import {
@@ -631,7 +632,7 @@ async function runUpdateLifecycle({
     });
     return { serverDoc: updatedDoc, callerDoc };
   } catch (error) {
-    await session.abortTransaction();
+    await abortTransaction(session);
     throw error;
   } finally {
     session.endSession();
