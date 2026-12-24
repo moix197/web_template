@@ -7,7 +7,7 @@ import type { DashboardFilters, DashboardItem } from "../types/dashboard.types";
 /**
  * Keeps `setData` supplied with the category's items assigned to the current
  * user, or to `filters.memberId`. An empty `category` reads nothing.
- * `filters` and `setData` must keep their identity between renders.
+ * `setData` must keep its identity between renders; `filters` are compared by content.
  */
 export function useAssignedItems(
     category: string,

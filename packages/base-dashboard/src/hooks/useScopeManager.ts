@@ -138,7 +138,9 @@ export function useScopeManager(params: UseScopeManagerParams): {
         const fetchKey = `${userId}::${activeTenantId}`;
         if (activeUserTenantFetchedRef.current === fetchKey) return;
 
+        let cancelled = false;
         fetchActiveUserTenant(userId, activeTenantId).then((tenant) => {
+            if (cancelled) return;
             if (tenant) {
                 setActiveUserTenant(tenant);
                 activeUserTenantFetchedRef.current = fetchKey;
@@ -146,6 +148,9 @@ export function useScopeManager(params: UseScopeManagerParams): {
                 setActiveUserTenant(null);
             }
         });
+        return () => {
+            cancelled = true;
+        };
         // setState setters and the module-scope helper are stable; deps
         // intentionally limited to the fetch inputs.
         // eslint-disable-next-line react-hooks/exhaustive-deps

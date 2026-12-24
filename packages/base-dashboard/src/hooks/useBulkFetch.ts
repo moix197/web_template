@@ -52,7 +52,7 @@ export type BulkFetchFn = (requests: BulkFetchRequest[]) => Promise<void>;
 
 // Invariant: every surviving planned request is registered in `inflightManager`
 // via `deduplicateOrRun` under the same cache key `useDataFetcher.getAllItems`
-// (or `getSystemItems`) would use. One master POST is fired; each per-planned
+// (or `getSystemItems`) would use. One master POST is fired (more only for several filters of one category); each per-planned
 // inflight-map entry is a promise view over that single master promise that
 // resolves with the per-category `FetchResult` after applying its slice. A
 // concurrent sibling `getAllItems(category)` for the same key therefore dedups
@@ -100,23 +100,21 @@ export function useBulkFetch(params: UseBulkFetchParams): BulkFetchFn {
             });
             if (payload.toFetch.length === 0) return;
 
-            const masterPromise = issueBulkRequest(
-                payload.toFetch,
-                activeTenantId,
-            );
-
-            const registered = payload.toFetch.map((planned) =>
-                inflightManager.deduplicateOrRun(
-                    planned.cacheKey,
-                    () =>
-                        processPlannedRequest(planned, masterPromise, {
-                            cacheManager,
-                            statusManager,
-                            inflightManager,
-                        }),
-                    planned.scope,
-                ),
-            );
+            const registered = splitByCategory(payload.toFetch).flatMap((batch) => {
+                const masterPromise = issueBulkRequest(batch, activeTenantId);
+                return batch.map((planned) =>
+                    inflightManager.deduplicateOrRun(
+                        planned.cacheKey,
+                        () =>
+                            processPlannedRequest(planned, masterPromise, {
+                                cacheManager,
+                                statusManager,
+                                inflightManager,
+                            }),
+                        planned.scope,
+                    ),
+                );
+            });
 
             await Promise.all(registered);
         },
@@ -143,15 +141,34 @@ function buildBulkPayload(
     },
 ): { toFetch: PlannedRequest[] } {
     const toFetch: PlannedRequest[] = [];
+    const plannedKeys = new Set<string>();
     for (const req of requests) {
-        const planned = planRequest(req, ctx);
-        if (planned) toFetch.push(planned);
+        const planned = planRequest(req, plannedKeys, ctx);
+        if (!planned) continue;
+        plannedKeys.add(planned.cacheKey);
+        toFetch.push(planned);
     }
     return { toFetch };
 }
 
+/**
+ * The bulk answer has one entry per category, so requests for the same
+ * category (other filters) go out in separate calls.
+ */
+function splitByCategory(toFetch: PlannedRequest[]): PlannedRequest[][] {
+    const batches: PlannedRequest[][] = [];
+    for (const planned of toFetch) {
+        const { category } = planned.original;
+        const batch = batches.find((b) => b.every((p) => p.original.category !== category));
+        if (batch) batch.push(planned);
+        else batches.push([planned]);
+    }
+    return batches;
+}
+
 function planRequest(
     req: BulkFetchRequest,
+    plannedKeys: ReadonlySet<string>,
     ctx: {
         cacheManager: CacheManager;
         statusManager: CategoryStatusManager;
@@ -171,7 +188,7 @@ function planRequest(
         ? `system.${fetchCategory}`
         : cacheManager.buildCacheKey(fetchCategory, filters);
 
-    if (inflightManager.isInflight(cacheKey, scope)) return null;
+    if (plannedKeys.has(cacheKey) || inflightManager.isInflight(cacheKey, scope)) return null;
 
     const reqId = String(inflightManager.nextRequestId(cacheKey, scope));
     statusManager.dispatch(cacheKey, { type: "FETCH_START", reqId });

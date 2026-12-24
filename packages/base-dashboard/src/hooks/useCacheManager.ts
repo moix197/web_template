@@ -290,8 +290,8 @@ export function useCacheManager(
         (category: string, id: string, data: DashboardItem, isError: boolean) => {
             if (isError) return;
             updateFilteredCachesForItem(category, id, data);
-            setCategoryData(category, (curr: CurrentRows = []) => {
-                const list = curr || [];
+            setCategoryData(category, (list: CurrentRows) => {
+                if (!list) return null; // not loaded: a stored list would pass for the whole one
                 const idx = list.findIndex((it: DashboardItem) => it._id == id);
                 if (idx === -1) return [...list];
                 const next = list.slice();
@@ -339,10 +339,9 @@ export function useCacheManager(
                 filteredDataCacheRef.current.delete(key);
             }
             const newItem = { ...data, _id: id };
-            setCategoryData(category, (curr: CurrentRows = []) => [
-                newItem,
-                ...(curr || []),
-            ]);
+            setCategoryData(category, (list: CurrentRows) =>
+                list ? [newItem, ...list] : null,
+            );
             putItems(category, [newItem]);
             incrementCacheVersion();
         },
@@ -366,10 +365,9 @@ export function useCacheManager(
                     filteredDataCacheRef.current.set(key, filtered);
                 }
             }
-            setCategoryData(category, (curr: CurrentRows = []) => {
-                const list = curr || [];
-                return list.filter((item: DashboardItem) => item._id !== id);
-            });
+            setCategoryData(category, (list: CurrentRows) =>
+                list ? list.filter((item: DashboardItem) => item._id !== id) : null,
+            );
             // Drop the item from the identity index so the synchronous
             // detail-page fast-path in `useDashboardData` does not serve
             // the deleted record on its next effect re-fire (which the

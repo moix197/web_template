@@ -469,6 +469,8 @@ useEffect(() => {
 
 **Stable identity:** `ctx.bulkFetch` is `useCallback`-wrapped with `[activeTenantId]` as its only dependency — it reads `cacheManager`, `statusManager`, and `inflightManager` from latest-refs at call time, so cache writes (which mutate `dataByCategory` and bump `cacheVersion`) do not churn its identity. A consumer `useEffect(() => { ctx.bulkFetch([...]) }, [ctx.bulkFetch, ...])` is safe: the effect re-fires only on a real tenant switch, not on every cache mutation inside the current tenant.
 
+**Same category twice:** the answer has one entry per category, so several filters of one category in one `bulkFetch` go out in separate POSTs; an identical request is sent once.
+
 **Inflight-dedup guarantee:** a `getAllItems` / `getSystemItems` call for the same cache key that fires while the bulk POST is pending receives the bulk's pending promise via `inflightManager.deduplicateOrRun` instead of firing its own request. Sibling `useDashboardData` calls mounted in the same commit as the pre-warm `useEffect` therefore consume exactly zero additional GETs — the bulk POST is the only network round-trip.
 
 **When to pre-warm vs leave alone:** pre-warming pays off when a page has 3+ unfiltered-or-predictably-filtered calls on mount. A 2-call page traded for one `useEffect` + dep array + conditional guards typically adds more complexity than the network saving justifies. Filtered calls whose filter values depend on other fetches (e.g. a layout that waits for a session tenant before fetching `userTenants` with `{ userId, tenantId }`) are structurally incompatible: an unfiltered bulk request produces `category::tenant::none` while the filtered sibling reads `category::tenant::{"tenantId":"...","userId":"..."}` — different cache slots entirely.

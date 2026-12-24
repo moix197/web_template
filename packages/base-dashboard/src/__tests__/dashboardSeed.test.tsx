@@ -319,6 +319,47 @@ describe("DashboardDataContainer with lists the server already read", () => {
             expect(result.current.rows).toEqual(rowsOf("rival"));
         });
 
+        it("answers two filters of one category in one bulk call with their own rows", async () => {
+            // The server's bulk answer has one entry per category.
+            vi.mocked(postCall).mockImplementation(async (_url, body) => {
+                const { requests } = body as { requests: { category: string; filters?: string }[] };
+                return { result: { results: Object.fromEntries(requests.map(({ category, filters }) => [category, { value: rowsOf(filters ?? ""), allowed: true }])) } };
+            });
+            const { result } = renderList(useAll);
+            await act(async () => result.current.ctx.bulkFetch([
+                { category: "projects", filters: { stage: "a" } },
+                { category: "projects", filters: { stage: "b" } },
+                { category: "projects", filters: { stage: "b" } },
+            ]));
+            for (const stage of ["a", "b"]) {
+                expect(result.current.ctx.getCachedData("projects", { stage })).toEqual(rowsOf(JSON.stringify({ stage })));
+                expect(result.current.ctx.getCategoryStatus(`projects::t1::${JSON.stringify({ stage })}`).phase).not.toBe("loading");
+            }
+            expect(vi.mocked(postCall).mock.calls.flatMap(([, body]) => (body as { requests: unknown[] }).requests)).toHaveLength(2);
+        });
+
+        it.each([
+            ["removed", (ctx: ReturnType<typeof useCtx>) => ctx.removeItemFromFrontData("contacts_x", "c1", false)],
+            ["changed", (ctx: ReturnType<typeof useCtx>) => ctx.updateFrontData("contacts_x", "c1", { name: "New" }, false)],
+            ["added", (ctx: ReturnType<typeof useCtx>) => ctx.attachItemToFrontData("contacts_x", "c1", { name: "New" }, false)],
+        ])("still reads a list that was not loaded when one of its items is %s", async (_name, change) => {
+            const { result } = renderList(useAll);
+            await act(async () => change(result.current.ctx));
+            expect(result.current.ctx.getCachedData("contacts_x")).toBeNull();
+        });
+
+        it("ignores the old workspace's membership when it answers after the new one's", async () => {
+            const { result, show } = renderList(useAll);
+            await act(async () => result.current.ctx.clearCategoryCache("tasks"));
+            await show({ slug: "rival", activeTenantId: "t2" });
+            await show({ slug: "acme", activeTenantId: "t1" });
+            const members = waiting.filter(({ params }) => JSON.stringify(params).includes('"userTenants"'));
+            expect(members).toHaveLength(2);
+            await members[1]?.answer("own");
+            await members[0]?.answer("rival");
+            expect(result.current.ctx.activeUserTenant?._id).toBe("own");
+        });
+
         it("does not write the old workspace's late answer into the new workspace's cache", async () => {
             const { result, show } = renderList(useAll);
             await act(async () => void result.current.ctx.getAllItems("projects_x"));
