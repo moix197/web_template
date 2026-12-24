@@ -30,7 +30,7 @@ An entry has the heading `## 1.2.3 (date)` and says what is new, then, where the
 - `details` of sold plans can only name what the sale keeps: `desc`, `features`, `interval`, your lists and added fields. For the name and the price, name the sale's own `planName` and `totalPrice` in `fields`. Any other name is left out, with a warning at startup.
 - A long list in a draft's context is cut between two entries where possible, and ends in `…`.
 - **Stored contact fields that no form shows cannot be guessed.** Reads never returned a contact's tax id, notes, addresses or bank details; now filters on them are ignored too, for every role and also in `readWorkspaceItems`. A category can name such fields in `data.privateFields`.
-- "Create New" inside a choice of records only shows to people who may create one, and an on/off switch in a record's form cannot be clicked by someone who may only read it.
+- "Create New" inside a choice of records only shows to people who may create one, and the status switch in a record's form cannot be clicked by someone who may only read it.
 
 What was already sent to the AI provider cannot be taken back. Contexts stored with older drafts still hold the full contact in your own database; they are not sent any more.
 
