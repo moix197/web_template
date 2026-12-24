@@ -1428,7 +1428,7 @@ interface PipelineUpdateModel {
     findOneAndUpdate(
         filter: Filter,
         pipeline: readonly Record<string, unknown>[],
-        options?: { session: ClientSession },
+        options: { updatePipeline: true; session?: ClientSession },
     ): PromiseLike<unknown>;
 }
 
@@ -1485,15 +1485,11 @@ async function handleAtomicVersionCreate<TModels extends HookDbModels>(
                 $set: {
                     versions: {
                         $concatArrays: [
-                            "$versions",
+                            { $ifNull: ["$versions", []] },
                             [
                                 {
-                                    version: {
-                                        $add: [
-                                            "$currentVersion",
-                                            1,
-                                        ],
-                                    },
+                                    // Already the new number: the stage above raised it
+                                    version: "$currentVersion",
                                     status: "draft",
                                     createdAt: "$$NOW",
                                 },
@@ -1503,7 +1499,8 @@ async function handleAtomicVersionCreate<TModels extends HookDbModels>(
                 },
             },
         ],
-        session ? { session } : undefined,
+        // Mongoose refuses a pipeline without this option
+        { updatePipeline: true, ...(session && { session }) },
     );
 
     // Update resultValues to reflect the new version

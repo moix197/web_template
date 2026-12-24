@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import mongoose from "mongoose";
 import { teardownTestDb, type TestDbHandle } from "@moix197/test-utils/src/db";
+import { getConfigByCategory } from "@/data/config/configs";
 import { create, openWorkspace, startDatabase, stored } from "../extrasHarness";
 
 vi.unmock("@moix197/product");
@@ -101,6 +102,27 @@ describe("deliverables", () => {
         const edits = (await stored("tasks")).filter(({ kind }) => kind === "edit");
         expect(edits.map(({ title }) => title)).toEqual(["Ana and Leo - Film", "Ana and Leo - Teaser"]);
         expect(edits.map(({ meta }) => String(meta.deliverableId))).toEqual(saved.map(({ _id }) => String(_id)));
+    });
+
+    it("a revision becomes version 2, then 3", async () => {
+        await sell("applied_deliverables", { deliverableId: String(film._id) });
+        const [saved] = await stored("applied_deliverables");
+        const { basicModels } = await import("@/data/models/models");
+        const { runConfigActions } = await import("@moix197/server-helpers/addValuesFromConfig");
+        const hook = getConfigByCategory("weddings").applied_deliverables!.forms!.update!.afterUpdate;
+        for (const currentVersion of [1, 2]) {
+            await runConfigActions({
+                config: hook,
+                values: { _id: saved!._id, status: "revision", currentVersion },
+                changedFields: ["status"],
+                user: { userTenant: { _id: String(studio.owner._id), tenantId: { _id: String(studio.tenantId) } } },
+                getCb: async () => null,
+                models: basicModels,
+            });
+        }
+        const [revised] = await stored("applied_deliverables");
+        expect(revised!.currentVersion).toBe(3);
+        expect(revised!.versions.map(({ version }: { version: number }) => version)).toEqual([1, 2, 3]);
     });
 
     it("a sale that fails part way saves nothing, and the retry saves it once", async () => {

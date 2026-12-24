@@ -270,7 +270,7 @@ describe("deliverable versioning — atomic version creation", () => {
 
         // Second stage: push new version entry
         const concatArgs = pipeline[1].$set.versions.$concatArrays;
-        expect(concatArgs[0]).toBe("$versions");
+        expect(concatArgs[0]).toEqual({ $ifNull: ["$versions", []] });
         expect(concatArgs[1]).toHaveLength(1);
         expect(concatArgs[1][0]).toEqual(
             expect.objectContaining({
@@ -278,10 +278,8 @@ describe("deliverable versioning — atomic version creation", () => {
                 createdAt: "$$NOW",
             }),
         );
-        // Version number uses $add
-        expect(concatArgs[1][0].version).toEqual({
-            $add: ["$currentVersion", 1],
-        });
+        // The first stage has already raised it
+        expect(concatArgs[1][0].version).toBe("$currentVersion");
     });
 
     it("does not fire when status is not revision", async () => {
