@@ -3,7 +3,7 @@
 import { useContext, useEffect } from "react";
 import { DashboardDataContext } from "../providers/DashboardDataContextProvider";
 import { buildCacheKey } from "../utils/cacheKeys";
-import { useReadRestarts } from "./useCategoryStatus";
+import { useReadRecoveries } from "./useCategoryStatus";
 import type { DashboardFilters, DashboardItem } from "../types/dashboard.types";
 
 /**
@@ -19,7 +19,7 @@ export function useAssignedItems(
 ) {
     const { activeTenantId, getAssignedItems, cacheVersion } = useContext(DashboardDataContext);
     const filtersKey = JSON.stringify(filters);
-    const restarts = useReadRestarts(buildCacheKey(category, activeTenantId, filters, "assigned"));
+    const recoveries = useReadRecoveries(buildCacheKey(category, activeTenantId, filters, "assigned"));
 
     useEffect(() => {
         if (!category) return;
@@ -35,5 +35,5 @@ export function useAssignedItems(
         };
         // filters are tracked by content
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [category, getAssignedItems, cacheVersion, filtersKey, setData, restarts]);
+    }, [category, getAssignedItems, cacheVersion, filtersKey, setData, recoveries]);
 }

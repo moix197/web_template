@@ -121,6 +121,32 @@ describe.each([["the list", false], ["the assigned list", true]])("%s after a fa
         expect(vi.mocked(getCall).mock.calls.length).toBe(before + 1);
     });
 
+    // Regression: a failure that arrived while the page was still rendering made the list ask again, endlessly.
+    it("asks only once per retry, also when it fails faster than the page renders", async () => {
+        const { result } = renderHook(
+            () => {
+                const until = performance.now() + 15;
+                while (performance.now() < until);
+                return { list: useCategoryList("tasks", { _sort: "title" }, { assigned }), ctx: useCtx() };
+            },
+            { wrapper: Dashboard },
+        );
+        await act(async () => {});
+        answer = () => new Promise((resolve) => setTimeout(() => resolve(FAILED), 5));
+        const before = vi.mocked(getCall).mock.calls.length;
+        // Outside act(), which would batch the renders in between.
+        const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+        env.IS_REACT_ACT_ENVIRONMENT = false;
+        try {
+            result.current.ctx.retryFailedLists();
+            await new Promise((resolve) => setTimeout(resolve, 500));
+        } finally {
+            env.IS_REACT_ACT_ENVIRONMENT = true;
+        }
+        expect(vi.mocked(getCall).mock.calls.length).toBe(before + 1);
+        expect(result.current.list.failed).toBe(true);
+    });
+
     it.each([[undefined], ["title"]])("keeps the rows on screen when a refresh fails (sort %s)", async (sort) => {
         answer = () => ok("Call");
         const { result } = renderList(sort);
@@ -162,13 +188,16 @@ describe.each([["the list", false], ["the assigned list", true]])("%s after a fa
         expect(result.current.list.failed).toBe(true);
     });
 
-    it("shows the rows when someone else reads the failed list again", async () => {
+    it.each([[false], [true]])("shows the rows when someone else reads the failed list again (others loading: %s)", async (busy) => {
         const { result } = renderList("title");
         await act(async () => {});
-        answer = () => ok("Call");
+        let arrive: (response: unknown) => void = () => {};
+        answer = (sort) => (sort === "slow" ? new Promise(() => {}) : new Promise((resolve) => { arrive = resolve; }));
         const { getAllItems, getAssignedItems } = result.current.ctx;
+        if (busy) await act(async () => void getAllItems("tasks", null, { _sort: "slow" }));
         const filters = { _sort: "title" };
         await act(async () => void (assigned ? getAssignedItems("tasks", filters) : getAllItems("tasks", null, filters)));
+        await act(async () => arrive(ok("Call")));
         expect(titles(result.current.list.rows)).toEqual(["Call"]);
     });
 

@@ -3,7 +3,7 @@
 import { useContext, useEffect, useMemo } from "react";
 import { DashboardDataContext } from "../providers/DashboardDataContextProvider";
 import { buildCacheKey } from "../utils/cacheKeys";
-import { useReadRestarts } from "./useCategoryStatus";
+import { useReadRecoveries } from "./useCategoryStatus";
 import {
     hasActiveFilters,
     readProperty,
@@ -81,7 +81,7 @@ export function useDashboardData<T = unknown>(
     const { optimisticUpdate } = ctx;
 
     const mergedFilters = { ...individualFilter, ...filters };
-    const restarts = useReadRestarts(
+    const recoveries = useReadRecoveries(
         buildCacheKey(category, ctx.activeTenantId, mergedFilters),
     );
     const hasFilters = hasActiveFilters(mergedFilters);
@@ -179,7 +179,7 @@ export function useDashboardData<T = unknown>(
         JSON.stringify(filters),
         watchedCategoryData, // Stable reference - always present, only changes when needed
         ctx.cacheVersion, // Watch for filtered cache invalidations
-        restarts,
+        recoveries,
     ]);
 
     return { optimisticUpdate };

@@ -178,7 +178,7 @@ const books = defineCategoryConfig({
                             label: { en: "Page Title", es: "Título de la Página" },
                             placeholder: { en: "Add a title here", es: "Agrega un título aquí" },
                             type: "text",
-                            validation: "textAllowEmptyString",
+                            validation: "text",
                         },
                         {
                             name: "type",

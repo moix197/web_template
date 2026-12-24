@@ -7013,7 +7013,7 @@
          "es": "Agrega un título aquí"
         },
         "type": "text",
-        "validation": "textAllowEmptyString"
+        "validation": "text"
        },
        {
         "name": "type",

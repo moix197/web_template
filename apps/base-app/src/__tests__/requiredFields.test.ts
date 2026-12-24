@@ -64,7 +64,27 @@ const EXCEPTIONS: Record<string, readonly string[]> = {
 /** Filled in by the server or by another field, never by the user. */
 const isAutomatic = (field: ValidatedFieldDef) => field.type === "hidden" || field.type === "calculated";
 
+/** The list sections of a form (book pages, contacts of a wedding, ...), wherever they are nested. */
+function readSections(value: unknown): { name: string; values: ValidatedFieldDef[] }[] {
+    if (typeof value !== "object" || value === null) return [];
+    const name = readProperty(value, "name");
+    const values = readProperty(value, "values");
+    const own = typeof name === "string" && Array.isArray(values) ? [{ name, values }] : [];
+    return [...own, ...Object.values(value).flatMap(readSections)];
+}
+
 describe("required fields of the forms", () => {
+    it.each(configs)("%s: its list sections refuse what the database needs", (category, config) => {
+        const accepted = readSections(readProperty(config, "forms")).flatMap((section) =>
+            section.values
+                .filter((field) => field?.name && !isAutomatic(field))
+                .filter((field) => isStoredRequired(config, category, `${section.name}.${field.name}`))
+                .filter((field) => !refusesEmpty(config, "update", field))
+                .map((field) => `${section.name}.${field.name}`),
+        );
+        expect(accepted).toEqual([]);
+    });
+
     it.each(configs)("%s: can't be left empty on creation or emptied on edits", (category, config) => {
         const neededOnCreate = new Set(
             readFields(config, "create")

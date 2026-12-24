@@ -7,7 +7,7 @@ export type CategoryStatusManager = {
     getStatus: (key: string) => CategoryStatus;
     dispatch: (key: string, action: StatusAction) => void;
     isAnyLoading: () => boolean;
-    /** Changes whenever a key enters or leaves the `error` phase. */
+    /** Changes whenever a key enters or leaves the `error` phase, and when a failed one has loaded. */
     failureVersion: () => number;
     // Additive — used by the scope-change effect to preserve the
     // pre-refactor "isLoading flips to false immediately on scope change"
@@ -82,6 +82,7 @@ export function useCategoryStatusManager(
     // re-render when loading flips.
     const [, setVersion] = useState(0);
     const failureVersionRef = useRef(0);
+    const failedKeysRef = useRef(new Set<string>());
 
     const getStatus = useCallback(
         (key: string): CategoryStatus =>
@@ -95,7 +96,9 @@ export function useCategoryStatusManager(
             const next = getNextState(current, action);
             if (next === null) return;
             statusRef.current.set(key, next);
-            if ((current.phase === "error") !== (next.phase === "error")) failureVersionRef.current++;
+            if (next.phase === "error") failedKeysRef.current.add(key);
+            const recovered = next.phase === "success" && failedKeysRef.current.delete(key);
+            if (recovered || (current.phase === "error") !== (next.phase === "error")) failureVersionRef.current++;
             setVersion((v) => v + 1);
         },
         [],
@@ -114,6 +117,7 @@ export function useCategoryStatusManager(
     const resetAll = useCallback((): void => {
         if (statusRef.current.size === 0) return;
         statusRef.current.clear();
+        failedKeysRef.current.clear();
         failureVersionRef.current++;
         setVersion((v) => v + 1);
     }, []);
@@ -165,19 +169,20 @@ export function useCategoryStatus(
 }
 
 /**
- * Counts how often the failed read `key` was started again, by whoever asked:
- * a reader that depends on it then takes part in that read instead of missing
- * its rows.
+ * Counts how often the failed read `key` recovered, by whoever read it again:
+ * a reader that depends on it then takes the rows from the cache. Counting the
+ * new attempt instead would make a reader ask again whenever it fails quickly.
  */
-export function useReadRestarts(key: string): number {
+export function useReadRecoveries(key: string): number {
     const { getCategoryStatus } = useContext(DashboardDataContext);
-    const failed = getCategoryStatus(key).phase === "error";
-    const [restarts, setRestarts] = useState(0);
-    const lastRef = useRef({ key, failed });
+    const { phase } = getCategoryStatus(key);
+    const [recoveries, setRecoveries] = useState(0);
+    const failedKeyRef = useRef<string | null>(null);
     useEffect(() => {
-        const last = lastRef.current;
-        lastRef.current = { key, failed };
-        if (last.key === key && last.failed && !failed) setRestarts((n) => n + 1);
-    }, [key, failed]);
-    return restarts;
+        if (phase === "error") failedKeyRef.current = key;
+        if (phase !== "success") return;
+        if (failedKeyRef.current === key) setRecoveries((n) => n + 1);
+        failedKeyRef.current = null;
+    }, [key, phase]);
+    return recoveries;
 }
