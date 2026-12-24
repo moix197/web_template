@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { LocaleContext, type Locale } from "./context";
+import { useDocumentLanguage } from "./useDocumentLanguage";
 
 interface PreAuthLocaleProviderProps {
     initialLocale: Locale;
@@ -19,6 +20,7 @@ interface PreAuthLocaleProviderProps {
  */
 export function PreAuthLocaleProvider({ initialLocale, children }: PreAuthLocaleProviderProps) {
     const [locale, setLocaleState] = useState<Locale>(initialLocale);
+    useDocumentLanguage(locale);
 
     function setLocale(next: Locale): void {
         setLocaleState(next);

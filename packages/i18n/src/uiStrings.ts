@@ -111,6 +111,8 @@ const forms = {
     noFiltersApplied:   { en: "No filters applied",    es: "Sin filtros aplicados" },
     required:           { en: "Required",              es: "Requerido" },
     optional:           { en: "Optional",              es: "Opcional" },
+    /** In place of the name of a record this person may not see */
+    notVisibleToYou:    { en: "Not visible to you",    es: "No visible para ti" },
     /** A needed field was left empty. Uses interpolate(): the field's label */
     fieldRequired:      { en: "{{field}} is required", es: "El campo {{field}} es obligatorio" },
     /** Heading above the fields that failed validation */
@@ -631,6 +633,54 @@ const planPicker = {
     periodSwitchButton: { en: "Not available yet", es: "Aún no disponible" },
     /** Text under that button */
     periodSwitchNote:   { en: "Switching between monthly and yearly billing isn't available yet.", es: "El cambio entre facturación mensual y anual aún no está disponible." },
+    currency: { en: "Currency", es: "Moneda" },
+    current: { en: "Current", es: "Actual" },
+    scheduled: { en: "Scheduled", es: "Programado" },
+    free: { en: "Free", es: "Gratis" },
+    month: { en: "month", es: "mes" },
+    year: { en: "year", es: "año" },
+    moreFeatures: { en: "+ {{count}} more features", es: "+ {{count}} características más" },
+    downgrade: { en: "Downgrade", es: "Bajar de plan" },
+    cancelScheduled: { en: "Cancel Scheduled Change", es: "Cancelar el cambio programado" },
+    cancelScheduledTitle: { en: "Cancel scheduled change to {{plan}}?", es: "¿Cancelar el cambio programado a {{plan}}?" },
+    cancelScheduledBody: { en: "This will cancel your scheduled change to {{plan}}. Your current plan will continue without any changes.", es: "Se cancelará tu cambio programado a {{plan}}. Tu plan actual seguirá sin cambios." },
+    completePayment: { en: "Complete Payment", es: "Completar el pago" },
+    downgradeTitle: { en: "Downgrade to {{plan}}?", es: "¿Bajar a {{plan}}?" },
+    downgradeBody: { en: "Your current plan will remain active until the end of the billing period, then you'll be switched to {{plan}}.", es: "Tu plan actual seguirá activo hasta el final del período de facturación; después pasarás a {{plan}}." },
+    confirmDowngrade: { en: "Confirm Downgrade", es: "Confirmar el cambio" },
+    cancelScheduledFirst: { en: "Cancel Scheduled Change First", es: "Primero cancela el cambio programado" },
+    completePendingFirst: { en: "Complete Pending Payment First", es: "Primero completa el pago pendiente" },
+    changeTitle: { en: "Change to {{plan}}?", es: "¿Cambiar a {{plan}}?" },
+    changeBody: { en: "You currently have a scheduled change to {{scheduled}}. Proceeding will cancel that scheduled change and immediately upgrade to {{plan}}.", es: "Tienes un cambio programado a {{scheduled}}. Si continúas, se cancelará y pasarás de inmediato a {{plan}}." },
+    proceed: { en: "Proceed with Upgrade", es: "Continuar con el cambio" },
+    anotherPlan: { en: "another plan", es: "otro plan" },
+    sessionExpired: { en: "Payment session has expired. Please try again.", es: "La sesión de pago venció. Inténtalo de nuevo." },
+    openingPayPal: { en: "Opening PayPal payment window...", es: "Abriendo la ventana de pago de PayPal..." },
+    blockedByScheduled: { en: "You have a scheduled subscription change to {{plan}}. Please cancel it before upgrading your plan.", es: "Tienes un cambio de suscripción programado a {{plan}}. Cancélalo antes de subir de plan." },
+    blockedByPending: { en: "You have a pending payment. Please wait for it to complete or cancel it before scheduling a downgrade.", es: "Tienes un pago pendiente. Espera a que se complete o cancélalo antes de programar un plan menor." },
+    noneAvailable: { en: "No {{label}} available", es: "No hay opciones disponibles: {{label}}" },
+    payWith: { en: "Pay with {{provider}}", es: "Pagar con {{provider}}" },
+    continueToMercadoPago: { en: "Continue to MercadoPago", es: "Continuar a MercadoPago" },
+    providerNotSupported: { en: "{{provider}} is not supported yet", es: "{{provider}} aún no está disponible" },
+    clientIdMissing: { en: "PayPal client ID is missing. Please configure your merchant account.", es: "Falta el ID de cliente de PayPal. Configura tu cuenta de cobro." },
+    approved: { en: "Subscription approved! Your plan will change in a moment.", es: "¡Suscripción aprobada! Tu plan cambiará en un momento." },
+    paid: { en: "Payment successful!", es: "¡Pago realizado!" },
+    paymentFailed: { en: "Payment failed", es: "El pago falló" },
+    paymentCancelled: { en: "Payment cancelled", es: "Pago cancelado" },
+    noPaymentMethodForCurrency: { en: "No payment method available for this plan's currency. Connect a provider that supports {{currency}}.", es: "No hay método de pago disponible para la moneda de este plan. Conecta un proveedor que soporte {{currency}}." },
+    item: { en: "Item", es: "plan" },
+    expires: { en: "Your {{plan}} will expire on {{date}}", es: "Tu {{plan}} vence el {{date}}" },
+    scheduledTitle: { en: "Scheduled Subscription Change", es: "Cambio de suscripción programado" },
+    activatesOn: { en: "will activate on", es: "se activará el" },
+    pendingOne: { en: "Payment Pending", es: "Pago pendiente" },
+    pendingMany: { en: "{{count}} Payments Processing", es: "{{count}} pagos en proceso" },
+    pendingNote: { en: "Please complete the payment or it will be discarded in 30 minutes.\n\nNotice that it takes a few minutes for the payment provider to process the payment after you have already completed it.", es: "Completa el pago o se descartará en 30 minutos.\n\nTen en cuenta que el proveedor tarda unos minutos en procesar el pago después de que lo completes." },
+    loadingPayPal: { en: "Loading PayPal...", es: "Cargando PayPal..." },
+    payPalNotLoaded: { en: "Failed to load PayPal", es: "No se pudo cargar PayPal" },
+    orderFailed: { en: "Failed to create order", es: "No se pudo crear la orden" },
+    subscriptionFailed: { en: "Failed to create subscription", es: "No se pudo crear la suscripción" },
+    captureFailed: { en: "Failed to capture payment", es: "No se pudo cobrar el pago" },
+    unexpected: { en: "Unexpected error occurred", es: "Ocurrió un error inesperado" },
 };
 
 // ---------------------------------------------------------------------------
@@ -751,6 +801,16 @@ const errors = {
 
     // --- Phase 3: CRUD, admin, and verifyOtp ---
 
+    /** Refusals of the workspace guard: no such workspace, not a member and not active read the same */
+    workspaceAccessDenied:  { en: "You don't have access to this workspace.",                    es: "No tienes acceso a este espacio de trabajo." },
+    /** Refusals of a change to a member (`membershipGuard.ts`) */
+    memberRoleUnknown:      { en: "Only the workspace owner can manage a member with an unknown role.", es: "Solo el propietario del espacio de trabajo puede gestionar a un miembro con un rol desconocido." },
+    memberRoleHigher:       { en: "You cannot manage a member with a higher role than yours.",   es: "No puedes gestionar a un miembro con un rol superior al tuyo." },
+    assignedRoleHigher:     { en: "You cannot assign a role higher than your own.",              es: "No puedes asignar un rol superior al tuyo." },
+    ownRoleOrStatus:        { en: "You cannot change your own role or status.",                  es: "No puedes cambiar tu propio rol o estado." },
+    lastActiveOwner:        { en: "A workspace must keep at least one active owner.",            es: "Un espacio de trabajo debe conservar al menos un propietario activo." },
+    /** Thrown when an update would overwrite a value saved by another request while it was under way */
+    changedMeanwhile:       { en: "Somebody else changed this at the same moment. Reload to see it, then make your change again.", es: "Otra persona cambió esto en el mismo momento. Recarga para verlo y vuelve a hacer tu cambio." },
     /** Thrown when the user is not assigned to the item they are trying to update */
     notAssignedToItem:      { en: "You need to be assigned to this item to make updates",        es: "Debe estar asignado a este elemento para realizar actualizaciones" },
     /** Thrown when single merchant credentials are saved but the stored ones can't be decrypted (encryption key changed) */

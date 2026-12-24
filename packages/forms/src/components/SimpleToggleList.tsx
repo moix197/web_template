@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SimpleToggle } from "@moix197/forms";
 import { TitleLg } from "@moix197/base-ui";
 import { SectionBorder } from "@moix197/base-ui";
@@ -28,21 +28,21 @@ function SimpleToggleList({
     className,
 }: SimpleToggleListProps) {
     const [availableValues, setAvailableValues] = useState<ToggleItem[]>([]);
-    const [updatedValue, setUpdatedValue] = useState<readonly unknown[]>([]);
+    // A ref: a second switch can be waiting for the first one to be saved.
+    const updatedValue = useRef<readonly unknown[]>([]);
 
     useDashboardData(categoryName, setAvailableValues, null, null);
 
     useEffect(() => {
-        // Set the updatedValue only when existingValues change
-        setUpdatedValue(existingValues);
+        updatedValue.current = existingValues;
     }, [existingValues]);
 
     const handleToggleChange = async (item: ToggleItem, val: boolean | undefined) => {
         const newVal = val
-            ? [...updatedValue, item[valueToUpdate]]
-            : updatedValue.filter((i) => i !== item[valueToUpdate]);
+            ? [...updatedValue.current, item[valueToUpdate]]
+            : updatedValue.current.filter((i) => i !== item[valueToUpdate]);
 
-        setUpdatedValue(newVal);
+        updatedValue.current = newVal;
 
         // Avoid triggering `cb` if it's causing unnecessary state changes
         if (cb) {

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
 import { DatePicker } from "@moix197/base-ui";
 import FormLabel from "./FormLabel";
 import {
@@ -55,6 +55,8 @@ function InputDate({
     includeTime = false,
 }: InputDateProps) {
     const [selectedDate, setSelectedDate] = useState<Date | null>();
+    const id = useId();
+    const labelId = label ? `${id}-label` : undefined;
 
     // Auto-save hook with date formatting
     const { saveState, triggerSave, markModified } = useAutoSave<unknown>({
@@ -155,7 +157,7 @@ function InputDate({
         <div className="mb-1">
             {label && (
                 <div>
-                    <FormLabel>{label}</FormLabel>
+                    <FormLabel id={labelId} htmlFor={id}>{label}</FormLabel>
                 </div>
             )}
             <div className="flex gap-2">
@@ -170,6 +172,8 @@ function InputDate({
                     )}
                     <div className="w-full">
                         <DatePicker
+                            id={id}
+                            labelledBy={labelId}
                             value={selectedDate}
                             onChange={handleDateChange}
                             placeholder={placeholder}
@@ -184,6 +188,7 @@ function InputDate({
                 {includeTime && (
                     <div className="w-48">
                         <InputTime
+                            labelledBy={labelId}
                             value={value}
                             setValue={setValue}
                             name={name}

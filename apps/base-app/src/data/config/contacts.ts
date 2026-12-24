@@ -8,8 +8,8 @@ import { ImBooks } from "@react-icons/all-files/im/ImBooks";
 const contacts = defineCategoryConfig({
   data: {
     name: "contacts",
-    singularName: { en: "contact", es: "contacto" },
-    pluralName: { en: "contacts", es: "contactos" },
+    singularName: { en: "Contact", es: "Contacto" },
+    pluralName: { en: "Contacts", es: "Contactos" },
     icon: FaUserFriends,
     navOrder: 4,
     navParent: "library",

@@ -128,9 +128,10 @@ Others: `ai`, `book`, `file_explorer` (`packages/filex_explorer`), `next-ui`, `p
 
 - `npm test`: vitest, root `vitest.config.ts` with an explicit `test.projects` list (each dir uses its own `vitest.config.ts` if present, else defaults). **A new package with tests must be added to that list.** A package config that restricts `include` must list every test dir (e.g. `packages/db` needs `src/__tests__` and `utils/__tests__`). Integration configs (`vitest.integration.config.ts`, mongodb-memory-server) run via `npm run test:integration` inside the package. Single file: `npx vitest run <path>`.
 - Typecheck: `npm run typecheck`. Build: `npm run build`.
-- No e2e suite and no single `check` gate exist yet; skills that mention `check`/e2e map to: typecheck + `npm test` + `npm run build`.
+- Browser tests: `npm run test:e2e` (Playwright, `apps/e2e`; builds the app first, `-- --no-build <file>` skips that). README "Browser tests" says how to write one. Core tests in `tests/core/`, an app's own in `tests/product/`.
+- No single `check` gate exists yet; skills that mention `check` map to: typecheck + `npm test` + `npm run build`.
 
-**Strategy** (current state; e2e is deferred):
+**Strategy:**
 
 - Runner: Vitest. Files at `packages/<pkg>/src/__tests__/<feature>.test.ts` and `apps/base-app/src/__tests__/`; core tests use the example app (`__tests__/exampleApp/`: `workshop`, `repairs`, `technician`), never this app's industries or roles, whose tests go in `__tests__/product/`; MCP server at `apps/mcp-server/src/__tests__/` (test `sanitize.ts`, `configLoader` smoke, `explain_category` output shape; not URI handlers or tool registration).
 - Unit tests use DI mocks: inject DB functions (`getDataFromDb`, `addItemToDb`, `updateItemFromDb`) as `vi.fn()`; never hit a real DB.
@@ -138,4 +139,4 @@ Others: `ai`, `book`, `file_explorer` (`packages/filex_explorer`), `next-ui`, `p
 - Test a failure path for each happy path (assert side-effect mocks NOT called on throw) and idempotency guards explicitly.
 - Prefer `expect.objectContaining()`; use `vi.useFakeTimers()` / `vi.useRealTimers()` for time-dependent logic.
 - Every bug fix gets a regression test that fails before and passes after.
-- Future: integration tests against a real test DB (`MONGODB_URI_TEST`) in `tests/integration/`; Playwright e2e only for auth flows and payment confirmation if ever added (never generated CRUD screens).
+- Browser tests cover few flows, those that hurt most when they break (sign-in, workspaces, roles, isolation, payments, the main record flow), not every generated CRUD screen. No fixed waits, no retries, find by role and label; never use a real account or database.

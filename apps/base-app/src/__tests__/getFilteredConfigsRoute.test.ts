@@ -131,10 +131,10 @@ describe("GET /api/getFilteredConfigs auth gate", () => {
         );
     });
 
-    it("looks up only an active membership of the requested tenant", async () => {
+    it("looks up only an active membership of the requested tenant, and refuses without one", async () => {
         const lookup = vi.fn(async () => null);
         const auth = routeAuth();
-        await requireUserWithRole({
+        const gate = requireUserWithRole({
             req: new Request("http://localhost/api/getFilteredConfigs"),
             allowedSystemRoles: auth.systemRoles,
             allowedTenantRoles: tenantRoles(),
@@ -144,6 +144,7 @@ describe("GET /api/getFilteredConfigs auth gate", () => {
             data: { tenantId: TENANT },
             checkIfItemExistsOnDb: lookup,
         });
+        await expect(gate).rejects.toMatchObject({ statusCode: 403, code: "forbidden" });
         expect(lookup).toHaveBeenCalledWith(
             expect.objectContaining({ data: { tenantId: TENANT, userId: "u1", status: "active" } }),
         );

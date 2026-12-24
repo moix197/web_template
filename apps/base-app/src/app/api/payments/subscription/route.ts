@@ -50,6 +50,7 @@ const subscriptionBody = z.object({
 
 interface SubscriptionResponseData {
     subscriptionId: string;
+    paypalSubscriptionId?: string;
     approvalUrl?: string;
     prorationChargeUrl?: string;
     scheduledDate?: Date;
@@ -724,7 +725,9 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
     let message =
         "Subscription initiated. Please complete payment to activate your new plan.";
     const responseData: SubscriptionResponseData = {
-        subscriptionId: subscription._id.toString(), // our row; the provider's id stays on the server
+        subscriptionId: subscription._id.toString(), // our row
+        // PayPal's button opens the approval of PayPal's own id. Other providers' ids stay on the server.
+        ...(merchantAccount.provider === "paypal" ? { paypalSubscriptionId: subscriptionData.subscriptionId } : {}),
         approvalUrl: approvalUrl,
         // prorationChargeUrl is set for MercadoPago upgrades only (Option B).
         // The frontend must redirect the customer to prorationChargeUrl FIRST

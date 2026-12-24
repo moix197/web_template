@@ -9,6 +9,10 @@ import { Calendar } from "../ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 
 interface DatePickerProps {
+    /** Of the button, for a `<label htmlFor>`. */
+    id?: string;
+    /** Id of the label: read out before the chosen date. */
+    labelledBy?: string;
     value: Date | null | undefined;
     onChange: (date: Date | null) => void;
     placeholder?: string;
@@ -21,6 +25,8 @@ interface DatePickerProps {
 }
 
 export function DatePicker({
+    id,
+    labelledBy,
     value,
     onChange,
     placeholder = "Pick a date",
@@ -54,6 +60,8 @@ export function DatePicker({
             <Popover open={isOpen} onOpenChange={setIsOpen}>
                 <PopoverTrigger asChild>
                     <Button
+                        id={id}
+                        aria-labelledby={id && labelledBy ? `${labelledBy} ${id}` : undefined}
                         variant="outline"
                         disabled={disabled}
                         className={cn(

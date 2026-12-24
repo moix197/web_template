@@ -1,6 +1,7 @@
 "use client";
 import { useState, useCallback, useRef, useEffect } from "react";
 import { setNestedValue } from "@moix197/helpers";
+import { saveInOrder } from "./saveInOrder";
 import type {
     AutoSaveState,
     AutoSaveResponse,
@@ -122,6 +123,9 @@ export function useAutoSave<TValue = unknown>(
     const [latestValue, setLatestValue] = useState(value);
     const latestValueRef = useRef(value); // Ref for immediate access in triggerSave (avoids stale closure)
 
+    // The value of a save that has not ended yet: undoing the change must be saved too.
+    const sentValueRef = useRef<{ value: TValue } | null>(null);
+
     // Single source of truth - discriminated union state
     // Start in "initializing" to prevent false "modified" during async data load
     const [saveState, setSaveState] = useState<AutoSaveState>({
@@ -220,7 +224,7 @@ export function useAutoSave<TValue = unknown>(
 
             // Don't save if no changes or not in update mode
             if (
-                latestValueRef.current === valueToSave ||
+                (sentValueRef.current ?? { value: latestValueRef.current }).value === valueToSave ||
                 operationType !== "update"
             ) {
                 return;
@@ -247,6 +251,8 @@ export function useAutoSave<TValue = unknown>(
 
             // Transition to saving state
             setSaveState({ status: "saving" });
+            const sent = { value: valueToSave };
+            sentValueRef.current = sent;
 
             try {
                 let dataToSave: DataRecord;
@@ -307,7 +313,7 @@ export function useAutoSave<TValue = unknown>(
                 }
 
                 // Call save callback
-                const response = await cb(dataToSave);
+                const response = await saveInOrder(() => cb(dataToSave));
 
                 if (!response?.err) {
                     // Success - transition to saved state with response
@@ -361,6 +367,8 @@ export function useAutoSave<TValue = unknown>(
                             : { status: "idle" },
                     );
                 }, 3000);
+            } finally {
+                if (sentValueRef.current === sent) sentValueRef.current = null;
             }
         },
         [

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { CategoryConfig, ProductIndustry, ProductRole, ProductServerSettings, ProductSettings } from "@moix197/helpers";
 import { PROTECTED_CATEGORIES } from "@/lib/protectedCategories";
+import type { IndustryRoles } from "@/data/roles/registry";
 import { writtenRoles } from "./exampleApp/roles";
 
 const title = { name: "title", label: { en: "Title", es: "Título" }, type: "text", validation: "text" } as const;
@@ -49,7 +50,8 @@ describe("a product role", () => {
     it("is added next to core's roles, which stay as they were", async () => {
         const { industryRoleRegistry } = await import("@/data/roles/registry");
         const { buildStandardRoles } = await import("@/data/roles/standardRoles");
-        expect(industryRoleRegistry.clinic).toEqual({ ...buildStandardRoles(["visits", "rooms"]), nurse, headNurse });
+        const { withOwnNotifications } = await import("@/data/roles/ownNotifications");
+        expect(industryRoleRegistry.clinic).toEqual(withOwnNotifications({ ...buildStandardRoles(["visits", "rooms"]), nurse, headNurse } as unknown as IndustryRoles));
         const { getRoleOptionsForIndustry } = await import("@/data/roles/utils");
         expect(getRoleOptionsForIndustry("clinic")).toContainEqual({ value: "nurse", name: "Nurse" });
         expect(getRoleOptionsForIndustry("system").map(({ value }) => value)).not.toContain("nurse");

@@ -7,6 +7,7 @@ import {
     useNotificationActions,
 } from "@moix197/notifications";
 import { readProperty } from "@moix197/helpers";
+import { authSignOut } from "@moix197/auth";
 import { useSearchParams } from "next/navigation";
 import { useState, Suspense } from "react";
 import { getClientSocket } from "@/utils/getClientSocket";
@@ -50,6 +51,7 @@ function AcceptInviteContent() {
                 confirmText={uiStrings.nav.acceptInviteConfirm[locale]}
                 onConfirm={fireAcceptToken}
                 isLoading={isLoading}
+                otherAction={{ text: uiStrings.auth.logOut[locale], onClick: authSignOut }}
             ></ConfirmationModal>
         </>
     );

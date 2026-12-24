@@ -53,6 +53,11 @@ describe("an industry's whole role set", () => {
         const { industryRoleRegistry: loaded } = await import("@/data/roles/registry");
         expect(Object.keys(loaded.workshop!)).not.toContain("member");
         expect(loaded.workshop!.owner).toEqual(owner);
+        // Written without them; the registry adds the rights to one's own notifications
+        const ownNotifications = ["notifications:read", "notifications:update"];
+        expect(admin.permissions).not.toEqual(expect.arrayContaining(ownNotifications));
+        expect(loaded.workshop!.admin!.permissions).toEqual([...admin.permissions, ...ownNotifications]);
+        expect(loaded.workshop!.guest).toEqual(guest);
         expect(Object.keys(loaded.kiosk!)).toEqual(["owner", "member", "viewer"]);
     });
 });

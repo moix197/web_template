@@ -79,7 +79,7 @@ export function RecentItemsWidget({
         return (
             <SectionBorder {...sectionBorderProps} className="h-full">
                 {state.refreshFailed && <ListLoadError hasRows className="mb-4" />}
-                <div className="text-center py-8 text-gray-500">
+                <div className="text-center py-8 text-muted-foreground">
                     {uiStrings.common.noItemsFound[locale]}
                 </div>
             </SectionBorder>

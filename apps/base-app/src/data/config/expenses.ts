@@ -5,8 +5,8 @@ import { EXPENSE_CADENCE_OPTIONS } from "../choices";
 const expenses = defineCategoryConfig({
   data: {
     name: "expenses",
-    singularName: { en: "expense", es: "gasto" },
-    pluralName: { en: "expenses", es: "gastos" },
+    singularName: { en: "Expense", es: "Gasto" },
+    pluralName: { en: "Expenses", es: "Gastos" },
     icon: GiPayMoney,
     navOrder: 6,
     navParent: "library",

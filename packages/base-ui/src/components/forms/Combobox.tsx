@@ -19,6 +19,8 @@ export interface ComboboxOption {
 }
 
 export interface ComboboxProps {
+    /** Of the button, for a `<label htmlFor>`. */
+    id?: string;
     value?: string;
     onValueChange?: (value: string) => void;
     options: ComboboxOption[];
@@ -41,6 +43,7 @@ export interface ComboboxProps {
 }
 
 export function Combobox({
+    id,
     value,
     onValueChange,
     options,
@@ -69,6 +72,7 @@ export function Combobox({
                     renderTrigger(selectedOption?.label || null, open)
                 ) : (
                     <Button
+                        id={id}
                         variant="outline"
                         role="combobox"
                         aria-expanded={open}

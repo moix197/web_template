@@ -39,6 +39,12 @@ interface NotificationDropdownProps {
     activeTenantId: string;
     tenantSlug?: string;
     onRefresh?: () => void;
+    /** Whether the person's role may delete notifications; without it the button is not shown. Default: true. */
+    canDelete?: boolean;
+    /** Called with `true` as soon as notifications are marked read, and with `false` when saving them failed (some may be saved). */
+    onReadChange?: (ids: string[], read: boolean) => void;
+    /** Called once a notification is deleted. */
+    onDeleted?: (id: string) => void;
 }
 
 type BadgeColor = NonNullable<React.ComponentProps<typeof Badge>["color"]>;
@@ -68,6 +74,9 @@ export function NotificationDropdown({
     activeTenantId,
     tenantSlug,
     onRefresh,
+    canDelete = true,
+    onReadChange,
+    onDeleted,
 }: NotificationDropdownProps) {
     const [isLoading, setIsLoading] = useState(false);
     const router = useRouter();
@@ -75,6 +84,7 @@ export function NotificationDropdown({
     const { showNotification } = useNotificationActions();
 
     const markAsRead = async (notificationId: string) => {
+        onReadChange?.([notificationId], true);
         try {
             const response = await fetch("/api/update", {
                 method: "POST",
@@ -90,11 +100,13 @@ export function NotificationDropdown({
                 }),
             });
 
-            if (response.ok) {
-                onRefresh?.();
+            if (!response.ok) {
+                throw new Error(`Marking the notification read failed (${response.status})`);
             }
+            onRefresh?.();
         } catch (error) {
             console.error("Error marking notification as read:", error);
+            onReadChange?.([notificationId], false);
         }
     };
 
@@ -106,10 +118,12 @@ export function NotificationDropdown({
         if (unreadIds.length === 0) return;
 
         setIsLoading(true);
+        onReadChange?.(unreadIds, true);
         try {
             await markAllNotificationsRead({ ids: unreadIds, activeTenantId });
         } catch (error) {
             console.error("Error marking all notifications as read:", error);
+            onReadChange?.(unreadIds, false);
             showNotification({
                 err: true,
                 message: uiStrings.notifications.markAllReadFailed[locale],
@@ -149,6 +163,7 @@ export function NotificationDropdown({
             });
 
             if (response.ok) {
+                onDeleted?.(notificationId);
                 onRefresh?.();
             }
         } catch (error) {
@@ -295,17 +310,19 @@ export function NotificationDropdown({
                                             )}
                                         </div>
                                     </div>
-                                    <div>
-                                        <CloseButton
-                                            onClick={(e) =>
-                                                deleteNotification(
-                                                    notification._id,
-                                                    e,
-                                                )
-                                            }
-                                            label={interpolate(uiStrings.notifications.deleteNotificationLabel[locale], { title: notification.title })}
-                                        />
-                                    </div>
+                                    {canDelete && (
+                                        <div>
+                                            <CloseButton
+                                                onClick={(e) =>
+                                                    deleteNotification(
+                                                        notification._id,
+                                                        e,
+                                                    )
+                                                }
+                                                label={interpolate(uiStrings.notifications.deleteNotificationLabel[locale], { title: notification.title })}
+                                            />
+                                        </div>
+                                    )}
                                 </div>
                                 {index < notifications.length - 1 && (
                                     <Separator />

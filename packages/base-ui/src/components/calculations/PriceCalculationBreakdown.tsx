@@ -36,7 +36,7 @@ export function PriceCalculationBreakdown({
     if (basePrice === 0) {
         return (
             <div
-                className={`text-xs text-gray-500 italic ${className}`}
+                className={`text-xs text-muted-foreground italic ${className}`}
                 data-testid="price-breakdown-empty"
             >
                 Enter base price to see calculation

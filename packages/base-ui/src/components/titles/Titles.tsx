@@ -3,25 +3,27 @@ import { ReactNode } from "react";
 interface Props {
     children: React.ReactNode;
     className?: string;
+    /** The heading level, such as `h1` for the title of a page. Default: no heading. */
+    as?: "h1" | "h2" | "h3" | "div";
 }
 
-function TitleXl({ children, className }: Props) {
+function TitleXl({ children, className = "", as: Tag = "div" }: Props) {
     return (
-        <div
+        <Tag
             className={`text-secondary text-2xl font-bold uppercase ${className}`}
         >
-            <div>{children}</div>
-        </div>
+            {children}
+        </Tag>
     );
 }
 
-function TitleLg({ children, className }: Props) {
+function TitleLg({ children, className = "", as: Tag = "div" }: Props) {
     return (
-        <div
+        <Tag
             className={`w-full text-lg uppercase text-secondary font-bold ${className}`}
         >
-            <div>{children}</div>
-        </div>
+            {children}
+        </Tag>
     );
 }
 

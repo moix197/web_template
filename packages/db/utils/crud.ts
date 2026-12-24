@@ -1,5 +1,6 @@
 // Existing imports and connectToDatabase function...
 
+import { abortTransaction } from "./abortTransaction";
 import type { mongo } from "mongoose";
 import { connectToDatabase } from "./connection";
 import type {
@@ -224,7 +225,7 @@ async function updateDocumentWithTransaction(values: TransactionUpdate[]) {
             err: false,
         };
     } catch (error) {
-        await session.abortTransaction();
+        await abortTransaction(session);
         session.endSession();
 
         return {
@@ -350,7 +351,7 @@ async function insertMultipleDocumentsWithTransaction(
         };
     } catch (error) {
         if (ownsSession) {
-            await session.abortTransaction();
+            await abortTransaction(session);
             session.endSession();
         }
         return {

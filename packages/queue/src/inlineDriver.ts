@@ -116,10 +116,13 @@ export function getLatestOccurrenceInWindow(
 /** Minute, hour, day, month, weekday. The parser guesses a missing one, so `0 6 * *` would run at another time than meant. */
 const CRON_FIELDS = 5;
 
+/** Whether both queue drivers can run it: bullmq brings an older parser, which refuses `W` (nearest weekday) as a day. */
 export function isValidCronPattern(cronPattern: string): boolean {
+    const fields = cronPattern.trim().split(/\s+/);
+    if (fields.length !== CRON_FIELDS || /w/i.test(fields[2] ?? "")) return false;
     try {
         CronExpressionParser.parse(cronPattern, { tz: "UTC" });
-        return cronPattern.trim().split(/\s+/).length === CRON_FIELDS;
+        return true;
     } catch {
         return false;
     }

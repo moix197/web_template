@@ -37,17 +37,17 @@ Everything is exported from the `@moix197/base-ui` barrel. Components with their
 
 `Calendar` runs on react-day-picker 10 (`classNames.month_grid` replaced v9 `table`); it keeps local additions to the registry file (`locale` prop, `--cell-radius` styling). Re-pull with `npx shadcn add calendar` (no `--base`) and re-apply them.
 
-**Forms / inputs**: `Button` (shadcn button with Flowbite-compatible props), `Label`, `Input`, `Checkbox`, `Select` (`options`, `value`, `onValueChange`), `Combobox` (searchable select, `ComboboxOption`), `DatePicker` (`value`, `onChange`, `minDate`, `maxDate`), `CalculatedNumberInput` (computes its value from sibling fields via `calculation: "priceWithTaxAndDiscount" | "priceWithTaxDiscountAndQuantity"`), `PriceCalculationBreakdown` (base + tax - discount x quantity = total), `DataFilter`, `PresetManager` (saved filter presets).
+**Forms / inputs**: `Button` (shadcn button with Flowbite-compatible props), `Label`, `Input`, `Checkbox`, `Select` (`options`, `value`, `onValueChange`), `Combobox` (searchable select, `ComboboxOption`; `id` for its label), `DatePicker` (`value`, `onChange`, `minDate`, `maxDate`; `id` and `labelledBy` for its label), `CalculatedNumberInput` (computes its value from sibling fields via `calculation: "priceWithTaxAndDiscount" | "priceWithTaxDiscountAndQuantity"`), `PriceCalculationBreakdown` (base + tax - discount x quantity = total), `DataFilter`, `PresetManager` (saved filter presets).
 
 **Buttons**: `SolidButton`, `BasicButton`, `CloseButton` (`label` required for aria, `variant: "ghost" | "danger"`), `ThemeToggle`, `FileUploadButton`, `PayPalButton` (`planId`, `merchantAccountId`, `activeTenant`, `mode`, `onSuccess`, `onError`; after a failure it shows the message above the buttons, and reopens PayPal when the capture route answers `data.retry: "same_order"`), `toConfirmationModalTexts`.
 
-**Display**: `Badge`, `StatusBadge` (`status` string mapped to a color), `Avatar` (`img`, `name` initials fallback), `TrueFalseWithIcons`, `SaveStatusIndicator` (`saveState` from `useAutoSave`), `LoadingCont` (`isLoading` wrapper with spinner), `HoverTooltip`, `AutoCarousel` (testimonial carousel), `ImageSmoother` (overlay), `ValuesSwitcher`, `TitleXl` / `TitleLg` / `TitleSection`, `CategoryPageHeader` (`icon`, `title`, `itemCount`, `action`), `ScrollableContainer`, `ListSkeleton`, `SideNavSkeleton`, `ContentAreaSkeleton`, `TimelineList` (timeline variant of `TableHover`, same `ItemListProps` plus `highlight`).
+**Display**: `Badge`, `StatusBadge` (`status` string mapped to a color), `Avatar` (`img`, `name` initials fallback), `TrueFalseWithIcons`, `SaveStatusIndicator` (`saveState` from `useAutoSave`), `LoadingCont` (`isLoading` wrapper with spinner), `HoverTooltip`, `AutoCarousel` (testimonial carousel), `ImageSmoother` (overlay), `ValuesSwitcher`, `TitleXl` / `TitleLg` (`as="h1"` for the title of a page) / `TitleSection`, `CategoryPageHeader` (`icon`, `title`, `itemCount`, `action`), `ScrollableContainer`, `ListSkeleton`, `SideNavSkeleton`, `ContentAreaSkeleton`, `TimelineList` (timeline variant of `TableHover`, same `ItemListProps` plus `highlight`).
 
-**Layout / navigation**: `Tabs` / `TabItem` / `TabsRef` (Flowbite-style compat tabs), `GenericTabs` / `GenericTabItem` (`variant: "default" | "underline" | "pills"`), `TopBar`, `UserMenu`, `SectionNavigator` (floating section jump menu), `PublicNavbar`, `Footer`, `FAQ`, `SectionLayout`, `SectionWithContent`, `GenericDropdown`, `DropdownButton` (`DropdownAction[]` with optional `confirmModal`), `SortToggle`, `CommandPalette` / `CommandPaletteFAB` (quick navigation incl. related items), `DrawerBasic` (`openDrawer`, `position`), `Modal` / `ModalHeader` / `ModalBody` / `ModalFooter` (Flowbite-compat), `GenericModal` (`isOpen`, `onClose`, `title`).
+**Layout / navigation**: `Tabs` / `TabItem` / `TabsRef` (Flowbite-style compat tabs; `asChild` when the `title` of a tab is a link, so that the link is the tab), `GenericTabs` / `GenericTabItem` (`variant: "default" | "underline" | "pills"`), `TopBar`, `UserMenu`, `SectionNavigator` (floating section jump menu), `PublicNavbar`, `Footer`, `FAQ`, `SectionLayout`, `SectionWithContent`, `GenericDropdown`, `DropdownButton` (`DropdownAction[]` with optional `confirmModal`), `SortToggle`, `CommandPalette` / `CommandPaletteFAB` (quick navigation incl. related items), `DrawerBasic` (`openDrawer`, `position`), `Modal` / `ModalHeader` / `ModalBody` / `ModalFooter` (Flowbite-compat), `GenericModal` (`isOpen`, `onClose`, `title`).
 
 **Domain components**: `SelectionGrid`, `CommentList` / `CommentCard` / `InlineCommentForm` (comments with mentions), `FileListDisplay`, `FilePreviewModal`, `PDFExtractionModal`, `AlertBanner` (`type`, `title`, `description`, `action`, `onDismiss`), `ExpiryAlert`, `ScheduledItemAlert`, `PendingPaymentAlert`.
 
-**Hooks / providers / helpers**: `ThemeProvider` / `useTheme`, `useFileDownload` (`downloadFile({ url, filename })`), `useAutoSave`, `useKeyboardShortcut(key, callback, { cmd, ctrl, shift, alt })`, `useRelatedItems(category, item, tenantSlug, context)` (parent/sibling items for the command palette), `useCustomActionHandler({ activeTenantId, category })`, `shouldShowAction(item, action)` (evaluates `showWhen`), `getStatusBadgeColor` / `getStatusBorderColor` (status string to badge color / border class), `isReactNodeValue` / `toRenderableNode` / `toDateValue` (value coercion for table cells), `mergeObjects`, `delay`, `debounce`.
+**Hooks / providers / helpers**: `ThemeProvider` / `useTheme`, `useFileDownload` (`downloadFile({ url, filename })`), `useAutoSave` (the fields of a page save one after the other, so two quick changes of one person never clash on the server; the browser warns before the page is left while one still waits), `saveInOrder(save)` (the same order for a save without a field; never call it inside another save), `useKeyboardShortcut(key, callback, { cmd, ctrl, shift, alt })`, `useRelatedItems(category, item, tenantSlug, context)` (parent/sibling items for the command palette), `useCustomActionHandler({ activeTenantId, category })`, `shouldShowAction(item, action)` (evaluates `showWhen`), `getStatusBadgeColor` / `getStatusBorderColor` (status string to badge color / border class), `isReactNodeValue` / `toRenderableNode` / `toDateValue` (value coercion for table cells), `mergeObjects`, `delay`, `debounce`.
 
 ---
 
@@ -528,6 +528,10 @@ When the parent config opts in via `displayConfig.currencyField` **and** the fet
 - The free plan (`price === 0`) always appears in every tab regardless of its own `currency` field.
 - When only one currency is present, or when `displayConfig.currencyField` is absent, the tab bar is not rendered and all plans are shown as before (full backward compatibility).
 
+### After an approval at PayPal
+
+PayPal activates a subscription with a message of its own, some seconds after the customer approved it. The picker calls `reloadData` every 5 seconds until the active subscription is another one, for at most 3 minutes (`useAwaitActivation`). A grid of your own asks for it with `awaitsActivation: true` in the result it gives to `actionConfig.onSuccess`.
+
 ### Backward compatibility
 
 All existing consumers of `SelectionGridRelatedWrapper` that do not set `displayConfig.currencyField` continue to render exactly as before — the currency switcher is an opt-in display enhancement.
@@ -558,7 +562,7 @@ export function MyComponent() {
 | Export | Purpose |
 |---|---|
 | `columnDef` | Utility for defining table columns (re-exported from table components) |
-| `NavItem` type (SideNav) | Navigation item shape: `href?`, `label`, `icon?`, `onClick?`, `navParent?`, `navOrder?`, `categoryKey?`, `routeCategory?`, `actions?` |
+| `NavItem` type (SideNav) | Navigation item shape: `href?`, `label`, `icon?`, `onClick?`, `navParent?`, `navOrder?`, `categoryKey?`, `routeCategory?`, `actions?` (icon buttons: `href?`, `onClick?`, `icon?`, and `label?`, read out by screen readers, default the label of the item) |
 | `NavAction` type (SideNav) | Action button on a nav parent: `icon?` (component accepting `className`), `href?`, `onClick?` |
 
 ### Type changes — `useAutoSave` callback
@@ -587,5 +591,5 @@ Callbacks passed to `useAutoSave` now resolve with `Promise<AutoSaveResult>` (wa
 
 - No explicit `any` in this package. Shared shapes come from `@moix197/helpers` (`CustomActionDef`, `CommandPaletteConfigDef`, `ItemsTableColumnDef`, `DataRecord`, `ConfigIcon`, ...).
 - Components that read config texts from the dashboard context receive locale-resolved configs (`resolveConfigLocales` has turned `{ en, es }` into strings): use `ResolvedConfigTexts<T>` from helpers (e.g. `ResolvedCustomAction` in `src/types/customActions.ts`).
-- `SolidButton` forwards the standard button attributes (`ButtonProps`) to the inner `Button`; `confirmationData` is `{ titleText?, bodyText?, confirmText?, closeText?, actionColor? }`; missing or `null` texts fall back to `ConfirmationModal`'s defaults.
+- `SolidButton` forwards the standard button attributes (`ButtonProps`) to the inner `Button`; `confirmationData` is `{ titleText?, bodyText?, confirmText?, closeText?, actionColor? }`; missing or `null` texts fall back to `ConfirmationModal`'s defaults. `ConfirmationModal` also takes `otherAction` (`{ text, onClick }`), a second button that Escape or a click outside never runs (the dashboard's dialogs sign out with it).
 - `SelectionGridRelatedWrapper` reads `SelectionGridComponentProps` (locale-resolved `componentProps` of the related section).

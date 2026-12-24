@@ -10,6 +10,20 @@ vi.mock("@moix197/dashboard", () => ({ DashboardDataContext: createContext({ get
 vi.mock("@moix197/helpers", () => ({ prefetchDashboardData: () => {}, isTouchDevice: () => false }));
 
 describe("SideNav action buttons", () => {
+    it("have a name, for screen readers", () => {
+        window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+        const actions = [{ href: "/settings", label: "Email accounts" }, { onClick: () => {} }];
+        const { container } = render(
+            <SidebarProvider>
+                <SideNav navItems={[{ label: "Emails", categoryKey: "emails", actions }, { label: "Inbox", navParent: "emails" }]} />
+            </SidebarProvider>,
+        );
+        expect(screen.getByRole("link", { name: "Email accounts" })).toBeTruthy();
+        // A screen reader counts the entries of a list only when nothing stands between them and it.
+        expect(container.querySelectorAll("ul > :not(li)")).toHaveLength(0);
+        expect(screen.getAllByRole("button", { name: "Emails" }).at(-1)?.dataset.sidebar).toBe("menu-action");
+    });
+
     it("take the text colour of the menu, not the page's: the menu is dark in light mode too", () => {
         window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
         const actions = [{ href: "/settings" }, { onClick: () => {} }];

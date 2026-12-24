@@ -3,6 +3,7 @@
  * enforce the same checks: tenant active, tenant + data-scope item filter,
  * field permissions, membership permission, update hooks and access mirroring.
  */
+import { abortTransaction } from "@moix197/db/utils/abortTransaction";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import {
@@ -37,6 +38,7 @@ import { redactWriteOnlyFields } from "@moix197/helpers/src/writeOnlyFields";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { requireRouteUserTenant } from "@/lib/routeContext";
 import { applyWriteOnlyValues, omitWriteOnlyPaths } from "./writeOnlyValues";
+import { assertNotChangedMeanwhile } from "./changedMeanwhile";
 import { assertWorkspaceWritable } from "@/lib/workspaceWritable";
 import { requireCategoryConfig } from "@/lib/requireCategoryConfig";
 import { assertChangeable } from "@/lib/keptRecords";
@@ -61,6 +63,7 @@ import {
 } from "@moix197/server-helpers";
 import type { HookBroadcast, HookUserContext, HookWrite } from "@moix197/server-helpers/src/hookEngineTypes";
 import { callOptionalToString } from "@moix197/server-helpers/src/untypedAccess";
+import { retryOnWriteConflict } from "@moix197/server-helpers/src/writeConflict";
 import { trackDuration } from "@moix197/observability/server";
 
 export interface UpdateRequestBody {
@@ -111,12 +114,28 @@ function buildHookRead(userTenant: unknown): HookRead {
  * Updates one item as the caller; returns the updated document. `visibility`:
  * the caller's read visibility for the category, precomputed once by bulkUpdate;
  * with it the result is only the id + written values (no per-id response read).
+ * An update that meets another write of the same item is run again, from the
+ * checks on; a value the other one saved is never overwritten unseen (409).
  */
 export async function updateItemForCaller(
   body: UpdateRequestBody,
   userToken: CallerToken,
   userTenant: CallerMembership,
   visibility?: CallerVisibility,
+): Promise<DataRecord> {
+  let firstSeen: CurrentItem | undefined;
+  return retryOnWriteConflict(() =>
+    updateItemOnce(body, userToken, userTenant, visibility, (item) => (firstSeen ??= item)),
+  );
+}
+
+async function updateItemOnce(
+  body: UpdateRequestBody,
+  userToken: CallerToken,
+  userTenant: CallerMembership,
+  visibility: CallerVisibility | undefined,
+  /** Returns the item as the first attempt read it. */
+  rememberFirst: (item: CurrentItem) => CurrentItem,
 ): Promise<DataRecord> {
   // Ids must be plain ObjectId strings: an object here would act as a query operator.
   if (!hasItemId(body)) {
@@ -147,6 +166,7 @@ export async function updateItemForCaller(
     userId: userToken?.id,
   });
   const currentItem = await findItemOrThrow(body.category, itemFilter, modelKey);
+  const seenItem = rememberFirst(currentItem);
   const { validatedValues, webhookTenantId, changedFields } = await resolveContext(
     body,
     userToken,
@@ -170,6 +190,7 @@ export async function updateItemForCaller(
     itemFilter,
     trustedFilter,
     currentItem,
+    seenItem,
     broadcastCallback,
     // bulkUpdate (precomputed visibility) discards the doc: no per-id rebuild.
     buildCallerFilterAfterWrite: visibility
@@ -409,6 +430,7 @@ async function runUpdateLifecycle({
   itemFilter,
   trustedFilter,
   currentItem,
+  seenItem,
   broadcastCallback,
   buildCallerFilterAfterWrite,
 }: {
@@ -423,6 +445,8 @@ async function runUpdateLifecycle({
   itemFilter: ItemFilter;
   trustedFilter: TrustedItemFilter;
   currentItem: DataRecord;
+  /** The item when the request first read it. */
+  seenItem: DataRecord;
   broadcastCallback: HookBroadcast;
   /** Caller filter rebuilt after the write for the response read; null = answer with written values. */
   buildCallerFilterAfterWrite: (() => Promise<ItemFilter>) | null;
@@ -477,7 +501,11 @@ async function runUpdateLifecycle({
       models: basicModels,
       modelKey,
       session,
+      skipNotFound: true,
     });
+    // Deleted, or out of the caller's reach, since the first read.
+    if (!oldDoc) throw new UserFacingError({ key: "errors.itemNotFound", statusCode: 404 });
+    assertNotChangedMeanwhile(seenItem, oldDoc, validatedValues);
 
     await updateItemFromDb({
       id: body.id,
@@ -604,7 +632,7 @@ async function runUpdateLifecycle({
     });
     return { serverDoc: updatedDoc, callerDoc };
   } catch (error) {
-    await session.abortTransaction();
+    await abortTransaction(session);
     throw error;
   } finally {
     session.endSession();

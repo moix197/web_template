@@ -16,6 +16,8 @@ export interface TabItemProps {
     className?: string;
     disabled?: boolean;
     icon?: React.FC<React.SVGProps<SVGSVGElement>>;
+    /** `title` is a link: it becomes the tab itself, instead of a link inside a button. */
+    asChild?: boolean;
 }
 
 export interface TabsProps
@@ -95,8 +97,9 @@ export const Tabs = React.forwardRef<TabsRef, TabsProps>(
                             <TabsTrigger
                                 key={index}
                                 value={String(index)}
+                                asChild={item.props.asChild}
                                 className={cn(
-                                    "w-full data-[state=active]:bg-third data-[state=active]:text-third-text uppercase tracking-wider cursor-pointer px-4 py-2 hover:bg-gray-hover mr-2 last:mr-0",
+                                    "w-full data-[state=active]:bg-third data-[state=active]:text-third-text uppercase tracking-wider cursor-pointer px-4 py-2 hover:bg-gray-hover data-[state=inactive]:hover:text-secondary mr-2 last:mr-0",
                                     item.props.className,
                                 )}
                             >

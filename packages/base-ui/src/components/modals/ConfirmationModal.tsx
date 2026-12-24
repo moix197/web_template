@@ -21,6 +21,8 @@ type ConfirmationModalProps = {
     bodyText?: string | null;
     href?: string; // if your SolidButton supports links
     isLoading?: boolean;
+    /** A second way on, such as signing out. Unlike `onClose`, only its button runs it, not Escape or a click outside. */
+    otherAction?: { text: string; onClick: () => void | Promise<void> };
 };
 
 function ConfirmationModal({
@@ -35,6 +37,7 @@ function ConfirmationModal({
     isOpen,
     href,
     isLoading = false,
+    otherAction,
 }: ConfirmationModalProps) {
     return (
         <Modal show={isOpen} onClose={onClose} size="md" popup className="z-50">
@@ -48,7 +51,7 @@ function ConfirmationModal({
                         <HiOutlineExclamationCircle
                             className={`mx-auto mb-4 h-20 w-20 text-gray-400 dark:text-gray-200`}
                         />
-                        <h3 className="mb-5 text-lg font-normal text-gray-500 dark:text-gray-400">
+                        <h3 className="mb-5 text-lg font-normal text-muted-foreground">
                             {titleText}
                         </h3>
                         {bodyText && (
@@ -94,6 +97,15 @@ function ConfirmationModal({
                                     onClick={onClose}
                                 >
                                     {closeText}
+                                </Button>
+                            )}
+                            {otherAction && (
+                                <Button
+                                    className="!cursor-pointer"
+                                    variant="outline"
+                                    onClick={() => void otherAction.onClick()}
+                                >
+                                    {otherAction.text}
                                 </Button>
                             )}
                         </div>

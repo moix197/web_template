@@ -48,6 +48,19 @@ function canReadRelated(
     return Boolean(perm && (perm[parentCategory]?.read || perm[name]?.read));
 }
 
+/** The heading of a related section: its own title or label, else the category's name. */
+function readSectionTitle(
+    item: DashboardRelatedSection,
+    config: DashboardConfigMap,
+): string {
+    return (
+        item.sectionTitle ||
+        item.label ||
+        config[item.name]?.data?.pluralName ||
+        item.name
+    );
+}
+
 interface MainWithTabsProps {
     children?: ReactNode;
     variant?: string;
@@ -300,6 +313,7 @@ const MainWithTabs = memo(function MainWithTabs({
             {...props}
         >
             <TabItem
+                asChild={useUrlNavigation}
                 title={
                     useUrlNavigation ? (
                         <Link
@@ -323,7 +337,6 @@ const MainWithTabs = memo(function MainWithTabs({
                                       }
                                     : undefined
                             }
-                            className="cursor-pointer w-full h-full p-0"
                         >
                             General
                         </Link>
@@ -347,9 +360,10 @@ const MainWithTabs = memo(function MainWithTabs({
                         return (
                             <div key={`showAtMainTop_${item.name}_${index}`}>
                                 <RelatedItemWithList
-                                    sectionTitle={
-                                        item.sectionTitle || item.name
-                                    }
+                                    sectionTitle={readSectionTitle(
+                                        item,
+                                        config,
+                                    )}
                                     existingValues={
                                         item?.showAsArrayList
                                             ? item?.values
@@ -414,9 +428,10 @@ const MainWithTabs = memo(function MainWithTabs({
                         return (
                             <div key={`showAtMain_${item.name}_${index}`}>
                                 <RelatedItemWithList
-                                    sectionTitle={
-                                        item.sectionTitle || item.name
-                                    }
+                                    sectionTitle={readSectionTitle(
+                                        item,
+                                        config,
+                                    )}
                                     existingValues={
                                         item?.showAsArrayList
                                             ? item?.values
@@ -492,6 +507,7 @@ const MainWithTabs = memo(function MainWithTabs({
                     return (
                         <TabItem
                             className="!w-full"
+                            asChild={useUrlNavigation}
                             title={
                                 useUrlNavigation ? (
                                     <Link
@@ -515,7 +531,6 @@ const MainWithTabs = memo(function MainWithTabs({
                                                       )
                                                 : undefined
                                         }
-                                        className="cursor-pointer w-full h-full "
                                     >
                                         {item.sectionTitle ||
                                             config[item?.name]?.data
@@ -536,9 +551,10 @@ const MainWithTabs = memo(function MainWithTabs({
                         >
                             <div className="w-full flex justify-between items-center">
                                 <RelatedItemWithList
-                                    sectionTitle={
-                                        item.sectionTitle || item.name
-                                    }
+                                    sectionTitle={readSectionTitle(
+                                        item,
+                                        config,
+                                    )}
                                     existingValues={
                                         item?.showAsArrayList
                                             ? item?.values
@@ -564,10 +580,7 @@ const MainWithTabs = memo(function MainWithTabs({
                                     isLoading={isLoadingRegularTab}
                                     itemUrl={
                                         activeTenant
-                                            ? `/dashboard/${
-                                                  readProperty(activeTenant, "slug") &&
-                                                  "/" + String(readProperty(activeTenant, "slug"))
-                                              }/${item?.name}/`
+                                            ? `/dashboard/${String(readProperty(activeTenant, "slug"))}/${item?.name}/`
                                             : ""
                                     }
                                     depth={depth}

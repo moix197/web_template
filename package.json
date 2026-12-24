@@ -26,6 +26,7 @@
         "test": "vitest run",
         "test:watch": "vitest",
         "test:coverage": "vitest run --coverage",
+        "test:e2e": "npm run test:e2e --workspace=@moix197/e2e --",
         "lint": "turbo run lint",
         "check:bundle": "node scripts/check-bundle-budget.mjs",
         "check:template": "node scripts/template/check-boundary.mjs",

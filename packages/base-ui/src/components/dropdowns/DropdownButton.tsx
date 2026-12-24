@@ -115,6 +115,7 @@ export function DropdownButton({
                 <DropdownMenuTrigger asChild>
                     <button
                         type="button"
+                        aria-label={triggerLabel ? undefined : resolvedPopoverText}
                         className={`whitespace-nowrap cursor-pointer flex uppercase focus:ring-0 ring-0 text-button-text bg-button hover:bg-button-hover hover:text-button-hover-text text-xs py-2 px-2 h-[auto] rounded-lg items-center justify-center ${className}`}
                     >
                         {triggerIcon}

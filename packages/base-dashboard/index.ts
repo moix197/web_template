@@ -15,6 +15,8 @@ export * from "./src/components/ListLoadError";
 export * from "./src/hooks/useWidgetData";
 export * from "./src/hooks/useRelatedItemsData";
 export * from "./src/hooks/useBulkFetch";
+export * from "./src/hooks/useRecordLists";
+export { findRow } from "./src/utils/findRow";
 export { useCategoryStatus } from "./src/hooks/useCategoryStatus";
 export { prefetchItemBundle } from "./src/helpers/prefetchItemBundle";
 export * from "./src/components/widgets/WidgetSkeleton";

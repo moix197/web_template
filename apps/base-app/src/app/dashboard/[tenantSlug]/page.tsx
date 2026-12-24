@@ -55,7 +55,7 @@ export default function Dashboard({
     if (widgets.length === 0) {
         return (
             <div className="p-6">
-                <TitleLg>{uiStrings.nav.welcomeToDashboard[locale]}</TitleLg>
+                <TitleLg as="h1">{uiStrings.nav.welcomeToDashboard[locale]}</TitleLg>
                 <p className="mt-4 text-gray-600 dark:text-gray-400">
                     {uiStrings.nav.selectOptionFromSidebar[locale]}
                 </p>

@@ -230,11 +230,11 @@ function GeneralTab({
             {(fieldList?.length ?? 0) > 0 &&
                 fieldList.map((item, index) => {
                     const fieldListUpdateCb = async (options: UpdateCbOptions) => {
-                        if (options.arrayContext) {
+                        if (options.arrayContext || options.changeRows) {
                             return await updateCb({ ...options, parentValues: existingValues });
                         }
                         if (options.activeIndex !== undefined) {
-                            const arrayContext = { arrayName: item.name, index: options.activeIndex };
+                            const arrayContext = { arrayName: item.name, index: options.activeIndex, row: options.activeRow, count: options.activeCount };
                             return await updateCb({ ...options, arrayContext, parentValues: existingValues });
                         }
                         return await updateCb(options);

@@ -116,6 +116,7 @@ function QuickMenuWithIcons<TItem extends ActionItem = ActionItem>({
         (category === undefined ? undefined : config?.[category])?.forms?.update?.values?.some(
             (field) => !field.disabled && !field.readOnly
         ) ?? true; // Default to true if config not available
+    const editLabel = uiStrings.quickMenu[canEdit ? "edit" : "view"][locale];
 
     // Prefetch handler for edit button (main item + related items).
     // Passes the full list-row `item` (not just `_id`) so
@@ -335,6 +336,7 @@ function QuickMenuWithIcons<TItem extends ActionItem = ActionItem>({
                 <SolidButton
                     href={`${itemUrl}${item?.seqId ?? item?._id}`}
                     popoverText={action.popoverText}
+                    aria-label={action.label}
                     className="py-2 px-2 h-[auto] hover:animate-wiggle"
                 >
                     <FaExternalLinkAlt className="h-4 w-4" />
@@ -350,6 +352,7 @@ function QuickMenuWithIcons<TItem extends ActionItem = ActionItem>({
                     color: "info",
                 }}
                 popoverText={action.popoverText}
+                aria-label={action.label}
                 checkConfirmation={!!action.confirmModal}
                 isLoading={action.loading}
                 disabled={action.disabled}
@@ -386,7 +389,8 @@ function QuickMenuWithIcons<TItem extends ActionItem = ActionItem>({
                     onClick={editItemCb}
                     onMouseEnter={!isTouch ? handleItemPrefetch : undefined}
                     onTouchStart={isTouch ? handleItemPrefetch : undefined}
-                    popoverText={canEdit ? uiStrings.quickMenu.edit[locale] : uiStrings.quickMenu.view[locale]}
+                    popoverText={editLabel}
+                    aria-label={editLabel}
                     className="py-2 px-2 h-[auto] hover:animate-wiggle"
                 >
                     {canEdit ? (

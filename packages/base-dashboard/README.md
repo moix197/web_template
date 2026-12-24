@@ -112,6 +112,12 @@ The config key is `headerActions` (mirrors `customActions` terminology). At rend
 
 ---
 
+### Related lists without live updates
+
+`ArrayList` and `RelatedItemWithList` do not depend on live updates (`NEXT_PUBLIC_REALTIME_DRIVER=none`) to show the person's own work: an added or deleted row shows at once, a changed one when its form closes. The exception is a row changed in place with `showListInput` or `renderGroup`, which no core category uses: it shows after the page is opened again. They clear the cache of the category for that. Do not clear it while a form is open: the list reloads and closes the form.
+
+---
+
 ### `RelatedItemWithList` — inline embed: `customActions` row + pending/empty state
 
 When a related entry is rendered in the inline (non-ArrayList) path (`showAsArrayList` absent or `false`), `RelatedItemWithList` now:
@@ -353,6 +359,9 @@ Current public exports:
 - `ListLoadError` — error banner (en/es) with a retry; `hasRows` when rows loaded earlier are still shown
 - `ctx.retryFailedLists()` — asks again for the lists on screen whose last request failed; the others are answered from the cache
 - `useWidgetData(category, filters?)` — `useCategoryList` as a widget state: `{ status: "loading" } | { status: "loaded"; data; refreshFailed } | { status: "empty"; refreshFailed } | { status: "error" }`
+- `useLastRows` — returns `(category, parentId, rows) => rows`: when a read failed (`undefined`), the rows last read for the same parent stay instead of an empty list
+- `useRecordLists` — for a page that saves lists kept inside a record: `getRows(recordId, record, name)` answers the rows to change (those saved last, or newer ones the page loaded since), `noteSaved` and `noteLoaded` keep it informed. Quick changes of two fields of one row are then both kept
+- `findRow(rows, row, index, count?)` — where a row on the screen is in the saved rows (by `_id`), or `-1`: a row can move between seeing and saving
 - `useRelatedItemsData` — related-items resolver; returns the two group-scoped data maps plus `isLoadingMainRelated` / `isLoadingRegularTab` flags and `mainRelatedError` / `regularTabError` strings. Errors are group-isolated — a rejection in the main-related group never spills into the regular-tab group (see the dedicated section below)
 - `useBulkFetch` — fires a single POST to `/api/getBulkData` for any uncached, non-inflight categories and writes results into the same cache slots used by `getAllItems` / `getSystemItems` (Phase 7)
 - `ctx.bulkFetch(requests)` — identical behavior exposed on the context value; preferred when consumers already have the context in scope

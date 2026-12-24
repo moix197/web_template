@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
     LoadingCont,
     SolidButton,
@@ -12,7 +12,7 @@ import { FaThList } from "@react-icons/all-files/fa/FaThList";
 import { FaTable } from "@react-icons/all-files/fa/FaTable";
 import { FaLayerGroup } from "@react-icons/all-files/fa/FaLayerGroup";
 import { FaStream } from "@react-icons/all-files/fa/FaStream";
-import { postCall, mergeObjects } from "@moix197/base-ui";
+import { postCall, saveInOrder } from "@moix197/base-ui";
 import { TableHover } from "@moix197/base-ui";
 import { StackedList } from "@moix197/base-ui";
 import { TimelineList } from "@moix197/base-ui";
@@ -25,7 +25,6 @@ import {
     readPropertyStrict,
 } from "@moix197/helpers";
 import type {
-    DataRecord,
     ItemsTableColumn,
     ItemsTableColumnDef,
     ResolvedConfigTexts,
@@ -47,7 +46,8 @@ import type {
     ArrayListTable,
     DashboardConfigMap,
 } from "../../types/sections.types";
-import { filterList, spreadIterable } from "../../utils/listOps";
+import { findRow } from "../../utils/findRow";
+import { spreadIterable } from "../../utils/listOps";
 import {
     EMPTY_VALUES,
     isRowList,
@@ -130,7 +130,12 @@ function ArrayList({
     );
     const [isLoading, setIsLoading] = useState(false);
     //TODO REMOVE DASHBOARD DATA CONTEXT FROM HERE
-    const { config: contextConfig } = useContext(DashboardDataContext);
+    const { config: contextConfig, removeItemFromFrontData, clearCategoryCache } =
+        useContext(DashboardDataContext);
+    const isDrawerOpen = useRef(false);
+    // The form keeps showing this row, whatever the table under it reads meanwhile. State, not a ref: a save that waits keeps its own row.
+    const [openedRow, setOpenedRow] = useState<{ item: DashboardItem; index: number; count: number } | null>(null);
+    const isRowChanged = useRef(false);
     const config: DashboardConfigMap = contextConfig;
 
     // Section key in the parent record / drawer state (`undefined` -> "undefined", as before).
@@ -223,34 +228,25 @@ function ArrayList({
         setComponentValues(existingValues);
     }, [existingValues]);
 
+    const readRows = (name: string) => spreadIterable(readPropertyStrict(componentValues, name) || []);
+
+    /** In order with the fields that save by themselves. */
+    function saveRows(name: string, change: (rows: unknown[]) => unknown[] | null) {
+        return saveInOrder(() =>
+            updateCb({
+                data: { [name]: change(readRows(name)) },
+                category,
+                itemId: readProperty(componentValues, "_id"),
+                changeRows: { arrayName: name, change },
+                parentValues: componentValues,
+            }),
+        );
+    }
+
     async function addNewItem(parentName: string, newItem: unknown) {
         setIsLoading(true);
-
-        const newValue = {
-            ...componentValues,
-            [parentName]: [
-                ...spreadIterable(
-                    readPropertyStrict(componentValues, parentName) || [],
-                ),
-                newItem,
-            ],
-        };
-
-        const postItem = {
-            data: newValue,
-            category,
-            id: readProperty(newValue, "_id"),
-            activeTenant: { _id: activeTenantId },
-        };
-
-        const result = await postCall("/api/update", postItem);
-
-        showNotification(notificationFromResponse(result));
+        await saveRows(parentName, (rows) => [...rows, newItem]);
         setIsLoading(false);
-
-        /*if (!result?.err) {
-			setComponentValues(newValue);
-		}*/
     }
 
     async function deleteItem(item: ArrayListRowAction) {
@@ -263,49 +259,50 @@ function ArrayList({
                 activeTenant: { _id: activeTenantId },
             });
             showNotification(notificationFromResponse(result));
+            // Without live updates nothing else takes the row off the page.
+            if (item._id && !readProperty(result, "err")) removeItemFromFrontData(category, item._id, false);
             setIsLoading(false);
         } else {
             // Embedded array items — filter from parent and update
-            const updatedItem: DataRecord = { ...componentValues };
-            updatedItem[String(item.itemName)] = filterList(
-                updatedItem[String(item.itemName)],
-                (_: unknown, index: number) => index !== item.index,
-            );
-            await updateCb({
-                data: updatedItem,
-                category,
-                itemId: updatedItem._id,
+            const name = String(item.itemName);
+            const shown = readRows(name);
+            await saveRows(name, (rows) => {
+                const position = findRow(rows, shown[item.index], item.index, shown.length);
+                return position === -1 ? null : rows.filter((_, index) => index !== position);
             });
         }
+    }
+
+    /** Without live updates nothing else shows the change. Not before: reading again could close the open form. */
+    function closeDrawer() {
+        setDrawerValues({});
+        isDrawerOpen.current = false;
+        if (isRowChanged.current) clearCategoryCache(category);
+        isRowChanged.current = false;
+    }
+
+    /** A save can end after its form was closed: closing saves the field somebody was still in. */
+    function showChange() {
+        if (isDrawerOpen.current) isRowChanged.current = true;
+        else clearCategoryCache(category);
     }
 
     // Related rows of a category to keep have no working delete.
     const deleteItemCb = isRelated && isDeletePrevented(config, category) ? undefined : deleteItem;
 
     async function moveItem(item: ArrayListRowAction, direction: "up" | "down") {
-        const updatedItem: DataRecord = { ...componentValues };
-        const arr = spreadIterable(updatedItem[String(item.itemName)]); // clone array to avoid mutation
-        const index = item.index;
+        const name = String(item.itemName);
+        const shown = readRows(name);
+        const step = direction === "up" ? -1 : 1;
+        if (!(item.index + step in shown)) return; // can't move
 
-        // Determine new index
-        const newIndex = direction === "up" ? index - 1 : index + 1;
-
-        // Ensure new index is within bounds
-        if (newIndex < 0 || newIndex >= arr.length) return; // can't move
-
-        // Swap the items
-        const temp = arr[index];
-        arr[index] = arr[newIndex];
-        arr[newIndex] = temp;
-
-        // Assign updated array
-        updatedItem[String(item.itemName)] = arr;
-
-        // Update DB
-        await updateCb({
-            data: updatedItem,
-            category,
-            itemId: updatedItem._id,
+        await saveRows(name, (rows) => {
+            const from = findRow(rows, shown[item.index], item.index, shown.length);
+            if (from === -1) return null;
+            const moved = [...rows];
+            // A quick second move may already have reached the end.
+            if (from + step in rows) [moved[from], moved[from + step]] = [moved[from + step], moved[from]];
+            return moved;
         });
     }
 
@@ -319,6 +316,11 @@ function ArrayList({
         tempItem[sectionKey].activeItemValues = item; // Set activeItemValues
         tempItem[sectionKey].activeItemIndex = index; // Set activeItemIndex
         setDrawerValues(tempItem);
+        if (!isDrawerOpen.current) {
+            const { length: count } = isRelated ? spreadIterable(componentValues) : readRows(sectionKey);
+            setOpenedRow({ item, index, count });
+        }
+        isDrawerOpen.current = true;
     }
 
     const groupDropdownItems: DropdownAction[] = useMemo(() => {
@@ -688,30 +690,20 @@ function ArrayList({
                         item={
                             drawerValues[sectionKey]?.activeItemValues
                         }
-                        resetValues={() => setDrawerValues({})}
+                        resetValues={closeDrawer}
                         cb={async (options: UpdateCbOptions) => {
-                            const slot = drawerValues[sectionKey];
-                            if (slot === undefined) {
-                                throw new TypeError(
-                                    "Cannot read properties of undefined (reading 'activeItemIndex')",
-                                );
-                            }
-                            const activeIndex = slot.activeItemIndex;
+                            if (!openedRow) throw new TypeError("No row is open");
 
-                            return await updateCb({
+                            const result = await updateCb({
                                 ...options,
                                 category,
-                                itemId: isRelated
-                                    ? readProperty(
-                                          readPropertyStrict(
-                                              componentValues,
-                                              String(activeIndex),
-                                          ),
-                                          "_id",
-                                      )
-                                    : readProperty(componentValues, "_id"),
-                                activeIndex,
+                                itemId: readProperty(isRelated ? openedRow.item : componentValues, "_id"),
+                                activeIndex: openedRow.index,
+                                activeRow: openedRow.item,
+                                activeCount: openedRow.count,
                             });
+                            if (isRelated && !readProperty(result, "err")) showChange();
+                            return result;
                         }}
                     ></FormDrawer>
                 )}

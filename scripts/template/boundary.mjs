@@ -15,6 +15,7 @@ const APP_OWNED = [
     /^apps\/base-app\/src\/app\/api\/product\//i,
     /^apps\/base-app\/public\/product\//i,
     /^apps\/base-app\/src\/__tests__\/(integration\/)?product\//i,
+    /^apps\/e2e\/tests\/product\//i,
     // Names kept free for apps: their front page on GitHub and their own workflows.
     /^\.github\/README\.md$/i,
     /^\.github\/workflows\/app-[^/]+\.ya?ml$/i,

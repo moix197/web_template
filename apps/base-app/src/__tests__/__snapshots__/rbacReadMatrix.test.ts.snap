@@ -4,12 +4,14 @@ exports[`RBAC field matrix (real registry + configs) > readable categories per r
 {
   "kiosk/cashier": [
     "filterPresets",
+    "notifications",
     "plans",
     "userPreferences",
     "userTenants",
   ],
   "kiosk/member": [
     "contacts",
+    "notifications",
     "userPreferences",
     "userTenants",
   ],
@@ -38,11 +40,13 @@ exports[`RBAC field matrix (real registry + configs) > readable categories per r
     "queueJobHistory",
     "relationships",
     "subscriptions",
+    "transactions",
     "userActivity",
     "userPreferences",
     "userTenants",
   ],
   "kiosk/viewer": [
+    "notifications",
     "userPreferences",
   ],
   "system/owner": [
@@ -53,6 +57,7 @@ exports[`RBAC field matrix (real registry + configs) > readable categories per r
     "invoices",
     "memberships",
     "merchantAccounts",
+    "notifications",
     "plans",
     "queueJobHistory",
     "subscriptions",
@@ -63,6 +68,7 @@ exports[`RBAC field matrix (real registry + configs) > readable categories per r
   "system/user": [
     "filterPresets",
     "invites",
+    "notifications",
     "plans",
     "userPreferences",
   ],
@@ -74,6 +80,7 @@ exports[`RBAC field matrix (real registry + configs) > readable categories per r
     "fileSystem",
     "inspections",
     "invites",
+    "notifications",
     "plans",
     "repairs",
     "subscriptions",
@@ -110,6 +117,7 @@ exports[`RBAC field matrix (real registry + configs) > readable categories per r
     "appointments",
     "contacts",
     "inspections",
+    "notifications",
     "repairs",
     "userPreferences",
     "userTenants",
@@ -176,6 +184,7 @@ exports[`RBAC field matrix (real registry + configs) > readable categories per r
   "workshop/viewer": [
     "appointments",
     "inspections",
+    "notifications",
     "repairs",
     "userPreferences",
   ],

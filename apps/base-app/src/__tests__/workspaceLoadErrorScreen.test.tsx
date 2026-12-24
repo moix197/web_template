@@ -9,7 +9,7 @@ const push = vi.hoisted(() => vi.fn());
 const authSignOut = vi.hoisted(() => vi.fn(async () => undefined));
 const passThrough = vi.hoisted(() => ({ children }: { children?: React.ReactNode }) => children);
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, prefetch: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, prefetch: vi.fn() }), useParams: () => ({ tenantSlug: "old-shop" }) }));
 vi.mock("@moix197/auth", () => ({
     AuthProvider: passThrough,
     SessionInvalidationListener: () => null,

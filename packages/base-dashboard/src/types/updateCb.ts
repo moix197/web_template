@@ -9,10 +9,26 @@ export type UpdateCbOptions = {
     arrayContext?: {
         arrayName: string;
         index: number;
+        /** The entry as the form was opened with it: it may have moved since. */
+        row?: unknown;
+        /** How many entries there were then. */
+        count?: number;
     };
-    /** The parent record when `data` is one entry of its embedded array. */
+    /**
+     * Adds, removes or moves rows of an embedded array: gets the rows saved last and
+     * returns the new ones, or `null` when the change no longer fits them. `data` is
+     * the same change made to the rows on the screen.
+     */
+    changeRows?: {
+        arrayName: string;
+        change: (rows: unknown[]) => unknown[] | null;
+    };
+    /** The parent record, with `arrayContext` and `changeRows`. */
     parentValues?: unknown;
     activeIndex?: number;
+    /** The row the open form shows, with `activeIndex`. */
+    activeRow?: unknown;
+    activeCount?: number;
 };
 
 /**

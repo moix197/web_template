@@ -4,8 +4,8 @@ import { FaUsers } from "@react-icons/all-files/fa/FaUsers";
 const users = defineCategoryConfig({
     data: {
         name: "users",
-        singularName: { en: "user", es: "usuario" },
-        pluralName: { en: "users", es: "usuarios" },
+        singularName: { en: "User", es: "Usuario" },
+        pluralName: { en: "Users", es: "Usuarios" },
         icon: FaUsers,
         hideFromNav: true,
     },

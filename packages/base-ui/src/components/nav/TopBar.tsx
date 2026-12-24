@@ -15,6 +15,12 @@ interface TopBarProps {
     title?: string;
     className?: string;
     notifications?: React.ComponentProps<typeof NotificationCenter>["notifications"];
+    /** Whether the bell offers to delete a notification. Default: true. */
+    canDeleteNotifications?: boolean;
+    /** See `onReadChange` of `NotificationDropdown`. */
+    onNotificationsReadChange?: React.ComponentProps<typeof NotificationCenter>["onReadChange"];
+    /** See `onDeleted` of `NotificationDropdown`. */
+    onNotificationDeleted?: React.ComponentProps<typeof NotificationCenter>["onDeleted"];
     onCommandPaletteOpen?: () => void;
     /** Session user fields (each may be `null` / unset). */
     user?: {
@@ -32,6 +38,9 @@ export function TopBar({
     title,
     className = "",
     notifications = [],
+    canDeleteNotifications,
+    onNotificationsReadChange,
+    onNotificationDeleted,
     onCommandPaletteOpen,
     user,
     onUserSettingsClick,
@@ -73,6 +82,9 @@ export function TopBar({
                         notifications={notifications}
                         activeTenantId={activeTenantId}
                         tenantSlug={tenantSlug}
+                        canDelete={canDeleteNotifications}
+                        onReadChange={onNotificationsReadChange}
+                        onDeleted={onNotificationDeleted}
                     />
                 )}
 

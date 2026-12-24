@@ -33,6 +33,9 @@ import type { JWT } from "next-auth/jwt";
 // invited/paused/banned memberships grant nothing until they are active.
 const ACTIVE_MEMBERSHIP: MembershipStatus = "active";
 
+/** One answer for every reason (no such workspace, not a member, not active), so it does not tell which. */
+const noAccessError = () => new ForbiddenError("You don't have access to this workspace.", "errors.workspaceAccessDenied");
+
 export type RequireParams = {
   req: Request;
 
@@ -199,22 +202,24 @@ async function findMembershipForTenant({
   models: ForwardedModels | undefined;
   populate?: PopulateOption;
   checkIfItemExistsOnDb?: ItemLookup | null;
-}): Promise<AuthenticatedUserTenant | null> {
-  if (!isObjectIdString(tenantId)) {
-    throw new Error("We could not find the workspace related to this user.");
-  }
+}): Promise<AuthenticatedUserTenant> {
+  if (!isObjectIdString(tenantId)) throw noAccessError();
   if (typeof userId !== "string" || !userId) {
     throw new Error("You need to be logged in to perform this action.");
   }
   if (!checkIfItemExistsOnDb) {
     throw new Error("Server misconfiguration: missing checkIfItemExistsOnDb.");
   }
-  return checkIfItemExistsOnDb({
+  const membership = await checkIfItemExistsOnDb({
     category: "userTenants",
     models,
     data: { tenantId, userId, status: ACTIVE_MEMBERSHIP },
     populate,
+    // Only "not found" is a refusal: a lookup that fails keeps throwing its own error (500).
+    skipNotFound: true,
   });
+  if (!membership) throw noAccessError();
+  return membership;
 }
 
 /**

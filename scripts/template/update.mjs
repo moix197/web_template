@@ -102,6 +102,11 @@ function refuseToOverwrite(root, base, target) {
     if (inTheWay.length > 0) throw new Error(`Template ${target.name} brings files that exist here outside git. Move them away first: ${inTheWay.join(", ")}`);
 }
 
+function describeBranch(root) {
+    const branch = git(root, ["branch", "--show-current"]).trim();
+    return branch ? `the branch "${branch}"` : "the checked-out commit (no branch is checked out: make one with git switch -c <name>, or the merge is lost)";
+}
+
 /** Merges into the checked-out branch and leaves only the real conflicts to settle. */
 export function updateHere(root, log = console.log) {
     if (git(root, ["status", "--porcelain", "--untracked-files=no"]).trim()) throw new Error("There are unsaved changes. Commit them first.");
@@ -113,6 +118,7 @@ export function updateHere(root, log = console.log) {
     if (result.outcome === "blocked" && !again) return log(describeProblem(result, "main").body);
     const target = again ?? result.target;
     refuseToOverwrite(root, base, target);
+    log(`Merging template ${target.name} into ${describeBranch(root)}.`);
     const baseline = findBaseline(root, base);
     const { editedByBoth } = readFacts(root, { base, baseline, target });
     const unmerged = mergeWithoutCommit(root, base, baseline, target);
@@ -121,6 +127,7 @@ export function updateHere(root, log = console.log) {
     if (conflicts.length === 0) git(root, ["commit", "--quiet", "--no-edit"]);
     if (editedByBoth.length > 0) log(`This version also changed files you recorded as edited. Read them, git may have combined both without asking:\n  ${editedByBoth.join("\n  ")}`);
     log(conflicts.length === 0 ? `Merged template ${target.name}. Now run: npm ci, npm run check:template, npm run typecheck, npm test` : `Settle these files, then "git add" them and "git commit":\n  ${conflicts.join("\n  ")}`);
+    log(`Last, read CHANGELOG.md${result.current ? `, every entry after ${result.current.name}` : ""}: the part "Check in your app" says what to look at here.`);
 }
 
 if (isMain(import.meta)) {

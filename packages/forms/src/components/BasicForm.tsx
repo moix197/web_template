@@ -44,6 +44,7 @@ import type {
 } from "../types";
 import { CalculatedNumberInput } from "@moix197/base-ui";
 import { DocumentFileInput } from "./DocumentFileInput";
+import { isReadOnlyChoice, ReadOnlyChoice } from "./ReadOnlyChoice";
 import { callFormSetter, getFormSetter } from "../utils";
 import type { ExtractionResult } from "@moix197/base-ui";
 
@@ -351,7 +352,13 @@ function BasicForm({
       )}
       <div className="flex flex-wrap gap-4 items-center justify-center">
         {formFields.map((item) => {
-          if (item.type == "text" || item.type == "number") {
+          if (isReadOnlyChoice(item)) {
+            return (
+              <SingleInputParent key={item.name}>
+                <ReadOnlyChoice field={item} record={existingValues} config={config} />
+              </SingleInputParent>
+            );
+          } else if (item.type == "text" || item.type == "number") {
             return (
               <SingleInputParent key={item.name}>
                 <InputText

@@ -25,17 +25,9 @@ import type {
 } from "./types/selectionGridTypes";
 import type { DataRecord, IdLike } from "@moix197/helpers";
 import { thrownMessage } from "../../utils/thrownMessage";
-import { uiStrings, useLocale } from "@moix197/i18n";
-import { interpolate } from "@moix197/i18n";
+import { interpolate, uiStrings, useLocale, type Locale } from "@moix197/i18n";
 
-/** Bilingual strings for the payment empty-state. Defined locally because this
- *  is the only business-context string in base-ui's payment modal. */
-const PAYMENT_STRINGS = {
-    noPaymentMethodForCurrency: {
-        en: "No payment method available for this plan's currency. Connect a provider that supports {{currency}}.",
-        es: "No hay método de pago disponible para la moneda de este plan. Conecta un proveedor que soporte {{currency}}.",
-    },
-} as const;
+const texts = uiStrings.planPicker;
 
 /** Narrows a raw API response body to the fields `onSuccess` and the redirects read. */
 function toActionResult(body: unknown): SelectionActionResult {
@@ -121,6 +113,7 @@ export function SelectionGrid({
     activeCurrency,
 }: SelectionGridProps) {
     const { showNotification } = useNotificationActions();
+    const { locale } = useLocale();
     const [isLoading, setIsLoading] = useState(false);
     const [processing, setProcessing] = useState(false);
     const [selectedItem, setSelectedItem] = useState<GridItem | null>(null);
@@ -140,14 +133,14 @@ export function SelectionGrid({
         if (!approvalUrl) {
             showNotification({
                 err: true,
-                message: "Payment session has expired. Please try again.",
+                message: texts.sessionExpired[locale],
             });
             return;
         }
         window.open(approvalUrl, "_blank");
         showNotification({
             err: false,
-            message: "Opening PayPal payment window...",
+            message: texts.openingPayPal[locale],
         });
     }
 
@@ -166,9 +159,9 @@ export function SelectionGrid({
         if (itemState.state.type === "upgrade_blocked") {
             showNotification({
                 err: true,
-                message: `You have a scheduled subscription change to ${
-                    scheduledSubscription?.planName || "another plan"
-                }. Please cancel it before upgrading your plan.`,
+                message: interpolate(texts.blockedByScheduled[locale], {
+                    plan: scheduledSubscription?.planName || texts.anotherPlan[locale],
+                }),
             });
             return;
         }
@@ -177,8 +170,7 @@ export function SelectionGrid({
         if (itemState.state.type === "downgrade_blocked") {
             showNotification({
                 err: true,
-                message:
-                    "You have a pending payment. Please wait for it to complete or cancel it before scheduling a downgrade.",
+                message: texts.blockedByPending[locale],
             });
             return;
         }
@@ -222,7 +214,7 @@ export function SelectionGrid({
                 } else {
                     showNotification({
                         err: true,
-                        message: `No ${actionConfig.requiresExtraSelection.label} available`,
+                        message: interpolate(texts.noneAvailable[locale], { label: actionConfig.requiresExtraSelection.label }),
                     });
                 }
             } else {
@@ -236,7 +228,7 @@ export function SelectionGrid({
             if (!extraData || extraData.length === 0) {
                 showNotification({
                     err: true,
-                    message: `No ${actionConfig.requiresExtraSelection.label} available`,
+                    message: interpolate(texts.noneAvailable[locale], { label: actionConfig.requiresExtraSelection.label }),
                 });
                 return;
             }
@@ -332,8 +324,8 @@ export function SelectionGrid({
             <div className="w-full flex basis-2/5 grow-0 empty:hidden min-w-0 flex-col md:order-1">
                 <ExpiryAlert
                     item={resolvedCurrentItem}
-                    itemNameField={displayConfig.titleField}
-                    labels={{ prefix: "Your", suffix: "will expire on" }}
+                    // A subscription names its plan in a field of its own.
+                    itemNameField={resolvedCurrentItem?.planName ? "planName" : displayConfig.titleField}
                     className="mb-4"
                 />
 
@@ -358,8 +350,7 @@ export function SelectionGrid({
                         handleCompletePendingPayment(session?.approvalUrl)
                     }
                     labels={{
-                        title: "Scheduled Subscription Change",
-                        suffix: "will activate on",
+                        title: texts.scheduledTitle[locale],
                     }}
                     className="mb-4"
                 />
@@ -373,7 +364,8 @@ export function SelectionGrid({
                         item,
                         displayConfig,
                         actionConfig,
-                        stateContext
+                        stateContext,
+                        locale
                     );
 
                     return (
@@ -421,6 +413,12 @@ export function SelectionGrid({
     );
 }
 
+/** A billing period as the card names it; one without a text of its own as it is stored. */
+function intervalText(interval: string, locale: Locale): string {
+    const name = interval.replace("per_", "");
+    return name === "month" || name === "year" ? texts[name][locale] : name;
+}
+
 /**
  * Item Card Component - Renders a single item in the grid
  */
@@ -458,7 +456,7 @@ function SelectionGridItemCard({
                     <span
                         className={`px-3 py-1 text-xs font-semibold rounded-full ${
                             badge === "Popular"
-                                ? "bg-blue-600 text-secondary"
+                                ? "bg-blue-700 text-white"
                                 : "bg-yellow-100 text-yellow-800"
                         }`}
                     >
@@ -470,15 +468,15 @@ function SelectionGridItemCard({
             {/* Status Badge */}
             {badgeType === "current" && (
                 <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                    <span className="px-2 py-1 text-xs bg-blue-500 text-secondary tracking-wider rounded-full uppercase font-bold">
-                        Current
+                    <span className="px-2 py-1 text-xs bg-blue-700 text-white tracking-wider rounded-full uppercase font-bold">
+                        {texts.current[locale]}
                     </span>
                 </div>
             )}
             {badgeType === "scheduled" && (
                 <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                    <span className="px-2 py-1 text-xs bg-yellow-500 text-secondary tracking-wider rounded-full uppercase font-bold">
-                        Scheduled
+                    <span className="px-2 py-1 text-xs bg-yellow-500 text-gray-900 tracking-wider rounded-full uppercase font-bold">
+                        {texts.scheduled[locale]}
                     </span>
                 </div>
             )}
@@ -500,11 +498,11 @@ function SelectionGridItemCard({
                 <div className="mt-3 mb-4">
                     <div className="flex items-baseline">
                         <span className="text-4xl font-extrabold text-gray-900 dark:text-secondary">
-                            {price === 0 ? "Free" : `${currency}${price}`}
+                            {price === 0 ? texts.free[locale] : `${currency}${price}`}
                         </span>
                         {interval && Number(price) > 0 && (
-                            <span className="ml-2 text-gray-500 dark:text-gray-400 text-sm font-medium">
-                                / {interval.replace("per_", "")}
+                            <span className="ml-2 text-muted-foreground text-sm font-medium">
+                                / {intervalText(interval, locale)}
                             </span>
                         )}
                     </div>
@@ -534,8 +532,8 @@ function SelectionGridItemCard({
                         </li>
                     ))}
                     {features.length > 4 && (
-                        <li className="text-xs text-gray-500 pl-6">
-                            + {features.length - 4} more features
+                        <li className="text-xs text-muted-foreground pl-6">
+                            {interpolate(texts.moreFeatures[locale], { count: features.length - 4 })}
                         </li>
                     )}
                 </ul>
@@ -555,11 +553,11 @@ function SelectionGridItemCard({
                     checkConfirmation={button.requiresConfirmation}
                     confirmationData={button.confirmationData}
                 >
-                    {isPeriodSwitchBlocked ? uiStrings.planPicker.periodSwitchButton[locale] : button.text}
+                    {button.text}
                 </SolidButton>
                 {isPeriodSwitchBlocked && (
                     <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">
-                        {uiStrings.planPicker.periodSwitchNote[locale]}
+                        {texts.periodSwitchNote[locale]}
                     </p>
                 )}
             </div>
@@ -616,9 +614,9 @@ function ExtraSelectionModal({
             {actionConfig.usePayPalButton ? (
                 <div className="space-y-4">
                     {eligibleIds !== null && gatewayData?.length === 0 ? (
-                        <div className="text-center text-gray-500 py-4">
+                        <div className="text-center text-muted-foreground py-4">
                             {interpolate(
-                                PAYMENT_STRINGS.noPaymentMethodForCurrency[locale],
+                                texts.noPaymentMethodForCurrency[locale],
                                 { currency: activeCurrency ?? "" },
                             )}
                         </div>
@@ -640,7 +638,7 @@ function ExtraSelectionModal({
                                 return (
                                     <div key={extra._id} className="space-y-2">
                                         <div className="text-sm text-gray-600 dark:text-gray-400 mb-2">
-                                            Pay with {providerName}
+                                            {interpolate(texts.payWith[locale], { provider: providerName })}
                                         </div>
                                         <SolidButton
                                             className="w-full"
@@ -651,7 +649,7 @@ function ExtraSelectionModal({
                                                 )
                                             }
                                         >
-                                            Continue to MercadoPago
+                                            {texts.continueToMercadoPago[locale]}
                                         </SolidButton>
                                     </div>
                                 );
@@ -661,9 +659,9 @@ function ExtraSelectionModal({
                                 return (
                                     <div
                                         key={extra._id}
-                                        className="text-center text-gray-500"
+                                        className="text-center text-muted-foreground"
                                     >
-                                        {providerName} is not supported yet
+                                        {interpolate(texts.providerNotSupported[locale], { provider: providerName })}
                                     </div>
                                 );
                             }
@@ -674,8 +672,7 @@ function ExtraSelectionModal({
                                         key={extra._id}
                                         className="text-center text-red-500"
                                     >
-                                        PayPal client ID is missing. Please
-                                        configure your merchant account.
+                                        {texts.clientIdMissing[locale]}
                                     </div>
                                 );
                             }
@@ -683,7 +680,7 @@ function ExtraSelectionModal({
                             return (
                                 <div key={extra._id} className="space-y-2">
                                     <div className="text-sm text-gray-600 dark:text-gray-400 mb-2">
-                                        Pay with {providerName}
+                                        {interpolate(texts.payWith[locale], { provider: providerName })}
                                     </div>
                                     <PayPalButton
                                         planId={selectedItem?._id}
@@ -699,13 +696,15 @@ function ExtraSelectionModal({
                                                 message:
                                                     actionConfig.paypalButtonMode ===
                                                     "subscription"
-                                                        ? "Subscription approved! Please wait for activation."
-                                                        : "Payment successful!",
+                                                        ? texts.approved[locale]
+                                                        : texts.paid[locale],
                                             });
                                             onClose();
                                             if (actionConfig.onSuccess) {
                                                 actionConfig.onSuccess({
                                                     data: { id },
+                                                    awaitsActivation:
+                                                        actionConfig.paypalButtonMode === "subscription",
                                                 });
                                             }
                                         }}
@@ -714,13 +713,13 @@ function ExtraSelectionModal({
                                                 err: true,
                                                 message:
                                                     thrownMessage(error) ||
-                                                    "Payment failed",
+                                                    texts.paymentFailed[locale],
                                             });
                                         }}
                                         onCancel={() => {
                                             showNotification({
                                                 err: false,
-                                                message: "Payment cancelled",
+                                                message: texts.paymentCancelled[locale],
                                             });
                                         }}
                                     />

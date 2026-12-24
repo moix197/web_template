@@ -7,6 +7,7 @@ Each startup ("app") is a private repository of its own that shares its git hist
 | Place | Template | App |
 |---|---|---|
 | `packages/product/`, `apps/base-app/src/app/(product)/`, `apps/base-app/src/app/api/product/`, `apps/base-app/public/product/`, `apps/base-app/src/__tests__/product/`, `apps/base-app/src/__tests__/integration/product/` | never after v1 | freely |
+| `apps/e2e/tests/product/` (browser tests of the app's own pages, since 1.2.0) | never creates it | freely |
 | `.github/README.md` (GitHub shows it as the front page), `.github/workflows/app-*.yml` | never creates them | freely |
 | `package-lock.json` | yes | yes: npm keeps one lockfile for all workspaces, so the app's own npm packages are listed in it. No package in it may be older than in the template, unless recorded |
 | `plans/` | yes | yes: working notes, one file per plan |
@@ -41,7 +42,7 @@ The lockfile check goes by package and folder. Recording `package-lock.json` as 
 
 ### Making a release
 
-1. Write the entry at the top of `CHANGELOG.md` on `develop`: what is new, then "Your app must" (major only), "New settings" and "Migrations". Apps read this text in their pull request, so write it for someone who does not know the change.
+1. Write the entry at the top of `CHANGELOG.md` on `develop`: what is new, then "Your app must" (major only), "Check in your app", "New settings" and "Migrations". Apps read this text in their pull request, so write it for someone who does not know the change.
 2. Bring `develop` to `main` with a merge commit, and wait until every check on `main` is green.
 3. Tag that commit and push the tag. This is the release:
 
@@ -50,6 +51,14 @@ The lockfile check goes by package and folder. Recording `package-lock.json` as 
    git tag -a v1.1.0 -m "v1.1.0" origin/main
    git push origin v1.1.0
    ```
+
+4. Move `develop` forward to the tagged commit. It changes no file, but "Template Boundary" compares with the newest version a commit contains, and only `main` contains the new one until then:
+
+   ```bash
+   git push origin "v1.1.0^{commit}:refs/heads/develop"
+   ```
+
+   If git refuses, `develop` has newer commits: merge `main` into it instead. Never force it.
 
 Never move or delete a pushed tag: apps have already merged it. A mistake gets a new patch version. Test versions such as `v1.1.0-rc.1` are not offered to apps.
 
@@ -71,7 +80,7 @@ What you do: read it, let the checks finish, back up the database when it has mi
 - Files in the app's places always stay as the app has them.
 - When the job cannot go on (a conflict, an unrecorded core edit, an update that was undone, or squashed and now in conflict), it merges nothing. It opens the issue "The template update needs your help" with the files and the commands, and closes it once all is well.
 
-**By hand:** `npm run template:update` merges the next version into the current branch and leaves only the real conflicts to settle. After a squashed update it first merges that one again; run it once more for the next.
+**By hand:** `npm run template:update` merges the next version into the branch you are on, and names it first. It leaves only the real conflicts to settle. When it is done, read the entries of `CHANGELOG.md` that are new to the app: "Check in your app" lists what to look at. After a squashed update it first merges that one again; run it once more for the next.
 
 ### Switching it on
 

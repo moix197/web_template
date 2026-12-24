@@ -64,6 +64,8 @@ export interface SelectionActionResult {
     err?: boolean;
     message?: string;
     data?: DataRecord;
+    /** Approved at PayPal, which activates it a moment later with a message of its own. */
+    awaitsActivation?: boolean;
 }
 
 /**

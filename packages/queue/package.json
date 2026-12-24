@@ -26,7 +26,7 @@
         "@moix197/helpers": "*",
         "@moix197/observability": "*",
         "bullmq": "^6.9.0",
-        "cron-parser": "^5.10.7",
+        "cron-parser": "^5.11.0",
         "ioredis": "^5.11.1"
     },
     "devDependencies": {

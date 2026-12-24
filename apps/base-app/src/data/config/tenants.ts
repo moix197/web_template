@@ -41,8 +41,8 @@ const industrySelect = buildIndustrySelect(industryRegistry);
 const tenants = defineCategoryConfig({
     data: {
         name: "tenants",
-        singularName: { en: "workspace", es: "espacio de trabajo" },
-        pluralName: { en: "workspaces", es: "espacios de trabajo" },
+        singularName: { en: "Workspace", es: "Espacio de trabajo" },
+        pluralName: { en: "Workspaces", es: "Espacios de trabajo" },
         hideFromNav: true,
     },
     skipRoleCheckForCreate: true, // Anyone authenticated can create workspace

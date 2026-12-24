@@ -56,6 +56,7 @@ npm run build     # Build for production
 ```
 ├── apps/
 │   ├── base-app/               # Main Next.js application
+│   ├── e2e/                    # Browser tests
 │   └── mcp-server/             # MCP server that describes this codebase to AI tools
 └── packages/
     ├── ai/                    # LLM client
@@ -121,7 +122,7 @@ Rules, checked by `apps/base-app/src/__tests__/productBoundary.test.ts`:
 
 - **Industries** get their own collections and the owner, member and viewer roles, unless they bring a role set. Write the options of a select as `{ value, name }`: a plain text is accepted but shows blank. Core builds each data model from the forms; list `models` in `server.ts` for fields it cannot build (lists, nested values), or build the whole Mongoose model yourself in `finishedModels` when it needs hooks, methods or another collection name. Such a model must have a required `tenantId`, an index that starts with it, and start every unique index with it. A key core uses is refused.
 - **Changes to a core category** rename it, hide it from the menu, change labels, make a field required, add choices to a fixed list, or add simple fields (list sections keep core's texts). They cannot remove a field, a check or a limit. When core no longer has the category or field, startup stops.
-- **Roles** are added to an industry; core's stay as they are. A role can work with the industry's categories and the everyday ones (contacts, files, expenses, packages), and read the workspace and its members (`tenants:read` and `userTenants:read` are required, the dashboard does not open without them; with `userTenants:readOwn` instead, a person reads only their own membership, not the other members; add `notifications:read` for the bell). It can never hold a right on billing, payment or email credentials, history, jobs, invites or accounts, change members or the workspace, or rank as the owner. What it does not list is refused.
+- **Roles** are added to an industry; core's stay as they are. A role can work with the industry's categories and the everyday ones (contacts, files, expenses, packages), and read the workspace and its members (`tenants:read` and `userTenants:read` are required, the dashboard does not open without them; with `userTenants:readOwn` instead, a person reads only their own membership, not the other members). Its own notifications it reads and marks as read without listing that (see "Personal data"). It can never hold a right on billing, payment or email credentials, history, jobs, invites or accounts, change members or the workspace, or rank as the owner. Everything else it does not list is refused.
 - **A whole role set** (`roles: "custom"` in the industry, `roleSets` in `server.ts`) replaces core's owner, member and viewer. `owner` is required, ranks 100 and, with a role that inherits it, may also hold invoices, subscriptions, payment and email credentials, invites, members and the workspace. `admin` may hold members, invites, subscriptions, the workspace's settings and AI drafts, never credentials or invoices. Any other role has the limits above. Nobody can delete the workspace, read accounts or history, or change more of an email or AI draft than core's owner can. The system's owner is core's alone.
 - **Jobs** run on their own queue with both queue drivers, in UTC, on a five-part cron schedule. With `QUEUE_DRIVER=inline` each time slot runs once across instances. Write them so that running twice does no harm.
 - **Migrations** run once per database after core's, with ids like `product-2026-01-31-what-it-does`. See "Database migrations".
@@ -135,7 +136,7 @@ Rules, checked by `apps/base-app/src/__tests__/productBoundary.test.ts`:
 
 **Still in core:** public API routes (no sign-in), demo data (`npm run seed:demo`), `npm run new:industry`, allowing something core's headers block (such as the camera), and email texts beyond English and Spanish.
 
-**Tests.** Core's tests run with a small neutral example app (`apps/base-app/src/__tests__/exampleApp/`: a `workshop` with repairs, appointments and inspections, and an empty `kiosk`) in place of what the app set, so an app that adds, changes or removes industries keeps them green. A core test uses the example's names, never the app's. The app's own tests go in `apps/base-app/src/__tests__/product/` (today one small example; database tests in `integration/product/`). `productSettings.test.ts` loads what the app really set, and `productRoutes.test.ts` checks its API routes.
+**Tests.** Core's tests run with a small neutral example app (`apps/base-app/src/__tests__/exampleApp/`: a `workshop` with repairs, appointments and inspections, and an empty `kiosk`) in place of what the app set, so an app that adds, changes or removes industries keeps them green. A core test uses the example's names, never the app's. The app's own tests go in `apps/base-app/src/__tests__/product/` (today one small example; database tests in `integration/product/`), its browser tests in `apps/e2e/tests/product/` (see "Browser tests"). `productSettings.test.ts` loads what the app really set, and `productRoutes.test.ts` checks its API routes.
 
 ## ⚡ Core Features
 
@@ -1359,7 +1360,7 @@ These fields continue to work but new code should use the `dates` array for indu
 
 -   **Headers** (`apps/base-app/next.config.mjs` `headers()`): `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY` + enforced CSP `frame-ancestors 'none'` (the app is not embedded anywhere), `Permissions-Policy`, and HSTS in production only. Works in both standalone and `VERCEL` builds.
 -   **CSP rollout**: the full policy ships as `Content-Security-Policy-Report-Only` (`cspReportOnly` in `next.config.mjs`). Watch the browser console for violations on real flows (PayPal, MercadoPago, Supabase storage, video embeds), adjust the allow-lists, then promote it by changing the header key to `Content-Security-Policy` (keep `'unsafe-inline'` for scripts until the theme bootstrap script uses a nonce).
--   **CI**: `npm audit --omit=dev --audit-level=high` is blocking: a new high/critical advisory in a production dependency fails CI, and so blocks deploys, until it is updated; the moderate report is non-blocking; CodeQL (public repos, or `CODEQL_ENABLED=true`) and gitleaks run in `.github/workflows/`; Dependabot opens weekly grouped npm and GitHub Actions updates. The secret scan covers every new commit of every push, merged ones included, and once a week the whole history (`scripts/secret-scan.mjs`); the gitleaks version and its fingerprint are pinned in `secret-scan.yml` and raised by hand. False alarms: `.gitleaks.toml` for patterns, `.gitleaksignore` for single findings.
+-   **CI**: `npm audit --omit=dev --audit-level=high` is blocking: a new high/critical advisory in a production dependency fails CI, and so blocks deploys, until it is updated; the moderate report is non-blocking; the browser tests run in a job of their own, without secrets, and keep their report for 7 days when they fail; CodeQL (public repos, or `CODEQL_ENABLED=true`) and gitleaks run in `.github/workflows/`; Dependabot opens weekly grouped npm and GitHub Actions updates. The secret scan covers every new commit of every push, merged ones included, and once a week the whole history (`scripts/secret-scan.mjs`); the gitleaks version and its fingerprint are pinned in `secret-scan.yml` and raised by hand. False alarms: `.gitleaks.toml` for patterns, `.gitleaksignore` for single findings.
 -   **Coverage**: `npm run test:coverage` prints a summary and writes `coverage/` (no thresholds yet).
 -   **Route boundaries**: `error.tsx`, `global-error.tsx`, `not-found.tsx` and `loading.tsx` in `apps/base-app/src/app` (plus dashboard `error.tsx`/`loading.tsx`) show a generic message with a retry button and never print the error message or stack. The manual PayPal harness at `/dashboard/[tenantSlug]/test-paypal-payment` returns 404 in production.
 
@@ -1624,6 +1625,8 @@ workshop: {
 **Shipped roles:** the owner of every industry (hand-written and `roles: "standard"`) has `["*"]`, and the standard member has `["contacts"]`. A role without it that reads a category with no `data.scope` gets only rows whose `userTenantId` is its own, so for collections without that field (invites, invoices, subscriptions) the list is empty: list the category in `globalVisibility`, or set `data.scope: "all"`.
 
 **Personal data:** `data.scope: "userOnly"` (`notifications`, `userPreferences`, `filterPresets`) always stays limited to the current user, also for `["*"]`.
+
+**Own notifications:** every role that has at least one right may read its own notifications and mark them as read, also a role an app wrote itself; `data/roles/ownNotifications.ts` adds `notifications:read` and `notifications:update`, so no role needs to list them. A `fieldPermissions` entry for `notifications` still limits the fields in the app, not in the daily summary email. In a paused (read-only) workspace they can be read but not marked as read. Deleting one's own needs `notifications:delete`, also through `notifications:*` or an inherited role (core's owner has it), and the bell shows the delete button only to those. Only the server creates notifications: the category has no create form. A notification belongs to one membership (`recipientId` is a `userTenants` id), so a person in two workspaces has two separate lists, a message for a whole workspace is one notification per active member, and a member who was paused or removed reads nothing. Someone invited again after a removal starts with an empty list.
 
 **Important:** `globalVisibility` only bypasses visibility/membership filtering, NOT permission checks. Users still need the appropriate permissions to access categories.
 
@@ -2069,11 +2072,11 @@ Each job runs independently on its own schedule. No environment variables needed
 
 One email a day to each person who has unread notifications.
 
--   **Switch:** on by default. `ENABLE_NOTIFICATION_DIGEST=false` turns it off for the deployment (only unset or exactly `true` is on; blank counts as off). Restart to apply; a job that was already queued then sends nothing.
+-   **Switch:** on by default. `ENABLE_NOTIFICATION_DIGEST=false` turns it off for the deployment (only unset or exactly `true` is on; blank counts as off). Restart to apply; a job that was already queued then sends nothing. The deploy workflows write this setting on every deploy: there, set the GitHub repository variable `ENABLE_NOTIFICATION_DIGEST` to `false`.
 -   **Schedule:** `*/15 9-11 * * *` UTC, changed with `SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON`. The first run of the day sends; the later ones retry failed sends or finish a run that was cut short, and otherwise do nothing. With a single daily run (`0 9 * * *`) a refused summary waits for the next day, and so does a mail server outage on the serverless driver.
 -   **At most one per person and UTC day**, also when the job is triggered twice, retried or run by several instances: each summary is claimed in the database before it is sent (`notificationdigestrecipients`, `notificationdigestruns`). A summary the mail server refused is tried again up to five times that day, at least ten minutes apart. Nobody is claimed while the mail server can't be reached, trusted or logged in to (SMTP; SES has no such check), and a run stops when a whole group of sends breaks off. A send that broke off halfway may have arrived, so it is not repeated; its notifications come in the next summary. A run stops at midnight UTC, and the next day's run leaves alone what is still being sent.
--   **Who:** system role `owner` or `user` (not banned), with an active membership, in a workspace that exists and whose industry the deployment serves, and a role with `notifications:read`. This is checked again right before each group of ten is sent, and at every retry. Nobody gets an empty one.
--   **What:** only that person's unread notifications, from those workspaces, since their last summary. The very first run looks back 24 hours, and no summary ever looks back more than 7 days. Notifications of the last minute wait for the next summary. The ten newest are listed, the rest counted.
+-   **Who:** system role `owner` or `user` (not banned), with an active membership, in a workspace that exists and whose industry the deployment serves, and a role with at least one right (each of those may read its own notifications). This is checked again right before each group of ten is sent, and at every retry. Nobody gets an empty one.
+-   **What:** only that person's unread notifications, from those workspaces, since their last summary. The very first run of the deployment looks back 24 hours, and no summary ever looks back more than 7 days. Someone who gets their first summary later starts at that same point, so theirs can cover up to 7 days. Title and message are always shown: a `fieldPermissions` read limit does not cover this email. Notifications of the last minute wait for the next summary. The ten newest are listed, the rest counted.
 -   **Look:** the brand name and `emailColor` of the product folder, in the language the person chose in their preferences, else the workspace's, else English. Texts: `uiStrings.dailySummary`, so a product language can translate them. Links use the public address (`NEXT_PUBLIC_APP_URL`, `BASE_URL` or `NEXTAUTH_URL`); without one, or without email set up, nothing is sent and the log says why.
 -   **Turning it off per person** (`users.dailySummaryEmail`, unset = on; one choice for all their workspaces, read again right before each send):
     -   the switch in their own settings, `/dashboard/<workspace>/settings/preferences` (user menu). `/dashboard/settings` leads there from anywhere, after signing in;
@@ -4386,6 +4389,7 @@ npm run lint             # ESLint, every workspace (turbo); no explicit `any` or
 npm run typecheck        # tsc --noEmit, every workspace (turbo); strict + noUncheckedIndexedAccess, tests included
 npm test                 # Vitest, all projects listed in vitest.config.ts
 npm run test:coverage    # Same, with v8 coverage report
+npm run test:e2e         # Builds the app and runs the browser tests (see "Browser tests"; runs in CI)
 npm run check:bundle     # After a build: fails if a main page's first-load JS (gzip) is over its budget (scripts/check-bundle-budget.mjs; runs in CI)
 npm run check:template   # Core belongs to the template, the product folder to the app (docs/template-updates.md; runs in CI)
 npm run template:update  # In an app: merge the next template version into the current branch
@@ -4427,6 +4431,79 @@ docker compose build                # Rebuild after code changes
 docker compose exec mongo mongosh  # Connect to the bundled local MongoDB shell
 rs.status()                         # Then, inside mongosh: replica set status
 ```
+
+## Browser tests
+
+`apps/e2e` opens the built app in a real browser (Playwright, Chromium) and uses it as people do. One command does everything, on Windows and on Linux:
+
+```bash
+npm run test:e2e                                   # build, then all tests
+npm run test:e2e -- --no-build                     # with the build of the last run
+npm run test:e2e -- --no-build payments            # only files with this word in the name
+npm run test:e2e -- --no-build -g "phone"          # only tests with this word in the title
+npx playwright show-report apps/e2e/.output/report # the last report: a screenshot and a trace of every failure
+```
+
+The first run downloads the browser and the database program. The app's own log is `apps/e2e/.output/app.log`.
+
+**What it starts, and stops again.** The standalone build (as in the Docker image, without live updates and with the inline queue) on free ports; an empty MongoDB in memory; a mailbox that takes the app's mails; and a stand-in for PayPal that follows its public API documentation.
+
+**Nothing real is touched.**
+
+- The app gets made-up settings only. No `.env` file is applied and nothing else from your computer is passed on; the app stops if a setting appears that the tests did not make up.
+- The tests put a mark in the database they create. They refuse any database without that mark, or on another computer.
+- `setup/networkGuard.cjs` is loaded into the app's process by the tests (`node -r`), never by the app. It leads PayPal's addresses to the stand-in and refuses every other connection. So the app has no setting that could send payments elsewhere, and no hidden way to sign in: the tests read the code or link from the mail.
+
+**Where a test goes**
+
+| Folder in `apps/e2e/tests/` | What | Owner |
+| --- | --- | --- |
+| `core/` | What every app has: signing in, workspaces, roles, isolation, payments, languages, phone, accessibility | template |
+| `example/` | The example product; skipped in an app without the `services` industry | template |
+| `product/` | The app's own pages | app; the template never creates it |
+
+Core tests must pass in an app that replaced the example product. What an app can replace or switch off is skipped, and the report says why: the standard roles (`roles: "custom"`), and payments when `billing` or `payments` is off. The tests read that from `packages/product/settings.ts`, never from the page, so a page that lost something fails. They also follow renamed or hidden contacts and replaced texts.
+
+An app that requires more than core says so in `apps/e2e/tests/product/settings.ts`:
+
+```ts
+import type { AppTestSettings } from "../../support/appSettings";
+
+export default {
+    environment: { MAPS_KEY: "made-up" }, // variables the app requires; never a real value
+    contact: { source: "web" }, // fields the app made required in contacts
+    accessibilityGaps: { "color-contrast": "Our green is too pale" }, // rules its pages break today
+} satisfies AppTestSettings;
+```
+
+**Writing one**
+
+```ts
+// apps/e2e/tests/product/weddings.spec.ts
+import { choose } from "../../support/screens";
+import { expect, test } from "../../support/test";
+
+test("a planner adds a project for a client", async ({ newPerson }) => {
+    const planner = await newPerson(); // new, signed in, in a browser of their own
+    const workspace = await planner.createWorkspace();
+    await planner.create("contacts", workspace, { displayName: "Ada", email: "ada@example.com", kind: "person", defaultCurrency: "USD", roles: ["customer"] });
+    const { page } = planner;
+    await planner.open(workspace, "/projects/new");
+    await page.getByRole("textbox", { name: "Title", exact: true }).fill("Ada and Grace");
+    await choose(page, "Customer", "ada@example.com");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page).toHaveURL(/\/projects\/(?!new)/);
+});
+```
+
+- Import `test` from `support/test`, not from Playwright: it also fails a test when a page logs an error. `expectPageError` allows the ones a test provokes on purpose.
+- Every test makes its own people and workspace and depends on no other test. `Person` prepares data through the app's API (`create`, `addMember`, `list`); do on the screen only what the test is about.
+- Find things by role and label. Wait for what should appear (`await expect(...)`), never for a time.
+- Test few things, those that hurt most when they break; details belong in unit tests.
+- Failed tests are not tried again: one that only passes the second time is broken. For a bug you cannot fix now, keep the test and mark it with `test.fail(true, "KNOWN FAILURE: ...")`; it turns red once the bug is gone.
+- What is accepted today is in one place: `KNOWN_GAPS` in `support/accessibility.ts` for core (empty now), `accessibilityGaps` in `tests/product/settings.ts` for an app.
+
+Email and PayPal have stand-ins. MercadoPago, Google sign-in, Gmail, AI drafts, file storage in Supabase and live updates have none, so no browser test covers them.
 
 ## Dependency updates
 

@@ -23,7 +23,7 @@ describe("the boundary check of an app", () => {
     it("allows the app's own places, the lockfile, plans and its own workflows", () => {
         const { app, template } = setUp();
         fetchTemplate(app, template);
-        commit(app, { "package-lock.json": lock({ p3: "1.1.0", p30: "1.0.0" }), "plans/x.md": "x", ".github/README.md": "Acme", ".github/workflows/app-deploy.yml": "on: push\n", ".github/dependabot.yml": null });
+        commit(app, { "package-lock.json": lock({ p3: "1.1.0", p30: "1.0.0" }), "plans/x.md": "x", "apps/e2e/tests/product/booking.spec.ts": "x", ".github/README.md": "Acme", ".github/workflows/app-deploy.yml": "on: push\n", ".github/dependabot.yml": null });
         expect(isGreen(app)).toBe(true);
     });
     it.each([

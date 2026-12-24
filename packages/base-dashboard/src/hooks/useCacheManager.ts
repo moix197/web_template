@@ -290,6 +290,9 @@ export function useCacheManager(
         (category: string, id: string, data: DashboardItem, isError: boolean) => {
             if (isError) return;
             updateFilteredCachesForItem(category, id, data);
+            // A page can show a record whose list was never loaded.
+            const indexed = itemIndexRef.current.get(buildIdKey(category, String(id)));
+            if (indexed) putItems(category, [mergeObjects(indexed, data)]);
             setCategoryData(category, (list: CurrentRows) => {
                 if (!list) return null; // not loaded: a stored list would pass for the whole one
                 const idx = list.findIndex((it: DashboardItem) => it._id == id);
@@ -324,6 +327,7 @@ export function useCacheManager(
             updateFilteredCachesForItem,
             incrementCacheVersion,
             putItems,
+            buildIdKey,
             buildSeqIdKey,
         ],
     );
