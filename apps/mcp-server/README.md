@@ -164,6 +164,6 @@ npx turbo run test --filter=@moix197/mcp-server
 
 - **Holds** — the survey of the config meta-schema contract (`totalCategoryConfigs`, per-key tier/type/usage counts, `exampleConfigs`, `surveyDate`) surfaced by `get_config_api` and `validate_config`.
 - **Drifts when** — configs are added/removed or a top-level key is introduced/dropped.
-- **Guard** — `src/__tests__/metaSchemaGuard.test.ts`: asserts `totalCategoryConfigs` (currently 41) equals the count from the loader's enumeration (`basicConfigs ∪ dashboardConfig` in `configs.ts`, parsed via AST), and that the documented top-level keys equal the union of real top-level keys (with a scoped `KNOWN_TOP_LEVEL_ZERO_USE` allowlist for `afterUpdate`).
+- **Guard** — `src/__tests__/metaSchemaGuard.test.ts`: asserts `totalCategoryConfigs` (currently 40) equals the count from the loader's enumeration (`basicConfigs ∪ dashboardConfig` in `configs.ts`, parsed via AST), and that the documented top-level keys equal the union of real top-level keys (with a scoped `KNOWN_TOP_LEVEL_ZERO_USE` allowlist for `afterUpdate`).
 
 These guards fail CI and local runs on drift. **The fix is to update the snapshot** to match the source of truth — for a new package, register it in `packageRegistry.ts` or add it to the documented `EXCLUDE` allowlist. Never weaken or skip the test to make it pass.

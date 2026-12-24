@@ -119,7 +119,7 @@ function makeTask(overrides?: { tenantId?: ReturnType<typeof makeTenant>; assign
 function makeDeps(getDataFromDbImpl: () => Promise<unknown[] | null>): ScheduledJobDependencies {
     return {
         getDataFromDb: vi.fn().mockImplementation(getDataFromDbImpl),
-        models: {},
+        models: { tasks: {} },
         systemTenantId: "system-tenant-id",
     };
 }
@@ -363,5 +363,16 @@ describe("sendDailyTasksDigest", () => {
 
         expect(sendCustomEmail).not.toHaveBeenCalled();
         expect(result.emailsSent).toBe(0);
+    });
+
+    it("sends nothing and reads nothing when the app has no tasks category", async () => {
+        const { sendCustomEmail } = await import("../mailer");
+
+        const deps = { ...makeDeps(() => Promise.resolve([makeTask({})])), models: {} };
+        const result = await sendDailyTasksDigest(deps);
+
+        expect(deps.getDataFromDb).not.toHaveBeenCalled();
+        expect(sendCustomEmail).not.toHaveBeenCalled();
+        expect(result).toEqual(expect.objectContaining({ success: true, emailsSent: 0 }));
     });
 });

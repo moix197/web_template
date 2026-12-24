@@ -575,7 +575,7 @@ export const registrationTouchpoints: RegistrationTouchpoint[] = [
 export const categoryConfigMetaSchema: CategoryConfigMetaSchema = {
     version: "1.1.0",
     surveyDate: "2026-06-13",
-    totalCategoryConfigs: 41,
+    totalCategoryConfigs: 40,
     tiers: ["core", "presentation", "lifecycle", "ui-extensions", "access-control", "rare"],
     keys: [
         ...coreKeys,

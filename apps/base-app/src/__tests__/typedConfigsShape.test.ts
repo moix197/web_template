@@ -36,7 +36,6 @@ import notifications from "@/data/config/notifications";
 import payments from "@/data/config/payments";
 import relationships from "@/data/config/relationships";
 import subscriptions from "@/data/config/subscriptions";
-import tasks from "@/data/config/tasks";
 import transactions from "@/data/config/transactions";
 import userActivity from "@/data/config/userActivity";
 import userPreferences from "@/data/config/userPreferences";
@@ -70,7 +69,6 @@ const converted: Record<string, unknown> = {
     payments,
     relationships,
     subscriptions,
-    tasks,
     transactions,
     userActivity,
     userPreferences,

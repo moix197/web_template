@@ -15,7 +15,7 @@ export const writtenRoles = {
         label: "Owner",
         rank: 100,
         permissions: [
-            "repairs:*", "appointments:*", "inspections:*", "contacts:*", "tasks:*", "comments:*", "notifications:*", "memberships:*", "fileSystem:*",
+            "repairs:*", "appointments:*", "inspections:*", "contacts:*", "comments:*", "notifications:*", "memberships:*", "fileSystem:*",
             "filterPresets:*", "userPreferences:*", "plans:*", "addons:*", "invoices:*", "subscriptions:*", "merchantAccounts:*", "checkoutSessions:*",
             "invites:*", "roles:read", "tenants:create", "tenants:read", "tenants:update",
             "userTenants:create", "userTenants:read", "userTenants:update", "userTenants:delete",

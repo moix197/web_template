@@ -355,6 +355,11 @@ export async function sendDailyTasksDigest(
     const { getDataFromDb, models } = deps;
     const daysAhead = numberOr(jobData?.daysAhead, 7); // Tasks due within next 7 days
 
+    if (!Object.hasOwn(models, "tasks")) {
+        logger.info("[ScheduledJobs] This app has no tasks category, skipping digest");
+        return { success: true, emailsSent: 0, emailsFailed: 0, duration: 0, message: "No tasks category" };
+    }
+
     try {
         logger.info("[ScheduledJobs] Starting daily tasks digest job...");
 

@@ -20,7 +20,7 @@ export interface RoleReach {
 
 /** Core categories a product role may work with, besides the industry's own. */
 const SHARED_CATEGORIES: readonly string[] = [
-    "contacts", "tasks", "comments", "notifications", "memberships", "fileSystem", "filterPresets", "userPreferences",
+    "contacts", "comments", "notifications", "memberships", "fileSystem", "filterPresets", "userPreferences",
     "expenses", "expensesModels", "plans", "addons", "applied_addons", "applied_expenses", "applied_plans",
 ];
 /** The workspace, its members and their roles: only core's roles change them. Invites are core's alone. */

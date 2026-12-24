@@ -16,7 +16,6 @@ import expensesModels from "./expensesModels";
 import videography_projects from "./videography_projects";
 import wedding_videography_tasks from "./wedding_videography_tasks";
 import weddings from "./weddings";
-import tasks from "./tasks";
 import comments from "./comments";
 import interests from "./interests";
 import memberships from "./memberships";
@@ -72,7 +71,6 @@ const basicConfigs: CategoryConfigMap = {
     videography_projects,
     wedding_videography_tasks,
     weddings,
-    tasks,
     comments,
     interests,
     memberships,
@@ -113,7 +111,6 @@ const dashboardConfig = {
         checkoutSessions,
         expenses,
         expensesModels,
-        tasks,
         comments,
         memberships,
         notifications,

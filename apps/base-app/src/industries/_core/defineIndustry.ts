@@ -151,7 +151,7 @@ function assertNoBasicCollision(
     basicValues: ReadonlySet<CategoryConfig | undefined>,
 ): void {
     if (hasOwnKey(input.common, key)) {
-        // (a) Only an overlay with an already-registered config (weddings `tasks`) may shadow a common key.
+        // (a) Only an overlay with an already-registered config may shadow a common key.
         if (!basicValues.has(config)) {
             throw new Error(`Category key "${key}" of industry "${industry}" collides with common category "${key}"`);
         }

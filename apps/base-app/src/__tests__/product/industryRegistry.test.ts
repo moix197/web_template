@@ -2,7 +2,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { basicConfigs, getConfigByCategory, getHomeConfig } from "@/data/config/configs";
 import books from "@/data/config/books";
-import tasks from "@/data/config/tasks";
 import videography_projects from "@/data/config/videography_projects";
 import wedding_videography_tasks from "@/data/config/wedding_videography_tasks";
 import weddings from "@/data/config/weddings";
@@ -38,7 +37,6 @@ const COMMON_KEYS = [
     "checkoutSessions",
     "expenses",
     "expensesModels",
-    "tasks",
     "comments",
     "memberships",
     "notifications",
@@ -79,7 +77,6 @@ const BASIC_CONFIG_KEYS = [
     "videography_projects",
     "wedding_videography_tasks",
     "weddings",
-    "tasks",
     "comments",
     "interests",
     "memberships",
@@ -121,11 +118,12 @@ function expectCommonValues(map: ReturnType<typeof getConfigByCategory>, except:
 }
 
 describe("derived config map (pins: identical before and after the registry)", () => {
-    it("weddings: common keys in order, then its own; tasks is the wedding overlay", () => {
+    it("weddings: common keys in order, then its own", () => {
         const map = getConfigByCategory("weddings");
         expect(Object.keys(map)).toEqual([
             ...COMMON_KEYS,
             "projects",
+            "tasks",
             "weddings",
             "interests",
             "deliverables",
@@ -134,14 +132,14 @@ describe("derived config map (pins: identical before and after the registry)", (
         ]);
         expect(map.tasks).toBe(wedding_videography_tasks);
         for (const [key, config] of Object.entries(WEDDINGS_CATEGORIES)) expect(map[key], key).toBe(config);
-        expectCommonValues(map, ["tasks"]);
+        expectCommonValues(map);
     });
 
     it("gyms: exactly the common keys", () => {
         const map = getConfigByCategory("gyms");
         expect(Object.keys(map)).toEqual(COMMON_KEYS);
         expectCommonValues(map);
-        expect(map.tasks).toBe(tasks);
+        expect(map).not.toHaveProperty("tasks");
     });
 
     it("system: the common keys plus books", () => {
@@ -173,7 +171,6 @@ describe("derived config map (pins: identical before and after the registry)", (
     it("basicConfigs keeps every key (no industry extras today)", () => {
         expect(Object.keys(basicConfigs)).toEqual(BASIC_CONFIG_KEYS);
         expect(basicConfigs.wedding_videography_tasks).toBe(wedding_videography_tasks);
-        expect(basicConfigs.tasks).toBe(tasks);
     });
 
     it("getHomeConfig: per industry, null for legacy / unknown values", () => {

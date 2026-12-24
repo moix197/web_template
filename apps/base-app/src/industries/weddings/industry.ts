@@ -16,7 +16,6 @@ export default defineIndustry({
     roles: "custom",
     categories: {
         projects: videography_projects,
-        // Intentional overlay of the common `tasks` key.
         tasks: wedding_videography_tasks,
         weddings,
         interests,

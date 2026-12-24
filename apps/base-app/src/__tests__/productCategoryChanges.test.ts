@@ -132,7 +132,7 @@ describe("in the running app", () => {
         for (const industry of ["workshop", "kiosk"]) {
             const contacts = app.getConfigByCategory(industry).contacts!;
             expect(fieldsOf(contacts, "update").at(-1), industry).toMatchObject({ name: "allergies" });
-            expect(app.getConfigByCategory(industry).tasks!.data).toEqual(getConfigByCategory(industry).tasks!.data);
+            expect(app.getConfigByCategory(industry).plans!.data).toEqual(getConfigByCategory(industry).plans!.data);
         }
         expect(app.basicModels.contacts.schema.path("allergies")).toBeDefined();
     });

@@ -72,7 +72,7 @@ All HTML the package builds escapes dynamic values (`escapeHtml` / `escapeHtmlUr
 
 #### `sendDailyNotificationDigest(deps, jobData?)`
 
-Queries all unread notifications (system-wide), groups by recipient, and sends a daily digest email to each user. Each email is rendered in the tenant's configured language (see Digest Localization below).
+Queries all unread notifications (system-wide), groups by recipient, and sends a daily digest email to each user. An app whose models have no `tasks` category sends nothing. Each email is rendered in the tenant's configured language (see Digest Localization below).
 
 ```typescript
 import { sendDailyNotificationDigest } from "@moix197/mailer/src/helpers/scheduledJobs";
@@ -83,7 +83,7 @@ const result = await sendDailyNotificationDigest({ getDataFromDb, models, system
 
 #### `sendDailyTasksDigest(deps, jobData?)`
 
-Queries all upcoming tasks (due within `daysAhead` days, default 7), groups by assignee, and sends a daily digest email to each user. Each email is rendered in the tenant's configured language.
+Queries all upcoming tasks (due within `daysAhead` days, default 7), groups by assignee, and sends a daily digest email to each user. An app whose models have no `tasks` category sends nothing. Each email is rendered in the tenant's configured language.
 
 ```typescript
 import { sendDailyTasksDigest } from "@moix197/mailer/src/helpers/scheduledJobs";

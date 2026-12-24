@@ -18,7 +18,6 @@ import { getRoleOptionsForIndustry } from "@/data/roles/utils";
 import { buildIndustryRegistry, defineIndustry } from "@/industries/_core/defineIndustry";
 import { FEATURE_CATEGORIES, INDUSTRY_FEATURES } from "@/industries/_core/features";
 import { industryRegistry } from "@/industries/registry";
-import tasks from "@/data/config/tasks";
 import { exampleIndustries } from "./exampleApp/registry";
 
 setAuthConfig({
@@ -135,12 +134,12 @@ describe("buildIndustryRoleRegistry", () => {
         const { buildIndustryRoleRegistry, buildStandardRoles } = await loadStandardRoles();
         const registry = buildIndustryRegistry([
             makeEntry({ key: "alpha", roles: "custom" }),
-            makeEntry({ key: "clinics", categories: { tasks } }),
+            makeEntry({ key: "clinics", categories: { patients: tenants } }),
         ]);
         const roles = buildIndustryRoleRegistry(registry, { alpha: ownerOnly });
         expect(Object.keys(roles)).toEqual(["alpha", "clinics"]);
         expect(roles.alpha).toBe(ownerOnly);
-        expect(roles.clinics).toEqual(buildStandardRoles(["tasks"]));
+        expect(roles.clinics).toEqual(buildStandardRoles(["patients"]));
     });
 
     it("rejects a custom entry without a hand-written set", async () => {

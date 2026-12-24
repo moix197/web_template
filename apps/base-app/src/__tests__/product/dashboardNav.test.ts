@@ -169,7 +169,7 @@ describe("buildConfigByTenant", () => {
         const all = enriched("weddings");
         const result = buildConfigByTenant(all, industryRegistry);
         expect(names(result.weddings!)).toEqual([
-            "tasks", "addons", "applied_addons", "projects", "weddings", "interests", "deliverables",
+            "addons", "applied_addons", "projects", "tasks", "weddings", "interests", "deliverables",
             "applied_deliverables", "shoot_sessions",
         ]);
         expect(names(result.weddings!)).toEqual(Object.keys(all).filter((n) => OLD_WEDDINGS.includes(n)));
