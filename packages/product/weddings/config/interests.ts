@@ -247,10 +247,7 @@ const interests = defineCategoryConfig({
                                 <p>Good news, {userDisplay.name}!</p>
                                 <p>Your application has been <strong>accepted</strong>.</p>
                                 <div style="margin: 20px 0;">
-                                    <a href="${
-                                        process.env.NEXT_PUBLIC_API_URL ||
-                                        "http://localhost:3000"
-                                    }/dashboard/{tenantId.slug}/{scope}/{scopeId}"
+                                    <a href="{BASE_URL}/dashboard/{tenantSlug}/{scope}/{scopeId}"
                                        style="display: inline-block; background: #3b82f6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600;">
                                         View Details
                                     </a>
@@ -266,10 +263,7 @@ const interests = defineCategoryConfig({
                                 <p>¡Buenas noticias, {userDisplay.name}!</p>
                                 <p>Tu solicitud ha sido <strong>aceptada</strong>.</p>
                                 <div style="margin: 20px 0;">
-                                    <a href="${
-                                        process.env.NEXT_PUBLIC_API_URL ||
-                                        "http://localhost:3000"
-                                    }/dashboard/{tenantId.slug}/{scope}/{scopeId}"
+                                    <a href="{BASE_URL}/dashboard/{tenantSlug}/{scope}/{scopeId}"
                                        style="display: inline-block; background: #3b82f6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600;">
                                         Ver Detalles
                                     </a>

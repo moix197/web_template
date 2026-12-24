@@ -241,7 +241,7 @@ const wedding_videography_tasks = defineCategoryConfig({
         type: "info",
         priority: "normal",
         linkTo: {
-          category: "wedding_videography_tasks",
+          category: "tasks",
           itemId: "_id",
         },
       },
@@ -319,7 +319,7 @@ const wedding_videography_tasks = defineCategoryConfig({
                     </table>
 
                     <div style="margin: 32px 0; text-align: center;">
-                        <a href="{BASE_URL}/dashboard/{tenantSlug}/wedding_videography_tasks/{_id}"
+                        <a href="{BASE_URL}/dashboard/{tenantSlug}/tasks/{_id}"
                            style="display: inline-block; padding: 14px 32px; background-color: #3b82f6; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);">
                             View Task &amp; Show Interest
                         </a>
@@ -390,7 +390,7 @@ const wedding_videography_tasks = defineCategoryConfig({
                     </table>
 
                     <div style="margin: 32px 0; text-align: center;">
-                        <a href="{BASE_URL}/dashboard/{tenantSlug}/wedding_videography_tasks/{_id}"
+                        <a href="{BASE_URL}/dashboard/{tenantSlug}/tasks/{_id}"
                            style="display: inline-block; padding: 14px 32px; background-color: #3b82f6; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);">
                             Ver Tarea y Mostrar Interés
                         </a>
@@ -609,7 +609,7 @@ const wedding_videography_tasks = defineCategoryConfig({
                         type: "success",
                         priority: "normal",
                         linkTo: {
-                            category: "wedding_videography_tasks",
+                            category: "tasks",
                             itemId: "_id",
                         },
                     },
@@ -1162,7 +1162,7 @@ const wedding_videography_tasks = defineCategoryConfig({
         type: "info",
         priority: "high",
         linkTo: {
-          category: "wedding_videography_tasks",
+          category: "tasks",
           itemId: "_id",
         },
       },
@@ -1179,7 +1179,7 @@ const wedding_videography_tasks = defineCategoryConfig({
                 type: "info",
                 priority: "normal",
                 linkTo: {
-                    category: "wedding_videography_tasks",
+                    category: "tasks",
                     itemId: "scopeId",
                 },
             },

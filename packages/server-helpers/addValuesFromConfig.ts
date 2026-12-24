@@ -37,6 +37,7 @@ import { scopeFilterToTenant } from "@moix197/helpers/src/filterParser";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
 import { buildTenantPinnedRead, type HookRead, type HookReadInput } from "./src/tenantPinnedRead";
 import { buildLookupFilter } from "./src/lookupFilter";
+import { readEmailLinkValues } from "./src/emailLinkValues";
 import type {
     BroadcastRefetchSideEffect,
     BroadcastSideEffect,
@@ -517,13 +518,16 @@ async function runSendEmailSideEffect(
         { getDataFromDb, models },
     );
 
+    const linkValues = await readEmailLinkValues(tenantId, { getDataFromDb, models });
+
     await handleEmailHook({
         recipients: sideEffect.recipients,
         email: localizedEmail,
         sendingStrategy: sideEffect.sendingStrategy,
         condition: sideEffect.condition,
         triggerFields: sideEffect.triggerFields,
-        itemData,
+        // Last: the item's own values never decide where a link leads
+        itemData: { ...itemData, ...linkValues },
         changedFields,
         user,
         models,

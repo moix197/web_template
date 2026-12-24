@@ -192,10 +192,10 @@ describe("translateString resolves declined email per tenant locale", () => {
 });
 
 describe("interpolation tokens preserved across locales", () => {
-  it("accepted body keeps {userDisplay.name}, {tenantId.slug}, {scope}, {scopeId} in both locales", () => {
+  it("accepted body keeps {userDisplay.name}, {BASE_URL}/dashboard/{tenantSlug}, {scope}, {scopeId} in both locales", () => {
     const tokens = [
       "{userDisplay.name}",
-      "{tenantId.slug}",
+      "{BASE_URL}/dashboard/{tenantSlug}",
       "{scope}",
       "{scopeId}",
     ];

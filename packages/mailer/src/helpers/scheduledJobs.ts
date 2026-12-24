@@ -10,6 +10,7 @@ import { logger } from "@moix197/observability/server";
 import { resolveTenantLanguage } from "@moix197/i18n/server";
 import { translateString } from "@moix197/i18n";
 import { escapeHtml } from "@moix197/helpers/src/escapeHtml";
+import { getSiteUrl } from "@moix197/helpers/src/siteUrl";
 
 /**
  * Dependencies for scheduled jobs
@@ -315,7 +316,7 @@ export async function sendDailyTasksDigest(
  */
 function generateTasksDigestEmail(user: DigestUser, tasks: DigestTask[], locale: string): string {
     const userName = user.display?.name || user.display?.email?.split("@")[0];
-    const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+    const baseUrl = getSiteUrl() ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
     const content = buildTasksDigestContent(escapeHtml(userName), tasks.length);
 
     // Sort tasks by due date (soonest first)

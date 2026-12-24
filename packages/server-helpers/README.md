@@ -172,7 +172,7 @@ When `triggerAfterHooks: true`, the created items' own `afterNew` hooks fire rec
 }
 ```
 
-**`sendEmail`** — Send an email via the mailer queue.
+**`sendEmail`** — Send an email via the mailer queue. For links, `{BASE_URL}` (`getSiteUrl()`, `@moix197/helpers/src/siteUrl`) and `{tenantSlug}` are filled in; the page is the category's key in its industry: `{BASE_URL}/dashboard/{tenantSlug}/tasks/{_id}`.
 
 **`sendNotification`** — Create in-app notifications for specified recipients. The hook is collected during `runConfigActions` and deferred as a post-commit side effect; `executeSideEffects` enqueues a `SEND_NOTIFICATION` job onto the `notifications` BullMQ queue, where `processNotificationJob` resolves recipients, builds records via `buildNotifications`, and inserts them. See the `notificationWorker` section below for the idempotency contract via `deduplicationKey`.
 
