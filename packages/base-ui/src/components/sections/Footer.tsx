@@ -108,7 +108,7 @@ function Footer({
 				{/* Legal */}
 				{legal && (
 					<div className="mt-8 pt-6 border-t border-fourth">
-						<p className="text-secondary/50 text-xs">
+						<p className="text-secondary/75 text-xs">
 							&copy; {legal.year} {legal.text}
 						</p>
 					</div>

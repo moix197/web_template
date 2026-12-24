@@ -235,7 +235,7 @@ const StackedList = <TRow extends TableRow = TableRow,>({
                   {metadataFields.map((field, i) => (
                     <span
                       key={`stacked_meta_${index}_${i}`}
-                      className="text-xs text-secondary/60 truncate"
+                      className="text-xs text-secondary/75 truncate"
                     >
                       <span className="opacity-60">{columnDef(field)?.label || columnDef(field)?.key}:</span>{" "}
                       {toRenderableNode(getNestedValue(item, columnPath(columnDef(field))))}
