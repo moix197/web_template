@@ -35,6 +35,8 @@ interface NotificationCenterProps {
     onRefresh?: () => void;
     /** Whether the person's role may delete notifications; without it the button is not shown. Default: true. */
     canDelete?: boolean;
+    /** Called with `true` as soon as notifications are marked read, and with `false` when saving them failed (some may be saved). */
+    onReadChange?: (ids: string[], read: boolean) => void;
 }
 
 export function NotificationCenter({
@@ -43,6 +45,7 @@ export function NotificationCenter({
     tenantSlug,
     onRefresh,
     canDelete,
+    onReadChange,
 }: NotificationCenterProps) {
     return (
         <Popover>
@@ -60,6 +63,7 @@ export function NotificationCenter({
                     tenantSlug={tenantSlug}
                     onRefresh={onRefresh}
                     canDelete={canDelete}
+                    onReadChange={onReadChange}
                 />
             </PopoverContent>
         </Popover>
