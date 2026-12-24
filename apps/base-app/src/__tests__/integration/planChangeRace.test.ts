@@ -159,7 +159,8 @@ describe("cancelling a scheduled downgrade while a new one is made", () => {
     });
 
     describe("a plan the provider no longer bills, renewed by hand", () => {
-        const at = (days: number) => new Date(Math.floor(Date.now() / 1000) * 1000 + days * DAY);
+        const start = Date.now();
+        const at = (days: number) => new Date(start + days * DAY);
         const setActive = (fields: Record<string, unknown>) => Subscription.updateOne({ status: "active" }, { $set: fields });
         const cancelIt = async () => cancelScheduled((await scheduledRow())?._id);
 
