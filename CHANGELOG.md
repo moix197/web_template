@@ -14,6 +14,7 @@ An entry has the heading `## 1.2.3 (date)` and says what is new, then, where the
 ### Repaired
 
 - **The home page no longer logs refused requests** (403) for members, viewers and other roles without the right to notifications.
+- **`npm run template:update` is clearer.** It names the branch it merges into before it starts, and says at the end to read "Check in your app" in this file. The commit no longer lists conflicts in files the command settled itself; only those left to you are named. The command runs your app's own copy, so this shows from the update after this one.
 
 **Check in your app**
 

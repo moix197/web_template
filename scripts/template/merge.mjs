@@ -55,10 +55,19 @@ export function mergeWithoutCommit(dir, base, baseline, target) {
     }
     keepAppPlaces(dir, base);
     keepRemovals(dir, base, baseline);
-    return unmergedFiles(dir);
+    const conflicts = unmergedFiles(dir);
+    writePreparedMessage(dir, target, conflicts);
+    return conflicts;
 }
 
 const mergeMessage = (target) => `Merge template ${target.name}`;
+
+/** Git's own text for the coming commit also lists the conflicts that are settled by now. */
+function writePreparedMessage(dir, target, conflicts) {
+    const file = path.resolve(dir, git(dir, ["rev-parse", "--git-path", "MERGE_MSG"]).trim());
+    const list = conflicts.map((conflict) => `#\t${conflict}\n`).join("");
+    fs.writeFileSync(file, `${mergeMessage(target)}\n${list && `\n# Conflicts:\n${list}`}`);
+}
 
 const BOT = ["-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"];
 

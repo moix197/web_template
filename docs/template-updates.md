@@ -41,7 +41,7 @@ The lockfile check goes by package and folder. Recording `package-lock.json` as 
 
 ### Making a release
 
-1. Write the entry at the top of `CHANGELOG.md` on `develop`: what is new, then "Your app must" (major only), "New settings" and "Migrations". Apps read this text in their pull request, so write it for someone who does not know the change.
+1. Write the entry at the top of `CHANGELOG.md` on `develop`: what is new, then "Your app must" (major only), "Check in your app", "New settings" and "Migrations". Apps read this text in their pull request, so write it for someone who does not know the change.
 2. Bring `develop` to `main` with a merge commit, and wait until every check on `main` is green.
 3. Tag that commit and push the tag. This is the release:
 
@@ -79,7 +79,7 @@ What you do: read it, let the checks finish, back up the database when it has mi
 - Files in the app's places always stay as the app has them.
 - When the job cannot go on (a conflict, an unrecorded core edit, an update that was undone, or squashed and now in conflict), it merges nothing. It opens the issue "The template update needs your help" with the files and the commands, and closes it once all is well.
 
-**By hand:** `npm run template:update` merges the next version into the current branch and leaves only the real conflicts to settle. After a squashed update it first merges that one again; run it once more for the next.
+**By hand:** `npm run template:update` merges the next version into the branch you are on, and names it first. It leaves only the real conflicts to settle. When it is done, read the entries of `CHANGELOG.md` that are new to the app: "Check in your app" lists what to look at. After a squashed update it first merges that one again; run it once more for the next.
 
 ### Switching it on
 
