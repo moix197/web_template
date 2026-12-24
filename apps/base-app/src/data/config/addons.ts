@@ -90,8 +90,8 @@ const addons = defineCategoryConfig({
           name: "name",
           label: { en: "Addon Name", es: "Nombre del Complemento" },
           placeholder: {
-            en: "e.g., Raw Footage, Extra Hour, Additional Photographer",
-            es: "ej., Material en Bruto, Hora Extra, Fotógrafo Adicional",
+            en: "e.g., Extra Hour, Home Delivery, Gift Wrapping",
+            es: "ej., Hora Extra, Entrega a Domicilio, Envoltorio de Regalo",
           },
           type: "text",
           validation: "text",
@@ -170,8 +170,8 @@ const addons = defineCategoryConfig({
           name: "name",
           label: { en: "Addon Name", es: "Nombre del Complemento" },
           placeholder: {
-            en: "e.g., Raw Footage, Extra Hour",
-            es: "ej., Material en Bruto, Hora Extra",
+            en: "e.g., Extra Hour, Home Delivery",
+            es: "ej., Hora Extra, Entrega a Domicilio",
           },
           type: "text",
           validation: "text",

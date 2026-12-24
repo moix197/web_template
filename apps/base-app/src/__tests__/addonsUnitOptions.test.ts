@@ -12,6 +12,15 @@ function unitOptionValues(fields: readonly FieldLike[] | undefined): unknown[] {
     return Array.isArray(unit?.options) ? unit.options.map((option: { value?: unknown }) => option.value) : [];
 }
 
+describe("addon name suggestions", () => {
+    it.each(["create", "update"] as const)("the %s form suggests nothing that belongs to one trade", (form) => {
+        const fields: readonly (FieldLike & { placeholder?: unknown })[] = addons.forms[form].values;
+        const suggestions = JSON.stringify(fields.find((field) => field.name === "name")?.placeholder);
+        expect(suggestions).toMatch(/Extra Hour.*Hora Extra/);
+        expect(suggestions).not.toMatch(/footage|photo|video|fot[oó]gr|bruto/i);
+    });
+});
+
 describe("addons unit options", () => {
     it("the update form accepts every unit the create form can store", () => {
         const createUnits = unitOptionValues(addons.forms.create.values);
