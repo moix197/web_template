@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import preConversion from "./fixtures/preConversionConfigs.json";
 import { normalizeConfigSnapshot } from "./fixtures/normalizeConfigSnapshot";
-import { industriesWithFeature } from "@/industries/featureKeys";
+import { industriesWithFeature, industriesWithoutFeature } from "@/industries/featureKeys";
 import { industryRegistry } from "@/industries/registry";
 import aiEmailDrafts from "@/data/config/aiEmailDrafts";
 import tenants from "@/data/config/tenants";
@@ -90,7 +90,7 @@ function withRegisteredIndustries(shape: unknown): unknown {
         copy.options = publicIndustries.map(({ key, label }) => ({ value: key, name: label }));
         copy.defaultValue = publicIndustries[0]?.key;
     }
-    if (copy.path === "industry" && Array.isArray(copy.in) && copy.in.length > 0) copy.in = industriesWithFeature("billing");
+    if (copy.path === "industry" && Array.isArray(copy.in)) copy.in = copy.in.length > 0 ? industriesWithFeature("billing") : industriesWithoutFeature("billing");
     return copy;
 }
 

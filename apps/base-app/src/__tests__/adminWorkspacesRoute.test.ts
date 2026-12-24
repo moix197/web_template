@@ -116,8 +116,9 @@ setAuthConfig({
     secret: "",
 });
 
-/** The public industries in registration order: the hidden one and `system` are not among them. */
-const PUBLIC_KEYS = industryRegistry.list.map(({ key }) => key).filter((key) => key !== "pocA" && key !== "system");
+/** Every industry a workspace can have, in registration order, and those anyone may choose. */
+const WORKSPACE_INDUSTRIES = industryRegistry.list.filter(({ key }) => key !== "system").map(({ key, visibility }) => [key, visibility]);
+const PUBLIC_KEYS = WORKSPACE_INDUSTRIES.filter(([, visibility]) => visibility === "public").map(([key]) => key);
 
 function makeGuardResult(overrides: { systemRole?: string; role?: string; tenantId?: string; userId?: string } = {}) {
     return {
@@ -291,10 +292,8 @@ describe("GET /api/admin/workspaces", () => {
     it("returns the operator options to the system owner", async () => {
         const json = await (await get()).json();
         expect(json.err).toBe(false);
-        expect(json.industries.map((option: { value: string; visibility: string }) => [option.value, option.visibility])).toEqual([
-            ...PUBLIC_KEYS.map((key) => [key, "public"]),
-            ["pocA", "internal"],
-        ]);
+        expect(json.industries.map((option: { value: string; visibility: string }) => [option.value, option.visibility])).toEqual(WORKSPACE_INDUSTRIES);
+        expect(WORKSPACE_INDUSTRIES).toEqual(expect.arrayContaining([["workshop", "public"], ["pocA", "internal"]]));
     });
 
     it("refuses a normal user", async () => {
@@ -354,6 +353,7 @@ describe("GET /api/workspaceIndustries (public select, server-side ENABLED_INDUS
 
     it("lists the public industries when ENABLED_INDUSTRIES is unset (same as the client config)", async () => {
         expect(PUBLIC_KEYS).toEqual(expect.arrayContaining(["workshop", "kiosk"]));
+        expect(PUBLIC_KEYS).not.toContain("pocA");
         expect(await list()).toEqual(PUBLIC_KEYS);
     });
 

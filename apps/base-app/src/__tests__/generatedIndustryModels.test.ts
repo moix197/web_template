@@ -183,22 +183,25 @@ beforeEach(() => {
 describe("registry generatedModels", () => {
     it("builds the registry with the fixture and lists its generated categories", () => {
         expect(fixtureRegistry.keys).toContain("fixture_clinic");
-        expect(fixtureRegistry.generatedModelSpecs).toEqual([
+        expect(fixtureRegistry.generatedModelSpecs.filter(({ industry }) => industry === "fixture_clinic")).toEqual([
             { industry: "fixture_clinic", category: "patients", config: patients },
             { industry: "fixture_clinic", category: "visits", config: visits },
         ]);
-        expect(Object.keys(generatedModels)).toEqual(["patients", "visits"]);
+        expect(Object.keys(generatedModels)).toEqual(fixtureRegistry.generatedModelSpecs.map(({ category }) => category));
     });
 
-    it("generates nothing for the shipped registry", () => {
-        expect(industryRegistry.generatedModelSpecs).toEqual([]);
-        expect(buildGeneratedModels({ specs: industryRegistry.generatedModelSpecs, existingModels: {}, counterModel })).toEqual({});
+    it("generates only what the registered industries ask for, and nothing when none does", () => {
+        const asked = industryRegistry.list.flatMap(({ key, generatedModels: keys = [] }) => keys.map((category) => [key, category]));
+        expect(industryRegistry.generatedModelSpecs.map(({ industry, category }) => [industry, category])).toEqual(asked);
+        const quiet = buildIndustryRegistry(industryRegistry.list.filter(({ generatedModels: keys }) => !keys?.length));
+        expect(quiet.generatedModelSpecs).toEqual([]);
+        expect(buildGeneratedModels({ specs: quiet.generatedModelSpecs, existingModels: {}, counterModel })).toEqual({});
     });
 
-    it("leaves the shipped basicModels without generated models", async () => {
+    it("gives basicModels a generated model for those categories only", async () => {
         const actual = await vi.importActual<typeof import("@/data/models/models")>("@/data/models/models");
-        const modelNames = Object.values(actual.basicModels).map((model) => model.modelName);
-        expect(modelNames.filter((name) => name.startsWith("GeneratedCategory_"))).toEqual([]);
+        const generated = Object.entries(actual.basicModels).filter(([, model]) => model.modelName.startsWith("GeneratedCategory_"));
+        expect(generated.map(([category]) => category)).toEqual(industryRegistry.generatedModelSpecs.map(({ category }) => category));
         expect(Object.keys(actual.basicModels)).not.toContain("patients");
         expect(actual.basicModels.contacts.modelName).toBe("Contact");
     });
