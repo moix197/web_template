@@ -260,7 +260,7 @@ describe("POST /api/payments/checkout", () => {
         routeDb({
             plans: [plan],
             merchantAccounts: [merchantAccount],
-            invoices: [makeInvoice({ amountDue: plan.totalPrice, provider: "paypal" })],
+            invoices: [makeInvoice({ amountDue: plan.totalPrice, provider: "paypal", planName: plan.name, planContents: { interval: plan.interval } })],
             checkoutSessions: [stale],
         });
         payments.findOrCreatePaymentInvoice.mockResolvedValue(makeInvoice());
