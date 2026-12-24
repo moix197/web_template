@@ -484,7 +484,7 @@ The old `onFilterChange` prop no longer exists. Update all call sites to pass `o
 
 The platform's standard button. Always prefer `SolidButton` over a raw `<button>` element in app-level code (CLAUDE.md invariant).
 
-**Colours.** By default the button takes the brand colour (`bg-button`, `hover:bg-button-hover`) with a text colour that can be read on it. With another background in `className` it picks white, dark or light text for that background, at rest and under the mouse (`getButtonTextClasses`, `buttonColours.ts`); a text colour in `className` wins. Give a coloured background a hover colour too, else the brand colour shows under the mouse. A `bg-transparent` button should set its own text colour.
+**Colours.** By default the button takes the brand colour (`bg-button`, `hover:bg-button-hover`) with a text colour that can be read on it. With another solid background in `className` (a Tailwind shade, `bg-white`, or `third`, `third-dark`, `primary`, `secondary`, `fourth`, `error`) it picks a text that can be read on it, at rest and under the mouse (`getButtonTextClasses`, `buttonColours.ts`); a text colour in `className` wins. On any other background, such as `bg-success` or a half-transparent one, set the text colour yourself. Give a coloured background a hover colour too, else the brand colour shows under the mouse. A `bg-transparent` button should set its own text colour.
 
 ### Composing with Radix `asChild` triggers
 

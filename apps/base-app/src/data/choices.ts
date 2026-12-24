@@ -49,5 +49,5 @@ export const BOOK_PAGE_TYPE_OPTIONS = [
     { value: "back", name: { en: "Back Cover", es: "Contraportada" } },
 ] as const;
 
-/** With the two older names of the covers, so that a saved book stays valid. */
+/** With the two older names of the covers, which the database took before. The form never offered them. */
 export const BOOK_PAGE_TYPES = [...BOOK_PAGE_TYPE_OPTIONS.map((option) => option.value), "frontCover", "backCover"];

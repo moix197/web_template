@@ -13,6 +13,7 @@
     --color-button-text: #fff;
     --color-button-hover: var(--color-third-dark);
     --color-button-hover-text: #fff;
+    --color-third-dark-text: #fff;
     --color-third-text: var(--color-secondary);
     --color-accent-text: var(--color-secondary);
 }
@@ -38,6 +39,7 @@
         --color-button-text: color(from var(--color-button) xyz-d65 calc(0.9505 * clamp(0, (0.179 - y) * 10000, 1)) clamp(0, (0.179 - y) * 10000, 1) calc(1.089 * clamp(0, (0.179 - y) * 10000, 1)) / 1);
         --color-button-hover: color-mix(in srgb, rgb(from var(--color-third-dark) r g b / 1) 72%, black);
         --color-button-hover-text: color(from var(--color-button-hover) xyz-d65 calc(0.9505 * clamp(0, (0.179 - y) * 10000, 1)) clamp(0, (0.179 - y) * 10000, 1) calc(1.089 * clamp(0, (0.179 - y) * 10000, 1)) / 1);
+        --color-third-dark-text: color(from var(--color-third-dark) xyz-d65 calc(0.9505 * clamp(0, (0.179 - y) * 10000, 1)) clamp(0, (0.179 - y) * 10000, 1) calc(1.089 * clamp(0, (0.179 - y) * 10000, 1)) / 1);
         --color-third-text: color(from var(--color-third) xyz-d65 calc(0.9505 * clamp(0, (0.179 - y) * 10000, 1)) clamp(0, (0.179 - y) * 10000, 1) calc(1.089 * clamp(0, (0.179 - y) * 10000, 1)) / 1);
         --color-accent-text: color(from hsl(var(--accent)) xyz-d65 calc(0.9505 * clamp(0, (0.179 - y) * 10000, 1)) clamp(0, (0.179 - y) * 10000, 1) calc(1.089 * clamp(0, (0.179 - y) * 10000, 1)) / 1);
     }

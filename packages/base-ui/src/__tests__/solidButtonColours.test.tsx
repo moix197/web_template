@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { SolidButton } from "../components/buttons/GeneralButtons";
+import { Combobox } from "../components/forms/Combobox";
 
 vi.mock("@moix197/next-ui", () => ({ Link: () => null }));
 vi.mock("@moix197/base-ui", () => ({ LoadingCont: () => null }));
@@ -27,8 +28,11 @@ describe("SolidButton text colours", () => {
         ["bg-gray-500", "text-white", "hover:text-button-hover-text"],
         ["bg-primary", "text-secondary", "hover:text-button-hover-text"],
         ["bg-primary bg-gray-700", "text-white", "hover:text-button-hover-text"],
-        ["!bg-gray-200 hover:!bg-gray-300", "text-secondary", "hover:text-secondary"],
-        ["!bg-third-dark hover:!bg-third-darker", "text-button-text", "hover:text-secondary"],
+        ["!bg-gray-200 hover:!bg-gray-300", "text-gray-900", "hover:text-gray-900"],
+        ["bg-white", "text-gray-900", "hover:text-button-hover-text"],
+        ["!bg-yellow-500 hover:!bg-green-600", "text-gray-900", "hover:text-gray-900"],
+        ["!bg-third hover:!bg-third-dark", "text-third-text", "hover:text-third-dark-text"],
+        ["!bg-third-dark hover:!bg-third-darker", "text-third-dark-text", "hover:text-secondary"],
         ["!bg-secondary", "text-primary", "hover:text-primary"],
         ["!bg-transparent hover:!bg-red-600", "text-white", "hover:text-white"],
     ])("%s gets %s and %s", (className, text, hoverText) => {
@@ -39,6 +43,13 @@ describe("SolidButton text colours", () => {
         expect(classesOf("bg-transparent hover:bg-transparent")).toEqual(
             expect.arrayContaining(["text-white", "hover:text-secondary", "dark:hover:text-primary"]),
         );
+    });
+
+    it("keeps the text of a searchable select readable on its own hover background", () => {
+        render(<Combobox options={[]} />);
+        const classes = screen.getByRole("combobox").className.split(/\s+/);
+        expect(classes).toEqual(expect.arrayContaining(["hover:bg-fourth", "hover:text-secondary"]));
+        expect(classes).not.toContain("hover:text-accent-text");
     });
 
     it("lets the caller's own text colour win", () => {

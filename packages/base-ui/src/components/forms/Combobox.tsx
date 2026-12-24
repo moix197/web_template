@@ -73,7 +73,7 @@ export function Combobox({
                         role="combobox"
                         aria-expanded={open}
                         className={cn(
-                            "w-full justify-between border-1 border-third-darker hover:bg-fourth data-[state=open]:border-third",
+                            "w-full justify-between border-1 border-third-darker hover:bg-fourth hover:text-secondary data-[state=open]:border-third",
                             className,
                         )}
                         disabled={disabled}

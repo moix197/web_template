@@ -31,6 +31,7 @@ const config: Config = {
                 "button-text": "var(--color-button-text)",
                 "button-hover": "var(--color-button-hover)",
                 "button-hover-text": "var(--color-button-hover-text)",
+                "third-dark-text": "var(--color-third-dark-text)",
                 "third-text": "var(--color-third-text)",
                 "accent-text": "var(--color-accent-text)",
                 info: {

@@ -45,6 +45,7 @@ describe("button text stays readable with any brand colour", () => {
     const surfaces = [
         { name: "button", text: "--color-button-text", surface: "var(--color-button)", share: () => brandShare("--color-button") },
         { name: "button under the mouse", text: "--color-button-hover-text", surface: "var(--color-button-hover)", share: () => brandShare("--color-button-hover") },
+        { name: "button in the plain brand colour", text: "--color-third-dark-text", surface: "var(--color-third-dark)", share: () => 1 },
         { name: "active tab", text: "--color-third-text", surface: "var(--color-third)", share: () => 1 },
         { name: "highlighted choice", text: "--color-accent-text", surface: "hsl(var(--accent))", share: () => 1 },
     ];
