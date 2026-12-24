@@ -71,6 +71,35 @@ describe("updateWorkspaceItem", () => {
         );
     });
 
+    it("answers with what the caller may read, not with the stored document", async () => {
+        actAs("owner");
+        m.updateItemForCaller.mockResolvedValue({ _id: ITEM, name: "Ada", credentials: { key: "secret" } });
+        m.fetchCategoryData.mockResolvedValue({ value: [{ _id: ITEM, name: "Ada" }], allowed: true, message: "" });
+        await expect(updateWorkspaceItem("contacts", ITEM, { name: "Ada" })).resolves.toEqual({ _id: ITEM, name: "Ada" });
+        expect(m.fetchCategoryData).toHaveBeenCalledWith(expect.objectContaining({ category: "contacts", activeTenantId: TENANT, filters: `{"_id":"${ITEM}"}` }));
+    });
+
+    it.each([
+        ["the caller may not read the category", () => m.fetchCategoryData.mockResolvedValue({ value: [], allowed: false, message: "" })],
+        ["the item is out of the caller's sight now", () => m.fetchCategoryData.mockResolvedValue({ value: [], allowed: true, message: "" })],
+        ["another item comes back", () => m.fetchCategoryData.mockResolvedValue({ value: [{ _id: "other", name: "Bob" }], allowed: true, message: "" })],
+        ["the read fails after the change was saved", () => m.fetchCategoryData.mockRejectedValue(new Error("db down"))],
+    ])("answers with the id alone when %s", async (_name, arrange) => {
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        actAs("owner");
+        m.updateItemForCaller.mockResolvedValue({ _id: ITEM, name: "Ada", notes: "private" });
+        arrange();
+        await expect(updateWorkspaceItem("contacts", ITEM, { name: "Ada" })).resolves.toEqual({ _id: ITEM });
+        log.mockRestore();
+    });
+
+    it("a refused or failed update is not hidden", async () => {
+        actAs("owner");
+        m.updateItemForCaller.mockRejectedValue(new Error("not found"));
+        await expect(updateWorkspaceItem("contacts", ITEM, { name: "Ada" })).rejects.toThrow("not found");
+        expect(m.fetchCategoryData).not.toHaveBeenCalled();
+    });
+
     it("writes nothing when the role may not update the category", async () => {
         actAs("videographer");
         await expect(updateWorkspaceItem("contacts", ITEM, { name: "Ada" })).rejects.toMatchObject({ statusCode: 403 });

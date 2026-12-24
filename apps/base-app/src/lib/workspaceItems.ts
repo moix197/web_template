@@ -35,10 +35,25 @@ export async function readWorkspaceItems(category: string, filters: Readonly<Rec
     return result.value;
 }
 
-/** Updates one item as the caller: validation, hooks and events run, and fields they may not change are left out. */
+/** Never throws: the change is saved, so an error here would only invite a second try. */
+async function readBack(category: string, id: string): Promise<DataRecord> {
+    try {
+        const items = await readWorkspaceItems(category, { _id: id });
+        return items.find((item) => String(item._id) === id) ?? { _id: id };
+    } catch (error) {
+        if (!(error instanceof ForbiddenError)) console.error(`[workspaceItems] ${category} updated, but not read back:`, error);
+        return { _id: id };
+    }
+}
+
+/**
+ * Updates one item as the caller: validation, hooks and events run, and fields they may not change are left out.
+ * Returns the item as `readWorkspaceItems` gives it; only its `_id` when the caller may not read it (any more).
+ */
 export async function updateWorkspaceItem(category: string, id: string, data: Record<string, unknown>): Promise<DataRecord> {
     const { userTenant, userToken, tenantId } = resolveCaller(category);
     const permissions = expandPermissions(userTenant.tenantId.industry, userTenant.role);
     if (!hasAnyPerm(permissions, [`${category}:update`])) throw refused(category);
-    return updateItemForCaller({ category, id, data, activeTenant: { _id: tenantId } }, userToken, userTenant);
+    await updateItemForCaller({ category, id, data, activeTenant: { _id: tenantId } }, userToken, userTenant);
+    return readBack(category, id);
 }
