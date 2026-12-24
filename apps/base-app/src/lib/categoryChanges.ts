@@ -37,6 +37,15 @@ function createFormOf(config: CategoryConfig): FormFieldsDef | undefined {
     return createFormValues(create) ? (create as FormFieldsDef) : undefined;
 }
 
+function inputNames(config: CategoryConfig): Set<string> {
+    return new Set([createFormOf(config), config.forms?.update].flatMap((form) => form?.values ?? []).map((field) => field.name));
+}
+
+function sectionNames(config: CategoryConfig): Set<string> {
+    const forms = [createFormOf(config), config.forms?.update];
+    return new Set(forms.flatMap((form) => [...(form?.fieldList ?? []), ...(form?.arrayList ?? [])]).map((section) => section.name));
+}
+
 function isDefinition(column: ItemsTableColumn): column is ItemsTableColumnDef & { readonly value: string } {
     return typeof column === "object" && typeof column.value === "string";
 }
@@ -48,10 +57,15 @@ function fieldNames(config: CategoryConfig): Set<string> {
     return new Set([...namesIn(createFormOf(config)), ...namesIn(config.forms?.update), ...read, ...columns]);
 }
 
+/** Refuses texts that would change nothing: of a field that is gone, of a list section, or `required` without an input. */
 function assertFieldsExist(category: string, config: CategoryConfig, fields: FieldTexts): void {
     const known = fieldNames(config);
-    const missing = Object.keys(fields).filter((name) => !known.has(name));
-    if (missing.length > 0) throw changeError(category, `core has no such field any more: ${missing.join(", ")}`);
+    const inputs = inputNames(config);
+    for (const [name, texts] of Object.entries(fields)) {
+        if (!known.has(name)) throw changeError(category, `core has no such field any more: ${name}`);
+        if (sectionNames(config).has(name)) throw changeError(category, `"${name}" is a list section, its texts cannot be changed`);
+        if (texts.required && !inputs.has(name)) throw changeError(category, `"${name}" is not in a form, so it cannot be required`);
+    }
 }
 
 function assertCanAdd(category: string, config: CategoryConfig, added: readonly ProductCategoryField[]): void {

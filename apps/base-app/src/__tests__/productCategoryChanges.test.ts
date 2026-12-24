@@ -43,6 +43,18 @@ describe("buildCategoryChanges", () => {
         expect(() => change("contacts", { fields: { nope: { label: text("x") } } })).toThrow("core has no such field any more: nope");
     });
 
+    it("refuses texts that would change nothing", () => {
+        const withForms = Object.entries(basicConfigs).flatMap(([key, config]) => (config?.forms?.update?.arrayList ?? []).map((section) => [key, section.name] as const));
+        const [category, section] = withForms[0]!;
+        expect(() => change(category, { fields: { [section]: { label: text("x") } } })).toThrow(`"${section}" is a list section`);
+
+        const contacts = basicConfigs.contacts!;
+        const shown = { ...contacts, itemsTable: { ...contacts.itemsTable!, values: [{ key: "seen", label: text("Seen"), value: "seen" }] } };
+        const changeShown = (texts: object) => () => buildCategoryChanges({ contacts: shown }, { contacts: { fields: { seen: texts } } });
+        expect(changeShown({ label: text("x") })).not.toThrow();
+        expect(changeShown({ required: true })).toThrow('"seen" is not in a form');
+    });
+
     it.each(["email", "tenantId", "scopeId", "a.b", "$where", "__proto__"])("refuses the added field name %s", (name) => {
         expect(() => change("contacts", { addFields: [{ ...birthday, name }] })).toThrow('categoryChanges "contacts"');
     });
