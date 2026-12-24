@@ -160,7 +160,8 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
         category: "subscriptions",
         id: subscription._id.toString(),
         models: basicModels,
-        filterValues: { tenantId: systemTenantId },
+        // Never delete one that was activated in the meantime
+        filterValues: { tenantId: systemTenantId, status: "scheduled" },
     });
 
     // 8. BROADCAST: Notify tenant owner to refresh data

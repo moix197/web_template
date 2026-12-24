@@ -72,7 +72,7 @@ describe("POST /api/subscriptions/cancel-scheduled", () => {
             expect.objectContaining({ category: "checkoutSessions", id: SESSION_ID, filterValues: { tenantId: SYSTEM_TENANT } }),
         );
         expect(db.deleteItemFromDb).toHaveBeenCalledWith(
-            expect.objectContaining({ category: "subscriptions", id: SCHEDULED_ID, filterValues: { tenantId: SYSTEM_TENANT } }),
+            expect.objectContaining({ category: "subscriptions", id: SCHEDULED_ID, filterValues: { tenantId: SYSTEM_TENANT, status: "scheduled" } }),
         );
     });
 });

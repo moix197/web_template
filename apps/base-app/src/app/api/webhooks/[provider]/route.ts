@@ -34,6 +34,14 @@ function hasMapPaymentStatus(provider: PaymentProvider): provider is StatusMappi
     return Boolean(readProperty(provider, "mapPaymentStatus"));
 }
 
+function parseWebhookJson(rawBody: string): unknown {
+    try {
+        return JSON.parse(rawBody);
+    } catch {
+        return NextResponse.json({ err: true, status: "error", message: "The body is not JSON" }, { status: 400 });
+    }
+}
+
 /**
  * Dynamic, provider-agnostic webhook route.
  *
@@ -76,7 +84,8 @@ async function handleWebhook(
 
     const rawBody = await readWebhookBody(req);
     if (rawBody instanceof Response) return rawBody;
-    const body: unknown = JSON.parse(rawBody);
+    const body = parseWebhookJson(rawBody);
+    if (body instanceof Response) return body;
     const systemTenantId = requireSystemTenantId();
 
     // Convert Next.js Headers to a plain object (providers use bracket access).

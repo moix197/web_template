@@ -370,6 +370,22 @@ describe("processPaymentWebhook", () => {
         expect(mockDeps.updateItemFromDb).not.toHaveBeenCalled();
     });
 
+    it.each([
+        ["refunded", "paid"],
+        ["refunded", "pending"],
+        ["paid", "pending"],
+    ] as const)("a late event does not turn a %s transaction back to %s", async (stored, late) => {
+        mockDeps.getDataFromDb
+            .mockResolvedValueOnce([{ ...fakeInvoice, status: stored }])
+            .mockResolvedValueOnce([{ _id: "txn1", status: stored }])
+            .mockResolvedValue([]);
+        mockDeps.updateItemFromDb.mockResolvedValue({ matchedCount: 1 });
+
+        await processPaymentWebhook({ ...baseParams, status: late }, mockDeps);
+
+        expect(mockDeps.updateItemFromDb).not.toHaveBeenCalledWith(expect.objectContaining({ category: "transactions" }));
+    });
+
     it("does not create duplicate when transaction already exists", async () => {
         const existingTxn = { _id: "txn1", status: "pending" };
 

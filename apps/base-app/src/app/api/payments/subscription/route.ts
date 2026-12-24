@@ -383,13 +383,29 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         // existing scheduled downgrade instead of inserting a second one. The
         // partial unique index (tenantId, parent_id | status "scheduled")
         // makes a concurrent second insert fail; it then reuses the winner.
-        const write = await writeScheduledDowngrade({
-            existingId: scheduledSubscription?._id.toString(),
-            scheduledData,
-            systemTenantId,
-            userTenantId,
-        });
+        // Without a scheduled plan the current one must not end.
+        const keepCurrentPlan = () =>
+            updateItemFromDb({
+                category: "subscriptions",
+                id: currentSubscription._id.toString(),
+                data: { cancelAt: currentSubscription.cancelAt ?? null },
+                models: basicModels,
+                filterValues: { tenantId: systemTenantId, cancelAt: periodEnd },
+            });
+        let write: Awaited<ReturnType<typeof writeScheduledDowngrade>>;
+        try {
+            write = await writeScheduledDowngrade({
+                existingId: scheduledSubscription?._id.toString(),
+                scheduledData,
+                systemTenantId,
+                userTenantId,
+            });
+        } catch (error) {
+            await keepCurrentPlan();
+            throw error;
+        }
         if (!write) {
+            await keepCurrentPlan();
             return {
                 err: true,
                 message:

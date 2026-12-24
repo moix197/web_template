@@ -11,6 +11,7 @@ import {
     type CheckoutSessionDoc,
     type InvoiceDoc,
     type MerchantAccountDoc,
+    type TransactionDoc,
 } from "@moix197/payments/server";
 import { z } from "zod";
 
@@ -106,6 +107,16 @@ async function captureCheckout(): Promise<CaptureResponse> {
 
     // A settled invoice is never captured again (no double charge).
     assertInvoiceChargeable(invoice);
+    // An earlier capture PayPal has not settled yet may still pay it.
+    const pendingCaptures = await getDataFromDb<TransactionDoc>({
+        category: "transactions",
+        data: { tenantId, invoiceId: invoice._id.toString(), status: "pending" },
+        limit: 1,
+        models: basicModels,
+    });
+    if (pendingCaptures?.length) {
+        return { err: true, message: "A payment for this invoice is already being processed" };
+    }
     // Never charge while the transaction could not be recorded idempotently.
     await requirePaymentIndexes();
 
@@ -137,8 +148,14 @@ async function captureCheckout(): Promise<CaptureResponse> {
         { getDataFromDb, addItemToDb, updateItemFromDb },
     );
 
+    if (capture.status === "failed") {
+        return { err: true, message: "The payment was not completed. You have not paid this invoice." };
+    }
     return {
-        message: "Payment captured successfully",
+        message:
+            result.invoiceStatus === "paid"
+                ? "Payment captured successfully"
+                : "Payment received, but not confirmed yet. The invoice is updated when it is.",
         data: {
             transactionId: result.transaction._id.toString(),
             invoiceStatus: result.invoiceStatus,

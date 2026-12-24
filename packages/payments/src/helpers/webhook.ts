@@ -178,6 +178,12 @@ function isCaptureSufficientForInvoice(
     return check.sufficient;
 }
 
+/** A late or repeated event never undoes these: a refund is final, and a payment is not pending again. */
+function transactionStatusesKept(incoming: PaymentStatus): PaymentStatus[] {
+    if (incoming === "refunded") return [];
+    return incoming === "pending" ? ["paid", "refunded"] : ["refunded"];
+}
+
 async function upsertPaymentTransaction(
     params: ProcessPaymentWebhookParams,
     invoice: InvoiceDoc,
@@ -223,11 +229,14 @@ async function upsertPaymentTransaction(
         }
     }
 
+    const kept = transactionStatusesKept(status);
+    if (transaction.status && kept.includes(transaction.status)) return { transaction, isNewTransaction: false };
     assertWriteMatched(await updateItemFromDb({
         category: "transactions",
         id: transaction._id.toString(),
         data: { status, amount, currency, meta: params.meta },
-        filterValues: { tenantId },
+        // Refunded in between: nothing matches, and the provider's retry finds it refunded.
+        filterValues: { tenantId, status: { $nin: kept } },
         models,
     }), "transaction");
     return { transaction, isNewTransaction: false };

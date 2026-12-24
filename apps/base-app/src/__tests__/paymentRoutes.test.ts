@@ -184,6 +184,41 @@ describe("POST /api/payments/capture", () => {
         expect(db.updateItemFromDb).not.toHaveBeenCalled();
     });
 
+    it("does not capture a second order while an earlier capture is pending", async () => {
+        routeDb({
+            checkoutSessions: [session],
+            invoices: [makeInvoice()],
+            merchantAccounts: [merchantAccount],
+            transactions: [{ _id: "txn0", status: "pending" }],
+        });
+
+        const json = await (await post(capturePOST, { orderId: "ORDER-2" })).json();
+
+        expect(json).toMatchObject({ err: true, message: expect.stringContaining("being processed") });
+        expect(provider.capturePayment).not.toHaveBeenCalled();
+        expect(db.getDataFromDb).toHaveBeenCalledWith(expect.objectContaining({
+            category: "transactions", data: { tenantId: TENANT, invoiceId: INVOICE_ID, status: "pending" },
+        }));
+    });
+
+    it.each([
+        ["failed", "void", true, "not completed"],
+        ["pending", "pending", false, "not confirmed yet"],
+        // Short: captured, but it does not cover the invoice
+        ["paid", "pending", false, "not confirmed yet"],
+        ["paid", "paid", false, "captured successfully"],
+    ])("a %s capture that leaves the invoice %s says so", async (status, invoiceStatus, err, message) => {
+        routeDb({ checkoutSessions: [session], invoices: [makeInvoice()], merchantAccounts: [merchantAccount] });
+        provider.capturePayment.mockResolvedValue({ captureId: "CAP-1", status, amount: 57, currency: "USD" });
+        payments.processPaymentWebhook.mockResolvedValue({ transaction: { _id: "txn1" }, invoiceStatus });
+
+        const json = await (await post(capturePOST, { orderId: "ORDER-1" })).json();
+
+        expect(Boolean(json.err)).toBe(err);
+        expect(json.message).toContain(message);
+        expect(payments.processPaymentWebhook).toHaveBeenCalledTimes(1);
+    });
+
     it("rejects a non-string orderId before any DB read", async () => {
         const res = await post(capturePOST, { orderId: { $ne: null } });
 
@@ -797,6 +832,10 @@ describe("POST /api/payments/subscription downgrade", () => {
 
         expect(json.err).toBe(true);
         expect(db.updateItemFromDb).not.toHaveBeenCalledWith(expect.objectContaining({ id: SCHEDULED_ID }));
+        // Nothing was scheduled, so the current plan must not end either
+        expect(db.updateItemFromDb).toHaveBeenLastCalledWith(
+            expect.objectContaining({ id: CURRENT_ID, data: { cancelAt: null }, filterValues: { tenantId: SYSTEM_TENANT, cancelAt: periodEnd } }),
+        );
     });
 
     it("refuses when the scheduled row was activated in between (update matched nothing)", async () => {
