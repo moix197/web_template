@@ -100,11 +100,11 @@ When `triggerAfterHooks: true`, the created items' own `afterNew` hooks fire rec
     category: "projects",
     itemId: "_id",                    // Direct ID match, OR
     filter: { _id: "linkedTaskId" },  // Filter-based match
-    insertedItemValues: { dataId: "weddingsId" },
-    staticValues: { dataModel: "Wedding" },
+    insertedItemValues: { dataId: "visitsId" },
+    staticValues: { dataModel: "Visit" },
 }
 ```
-`insertedItemValues` values ending in `Id` (`weddingsId`) are `<category>Id` references to an item inserted earlier in the same hook run, resolved on both the transactional and the sequential path; an unresolvable one throws (a placeholder is never written). The sequential path (one operation, or no `transactionCb`) keeps each insert's `modelKey`.
+`insertedItemValues` values ending in `Id` (`visitsId`) are `<category>Id` references to an item inserted earlier in the same hook run, resolved on both the transactional and the sequential path; an unresolvable one throws (a placeholder is never written). The sequential path (one operation, or no `transactionCb`) keeps each insert's `modelKey`.
 
 **`preventDuplicateCreate`** — Idempotency guard that checks for existing records before insert. Place in `beforeNew`. String `matchFields` values are paths (`user.` / `userTenant.` on the user context, others on the item); non-strings are literals. Every match field is required: an absent or empty value rejects the create (it never falls back to the path string).
 ```typescript

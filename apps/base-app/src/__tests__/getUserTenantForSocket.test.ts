@@ -65,7 +65,7 @@ describe("/api/getUserTenantForSocket", () => {
         expect(auth.tenantRolesFrom()).not.toHaveLength(0);
     });
 
-    // Regression: only "owner" and "videographer" were admitted, so members and
+    // Regression: only "owner" and "technician" were admitted, so members and
     // admins of every other industry got no live updates.
     it.each([
         ["workshop", "admin"], ["workshop", "powerAdmin"], ["workshop", "coordinator"], ["workshop", "technician"], ["workshop", "apprentice"],

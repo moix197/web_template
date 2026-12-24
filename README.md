@@ -99,7 +99,7 @@ Everything that makes this app a particular product lives in four reserved folde
 | Name, tab title, description, browser bar colours, colour of emails | `packages/product/brand.ts` |
 | Page colours, light and dark; quick menu, message box and sign-in links | `packages/product/theme.css` |
 | Menu, footer and social links of the public pages | `packages/product/navigation.ts` |
-| Landing page texts (they mention the name too) | `packages/product/landing.ts`, `faq.tsx` |
+| Landing page texts (they mention the name too) | `packages/product/landing.ts` |
 | Text next to the sign-in form | `packages/product/signInPanel.ts` (today it repeats the landing texts) |
 | Landing page layout, its search-engine texts (they mention the name too), own pages | `apps/base-app/src/app/(product)/` |
 | Icons (keep the file names) and own images | `apps/base-app/public/product/` |
@@ -135,7 +135,7 @@ Rules, checked by `apps/base-app/src/__tests__/productBoundary.test.ts`:
 
 **Still in core:** public API routes (no sign-in), demo data (`npm run seed:demo`), `npm run new:industry`, allowing something core's headers block (such as the camera), and email texts beyond English and Spanish.
 
-**Tests.** Core's tests run with a small neutral example app (`apps/base-app/src/__tests__/exampleApp/`: a `workshop` with repairs, appointments and inspections, and an empty `kiosk`) in place of what the app set, so an app that adds, changes or removes industries keeps them green. A core test uses the example's names, never the app's. The app's own tests go in `apps/base-app/src/__tests__/product/` (today weddings, gyms and Timioo; database tests in `integration/product/`). `productSettings.test.ts` loads what the app really set, and `productRoutes.test.ts` checks its API routes.
+**Tests.** Core's tests run with a small neutral example app (`apps/base-app/src/__tests__/exampleApp/`: a `workshop` with repairs, appointments and inspections, and an empty `kiosk`) in place of what the app set, so an app that adds, changes or removes industries keeps them green. A core test uses the example's names, never the app's. The app's own tests go in `apps/base-app/src/__tests__/product/` (today one small example; database tests in `integration/product/`). `productSettings.test.ts` loads what the app really set, and `productRoutes.test.ts` checks its API routes.
 
 ## ⚡ Core Features
 
@@ -229,17 +229,17 @@ const eventProjects = {
     },
 };
 
-// Videography projects
-const videographyProjects = {
+// Repair projects
+const repairProjects = {
     data: {
-        name: "videography-projects",
+        name: "repair-projects",
         model: "projects", // ← Same database table
     },
     forms: {
         create: [
-            { name: "shootDate", type: "date" },
+            { name: "visitDate", type: "date" },
             { name: "equipment", type: "text" },
-            { name: "deliverables", type: "text" },
+            { name: "parts", type: "text" },
         ],
     },
 };
@@ -252,12 +252,12 @@ Create nested, expandable navigation menus with dual-purpose interaction and aut
 **Parent Configuration:**
 
 ```typescript
-// the industry's config/video_projects.ts
-const video_projects = {
+// the industry's config/repair_projects.ts
+const repair_projects = {
     data: {
-        name: "video_projects",
-        pluralName: "Video Projects",
-        icon: FaCamera,
+        name: "repair_projects",
+        pluralName: "Repair Projects",
+        icon: FaTools,
         menuPosition: 1, // Position in nav
     },
     // ... rest of config
@@ -267,12 +267,12 @@ const video_projects = {
 **Child Configurations:**
 
 ```typescript
-// the industry's config/video_tasks.ts
-const video_tasks = {
+// the industry's config/repair_tasks.ts
+const repair_tasks = {
     data: {
-        name: "video_tasks",
-        pluralName: "Video Tasks",
-        navParent: "video_projects", // ← Nest under parent
+        name: "repair_tasks",
+        pluralName: "Repair Tasks",
+        navParent: "repair_projects", // ← Nest under parent
         navOrder: 1, // ← Order within parent (optional)
     },
 };
@@ -282,7 +282,7 @@ const events = {
     data: {
         name: "events",
         pluralName: "Events",
-        navParent: "video_projects", // ← Same parent
+        navParent: "repair_projects", // ← Same parent
         navOrder: 2,
     },
 };
@@ -292,8 +292,8 @@ const events = {
 
 ```
 🏠 Home
-📹 Video Projects [clickable + expandable]
-  ✅ Video Tasks
+🔧 Repair Projects [clickable + expandable]
+  ✅ Repair Tasks
   📅 Events
 ⚙️ Settings
 ```
@@ -502,7 +502,7 @@ export default defineIndustry({
 - The `Tenant.industry` enum and `Industry` type (`Tenants.model.ts`): every registry key plus the legacy keys. A deployment subset may filter the select, never the enum (stored tenants must stay valid).
 - `industryRoleRegistry` (`data/roles/registry.ts`, built by `buildIndustryRoleRegistry` in `data/roles/standardRoles.ts`): the hand-written sets first, then the preset for each `standard` entry. It throws `Role registry: …` at module load when a `custom` entry has no hand-written set, a hand-written set has no entry, or a `standard` entry also has a hand-written set.
 - The dashboard nav (`DashboardContext.tsx`, via `industries/_core/dashboardNav.ts`): `common` (`COMMON_NAV_CATEGORIES`) plus one bucket per registry key, filtered by `navCategories ?? Object.keys(categories)` in config order. The empty and loading configs have one empty bucket per key. Adding an industry needs no edit in `DashboardContext.tsx`.
-- The nav metadata (`buildConfigMetadata`): the icon is read from each category's own `data.icon` for the active industry (the API cannot send components). This is an intended change: `applied_plans`, `applied_expenses` and `applied_addons` now show the icon their config declares. Local `itemsTable.customActions` are merged back only when an action holds a function value (today: weddings `tasks`).
+- The nav metadata (`buildConfigMetadata`): the icon is read from each category's own `data.icon` for the active industry (the API cannot send components). This is an intended change: `applied_plans`, `applied_expenses` and `applied_addons` now show the icon their config declares. Local `itemsTable.customActions` are merged back only when an action holds a function value (today: none).
 
 **Standard role preset** (`buildStandardRoles(ownCategoryKeys)`; "own" = the keys of the entry's `categories`). Only `owner` has `globalVisibility` and field limits:
 
@@ -640,7 +640,7 @@ dashboardWidgets: {
 -   `getByPath` - Nested field access helper
 -   `Link` - Navigation
 
-**See:** `packages/product/weddings/home.ts` for a complete working example of an industry home config.
+**See:** `packages/product/services/home.ts` for a complete working example of an industry home config.
 
 ## Relationships Collection
 
@@ -662,14 +662,14 @@ updatedAt: Date
 Relationship Types:
 
 -   child_of - Hierarchical parent-child (task → project)
--   has_data - Data association (project → wedding)
+-   has_data - Data association (project → event)
 -   member_of - Access membership (userTenant → scope)
 
 Auto-Creation:
 Relationships are automatically created via afterNew hooks with recursive execution:
 
 -   **Tasks**: Creates `child_of` relationship to parent
--   **Weddings**: Creates `has_data` relationship to project
+-   **Events**: Creates `has_data` relationship to project
 -   **Memberships**: Creates `member_of` relationship to scope
 -   **Applied Addons**: Creates `applied_to` relationship to parent
 -   **Applied Plans**: Creates `applied_to` relationship to parent
@@ -677,13 +677,13 @@ Relationships are automatically created via afterNew hooks with recursive execut
 **Recursive Hook Execution**:
 Nested items now automatically trigger their own afterNew hooks!
 
-Example - Creating a videography project:
+Example - Creating a project that has events:
 
 1. Project created (depth 0)
 2. Project's afterNew → creates task with `triggerAfterHooks: true` (depth 1)
 3. Task's afterNew → creates relationship automatically (depth 2) ✅
-4. Project's afterNew → creates wedding with `triggerAfterHooks: true` (depth 1)
-5. Wedding's afterNew → creates relationship automatically (depth 2) ✅
+4. Project's afterNew → creates event with `triggerAfterHooks: true` (depth 1)
+5. Event's afterNew → creates relationship automatically (depth 2) ✅
 6. Project's afterNew → creates membership with `triggerAfterHooks: true` (depth 1)
 7. Membership's afterNew → creates relationship automatically (depth 2) ✅
 
@@ -774,7 +774,7 @@ beforeNew: [
             "owner.id": "userTenant._id",
         },
         staticValues: {
-            industry: "wedding_videography",
+            industry: "workshop",
             status: "active",
         },
         fromDbValues: [
@@ -1116,9 +1116,9 @@ The system supports **flexible, industry-specific date milestones** through a `d
 
 Different industries need different date milestones:
 
--   **Weddings**: Lead date, booked date, ceremony date, reception date
--   **Gyms**: Membership start, trial end, renewal date
--   **Video Production**: Shoot date, edit due, delivery date
+-   **Events**: Lead date, booked date, opening date, closing date
+-   **Subscriptions**: Membership start, trial end, renewal date
+-   **Repairs**: Visit date, parts due, delivery date
 -   **Consulting**: Discovery call, proposal sent, contract signed, project start
 
 ### Model Structure
@@ -1129,8 +1129,8 @@ Both **Projects** and **Tasks** support flexible dates:
 // DateEntry interface (shared by both models)
 interface DateEntry {
     _id?: ObjectId;
-    kind: string;        // "lead" | "booked" | "event" | "ceremony" | custom
-    label?: string;      // Human-readable: "Lead created", "Wedding ceremony"
+    kind: string;        // "lead" | "booked" | "event" | "opening" | custom
+    label?: string;      // Human-readable: "Lead created", "Opening"
     utc: Date;           // Canonical timestamp (required)
     tz?: string;         // IANA timezone: "America/Chicago"
     meta?: object;       // Optional metadata
@@ -1183,10 +1183,10 @@ const updatedDates = setDateByKind(
 );
 
 // Get a specific date
-const ceremonyDate = getDateByKind(wedding.dates, "ceremony");
-console.log(ceremonyDate?.utc); // Date object
-console.log(ceremonyDate?.label); // "Wedding ceremony"
-console.log(ceremonyDate?.tz); // "America/Chicago"
+const openingDate = getDateByKind(event.dates, "opening");
+console.log(openingDate?.utc); // Date object
+console.log(openingDate?.label); // "Opening"
+console.log(openingDate?.tz); // "America/Chicago"
 
 // Get latest milestone
 const lastMilestone = getLatestDate(project.dates);
@@ -1203,12 +1203,12 @@ const updatedDates = removeDateByKind(project.dates, "lead");
 
 ### Industry Examples
 
-**Wedding Videography**:
+**Event**:
 
 ```typescript
-// Wedding project with multiple ceremony dates
-const weddingProject = {
-    title: "Smith Wedding",
+// Event project with several dates
+const eventProject = {
+    title: "Smith Conference",
     startsAt: new Date("2025-06-01"), // Start prep work
     dueAt: new Date("2025-07-15"), // Final delivery
     dates: [
@@ -1225,14 +1225,14 @@ const weddingProject = {
             tz: "America/New_York",
         },
         {
-            kind: "ceremony",
-            label: "Wedding ceremony",
+            kind: "opening",
+            label: "Opening",
             utc: new Date("2025-06-20T18:00:00"),
             tz: "America/Chicago",
         },
         {
-            kind: "reception",
-            label: "Reception start",
+            kind: "closing",
+            label: "Closing talk",
             utc: new Date("2025-06-20T19:00:00"),
             tz: "America/Chicago",
         },
@@ -1240,10 +1240,10 @@ const weddingProject = {
 };
 ```
 
-**Gym Membership**:
+**Membership**:
 
 ```typescript
-// Gym member project
+// Membership project
 const memberProject = {
     title: "John Smith Membership",
     startsAt: new Date("2025-01-01"), // Membership start
@@ -1269,7 +1269,7 @@ const memberProject = {
         },
         {
             kind: "assessment",
-            label: "Initial fitness assessment",
+            label: "First assessment",
             utc: new Date("2025-01-05"),
             tz: "America/Los_Angeles",
         },
@@ -1369,7 +1369,7 @@ Grant broad access to all instances of a category:
 
 ```typescript
 // roles/registry.ts
-weddings: {
+workshop: {
     owner: {
         // Full access to all categories
         permissions: ["projects:*", "contacts:*", "payments:*"]
@@ -1388,8 +1388,8 @@ weddings: {
 Restrict permissions based on parent category context using `fieldPermissions`:
 
 ```typescript
-weddings: {
-    videographer: {
+workshop: {
+    technician: {
         // Category-level: Can work with tasks
         permissions: ["tasks:*"],
 
@@ -1407,7 +1407,7 @@ weddings: {
             fileSystem: {
                 read: {
                     tasks: ["*"],              // Can see files on tasks
-                    // No access to files on projects/weddings
+                    // No access to files on projects/events
                 }
             }
         }
@@ -1459,17 +1459,17 @@ weddings: {
 
     Result:
 
-    - ✅ Can **create** comments on tasks, projects, weddings (category-level)
+    - ✅ Can **create** comments on tasks, projects, events (category-level)
     - ✅ Can **read** comments on tasks (scope-based)
     - ✅ Can **read** comments on projects (scope-based)
-    - ❌ Cannot **read** comments on weddings (no scope permission)
+    - ❌ Cannot **read** comments on events (no scope permission)
 
 3. **Automatic Related Items Filtering:**
 
     Related items in forms are automatically filtered based on permissions:
 
     ```typescript
-    // Videographer viewing a task
+    // Technician viewing a task
     // Has: fieldPermissions.comments.read.tasks: ["*"]
 
     // Config returned to frontend:
@@ -1477,7 +1477,7 @@ weddings: {
         { name: "comments", ... }  // ✅ Included
     ]
 
-    // Same videographer viewing a project
+    // Same technician viewing a project
     // No permission for comments on projects
 
     // Config returned to frontend:
@@ -1486,11 +1486,11 @@ weddings: {
 
 #### Real-World Example
 
-Wedding videography business with restricted access:
+A workshop with restricted access:
 
 ```typescript
-weddings: {
-    videographer: {
+workshop: {
+    technician: {
         permissions: ["tasks:*", "interests:create"],
 
         fieldPermissions: {
@@ -1553,7 +1553,7 @@ Registry-based configuration that allows specific roles to see **ALL items** in 
 
 ```typescript
 // apps/base-app/src/data/roles/registry.ts
-weddings: {
+workshop: {
     owner: {
         permissions: ["projects:*", "tasks:*", ...],
         globalVisibility: ["*"],  // See all items in ALL categories
@@ -1569,7 +1569,7 @@ weddings: {
         globalVisibility: ["projects"],  // Only see all projects
     },
 
-    videographer: {
+    technician: {
         permissions: ["tasks:read"],
         // No globalVisibility - sees only assigned items
     }
@@ -1617,7 +1617,7 @@ weddings: {
     }
     ```
 
-**Shipped roles:** the owner of every industry (hand-written and `roles: "standard"`) and the weddings `powerAdmin` and `admin` have `["*"]`. A role without it that reads a category with no `data.scope` gets only rows whose `userTenantId` is its own, so for collections without that field (invites, invoices, subscriptions) the list is empty: list the category in `globalVisibility`, or set `data.scope: "all"`.
+**Shipped roles:** the owner of every industry (hand-written and `roles: "standard"`) has `["*"]`. A role without it that reads a category with no `data.scope` gets only rows whose `userTenantId` is its own, so for collections without that field (invites, invoices, subscriptions) the list is empty: list the category in `globalVisibility`, or set `data.scope: "all"`.
 
 **Personal data:** `data.scope: "userOnly"` (`notifications`, `userPreferences`, `filterPresets`) always stays limited to the current user, also for `["*"]`.
 
@@ -2307,14 +2307,14 @@ strategy: "queue";
 **Auto-strategy** (recommended for most cases):
 
 ```typescript
-// In config (e.g., wedding_videography_tasks.ts)
+// In config (e.g., repair_tasks.ts)
 afterNew: [
     {
         type: "sendEmail",
         // strategy: "auto" is default (≤3 sequential, >3 queue)
         recipients: {
             type: "roles",
-            roles: ["videographer"],
+            roles: ["technician"],
         },
         email: {
             subject: "New task: {title}",
@@ -2328,7 +2328,7 @@ afterNew: [
     },
 ];
 
-// Result: 10 videographers → auto-selects "queue" strategy
+// Result: 10 technicians → auto-selects "queue" strategy
 // Console: [sendEmails] Auto-selected strategy: queue (10 recipients)
 ```
 
@@ -2472,15 +2472,15 @@ afterUpdate: [
 ];
 ```
 
-**Example 2: Broadcast to Videographers** (auto-selects queue)
+**Example 2: Broadcast to Technicians** (auto-selects queue)
 
 ```typescript
-// When new task created, notify all videographers
+// When new task created, notify all technicians
 afterNew: [
     {
         type: "sendEmail",
         // Auto selects "queue" (10+ recipients)
-        recipients: { type: "roles", roles: ["videographer"] },
+        recipients: { type: "roles", roles: ["technician"] },
         email: {
             subject: "New task available: {title}",
             body: "Check out this new task",
@@ -3262,7 +3262,7 @@ visibility: {
             allowTenantOwner: true,
         },
         production_team: {
-            allowedRoles: ["owner", "admin", "videographer"],
+            allowedRoles: ["owner", "admin", "technician"],
             allowCreator: true,
             allowOwner: true,
             allowAssignees: true,
@@ -3296,10 +3296,10 @@ Access is mirrored to sibling items that share a common field value:
 
 ```typescript
 {
-    category: "weddings",
+    category: "events",
     relationField: "projectId",     // Use task.projectId as match value
     strategy: "indirect",
-    matchField: "projectId",        // Find weddings where wedding.projectId = task.projectId
+    matchField: "projectId",        // Find events where event.projectId = task.projectId
     mirrorFields: ["assignees"],
 }
 ```
@@ -3318,8 +3318,8 @@ accessMirroring: {
             mirrorFields: ["assignees"],
         },
         {
-            category: "weddings",
-            relationField: "projectId",     // Indirect: task.projectId = wedding.projectId
+            category: "events",
+            relationField: "projectId",     // Indirect: task.projectId = event.projectId
             strategy: "indirect",
             matchField: "projectId",        // Field to match on in target collection
             mirrorFields: ["assignees"],
@@ -3333,10 +3333,10 @@ accessMirroring: {
 -   **With `relationField`**: Uses `sourceDoc[relationField]` (e.g., `task.projectId`)
 -   **Without `relationField`**: Uses `sourceDoc._id` (e.g., `project._id`)
 
-**Real-World Example**: When a videographer is assigned to a task:
+**Real-World Example**: When a technician is assigned to a task:
 
 1. **Direct mirroring**: Gets access to parent project (`task.projectId → projects._id`)
-2. **Indirect mirroring**: Gets access to sibling wedding (`task.projectId = wedding.projectId`)
+2. **Indirect mirroring**: Gets access to sibling event (`task.projectId = event.projectId`)
 3. `mirroredAssignees` field updated on all target items
 
 ### ✨ Latest Enhancement: Automatic Cleanup
@@ -3695,7 +3695,7 @@ When assignees are updated, the system:
 
 // Custom action errors
 {
-    error: "Custom action type 'invalidHook' not found in 'weddings' hooks";
+    error: "Custom action type 'invalidHook' not found in 'orders' hooks";
 }
 ```
 
@@ -4039,7 +4039,7 @@ See `EXAMPLE_DATE_NOTIFICATIONS.md` for complete worker implementations for proj
 
 ## 🔧 Custom Actions API
 
-Execute backend operations from field list UI elements (e.g., create tasks from wedding segments).
+Execute backend operations from field list UI elements (e.g., create tasks from an event's segments).
 
 ### Hook-Based Actions
 
@@ -5041,7 +5041,7 @@ Containers automatically restart if health checks fail.
 
 -   **Issue**: Multiple configs for same model causing conflicts
 -   **Fix**: Ensure `model` field points to correct collection
--   **Example**: `model: "projects"` for both event-projects and videography-projects
+-   **Example**: `model: "projects"` for both event-projects and repair-projects
 
 ### Database Connection
 
@@ -5057,16 +5057,9 @@ Containers automatically restart if health checks fail.
 
 ## 📚 Example Industries
 
-### Wedding Industry
+The shipped example is `services` (orders and visits, `packages/product/services/`). Others that fit:
 
--   **Planners**: Event management workflows
--   **Photographers**: Shoot scheduling and galleries
--   **Videographers**: Production tracking
--   **Vendors**: Service coordination
-
-### Service Industries
-
--   **Gyms**: Member management
+-   **Workshops**: Repairs and appointments
 -   **Consulting**: Project tracking
 -   **Agencies**: Client management
 

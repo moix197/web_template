@@ -15,7 +15,7 @@ import { registerPackageTools } from "./tools/packageTools.js";
 /** One instance serves one transport: stdio creates one, http one per request. */
 export function createServer(): McpServer {
     const server = new McpServer({
-        name: "timioo",
+        name: "web-template",
         version: "1.1.0",
     });
 

@@ -270,7 +270,7 @@ describe("buildContext", () => {
 
     it("returns a valid ContextData shape on happy path", async () => {
         const contact = makeContact();
-        const repair = { _id: "w1", title: "Smith Wedding" };
+        const repair = { _id: "w1", title: "Smith Repair" };
         const plan = { _id: "ap1", planName: "Gold" };
         const threadEmail = {
             subject: "Follow up",

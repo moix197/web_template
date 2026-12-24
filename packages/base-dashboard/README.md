@@ -487,7 +487,7 @@ useEffect(() => {
 
 **Use when:** a list view needs a "hover to prefetch" affordance for a single item — the user hovers on a row, and the detail page's main item plus all of its `showAtMain` / `showAtMainTop` related entries need to land in the cache before the user actually clicks.
 
-**Parent scope:** each related request carries `parentCategory: category, parentItemId: item._id` (same as `useRelatedItemsData`), so parent-scoped grants (e.g. tasks → comments for editor/videographer) resolve on prefetch. A denied parent-scoped bulk entry is left uncached (status `invalidated`) instead of being cached as an empty list.
+**Parent scope:** each related request carries `parentCategory: category, parentItemId: item._id` (same as `useRelatedItemsData`), so parent-scoped grants (e.g. tasks → comments for a technician) resolve on prefetch. A denied parent-scoped bulk entry is left uncached (status `invalidated`) instead of being cached as an empty list.
 
 **What it does:** collapses what would otherwise be N parallel `getAllItems` GETs (one for the main item + one per `showAtMain` / `showAtMainTop` related entry) into a single POST to `/api/getBulkData`. For a category with ~6 related items this turns 7 round-trips into 1. Results are written into the same cache slots the detail page reads from, so the subsequent navigation renders with zero additional network requests for those entries.
 
@@ -505,7 +505,7 @@ prefetchItemBundle(
 **Parameters:**
 
 - `bulkFetch` — the `ctx.bulkFetch` function read from `DashboardDataContext`. Stable-identity across cache mutations (`useCallback` with `[activeTenantId]`), so it is safe to capture in a hover handler without thrashing.
-- `options.category` — the list-row's config category (e.g. `"projects"`, `"weddings"`).
+- `options.category` — the list-row's config category (e.g. `"projects"`, `"visits"`).
 - `options.item` — the **full list-row document**, not just `_id`. Used to (a) extract `_id` for the main-item request and (b) resolve `passedValue`-dependent related entries via `getByPath(item, r.passedValue)`.
 - `options.config` — the dashboard `config` object (also read from `ctx`). The helper walks `config[category].forms.update.related` to enumerate related entries.
 

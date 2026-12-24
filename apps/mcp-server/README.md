@@ -1,6 +1,6 @@
-# timioo MCP Server
+# web-template MCP Server
 
-Config-aware MCP server for the timioo platform. Provides tools and resources that expose config categories, RBAC, models, packages, and search — so Claude Code can understand the codebase without reading raw files.
+Config-aware MCP server for this template. Provides tools and resources that expose config categories, RBAC, models, packages, and search — so Claude Code can understand the codebase without reading raw files.
 
 ## Setup
 

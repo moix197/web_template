@@ -500,4 +500,4 @@ To make a config fully bilingual, replace every user-facing string property with
 }
 ```
 
-After editing the config, run `mcp__timioo__validate_config` to confirm the shape is still valid.
+After editing the config, run `mcp__web-template__validate_config` to confirm the shape is still valid.

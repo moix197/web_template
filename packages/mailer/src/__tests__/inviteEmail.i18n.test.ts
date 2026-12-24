@@ -105,9 +105,9 @@ describe("buildInviteEmailContent", () => {
     });
 
     it("includes workspaceName in the body", () => {
-        const tenant = makeTenant({ language: "es", name: "Bodas Románticas" });
+        const tenant = makeTenant({ language: "es", name: "Taller Andrés" });
         const content = buildInviteEmailContent(tenant, APPROVE_URL);
-        expect(content.body).toContain("Bodas Románticas");
+        expect(content.body).toContain("Taller Andrés");
     });
 });
 

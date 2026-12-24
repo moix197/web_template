@@ -9,7 +9,7 @@ function isPlain(value: unknown): value is string | number | boolean {
     return (typeof value === "string" && value !== "") || typeof value === "number" || typeof value === "boolean";
 }
 
-/** One entry of a list as text: the value alone, or `label: Wedding Day, count: 2` for several. */
+/** One entry of a list as text: the value alone, or `label: Check-up, count: 2` for several. */
 function entryText(entry: unknown, keys: readonly string[]): string {
     // An entry switched off in its list is not offered
     if (!isGroup(entry) || entry.isActive === false) return "";

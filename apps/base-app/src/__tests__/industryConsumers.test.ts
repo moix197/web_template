@@ -102,7 +102,7 @@ describe("Tenant industry enum", () => {
         expect(industryError(industry)).toBeUndefined();
     });
 
-    it.each(["wedding", "demo"])("rejects %s", (industry) => {
+    it.each(["unknown", "demo"])("rejects %s", (industry) => {
         expect(industryError(industry)).toBeDefined();
     });
 });
