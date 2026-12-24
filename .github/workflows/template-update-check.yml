@@ -1,0 +1,33 @@
+# Every app has this file; in the template itself it does nothing.
+# It runs once the app has the variable TEMPLATE_UPDATE_CLIENT_ID and the secret
+# TEMPLATE_UPDATE_PRIVATE_KEY. docs/template-updates.md
+name: Check for template updates
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: template-update
+
+jobs:
+  update:
+    name: Template update
+    # Started by hand, only from the default branch: from another one the update would go there.
+    if: >-
+      github.repository != 'moix197/web_template' && vars.TEMPLATE_UPDATE_CLIENT_ID != '' &&
+      (github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch)
+    permissions:
+      contents: read
+      issues: write
+    # The app's own copy: it changes only through a template update you merged.
+    uses: ./.github/workflows/template-update.yml
+    with:
+      # Set the variable when updates go to another branch than the default one, e.g. develop.
+      base-branch: ${{ vars.TEMPLATE_UPDATE_BRANCH || github.ref_name }}
+      app-client-id: ${{ vars.TEMPLATE_UPDATE_CLIENT_ID }}
+    secrets:
+      app-private-key: ${{ secrets.TEMPLATE_UPDATE_PRIVATE_KEY }}

@@ -59,6 +59,13 @@ export async function getConfigs(): Promise<Record<string, unknown>> {
     return sanitized;
 }
 
+/** Whether a category comes from the app's own industries (packages/product/settings.ts), not from core. */
+export function isProductCategory(category: string): boolean {
+    ensureReactIconStubs();
+    const { settings } = _require("@moix197/product") as { settings: { industries?: readonly { categories: object }[] } };
+    return (settings.industries ?? []).some(({ categories }) => Object.hasOwn(categories, category));
+}
+
 export async function getConfigByIndustry(industry: string): Promise<unknown> {
     ensureReactIconStubs();
 

@@ -20,12 +20,12 @@ The Next.js application that serves the dashboard and public landing.
 
 ### Regenerating icons
 
-The current icons are a placeholder (teal `#1EE5C2` square with a white "T" monogram). Source SVG is at `public/product/icons/source.svg`. To regenerate after swapping in a real logo:
+The current icons are a placeholder (blue `#2563EB` square with simple white shapes). Source SVG is at `public/product/icons/source.svg`. To regenerate after swapping in a real logo:
 
 ```bash
 npx pwa-asset-generator apps/base-app/public/product/icons/source.svg apps/base-app/public/product/icons/ \
   --icon-only \
-  --background "#1EE5C2"
+  --background "#2563EB"
 ```
 
 Rename the generated files to match the names in `src/app/manifest.ts`, and keep `apple-touch-icon.png` opaque (iOS renders transparency as black). Verify maskable variants at [maskable.app](https://maskable.app) — content must stay inside the inner 80% safe zone.
@@ -108,20 +108,13 @@ Each spec entry with a `localStorage` config is read on mount (if the URL is emp
 
 ### `initialLimit` is orthogonal
 
-`itemsTable.initialLimit` is `TableHover`'s **client-side** slice (the existing "Show All" behavior on `videography_projects`, etc.). It is unrelated to URL-driven pagination — `pageSize` is server-side, `initialLimit` is client-side, and they are independent. Do not conflate them.
+`itemsTable.initialLimit` is `TableHover`'s **client-side** slice (the existing "Show All" behavior). It is unrelated to URL-driven pagination — `pageSize` is server-side, `initialLimit` is client-side, and they are independent. Do not conflate them.
 
 ### Pagination pilot — enabled categories
 
-URL-driven pagination is opt-in. The categories below are the current pilot (set via `itemsTable.pageSize`):
+URL-driven pagination is opt-in, by `itemsTable.pageSize`. Today core's `queueJobHistory` and `userActivity` set it (`25`); both models have a compound index that starts with `tenantId`, so paginated reads do not scan the whole collection. A category can also set `initialLimit`: `pageSize` drives the server round-trip, `initialLimit` only what `TableHover` shows at first.
 
-| Category | Mongo model | `pageSize` | Notes |
-|---|---|---|---|
-| `videography_projects` | `Project` (`projects`) | `10` | Carries `initialLimit: 15` alongside `pageSize: 10`. The two are orthogonal: `initialLimit` is `TableHover`'s client-side slice; `pageSize` drives the server round-trip. Both can coexist. |
-| `wedding_videography_tasks` | `Task` (`tasks`) | `10` | No `initialLimit`. Pure server pagination. |
-
-Both pilot models pass the index-check gate: every realistic dashboard query filters by `tenantId`, and both models have multiple compound indexes leading with `tenantId` (`Project`: 7 compound indexes; `Task`: 12 compound indexes plus a field-level `tenantId` index). Neither config sets an explicit `itemsTable.sort`, so `parseFiltersAndSort` returns `sortObject: {}` when `_sort` is absent — Mongo resolves that against any of the available `tenantId`-prefixed compound indexes, so paginated reads will not full-scan.
-
-Categories outside this list continue to load the full tenant-scoped collection on every render, exactly as they did before this feature shipped. Add a new category to the pilot by setting `itemsTable.pageSize: <N>` in its config, after first confirming via `mcp__timioo__get_schema` that its Mongo model has a compound index leading with `tenantId`.
+Categories outside this list continue to load the full tenant-scoped collection on every render, exactly as they did before this feature shipped. Add a new category to the pilot by setting `itemsTable.pageSize: <N>` in its config, after first confirming via `mcp__web-template__get_schema` that its Mongo model has a compound index leading with `tenantId`.
 
 > **Adding `itemsTable.sort` to a pilot category requires re-running the index-check against the new sort field.** The current pilot reasoning relies on `parseFiltersAndSort` returning `sortObject: {}` when `_sort` is absent, which lets Mongo's planner pick any usable `tenantId`-prefixed compound index. Once a category opts in to a specific sort field, the planner is constrained to indexes that cover `{ tenantId, <sortField> }` — confirm one exists before merging.
 

@@ -169,17 +169,11 @@ The client gets their own Vercel project on this repository, with dedicated infr
 
 **Cost:** baseline tier 2 is a Vercel hobby plan + dedicated MongoDB. Scaling is per-deployment.
 
-### Tier 3: Fork or independent repo
+### Tier 3: Own repository
 
-The client maintains their own fork of this repository or a separate deployment pipeline. They pull updates from `upstream/develop` as needed and manage their own CI/CD and infrastructure.
+The client gets a private repository that shares this one's history and receives new template versions as pull requests. Setup, updates and rules: [template-updates.md](template-updates.md). Do not use GitHub's "Fork": a fork of a public repository is public.
 
-**Setup:**
-
-1. **Clone or fork** this repository.
-2. Add as an upstream remote: `git remote add upstream <this-repo-url>`.
-3. Put the client's brand, colours, landing page and icons, and its own industry, roles, jobs, migrations and API routes, in the product folder (root README "Product folder"). `npm run new:industry` still writes to `apps/base-app/src/industries/<key>/`, which is core.
-4. Merge `upstream/develop` regularly to get platform updates and security fixes.
-5. Deploy as a Docker container or to Vercel using their own environment variables (same 6 values as tier 2).
+Deploy it as a Docker container or to Vercel, with its own environment variables (the same 6 values as tier 2).
 
 **Integration rule:** when deploying, `APP_SECRET` **must** be the same value used initially. Never rotate it on a live deployment.
 

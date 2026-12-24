@@ -1,5 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { activeTenantIdFromBody, requireRouteUserTenant } from "@/lib/routeContext";
+import { paymentParents } from "@/lib/productPayments";
 import { requirePaymentIndexes } from "@/lib/requirePaymentIndexes";
 import { getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
@@ -100,6 +101,7 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
         parentModel: validatedValues.parentModel,
         parentId: validatedValues.parentId,
         planId: validatedValues.planId,
+        appParents: paymentParents.checkout,
     });
     if (!parent) {
         return { err: true, message: "This item cannot be paid through checkout" };
@@ -189,6 +191,9 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
 
         const existingInvoice = existingInvoices?.[0];
         if (existingInvoice) {
+            // Reused even without a session (deleted 30 minutes after checkout):
+            // an item has one invoice, so a second one could not be created.
+            invoiceIdToUse = existingInvoice._id.toString();
             const existingCheckoutSessions = await getDataFromDb<CheckoutSessionRow>({
                 category: "checkoutSessions",
                 data: {
@@ -230,9 +235,6 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
                         };
                     }
                 }
-
-                // All sessions were expired/invalid - reuse invoice for new order
-                invoiceIdToUse = existingInvoice._id.toString();
             }
         }
     }
@@ -245,6 +247,7 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
         plan,
         parentModel: parent.parentModel,
         parentId: parent.parentId,
+        appParents: paymentParents.checkout,
         provider: providerName,
         models: basicModels,
     });

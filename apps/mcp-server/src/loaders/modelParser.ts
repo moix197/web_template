@@ -1,9 +1,11 @@
 import { Project, SyntaxKind, ObjectLiteralExpression, Node } from "ts-morph";
 import { readdirSync, statSync } from "fs";
-import { resolve } from "path";
+import { join, resolve } from "path";
 import { cacheManager } from "../cache/cacheManager.js";
 
 const MODELS_DIR = resolve(__dirname, "../../../base-app/src/data/models");
+/** The app's own models (`finishedModels` in packages/product/server.ts). */
+const PRODUCT_DIR = resolve(__dirname, "../../../../packages/product");
 
 export interface ParsedField {
     name: string;
@@ -186,15 +188,22 @@ function parseModelFile(filePath: string): ParsedSchema | null {
     };
 }
 
+function productModelFilePaths(): string[] {
+    return readdirSync(PRODUCT_DIR, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile() && entry.name.endsWith(".model.ts") && !entry.parentPath.includes("node_modules"))
+        .map((entry) => join(entry.parentPath, entry.name));
+}
+
 function getModelFilePaths(): string[] {
     try {
-        return readdirSync(MODELS_DIR)
+        const core = readdirSync(MODELS_DIR)
             .filter(
                 (f) =>
                     (f.endsWith(".model.ts") || f === "UserTenants.ts" || f === "Usage.ts") &&
                     f !== "models.ts"
             )
             .map((f) => resolve(MODELS_DIR, f));
+        return [...core, ...productModelFilePaths()];
     } catch {
         return [];
     }

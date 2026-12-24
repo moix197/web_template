@@ -1,3 +1,5 @@
+# Only for the template. An app deletes this file, so library updates reach it through the
+# template; an update does not bring it back (docs/template-updates.md).
 version: 2
 updates:
   - package-ecosystem: npm
@@ -6,6 +8,9 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 10
+    # Leave a range that already allows the new version: the lockfile decides, and the
+    # package.json of packages/product, which belongs to the apps, stays as it is.
+    versioning-strategy: increase-if-necessary
     commit-message:
       prefix: "chore(deps)"
       prefix-development: "chore(dev-deps)"

@@ -7,6 +7,14 @@ import { BasicForm } from "@moix197/forms";
 import { buildPreferencePatchFromFormData } from "@moix197/helpers";
 import { FaUserCog } from "@react-icons/all-files/fa/FaUserCog";
 import { uiStrings, useLocale } from "@moix197/i18n";
+import { DailySummarySwitch } from "@/components/DailySummarySwitch";
+
+/** Loads on its own, so it is there also when the workspace's preferences are not. */
+const dailySummary = (
+    <SectionBorder className="max-w-2xl">
+        <DailySummarySwitch />
+    </SectionBorder>
+);
 
 export default function UserPreferencesPage() {
     const { preferences, isLoading, failed, updatePreference } = useUserPreferences();
@@ -27,6 +35,7 @@ export default function UserPreferencesPage() {
                         {uiStrings.preferences.loadingPreferences[locale]}
                     </p>
                 )}
+                {failed && dailySummary}
             </div>
         );
     }
@@ -66,6 +75,7 @@ export default function UserPreferencesPage() {
                     }}
                 />
             </SectionBorder>
+            {dailySummary}
         </main>
     );
 }

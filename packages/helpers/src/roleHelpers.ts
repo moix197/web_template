@@ -5,7 +5,7 @@ import { getIndustryRoleRegistry } from "@moix197/auth/config";
  * Supports role inheritance and wildcard ["*"]
  *
  * @param role - User's tenant role (e.g., "owner", "admin")
- * @param industry - Tenant industry (e.g., "weddings", "gyms")
+ * @param industry - Tenant industry (e.g., "workshop")
  * @param category - Category to check (e.g., "projects", "tasks")
  * @param systemRole - Optional system-level role fallback
  * @returns true if role can see all items in this category

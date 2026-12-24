@@ -7,6 +7,7 @@ import {
     getInternalSecret,
     getPaymentEncryptionKeys,
     getSessionSecret,
+    getUnsubscribeLinkKey,
     isUsableAppSecret,
     reportAppSecretStatus,
     warnIfDerivedEncryptionKeyInUse,
@@ -149,6 +150,21 @@ describe("getInternalSecret", () => {
         expect(getInternalSecret("CRON_SECRET", { VERCEL: "1", APP_SECRET: V })).toBeUndefined();
         expect(getInternalSecret("CRON_SECRET", { VERCEL: "1", CRON_SECRET: "c", APP_SECRET: V })).toBe("c");
         expect(getInternalSecret("HEALTH_SECRET", { VERCEL: "1", APP_SECRET: V })).toBe(KAT.health);
+    });
+});
+
+describe("getUnsubscribeLinkKey", () => {
+    it("is derived from APP_SECRET, whatever the session secret is", () => {
+        const key = getUnsubscribeLinkKey({ APP_SECRET: V });
+        expect(key).toBe(deriveAppSecret(V, "unsubscribe-link"));
+        expect(key).toMatch(/^[0-9a-f]{64}$/);
+        expect(Object.values(KAT)).not.toContain(key);
+        expect(getUnsubscribeLinkKey({ APP_SECRET: V, AUTH_SECRET: "a" })).toBe(key);
+    });
+
+    it("without a usable APP_SECRET, from the session secret and never equal to it", () => {
+        expect(getUnsubscribeLinkKey({ NEXTAUTH_SECRET: "n" })).toBe(deriveAppSecret("n", "unsubscribe-link"));
+        expect(getUnsubscribeLinkKey({})).toBeUndefined();
     });
 });
 
@@ -302,6 +318,7 @@ describe("window guard", () => {
         expect(getInternalSecret("WS_SECRET", env)).toBeUndefined();
         expect(getInternalSecret("CRON_SECRET", env)).toBeUndefined();
         expect(getPaymentEncryptionKeys(env)).toBeUndefined();
+        expect(getUnsubscribeLinkKey(env)).toBeUndefined();
         expect(describeSecretSources(env)).toEqual([]);
     });
 });

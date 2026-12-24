@@ -6,6 +6,7 @@ describe("isSafeRelativePath", () => {
         "/",
         "/dashboard",
         "/dashboard/acme/clients?tab=1#top",
+        "/dashboard/acme?next=//evil.com",
         "/api/auth/pwa-bridge/complete?loginSessionId=abc",
     ])("accepts %s", (url) => {
         expect(isSafeRelativePath(url)).toBe(true);
@@ -27,6 +28,11 @@ describe("isSafeRelativePath", () => {
         "/\n/evil.com",
         "/dash\u0000",
         " /dashboard",
+        // Dot segments the browser resolves to `//evil.com`
+        "/dashboard/..//evil.com",
+        "/.//evil.com",
+        "/%2e//evil.com",
+        "/a/%2E%2e//evil.com?x=1",
     ])("rejects %j", (url) => {
         expect(isSafeRelativePath(url)).toBe(false);
     });

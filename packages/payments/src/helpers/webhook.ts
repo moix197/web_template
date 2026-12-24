@@ -63,6 +63,7 @@ function isDuplicateKeyError(err: unknown): boolean {
  * - A `paid` capture marks the invoice `paid` only when it covers
  *   `amountDue` in the invoice currency (see `evaluatePaymentSufficiency`);
  *   otherwise the invoice stays non-paid and the mismatch is logged.
+ * - A declined capture leaves the invoice `pending`, so it can be paid again.
  * - Invoice status follows `INVOICE_STATUS_TRANSITIONS` (paid is sticky),
  *   written as a compare-and-set so concurrent events can't regress it.
  * - The transaction id is linked with `$addToSet` (atomic, no lost update).
@@ -102,14 +103,8 @@ export async function processPaymentWebhook(
 
     // 3. Decide the invoice status: sufficiency gate, then state machine
     const paymentSufficient = isCaptureSufficientForInvoice(params, invoice);
-    let proposed = await determineInvoiceStatus({
-        transactionStatus: status,
-        invoiceId: invoice._id,
-        tenantId,
-        models,
-        getDataFromDb,
-    });
-    if (proposed === "paid" && !paymentSufficient) proposed = "pending";
+    // Declined is not settled: the payer may pay the same invoice another way.
+    const proposed = status === "paid" && paymentSufficient ? "paid" : "pending";
     const invoiceStatus = resolveInvoiceStatus(invoice.status, proposed);
 
     // 4. Link the transaction atomically, then compare-and-set the status
@@ -137,8 +132,11 @@ export async function processPaymentWebhook(
 
     // 5. The provider order was captured AND covered the invoice: close its
     //    pending CheckoutSessions. A short/mismatched capture leaves them open.
+    //    A declined capture used its order up: the next checkout makes a new one.
     if (status === "paid" && paymentSufficient) {
-        await approvePendingInvoiceCheckoutSessions(tenantId, invoice._id, models, deps);
+        await closePendingInvoiceCheckoutSessions("approved", tenantId, invoice._id, models, deps);
+    } else if (status === "failed") {
+        await closePendingInvoiceCheckoutSessions("canceled", tenantId, invoice._id, models, deps);
     }
 
     return {
@@ -176,6 +174,12 @@ function isCaptureSufficientForInvoice(
         });
     }
     return check.sufficient;
+}
+
+/** A late or repeated event never undoes these: a refund is final, and a payment is not pending or failed again. */
+function transactionStatusesKept(incoming: PaymentStatus): PaymentStatus[] {
+    if (incoming === "refunded") return [];
+    return incoming === "paid" ? ["refunded"] : ["paid", "refunded"];
 }
 
 async function upsertPaymentTransaction(
@@ -223,17 +227,21 @@ async function upsertPaymentTransaction(
         }
     }
 
+    const kept = transactionStatusesKept(status);
+    if (transaction.status && kept.includes(transaction.status)) return { transaction, isNewTransaction: false };
     assertWriteMatched(await updateItemFromDb({
         category: "transactions",
         id: transaction._id.toString(),
         data: { status, amount, currency, meta: params.meta },
-        filterValues: { tenantId },
+        // Refunded in between: nothing matches, and the provider's retry finds it refunded.
+        filterValues: { tenantId, status: { $nin: kept } },
         models,
     }), "transaction");
     return { transaction, isNewTransaction: false };
 }
 
-async function approvePendingInvoiceCheckoutSessions(
+async function closePendingInvoiceCheckoutSessions(
+    status: "approved" | "canceled",
     tenantId: string,
     invoiceId: DbId,
     models: ModelRegistry,
@@ -254,52 +262,11 @@ async function approvePendingInvoiceCheckoutSessions(
         await deps.updateItemFromDb({
             category: "checkoutSessions",
             id: session._id.toString(),
-            data: { status: "approved" },
+            data: { status },
             // Tenant-scoped compare-and-set: only this tenant's still-pending session.
             filterValues: { tenantId, status: "pending" },
             models: models,
         });
-    }
-}
-
-interface DetermineInvoiceStatusParams {
-    transactionStatus: PaymentStatus;
-    invoiceId: DbId;
-    tenantId: string;
-    models: ModelRegistry;
-    getDataFromDb: GetDataFromDb;
-}
-
-/**
- * Propose an invoice status from a transaction status (and, for failures,
- * the invoice's other transactions). Callers must still pass the proposal
- * through `resolveInvoiceStatus` so `paid` stays sticky.
- */
-export async function determineInvoiceStatus(
-    params: DetermineInvoiceStatusParams
-): Promise<PaymentStatus> {
-    const { transactionStatus, invoiceId, tenantId, models, getDataFromDb } =
-        params;
-
-    if (transactionStatus === "paid") {
-        return "paid";
-    } else if (transactionStatus === "failed") {
-        // Check if there are other successful or pending transactions
-        const otherTransactions = await getDataFromDb<TransactionDoc>({
-            category: "transactions",
-            data: {
-                tenantId: tenantId,
-                invoiceId: invoiceId,
-                status: { $in: ["paid", "pending"] },
-            },
-            models: models,
-        });
-
-        return otherTransactions && otherTransactions.length > 0
-            ? "pending"
-            : "void";
-    } else {
-        return "pending";
     }
 }
 

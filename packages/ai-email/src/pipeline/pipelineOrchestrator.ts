@@ -466,6 +466,7 @@ export async function runContextBuild(
         {
             contextCategories: pipelineConfig.contextCategories,
             contextScopes: pipelineConfig.contextScopes,
+            industryContextScopes: pipelineConfig.industryContextScopes,
             maxItemsPerCategory: config.maxItemsPerCategory,
             maxCharsPerItem: config.maxCharsPerItem,
         },

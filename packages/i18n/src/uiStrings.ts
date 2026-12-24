@@ -52,6 +52,11 @@ const common = {
     searchOrJumpTo: { en: "Search or jump to...", es: "Buscar o ir a..." },
     loadingRelatedItems: { en: "Loading related items...", es: "Cargando elementos relacionados..." },
     // --- Phase 9.5 additions ---
+    /** An empty home box, and one that lists what comes next */
+    noItemsFound:   { en: "No items found", es: "No se encontraron elementos" },
+    noUpcomingItems: { en: "No upcoming items", es: "No hay próximos elementos" },
+    /** Under the number of a home box that counts */
+    totalItems:     { en: "Total items",    es: "Elementos en total" },
     allItems:       { en: "All items",      es: "Todos los elementos" },
     clear:          { en: "Clear",          es: "Limpiar" },
     clearAll:       { en: "Clear all",      es: "Limpiar todo" },
@@ -595,6 +600,8 @@ const workspace = {
     upgradeNow:             { en: "Upgrade Now",                                     es: "Actualizar ahora" },
     failedToLoadWorkspace:  { en: "Failed to load workspace data",                   es: "Error al cargar los datos del espacio" },
     pleaseRefresh:          { en: "Please refresh the page to try again.",           es: "Por favor actualiza la página para intentarlo de nuevo." },
+    /** Above the list of the person's other workspaces when one does not open */
+    openAnother:            { en: "Open another workspace",                          es: "Abrir otro espacio" },
     viewExistingData:       { en: "view existing data",                              es: "ver los datos existentes" },
     /** Suffix on internal industries in the system owner's "New workspace" select */
     hiddenIndustrySuffix:   { en: "(hidden)",                                        es: "(oculta)" },
@@ -762,6 +769,8 @@ const errors = {
     bulkUpdateTooManyIds:   { en: "Invalid request: at most {{max}} ids per bulk update",        es: "Solicitud inválida: como máximo {{max}} ids por actualización masiva" },
     /** Thrown when the category query parameter is not in the allowed system-category list */
     invalidCategory:        { en: "Invalid category provided",                                   es: "Categoría proporcionada no válida" },
+    /** Thrown when a write names a category the workspace does not have; the same words whether or not it exists elsewhere */
+    categoryNotFound:       { en: "Category not found",                                          es: "Categoría no encontrada" },
     /** Thrown when the userTenant membership is inactive in the selected workspace */
     userNotActiveInWorkspace: { en: "The user is not currently active in the selected workspace", es: "El usuario no está activo en el espacio de trabajo seleccionado" },
     /** Thrown when the tenantId query parameter is missing from getUserTenantForSocket */
@@ -779,6 +788,7 @@ const errors = {
     /** Thrown when /api/admin/workspaces gets a name with no usable slug */
     workspaceNameRequired:  { en: "A workspace name is required",                                es: "El nombre del espacio de trabajo es obligatorio" },
     /** Thrown when /api/admin/workspaces derives a slug another workspace already uses */
+    workspaceNameReserved:  { en: "This name is reserved by the app. Please choose another one", es: "La aplicación reserva este nombre. Elige otro, por favor" },
     workspaceSlugTaken:     { en: "A workspace with this name already exists",                   es: "Ya existe un espacio de trabajo con este nombre" },
     /** Thrown when the userTenant record is absent (getFilteredConfigs) */
     userTenantNotFound:     { en: "User tenant membership not found - you may not have access to this workspace", es: "No se encontró la membresía del espacio de trabajo. Es posible que no tenga acceso." },
@@ -858,8 +868,6 @@ const errors = {
 
     // --- Phase 5: Category B — pdf/extract-and-update ---
 
-    /** Thrown when config is not found for the given category */
-    pdfConfigNotFound:      { en: "Config not found for category: {{category}}",                 es: "Configuración no encontrada para la categoría: {{category}}" },
     /** Thrown when the user lacks permission to update the item */
     pdfUpdatePermissionDenied: { en: "You don't have permission to update this item",            es: "No tienes permiso para actualizar este elemento" },
     /** Thrown when pdfExtraction is not configured for the category */
@@ -889,6 +897,7 @@ const errors = {
     subscriptionCancelWindowExpired: { en: "Cannot cancel scheduled change - less than 48 hours until activation ({{hours}} hours)", es: "No se puede cancelar el cambio programado: faltan menos de 48 horas para la activación ({{hours}} horas)" },
 
     /** Thrown when a paid plan would change between monthly and yearly billing: there is no billing for it yet */
+    planChangeInProgress: { en: "Another change to your plan is being saved. Please try again in a moment.", es: "Se está guardando otro cambio de tu plan. Inténtalo de nuevo en un momento." },
     planPeriodSwitchUnavailable: { en: "Switching between monthly and yearly billing isn't available yet. You can choose a plan with your current billing period.", es: "El cambio entre facturación mensual y anual aún no está disponible. Puedes elegir un plan con tu período de facturación actual." },
 
     // --- Phase 5: Category B — pwa-bridge/poll ---
@@ -955,6 +964,7 @@ const success = {
     fileDeleted:                     { en: "File deleted successfully",                                                                                    es: "Archivo eliminado exitosamente" },
     /** Returned when a scheduled subscription change is canceled (subscriptions/cancel-scheduled) */
     scheduledSubscriptionCanceled:   { en: "Scheduled subscription change to {{planName}} has been canceled successfully",                                 es: "El cambio de suscripción programado a {{planName}} ha sido cancelado exitosamente" },
+    scheduledSubscriptionCanceledPlanEnds: { en: "The scheduled change to {{planName}} was canceled. Your current plan was also canceled at the payment provider, so it still ends at the end of its period.", es: "El cambio programado a {{planName}} se canceló. Tu plan actual también se canceló en el proveedor de pagos, así que termina igualmente al final de su periodo." },
     /** Returned when assigned items are retrieved (getAssignedItems route) */
     assignedItemsRetrieved:          { en: "Assigned {{category}} retrieved successfully",                                                                 es: "Elementos asignados de {{category}} recuperados exitosamente" },
     /** Returned when global category data is retrieved (global/data route) */
@@ -983,6 +993,56 @@ const comments = {
     postComment:          { en: "Post comment",              es: "Publicar comentario" },
     saveComment:          { en: "Save comment",              es: "Guardar comentario" },
     writeAComment:        { en: "Write a comment",           es: "Escribe un comentario" },
+};
+
+// ---------------------------------------------------------------------------
+// Namespace: dailySummary — the daily email of unread notifications
+// All use interpolate(): {{appName}}, {{count}}, {{userName}}
+// ---------------------------------------------------------------------------
+const dailySummary = {
+    subjectOne:   { en: "{{appName}}: you have 1 unread notification",             es: "{{appName}}: tienes 1 notificación sin leer" },
+    subjectMany:  { en: "{{appName}}: you have {{count}} unread notifications",    es: "{{appName}}: tienes {{count}} notificaciones sin leer" },
+    title:        { en: "Your daily summary",                                      es: "Tu resumen diario" },
+    greetingOne:  { en: "Hi {{userName}}, you have 1 unread notification.",        es: "Hola {{userName}}, tienes 1 notificación sin leer." },
+    greetingMany: { en: "Hi {{userName}}, you have {{count}} unread notifications.", es: "Hola {{userName}}, tienes {{count}} notificaciones sin leer." },
+    view:         { en: "View",                                                    es: "Ver" },
+    moreOne:      { en: "+ 1 more notification",                                   es: "+ 1 notificación más" },
+    moreMany:     { en: "+ {{count}} more notifications",                          es: "+ {{count}} notificaciones más" },
+    open:         { en: "Open {{appName}}",                                        es: "Abrir {{appName}}" },
+    reason:       {
+        en: "You receive this email, at most once a day, when you have unread notifications in {{appName}}.",
+        es: "Recibes este correo, como máximo una vez al día, cuando tienes notificaciones sin leer en {{appName}}.",
+    },
+    unsubscribe:  { en: "Unsubscribe",                                             es: "Darme de baja" },
+    settings:     { en: "Email settings",                                          es: "Ajustes de correo" },
+    // The switch in the person's settings
+    switchLabel:  { en: "Daily summary email",                                     es: "Correo con el resumen diario" },
+    switchHint:   {
+        en: "At most one email a day with your unread notifications from all your workspaces.",
+        es: "Como máximo un correo al día con tus notificaciones sin leer de todos tus espacios de trabajo.",
+    },
+    notSending:   { en: "This app is not sending the summary at the moment.",      es: "Esta aplicación no está enviando el resumen en este momento." },
+    notLoaded:    { en: "Your current setting could not be loaded. Reload the page.", es: "No se pudo cargar tu ajuste actual. Recarga la página." },
+    notSaved:     { en: "Your change was not saved. Please try again.",            es: "Tu cambio no se guardó. Inténtalo de nuevo." },
+    // The page behind the unsubscribe link
+    stopTitle:    { en: "Stop the daily summary?",                                 es: "¿Dejar de recibir el resumen diario?" },
+    stopBody:     {
+        en: "You will no longer get the daily email with your unread {{appName}} notifications. Sign-in and invitation emails still arrive.",
+        es: "Ya no recibirás el correo diario con tus notificaciones sin leer de {{appName}}. Los correos de acceso e invitación seguirán llegando.",
+    },
+    stopButton:   { en: "Yes, stop it",                                            es: "Sí, no recibirlo más" },
+    stoppedTitle: { en: "You are unsubscribed",                                    es: "Te has dado de baja" },
+    stoppedBody:  {
+        en: "The daily summary from {{appName}} is off. You can turn it on again in your settings at any time.",
+        es: "El resumen diario de {{appName}} está desactivado. Puedes volver a activarlo en tus ajustes cuando quieras.",
+    },
+    badLinkTitle: { en: "This link does not work",                                 es: "Este enlace no funciona" },
+    badLinkBody:  {
+        en: "It is incomplete or too old. You can turn the daily summary off in your settings.",
+        es: "Está incompleto o es demasiado antiguo. Puedes desactivar el resumen diario en tus ajustes.",
+    },
+    openSettings: { en: "Open my settings",                                        es: "Abrir mis ajustes" },
+    tryAgain:     { en: "That did not work. Please try again in a minute.",        es: "No ha funcionado. Inténtalo de nuevo en un minuto." },
 };
 
 // ---------------------------------------------------------------------------
@@ -1020,6 +1080,8 @@ type UiStrings = {
     errors: typeof errors;
     /** Server-side API success response messages (used by serverT in route handlers) */
     success: typeof success;
+    /** The daily email of unread notifications */
+    dailySummary: typeof dailySummary;
 
     // Flat aliases — all 28 original top-level keys kept for backward compat
     save: LocaleValue;
@@ -1076,6 +1138,7 @@ export const uiStrings: UiStrings = {
     comments,
     errors,
     success,
+    dailySummary,
 
     // Flat aliases — point to the same objects as their namespaced equivalents
     // so reference equality holds for consumers: uiStrings.save === uiStrings.common.save

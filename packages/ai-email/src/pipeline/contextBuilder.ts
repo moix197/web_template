@@ -1,6 +1,7 @@
-import type { AiIntent } from "@moix197/helpers";
+import { escapeRegex, type AiIntent } from "@moix197/helpers";
 import type { GetDataFromDbFn, IncomingEmail, ModelRegistry } from "@moix197/email-integrations";
-import type { ContextData, ContextScopeRule } from "../types";
+import type { ContextData, ContextDetails, ContextScopeRule } from "../types";
+import { pickContextFields } from "./contextFields";
 import { fromEmailField } from "./emailFields";
 
 export type { ContextScopeRule };
@@ -18,9 +19,6 @@ export interface ContextBuilderParams {
 
 export const DEFAULT_CONTEXT_SCOPES: Record<string, ContextScopeRule> = {
     contacts: { kind: "contact" },
-    weddings: { kind: "contactRef", field: "contacts.contactId" },
-    applied_plans: { kind: "scopedTo", parentCategory: "weddings" },
-    tasks: { kind: "scopedTo", parentCategory: "weddings" },
     invoices: { kind: "senderEmail", field: "billToEmail" },
     plans: { kind: "catalog" },
     addons: { kind: "catalog" },
@@ -32,6 +30,8 @@ export interface ContextBuilderConfig {
     maxCharsPerItem: number;
     /** Overrides/extends DEFAULT_CONTEXT_SCOPES per category. */
     contextScopes?: Record<string, ContextScopeRule>;
+    /** By industry, over both. */
+    industryContextScopes?: Record<string, Record<string, ContextScopeRule>>;
 }
 
 export interface ContextBuilderDeps {
@@ -47,6 +47,8 @@ export type ContextBuilderResult = ContextData | { skipped: true; reason: string
 interface SenderScope {
     tenantId: string;
     contact: ContextItem | null;
+    /** False when several contacts have the sender's address: whose records are meant is unclear. */
+    onlyContact: boolean;
     rules: Record<string, ContextScopeRule>;
     limit: number;
     deps: ContextBuilderDeps;
@@ -73,11 +75,12 @@ export async function buildContext(
         return { skipped: true, reason: "integration_disconnected" };
     }
 
-    const contactInfo = await findSenderContact(tenantId, senderEmail, deps);
+    const { contact: contactInfo, onlyContact } = await findSenderContact(tenantId, senderEmail, deps);
     const scope: SenderScope = {
         tenantId,
         contact: contactInfo,
-        rules: { ...DEFAULT_CONTEXT_SCOPES, ...config.contextScopes },
+        onlyContact,
+        rules: { ...DEFAULT_CONTEXT_SCOPES, ...config.contextScopes, ...config.industryContextScopes?.[industry] },
         limit: maxItemsPerCategory,
         deps,
     };
@@ -107,19 +110,26 @@ export async function buildContext(
     };
 }
 
+/** Enough to see that an address is not unique. */
+const MAX_SENDER_CONTACTS = 5;
+
+/** The contact with the sender's address, whatever its capitals; the same spelling wins when there are several. */
 async function findSenderContact(
     tenantId: string,
     senderEmail: string,
     deps: ContextBuilderDeps,
-): Promise<ContextItem | null> {
-    if (!senderEmail) return null;
-    const contacts = await deps.getDataFromDb<ContextItem>({
-        category: "contacts",
-        data: { tenantId, email: senderEmail },
-        limit: 1,
-        models: deps.models,
-    });
-    return contacts?.[0] ?? null;
+): Promise<{ contact: ContextItem | null; onlyContact: boolean }> {
+    if (!senderEmail) return { contact: null, onlyContact: false };
+    const contacts =
+        (await deps.getDataFromDb<ContextItem>({
+            category: "contacts",
+            data: { tenantId, email: { $regex: `^${escapeRegex(senderEmail)}$`, $options: "i" } },
+            limit: MAX_SENDER_CONTACTS,
+            models: deps.models,
+        })) ?? [];
+    const onlyContact = contacts.length === 1;
+    const sameSpelling = contacts.find((contact) => contact.email === senderEmail);
+    return { contact: sameSpelling ?? (onlyContact ? (contacts[0] ?? null) : null), onlyContact };
 }
 
 /** Returns the sender-only filter for a category, or null when it must not be queried. */
@@ -143,7 +153,7 @@ async function resolveSenderFilter(
 
     // scopedTo: one level only, and the parent must itself be sender-scoped
     const parentRule = scope.rules[rule.parentCategory];
-    if (depth > 0 || !parentRule || parentRule.kind === "catalog" || parentRule.kind === "scopedTo") return null;
+    if (depth > 0 || !scope.onlyContact || !parentRule || parentRule.kind === "catalog" || parentRule.kind === "scopedTo") return null;
     const parentFilter = await resolveSenderFilter(rule.parentCategory, scope, depth + 1);
     if (!parentFilter) return null;
     const parents = await queryTenantItems(rule.parentCategory, parentFilter, scope);
@@ -155,7 +165,25 @@ async function resolveSenderFilter(
 async function fetchSenderScopedItems(category: string, scope: SenderScope): Promise<ContextItem[]> {
     const filter = await resolveSenderFilter(category, scope);
     if (!filter) return [];
-    return queryTenantItems(category, filter, scope);
+    const items = await queryTenantItems(category, filter, scope);
+    const rule = scope.rules[category];
+    if (rule?.kind !== "scopedTo" || !rule.fields) return items;
+    const { fields } = rule;
+    const details = await fetchDetails(items, rule.details, scope);
+    return items.map((item) => ({ ...details(item), ...pickContextFields(item, fields) }));
+}
+
+/** What the catalog says about each record (what a sold plan includes); nothing when the category is not a catalog. */
+async function fetchDetails(
+    items: ContextItem[],
+    details: ContextDetails | undefined,
+    scope: SenderScope,
+): Promise<(item: ContextItem) => ContextItem> {
+    const ids = details ? items.map((item) => item[details.idField]).filter(Boolean) : [];
+    if (!details || ids.length === 0 || scope.rules[details.category]?.kind !== "catalog") return () => ({});
+    const records = await queryTenantItems(details.category, { _id: { $in: ids } }, scope);
+    const byId = new Map(records.map((record) => [String(record._id), pickContextFields(record, details.fields)]));
+    return (item) => byId.get(String(item[details.idField])) ?? {};
 }
 
 async function queryTenantItems(

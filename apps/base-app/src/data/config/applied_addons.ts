@@ -130,7 +130,7 @@ const applied_addons = defineCategoryConfig({
             },
             insertedItemValues: {
                 "from.id": "_id", // Applied addon ID
-                "to.id": "scopeId", // Parent ID (project, subscription, etc.)
+                "to.id": "scopeId", // Parent ID (the record it is sold on)
                 "to.kind": "scope", // Gets value from applied_addon.scope field
             },
             userValues: {

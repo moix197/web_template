@@ -14,7 +14,6 @@ export * from "./relationshipHelpers";
 export * from "./recipientHelpers";
 export * from "./notificationHelpers";
 export * from "./src/routeHelpers";
-export * from "./src/shootSessionHelpers";
 export * from "./src/documentReferenceHelpers";
 export * from "./src/createLifecycle";
 export * from "./src/hookWrites";

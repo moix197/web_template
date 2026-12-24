@@ -12,9 +12,11 @@ import type {
     CanonicalPaymentEvent,
     CreateSubscriptionParams,
     BillablePlan,
+    SubscriptionPlanInput,
     WebhookHeaders,
 } from "../interface";
 import { isRecord, readJsonProperty, readStringField } from "../documents";
+import { CaptureRejectedError } from "../helpers/captureErrors";
 import { paypalPlanDescriptions } from "../helpers/paypalPlanDescriptions";
 import {
     readPayPalWebhookPayload,
@@ -128,6 +130,35 @@ function readFirstCapture(order: unknown): unknown {
     return readProperty(readProperty(readProperty(firstUnit, "payments"), "captures"), "0");
 }
 
+/** `name` and `details[].issue` of a failed PayPal call (the SDK error's message is the JSON answer). */
+function readPayPalIssues(error: unknown): string[] {
+    const message = readProperty(error, "message");
+    if (typeof message !== "string") return [];
+    try {
+        const body: unknown = JSON.parse(message);
+        const details = readProperty(body, "details");
+        const issues = Array.isArray(details) ? details.map((detail: unknown) => readProperty(detail, "issue")) : [];
+        return [readProperty(body, "name"), ...issues].filter((issue) => typeof issue === "string");
+    } catch {
+        return [];
+    }
+}
+
+/** 4xx answers to a capture that do NOT mean "nothing was captured by this order". */
+const UNDECIDED_CAPTURE_ISSUES = ["ORDER_ALREADY_CAPTURED", "PREVIOUS_REQUEST_IN_PROGRESS", "RESOURCE_CONFLICT"];
+
+/** The error `capturePayment` throws for a failed capture call: refused, or outcome unknown. */
+function toCaptureError(error: unknown): Error {
+    const status = Number(readProperty(error, "statusCode"));
+    const issues = readPayPalIssues(error);
+    const refused = status >= 400 && status < 500 && status !== 408 && status !== 409;
+    if (refused && !issues.some((issue) => UNDECIDED_CAPTURE_ISSUES.includes(issue))) {
+        // INSTRUMENT_DECLINED: PayPal documents letting the buyer choose another way to pay (`actions.restart()`).
+        return new CaptureRejectedError(`PayPal refused the capture: ${issues.join(", ") || status}`, issues.includes("INSTRUMENT_DECLINED"));
+    }
+    return new Error(`Failed to capture PayPal order: ${error}`);
+}
+
 /**
  * The `approve` link of a create-order / create-subscription response ("" when
  * there is none). A response without a `links` array throws the error the
@@ -147,6 +178,16 @@ function readApprovalUrl(response: unknown, source: "order" | "result"): string 
     );
     const href = approvalLink === undefined ? undefined : readJsonProperty(approvalLink, "href");
     return typeof href === "string" ? href : "";
+}
+
+interface PayPalFrequency {
+    interval_unit: "DAY" | "MONTH" | "YEAR";
+    interval_count: number;
+}
+
+/** How often a plan is charged. */
+function paypalFrequency(plan: SubscriptionPlanInput): PayPalFrequency {
+    return { interval_unit: plan.interval === "year" ? "YEAR" : "MONTH", interval_count: plan.intervalCount || 1 };
 }
 
 export class PayPalProvider implements PaymentProvider {
@@ -279,7 +320,37 @@ export class PayPalProvider implements PaymentProvider {
      * Maps the raw PayPal capture response into a normalized CaptureResponse.
      */
     async capturePayment(orderId: string): Promise<CaptureResponse> {
-        const raw = await this.captureOrder(orderId);
+        const answer = await this.captureOrder(orderId);
+        // Without a capture there is no amount or id to record: the caller looks the order up.
+        if (!readFirstCapture(answer)) throw new Error("PayPal answered the capture without naming it");
+        return this.toCaptureResponse(answer, orderId);
+    }
+
+    /**
+     * The capture of an order, read from the order itself. PayPal answers 404
+     * for an order it reversed or dropped: that one was never captured.
+     */
+    async findCapture(orderId: string): Promise<CaptureResponse | null> {
+        let order: unknown;
+        try {
+            order = (await this.client.execute(new paypal.orders.OrdersGetRequest(orderId))).result;
+        } catch (error) {
+            if (Number(readProperty(error, "statusCode")) === 404) return null;
+            throw new Error(`Failed to get PayPal order details: ${error}`);
+        }
+        const capture = readFirstCapture(order);
+        if (capture) {
+            const found = this.toCaptureResponse(order, orderId);
+            // Some of the money is still ours: not a refund of the payment.
+            return readProperty(capture, "status") === "PARTIALLY_REFUNDED" ? { ...found, status: "paid" } : found;
+        }
+        // Completed without a readable capture: never report it as uncaptured.
+        if (readProperty(order, "status") === "COMPLETED") throw new Error("PayPal order is completed but names no capture");
+        return null;
+    }
+
+    /** A capture-order or get-order answer as the normalized CaptureResponse. */
+    private toCaptureResponse(raw: unknown, orderId: string): CaptureResponse {
         const capture = readFirstCapture(raw);
         const captureAmount = readProperty(capture, "amount");
         const captureId =
@@ -325,9 +396,15 @@ export class PayPalProvider implements PaymentProvider {
     ): Promise<{ billingPlanId: string | undefined; productId?: string }> {
         const { updateItemFromDb, models } = deps;
         const billingPlanIdKey = "paypal_billing_plan_id";
+        const billingPlanTermsKey = "paypal_billing_plan_terms";
         const productIdKey = "paypal_product_id";
 
-        const existingBillingPlanId = readStringField(plan.meta, billingPlanIdKey);
+        // A PayPal plan keeps the terms it was created with: after a change of price or period a new one is needed.
+        const frequency = paypalFrequency(plan);
+        const currency = (plan.currency || "USD").toUpperCase();
+        const terms = `${plan.price.toFixed(2)} ${currency} ${frequency.interval_count} ${frequency.interval_unit}`;
+        const sameTerms = readStringField(plan.meta, billingPlanTermsKey) === terms;
+        const existingBillingPlanId = sameTerms ? readStringField(plan.meta, billingPlanIdKey) : undefined;
         const existingProductId = readStringField(plan.meta, productIdKey);
 
         // Both cached — return immediately
@@ -363,22 +440,16 @@ export class PayPalProvider implements PaymentProvider {
             return { billingPlanId: existingBillingPlanId, productId };
         }
 
-        const intervalMapping: Record<string, "MONTH" | "YEAR"> = {
-            month: "MONTH",
-            year: "YEAR",
-        };
-        const interval = intervalMapping[plan.interval ?? ""] || "MONTH";
-
         const billingPlanId = await this.createBillingPlan({
             productId,
             name: plan.name,
             description: paypalPlanDescriptions(plan).billingPlan,
             amount: plan.price,
-            currency: plan.currency || "USD",
-            interval,
+            currency,
+            frequency,
         });
 
-        const updatedMeta = { ...plan.meta, [billingPlanIdKey]: billingPlanId };
+        const updatedMeta = { ...plan.meta, [billingPlanIdKey]: billingPlanId, [billingPlanTermsKey]: terms };
         await updateItemFromDb({
             category: "plans",
             id: plan._id.toString(),
@@ -439,6 +510,7 @@ export class PayPalProvider implements PaymentProvider {
                             sequence: 2,
                             tenure_type: "REGULAR",
                             total_cycles: 0,
+                            frequency: paypalFrequency(params.plan),
                             pricing_scheme: {
                                 fixed_price: {
                                     value: params.plan.price.toFixed(2),
@@ -774,6 +846,7 @@ export class PayPalProvider implements PaymentProvider {
                 };
             }
 
+            case "PAYMENT.CAPTURE.DECLINED":
             case "PAYMENT.CAPTURE.DENIED": {
                 const resource = event.resource;
                 const captureId = resource?.id ?? "";
@@ -858,7 +931,7 @@ export class PayPalProvider implements PaymentProvider {
             return response.result;
         } catch (error) {
             console.error("PayPal captureOrder error:", error);
-            throw new Error(`Failed to capture PayPal order: ${error}`);
+            throw toCaptureError(error);
         }
     }
 
@@ -961,7 +1034,7 @@ export class PayPalProvider implements PaymentProvider {
         description: string;
         amount: number;
         currency: string;
-        interval: "MONTH" | "YEAR";
+        frequency: PayPalFrequency;
     }): Promise<string | undefined> {
         try {
             const accessToken = await this.getAccessToken();
@@ -973,10 +1046,7 @@ export class PayPalProvider implements PaymentProvider {
                 status: "ACTIVE",
                 billing_cycles: [
                     {
-                        frequency: {
-                            interval_unit: params.interval,
-                            interval_count: 1,
-                        },
+                        frequency: params.frequency,
                         tenure_type: "REGULAR",
                         sequence: 1,
                         total_cycles: 0, // Infinite
@@ -1036,10 +1106,7 @@ export class PayPalProvider implements PaymentProvider {
             sequence: number;
             tenure_type: "TRIAL" | "REGULAR";
             total_cycles: number;
-            frequency?: {
-                interval_unit: string;
-                interval_count: number;
-            };
+            frequency: PayPalFrequency;
             pricing_scheme: {
                 fixed_price: {
                     value: string;
@@ -1051,21 +1118,12 @@ export class PayPalProvider implements PaymentProvider {
         try {
             const accessToken = await this.getAccessToken();
 
-            // Map billing cycles to include required frequency fields
-            const mappedCycles = params.billingCycles.map((cycle) => ({
-                ...cycle,
-                frequency: cycle.frequency || {
-                    interval_unit: "MONTH",
-                    interval_count: 1,
-                },
-            }));
-
             const billingPlanData = {
                 product_id: params.productId,
                 name: params.name,
                 description: params.description,
                 status: "ACTIVE",
-                billing_cycles: mappedCycles,
+                billing_cycles: params.billingCycles,
                 payment_preferences: {
                     auto_bill_outstanding: true,
                     setup_fee_failure_action: "CONTINUE",

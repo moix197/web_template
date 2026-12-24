@@ -491,8 +491,8 @@ function filterCategoryConfig(
  * Main entry point for config filtering
  *
  * @param configs - Category configs object (e.g., from getConfigByCategory)
- * @param userRole - User's role key (e.g., "videographer", "owner")
- * @param industry - Industry key (e.g., "weddings", "gyms")
+ * @param userRole - User's role key (e.g., "technician", "owner")
+ * @param industry - Industry key (e.g., "workshop")
  * @param registry - industryRoleRegistry object (server-side only!)
  * @returns Filtered configs with only allowed fields
  */

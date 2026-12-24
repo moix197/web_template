@@ -1,19 +1,33 @@
 import type * as nodemailer from "nodemailer";
 import { escapeHtml, escapeHtmlUrl } from "@moix197/helpers/src/escapeHtml";
 import { getMailConfig } from "./config";
-import { createTransport } from "./transport";
+import { createTransport, resolveTransportKind, type TransportOptions } from "./transport";
 
 /** SES or SMTP per the stored config; throws "not configured" at send time only. */
-function getMailer() {
-    return createTransport(getMailConfig());
+function getMailer(options?: TransportOptions) {
+    return createTransport(getMailConfig(), options);
 }
 
 /** Sends one message and always closes the per-send transport (no socket outlives the call). */
-async function deliverMail(message: nodemailer.SendMailOptions) {
-    const transporter = getMailer();
+async function deliverMail(message: nodemailer.SendMailOptions, options?: TransportOptions) {
+    const transporter = getMailer(options);
     try {
         const info = await transporter.sendMail(message);
         return { messageId: info.messageId, response: info.response };
+    } finally {
+        transporter.close();
+    }
+}
+
+/**
+ * Throws when no mail can go out now: bad settings, or an SMTP server that
+ * can't be reached, trusted or logged in to. Sends nothing. SES has no such
+ * check, so only its settings are looked at.
+ */
+async function verifyMailer(): Promise<void> {
+    const transporter = getMailer();
+    try {
+        if (resolveTransportKind(getMailConfig()) === "smtp") await transporter.verify();
     } finally {
         transporter.close();
     }
@@ -121,12 +135,18 @@ type CustomEmailParams = {
     to: string;
     subject: string;
     html: string;
+    /** Extra message headers, e.g. `List-Unsubscribe`. */
+    headers?: Record<string, string>;
+    /** For a caller that decides itself whether to try again: the mail library must not repeat the send. */
+    sendOnce?: boolean;
 };
 
 async function sendCustomEmail({
     to,
     subject,
     html,
+    headers,
+    sendOnce,
 }: CustomEmailParams) {
     const { emailFrom } = getMailConfig();
 
@@ -137,12 +157,14 @@ async function sendCustomEmail({
         to,
         subject,
         html,
-    });
+        ...(headers ? { headers } : {}),
+    }, { sendOnce });
 }
 
 export {
     sendWorkspaceInviteEmail,
     sendVerificationEmail,
     sendCustomEmail,
+    verifyMailer,
     getMailer,
 };

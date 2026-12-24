@@ -90,6 +90,49 @@ describe("PayPalProvider.createSubscriptionPlan — plan description", () => {
     });
 });
 
+describe("PayPalProvider.createSubscriptionPlan — the plan's terms", () => {
+    beforeEach(() => {
+        mockFetch.mockReset();
+        vi.spyOn(console, "log").mockImplementation(() => {});
+    });
+    const answerNewPlan = () =>
+        mockFetch
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ access_token: "tok" }) })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ id: "P-NEW" }) });
+    const posted = () => JSON.parse(mockFetch.mock.calls.find((c) => String(c[0]).includes("/billing/plans"))?.[1]?.body);
+
+    it("charges a plan of every 3 months every 3 months", async () => {
+        answerNewPlan();
+        await makeProvider().createSubscriptionPlan(makePlan({ intervalCount: 3 }), deps());
+        expect(posted().billing_cycles[0].frequency).toEqual({ interval_unit: "MONTH", interval_count: 3 });
+    });
+
+    it("uses the saved PayPal plan only while price, currency and period are the same", async () => {
+        answerNewPlan();
+        const calls = deps();
+        await makeProvider().createSubscriptionPlan(makePlan(), calls);
+        const saved = calls.updateItemFromDb.mock.calls.at(-1)![0].data!.meta as Record<string, unknown>;
+        mockFetch.mockReset();
+
+        const same = await makeProvider().createSubscriptionPlan(makePlan({ meta: saved }), deps());
+        expect(same.billingPlanId).toBe("P-NEW");
+        expect(mockFetch).not.toHaveBeenCalled();
+
+        for (const change of [{ price: 25 }, { currency: "EUR" }, { interval: "year" as const }, { intervalCount: 2 }]) {
+            mockFetch.mockReset();
+            answerNewPlan();
+            await makeProvider().createSubscriptionPlan(makePlan({ meta: saved, ...change }), deps());
+            expect(posted(), JSON.stringify(change)).toBeDefined();
+        }
+    });
+
+    it("replaces a PayPal plan saved before its terms were", async () => {
+        answerNewPlan();
+        const meta = { paypal_product_id: "PROD-1", paypal_billing_plan_id: "P-OLD" };
+        expect(await makeProvider().createSubscriptionPlan(makePlan({ meta }), deps())).toEqual({ billingPlanId: "P-NEW", productId: "PROD-1" });
+    });
+});
+
 describe("paypalPlanDescriptions", () => {
     it("truncates to PayPal's product and billing-plan limits", () => {
         const result = paypalPlanDescriptions({ name: "Gold", desc: "d".repeat(400) });

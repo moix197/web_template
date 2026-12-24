@@ -1452,8 +1452,8 @@
     "condition": {
      "path": "industry",
      "in": [
-      "weddings",
-      "gyms",
+      "services",
+      "workshop",
       "system"
      ]
     },
@@ -1567,20 +1567,20 @@
       },
       "type": "select",
       "validation": "text",
-      "defaultValue": "weddings",
+      "defaultValue": "services",
       "options": [
        {
-        "value": "weddings",
+        "value": "services",
         "name": {
-         "en": "Weddings",
-         "es": "Bodas"
+         "en": "Services",
+         "es": "Servicios"
         }
        },
        {
-        "value": "gyms",
+        "value": "workshop",
         "name": {
-         "en": "Gyms",
-         "es": "Gimnasios"
+         "en": "Workshop",
+         "es": "Taller"
         }
        }
       ]
@@ -2859,7 +2859,7 @@
     ],
     "fromDbValues": [
      {
-      "name": "projects",
+      "name": "repairs",
       "dynamicData": [
        {
         "key": "_id",
@@ -2960,8 +2960,8 @@
      "path": "_guard_existingPlanId",
      "exists": false
     },
-    "category": "shoot_sessions",
-    "modelKey": "shoot_sessions",
+    "category": "inspections",
+    "modelKey": "inspections",
     "sourceFromDb": {
      "name": "plans",
      "dynamicData": [
@@ -2970,13 +2970,13 @@
        "value": "planId"
       }
      ],
-     "arrayField": "includedSessions"
+     "arrayField": "includedInspections"
     },
     "triggerAfterHooks": true,
-    "repeatByField": "count",
+    "repeatByField": "times",
     "staticValues": {
-     "scope": "projects",
-     "status": "pending"
+     "scope": "repairs",
+     "notes": "From the plan"
     },
     "insertedItemValues": {
      "scopeId": "scopeId",
@@ -2984,52 +2984,8 @@
      "projectTitle": "projectTitle"
     },
     "arrayEntryValues": {
-     "kind": "kind",
-     "label": "label"
+     "result": "kind"
     }
-   },
-   {
-    "type": "newItemsFromArray",
-    "condition": {
-     "path": "_guard_existingPlanId",
-     "exists": false
-    },
-    "category": "applied_deliverables",
-    "modelKey": "applied_deliverables",
-    "sourceFromDb": {
-     "name": "plans",
-     "dynamicData": [
-      {
-       "key": "_id",
-       "value": "planId"
-      }
-     ],
-     "arrayField": "includedDeliverables"
-    },
-    "triggerAfterHooks": true,
-    "staticValues": {
-     "status": "draft",
-     "scope": "projects",
-     "currentVersion": 1
-    },
-    "insertedItemValues": {
-     "scopeId": "scopeId",
-     "tenantId": "tenantId",
-     "projectTitle": "projectTitle",
-     "appliedBy": "appliedBy",
-     "appliedByDisplay.name": "appliedByDisplay.name",
-     "appliedByDisplay.email": "appliedByDisplay.email"
-    },
-    "arrayEntryValues": {
-     "deliverableId": "deliverableId",
-     "deliverableName": "name"
-    },
-    "modifiedValues": [
-     {
-      "name": "appliedAt",
-      "rule": "now"
-     }
-    ]
    }
   ],
   "afterDelete": [
@@ -3152,7 +3108,7 @@
      {
       "name": "scope",
       "type": "hidden",
-      "defaultValue": "projects",
+      "defaultValue": "repairs",
       "validation": "text"
      },
      {
@@ -4871,10 +4827,7 @@
       "name": "allowedAddons"
      },
      {
-      "name": "includedSessions"
-     },
-     {
-      "name": "includedDeliverables"
+      "name": "includedInspections"
      },
      {
       "name": "status"
@@ -4888,8 +4841,7 @@
     "discount": 0,
     "paymentMethods": [],
     "features": [],
-    "includedSessions": [],
-    "includedDeliverables": []
+    "includedInspections": []
    },
    "create": {
     "values": [
@@ -4984,7 +4936,7 @@
        "en": "Select the pla currency",
        "es": "Selecciona la moneda del plan"
       },
-      "defaultValue": "usd",
+      "defaultValue": "USD",
       "type": "select",
       "validation": "text",
       "options": [
@@ -5140,158 +5092,26 @@
       ]
      },
      {
-      "name": "includedDeliverables",
+      "name": "includedInspections",
       "sectionTitle": {
-       "en": "Included Deliverables",
-       "es": "Entregables incluidos"
-      },
-      "sectionTitleSingular": {
-       "en": "Deliverable",
-       "es": "Entregable"
-      },
-      "useDrawerToUpdate": true,
-      "itemsTable": {
-       "displayMode": "list",
-       "allowDisplayModeToggle": true,
-       "values": [
-        {
-         "key": "Name",
-         "value": "name"
-        },
-        {
-         "key": "Actions",
-         "value": "actions",
-         "type": "quickMenu"
-        }
-       ]
+       "en": "Inspections",
+       "es": "Inspections"
       },
       "values": [
-       {
-        "name": "deliverableId",
-        "label": {
-         "en": "Select Deliverable",
-         "es": "Selecciona un entregable"
-        },
-        "type": "searchableSelect",
-        "validation": "text",
-        "keyToUseAsValue": "_id",
-        "keyToDisplay": "name",
-        "options": "deliverables",
-        "optionsFilter": {
-         "key": "status",
-         "value": "active"
-        }
-       },
-       {
-        "name": "name",
-        "label": {
-         "en": "Deliverable Name",
-         "es": "Nombre del entregable"
-        },
-        "type": "text",
-        "validation": "text"
-       }
-      ]
-     },
-     {
-      "name": "includedSessions",
-      "sectionTitle": {
-       "en": "Shoot Sessions",
-       "es": "Sesiones de fotos"
-      },
-      "sectionTitleSingular": {
-       "en": "Shoot Session",
-       "es": "Sesion de fotos"
-      },
-      "useDrawerToUpdate": true,
-      "itemsTable": {
-       "displayMode": "list",
-       "allowDisplayModeToggle": true,
-       "values": [
-        {
-         "key": "Label",
-         "value": "label"
-        },
-        {
-         "key": "Kind",
-         "value": "kind"
-        },
-        {
-         "key": "Count",
-         "value": "count"
-        },
-        {
-         "key": "Actions",
-         "value": "actions",
-         "type": "quickMenu"
-        }
-       ]
-      },
-      "values": [
-       {
-        "name": "label",
-        "label": {
-         "en": "Day Label",
-         "es": "Etiqueta del dia"
-        },
-        "type": "text",
-        "validation": "textAllowEmptyString",
-        "helperText": {
-         "en": "e.g. 'Wedding Day', 'Rehearsal Dinner'",
-         "es": "p. ej. 'Dia de la boda', 'Cena de ensayo'"
-        }
-       },
        {
         "name": "kind",
         "label": {
-         "en": "Day Kind",
-         "es": "Tipo de dia"
+         "en": "Kind",
+         "es": "Kind"
         },
-        "type": "select",
-        "validation": "text",
-        "options": [
-         {
-          "value": "full",
-          "name": {
-           "en": "Full",
-           "es": "Completo"
-          }
-         },
-         {
-          "value": "rehearsal",
-          "name": {
-           "en": "Rehearsal",
-           "es": "Ensayo"
-          }
-         },
-         {
-          "value": "prep",
-          "name": {
-           "en": "Prep",
-           "es": "Preparacion"
-          }
-         },
-         {
-          "value": "photoshoot",
-          "name": {
-           "en": "Photoshoot",
-           "es": "Sesion de fotos"
-          }
-         },
-         {
-          "value": "other",
-          "name": {
-           "en": "Other",
-           "es": "Otro"
-          }
-         }
-        ]
+        "type": "text",
+        "validation": "text"
        },
        {
-        "name": "count",
+        "name": "times",
         "label": {
-         "en": "How many",
-         "es": "Cuantos"
+         "en": "Times",
+         "es": "Times"
         },
         "type": "number",
         "validation": "number"
@@ -5461,36 +5281,36 @@
        {
         "value": "once",
         "name": {
-         "en": "once",
-         "es": "una vez"
+         "en": "Once",
+         "es": "Una vez"
         }
        },
        {
-        "value": "day",
+        "value": "unit",
         "name": {
-         "en": "Day",
-         "es": "Dia"
+         "en": "Unit",
+         "es": "Unidad"
         }
        },
        {
-        "value": "week",
+        "value": "hour",
         "name": {
-         "en": "Week",
-         "es": "Semana"
+         "en": "Hour",
+         "es": "Hora"
         }
        },
        {
         "value": "month",
         "name": {
-         "en": "Month",
-         "es": "Mes"
+         "en": "monthly",
+         "es": "mensual"
         }
        },
        {
         "value": "year",
         "name": {
-         "en": "Year",
-         "es": "Ano"
+         "en": "annual",
+         "es": "anual"
         }
        },
        {
@@ -6072,20 +5892,6 @@
          "en": "Editor",
          "es": "Editor"
         }
-       },
-       {
-        "value": "lead_videographer",
-        "name": {
-         "en": "Lead Videographer",
-         "es": "Videógrafo Principal"
-        }
-       },
-       {
-        "value": "videographer",
-        "name": {
-         "en": "Videographer",
-         "es": "Videógrafo"
-        }
        }
       ]
      }
@@ -6195,7 +6001,7 @@
     "staticValues": {
      "status": "active",
      "applicableScopes": [
-      "projects"
+      "repairs"
      ]
     }
    }
@@ -6244,8 +6050,8 @@
        "es": "Nombre del Complemento"
       },
       "placeholder": {
-       "en": "e.g., Raw Footage, Extra Hour, Additional Photographer",
-       "es": "ej., Material en Bruto, Hora Extra, Fotógrafo Adicional"
+       "en": "e.g., Extra Hour, Home Delivery, Gift Wrapping",
+       "es": "ej., Hora Extra, Entrega a Domicilio, Envoltorio de Regalo"
       },
       "type": "text",
       "validation": "text"
@@ -6286,7 +6092,7 @@
       },
       "type": "select",
       "validation": "text",
-      "defaultValue": "per_unit",
+      "defaultValue": "unit",
       "options": [
        {
         "value": "once",
@@ -6404,8 +6210,8 @@
        "es": "Nombre del Complemento"
       },
       "placeholder": {
-       "en": "e.g., Raw Footage, Extra Hour",
-       "es": "ej., Material en Bruto, Hora Extra"
+       "en": "e.g., Extra Hour, Home Delivery",
+       "es": "ej., Hora Extra, Entrega a Domicilio"
       },
       "type": "text",
       "validation": "text"
@@ -6500,7 +6306,7 @@
       },
       "type": "select",
       "validation": "text",
-      "defaultValue": "per_unit",
+      "defaultValue": "unit",
       "options": [
        {
         "value": "once",
@@ -7255,7 +7061,7 @@
     ],
     "fromDbValues": [
      {
-      "name": "projects",
+      "name": "repairs",
       "dynamicData": [
        {
         "key": "_id",
@@ -7450,7 +7256,7 @@
      {
       "name": "scope",
       "type": "hidden",
-      "defaultValue": "projects",
+      "defaultValue": "repairs",
       "validation": "text"
      },
      {
@@ -9659,8 +9465,8 @@
       "validation": "text",
       "required": true,
       "placeholder": {
-       "en": "e.g., tasks, projects, weddings",
-       "es": "ej.: tasks, projects, weddings"
+       "en": "e.g., contacts, invoices",
+       "es": "ej.: contacts, invoices"
       }
      },
      {
@@ -9687,8 +9493,8 @@
       "validation": "text",
       "required": true,
       "placeholder": {
-       "en": "e.g., projects, weddings",
-       "es": "ej.: projects, weddings"
+       "en": "e.g., contacts, plans",
+       "es": "ej.: contacts, plans"
       }
      },
      {
@@ -9982,76 +9788,6 @@
     ]
    },
    "update": {
-    "values": []
-   }
-  }
- },
- "tasks": {
-  "data": {
-   "name": "projects",
-   "singularName": {
-    "en": "Project",
-    "es": "Proyecto"
-   },
-   "pluralName": {
-    "en": "Projects",
-    "es": "Proyectos"
-   }
-  },
-  "itemsTable": {
-   "values": [
-    {
-     "key": "title",
-     "label": {
-      "en": "Title",
-      "es": "Título"
-     },
-     "value": "title"
-    },
-    {
-     "key": "clientDisplay.name",
-     "label": {
-      "en": "Client",
-      "es": "Cliente"
-     },
-     "value": "clientDisplay.name"
-    },
-    {
-     "key": "stage",
-     "label": {
-      "en": "Stage",
-      "es": "Etapa"
-     },
-     "value": "stage"
-    },
-    {
-     "key": "status",
-     "label": {
-      "en": "Status",
-      "es": "Estado"
-     },
-     "value": "status"
-    }
-   ]
-  },
-  "forms": {
-   "read": {
-    "values": [
-     {
-      "name": "title"
-     },
-     {
-      "name": "clientDisplay"
-     },
-     {
-      "name": "stage"
-     },
-     {
-      "name": "status"
-     }
-    ]
-   },
-   "create": {
     "values": []
    }
   }

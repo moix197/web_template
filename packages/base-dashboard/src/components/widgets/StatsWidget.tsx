@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useWidgetData } from "../../hooks/useWidgetData";
 import { SectionBorder } from "@moix197/base-ui";
 import { getByPath, slugify } from "@moix197/helpers";
-import { useLocale } from "@moix197/i18n";
+import { uiStrings, useLocale } from "@moix197/i18n";
 import type { DashboardFilters, DashboardItem } from "../../types/dashboard.types";
 import { ListLoadError } from "../ListLoadError";
 import { WidgetSkeleton } from "./WidgetSkeleton";
@@ -12,6 +12,8 @@ import { getWidgetIcon } from "./widgetIcons";
 
 interface StatsWidgetProps {
     title: string;
+    /** Key of the box's stored folded state; from the title when left out. */
+    sectionId?: string;
     category: string;
     filters?: DashboardFilters;
     /** Unset in a misconfigured widget (then no stat is computed). */
@@ -25,6 +27,7 @@ interface StatsWidgetProps {
 
 export function StatsWidget({
     title,
+    sectionId = slugify(title),
     category,
     filters = {},
     statType,
@@ -33,8 +36,6 @@ export function StatsWidget({
     getPersistedState,
     onPersistState,
 }: StatsWidgetProps) {
-    // Stable sectionId derived from the widget title so box state is keyed consistently.
-    const sectionId = slugify(title);
     const state = useWidgetData(category, filters);
     const { locale } = useLocale();
 
@@ -104,7 +105,7 @@ export function StatsWidget({
                         {statValue.toLocaleString(locale)}
                     </div>
                     <div className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                        {statType === "count" && "Total items"}
+                        {statType === "count" && uiStrings.common.totalItems[locale]}
                         {statType === "sum" && `Total ${field}`}
                         {statType === "average" && `Average ${field}`}
                     </div>

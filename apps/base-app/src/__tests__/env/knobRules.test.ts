@@ -68,9 +68,9 @@ function stripComments(code: string): string {
     return code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 }
 
-/** `env.NAME`, `env["NAME"]` or a quoted name passed to a reader: `readPositiveIntEnv("NAME", ...)`. */
+/** `env.NAME`, `env["NAME"]` or a quoted name passed to a reader: `readPositiveIntEnv("NAME", ...)`, or a scheduled job's `scheduleEnvVar: "NAME"`. */
 function isRead(code: string, name: string): boolean {
-    return new RegExp(`(?:\\benv\\.|\\[\\s*["'\`]|\\(\\s*["'\`])${name}\\b`).test(code);
+    return new RegExp(`(?:\\benv\\.|\\[\\s*["'\`]|\\(\\s*["'\`]|\\b(?:schedule|enabled)EnvVar:\\s*["'\`])${name}\\b`).test(code);
 }
 
 describe("knob table drift guard", () => {
@@ -94,5 +94,6 @@ describe("knob table drift guard", () => {
         expect(isRead('x.PORT = 1; "PORT_FOO"', "PORT")).toBe(false);
         expect(isRead("process.env.PORT || 3000", "PORT")).toBe(true);
         expect(isRead('readPositiveIntEnv("DB_X", 1)', "DB_X")).toBe(true);
+        expect(isRead('enabledEnvVar: "ENABLE_X",', "ENABLE_X")).toBe(true);
     });
 });

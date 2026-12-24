@@ -1,5 +1,6 @@
 import { defineCategoryConfig } from "@moix197/helpers";
 import { GiPayMoney } from "@react-icons/all-files/gi/GiPayMoney";
+import { EXPENSE_CADENCE_OPTIONS } from "../choices";
 
 const expenses = defineCategoryConfig({
   data: {
@@ -123,13 +124,7 @@ const expenses = defineCategoryConfig({
           type: "select",
           validation: "text",
           defaultValue: "per_unit",
-          options: [
-            { value: "once", name: { en: "Once", es: "Una vez" } },
-            { value: "unit", name: { en: "Unit", es: "Unidad" } },
-            { value: "hour", name: { en: "Hour", es: "Hora" } },
-            { value: "month", name: { en: "monthly", es: "mensual" } },
-            { value: "year", name: { en: "annual", es: "anual" } },
-          ],
+          options: [...EXPENSE_CADENCE_OPTIONS],
         },
         {
           name: "quantity",
@@ -279,13 +274,7 @@ const expenses = defineCategoryConfig({
           type: "select",
           validation: "text",
           defaultValue: "per_unit",
-          options: [
-            { value: "per_unit", name: { en: "Unit", es: "Unidad" } },
-            { value: "one_time", name: { en: "Once", es: "Una vez" } },
-            { value: "per_hour", name: { en: "Hour", es: "Hora" } },
-            { value: "monthly", name: { en: "monthly", es: "mensual" } },
-            { value: "annual", name: { en: "annual", es: "anual" } },
-          ],
+          options: [...EXPENSE_CADENCE_OPTIONS],
         },
         {
           name: "quantity",

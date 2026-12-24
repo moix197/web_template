@@ -10,22 +10,32 @@ import type { IndustryRegistry } from "../../industries/_core/defineIndustry";
 import { isProtectedCategory } from "../../lib/protectedCategories";
 import type { IndustryRoles, RoleTemplate } from "./registry";
 
-type RolesByIndustry = Record<string, IndustryRoles>;
+export type RolesByIndustry = Record<string, IndustryRoles>;
+
+/** What a role may touch: its industry's categories, and rights on core's reserved ones that only some roles have. */
+export interface RoleReach {
+    readonly own: readonly string[];
+    readonly reserved?: Readonly<Record<string, readonly string[]>>;
+}
 
 /** Core categories a product role may work with, besides the industry's own. */
 const SHARED_CATEGORIES: readonly string[] = [
-    "contacts", "tasks", "comments", "notifications", "memberships", "fileSystem", "filterPresets", "userPreferences",
+    "contacts", "comments", "notifications", "memberships", "fileSystem", "filterPresets", "userPreferences",
     "expenses", "expensesModels", "plans", "addons", "applied_addons", "applied_expenses", "applied_plans",
 ];
 /** The workspace, its members and their roles: only core's roles change them. Invites are core's alone. */
 const READ_ONLY_CATEGORIES: readonly string[] = ["tenants", "userTenants", "roles"];
 /** The dashboard loads these first and stops when they are refused. */
-const NEEDED_PERMISSIONS: readonly string[] = ["tenants:read", "userTenants:read"];
+export const NEEDED_PERMISSIONS: readonly string[] = ["tenants:read", "userTenants:read"];
+/** Their own membership instead of everyone's: enough for the dashboard. */
+const OWN_MEMBERSHIP = "userTenants:readOwn";
 
+/** Account roles and the word for someone without a role: never a workspace role. */
+export const ACCOUNT_ROLE_NAMES: readonly string[] = ["user", "banned", "visitor"];
 /** Names that mean something in core besides its role sets: account roles and names listed in category configs. */
-const OTHER_CORE_NAMES: readonly string[] = ["user", "banned", "visitor", "admin", "power_admin", "poweradmin", "editor", "videographer"];
+const OTHER_CORE_NAMES: readonly string[] = [...ACCOUNT_ROLE_NAMES, "admin", "power_admin", "poweradmin"];
 /** Core compares names without case, so `Owner` would be `owner`. */
-const ROLE_KEY_PATTERN = /^[a-z][A-Za-z0-9]*$/;
+export const ROLE_KEY_PATTERN = /^[a-z][A-Za-z0-9]*$/;
 /** `visits:read`, `visits:*`, `visits.fields:title:update`. */
 const PERMISSION_PATTERN = /^([A-Za-z][A-Za-z0-9_]*)(?:\.fields:[A-Za-z0-9_.]+)?:(create|read|update|delete|\*)$/;
 const ACTIONS: readonly string[] = ["create", "read", "update", "delete"];
@@ -45,17 +55,21 @@ function identityProblem(role: ProductRole, roles: IndustryRoles, reserved: Read
     return null;
 }
 
-function categoryProblem(category: string, action: string, own: readonly string[]): string | null {
+function categoryProblem(category: string, action: string, { own, reserved = {} }: RoleReach): string | null {
+    const allowed = Object.hasOwn(reserved, category) ? (reserved[category] ?? []) : null;
+    if (allowed) return (action === "*" ? ACTIONS : [action]).every((one) => allowed.includes(one)) ? null : `on "${category}" it can only ${allowed.join(", ")}`;
     if (isProtectedCategory(category)) return `no role of the product may touch "${category}"`;
     if (own.includes(category) || SHARED_CATEGORIES.includes(category)) return null;
     if (!READ_ONLY_CATEGORIES.includes(category)) return `"${category}" is not a category its roles can have`;
     return action === "read" ? null : `"${category}" can only be read`;
 }
 
-function permissionProblem(permission: string, own: readonly string[]): string | null {
+function permissionProblem(permission: string, reach: RoleReach): string | null {
+    if (permission === OWN_MEMBERSHIP) return null;
     const [, category, action] = PERMISSION_PATTERN.exec(permission) ?? [];
     if (!category || !action) return `the permission "${permission}" must look like "visits:read"`;
-    return categoryProblem(category, action, own);
+    const onFields = permission.includes(".fields:") && Object.hasOwn(reach.reserved ?? {}, category);
+    return onFields ? `use fieldPermissions for fields of "${category}"` : categoryProblem(category, action, reach);
 }
 
 const isNameList = (value: unknown): boolean => Array.isArray(value) && value.every((name) => typeof name === "string" && name !== "");
@@ -67,33 +81,34 @@ function fieldListProblem(list: unknown): string | null {
     return lists.every(isNameList) ? null : "a field list must hold field names";
 }
 
-function fieldPermissionsProblem({ fieldPermissions = {} }: Pick<RoleTemplate, "fieldPermissions">, own: readonly string[]): string | null {
+function fieldPermissionsProblem({ fieldPermissions = {} }: Pick<RoleTemplate, "fieldPermissions">, reach: RoleReach): string | null {
     for (const [category, actions] of Object.entries(fieldPermissions)) {
         for (const [action, list] of Object.entries(actions)) {
             if (!ACTIONS.includes(action)) return `"${action}" is not an action`;
             // A field list can grant fields without the category's own permission, so it is checked like one.
             // The usual routes still ask for that permission, except with a list per parent category.
-            const problem = categoryProblem(category, action, own) ?? fieldListProblem(list);
+            const problem = categoryProblem(category, action, reach) ?? fieldListProblem(list);
             if (problem) return `fieldPermissions "${category}": ${problem}`;
         }
     }
     return null;
 }
 
-function grantsProblem(role: RoleTemplate, own: readonly string[]): string | null {
+export function grantsProblem(role: RoleTemplate, reach: RoleReach, seesAll = false): string | null {
     for (const permission of role.permissions) {
-        const problem = permissionProblem(permission, own);
+        const problem = permissionProblem(permission, reach);
         if (problem) return problem;
     }
     for (const category of role.globalVisibility ?? []) {
-        const problem = category === "*" ? 'globalVisibility must name each category, not "*"' : categoryProblem(category, "read", own);
+        if (category === "*" && seesAll) continue;
+        const problem = category === "*" ? 'globalVisibility must name each category, not "*"' : categoryProblem(category, "read", reach);
         if (problem) return problem;
     }
-    return fieldPermissionsProblem(role, own);
+    return fieldPermissionsProblem(role, reach);
 }
 
 /** The role and all it inherits from; throws on a name that is no role of the industry. */
-function withInherited(role: RoleTemplate, roles: IndustryRoles, seen: Set<RoleTemplate> = new Set()): Set<RoleTemplate> {
+export function withInherited(role: RoleTemplate, roles: IndustryRoles, seen: Set<RoleTemplate> = new Set()): Set<RoleTemplate> {
     if (seen.has(role)) return seen;
     seen.add(role);
     for (const key of role.inherits ?? []) {
@@ -107,10 +122,11 @@ function withInherited(role: RoleTemplate, roles: IndustryRoles, seen: Set<RoleT
 function assertGrants(role: RoleTemplate, roles: IndustryRoles, own: readonly string[]): void {
     const sources = [...withInherited(role, roles)];
     for (const source of sources) {
-        const problem = grantsProblem(source, own);
+        const problem = grantsProblem(source, { own });
         if (problem) throw new Error(source === role ? problem : `through "${source.key}": ${problem}`);
     }
-    const missing = NEEDED_PERMISSIONS.filter((needed) => !sources.some(({ permissions }) => permissions.includes(needed)));
+    const holds = (permission: string) => sources.some(({ permissions }) => permissions.includes(permission));
+    const missing = NEEDED_PERMISSIONS.filter((needed) => !holds(needed) && !(needed === "userTenants:read" && holds(OWN_MEMBERSHIP)));
     if (missing.length > 0) throw new Error(`it needs ${missing.join(" and ")}, or its people cannot open the dashboard`);
 }
 

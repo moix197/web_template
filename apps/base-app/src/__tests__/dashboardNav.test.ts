@@ -1,6 +1,6 @@
 /**
- * Dashboard nav derivation, on core's categories and the example app's (this
- * app's own menu: `product/dashboardNav.test.ts`). The characterization rebuilds the pre-registry
+ * Dashboard nav derivation, on core's categories and the example app's.
+ * The characterization rebuilds the pre-registry
  * `configMetadata` / nav filters from the same config imports and asserts the
  * derived output matches, except the pinned icon gains (plan Decision 4).
  */
@@ -44,7 +44,6 @@ import userPreferencesConfig from "@/data/config/userPreferences";
 import applied_plans from "@/data/config/applied_plans";
 import applied_expenses from "@/data/config/applied_expenses";
 import applied_addons from "@/data/config/applied_addons";
-import tasksConfig from "@/data/config/tasks";
 import { defineIndustry } from "@/industries/_core/defineIndustry";
 import { repairs } from "./exampleApp/settings";
 
@@ -62,7 +61,6 @@ const OLD_ICON_CONFIGS: Record<string, { readonly data: object }> = {
     merchantAccounts: merchantAccountConfig,
     subscriptions: subscriptionsConfig,
     memberships: membershipsConfig,
-    tasks: tasksConfig,
     addons: addonsConfig,
     notifications: notificationsConfig,
     filterPresets: filterPresetsConfig,

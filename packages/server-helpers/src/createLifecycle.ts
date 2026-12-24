@@ -36,7 +36,7 @@ import {
   executeSideEffects,
   runFieldListHooks,
 } from "@moix197/helpers/server";
-import { ObjectId } from "mongodb";
+import { MongoError, ObjectId } from "mongodb";
 import type { Connection as MongooseConnection } from "mongoose";
 import { resolveTenantId, buildUserContext, getMembershipTenantId } from "./routeHelpers";
 import { updateItemFromHook, type HookWriteModels } from "./hookWrites";
@@ -198,6 +198,12 @@ export interface CreateLifecycleDeps<TConfig extends CreateLifecycleConfig = Cre
    * public type, so consumers narrow it where needed.
    */
   connectToDatabase: () => Promise<MongooseConnection>;
+  /**
+   * Runs in the write's transaction before anything is read for the `afterNew`
+   * hooks or written: the place to write to a record that two creates must not
+   * share at the same time (the loser is run again, see `runCreateLifecycle`).
+   */
+  beforeWrite?: (args: { category: string; values: Readonly<Record<string, unknown>>; session: ClientSession }) => Promise<void>;
   /**
    * `validateValuesFromDataModelAndReturnOnlyValidOnes` from `@moix197/validation`.
    * Injected so this package avoids a direct import of that package, which lacks
@@ -436,9 +442,32 @@ export interface RunCreateLifecycleParams<TConfig extends CreateLifecycleConfig 
  *
  * Returns the inserted document (the `afterNew` run's `resultValues`).
  *
- * Extracted verbatim from `create/route.ts`; DI replaces `@/` imports.
+ * MongoDB aborts a transaction that meets another one on the same record; nothing
+ * was written then and no side effect ran, so the create is simply run again.
  */
-export async function runCreateLifecycle<TConfig extends CreateLifecycleConfig>({
+export async function runCreateLifecycle<TConfig extends CreateLifecycleConfig>(
+  params: RunCreateLifecycleParams<TConfig>,
+): Promise<DataRecord> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await runCreateOnce(params);
+    } catch (error) {
+      if (attempt >= MAX_CREATE_ATTEMPTS || !isWriteConflict(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, conflictDelayMs(attempt)));
+    }
+  }
+}
+
+const MAX_CREATE_ATTEMPTS = 8;
+
+/** Doubles up to about a second; random, so that the losers do not meet again. */
+const conflictDelayMs = (attempt: number) => Math.min(1000, 25 * 2 ** attempt) * (0.5 + Math.random() / 2);
+
+function isWriteConflict(error: unknown): boolean {
+  return error instanceof MongoError && error.hasErrorLabel("TransientTransactionError");
+}
+
+async function runCreateOnce<TConfig extends CreateLifecycleConfig>({
   body,
   userToken,
   userTenant,
@@ -496,6 +525,8 @@ export async function runCreateLifecycle<TConfig extends CreateLifecycleConfig>(
       userTenant,
       basicModels,
     );
+
+    await deps.beforeWrite?.({ category: body.category, values: finalValues, session });
 
     const modelKey = cfgForCat?.data?.model;
     const preGeneratedId = new ObjectId();

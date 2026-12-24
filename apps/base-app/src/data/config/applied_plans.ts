@@ -1,5 +1,6 @@
 import { FaFileContract } from "@react-icons/all-files/fa/FaFileContract";
 import { defineCategoryConfig } from "@moix197/helpers";
+import { defaultParent, parentLookup, planCreateHooks } from "../../lib/productExtras";
 
 const applied_plans = defineCategoryConfig({
     data: {
@@ -7,7 +8,7 @@ const applied_plans = defineCategoryConfig({
         singularName: { en: "Applied Plan", es: "Plan Aplicado" },
         pluralName: { en: "Applied Plans", es: "Planes Aplicados" },
         icon: FaFileContract,
-        hideFromNav: true, // Managed through parent project items
+        hideFromNav: true, // Managed through the record it is sold on
         scope: "related",
     },
 
@@ -64,9 +65,9 @@ const applied_plans = defineCategoryConfig({
             },
             modifiedValues: [{ name: "appliedAt", rule: "now" }],
             fromDbValues: [
-                // Validate project exists + fetch title for downstream hooks
+                // The record it is sold on must exist; its `title` is kept as `projectTitle`
                 {
-                    name: "projects",
+                    name: parentLookup,
                     dynamicData: [
                         {
                             key: "_id",
@@ -124,9 +125,9 @@ const applied_plans = defineCategoryConfig({
 
     afterNew: [
         // GUARD: Must remain at index 0. Checks if any plan (any status) was ever
-        // applied to this project. committedReadCb won't see the just-created plan
+        // applied to this record. committedReadCb won't see the just-created plan
         // (uncommitted), so this only finds previously committed plans.
-        // If found → _guard_existingPlanId is set → newItemsFromArray hooks are skipped.
+        // If found → _guard_existingPlanId is set → the hooks of `planCreateHooks` are skipped.
         // If not found → first plan ever → cascading creation proceeds.
         {
             type: "addValue",
@@ -150,7 +151,7 @@ const applied_plans = defineCategoryConfig({
             },
             insertedItemValues: {
                 "from.id": "_id", // Applied plan ID
-                "to.id": "scopeId", // Parent ID (project, subscription, etc.)
+                "to.id": "scopeId", // Parent ID (the record it is sold on)
                 "to.kind": "scope", // Gets value from applied_plan.scope field
             },
             userValues: {
@@ -158,75 +159,9 @@ const applied_plans = defineCategoryConfig({
             },
         },
 
-        // STEP 1: Create shoot_sessions from plan.includedSessions
-        // Only fires for the first plan ever applied (guard condition).
-        // Each shoot_session's afterNew auto-creates a linked filming task.
-        // NOTE: shoot_sessions.beforeNew does NOT run — all required values are inlined here.
-        //       If shoot_sessions.beforeNew is extended, update this hook in parallel.
-        {
-            type: "newItemsFromArray",
-            condition: { path: "_guard_existingPlanId", exists: false },
-            category: "shoot_sessions",
-            modelKey: "shoot_sessions",
-            sourceFromDb: {
-                name: "plans",
-                dynamicData: [{ key: "_id", value: "planId" }],
-                arrayField: "includedSessions",
-            },
-            triggerAfterHooks: true,
-            repeatByField: "count",
-            staticValues: {
-                scope: "projects",
-                status: "pending",
-            },
-            insertedItemValues: {
-                scopeId: "scopeId",
-                tenantId: "tenantId",
-                projectTitle: "projectTitle",
-            },
-            arrayEntryValues: {
-                kind: "kind",
-                label: "label",
-            },
-        },
-
-        // STEP 2: Create applied_deliverables from plan.includedDeliverables
-        // Only fires for the first plan ever applied (guard condition).
-        // Each deliverable's afterNew auto-creates a linked edit task.
-        // NOTE: applied_deliverables.beforeNew does NOT run — all required values are inlined here.
-        //       If applied_deliverables.beforeNew is extended, update this hook in parallel.
-        {
-            type: "newItemsFromArray",
-            condition: { path: "_guard_existingPlanId", exists: false },
-            category: "applied_deliverables",
-            modelKey: "applied_deliverables",
-            sourceFromDb: {
-                name: "plans",
-                dynamicData: [{ key: "_id", value: "planId" }],
-                arrayField: "includedDeliverables",
-            },
-            triggerAfterHooks: true,
-            staticValues: {
-                status: "draft",
-                scope: "projects",
-                currentVersion: 1,
-            },
-            insertedItemValues: {
-                scopeId: "scopeId",
-                tenantId: "tenantId",
-                projectTitle: "projectTitle",
-                appliedBy: "appliedBy",
-                "appliedByDisplay.name": "appliedByDisplay.name",
-                "appliedByDisplay.email": "appliedByDisplay.email",
-            },
-            arrayEntryValues: {
-                deliverableId: "deliverableId",
-                deliverableName: "name",
-            },
-            modifiedValues: [
-                { name: "appliedAt", rule: "now" },
-            ],
-        },
+        // What the product's lists of the plan create on this record. The created
+        // items' beforeNew does NOT run: the values they need are set here.
+        ...planCreateHooks(),
     ],
 
     afterDelete: [
@@ -306,7 +241,7 @@ const applied_plans = defineCategoryConfig({
                 {
                     name: "scope",
                     type: "hidden",
-                    defaultValue: "projects",
+                    defaultValue: defaultParent,
                     validation: "text",
                 },
                 {

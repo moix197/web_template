@@ -41,7 +41,7 @@ const CommentSchema = new Schema<CommentDoc>(
             required: true,
             index: true,
         },
-        scope: { type: String, required: true }, // Dynamic collection name (e.g., "projects", "weddings")
+        scope: { type: String, required: true }, // The category of the record it belongs to
         scopeId: {
             type: Schema.Types.ObjectId,
             required: true,

@@ -194,7 +194,7 @@ describe("Checkout → Capture flow (integration)", () => {
     });
 
     describe("PAYMENT.CAPTURE.DENIED — failure path", () => {
-        it("creates a failed transaction and voids the invoice", async () => {
+        it("creates a failed transaction and keeps the invoice payable", async () => {
             const { tenantId, invoice } = await seedTenantWithInvoice();
             const event = makeDeniedEvent(
                 tenantId.toString(),
@@ -208,20 +208,19 @@ describe("Checkout → Capture flow (integration)", () => {
             );
 
             expect(result.status).toBe("processed");
-            expect(result.invoiceStatus).toBe("void");
+            expect(result.invoiceStatus).toBe("pending");
 
             // Transaction exists with failed status
             const txns = await TransactionModel.find({ tenantId }).lean();
             expect(txns).toHaveLength(1);
             expect(txns[0]!.status).toBe("failed");
 
-            // Invoice is voided (no other paid/pending transactions exist)
+            // The payer can pay it again, with a new order
             const updatedInvoice = await InvoiceModel.findById(invoice._id).lean();
-            expect(updatedInvoice!.status).toBe("void");
+            expect(updatedInvoice!.status).toBe("pending");
 
-            // CheckoutSession should NOT be approved (only happens on "paid")
-            const sessions = await CheckoutSessionModel.find({ tenantId, status: "approved" }).lean();
-            expect(sessions).toHaveLength(0);
+            const sessions = await CheckoutSessionModel.find({ tenantId }).lean();
+            expect(sessions.map((session) => session.status)).toEqual(["canceled"]);
         });
     });
 

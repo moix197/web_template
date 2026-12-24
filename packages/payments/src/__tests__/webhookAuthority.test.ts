@@ -45,8 +45,19 @@ vi.mock("mercadopago", () => {
             return payment;
         };
     }
+    // The charge that made that payment, under the same id.
+    function MockInvoice(this: { get: unknown }, config: { accessToken: string }) {
+        this.get = async ({ id }: { id: string }) => {
+            paymentGetCalls.push({ token: config.accessToken, id });
+            const payment = mpPaymentsByToken.get(config.accessToken)?.get(id) as MpPayment | undefined;
+            if (!payment) throw new Error("not found");
+            const { date_last_updated: last_modified, status, ...rest } = payment;
+            return { ...rest, last_modified, status: "processed", payment: { id: payment.id, status } };
+        };
+    }
     function Unused() {}
     return {
+        Invoice: MockInvoice,
         MercadoPagoConfig: MockMercadoPagoConfig,
         Payment: MockPayment,
         PreApproval: Unused,
@@ -286,7 +297,7 @@ describe("legitimate MercadoPago events", () => {
         ]);
         expect(db.tables.subscriptions![0]).toEqual(expect.objectContaining({ currentPeriodEnd: expect.any(Date) }));
         expect(db.tables.webhookEvents).toEqual([
-            expect.objectContaining({ providerEventId: `5550001:approved:${UPDATED_AT}`, resultStatus: "success" }),
+            expect.objectContaining({ providerEventId: "charge:5550001:5550001:approved:", resultStatus: "success" }),
         ]);
     });
 
@@ -349,7 +360,7 @@ describe("dedupe key is scoped to the verifying account", () => {
         const db = seedPlatform();
         // Same payment id / status / timestamp on both accounts → same raw event id.
         givenMpPayment("a-token", makePayment({ external_reference: `${TENANT_A}:not-ours` }));
-        givenMpPayment("sys-token", makePayment());
+        givenMpPayment("sys-token", makePayment({ external_reference: `${SYSTEM_TENANT_ID}:${PLATFORM_SUB_ID}:proration` }));
 
         // Tenant account: an unrelated approved payment → ignored, but its claim is stored.
         const tenantOutcome = await runMpWebhook({
@@ -358,11 +369,11 @@ describe("dedupe key is scoped to the verifying account", () => {
             body: { type: "payment", data: { id: "5550001" } },
             signWith: "a-secret",
         });
-        // System account: the platform renewal with the same raw event id.
+        // System account: a platform payment with the same raw event id.
         const systemOutcome = await runMpWebhook({
             db,
             accountParam: null,
-            body: { type: "subscription_authorized_payment", data: { id: "5550001" } },
+            body: { type: "payment", data: { id: "5550001" } },
             signWith: "sys-secret",
         });
 

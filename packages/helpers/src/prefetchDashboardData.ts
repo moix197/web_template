@@ -33,12 +33,12 @@
  * @example
  * // Await pattern for chaining (new capability)
  * const data = await prefetchDashboardData(getAllItems, {
- *   category: "weddings",
+ *   category: "repairs",
  *   filters: { projectId: "abc123" }
  * });
  * // Chain with prefetchRelatedItems
  * if (data?.[0]?._id) {
- *   prefetchRelatedItems(getAllItems, "weddings", data[0]._id, config);
+ *   prefetchRelatedItems(getAllItems, "repairs", data[0]._id, config);
  * }
  */
 /** DashboardDataContext's `getAllItems`, as far as prefetching uses it. */

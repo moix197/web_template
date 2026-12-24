@@ -87,6 +87,21 @@ describe("findOrCreatePaymentInvoice — checkout target allowlist", () => {
         expect(db.addItemToDb).not.toHaveBeenCalled();
     });
 
+    it("creates and charges an invoice for the app's own record only when the app lists it", async () => {
+        const visit = { ...params, invoiceId: undefined, parentModel: "Visit", parentId: "64b0000000000000000000ff" };
+        await expect(findOrCreatePaymentInvoice(visit)).rejects.toThrow("cannot be paid through checkout");
+        expect(db.addItemToDb).not.toHaveBeenCalled();
+
+        const appParents = { Visit: "visits" };
+        db.getDataFromDb.mockResolvedValueOnce([{ _id: params.contactId, displayName: "C", email: "c@x.com" }]);
+        db.addItemToDb.mockResolvedValueOnce(makeInvoice({ parentModel: "Visit" }));
+        await findOrCreatePaymentInvoice({ ...visit, appParents });
+        expect(db.addItemToDb).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ parentModel: "Visit", parent_id: visit.parentId }) }));
+
+        db.getDataFromDb.mockResolvedValueOnce([makeInvoice({ parentModel: "Visit" })]);
+        await expect(findOrCreatePaymentInvoice({ ...params, appParents })).resolves.toMatchObject({ parentModel: "Visit" });
+    });
+
     it("creates a pending invoice for the plan by default", async () => {
         db.getDataFromDb.mockResolvedValueOnce([{ _id: params.contactId, displayName: "C", email: "c@x.com" }]);
         db.addItemToDb.mockResolvedValueOnce(makeInvoice());

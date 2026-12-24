@@ -24,7 +24,7 @@ export type TestSubscriptionStatus =
 export interface TestSubscription {
     _id: string;
     tenantId: string;
-    parentModel: "Tenant" | "Project";
+    parentModel: string;
     parent_id: string;
     ownerType: "tenant" | "user" | "customer";
     planId: string;

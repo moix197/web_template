@@ -137,6 +137,8 @@ export interface AiEmailPipelineConfig {
     toneInstructions: Record<string, string>;
     /** Per-category sender scoping; merged over DEFAULT_CONTEXT_SCOPES. */
     contextScopes?: Record<string, ContextScopeRule>;
+    /** By industry, over both: the same category can hang from another parent in each. */
+    industryContextScopes?: Record<string, Record<string, ContextScopeRule>>;
 }
 
 /**
@@ -148,7 +150,9 @@ export interface AiEmailPipelineConfig {
  * - `contactRef`: records whose `field` holds the sender's contact `_id`.
  * - `senderEmail`: records whose `field` equals the sender contact's email.
  * - `scopedTo`: records attached (`scope`/`scopeId`) to the sender's
- *   `parentCategory` records (the parent must use a contact-based rule).
+ *   `parentCategory` records (the parent must use a contact-based rule). Needs
+ *   exactly one contact with the sender's address. With `fields`, only those are
+ *   sent; `details` adds fields of the catalog record whose id is in `idField`.
  * - `catalog`: tenant-wide, non-customer data (plans, add-ons).
  *
  * Categories without a rule are never queried (fail closed). All rules except
@@ -158,8 +162,15 @@ export type ContextScopeRule =
     | { kind: "contact" }
     | { kind: "contactRef"; field: string }
     | { kind: "senderEmail"; field: string }
-    | { kind: "scopedTo"; parentCategory: string }
+    | { kind: "scopedTo"; parentCategory: string; fields?: readonly string[]; details?: ContextDetails }
     | { kind: "catalog" };
+
+/** What a catalog record (a plan) adds to the sender's record that points to it. */
+export interface ContextDetails {
+    readonly category: string;
+    readonly idField: string;
+    readonly fields: readonly string[];
+}
 
 // ============================================================================
 // Stored documents (shape of the base-app Mongoose models, read via lean())

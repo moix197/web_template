@@ -73,10 +73,18 @@ describe("getBulkData per-category read permission", () => {
         expect(queriedCategories()).toEqual(["appointments"]);
     });
 
-    it("denies the userTenants directory to a role without it (viewer)", async () => {
-        const results = await bulkRead("viewer", ["userTenants"]);
+    it("denies the userTenants directory to a role without it (guest)", async () => {
+        const results = await bulkRead("guest", ["userTenants"]);
         expect(results.userTenants).toEqual({ value: [], allowed: false });
         expect(getDataFromDb).not.toHaveBeenCalled();
+    });
+
+    it("reads a viewer's own membership only", async () => {
+        const results = await bulkRead("viewer", ["userTenants"]);
+        expect(results.userTenants!.allowed).toBe(true);
+        expect(getDataFromDb).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ category: "userTenants", data: { _id: "64b7f0c2a1b2c3d4e5f60730", tenantId: TENANT } }),
+        );
     });
 
     it("still serves a role holding 'cat:*' (workshop admin, plans:*)", async () => {

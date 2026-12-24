@@ -22,7 +22,7 @@ export interface ExtractionPattern {
     /** Regex pattern to extract the value */
     pattern: RegExp | string;
 
-    /** Target field path (e.g., "title" or "weddings.eventDate") */
+    /** Target field path (e.g., "title" or "repairs.dueDate") */
     targetField: string;
 
     /** Optional: Related category for nested updates */

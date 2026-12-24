@@ -50,9 +50,9 @@ export interface ArrayFilterConfig {
  *
  * @example
  * ```typescript
- * // Filter wedding segments to show only the segment a task was created from
- * const filteredWeddings = await filterNestedArrays(
- *   weddings,
+ * // Filter a visit's segments to show only the segment a task was created from
+ * const filteredVisits = await filterNestedArrays(
+ *   visits,
  *   {
  *     arrayField: "segments",
  *     arrayIdField: "_id",

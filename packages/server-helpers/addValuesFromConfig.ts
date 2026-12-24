@@ -37,6 +37,7 @@ import { scopeFilterToTenant } from "@moix197/helpers/src/filterParser";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
 import { buildTenantPinnedRead, type HookRead, type HookReadInput } from "./src/tenantPinnedRead";
 import { buildLookupFilter } from "./src/lookupFilter";
+import { readEmailLinkValues } from "./src/emailLinkValues";
 import type {
     BroadcastRefetchSideEffect,
     BroadcastSideEffect,
@@ -517,13 +518,16 @@ async function runSendEmailSideEffect(
         { getDataFromDb, models },
     );
 
+    const linkValues = await readEmailLinkValues(tenantId, { getDataFromDb, models });
+
     await handleEmailHook({
         recipients: sideEffect.recipients,
         email: localizedEmail,
         sendingStrategy: sideEffect.sendingStrategy,
         condition: sideEffect.condition,
         triggerFields: sideEffect.triggerFields,
-        itemData,
+        // Last: the item's own values never decide where a link leads
+        itemData: { ...itemData, ...linkValues },
         changedFields,
         user,
         models,
@@ -1153,7 +1157,7 @@ async function handleCustomActionNewItem<TModels extends HookDbModels>(
     const { insertedItemValues, staticValues } =
         convertCustomActionConfig(
             hookConfig.valuesToUseForNewItem,
-            resultValues, // parent data (e.g., wedding)
+            resultValues, // parent data (e.g., a repair)
             resultValues, // item data (e.g., segment)
         );
 
@@ -1428,7 +1432,7 @@ interface PipelineUpdateModel {
     findOneAndUpdate(
         filter: Filter,
         pipeline: readonly Record<string, unknown>[],
-        options?: { session: ClientSession },
+        options: { updatePipeline: true; session?: ClientSession },
     ): PromiseLike<unknown>;
 }
 
@@ -1485,15 +1489,11 @@ async function handleAtomicVersionCreate<TModels extends HookDbModels>(
                 $set: {
                     versions: {
                         $concatArrays: [
-                            "$versions",
+                            { $ifNull: ["$versions", []] },
                             [
                                 {
-                                    version: {
-                                        $add: [
-                                            "$currentVersion",
-                                            1,
-                                        ],
-                                    },
+                                    // Already the new number: the stage above raised it
+                                    version: "$currentVersion",
                                     status: "draft",
                                     createdAt: "$$NOW",
                                 },
@@ -1503,7 +1503,8 @@ async function handleAtomicVersionCreate<TModels extends HookDbModels>(
                 },
             },
         ],
-        session ? { session } : undefined,
+        // Mongoose refuses a pipeline without this option
+        { updatePipeline: true, ...(session && { session }) },
     );
 
     // Update resultValues to reflect the new version

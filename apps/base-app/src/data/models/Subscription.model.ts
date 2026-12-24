@@ -1,4 +1,5 @@
 import { Schema, model, models, Types, type InferSchemaType, type Model } from "mongoose";
+import { paymentParents } from "../../lib/productPayments";
 
 // Subscription (recurring only)
 const subscriptionSchema = new Schema(
@@ -14,7 +15,7 @@ const subscriptionSchema = new Schema(
         parentModel: {
             type: String,
             required: true,
-            enum: ["Tenant", "Project"],
+            enum: ["Tenant", ...Object.keys(paymentParents.checkout)],
         },
 
         ownerType: {
@@ -116,6 +117,15 @@ const subscriptionSchema = new Schema(
                     merchantAccountId: { type: Types.ObjectId, ref: "MerchantAccount", default: null },
                     authorizedAt: { type: Date, default: null },
                 },
+                { _id: false, id: false },
+            ),
+            default: undefined,
+        },
+        // Held while a plan change is scheduled or cancelled (lib/planChangeLock.ts);
+        // server-only (in no category config).
+        planChangeClaim: {
+            type: new Schema(
+                { token: { type: String, required: true }, claimedAt: { type: Date, required: true } },
                 { _id: false, id: false },
             ),
             default: undefined,

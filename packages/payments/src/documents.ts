@@ -177,7 +177,7 @@ export interface ProviderSubscriptionRef {
 
 /** `subscriptions` (Subscription.model.ts). */
 export interface SubscriptionDoc extends TenantScopedDoc {
-    parentModel: "Tenant" | "Project";
+    parentModel: string;
     parent_id: DbId;
     planId?: DbId | null;
     planName?: string;
@@ -222,6 +222,17 @@ export interface InvoiceDoc extends TenantScopedDoc {
     periodEnd?: DbDate | null;
     /** Recurring invoices: `saleId`, `chargeKind`, `refundReview` (see webhook.ts). */
     meta?: Record<string, unknown> | null;
+    /** The capture in progress (or left behind), see captureInvoice.ts. */
+    captureClaim?: CaptureClaim | null;
+}
+
+/** Holds an invoice while one order is captured for it. */
+export interface CaptureClaim {
+    token: string;
+    claimedAt: DbDate;
+    orderId: string;
+    provider: PaymentProviderName;
+    merchantAccountId: string;
 }
 
 /** `transactions` (Transactions.model.ts). `provider: "manual"` = audited operator payment. */

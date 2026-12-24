@@ -22,13 +22,12 @@ const db = vi.hoisted(() => ({
     isDuplicateKeyError: (error: unknown) => (error as { code?: number } | null)?.code === 11000,
 }));
 const provider = vi.hoisted(() => ({
-    capturePayment: vi.fn(),
     createOneTimePayment: vi.fn(),
     createSubscriptionPlan: vi.fn(),
     createSubscription: vi.fn(),
 }));
 const payments = vi.hoisted(() => ({
-    processPaymentWebhook: vi.fn(),
+    captureInvoicePayment: vi.fn(),
     findOrCreatePaymentContact: vi.fn(),
     findOrCreatePaymentInvoice: vi.fn(),
     findOrReturnExistingPaymentSession: vi.fn(),
@@ -59,6 +58,10 @@ vi.mock("@moix197/helpers", async () => ({
     ...(await import("@moix197/helpers/src/configHelpers/readFormFields")),
 }));
 vi.mock("@moix197/helpers/src/secureBroadcast", () => ({ secureBroadcast: vi.fn() }));
+// The lock itself is tested against MongoDB (integration/planChangeRace.test.ts).
+vi.mock("@/lib/planChangeLock", () => ({
+    withPlanChangeLock: (_id: string, _systemTenantId: string, change: () => Promise<unknown>) => change(),
+}));
 vi.mock("@/data/models/models", () => ({ basicModels: {} }));
 vi.mock("@/data/config/configs", async () => {
     const checkoutSessions = (await import("@/data/config/checkoutSessions")).default;
@@ -143,45 +146,51 @@ describe("POST /api/payments/capture", () => {
             const res = await post(capturePOST, { orderId: "ORDER-1" });
 
             expect((await res.json()).err).toBe(true);
-            expect(provider.capturePayment).not.toHaveBeenCalled();
-            expect(payments.processPaymentWebhook).not.toHaveBeenCalled();
+            expect(payments.captureInvoicePayment).not.toHaveBeenCalled();
         },
     );
 
-    it("delegates bookkeeping (sufficiency + sticky paid) to processPaymentWebhook", async () => {
-        routeDb({
-            checkoutSessions: [session],
-            invoices: [makeInvoice()],
-            merchantAccounts: [merchantAccount],
-        });
-        provider.capturePayment.mockResolvedValue({
-            captureId: "CAP-1",
-            status: "paid",
-            amount: 57,
-            currency: "USD",
-        });
-        payments.processPaymentWebhook.mockResolvedValue({
-            transaction: { _id: "txn1" },
-            invoiceStatus: "paid",
-        });
+    const recorded = (status: string, invoiceStatus: string) => ({
+        state: "recorded",
+        capture: { captureId: "CAP-1", status, amount: 57, currency: "USD" },
+        result: { transaction: { _id: "txn1" }, invoiceStatus },
+    });
+    const openInvoice = () =>
+        routeDb({ checkoutSessions: [session], invoices: [makeInvoice()], merchantAccounts: [merchantAccount] });
 
-        const res = await post(capturePOST, { orderId: "ORDER-1" });
-        const json = await res.json();
+    it("hands the session's order and account to captureInvoicePayment and writes nothing itself", async () => {
+        openInvoice();
+        payments.captureInvoicePayment.mockResolvedValue(recorded("paid", "paid"));
+
+        const json = await (await post(capturePOST, { orderId: "ORDER-1" })).json();
 
         expect(json.data).toEqual({ transactionId: "txn1", invoiceStatus: "paid", captureId: "CAP-1" });
-        expect(payments.processPaymentWebhook).toHaveBeenCalledWith(
-            expect.objectContaining({
-                tenantId: TENANT,
-                invoiceId: INVOICE_ID,
-                captureId: "CAP-1",
-                amount: 57,
-                currency: "USD",
-                status: "paid",
-            }),
-            expect.anything(),
-        );
-        // No direct invoice writes from the route
+        expect(payments.captureInvoicePayment).toHaveBeenCalledWith(expect.objectContaining({
+            tenantId: TENANT,
+            invoice: expect.objectContaining({ _id: INVOICE_ID }),
+            order: { orderId: "ORDER-1", provider: "paypal", merchantAccountId: MA_ID },
+        }));
         expect(db.updateItemFromDb).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        [recorded("failed", "pending"), true, "not completed"],
+        [recorded("pending", "pending"), false, "not confirmed yet"],
+        // Short: captured, but it does not cover the invoice
+        [recorded("paid", "pending"), false, "not confirmed yet"],
+        [recorded("paid", "paid"), false, "captured successfully"],
+        [{ state: "busy" }, true, "already being processed"],
+        [{ state: "settled" }, true, "not charged again"],
+        [{ state: "rejected", sameOrderCanRetry: true }, true, "not completed"],
+        [{ state: "unconfirmed" }, true, "could not confirm"],
+    ])("outcome %# is told as it is", async (outcome, err, message) => {
+        openInvoice();
+        payments.captureInvoicePayment.mockResolvedValue(outcome);
+
+        const json = await (await post(capturePOST, { orderId: "ORDER-1" })).json();
+
+        expect(Boolean(json.err)).toBe(err);
+        expect(json.message).toContain(message);
     });
 
     it("rejects a non-string orderId before any DB read", async () => {
@@ -282,7 +291,7 @@ describe("POST /api/payments/checkout", () => {
     it.each([
         ["a platform Subscription", { parentModel: "Subscription", parentId: "64b0000000000000000000e1" }],
         ["a Tenant", { parentModel: "Tenant", parentId: TENANT }],
-        ["an operator parentId", { parentModel: "Project", parentId: { $ne: null } }],
+        ["an operator parentId", { parentModel: "Repair", parentId: { $ne: null } }],
         ["another plan as Plan parent", { parentModel: "Plan", parentId: "64b0000000000000000000e2" }],
     ])("rejects %s as checkout parent before any DB read or provider call", async (_l, extra) => {
         const res = await post(checkoutPOST, { planId: PLAN_ID, merchantAccountId: MA_ID, ...extra });
@@ -296,21 +305,21 @@ describe("POST /api/payments/checkout", () => {
     });
 
     it("rejects a parent record that is not in the caller's tenant", async () => {
-        routeDb({ plans: [plan], merchantAccounts: [merchantAccount], projects: [] });
-        const foreignProject = "64b0000000000000000000e3";
+        routeDb({ plans: [plan], merchantAccounts: [merchantAccount], repairs: [] });
+        const foreignRepair = "64b0000000000000000000e3";
 
         const res = await post(checkoutPOST, {
             planId: PLAN_ID,
             merchantAccountId: MA_ID,
-            parentModel: "Project",
-            parentId: foreignProject,
+            parentModel: "Repair",
+            parentId: foreignRepair,
         });
 
         expect((await res.json()).err).toBe(true);
         expect(db.getDataFromDb).toHaveBeenCalledWith(
             expect.objectContaining({
-                category: "projects",
-                data: { _id: foreignProject, tenantId: TENANT },
+                category: "repairs",
+                data: { _id: foreignRepair, tenantId: TENANT },
             }),
         );
         expect(payments.findOrCreatePaymentInvoice).not.toHaveBeenCalled();
@@ -320,21 +329,40 @@ describe("POST /api/payments/checkout", () => {
 
     it("bills the caller's own tenant record with the validated parent", async () => {
         const project = "64b0000000000000000000e4";
-        routeDb({ plans: [plan], merchantAccounts: [merchantAccount], projects: [{ _id: project }] });
+        routeDb({ plans: [plan], merchantAccounts: [merchantAccount], repairs: [{ _id: project }] });
         payments.findOrCreatePaymentInvoice.mockResolvedValue(makeInvoice());
 
         const res = await post(checkoutPOST, {
             planId: PLAN_ID,
             merchantAccountId: MA_ID,
-            parentModel: "Project",
+            parentModel: "Repair",
             parentId: project,
         });
 
         expect((await res.json()).err).toBeFalsy();
         expect(payments.findOrCreatePaymentInvoice).toHaveBeenCalledWith(
-            expect.objectContaining({ tenantId: TENANT, parentModel: "Project", parentId: project }),
+            expect.objectContaining({ tenantId: TENANT, parentModel: "Repair", parentId: project }),
         );
         expect(provider.createOneTimePayment).toHaveBeenCalled();
+    });
+
+    it("bills a record of the app's own category, only when it is in the caller's tenant", async () => {
+        const repair = "64b0000000000000000000e5";
+        const request = { planId: PLAN_ID, merchantAccountId: MA_ID, parentModel: "Repair", parentId: repair };
+        routeDb({ plans: [plan], merchantAccounts: [merchantAccount], repairs: [] });
+
+        expect((await (await post(checkoutPOST, request)).json()).err).toBe(true);
+        expect(payments.findOrCreatePaymentInvoice).not.toHaveBeenCalled();
+        expect(provider.createOneTimePayment).not.toHaveBeenCalled();
+
+        routeDb({ plans: [plan], merchantAccounts: [merchantAccount], repairs: [{ _id: repair }] });
+        payments.findOrCreatePaymentInvoice.mockResolvedValue(makeInvoice());
+
+        expect((await (await post(checkoutPOST, request)).json()).err).toBeFalsy();
+        expect(db.getDataFromDb).toHaveBeenCalledWith(expect.objectContaining({ category: "repairs", data: { _id: repair, tenantId: TENANT } }));
+        expect(payments.findOrCreatePaymentInvoice).toHaveBeenCalledWith(
+            expect.objectContaining({ tenantId: TENANT, parentModel: "Repair", parentId: repair, appParents: { Repair: "repairs" } }),
+        );
     });
 
     it("defaults the invoice parent to the plan being charged", async () => {
@@ -564,13 +592,16 @@ describe("a paused (read-only) tenant can still check out and pay", () => {
             invoices: [makeInvoice()],
             merchantAccounts: [merchantAccount],
         });
-        provider.capturePayment.mockResolvedValue({ captureId: "CAP-1", status: "paid", amount: 57, currency: "USD" });
-        payments.processPaymentWebhook.mockResolvedValue({ transaction: { _id: "txn1" }, invoiceStatus: "paid" });
+        payments.captureInvoicePayment.mockResolvedValue({
+            state: "recorded",
+            capture: { captureId: "CAP-1", status: "paid", amount: 57, currency: "USD" },
+            result: { transaction: { _id: "txn1" }, invoiceStatus: "paid" },
+        });
 
         const json = await (await postPaused(capturePOST, { orderId: "ORDER-1" })).json();
 
         expect(json.err).toBeFalsy();
-        expect(payments.processPaymentWebhook).toHaveBeenCalledTimes(1);
+        expect(payments.captureInvoicePayment).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -778,6 +809,58 @@ describe("POST /api/payments/subscription downgrade", () => {
 
         expect(json.err).toBe(true);
         expect(db.updateItemFromDb).not.toHaveBeenCalledWith(expect.objectContaining({ id: SCHEDULED_ID }));
+        // Nothing was scheduled, so the current plan must not end either
+        expect(db.updateItemFromDb).toHaveBeenLastCalledWith(
+            expect.objectContaining({ id: CURRENT_ID, data: { cancelAt: null }, filterValues: { tenantId: SYSTEM_TENANT, status: "active", cancelAt: periodEnd, paypalCancelledAt: null } }),
+        );
+    });
+
+    describe("a downgrade that could not be saved", () => {
+        const earlier = new Date("2030-05-20T00:00:00Z");
+        const restores = () => db.updateItemFromDb.mock.calls.map(([args]) => args).filter((args) => args.filterValues?.cancelAt);
+        /** The scheduled row is read once, then what another request left. */
+        const fail = async (current: Record<string, unknown>, before: unknown[], after: unknown[]) => {
+            let reads = 0;
+            db.getDataFromDb.mockImplementation(async ({ category, data }: { category: string; data: { status?: unknown } }) => {
+                if (category === "tenants") return [{ _id: TENANT }];
+                if (category === "plans") return [cheapPlan];
+                if (category !== "subscriptions") return [];
+                if (data.status === "active") return [makeActiveSubscription(current)];
+                if (data.status !== "scheduled") return [];
+                reads += 1;
+                return reads === 1 ? before : after;
+            });
+            db.addItemToDb.mockRejectedValue(new Error("connection lost"));
+            db.updateItemFromDb.mockImplementation(async ({ id }: { id: string }) => ({ matchedCount: id === SCHEDULED_ID ? 0 : 1 }));
+            return (await post(subscriptionPOST, body)).json();
+        };
+        const row = { _id: SCHEDULED_ID, tenantId: SYSTEM_TENANT, status: "scheduled", planName: "Basic" };
+
+        it("keeps the current plan when the scheduled one was cancelled meanwhile", async () => {
+            expect((await fail({ cancelAt: periodEnd }, [row], [])).err).toBe(true);
+            expect(restores()).toEqual([expect.objectContaining({ id: CURRENT_ID, data: { cancelAt: null } })]);
+        });
+
+        it("leaves the end date to another request that did schedule one", async () => {
+            expect((await fail({}, [], [row])).err).toBe(true);
+            expect(restores()).toEqual([]);
+        });
+
+        it("keeps a plan whose renewal is only late", async () => {
+            await fail({ currentPeriodEnd: new Date("2020-01-01") }, [], []);
+            expect(restores()).toEqual([expect.objectContaining({ id: CURRENT_ID, data: { cancelAt: null } })]);
+        });
+
+        it("gives back an end date the plan had of its own", async () => {
+            await fail({ cancelAt: earlier }, [], []);
+            expect(restores()).toEqual([expect.objectContaining({ data: { cancelAt: earlier } })]);
+        });
+
+        it.each([["already cancelled at PayPal", { paypalCancelledAt: earlier }], ["that was ending and is past its period", { currentPeriodEnd: new Date("2020-01-01"), cancelAt: new Date("2020-01-01") }]])(
+            "a plan %s still ends", async (_name, current) => {
+                await fail(current, [], []);
+                expect(restores()).toEqual([]);
+            });
     });
 
     it("refuses when the scheduled row was activated in between (update matched nothing)", async () => {
@@ -839,8 +922,7 @@ describe("POST /api/payments/capture body", () => {
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual(ORDER_REQUIRED);
         expect(db.getDataFromDb).not.toHaveBeenCalled();
-        expect(provider.capturePayment).not.toHaveBeenCalled();
-        expect(payments.processPaymentWebhook).not.toHaveBeenCalled();
+        expect(payments.captureInvoicePayment).not.toHaveBeenCalled();
     });
 
     it("a string orderId reaches the tenant-pinned session lookup unchanged", async () => {
@@ -948,7 +1030,7 @@ describe("payment routes refuse before any charge while the payment indexes are 
         payments.ensurePaymentIndexes.mockRejectedValueOnce(new PaymentIndexesUnavailableError(new Error("E11000")));
     };
 
-    it("capture: 503 and capturePayment is NOT called", async () => {
+    it("capture: 503 and nothing is captured", async () => {
         await refuseIndexes();
         routeDb({
             checkoutSessions: [{ _id: "s1", provider: "paypal", targetId: INVOICE_ID, merchantAccountId: MA_ID }],
@@ -959,8 +1041,7 @@ describe("payment routes refuse before any charge while the payment indexes are 
         const res = await post(capturePOST, { orderId: "ORDER-1" });
 
         expect(res.status).toBe(503);
-        expect(provider.capturePayment).not.toHaveBeenCalled();
-        expect(payments.processPaymentWebhook).not.toHaveBeenCalled();
+        expect(payments.captureInvoicePayment).not.toHaveBeenCalled();
     });
 
     it("checkout: 503 before any write and createOneTimePayment is NOT called", async () => {

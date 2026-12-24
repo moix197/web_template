@@ -54,18 +54,19 @@ LLM client is created via `createLlmClient()` from `@moix197/ai/server`.
 
 ## Context Scoping and Prompt Safety
 
-`buildContext` (`src/pipeline/contextBuilder.ts`) never reads a context category tenant-wide. Each category in `contextCategories` needs a sender scope rule (`ContextScopeRule`); `DEFAULT_CONTEXT_SCOPES` covers the shipped categories and `AiEmailPipelineConfig.contextScopes` can add/override rules:
+`buildContext` (`src/pipeline/contextBuilder.ts`) never reads a context category tenant-wide. Each category in `contextCategories` needs a sender scope rule (`ContextScopeRule`); `DEFAULT_CONTEXT_SCOPES` covers the shipped categories and `AiEmailPipelineConfig.contextScopes` can add/override rules, `industryContextScopes` for one industry only (the product folder's `aiEmail` setting fills it). The kinds:
 
 | Category | Rule | Filter (always plus `tenantId`) |
 |---|---|---|
 | `contacts` | `contact` | `{ _id: senderContact._id }` |
-| `weddings` | `contactRef` | `{ "contacts.contactId": senderContact._id }` |
-| `applied_plans`, `tasks` | `scopedTo: weddings` | `{ scope: "weddings", scopeId: { $in: <sender's wedding ids> } }` |
 | `invoices` | `senderEmail` | `{ billToEmail: senderContact.email }` |
 | `plans`, `addons` | `catalog` | `{}` (tenant product data) |
+| an industry's record, e.g. `repairs` | `contactRef` | `{ "contacts.contactId": senderContact._id }` |
+| something on that record, e.g. `applied_plans` | `scopedTo: repairs` | `{ scope: "repairs", scopeId: { $in: <sender's repair ids> } }` |
 
-- The sender contact is looked up by `{ tenantId, email: senderEmail }`. Unknown sender → no CRM context (only `catalog` categories).
-- A category with no rule is not queried (fail closed, logs a warning). Gyms' `applied_plans` have no wedding parent, so gyms currently get contact + catalog data only; add a rule in `contextScopes` if gym plans link to contacts differently.
+- The sender contact is looked up by `tenantId` and the address, ignoring capitals. Unknown sender → no CRM context (only `catalog` categories). Several contacts with the address: the one spelled exactly the same, or none; `scopedTo` records are then never read.
+- A `scopedTo` rule with `fields` sends only those: `"status"`, or `"sessions.label"` for a value inside a list, which becomes one text (entries with `isActive: false` are left out). Ids, whole lists and nested records are never copied. `details: { category, idField, fields }` adds fields of the `catalog` record whose id is in `idField` (what a sold plan includes); any other category is not read.
+- A category with no rule is not queried (fail closed, logs a warning). `applied_plans` and other records on a parent need a rule from their industry.
 - Thread history is limited to the same mailbox (`integrationId`) and to messages from the sender.
 - In the prompt, Contact Info, Context Data and Thread History are `trusted: false` blocks: wrapped in `[BEGIN UNTRUSTED CONTENT <nonce> — …]` markers (random per-prompt nonce of fixed length, so budget fitting stays deterministic), with marker look-alikes inside data neutralized, and system rules telling the model not to follow instructions inside them and not to reveal other people's details (see `@moix197/ai` `buildGenerationPrompt`).
 - `findUnverifiedContactDetails(draft, sources)` (`src/pipeline/contactDetailsCheck.ts`) flags email addresses and phone numbers (7–15 digits) in the draft that appear in neither the context nor the email as the model saw them (validation recomputes the fitted draft prompt: capped body, trimmed context, headers); the draft still becomes `ready` with an `unverified_contact_details` policy violation for the reviewer. **Only emails and phone numbers are checked** (not URLs, IBANs or addresses). Emails match exactly (case-insensitive). A draft phone is known when the sources hold the same digits, or a phone-shaped token (leading `+` or separators, not a date) that differs only by a 1–3 digit country code or leading zeros; bare digit runs (order numbers, ids) and dates match only exactly. Extractors are linear on adversarial input, and phone matching indexes the known numbers (with their country-code suffix forms) in Sets once (`createKnownPhoneMatcher`), so it is linear too.
@@ -123,7 +124,7 @@ Both notification paths rely on `buildNotifications` from `@moix197/server-helpe
 
 ## Per-Integration AI Context
 
-Tenants can attach custom AI instructions to each email integration via the `aiContexts` collection (scope/scopeId pattern). These instructions are injected into the LLM prompt alongside the industry tone, allowing per-integration customization (e.g., "Always mention our wedding packages", "Respond formally").
+Tenants can attach custom AI instructions to each email integration via the `aiContexts` collection (scope/scopeId pattern). These instructions are injected into the LLM prompt alongside the industry tone, allowing per-integration customization (e.g., "Always mention our service packages", "Respond formally").
 
 **How it flows through the pipeline:**
 
@@ -256,6 +257,7 @@ Both limits are `durable` `@moix197/rate-limit` policies: counted in Redis when 
 | `skipIntents` | Intents that stop processing after classification |
 | `contextCategories` | Per-category context fields to include per intent |
 | `contextScopes?` | Per-category sender scope rules, merged over `DEFAULT_CONTEXT_SCOPES` |
+| `industryContextScopes?` | The same by industry, merged over both |
 | `toneInstructions` | Per-intent tone guidance for draft generation |
 
 ---

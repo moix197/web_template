@@ -16,9 +16,9 @@
 - **Always orchestrate: the main context is the orchestrator only, never the worker.** All file/code work (research, searching, reading files, writing/editing code, running tests, debugging, planning research) is delegated to subagents (`Agent` tool). The main context decomposes the task, dispatches subagents, collects results and decides next steps. MCP tool calls per the rules below are still made directly.
 - **One subagent per discrete subtask**, scoped narrowly, returning only the conclusion or artifact needed. Run independent units in parallel.
 
-## Project knowledge (timioo MCP)
+## Project knowledge (web-template MCP)
 
-There is no `.ai/` knowledge base. The `timioo` MCP server (`.mcp.json`, `apps/mcp-server`) is the source of truth for architecture. **Call MCP tools first; read config, model, RBAC or route files directly only after MCP returned insufficient detail.** Skipping MCP to read files directly is always wrong, even for analysis or planning.
+There is no `.ai/` knowledge base. The `web-template` MCP server (`.mcp.json`, `apps/mcp-server`) is the source of truth for architecture. **Call MCP tools first; read config, model, RBAC or route files directly only after MCP returned insufficient detail.** Skipping MCP to read files directly is always wrong, even for analysis or planning.
 
 | When you need to... | Use |
 |---|---|
@@ -42,12 +42,12 @@ There is no `.ai/` knowledge base. The `timioo` MCP server (`.mcp.json`, `apps/m
 
 ## Architecture
 
-Config-driven Next.js 16 / React 19 monorepo (Turborepo, npm workspaces: `apps/base-app`, `apps/mcp-server`, `packages/*`). Configs in `apps/base-app/src/data/config/` generate DB models, API endpoints, UI forms, validation and CRUD. Multi-tenant: all data scoped by `tenantId`; a user's membership in a tenant is a `userTenant` record. Hierarchy: System Tenant → Industry Tenants (weddings, gyms, ...) → Tenant Data; industry determines configs, roles and permissions. Several configs may share one Mongo collection (do not assume one model per config). Automation runs through lifecycle hooks (`beforeNew`, `afterNew`, `beforeUpdate`, `afterUpdate`), not in routes.
+Config-driven Next.js 16 / React 19 monorepo (Turborepo, npm workspaces: `apps/base-app`, `apps/mcp-server`, `packages/*`). Configs in `apps/base-app/src/data/config/` generate DB models, API endpoints, UI forms, validation and CRUD. Multi-tenant: all data scoped by `tenantId`; a user's membership in a tenant is a `userTenant` record. Hierarchy: System Tenant → Industry Tenants (services, ...) → Tenant Data; industry determines configs, roles and permissions. Several configs may share one Mongo collection (do not assume one model per config). Automation runs through lifecycle hooks (`beforeNew`, `afterNew`, `beforeUpdate`, `afterUpdate`), not in routes.
 
 - **Routes and pages stay thin.** Logic lives in configs, hooks, shared packages or services.
 - **Shared packages are the primary abstraction layer.** Look in `packages/` before adding logic to `apps/`; don't duplicate it.
 - **Every Mongo model change has side effects.** Never add a model field without updating its config and validation.
-- **Product folder** (root README "Product folder"): `packages/product/`, `apps/base-app/src/app/(product)/`, `apps/base-app/src/app/api/product/` and `apps/base-app/public/product/` hold what is particular to one app: brand, colours, landing page, navigation, icons, and its industries, category changes, roles, models, jobs, migrations, plans, languages, headers, environment rules and API routes. Core imports only `@moix197/product`, `/server` (server code only), `/headers` and `/theme.css`; never hardcode the app name in core. An app's own industry goes in `packages/product/settings.ts`, not in the folder below.
+- **Product folder** (root README "Product folder"): `packages/product/`, `apps/base-app/src/app/(product)/`, `apps/base-app/src/app/api/product/` and `apps/base-app/public/product/` hold what is particular to one app: brand, colours, landing page, navigation, icons, and its industries, category changes, roles, models, jobs, migrations, plans, languages, headers, environment rules and API routes. Core imports only `@moix197/product`, `/server` (server code only), `/headers` and `/theme.css`; never hardcode the app name in core. An app's own industry goes in `packages/product/settings.ts`, not in the folder below. In an app, edit only these folders; in the template, never edit them after v1 (`npm run check:template`, `docs/template-updates.md`).
 - **Industry folder convention:** POC industries live in `apps/base-app/src/industries/<key>/` with a structure: `industry.ts` (entry), `config/*.ts` (categories), `home.ts` (dashboard), `seed/demo.ts` (demo data), `custom/` (client code). Configs and entry may not import from `seed/` or `custom/`; custom code is not reachable from the entry/registry.
 - No circular dependencies between packages; new code goes in the package that owns the concern.
 

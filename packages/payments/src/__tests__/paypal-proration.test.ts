@@ -144,6 +144,34 @@ describe("PayPalProvider.createSubscription — proration (Phase 6)", () => {
         expect(subBody.custom_id).toBe("system-tenant-id:mongo-sub-id-001");
     });
 
+    it.each([
+        ["month", 1, "MONTH", 1],
+        ["month", 3, "MONTH", 3],
+        ["year", 1, "YEAR", 1],
+        ["year", undefined, "YEAR", 1],
+    ])("after the prorated days a plan of every %s x%s is charged every %s x%i", async (interval, intervalCount, unit, count) => {
+        mockAccessTokenResponse();
+        mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ id: "P-DYN" }) });
+        mockAccessTokenResponse();
+        mockCreateSubscriptionResponse("I-1", "https://www.sandbox.paypal.com/approve");
+
+        await makeProvider().createSubscription({
+            billingPlanId: "P-BASE",
+            productId: "PROD-1",
+            tenantId: "system-tenant-id",
+            subscriptionId: "sub-1",
+            successUrl: "https://example.com/success",
+            cancelUrl: "https://example.com/cancel",
+            payerEmail: "payer@example.com",
+            plan: { name: "Pro", price: 300, currency: "USD", interval, intervalCount },
+            proration: { daysRemaining: 15, proratedAmount: 50 } as Parameters<PayPalProvider["createSubscription"]>[0]["proration"],
+        });
+
+        const planCall = mockFetch.mock.calls.find((call) => call[0].includes("/billing/plans"));
+        const cycles: BillingCycleBody[] = JSON.parse(planCall![1].body).billing_cycles;
+        expect(cycles.find((cycle) => cycle.tenure_type === "REGULAR")?.frequency).toEqual({ interval_unit: unit, interval_count: count });
+    });
+
     it("createSubscription WITHOUT proration uses the base billing plan (no dynamic plan created)", async () => {
         const BASE_PLAN_ID = "P-paypal-base-plan";
         const SUBSCRIPTION_ID = "I-paypal-sub-002";

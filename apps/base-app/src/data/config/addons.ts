@@ -1,4 +1,6 @@
 import { defineCategoryConfig } from "@moix197/helpers";
+import { productExtras } from "../../lib/productExtras";
+import { ADDON_UNIT_OPTIONS } from "../choices";
 import { FaBoxes } from "@react-icons/all-files/fa/FaBoxes";
 import { ImBooks } from "@react-icons/all-files/im/ImBooks";
 
@@ -62,7 +64,7 @@ const addons = defineCategoryConfig({
       },
       staticValues: {
         status: "active",
-        applicableScopes: ["projects"],
+        applicableScopes: productExtras?.parents ?? [],
       },
     },
   ],
@@ -88,8 +90,8 @@ const addons = defineCategoryConfig({
           name: "name",
           label: { en: "Addon Name", es: "Nombre del Complemento" },
           placeholder: {
-            en: "e.g., Raw Footage, Extra Hour, Additional Photographer",
-            es: "ej., Material en Bruto, Hora Extra, Fotógrafo Adicional",
+            en: "e.g., Extra Hour, Home Delivery, Gift Wrapping",
+            es: "ej., Hora Extra, Entrega a Domicilio, Envoltorio de Regalo",
           },
           type: "text",
           validation: "text",
@@ -112,14 +114,8 @@ const addons = defineCategoryConfig({
           label: { en: "Measurement Unit", es: "Unidad de Medida" },
           type: "select",
           validation: "text",
-          defaultValue: "per_unit",
-          options: [
-            { value: "once", name: { en: "Once", es: "Una vez" } },
-            { value: "unit", name: { en: "Unit", es: "Unidad" } },
-            { value: "hour", name: { en: "Hour", es: "Hora" } },
-            { value: "month", name: { en: "Monthly", es: "Mensual" } },
-            { value: "year", name: { en: "Annual", es: "Anual" } },
-          ],
+          defaultValue: "unit",
+          options: [...ADDON_UNIT_OPTIONS],
         },
         {
           name: "basePrice",
@@ -174,8 +170,8 @@ const addons = defineCategoryConfig({
           name: "name",
           label: { en: "Addon Name", es: "Nombre del Complemento" },
           placeholder: {
-            en: "e.g., Raw Footage, Extra Hour",
-            es: "ej., Material en Bruto, Hora Extra",
+            en: "e.g., Extra Hour, Home Delivery",
+            es: "ej., Hora Extra, Entrega a Domicilio",
           },
           type: "text",
           validation: "text",
@@ -231,14 +227,8 @@ const addons = defineCategoryConfig({
           label: { en: "Measurement Unit", es: "Unidad de Medida" },
           type: "select",
           validation: "text",
-          defaultValue: "per_unit",
-          options: [
-            { value: "once", name: { en: "Once", es: "Una vez" } },
-            { value: "unit", name: { en: "Unit", es: "Unidad" } },
-            { value: "hour", name: { en: "Hour", es: "Hora" } },
-            { value: "month", name: { en: "Monthly", es: "Mensual" } },
-            { value: "year", name: { en: "Annual", es: "Anual" } },
-          ],
+          defaultValue: "unit",
+          options: [...ADDON_UNIT_OPTIONS],
         },
 
         /*{

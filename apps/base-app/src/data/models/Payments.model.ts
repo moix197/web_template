@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import type { InferSchemaType, Model } from "mongoose";
 import { PaymentStatusValues } from "@moix197/helpers";
+import { paymentParents } from "../../lib/productPayments";
 
 const paymentSchema = new mongoose.Schema(
 	{
@@ -19,7 +20,7 @@ const paymentSchema = new mongoose.Schema(
 			type: String,
 			required: true,
 			// optional: restrict to allowed model names (keeps it safe)
-			enum: ["books", "weddings", "gymMemberships"],
+			enum: ["books", ...paymentParents.records],
 		},
 		parent_id: {
 			type: mongoose.Schema.Types.ObjectId,

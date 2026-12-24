@@ -13,19 +13,12 @@ import checkoutSessions from "./checkoutSessions";
 import contacts from "./contacts";
 import expenses from "./expenses";
 import expensesModels from "./expensesModels";
-import videography_projects from "./videography_projects";
-import wedding_videography_tasks from "./wedding_videography_tasks";
-import weddings from "./weddings";
-import tasks from "./tasks";
 import comments from "./comments";
-import interests from "./interests";
 import memberships from "./memberships";
 import addons from "./addons";
 import applied_addons from "./applied_addons";
 import applied_expenses from "./applied_expenses";
 import applied_plans from "./applied_plans";
-import deliverables from "./deliverables";
-import applied_deliverables from "./applied_deliverables";
 import notifications from "./notifications";
 import filterPresets from "./filterPresets";
 import fileSystem from "./fileSystem";
@@ -35,7 +28,6 @@ import incomingEmails from "./incomingEmails";
 import aiEmailDrafts from "./aiEmailDrafts";
 import aiContexts from "./aiContexts";
 import discardedEmails from "./discardedEmails";
-import shoot_sessions from "./shoot_sessions";
 import queueJobHistory from "./queueJobHistory";
 import userActivity from "./userActivity";
 import userPreferences from "./userPreferences";
@@ -44,8 +36,9 @@ import type { CategoryConfigMap, IndustryConfigRegistry } from "@moix197/helpers
 import type { HomeConfig } from "@/types/configs";
 // Relative imports: the MCP server `require`s this file at runtime without the `@/` alias.
 import { industryRegistry } from "../../industries/registry";
-import { assertCategoryKeysUnique, collectExtraIndustryConfigs } from "../../industries/_core/defineIndustry";
+import { assertCategoryKeysUnique, assertInternalNamesFree, collectExtraIndustryConfigs } from "../../industries/_core/defineIndustry";
 import { applyCategoryChanges, buildCategoryChanges } from "../../lib/categoryChanges";
+import { withoutUnusedExtras } from "../../lib/productExtras";
 import { filterConfigsByFeatures, isIndustryDisabled } from "../../lib/industryFeatures";
 
 /**
@@ -68,21 +61,14 @@ const basicConfigs: CategoryConfigMap = {
     checkoutSessions,
     contacts,
     expenses,
-    expensesModels,
-    videography_projects,
-    wedding_videography_tasks,
-    weddings,
-    tasks,
-    comments,
-    interests,
+    expensesModels,
+    comments,
     memberships,
     notifications,
     addons,
     applied_addons,
     applied_expenses,
-    applied_plans,
-    deliverables,
-    applied_deliverables,
+    applied_plans,
     filterPresets,
     fileSystem,
     relationships,
@@ -90,8 +76,7 @@ const basicConfigs: CategoryConfigMap = {
     incomingEmails,
     aiEmailDrafts,
     aiContexts,
-    discardedEmails,
-    shoot_sessions,
+    discardedEmails,
     queueJobHistory,
     userActivity,
     userPreferences,
@@ -113,7 +98,6 @@ const dashboardConfig = {
         checkoutSessions,
         expenses,
         expensesModels,
-        tasks,
         comments,
         memberships,
         notifications,
@@ -143,14 +127,16 @@ assertCategoryKeysUnique({ common: dashboardConfig.common, basicConfigs, registr
 /** Core configs the product changes (`packages/product/settings.ts`), old object -> new one. */
 const categoryChanges = buildCategoryChanges(basicConfigs, settings.categoryChanges);
 
-/** `basicConfigs` plus registry category configs it does not list yet (none for today's industries). */
+/** `basicConfigs` plus registry category configs it does not list yet (the product's categories). */
 const allBasicConfigs = applyCategoryChanges(
-    { ...basicConfigs, ...collectExtraIndustryConfigs(basicConfigs, industryRegistry) },
+    { ...withoutUnusedExtras(basicConfigs), ...collectExtraIndustryConfigs(basicConfigs, industryRegistry) },
     categoryChanges,
 );
 
+assertInternalNamesFree(allBasicConfigs, industryRegistry);
+
 const industryConfigs: IndustryConfigRegistry = {
-    common: applyCategoryChanges(dashboardConfig.common, categoryChanges),
+    common: applyCategoryChanges(withoutUnusedExtras(dashboardConfig.common), categoryChanges),
     ...Object.fromEntries(
         Object.entries(industryRegistry.categoriesByIndustry).map(([key, map]) => [key, applyCategoryChanges(map, categoryChanges)]),
     ),
@@ -178,7 +164,7 @@ const homePageConfigs: Readonly<Partial<Record<string, HomeConfig>>> = industryR
 
 /**
  * Get home page configuration for a specific industry
- * @param industry - The industry identifier (e.g., "weddings", "gyms")
+ * @param industry - The industry identifier (an entry's `key`)
  * @returns HomeConfig object with dashboard widgets, or null if not configured
  */
 export function getHomeConfig(industry: string | undefined): HomeConfig | null {

@@ -16,19 +16,13 @@ import PaymentCustomersModel from "./PaymentCustomers.model";
 import Contact from "./Contact.model";
 import Expense from "./Expense.model";
 import ExpenseTemplate from "./ExpenseTemplate.model";
-import Project from "./Project.model";
-import Task from "./Task.model";
 import Comment from "./Comment.model";
-import Wedding from "./Weddings.model";
 import Counter from "./Counter.model";
 import Membership from "./Membership.model";
-import Interest from "./Interest.model";
 import Addon from "./Addon.model";
 import AppliedAddon from "./AppliedAddon.model";
 import AppliedExpense from "./AppliedExpense.model";
 import AppliedPlan from "./AppliedPlan.model";
-import Deliverable from "./Deliverable.model";
-import AppliedDeliverable from "./AppliedDeliverable.model";
 import Notification from "./Notification.model";
 import FilterPreset from "./FilterPreset.model";
 import VerificationTokenModel from "./VerificationToken.model";
@@ -37,7 +31,6 @@ import EmailIntegration from "./EmailIntegration.model";
 import IncomingEmail from "./IncomingEmail.model";
 import AiEmailDraft from "./AiEmailDraft.model";
 import AiContext from "./AiContext.model";
-import ShootSession from "./ShootSession.model";
 import WebhookEventModel from "./WebhookEvent.model";
 import QueueJobHistory from "./QueueJobHistory.model";
 import UserActivity from "./UserActivity.model";
@@ -48,7 +41,8 @@ import { buildGeneratedModels } from "@moix197/db";
 import { settings } from "@moix197/product";
 import { serverSettings } from "@moix197/product/server";
 import { basicConfigs } from "../config/configs";
-import { extendCoreModels, withWrittenModels } from "./productModels";
+import { assertPaymentParentNames, paymentParents } from "../../lib/productPayments";
+import { buildFinishedModels, extendCoreModels, withWrittenModels } from "./productModels";
 import { industryRegistry } from "../../industries/registry";
 import type { Model } from "mongoose";
 //import Usage from "./Usage";
@@ -71,14 +65,10 @@ const handWrittenModels = {
     paymentCustomers: PaymentCustomersModel,
     contacts: Contact,
     expenses: Expense,
-    expensesTemplate: ExpenseTemplate,
-    projects: Project,
-    tasks: Task,
-    comments: Comment,
-    weddings: Wedding,
+    expensesTemplate: ExpenseTemplate,
+    comments: Comment,
     counters: Counter,
-    memberships: Membership,
-    interests: Interest,
+    memberships: Membership,
     notifications: Notification,
     addons: Addon,
     applied_addons: AppliedAddon,
@@ -86,14 +76,11 @@ const handWrittenModels = {
     applied_plans: AppliedPlan,
     filterPresets: FilterPreset,
     verificationTokens: VerificationTokenModel,
-    relationships: Relationship,
-    deliverables: Deliverable,
-    applied_deliverables: AppliedDeliverable,
+    relationships: Relationship,
     emailIntegrations: EmailIntegration,
     incomingEmails: IncomingEmail,
     aiEmailDrafts: AiEmailDraft,
-    aiContexts: AiContext,
-    shoot_sessions: ShootSession,
+    aiContexts: AiContext,
     webhookEvents: WebhookEventModel,
     queueJobHistory: QueueJobHistory,
     userActivity: UserActivity,
@@ -107,15 +94,20 @@ const handWrittenModels = {
 const anyModels = handWrittenModels as unknown as Record<string, Model<never>>;
 const productCategories = (settings.industries ?? []).flatMap((industry) => Object.keys(industry.categories));
 
+const finishedModels = buildFinishedModels(serverSettings.finishedModels, { productCategories, coreModels: anyModels, counterModel: Counter, written: serverSettings.models });
+const generatedSpecs = industryRegistry.generatedModelSpecs.filter(({ category }) => !Object.hasOwn(finishedModels, category));
+
 // Registry entries' `generatedModels` (tenant-scoped, `@moix197/db`); empty for the shipped industries.
 const basicModels = {
     ...handWrittenModels,
     ...extendCoreModels(anyModels, basicConfigs, settings.categoryChanges),
+    ...finishedModels,
     ...buildGeneratedModels({
-        specs: withWrittenModels(industryRegistry.generatedModelSpecs, productCategories, serverSettings.models),
+        specs: withWrittenModels(generatedSpecs, productCategories, serverSettings.models),
         existingModels: handWrittenModels,
         counterModel: Counter,
     }),
 };
+assertPaymentParentNames(paymentParents, basicModels);
 
 export { basicModels };

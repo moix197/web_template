@@ -154,7 +154,7 @@ function QueueActions({
                             onAction({ action: "drain", queueName: name })
                         }
                         disabled={disabled}
-                        className="!bg-orange-500 hover:!bg-orange-600 disabled:opacity-40"
+                        className="!bg-orange-700 hover:!bg-orange-800 disabled:opacity-40"
                     >
                         {interpolate(uiStrings.queue.drainQueue[locale], { queueName: name })}
                     </SolidButton>

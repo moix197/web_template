@@ -77,6 +77,10 @@ describe("ENABLED_INDUSTRIES=workshop: kiosk is disabled", () => {
         });
     });
 
+    it.each(["acme", "lovebooks"])("getFilteredConfigs gives the same answer for %s, an industry the app does not have", async (industry) => {
+        await expect(runFilteredConfigs(industry)).rejects.toMatchObject({ message: "errors.industryNotAvailable", statusCode: 403 });
+    });
+
     it("getFilteredConfigs still serves an enabled workshop member", async () => {
         const result = await runFilteredConfigs("workshop");
         expect(result.value.configs).toHaveProperty("repairs");

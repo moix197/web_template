@@ -1,8 +1,8 @@
 /**
  * Industry registry (plans/in-progress/industry-registry.md, Phase 1).
  *
- * The industries are the example app's (`exampleApp/`); this app's own entries
- * are pinned in `product/industryRegistry.test.ts`. The registry modules are
+ * The industries are the example app's (`exampleApp/`). The registry
+ * modules are
  * loaded dynamically inside each test that needs them.
  */
 import { afterAll, describe, expect, it } from "vitest";
@@ -13,8 +13,8 @@ import ts from "typescript";
 import { basicConfigs, getConfigByCategory, getHomeConfig } from "@/data/config/configs";
 import books from "@/data/config/books";
 import contacts from "@/data/config/contacts";
+import invites from "@/data/config/invites";
 import plans from "@/data/config/plans";
-import tasks from "@/data/config/tasks";
 import homeSystem from "@/data/config/home_system";
 import { FEATURE_CATEGORIES, INDUSTRY_FEATURES } from "@/industries/_core/features";
 import { appointments, inspections, kiosk, repairs, workshop, workshopHome } from "./exampleApp/settings";
@@ -41,7 +41,6 @@ const COMMON_KEYS = [
     "checkoutSessions",
     "expenses",
     "expensesModels",
-    "tasks",
     "comments",
     "memberships",
     "notifications",
@@ -82,7 +81,6 @@ describe("derived config map", () => {
         const map = getConfigByCategory("kiosk");
         expect(Object.keys(map)).toEqual(COMMON_KEYS);
         expectCommonValues(map);
-        expect(map.tasks).toBe(tasks);
     });
 
     it("system: the common keys plus books", () => {
@@ -100,7 +98,7 @@ describe("derived config map", () => {
 
     // Legacy and unknown industries have no features (industry-features C01):
     // the common keys minus every feature category, never throws.
-    it.each(["lovebooks", "custom", "wedding"])("legacy / unknown industry %j: common keys without feature categories", (industry) => {
+    it.each(["lovebooks", "custom", "unknown"])("legacy / unknown industry %j: common keys without feature categories", (industry) => {
         const featureCategories = INDUSTRY_FEATURES.flatMap((feature) => FEATURE_CATEGORIES[feature]);
         const map = getConfigByCategory(industry);
         expect(Object.keys(map)).toEqual(COMMON_KEYS.filter((key) => !featureCategories.includes(key)));
@@ -116,24 +114,23 @@ describe("derived config map", () => {
         expect(keys).toEqual(expect.arrayContaining([...COMMON_KEYS, "books"]));
         for (const [key, config] of Object.entries(WORKSHOP_CATEGORIES)) expect(basicConfigs[key], key).toBe(config);
         expect(new Set(Object.values(basicConfigs)).size).toBe(keys.length);
-        expect(basicConfigs.tasks).toBe(tasks);
     });
 
     it("getHomeConfig: per industry, null for legacy / unknown values", () => {
         expect(getHomeConfig("workshop")).toBe(workshopHome);
         expect(getHomeConfig("kiosk")).toBeNull();
         expect(getHomeConfig("system")).toBe(homeSystem);
-        for (const industry of ["lovebooks", "custom", "wedding", "", undefined]) {
+        for (const industry of ["lovebooks", "custom", "unknown", "", undefined]) {
             expect(getHomeConfig(industry), String(industry)).toBeNull();
         }
     });
 });
 
 describe("industryRegistry (the real registration list)", () => {
-    it("declares core's entries first, then the product's, each once and in order", async () => {
+    it("declares the product's entries first, then core's, each once and in order", async () => {
         const { industryRegistry, LEGACY_INDUSTRY_KEYS } = await loadRegistry();
         expect(industryRegistry.keys).toContain("system");
-        expect(industryRegistry.keys.slice(-2)).toEqual(["workshop", "kiosk"]);
+        expect(industryRegistry.keys.slice(0, 2)).toEqual(["workshop", "kiosk"]);
         expect(new Set(industryRegistry.keys).size).toBe(industryRegistry.keys.length);
         expect(industryRegistry.list.map((entry) => entry.key)).toEqual(industryRegistry.keys);
         expect(LEGACY_INDUSTRY_KEYS).toEqual(["lovebooks", "custom"]);
@@ -253,12 +250,12 @@ describe("buildIndustryRegistry: rejections", () => {
 });
 
 describe("assertCategoryKeysUnique: category-key rules", () => {
-    const common = { contacts, tasks };
+    const common = { contacts, invites };
     /** A second version of a common category, listed in `basicConfigs` under its own name. */
-    const shop_tasks = { ...tasks };
-    const basic = { contacts, tasks, shop_tasks, books, plans };
+    const shop_invites = { ...invites };
+    const basic = { contacts, invites, shop_invites, books, plans };
 
-    async function check(...entries: Array<{ key: string; categories: Record<string, typeof books | typeof plans | typeof contacts | typeof shop_tasks> }>) {
+    async function check(...entries: Array<{ key: string; categories: Record<string, typeof books | typeof plans | typeof contacts | typeof shop_invites> }>) {
         const { assertCategoryKeysUnique, buildIndustryRegistry, defineIndustry } = await loadCore();
         const registry = buildIndustryRegistry(
             entries.map(({ key, categories }) =>
@@ -274,8 +271,8 @@ describe("assertCategoryKeysUnique: category-key rules", () => {
         return () => assertCategoryKeysUnique({ common, basicConfigs: basic, registry });
     }
 
-    it("(a) accepts a `tasks` overlay (a basicConfigs value on a common key)", async () => {
-        expect(await check({ key: "demo", categories: { tasks: shop_tasks } })).not.toThrow();
+    it("(a) accepts an `invites` overlay (a basicConfigs value on a common key)", async () => {
+        expect(await check({ key: "demo", categories: { invites: shop_invites } })).not.toThrow();
     });
 
     it("(a) rejects a common key holding a config that is not a basicConfigs value", async () => {

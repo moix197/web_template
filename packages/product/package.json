@@ -8,7 +8,6 @@
     "sideEffects": ["**/*.css"],
     "exports": {
         ".": "./index.ts",
-        "./faq": "./faq.tsx",
         "./headers": "./headers.mjs",
         "./landing": "./landing.ts",
         "./navigation": "./navigation.ts",

@@ -182,7 +182,7 @@ const MainWithTabs = memo(function MainWithTabs({
                         itemId: singleItemId,
                     });
 
-                    // Prefetch related items (e.g., wedding → memberships, fileSystem)
+                    // Prefetch related items (e.g., repair → memberships, fileSystem)
                     prefetchRelatedItems(
                         getAllItems,
                         tempItem.name,

@@ -90,7 +90,7 @@ describe("a product role", () => {
 
 describe("startup stops on a product role", () => {
     it.each([
-        ["owner"], ["Owner"], ["member"], ["viewer"], ["user"], ["banned"], ["poweradmin"], ["videographer"],
+        ["owner"], ["Owner"], ["member"], ["viewer"], ["user"], ["banned"], ["poweradmin"],
     ])("called %s", async (key) => refuse({ key }).toThrow(/core already uses|lowercase letter/));
 
     it.each<[string, Partial<ProductRole>, RegExp]>([
@@ -119,6 +119,9 @@ describe("startup stops on a product role", () => {
         ["whose people could not open the dashboard", { permissions: ["visits:read", "tenants:read"] }, /it needs userTenants:read/],
         ["that inherits a role that is not there", { inherits: ["doctor"] }, /"doctor", which is not a role/],
     ])("%s", async (_name, change, message) => refuse(change).toThrow(message));
+
+    it.each(["visits:readOwn", "tenants:readOwn"])("%s: only a membership can be one's own", async (permission) =>
+        refuse({ permissions: [permission] }).toThrow(/must look like/));
 
     it.each(Object.keys(PROTECTED_CATEGORIES))("that may only read %s", async (name) =>
         refuse({ permissions: [`${name}:read`] }).toThrow(`no role of the product may touch "${name}"`));
@@ -155,6 +158,6 @@ it("every role name core's configs mention is one the product cannot take", asyn
     const { industryRoleRegistry } = await import("@/data/roles/registry");
     const reserved = reservedRoleNames(industryRoleRegistry);
     const mentioned = [...new Set(roleNamesIn(basicConfigs))].filter((name) => name !== "*" && !/[:.]/.test(name));
-    expect(mentioned).toEqual(expect.arrayContaining(["owner", "videographer"]));
+    expect(mentioned).toEqual(expect.arrayContaining(["owner", "admin"]));
     expect(mentioned.filter((name) => !reserved.has(name.toLowerCase()))).toEqual([]);
 });

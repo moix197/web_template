@@ -56,7 +56,7 @@ export interface HookInsertArgs<TModels = HookDbModels> {
     category: string;
     data: DataRecord;
     models: TModels;
-    /** Model registry key when it differs from `category` (e.g. `wedding_videography_tasks` -> `tasks`). */
+    /** Model registry key when it differs from `category` (e.g. `clinic_visits` -> `visits`). */
     modelKey?: string;
     session?: ClientSession;
     isUpdate?: undefined;

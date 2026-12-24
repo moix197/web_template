@@ -254,8 +254,15 @@ export interface PaymentProvider {
         params: CreateCheckoutSessionParams
     ): Promise<CheckoutSessionResponse>;
 
-    /** Capture a previously authorized one-time payment. */
+    /**
+     * Capture a previously authorized one-time payment. Throws
+     * `CaptureRejectedError` when the provider refused it (no money moved);
+     * after any other error the outcome is unknown and `findCapture` tells.
+     */
     capturePayment(orderId: string): Promise<CaptureResponse>;
+
+    /** The capture an order already has, or null when it has none (or no longer exists). */
+    findCapture(orderId: string): Promise<CaptureResponse | null>;
 
     /** Fetch the current status of a one-time payment. */
     getPaymentDetails(paymentId: string): Promise<PaymentDetails>;

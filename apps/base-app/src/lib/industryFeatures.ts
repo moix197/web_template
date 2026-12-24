@@ -34,6 +34,7 @@ export type { IndustryFeature, RouteFeature };
  */
 export const ROUTE_FEATURES: Readonly<Record<string, RouteFeature>> = {
     acceptinvite: "none",
+    "account/daily-summary": "none",
     "admin/billing/actions/[action]": "billing",
     "admin/billing/audit-log": "billing",
     "admin/billing/tenant-overview": "billing",
@@ -80,6 +81,7 @@ export const ROUTE_FEATURES: Readonly<Record<string, RouteFeature>> = {
     "pdf/extract-and-update": "files",
     "realtime/sessions": "none",
     "subscriptions/cancel-scheduled": "billing",
+    "unsubscribe/daily-summary": "none",
     update: "none",
     upload: "files",
     // Platform billing (system-tenant account) or a workspace's own payments (README decision 2).

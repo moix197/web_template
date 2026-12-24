@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { MongoMemoryServer } from "mongodb-memory-server";
+import { MongoMemoryReplSet, MongoMemoryServer } from "mongodb-memory-server";
 import { TEST_MONGOD_VERSION } from "./mongodVersion";
 
 /**
@@ -9,7 +9,7 @@ import { TEST_MONGOD_VERSION } from "./mongodVersion";
  */
 export interface TestDbHandle {
     /** The running mongodb-memory-server instance. */
-    server: MongoMemoryServer;
+    server: MongoMemoryServer | MongoMemoryReplSet;
     /** The connection URI the server is listening on. */
     uri: string;
     /** The active mongoose connection (the default `mongoose.connection`). */
@@ -30,6 +30,8 @@ export interface TestDbHandle {
  * `vitest.config.ts` sets a 60s `hookTimeout` for this reason — don't
  * reduce it without confirming cache warmup.
  *
+ * `transactions`: a one-member replica set, for code that writes in transactions.
+ *
  * @example
  *   let db: TestDbHandle;
  *   beforeAll(async () => {
@@ -39,8 +41,11 @@ export interface TestDbHandle {
  *       await teardownTestDb(db);
  *   });
  */
-export async function setupTestDb(): Promise<TestDbHandle> {
-    const server = await MongoMemoryServer.create({ binary: { version: TEST_MONGOD_VERSION } });
+export async function setupTestDb({ transactions = false }: { transactions?: boolean } = {}): Promise<TestDbHandle> {
+    const binary = { version: TEST_MONGOD_VERSION };
+    const server = transactions
+        ? await MongoMemoryReplSet.create({ binary, replSet: { count: 1 } })
+        : await MongoMemoryServer.create({ binary });
     const uri = server.getUri();
 
     await mongoose.connect(uri);

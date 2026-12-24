@@ -204,8 +204,8 @@ function mergeFieldLists(
  * Recursively collects fieldPermissions from role inheritance chain
  * Merges permissions from parent roles, with child roles overriding parents
  *
- * @param industry - Industry key (e.g., "weddings", "gyms")
- * @param roleKey - Role key (e.g., "powerAdmin", "videographer")
+ * @param industry - Industry key (e.g., "workshop")
+ * @param roleKey - Role key (e.g., "admin", "technician")
  * @returns Merged fieldPermissions object or null if none found
  */
 function collectInheritedFieldPermissions(
@@ -322,7 +322,20 @@ function isParentScopedGrant(
     return !!fields && typeof fields === "object" && !Array.isArray(fields);
 }
 
+/**
+ * Lets someone read their own membership and nobody else's: what the dashboard
+ * needs to open. It is not `userTenants:read`, so checks on that still refuse;
+ * the list routes pin the query to the caller's row.
+ */
+const OWN_MEMBERSHIP_PERMISSION = "userTenants:readOwn";
+
+function readsOnlyOwnMembership(perms: Set<string>): boolean {
+    return perms.has(OWN_MEMBERSHIP_PERMISSION) && !holds(perms, "userTenants:read");
+}
+
 export {
+    OWN_MEMBERSHIP_PERMISSION,
+    readsOnlyOwnMembership,
     isParentScopedGrant,
     pickAllowedRoles,
     resolveAllowedRolesFromConfig,

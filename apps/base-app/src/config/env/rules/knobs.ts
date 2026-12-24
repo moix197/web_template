@@ -30,6 +30,8 @@ export const knobs: readonly Knob[] = [
     int("QUEUE_MAX_RETRIES", "3"),
     int("QUEUE_BACKOFF_DELAY", "5000"),
     { name: "QUEUE_SUBSCRIPTION_CRON", kind: "cron", default: "every 15 minutes" },
+    oneOf("ENABLE_NOTIFICATION_DIGEST", "true", ["true", "false"]),
+    { name: "SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON", kind: "cron", default: "every 15 minutes from 9:00 to 11:45 UTC" },
     int("CRON_TICK_WINDOW_MINUTES", "5", 1),
     int("REDIS_PORT", "6379", 1, 65535),
     oneOf("QUEUE_DRIVER", "bullmq", ["bullmq", "inline"]),

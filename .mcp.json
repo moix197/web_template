@@ -4,7 +4,7 @@
             "command": "npx",
             "args": ["shadcn@4.24.1", "mcp"]
         },
-        "timioo": {
+        "web-template": {
             "command": "npx",
             "args": ["tsx", "apps/mcp-server/src/index.ts"],
             "env": {

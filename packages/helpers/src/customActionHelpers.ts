@@ -119,7 +119,7 @@ export interface CustomActionValueMapping {
  * This allows reusing the existing buildValuesFromConfig infrastructure - stays DRY!
  *
  * @param valuesToUseForNewItem - Array of value mappings from config
- * @param parentData - Parent item data (e.g., wedding for segments)
+ * @param parentData - Parent item data (e.g., a visit for its segments)
  * @param itemData - Current item data (e.g., segment)
  * @returns Object with insertedItemValues and staticValues for buildValuesFromConfig
  *

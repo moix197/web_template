@@ -18,14 +18,16 @@ import { circuitBreaker } from "@moix197/observability/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import RecurringJobRun from "@/data/models/RecurringJobRun.model";
 import { sendEmails } from "@moix197/mailer/server";
-import { scheduledJobs, getJobSchedule, isJobEnabled } from "./scheduledJobs";
+import { scheduledJobs, getJobSchedule, isJobEnabled, isNotificationDigestEnabled } from "./scheduledJobs";
 import { initializeProductJobs } from "./productJobs";
 import incomingEmailsConfig from "@/data/config/incomingEmails";
 import aiEmailConfig from "@/data/config/aiEmailConfig";
 import { getEmailIntegrationsConfig } from "@moix197/email-integrations/config";
+import { createNotificationDigestDeps } from "@/lib/notificationDigest";
 import { createTenantFeatureCheck, isBillingEnabledForIndustry } from "@/lib/tenantFeatureCheck";
 import {
     initializeEmailWorkers,
+    initializeScheduledJobWorkers,
     SCHEDULED_QUEUE,
 } from "@moix197/mailer/server";
 
@@ -182,11 +184,12 @@ async function initializeAllWorkers(systemTenantId: string): Promise<void> {
     console.log("[Setup] Notification worker initialized");
 
     // Initialize scheduled job workers
-    /*await initializeScheduledJobWorkers({
+    await initializeScheduledJobWorkers({
         models: basicModels,
         systemTenantId,
         getDataFromDb,
-    });*/
+        notificationDigest: createNotificationDigestDeps({ systemTenantId, isEnabled: isNotificationDigestEnabled }),
+    });
 
     console.log("[Setup] Scheduled job workers initialized");
 

@@ -114,18 +114,6 @@ describe("Phase 5 errors — ES strings (non-empty, not the key)", () => {
 // ---------------------------------------------------------------------------
 
 describe("Phase 5 interpolated error keys — tokens are substituted", () => {
-    it("errors.pdfConfigNotFound EN interpolates {{category}}", () => {
-        const result = serverT("errors.pdfConfigNotFound", { category: "repairs" }, "en");
-        expect(result).toContain("repairs");
-        expect(result).not.toContain("{{category}}");
-    });
-
-    it("errors.pdfConfigNotFound ES interpolates {{category}}", () => {
-        const result = serverT("errors.pdfConfigNotFound", { category: "repairs" }, "es");
-        expect(result).toContain("repairs");
-        expect(result).not.toContain("{{category}}");
-    });
-
     it("errors.pdfFileNotFound EN interpolates {{fieldName}}", () => {
         const result = serverT("errors.pdfFileNotFound", { fieldName: "contractFile" }, "en");
         expect(result).toContain("contractFile");
@@ -206,7 +194,6 @@ describe("Phase 5 interpolated error keys — tokens are substituted", () => {
 describe("Phase 5 errors — no undefined values in uiStrings", () => {
     const ALL_PHASE_5_KEYS = [
         ...PHASE_5_PLAIN_KEYS,
-        "errors.pdfConfigNotFound",
         "errors.pdfFileNotFound",
         "errors.subscriptionCannotCancelStatus",
         "errors.subscriptionCancelWindowExpired",

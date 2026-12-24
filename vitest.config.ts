@@ -32,6 +32,7 @@ export default defineConfig({
         projects: [
             "apps/base-app",
             "apps/mcp-server",
+            "scripts",
             "packages/ai",
             "packages/ai-email",
             "packages/base-dashboard",

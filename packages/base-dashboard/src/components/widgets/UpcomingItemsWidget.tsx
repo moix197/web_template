@@ -7,13 +7,15 @@ import { SectionBorder, toDateValue, toRenderableNode } from "@moix197/base-ui";
 import { Link } from "@moix197/next-ui";
 import { getByPath, slugify, formatInTenantTimezone } from "@moix197/helpers";
 import type { DashboardFilters, DashboardItem } from "../../types/dashboard.types";
-import { useLocale } from "@moix197/i18n";
+import { uiStrings, useLocale } from "@moix197/i18n";
 import { ListLoadError } from "../ListLoadError";
 import { WidgetSkeleton } from "./WidgetSkeleton";
 import { buildRowLink } from "./widgetLinks";
 
 interface UpcomingItemsWidgetProps {
     title: string;
+    /** Key of the box's stored folded state; from the title when left out. */
+    sectionId?: string;
     category: string;
     /** Unset in a misconfigured widget (items then have no date). */
     dateField: string | undefined;
@@ -28,6 +30,7 @@ interface UpcomingItemsWidgetProps {
 
 export function UpcomingItemsWidget({
     title,
+    sectionId = slugify(title),
     category,
     dateField,
     limit = 5,
@@ -40,7 +43,6 @@ export function UpcomingItemsWidget({
     const state = useWidgetData(category, filters);
     const tenantTz = useTenantTimezone();
     const { locale } = useLocale();
-    const sectionId = slugify(title);
     const sectionBorderProps = {
         title,
         collapsible: true as const,
@@ -107,7 +109,7 @@ export function UpcomingItemsWidget({
             {state.refreshFailed && <ListLoadError hasRows className="mb-4" />}
             {isEmpty ? (
                 <div className="text-center py-8 text-gray-500">
-                    No upcoming items
+                    {uiStrings.common.noUpcomingItems[locale]}
                 </div>
             ) : (
                 <div className="overflow-x-auto">

@@ -24,10 +24,12 @@ import CheckoutSession from "@/data/models/CheckoutSession.model";
 import Invoice from "@/data/models/Invoice.model";
 import MerchantAccount from "@/data/models/MerchantAccounts.model";
 import Subscription from "@/data/models/Subscription.model";
+import Tenant from "@/data/models/Tenants.model";
 import Transaction from "@/data/models/Transactions.model";
 import { serverSettings } from "@moix197/product/server";
 import { productTaskContext } from "@/lib/productTasks";
 import { combineMigrations } from "./combineMigrations";
+import { moveReservedWorkspaceSlugsMigration } from "./moveReservedWorkspaceSlugs";
 import { notificationDedupIndexMigration } from "./notificationDedupIndex";
 import { storeProviderSubscriptionIdsMigration } from "./storeProviderSubscriptionIds";
 import { unsetCommentEmailsMigration } from "./unsetCommentEmails";
@@ -42,6 +44,7 @@ const coreMigrations: readonly Migration[] = [
         transactions: Transaction.collection,
         merchantAccounts: MerchantAccount.collection,
     })),
+    moveReservedWorkspaceSlugsMigration(() => Tenant.collection),
 ];
 
 export const migrations = combineMigrations(coreMigrations, serverSettings.migrations, productTaskContext);

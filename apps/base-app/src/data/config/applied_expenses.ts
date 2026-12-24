@@ -1,4 +1,5 @@
 import { defineCategoryConfig } from "@moix197/helpers";
+import { defaultParent, parentLookup } from "../../lib/productExtras";
 import { GiPayMoney } from "@react-icons/all-files/gi/GiPayMoney";
 
 const applied_expenses = defineCategoryConfig({
@@ -76,7 +77,7 @@ const applied_expenses = defineCategoryConfig({
             fromDbValues: [
                 // Validate that the scope item exists
                 {
-                    name: "projects",
+                    name: parentLookup,
                     dynamicData: [
                         {
                             key: "_id",
@@ -233,7 +234,7 @@ const applied_expenses = defineCategoryConfig({
                 {
                     name: "scope",
                     type: "hidden",
-                    defaultValue: "projects",
+                    defaultValue: defaultParent,
                     validation: "text",
                 },
                 {

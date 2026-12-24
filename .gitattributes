@@ -1,3 +1,5 @@
 * text=auto
 *.snap text eol=lf
 *.sh text eol=lf
+# Template and app both add lines here: keep them all.
+.gitleaksignore merge=union

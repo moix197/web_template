@@ -86,7 +86,7 @@ describe("standard role preset", () => {
                 key: "viewer",
                 label: "Viewer",
                 rank: 10,
-                permissions: ["patients:read", "visits:read", "tenants:read", "userPreferences:*"],
+                permissions: ["patients:read", "visits:read", "tenants:read", "userTenants:readOwn", "userPreferences:*"],
             },
         });
     });
@@ -95,7 +95,8 @@ describe("standard role preset", () => {
         const { buildStandardRoles } = await loadStandardRoles();
         const roles = buildStandardRoles(["patients", "visits"]);
         for (const role of [roles.member, roles.viewer]) {
-            expect(role!.permissions.filter((p) => PRIVILEGED_PEOPLE_GRANT.test(p))).toEqual([]);
+            const others = role!.permissions.filter((p) => p !== "userTenants:readOwn");
+            expect(others.filter((p) => PRIVILEGED_PEOPLE_GRANT.test(p))).toEqual([]);
             const broad = role!.permissions.filter((p) => p !== "userPreferences:*" && /:delete$|:\*$/.test(p));
             expect(broad).toEqual([]);
         }

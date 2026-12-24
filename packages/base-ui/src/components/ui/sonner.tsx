@@ -32,7 +32,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
             "group toast group-[.toaster]:bg-primary group-[.toaster]:text-secondary group-[.toaster]:border-fourth group-[.toaster]:shadow-lg",
           description: "group-[.toast]:opacity-80",
           actionButton:
-            "group-[.toast]:bg-third group-[.toast]:text-secondary",
+            "group-[.toast]:bg-third group-[.toast]:text-third-text",
           cancelButton:
             "group-[.toast]:bg-fourth group-[.toast]:text-secondary",
           // Important: sonner's own stylesheet is not in a cascade layer, so it beats plain utilities.

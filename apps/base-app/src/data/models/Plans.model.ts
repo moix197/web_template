@@ -5,6 +5,8 @@ const { Schema, model, models, Types } = mongoose;
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
 import { LifecycleStatusValues } from "@moix197/helpers";
+import { PLAN_INTERVALS } from "../choices";
+import { addPlanFields } from "./planFields";
 
 /**
  * One model for both:
@@ -36,7 +38,7 @@ const planSchema = new Schema(
         currency: { type: String, default: "USD", uppercase: true },
         interval: {
             type: String,
-            enum: ["once", "unit", "hour", "month", "year", "unlimited"],
+            enum: PLAN_INTERVALS,
             default: "once",
         },
         intervalCount: { type: Number, default: 1 }, // every N intervals
@@ -76,21 +78,6 @@ const planSchema = new Schema(
             },
         ],
 
-        // What the plan includes (template for auto-generation)
-        includedSessions: [
-            {
-                label: { type: String },
-                kind: { type: String, required: true },
-                count: { type: Number, default: 1 },
-            },
-        ],
-        includedDeliverables: [
-            {
-                deliverableId: { type: Types.ObjectId, ref: "Deliverable" },
-                name: { type: String },
-            },
-        ],
-
         // System-plan entitlements (limits/flags your app enforces)
         entitlements: [{ type: String }],
         limits: { type: Schema.Types.Mixed, default: () => ({}) },
@@ -98,6 +85,9 @@ const planSchema = new Schema(
     },
     { timestamps: true },
 );
+
+// What the product's plans include
+addPlanFields(planSchema);
 
 // Uniqueness per owner scope (same code can exist per owner)
 planSchema.index({ ownerType: 1, tenantId: 1, code: 1 }, { unique: true });

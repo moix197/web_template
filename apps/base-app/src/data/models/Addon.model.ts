@@ -15,7 +15,7 @@ export interface AddonDoc {
     totalPrice: number;
     currency: string;
     unit: string; // "per hour", "per item", "per day", etc.
-    applicableScopes?: string[]; // Optional: ["projects", "products"] for UI filtering
+    applicableScopes?: string[]; // The categories it can be sold on
     status: LifecycleStatus;
     createdBy?: Types.ObjectId;
     createdByDisplay?: { name?: string; email?: string };

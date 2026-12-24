@@ -14,7 +14,7 @@ const invoiceSchema = new Schema(
         },
         seqId: { type: Number, index: true, required: true },
 
-        // one_time for Book/Wedding etc; recurring for subscription periods
+        // one_time for Book etc; recurring for subscription periods
         kind: {
             type: String,
             enum: ["one_time", "recurring"],
@@ -80,6 +80,22 @@ const invoiceSchema = new Schema(
 
         notes: { type: String, default: "" },
         meta: { type: Schema.Types.Mixed, default: {} },
+
+        // Holds the invoice while one order is captured for it (captureInvoice.ts,
+        // @moix197/payments). Server-only: in no category config.
+        captureClaim: {
+            type: new Schema(
+                {
+                    token: { type: String, required: true },
+                    claimedAt: { type: Date, required: true },
+                    orderId: { type: String, required: true },
+                    provider: { type: String, enum: ["paypal", "mercadopago"], required: true },
+                    merchantAccountId: { type: Types.ObjectId, ref: "MerchantAccount", required: true },
+                },
+                { _id: false, id: false },
+            ),
+            default: undefined,
+        },
     },
     { timestamps: true }
 );

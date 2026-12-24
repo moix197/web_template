@@ -13,14 +13,6 @@ describe("resolveCheckoutParent", () => {
         });
     });
 
-    it("accepts an allowlisted tenant record", () => {
-        expect(resolveCheckoutParent({ planId: PLAN, parentModel: "Project", parentId: OTHER })).toEqual({
-            parentModel: "Project",
-            parentId: OTHER,
-            category: "projects",
-        });
-    });
-
     it.each([
         ["Subscription", OTHER],
         ["Tenant", OTHER],
@@ -32,12 +24,27 @@ describe("resolveCheckoutParent", () => {
     });
 
     it("rejects a non-ObjectId parentId", () => {
-        expect(resolveCheckoutParent({ planId: PLAN, parentModel: "Project", parentId: { $gt: "" } })).toBeNull();
-        expect(resolveCheckoutParent({ planId: PLAN, parentModel: "Project" })).toBeNull();
+        expect(resolveCheckoutParent({ planId: PLAN, parentModel: "Visit", parentId: { $gt: "" }, appParents: { Visit: "visits" } })).toBeNull();
+        expect(resolveCheckoutParent({ planId: PLAN, parentModel: "Visit", appParents: { Visit: "visits" } })).toBeNull();
     });
 
     it("rejects a Plan parent that is not the plan being charged", () => {
         expect(resolveCheckoutParent({ planId: PLAN, parentModel: "Plan", parentId: OTHER })).toBeNull();
+    });
+
+    it("accepts the app's own kinds, for that app only", () => {
+        const visit = { planId: PLAN, parentModel: "Visit", parentId: OTHER };
+        expect(resolveCheckoutParent({ ...visit, appParents: { Visit: "visits" } })).toEqual({ parentModel: "Visit", parentId: OTHER, category: "visits" });
+        expect(resolveCheckoutParent(visit)).toBeNull();
+    });
+
+    it("an app cannot open platform billing or replace core's kinds", () => {
+        const appParents = { Tenant: "tenants", Subscription: "subscriptions", Plan: "visits" };
+        for (const parentModel of ["Tenant", "Subscription"]) {
+            expect(resolveCheckoutParent({ planId: PLAN, parentModel, parentId: OTHER, appParents })).toBeNull();
+        }
+        expect(resolveCheckoutParent({ planId: PLAN, appParents })?.category).toBe("plans");
+        expect(isCheckoutParentModel("toString", appParents)).toBe(false);
     });
 
     it("isCheckoutParentModel ignores prototype keys", () => {

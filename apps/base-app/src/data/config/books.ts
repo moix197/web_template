@@ -1,5 +1,6 @@
 import { GiWhiteBook } from "@react-icons/all-files/gi/GiWhiteBook";
 import { defineCategoryConfig } from "@moix197/helpers";
+import { BOOK_PAGE_TYPE_OPTIONS } from "../choices";
 
 const books = defineCategoryConfig({
     data: {
@@ -186,15 +187,7 @@ const books = defineCategoryConfig({
                             defaultValue: "page",
                             type: "select",
                             validation: "text",
-                            options: [
-                                { value: "page", name: { en: "Page", es: "Página" } },
-                                { value: "front", name: { en: "Front Cover", es: "Portada" } },
-                                {
-                                    value: "frontInner",
-                                    name: { en: "Front Inner Cover", es: "Contraportada Interior" },
-                                },
-                                { value: "back", name: { en: "Back Cover", es: "Contraportada" } },
-                            ],
+                            options: [...BOOK_PAGE_TYPE_OPTIONS],
                         },
                         {
                             name: "content",

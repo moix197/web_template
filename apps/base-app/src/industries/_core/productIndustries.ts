@@ -15,8 +15,9 @@ const RESERVED_CATEGORY_KEYS: readonly string[] = ["roles"];
 function categoryProblem(key: string, config: CategoryConfig): string | null {
     if (!CATEGORY_KEY_PATTERN.test(key)) return "the key must be letters, digits and _, starting with a lowercase letter";
     if (RESERVED_CATEGORY_KEYS.includes(key)) return "the key is reserved";
-    if (config.data.name !== key) return `data.name must be "${key}"`;
     if (config.data.model !== undefined && config.data.model !== key) return `data.model must be unset or "${key}"`;
+    if (config.data.name !== key && config.data.model !== key) return `data.name must be "${key}", or data.model set to "${key}"`;
+    if (!CATEGORY_KEY_PATTERN.test(config.data.name)) return "data.name must be letters, digits and _, starting with a lowercase letter";
     if (config.skipRoleCheckForCreate) return "skipRoleCheckForCreate is not allowed: every action needs a role that grants it";
     if (config.requiresActiveTenant === false) return "requiresActiveTenant: false is not allowed: its items belong to a workspace";
     return null;
@@ -29,9 +30,9 @@ function toIndustryDefinition(industry: ProductIndustry): IndustryDefinition {
     }
     return {
         visibility: "public",
+        roles: "standard",
         ...industry,
         generatedModels: Object.keys(industry.categories),
-        roles: "standard",
     };
 }
 

@@ -92,6 +92,7 @@ Row types are declared by the caller and not validated (like mongoose's `lean<T>
 | `claimRecurringJobRun({ tenantId, key, occurrence, runModel })` | function | Claims one recurring-job occurrence across serverless instances (inline queue driver). |
 | `createMongoRateLimitStore({ bucketModel, tenantId, now? })` | function | Mongo-backed `RateLimitStore` for `@moix197/rate-limit` durable policies. `increment` is one atomic `findOneAndUpdate` upsert with `$inc` (expiry set on insert); a concurrent first insert that loses the race (E11000) is retried once. Other errors are thrown, never swallowed. `get` ignores expired buckets. `bucketModel` is the app's `RateLimitBucket` model (collection `ratelimitcounters`; `{ tenantId, key, count, expiresAt }`, unique `{ tenantId, key }`, TTL on `expiresAt`); `tenantId` is `SYSTEM_TENANT_ID`. |
 | `RateLimitBucketModel`, `MongoRateLimitStore` | types | Structural model / store shapes (db keeps no workspace deps, so it does not import `@moix197/rate-limit`). |
+| `createNotificationDigestStore({ tenantId, runModel, recipientModel, now? })` | function | Bookkeeping of the daily summary email (`NotificationDigestStore`, `@moix197/helpers/src/types/notificationDigest`). `claim(userId, period, since)` is one upsert that matches only an older period, so one caller wins a person's day, and not while an earlier day's one is being sent or if that one reaches past `since`; `claimRetry` re-claims only a `failed` one with fewer than `MAX_DIGEST_ATTEMPTS` (5) refusals, ten minutes after the last; a `pending` one is never claimed again. The run row keeps the day's cutoff and how far the scan got; a day that was cut short makes the next one start behind its last person. Models: `NotificationDigestRun` (unique `{ tenantId, period }`) and `NotificationDigestRecipient` (unique `{ tenantId, userId }`), both with a 30-day TTL; `openRun` builds their indexes first. |
 | `RecurringJobRunModel` | type | Structural model shape `claimRecurringJobRun` takes as `runModel`. |
 | `runPendingMigrations({ tenantId, migrations, runModel, now?, leaseMs? })` | function | Runs an ordered migration registry, each `up` at most once per database across instances. Throws on empty or duplicate ids before any DB call. Per migration: one `findOneAndUpdate` upsert claim that matches only a `failed` row or a `running` row whose lease expired (`leaseMs`, default `MIGRATION_LEASE_MS` = 5 min); on E11000 it reads the row: `completed` → next, held → stops (info log, no error) so later migrations wait. A throwing `up` sets `status: "failed"` and `error` (≤500 chars), then rethrows. Uses no queue. `runModel` is the app's `MigrationRun` model (`{ tenantId, migrationId, status, leaseUntil, completedAt?, error? }`, unique `{ tenantId, migrationId }`, no TTL); `tenantId` is the system tenant. Await `runModel.init()` first. Rules and recovery: root README "Database migrations". |
 | `getMigrationsStatus({ tenantId, migrations, runModel })` | function | One read: `{ status: "ok" }` when every registry migration completed, else the first one that has not, as `{ status: "pending" \| "failed", id }`. An empty registry is `ok` without reading. |
@@ -108,7 +109,7 @@ Row types are declared by the caller and not validated (like mongoose's `lean<T>
 
 Read the ids per call (request, hook run), never at module load: on a first boot they are resolved after modules load.
 
-Infra models (`RecurringJobRun`, `WebhookEvent`, `RateLimitBucket`, `MigrationRun`) carry `tenantId = SYSTEM_TENANT_ID`. **Deliberate exception:** the base-app `PwaLoginSession` model (PWA OAuth bridge rendezvous) has no `tenantId` at all: it is created before any login, so no tenant exists for it; it is reached only by its unguessable `loginSessionId` (results only with its hashed one-time poll secret) and expires via a 300 s TTL. Its by-`_id` writes are therefore outside the tenant write guard on purpose; its Gmail owner fields are named `gmailTenantId` / `gmailUserTenantId` so it is not mistaken for tenant data. Its state transitions (pending → accepted → revoked) are single `findOneAndUpdateInDb` claims on the expected status.
+Infra models (`RecurringJobRun`, `WebhookEvent`, `RateLimitBucket`, `MigrationRun`, `NotificationDigestRun`, `NotificationDigestRecipient`) carry `tenantId = SYSTEM_TENANT_ID`. **Deliberate exception:** the base-app `PwaLoginSession` model (PWA OAuth bridge rendezvous) has no `tenantId` at all: it is created before any login, so no tenant exists for it; it is reached only by its unguessable `loginSessionId` (results only with its hashed one-time poll secret) and expires via a 300 s TTL. Its by-`_id` writes are therefore outside the tenant write guard on purpose; its Gmail owner fields are named `gmailTenantId` / `gmailUserTenantId` so it is not mistaken for tenant data. Its state transitions (pending → accepted → revoked) are single `findOneAndUpdateInDb` claims on the expected status.
 
 ### Audit log (`@moix197/db/server`)
 
@@ -192,6 +193,11 @@ Hand-written models stay supported; nothing is converted.
 
 Form fields get no schema-level `required` or `enum`: validation owns both, as
 with hand-written models. No unique fields (`FieldDef` cannot declare one).
+
+An optional `ObjectId` field left empty in a form (`""`) is stored as `null`
+(`acceptUnpickedRecords(schema)`, `utils/unpickedRecords.ts`, also lent to a
+product's finished models). A required one, a value that is not an id, and `""`
+in a filter are still refused.
 
 **Always added** (the signature cannot remove them):
 

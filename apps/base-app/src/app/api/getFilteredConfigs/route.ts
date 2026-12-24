@@ -3,7 +3,7 @@ import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { getConfigByCategory } from "@/data/config/configs";
-import { isIndustryDisabled } from "@/lib/industryFeatures";
+import { isIndustryAvailable } from "@/lib/industryFeatures";
 import { industryRegistry } from "@/industries/registry";
 import { resolveBranding, type ResolvedBranding } from "@/industries/_core/branding";
 import { filterConfigsForUser } from "@moix197/web_auth";
@@ -41,8 +41,8 @@ async function getFilteredConfigs(): Promise<FilteredConfigsResponse> {
         throw new UserFacingError({ key: "errors.invalidUserTenantData", statusCode: 400 });
     }
 
-    // Known industry outside ENABLED_INDUSTRIES: sign-in works, the workspace does not load.
-    if (isIndustryDisabled(industry)) {
+    // Outside ENABLED_INDUSTRIES, or an industry this app no longer has: sign-in works, the workspace does not load.
+    if (!isIndustryAvailable(industry)) {
         throw new UserFacingError({ key: "errors.industryNotAvailable", statusCode: 403 });
     }
 

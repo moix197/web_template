@@ -75,7 +75,7 @@ const memberships = defineCategoryConfig({
             },
         },
         // Send notification when user is granted access to any item
-        // Works for all scopes: tasks, projects, weddings, etc.
+        // Works for all scopes: any category that takes members
         {
             type: "sendNotification",
             recipients: {
@@ -210,11 +210,6 @@ const memberships = defineCategoryConfig({
                         { value: "owner", name: { en: "Owner", es: "Propietario" } },
                         { value: "creator", name: { en: "Creator", es: "Creador" } },
                         { value: "editor", name: { en: "Editor", es: "Editor" } },
-                        {
-                            value: "lead_videographer",
-                            name: { en: "Lead Videographer", es: "Videógrafo Principal" },
-                        },
-                        { value: "videographer", name: { en: "Videographer", es: "Videógrafo" } },
                     ],
                 },
                 /*{

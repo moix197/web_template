@@ -92,19 +92,19 @@ A folder is imported as `@moix197/<folder>` unless its comment gives another nam
 
 ## 🧩 Product folder
 
-Everything that makes this app a particular product lives in four reserved folders. An app built on this template edits only these; the template never edits them once apps exist, so updates merge without conflicts.
+Everything that makes this app a particular product lives in four reserved folders. An app built on this template edits only these; the template never edits them once apps exist, so updates merge without conflicts. Versions, updates and starting a new app: [docs/template-updates.md](docs/template-updates.md).
 
 | To change | Edit |
 | --- | --- |
 | Name, tab title, description, browser bar colours, colour of emails | `packages/product/brand.ts` |
-| Page colours, light and dark; quick menu, message box and sign-in links | `packages/product/theme.css` |
-| Menu, footer and social links of the public pages | `packages/product/navigation.ts` |
-| Landing page texts (they mention the name too) | `packages/product/landing.ts`, `faq.tsx` |
-| Text next to the sign-in form | `packages/product/signInPanel.ts` (today it repeats the landing texts) |
+| Page colours, light and dark (button and tab texts follow them: white or black, whichever can be read; in dark mode a resting button is `--color-third-darker` with white text); quick menu, message box and sign-in links | `packages/product/theme.css` |
+| Menu of the public pages | `packages/product/navigation.ts` |
+| Landing page texts (they mention the name too) | `packages/product/landing.ts` |
+| Text next to the sign-in form, plain or `{ en, es }` | `packages/product/signInPanel.ts` (today it repeats the landing texts) |
 | Landing page layout, its search-engine texts (they mention the name too), own pages | `apps/base-app/src/app/(product)/` |
 | Icons (keep the file names) and own images | `apps/base-app/public/product/` |
-| Industries with their categories, changes to core categories, languages and replaced texts, the feature each own API route needs | `packages/product/settings.ts` (can reach the browser) |
-| Data models, roles, recurring jobs, migrations, paid plans, sitemap pages, environment variables | `packages/product/server.ts` (never reaches the browser) |
+| Industries with their categories, what plans, expenses and add-ons are sold on, changes to core categories, languages and replaced texts, the feature each own API route needs | `packages/product/settings.ts` (can reach the browser) |
+| Data models, roles, what can be paid for, AI email drafts, recurring jobs, migrations, paid plans, sitemap pages, environment variables | `packages/product/server.ts` (never reaches the browser) |
 | Response headers, stricter content security policy | `packages/product/headers.mjs` |
 | Own API routes | `apps/base-app/src/app/api/product/` (see its README) |
 
@@ -119,19 +119,23 @@ Rules, checked by `apps/base-app/src/__tests__/productBoundary.test.ts`:
 
 **What the settings can and cannot do.** Every setting is optional; without it the app is as core makes it. A setting that is wrong stops startup with a message naming the file and the entry.
 
-- **Industries** get their own collections and the owner, member and viewer roles. Write the options of a select as `{ value, name }`: a plain text is accepted but shows blank. Core builds each data model from the forms; list `models` in `server.ts` for fields it cannot build (lists, nested values). A key core uses is refused.
-- **Changes to a core category** rename it, hide it from the menu, change labels, make a field required, or add simple fields (list sections keep core's texts). They cannot remove a field, a check or a limit. When core no longer has the category or field, startup stops.
-- **Roles** are added to an industry; core's stay as they are. A role can work with the industry's categories and the everyday ones (contacts, tasks, files, expenses, packages), and read the workspace and its members (`tenants:read` and `userTenants:read` are required, the dashboard does not open without them; add `notifications:read` for the bell). It can never hold a right on billing, payment or email credentials, history, jobs, invites or accounts, change members or the workspace, or rank as the owner. What it does not list is refused.
+- **Industries** get their own collections and the owner, member and viewer roles, unless they bring a role set. Write the options of a select as `{ value, name }`: a plain text is accepted but shows blank. Core builds each data model from the forms; list `models` in `server.ts` for fields it cannot build (lists, nested values), or build the whole Mongoose model yourself in `finishedModels` when it needs hooks, methods or another collection name. Such a model must have a required `tenantId`, an index that starts with it, and start every unique index with it. A key core uses is refused.
+- **Changes to a core category** rename it, hide it from the menu, change labels, make a field required, add choices to a fixed list, or add simple fields (list sections keep core's texts). They cannot remove a field, a check or a limit. When core no longer has the category or field, startup stops.
+- **Roles** are added to an industry; core's stay as they are. A role can work with the industry's categories and the everyday ones (contacts, files, expenses, packages), and read the workspace and its members (`tenants:read` and `userTenants:read` are required, the dashboard does not open without them; with `userTenants:readOwn` instead, a person reads only their own membership, not the other members; add `notifications:read` for the bell). It can never hold a right on billing, payment or email credentials, history, jobs, invites or accounts, change members or the workspace, or rank as the owner. What it does not list is refused.
+- **A whole role set** (`roles: "custom"` in the industry, `roleSets` in `server.ts`) replaces core's owner, member and viewer. `owner` is required, ranks 100 and, with a role that inherits it, may also hold invoices, subscriptions, payment and email credentials, invites, members and the workspace. `admin` may hold members, invites, subscriptions, the workspace's settings and AI drafts, never credentials or invoices. Any other role has the limits above. Nobody can delete the workspace, read accounts or history, or change more of an email or AI draft than core's owner can. The system's owner is core's alone.
 - **Jobs** run on their own queue with both queue drivers, in UTC, on a five-part cron schedule. With `QUEUE_DRIVER=inline` each time slot runs once across instances. Write them so that running twice does no harm.
 - **Migrations** run once per database after core's, with ids like `product-2026-01-31-what-it-does`. See "Database migrations".
 - **Plans** replace core's example paid plan; `FREE` always exists. Each start creates the listed plans whose code is missing, also in an existing database, and never changes one that exists: change it in the dashboard. A plan deleted there comes back while it is listed, and one no longer listed stays. With `SYSTEM_TENANT_ID` set, nothing is created.
+- **Payments** (`payments` in `server.ts`): a one-time checkout can be for a record of one of the app's categories (`{ Visit: "visits" }`), in the caller's workspace, next to core's plans. The list is fixed at startup: only the app's own categories, never a name core uses. The names are stored on invoices, so do not rename them.
+- **Plans, expenses and add-ons sold on a record** (`extras` in `settings.ts`): `parents` lists the app's categories they can be sold on. The list is fixed at startup, stored with each item, and the server refuses any other category, a record of another workspace and a caller without the right. It sits in `settings.ts` because the forms need it too. `planLists` adds list sections to a plan's form (`planFields` in `server.ts` says what they store) and `planCreates` says what the first plan sold on a record creates from them. To manage add-ons in the dashboard, also list `addons` and `applied_addons` in the industry's `navCategories`; without that their pages say "Nothing here". Without `extras` the four categories (`addons`, `applied_addons`, `applied_expenses`, `applied_plans`) are hidden and refused in every industry; items already stored stay.
+- **AI email drafts** (`aiEmail` in `server.ts`, by industry): the tone, and which records a draft may use for each kind of email. Each category needs a rule that says which records are the sender's (`scopes`); without one startup stops. A core category that hangs from the app's records, such as sold plans, also names the `fields` a draft may use. Core's rules for contacts, invoices, plans and add-ons cannot be changed.
 - **Headers and environment rules** add to core's or tighten them; core's security headers and required variables stay.
 - **API routes** answer 404 until they are listed in `settings.ts`, and need sign-in, a workspace and a permission. A test fails when one forgets.
 - **Jobs, migrations, category hooks and direct database calls are trusted code:** nothing limits them to one workspace. Put `tenantId` in every read and write.
 
 **Still in core:** public API routes (no sign-in), demo data (`npm run seed:demo`), `npm run new:industry`, allowing something core's headers block (such as the camera), and email texts beyond English and Spanish.
 
-**Tests.** Core's tests run with a small neutral example app (`apps/base-app/src/__tests__/exampleApp/`: a `workshop` with repairs, appointments and inspections, and an empty `kiosk`) in place of what the app set, so an app that adds, changes or removes industries keeps them green. A core test uses the example's names, never the app's. The app's own tests go in `apps/base-app/src/__tests__/product/` (today weddings, gyms and Timioo; database tests in `integration/product/`). `productSettings.test.ts` loads what the app really set, and `productRoutes.test.ts` checks its API routes.
+**Tests.** Core's tests run with a small neutral example app (`apps/base-app/src/__tests__/exampleApp/`: a `workshop` with repairs, appointments and inspections, and an empty `kiosk`) in place of what the app set, so an app that adds, changes or removes industries keeps them green. A core test uses the example's names, never the app's. The app's own tests go in `apps/base-app/src/__tests__/product/` (today one small example; database tests in `integration/product/`). `productSettings.test.ts` loads what the app really set, and `productRoutes.test.ts` checks its API routes.
 
 ## ⚡ Core Features
 
@@ -185,6 +189,8 @@ const projects = {
 };
 ```
 
+When a form and its model hold the same fixed list of choices (expense units, for example), write the list once in `./src/data/choices.ts`: the config takes the options, the model takes the values. A list typed twice drifts apart, and then the form offers what the database refuses.
+
 ### 2. The System Auto-Generates
 
 -   ✅ Database model with MongoDB/Mongoose
@@ -210,32 +216,32 @@ A read that is denied, fails or is slow (`ESSENTIALS_DEADLINE_MS`, `LISTS_GRACE_
 Perfect for industry-specific workflows:
 
 ```typescript
-// Wedding planner projects
-const weddingPlannerProjects = {
+// Event planner projects
+const eventProjects = {
     data: {
-        name: "wedding-planner-projects",
+        name: "event-projects",
         model: "projects", // ← Same database table
     },
     forms: {
         create: [
-            { name: "weddingDate", type: "date" },
+            { name: "eventDate", type: "date" },
             { name: "venue", type: "text" },
             { name: "guestCount", type: "number" },
         ],
     },
 };
 
-// Videography projects
-const videographyProjects = {
+// Repair projects
+const repairProjects = {
     data: {
-        name: "videography-projects",
+        name: "repair-projects",
         model: "projects", // ← Same database table
     },
     forms: {
         create: [
-            { name: "shootDate", type: "date" },
+            { name: "visitDate", type: "date" },
             { name: "equipment", type: "text" },
-            { name: "deliverables", type: "text" },
+            { name: "parts", type: "text" },
         ],
     },
 };
@@ -248,12 +254,12 @@ Create nested, expandable navigation menus with dual-purpose interaction and aut
 **Parent Configuration:**
 
 ```typescript
-// ./src/data/config/video_projects.ts
-const video_projects = {
+// the industry's config/repair_projects.ts
+const repair_projects = {
     data: {
-        name: "video_projects",
-        pluralName: "Video Projects",
-        icon: FaCamera,
+        name: "repair_projects",
+        pluralName: "Repair Projects",
+        icon: FaTools,
         menuPosition: 1, // Position in nav
     },
     // ... rest of config
@@ -263,22 +269,22 @@ const video_projects = {
 **Child Configurations:**
 
 ```typescript
-// ./src/data/config/wedding_videography_tasks.ts
-const wedding_videography_tasks = {
+// the industry's config/repair_tasks.ts
+const repair_tasks = {
     data: {
-        name: "wedding_videography_tasks",
-        pluralName: "Video Tasks",
-        navParent: "video_projects", // ← Nest under parent
+        name: "repair_tasks",
+        pluralName: "Repair Tasks",
+        navParent: "repair_projects", // ← Nest under parent
         navOrder: 1, // ← Order within parent (optional)
     },
 };
 
-// ./src/data/config/weddings.ts
-const weddings = {
+// the industry's config/events.ts
+const events = {
     data: {
-        name: "weddings",
-        pluralName: "Weddings",
-        navParent: "video_projects", // ← Same parent
+        name: "events",
+        pluralName: "Events",
+        navParent: "repair_projects", // ← Same parent
         navOrder: 2,
     },
 };
@@ -288,9 +294,9 @@ const weddings = {
 
 ```
 🏠 Home
-📹 Video Projects [clickable + expandable]
-  ✅ Video Tasks
-  💍 Weddings
+🔧 Repair Projects [clickable + expandable]
+  ✅ Repair Tasks
+  📅 Events
 ⚙️ Settings
 ```
 
@@ -319,7 +325,7 @@ The dashboard widgets system provides:
 -   **Generic, reusable widgets** that work with any data category
 -   **Config-driven** - no code changes needed to add widgets
 -   **Role-based** - different roles see different widgets
--   **Industry-specific** - weddings industry shows different widgets than gyms
+-   **Industry-specific** - a workshop shows different widgets than a clinic
 -   **DRY architecture** - reuses existing components and patterns
 
 ### Available Widget Types
@@ -333,14 +339,14 @@ Shows the N most recent items from a category in a compact table.
     type: "recent",
     props: {
         title: "Recent Projects",
-        category: "wedding-projects",
+        category: "projects",
         limit: 5,
         displayFields: [
             { key: "clientName", label: "Client" },
             { key: "eventDate", label: "Date" },
             { key: "status", label: "Status" }
         ],
-        linkPattern: "/dashboard/{tenantSlug}/wedding-projects/{_id}",
+        linkPattern: "/dashboard/{tenantSlug}/projects/{_id}",
         filters: {} // Optional filters
     }
 }
@@ -355,7 +361,7 @@ Displays count, sum, or average statistics with optional icon.
     type: "stats",
     props: {
         title: "Active Projects",
-        category: "wedding-projects",
+        category: "projects",
         filters: { status: "active" },
         statType: "count", // "count" | "sum" | "average"
         field: "totalPrice", // Required for sum/average
@@ -373,7 +379,7 @@ Shows upcoming items sorted by a date field (future dates only).
     type: "upcoming",
     props: {
         title: "Upcoming Events",
-        category: "wedding-projects",
+        category: "projects",
         dateField: "eventDate",
         limit: 5,
         displayFields: [
@@ -381,26 +387,28 @@ Shows upcoming items sorted by a date field (future dates only).
             { key: "eventDate", label: "Date" },
             { key: "venue", label: "Venue" }
         ],
-        linkPattern: "/dashboard/{tenantSlug}/wedding-projects/{_id}"
+        linkPattern: "/dashboard/{tenantSlug}/projects/{_id}"
     }
 }
 ```
 
 ### Configuration
 
-Create a dedicated home config file for your industry (e.g., `src/data/config/home_weddings.ts`):
+A `title` and the `label` of a column are plain text, or one per language: `title: { en: "Next visits", es: "Próximas visitas" }`. A box stays folded when the person changes language; its key comes from the English title.
+
+Create a dedicated home config file for your industry (e.g., `packages/product/workshop/home.ts`):
 
 ```typescript
 import type { HomeConfig } from "@/types/configs";
 
-export const homeWeddingsConfig: HomeConfig = {
+export const homeWorkshopConfig: HomeConfig = {
     dashboardWidgets: {
         owner: [
             {
                 type: "stats",
                 props: {
-                    title: "Total Weddings",
-                    category: "weddings",
+                    title: "Total Repairs",
+                    category: "repairs",
                     statType: "count",
                     icon: "FaHeart",
                 },
@@ -409,7 +417,7 @@ export const homeWeddingsConfig: HomeConfig = {
                 type: "upcoming",
                 props: {
                     title: "Upcoming Events",
-                    category: "weddings",
+                    category: "repairs",
                     dateField: "eventDate",
                     limit: 5,
                     displayFields: [
@@ -447,14 +455,14 @@ export const homeWeddingsConfig: HomeConfig = {
     },
 };
 
-export default homeWeddingsConfig;
+export default homeWorkshopConfig;
 ```
 
 **Then set it as the `home` of the industry's registry entry** (see "Industry registry" below). `getHomeConfig(industry)` in `configs.ts` reads `industryRegistry.homeByIndustry` and returns `null` for an industry without a `home` or without an entry.
 
 ### Industry registry (adding an industry)
 
-Every industry is declared once, as an entry in `apps/base-app/src/industries/`. The config map and home configs are derived from the registry, so adding an industry no longer means editing `configs.ts`.
+Every industry is declared once, as an entry: core's in `apps/base-app/src/industries/`, the app's own in `packages/product/settings.ts` (see "Product folder"). The app's come first in every list. The config map and home configs are derived from the registry, so adding an industry no longer means editing `configs.ts`.
 
 **1. Write the entry** (convention: `src/industries/<key>/industry.ts`, next to that industry's own code):
 
@@ -498,7 +506,7 @@ export default defineIndustry({
 - The `Tenant.industry` enum and `Industry` type (`Tenants.model.ts`): every registry key plus the legacy keys. A deployment subset may filter the select, never the enum (stored tenants must stay valid).
 - `industryRoleRegistry` (`data/roles/registry.ts`, built by `buildIndustryRoleRegistry` in `data/roles/standardRoles.ts`): the hand-written sets first, then the preset for each `standard` entry. It throws `Role registry: …` at module load when a `custom` entry has no hand-written set, a hand-written set has no entry, or a `standard` entry also has a hand-written set.
 - The dashboard nav (`DashboardContext.tsx`, via `industries/_core/dashboardNav.ts`): `common` (`COMMON_NAV_CATEGORIES`) plus one bucket per registry key, filtered by `navCategories ?? Object.keys(categories)` in config order. The empty and loading configs have one empty bucket per key. Adding an industry needs no edit in `DashboardContext.tsx`.
-- The nav metadata (`buildConfigMetadata`): the icon is read from each category's own `data.icon` for the active industry (the API cannot send components). This is an intended change: `applied_plans`, `applied_expenses`, `applied_addons` and `applied_deliverables` now show the icon their config declares. Local `itemsTable.customActions` are merged back only when an action holds a function value (today: weddings `tasks`).
+- The nav metadata (`buildConfigMetadata`): the icon is read from each category's own `data.icon` for the active industry (the API cannot send components). This is an intended change: `applied_plans`, `applied_expenses` and `applied_addons` now show the icon their config declares. Local `itemsTable.customActions` are merged back only when an action holds a function value (today: none).
 
 **Standard role preset** (`buildStandardRoles(ownCategoryKeys)`; "own" = the keys of the entry's `categories`). Only `owner` has `globalVisibility` and field limits:
 
@@ -506,7 +514,7 @@ export default defineIndustry({
 |---|---|
 | `owner` (100) | `["*"]`, but on an incoming email only `mailboxStatus` and on an AI draft only `editedReply` and `status` can be changed |
 | `member` (50) | `<own>:create`, `<own>:read`, `<own>:update` for each own category, `tenants:read`, `userTenants:read`, `userPreferences:*` |
-| `viewer` (10) | `<own>:read` for each own category, `tenants:read`, `userPreferences:*` |
+| `viewer` (10) | `<own>:read` for each own category, `tenants:read`, `userTenants:readOwn` (own membership only), `userPreferences:*` |
 
 Only `owner` manages members, roles, invites and the workspace; `member` and `viewer` hold no delete grant and no `tenants`/`userTenants`/`invites` write grant, so the membership guard's rank and last-owner checks never let them act.
 
@@ -514,14 +522,14 @@ Only `owner` manages members, roles, invites and the workspace; `member` and `vi
 
 **Category-key rules** (category keys are global; `buildIndustryRegistry` and `assertCategoryKeysUnique` throw at module load, naming the key and both owners):
 
-- An industry key may equal a common key only when its config is already a `basicConfigs` value (today's overlay: weddings `tasks` = `wedding_videography_tasks`).
+- An industry key may equal a common key only when its config is already a `basicConfigs` value (no industry does this today). `tasks` belongs to the industry that has it: core brings no empty `tasks` category.
 - Two industries may declare the same key only with the same config object.
 - An industry key may not reuse a `basicConfigs` key that holds a different config.
 - Industry keys must be unique and well-formed.
 
 **Generated category models** (opt-in, `generatedModels: ["patients", ...]`). `buildIndustryRegistry` turns every listed key into `generatedModelSpecs` (`{ industry, category, config }`), and `data/models/models.ts` spreads `buildGeneratedModels(...)` (`@moix197/db`) over the hand-written models (`handWrittenModels`, unchanged) into `basicModels`. The generated model is tenant-scoped (`tenantId` + per-tenant `seqId`, compound indexes), and its collection is the category key. Create, read and validation go through the normal services: validation reads only the config, never the model.
 
-- `buildIndustryRegistry` throws `Industry registry: …` when a listed key is not a key of the entry's `categories`, or when its config has `data.name` other than the key or a `data.model` other than the key.
+- `buildIndustryRegistry` throws `Industry registry: …` when a listed key is not a key of the entry's `categories`, or when its config has a `data.model` other than the key, or a `data.name` other than the key without `data.model` set to the key.
 - `buildGeneratedModels` throws at module load when a config is not simple or not tenant-scoped, or when the key collides with a hand-written model or an existing collection, or another entry generates the same key; one refused spec registers no model.
 - v1 limits: field types `text`, `textarea`, `number`, `checkbox`, `date`, `select` (static string options) and `searchableSelect` with `validation: "objectId"` only; no `fieldList` / `arrayList`, files, rich text, nested (dotted) paths or unique fields; no `requiresActiveTenant: false`, `skipRoleCheckForCreate` or `related` / `userOnly` scope.
 - Write a hand-written model (and add it to `handWrittenModels`) when a category needs any of those, custom indexes or hooks, or shares a collection with another config. Existing models are not converted. Full rules: [`packages/db/README.md`](packages/db/README.md) ("Generated category models").
@@ -549,15 +557,15 @@ export default defineIndustry({
 - **Read-only gate.** Mutating routes call `assertWorkspaceWritable(userTenant, category?, skipCategories?)` (`apps/base-app/src/lib/workspaceWritable.ts`), never `assertTenantActive` directly (`writeGuardInventory.test.ts` scans `app/api`). It fails closed first (an unpopulated tenant or one without a string `status` throws), then lets a known billing-off industry (`billingMode(industry) === "off"`) write even when `paused`, and otherwise calls `assertTenantActive` unchanged. Legacy and unknown industries (`billingMode` `"unknown"`) stay subject to the freeze.
 - **Industry is locked after creation.** `industry` is not in the tenants update form, and the Tenant model marks it `immutable: true`, so nobody can move a workspace into a billing-off industry to escape payment.
 - The `MIDDLEWARE_ENABLED=false` kill switch skips the middleware chain (auth middleware included); `customApiHandler` still applies the deployment layer (`assertRouteDeployed`). Routes relying on middleware auth fail closed without the chain; `/api/upload` keeps its in-handler check.
-- **Deployment subset (`ENABLED_INDUSTRIES`).** Optional, comma-separated registry keys (e.g. `ENABLED_INDUSTRIES=weddings`); unset or empty means all, `system` is always enabled, and an unknown key throws (also reported by the startup env check; `parseEnabledIndustries` / `isIndustryEnabled` in the client-safe `apps/base-app/src/industries/enabledIndustries.ts`; read on every call, no memo). It narrows views only: `listActiveIndustries()` (so the feature gate, `featureKeys.ts` and job predicates), and `getConfigByCategory`. The Tenant enum and roles keep the full key list, so a disabled industry's tenant still validates on save.
-- **Disabled industry (known, outside the subset).** `isIndustryAvailable(key)` is false (`isIndustryDisabled(key)` true). Sign-in works and the user can switch workspaces, but the workspace has no features, `getConfigByCategory` returns `common` only (minus every feature category), `getFilteredConfigs` answers **403** `errors.industryNotAvailable` (shown by the existing `WorkspaceLoadErrorAlert`) and `assertWorkspaceWritable` refuses writes with the same error. Legacy and unknown industries keep the rules above. Known risk: with no features its `billingMode` is `"off"`, so billing status writers (deduped webhooks, sweeps) skip its tenants; after re-enabling an industry, check its workspaces' billing status.
+- **Deployment subset (`ENABLED_INDUSTRIES`).** Optional, comma-separated registry keys (e.g. `ENABLED_INDUSTRIES=workshop`); unset or empty means all, `system` is always enabled, and an unknown key throws (also reported by the startup env check; `parseEnabledIndustries` / `isIndustryEnabled` in the client-safe `apps/base-app/src/industries/enabledIndustries.ts`; read on every call, no memo). It narrows views only: `listActiveIndustries()` (so the feature gate, `featureKeys.ts` and job predicates), and `getConfigByCategory`. The Tenant enum and roles keep the full key list, so a disabled industry's tenant still validates on save.
+- **Disabled industry (known, outside the subset).** `isIndustryAvailable(key)` is false (`isIndustryDisabled(key)` true). Sign-in works and the user can switch workspaces, but the workspace has no features, `getConfigByCategory` returns `common` only (minus every feature category), `getFilteredConfigs` answers **403** `errors.industryNotAvailable` (shown by `WorkspaceLoadErrorScreen`, which also lists the person's other workspaces and a way to log out) and `assertWorkspaceWritable` refuses writes with the same error. A legacy or unknown industry (such as one the app removed) gets the same answer and message, and has no roles, so nothing in it can be read or written; its records stay in the database. Known risk: with no features its `billingMode` is `"off"`, so billing status writers (deduped webhooks, sweeps) skip its tenants; after re-enabling an industry, check its workspaces' billing status.
 - **Hidden industries (`visibility: "internal"`).** The public "New workspace" select (`publicIndustryOptions()`, client-safe `apps/base-app/src/industries/industryOptions.ts`) lists enabled, non-legacy `public` entries only; internal entries and `system` are left out, so the select enforcement rejects them on `/api/create` for everyone. `ENABLED_INDUSTRIES` is server-only (the client-evaluated tenants config lists every public industry), so the "New workspace" page asks `GET /api/workspaceIndustries` (any signed-in user) for the list and preselects its first entry; the form renders once the list is known, and falls back to the config's own select only when the call fails. Only the system owner can create a workspace in an internal industry:
   1. Open **Create new workspace** while signed in as the system owner. The page asks `GET /api/admin/workspaces` for `operatorIndustryOptions()` (every enabled, non-legacy, non-system industry, internal ones suffixed "(hidden)") and submits to `POST /api/admin/workspaces` (`{ data: { name, industry, language?, timezone? } }`). On any error it falls back to the public list; authorization is server-side only.
   2. The route (`apps/base-app/src/lib/operatorWorkspaces.ts`) requires the system owner with an owner membership of the SYSTEM tenant (`requireSystemOwner` in `lib/billingAdmin.ts`, the guard `admin/billing/*` uses), validates the industry (400 `errors.industryNotAllowedForWorkspace` for `system`, legacy, unknown or disabled keys), then runs the same tenant create lifecycle as `/api/create` on a copy of the tenants config whose industry select is the operator list. The slug and owner membership come from the usual hooks, and the billing condition still applies (billing off: active, no trial).
   3. It is idempotent on retry: when the derived slug belongs to a workspace in the same industry where the caller holds an active `owner` membership, it returns that workspace with `created: false`; any other workspace with that slug is **409** `errors.workspaceSlugTaken`. Both checks run before any insert.
   4. Open the workspace, go to **Manage workspace** and invite the client as `owner` through the existing invite flow. The operator stays an owner member.
 - **Derived-key warning per feature.** `warnIfDerivedKeyUsedByEnabledFeatures(env, log?)` (`apps/base-app/src/config/env/rules/features.ts`) calls app-secret's `warnIfDerivedEncryptionKeyInUse` with the enabled features among `billing`, `payments` and `gmail`, read from the given env only (`featuresUsingEncryptionKey(env)` via `deploymentFeaturesFromEnv`; `null` on an invalid `ENABLED_INDUSTRIES`, which falls back to the generic warning). `instrumentation.ts` (Node.js, not `next build`) runs `const warned = warnIfDerivedKeyUsedByEnabledFeatures(process.env)` then `reportAppSecretStatus(process.env, console, { derivedKeyWarning: !warned })`, so a derived pair logs exactly one warning: feature-named when an enabled feature uses the pair, otherwise the generic one as before. A rejected `APP_SECRET` logs only its error; an explicit pair logs nothing.
-- **Branding.** An entry may declare `branding: { appName?, logo?, primaryColor? }` (`apps/base-app/src/industries/_core/defineIndustry.ts`; `resolveBranding(entry)` in the client-safe `_core/branding.ts` merges per field over `DEFAULT_BRANDING`, the app name in `packages/product/brand.ts`). `primaryColor` must be a hex colour (`#rgb`, `#rrggbb`, `#rrggbbaa`) and `logo` a site-relative path with a single leading `/` (e.g. `/brands/acme.svg`, served from `public/`); a name longer than 60 characters or an unsafe colour or logo is dropped and that field falls back to the default. `GET /api/getFilteredConfigs` returns the resolved `branding` (already membership-gated), `DashboardContext` exposes it through `useDashboardRoot()`, `app/dashboard/layout.tsx` feeds it to `SideNav` (title and logo), and `BrandingSyncer` sets `document.title` (only for a non-default `appName`; default branding keeps the root metadata title) and overrides `--color-third-dark` (the variable `SolidButton`'s default variant uses), restoring both on a workspace switch with no reload. Industries without `branding` keep the app name from `packages/product/brand.ts`. **The PWA manifest, landing pages and emails stay global**: the manifest is fetched per origin with no workspace, so a shared host cannot brand installs per workspace; a dedicated client deployment edits `packages/product/brand.ts`. Server-rendered per-workspace titles are out of scope (they would need a slug lookup outside the membership gate).
+- **Branding.** An entry may declare `branding: { appName?, logo?, primaryColor? }` (`apps/base-app/src/industries/_core/defineIndustry.ts`; `resolveBranding(entry)` in the client-safe `_core/branding.ts` merges per field over `DEFAULT_BRANDING`, the app name in `packages/product/brand.ts`). `primaryColor` must be a hex colour (`#rgb`, `#rrggbb`, `#rrggbbaa`) and `logo` a site-relative path with a single leading `/` (e.g. `/brands/acme.svg`, served from `public/`); a name longer than 60 characters or an unsafe colour or logo is dropped and that field falls back to the default. `GET /api/getFilteredConfigs` returns the resolved `branding` (already membership-gated), `DashboardContext` exposes it through `useDashboardRoot()`, `app/dashboard/layout.tsx` feeds it to `SideNav` (title and logo), and `BrandingSyncer` sets `document.title` (only for a non-default `appName`; default branding keeps the root metadata title) and overrides `--color-third-dark` (the variable the button colours and their readable text are made from, `app/theme-defaults.css`; any brand colour works), restoring both on a workspace switch with no reload. Industries without `branding` keep the app name from `packages/product/brand.ts`. **The PWA manifest, landing pages and emails stay global**: the manifest is fetched per origin with no workspace, so a shared host cannot brand installs per workspace; a dedicated client deployment edits `packages/product/brand.ts`. Server-rendered per-workspace titles are out of scope (they would need a slug lookup outside the membership gate).
 
 ### Dynamic Value Interpolation
 
@@ -636,7 +644,7 @@ dashboardWidgets: {
 -   `getByPath` - Nested field access helper
 -   `Link` - Navigation
 
-**See:** `apps/base-app/src/data/config/home_weddings.ts` for a complete working example of an industry home config.
+**See:** `packages/product/services/home.ts` for a complete working example of an industry home config.
 
 ## Relationships Collection
 
@@ -658,14 +666,14 @@ updatedAt: Date
 Relationship Types:
 
 -   child_of - Hierarchical parent-child (task → project)
--   has_data - Data association (project → wedding)
+-   has_data - Data association (project → event)
 -   member_of - Access membership (userTenant → scope)
 
 Auto-Creation:
 Relationships are automatically created via afterNew hooks with recursive execution:
 
 -   **Tasks**: Creates `child_of` relationship to parent
--   **Weddings**: Creates `has_data` relationship to project
+-   **Events**: Creates `has_data` relationship to project
 -   **Memberships**: Creates `member_of` relationship to scope
 -   **Applied Addons**: Creates `applied_to` relationship to parent
 -   **Applied Plans**: Creates `applied_to` relationship to parent
@@ -673,13 +681,13 @@ Relationships are automatically created via afterNew hooks with recursive execut
 **Recursive Hook Execution**:
 Nested items now automatically trigger their own afterNew hooks!
 
-Example - Creating a videography project:
+Example - Creating a project that has events:
 
 1. Project created (depth 0)
 2. Project's afterNew → creates task with `triggerAfterHooks: true` (depth 1)
 3. Task's afterNew → creates relationship automatically (depth 2) ✅
-4. Project's afterNew → creates wedding with `triggerAfterHooks: true` (depth 1)
-5. Wedding's afterNew → creates relationship automatically (depth 2) ✅
+4. Project's afterNew → creates event with `triggerAfterHooks: true` (depth 1)
+5. Event's afterNew → creates relationship automatically (depth 2) ✅
 6. Project's afterNew → creates membership with `triggerAfterHooks: true` (depth 1)
 7. Membership's afterNew → creates relationship automatically (depth 2) ✅
 
@@ -770,7 +778,7 @@ beforeNew: [
             "owner.id": "userTenant._id",
         },
         staticValues: {
-            industry: "wedding_videography",
+            industry: "workshop",
             status: "active",
         },
         fromDbValues: [
@@ -952,49 +960,6 @@ afterDelete: [
 
 Result: Membership + all its relationships deleted atomically. If relationship deletion fails, membership stays intact (rollback).
 
-## Auto-Generation Flow (Wedding Videography)
-
-The platform supports fully automated project scaffolding through a plan-based generation chain:
-
-```
-Project (optional plan) → Applied Plan → Shoot Sessions + Deliverables → Tasks
-```
-
-### How It Works
-
-1. **Project is created** with an optional plan selected in the create form
-2. If a plan is selected, the project's `afterNew` hook creates an **Applied Plan** linked to the project
-3. The Applied Plan's `afterNew` hook uses `newItemsFromArray` to iterate the plan's `includedSessions` and `includedDeliverables` arrays, creating one **Shoot Session** and one **Applied Deliverable** per entry
-4. Each **Shoot Session's** `afterNew` hook auto-creates a **filming task** (kind: `filming`, with `meta.shootSessionId`)
-5. Each **Applied Deliverable's** `afterNew` hook auto-creates an **edit task** (kind: `edit`, with `meta.deliverableId`)
-6. The entire chain runs atomically via MongoDB session threading — if any step fails, everything rolls back
-
-### Categories Involved
-
-| Category | Purpose | Key Fields |
-|---|---|---|
-| `plans` | Plan templates with `includedSessions[]` and `includedDeliverables[]` | `includedSessions`, `includedDeliverables` |
-| `applied_plans` | Instance of a plan applied to a project | `planId`, `scopeId`, `planName`, `preventDuplicateCreate` guard |
-| `shoot_sessions` | Standalone shoot day containers (extracted from old `weddings.segments[]`) | `label`, `kind`, `date`, `stops[]`, `totalHours`, `scopeId` → project |
-| `applied_deliverables` | Deliverable instances with versioning workflow | `deliverableName`, `status` (draft→in_progress→sent→revision→approved), `currentVersion`, `versions[]`, `assignedTo` |
-| `wedding_videography_tasks` | Auto-generated filming/edit tasks | `meta.shootSessionId` or `meta.deliverableId` links back to source |
-| `videography_projects` | Project with plan selector and cross-linked related sections | `shoot_sessions`, `applied_deliverables`, `tasks`, `applied_plans` as related sections |
-
-### Cross-Linking UI
-
-Tasks created from shoot sessions or deliverables display their source item in the task detail view:
-- **Edit tasks** show a "Linked Deliverable" section (matched via `meta.deliverableId`)
-- **Filming tasks** show a "Linked Shoot Session" section (matched via `meta.shootSessionId`)
-- Both use `allowAddNew: false` — these are managed from the project level, not from within tasks
-
-Project detail shows all shoot sessions, deliverables, and tasks as related sections.
-
-### Deliverable Versioning
-
-Applied deliverables follow a status machine: `draft → in_progress → sent → revision → approved`. When status transitions to `revision`, an `atomicVersionCreate` hook automatically increments `currentVersion` and pushes a new entry to the `versions[]` array. Status transitions are enforced by `validateStatusTransition`.
-
----
-
 ## 📋 Form Field Types
 
 | Type               | Description         | Example              |
@@ -1140,7 +1105,7 @@ itemsTable: {
     values: [
         { value: "title", label: "Title" },
         { value: "status", label: "Status", type: "badge" },
-        { value: "deliverableName", label: "Deliverable" },
+        { value: "documentName", label: "Document" },
         { value: "dueAt", label: "Due", type: "date" },
         { type: "quickMenu" },
     ],
@@ -1155,9 +1120,9 @@ The system supports **flexible, industry-specific date milestones** through a `d
 
 Different industries need different date milestones:
 
--   **Weddings**: Lead date, booked date, ceremony date, reception date
--   **Gyms**: Membership start, trial end, renewal date
--   **Video Production**: Shoot date, edit due, delivery date
+-   **Events**: Lead date, booked date, opening date, closing date
+-   **Subscriptions**: Membership start, trial end, renewal date
+-   **Repairs**: Visit date, parts due, delivery date
 -   **Consulting**: Discovery call, proposal sent, contract signed, project start
 
 ### Model Structure
@@ -1168,8 +1133,8 @@ Both **Projects** and **Tasks** support flexible dates:
 // DateEntry interface (shared by both models)
 interface DateEntry {
     _id?: ObjectId;
-    kind: string;        // "lead" | "booked" | "event" | "ceremony" | custom
-    label?: string;      // Human-readable: "Lead created", "Wedding ceremony"
+    kind: string;        // "lead" | "booked" | "event" | "opening" | custom
+    label?: string;      // Human-readable: "Lead created", "Opening"
     utc: Date;           // Canonical timestamp (required)
     tz?: string;         // IANA timezone: "America/Chicago"
     meta?: object;       // Optional metadata
@@ -1222,10 +1187,10 @@ const updatedDates = setDateByKind(
 );
 
 // Get a specific date
-const ceremonyDate = getDateByKind(wedding.dates, "ceremony");
-console.log(ceremonyDate?.utc); // Date object
-console.log(ceremonyDate?.label); // "Wedding ceremony"
-console.log(ceremonyDate?.tz); // "America/Chicago"
+const openingDate = getDateByKind(event.dates, "opening");
+console.log(openingDate?.utc); // Date object
+console.log(openingDate?.label); // "Opening"
+console.log(openingDate?.tz); // "America/Chicago"
 
 // Get latest milestone
 const lastMilestone = getLatestDate(project.dates);
@@ -1242,12 +1207,12 @@ const updatedDates = removeDateByKind(project.dates, "lead");
 
 ### Industry Examples
 
-**Wedding Videography**:
+**Event**:
 
 ```typescript
-// Wedding project with multiple ceremony dates
-const weddingProject = {
-    title: "Smith Wedding",
+// Event project with several dates
+const eventProject = {
+    title: "Smith Conference",
     startsAt: new Date("2025-06-01"), // Start prep work
     dueAt: new Date("2025-07-15"), // Final delivery
     dates: [
@@ -1264,14 +1229,14 @@ const weddingProject = {
             tz: "America/New_York",
         },
         {
-            kind: "ceremony",
-            label: "Wedding ceremony",
+            kind: "opening",
+            label: "Opening",
             utc: new Date("2025-06-20T18:00:00"),
             tz: "America/Chicago",
         },
         {
-            kind: "reception",
-            label: "Reception start",
+            kind: "closing",
+            label: "Closing talk",
             utc: new Date("2025-06-20T19:00:00"),
             tz: "America/Chicago",
         },
@@ -1279,10 +1244,10 @@ const weddingProject = {
 };
 ```
 
-**Gym Membership**:
+**Membership**:
 
 ```typescript
-// Gym member project
+// Membership project
 const memberProject = {
     title: "John Smith Membership",
     startsAt: new Date("2025-01-01"), // Membership start
@@ -1308,7 +1273,7 @@ const memberProject = {
         },
         {
             kind: "assessment",
-            label: "Initial fitness assessment",
+            label: "First assessment",
             utc: new Date("2025-01-05"),
             tz: "America/Los_Angeles",
         },
@@ -1382,7 +1347,7 @@ These fields continue to work but new code should use the `dates` array for indu
 -   **Workspace invites**: `/api/generateWorkspaceInvite` (tenant owners only, always writes to `invites`) is limited per membership (20/h, `routeConfig.rateLimit`), per tenant (100/day) and per inviting user (50/h) via `consumeWorkspaceInviteBudget` (`apps/base-app/src/lib/inviteRateLimit.ts`). `/api/acceptinvite` validates `tenantId`/`token`, refuses existing members and claims the invite with one conditional `pending -> accepted` update, so a double accept cannot create two memberships.
 -   **Authorization**: Role-based permissions per tenant. `requireUserWithRole` only looks up a `userTenants` membership with an explicit ObjectId `data.tenantId` (any call with `requiredPermissions` or tenant roles must pass the active tenant)
 -   **Data Isolation**: All data filtered by `tenantId`. Read routes apply it last via `scopeFilterToTenant()` (`@moix197/helpers`) so client filters can't override it. Client filters go through `parseFiltersAndSort()` (drops `$`-operator keys and object values, escapes and caps regex input at 100 chars) or `sanitizeEqualityFilter()` (primitive equality only, optional key allow-list). `/api/getAssignedItems` refuses (400 `invalidCategory`) any category with a custom `/api/getData` fetcher (`DATA_FETCHERS`, e.g. redacted `queueJobHistory`), since it reads with `getDataFromDb` directly. `/api/getData` and `/api/getAssignedItems` pass the caller's read access (`FilterFieldAccess`): filters and `_sort` on declared fields outside the caller's readable set are dropped, undeclared reference keys (`scopeId`, `userId`, `memberId`, ...) only match by exact equality / `$in`, and `_id`/`tenantId`/`createdAt`/`updatedAt` always pass. `buildDataScopeFilter()` throws (fails closed) when a user-scoped category has no `userTenant._id`
--   **Single-item writes**: `/api/delete` and `/api/update` require a 24-hex ObjectId string and match the filter built by `buildScopedItemFilter()` (`@moix197/server-helpers`): `{ _id, tenantId }` from the verified membership (`buildTenantItemFilter()` / `getMembershipTenantId()`) AND the category data scope (`buildDataScopeFilter()`, same rule as reads), so items of user-scoped categories (`userOnly` notifications, default-scoped interests/filterPresets, ...) can only be changed by their owner (or a global-visibility role when the scope isn't `userOnly`); `tenants` items must be the active tenant and `users` items the caller. Out-of-scope items return 404. `/api/bulkUpdate` runs the same per-item path (`updateItemForCaller()` in `apps/base-app/src/app/api/update/updateItem.ts`). After the write, server-side effects (`afterUpdate` hooks, side effects, access mirroring, parent hooks, the item event) reload the item by `{ _id, tenantId }` only, so they still run when the update moved it out of the caller's scope (e.g. reassigned to another member); the document returned to the caller is still read with the scoped filter, and an item no longer visible to them yields only the id + written values. The primary delete runs as `deleteOne` (`single: true` transaction op)
+-   **Single-item writes**: `/api/delete` and `/api/update` require a 24-hex ObjectId string and match the filter built by `buildScopedItemFilter()` (`@moix197/server-helpers`): `{ _id, tenantId }` from the verified membership (`buildTenantItemFilter()` / `getMembershipTenantId()`) AND the category data scope (`buildDataScopeFilter()`, same rule as reads), so items of user-scoped categories (`userOnly` notifications, default-scoped filterPresets, ...) can only be changed by their owner (or a global-visibility role when the scope isn't `userOnly`); `tenants` items must be the active tenant and `users` items the caller. Out-of-scope items return 404. `/api/bulkUpdate` runs the same per-item path (`updateItemForCaller()` in `apps/base-app/src/app/api/update/updateItem.ts`). After the write, server-side effects (`afterUpdate` hooks, side effects, access mirroring, parent hooks, the item event) reload the item by `{ _id, tenantId }` only, so they still run when the update moved it out of the caller's scope (e.g. reassigned to another member); the document returned to the caller is still read with the scoped filter, and an item no longer visible to them yields only the id + written values. The primary delete runs as `deleteOne` (`single: true` transaction op)
 -   **Input Validation**: Config-driven validation rules. User HTML (`richText` fields, comment bodies, book pages) goes through the allow-list sanitizer `sanitizeRichTextHtml()` (`@moix197/helpers/src/sanitizeHtml`, built on `sanitize-html`) on write in `validateValuesFromDataModelAndReturnOnlyValidOnes` and again before any `dangerouslySetInnerHTML`; never render user HTML without it. Book pages render with `sanitizeBookHtml()`, which additionally allows a few inline styles (color, background-color, text-align, font-weight, font-style, text-decoration) and https iframes from YouTube / youtube-nocookie / player.vimeo.com; comments keep the strict profile
 -   **Request bodies (API convention)**: routes that read fields from a JSON body declare it once as a Zod schema (classic `zod`, server-only) and read it with `parseRequestBody(schema, body, toError)` (`apps/base-app/src/lib/parseRequestBody.ts`) inside the handler, after auth: it returns the typed output (unknown keys stripped) or throws `UserFacingError(toError(firstIssue))`, where `toError` maps the first issue (schema key order; a non-object body is one root issue) to the route's existing key and status, so responses don't change. A schema lists every key the handler reads and reproduces the old acceptance (no extra tightening); `tenantIdFrom` resolvers keep reading the raw body, the server `tenantId` always wins, and a parsed body is never spread into a query. Used by `/api/auth/send-magic-link` (`email` non-empty string → else 400 `errors.emailRequired`; `callbackUrl` any type, unsafe values dropped) and `/api/auth/verify-otp` (after the session-secret check; `email` then `otpCode` non-empty strings → 400 `errors.emailRequired` / `errors.otpCodeRequired`, no token lookup). A JSON `null` body on these two routes now answers that 400 (it was a 500). Also used by `/api/acceptinvite` (before auth, as before: `token` non-empty string and `tenantId` ObjectId string, else 400 `errors.invalidId`), `/api/subscriptions/cancel-scheduled` (`subscriptionId` ObjectId string, else 400 `errors.invalidId`; the lookup uses `ctx.tenantId`) and `/api/delete` (`category` as the auth middleware requires it, else 400 `errors.invalidCategory`; `id || _id || itemId` coalesced and checked after the paused-workspace check, else 400 `errors.itemIdRequired`; a non-string `activeTenant._id` falls back to the membership tenant for broadcasts). `/api/payments/capture` (`orderId` non-empty string) and `/api/payments/subscription` (`newPlanId` ObjectId string, optional `merchantAccountId` ObjectId string; checked after the system tenant resolves) use `schema.safeParse` and keep returning their `{ err: true, message }` literal with no DB read or provider call. `/api/admin/queue/[action]` parses after the owner check and the action allowlist: `confirm: true` (else, or a non-object / invalid JSON body, 400 `errors.confirmationRequired`), then the `queueName` allowlist (non-strings fail it, 400 `errors.invalidQueueName`) and, for `retry` / `remove`, a string `jobId` (non-strings are ignored, 400 `errors.jobIdRequired`). `/api/admin/billing/actions/[action]` keeps its per-action validation in `@moix197/payments`
 -   **Select options**: `select` / `searchableSelect` / `multiSearchableSelect` fields with static `options` (string arrays or `{ value, name }` objects) reject values outside the list (e.g. `tenants.industry` only accepts the industries listed in its create form). String option sources are only enforced when the caller injects `resolveOptions` into `validateValuesFromDataModelAndReturnOnlyValidOnes`; `buildOptionsResolver(industry)` (`apps/base-app/src/data/roles/utils.ts`) resolves `"roles"` to the tenant industry's role keys (wired in `/api/generateWorkspaceInvite`). Other DB-backed sources (`"contacts"`, `"userTenants"`, ...) are not resolved
@@ -1394,7 +1359,7 @@ These fields continue to work but new code should use the `dates` array for indu
 
 -   **Headers** (`apps/base-app/next.config.mjs` `headers()`): `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY` + enforced CSP `frame-ancestors 'none'` (the app is not embedded anywhere), `Permissions-Policy`, and HSTS in production only. Works in both standalone and `VERCEL` builds.
 -   **CSP rollout**: the full policy ships as `Content-Security-Policy-Report-Only` (`cspReportOnly` in `next.config.mjs`). Watch the browser console for violations on real flows (PayPal, MercadoPago, Supabase storage, video embeds), adjust the allow-lists, then promote it by changing the header key to `Content-Security-Policy` (keep `'unsafe-inline'` for scripts until the theme bootstrap script uses a nonce).
--   **CI**: `npm audit --omit=dev --audit-level=high` is blocking: a new high/critical advisory in a production dependency fails CI, and so blocks deploys, until it is updated; the moderate report is non-blocking; CodeQL and gitleaks run in `.github/workflows/`; Dependabot opens weekly grouped npm and GitHub Actions updates. gitleaks needs a `GITLEAKS_LICENSE` secret only for organization-owned repos.
+-   **CI**: `npm audit --omit=dev --audit-level=high` is blocking: a new high/critical advisory in a production dependency fails CI, and so blocks deploys, until it is updated; the moderate report is non-blocking; CodeQL (public repos, or `CODEQL_ENABLED=true`) and gitleaks run in `.github/workflows/`; Dependabot opens weekly grouped npm and GitHub Actions updates. The secret scan covers every new commit of every push, merged ones included, and once a week the whole history (`scripts/secret-scan.mjs`); the gitleaks version and its fingerprint are pinned in `secret-scan.yml` and raised by hand. False alarms: `.gitleaks.toml` for patterns, `.gitleaksignore` for single findings.
 -   **Coverage**: `npm run test:coverage` prints a summary and writes `coverage/` (no thresholds yet).
 -   **Route boundaries**: `error.tsx`, `global-error.tsx`, `not-found.tsx` and `loading.tsx` in `apps/base-app/src/app` (plus dashboard `error.tsx`/`loading.tsx`) show a generic message with a retry button and never print the error message or stack. The manual PayPal harness at `/dashboard/[tenantSlug]/test-paypal-payment` returns 404 in production.
 
@@ -1408,7 +1373,7 @@ Grant broad access to all instances of a category:
 
 ```typescript
 // roles/registry.ts
-weddings: {
+workshop: {
     owner: {
         // Full access to all categories
         permissions: ["projects:*", "contacts:*", "payments:*"]
@@ -1427,8 +1392,8 @@ weddings: {
 Restrict permissions based on parent category context using `fieldPermissions`:
 
 ```typescript
-weddings: {
-    videographer: {
+workshop: {
+    technician: {
         // Category-level: Can work with tasks
         permissions: ["tasks:*"],
 
@@ -1446,7 +1411,7 @@ weddings: {
             fileSystem: {
                 read: {
                     tasks: ["*"],              // Can see files on tasks
-                    // No access to files on projects/weddings
+                    // No access to files on projects/events
                 }
             }
         }
@@ -1498,17 +1463,17 @@ weddings: {
 
     Result:
 
-    - ✅ Can **create** comments on tasks, projects, weddings (category-level)
+    - ✅ Can **create** comments on tasks, projects, events (category-level)
     - ✅ Can **read** comments on tasks (scope-based)
     - ✅ Can **read** comments on projects (scope-based)
-    - ❌ Cannot **read** comments on weddings (no scope permission)
+    - ❌ Cannot **read** comments on events (no scope permission)
 
 3. **Automatic Related Items Filtering:**
 
     Related items in forms are automatically filtered based on permissions:
 
     ```typescript
-    // Videographer viewing a task
+    // Technician viewing a task
     // Has: fieldPermissions.comments.read.tasks: ["*"]
 
     // Config returned to frontend:
@@ -1516,7 +1481,7 @@ weddings: {
         { name: "comments", ... }  // ✅ Included
     ]
 
-    // Same videographer viewing a project
+    // Same technician viewing a project
     // No permission for comments on projects
 
     // Config returned to frontend:
@@ -1525,11 +1490,11 @@ weddings: {
 
 #### Real-World Example
 
-Wedding videography business with restricted access:
+A workshop with restricted access:
 
 ```typescript
-weddings: {
-    videographer: {
+workshop: {
+    technician: {
         permissions: ["tasks:*", "interests:create"],
 
         fieldPermissions: {
@@ -1592,7 +1557,7 @@ Registry-based configuration that allows specific roles to see **ALL items** in 
 
 ```typescript
 // apps/base-app/src/data/roles/registry.ts
-weddings: {
+workshop: {
     owner: {
         permissions: ["projects:*", "tasks:*", ...],
         globalVisibility: ["*"],  // See all items in ALL categories
@@ -1608,7 +1573,7 @@ weddings: {
         globalVisibility: ["projects"],  // Only see all projects
     },
 
-    videographer: {
+    technician: {
         permissions: ["tasks:read"],
         // No globalVisibility - sees only assigned items
     }
@@ -1656,7 +1621,7 @@ weddings: {
     }
     ```
 
-**Shipped roles:** the owner of every industry (hand-written and `roles: "standard"`) and the weddings `powerAdmin` and `admin` have `["*"]`. A role without it that reads a category with no `data.scope` gets only rows whose `userTenantId` is its own, so for collections without that field (invites, invoices, subscriptions) the list is empty: list the category in `globalVisibility`, or set `data.scope: "all"`.
+**Shipped roles:** the owner of every industry (hand-written and `roles: "standard"`) has `["*"]`. A role without it that reads a category with no `data.scope` gets only rows whose `userTenantId` is its own, so for collections without that field (invites, invoices, subscriptions) the list is empty: list the category in `globalVisibility`, or set `data.scope: "all"`.
 
 **Personal data:** `data.scope: "userOnly"` (`notifications`, `userPreferences`, `filterPresets`) always stays limited to the current user, also for `["*"]`.
 
@@ -1887,13 +1852,12 @@ export const scheduledJobs: ScheduledJob[] = [
 
 ```typescript
 export const scheduledJobs: ScheduledJob[] = [
-    // Existing: Daily notification digest
+    // Existing: Daily summary email (see "Built-in Jobs")
     {
         name: "daily-notification-digest",
-        description:
-            "Send daily email digest to users with unread notifications",
+        description: "Send a daily summary email to people with unread notifications",
         jobType: "notification-digest",
-        schedule: "0 9 * * *", // Daily at 9 AM
+        schedule: "*/15 9-11 * * *",
         enabled: true,
     },
 
@@ -1937,7 +1901,7 @@ Add your job type to the processor in `packages/mailer/src/workers/scheduledJobW
 ```typescript
 switch (jobData.jobType) {
     case "notification-digest":
-        result = await sendDailyNotificationDigest(deps, jobData.data);
+        result = await sendDailyNotificationDigest(config.notificationDigest, jobData.data);
         break;
 
     case "cleanup-expired":
@@ -1967,7 +1931,7 @@ export async function cleanupExpiredSessions(
     const expiredSessions = await getDataFromDb({
         category: "sessions",
         models,
-        generalFilters: {
+        data: {
             expiresAt: { $lt: new Date() },
         },
     });
@@ -2012,8 +1976,9 @@ CRON_PATTERNS.WEEKLY; // 0 0 * * 0
 > **Upgrade note (UTC schedules):** cron expressions are now evaluated in UTC by both queue drivers (BullMQ job schedulers with `tz: "UTC"`, and the inline driver behind `/api/cron/tick`). The process `TZ` is ignored. Earlier releases used the server's local time zone, so on a Docker host with a non-UTC `TZ` every time-of-day schedule moves. To keep a local-time schedule, shift the cron to UTC through its schedule env var. The schedule env vars that exist today are:
 > - `DISCARD_CLEANUP_CRON` (`ai-email-cleanup`, default `0 3 * * *`; e.g. 03:00 at UTC-3 → `0 6 * * *`)
 > - `QUEUE_SUBSCRIPTION_CRON` (every subscription recurring job, default `*/15 * * * *`)
+> - `SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON` (`daily-notification-digest`, default `*/15 9-11 * * *`)
 >
-> Other jobs (`gmail-watch-renewal`, `ai-stalled-recovery`, `daily-notification-digest`) have no schedule env var. They run hourly or more often, so the time zone doesn't matter. A config job that sets `scheduleEnvVar` gets its own variable (see below).
+> Other jobs (`gmail-watch-renewal`, `ai-stalled-recovery`) have no schedule env var. They run hourly or more often, so the time zone doesn't matter. A config job that sets `scheduleEnvVar` gets its own variable (see below).
 
 #### Environment Variable Overrides (Optional)
 
@@ -2021,13 +1986,13 @@ You can **optionally** allow runtime overrides for schedules and enabled status:
 
 ```typescript
 {
-    name: "daily-digest",
+    name: "daily-report",
     schedule: "0 9 * * *",  // Default: 9 AM UTC
     enabled: true,           // Default: enabled
 
     // Optional: Allow overrides via env vars
-    scheduleEnvVar: "SCHEDULED_JOBS_DIGEST_CRON",
-    enabledEnvVar: "ENABLE_NOTIFICATION_DIGEST",
+    scheduleEnvVar: "SCHEDULED_JOBS_REPORT_CRON",
+    enabledEnvVar: "ENABLE_DAILY_REPORT",
 }
 ```
 
@@ -2035,10 +2000,10 @@ You can **optionally** allow runtime overrides for schedules and enabled status:
 
 ```env
 # Override schedule (run at 8 AM UTC instead of 9 AM UTC)
-SCHEDULED_JOBS_DIGEST_CRON=0 8 * * *
+SCHEDULED_JOBS_REPORT_CRON=0 8 * * *
 
 # Disable job in this environment
-ENABLE_NOTIFICATION_DIGEST=false
+ENABLE_DAILY_REPORT=false
 ```
 
 **When NOT to use env vars:**
@@ -2054,9 +2019,9 @@ ENABLE_NOTIFICATION_DIGEST=false
 ```typescript
 export const scheduledJobs: ScheduledJob[] = [
     {
-        name: "morning-digest",
+        name: "morning-report",
         schedule: "0 9 * * *", // 9 AM daily
-        jobType: "notification-digest",
+        jobType: "send-report",
         enabled: true,
     },
     {
@@ -2084,33 +2049,22 @@ Each job runs independently on its own schedule. No environment variables needed
 
 #### Built-in Jobs
 
-**Daily Notification Digest:**
+**Daily summary email** (`daily-notification-digest`)
 
-Sends email summary of unread notifications to users.
+One email a day to each person who has unread notifications.
 
--   **Schedule:** every 15 minutes (`CRON_PATTERNS.EVERY_15_MINUTES`); no env override is wired (`scheduleEnvVar`/`enabledEnvVar` are commented out in `scheduledJobs.ts`)
--   **Threshold:** Only sends if user has 1+ notifications (configurable in config)
-
-**Example email:**
-
-```
-Subject: You have 5 unread notifications
-
-📬 Your Daily Digest
-Hi John, you have 5 unread notifications
-
-[Notification 1: Task Assigned]
-You've been assigned to "Design Homepage"
-View →
-
-[Notification 2: Comment Added]
-Sarah commented on your project
-View →
-
-... + 3 more notifications
-
-[View All Notifications]
-```
+-   **Switch:** on by default. `ENABLE_NOTIFICATION_DIGEST=false` turns it off for the deployment (only unset or exactly `true` is on; blank counts as off). Restart to apply; a job that was already queued then sends nothing.
+-   **Schedule:** `*/15 9-11 * * *` UTC, changed with `SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON`. The first run of the day sends; the later ones retry failed sends or finish a run that was cut short, and otherwise do nothing. With a single daily run (`0 9 * * *`) a refused summary waits for the next day, and so does a mail server outage on the serverless driver.
+-   **At most one per person and UTC day**, also when the job is triggered twice, retried or run by several instances: each summary is claimed in the database before it is sent (`notificationdigestrecipients`, `notificationdigestruns`). A summary the mail server refused is tried again up to five times that day, at least ten minutes apart. Nobody is claimed while the mail server can't be reached, trusted or logged in to (SMTP; SES has no such check), and a run stops when a whole group of sends breaks off. A send that broke off halfway may have arrived, so it is not repeated; its notifications come in the next summary. A run stops at midnight UTC, and the next day's run leaves alone what is still being sent.
+-   **Who:** system role `owner` or `user` (not banned), with an active membership, in a workspace that exists and whose industry the deployment serves, and a role with `notifications:read`. This is checked again right before each group of ten is sent, and at every retry. Nobody gets an empty one.
+-   **What:** only that person's unread notifications, from those workspaces, since their last summary. The very first run looks back 24 hours, and no summary ever looks back more than 7 days. Notifications of the last minute wait for the next summary. The ten newest are listed, the rest counted.
+-   **Look:** the brand name and `emailColor` of the product folder, in the language the person chose in their preferences, else the workspace's, else English. Texts: `uiStrings.dailySummary`, so a product language can translate them. Links use the public address (`NEXT_PUBLIC_APP_URL`, `BASE_URL` or `NEXTAUTH_URL`); without one, or without email set up, nothing is sent and the log says why.
+-   **Turning it off per person** (`users.dailySummaryEmail`, unset = on; one choice for all their workspaces, read again right before each send):
+    -   the switch in their own settings, `/dashboard/<workspace>/settings/preferences` (user menu). `/dashboard/settings` leads there from anywhere, after signing in;
+    -   the unsubscribe link in the email, without signing in. It opens a page with one confirm button: opening it changes nothing, since mail scanners open links. Mail programs can offer their own button (`List-Unsubscribe` and `List-Unsubscribe-Post` headers, RFC 8058), which sends a POST to `/api/unsubscribe/daily-summary`. They need an `https` address and a DKIM signature that covers both headers, so check that your mail service signs them.
+    -   The link works for 90 days, any number of times, and can only turn this email off for that one person. Its token is encrypted with a key derived from `APP_SECRET` (or the session secret), so changing that secret ends the links already sent. The app does not log it, but it is part of the address, so access logs of a proxy or host contain it.
+-   **Threshold:** `data.minNotifications` in `scheduledJobs.ts` (1).
+-   **Load:** people are read 100 at a time and at most 10 emails go out per second and run.
 
 #### Configuration Reference
 
@@ -2147,24 +2101,15 @@ await QueueManager.addJob(SCHEDULED_QUEUE, "daily-notification-digest", {
 });
 ```
 
-**2. Set short schedule** for testing:
+The summary goes out once per person and UTC day, so a second trigger on the same day sends nothing new.
 
-```typescript
-{
-    name: "test-digest",
-    schedule: "*/1 * * * *",  // Every minute (for testing)
-    jobType: "notification-digest",
-    enabled: true,
-}
-```
+**2. Set short schedule** for testing: `SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON=* * * * *`
 
 **3. Check logs:**
 
 ```
-[ScheduledJobWorker] Processing job: 1, type: notification-digest, name: daily-notification-digest
-[ScheduledJobs] Found 3 unread notifications
-[ScheduledJobs] Sent digest to user@example.com (3 notifications)
-[ScheduledJobs] Notification digest job completed: 1 emails sent
+[ScheduledJobWorker] Processing job: 1 { jobType: "notification-digest", jobName: "daily-notification-digest" }
+[NotificationDigest] Run ended { period: "2026-12-24", sent: 1, failed: 0, finished: true }
 ```
 
 #### Architecture
@@ -2366,14 +2311,14 @@ strategy: "queue";
 **Auto-strategy** (recommended for most cases):
 
 ```typescript
-// In config (e.g., wedding_videography_tasks.ts)
+// In config (e.g., repair_tasks.ts)
 afterNew: [
     {
         type: "sendEmail",
         // strategy: "auto" is default (≤3 sequential, >3 queue)
         recipients: {
             type: "roles",
-            roles: ["videographer"],
+            roles: ["technician"],
         },
         email: {
             subject: "New task: {title}",
@@ -2387,7 +2332,7 @@ afterNew: [
     },
 ];
 
-// Result: 10 videographers → auto-selects "queue" strategy
+// Result: 10 technicians → auto-selects "queue" strategy
 // Console: [sendEmails] Auto-selected strategy: queue (10 recipients)
 ```
 
@@ -2531,15 +2476,15 @@ afterUpdate: [
 ];
 ```
 
-**Example 2: Broadcast to Videographers** (auto-selects queue)
+**Example 2: Broadcast to Technicians** (auto-selects queue)
 
 ```typescript
-// When new task created, notify all videographers
+// When new task created, notify all technicians
 afterNew: [
     {
         type: "sendEmail",
         // Auto selects "queue" (10+ recipients)
-        recipients: { type: "roles", roles: ["videographer"] },
+        recipients: { type: "roles", roles: ["technician"] },
         email: {
             subject: "New task available: {title}",
             body: "Check out this new task",
@@ -2696,28 +2641,6 @@ console.log(summary);
 ```
 
 #### Built-in Use Cases
-
-**Notification Digest (Automatic):**
-
-The daily notification digest automatically uses parallel batch processing:
-
-```typescript
-// From scheduledJobs config
-{
-    name: "daily-notification-digest",
-    schedule: "0 9 * * *",
-    enabled: true,
-}
-
-// Internally processes all users in batches of 50
-// Console output:
-// [BatchProcessing] Processing batch 1/20 (50 items)
-// [ScheduledJobs] Progress: 50/1000 emails (5%)
-// [BatchProcessing] Batch 1/20 completed
-// ...
-// [ScheduledJobs] Notification digest job completed in 60000ms
-// [ScheduledJobs] Total: 1000, Successful: 987, Failed: 13
-```
 
 **Custom Scheduled Jobs:**
 
@@ -2938,27 +2861,6 @@ livenessProbe:
 ### Performance Benchmarks
 
 Real-world performance improvements from batch processing.
-
-#### Notification Digest (1000 users)
-
-**Before (Sequential):**
-
-```
-Processing: One email at a time
-Duration: ~10 minutes
-Success rate: 100%
-Resource usage: Low CPU, low memory
-```
-
-**After (Parallel Batches of 50):**
-
-```
-Processing: 20 batches × 50 concurrent emails
-Duration: ~1 minute
-Success rate: 98.7% (13 failures handled gracefully)
-Resource usage: Moderate CPU, moderate memory
-Performance: 10x faster ⚡
-```
 
 #### Tasks Digest (5000 users)
 
@@ -3364,7 +3266,7 @@ visibility: {
             allowTenantOwner: true,
         },
         production_team: {
-            allowedRoles: ["owner", "admin", "videographer"],
+            allowedRoles: ["owner", "admin", "technician"],
             allowCreator: true,
             allowOwner: true,
             allowAssignees: true,
@@ -3398,10 +3300,10 @@ Access is mirrored to sibling items that share a common field value:
 
 ```typescript
 {
-    category: "weddings",
+    category: "events",
     relationField: "projectId",     // Use task.projectId as match value
     strategy: "indirect",
-    matchField: "projectId",        // Find weddings where wedding.projectId = task.projectId
+    matchField: "projectId",        // Find events where event.projectId = task.projectId
     mirrorFields: ["assignees"],
 }
 ```
@@ -3420,8 +3322,8 @@ accessMirroring: {
             mirrorFields: ["assignees"],
         },
         {
-            category: "weddings",
-            relationField: "projectId",     // Indirect: task.projectId = wedding.projectId
+            category: "events",
+            relationField: "projectId",     // Indirect: task.projectId = event.projectId
             strategy: "indirect",
             matchField: "projectId",        // Field to match on in target collection
             mirrorFields: ["assignees"],
@@ -3435,10 +3337,10 @@ accessMirroring: {
 -   **With `relationField`**: Uses `sourceDoc[relationField]` (e.g., `task.projectId`)
 -   **Without `relationField`**: Uses `sourceDoc._id` (e.g., `project._id`)
 
-**Real-World Example**: When a videographer is assigned to a task:
+**Real-World Example**: When a technician is assigned to a task:
 
 1. **Direct mirroring**: Gets access to parent project (`task.projectId → projects._id`)
-2. **Indirect mirroring**: Gets access to sibling wedding (`task.projectId = wedding.projectId`)
+2. **Indirect mirroring**: Gets access to sibling event (`task.projectId = event.projectId`)
 3. `mirroredAssignees` field updated on all target items
 
 ### ✨ Latest Enhancement: Automatic Cleanup
@@ -3642,6 +3544,8 @@ The route's auth, context, and per-category fetcher logic lives in a shared modu
 
 Create new items with lifecycle hooks and access mirroring.
 
+A write (create, update, delete, their bulk routes and the PDF one) to a category the workspace does not have answers **404** `errors.categoryNotFound`, in the same words whether the name is made up or belongs to another industry (`requireCategoryConfig`, `apps/base-app/src/lib/requireCategoryConfig.ts`). Somebody without the right gets the usual 403 first.
+
 ```typescript
 // Request Body
 {
@@ -3797,7 +3701,7 @@ When assignees are updated, the system:
 
 // Custom action errors
 {
-    error: "Custom action type 'invalidHook' not found in 'weddings' hooks";
+    error: "Custom action type 'invalidHook' not found in 'orders' hooks";
 }
 ```
 
@@ -4141,7 +4045,7 @@ See `EXAMPLE_DATE_NOTIFICATIONS.md` for complete worker implementations for proj
 
 ## 🔧 Custom Actions API
 
-Execute backend operations from field list UI elements (e.g., create tasks from wedding segments).
+Execute backend operations from field list UI elements (e.g., create tasks from an event's segments).
 
 ### Hook-Based Actions
 
@@ -4306,6 +4210,10 @@ DISCARD_CLEANUP_CRON=0 3 * * *                      # Schedule override of the a
 ENABLE_DISCARD_EMAIL_CLEANUP=                       # "true"/"false" overrides the job's enabled flag
 ENABLE_AI_STALLED_RECOVERY=                         # "true"/"false" overrides the job's enabled flag
 
+# Daily summary email of unread notifications
+# ENABLE_NOTIFICATION_DIGEST=false                  # Switches it off (unset = on; blank also counts as off)
+# SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON=0 9 * * * # UTC, default "*/15 9-11 * * *"; still one summary per person and day
+
 # System bootstrap (first request / scripts/seed-system.ts) and branding
 SYSTEM_TENANT_NAME=                                 # Default "System" (only used when the system tenant is created)
 SYSTEM_TENANT_SLUG=                                 # Default "system"
@@ -4397,7 +4305,7 @@ A failed attempt is retried by later requests after a backoff (1 s, doubling, ca
 
 ### Database migrations
 
-Small one-time data and index migrations live in `apps/base-app/src/migrations/index.ts` (core's list, then the app's own `migrations` from `packages/product/server.ts`, whose ids need the prefix `product-`; core's: `2026-12-14-unset-comment-emails` removes stored user emails from comments; `2026-12-23-notification-dedup-index` limits the notification dedup index to rows that have a `deduplicationKey`; `2026-12-23-store-provider-subscription-ids` stores the provider's subscription id on existing subscriptions, from remaining checkout sessions and recorded PayPal charges, and never replaces one). After the system ids are cached (both bootstrap modes), the bootstrap runs them in order with `runPendingMigrations` (`@moix197/db/server`). Each one runs **exactly once per database**, on whichever instance bootstraps first, under Docker and Vercel and with either queue driver (the runner uses no queue):
+Small one-time data and index migrations live in `apps/base-app/src/migrations/index.ts` (core's list, then the app's own `migrations` from `packages/product/server.ts`, whose ids need the prefix `product-`; core's: `2026-12-14-unset-comment-emails` removes stored user emails from comments; `2026-12-23-notification-dedup-index` limits the notification dedup index to rows that have a `deduplicationKey`; `2026-12-23-store-provider-subscription-ids` stores the provider's subscription id on existing subscriptions, from remaining checkout sessions and recorded PayPal charges, and never replaces one; `2026-12-24-move-reserved-workspace-addresses` gives a workspace whose address is one of the app's own pages, such as `/dashboard/settings`, a free one, `settings-1`. New workspaces cannot take those names: `RESERVED_WORKSPACE_SLUGS` in `apps/base-app/src/lib/dashboardRoutes.ts`). After the system ids are cached (both bootstrap modes), the bootstrap runs them in order with `runPendingMigrations` (`@moix197/db/server`). Each one runs **exactly once per database**, on whichever instance bootstraps first, under Docker and Vercel and with either queue driver (the runner uses no queue):
 
 -   Each migration is claimed in the `migrationruns` collection (`MigrationRun` model: `tenantId` = system tenant, `migrationId`, `status` `running | completed | failed`, `leaseUntil`, `completedAt?`, `error?`; unique `{ tenantId, migrationId }`; no TTL, rows are permanent history). The claim is an upsert that only matches a `failed` row or a `running` row whose 5-minute lease expired; a concurrent claim hits the unique index.
 -   A migration held by another instance under a live lease stops the run: later migrations never run before an earlier one completes. This instance keeps serving and does not retry them until its next bootstrap (new instance, restart or redeploy).
@@ -4459,6 +4367,9 @@ npm run typecheck        # tsc --noEmit, every workspace (turbo); strict + noUnc
 npm test                 # Vitest, all projects listed in vitest.config.ts
 npm run test:coverage    # Same, with v8 coverage report
 npm run check:bundle     # After a build: fails if a main page's first-load JS (gzip) is over its budget (scripts/check-bundle-budget.mjs; runs in CI)
+npm run check:template   # Core belongs to the template, the product folder to the app (docs/template-updates.md; runs in CI)
+npm run template:update  # In an app: merge the next template version into the current branch
+npm run new:startup      # A private repo for a new startup, with the shared history
 ```
 
 ### Operator scripts
@@ -4499,7 +4410,7 @@ rs.status()                         # Then, inside mongosh: replica set status
 
 ## Dependency updates
 
-Dependabot (`.github/dependabot.yml`) runs weekly (Monday) for npm and GitHub Actions. Family groups come first because a dependency joins the first group it matches: radix, tiptap, vitest, google (`googleapis` + `google-auth-library`), tailwind, react (`react`, `react-dom`, `@types/react*`). The rest fall into `prod-minor-patch` and `dev-minor-patch`. Family groups take minor/patch only, so majors (including family majors) arrive as individual PRs. GitHub Actions minor/patch updates are one group.
+The template only: apps get library updates through template versions ([docs/template-updates.md](docs/template-updates.md)). Dependabot (`.github/dependabot.yml`) runs weekly (Monday) for npm and GitHub Actions. Family groups come first because a dependency joins the first group it matches: radix, tiptap, vitest, google (`googleapis` + `google-auth-library`), tailwind, react (`react`, `react-dom`, `@types/react*`). The rest fall into `prod-minor-patch` and `dev-minor-patch`. Family groups take minor/patch only, so majors (including family majors) arrive as individual PRs. GitHub Actions minor/patch updates are one group.
 
 **Skip list** (ignored in `dependabot.yml`; revisit when the reason changes):
 
@@ -4608,7 +4519,7 @@ Durable limits **fail closed**: if the counter cannot be read or written, the ca
 -   **Uploads are capped at about 4.5 MB** (Vercel request body limit).
 -   **Inline jobs have no retries, backoff, delays or cross-instance dedupe.** A failed job is only logged. Jobs run after the response within the function's max duration; very long AI pipelines can be cut off.
 -   **Recurring job precision equals the scheduler interval.** When ticks are missed, only the latest occurrence runs; missed earlier occurrences are not replayed.
--   The `daily-notification-digest` job is registered on the `scheduled` queue, whose worker is disabled in `setupWorkers.ts`; the tick reports it as `skipped` (BullMQ never processes it either).
+-   **The daily summary email works in turns.** Each tick sends for about 25 s (some 250 emails) and the next scheduled run goes on from there, so the default schedule covers about 3,000 emails a day. For more, widen it, e.g. `SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON=*/5 8-13 * * *`. With the daily backstop alone there is one turn a day. People a day does not reach get no summary that day and come first the next day.
 -   Cold starts add latency to the first request on a new instance.
 
 ## 🐳 Docker Deployment
@@ -5072,7 +4983,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f
 -   Runs on all pushes/PRs to `main` and `develop`
 -   Validates: lint, build, test, security audit
 -   Does NOT deploy - validation only
--   Runs typecheck, lint (`npm run lint`: turbo, every workspace), unit and integration tests, build, Vercel-mode build and `npm audit` (blocks on high/critical advisories in production dependencies)
+-   Runs typecheck, lint (`npm run lint`: turbo, every workspace), unit and integration tests, build, Vercel-mode build and `npm audit` (blocks on high/critical advisories in production dependencies), and the template boundary (`npm run check:template`)
 -   Reusable (`workflow_call`): `deploy-staging.yml` and `deploy-production.yml` run it first (`needs: ci`) and only deploy if it passes
 -   Node 22 (`.nvmrc`, `engines`, Dockerfiles, CI)
 -   `deploy-production.yml` only runs from `main` and needs the typed confirmation `DEPLOY`. The check lives in the workflow file, so also restrict the `production` environment to `main` in the GitHub settings
@@ -5139,7 +5050,7 @@ Containers automatically restart if health checks fail.
 
 -   **Issue**: Multiple configs for same model causing conflicts
 -   **Fix**: Ensure `model` field points to correct collection
--   **Example**: `model: "projects"` for both wedding-planner-projects and videography-projects
+-   **Example**: `model: "projects"` for both event-projects and repair-projects
 
 ### Database Connection
 
@@ -5155,16 +5066,9 @@ Containers automatically restart if health checks fail.
 
 ## 📚 Example Industries
 
-### Wedding Industry
+The shipped example is `services` (orders and visits, `packages/product/services/`). Others that fit:
 
--   **Planners**: Event management workflows
--   **Photographers**: Shoot scheduling and galleries
--   **Videographers**: Production tracking
--   **Vendors**: Service coordination
-
-### Service Industries
-
--   **Gyms**: Member management
+-   **Workshops**: Repairs and appointments
 -   **Consulting**: Project tracking
 -   **Agencies**: Client management
 

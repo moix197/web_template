@@ -5,16 +5,17 @@ import { QueueManager } from "@moix197/queue/server";
 import type { QueueJob } from "@moix197/queue";
 import { logger } from "@moix197/observability/server";
 import { SCHEDULED_QUEUE } from "../constants";
-import {
-    sendDailyNotificationDigest,
-    sendDailyTasksDigest,
-} from "../helpers/scheduledJobs";
+import { sendDailyNotificationDigest } from "../helpers/notificationDigest";
+import type { DigestJobResult, NotificationDigestDeps } from "../helpers/notificationDigest";
+import { sendDailyTasksDigest } from "../helpers/scheduledJobs";
 import type { ScheduledJobDependencies } from "../helpers/scheduledJobs";
 
 interface ScheduledJobWorkerConfig {
     models: ScheduledJobDependencies["models"];
     systemTenantId: string;
     getDataFromDb: ScheduledJobDependencies["getDataFromDb"];
+    /** What the daily summary of unread notifications needs from the app. */
+    notificationDigest: NotificationDigestDeps;
 }
 
 /**
@@ -37,7 +38,7 @@ export interface ScheduledEmailJobData {
 async function scheduledJobProcessor(
     job: QueueJob<ScheduledEmailJobData>,
     config: ScheduledJobWorkerConfig
-): Promise<{ success: boolean; emailsSent: number; emailsFailed: number; duration: number; message: string }> {
+): Promise<DigestJobResult> {
     const { models, systemTenantId, getDataFromDb } = config;
     const jobData = job.data;
 
@@ -59,7 +60,7 @@ async function scheduledJobProcessor(
 
         switch (jobData.jobType) {
             case "notification-digest":
-                result = await sendDailyNotificationDigest(deps, jobData.data);
+                result = await sendDailyNotificationDigest(config.notificationDigest, jobData.data);
                 break;
 
             case "tasks-digest":
@@ -96,7 +97,7 @@ async function scheduledJobProcessor(
  *
  * Registers worker with BullMQ to process scheduled jobs
  *
- * @param config - Worker configuration (models, systemTenantId, getDataFromDb)
+ * @param config - Worker configuration (models, systemTenantId, getDataFromDb, notificationDigest)
  */
 export async function initializeScheduledJobWorkers(
     config: ScheduledJobWorkerConfig
@@ -105,7 +106,7 @@ export async function initializeScheduledJobWorkers(
 
     try {
         // Register scheduled job worker with BullMQ
-        // Concurrency set to 1 to prevent duplicate digest emails and ensure sequential processing
+        // One job at a time is enough; the jobs themselves guard against duplicate emails
         QueueManager.registerWorker(
             SCHEDULED_QUEUE,
             (job: QueueJob<ScheduledEmailJobData>) => scheduledJobProcessor(job, config),

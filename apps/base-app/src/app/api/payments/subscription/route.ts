@@ -1,4 +1,5 @@
 import { requireSystemTenantId } from "@/lib/systemTenant";
+import { withPlanChangeLock } from "@/lib/planChangeLock";
 import { requirePaymentIndexes } from "@/lib/requirePaymentIndexes";
 import { activeTenantIdFromBody } from "@/lib/routeContext";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
@@ -125,13 +126,36 @@ async function updateScheduledRow(id: string, args: ScheduledDowngradeWrite): Pr
 }
 
 /** The tenant's current scheduled row id (the winner of a concurrent insert). */
-async function findScheduledRowId(args: ScheduledDowngradeWrite): Promise<string | undefined> {
+async function findScheduledRowId(args: Pick<ScheduledDowngradeWrite, "systemTenantId" | "userTenantId">): Promise<string | undefined> {
     const rows = await getDataFromDb<SubscriptionDoc>({
         category: "subscriptions",
         data: { tenantId: args.systemTenantId, parent_id: args.userTenantId, status: "scheduled" },
         models: basicModels,
     });
     return rows?.[0]?._id.toString();
+}
+
+/**
+ * After a downgrade that could not be saved: without a scheduled plan the current one must not end.
+ * A date another request scheduled for stays, as does one the plan had of its own (`hadScheduled` false).
+ */
+async function undoPlanEnd(args: {
+    current: SubscriptionDoc;
+    hadScheduled: boolean;
+    periodEnd: Date;
+    systemTenantId: string;
+    userTenantId: string;
+}): Promise<void> {
+    const { current, hadScheduled, periodEnd, systemTenantId } = args;
+    const endsAnyway = Boolean(current.paypalCancelledAt) || (Boolean(current.cancelAt) && periodEnd.getTime() <= Date.now());
+    if (endsAnyway || (await findScheduledRowId(args))) return;
+    await updateItemFromDb({
+        category: "subscriptions",
+        id: current._id.toString(),
+        data: { cancelAt: hadScheduled ? null : (current.cancelAt ?? null) },
+        models: basicModels,
+        filterValues: { tenantId: systemTenantId, status: "active", cancelAt: periodEnd, paypalCancelledAt: null },
+    });
 }
 
 /**
@@ -167,6 +191,146 @@ async function writeScheduledDowngrade(
         if (!winnerId) return null;
         return (await updateScheduledRow(winnerId, args)) ? { id: winnerId, created: false } : null;
     }
+}
+
+/** The workspace's own subscription in `status` (unique indexes allow one). */
+async function findTenantSubscription<T extends SubscriptionDoc = SubscriptionDoc>(
+    status: "active" | "scheduled",
+    systemTenantId: string,
+    userTenantId: string,
+): Promise<T | null> {
+    const rows = await getDataFromDb<T>({
+        category: "subscriptions",
+        data: { tenantId: systemTenantId, parent_id: userTenantId, parentModel: "Tenant", status },
+        models: basicModels,
+    });
+    return rows?.[0] ?? null;
+}
+
+interface DowngradeRequest {
+    plan: SubscriptionPlanRow;
+    userToken: NonNullable<ReturnType<typeof getRequestContext>["userToken"]>;
+    systemTenantId: string;
+    userTenantId: string;
+}
+
+/** SCENARIO 3: schedules the downgrade (no provider call). Runs under the plan change lock. */
+async function scheduleDowngrade({ plan, userToken, systemTenantId, userTenantId }: DowngradeRequest): Promise<SubscriptionResponse> {
+    // Read under the lock: another change may have finished since the request began.
+    const currentSubscription = await findTenantSubscription<ActiveSubscriptionRow>("active", systemTenantId, userTenantId);
+    if (!currentSubscription) throw new UserFacingError({ key: "errors.planChangeInProgress", statusCode: 409 });
+    const scheduledSubscription = await findTenantSubscription("scheduled", systemTenantId, userTenantId);
+
+    // VALIDATE before any write: the downgrade activates when the current
+    // period ends, so without that date nothing can be scheduled.
+    const periodEnd = toValidDate(currentSubscription.currentPeriodEnd);
+    if (!periodEnd) {
+        return {
+            err: true,
+            message:
+                "Your current subscription has no billing period end date, so a downgrade cannot be scheduled. Please contact support.",
+        };
+    }
+
+    // VALIDATION: Check for pending subscriptions before downgrade
+    const pendingSubscriptions = await getDataFromDb<SubscriptionDoc>({
+        category: "subscriptions",
+        data: {
+            tenantId: systemTenantId,
+            parent_id: userTenantId,
+            parentModel: "Tenant",
+            status: {
+                $in: ["pending_activation", "payment_session_pending"],
+            },
+        },
+        models: basicModels,
+    });
+
+    // A checkout for the other billing period can never activate: it must not block this.
+    if (pendingSubscriptions?.some((pending) => !isPaidPeriodSwitch(currentSubscription, pending))) {
+        return {
+            err: true,
+            message:
+                "You have a pending payment. Please wait for it to complete or cancel it before scheduling a downgrade.",
+        };
+    }
+
+    // Set cancelAt on current subscription.
+    // NOTE: The provider subscription is NOT cancelled here (grace period);
+    // a BullMQ job cancels it before period end via cancelProviderSubscription.
+    await updateItemFromDb({
+        category: "subscriptions",
+        id: currentSubscription._id.toString(),
+        data: {
+            cancelAt: periodEnd,
+        },
+        models: basicModels,
+        filterValues: { tenantId: systemTenantId },
+    });
+
+    const scheduledData = {
+        planId: plan._id,
+        planName: plan.name,
+        price: plan.price,
+        currency: plan.currency || "USD",
+        interval: plan.interval,
+        intervalCount: plan.intervalCount || 1,
+        appliedEntitlements: plan.entitlements || [],
+        appliedLimits: plan.limits || {},
+        billToDisplay: {
+            name: userToken.name,
+            email: userToken.email,
+        },
+        scheduledActivationDate: periodEnd,
+    };
+
+    // IDEMPOTENCY: a retry (or a changed choice) reuses the tenant's
+    // existing scheduled downgrade instead of inserting a second one. The
+    // partial unique index (tenantId, parent_id | status "scheduled")
+    // makes a concurrent second insert fail; it then reuses the winner.
+    const keepCurrentPlan = () =>
+        undoPlanEnd({ current: currentSubscription, hadScheduled: Boolean(scheduledSubscription), periodEnd, systemTenantId, userTenantId });
+    let write: Awaited<ReturnType<typeof writeScheduledDowngrade>>;
+    try {
+        write = await writeScheduledDowngrade({
+            existingId: scheduledSubscription?._id.toString(),
+            scheduledData,
+            systemTenantId,
+            userTenantId,
+        });
+    } catch (error) {
+        await keepCurrentPlan();
+        throw error;
+    }
+    if (!write) {
+        await keepCurrentPlan();
+        return {
+            err: true,
+            message:
+                "Your scheduled plan change was modified or activated in the meantime. Please refresh the page and try again.",
+        };
+    }
+    const scheduledId = write.id;
+
+    await secureBroadcast({
+        event: write.created ? "category:itemCreated" : "category:itemUpdated",
+        category: "subscriptions",
+        itemId: scheduledId,
+        tenantId: userTenantId,
+    });
+
+    const switchNote =
+        plan.price > 0
+            ? `then complete payment for ${plan.name} to switch to it (your workspace is read-only until it is paid).`
+            : `then you'll be switched to ${plan.name}.`;
+    return {
+        message: `Downgrade scheduled. Your current plan will remain active until ${periodEnd.toLocaleDateString()}, ${switchNote}`,
+        data: {
+            subscriptionId: scheduledId,
+            scheduledDate: periodEnd,
+            cancelAt: periodEnd,
+        },
+    };
 }
 
 /** Connected `merchantAccounts` row (`provider` is required by the schema). */
@@ -264,18 +428,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
     }
 
     // SCENARIO DETECTION: Fetch current active subscription for this tenant
-    const currentSubscriptions = await getDataFromDb<ActiveSubscriptionRow>({
-        category: "subscriptions",
-        data: {
-            tenantId: systemTenantId,
-            parent_id: userTenantId,
-            parentModel: "Tenant",
-            status: "active",
-        },
-        models: basicModels,
-    });
-
-    const currentSubscription = currentSubscriptions?.[0] || null;
+    const currentSubscription = await findTenantSubscription<ActiveSubscriptionRow>("active", systemTenantId, userTenantId);
 
     // Monthly <-> yearly has no billing yet: refused before any write, for every
     // provider and whichever way the price moves. `checkActivation` refuses a
@@ -292,20 +445,10 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
     const isDowngrade =
         currentSubscription && plan.price < currentSubscription.price;
 
-    // VALIDATION: Check for scheduled subscriptions before upgrade
-    const scheduledSubscriptions = await getDataFromDb<SubscriptionDoc>({
-        category: "subscriptions",
-        data: {
-            tenantId: systemTenantId,
-            parent_id: userTenantId,
-            parentModel: "Tenant",
-            status: "scheduled",
-        },
-        models: basicModels,
-    });
-
-    const scheduledSubscription = scheduledSubscriptions?.[0];
-    if (isUpgrade && scheduledSubscription) {
+    // VALIDATION: Check for scheduled subscriptions before an upgrade (or a plan of the same price)
+    const replacedSubscription = isDowngrade ? null : currentSubscription;
+    const scheduledSubscription = replacedSubscription ? await findTenantSubscription("scheduled", systemTenantId, userTenantId) : null;
+    if (scheduledSubscription) {
         const scheduledPlanName =
             scheduledSubscription.planName || "another plan";
         return {
@@ -316,107 +459,9 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
 
     // SCENARIO 3: Downgrade — schedule a future subscription (provider-agnostic)
     if (isDowngrade) {
-        // VALIDATE before any write: the downgrade activates when the current
-        // period ends, so without that date nothing can be scheduled.
-        const periodEnd = toValidDate(currentSubscription.currentPeriodEnd);
-        if (!periodEnd) {
-            return {
-                err: true,
-                message:
-                    "Your current subscription has no billing period end date, so a downgrade cannot be scheduled. Please contact support.",
-            };
-        }
-
-        // VALIDATION: Check for pending subscriptions before downgrade
-        const pendingSubscriptions = await getDataFromDb<SubscriptionDoc>({
-            category: "subscriptions",
-            data: {
-                tenantId: systemTenantId,
-                parent_id: userTenantId,
-                parentModel: "Tenant",
-                status: {
-                    $in: ["pending_activation", "payment_session_pending"],
-                },
-            },
-            models: basicModels,
-        });
-
-        // A checkout for the other billing period can never activate: it must not block this.
-        if (pendingSubscriptions?.some((pending) => !isPaidPeriodSwitch(currentSubscription, pending))) {
-            return {
-                err: true,
-                message:
-                    "You have a pending payment. Please wait for it to complete or cancel it before scheduling a downgrade.",
-            };
-        }
-
-        // Set cancelAt on current subscription.
-        // NOTE: The provider subscription is NOT cancelled here (grace period);
-        // a BullMQ job cancels it before period end via cancelProviderSubscription.
-        await updateItemFromDb({
-            category: "subscriptions",
-            id: currentSubscription._id.toString(),
-            data: {
-                cancelAt: periodEnd,
-            },
-            models: basicModels,
-            filterValues: { tenantId: systemTenantId },
-        });
-
-        const scheduledData = {
-            planId: plan._id,
-            planName: plan.name,
-            price: plan.price,
-            currency: plan.currency || "USD",
-            interval: plan.interval,
-            intervalCount: plan.intervalCount || 1,
-            appliedEntitlements: plan.entitlements || [],
-            appliedLimits: plan.limits || {},
-            billToDisplay: {
-                name: userToken.name,
-                email: userToken.email,
-            },
-            scheduledActivationDate: periodEnd,
-        };
-
-        // IDEMPOTENCY: a retry (or a changed choice) reuses the tenant's
-        // existing scheduled downgrade instead of inserting a second one. The
-        // partial unique index (tenantId, parent_id | status "scheduled")
-        // makes a concurrent second insert fail; it then reuses the winner.
-        const write = await writeScheduledDowngrade({
-            existingId: scheduledSubscription?._id.toString(),
-            scheduledData,
-            systemTenantId,
-            userTenantId,
-        });
-        if (!write) {
-            return {
-                err: true,
-                message:
-                    "Your scheduled plan change was modified or activated in the meantime. Please refresh the page and try again.",
-            };
-        }
-        const scheduledId = write.id;
-
-        await secureBroadcast({
-            event: write.created ? "category:itemCreated" : "category:itemUpdated",
-            category: "subscriptions",
-            itemId: scheduledId,
-            tenantId: userTenantId,
-        });
-
-        const switchNote =
-            plan.price > 0
-                ? `then complete payment for ${plan.name} to switch to it (your workspace is read-only until it is paid).`
-                : `then you'll be switched to ${plan.name}.`;
-        return {
-            message: `Downgrade scheduled. Your current plan will remain active until ${periodEnd.toLocaleDateString()}, ${switchNote}`,
-            data: {
-                subscriptionId: scheduledId,
-                scheduledDate: periodEnd,
-                cancelAt: periodEnd,
-            },
-        };
+        return withPlanChangeLock(currentSubscription._id.toString(), systemTenantId, () =>
+            scheduleDowngrade({ plan, userToken, systemTenantId, userTenantId }),
+        );
     }
 
     // SECURITY: Validate merchant account belongs to SYSTEM tenant.
@@ -536,7 +581,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
             ? currentSubscription.currentPeriodEnd // Keep same billing date for upgrades
             : calculatePeriodEnd(plan.interval, plan.intervalCount || 1);
 
-    const subscription = await addItemToDb<SubscriptionDoc>({
+    const createSubscriptionRow = () => addItemToDb<SubscriptionDoc>({
         category: "subscriptions",
         data: {
             tenantId: systemTenantId,
@@ -562,6 +607,14 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         },
         models: basicModels,
     });
+    // A new plan and a scheduled downgrade exclude each other: checked again
+    // under the lock, where the downgrade looks for this row.
+    const subscription = replacedSubscription
+        ? await withPlanChangeLock(replacedSubscription._id.toString(), systemTenantId, async () =>
+              (await findTenantSubscription("scheduled", systemTenantId, userTenantId)) ? null : createSubscriptionRow(),
+          )
+        : await createSubscriptionRow();
+    if (!subscription) throw new UserFacingError({ key: "errors.planChangeInProgress", statusCode: 409 });
 
     // CREATE: Payment session via the resolved provider.
     // On failure, roll back the subscription record.

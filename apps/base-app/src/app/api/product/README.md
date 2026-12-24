@@ -2,7 +2,7 @@
 
 This folder belongs to the app. The template never edits it. See "Product folder" in the root `README.md`.
 
-A route needs two things:
+`visits/count/` is a working example. A route needs two things:
 
 1. Every method goes through `customApiHandler`, with sign-in, workspace and permission:
 
@@ -30,6 +30,8 @@ A route needs two things:
     A default rate limit applies; `rateLimit` can set another one, not switch it off or only watch it.
 
 2. An entry in `routes` in `packages/product/settings.ts`, by folder: `"visits/count": "none"`, or the feature it needs (`"files"`). Without it the route answers 404.
+
+`readWorkspaceItems` returns at most `DB_MAX_QUERY_LIMIT` items (5000 by default), so this count stops there.
 
 `readWorkspaceItems` and `updateWorkspaceItem` apply the caller's role, field limits and workspace, like core's own pages do. Both return only fields the caller may read; after an update that can be the `_id` alone. Reading the database directly skips those checks.
 

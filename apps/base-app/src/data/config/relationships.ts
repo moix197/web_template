@@ -39,8 +39,8 @@ const relationships = defineCategoryConfig({
                     validation: "text",
                     required: true,
                     placeholder: {
-                        en: "e.g., tasks, projects, weddings",
-                        es: "ej.: tasks, projects, weddings",
+                        en: "e.g., contacts, invoices",
+                        es: "ej.: contacts, invoices",
                     },
                 },
                 {
@@ -61,8 +61,8 @@ const relationships = defineCategoryConfig({
                     validation: "text",
                     required: true,
                     placeholder: {
-                        en: "e.g., projects, weddings",
-                        es: "ej.: projects, weddings",
+                        en: "e.g., contacts, plans",
+                        es: "ej.: contacts, plans",
                     },
                 },
                 {

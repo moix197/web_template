@@ -1,12 +1,13 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { assertWorkspaceWritable } from "@/lib/workspaceWritable";
+import { requireCategoryConfig } from "@/lib/requireCategoryConfig";
 import { ITEM_WRITE_JSON_MAX_BYTES } from "@/lib/boundedRequestBody";
 import { isMembershipSourceDocument } from "@moix197/helpers/src/membershipOperations";
 import { activeTenantIdFromBody, requireRouteUserTenant } from "@/lib/routeContext";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { connectToDatabase } from "@moix197/db/server";
-import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
+import { lockPlanParent, validateCreateValues } from "@/lib/extraParents";
 import { getConfigByCategory } from "@/data/config/configs";
 import { getRequestContext } from "@moix197/next-server";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
@@ -47,7 +48,8 @@ const deps = {
   getConfigByCategory,
   basicModels,
   connectToDatabase,
-  validateValues: validateValuesFromDataModelAndReturnOnlyValidOnes,
+  validateValues: validateCreateValues,
+  beforeWrite: lockPlanParent,
   allowedFieldsForAction,
 };
 
@@ -69,9 +71,9 @@ async function bulkCreate(): Promise<BulkCreateResponse> {
   const activeTenantConfigs = getConfigByCategory(
     userTenant?.tenantId?.industry || null,
   );
-  const cfgForCat = activeTenantConfigs[body.category];
+  const cfgForCat = requireCategoryConfig(activeTenantConfigs, body.category);
 
-  if (!cfgForCat?.allowCreateInBulk) {
+  if (!cfgForCat.allowCreateInBulk) {
     throw new UserFacingError({ key: "errors.bulkCreateNotEnabled", args: { category: body.category }, statusCode: 400 });
   }
 
@@ -106,7 +108,7 @@ async function bulkCreate(): Promise<BulkCreateResponse> {
   for (const [i, rawItem] of items.entries()) {
     try {
       // Strip to validated fields — same validation contract as single-item create
-      const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
+      const validatedValues = validateCreateValues({
         configs: activeTenantConfigs,
         category: body.category,
         values: rawItem,

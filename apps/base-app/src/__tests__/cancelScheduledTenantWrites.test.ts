@@ -28,6 +28,10 @@ vi.mock("@moix197/next-server", () => ({
         }
     },
 }));
+// The lock itself is tested against MongoDB (integration/planChangeRace.test.ts).
+vi.mock("@/lib/planChangeLock", () => ({
+    withPlanChangeLock: (_id: string, _systemTenantId: string, change: () => Promise<unknown>) => change(),
+}));
 vi.mock("@/data/models/models", () => ({ basicModels: {} }));
 vi.mock("@moix197/db/server", () => db);
 vi.mock("@moix197/helpers/src/secureBroadcast", () => ({ secureBroadcast: vi.fn() }));
@@ -51,6 +55,7 @@ beforeEach(() => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     ctx.current = { body: { subscriptionId: SCHEDULED_ID, activeTenant: { _id: TENANT } }, tenantId: TENANT };
     db.getDataFromDb
+        .mockResolvedValueOnce([{ _id: ACTIVE_ID, tenantId: SYSTEM_TENANT, status: "active" }])
         .mockResolvedValueOnce([makeScheduled()])
         .mockResolvedValueOnce([{ _id: ACTIVE_ID, tenantId: SYSTEM_TENANT, status: "active" }])
         .mockResolvedValueOnce([{ _id: SESSION_ID, tenantId: SYSTEM_TENANT }]);
@@ -66,13 +71,13 @@ describe("POST /api/subscriptions/cancel-scheduled", () => {
         await (POST as unknown as () => Promise<unknown>)();
 
         expect(db.updateItemFromDb).toHaveBeenCalledWith(
-            expect.objectContaining({ id: ACTIVE_ID, filterValues: { tenantId: SYSTEM_TENANT } }),
+            expect.objectContaining({ id: ACTIVE_ID, filterValues: { tenantId: SYSTEM_TENANT, paypalCancelledAt: null } }),
         );
         expect(db.deleteItemFromDb).toHaveBeenCalledWith(
             expect.objectContaining({ category: "checkoutSessions", id: SESSION_ID, filterValues: { tenantId: SYSTEM_TENANT } }),
         );
         expect(db.deleteItemFromDb).toHaveBeenCalledWith(
-            expect.objectContaining({ category: "subscriptions", id: SCHEDULED_ID, filterValues: { tenantId: SYSTEM_TENANT } }),
+            expect.objectContaining({ category: "subscriptions", id: SCHEDULED_ID, filterValues: { tenantId: SYSTEM_TENANT, status: "scheduled" } }),
         );
     });
 });

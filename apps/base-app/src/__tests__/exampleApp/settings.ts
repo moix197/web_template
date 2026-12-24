@@ -7,7 +7,7 @@
  * inspections, has members and a signed contract. `kiosk` has no categories of
  * its own.
  */
-import type { CategoryConfig, HomeConfig, ProductIndustry, ProductSettings } from "@moix197/helpers";
+import type { CategoryConfig, HomeConfig, ProductExtras, ProductIndustry, ProductSettings } from "@moix197/helpers";
 
 const same = (text: string) => ({ en: text, es: text });
 const text = (name: string, label: string) => ({ name, label: same(label), type: "text", validation: "text" }) as const;
@@ -132,4 +132,17 @@ export const workshop = {
 
 export const kiosk = { key: "kiosk", label: { en: "Kiosk", es: "Quiosco" }, categories: {}, navCategories: [] } satisfies ProductIndustry;
 
-export const settings = { industries: [workshop, kiosk] } satisfies ProductSettings;
+/** Plans, expenses and add-ons are sold on repairs; a plan can include inspections. */
+export const extras = {
+    parents: ["repairs"],
+    planLists: [
+        {
+            name: "includedInspections",
+            sectionTitle: same("Inspections"),
+            values: [text("kind", "Kind"), { name: "times", label: same("Times"), type: "number", validation: "number" }],
+        },
+    ],
+    planCreates: [{ list: "includedInspections", category: "inspections", staticValues: { notes: "From the plan" }, entryValues: { result: "kind" }, repeatBy: "times" }],
+} satisfies ProductExtras;
+
+export const settings = { industries: [workshop, kiosk], extras } satisfies ProductSettings;

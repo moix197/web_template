@@ -106,6 +106,13 @@ describe("POST /api/webhooks/[provider]", () => {
         expect(provider.verifyWebhookSignature).not.toHaveBeenCalled();
     });
 
+    it("answers 400 to a body that is not JSON, without DB work", async () => {
+        const res = await POST(new Request("http://localhost/api/webhooks/paypal", { method: "POST", body: "{not json" }));
+
+        expect(res.status).toBe(400);
+        expect(db.getDataFromDb).not.toHaveBeenCalled();
+    });
+
     it("rejects an invalid signature with 401 and never parses or dispatches", async () => {
         provider.verifyWebhookSignature.mockResolvedValue(false);
 

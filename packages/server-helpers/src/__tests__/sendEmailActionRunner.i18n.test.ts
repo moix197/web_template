@@ -8,7 +8,7 @@
  *
  * DI-mock pattern consistent with existing tests in this package.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import { makeFakeModel } from "./testFakes";
 import { readProperty, type HookEmail } from "@moix197/helpers";
 import { executeSideEffects } from "../../addValuesFromConfig";
@@ -84,6 +84,32 @@ function makeContext(itemDataOverrides: Record<string, unknown> = {}) {
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+describe("executeSideEffects — links in a sendEmail body", () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    it("gives the site's address and the workspace's, which item values cannot replace", async () => {
+        vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.com/");
+        const { getDataFromDb } = await import("@moix197/db/server");
+        vi.mocked(getDataFromDb).mockResolvedValue([{ _id: "tenant_abc", slug: "acme" }]);
+
+        await executeSideEffects([makeSendEmailSideEffect()], makeContext({ title: "T", tenantSlug: "rival", BASE_URL: "https://evil.example" }));
+
+        const handleEmailHook = await getHandleEmailHook();
+        const { itemData } = handleEmailHook.mock.lastCall![0];
+        expect(itemData).toMatchObject({ title: "T", tenantId: "tenant_abc", BASE_URL: "https://app.example.com", tenantSlug: "acme" });
+        expect(getDataFromDb).toHaveBeenCalledWith(expect.objectContaining({ category: "tenants", data: { _id: "tenant_abc" } }));
+    });
+
+    it("still sends when the workspace cannot be read", async () => {
+        const { getDataFromDb } = await import("@moix197/db/server");
+        vi.mocked(getDataFromDb).mockRejectedValue(new Error("db down"));
+        const handleEmailHook = await getHandleEmailHook();
+        handleEmailHook.mockClear();
+        await executeSideEffects([makeSendEmailSideEffect()], makeContext());
+        expect(handleEmailHook).toHaveBeenCalledTimes(1);
+    });
+});
+
 describe("executeSideEffects — sendEmail locale resolution", () => {
     beforeEach(async () => {
         vi.clearAllMocks();

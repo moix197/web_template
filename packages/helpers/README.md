@@ -59,6 +59,7 @@ Rule: an explicitly set env var always wins and is returned verbatim (empty or w
 | `getInternalSecret("HEALTH_SECRET", env?)` | `HEALTH_SECRET` | `health` |
 | `getInternalSecret("EMAIL_INTEGRATION_STATE_SECRET", env?)` | `EMAIL_INTEGRATION_STATE_SECRET` | `email-integration-state` |
 | `getPaymentEncryptionKeys(env?)` → `{ key, salt } \| undefined` | `PAYMENT_ENCRYPTION_KEY` + `_SALT` as a pair: both set → verbatim; both unset → derived; one set → `undefined` | `payment-encryption-key` / `-salt` |
+| `getUnsubscribeLinkKey(env?)` | none: always derived, from `APP_SECRET` or, without a usable one, from the session secret | `unsubscribe-link` |
 
 Also: `deriveAppSecret(appSecret, label)` (pure HKDF), `isUsableAppSecret(raw)`, and `describeSecretSources(env?)` → `[{ name, source: "explicit" | "derived" | "missing", value? }]` (`value` only for derived entries; the session secret is listed as `AUTH_SECRET`). Twin: `packages/realtime-server/src/appSecret.ts` copies the derivation; both are pinned by the same known-answer test values.
 
@@ -70,13 +71,13 @@ Startup report (never logs values):
 
 ### `hookCondition.ts` — `isHookConditionMet` / `isHookValueEmpty`
 
-`isHookConditionMet(condition: HookCondition, values: unknown, fallback?: unknown): boolean` evaluates a hook action's `condition`: `condition.path` is read from `values`, then (only when absent there) from `fallback` (the user context). `equals` compares with `===`; `exists: true` needs a non-empty value, `exists: false` an empty one (`isHookValueEmpty`: undefined, null, `""`, `[]`). `in: [...]` needs the value to `===` one entry (an empty list is never met), e.g. `{ path: "industry", in: ["weddings", "gyms"] }`. Pure; shared by the hook engine (`runConfigActions`) and the mailer's `handleEmailHook` so both gate an action the same way.
+`isHookConditionMet(condition: HookCondition, values: unknown, fallback?: unknown): boolean` evaluates a hook action's `condition`: `condition.path` is read from `values`, then (only when absent there) from `fallback` (the user context). `equals` compares with `===`; `exists: true` needs a non-empty value, `exists: false` an empty one (`isHookValueEmpty`: undefined, null, `""`, `[]`). `in: [...]` needs the value to `===` one entry (an empty list is never met), e.g. `{ path: "industry", in: ["workshop", "kiosk"] }`. Pure; shared by the hook engine (`runConfigActions`) and the mailer's `handleEmailHook` so both gate an action the same way.
 
 ### `safeRelativePath.ts` — `isSafeRelativePath` / `toSafeRelativePath`
 
 Guards client-supplied redirect targets (`callbackUrl`, ...) against open redirects. Frontend-safe.
 
-- `isSafeRelativePath(url: unknown): url is string` — `true` only for a string that starts with exactly one `/` and contains no backslash or control character. Rejects `//host`, `/\host`, absolute URLs and schemes (`javascript:`, `data:`), non-strings.
+- `isSafeRelativePath(url: unknown): url is string` — `true` only for a string that starts with exactly one `/` and contains no backslash or control character. Rejects `//host`, `/\host`, dot segments that resolve to `//host` (`/.//host`), absolute URLs and schemes (`javascript:`, `data:`), non-strings.
 - `toSafeRelativePath(url: unknown, fallback: string): string` — `url` when safe, else `fallback` (e.g. `"/dashboard"`).
 
 ### `normalizeEmail.ts` — `normalizeEmail`
@@ -597,7 +598,7 @@ import { parseFiltersAndSort } from "@moix197/helpers";
 
 const filtersParam = JSON.stringify({
     _dateFilter: "upcoming",
-    title: "wedding",
+    title: "repair",
 });
 
 const { filterQuery, sortObject } = parseFiltersAndSort(filtersParam, {
@@ -606,7 +607,7 @@ const { filterQuery, sortObject } = parseFiltersAndSort(filtersParam, {
 });
 // filterQuery:
 // {
-//   title: { $regex: "wedding", $options: "i" },
+//   title: { $regex: "repair", $options: "i" },
 //   $and: [{
 //     eventDate: { $gte: <now> },
 //     status: { $nin: ["cancelled", "completed"] },
@@ -1281,7 +1282,7 @@ export const AI_DRAFT_PIPELINE_STATUSES = [
 
 #### `INTEREST_USER_TRANSITIONS`
 
-`Partial<Record<RequestStatus, RequestStatus[]>>` (in `src/types/statusTypes.ts`): an interest (application) is answered once, `pending → accepted | declined`. Every other status is terminal and there is no self-transition, so re-sending `accepted` cannot re-run the `onAcceptance` parent hooks, notifications and emails. Used as `allowedTransitions` by the `interests` `validateStatusTransition` hook.
+`Partial<Record<RequestStatus, RequestStatus[]>>` (in `src/types/statusTypes.ts`): an interest (application) is answered once, `pending → accepted | declined`. Every other status is terminal and there is no self-transition, so re-sending `accepted` cannot re-run the `onAcceptance` parent hooks, notifications and emails. Meant as the `allowedTransitions` of a `validateStatusTransition` hook.
 
 #### `resolveInlineDraftBranch`
 

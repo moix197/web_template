@@ -10,7 +10,7 @@
 
 import { getDataFromDb, addItemToDb } from "@moix197/db/server";
 import { assertInvoiceChargeable } from "./invoiceStatus";
-import { isCheckoutParentModel } from "./checkoutParent";
+import { isCheckoutParentModel, type CheckoutParents } from "./checkoutParent";
 import type { ContactDoc, InvoiceDoc, ModelRegistry, PlanDoc } from "../documents";
 
 export interface FindOrCreateInvoiceParams {
@@ -21,6 +21,8 @@ export interface FindOrCreateInvoiceParams {
     plan: Pick<PlanDoc, "_id" | "price"> & Partial<Pick<PlanDoc, "totalPrice" | "discount" | "currency">>;
     parentModel?: string; // Defaults to "Plan"
     parentId?: string; // Defaults to plan._id
+    /** The app's own checkout parents, next to `Plan`. */
+    appParents?: CheckoutParents;
     provider: "paypal" | "mercadopago";
     models: ModelRegistry;
 }
@@ -44,6 +46,7 @@ export async function findOrCreatePaymentInvoice(
         plan,
         parentModel,
         parentId,
+        appParents,
         provider,
         models,
     } = params;
@@ -65,13 +68,13 @@ export async function findOrCreatePaymentInvoice(
         }
 
         assertInvoiceChargeable(existingInvoice);
-        assertCheckoutInvoiceTarget(existingInvoice);
+        assertCheckoutInvoiceTarget(existingInvoice, appParents);
         return existingInvoice;
     }
 
     // Platform billing (Subscription/Tenant) is never a checkout parent.
     const invoiceParentModel = parentModel || "Plan";
-    if (!isCheckoutParentModel(invoiceParentModel)) {
+    if (!isCheckoutParentModel(invoiceParentModel, appParents)) {
         throw new Error("This item cannot be paid through checkout");
     }
 
@@ -119,12 +122,13 @@ export async function findOrCreatePaymentInvoice(
  * through checkout; recurring/platform (subscription) invoices never can.
  */
 function assertCheckoutInvoiceTarget(
-    invoice: Pick<InvoiceDoc, "kind" | "subscriptionId" | "parentModel"> | undefined
+    invoice: Pick<InvoiceDoc, "kind" | "subscriptionId" | "parentModel"> | undefined,
+    appParents: CheckoutParents | undefined
 ): void {
     if (
         invoice?.kind === "recurring" ||
         invoice?.subscriptionId ||
-        !isCheckoutParentModel(invoice?.parentModel)
+        !isCheckoutParentModel(invoice?.parentModel, appParents)
     ) {
         throw new Error("This invoice cannot be paid through checkout");
     }

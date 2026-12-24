@@ -88,9 +88,9 @@ function toGeneratedCategorySpec(entry: IndustryDefinition, category: string): G
     if (!config) {
         throw registryError(`industry "${entry.key}" lists generated model "${category}", which is not a category of the entry`);
     }
-    if (config.data.name !== category) {
+    if (config.data.name !== category && config.data.model !== category) {
         throw registryError(
-            `industry "${entry.key}" generated model "${category}" has data.name "${config.data.name}" (must equal the key)`,
+            `industry "${entry.key}" generated model "${category}" has data.name "${config.data.name}" (must equal the key, or data.model must)`,
         );
     }
     if (config.data.model !== undefined && config.data.model !== category) {
@@ -151,7 +151,7 @@ function assertNoBasicCollision(
     basicValues: ReadonlySet<CategoryConfig | undefined>,
 ): void {
     if (hasOwnKey(input.common, key)) {
-        // (a) Only an overlay with an already-registered config (weddings `tasks`) may shadow a common key.
+        // (a) Only an overlay with an already-registered config may shadow a common key.
         if (!basicValues.has(config)) {
             throw new Error(`Category key "${key}" of industry "${industry}" collides with common category "${key}"`);
         }
@@ -185,6 +185,26 @@ export function assertCategoryKeysUnique(input: CategoryKeyCheckInput): void {
                 );
             }
             if (!owner) owners.set(key, { industry: entry.key, config });
+        }
+    }
+}
+
+/**
+ * An industry category may keep an internal name (`data.name`) that is not its
+ * key. Throws when that name is another category's key or internal name: the
+ * name would then point at the wrong records.
+ */
+export function assertInternalNamesFree(configs: CategoryConfigMap, registry: Pick<IndustryRegistry, "list">): void {
+    const named = new Map<string, CategoryConfig>();
+    for (const entry of registry.list) {
+        for (const [key, config] of industryCategoryEntries(entry)) {
+            const { data } = config;
+            const byKey = data.name !== key && hasOwnKey(configs, data.name) ? configs[data.name] : undefined;
+            const other = byKey ?? named.get(data.name);
+            named.set(data.name, config);
+            if (other && other !== config) {
+                throw new Error(`Category "${key}" of industry "${entry.key}" has data.name "${data.name}", which is another category`);
+            }
         }
     }
 }

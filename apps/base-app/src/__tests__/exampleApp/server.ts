@@ -1,4 +1,4 @@
-/** The example app's server settings: roles and stored fields. See `settings.ts`. */
+/** The example app's server settings: roles, stored fields, what can be paid for and AI email. See `settings.ts`. */
 import type { ProductModel, ProductRole, ProductServerSettings } from "@moix197/helpers";
 
 const DASHBOARD = ["tenants:read", "userTenants:read", "filterPresets:*", "userPreferences:*"];
@@ -63,4 +63,13 @@ const models = {
 export const serverSettings = {
     roles: { workshop: [coordinator, technician, apprentice], kiosk: [cashier] },
     models,
+    planFields: { includedInspections: [{ kind: { type: "String" }, times: { type: "Number", default: 1 } }] },
+    payments: { checkoutParents: { Repair: "repairs" }, recordParents: ["repairs"] },
+    aiEmail: {
+        workshop: {
+            tone: "Short and practical.",
+            context: { inquiry: ["contacts", "repairs", "plans"], follow_up: ["contacts", "repairs", "appointments"] },
+            scopes: { repairs: { kind: "contactRef", field: "customer" }, appointments: { kind: "scopedTo", parentCategory: "repairs" } },
+        },
+    },
 } satisfies ProductServerSettings;

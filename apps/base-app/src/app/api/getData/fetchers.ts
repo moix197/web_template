@@ -1,3 +1,4 @@
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import { redactJobHistoryRecord } from "@moix197/queue/src/jobDataRedaction";
 import { basicModels } from "@/data/models/models";
 import {
@@ -11,7 +12,7 @@ import {
 } from "@moix197/web_auth/src/server/membershipCheck";
 import { getConfigByCategory } from "@/data/config/configs";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
-import { isParentScopedGrant } from "@moix197/web_auth/src/server/helpers";
+import { expandPermissions, isParentScopedGrant, readsOnlyOwnMembership } from "@moix197/web_auth/src/server/helpers";
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
 import {
     VisibilityConfig,
@@ -86,6 +87,16 @@ export const SKIPPED_CATEGORIES = [
     //"invites",
 ];
 
+/** What someone who may read only their own membership sees of it. */
+const OWN_MEMBERSHIP_FIELDS = ["role", "status", "display", "userId"] as const;
+
+/** The one membership the caller may read, or `null` when their rights on the category are the usual ones. */
+function onlyReadableMembership(category: string, userTenant: ReadUserTenant): AuthenticatedUserTenant | null {
+    const industry = userTenant?.tenantId?.industry;
+    if (category !== "userTenants" || !industry) return null;
+    return readsOnlyOwnMembership(expandPermissions(industry, userTenant.role)) ? userTenant : null;
+}
+
 // ============================================
 // Context resolution (per-category permissions, filters, scope)
 // ============================================
@@ -119,7 +130,8 @@ export function resolveContext(
     const cfgForCat: ReadCategoryConfig | undefined =
         activeTenantConfigs[category];
 
-    const readAllowed = readGuards.allowedFieldsForAction(
+    const ownMembership = onlyReadableMembership(category, userTenant);
+    const readAllowed = ownMembership ? new Set<string>(OWN_MEMBERSHIP_FIELDS) : readGuards.allowedFieldsForAction(
         cfgForCat,
         "read",
         {
@@ -168,6 +180,9 @@ export function resolveContext(
             filterQuery, // Frontend filters (potentially malicious)
         );
     }
+
+    // Last, so no client filter can replace it.
+    if (ownMembership) filterQuery = { ...filterQuery, _id: ownMembership._id };
 
     return {
         activeTenantConfigs,
@@ -218,7 +233,7 @@ export type DataFetcher = (params: FetchDataParams) => Promise<DataRecord[]>;
 // ============================================
 
 // Readable by any member (bulk skips the field check for "roles"): role selects
-// (`options: "roles"`, e.g. the invite form of gyms admin, who holds
+// (`options: "roles"`, e.g. the invite form of a member who holds
 // invites:create but not roles:read) need the labels. getRoleOptionsForIndustry
 // returns only `{ value, name }` of the caller's own (server-side) industry;
 // permissions and fieldPermissions never leave the server.
@@ -748,7 +763,8 @@ async function canReadItem(
         limit: 1,
         skip: undefined,
     });
-    return Array.isArray(rows) && rows.length > 0;
+    // A read pinned to the caller's own membership answers with that one, whichever was asked for
+    return Array.isArray(rows) && rows.some((row) => String(readProperty(row, "_id")) === itemId.toLowerCase());
 }
 
 // Children link to their parent through the `scope` / `scopeId` convention

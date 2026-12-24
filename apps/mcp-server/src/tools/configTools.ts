@@ -2,7 +2,7 @@ import { readFileSync } from "fs";
 import { resolve } from "path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { getConfigs, getConfigByIndustry } from "../loaders/configLoader.js";
+import { getConfigs, getConfigByIndustry, isProductCategory } from "../loaders/configLoader.js";
 import { withTrustLabel } from "../utils/trustLabel.js";
 import { getRbacRegistry } from "../resources/rbacResources.js";
 import {
@@ -454,6 +454,9 @@ export function registerConfigTools(server: McpServer): void {
     }
 
     function checkRegistrations(category: string): CheckResult {
+        if (isProductCategory(category)) {
+            return { status: "ok", messages: ["a category of the app's own industries: packages/product registers it, and startup checks it"] };
+        }
         const messages: string[] = [];
         let status: CheckStatus = "ok";
 
@@ -483,7 +486,7 @@ export function registerConfigTools(server: McpServer): void {
     server.tool(
         "validate_config",
         "Validate a config category against the meta-schema. Checks shape (required keys), sub-keys (data fields, hook types), and registration (configs.ts, DashboardContext.tsx, registry.ts). Returns errors/warnings with fix suggestions.",
-        { category: z.string().describe("The config category name to validate (e.g. 'addons', 'weddings')") },
+        { category: z.string().describe("The config category name to validate (e.g. 'addons', 'contacts')") },
         async ({ category }) => {
             const configs = await getConfigs();
             const cfg = configs[category] as Record<string, unknown> | undefined;

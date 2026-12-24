@@ -1,6 +1,8 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
-import type { CategoryConfig, ProductCategoryChange, ProductSettings } from "@moix197/helpers";
+import mongoose from "mongoose";
+import type { CategoryConfig, FieldDef, ProductCategoryChange, ProductSettings } from "@moix197/helpers";
 import { basicConfigs, getConfigByCategory } from "@/data/config/configs";
+import { extendCoreModels } from "@/data/models/productModels";
 import { applyCategoryChanges, buildCategoryChanges } from "@/lib/categoryChanges";
 import { PROTECTED_CATEGORIES } from "@/lib/protectedCategories";
 import { settings as exampleSettings } from "./exampleApp/settings";
@@ -38,6 +40,24 @@ describe("buildCategoryChanges", () => {
         expect(contacts.itemsTable!.values.map((column) => (column as { value?: string }).value).slice(-2)).toEqual(["birthday", "actions"]);
     });
 
+    it("changes one form without touching the other, and adds options after core's", () => {
+        const roleIn = (config: CategoryConfig, form: "create" | "update") => JSON.parse(JSON.stringify(config.forms))[form].values.find((field: FieldDef) => field.name === "role");
+        const core = basicConfigs.memberships!;
+        const guide = { value: "guide", name: text("Guide") };
+        const memberships = change("memberships", { formFields: { update: { role: { label: text("Part"), addOptions: [guide] } } } });
+        expect(roleIn(memberships, "update")).toEqual({ ...roleIn(core, "update"), label: text("Part"), options: [...roleIn(core, "update").options, guide] });
+        expect(memberships.forms!.create).toEqual(core.forms!.create);
+    });
+
+    it.each<[string, string, ProductCategoryChange, RegExp]>([
+        ["a field the form does not have", "memberships", { formFields: { update: { scope: { label: text("x") } } } }, /update form has no such field: scope/],
+        ["an option core has", "memberships", { fields: { role: { addOptions: [{ value: "owner", name: text("x") }] } } }, /already has one of the added options/],
+        ["options without a fixed list", "memberships", { formFields: { create: { userTenantId: { addOptions: [] } } } }, /no fixed list of options/],
+        ["options of a text", "contacts", { fields: { displayName: { addOptions: [] } } }, /no fixed list of options/],
+        ["a kind of workspace", "tenants", { formFields: { create: { industry: { addOptions: [{ value: "system", name: text("x") }] } } } }, /protected records/],
+        ["a role of a member", "userTenants", { fields: { role: { addOptions: [{ value: "owner2", name: text("x") }] } } }, /protected records/],
+    ])("refuses %s", (_name, category, changes, message) => expect(() => change(category, changes)).toThrow(message));
+
     it("stops with a clear message when core no longer has the category or the field", () => {
         expect(() => change("patients", { hideFromNav: true })).toThrow('categoryChanges "patients": core has no such category any more');
         expect(() => change("toString", {})).toThrow("no such category");
@@ -65,6 +85,14 @@ describe("buildCategoryChanges", () => {
         expect(locked.length).toBeGreaterThan(10);
         for (const key of locked) expect(() => change(key, { addFields: [birthday] }), key).toThrow("protected records");
     });
+});
+
+it("an added field reaches the stored model of a category whose records have another name", () => {
+    mongoose.model("CategoryChangeRecord", new mongoose.Schema({ title: String }));
+    const configs = { jobs: { data: { name: "jobs", model: "records", singularName: text("Job"), pluralName: text("Jobs") } } };
+    const extended = extendCoreModels({ records: mongoose.models.CategoryChangeRecord as mongoose.Model<never> }, configs, { jobs: { addFields: [birthday] } });
+    expect(Object.keys(extended)).toEqual(["records"]);
+    expect(extended.records!.schema.path("birthday")).toBeDefined();
 });
 
 describe("core's protection", () => {
@@ -114,7 +142,7 @@ describe("in the running app", () => {
         for (const industry of ["workshop", "kiosk"]) {
             const contacts = app.getConfigByCategory(industry).contacts!;
             expect(fieldsOf(contacts, "update").at(-1), industry).toMatchObject({ name: "allergies" });
-            expect(app.getConfigByCategory(industry).tasks!.data).toEqual(getConfigByCategory(industry).tasks!.data);
+            expect(app.getConfigByCategory(industry).plans!.data).toEqual(getConfigByCategory(industry).plans!.data);
         }
         expect(app.basicModels.contacts.schema.path("allergies")).toBeDefined();
     });

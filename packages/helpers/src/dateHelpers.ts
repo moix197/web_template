@@ -406,7 +406,7 @@ export function zonedWallClockToUtc(wallClock: Date, tz: string): Date {
  * Formats a UTC `Date` for display in `tz` using native `Intl.DateTimeFormat`.
  *
  * - When the value is exactly midnight UTC it is treated as an UNANCHORED pure
- *   calendar date (e.g. `shoot_sessions.date`, stored as `…T00:00:00.000Z`).
+ *   calendar date (e.g. `appointments.date`, stored as `…T00:00:00.000Z`).
  *   It renders date-only in UTC so the stored calendar date displays
  *   identically for every viewer, with no timezone shift and no time.
  * - Otherwise, when the time-of-day in `tz` is exactly midnight (hours and

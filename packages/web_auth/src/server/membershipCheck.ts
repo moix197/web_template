@@ -38,8 +38,8 @@ function getItemTenantId(
  * @param tenantId - The tenant._id for the workspace
  * @param models - Mongoose models object
  * @param item - The current item document (for checking createdBy)
- * @param userRole - The user's role in the tenant (e.g., "owner", "videographer")
- * @param industry - The tenant's industry (e.g., "weddings", "gyms", "system")
+ * @param userRole - The user's role in the tenant (e.g., "owner", "technician")
+ * @param industry - The tenant's industry (e.g., "workshop", "system")
  * @returns true if user can update, false otherwise
  */
 export async function checkUpdatePermission({

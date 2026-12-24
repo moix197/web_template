@@ -8,7 +8,6 @@ import {
 } from "./fakeDb";
 import {
     parsePaymentReference,
-    determineInvoiceStatus,
     processPaymentWebhook,
     createRecurringInvoiceAndTransaction,
 } from "../helpers/webhook";
@@ -68,87 +67,6 @@ describe("parsePaymentReference", () => {
     });
 });
 
-// ==================== determineInvoiceStatus (mock getDataFromDb) ====================
-
-describe("determineInvoiceStatus", () => {
-    let getDataFromDbMock: GetDataFromDbMock;
-
-    beforeEach(() => {
-        getDataFromDbMock = mockGetDataFromDb();
-    });
-
-    it("returns 'paid' when transaction status is paid", async () => {
-        const result = await determineInvoiceStatus({
-            transactionStatus: "paid",
-            invoiceId: "inv1",
-            tenantId: "t1",
-            models: {},
-            getDataFromDb: getDataFromDbMock,
-        });
-        expect(result).toBe("paid");
-        expect(getDataFromDbMock).not.toHaveBeenCalled();
-    });
-
-    it("returns 'void' when failed and no other paid/pending transactions", async () => {
-        getDataFromDbMock.mockResolvedValue([]);
-
-        const result = await determineInvoiceStatus({
-            transactionStatus: "failed",
-            invoiceId: "inv1",
-            tenantId: "t1",
-            models: {},
-            getDataFromDb: getDataFromDbMock,
-        });
-        expect(result).toBe("void");
-        expect(getDataFromDbMock).toHaveBeenCalledWith(
-            expect.objectContaining({
-                category: "transactions",
-                data: expect.objectContaining({
-                    tenantId: "t1",
-                    invoiceId: "inv1",
-                    status: { $in: ["paid", "pending"] },
-                }),
-            })
-        );
-    });
-
-    it("returns 'pending' when failed but other paid/pending transactions exist", async () => {
-        getDataFromDbMock.mockResolvedValue([{ status: "pending" }]);
-
-        const result = await determineInvoiceStatus({
-            transactionStatus: "failed",
-            invoiceId: "inv1",
-            tenantId: "t1",
-            models: {},
-            getDataFromDb: getDataFromDbMock,
-        });
-        expect(result).toBe("pending");
-    });
-
-    it("returns 'pending' for pending transaction status", async () => {
-        const result = await determineInvoiceStatus({
-            transactionStatus: "pending",
-            invoiceId: "inv1",
-            tenantId: "t1",
-            models: {},
-            getDataFromDb: getDataFromDbMock,
-        });
-        expect(result).toBe("pending");
-        expect(getDataFromDbMock).not.toHaveBeenCalled();
-    });
-
-    it("returns 'pending' for any unknown status", async () => {
-        const result = await determineInvoiceStatus({
-            transactionStatus: "refunded",
-            invoiceId: "inv1",
-            tenantId: "t1",
-            models: {},
-            getDataFromDb: getDataFromDbMock,
-        });
-        expect(result).toBe("pending");
-    });
-});
-
 // ==================== processPaymentWebhook (mock all deps) ====================
 
 describe("processPaymentWebhook", () => {
@@ -196,8 +114,7 @@ describe("processPaymentWebhook", () => {
     it("creates new transaction when none exists", async () => {
         // 1st call: fetch invoice → found
         // 2nd call: check existing transactions → none
-        // 3rd call: determineInvoiceStatus (paid → no DB call needed)
-        // 4th call: fetch checkoutSessions for paid status
+        // 3rd call: fetch checkoutSessions for paid status
         mockDeps.getDataFromDb
             .mockResolvedValueOnce([fakeInvoice]) // invoice lookup
             .mockResolvedValueOnce([]) // no existing transactions
@@ -327,7 +244,7 @@ describe("processPaymentWebhook", () => {
         mockDeps.getDataFromDb
             .mockResolvedValueOnce([{ ...fakeInvoice, status: "paid" }])
             .mockResolvedValueOnce([]) // no existing transaction
-            .mockResolvedValueOnce([]); // determineInvoiceStatus: no other txns
+            .mockResolvedValueOnce([]); // no pending checkout sessions
         mockDeps.addItemToDb.mockResolvedValue(fakeTransaction);
 
         const result = await processPaymentWebhook(
@@ -368,6 +285,23 @@ describe("processPaymentWebhook", () => {
 
         await expect(processPaymentWebhook(baseParams, mockDeps)).rejects.toThrow("db down");
         expect(mockDeps.updateItemFromDb).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["refunded", "paid"],
+        ["refunded", "pending"],
+        ["paid", "pending"],
+        ["paid", "failed"],
+    ] as const)("a late event does not turn a %s transaction back to %s", async (stored, late) => {
+        mockDeps.getDataFromDb
+            .mockResolvedValueOnce([{ ...fakeInvoice, status: stored }])
+            .mockResolvedValueOnce([{ _id: "txn1", status: stored }])
+            .mockResolvedValue([]);
+        mockDeps.updateItemFromDb.mockResolvedValue({ matchedCount: 1 });
+
+        await processPaymentWebhook({ ...baseParams, status: late }, mockDeps);
+
+        expect(mockDeps.updateItemFromDb).not.toHaveBeenCalledWith(expect.objectContaining({ category: "transactions" }));
     });
 
     it("does not create duplicate when transaction already exists", async () => {

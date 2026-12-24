@@ -22,8 +22,10 @@ import { categoryConfigMetaSchema } from "../data/categoryConfigMetaSchema.js";
 //     - `home_*` HomeConfig objects (imported but only used in homePageConfigs)
 //     - `aiEmailConfig` (not imported by configs.ts; a pipeline-tuning object)
 //     - the commented-out `paymentMethods` import (imported but never used)
-//   This is exactly the set apps/mcp-server/src/loaders/configLoader.ts sees via
-//   getConfigs()/getConfigByIndustry(), so the survey and the loader agree.
+//     - the categories of the app's own industries (packages/product), which
+//       getConfigs() adds: another app has others, and the survey is core's
+//   For core's categories this is the set apps/mcp-server/src/loaders/configLoader.ts
+//   sees via getConfigs()/getConfigByIndustry(), so the survey and the loader agree.
 // ---------------------------------------------------------------------------
 
 // __dirname = apps/mcp-server/src/__tests__ → up 3 to apps/, then into base-app
@@ -37,7 +39,20 @@ const CONFIGS_FILE = resolve(CONFIG_DIR, "configs.ts");
  * legitimately part of the contract, so the key-union equality assertion treats
  * them as expected even though they will not appear in the empirical union.
  */
-const KNOWN_TOP_LEVEL_ZERO_USE = new Set<string>(["afterUpdate", "beforeUpdate"]);
+const KNOWN_TOP_LEVEL_ZERO_USE = new Set<string>([
+    "afterUpdate",
+    "beforeUpdate",
+    // For the categories of an app (packages/product), which this survey does not count.
+    "views",
+    "commandPaletteConfig",
+    "filters",
+    "visibility",
+    "accessMirroring",
+    "requireMembershipToUpdate",
+    "pdfExtraction",
+    "afterPdfExtraction",
+    "customActionHooks",
+]);
 
 /**
  * Find the object-literal initializer of `const <declName> = { ... }` in a parsed
@@ -66,7 +81,7 @@ function constObjectLiteral(sf: ts.SourceFile, declName: string): ts.ObjectLiter
 
 /**
  * Recursively collect identifiers used as object values within an object literal —
- * both shorthand (`books,`) and `key: value` (`projects: videography_projects`) — and
+ * both shorthand (`books,`) and `key: value` (`merchants: merchantAccounts`) — and
  * descending into nested object literals (e.g. `dashboardConfig.common`). Commented-out
  * properties are not part of the AST, so they are excluded automatically.
  */

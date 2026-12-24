@@ -61,7 +61,7 @@ const patterns: ExtractionPattern[] = [
         label: 'Venue Name',
         pattern: /Venue:\s*([^\n]+)/i,
         targetField: 'venue.name',
-        relatedCategory: 'weddings',
+        relatedCategory: 'events',
         relatedField: 'venue.name',
         transform: 'trim'
     }
@@ -79,7 +79,7 @@ console.log('Main item data:', result.mainItem);
 // { title: 'John & Jane Smith', eventDate: Date(...), totalPrice: 5000 }
 
 console.log('Related items:', result.relatedItems);
-// { weddings: { 'venue.name': 'The Grand Ballroom' } }
+// { events: { 'venue.name': 'The Grand Ballroom' } }
 
 console.log('Extraction details:', result.extractedValues);
 // Array of ExtractedValue objects with matched/unmatched status
@@ -166,7 +166,7 @@ Validate that extraction was successful.
 #### `isValidPdfBuffer(buffer: Buffer): boolean`
 Check if buffer contains a valid PDF (checks magic bytes).
 
-## Example: Wedding Contract Extraction
+## Example: Event Contract Extraction
 
 ```typescript
 // PDF Content:
@@ -187,7 +187,7 @@ const patterns: ExtractionPattern[] = [
         label: 'Event Date',
         pattern: /Event Date:\s*(\d{2}\/\d{2}\/\d{4})/,
         targetField: 'eventDate',
-        relatedCategory: 'weddings',
+        relatedCategory: 'events',
         relatedField: 'eventDate',
         transform: 'parseDate',
         required: true
@@ -196,7 +196,7 @@ const patterns: ExtractionPattern[] = [
         label: 'Venue',
         pattern: /Venue:\s*([^\n]+)/i,
         targetField: 'venue',
-        relatedCategory: 'weddings',
+        relatedCategory: 'events',
         relatedField: 'venue.name',
         transform: 'trim'
     },
@@ -204,7 +204,7 @@ const patterns: ExtractionPattern[] = [
         label: 'Total Amount',
         pattern: /Total Amount:\s*\$?([\d,]+\.?\d*)/,
         targetField: 'totalPrice',
-        relatedCategory: 'weddings',
+        relatedCategory: 'events',
         relatedField: 'agreedPrice',
         transform: 'parseNumber'
     }
@@ -217,7 +217,7 @@ const result = applyExtractionPatterns(text, patterns);
 // {
 //   mainItem: { title: 'John & Jane Smith', eventDate: Date(2025-06-15) },
 //   relatedItems: {
-//     weddings: {
+//     events: {
 //       eventDate: Date(2025-06-15),
 //       'venue.name': 'The Grand Ballroom',
 //       agreedPrice: 5000
