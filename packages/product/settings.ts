@@ -4,4 +4,27 @@
  */
 import type { ProductSettings } from "@moix197/helpers";
 
-export const settings: ProductSettings = {};
+export const settings: ProductSettings = {
+    categoryChanges: {
+        memberships: {
+            formFields: {
+                update: {
+                    role: {
+                        addOptions: [
+                            { value: "lead_videographer", name: { en: "Lead Videographer", es: "Videógrafo Principal" } },
+                            { value: "videographer", name: { en: "Videographer", es: "Videógrafo" } },
+                        ],
+                    },
+                },
+            },
+        },
+        relationships: {
+            formFields: {
+                create: {
+                    "from.kind": { placeholder: { en: "e.g., tasks, projects, weddings", es: "ej.: tasks, projects, weddings" } },
+                    "to.kind": { placeholder: { en: "e.g., projects, weddings", es: "ej.: projects, weddings" } },
+                },
+            },
+        },
+    },
+};

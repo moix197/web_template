@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
-import type { CategoryConfig, ProductCategoryChange, ProductSettings } from "@moix197/helpers";
+import type { CategoryConfig, FieldDef, ProductCategoryChange, ProductSettings } from "@moix197/helpers";
 import { basicConfigs, getConfigByCategory } from "@/data/config/configs";
 import { applyCategoryChanges, buildCategoryChanges } from "@/lib/categoryChanges";
 import { PROTECTED_CATEGORIES } from "@/lib/protectedCategories";
@@ -37,6 +37,24 @@ describe("buildCategoryChanges", () => {
         expect(fieldsOf(contacts, "read").at(-1)).toEqual({ name: "birthday" });
         expect(contacts.itemsTable!.values.map((column) => (column as { value?: string }).value).slice(-2)).toEqual(["birthday", "actions"]);
     });
+
+    it("changes one form without touching the other, and adds options after core's", () => {
+        const roleIn = (config: CategoryConfig, form: "create" | "update") => JSON.parse(JSON.stringify(config.forms))[form].values.find((field: FieldDef) => field.name === "role");
+        const core = basicConfigs.memberships!;
+        const guide = { value: "guide", name: text("Guide") };
+        const memberships = change("memberships", { formFields: { update: { role: { label: text("Part"), addOptions: [guide] } } } });
+        expect(roleIn(memberships, "update")).toEqual({ ...roleIn(core, "update"), label: text("Part"), options: [...roleIn(core, "update").options, guide] });
+        expect(memberships.forms!.create).toEqual(core.forms!.create);
+    });
+
+    it.each<[string, string, ProductCategoryChange, RegExp]>([
+        ["a field the form does not have", "memberships", { formFields: { update: { scope: { label: text("x") } } } }, /update form has no such field: scope/],
+        ["an option core has", "memberships", { fields: { role: { addOptions: [{ value: "owner", name: text("x") }] } } }, /already has one of the added options/],
+        ["options without a fixed list", "memberships", { formFields: { create: { userTenantId: { addOptions: [] } } } }, /no fixed list of options/],
+        ["options of a text", "contacts", { fields: { displayName: { addOptions: [] } } }, /no fixed list of options/],
+        ["a kind of workspace", "tenants", { formFields: { create: { industry: { addOptions: [{ value: "system", name: text("x") }] } } } }, /protected records/],
+        ["a role of a member", "userTenants", { fields: { role: { addOptions: [{ value: "owner2", name: text("x") }] } } }, /protected records/],
+    ])("refuses %s", (_name, category, changes, message) => expect(() => change(category, changes)).toThrow(message));
 
     it("stops with a clear message when core no longer has the category or the field", () => {
         expect(() => change("patients", { hideFromNav: true })).toThrow('categoryChanges "patients": core has no such category any more');

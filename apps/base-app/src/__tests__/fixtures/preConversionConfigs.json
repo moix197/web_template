@@ -6072,20 +6072,6 @@
          "en": "Editor",
          "es": "Editor"
         }
-       },
-       {
-        "value": "lead_videographer",
-        "name": {
-         "en": "Lead Videographer",
-         "es": "Videógrafo Principal"
-        }
-       },
-       {
-        "value": "videographer",
-        "name": {
-         "en": "Videographer",
-         "es": "Videógrafo"
-        }
        }
       ]
      }
@@ -9659,8 +9645,8 @@
       "validation": "text",
       "required": true,
       "placeholder": {
-       "en": "e.g., tasks, projects, weddings",
-       "es": "ej.: tasks, projects, weddings"
+       "en": "e.g., contacts, invoices",
+       "es": "ej.: contacts, invoices"
       }
      },
      {
@@ -9687,8 +9673,8 @@
       "validation": "text",
       "required": true,
       "placeholder": {
-       "en": "e.g., projects, weddings",
-       "es": "ej.: projects, weddings"
+       "en": "e.g., contacts, plans",
+       "es": "ej.: contacts, plans"
       }
      },
      {

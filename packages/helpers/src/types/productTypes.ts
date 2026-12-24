@@ -72,6 +72,16 @@ export interface ProductCategoryField {
     readonly inTable?: boolean;
 }
 
+/** What an app may change in one field of a core category. */
+export interface ProductFieldChange {
+    readonly label?: LocalizedText;
+    readonly placeholder?: LocalizedText;
+    readonly helperText?: LocalizedText;
+    readonly required?: true;
+    /** More choices, after core's, of a `select` with a fixed list. Not for billing, credential, history, membership or account records. */
+    readonly addOptions?: readonly Exclude<FieldOption, string>[];
+}
+
 /** What an app may change in a core category. Everything else stays as core has it. */
 export interface ProductCategoryChange {
     readonly singularName?: LocalizedText;
@@ -79,12 +89,9 @@ export interface ProductCategoryChange {
     /** Hidden categories stay reachable for whoever has the right. */
     readonly hideFromNav?: true;
     /** By field name, in every form and list of the category. */
-    readonly fields?: Readonly<Record<string, {
-        readonly label?: LocalizedText;
-        readonly placeholder?: LocalizedText;
-        readonly helperText?: LocalizedText;
-        readonly required?: true;
-    }>>;
+    readonly fields?: Readonly<Record<string, ProductFieldChange>>;
+    /** The same, in one form only. It comes on top of `fields`. */
+    readonly formFields?: Readonly<Partial<Record<"create" | "update", Readonly<Record<string, ProductFieldChange>>>>>;
     /** Not for billing, credential, history, membership or account records. */
     readonly addFields?: readonly ProductCategoryField[];
 }

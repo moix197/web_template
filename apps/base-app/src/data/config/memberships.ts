@@ -210,11 +210,6 @@ const memberships = defineCategoryConfig({
                         { value: "owner", name: { en: "Owner", es: "Propietario" } },
                         { value: "creator", name: { en: "Creator", es: "Creador" } },
                         { value: "editor", name: { en: "Editor", es: "Editor" } },
-                        {
-                            value: "lead_videographer",
-                            name: { en: "Lead Videographer", es: "Videógrafo Principal" },
-                        },
-                        { value: "videographer", name: { en: "Videographer", es: "Videógrafo" } },
                     ],
                 },
                 /*{

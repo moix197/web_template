@@ -8,6 +8,7 @@ import {
     type CategoryConfig,
     type CategoryConfigMap,
     type FieldDef,
+    type FieldOption,
     type FormFieldsDef,
     type ItemsTableColumn,
     type ItemsTableColumnDef,
@@ -17,6 +18,8 @@ import {
 import { isProtectedCategory } from "./protectedCategories";
 
 type FieldTexts = NonNullable<ProductCategoryChange["fields"]>;
+type FormName = keyof NonNullable<ProductCategoryChange["formFields"]>;
+const FORMS: readonly FormName[] = ["create", "update"];
 export type CategoryChangeMap = ReadonlyMap<CategoryConfig, CategoryConfig>;
 
 /** Membership, invites and the workspace itself decide who gets in: their shape is core's too. */
@@ -68,12 +71,41 @@ function assertFieldsExist(category: string, config: CategoryConfig, fields: Fie
     }
 }
 
+function formOf(config: CategoryConfig, form: FormName): FormFieldsDef | undefined {
+    return form === "create" ? createFormOf(config) : config.forms?.update;
+}
+
+function isFixed(category: string, { data }: CategoryConfig): boolean {
+    return [category, data.name, data.model ?? data.name].some((key) => isProtectedCategory(key) || FIXED_SHAPE_CATEGORIES.includes(key));
+}
+
+function assertFormFieldsExist(category: string, config: CategoryConfig, formFields: NonNullable<ProductCategoryChange["formFields"]>): void {
+    for (const form of FORMS) {
+        const names = (formOf(config, form)?.values ?? []).map((field) => field.name);
+        const gone = Object.keys(formFields[form] ?? {}).find((name) => !names.includes(name));
+        if (gone !== undefined) throw changeError(category, `core's ${form} form has no such field: ${gone}`);
+    }
+}
+
+/** Options can only be added to a fixed list, and never take a value core already uses. */
+function assertOptions(category: string, config: CategoryConfig, texts: FieldTexts, forms: readonly FormName[]): void {
+    for (const [name, { addOptions }] of Object.entries(texts)) {
+        if (!addOptions) continue;
+        if (isFixed(category, config)) throw changeError(category, "options cannot be added to protected records");
+        const fields = forms.flatMap((form) => (formOf(config, form)?.values ?? []).filter((field) => field.name === name));
+        if (fields.length === 0) throw changeError(category, `"${name}" is not in a form, so it has no options`);
+        for (const field of fields) {
+            const options = field.type === "select" && Array.isArray(field.options) ? (field.options as readonly FieldOption[]) : undefined;
+            if (!options) throw changeError(category, `"${name}" has no fixed list of options`);
+            const values = [...options, ...addOptions].map((option) => (typeof option === "string" ? option : option.value));
+            if (new Set(values).size !== values.length) throw changeError(category, `"${name}" already has one of the added options`);
+        }
+    }
+}
+
 function assertCanAdd(category: string, config: CategoryConfig, added: readonly ProductCategoryField[]): void {
     if (added.length === 0) return;
-    const keys = [category, config.data.name, config.data.model ?? config.data.name];
-    if (keys.some((key) => isProtectedCategory(key) || FIXED_SHAPE_CATEGORIES.includes(key))) {
-        throw changeError(category, "fields cannot be added to protected records");
-    }
+    if (isFixed(category, config)) throw changeError(category, "fields cannot be added to protected records");
     const taken = new Set([...fieldNames(config), ...SYSTEM_FIELDS]);
     for (const { name } of added) {
         if (!ADDED_FIELD_NAME.test(name)) throw changeError(category, `field name "${name}" must be letters and digits, starting with a lowercase letter`);
@@ -85,8 +117,13 @@ function assertCanAdd(category: string, config: CategoryConfig, added: readonly 
 /** Core's field with the product's texts; `required` can be switched on, never off. */
 function withTexts<T extends { readonly name: string }>(field: T, texts: FieldTexts): T {
     if (!Object.hasOwn(texts, field.name)) return field;
-    const { label, placeholder, helperText, required } = texts[field.name] ?? {};
-    return { ...field, ...(label && { label }), ...(placeholder && { placeholder }), ...(helperText && { helperText }), ...(required && { required: true }) };
+    const { label, placeholder, helperText, required, addOptions } = texts[field.name] ?? {};
+    const { options } = field as { options?: unknown };
+    return {
+        ...field,
+        ...(label && { label }), ...(placeholder && { placeholder }), ...(helperText && { helperText }), ...(required && { required: true }),
+        ...(addOptions && Array.isArray(options) && { options: [...options, ...addOptions] }),
+    };
 }
 
 export function toFieldDef({ name, label, type, validation, required, placeholder, helperText, options }: ProductCategoryField): FieldDef {
@@ -100,9 +137,9 @@ export function toFieldDef({ name, label, type, validation, required, placeholde
     return field as FieldDef; // `type` is a union here, so TypeScript cannot pick the member of FieldDef
 }
 
-function changeForm<T extends FormFieldsDef>(form: T | undefined, texts: FieldTexts, added: readonly FieldDef[]): T | undefined {
+function changeForm<T extends FormFieldsDef>(form: T | undefined, texts: FieldTexts, own: FieldTexts | undefined, added: readonly FieldDef[]): T | undefined {
     if (!form?.values) return form;
-    return { ...form, values: [...form.values.map((field) => withTexts(field, texts)), ...added] };
+    return { ...form, values: [...form.values.map((field) => withTexts(withTexts(field, texts), own ?? {})), ...added] };
 }
 
 function changeColumns(columns: readonly ItemsTableColumn[], texts: FieldTexts, added: readonly ProductCategoryField[]): ItemsTableColumn[] {
@@ -137,8 +174,8 @@ function changeCategory(config: CategoryConfig, change: ProductCategoryChange): 
         ...(forms && {
             forms: {
                 ...forms,
-                ...(createForm && { create: changeForm(createForm, texts, defs) }),
-                ...(forms.update && { update: changeForm(forms.update, texts, defs) }),
+                ...(createForm && { create: changeForm(createForm, texts, change.formFields?.create, defs) }),
+                ...(forms.update && { update: changeForm(forms.update, texts, change.formFields?.update, defs) }),
                 ...(forms.read && {
                     read: { ...forms.read, values: [...forms.read.values.map((field) => withTexts(field, texts)), ...added.map(({ name }) => ({ name }))] },
                 }),
@@ -157,6 +194,9 @@ export function buildCategoryChanges(
         const config = Object.hasOwn(coreConfigs, category) ? coreConfigs[category] : undefined;
         if (!config) throw changeError(category, "core has no such category any more; remove the change or use its new name");
         assertFieldsExist(category, config, change.fields ?? {});
+        assertFormFieldsExist(category, config, change.formFields ?? {});
+        assertOptions(category, config, change.fields ?? {}, FORMS);
+        for (const form of FORMS) assertOptions(category, config, change.formFields?.[form] ?? {}, [form]);
         assertCanAdd(category, config, change.addFields ?? []);
         return [config, changeCategory(config, change)];
     }));
