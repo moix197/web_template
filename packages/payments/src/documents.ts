@@ -226,6 +226,13 @@ export interface InvoiceDoc extends TenantScopedDoc {
     captureClaim?: CaptureClaim | null;
 }
 
+/** When the unfinished-payments job looks again (unfinishedPayments.ts). */
+export interface Recheck {
+    /** Checks so far. */
+    count: number;
+    nextAt: DbDate;
+}
+
 /** Holds an invoice while one order is captured for it. */
 export interface CaptureClaim {
     token: string;
@@ -235,6 +242,7 @@ export interface CaptureClaim {
     merchantAccountId: string;
     /** See `CaptureOrder` (captureLookup.ts). */
     providerApp?: string;
+    recheck?: Recheck | null;
 }
 
 /** `transactions` (Transactions.model.ts). `provider: "manual"` = audited operator payment. */
@@ -249,6 +257,7 @@ export interface TransactionDoc extends TenantScopedDoc {
     payerEmail: string;
     /** Raw gateway payload, or the manual-payment audit binding. */
     meta?: { auditLogId?: unknown; [key: string]: unknown };
+    recheck?: Recheck | null;
 }
 
 /** `plans` (Plans.model.ts). */

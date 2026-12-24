@@ -42,6 +42,7 @@ export * from "./src/helpers/paymentIndexGate";
 export * from "./src/helpers/captureInvoice";
 export * from "./src/helpers/captureLookup";
 export * from "./src/helpers/captureAccount";
+export * from "./src/helpers/unfinishedPayments";
 export * from "./src/helpers/captureErrors";
 export * from "./src/helpers/recordClaim";
 

@@ -18,7 +18,13 @@ import { circuitBreaker } from "@moix197/observability/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import RecurringJobRun from "@/data/models/RecurringJobRun.model";
 import { sendEmails } from "@moix197/mailer/server";
-import { scheduledJobs, getJobSchedule, isJobEnabled, isNotificationDigestEnabled } from "./scheduledJobs";
+import {
+    scheduledJobs,
+    getJobSchedule,
+    isJobEnabled,
+    isNotificationDigestEnabled,
+    isUnfinishedPaymentsCheckEnabled,
+} from "./scheduledJobs";
 import { initializeProductJobs } from "./productJobs";
 import incomingEmailsConfig from "@/data/config/incomingEmails";
 import aiEmailConfig from "@/data/config/aiEmailConfig";
@@ -136,6 +142,7 @@ async function initializeAllWorkers(systemTenantId: string): Promise<void> {
         models: basicModels,
         systemTenantId,
         isBillingEnabledForIndustry,
+        isUnfinishedPaymentsCheckEnabled,
     });
 
     console.log("[Setup] Subscription workers initialized");

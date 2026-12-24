@@ -3,6 +3,7 @@ import type { HydratedDocument, InferSchemaType, Model } from "mongoose";
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
 import { PaymentStatusValues } from "@moix197/helpers";
+import { recheckFields } from "../../lib/recheckFields";
 
 const invoiceSchema = new Schema(
     {
@@ -92,6 +93,7 @@ const invoiceSchema = new Schema(
                     provider: { type: String, enum: ["paypal", "mercadopago"], required: true },
                     merchantAccountId: { type: Types.ObjectId, ref: "MerchantAccount", required: true },
                     providerApp: { type: String },
+                    recheck: { type: new Schema(recheckFields, { _id: false, id: false }), default: undefined },
                 },
                 { _id: false, id: false },
             ),
@@ -105,6 +107,12 @@ const invoiceSchema = new Schema(
 invoiceSchema.index(
     { tenantId: 1, kind: 1, parentModel: 1, parent_id: 1 },
     { unique: true, partialFilterExpression: { kind: "one_time" } }
+);
+
+// Abandoned captures, over all tenants (the check-unfinished-payments job).
+invoiceSchema.index(
+    { "captureClaim.claimedAt": 1 },
+    { partialFilterExpression: { "captureClaim.claimedAt": { $exists: true } } }
 );
 
 // Uniqueness: one invoice per subscription per period (start timestamp)

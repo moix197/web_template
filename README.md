@@ -1812,6 +1812,20 @@ Day 30: cancelExpiredSubscriptions worker runs
 
 **Before enabling `enforce`:** run `npm run subscriptions:find-unpaid-active -w web_template` (read only) against production and review the list (or watch the `REPORT` logs for a few days).
 
+#### 6. Unfinished Payments (`check-unfinished-payments`)
+
+**Runs:** Every 15 minutes, on by default. `ENABLE_UNFINISHED_PAYMENTS_CHECK=false` switches it off, `SCHEDULED_JOBS_UNFINISHED_PAYMENTS_CRON` changes the schedule. Registered in `apps/base-app/src/config/scheduledJobs.ts`, on the subscription queue.
+**Finds:** in every workspace, PayPal captures that were started and never answered (`invoices.captureClaim`, older than 3 minutes) and payments recorded as `pending`, all of them, not only the newest of an invoice.
+**Action:** asks PayPal, with the workspace's own account, what became of the order and records the answer the way a capture or a PayPal message does, so the same money is recorded once. A capture that never happened frees its invoice. It only looks up and records: it never captures, charges, refunds or cancels.
+
+**Why:** PayPal's message can get lost, and a workspace with its own PayPal app gets none. Before, such money was recorded only when someone tried to pay the invoice again.
+
+**Light:** two indexed reads when nothing is unfinished, and no call to PayPal. At most 20 captures and 20 payments per run, and no new look-up after 20 seconds. A payment that stays open is looked at again after 15 minutes, then 30, 60 and so on, at most once a day. After an error the account rests until the next run; after three errors the run stops.
+
+**Several app instances:** each payment is reserved in the database before PayPal is asked, so two runs at once ask about it once.
+
+**When it does not run:** it needs the queue workers (`ENABLE_QUEUE_WORKERS=true` and Redis) or, with `QUEUE_DRIVER=inline`, calls of `/api/cron/tick`; with the daily Vercel backstop alone it runs once a day. Without it nothing is charged twice: an unfinished payment is then recorded by PayPal's message or by the next attempt to pay the invoice. When Redis comes back the job goes on from what the database holds.
+
 ### Global Scheduled Jobs
 
 **Config-driven recurring tasks** that run system-wide on cron schedules, independent of item lifecycle events.
@@ -1977,6 +1991,7 @@ CRON_PATTERNS.WEEKLY; // 0 0 * * 0
 > - `DISCARD_CLEANUP_CRON` (`ai-email-cleanup`, default `0 3 * * *`; e.g. 03:00 at UTC-3 → `0 6 * * *`)
 > - `QUEUE_SUBSCRIPTION_CRON` (every subscription recurring job, default `*/15 * * * *`)
 > - `SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON` (`daily-notification-digest`, default `*/15 9-11 * * *`)
+> - `SCHEDULED_JOBS_UNFINISHED_PAYMENTS_CRON` (`check-unfinished-payments`, default `*/15 * * * *`)
 >
 > Other jobs (`gmail-watch-renewal`, `ai-stalled-recovery`) have no schedule env var. They run hourly or more often, so the time zone doesn't matter. A config job that sets `scheduleEnvVar` gets its own variable (see below).
 
@@ -4213,6 +4228,10 @@ ENABLE_AI_STALLED_RECOVERY=                         # "true"/"false" overrides t
 # Daily summary email of unread notifications
 # ENABLE_NOTIFICATION_DIGEST=false                  # Switches it off (unset = on; blank also counts as off)
 # SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON=0 9 * * * # UTC, default "*/15 9-11 * * *"; still one summary per person and day
+
+# Unfinished payments: asks the payment provider what became of them and records it (never charges or refunds)
+# ENABLE_UNFINISHED_PAYMENTS_CHECK=false            # Switches it off (unset = on; blank also counts as off)
+# SCHEDULED_JOBS_UNFINISHED_PAYMENTS_CRON=0 * * * * # UTC, default "*/15 * * * *"
 
 # System bootstrap (first request / scripts/seed-system.ts) and branding
 SYSTEM_TENANT_NAME=                                 # Default "System" (only used when the system tenant is created)

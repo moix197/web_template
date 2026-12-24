@@ -4,6 +4,7 @@
 import { CRON_PATTERNS } from "@moix197/queue/server";
 import { EMAIL_INGEST_QUEUE } from "@moix197/email-integrations/server";
 import { AI_PIPELINE_QUEUE } from "@moix197/ai-email/server";
+import { SUBSCRIPTION_QUEUE } from "@moix197/payments/server";
 
 /**
  * Global Scheduled Job Definition
@@ -64,6 +65,7 @@ export interface ScheduledJob {
 }
 
 const NOTIFICATION_DIGEST_JOB = "daily-notification-digest";
+const UNFINISHED_PAYMENTS_JOB = "check-unfinished-payments";
 
 /**
  * Registry of all global scheduled jobs
@@ -123,6 +125,19 @@ export const scheduledJobs: ScheduledJob[] = [
             // Send only from this many unread notifications on
             minNotifications: 1,
         },
+    },
+
+    // Asks the payment provider what became of captures and payments left
+    // without an end, and records it. Looks up only: never charges or refunds.
+    {
+        name: UNFINISHED_PAYMENTS_JOB,
+        description: "Find out what became of unfinished payments and record it",
+        jobType: "check-unfinished-payments",
+        schedule: CRON_PATTERNS.EVERY_15_MINUTES,
+        enabled: true,
+        scheduleEnvVar: "SCHEDULED_JOBS_UNFINISHED_PAYMENTS_CRON",
+        enabledEnvVar: "ENABLE_UNFINISHED_PAYMENTS_CHECK",
+        queueName: SUBSCRIPTION_QUEUE,
     },
 
     // Example: Daily tasks digest (disabled by default)
@@ -194,7 +209,14 @@ export function isJobEnabled(job: ScheduledJob): boolean {
     return job.enabled;
 }
 
+const isEnabledByName = (name: string): boolean => scheduledJobs.some((job) => job.name === name && isJobEnabled(job));
+
 /** `ENABLE_NOTIFICATION_DIGEST`: unset or "true" is on, anything else (also blank) is off. */
 export function isNotificationDigestEnabled(): boolean {
-    return scheduledJobs.some((job) => job.name === NOTIFICATION_DIGEST_JOB && isJobEnabled(job));
+    return isEnabledByName(NOTIFICATION_DIGEST_JOB);
+}
+
+/** `ENABLE_UNFINISHED_PAYMENTS_CHECK`, read the same way. */
+export function isUnfinishedPaymentsCheckEnabled(): boolean {
+    return isEnabledByName(UNFINISHED_PAYMENTS_JOB);
 }
