@@ -3,15 +3,14 @@ import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/vali
 import videography_projects from "@/data/config/videography_projects";
 
 const CUSTOMER = "64b7f0c2a1b2c3d4e5f60718";
-const fields = videography_projects.forms.create.values;
 
-const validate = (values: Record<string, unknown>) =>
+const validate = (values: Record<string, unknown>, valueType: "create" | "update" = "create") =>
     validateValuesFromDataModelAndReturnOnlyValidOnes({
         configs: { projects: videography_projects },
         category: "projects",
         values,
-        validFields: fields,
-        valueType: "create",
+        validFields: videography_projects.forms[valueType].values,
+        valueType,
     });
 
 describe("creating a project", () => {
@@ -27,5 +26,15 @@ describe("creating a project", () => {
 
     it("accepts the chosen customer", () => {
         expect(validate({ title: "Wedding", client: CUSTOMER })).toEqual({ title: "Wedding", client: CUSTOMER });
+    });
+});
+
+describe("editing a project", () => {
+    it.each(["title", "client"])("can't empty its %s", (field) => {
+        expect(() => validate({ [field]: "" }, "update")).toThrow(new RegExp(field));
+    });
+
+    it("can change its title alone", () => {
+        expect(validate({ title: "Ana & Luis 2027" }, "update")).toEqual({ title: "Ana & Luis 2027" });
     });
 });

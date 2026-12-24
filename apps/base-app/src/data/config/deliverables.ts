@@ -64,7 +64,7 @@ const deliverables = defineCategoryConfig({
           label: { en: "Deliverable Name", es: "Nombre del Entregable" },
           placeholder: { en: "e.g., Final Edit, Highlight Reel, Raw Footage", es: "ej., Edición Final, Reel de Destacados, Material en Bruto" },
           type: "text",
-          validation: "textAllowEmptyString",
+          validation: "text",
         },
         {
           name: "description",
@@ -93,7 +93,7 @@ const deliverables = defineCategoryConfig({
           label: { en: "Deliverable Name", es: "Nombre del Entregable" },
           placeholder: { en: "e.g., Final Edit, Highlight Reel, Raw Footage", es: "ej., Edición Final, Reel de Destacados, Material en Bruto" },
           type: "text",
-          validation: "textAllowEmptyString",
+          validation: "text",
         },
         {
           name: "description",

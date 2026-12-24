@@ -8,3 +8,4 @@ export * from "./src/utils/validations";
 export { buildCategorySchema } from "./src/schema/buildCategorySchema";
 export { validateSafeObject } from "./src/rules/safeObject";
 export * from "./src/schema/inferCategoryValues";
+export { isValueEmpty } from "./src/rules/fieldRule";

@@ -350,14 +350,14 @@ const applied_plans = defineCategoryConfig({
                     label: { en: "Tax %", es: "Impuesto %" },
                     placeholder: { en: "Enter the tax percentage", es: "Ingresa el porcentaje de impuesto" },
                     type: "number",
-                    validation: "number",
+                    validation: "price",
                 },
                 {
                     name: "discountSnapshot",
                     label: { en: "Discount %", es: "Descuento %" },
                     placeholder: { en: "Enter the discount percentage", es: "Ingresa el porcentaje de descuento" },
                     type: "number",
-                    validation: "number",
+                    validation: "price",
                 },
                 {
                     name: "totalPrice",

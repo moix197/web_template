@@ -53,7 +53,7 @@ Each field runs the same rule as `validate()` (shared internal `src/rules/fieldR
 
 ## API / Available Methods
 
-Unchanged by the registry work, plus `buildCategorySchema` and the type `InferCategoryValues` (Phase 6).
+Unchanged by the registry work, plus `buildCategorySchema` and the type `InferCategoryValues` (Phase 6), and `isValueEmpty(value)` (what counts as "left empty": absent, `null`, `""`, `[]`).
 
 | Module | Exports |
 |---|---|

@@ -105,7 +105,7 @@ const expenses = defineCategoryConfig({
             es: "Ingrese aquí el título de su gasto",
           },
           type: "text",
-          validation: "textAllowEmptyString",
+          validation: "text",
         },
         {
           name: "amount",
@@ -261,7 +261,7 @@ const expenses = defineCategoryConfig({
             es: "Ingrese aquí el título de su gasto",
           },
           type: "text",
-          validation: "letters",
+          validation: "text",
         },
         {
           name: "amount",

@@ -315,7 +315,7 @@ const weddings = defineCategoryConfig({
           name: "coverageHours",
           label: { en: "Coverage Hours", es: "Horas de Cobertura" },
           type: "number",
-          validation: "number",
+          validation: "price",
           placeholder: { en: "Total hours of coverage", es: "Total de horas de cobertura" },
         },
         {

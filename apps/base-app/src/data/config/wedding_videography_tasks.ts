@@ -470,7 +470,7 @@ const wedding_videography_tasks = defineCategoryConfig({
           label: { en: "Task Title", es: "Título de la Tarea" },
           placeholder: { en: "e.g., Shoot wedding ceremony", es: "ej., Filmar ceremonia de boda" },
           type: "text",
-          validation: "textAllowEmptyString",
+          validation: "text",
         },
         {
           name: "kind",
@@ -922,7 +922,7 @@ const wedding_videography_tasks = defineCategoryConfig({
           label: { en: "Task Title", es: "Título de la Tarea" },
           placeholder: { en: "e.g., Shoot wedding ceremony", es: "ej., Filmar ceremonia de boda" },
           type: "text",
-          validation: "textAllowEmptyString",
+          validation: "text",
         },
         {
           name: "visibility",

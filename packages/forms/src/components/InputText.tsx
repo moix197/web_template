@@ -118,7 +118,9 @@ function InputText({
     const validationFuncs: Record<string, FieldValidatorFn> = {
         //wallet: validateWalletAddress,
         //multiWallet: validateMultiWalletAddress,
-        text: validatePlainText,
+        // The same checks as the rules of these names (@moix197/validation), except for emptiness.
+        text: validateAmpleText,
+        letters: validatePlainText,
         number: validateNumbers,
         alphanumeric: validatePlainTextNumber,
         date: validateDate,
@@ -138,6 +140,9 @@ function InputText({
         if (validationValue === "email" && !isBlurEvent) {
             return false;
         }
+
+        // Emptying a field is part of editing it: the form refuses it if the field is needed.
+        if (newValue === "" && !isBlurEvent) return false;
 
         const hasError = getValidator(validationFuncs, validationValue)(newValue, true);
 
@@ -248,7 +253,7 @@ function InputText({
                                     multiValueValidation,
                                 )(e.target.value).err;
 
-                                if (!error) {
+                                if (!error && e.target.value !== "") {
                                     const nextList = appendUniqueItem(
                                         multiValue,
                                         newVal,

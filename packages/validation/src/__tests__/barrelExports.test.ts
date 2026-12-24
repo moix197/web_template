@@ -14,6 +14,7 @@ const EXPECTED_RUNTIME_EXPORTS = [
     "createMultiSelectValidator",
     "createSelectValidator",
     "isAllowedFileUrl",
+    "isValueEmpty",
     "validate",
     "validateAmpleText",
     "validateApiCredential",

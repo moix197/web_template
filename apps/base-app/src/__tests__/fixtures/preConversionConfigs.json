@@ -2587,7 +2587,7 @@
        "es": "ej., Filmar ceremonia de boda"
       },
       "type": "text",
-      "validation": "textAllowEmptyString"
+      "validation": "text"
      },
      {
       "name": "kind",
@@ -3282,7 +3282,7 @@
        "es": "ej., Filmar ceremonia de boda"
       },
       "type": "text",
-      "validation": "textAllowEmptyString"
+      "validation": "text"
      },
      {
       "name": "visibility",
@@ -4776,7 +4776,7 @@
        "es": "Ingresa el porcentaje de impuesto"
       },
       "type": "number",
-      "validation": "number"
+      "validation": "price"
      },
      {
       "name": "discountSnapshot",
@@ -4789,7 +4789,7 @@
        "es": "Ingresa el porcentaje de descuento"
       },
       "type": "number",
-      "validation": "number"
+      "validation": "price"
      },
      {
       "name": "totalPrice",
@@ -7563,7 +7563,7 @@
        "es": "Introduce el precio del plan aqui"
       },
       "type": "number",
-      "validation": "number"
+      "validation": "price"
      },
      {
       "name": "tax",
@@ -8007,7 +8007,7 @@
        "es": "Introduce el precio del plan aqui"
       },
       "type": "number",
-      "validation": "number"
+      "validation": "price"
      },
      {
       "name": "tax",
@@ -8597,7 +8597,7 @@
        "es": "Horas de Cobertura"
       },
       "type": "number",
-      "validation": "number",
+      "validation": "price",
       "placeholder": {
        "en": "Total hours of coverage",
        "es": "Total de horas de cobertura"
@@ -9455,7 +9455,7 @@
        "es": "ej., Material en Bruto, Hora Extra, Fotógrafo Adicional"
       },
       "type": "text",
-      "validation": "textAllowEmptyString"
+      "validation": "text"
      },
      {
       "name": "currency",
@@ -9615,7 +9615,7 @@
        "es": "ej., Material en Bruto, Hora Extra"
       },
       "type": "text",
-      "validation": "textAllowEmptyString"
+      "validation": "text"
      },
      {
       "name": "currency",
@@ -10186,7 +10186,7 @@
       },
       "type": "number",
       "defaultValue": 1,
-      "validation": "number"
+      "validation": "price"
      },
      {
       "name": "notes",
@@ -10251,7 +10251,7 @@
        "es": "Ingresa la cantidad"
       },
       "type": "number",
-      "validation": "number"
+      "validation": "price"
      },
      {
       "name": "priceSnapshot",
@@ -10277,7 +10277,7 @@
        "es": "Ingresa el impuesto del plan aquí"
       },
       "type": "number",
-      "validation": "number"
+      "validation": "price"
      },
      {
       "name": "discountSnapshot",
@@ -10290,7 +10290,7 @@
        "es": "Ingresa el descuento del plan aquí"
       },
       "type": "number",
-      "validation": "number"
+      "validation": "price"
      },
      {
       "name": "totalPrice",
@@ -11694,7 +11694,7 @@
        "es": "ej., Edición Final, Reel de Destacados, Material en Bruto"
       },
       "type": "text",
-      "validation": "textAllowEmptyString"
+      "validation": "text"
      },
      {
       "name": "description",
@@ -11750,7 +11750,7 @@
        "es": "ej., Edición Final, Reel de Destacados, Material en Bruto"
       },
       "type": "text",
-      "validation": "textAllowEmptyString"
+      "validation": "text"
      },
      {
       "name": "description",
@@ -15973,7 +15973,7 @@
        "es": "Ingresa el título aquí"
       },
       "type": "text",
-      "validation": "textAllowEmptyString"
+      "validation": "text"
      },
      {
       "name": "stage",
@@ -16122,7 +16122,7 @@
        "es": "Cliente"
       },
       "type": "searchableSelect",
-      "validation": "textAllowEmptyString",
+      "validation": "text",
       "keyToUseAsValue": "_id",
       "useDrawerToUpdate": true,
       "keyToDisplay": "email",
