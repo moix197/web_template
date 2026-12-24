@@ -197,7 +197,9 @@ describe("POST /api/payments/capture", () => {
         expect(json).toMatchObject({ err: true, message: expect.stringContaining("being processed") });
         expect(provider.capturePayment).not.toHaveBeenCalled();
         expect(db.getDataFromDb).toHaveBeenCalledWith(expect.objectContaining({
-            category: "transactions", data: { tenantId: TENANT, invoiceId: INVOICE_ID, status: "pending" },
+            category: "transactions",
+            // Not forever: an answer from PayPal may never reach a workspace with its own account
+            data: { tenantId: TENANT, invoiceId: INVOICE_ID, status: "pending", createdAt: { $gte: expect.any(Date) } },
         }));
     });
 
@@ -834,8 +836,51 @@ describe("POST /api/payments/subscription downgrade", () => {
         expect(db.updateItemFromDb).not.toHaveBeenCalledWith(expect.objectContaining({ id: SCHEDULED_ID }));
         // Nothing was scheduled, so the current plan must not end either
         expect(db.updateItemFromDb).toHaveBeenLastCalledWith(
-            expect.objectContaining({ id: CURRENT_ID, data: { cancelAt: null }, filterValues: { tenantId: SYSTEM_TENANT, cancelAt: periodEnd } }),
+            expect.objectContaining({ id: CURRENT_ID, data: { cancelAt: null }, filterValues: { tenantId: SYSTEM_TENANT, status: "active", cancelAt: periodEnd } }),
         );
+    });
+
+    describe("a downgrade that could not be saved", () => {
+        const earlier = new Date("2030-05-20T00:00:00Z");
+        const restores = () => db.updateItemFromDb.mock.calls.map(([args]) => args).filter((args) => args.filterValues?.cancelAt);
+        /** The scheduled row is read once, then what another request left. */
+        const fail = async (current: Record<string, unknown>, before: unknown[], after: unknown[]) => {
+            let reads = 0;
+            db.getDataFromDb.mockImplementation(async ({ category, data }: { category: string; data: { status?: unknown } }) => {
+                if (category === "tenants") return [{ _id: TENANT }];
+                if (category === "plans") return [cheapPlan];
+                if (category !== "subscriptions") return [];
+                if (data.status === "active") return [makeActiveSubscription(current)];
+                if (data.status !== "scheduled") return [];
+                reads += 1;
+                return reads === 1 ? before : after;
+            });
+            db.addItemToDb.mockRejectedValue(new Error("connection lost"));
+            db.updateItemFromDb.mockImplementation(async ({ id }: { id: string }) => ({ matchedCount: id === SCHEDULED_ID ? 0 : 1 }));
+            return (await post(subscriptionPOST, body)).json();
+        };
+        const row = { _id: SCHEDULED_ID, tenantId: SYSTEM_TENANT, status: "scheduled", planName: "Basic" };
+
+        it("keeps the current plan when the scheduled one was cancelled meanwhile", async () => {
+            expect((await fail({ cancelAt: periodEnd }, [row], [])).err).toBe(true);
+            expect(restores()).toEqual([expect.objectContaining({ id: CURRENT_ID, data: { cancelAt: null } })]);
+        });
+
+        it("leaves the end date to another request that did schedule one", async () => {
+            expect((await fail({}, [], [row])).err).toBe(true);
+            expect(restores()).toEqual([]);
+        });
+
+        it("gives back an end date the plan had of its own", async () => {
+            await fail({ cancelAt: earlier }, [], []);
+            expect(restores()).toEqual([expect.objectContaining({ data: { cancelAt: earlier } })]);
+        });
+
+        it.each([["already cancelled at PayPal", { paypalCancelledAt: earlier }], ["past its period", { currentPeriodEnd: new Date("2020-01-01") }]])(
+            "a plan %s still ends", async (_name, current) => {
+                await fail(current, [], []);
+                expect(restores()).toEqual([]);
+            });
     });
 
     it("refuses when the scheduled row was activated in between (update matched nothing)", async () => {

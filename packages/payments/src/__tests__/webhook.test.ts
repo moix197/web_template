@@ -374,6 +374,7 @@ describe("processPaymentWebhook", () => {
         ["refunded", "paid"],
         ["refunded", "pending"],
         ["paid", "pending"],
+        ["paid", "failed"],
     ] as const)("a late event does not turn a %s transaction back to %s", async (stored, late) => {
         mockDeps.getDataFromDb
             .mockResolvedValueOnce([{ ...fakeInvoice, status: stored }])

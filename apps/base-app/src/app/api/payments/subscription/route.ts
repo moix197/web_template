@@ -125,13 +125,36 @@ async function updateScheduledRow(id: string, args: ScheduledDowngradeWrite): Pr
 }
 
 /** The tenant's current scheduled row id (the winner of a concurrent insert). */
-async function findScheduledRowId(args: ScheduledDowngradeWrite): Promise<string | undefined> {
+async function findScheduledRowId(args: Pick<ScheduledDowngradeWrite, "systemTenantId" | "userTenantId">): Promise<string | undefined> {
     const rows = await getDataFromDb<SubscriptionDoc>({
         category: "subscriptions",
         data: { tenantId: args.systemTenantId, parent_id: args.userTenantId, status: "scheduled" },
         models: basicModels,
     });
     return rows?.[0]?._id.toString();
+}
+
+/**
+ * After a downgrade that could not be saved: without a scheduled plan the current one must not end.
+ * A date another request scheduled for stays, as does one the plan had of its own (`hadScheduled` false).
+ */
+async function undoPlanEnd(args: {
+    current: SubscriptionDoc;
+    hadScheduled: boolean;
+    periodEnd: Date;
+    systemTenantId: string;
+    userTenantId: string;
+}): Promise<void> {
+    const { current, hadScheduled, periodEnd, systemTenantId } = args;
+    const endsAnyway = Boolean(current.paypalCancelledAt) || periodEnd.getTime() <= Date.now();
+    if (endsAnyway || (await findScheduledRowId(args))) return;
+    await updateItemFromDb({
+        category: "subscriptions",
+        id: current._id.toString(),
+        data: { cancelAt: hadScheduled ? null : (current.cancelAt ?? null) },
+        models: basicModels,
+        filterValues: { tenantId: systemTenantId, status: "active", cancelAt: periodEnd },
+    });
 }
 
 /**
@@ -383,15 +406,8 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         // existing scheduled downgrade instead of inserting a second one. The
         // partial unique index (tenantId, parent_id | status "scheduled")
         // makes a concurrent second insert fail; it then reuses the winner.
-        // Without a scheduled plan the current one must not end.
         const keepCurrentPlan = () =>
-            updateItemFromDb({
-                category: "subscriptions",
-                id: currentSubscription._id.toString(),
-                data: { cancelAt: currentSubscription.cancelAt ?? null },
-                models: basicModels,
-                filterValues: { tenantId: systemTenantId, cancelAt: periodEnd },
-            });
+            undoPlanEnd({ current: currentSubscription, hadScheduled: Boolean(scheduledSubscription), periodEnd, systemTenantId, userTenantId });
         let write: Awaited<ReturnType<typeof writeScheduledDowngrade>>;
         try {
             write = await writeScheduledDowngrade({

@@ -1984,6 +1984,7 @@ describe("PayPalProvider.parseWebhookEvent — canonical event type mapping (Pha
         ["PAYMENT.SALE.COMPLETED",             "subscription.payment_completed"],
         ["PAYMENT.CAPTURE.COMPLETED",          "payment.completed"],
         ["PAYMENT.CAPTURE.DENIED",             "payment.failed"],
+        ["PAYMENT.CAPTURE.DECLINED",           "payment.failed"],
         ["PAYMENT.CAPTURE.REFUNDED",           "payment.refunded"],
         ["PAYMENT.REFUND.COMPLETED",           "payment.refunded"],
         ["PAYMENT.CAPTURE.REVERSED",           "payment.reversed"],

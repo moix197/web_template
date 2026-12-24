@@ -21,6 +21,9 @@ const captureBody = z.object({
     orderId: z.string().min(1),
 });
 
+/** How long an unsettled capture blocks another. PayPal settles within days, but its answer may never reach us. */
+const PENDING_CAPTURE_MS = 7 * 24 * 60 * 60 * 1000;
+
 interface CaptureResponse {
     err?: boolean;
     message: string;
@@ -110,7 +113,7 @@ async function captureCheckout(): Promise<CaptureResponse> {
     // An earlier capture PayPal has not settled yet may still pay it.
     const pendingCaptures = await getDataFromDb<TransactionDoc>({
         category: "transactions",
-        data: { tenantId, invoiceId: invoice._id.toString(), status: "pending" },
+        data: { tenantId, invoiceId: invoice._id.toString(), status: "pending", createdAt: { $gte: new Date(Date.now() - PENDING_CAPTURE_MS) } },
         limit: 1,
         models: basicModels,
     });

@@ -786,6 +786,7 @@ export class PayPalProvider implements PaymentProvider {
                 };
             }
 
+            case "PAYMENT.CAPTURE.DECLINED":
             case "PAYMENT.CAPTURE.DENIED": {
                 const resource = event.resource;
                 const captureId = resource?.id ?? "";

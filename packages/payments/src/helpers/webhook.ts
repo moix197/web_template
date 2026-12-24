@@ -178,10 +178,10 @@ function isCaptureSufficientForInvoice(
     return check.sufficient;
 }
 
-/** A late or repeated event never undoes these: a refund is final, and a payment is not pending again. */
+/** A late or repeated event never undoes these: a refund is final, and a payment is not pending or failed again. */
 function transactionStatusesKept(incoming: PaymentStatus): PaymentStatus[] {
     if (incoming === "refunded") return [];
-    return incoming === "pending" ? ["paid", "refunded"] : ["refunded"];
+    return incoming === "paid" ? ["refunded"] : ["paid", "refunded"];
 }
 
 async function upsertPaymentTransaction(
