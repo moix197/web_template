@@ -49,7 +49,7 @@ import { settings } from "@moix197/product";
 import { serverSettings } from "@moix197/product/server";
 import { basicConfigs } from "../config/configs";
 import { assertPaymentParentNames, paymentParents } from "../../lib/productPayments";
-import { extendCoreModels, withWrittenModels } from "./productModels";
+import { buildFinishedModels, extendCoreModels, withWrittenModels } from "./productModels";
 import { industryRegistry } from "../../industries/registry";
 import type { Model } from "mongoose";
 //import Usage from "./Usage";
@@ -109,12 +109,16 @@ const anyModels = handWrittenModels as unknown as Record<string, Model<never>>;
 assertPaymentParentNames(paymentParents, Object.values(anyModels).map((model) => model.modelName));
 const productCategories = (settings.industries ?? []).flatMap((industry) => Object.keys(industry.categories));
 
+const finishedModels = buildFinishedModels(serverSettings.finishedModels, { productCategories, coreModels: anyModels, counterModel: Counter, written: serverSettings.models });
+const generatedSpecs = industryRegistry.generatedModelSpecs.filter(({ category }) => !Object.hasOwn(finishedModels, category));
+
 // Registry entries' `generatedModels` (tenant-scoped, `@moix197/db`); empty for the shipped industries.
 const basicModels = {
     ...handWrittenModels,
     ...extendCoreModels(anyModels, basicConfigs, settings.categoryChanges),
+    ...finishedModels,
     ...buildGeneratedModels({
-        specs: withWrittenModels(industryRegistry.generatedModelSpecs, productCategories, serverSettings.models),
+        specs: withWrittenModels(generatedSpecs, productCategories, serverSettings.models),
         existingModels: handWrittenModels,
         counterModel: Counter,
     }),

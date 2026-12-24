@@ -2,7 +2,7 @@
  * What core needs from the app-owned `@moix197/product`. Core owns these types.
  * A field added later must be optional, so an app that does not set it still builds.
  */
-import type { Model } from "mongoose";
+import type { Model, Types } from "mongoose";
 import type { AiIntent } from "./aiEmailTypes";
 import type { ConfigIcon, FieldOption, LocalizedText, ValidationRuleName } from "./config";
 import type { IndustryDefinition, IndustryFeature, IndustryVisibility } from "./industryTypes";
@@ -141,6 +141,20 @@ export interface ProductModel {
     readonly indexes?: readonly { readonly fields: Readonly<Record<string, 1 | -1>>; readonly unique?: boolean }[];
 }
 
+/** What core lends a finished model. */
+export interface ProductModelTools {
+    /** The next number of a category in one workspace, for a model that numbers its items (`seqId`). */
+    readonly nextSeqId: (tenantId: Types.ObjectId, category: string) => Promise<number>;
+}
+
+/**
+ * Builds a whole Mongoose model, for a category that needs its own hooks,
+ * methods or collection name; `ProductModel` is enough for the rest. Core adds
+ * nothing to it: it must have a required `tenantId`, an index that starts with
+ * it, and start every unique index with it.
+ */
+export type ProductFinishedModel = (tools: ProductModelTools) => Model<never>;
+
 /**
  * What a job or a migration works with. It runs for no one in particular, so
  * nothing limits it to one workspace: put `tenantId` in every read and write.
@@ -266,6 +280,8 @@ export interface ProductServerSettings {
     readonly envRules?: readonly ProductEnvRule[];
     /** By category of one of the app's own industries. */
     readonly models?: Readonly<Record<string, ProductModel>>;
+    /** The same, for a category whose model the app builds itself. */
+    readonly finishedModels?: Readonly<Record<string, ProductFinishedModel>>;
     /** Roles to add, by industry. */
     readonly roles?: Readonly<Record<string, readonly ProductRole[]>>;
     readonly jobs?: readonly ProductJob[];

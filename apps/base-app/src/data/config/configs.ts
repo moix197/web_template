@@ -44,7 +44,7 @@ import type { CategoryConfigMap, IndustryConfigRegistry } from "@moix197/helpers
 import type { HomeConfig } from "@/types/configs";
 // Relative imports: the MCP server `require`s this file at runtime without the `@/` alias.
 import { industryRegistry } from "../../industries/registry";
-import { assertCategoryKeysUnique, collectExtraIndustryConfigs } from "../../industries/_core/defineIndustry";
+import { assertCategoryKeysUnique, assertInternalNamesFree, collectExtraIndustryConfigs } from "../../industries/_core/defineIndustry";
 import { applyCategoryChanges, buildCategoryChanges } from "../../lib/categoryChanges";
 import { filterConfigsByFeatures, isIndustryDisabled } from "../../lib/industryFeatures";
 
@@ -148,6 +148,8 @@ const allBasicConfigs = applyCategoryChanges(
     { ...basicConfigs, ...collectExtraIndustryConfigs(basicConfigs, industryRegistry) },
     categoryChanges,
 );
+
+assertInternalNamesFree(allBasicConfigs, industryRegistry);
 
 const industryConfigs: IndustryConfigRegistry = {
     common: applyCategoryChanges(dashboardConfig.common, categoryChanges),

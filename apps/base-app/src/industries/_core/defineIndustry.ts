@@ -88,9 +88,9 @@ function toGeneratedCategorySpec(entry: IndustryDefinition, category: string): G
     if (!config) {
         throw registryError(`industry "${entry.key}" lists generated model "${category}", which is not a category of the entry`);
     }
-    if (config.data.name !== category) {
+    if (config.data.name !== category && config.data.model !== category) {
         throw registryError(
-            `industry "${entry.key}" generated model "${category}" has data.name "${config.data.name}" (must equal the key)`,
+            `industry "${entry.key}" generated model "${category}" has data.name "${config.data.name}" (must equal the key, or data.model must)`,
         );
     }
     if (config.data.model !== undefined && config.data.model !== category) {
@@ -185,6 +185,22 @@ export function assertCategoryKeysUnique(input: CategoryKeyCheckInput): void {
                 );
             }
             if (!owner) owners.set(key, { industry: entry.key, config });
+        }
+    }
+}
+
+/**
+ * An industry category may keep an internal name (`data.name`) that is not its
+ * key. Throws when that name is another category's key: the name would then
+ * point at the wrong records.
+ */
+export function assertInternalNamesFree(configs: CategoryConfigMap, registry: Pick<IndustryRegistry, "list">): void {
+    for (const entry of registry.list) {
+        for (const [key, { data }] of industryCategoryEntries(entry)) {
+            const other = data.name !== key && hasOwnKey(configs, data.name) ? configs[data.name] : undefined;
+            if (other && other !== entry.categories[key]) {
+                throw new Error(`Category "${key}" of industry "${entry.key}" has data.name "${data.name}", which is another category`);
+            }
         }
     }
 }
