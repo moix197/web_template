@@ -6,6 +6,7 @@
 import { DEFAULT_CONTEXT_SCOPES, type ContextScopeRule } from "@moix197/ai-email/server";
 import type { AiIntent, ProductAiEmail, ProductEmailScope, ProductIndustry } from "@moix197/helpers";
 import { isProtectedCategory } from "../../lib/protectedCategories";
+import { PLAN_CONTENTS } from "../../lib/soldPlanContents";
 
 const FIELD_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*$/;
 
@@ -21,12 +22,16 @@ const LISTED_FIELD_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?
 type Scopes = Readonly<Record<string, ProductEmailScope>>;
 type ScopedTo = Extract<ProductEmailScope, { kind: "scopedTo" }>;
 
+function namesProblem(names: readonly string[] = []): string | null {
+    const wrong = names.find((name) => !LISTED_FIELD_PATTERN.test(name));
+    return wrong === undefined ? null : `"${wrong}" is not a field name`;
+}
+
 function fieldsProblem({ fields, details }: ScopedTo, isOwn: boolean, scopes: Scopes): string | null {
     if (!fields && !isOwn) return "a category that is not the industry's own needs `fields`: what a draft may use of it";
     if (details && !fields) return "`details` need `fields`";
-    const wrong = [...(fields ?? []), ...(details?.fields ?? []), ...(details ? [details.idField] : [])].find((field) => !LISTED_FIELD_PATTERN.test(field));
-    if (wrong !== undefined) return `"${wrong}" is not a field name`;
-    if (!details) return null;
+    const problem = namesProblem([...(fields ?? []), ...(details ? [...details.fields, details.idField] : [])]);
+    if (problem || !details) return problem;
     const rules: Readonly<Record<string, ContextScopeRule>> = { ...scopes, ...DEFAULT_CONTEXT_SCOPES };
     const isCatalog = Object.hasOwn(rules, details.category) && rules[details.category]?.kind === "catalog";
     return isCatalog ? null : `details "${details.category}": only a catalog, which everybody may see`;
@@ -36,8 +41,8 @@ function scopeProblem(category: string, rule: ProductEmailScope, scopes: Scopes,
     if (Object.hasOwn(DEFAULT_CONTEXT_SCOPES, category)) return "core already limits it to the sender";
     if (isProtectedCategory(category)) return "core protects its records";
     if (!own.includes(category) && rule.kind !== "scopedTo") return "a category that is not the industry's own can only hang from one that is (scopedTo)";
-    if (rule.kind === "catalog") return null;
-    if (rule.kind !== "scopedTo") return FIELD_PATTERN.test(rule.field) ? null : `"${rule.field}" is not a field name`;
+    if (rule.kind === "catalog") return namesProblem(rule.fields);
+    if (rule.kind !== "scopedTo") return FIELD_PATTERN.test(rule.field) ? namesProblem(rule.fields) : `"${rule.field}" is not a field name`;
     const parent = Object.hasOwn(scopes, rule.parentCategory) ? scopes[rule.parentCategory] : undefined;
     const tiedToSender = parent?.kind === "contactRef" || parent?.kind === "senderEmail";
     if (own.includes(rule.parentCategory) && tiedToSender) return fieldsProblem(rule, own.includes(category), scopes);
@@ -53,6 +58,12 @@ function industryProblem({ context = {}, scopes = {} }: ProductAiEmail, own: rea
     return withoutRule === undefined ? null : `context "${withoutRule}": it needs a rule in scopes that says which records are the sender's`;
 }
 
+/** A sold plan's details come from the copy kept with the sale; today's plan only fills in for a sale without one. */
+function withSavedContents(category: string, rule: ProductEmailScope): ContextScopeRule {
+    if (category !== "applied_plans" || rule.kind !== "scopedTo" || rule.details?.category !== "plans") return rule;
+    return { ...rule, details: { ...rule.details, savedIn: PLAN_CONTENTS } };
+}
+
 /** The settings by industry, in the shape of `aiEmailConfig`. Throws, stopping startup, on one that reaches too far. */
 export function resolveProductAiEmail(
     aiEmail: Readonly<Record<string, ProductAiEmail>> = {},
@@ -65,7 +76,7 @@ export function resolveProductAiEmail(
         if (problem) throw new Error(`packages/product/server.ts, aiEmail "${key}": ${problem}`);
         resolved.contextCategories[key] = Object.fromEntries(Object.entries(entry.context ?? {}).map(([intent, categories]) => [intent, [...categories]]));
         if (entry.tone !== undefined) resolved.toneInstructions[key] = entry.tone;
-        resolved.contextScopes[key] = { ...entry.scopes };
+        resolved.contextScopes[key] = Object.fromEntries(Object.entries(entry.scopes ?? {}).map(([category, rule]) => [category, withSavedContents(category, rule)]));
     }
     return resolved;
 }

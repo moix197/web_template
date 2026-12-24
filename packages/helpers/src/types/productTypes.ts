@@ -293,18 +293,22 @@ export interface ProductPayments {
 /**
  * Which records of a category belong to the person who wrote the email. An
  * unknown sender gets none, except from a `catalog`.
+ *
+ * `fields` are all a draft gets of each record: `"status"`, or `"sessions.label"` for a value inside a list (an
+ * entry with `isActive: false` is left out). Without them it gets the whole record except notes, ids and the
+ * workspace, also a field you add later. So name them, and do not name what customers must not see.
  */
 export type ProductEmailScope =
     /** `field` holds the id of the sender's contact (`"customer"`). */
-    | { readonly kind: "contactRef"; readonly field: string }
+    | { readonly kind: "contactRef"; readonly field: string; readonly fields?: readonly string[] }
     /** `field` holds the sender's email address. */
-    | { readonly kind: "senderEmail"; readonly field: string }
+    | { readonly kind: "senderEmail"; readonly field: string; readonly fields?: readonly string[] }
     /**
      * Hangs, by `scope` and `scopeId`, from the sender's records of another of the industry's categories.
-     * Nothing is sent when several contacts have the sender's address. With `fields` a draft gets only those:
-     * `"status"`, or `"sessions.label"` for a value inside a list (an entry with `isActive: false` is left out).
-     * A core category must have them. `details` adds fields of the `catalog` record whose id is in `idField`:
-     * a sold plan stores its name and price, the plan says what it includes.
+     * Nothing is sent when several contacts have the sender's address. A core category must have `fields`.
+     * `details` adds fields of the `catalog` record whose id is in `idField`: a sold plan stores its name and
+     * price, the plan says what it includes. Those of a sold plan come from the copy kept with the sale
+     * (`planContents`): features, the app's lists and added fields, never the plan's name or price.
      */
     | {
         readonly kind: "scopedTo";
@@ -313,7 +317,7 @@ export type ProductEmailScope =
         readonly details?: { readonly category: string; readonly idField: string; readonly fields: readonly string[] };
     }
     /** Every record, whoever writes: only for what the business shows to everybody. */
-    | { readonly kind: "catalog" };
+    | { readonly kind: "catalog"; readonly fields?: readonly string[] };
 
 /** How AI email drafts are written for one industry. */
 export interface ProductAiEmail {

@@ -36,6 +36,32 @@ it("accepts the named fields of a core category, with details from a catalog", (
     expect(contextScopes.workshop!.comments).toEqual(comments);
 });
 
+it("sends no notes, ids or workspace of the app's own records, and only named fields when they are listed", async () => {
+    const repair = { _id: "r1", tenantId: TENANT, title: "Bike", notes: "pays late" };
+    const getDataFromDb = vi.fn(async ({ category }: { category: string }) =>
+        ({ emailIntegrations: [{ _id: "i1" }], contacts: [{ _id: "c1", tenantId: TENANT, displayName: "Ann", email: "a@example.com", notes: "pays late" }], repairs: [repair], plans: [{ name: "Gold", notes: "x", includedInspections: [{ kind: "Brakes", times: 2, cost: 9 }] }] })[category] ?? []);
+    const params = { incomingEmailId: "e1", tenantId: TENANT, integrationId: "i1", intent: "inquiry", industry: "workshop", senderEmail: "a@example.com" } as const;
+    const read = async (config: typeof aiEmailConfig) => {
+        const context = await buildContext(params, config, { getDataFromDb: getDataFromDb as never, models: {} });
+        return "categories" in context ? Object.fromEntries(context.categories.map(({ category, items }) => [category, items])) : {};
+    };
+
+    expect(await read(aiEmailConfig)).toEqual({
+        contacts: [{ displayName: "Ann", email: "a@example.com" }],
+        repairs: [{ title: "Bike" }],
+        // The lists the app adds to its plans are what a plan includes
+        plans: [{ name: "Gold", includedInspections: "kind: Brakes, times: 2" }],
+    });
+    const { contextScopes } = resolveProductAiEmail({ workshop: { scopes: { repairs: { kind: "contactRef", field: "customer", fields: ["notes"] } } } }, settings.industries);
+    expect((await read({ ...aiEmailConfig, industryContextScopes: contextScopes })).repairs).toEqual([{ notes: "pays late" }]);
+});
+
+it("reads what a sold plan includes from the copy kept with the sale", () => {
+    const applied_plans = { kind: "scopedTo", parentCategory: "repairs", fields: ["planName"], details: { category: "plans", idField: "planId", fields: ["features.description"] } } as const;
+    const { contextScopes } = resolveProductAiEmail({ workshop: { scopes: { repairs: { kind: "contactRef", field: "customer" }, applied_plans } } }, settings.industries);
+    expect(contextScopes.workshop!.applied_plans).toEqual({ ...applied_plans, details: { ...applied_plans.details, savedIn: "planContents" } });
+});
+
 describe("refused AI email settings", () => {
     const customer = { kind: "contactRef", field: "customer" } as const;
     it.each<[string, Record<string, ProductAiEmail>, RegExp]>([
@@ -50,6 +76,7 @@ describe("refused AI email settings", () => {
         ["a query in a listed field", { workshop: { scopes: { repairs: customer, comments: { kind: "scopedTo", parentCategory: "repairs", fields: ["$where"] } } } }, /not a field name/],
         ["details of customers", { workshop: { scopes: { repairs: customer, comments: { kind: "scopedTo", parentCategory: "repairs", fields: ["text"], details: { category: "contacts", idField: "contactId", fields: ["email"] } } } } }, /only a catalog/],
         ["details without fields", { workshop: { scopes: { repairs: customer, appointments: { kind: "scopedTo", parentCategory: "repairs", details: { category: "plans", idField: "planId", fields: ["name"] } } } } }, /need `fields`/],
+        ["a query in a listed field of an own category", { workshop: { scopes: { repairs: { ...customer, fields: ["$where"] } } } }, /not a field name/],
         ["a query in a field name", { workshop: { scopes: { repairs: { kind: "contactRef", field: "$where" } } } }, /not a field name/],
     ])("%s", (_name, aiEmail, message) => {
         expect(() => resolveProductAiEmail(aiEmail, settings.industries)).toThrow(message);

@@ -1,5 +1,8 @@
 /** Plans, expenses and add-ons sold on the example app's own record, through the real route and a real database. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import mongoose from "mongoose";
+import { buildContext } from "@moix197/ai-email/src/pipeline/contextBuilder";
+import { getDataFromDb } from "@moix197/db/server";
 import { teardownTestDb, type TestDbHandle } from "@moix197/test-utils/src/db";
 import { create, openWorkspace, startDatabase, stored } from "./extrasHarness";
 
@@ -81,6 +84,70 @@ describe("sold on a repair", () => {
         const answer = await create(shop.owner, shop.tenantId, "addons", { name: "Wash", basePrice: 5, tax: 0, discount: 0, totalPrice: 5, currency: "USD", unit: "once" });
         expect(answer.status).toBe(200);
         expect(await stored("addons", { name: "Wash" })).toMatchObject([{ applicableScopes: ["repairs"], tenantId: shop.tenantId }]);
+    });
+});
+
+describe("what a sold plan includes", () => {
+    const CONTENTS = { interval: "once", features: [{ description: "Pick-up", isActive: true }], includedInspections: [{ kind: "Brakes", times: 2 }] };
+    const LATER = { name: "Silver", features: [{ description: "Nothing", isActive: true }], includedInspections: [] };
+    const plans = () => mongoose.connection.collection("plans");
+    beforeEach(async () => {
+        await plans().updateOne({ _id: shop.catalog.plan._id }, { $set: { ...CONTENTS, notes: "Costs us 40", meta: { cost: 40 } } });
+    });
+
+    it("is kept with the sale: a later change of the plan does not reach it", async () => {
+        await sell("applied_plans", repair._id);
+        await plans().updateOne({ _id: shop.catalog.plan._id }, { $set: LATER });
+        const [sale] = await stored("applied_plans");
+        expect(sale!.planName).toBe("Gold");
+        expect(sale!.planContents).toEqual({ ...CONTENTS, savedAt: expect.any(Date) });
+    });
+
+    it("is the plan's, whatever the browser sends", async () => {
+        const data = { ...itemFor("applied_plans", repair._id), planContents: { features: [{ description: "A free car" }] } };
+        await create(shop.owner, shop.tenantId, "applied_plans", data);
+        expect((await stored("applied_plans"))[0]!.planContents).toEqual({ ...CONTENTS, savedAt: expect.any(Date) });
+    });
+
+    it("reaches an email draft as it was sold; a sale without a copy shows today's plan", async () => {
+        const contact = await shop.add("contacts", { tenantId: shop.tenantId, displayName: "Ann", email: "ann@example.com" });
+        const integration = await shop.add("emailintegrations", { tenantId: shop.tenantId, status: "connected" });
+        await mongoose.connection.collection("repairs").updateOne({ _id: repair._id }, { $set: { customer: contact._id } });
+        const { resolveProductAiEmail } = await import("@/data/config/productAiEmail");
+        const { basicModels } = await import("@/data/models/models");
+        const scopes = {
+            repairs: { kind: "contactRef", field: "customer" },
+            applied_plans: { kind: "scopedTo", parentCategory: "repairs", fields: ["planName"], details: { category: "plans", idField: "planId", fields: ["features.description", "includedInspections.kind"] } },
+        } as const;
+        const { settings } = await import("../exampleApp/settings");
+        const { contextCategories, contextScopes } = resolveProductAiEmail({ workshop: { context: { inquiry: ["applied_plans"] }, scopes } }, settings.industries);
+        const draftSees = async () => {
+            const context = await buildContext(
+                { incomingEmailId: "e", tenantId: String(shop.tenantId), integrationId: String(integration._id), intent: "inquiry", industry: "workshop", senderEmail: "ann@example.com" },
+                { contextCategories, industryContextScopes: contextScopes, maxItemsPerCategory: 5, maxCharsPerItem: 500 },
+                { getDataFromDb: getDataFromDb as never, models: basicModels as never },
+            );
+            return "categories" in context ? context.categories[0]!.items : context;
+        };
+        await sell("applied_plans", repair._id);
+        await plans().updateOne({ _id: shop.catalog.plan._id }, { $set: LATER });
+
+        expect(await draftSees()).toEqual([{ planName: "Gold", features: "Pick-up", includedInspections: "Brakes" }]);
+        await mongoose.connection.collection("applied_plans").updateMany({}, { $unset: { planContents: "" } });
+        expect(await draftSees()).toEqual([{ planName: "Gold", features: "Nothing" }]);
+    });
+
+    it("a sale that fails halfway saves nothing", async () => {
+        const database = mongoose.connection.db!;
+        await database.command({ collMod: "inspections", validator: { result: { $ne: "Brakes" } } });
+        try {
+            expect((await sell("applied_plans", repair._id)).status).toBeGreaterThanOrEqual(400);
+        } finally {
+            await database.command({ collMod: "inspections", validator: {} });
+        }
+        for (const collection of ["applied_plans", "inspections", "relationships"]) expect(await stored(collection)).toEqual([]);
+        expect((await sell("applied_plans", repair._id)).status).toBe(200);
+        expect(await stored("applied_plans")).toHaveLength(1);
     });
 });
 

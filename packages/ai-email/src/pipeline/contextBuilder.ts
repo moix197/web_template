@@ -2,8 +2,10 @@ import { escapeRegex, type AiIntent } from "@moix197/helpers";
 import type { GetDataFromDbFn, IncomingEmail, ModelRegistry } from "@moix197/email-integrations";
 import type { ContextData, ContextDetails, ContextScopeRule } from "../types";
 import { pickContextFields } from "./contextFields";
+import { limitContextData, resolveContextRules, type ContextRules } from "./contextRules";
 import { fromEmailField } from "./emailFields";
 
+export { DEFAULT_CONTEXT_SCOPES } from "./contextRules";
 export type { ContextScopeRule };
 
 export interface ContextBuilderParams {
@@ -16,13 +18,6 @@ export interface ContextBuilderParams {
     senderEmail: string;
     threadId?: string | null;
 }
-
-export const DEFAULT_CONTEXT_SCOPES: Record<string, ContextScopeRule> = {
-    contacts: { kind: "contact" },
-    invoices: { kind: "senderEmail", field: "billToEmail" },
-    plans: { kind: "catalog" },
-    addons: { kind: "catalog" },
-};
 
 export interface ContextBuilderConfig {
     contextCategories: Record<string, Partial<Record<AiIntent, string[]>>>;
@@ -49,7 +44,7 @@ interface SenderScope {
     contact: ContextItem | null;
     /** False when several contacts have the sender's address: whose records are meant is unclear. */
     onlyContact: boolean;
-    rules: Record<string, ContextScopeRule>;
+    rules: ContextRules;
     limit: number;
     deps: ContextBuilderDeps;
 }
@@ -80,7 +75,7 @@ export async function buildContext(
         tenantId,
         contact: contactInfo,
         onlyContact,
-        rules: { ...DEFAULT_CONTEXT_SCOPES, ...config.contextScopes, ...config.industryContextScopes?.[industry] },
+        rules: resolveContextRules(config, industry),
         limit: maxItemsPerCategory,
         deps,
     };
@@ -89,9 +84,7 @@ export async function buildContext(
     const categories = await Promise.all(
         categoryNames.map(async (category) => ({
             category,
-            items: (await fetchSenderScopedItems(category, scope)).map((item) =>
-                truncateItemStrings(item, maxCharsPerItem),
-            ),
+            items: await fetchSenderScopedItems(category, scope),
         })),
     );
 
@@ -100,13 +93,10 @@ export async function buildContext(
         deps,
     );
 
+    const context = limitContextData({ tenantId, incomingEmailId, threadHistory, contactInfo, categories, snapshotGeneratedAt: new Date() }, scope.rules);
     return {
-        tenantId,
-        incomingEmailId,
-        threadHistory,
-        contactInfo,
-        categories,
-        snapshotGeneratedAt: new Date(),
+        ...context,
+        categories: context.categories.map(({ category, items }) => ({ category, items: items.map((item) => truncateItemStrings(item, maxCharsPerItem)) })),
     };
 }
 
@@ -173,17 +163,23 @@ async function fetchSenderScopedItems(category: string, scope: SenderScope): Pro
     return items.map((item) => ({ ...details(item), ...pickContextFields(item, fields) }));
 }
 
-/** What the catalog says about each record (what a sold plan includes); nothing when the category is not a catalog. */
+const isRecord = (value: unknown): value is ContextItem => typeof value === "object" && value !== null;
+
+/** What each record's own copy, or else the catalog, says about it (what a sold plan includes); nothing when the category is not a catalog. */
 async function fetchDetails(
     items: ContextItem[],
     details: ContextDetails | undefined,
     scope: SenderScope,
 ): Promise<(item: ContextItem) => ContextItem> {
-    const ids = details ? items.map((item) => item[details.idField]).filter(Boolean) : [];
-    if (!details || ids.length === 0 || scope.rules[details.category]?.kind !== "catalog") return () => ({});
-    const records = await queryTenantItems(details.category, { _id: { $in: ids } }, scope);
-    const byId = new Map(records.map((record) => [String(record._id), pickContextFields(record, details.fields)]));
-    return (item) => byId.get(String(item[details.idField])) ?? {};
+    if (!details || scope.rules[details.category]?.kind !== "catalog") return () => ({});
+    const copyOf = (item: ContextItem) => {
+        const copy = details.savedIn === undefined ? undefined : item[details.savedIn];
+        return isRecord(copy) ? copy : undefined;
+    };
+    const ids = items.filter((item) => !copyOf(item)).map((item) => item[details.idField]).filter(Boolean);
+    const records = ids.length > 0 ? await queryTenantItems(details.category, { _id: { $in: ids } }, scope) : [];
+    const byId = new Map(records.map((record) => [String(record._id), record]));
+    return (item) => pickContextFields(copyOf(item) ?? byId.get(String(item[details.idField])) ?? {}, details.fields);
 }
 
 async function queryTenantItems(

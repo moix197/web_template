@@ -53,7 +53,7 @@ function makeConfig(overrides: Partial<ContextBuilderConfig> = {}): ContextBuild
 }
 
 function makeContact(overrides: Record<string, unknown> = {}) {
-    return { _id: CONTACT_ID, name: "Alice", email: SENDER_EMAIL, phone: "555-1234", ...overrides };
+    return { _id: CONTACT_ID, displayName: "Alice", email: SENDER_EMAIL, phones: [{ number: "555-1234" }], ...overrides };
 }
 
 /** Raw DB rows; thread rows are partial incomingEmails (some with a bare-string `from`). */
@@ -198,11 +198,11 @@ describe("buildContext", () => {
 
         expect(callsFor(mockGetDataFromDb, "invoices")[0]!.data).toEqual({ billToEmail: SENDER_EMAIL, tenantId: TENANT_ID });
         expect(callsFor(mockGetDataFromDb, "plans")[0]!.data).toEqual({ tenantId: TENANT_ID });
-        expect(itemsOf(result, "plans")).toEqual([{ _id: "p1", name: "Gold" }]);
+        expect(itemsOf(result, "plans")).toEqual([{ name: "Gold" }]);
     });
 
     it("falls back to no CRM context (catalog only) when the sender is unknown", async () => {
-        routeDb(mockGetDataFromDb, { contact: [], categories: { plans: [{ _id: "p1" }], invoices: [{ _id: "leak" }] } });
+        routeDb(mockGetDataFromDb, { contact: [], categories: { plans: [{ _id: "p1", name: "Gold" }], invoices: [{ _id: "leak" }] } });
 
         const result = await buildContextData(makeParams({ intent: "payment_question" }), makeConfig(), deps);
 
@@ -213,7 +213,7 @@ describe("buildContext", () => {
         expect(result.categories).toEqual([
             { category: "contacts", items: [] },
             { category: "invoices", items: [] },
-            { category: "plans", items: [{ _id: "p1" }] },
+            { category: "plans", items: [{ name: "Gold" }] },
         ]);
     });
 
@@ -289,11 +289,11 @@ describe("buildContext", () => {
         expect(result).toMatchObject({
             tenantId: TENANT_ID,
             incomingEmailId: INCOMING_EMAIL_ID,
-            contactInfo: contact,
+            contactInfo: { displayName: "Alice", email: SENDER_EMAIL, phones: "555-1234" },
             categories: [
-                { category: "contacts", items: [contact] },
-                { category: "repairs", items: [repair] },
-                { category: "applied_plans", items: [plan] },
+                { category: "contacts", items: [{ displayName: "Alice", email: SENDER_EMAIL, phones: "555-1234" }] },
+                { category: "repairs", items: [{ title: "Smith Repair" }] },
+                { category: "applied_plans", items: [{ planName: "Gold" }] },
             ],
         });
 
@@ -325,10 +325,10 @@ describe("buildContext", () => {
     });
 
     it("with several contacts for the address, uses the one spelled the same, and follows no links", async () => {
-        const other = makeContact({ _id: "contact_2", email: "Client@example.com" });
+        const other = makeContact({ _id: "contact_2", displayName: "Other", email: "Client@example.com" });
         routeDb(mockGetDataFromDb, { contact: [other, makeContact()], categories: { repairs: [{ _id: "w1" }], applied_plans: [{ _id: "leak" }] } });
         const result = await buildContextData(makeParams(), makeConfig(), deps);
-        expect(result.contactInfo).toMatchObject({ _id: CONTACT_ID });
+        expect(result.contactInfo).toMatchObject({ displayName: "Alice" });
         expect(callsFor(mockGetDataFromDb, "applied_plans")).toHaveLength(0);
 
         routeDb(mockGetDataFromDb, { contact: [other, makeContact({ email: "CLIENT@example.com" })] });
@@ -349,6 +349,21 @@ describe("buildContext", () => {
         it("sends those and what the catalog record says, never a whole group, list or id", async () => {
             const result = await build({ category: "plans", idField: "planId", fields: ["items.label", "items.count"] });
             expect(itemsOf(result, "applied_plans")).toEqual([{ items: "label: Day, count: 2", name: "Gold", total: 88 }]);
+            expect(callsFor(mockGetDataFromDb, "plans")[0]!.data).toEqual({ _id: { $in: ["p1"] }, tenantId: TENANT_ID });
+        });
+
+        it("takes them from the copy the record keeps, and asks the catalog only for records without one", async () => {
+            const kept = { _id: "ap2", planId: "p1", name: "Gold", total: 90, planContents: { items: [{ label: "Sold", count: 1 }], cost: "secret" } };
+            const empty = { ...kept, _id: "ap3", planId: "p2", planContents: { savedAt: new Date(0) } };
+            routeDb(mockGetDataFromDb, { contact: [makeContact()], categories: { repairs: [{ _id: "w1" }], applied_plans: [sale, kept, empty], plans } });
+            const details = { category: "plans", idField: "planId", savedIn: "planContents", fields: ["items.label", "items.count"] };
+            const applied_plans = { kind: "scopedTo", parentCategory: "repairs", fields: ["name", "total"], details } as const;
+            const result = await buildContextData(makeParams(), makeConfig({ industryContextScopes: { workshop: { repairs: { kind: "contactRef", field: "customer" }, applied_plans } } }), deps);
+            expect(itemsOf(result, "applied_plans")).toEqual([
+                { items: "label: Day, count: 2", name: "Gold", total: 88 },
+                { items: "label: Sold, count: 1", name: "Gold", total: 90 },
+                { name: "Gold", total: 90 },
+            ]);
             expect(callsFor(mockGetDataFromDb, "plans")[0]!.data).toEqual({ _id: { $in: ["p1"] }, tenantId: TENANT_ID });
         });
 
@@ -386,23 +401,23 @@ describe("buildContext", () => {
     });
 
     it("truncates string fields in items to maxCharsPerItem", async () => {
-        const item = { _id: "x1", notes: "A".repeat(600), title: "Short" };
-        routeDb(mockGetDataFromDb, { contact: [makeContact()], categories: { contacts: [item] } });
+        const item = { _id: "x1", description: "A".repeat(600), title: "Short" };
+        routeDb(mockGetDataFromDb, { contact: [makeContact()], categories: { repairs: [item] } });
 
         const result = await buildContextData(makeParams(), makeConfig({ maxCharsPerItem: 100 }), deps);
 
-        const [contactItem] = itemsOf(result, "contacts");
-        expect(contactItem!.notes).toHaveLength(100);
-        expect(contactItem!.title).toBe("Short");
+        const [repair] = itemsOf(result, "repairs");
+        expect(repair!.description).toHaveLength(100);
+        expect(repair!.title).toBe("Short");
     });
 
     it("does not truncate non-string fields", async () => {
         const item = { _id: "x1", count: 42, active: true, nested: { key: "val" } };
-        routeDb(mockGetDataFromDb, { contact: [makeContact()], categories: { contacts: [item] } });
+        routeDb(mockGetDataFromDb, { contact: [makeContact()], categories: { repairs: [item] } });
 
         const result = await buildContextData(makeParams(), makeConfig({ maxCharsPerItem: 5 }), deps);
 
-        const [fetched] = itemsOf(result, "contacts");
+        const [fetched] = itemsOf(result, "repairs");
         expect(fetched!.count).toBe(42);
         expect(fetched!.active).toBe(true);
         expect(fetched!.nested).toEqual({ key: "val" });
