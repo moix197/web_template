@@ -7,9 +7,9 @@ const stubModels = {} as Record<string, unknown>;
 
 describe("refreshLocaleFromUserPreferences", () => {
     it("returns the stored locale string when preferences contain a locale", async () => {
-        const getDataFromDbFn = vi.fn().mockResolvedValue({
+        const getDataFromDbFn = vi.fn().mockResolvedValue([{
             preferences: { locale: "es" },
-        });
+        }]);
 
         const result = await refreshLocaleFromUserPreferences(
             "userTenant-abc",
@@ -27,8 +27,8 @@ describe("refreshLocaleFromUserPreferences", () => {
         );
     });
 
-    it("returns null when getDataFromDbFn resolves to null (no preference record)", async () => {
-        const getDataFromDbFn = vi.fn().mockResolvedValue(null);
+    it("returns null when no preference record is found", async () => {
+        const getDataFromDbFn = vi.fn().mockResolvedValue([]);
 
         const result = await refreshLocaleFromUserPreferences(
             "userTenant-abc",
@@ -41,9 +41,9 @@ describe("refreshLocaleFromUserPreferences", () => {
     });
 
     it("returns null when the preference record has no locale field", async () => {
-        const getDataFromDbFn = vi.fn().mockResolvedValue({
+        const getDataFromDbFn = vi.fn().mockResolvedValue([{
             preferences: {},
-        });
+        }]);
 
         const result = await refreshLocaleFromUserPreferences(
             "userTenant-abc",
@@ -56,9 +56,9 @@ describe("refreshLocaleFromUserPreferences", () => {
     });
 
     it("ALS integration round-trip: helper returns locale without mutating outer ALS context", async () => {
-        const getDataFromDbFn = vi.fn().mockResolvedValue({
+        const getDataFromDbFn = vi.fn().mockResolvedValue([{
             preferences: { locale: "es" },
-        });
+        }]);
 
         await runWithLocale("en", async () => {
             // Outer ALS context is "en"

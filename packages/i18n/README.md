@@ -246,7 +246,7 @@ uiStrings.common.save[locale]
 | Namespace | Keys | Description |
 |---|---|---|
 | `common` | ~45 | Generic action labels (save, cancel, delete, loading, etc.). Phase 9.5 added filter/tab chrome (allItems, clear, clearAll, item, language, mine, newPrefix, past, previous, saving, search, switchToDark/LightMode, unknownUser, unsavedChanges, upcoming, user, etc.) |
-| `forms` | 14 | Form labels, placeholders, and helper text |
+| `forms` | 18 | Form labels, placeholders, and helper text |
 | `confirmDialog` | ~10 | Confirmation modal defaults (areYouSure, yesImSure, deleteComment, deleteThisFile, deleteThisPreset, etc.) |
 | `creation` | ~10 | Creation/bulk-create action labels (createNew, bulkCreate, plus Phase 9.5 aria-label keys for the bulk-create form/preview) |
 | `nav` | ~28 | Sidebar, topbar, and dashboard page chrome. Phase 9.5 added workspace/invite modal text, member filter labels, timeline aria, theme/language tooltips, etc. |

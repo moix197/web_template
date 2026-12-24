@@ -4,7 +4,7 @@ type GetDataFromDb<TModels> = (params: {
     data: Record<string, unknown>;
     models: TModels;
     skipNotFound?: boolean;
-}) => Promise<unknown>;
+}) => Promise<readonly unknown[]>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null;
@@ -19,7 +19,8 @@ function readStoredLocale(prefs: unknown): string | undefined {
 /**
  * Resolves the user's stored locale preference from `userPreferences` and
  * returns it. Returns `null` if no preference record is found (new user,
- * preference not set, or DB miss).
+ * preference not set, or DB miss). `getDataFromDb` answers with a list, of
+ * which the user's one record is read.
  *
  * **The caller is responsible for applying the locale.** If a non-null locale
  * is returned, wrap the subsequent code in `runWithLocale(locale, async () => { ... })`.
@@ -50,7 +51,7 @@ export async function refreshLocaleFromUserPreferences<TModels>(
     getDataFromDbFn: GetDataFromDb<TModels>,
     models: TModels,
 ): Promise<string | null> {
-    const prefs = await getDataFromDbFn({
+    const [prefs] = await getDataFromDbFn({
         category: "userPreferences",
         data: { userTenantId, tenantId },
         models,

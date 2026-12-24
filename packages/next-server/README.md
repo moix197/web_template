@@ -126,7 +126,7 @@ if (userLocale) {
 // else continue with the Accept-Language locale already in ALS
 ```
 
-Opt-in helper. Reads the user's stored locale from `userPreferences` and **returns** it as a string (e.g. `"es"`), or `null` if no preference is found.
+Opt-in helper. Reads the user's stored locale from `userPreferences` (`getDataFromDbFn` answers with a list; its first record is read) and **returns** it as a string (e.g. `"es"`), or `null` if no preference is found.
 
 The helper itself has zero ALS side-effects — it only resolves and returns the value.
 
@@ -141,6 +141,8 @@ The helper itself has zero ALS side-effects — it only resolves and returns the
 1. Parses `Accept-Language` header → `parseAcceptLanguage(header)` → supported locale (`"en"` or `"es"`, default `"en"`).
 2. Wraps the entire handler execution in `runWithLocale(locale, fn)`.
 3. In the catch block, reads the current ALS locale via `getRequestLocale()` and passes it to `sanitizeDbError(error, locale)`.
+
+Errors thrown by the middleware chain itself (auth, rate limit, body cap), before `apiHandler` runs, are translated with the `Accept-Language` locale.
 
 **User-preference locale override (`customApiHandler` — `apps/base-app`):**
 

@@ -281,7 +281,8 @@ function BasicForm({
       state,
       validationValues,
       successCb: cb,
-      errorCb: (errorObj) => showNotification(errorObj),
+      errorCb: (errorObj) =>
+        showNotification({ ...errorObj, title: uiStrings.forms.validationError[locale] }),
     });
 
     setIsLoading(false);

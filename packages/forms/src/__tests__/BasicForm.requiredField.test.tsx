@@ -46,13 +46,13 @@ afterEach(cleanup);
 describe("BasicForm with a needed field left empty", () => {
     // Regression: a project without a customer was sent, and the server answered "An error occurred".
     it.each([
-        ["en", "Customer is required"],
-        ["es", "El campo Customer es obligatorio"],
-    ] as const)("names the field (%s) and does not submit", async (locale, message) => {
+        ["en", "Customer is required", "Validation Error"],
+        ["es", "El campo Customer es obligatorio", "Error de validación"],
+    ] as const)("names the field (%s) and does not submit", async (locale, message, title) => {
         const cb = await submitForm(FIELDS, locale);
         expect(cb).not.toHaveBeenCalled();
         expect(showNotification).toHaveBeenCalledExactlyOnceWith(
-            expect.objectContaining({ err: true, message: `- ${message}\n` }),
+            expect.objectContaining({ err: true, title, message: `- ${message}\n` }),
         );
     });
 
