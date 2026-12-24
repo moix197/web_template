@@ -10,8 +10,9 @@
  * Fail closed: legacy, unknown or missing industries have no features, and a
  * pathname with no route entry is refused.
  */
-import type { CategoryConfig, CategoryConfigMap } from "@moix197/helpers";
+import type { CategoryConfig, CategoryConfigMap, RouteFeature } from "@moix197/helpers";
 import type { MiddlewareModule, RequestContext } from "@moix197/next-server";
+import { settings } from "@moix197/product";
 // Relative imports: `configs.ts` (required by the MCP server without the `@/` alias) imports this file.
 import { industryRegistry } from "../industries/registry";
 import { resolveFeatures } from "../industries/_core/defineIndustry";
@@ -24,13 +25,10 @@ import {
     type IndustryFeature,
 } from "../industries/_core/features";
 
-export type { IndustryFeature };
-
-/** One feature, any of a list (mixed routes), or `"none"` (not gated). */
-export type RouteFeature = IndustryFeature | readonly IndustryFeature[] | "none";
+export type { IndustryFeature, RouteFeature };
 
 /**
- * Every `app/api/**\/route.ts`, keyed by its folder path under `app/api`
+ * Every core `app/api/**\/route.ts`, keyed by its folder path under `app/api`
  * (bracket segments kept). `featureRouteInventory.test.ts` fails on a route
  * folder without an entry and on an entry without a route file.
  */
@@ -89,6 +87,13 @@ export const ROUTE_FEATURES: Readonly<Record<string, RouteFeature>> = {
     "webhooks/gmail/push": "gmail",
     workspaceIndustries: "none",
 };
+
+/** The product's own routes. The prefix keeps them under `api/product/`: none can change a core entry. */
+export const PRODUCT_ROUTE_FEATURES: Readonly<Record<string, RouteFeature>> = Object.fromEntries(
+    Object.entries(settings.routes ?? {}).map(([route, feature]) => [`product/${route}`, feature]),
+);
+
+const ALL_ROUTE_FEATURES = { ...PRODUCT_ROUTE_FEATURES, ...ROUTE_FEATURES };
 
 /** Routes that do not use `customApiHandler` (the gate never runs there), and why that is safe. */
 export const ENFORCED_ELSEWHERE: Readonly<Record<string, string>> = {
@@ -209,7 +214,7 @@ function routeKeyRank(key: string): number {
     return key.includes("[") ? 1 : 0;
 }
 
-const ROUTE_KEYS_BY_PRECEDENCE = Object.keys(ROUTE_FEATURES).sort((a, b) => routeKeyRank(a) - routeKeyRank(b));
+const ROUTE_KEYS_BY_PRECEDENCE = Object.keys(ALL_ROUTE_FEATURES).sort((a, b) => routeKeyRank(a) - routeKeyRank(b));
 
 /** The route entry for an `/api/...` pathname; `undefined` when no route file matches. */
 export function featureForRoute(pathname: string): RouteFeature | undefined {
@@ -217,7 +222,7 @@ export function featureForRoute(pathname: string): RouteFeature | undefined {
     if (routePath === undefined) return undefined;
     const segments = routePath.split("/");
     const key = ROUTE_KEYS_BY_PRECEDENCE.find((candidate) => routeKeyMatches(candidate, segments));
-    return key === undefined ? undefined : ROUTE_FEATURES[key];
+    return key === undefined ? undefined : ALL_ROUTE_FEATURES[key];
 }
 
 function routeFeatureList(feature: RouteFeature): readonly IndustryFeature[] {

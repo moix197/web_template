@@ -3,7 +3,7 @@
  * A field added later must be optional, so an app that does not set it still builds.
  */
 import type { ConfigIcon } from "./config";
-import type { IndustryDefinition, IndustryVisibility } from "./industryTypes";
+import type { IndustryDefinition, IndustryFeature, IndustryVisibility } from "./industryTypes";
 
 export interface ProductBrand {
     /** The app's name: sign-in page, dashboard, emails and the installed app. */
@@ -55,12 +55,20 @@ export interface ProductIndustry extends Omit<IndustryDefinition, "roles" | "vis
     readonly generatedModels?: readonly string[];
 }
 
+/** One feature, any of a list, or `"none"` when the route is always available. */
+export type RouteFeature = IndustryFeature | readonly IndustryFeature[] | "none";
+
 /**
  * Settings core reads in the browser and on the server (`@moix197/product`).
  * Nothing secret. Leave out what the app does not need.
  */
 export interface ProductSettings {
     readonly industries?: readonly ProductIndustry[];
+    /**
+     * The feature each API route needs, by its folder under `api/product/`
+     * (`"visits/[id]": "none"`). A route that is not listed answers 404.
+     */
+    readonly routes?: Readonly<Record<string, RouteFeature>>;
     /** Languages to add (`fr`), or core texts to replace (`en`, `es`). */
     readonly languages?: Readonly<Record<string, ProductLanguage>>;
 }

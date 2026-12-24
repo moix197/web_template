@@ -5,7 +5,8 @@ import type { RequestContext } from "@moix197/next-server";
 import type { AuthenticatedUserTenant } from "@moix197/auth/src/types";
 import {
     ENFORCED_ELSEWHERE,
-    ROUTE_FEATURES,
+    PRODUCT_ROUTE_FEATURES,
+    ROUTE_FEATURES as CORE_ROUTE_FEATURES,
     featureForRoute,
     featureGateMiddleware,
     type RouteFeature,
@@ -15,6 +16,9 @@ import {
 // is actually gated: through customApiHandler (featureGateMiddleware), and
 // for in-handler auth either the documented upload exception or an
 // exemption below. Read from source: importing the routes pulls the models.
+
+/** Core's routes and the product's (`productRoutes.test.ts` checks the latter further). */
+const ROUTE_FEATURES: Readonly<Record<string, RouteFeature>> = { ...CORE_ROUTE_FEATURES, ...PRODUCT_ROUTE_FEATURES };
 
 const API_DIR = path.resolve(__dirname, "../app/api");
 const METHOD_EXPORT = /^export\s+(?:async\s+function|const|function)\s+(GET|POST|PUT|PATCH|DELETE)\b(.*)$/gm;
@@ -167,7 +171,7 @@ describe("existing industries pass the gate on every route", () => {
         expect(featureForRoute(samplePath(route))).toEqual(ROUTE_FEATURES[route]);
     });
 
-    it.each(routes.flatMap((route) => ["weddings", "gyms", "system", null].map((industry) => [route, industry] as const)))(
+    it.each(routes.filter((route) => route in CORE_ROUTE_FEATURES).flatMap((route) => ["weddings", "gyms", "system", null].map((industry) => [route, industry] as const)))(
         "%s for %s",
         async (route, industry) => {
             await expect(Promise.resolve(featureGateMiddleware.before?.(gateCtx(samplePath(route), industry), undefined))).resolves.toBeUndefined();
