@@ -20,6 +20,7 @@ const m = vi.hoisted(() => ({
     getDataFromDb: vi.fn(),
     updateItemFromDb: vi.fn(),
     deleteItemFromDb: vi.fn(),
+    addItemsWithTransaction: vi.fn(),
 }));
 
 vi.mock("@/lib/customApiHandler", () => ({
@@ -47,6 +48,7 @@ vi.mock("@moix197/db/server", () => ({
     getDataFromDb: m.getDataFromDb,
     updateItemFromDb: m.updateItemFromDb,
     deleteItemFromDb: m.deleteItemFromDb,
+    addItemsWithTransaction: m.addItemsWithTransaction,
 }));
 vi.mock("@moix197/helpers/src/secureBroadcast", () => ({ secureBroadcast: vi.fn() }));
 vi.mock("@moix197/web_auth/src/server/sessionUser", () => ({
@@ -132,7 +134,7 @@ describe("POST /api/subscriptions/cancel-scheduled", () => {
 
     it("keeping the plan drops the retry flag of a failed provider cancellation", async () => {
         const ACTIVE_ID = "64b0000000000000000000e2";
-        m.getDataFromDb.mockResolvedValueOnce([{
+        m.getDataFromDb.mockResolvedValueOnce([]).mockResolvedValueOnce([{
             _id: ACTIVE_ID,
             tenantId: SYSTEM_TENANT,
             status: "active",
@@ -143,10 +145,14 @@ describe("POST /api/subscriptions/cancel-scheduled", () => {
 
         await (m.handler as () => Promise<unknown>)();
 
-        expect(m.updateItemFromDb).toHaveBeenCalledWith(expect.objectContaining({
-            id: ACTIVE_ID,
-            customUpdateField: { $unset: { "meta.pendingProviderCancel": "" } },
-            filterValues: { tenantId: SYSTEM_TENANT, status: "active" },
+        expect(m.addItemsWithTransaction).toHaveBeenCalledWith(expect.objectContaining({
+            operations: [
+                expect.objectContaining({
+                    filter: { _id: ACTIVE_ID, tenantId: SYSTEM_TENANT, status: "active", paypalCancelledAt: null },
+                    rawUpdate: { $set: { cancelAt: null }, $unset: { "meta.pendingProviderCancel": "" } },
+                }),
+                expect.objectContaining({ type: "delete" }),
+            ],
         }));
     });
 

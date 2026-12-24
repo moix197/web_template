@@ -33,6 +33,7 @@ vi.mock("@moix197/db/server", async (original) => {
         addItemToDb: held(real.addItemToDb),
         updateItemFromDb: held(real.updateItemFromDb),
         deleteItemFromDb: held(real.deleteItemFromDb),
+        addItemsWithTransaction: held(real.addItemsWithTransaction),
     };
 });
 
@@ -75,7 +76,7 @@ async function expectConsistent() {
 }
 
 beforeAll(async () => {
-    db = await setupTestDb();
+    db = await setupTestDb({ transactions: true });
     await Subscription.init();
 });
 afterAll(async () => {
@@ -176,6 +177,37 @@ describe("cancelling a scheduled downgrade while a new one is made", () => {
 
         await Subscription.updateOne({ status: "active" }, { $set: claim(10 * 60_000) });
         expect((await downgrade(cheap)).err).toBeFalsy();
+        await expectConsistent();
+    });
+});
+
+describe("the app stops in the middle", () => {
+    /** Nothing is written any more from write `at` on. */
+    async function stopAt(at: number, request: () => Promise<unknown>) {
+        let writes = 0;
+        beforeWrite.run = async () => {
+            writes += 1;
+            if (writes >= at) throw new Error("the app stopped");
+        };
+        await request();
+        beforeWrite.run = async () => {};
+    }
+
+    it.each([1, 2, 3, 4, 5])("at write %i of scheduling a downgrade: no plan ends without a successor", async (at) => {
+        await stopAt(at, () => downgrade(cheap));
+        await expectConsistent();
+    });
+
+    it.each([1, 2, 3, 4, 5])("at write %i of changing a scheduled downgrade: the two records agree", async (at) => {
+        await downgrade(cheap);
+        await stopAt(at, () => downgrade(cheaper));
+        await expectConsistent();
+    });
+
+    it.each([1, 2, 3, 4, 5])("at write %i of cancelling one: the two records agree", async (at) => {
+        await downgrade(cheap);
+        const old = await scheduledRow();
+        await stopAt(at, () => cancelScheduled(old?._id));
         await expectConsistent();
     });
 });
