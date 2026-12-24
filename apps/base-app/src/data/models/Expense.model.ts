@@ -1,6 +1,7 @@
 // models/Expense.model.ts
 import mongoose from "mongoose";
 import type { HydratedDocument, Types as MongooseTypes, InferSchemaType, Model } from "mongoose";
+import { EXPENSE_CADENCES } from "../choices";
 const { Schema, model, models, Types } = mongoose;
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
@@ -38,7 +39,7 @@ const expenseSchema = new Schema(
         },
         cadence: {
             type: String,
-            enum: ["one_time", "per_hour", "per_unit", "monthly", "annual"],
+            enum: EXPENSE_CADENCES,
             required: true,
         },
         quantity: { type: Number, default: 1, min: 0 },

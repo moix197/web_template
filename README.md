@@ -189,6 +189,8 @@ const projects = {
 };
 ```
 
+When a form and its model hold the same fixed list of choices (expense units, for example), write the list once in `./src/data/choices.ts`: the config takes the options, the model takes the values. A list typed twice drifts apart, and then the form offers what the database refuses.
+
 ### 2. The System Auto-Generates
 
 -   ✅ Database model with MongoDB/Mongoose

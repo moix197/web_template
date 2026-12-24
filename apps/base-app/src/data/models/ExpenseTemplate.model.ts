@@ -1,6 +1,7 @@
 // models/ExpenseTemplate.model.ts
 import mongoose from "mongoose";
 import type { InferSchemaType, Model } from "mongoose";
+import { EXPENSE_CADENCES } from "../choices";
 const { Schema, model, models, Types } = mongoose;
 import { LifecycleStatus, LifecycleStatusValues } from "@moix197/helpers";
 
@@ -40,7 +41,7 @@ const expenseTemplateSchema = new Schema(
         },
         cadence: {
             type: String,
-            enum: ["one_time", "per_hour", "per_unit", "monthly", "annual"],
+            enum: EXPENSE_CADENCES,
             required: true,
             default: "one_time",
         },
