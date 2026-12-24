@@ -7,7 +7,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { commitOf, fetchTemplate, findBaseline, git, isAppOwned, isMain, listFiles, parseVersion, versionRef } from "./boundary.mjs";
+import { commitOf, fetchTemplate, findBaseline, git, isMain, listFiles, parseVersion, versionRef } from "./boundary.mjs";
 import { mergeAside, mergeWithoutCommit, prepareUpdate, verifyMerge } from "./merge.mjs";
 import { HELP_FOOTER, HELP_TITLE, branchName, describeEnded, describeProblem, describeUpdate, readFacts } from "./messages.mjs";
 
@@ -87,11 +87,18 @@ export function publishIssue(folder, { gh = runGh, log = console.log } = {}) {
     else closeHelpIssue(gh);
 }
 
+/** `a/b/c` gives `a`, `a/b` and `a/b/c`. */
+const withParents = (file) => file.split("/").map((_, index, parts) => parts.slice(0, index + 1).join("/"));
+
 /** Git overwrites a file it ignores without a word when a version brings one with that name. */
 function refuseToOverwrite(root, base, target) {
     // Upper and lower case count as the same name, as on Windows.
-    const tracked = new Set(listFiles(root, base).map((file) => file.toLowerCase()));
-    const inTheWay = listFiles(root, versionRef(target)).filter((file) => !isAppOwned(file) && !tracked.has(file.toLowerCase()) && fs.existsSync(path.join(root, file)));
+    const tracked = new Set(listFiles(root, base).flatMap((file) => withParents(file.toLowerCase())));
+    const isInTheWay = (place, file) => {
+        const found = !tracked.has(place.toLowerCase()) && fs.statSync(path.join(root, place), { throwIfNoEntry: false });
+        return found && (place === file || !found.isDirectory());
+    };
+    const inTheWay = [...new Set(listFiles(root, versionRef(target)).flatMap((file) => withParents(file).filter((place) => isInTheWay(place, file))))];
     if (inTheWay.length > 0) throw new Error(`Template ${target.name} brings files that exist here outside git. Move them away first: ${inTheWay.join(", ")}`);
 }
 

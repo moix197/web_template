@@ -239,14 +239,23 @@ describe("an update after something unusual", () => {
         expect([isGreen(app), read(app, BRAND)]).toEqual([true, "Acme\n"]);
     });
 
-    it("does not overwrite a local file that git ignores", () => {
+    it.each([["in core", "local.txt", "local.txt"], ["in the app's places", "packages/product/local.txt", "packages/product/local.txt"], ["where a folder comes", "cache", "cache/x.ts"]])("does not overwrite a local file that git ignores %s", (_name, local, incoming) => {
         const { app, template } = setUp();
-        fs.appendFileSync(path.join(app, ".git/info/exclude"), "local.txt\n");
-        fs.writeFileSync(path.join(app, "local.txt"), "mine");
-        release(template, "v1.1.0", { "local.txt": "template" });
+        fs.appendFileSync(path.join(app, ".git/info/exclude"), `/${local}\n`);
+        fs.writeFileSync(path.join(app, local), "mine");
+        release(template, "v1.1.0", { [incoming]: "template" });
         fetchTemplate(app, template);
-        expect(() => updateHere(app, vi.fn())).toThrow("local.txt");
-        expect(read(app, "local.txt")).toBe("mine");
+        expect(() => updateHere(app, vi.fn())).toThrow(local);
+        expect(read(app, local)).toBe("mine");
+    });
+
+    it("lets the template put a file where a folder was", () => {
+        const { app, template } = setUp();
+        fs.rmSync(path.join(template, "packages/helpers"), { recursive: true });
+        release(template, "v1.1.0", { "packages/helpers": "now a file\n" });
+        fetchTemplate(app, template);
+        updateHere(app, vi.fn());
+        expect([read(app, "packages/helpers"), isGreen(app)]).toEqual(["now a file\n", true]);
     });
 
     it("refuses to start by hand over unsaved changes", () => {
