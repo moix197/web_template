@@ -5,6 +5,8 @@ import { resolveAuthRedirect } from "./redirect";
 import { resolveSessionMaxAgeSeconds } from "./sessionPolicy";
 import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 
+const LOGIN_PATH = "/login";
+
 /**
  * Auth config used by middleware (the Next proxy, Node.js runtime: the
  * session secret derivation needs `node:crypto`).
@@ -38,15 +40,22 @@ export const authConfig: NextAuthConfig = {
     },
     providers: [], // providers live in buildAuthOptions (route handler only)
     pages: {
-        signIn: "/login",
+        signIn: LOGIN_PATH,
         signOut: "/",
     },
     callbacks: {
         authorized({ auth, request }) {
-            if (!auth?.user) return false;
-            const headers = new Headers(request.headers);
             const { pathname, search } = request.nextUrl;
-            headers.set(REQUEST_PATH_HEADER, `${pathname}${search}`);
+            const path = `${pathname}${search}`;
+            if (!auth?.user) {
+                // Auth.js's own redirect carries a full address, which the
+                // login page refuses: it returns to paths of this site only
+                const login = new URL(LOGIN_PATH, request.nextUrl.origin);
+                login.searchParams.set("callbackUrl", path);
+                return NextResponse.redirect(login);
+            }
+            const headers = new Headers(request.headers);
+            headers.set(REQUEST_PATH_HEADER, path);
             return NextResponse.next({ request: { headers } });
         },
         redirect({ url, baseUrl }) {

@@ -29,6 +29,7 @@ const NAMESPACE_KEYS = new Set([
     "comments",
     "errors",
     "success",
+    "dailySummary",
 ]);
 
 /**

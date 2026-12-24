@@ -192,7 +192,7 @@ describe("a model the app builds itself", () => {
         await expect(visitsModel(finishedModels, models)).rejects.toThrow(message);
     });
 
-    it.each(["MigrationRun", "RecurringJobRun", "RateLimitBucket"])("refuses core's %s, which is not in its registry", async (name) => {
+    it.each(["MigrationRun", "RecurringJobRun", "RateLimitBucket", "NotificationDigestRecipient", "NotificationDigestRun"])("refuses core's %s, which is not in its registry", async (name) => {
         await import(`../data/models/${name}.model.ts`);
         const core = mongoose.models[name] as unknown as mongoose.Model<never>;
         await expect(visitsModel({ visits: () => core })).rejects.toThrow(`core uses the name "${name}"`);

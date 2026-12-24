@@ -9,6 +9,8 @@ const UNREGISTERED_CORE_MODELS: Readonly<Record<string, string>> = {
     migrationruns: "MigrationRun",
     recurringjobruns: "RecurringJobRun",
     ratelimitcounters: "RateLimitBucket",
+    notificationdigestrecipients: "NotificationDigestRecipient",
+    notificationdigestruns: "NotificationDigestRun",
 };
 
 type ModelMap = Readonly<Record<string, Model<never>>>;

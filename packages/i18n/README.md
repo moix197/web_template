@@ -399,7 +399,7 @@ serverT("errors.itemIdRequired", {}, "en"); // → "Item ID is required"
 function resolveTenantLanguage(tenant: { language?: string | null } | null | undefined): Locale;
 ```
 
-Resolves the language for **outbound emails and notifications** from the tenant record. Tenant language ALWAYS takes precedence. Do NOT call `resolveLocaleFromPreference()` for outbound — that helper is for UI rendering only.
+Resolves the language for **outbound emails and notifications** from the tenant record. Tenant language ALWAYS takes precedence. Do NOT call `resolveLocaleFromPreference()` for outbound — that helper is for UI rendering only. One exception: the daily summary email belongs to a person rather than a workspace, so it uses the language that person chose before this one.
 
 Returns the stored `tenant.language` when it is a supported locale (`"en"` / `"es"`), else falls back to `"en"`.
 

@@ -357,14 +357,14 @@ export const ENV_DOCUMENTATION: EnvEntry[] = [
     {
         name: "ENABLE_NOTIFICATION_DIGEST",
         group: "Scheduled Jobs",
-        description: "Set to 'true' to enable the daily notification digest scheduled job. Default: true.",
+        description: "The daily summary email of unread notifications. 'false' switches it off. Default: true.",
         required: false,
         publiclyExposed: false,
     },
     {
         name: "SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON",
         group: "Scheduled Jobs",
-        description: "Cron expression for the notification digest job. Default: '0 9 * * *' (daily at 9am).",
+        description: "When the daily summary job runs (UTC). A person gets at most one summary per UTC day however often it runs; the later runs retry failed sends. Default: '*/15 9-11 * * *'.",
         required: false,
         publiclyExposed: false,
     },

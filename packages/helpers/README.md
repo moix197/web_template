@@ -59,6 +59,7 @@ Rule: an explicitly set env var always wins and is returned verbatim (empty or w
 | `getInternalSecret("HEALTH_SECRET", env?)` | `HEALTH_SECRET` | `health` |
 | `getInternalSecret("EMAIL_INTEGRATION_STATE_SECRET", env?)` | `EMAIL_INTEGRATION_STATE_SECRET` | `email-integration-state` |
 | `getPaymentEncryptionKeys(env?)` → `{ key, salt } \| undefined` | `PAYMENT_ENCRYPTION_KEY` + `_SALT` as a pair: both set → verbatim; both unset → derived; one set → `undefined` | `payment-encryption-key` / `-salt` |
+| `getUnsubscribeLinkKey(env?)` | none: always derived, from `APP_SECRET` or, without a usable one, from the session secret | `unsubscribe-link` |
 
 Also: `deriveAppSecret(appSecret, label)` (pure HKDF), `isUsableAppSecret(raw)`, and `describeSecretSources(env?)` → `[{ name, source: "explicit" | "derived" | "missing", value? }]` (`value` only for derived entries; the session secret is listed as `AUTH_SECRET`). Twin: `packages/realtime-server/src/appSecret.ts` copies the derivation; both are pinned by the same known-answer test values.
 

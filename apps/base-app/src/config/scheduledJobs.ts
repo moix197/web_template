@@ -63,6 +63,8 @@ export interface ScheduledJob {
     queueName?: string;
 }
 
+const NOTIFICATION_DIGEST_JOB = "daily-notification-digest";
+
 /**
  * Registry of all global scheduled jobs
  *
@@ -105,25 +107,27 @@ export const scheduledJobs: ScheduledJob[] = [
         queueName: AI_PIPELINE_QUEUE,
     },
 
-    // Daily notification digest - sends email summary of unread notifications
+    // Daily summary email of unread notifications. At most one per person and UTC
+    // day, however often this runs: the first run of the day sends, the later
+    // ones retry what failed or finish what was left, and otherwise do nothing.
     {
-        name: "daily-notification-digest",
+        name: NOTIFICATION_DIGEST_JOB,
         description:
-            "Send daily email digest to users with unread notifications",
+            "Send a daily summary email to people with unread notifications",
         jobType: "notification-digest",
-        schedule: CRON_PATTERNS.EVERY_15_MINUTES, // Default: Daily at midnight (0 0 * * *)
+        schedule: "*/15 9-11 * * *", // Every 15 minutes from 9:00 to 11:45 UTC
         enabled: true,
-        //scheduleEnvVar: "SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON",
-        //enabledEnvVar: "ENABLE_NOTIFICATION_DIGEST",
+        scheduleEnvVar: "SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON",
+        enabledEnvVar: "ENABLE_NOTIFICATION_DIGEST",
         data: {
-            // Optional: Add threshold (e.g., only send if user has 3+ notifications)
+            // Send only from this many unread notifications on
             minNotifications: 1,
         },
     },
 
     // Example: Daily tasks digest (disabled by default)
     // Sends email to users with upcoming tasks (due within 7 days)
-    // Uncomment and set enabled: true to activate
+    // Do NOT activate as is: see the note on sendDailyTasksDigest (@moix197/mailer)
     /*
     {
         name: "daily-tasks-digest",
@@ -188,4 +192,9 @@ export function isJobEnabled(job: ScheduledJob): boolean {
         return process.env[job.enabledEnvVar] === "true";
     }
     return job.enabled;
+}
+
+/** `ENABLE_NOTIFICATION_DIGEST`: unset or "true" is on, anything else (also blank) is off. */
+export function isNotificationDigestEnabled(): boolean {
+    return scheduledJobs.some((job) => job.name === NOTIFICATION_DIGEST_JOB && isJobEnabled(job));
 }

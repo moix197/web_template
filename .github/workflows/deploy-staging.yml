@@ -180,7 +180,7 @@ jobs:
 
             # Scheduled Jobs
             ENABLE_NOTIFICATION_DIGEST=true
-            SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON=*/15 * * * *
+            SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON=*/15 9-11 * * *
 
             # Docker
             IMAGE_TAG=staging

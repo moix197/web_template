@@ -44,6 +44,12 @@ export function buildBrandedEmail(
         showFooterLinks?: boolean;
         /** Custom footer text */
         footerText?: string;
+        /** Language of the texts (defaults to "en") */
+        lang?: string;
+        /** Why the person gets this email (defaults to an English line naming the app) */
+        reasonText?: string;
+        /** Links under that line, e.g. to unsubscribe */
+        reasonLinks?: readonly { label: string; url: string }[];
     }
 ): string {
     const rawAppName = options?.appName || process.env.SYSTEM_TENANT_NAME || getMailConfig().appName;
@@ -53,10 +59,17 @@ export function buildBrandedEmail(
     const footerText = escapeHtml(
         options?.footerText || `© ${new Date().getFullYear()} ${rawAppName}. All rights reserved.`,
     );
+    const lang = escapeHtml(options?.lang || "en");
+    const reasonText = options?.reasonText
+        ? escapeHtml(options.reasonText)
+        : `You're receiving this email because you're part of ${appName}.`;
+    const reasonLinks = (options?.reasonLinks ?? [])
+        .map(({ label, url }) => `<a href="${escapeHtmlUrl(url)}" style="color: #6b7280; text-decoration: underline;">${escapeHtml(label)}</a>`)
+        .join(" &nbsp;•&nbsp; ");
 
     return `
 <!DOCTYPE html>
-<html lang="en">
+<html lang="${lang}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -108,8 +121,9 @@ export function buildBrandedEmail(
                                 ${footerText}
                             </p>
                             <p style="margin: 8px 0 0 0; color: #9ca3af; font-size: 12px; text-align: center;">
-                                You're receiving this email because you're part of ${appName}.
+                                ${reasonText}
                             </p>
+                            ${reasonLinks ? `<p style="margin: 8px 0 0 0; color: #9ca3af; font-size: 12px; text-align: center;">${reasonLinks}</p>` : ""}
                         </td>
                     </tr>
 

@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
     claimRecurringJobRun: vi.fn(async () => true),
     setRecurringRunClaim: vi.fn(),
     initializeQueues: vi.fn(async () => undefined),
+    initializeScheduledJobWorkers: vi.fn(async () => undefined),
+    createNotificationDigestDeps: vi.fn(() => "digest deps"),
 }));
 
 vi.mock("@moix197/rate-limit/server", () => ({ setDurableRateLimitStore: mocks.setDurableRateLimitStore }));
@@ -48,8 +50,10 @@ vi.mock("@moix197/validation", () => ({ validateValuesFromDataModelAndReturnOnly
 vi.mock("@moix197/mailer/server", () => ({
     sendEmails: vi.fn(),
     initializeEmailWorkers: vi.fn(),
+    initializeScheduledJobWorkers: mocks.initializeScheduledJobWorkers,
     SCHEDULED_QUEUE: "scheduled",
 }));
+vi.mock("@/lib/notificationDigest", () => ({ createNotificationDigestDeps: mocks.createNotificationDigestDeps }));
 vi.mock("@/data/models/models", () => ({ basicModels: {} }));
 vi.mock("@/data/config/configs", () => ({ basicConfigs: {} }));
 vi.mock("@/data/config/incomingEmails", () => ({ default: { afterNew: [] } }));
@@ -59,6 +63,7 @@ vi.mock("../config/scheduledJobs", () => ({
     scheduledJobs: [],
     getJobSchedule: vi.fn(),
     isJobEnabled: () => false,
+    isNotificationDigestEnabled: () => false,
 }));
 
 import { requireSystemTenantId } from "../lib/systemTenant";
@@ -148,6 +153,15 @@ describe("setupWorkers (inline driver)", () => {
         await claim("queue:job", occurrence);
         expect(mocks.claimRecurringJobRun).toHaveBeenCalledWith(
             expect.objectContaining({ tenantId: CACHED_ID, key: "queue:job", occurrence }),
+        );
+    });
+
+    it("registers the worker of the scheduled jobs, with what the daily summary needs", async () => {
+        vi.stubEnv("SYSTEM_TENANT_ID", ENV_ID);
+        await ensureWorkersReady();
+        expect(mocks.createNotificationDigestDeps).toHaveBeenCalledWith(expect.objectContaining({ systemTenantId: ENV_ID }));
+        expect(mocks.initializeScheduledJobWorkers).toHaveBeenCalledWith(
+            expect.objectContaining({ systemTenantId: ENV_ID, notificationDigest: "digest deps" }),
         );
     });
 

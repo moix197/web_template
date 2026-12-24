@@ -16,7 +16,7 @@ vi.mock("@aws-sdk/client-sesv2", async () => {
 
 import { SendEmailCommand } from "@aws-sdk/client-sesv2";
 import { setMailConfig } from "../config";
-import { getMailer } from "../mailer";
+import { getMailer, sendCustomEmail } from "../mailer";
 
 describe("mailer SES transport (real nodemailer)", () => {
     beforeEach(() => {
@@ -43,5 +43,18 @@ describe("mailer SES transport (real nodemailer)", () => {
         expect(command.input.Destination.ToAddresses).toEqual(["to@example.com"]);
         expect(command.input.Content.Raw.Data.toString()).toContain("Subject: Hello");
         expect(info.messageId).toContain("x@");
+    });
+
+    it("writes a long unsubscribe address whole, and none into other emails", async () => {
+        const url = `https://a-long-name.app.example.com/api/unsubscribe/daily-summary?token=${"aB3_-".repeat(12)}`;
+        const mail = { to: "to@example.com", subject: "Hello", html: "<p>Body</p>" };
+        await sendCustomEmail({ ...mail, headers: { "List-Unsubscribe": `<${url}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } });
+        await sendCustomEmail(mail);
+        const [withLink, without] = send.mock.calls.map(([command]) => String(command.input.Content.Raw.Data));
+        // A header may go on in the next line, after white space
+        const headers = withLink!.split("\r\n\r\n")[0]!.replace(/\r\n[ \t]+/g, " ").split("\r\n");
+        expect(headers).toContain(`List-Unsubscribe: <${url}>`);
+        expect(headers).toContain("List-Unsubscribe-Post: List-Unsubscribe=One-Click");
+        expect(without).not.toContain("List-Unsubscribe");
     });
 });

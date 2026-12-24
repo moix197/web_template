@@ -1848,13 +1848,12 @@ export const scheduledJobs: ScheduledJob[] = [
 
 ```typescript
 export const scheduledJobs: ScheduledJob[] = [
-    // Existing: Daily notification digest
+    // Existing: Daily summary email (see "Built-in Jobs")
     {
         name: "daily-notification-digest",
-        description:
-            "Send daily email digest to users with unread notifications",
+        description: "Send a daily summary email to people with unread notifications",
         jobType: "notification-digest",
-        schedule: "0 9 * * *", // Daily at 9 AM
+        schedule: "*/15 9-11 * * *",
         enabled: true,
     },
 
@@ -1898,7 +1897,7 @@ Add your job type to the processor in `packages/mailer/src/workers/scheduledJobW
 ```typescript
 switch (jobData.jobType) {
     case "notification-digest":
-        result = await sendDailyNotificationDigest(deps, jobData.data);
+        result = await sendDailyNotificationDigest(config.notificationDigest, jobData.data);
         break;
 
     case "cleanup-expired":
@@ -1928,7 +1927,7 @@ export async function cleanupExpiredSessions(
     const expiredSessions = await getDataFromDb({
         category: "sessions",
         models,
-        generalFilters: {
+        data: {
             expiresAt: { $lt: new Date() },
         },
     });
@@ -1973,8 +1972,9 @@ CRON_PATTERNS.WEEKLY; // 0 0 * * 0
 > **Upgrade note (UTC schedules):** cron expressions are now evaluated in UTC by both queue drivers (BullMQ job schedulers with `tz: "UTC"`, and the inline driver behind `/api/cron/tick`). The process `TZ` is ignored. Earlier releases used the server's local time zone, so on a Docker host with a non-UTC `TZ` every time-of-day schedule moves. To keep a local-time schedule, shift the cron to UTC through its schedule env var. The schedule env vars that exist today are:
 > - `DISCARD_CLEANUP_CRON` (`ai-email-cleanup`, default `0 3 * * *`; e.g. 03:00 at UTC-3 → `0 6 * * *`)
 > - `QUEUE_SUBSCRIPTION_CRON` (every subscription recurring job, default `*/15 * * * *`)
+> - `SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON` (`daily-notification-digest`, default `*/15 9-11 * * *`)
 >
-> Other jobs (`gmail-watch-renewal`, `ai-stalled-recovery`, `daily-notification-digest`) have no schedule env var. They run hourly or more often, so the time zone doesn't matter. A config job that sets `scheduleEnvVar` gets its own variable (see below).
+> Other jobs (`gmail-watch-renewal`, `ai-stalled-recovery`) have no schedule env var. They run hourly or more often, so the time zone doesn't matter. A config job that sets `scheduleEnvVar` gets its own variable (see below).
 
 #### Environment Variable Overrides (Optional)
 
@@ -1982,13 +1982,13 @@ You can **optionally** allow runtime overrides for schedules and enabled status:
 
 ```typescript
 {
-    name: "daily-digest",
+    name: "daily-report",
     schedule: "0 9 * * *",  // Default: 9 AM UTC
     enabled: true,           // Default: enabled
 
     // Optional: Allow overrides via env vars
-    scheduleEnvVar: "SCHEDULED_JOBS_DIGEST_CRON",
-    enabledEnvVar: "ENABLE_NOTIFICATION_DIGEST",
+    scheduleEnvVar: "SCHEDULED_JOBS_REPORT_CRON",
+    enabledEnvVar: "ENABLE_DAILY_REPORT",
 }
 ```
 
@@ -1996,10 +1996,10 @@ You can **optionally** allow runtime overrides for schedules and enabled status:
 
 ```env
 # Override schedule (run at 8 AM UTC instead of 9 AM UTC)
-SCHEDULED_JOBS_DIGEST_CRON=0 8 * * *
+SCHEDULED_JOBS_REPORT_CRON=0 8 * * *
 
 # Disable job in this environment
-ENABLE_NOTIFICATION_DIGEST=false
+ENABLE_DAILY_REPORT=false
 ```
 
 **When NOT to use env vars:**
@@ -2015,9 +2015,9 @@ ENABLE_NOTIFICATION_DIGEST=false
 ```typescript
 export const scheduledJobs: ScheduledJob[] = [
     {
-        name: "morning-digest",
+        name: "morning-report",
         schedule: "0 9 * * *", // 9 AM daily
-        jobType: "notification-digest",
+        jobType: "send-report",
         enabled: true,
     },
     {
@@ -2045,33 +2045,22 @@ Each job runs independently on its own schedule. No environment variables needed
 
 #### Built-in Jobs
 
-**Daily Notification Digest:**
+**Daily summary email** (`daily-notification-digest`)
 
-Sends email summary of unread notifications to users.
+One email a day to each person who has unread notifications.
 
--   **Schedule:** every 15 minutes (`CRON_PATTERNS.EVERY_15_MINUTES`); no env override is wired (`scheduleEnvVar`/`enabledEnvVar` are commented out in `scheduledJobs.ts`)
--   **Threshold:** Only sends if user has 1+ notifications (configurable in config)
-
-**Example email:**
-
-```
-Subject: You have 5 unread notifications
-
-📬 Your Daily Digest
-Hi John, you have 5 unread notifications
-
-[Notification 1: Task Assigned]
-You've been assigned to "Design Homepage"
-View →
-
-[Notification 2: Comment Added]
-Sarah commented on your project
-View →
-
-... + 3 more notifications
-
-[View All Notifications]
-```
+-   **Switch:** on by default. `ENABLE_NOTIFICATION_DIGEST=false` turns it off for the deployment (only unset or exactly `true` is on; blank counts as off). Restart to apply; a job that was already queued then sends nothing.
+-   **Schedule:** `*/15 9-11 * * *` UTC, changed with `SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON`. The first run of the day sends; the later ones retry failed sends or finish a run that was cut short, and otherwise do nothing. With a single daily run (`0 9 * * *`) a refused summary waits for the next day, and so does a mail server outage on the serverless driver.
+-   **At most one per person and UTC day**, also when the job is triggered twice, retried or run by several instances: each summary is claimed in the database before it is sent (`notificationdigestrecipients`, `notificationdigestruns`). A summary the mail server refused is tried again up to five times that day, at least ten minutes apart. Nobody is claimed while the mail server can't be reached, trusted or logged in to (SMTP; SES has no such check), and a run stops when a whole group of sends breaks off. A send that broke off halfway may have arrived, so it is not repeated; its notifications come in the next summary. A run stops at midnight UTC, and the next day's run leaves alone what is still being sent.
+-   **Who:** system role `owner` or `user` (not banned), with an active membership, in a workspace that exists and whose industry the deployment serves, and a role with `notifications:read`. This is checked again right before each group of ten is sent, and at every retry. Nobody gets an empty one.
+-   **What:** only that person's unread notifications, from those workspaces, since their last summary. The very first run looks back 24 hours, and no summary ever looks back more than 7 days. Notifications of the last minute wait for the next summary. The ten newest are listed, the rest counted.
+-   **Look:** the brand name and `emailColor` of the product folder, in the language the person chose in their preferences, else the workspace's, else English. Texts: `uiStrings.dailySummary`, so a product language can translate them. Links use the public address (`NEXT_PUBLIC_APP_URL`, `BASE_URL` or `NEXTAUTH_URL`); without one, or without email set up, nothing is sent and the log says why.
+-   **Turning it off per person** (`users.dailySummaryEmail`, unset = on; one choice for all their workspaces, read again right before each send):
+    -   the switch in their own settings, `/dashboard/<workspace>/settings/preferences` (user menu). `/dashboard/settings` leads there from anywhere, after signing in;
+    -   the unsubscribe link in the email, without signing in. It opens a page with one confirm button: opening it changes nothing, since mail scanners open links. Mail programs can offer their own button (`List-Unsubscribe` and `List-Unsubscribe-Post` headers, RFC 8058), which sends a POST to `/api/unsubscribe/daily-summary`. They need an `https` address and a DKIM signature that covers both headers, so check that your mail service signs them.
+    -   The link works for 90 days, any number of times, and can only turn this email off for that one person. Its token is encrypted with a key derived from `APP_SECRET` (or the session secret), so changing that secret ends the links already sent. The app does not log it, but it is part of the address, so access logs of a proxy or host contain it.
+-   **Threshold:** `data.minNotifications` in `scheduledJobs.ts` (1).
+-   **Load:** people are read 100 at a time and at most 10 emails go out per second and run.
 
 #### Configuration Reference
 
@@ -2108,24 +2097,15 @@ await QueueManager.addJob(SCHEDULED_QUEUE, "daily-notification-digest", {
 });
 ```
 
-**2. Set short schedule** for testing:
+The summary goes out once per person and UTC day, so a second trigger on the same day sends nothing new.
 
-```typescript
-{
-    name: "test-digest",
-    schedule: "*/1 * * * *",  // Every minute (for testing)
-    jobType: "notification-digest",
-    enabled: true,
-}
-```
+**2. Set short schedule** for testing: `SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON=* * * * *`
 
 **3. Check logs:**
 
 ```
-[ScheduledJobWorker] Processing job: 1, type: notification-digest, name: daily-notification-digest
-[ScheduledJobs] Found 3 unread notifications
-[ScheduledJobs] Sent digest to user@example.com (3 notifications)
-[ScheduledJobs] Notification digest job completed: 1 emails sent
+[ScheduledJobWorker] Processing job: 1 { jobType: "notification-digest", jobName: "daily-notification-digest" }
+[NotificationDigest] Run ended { period: "2026-12-24", sent: 1, failed: 0, finished: true }
 ```
 
 #### Architecture
@@ -2658,28 +2638,6 @@ console.log(summary);
 
 #### Built-in Use Cases
 
-**Notification Digest (Automatic):**
-
-The daily notification digest automatically uses parallel batch processing:
-
-```typescript
-// From scheduledJobs config
-{
-    name: "daily-notification-digest",
-    schedule: "0 9 * * *",
-    enabled: true,
-}
-
-// Internally processes all users in batches of 50
-// Console output:
-// [BatchProcessing] Processing batch 1/20 (50 items)
-// [ScheduledJobs] Progress: 50/1000 emails (5%)
-// [BatchProcessing] Batch 1/20 completed
-// ...
-// [ScheduledJobs] Notification digest job completed in 60000ms
-// [ScheduledJobs] Total: 1000, Successful: 987, Failed: 13
-```
-
 **Custom Scheduled Jobs:**
 
 ```typescript
@@ -2899,27 +2857,6 @@ livenessProbe:
 ### Performance Benchmarks
 
 Real-world performance improvements from batch processing.
-
-#### Notification Digest (1000 users)
-
-**Before (Sequential):**
-
-```
-Processing: One email at a time
-Duration: ~10 minutes
-Success rate: 100%
-Resource usage: Low CPU, low memory
-```
-
-**After (Parallel Batches of 50):**
-
-```
-Processing: 20 batches × 50 concurrent emails
-Duration: ~1 minute
-Success rate: 98.7% (13 failures handled gracefully)
-Resource usage: Moderate CPU, moderate memory
-Performance: 10x faster ⚡
-```
 
 #### Tasks Digest (5000 users)
 
@@ -4267,6 +4204,10 @@ DISCARD_CLEANUP_CRON=0 3 * * *                      # Schedule override of the a
 ENABLE_DISCARD_EMAIL_CLEANUP=                       # "true"/"false" overrides the job's enabled flag
 ENABLE_AI_STALLED_RECOVERY=                         # "true"/"false" overrides the job's enabled flag
 
+# Daily summary email of unread notifications
+# ENABLE_NOTIFICATION_DIGEST=false                  # Switches it off (unset = on; blank also counts as off)
+# SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON=0 9 * * * # UTC, default "*/15 9-11 * * *"; still one summary per person and day
+
 # System bootstrap (first request / scripts/seed-system.ts) and branding
 SYSTEM_TENANT_NAME=                                 # Default "System" (only used when the system tenant is created)
 SYSTEM_TENANT_SLUG=                                 # Default "system"
@@ -4569,7 +4510,7 @@ Durable limits **fail closed**: if the counter cannot be read or written, the ca
 -   **Uploads are capped at about 4.5 MB** (Vercel request body limit).
 -   **Inline jobs have no retries, backoff, delays or cross-instance dedupe.** A failed job is only logged. Jobs run after the response within the function's max duration; very long AI pipelines can be cut off.
 -   **Recurring job precision equals the scheduler interval.** When ticks are missed, only the latest occurrence runs; missed earlier occurrences are not replayed.
--   The `daily-notification-digest` job is registered on the `scheduled` queue, whose worker is disabled in `setupWorkers.ts`; the tick reports it as `skipped` (BullMQ never processes it either).
+-   **The daily summary email works in turns.** Each tick sends for about 25 s (some 250 emails) and the next scheduled run goes on from there, so the default schedule covers about 3,000 emails a day. For more, widen it, e.g. `SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON=*/5 8-13 * * *`. With the daily backstop alone there is one turn a day. People a day does not reach get no summary that day and come first the next day.
 -   Cold starts add latency to the first request on a new instance.
 
 ## 🐳 Docker Deployment
