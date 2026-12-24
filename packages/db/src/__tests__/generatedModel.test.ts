@@ -181,6 +181,7 @@ describe("a model written by hand", () => {
     it.each<[string, CategoryConfig["forms"]]>([
         ["create fieldList", { create: { ...none, fieldList: [section] } }],
         ["create arrayList", { create: { ...none, arrayList: [section] } }],
+        ["create form with nothing else", { create: { arrayList: [section] } }],
         ["update fieldList", { update: { ...none, fieldList: [section] } }],
         ["update arrayList", { update: { ...none, arrayList: [section] } }],
     ])("must store the rows of a %s", (_name, forms) => {

@@ -19,7 +19,11 @@ export function extendCoreModels(
         const key = data?.model ?? data?.name ?? category;
         const model = extended[key] ?? (Object.hasOwn(models, key) ? models[key] : undefined);
         if (!model) throw new Error(`packages/product/settings.ts, categoryChanges "${category}": the category has no data model to add fields to`);
-        extended[key] = addFieldsToModel(model, category, addFields.map(toFieldDef));
+        try {
+            extended[key] = addFieldsToModel(model, category, addFields.map(toFieldDef));
+        } catch (error) {
+            throw new Error(`packages/product/settings.ts, categoryChanges "${category}": ${error instanceof Error ? error.message : String(error)}`);
+        }
     }
     return extended;
 }

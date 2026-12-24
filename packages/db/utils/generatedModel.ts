@@ -81,6 +81,11 @@ function generatedModelName(category: string): string {
     return `${GENERATED_MODEL_PREFIX}${category}`;
 }
 
+/** The create form, also one with only list sections. */
+function formFieldsOf(create: NonNullable<CategoryConfig["forms"]>["create"]): FormFieldsDef | undefined {
+    return create === undefined || Array.isArray(create) ? undefined : (create as FormFieldsDef);
+}
+
 function sectionFieldsOf(form: FormFieldsDef | undefined): readonly unknown[] {
     return [...(form?.fieldList ?? []), ...(form?.arrayList ?? [])];
 }
@@ -105,7 +110,7 @@ function assertTenantScoped(category: string, config: CategoryConfig): void {
 /** Fields of the create and update forms, by name. Refuses `fieldList` / `arrayList` sections. */
 export function collectFormFields(category: string, config: CategoryConfig): readonly FieldDef[] {
     const create = config.forms?.create;
-    const createForm = create === undefined || Array.isArray(create) ? undefined : (create as FormFieldsDef);
+    const createForm = formFieldsOf(create);
     const updateForm = config.forms?.update;
     if (sectionFieldsOf(createForm).length > 0 || sectionFieldsOf(updateForm).length > 0) {
         throw refuse(category, "fieldList / arrayList sections are not supported");
@@ -183,8 +188,8 @@ function assertWrittenModel(category: string, config: CategoryConfig, { fields }
     assertTenantScoped(category, config);
     for (const name of Object.keys(fields)) assertFieldName(category, name);
     const { create, update, read } = config.forms ?? {};
-    const createForm = createFormValues(create) ? (create as FormFieldsDef) : undefined;
-    const sections = [createForm, update].flatMap((form) => [...(form?.fieldList ?? []), ...(form?.arrayList ?? [])]);
+    const createForm = formFieldsOf(create);
+    const sections = [createForm, update].flatMap((form) => sectionFieldsOf(form) as { name: string }[]);
     const used = [...(createForm?.values ?? []), ...(update?.values ?? []), ...sections, ...(read?.values ?? [])];
     for (const { name } of used) {
         const root = name.split(".")[0] ?? name;

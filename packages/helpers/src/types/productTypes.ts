@@ -134,7 +134,7 @@ export interface ProductEnvRule {
  * dates and their indexes.
  */
 export interface ProductModel {
-    /** A Mongoose schema definition; types by name (`"String"`, `"ObjectId"`) need no import. */
+    /** A Mongoose schema definition; types by name (`"String"`, `"ObjectId"`) need no import. Name every field inside a list too: one left out is not saved. */
     readonly fields: Readonly<Record<string, unknown>>;
     /** Always per workspace: `unique` means unique in one workspace. */
     readonly indexes?: readonly { readonly fields: Readonly<Record<string, 1 | -1>>; readonly unique?: boolean }[];

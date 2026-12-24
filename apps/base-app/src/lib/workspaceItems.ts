@@ -39,7 +39,7 @@ export async function readWorkspaceItems(category: string, filters: Readonly<Rec
 async function readBack(category: string, id: string): Promise<DataRecord> {
     try {
         const items = await readWorkspaceItems(category, { _id: id });
-        return items.find((item) => String(item._id) === id) ?? { _id: id };
+        return items.find((item) => String(item._id) === id.toLowerCase()) ?? { _id: id };
     } catch (error) {
         if (!(error instanceof ForbiddenError)) console.error(`[workspaceItems] ${category} updated, but not read back:`, error);
         return { _id: id };
