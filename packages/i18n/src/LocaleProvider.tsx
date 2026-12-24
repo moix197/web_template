@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { LocaleContext, type Locale } from "./context";
+import { useDocumentLanguage } from "./useDocumentLanguage";
 
 interface LocaleProviderProps {
     children: React.ReactNode;
@@ -18,6 +19,7 @@ interface LocaleProviderProps {
  */
 export function LocaleProvider({ children, initialLocale = "en" }: LocaleProviderProps) {
     const [locale, setLocaleState] = useState<Locale>(initialLocale);
+    useDocumentLanguage(locale);
 
     function setLocale(l: Locale): void {
         setLocaleState(l);
